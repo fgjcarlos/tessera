@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-11-28
+
+First public preview.
+
 ### Added
 
 - First widgets: stat, gauge, chart, button, switch, slider.
@@ -15,3 +19,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - 2,400+ Lucide icons loaded on demand, with an icon picker in the editor.
 - Documentation site with live component demos.
 - Example flow (Import → Examples) with a simulated plant.
+
+[Unreleased]: https://github.com/fgjcarlos/tessera/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/fgjcarlos/tessera/releases/tag/v0.1.0

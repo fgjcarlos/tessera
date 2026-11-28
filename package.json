@@ -1,6 +1,6 @@
 {
   "name": "@fgjcarlos/node-red-tessera",
-  "version": "0.0.1",
+  "version": "0.1.0",
   "description": "Modern, beautiful dashboard nodes for Node-RED",
   "license": "Apache-2.0",
   "author": "fgjcarlos",
