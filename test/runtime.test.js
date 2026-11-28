@@ -1,0 +1,174 @@
+'use strict';
+// Runtime tests: load nodes/tessera.js against a minimal fake RED API on a
+// real HTTP server, then talk to it over WebSocket like the browser does.
+// Run with `npm test` (node:test, no extra dependencies).
+
+const { test, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+const http = require('node:http');
+const { EventEmitter } = require('node:events');
+const WebSocket = require('ws');
+
+const types = {};
+const nodes = new Map();
+let server;
+let port;
+
+function fakeRED() {
+  return {
+    settings: { httpNodeRoot: '/' },
+    server,
+    httpNode: { use() {} },
+    httpAdmin: { get() {} },
+    auth: { needsPermission: () => (_req, _res, next) => next() },
+    log: { warn() {} },
+    util: {
+      evaluateNodeProperty: (v, t, _n, _m, cb) => cb(null, t === 'num' ? Number(v) : t === 'json' ? JSON.parse(v) : v),
+    },
+    nodes: {
+      registerType: (name, ctor) => (types[name] = ctor),
+      getNode: (id) => nodes.get(id),
+      createNode(node, config) {
+        EventEmitter.call(node);
+        for (const k of ['on', 'emit', 'once', 'removeAllListeners', 'listeners']) node[k] = EventEmitter.prototype[k];
+        node.id = config.id;
+        node.sent = [];
+        node.send = (m) => node.sent.push(m);
+        node.status = () => {};
+        node.error = (e) => {
+          throw e;
+        };
+        nodes.set(config.id, node);
+      },
+    },
+  };
+}
+
+function create(type, config) {
+  return new types[type]({ id: `${type}-${nodes.size}`, ...config });
+}
+
+function input(node, msg) {
+  return new Promise((resolve, reject) => node.emit('input', msg, node.send, (err) => (err ? reject(err) : resolve())));
+}
+
+/** Connect a client; resolves once the first `init` arrives. */
+function client() {
+  return new Promise((resolve) => {
+    const ws = new WebSocket(`ws://127.0.0.1:${port}/tessera/ws`);
+    const inbox = [];
+    const waiters = [];
+    ws.on('message', (raw) => {
+      const m = JSON.parse(raw);
+      inbox.push(m);
+      for (const w of [...waiters]) if (w.match(m)) waiters.splice(waiters.indexOf(w), 1) && w.resolve(m);
+      if (m.t === 'init' && m.clientId && !ws.clientId) {
+        ws.clientId = m.clientId;
+        resolve(ws);
+      }
+    });
+    ws.inbox = inbox;
+    ws.next = (match, ms = 1000) =>
+      new Promise((resolve, reject) => {
+        const hit = inbox.find(match);
+        if (hit) return resolve(hit);
+        const w = { match, resolve };
+        waiters.push(w);
+        setTimeout(() => reject(new Error('timeout waiting for message')), ms);
+      });
+    ws.sendEvent = (id, event, value) => ws.send(JSON.stringify({ t: 'event', id, event, value }));
+  });
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+let page, stat, sw, btn;
+
+before(async () => {
+  server = http.createServer();
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  port = server.address().port;
+  require('../nodes/tessera.js')(fakeRED());
+  create('tessera-base', { title: 'Test', path: 'tessera' });
+  page = create('tessera-page', { title: 'Home', path: 'home' });
+  stat = create('tessera-stat', { page: page.id, label: 'Temp', unit: '°C', uiIcon: 'thermometer' });
+  sw = create('tessera-switch', { page: page.id, label: 'Pump', topic: 'pump' });
+  btn = create('tessera-button', { page: page.id, label: 'Go', payload: '42', payloadType: 'num', topic: 'cmd' });
+  await sleep(300); // let the debounced init settle
+});
+
+after(() => {
+  for (const n of nodes.values()) n.emit('close');
+  server.close();
+});
+
+test('a new client receives the app, pages and widgets', async () => {
+  const ws = await client();
+  const init = ws.inbox[0];
+  assert.equal(init.app.title, 'Test');
+  assert.deepEqual(
+    init.pages.map((p) => p.title),
+    ['Home'],
+  );
+  const s = init.widgets.find((w) => w.id === stat.id);
+  assert.equal(s.type, 'stat');
+  assert.equal(s.props.icon, 'thermometer');
+  ws.close();
+});
+
+test('msg.payload updates state for every client and is replayed to new ones', async () => {
+  const a = await client();
+  await input(stat, { payload: 21.5 });
+  const m = await a.next((m) => m.t === 'state' && m.id === stat.id);
+  assert.equal(m.state.value, 21.5);
+  const b = await client();
+  assert.equal(b.inbox[0].widgets.find((w) => w.id === stat.id).state.value, 21.5);
+  a.close();
+  b.close();
+});
+
+test('msg.ui changes props at runtime', async () => {
+  const ws = await client();
+  await input(btn, { ui: { disabled: true, label: 'Wait' } });
+  const m = await ws.next((m) => m.t === 'props' && m.id === btn.id);
+  assert.deepEqual(m.props, { disabled: true, label: 'Wait' });
+  ws.close();
+});
+
+test('a switch event emits a message and syncs other clients', async () => {
+  const a = await client();
+  const b = await client();
+  a.sendEvent(sw.id, 'change', true);
+  const m = await b.next((m) => m.t === 'state' && m.id === sw.id);
+  assert.equal(m.state.value, true);
+  await sleep(50);
+  const out = sw.sent.at(-1);
+  assert.equal(out.payload, true);
+  assert.equal(out.topic, 'pump');
+  assert.equal(out._client.id, a.clientId);
+  a.close();
+  b.close();
+});
+
+test('a button click sends the typed payload', async () => {
+  const ws = await client();
+  ws.sendEvent(btn.id, 'click');
+  await sleep(50);
+  assert.equal(btn.sent.at(-1).payload, 42);
+  ws.close();
+});
+
+test('messages with _client.id go only to that browser and are not stored', async () => {
+  const a = await client();
+  const b = await client();
+  await input(stat, { payload: 99, _client: { id: a.clientId } });
+  await a.next((m) => m.t === 'state' && m.id === stat.id && m.state.value === 99);
+  await sleep(100);
+  assert.equal(
+    b.inbox.some((m) => m.t === 'state' && m.state?.value === 99),
+    false,
+  );
+  const c = await client();
+  assert.notEqual(c.inbox[0].widgets.find((w) => w.id === stat.id).state.value, 99);
+  for (const ws of [a, b, c]) ws.close();
+});

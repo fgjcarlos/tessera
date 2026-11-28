@@ -1,0 +1,49 @@
+name: Release
+
+# Publishes to npm when a version tag is pushed:
+#   npm version minor        # bumps package.json and creates the tag, e.g. v0.2.0
+#   git push --follow-tags
+# Uses npm trusted publishing (OIDC): no NPM_TOKEN secret is stored.
+# One-time setup on npmjs.com → package → Settings → Trusted publishing:
+#   GitHub Actions · fgjcarlos/tessera · workflow release.yml
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write # create the GitHub release
+  id-token: write # npm trusted publishing + provenance
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+          cache: npm
+      - name: Trusted publishing needs npm ≥ 11.5
+        run: npm install -g npm@latest
+
+      - name: Tag must match package.json version
+        run: |
+          expected="${GITHUB_REF_NAME#v}"
+          actual=$(node -p "require('./package.json').version")
+          if [ "$actual" != "$expected" ]; then
+            echo "package.json is $actual but the tag is $GITHUB_REF_NAME"; exit 1
+          fi
+
+      - run: npm ci
+      - name: Checks (format, tests, builds)
+        run: npm run check
+
+      - name: Publish to npm
+        run: npm publish --provenance --access public
+
+      - name: GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" --generate-notes --verify-tag

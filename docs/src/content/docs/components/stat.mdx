@@ -1,0 +1,36 @@
+---
+title: Stat
+description: A single value with unit, status thresholds and a sparkline.
+sidebar: { order: 1 }
+---
+
+import Demo from '../../../components/Demo.svelte';
+
+Displays one value prominently with its unit and a sparkline of recent history. Crossing a threshold changes its color and shows a badge.
+
+<Demo client:only="svelte" type="stat" width={340} props={{ label: 'Temperature', icon: 'thermometer', unit: '°C', decimals: 1, warn: 28, alarm: 31 }} sim={{ base: 24, amp: 0.4 }} />
+
+### With thresholds exceeded
+
+<Demo client:only="svelte" type="stat" width={340} props={{ label: 'Temperature', unit: '°C', decimals: 1, warn: 28, alarm: 31 }} sim={{ base: 32, amp: 0.3 }} />
+
+## Properties
+
+| Property | Type | Default | Description |
+|---|---|---|---|
+| `label` | string | `Value` | Title shown above the value |
+| `unit` | string | | Unit after the value |
+| `decimals` | number | `1` | Decimal places for numbers |
+| `warn` | number | | Value at or above which the stat turns amber |
+| `alarm` | number | | Value at or above which the stat turns red |
+| `icon` | string | | [Lucide](https://lucide.dev/icons) icon before the label |
+| `sparkline` | boolean | `true` | Show the recent-history line (hidden automatically when narrow) |
+
+## Input
+
+```js
+msg.payload = 24.3;      // number: formatted with decimals, added to the sparkline
+msg.payload = 'RUNNING'; // text: shown as-is
+```
+
+The last 40 numeric values are kept on the server for the sparkline.

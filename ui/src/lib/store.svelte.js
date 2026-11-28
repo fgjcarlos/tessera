@@ -1,0 +1,117 @@
+// Client state + WebSocket transport.
+// Chart points live outside the reactive tree (plain arrays + listeners):
+// thousands of proxied points would be slow and charts redraw imperatively.
+
+export const ui = $state({
+  status: 'connecting', // 'connecting' | 'live' | 'offline'
+  clientId: null,
+  app: { title: 'tessera', theme: 'dark', accent: 'teal' },
+  pages: [],
+  widgets: {}, // id -> { id, type, page, order, width, height, props, state }
+  route: '',
+});
+
+const series = new Map(); // chart id -> points [[ts, topic, y], ...]
+const listeners = new Map(); // chart id -> Set<fn>
+
+let ws;
+let retry = 0;
+
+/** Hooks for the docs playground: observe emitted events without a server. */
+export const devtools = { onEmit: null };
+
+function wsUrl() {
+  const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+  // Built app is served at /<path>/ ; the socket lives at /<path>/ws
+  const base = import.meta.env.DEV ? '/tessera/' : location.pathname.replace(/[^/]*$/, '');
+  return `${proto}://${location.host}${base}ws`;
+}
+
+export function connect() {
+  ws = new WebSocket(wsUrl());
+  ws.onopen = () => {
+    retry = 0;
+    ui.status = 'live';
+  };
+  ws.onclose = () => {
+    ui.status = 'offline';
+    setTimeout(connect, Math.min(5000, 300 * 2 ** retry++));
+  };
+  ws.onmessage = (e) => dispatch(JSON.parse(e.data));
+}
+
+/** Apply one server message. Exported so the docs can simulate the runtime. */
+export function dispatch(m) {
+  switch (m.t) {
+    case 'init': {
+      if (m.clientId) ui.clientId = m.clientId;
+      ui.app = m.app;
+      ui.pages = m.pages;
+      const widgets = {};
+      for (const w of m.widgets) {
+        if (w.type === 'chart') {
+          series.set(w.id, w.state?.points ?? []);
+          notify(w.id, true);
+          w.state = null;
+        }
+        widgets[w.id] = w;
+      }
+      ui.widgets = widgets;
+      if (!ui.pages.some((p) => p.path === ui.route)) ui.route = ui.pages[0]?.path ?? '';
+      break;
+    }
+    case 'state': {
+      const w = ui.widgets[m.id];
+      if (!w) return;
+      if (w.type === 'chart') {
+        series.set(m.id, m.state.points ?? []);
+        notify(m.id, true);
+      } else {
+        w.state = m.state;
+      }
+      break;
+    }
+    case 'props': {
+      const w = ui.widgets[m.id];
+      if (w) Object.assign(w.props, m.props);
+      break;
+    }
+    case 'append': {
+      const w = ui.widgets[m.id];
+      if (!w) return;
+      const pts = series.get(m.id) ?? [];
+      pts.push(...m.points);
+      const max = w.props.maxPoints ?? 2000;
+      if (pts.length > max) pts.splice(0, pts.length - max);
+      series.set(m.id, pts);
+      notify(m.id, false);
+      break;
+    }
+  }
+}
+
+function notify(id, reset) {
+  listeners.get(id)?.forEach((fn) => fn(series.get(id) ?? [], reset));
+}
+
+/** Subscribe to a chart's points. Returns an unsubscribe function. */
+export function subscribe(id, fn) {
+  if (!listeners.has(id)) listeners.set(id, new Set());
+  listeners.get(id).add(fn);
+  fn(series.get(id) ?? [], true);
+  return () => listeners.get(id)?.delete(fn);
+}
+
+export function emit(id, event, value) {
+  devtools.onEmit?.(id, event, value);
+  if (ws?.readyState === 1) ws.send(JSON.stringify({ t: 'event', id, event, value }));
+}
+
+// ------------------------------------------------------------- routing
+function readHash() {
+  ui.route = decodeURIComponent(location.hash.replace(/^#\/?/, '')) || ui.pages[0]?.path || '';
+}
+if (typeof window !== 'undefined') {
+  window.addEventListener('hashchange', readHash);
+  readHash();
+}

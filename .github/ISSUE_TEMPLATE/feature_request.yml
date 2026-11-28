@@ -1,0 +1,32 @@
+name: Feature request
+description: Propose an improvement or a new widget
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: Thanks for the idea! English, Spanish or Portuguese are fine.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What do you want to do?
+      description: Describe the use case or problem, not only the solution. "On my HMI I need operators to…"
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: How could it work? Props, messages (msg.payload / msg.ui), a sketch or a screenshot of something similar.
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Type
+      options: [New widget, Improvement to an existing widget, Layout / theming, Editor experience, Docs, Other]
+    validations:
+      required: true
+  - type: checkboxes
+    id: help
+    attributes:
+      label: Contribution
+      options:
+        - label: I'd like to implement this myself (with guidance)

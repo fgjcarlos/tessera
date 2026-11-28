@@ -1,0 +1,37 @@
+---
+title: Switch
+description: An on/off toggle that stays in sync across browsers.
+sidebar: { order: 5 }
+---
+
+import Demo from '../../../components/Demo.svelte';
+
+A toggle for boolean state. The whole tile is clickable. When one user flips it, every other open browser updates.
+
+<Demo client:only="svelte" type="switch" width={320} props={{ label: 'Main pump', icon: 'power', topic: 'pump' }} state={{ value: true }} />
+
+<Demo client:only="svelte" type="switch" width={320} props={{ label: 'Aerator', icon: 'fan', description: 'Zone B, 2 units' }} state={{ value: false }} />
+
+## Properties
+
+| Property | Type | Default | Description |
+|---|---|---|---|
+| `label` | string | `Switch` | Title |
+| `description` | string | | Secondary line. Shows On/Off when empty |
+| `icon` | string | | [Lucide](https://lucide.dev/icons) icon in a chip that lights up when on |
+| `topic` | string | | `msg.topic` of the output |
+| `passthru` | boolean | `false` | Forward input messages to the output |
+
+## Input
+
+```js
+msg.payload = true; // also accepts 1, "on", "true"
+```
+
+Setting the state from a flow does **not** emit an output unless `passthru` is enabled, which avoids feedback loops.
+
+## Output
+
+```json
+{ "payload": true, "topic": "pump", "_client": { "id": "c3-lq0z1" } }
+```

@@ -1,0 +1,80 @@
+# Contributing to Tessera
+
+Thanks for helping! Every contribution counts: bug reports, ideas, docs fixes, new widgets.
+Issues and pull requests are welcome in **English, Spanish or Portuguese**.
+
+## Ways to help
+
+- **Found a bug?** [Open a bug report](https://github.com/fgjcarlos/tessera/issues/new?template=bug_report.yml).
+- **Have an idea or need a widget?** [Request a feature](https://github.com/fgjcarlos/tessera/issues/new?template=feature_request.yml).
+- **Want to code?** Look for issues labelled [`good first issue`](https://github.com/fgjcarlos/tessera/labels/good%20first%20issue) or [`help wanted`](https://github.com/fgjcarlos/tessera/labels/help%20wanted). Comment on the issue first so we don't duplicate work.
+
+For larger changes (new widgets, protocol or API changes), please open an issue to discuss the design before writing code.
+
+## Run it locally
+
+Requirements: Node.js 22+ and [Node-RED](https://nodered.org/docs/getting-started/local) 4+ installed globally (`npm i -g node-red`).
+
+```bash
+git clone https://github.com/fgjcarlos/tessera.git
+cd tessera
+npm install          # installs every workspace (ui, docs)
+npm run build        # builds the dashboard into dist/
+npm run dev:nr       # test Node-RED with a demo flow
+```
+
+Open the editor at http://127.0.0.1:1890 and the dashboard at http://127.0.0.1:1890/tessera.
+
+| Command | What it does |
+|---|---|
+| `npm run dev:ui` | Dashboard with hot reload on http://localhost:5180 (needs `dev:nr` running) |
+| `npm run docs:dev` | Docs site with hot reload |
+| `npm test` | Runtime tests |
+| `npm run format` | Format the code with Prettier |
+| `npm run check` | Everything CI runs: format, tests, builds |
+
+To try your local build in your own Node-RED, run `npm install /path/to/tessera` from `~/.node-red` and restart Node-RED.
+
+## Project layout
+
+| Path | What |
+|---|---|
+| `nodes/` | Node-RED runtime (`tessera.js`) and editor definitions (`tessera.html`) |
+| `ui/src/widgets/` | One Svelte component per widget |
+| `ui/src/lib/` | Client store and WebSocket, theme, icons, formatting |
+| `ui/src/tokens.css` | Design tokens: the only place colors are defined |
+| `docs/` | Documentation site (Astro Starlight). Component pages live in `docs/src/content/docs/components/` |
+| `test/` | Runtime tests (`node:test`) |
+| `dev/` | Settings and demo flow for the test instance |
+
+The architecture and protocol are described in [DESIGN.md](DESIGN.md).
+
+## Pull requests
+
+1. Fork the repo and create a branch from `main`: `git checkout -b fix/slider-rounding`.
+2. Make your change. Keep it focused: one fix or feature per PR.
+3. Run `npm run check` and make sure it passes.
+4. If you changed how something looks, add a screenshot to the PR.
+5. If you changed behavior, update the docs page and `CHANGELOG.md` (under *Unreleased*).
+6. Open the PR and fill in the template.
+
+### Commit messages
+
+We use [Conventional Commits](https://www.conventionalcommits.org): `feat(button): add loading state`, `fix(chart): keep legend in sync`, `docs: ...`, `chore: ...`.
+
+### Design guidelines
+
+Tessera's main promise is that it **looks good by default**. When touching UI:
+
+- Use the design tokens (`var(--accent)`, `bg-surface`, `text-muted`…). Never hardcode colors.
+- Check both dark and light themes, and a phone-width screen.
+- Prefer fewer, well-designed options over many settings.
+- Keep the bundle small. Discuss new runtime dependencies in an issue first.
+
+## Using AI coding agents
+
+AI-assisted contributions are welcome. Point your agent to [AGENTS.md](AGENTS.md): it explains the architecture, conventions and the checks to run. You remain responsible for the change: review it, run it and test it before opening a PR.
+
+## Code of conduct
+
+This project follows our [Code of Conduct](CODE_OF_CONDUCT.md). Be kind.

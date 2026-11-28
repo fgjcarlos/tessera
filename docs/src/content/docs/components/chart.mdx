@@ -1,0 +1,34 @@
+---
+title: Chart
+description: Real-time line chart with multiple series.
+sidebar: { order: 3 }
+---
+
+import Demo from '../../../components/Demo.svelte';
+
+A fast real-time line chart built on [uPlot](https://github.com/leeoniya/uPlot). Each `msg.topic` becomes a series. Hover to read values at any point in time.
+
+<Demo client:only="svelte" type="chart" height={3} width={720} props={{ label: 'Temperature vs setpoint', unit: '°C', window: 120, maxPoints: 400 }} sim={{ base: 24, amp: 0.3, series: ['Temperature', 'Setpoint'], offset: 0.8 }} />
+
+## Properties
+
+| Property | Type | Default | Description |
+|---|---|---|---|
+| `label` | string | `Chart` | Title |
+| `unit` | string | | Unit shown in the legend |
+| `window` | number | `300` | Visible time window, in seconds |
+| `maxPoints` | number | `2000` | Points kept on the server and in the browser |
+
+## Input
+
+```js
+// append a point to the "Temperature" series
+msg.topic = 'Temperature';
+msg.payload = 24.3;
+msg.timestamp = Date.now(); // optional, defaults to arrival time
+
+// clear the chart
+msg.payload = [];
+```
+
+The server keeps the history, so the chart is full as soon as a browser opens it.

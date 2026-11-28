@@ -1,0 +1,13 @@
+dist
+docs/dist
+docs/.astro
+**/public/icons
+package-lock.json
+dev/
+.github/assets
+# Node-RED editor files embed HTML templates in <script type="text/html">
+nodes/*.html
+# prose: keep hand-written tables and wrapping
+*.md
+*.mdx
+LICENSE

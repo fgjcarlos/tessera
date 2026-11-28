@@ -1,0 +1,49 @@
+<script>
+  import { emit } from '../lib/store.svelte.js';
+  import Icon from '../lib/Icon.svelte';
+
+  let { w } = $props();
+  const on = $derived(!!w.state?.value);
+
+  function toggle() {
+    if (w.props.disabled) return;
+    const next = !on; // read before the optimistic update re-derives `on`
+    w.state = { value: next };
+    emit(w.id, 'change', next);
+  }
+</script>
+
+<button
+  role="switch"
+  aria-checked={on}
+  onclick={toggle}
+  disabled={w.props.disabled}
+  class="tile flex h-full w-full items-center gap-4 px-5 text-left transition-colors hover:border-line-strong disabled:opacity-50"
+>
+  {#if w.props.icon}
+    <span
+      class="grid size-10 shrink-0 place-items-center rounded-xl transition-colors duration-200 {on
+        ? 'bg-accent-soft text-accent'
+        : 'bg-surface-3 text-muted'}"
+    >
+      <Icon name={w.props.icon} size={19} />
+    </span>
+  {/if}
+  <span class="min-w-0 flex-1">
+    <span class="line-clamp-2 block text-[15px] leading-snug font-medium">{w.props.label}</span>
+    <span class="mt-0.5 block truncate text-sm {on ? 'text-accent' : 'text-muted'}">
+      {w.props.description || (on ? 'On' : 'Off')}
+    </span>
+  </span>
+  <span
+    class="relative h-7 w-12 shrink-0 rounded-full transition-colors duration-200 {on
+      ? 'bg-accent'
+      : 'bg-surface-3 ring-1 ring-line-strong ring-inset'}"
+  >
+    <span
+      class="absolute top-1 left-1 size-5 rounded-full bg-white shadow-md transition-transform duration-200 ease-out {on
+        ? 'translate-x-5'
+        : ''}"
+    ></span>
+  </span>
+</button>

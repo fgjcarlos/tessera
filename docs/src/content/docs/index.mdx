@@ -1,0 +1,36 @@
+---
+title: Tessera
+description: Beautiful, fast dashboards for Node-RED.
+template: splash
+hero:
+  tagline: Beautiful, fast dashboards for Node-RED. Polished components out of the box, one simple message contract, and about 50 KB on the wire.
+  actions:
+    - text: Get started
+      link: /tessera/getting-started/
+      icon: right-arrow
+    - text: Browse components
+      link: /tessera/components/stat/
+      variant: minimal
+---
+
+import Showcase from '../../components/Showcase.svelte';
+import { CardGrid, Card } from '@astrojs/starlight/components';
+
+<Showcase client:only="svelte" />
+
+<p style="text-align:center;opacity:.7;margin-top:-1rem">Live: every widget above is the real component, fed by a simulated runtime.</p>
+
+<CardGrid>
+  <Card title="Good-looking by default" icon="star">
+    Typography, spacing, dark and light themes are designed in. No CSS required to ship something you are proud of.
+  </Card>
+  <Card title="One message contract" icon="random">
+    `msg.payload` sets the value, `msg.ui` changes any property at runtime. Every widget, no exceptions.
+  </Card>
+  <Card title="State lives on the server" icon="seti:db">
+    New or reconnecting browsers see the current values and chart history instantly.
+  </Card>
+  <Card title="Light and fast" icon="rocket">
+    Svelte 5 + uPlot. About 50 KB gzipped, smooth on plant-floor tablets and slow links.
+  </Card>
+</CardGrid>

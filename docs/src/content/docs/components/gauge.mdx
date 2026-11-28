@@ -1,0 +1,32 @@
+---
+title: Gauge
+description: A 240° radial gauge with warning and alarm zones.
+sidebar: { order: 2 }
+---
+
+import Demo from '../../../components/Demo.svelte';
+
+A radial gauge for values within a known range. Warning and alarm zones are drawn inside the arc, and the arc changes color when the value enters them.
+
+<Demo client:only="svelte" type="gauge" height={3} width={320} props={{ label: 'Water temperature', unit: '°C', min: 0, max: 40, decimals: 1, warn: 28, alarm: 31 }} sim={{ base: 24, amp: 1.2, min: 0, max: 40 }} />
+
+## Properties
+
+| Property | Type | Default | Description |
+|---|---|---|---|
+| `label` | string | `Gauge` | Title |
+| `unit` | string | | Unit below the value |
+| `min` / `max` | number | `0` / `100` | Range of the arc |
+| `decimals` | number | `1` | Decimal places |
+| `warn` | number | | Start of the amber zone |
+| `alarm` | number | | Start of the red zone |
+
+Recommended size: **3 × 3**.
+
+## Input
+
+```js
+msg.payload = 27.5;
+```
+
+Values outside the range are clamped on the arc but displayed as they are.

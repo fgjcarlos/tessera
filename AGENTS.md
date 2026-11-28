@@ -1,0 +1,61 @@
+# AGENTS.md
+
+Guidance for AI coding agents (Claude Code, Codex, Copilot, Cursor, Gemini…) working on this repository. Humans may find it useful too.
+
+## What this is
+
+Tessera is a dashboard for Node-RED: a set of Node-RED nodes (`tessera-*`) plus a Svelte single-page app served by the Node-RED runtime. Its main goals are **visual quality by default**, **one uniform message contract** and a **small bundle**.
+
+## Commands
+
+```bash
+npm install          # all workspaces (root, ui, docs)
+npm run check        # format check + tests + app build + docs build (run before finishing)
+npm test             # runtime tests only (node:test, ~2 s)
+npm run build        # build the SPA into dist/
+npm run format       # apply Prettier
+npm run dev:nr       # Node-RED test instance on 127.0.0.1:1890, dashboard at /tessera
+```
+
+Always finish with `npm run check` passing.
+
+## Architecture in one minute
+
+- `nodes/tessera.js`: the runtime. A module-level **hub** keeps pages, widgets (with their last state) and connected clients. It serves `dist/` with `serve-static` on `RED.httpNode` and runs a WebSocket at `/<path>/ws` on the Node-RED HTTP server (`upgrade` event).
+- `defineWidget(type, spec)` creates every widget node. `spec.props(config)` → initial props, `spec.initial` → initial state, `spec.input(msg, w)` handles `msg.payload`, `spec.event(ev, value, w, clientId)` handles browser events.
+- **Protocol** (JSON over WS). Server → client: `init`, `state`, `props`, `append`. Client → server: `event`. Details in `DESIGN.md`.
+- **Message contract**: `msg.payload` → value, `msg.ui` → props, outputs carry `{ payload, topic, _client: { id } }`. A message with `_client.id` goes only to that browser and is not stored.
+- `ui/src/lib/store.svelte.js`: reactive client state (Svelte 5 runes) and the socket. Chart points are kept outside the reactive tree on purpose (performance).
+- `ui/src/widgets/*.svelte`: one component per widget, registered in `ui/src/widgets/index.js`. Each receives `w` (`{ id, type, props, state, width, height }`).
+- `docs/`: Astro Starlight. `docs/src/components/Demo.svelte` renders the real widgets fed by a simulated runtime (`dispatch()` from the store).
+
+## Adding a widget (checklist)
+
+1. Runtime: `defineWidget('tessera-<name>', {...})` in `nodes/tessera.js`.
+2. Editor: defaults + template + help in `nodes/tessera.html`.
+3. UI: `ui/src/widgets/<Name>.svelte` + entry in `ui/src/widgets/index.js`.
+4. Docs: `docs/src/content/docs/components/<name>.mdx` with a live `<Demo>`, a properties table, input/output examples.
+5. Tests: cover input → state and event → output in `test/runtime.test.js`.
+6. `CHANGELOG.md` entry under *Unreleased*.
+
+## Conventions
+
+- **Colors only from tokens** (`ui/src/tokens.css`). Use Tailwind token utilities (`bg-surface`, `text-muted`, `border-line`) or `var(--token)`. Verify dark **and** light themes.
+- Svelte 5 runes (`$state`, `$derived`, `$effect`, `$props`). No legacy stores.
+- Formatting: Prettier (`npm run format`). Conventional Commits for messages.
+- Keep dependencies minimal; the bundle is ~50 KB gzipped and should stay small. Icons are fetched lazily from `dist/icons/` (Lucide, copied at build time); never import icon sets into the bundle.
+- Do not commit build output (`dist/`, `docs/dist/`, `**/public/icons`).
+
+## Known pitfalls
+
+- In a Svelte component, **do not name a prop or variable `state`**: it shadows the `$state` rune and breaks compilation silently at runtime. Alias it (`state: initial`).
+- **Class names that match Tailwind utilities** (`outline`, `hidden`, `block`, `ring`…) get Tailwind styles applied. Prefix component-scoped classes (`v-outline`, `s-md`).
+- In Node-RED node `defaults`, **`icon` is reserved** (it's the node's palette icon). Widget icons use `uiIcon` / `uiIconRight` in config and are exposed as `icon` / `iconRight` props.
+- Module-level code in `ui/src/lib` must not touch `window`/`document` unguarded: the docs import it during server rendering.
+- The docs use Tailwind **without preflight**; live demos get a scoped reset in `docs/src/styles/docs.css`.
+
+## Boundaries
+
+- Don't change the WebSocket protocol or the message contract without an issue discussing it.
+- Don't add telemetry, network calls to third parties or CDNs: dashboards often run offline on plant networks.
+- Don't edit `LICENSE` or rewrite git history.

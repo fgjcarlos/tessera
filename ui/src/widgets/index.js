@@ -1,0 +1,8 @@
+import Button from './Button.svelte';
+import Switch from './Switch.svelte';
+import Slider from './Slider.svelte';
+import Stat from './Stat.svelte';
+import Gauge from './Gauge.svelte';
+import Chart from './Chart.svelte';
+
+export const registry = { button: Button, switch: Switch, slider: Slider, stat: Stat, gauge: Gauge, chart: Chart };

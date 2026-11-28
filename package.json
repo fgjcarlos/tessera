@@ -1,0 +1,64 @@
+{
+  "name": "@fgjcarlos/node-red-tessera",
+  "version": "0.0.1",
+  "description": "Modern, beautiful dashboard nodes for Node-RED",
+  "license": "Apache-2.0",
+  "author": "fgjcarlos",
+  "homepage": "https://fgjcarlos.github.io/tessera",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/fgjcarlos/tessera.git"
+  },
+  "keywords": [
+    "node-red",
+    "dashboard",
+    "hmi",
+    "ui",
+    "svelte"
+  ],
+  "node-red": {
+    "version": ">=4.0.0",
+    "nodes": {
+      "tessera": "nodes/tessera.js"
+    }
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "files": [
+    "nodes",
+    "dist",
+    "examples"
+  ],
+  "workspaces": [
+    "ui",
+    "docs"
+  ],
+  "scripts": {
+    "prepack": "npm run build",
+    "build": "npm -w ui run build",
+    "test": "node --test \"test/**/*.test.js\"",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "check": "npm run format:check && npm test && npm run build && npm run docs:build",
+    "dev:ui": "npm -w ui run dev",
+    "dev:nr": "node-red -u dev -s dev/settings.js",
+    "docs:dev": "npm -w docs run dev",
+    "docs:build": "npm -w docs run build"
+  },
+  "dependencies": {
+    "serve-static": "^2.2.0",
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "prettier": "^3.10.1",
+    "prettier-plugin-astro": "^1.1.2",
+    "prettier-plugin-svelte": "^4.2.0"
+  },
+  "bugs": {
+    "url": "https://github.com/fgjcarlos/tessera/issues"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

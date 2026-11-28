@@ -1,0 +1,42 @@
+/* Tailwind utilities + Tessera tokens for live demos, without preflight so
+   Starlight keeps its own base styles. */
+@layer base, starlight, theme, components, utilities;
+@import 'tailwindcss/theme.css' layer(theme);
+@import 'tailwindcss/utilities.css' layer(utilities);
+@import '../../../ui/src/tokens.css';
+@source '../../../ui/src';
+@source '../components';
+
+/* Minimal preflight scoped to live demos (the app ships full Tailwind preflight). */
+@layer base {
+  .tessera-demo *,
+  .tessera-demo ::before,
+  .tessera-demo ::after,
+  .showcase * {
+    box-sizing: border-box;
+    border: 0 solid;
+    margin: 0;
+    padding: 0;
+  }
+  .tessera-demo button,
+  .tessera-demo input {
+    font: inherit;
+    color: inherit;
+    background: transparent;
+  }
+  .tessera-demo svg {
+    display: block;
+  }
+}
+
+:root {
+  --sl-color-accent-low: #0b3330;
+  --sl-color-accent: #14b8a6;
+  --sl-color-accent-high: #99f6e4;
+  --sl-font: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
+}
+:root[data-theme='light'] {
+  --sl-color-accent-low: #ccfbf1;
+  --sl-color-accent: #0d9488;
+  --sl-color-accent-high: #134e4a;
+}

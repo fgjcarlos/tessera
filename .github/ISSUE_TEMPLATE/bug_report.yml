@@ -1,0 +1,51 @@
+name: Bug report
+description: Something doesn't work as expected
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! English, Spanish or Portuguese are fine.
+        Please search [existing issues](https://github.com/fgjcarlos/tessera/issues) first.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you see, and what did you expect instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: The smaller the better. A flow export (Menu → Export → JSON) helps a lot.
+      placeholder: |
+        1. Add a stat node…
+        2. Send msg.payload = …
+        3. …
+    validations:
+      required: true
+  - type: dropdown
+    id: widget
+    attributes:
+      label: Affected widget
+      multiple: true
+      options: [stat, gauge, chart, button, switch, slider, layout / pages, editor (Node-RED), other]
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: Tessera, Node-RED and Node.js versions
+      placeholder: tessera 0.1.0, Node-RED 4.1.0, Node.js 22
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: Browser / device
+      placeholder: Chrome 140 on Android tablet
+  - type: textarea
+    id: extra
+    attributes:
+      label: Screenshots, logs, anything else
+      description: Browser console errors and Node-RED logs are very useful.

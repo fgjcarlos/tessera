@@ -1,0 +1,330 @@
+'use strict';
+
+const path = require('path');
+const fs = require('fs');
+const { WebSocketServer } = require('ws');
+const serveStatic = require('serve-static');
+
+const DIST = path.join(__dirname, '..', 'dist');
+
+module.exports = function (RED) {
+  // ---------------------------------------------------------------- hub
+  // One app per runtime (PoC). Registry is rebuilt on each deploy as nodes
+  // are closed/created; clients receive a fresh `init` after changes settle.
+  const hub = {
+    app: { title: 'tessera', theme: 'dark', path: 'tessera' },
+    pages: new Map(), // id -> { id, title, path, order }
+    widgets: new Map(), // id -> { node, def, state }
+    clients: new Map(), // clientId -> ws
+    seq: 0,
+    initTimer: null,
+
+    snapshot() {
+      return {
+        t: 'init',
+        app: hub.app,
+        pages: [...hub.pages.values()].sort((a, b) => a.order - b.order),
+        widgets: [...hub.widgets.values()].map((w) => ({ ...w.def, state: w.state })),
+      };
+    },
+    scheduleInit() {
+      clearTimeout(hub.initTimer);
+      hub.initTimer = setTimeout(() => hub.broadcast(hub.snapshot()), 250);
+    },
+    send(clientId, obj) {
+      const ws = hub.clients.get(clientId);
+      if (ws && ws.readyState === 1) ws.send(JSON.stringify(obj));
+    },
+    broadcast(obj, exceptId) {
+      const data = JSON.stringify(obj);
+      for (const [id, ws] of hub.clients) {
+        if (id !== exceptId && ws.readyState === 1) ws.send(data);
+      }
+    },
+    // Deliver to one client when msg._client.id is set, else to everyone.
+    deliver(msg, obj) {
+      const cid = msg && msg._client && msg._client.id;
+      if (cid) hub.send(cid, obj);
+      else hub.broadcast(obj);
+    },
+  };
+
+  // ---------------------------------------------------------- transport
+  const wss = new WebSocketServer({ noServer: true });
+  const nodeRoot = (RED.settings.httpNodeRoot || '/').replace(/\/$/, '');
+  const wsPath = () => `${nodeRoot}/${hub.app.path}/ws`;
+
+  function onUpgrade(req, socket, head) {
+    const pathname = (req.url || '').split('?')[0];
+    if (pathname !== wsPath()) return; // let other listeners (editor comms...) handle it
+    wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, req));
+  }
+
+  if (RED.server) {
+    // Survive module reloads: drop a previous listener if present.
+    if (RED.server.__tesseraUpgrade) RED.server.removeListener('upgrade', RED.server.__tesseraUpgrade);
+    RED.server.__tesseraUpgrade = onUpgrade;
+    RED.server.on('upgrade', onUpgrade);
+  }
+
+  wss.on('connection', (ws) => {
+    const clientId = `c${++hub.seq}-${Date.now().toString(36)}`;
+    hub.clients.set(clientId, ws);
+    ws.send(JSON.stringify({ ...hub.snapshot(), clientId }));
+
+    ws.on('message', (raw) => {
+      let m;
+      try {
+        m = JSON.parse(raw);
+      } catch {
+        return;
+      }
+      if (m.t !== 'event') return;
+      const w = hub.widgets.get(m.id);
+      if (w && w.onEvent) {
+        try {
+          w.onEvent(m.event, m.value, clientId);
+        } catch (err) {
+          w.node.error(err);
+        }
+      }
+    });
+    ws.on('close', () => hub.clients.delete(clientId));
+    ws.on('error', () => hub.clients.delete(clientId));
+  });
+
+  // ------------------------------------------------------- static files
+  const mounted = new Set();
+  function mountStatic(p) {
+    if (mounted.has(p)) return;
+    mounted.add(p);
+    RED.httpNode.use(`/${p}`, serveStatic(DIST, { index: 'index.html' }));
+    if (!fs.existsSync(path.join(DIST, 'index.html'))) {
+      RED.log.warn('[tessera] dist/ not built: run `npm run build`');
+    }
+  }
+
+  // Icons for the editor picker (list + preview), served under the admin API.
+  const ICONS = path.join(DIST, 'icons');
+  RED.httpAdmin.get('/tessera/icons/:file', RED.auth.needsPermission('flows.read'), (req, res) => {
+    const f = req.params.file;
+    if (!/^[a-z0-9-]+\.svg$/.test(f) && f !== 'index.json') return res.sendStatus(404);
+    res.sendFile(path.join(ICONS, f), (err) => err && res.sendStatus(404));
+  });
+
+  // --------------------------------------------------------- config nodes
+  function NruiBase(config) {
+    RED.nodes.createNode(this, config);
+    const p = (config.path || 'tessera').replace(/^\/+|\/+$/g, '') || 'tessera';
+    hub.app = {
+      title: config.title || 'tessera',
+      theme: config.theme || 'dark',
+      accent: config.accent || 'teal',
+      path: p,
+    };
+    mountStatic(p);
+    hub.scheduleInit();
+  }
+  RED.nodes.registerType('tessera-base', NruiBase);
+
+  function NruiPage(config) {
+    RED.nodes.createNode(this, config);
+    hub.pages.set(this.id, {
+      id: this.id,
+      title: config.title || 'Page',
+      path: (config.path || this.id).replace(/^\/+/, ''),
+      order: Number(config.order) || 0,
+    });
+    hub.scheduleInit();
+    this.on('close', () => {
+      hub.pages.delete(this.id);
+      hub.scheduleInit();
+    });
+  }
+  RED.nodes.registerType('tessera-page', NruiPage);
+
+  // -------------------------------------------------------- widget factory
+  // spec: { props(config) -> props, initial(config) -> state,
+  //         input(msg, w) -> {state?} | {append?}, event(ev, value, w, clientId) }
+  function defineWidget(type, spec) {
+    function Widget(config) {
+      RED.nodes.createNode(this, config);
+      const node = this;
+      if (!config.page) {
+        node.status({ fill: 'red', shape: 'ring', text: 'no page' });
+        return;
+      }
+      const w = {
+        node,
+        config,
+        def: {
+          id: node.id,
+          type: type.replace(/^tessera-/, ''),
+          page: config.page,
+          order: Number(config.order) || 0,
+          width: Math.min(12, Math.max(1, Number(config.width) || 3)),
+          height: Math.max(1, Number(config.height) || 1),
+          props: spec.props(config),
+        },
+        state: spec.initial ? spec.initial(config) : null,
+      };
+
+      w.setState = (state, msg, exceptId) => {
+        if (!(msg && msg._client && msg._client.id)) w.state = state; // per-client msgs aren't persisted
+        const out = { t: 'state', id: node.id, state };
+        if (exceptId) hub.broadcast(out, exceptId);
+        else hub.deliver(msg, out);
+      };
+      w.emit = (payload, clientId, extra) => {
+        node.send({ payload, topic: config.topic || undefined, _client: { id: clientId }, ...extra });
+      };
+      if (spec.event) w.onEvent = (ev, value, clientId) => spec.event(ev, value, w, clientId);
+
+      hub.widgets.set(node.id, w);
+      hub.scheduleInit();
+
+      node.on('input', (msg, send, done) => {
+        try {
+          if (msg.ui && typeof msg.ui === 'object') {
+            Object.assign(w.def.props, msg.ui);
+            hub.deliver(msg, { t: 'props', id: node.id, props: msg.ui });
+          }
+          if (spec.input && Object.prototype.hasOwnProperty.call(msg, 'payload')) {
+            spec.input(msg, w);
+          }
+          done();
+        } catch (err) {
+          done(err);
+        }
+      });
+
+      node.on('close', () => {
+        hub.widgets.delete(node.id);
+        hub.scheduleInit();
+      });
+    }
+    RED.nodes.registerType(type, Widget);
+  }
+
+  const num = (v, d) => (v === '' || v === undefined || isNaN(Number(v)) ? d : Number(v));
+  const toBool = (v) => v === true || v === 1 || v === 'true' || v === 'on' || v === '1';
+
+  // ------------------------------------------------------------- widgets
+  defineWidget('tessera-button', {
+    props: (c) => ({
+      label: c.label || (c.uiIcon || c.uiIconRight ? '' : 'Button'),
+      variant: c.variant || 'solid',
+      color: c.color || 'accent',
+      size: c.size || 'md',
+      icon: c.uiIcon || '',
+      iconRight: c.uiIconRight || '',
+      fullWidth: c.fullWidth !== false,
+      confirm: c.confirm || '',
+    }),
+    event(ev, _value, w, clientId) {
+      if (ev !== 'click') return;
+      const { node, config } = w;
+      RED.util.evaluateNodeProperty(config.payload, config.payloadType || 'str', node, {}, (err, val) => {
+        if (err) return node.error(err);
+        w.emit(val, clientId);
+      });
+    },
+  });
+
+  defineWidget('tessera-switch', {
+    props: (c) => ({ label: c.label || 'Switch', description: c.description || '', icon: c.uiIcon || '' }),
+    initial: () => ({ value: false }),
+    input(msg, w) {
+      w.setState({ value: toBool(msg.payload) }, msg);
+      if (w.config.passthru) w.node.send(msg);
+    },
+    event(ev, value, w, clientId) {
+      if (ev !== 'change') return;
+      const v = !!value;
+      w.setState({ value: v }, null, clientId);
+      w.emit(v, clientId);
+    },
+  });
+
+  defineWidget('tessera-slider', {
+    props: (c) => ({
+      label: c.label || 'Slider',
+      min: num(c.min, 0),
+      max: num(c.max, 100),
+      step: num(c.step, 1),
+      unit: c.unit || '',
+    }),
+    initial: (c) => ({ value: num(c.min, 0) }),
+    input(msg, w) {
+      w.setState({ value: Number(msg.payload) }, msg);
+      if (w.config.passthru) w.node.send(msg);
+    },
+    event(ev, value, w, clientId) {
+      if (ev !== 'change') return;
+      const v = Number(value);
+      w.setState({ value: v }, null, clientId);
+      w.emit(v, clientId);
+    },
+  });
+
+  const HIST = 40;
+  defineWidget('tessera-stat', {
+    props: (c) => ({
+      label: c.label || 'Value',
+      unit: c.unit || '',
+      decimals: num(c.decimals, 1),
+      icon: c.uiIcon || '',
+      warn: num(c.warn, null),
+      alarm: num(c.alarm, null),
+      sparkline: c.sparkline !== false,
+    }),
+    initial: () => ({ value: null, history: [] }),
+    input(msg, w) {
+      const value = msg.payload;
+      const history = (w.state.history || []).slice(-(HIST - 1));
+      if (typeof value === 'number') history.push(value);
+      w.setState({ value, history, ts: Date.now() }, msg);
+    },
+  });
+
+  defineWidget('tessera-gauge', {
+    props: (c) => ({
+      label: c.label || 'Gauge',
+      unit: c.unit || '',
+      min: num(c.min, 0),
+      max: num(c.max, 100),
+      decimals: num(c.decimals, 1),
+      warn: num(c.warn, null),
+      alarm: num(c.alarm, null),
+    }),
+    initial: () => ({ value: null }),
+    input(msg, w) {
+      w.setState({ value: Number(msg.payload) }, msg);
+    },
+  });
+
+  defineWidget('tessera-chart', {
+    props: (c) => ({
+      label: c.label || 'Chart',
+      unit: c.unit || '',
+      window: num(c.window, 300),
+      maxPoints: num(c.maxPoints, 2000),
+    }),
+    initial: () => ({ points: [] }),
+    input(msg, w) {
+      // [] clears; number appends a point to series msg.topic
+      if (Array.isArray(msg.payload) && msg.payload.length === 0) {
+        return w.setState({ points: [] }, msg);
+      }
+      const y = Number(msg.payload);
+      if (isNaN(y)) return;
+      const p = [Number(msg.timestamp) || Date.now(), msg.topic || 'value', y];
+      const { maxPoints } = w.def.props;
+      if (!(msg._client && msg._client.id)) {
+        w.state.points.push(p);
+        if (w.state.points.length > maxPoints) w.state.points.splice(0, w.state.points.length - maxPoints);
+      }
+      hub.deliver(msg, { t: 'append', id: w.node.id, points: [p] });
+    },
+  });
+};

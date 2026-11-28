@@ -1,0 +1,188 @@
+<script module>
+  import '@fontsource-variable/inter';
+  import 'uplot/dist/uPlot.min.css';
+  import { ui, dispatch, devtools } from '../../../ui/src/lib/store.svelte.js';
+  import { theme } from '../../../ui/src/lib/theme.svelte.js';
+  import { iconConfig } from '../../../ui/src/lib/Icon.svelte';
+
+  iconConfig.base = `${import.meta.env.BASE_URL.replace(/\/?$/, '/')}icons/`;
+
+  // One global emit hook routes events to the demo that owns the widget.
+  const handlers = new Map();
+  devtools.onEmit = (id, event, value) => handlers.get(id)?.(event, value);
+
+  // Follow Starlight's theme switch (it sets data-theme on <html>).
+  if (typeof document !== 'undefined') {
+    const syncTheme = () => (theme.pref = document.documentElement.dataset.theme === 'light' ? 'light' : 'dark');
+    syncTheme();
+    new MutationObserver(syncTheme).observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['data-theme'],
+    });
+  }
+</script>
+
+<script>
+  import { onDestroy } from 'svelte';
+  import { registry } from '../../../ui/src/widgets/index.js';
+
+  /**
+   * type:   widget type (button, switch, slider, stat, gauge, chart)
+   * props:  widget props, as configured in the editor
+   * state:  initial state (named `initial` locally: a `state` binding would shadow the $state rune)
+   * height: rows (1 row = 104px)
+   * width:  preview width in px
+   * sim:    { base, amp, series?: string[], min?, max? } simulated live input
+   * log:    show the output msg panel (defaults to true for input widgets)
+   */
+  let {
+    type,
+    props = {},
+    state: initial = null,
+    height = 1,
+    width = 340,
+    sim = null,
+    log = undefined,
+    bare = false,
+  } = $props();
+
+  const id = `demo-${Math.random().toString(36).slice(2, 9)}`;
+  ui.widgets[id] = {
+    id,
+    type,
+    page: 'docs',
+    order: 0,
+    width: 3,
+    height,
+    props: { ...props },
+    state: type === 'chart' ? null : initial,
+  };
+  const w = ui.widgets[id];
+  const Comp = registry[type];
+  const showLog = log ?? ['button', 'switch', 'slider'].includes(type);
+
+  let out = $state(null);
+  let flash = $state(false);
+  handlers.set(id, (event, value) => {
+    const payload = event === 'click' ? (props.payload ?? 'clicked') : value;
+    out = { payload, topic: props.topic || undefined, _client: { id: 'c1-demo' } };
+    flash = true;
+    setTimeout(() => (flash = false), 400);
+  });
+
+  // ------------------------------------------------------------- simulation
+  let timer;
+  if (sim) {
+    const series = sim.series ?? ['value'];
+    const vals = series.map((_, i) => sim.base + i * (sim.offset ?? 0));
+    const step = (i) => {
+      const target = sim.base + i * (sim.offset ?? 0);
+      vals[i] += (target - vals[i]) * 0.08 + (Math.random() - 0.5) * sim.amp;
+      if (sim.min != null) vals[i] = Math.max(sim.min, vals[i]);
+      if (sim.max != null) vals[i] = Math.min(sim.max, vals[i]);
+      return +vals[i].toFixed(3);
+    };
+    if (type === 'chart') {
+      const now = Date.now();
+      const pts = [];
+      for (let k = 120; k > 0; k--) series.forEach((s, i) => pts.push([now - k * 1000, s, step(i)]));
+      dispatch({ t: 'state', id, state: { points: pts } });
+      timer = setInterval(
+        () => dispatch({ t: 'append', id, points: series.map((s, i) => [Date.now(), s, step(i)]) }),
+        1000,
+      );
+    } else {
+      const history = Array.from({ length: 40 }, () => step(0));
+      dispatch({ t: 'state', id, state: { value: history.at(-1), history } });
+      timer = setInterval(() => {
+        history.push(step(0));
+        history.splice(0, history.length - 40);
+        dispatch({ t: 'state', id, state: { value: history.at(-1), history: [...history] } });
+      }, 1000);
+    }
+  } else if (type === 'chart') {
+    dispatch({ t: 'state', id, state: { points: [] } });
+  }
+
+  onDestroy(() => {
+    clearInterval(timer);
+    handlers.delete(id);
+    delete ui.widgets[id];
+  });
+
+  const json = (v) => JSON.stringify(v);
+</script>
+
+<div class="not-content tessera-demo {bare ? '' : 'framed'}">
+  <div class="stage">
+    <div style:height="{height * 104}px" style:width="min(100%, {width}px)">
+      {#if Comp}<Comp {w} />{/if}
+    </div>
+  </div>
+  {#if showLog}
+    <div class="log" class:flash>
+      <span class="k">output</span>
+      {#if out}
+        <code>
+          msg.payload = <b>{json(out.payload)}</b>{#if out.topic}, msg.topic = {json(out.topic)}{/if}
+        </code>
+      {:else}
+        <span class="hint">interact with the widget…</span>
+      {/if}
+    </div>
+  {/if}
+</div>
+
+<style>
+  .tessera-demo {
+    font-family: var(--font-sans);
+    color: var(--fg);
+    margin-block: 1.25rem;
+  }
+  .framed {
+    border: 1px solid var(--sl-color-gray-5, var(--line));
+    border-radius: 12px;
+    overflow: hidden;
+    background: var(--bg);
+  }
+  .framed .stage {
+    display: grid;
+    place-items: center;
+    padding: 36px 20px;
+    background-image: radial-gradient(var(--line-strong) 1px, transparent 1px);
+    background-size: 16px 16px;
+  }
+  .log {
+    display: flex;
+    gap: 10px;
+    align-items: baseline;
+    padding: 10px 14px;
+    border-top: 1px solid var(--line);
+    background: var(--surface);
+    font-size: 13px;
+    transition: background 0.4s;
+  }
+  .log.flash {
+    background: var(--accent-soft);
+  }
+  .k {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--faint);
+  }
+  .hint {
+    color: var(--faint);
+  }
+  code {
+    font-size: 12.5px;
+    color: var(--muted);
+    background: none;
+    padding: 0;
+  }
+  b {
+    color: var(--fg);
+    font-weight: 600;
+  }
+</style>

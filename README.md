@@ -1,1 +1,72 @@
-# tessera
+<div align="center">
+
+# Tessera
+
+**Beautiful, fast dashboards for Node-RED.**
+
+[Documentation & live components](https://fgjcarlos.github.io/tessera) ·
+[Report a bug](https://github.com/fgjcarlos/tessera/issues/new?template=bug_report.yml) ·
+[Request a feature](https://github.com/fgjcarlos/tessera/issues/new?template=feature_request.yml)
+
+**English** · [Español](README.es.md) · [Português](README.pt.md)
+
+[![CI](https://github.com/fgjcarlos/tessera/actions/workflows/ci.yml/badge.svg)](https://github.com/fgjcarlos/tessera/actions/workflows/ci.yml)
+[![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
+[![Node-RED](https://img.shields.io/badge/Node--RED-%E2%89%A54.0-8f0000)](https://nodered.org)
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/assets/screenshot-dark.png">
+  <img alt="A Tessera dashboard: stats, gauge, real-time chart, switches, slider and button" src=".github/assets/screenshot-light.png" width="860">
+</picture>
+
+</div>
+
+## Why Tessera
+
+- **Looks great out of the box.** Dark and light themes, clean typography and careful spacing. No CSS needed.
+- **One message contract.** `msg.payload` sets the value and `msg.ui` changes any property at runtime, the same way in every widget.
+- **State lives on the server.** New browsers see the current values and chart history instantly.
+- **Light and fast.** About 50 KB gzipped (Svelte 5 + uPlot), smooth on plant-floor tablets.
+- **2,400+ icons** from [Lucide](https://lucide.dev/icons), loaded on demand.
+
+> [!NOTE]
+> Tessera is in early development (v0.x) and **not yet published to npm**. Until the first release, install it from source (see [CONTRIBUTING.md](CONTRIBUTING.md#run-it-locally)). Expect breaking changes until 1.0.
+
+## Install
+
+From your Node-RED user directory (usually `~/.node-red`):
+
+```bash
+npm install @fgjcarlos/node-red-tessera
+```
+
+Restart Node-RED and you'll find a **tessera** category in the palette.
+
+## Quick start
+
+1. Drag a **stat** node onto your flow and create a **page** for it from its settings.
+2. Wire any number into it, for example an inject node that repeats every second.
+3. Deploy and open `http://localhost:1880/tessera`.
+
+<img alt="Tessera in action" src=".github/assets/demo.gif" width="860">
+
+## Components
+
+| | |
+|---|---|
+| [Stat](https://fgjcarlos.github.io/tessera/components/stat/) | Value with unit, thresholds and sparkline |
+| [Gauge](https://fgjcarlos.github.io/tessera/components/gauge/) | Radial gauge with warning and alarm zones |
+| [Chart](https://fgjcarlos.github.io/tessera/components/chart/) | Real-time multi-series line chart |
+| [Button](https://fgjcarlos.github.io/tessera/components/button/) | 4 styles × 5 colors × 4 sizes, icons, confirmation |
+| [Switch](https://fgjcarlos.github.io/tessera/components/switch/) | On/off toggle, in sync across browsers |
+| [Slider](https://fgjcarlos.github.io/tessera/components/slider/) | Numeric input that sends on release |
+
+More are on the way: table, notifications, forms and custom components. See the [docs](https://fgjcarlos.github.io/tessera) for every property and example.
+
+## Contributing
+
+Contributions are welcome, from bug reports to new widgets. Read [CONTRIBUTING.md](CONTRIBUTING.md) to get started. If you use an AI coding agent, point it to [AGENTS.md](AGENTS.md).
+
+## License
+
+[Apache-2.0](LICENSE). Icons by [Lucide](https://lucide.dev) (ISC).
