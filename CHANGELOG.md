@@ -11,6 +11,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - **Sidebar navigation**: app setting `Navigation` = tabs (top) or sidebar (left, with page icons; a drawer on phones).
 - **Page layouts**: `Grid`, `Grid + sidebar (left)` and `Grid + sidebar (right)`. Widgets choose their `Region` (main grid or page sidebar).
 - Page icons (Lucide).
+- **Layout regions** (#6): seven page templates (grid, sidebar left/right, top band, band + sidebar, three columns, two columns), a layout picker with thumbnails in the layout editor, drag splitters to resize sidebars and column splits, drag a region's bottom edge to set its minimum height, **Fit to screen** (no scrolling, rows share the height) and **Full width**.
 
 ## [0.1.2] - 2026-11-28
 

@@ -10,6 +10,7 @@ const { EventEmitter } = require('node:events');
 const WebSocket = require('ws');
 
 const types = {};
+const sockets = new Set(); // every client opened by a test, closed in after()
 const nodes = new Map();
 let server;
 let port;
@@ -56,6 +57,7 @@ function input(node, msg) {
 function client() {
   return new Promise((resolve) => {
     const ws = new WebSocket(`ws://127.0.0.1:${port}/tessera/ws`);
+    sockets.add(ws);
     const inbox = [];
     const waiters = [];
     ws.on('message', (raw) => {
@@ -82,7 +84,7 @@ function client() {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-let page, stat, sw, btn;
+let page, stat, sw, btn, page2, bandStat, lost;
 
 before(async () => {
   server = http.createServer();
@@ -94,11 +96,25 @@ before(async () => {
   stat = create('tessera-stat', { page: page.id, label: 'Temp', unit: '°C', uiIcon: 'thermometer' });
   sw = create('tessera-switch', { page: page.id, label: 'Pump', topic: 'pump', region: 'side' });
   btn = create('tessera-button', { page: page.id, label: 'Go', payload: '42', payloadType: 'num', topic: 'cmd' });
+  page2 = create('tessera-page', {
+    title: 'Plant',
+    path: 'plant',
+    order: 1,
+    layout: 'band-sidebar',
+    regions: { side: { size: 400 }, main: { minRows: 4 }, bogus: { size: 5 }, band: { size: 'x' } },
+    fit: true,
+    fullWidth: 'true',
+  });
+  bandStat = create('tessera-stat', { page: page2.id, label: 'KPI', region: 'band' });
+  lost = create('tessera-stat', { page: page2.id, label: 'Lost', region: 'nowhere' });
   await sleep(300); // let the debounced init settle
 });
 
 after(() => {
+  // A failed assertion can leave a client open: never let that hang the run.
+  for (const ws of sockets) ws.terminate();
   for (const n of nodes.values()) n.emit('close');
+  server.closeAllConnections();
   server.close();
 });
 
@@ -108,7 +124,7 @@ test('a new client receives the app, pages and widgets', async () => {
   assert.equal(init.app.title, 'Test');
   assert.deepEqual(
     init.pages.map((p) => p.title),
-    ['Home'],
+    ['Home', 'Plant'],
   );
   const s = init.widgets.find((w) => w.id === stat.id);
   assert.equal(s.type, 'stat');
@@ -181,5 +197,18 @@ test('layout settings reach the browser: nav, page layout and icon, widget regio
   assert.equal(init.pages[0].icon, 'house');
   assert.equal(init.widgets.find((w) => w.id === sw.id).region, 'side');
   assert.equal(init.widgets.find((w) => w.id === stat.id).region, 'main');
+  ws.close();
+});
+
+test('region templates: layout, sanitized region sizes, fit and full width', async () => {
+  const ws = await client();
+  const init = ws.inbox[0];
+  const p = init.pages.find((x) => x.id === page2.id);
+  assert.equal(p.layout, 'band-sidebar');
+  assert.deepEqual(p.regions, { side: { size: 400 }, main: { minRows: 4 } });
+  assert.equal(p.fit, true);
+  assert.equal(p.fullWidth, true);
+  assert.equal(init.widgets.find((w) => w.id === bandStat.id).region, 'band');
+  assert.equal(init.widgets.find((w) => w.id === lost.id).region, 'main');
   ws.close();
 });

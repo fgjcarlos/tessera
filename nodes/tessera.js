@@ -113,7 +113,40 @@ module.exports = function (RED) {
   });
 
   // --------------------------------------------------------- config nodes
-  const PAGE_LAYOUTS = ['grid', 'sidebar-left', 'sidebar-right'];
+  const PAGE_LAYOUTS = [
+    'grid',
+    'sidebar-left',
+    'sidebar-right',
+    'band',
+    'band-sidebar',
+    'three-columns',
+    'two-columns',
+  ];
+  const REGION_IDS = ['main', 'side', 'band', 'left', 'right', 'col2'];
+
+  // { [regionId]: { size?: number, minRows?: number } } with sane bounds.
+  function cleanRegions(raw) {
+    let r = raw;
+    if (typeof r === 'string') {
+      try {
+        r = JSON.parse(r);
+      } catch {
+        r = {};
+      }
+    }
+    const out = {};
+    for (const id of REGION_IDS) {
+      const v = r && typeof r === 'object' ? r[id] : null;
+      if (!v || typeof v !== 'object') continue;
+      const o = {};
+      const size = Number(v.size);
+      if (Number.isFinite(size) && size > 0) o.size = Math.min(1200, Math.max(10, Math.round(size)));
+      const minRows = Number(v.minRows);
+      if (Number.isFinite(minRows) && minRows > 0) o.minRows = Math.min(30, Math.round(minRows));
+      if (Object.keys(o).length) out[id] = o;
+    }
+    return out;
+  }
 
   function NruiBase(config) {
     RED.nodes.createNode(this, config);
@@ -138,6 +171,9 @@ module.exports = function (RED) {
       path: (config.path || this.id).replace(/^\/+/, ''),
       order: Number(config.order) || 0,
       layout: PAGE_LAYOUTS.includes(config.layout) ? config.layout : 'grid',
+      regions: cleanRegions(config.regions),
+      fit: config.fit === true || config.fit === 'true',
+      fullWidth: config.fullWidth === true || config.fullWidth === 'true',
       icon: config.uiIcon || '',
     });
     hub.scheduleInit();
@@ -169,7 +205,7 @@ module.exports = function (RED) {
           order: Number(config.order) || 0,
           width: Math.min(12, Math.max(1, Number(config.width) || 3)),
           height: Math.max(1, Number(config.height) || 1),
-          region: config.region === 'side' ? 'side' : 'main',
+          region: REGION_IDS.includes(config.region) ? config.region : 'main',
           props: spec.props(config),
         },
         state: spec.initial ? spec.initial(config) : null,

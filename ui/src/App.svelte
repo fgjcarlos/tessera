@@ -1,7 +1,7 @@
 <script>
   import { ui } from './lib/store.svelte.js';
   import { resolved } from './lib/theme.svelte.js';
-  import { layout, syncFromWidgets } from './lib/layout.svelte.js';
+  import { layout, syncFromWidgets, pageGeom } from './lib/layout.svelte.js';
   import Icon from './lib/Icon.svelte';
   import StatusPill from './shell/StatusPill.svelte';
   import ThemeToggle from './shell/ThemeToggle.svelte';
@@ -13,6 +13,7 @@
     Object.values(ui.widgets).filter((w) => w.page === page?.id && (layout.active || w.props.visible !== false)),
   );
   const sidebarNav = $derived(ui.app.nav === 'sidebar');
+  const pg = $derived(page ? pageGeom(page) : null);
   let drawer = $state(false);
 
   $effect(() => {
@@ -63,7 +64,11 @@
 {/snippet}
 
 {#snippet content()}
-  <main class="mx-auto max-w-[1600px] px-4 py-5 md:px-6 md:py-6" class:pb-32={layout.active}>
+  <main
+    class="mx-auto px-4 py-5 md:px-6 md:py-6 {pg?.fullWidth ? 'max-w-none' : 'max-w-[1600px]'}"
+    class:pb-32={layout.active}
+    class:fit-main={pg?.fit}
+  >
     {#if page}
       <h1 class="mb-4 text-xl font-semibold tracking-tight md:mb-5">{page.title}</h1>
       <PageView {page} {widgets} />
@@ -78,7 +83,7 @@
 
 {#if sidebarNav}
   <!-- ---------------------------------------------------- sidebar navigation -->
-  <div class="min-h-dvh lg:pl-64">
+  <div class="chrome-sidebar min-h-dvh lg:pl-64">
     <aside class="fixed inset-y-0 left-0 z-20 hidden w-64 flex-col border-r border-line bg-surface lg:flex">
       <div class="flex h-16 items-center px-5">{@render brand()}</div>
       <div class="flex-1 overflow-y-auto px-3 py-2">{@render sideLinks()}</div>
@@ -127,7 +132,7 @@
   </div>
 {:else}
   <!-- ------------------------------------------------------- tab navigation -->
-  <div class="min-h-dvh">
+  <div class="chrome-tabs min-h-dvh">
     <header class="sticky top-0 z-10 border-b border-line bg-bg/80 backdrop-blur-xl">
       <div class="mx-auto flex h-14 max-w-[1600px] items-center gap-4 px-4 md:px-6">
         {@render brand()}
@@ -164,6 +169,21 @@
 {/if}
 
 <style>
+  /* height taken by the app chrome above the page (used by fit-to-screen and sticky sidebars) */
+  .chrome-tabs,
+  .chrome-sidebar {
+    --chrome: 56px;
+  }
+  @media (min-width: 1024px) {
+    .chrome-sidebar {
+      --chrome: 0px;
+    }
+    .fit-main {
+      display: flex;
+      flex-direction: column;
+      height: calc(100dvh - var(--chrome));
+    }
+  }
   .drawer {
     animation: slide-in 0.2s ease-out;
   }

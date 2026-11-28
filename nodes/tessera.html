@@ -21,6 +21,9 @@
       path: { value: 'home' },
       order: { value: 0 },
       layout: { value: 'grid' },
+      regions: { value: {} },
+      fit: { value: false },
+      fullWidth: { value: false },
       uiIcon: { value: '' },
     },
     label: function () { return this.title || 'Page'; },
@@ -246,8 +249,11 @@
   <div class="form-row"><label for="node-config-input-path">Path</label><input type="text" id="node-config-input-path"></div>
   <div class="form-row"><label for="node-config-input-order">Order</label><input type="number" id="node-config-input-order"></div>
   <div class="form-row"><label for="node-config-input-layout">Layout</label>
-    <select id="node-config-input-layout"><option value="grid">Grid</option><option value="sidebar-left">Grid + sidebar (left)</option><option value="sidebar-right">Grid + sidebar (right)</option></select></div>
+    <select id="node-config-input-layout"><option value="grid">Grid</option><option value="sidebar-left">Sidebar left</option><option value="sidebar-right">Sidebar right</option><option value="band">Top band + grid</option><option value="band-sidebar">Top band + sidebar</option><option value="three-columns">Three columns</option><option value="two-columns">Two columns</option></select></div>
+  <div class="form-row"><label>&nbsp;</label><label for="node-config-input-fit" style="width:auto"><input type="checkbox" id="node-config-input-fit" style="width:auto"> Fit to screen (no scrolling)</label></div>
+  <div class="form-row"><label>&nbsp;</label><label for="node-config-input-fullWidth" style="width:auto"><input type="checkbox" id="node-config-input-fullWidth" style="width:auto"> Full width</label></div>
   <div class="form-row"><label for="node-config-input-uiIcon">Icon</label><input type="text" id="node-config-input-uiIcon" style="width:200px"></div>
+  <div class="form-tips">Region sizes are set by dragging in the layout editor (Tessera sidebar → Edit layout).</div>
 </script>
 
 <!-- shared rows are repeated per template: Node-RED needs one template per type -->
@@ -264,7 +270,7 @@
   <div class="form-row"><label for="node-input-payload">Payload</label><input type="text" id="node-input-payload"><input type="hidden" id="node-input-payloadType"></div>
   <div class="form-row"><label for="node-input-topic">Topic</label><input type="text" id="node-input-topic"></div>
   <div class="form-row"><label for="node-input-confirm">Confirm</label><input type="text" id="node-input-confirm" placeholder="optional question"></div>
-  <div class="form-row"><label for="node-input-region">Region</label><select id="node-input-region" style="width:160px"><option value="main">Main grid</option><option value="side">Page sidebar</option></select></div>
+  <div class="form-row"><label for="node-input-region">Region</label><select id="node-input-region" style="width:180px"><option value="main">Main grid</option><option value="side">Sidebar</option><option value="band">Top band</option><option value="left">Left column</option><option value="right">Right column</option><option value="col2">Second column</option></select></div>
   <div class="form-row"><label>Size</label><input type="number" id="node-input-width" style="width:70px" title="columns 1-12"> × <input type="number" id="node-input-height" style="width:70px" title="rows"> &nbsp; Order <input type="number" id="node-input-order" style="width:70px"></div>
   <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
   <div class="form-tips">Icons: any <a href="https://lucide.dev/icons" target="_blank">Lucide</a> name. Change any property at runtime with <code>msg.ui</code>, e.g. <code>{ loading: true }</code>.</div>
@@ -277,7 +283,7 @@
   <div class="form-row"><label for="node-input-description">Description</label><input type="text" id="node-input-description"></div>
   <div class="form-row"><label for="node-input-topic">Topic</label><input type="text" id="node-input-topic"></div>
   <div class="form-row"><label>&nbsp;</label><label for="node-input-passthru" style="width:auto"><input type="checkbox" id="node-input-passthru" style="width:auto"> Pass input messages through</label></div>
-  <div class="form-row"><label for="node-input-region">Region</label><select id="node-input-region" style="width:160px"><option value="main">Main grid</option><option value="side">Page sidebar</option></select></div>
+  <div class="form-row"><label for="node-input-region">Region</label><select id="node-input-region" style="width:180px"><option value="main">Main grid</option><option value="side">Sidebar</option><option value="band">Top band</option><option value="left">Left column</option><option value="right">Right column</option><option value="col2">Second column</option></select></div>
   <div class="form-row"><label>Size</label><input type="number" id="node-input-width" style="width:70px"> × <input type="number" id="node-input-height" style="width:70px"> &nbsp; Order <input type="number" id="node-input-order" style="width:70px"></div>
   <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
 </script>
@@ -289,7 +295,7 @@
   <div class="form-row"><label for="node-input-unit">Unit</label><input type="text" id="node-input-unit"></div>
   <div class="form-row"><label for="node-input-topic">Topic</label><input type="text" id="node-input-topic"></div>
   <div class="form-row"><label>&nbsp;</label><label for="node-input-passthru" style="width:auto"><input type="checkbox" id="node-input-passthru" style="width:auto"> Pass input messages through</label></div>
-  <div class="form-row"><label for="node-input-region">Region</label><select id="node-input-region" style="width:160px"><option value="main">Main grid</option><option value="side">Page sidebar</option></select></div>
+  <div class="form-row"><label for="node-input-region">Region</label><select id="node-input-region" style="width:180px"><option value="main">Main grid</option><option value="side">Sidebar</option><option value="band">Top band</option><option value="left">Left column</option><option value="right">Right column</option><option value="col2">Second column</option></select></div>
   <div class="form-row"><label>Size</label><input type="number" id="node-input-width" style="width:70px"> × <input type="number" id="node-input-height" style="width:70px"> &nbsp; Order <input type="number" id="node-input-order" style="width:70px"></div>
   <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
 </script>
@@ -300,7 +306,7 @@
   <div class="form-row"><label for="node-input-uiIcon">Icon</label><input type="text" id="node-input-uiIcon" style="width:200px"></div>
   <div class="form-row"><label for="node-input-unit">Unit</label><input type="text" id="node-input-unit" style="width:100px"> decimals <input type="number" id="node-input-decimals" style="width:60px"></div>
   <div class="form-row"><label>Limits</label>warn ≥ <input type="number" id="node-input-warn" style="width:80px"> alarm ≥ <input type="number" id="node-input-alarm" style="width:80px"></div>
-  <div class="form-row"><label for="node-input-region">Region</label><select id="node-input-region" style="width:160px"><option value="main">Main grid</option><option value="side">Page sidebar</option></select></div>
+  <div class="form-row"><label for="node-input-region">Region</label><select id="node-input-region" style="width:180px"><option value="main">Main grid</option><option value="side">Sidebar</option><option value="band">Top band</option><option value="left">Left column</option><option value="right">Right column</option><option value="col2">Second column</option></select></div>
   <div class="form-row"><label>Size</label><input type="number" id="node-input-width" style="width:70px"> × <input type="number" id="node-input-height" style="width:70px"> &nbsp; Order <input type="number" id="node-input-order" style="width:70px"></div>
   <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
 </script>
@@ -311,7 +317,7 @@
   <div class="form-row"><label>Range</label><input type="number" id="node-input-min" style="width:80px"> – <input type="number" id="node-input-max" style="width:80px"></div>
   <div class="form-row"><label for="node-input-unit">Unit</label><input type="text" id="node-input-unit" style="width:100px"> decimals <input type="number" id="node-input-decimals" style="width:60px"></div>
   <div class="form-row"><label>Limits</label>warn ≥ <input type="number" id="node-input-warn" style="width:80px"> alarm ≥ <input type="number" id="node-input-alarm" style="width:80px"></div>
-  <div class="form-row"><label for="node-input-region">Region</label><select id="node-input-region" style="width:160px"><option value="main">Main grid</option><option value="side">Page sidebar</option></select></div>
+  <div class="form-row"><label for="node-input-region">Region</label><select id="node-input-region" style="width:180px"><option value="main">Main grid</option><option value="side">Sidebar</option><option value="band">Top band</option><option value="left">Left column</option><option value="right">Right column</option><option value="col2">Second column</option></select></div>
   <div class="form-row"><label>Size</label><input type="number" id="node-input-width" style="width:70px"> × <input type="number" id="node-input-height" style="width:70px"> &nbsp; Order <input type="number" id="node-input-order" style="width:70px"></div>
   <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
 </script>
@@ -321,7 +327,7 @@
   <div class="form-row"><label for="node-input-label">Label</label><input type="text" id="node-input-label"></div>
   <div class="form-row"><label for="node-input-unit">Unit</label><input type="text" id="node-input-unit"></div>
   <div class="form-row"><label>Window</label><input type="number" id="node-input-window" style="width:80px"> s, max <input type="number" id="node-input-maxPoints" style="width:80px"> points</div>
-  <div class="form-row"><label for="node-input-region">Region</label><select id="node-input-region" style="width:160px"><option value="main">Main grid</option><option value="side">Page sidebar</option></select></div>
+  <div class="form-row"><label for="node-input-region">Region</label><select id="node-input-region" style="width:180px"><option value="main">Main grid</option><option value="side">Sidebar</option><option value="band">Top band</option><option value="left">Left column</option><option value="right">Right column</option><option value="col2">Second column</option></select></div>
   <div class="form-row"><label>Size</label><input type="number" id="node-input-width" style="width:70px"> × <input type="number" id="node-input-height" style="width:70px"> &nbsp; Order <input type="number" id="node-input-order" style="width:70px"></div>
   <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
 </script>
@@ -343,6 +349,8 @@
   // Changes become regular editor edits: undoable (Ctrl+Z) and applied on Deploy.
   const WIDGETS = ['button', 'switch', 'slider', 'stat', 'gauge', 'chart'].map((t) => 'tessera-' + t);
   const LAYOUT_KEYS = ['width', 'height', 'order', 'region'];
+  const REGION_IDS = ['main', 'side', 'band', 'left', 'right', 'col2'];
+  const PAGE_KEYS = ['layout', 'regions', 'fit', 'fullWidth'];
   const windows = new Set();
 
   function widgetState() {
@@ -354,13 +362,27 @@
         width: Number(n.width) || 3,
         height: Number(n.height) || 1,
         order: Number(n.order) || 0,
-        region: n.region === 'side' ? 'side' : 'main',
+        region: REGION_IDS.includes(n.region) ? n.region : 'main',
       };
     });
     return out;
   }
 
-  function applyLayout(changes) {
+  function pageState() {
+    const out = {};
+    RED.nodes.eachConfig((n) => {
+      if (n.type !== 'tessera-page') return;
+      out[n.id] = {
+        layout: n.layout || 'grid',
+        regions: n.regions && typeof n.regions === 'object' ? n.regions : {},
+        fit: n.fit === true,
+        fullWidth: n.fullWidth === true,
+      };
+    });
+    return out;
+  }
+
+  function applyLayout(changes, pages) {
     const wasDirty = RED.nodes.dirty();
     const events = [];
     Object.keys(changes || {}).forEach((id) => {
@@ -370,9 +392,28 @@
       LAYOUT_KEYS.forEach((k) => {
         if (!(k in changes[id])) return;
         let v = changes[id][k];
-        if (k === 'region') v = v === 'side' ? 'side' : 'main';
+        if (k === 'region') v = REGION_IDS.includes(v) ? v : 'main';
         else v = Math.max(k === 'order' ? 0 : 1, Math.min(k === 'width' ? 12 : 99, Math.round(Number(v) || 0)));
         if (String(n[k]) === String(v)) return;
+        old[k] = n[k];
+        n[k] = v;
+      });
+      if (!Object.keys(old).length) return;
+      events.push({ t: 'edit', node: n, changes: old, changed: n.changed, dirty: wasDirty });
+      n.changed = true;
+      n.dirty = true;
+    });
+    Object.keys(pages || {}).forEach((id) => {
+      const n = RED.nodes.node(id);
+      if (!n || n.type !== 'tessera-page') return;
+      const old = {};
+      PAGE_KEYS.forEach((k) => {
+        if (!(k in pages[id])) return;
+        let v = pages[id][k];
+        if (k === 'fit' || k === 'fullWidth') v = v === true;
+        if (k === 'layout') v = String(v);
+        if (k === 'regions') v = v && typeof v === 'object' ? JSON.parse(JSON.stringify(v)) : {};
+        if (JSON.stringify(n[k]) === JSON.stringify(v)) return;
         old[k] = n[k];
         n[k] = v;
       });
@@ -393,15 +434,15 @@
     const m = e.data;
     if (!m || m.source !== 'tessera' || e.origin !== location.origin || !windows.has(e.source)) return;
     const reply = (msg) => e.source.postMessage(Object.assign({ source: 'tessera' }, msg), e.origin);
-    if (m.type === 'hello') reply({ type: 'state', widgets: widgetState() });
+    if (m.type === 'hello') reply({ type: 'state', widgets: widgetState(), pages: pageState() });
     if (m.type === 'apply') {
-      const count = applyLayout(m.changes);
+      const count = applyLayout(m.changes, m.pages);
       let deployed = false;
       if (m.deploy && RED.nodes.dirty()) {
         RED.actions.invoke('core:deploy-flows');
         deployed = true;
       }
-      if (count) RED.notify('Tessera: layout updated for ' + count + ' widget' + (count > 1 ? 's' : '') + (deployed ? ', deploying…' : '. Deploy to publish it.'), 'success');
+      if (count) RED.notify('Tessera: layout updated (' + count + ' change' + (count > 1 ? 's' : '') + ')' + (deployed ? ', deploying…' : '. Deploy to publish it.'), 'success');
       reply({ type: 'applied', count: count, deployed: deployed });
     }
   });

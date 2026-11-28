@@ -1,20 +1,25 @@
 // Visual layout editor state. Active when the dashboard is opened with
-// `?edit` (the Node-RED editor's Tessera sidebar does that). Geometry edits
-// live in a local draft; "Apply" sends them to the editor window that opened
-// us, where they become normal, undoable node edits.
+// `?edit` (the Node-RED editor's Tessera sidebar does that). Geometry and
+// page-layout edits live in a local draft; "Apply" sends them to the editor
+// window that opened us, where they become normal, undoable node edits.
 
 import { ui } from './store.svelte.js';
 
 const KEYS = ['width', 'height', 'order', 'region'];
+const PAGE_KEYS = ['layout', 'regions', 'fit', 'fullWidth'];
 const hasWindow = typeof window !== 'undefined';
+const clone = (v) => JSON.parse(JSON.stringify(v));
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 export const layout = $state({
   active: hasWindow && new URLSearchParams(location.search).has('edit'),
   linked: false, // the Node-RED editor answered our hello
-  baseline: {}, // id -> geometry as the editor currently has it
-  draft: {}, // id -> geometry being edited
-  history: [], // previous drafts, for undo
-  dragging: null, // id being moved or resized
+  baseline: {}, // widget id -> geometry as the editor currently has it
+  draft: {}, // widget id -> geometry being edited
+  pageBaseline: {}, // page id -> { layout, regions, fit, fullWidth }
+  pageDraft: {},
+  history: [], // previous { draft, pageDraft } snapshots, for undo
+  dragging: null, // widget id or region id being moved or resized
   notice: '',
 });
 
@@ -29,23 +34,39 @@ export function geom(w) {
   };
 }
 
-function pick(g) {
-  return { width: g.width, height: g.height, order: g.order, region: g.region ?? 'main' };
+/** Page layout settings to render with. */
+export function pageGeom(p) {
+  const d = layout.active ? layout.pageDraft[p.id] : null;
+  return {
+    layout: d?.layout ?? p.layout ?? 'grid',
+    regions: d?.regions ?? p.regions ?? {},
+    fit: d?.fit ?? p.fit ?? false,
+    fullWidth: d?.fullWidth ?? p.fullWidth ?? false,
+  };
 }
 
-function snapshot() {
-  return JSON.parse(JSON.stringify(layout.draft));
-}
+const pick = (g) => ({ width: g.width, height: g.height, order: g.order, region: g.region ?? 'main' });
+const pickPage = (p) => ({
+  layout: p.layout ?? 'grid',
+  regions: clone(p.regions ?? {}),
+  fit: !!p.fit,
+  fullWidth: !!p.fullWidth,
+});
+const snapshot = () => ({ draft: clone(layout.draft), pageDraft: clone(layout.pageDraft) });
 
-/** Seed draft/baseline from deployed widgets (and editor values when linked). */
+/** Seed drafts from deployed widgets and pages (editor values win when linked). */
 export function syncFromWidgets() {
   for (const w of Object.values(ui.widgets)) {
     if (!layout.baseline[w.id]) layout.baseline[w.id] = pick(w);
     if (!layout.draft[w.id]) layout.draft[w.id] = { ...layout.baseline[w.id] };
   }
+  for (const p of ui.pages) {
+    if (!layout.pageBaseline[p.id]) layout.pageBaseline[p.id] = pickPage(p);
+    if (!layout.pageDraft[p.id]) layout.pageDraft[p.id] = clone(layout.pageBaseline[p.id]);
+  }
 }
 
-/** Start a gesture: remember the draft so it can be undone as one step. */
+/** Start a gesture: remember the drafts so it can be undone as one step. */
 export function begin(id) {
   layout.history.push(snapshot());
   if (layout.history.length > 100) layout.history.shift();
@@ -54,16 +75,36 @@ export function begin(id) {
 
 export function end() {
   layout.dragging = null;
-  // drop a no-op history entry
   const last = layout.history.at(-1);
-  if (last && JSON.stringify(last) === JSON.stringify(layout.draft)) layout.history.pop();
+  if (last && same(last, snapshot())) layout.history.pop();
 }
 
 export function set(id, patch) {
   layout.draft[id] = { ...layout.draft[id], ...patch };
 }
 
-/** Rewrite `order` for a page so it follows `ids` (all regions, in display order). */
+export function setPage(id, patch) {
+  layout.pageDraft[id] = { ...layout.pageDraft[id], ...patch };
+}
+
+/** One-shot page change (template picker, toggles): its own undo step. */
+export function changePage(id, patch) {
+  begin(id);
+  setPage(id, patch);
+  end();
+}
+
+/** Set one region's size or minRows (undefined removes the key). */
+export function setRegion(pageId, region, patch) {
+  const regions = clone(layout.pageDraft[pageId]?.regions ?? {});
+  const r = { ...regions[region], ...patch };
+  for (const k of Object.keys(r)) if (r[k] === undefined || r[k] === 0) delete r[k];
+  if (Object.keys(r).length) regions[region] = r;
+  else delete regions[region];
+  setPage(pageId, { regions });
+}
+
+/** Rewrite `order` so it follows `ids` (all regions, in display order). */
 export function reorder(ids) {
   ids.forEach((id, i) => {
     if (layout.draft[id].order !== i) layout.draft[id].order = i;
@@ -72,25 +113,41 @@ export function reorder(ids) {
 
 export function undo() {
   const prev = layout.history.pop();
-  if (prev) layout.draft = prev;
+  if (!prev) return;
+  layout.draft = prev.draft;
+  layout.pageDraft = prev.pageDraft;
 }
 
 export function revert() {
   layout.history.push(snapshot());
-  layout.draft = JSON.parse(JSON.stringify(layout.baseline));
+  layout.draft = clone(layout.baseline);
+  layout.pageDraft = clone(layout.pageBaseline);
 }
 
-/** Widgets whose draft differs from what the editor has. */
+/** What differs from the editor: { widgets: {id: diff}, pages: {id: diff} }. */
 export function changes() {
-  const out = {};
+  const widgets = {};
   for (const [id, d] of Object.entries(layout.draft)) {
     const b = layout.baseline[id];
     if (!b) continue;
     const diff = {};
     for (const k of KEYS) if (d[k] !== b[k]) diff[k] = d[k];
-    if (Object.keys(diff).length) out[id] = diff;
+    if (Object.keys(diff).length) widgets[id] = diff;
   }
-  return out;
+  const pages = {};
+  for (const [id, d] of Object.entries(layout.pageDraft)) {
+    const b = layout.pageBaseline[id];
+    if (!b) continue;
+    const diff = {};
+    for (const k of PAGE_KEYS) if (!same(d[k], b[k])) diff[k] = clone(d[k]);
+    if (Object.keys(diff).length) pages[id] = diff;
+  }
+  return { widgets, pages };
+}
+
+export function changeCount() {
+  const c = changes();
+  return Object.keys(c.widgets).length + Object.keys(c.pages).length;
 }
 
 // ------------------------------------------------------------ editor link
@@ -106,8 +163,8 @@ function post(msg) {
 
 export function apply(deploy = false) {
   const c = changes();
-  if (!Object.keys(c).length || !layout.linked) return;
-  post({ type: 'apply', changes: c, deploy });
+  if (!layout.linked || !(Object.keys(c.widgets).length || Object.keys(c.pages).length)) return;
+  post({ type: 'apply', changes: c.widgets, pages: c.pages, deploy });
 }
 
 if (layout.active && hasWindow) {
@@ -115,19 +172,24 @@ if (layout.active && hasWindow) {
     const m = e.data;
     if (!m || m.source !== 'tessera' || e.origin !== location.origin || e.source !== editor) return;
     if (m.type === 'state') {
-      // The editor may hold undeployed layout edits: start from those.
+      // The editor may hold undeployed edits: start from those.
       layout.linked = true;
-      for (const [id, g] of Object.entries(m.widgets)) {
+      for (const [id, g] of Object.entries(m.widgets ?? {})) {
         layout.baseline[id] = pick(g);
         layout.draft[id] = pick(g);
+      }
+      for (const [id, p] of Object.entries(m.pages ?? {})) {
+        layout.pageBaseline[id] = pickPage(p);
+        layout.pageDraft[id] = pickPage(p);
       }
       layout.history = [];
     }
     if (m.type === 'applied') {
-      layout.baseline = JSON.parse(JSON.stringify(layout.draft));
+      layout.baseline = clone(layout.draft);
+      layout.pageBaseline = clone(layout.pageDraft);
       layout.notice = m.deployed
         ? 'Applied and deploying…'
-        : `Applied to Node-RED (${m.count} widget${m.count === 1 ? '' : 's'}). Deploy to publish.`;
+        : `Applied to Node-RED (${m.count} change${m.count === 1 ? '' : 's'}). Deploy to publish.`;
       setTimeout(() => (layout.notice = ''), 4000);
     }
   });
