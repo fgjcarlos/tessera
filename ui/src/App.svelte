@@ -1,127 +1,175 @@
 <script>
   import { ui } from './lib/store.svelte.js';
-  import { resolved, toggle } from './lib/theme.svelte.js';
-  import { registry } from './widgets/index.js';
+  import { resolved } from './lib/theme.svelte.js';
+  import { layout, syncFromWidgets } from './lib/layout.svelte.js';
+  import Icon from './lib/Icon.svelte';
+  import StatusPill from './shell/StatusPill.svelte';
+  import ThemeToggle from './shell/ThemeToggle.svelte';
+  import PageView from './shell/PageView.svelte';
+  import EditToolbar from './shell/EditToolbar.svelte';
 
   const page = $derived(ui.pages.find((p) => p.path === ui.route) ?? ui.pages[0]);
   const widgets = $derived(
-    Object.values(ui.widgets)
-      .filter((w) => w.page === page?.id && w.props.visible !== false)
-      .sort((a, b) => a.order - b.order),
+    Object.values(ui.widgets).filter((w) => w.page === page?.id && (layout.active || w.props.visible !== false)),
   );
+  const sidebarNav = $derived(ui.app.nav === 'sidebar');
+  let drawer = $state(false);
 
   $effect(() => {
     const root = document.documentElement;
     root.dataset.theme = resolved();
     root.dataset.accent = ui.app.accent ?? 'teal';
-    document.title = page ? `${page.title} · ${ui.app.title}` : ui.app.title;
+    document.title = `${layout.active ? 'Edit · ' : ''}${page ? `${page.title} · ` : ''}${ui.app.title}`;
   });
 
-  // Mobile (4-column grid): narrow, compact widgets take half; the rest full width.
-  const compact = new Set(['stat', 'switch', 'button']);
-  const spanSm = (w) => (w.width <= 3 && w.height === 1 && compact.has(w.type) ? 2 : 4);
+  // Keep the layout draft in step with deployed widgets.
+  $effect(() => {
+    if (layout.active && ui.widgets) syncFromWidgets();
+  });
 
-  const statusText = { live: 'Live', connecting: 'Connecting', offline: 'Reconnecting' };
+  // Close the mobile drawer when navigating.
+  $effect(() => {
+    void ui.route;
+    drawer = false;
+  });
+
+  const href = (p) => `${layout.active ? '?edit=1' : ''}#/${p.path}`;
 </script>
 
-<div class="min-h-dvh">
-  <header class="sticky top-0 z-10 border-b border-line bg-bg/80 backdrop-blur-xl">
-    <div class="mx-auto flex h-14 max-w-[1600px] items-center gap-4 px-4 md:px-6">
-      <div class="flex min-w-0 items-center gap-2.5">
-        <span class="size-2.5 shrink-0 rounded-[3px] bg-accent"></span>
-        <span class="truncate text-[15px] font-semibold tracking-tight">{ui.app.title}</span>
-      </div>
+{#snippet brand()}
+  <div class="flex min-w-0 items-center gap-2.5">
+    <span class="size-2.5 shrink-0 rounded-[3px] bg-accent"></span>
+    <span class="truncate text-[15px] font-semibold tracking-tight">{ui.app.title}</span>
+  </div>
+{/snippet}
 
-      {#if ui.pages.length > 1}
-        <nav class="-mx-1 flex min-w-0 flex-1 gap-1 overflow-x-auto px-1" aria-label="Pages">
-          {#each ui.pages as p (p.id)}
-            <a
-              href={`#/${p.path}`}
-              class="rounded-lg px-3 py-1.5 text-sm whitespace-nowrap transition-colors
-                {p.id === page?.id
-                ? 'bg-surface-3 text-fg font-medium'
-                : 'text-muted hover:text-fg hover:bg-surface-2'}"
-              aria-current={p.id === page?.id ? 'page' : undefined}
-            >
-              {p.title}
-            </a>
-          {/each}
-        </nav>
-      {:else}
-        <div class="flex-1"></div>
-      {/if}
-
-      <div class="flex shrink-0 items-center gap-2">
-        <span
-          class="flex items-center gap-2 rounded-full border border-line px-2.5 py-1 text-xs text-muted"
-          title={ui.clientId ?? ''}
-        >
-          <span class="relative flex size-2">
-            {#if ui.status === 'live'}
-              <span class="absolute inline-flex size-full animate-ping rounded-full bg-ok opacity-40"></span>
-            {/if}
-            <span class="relative inline-flex size-2 rounded-full {ui.status === 'live' ? 'bg-ok' : 'bg-warn'}"></span>
-          </span>
-          <span class="hidden sm:inline">{statusText[ui.status]}</span>
+{#snippet sideLinks()}
+  <nav class="flex flex-col gap-0.5" aria-label="Pages">
+    {#each ui.pages as p (p.id)}
+      {@const current = p.id === page?.id}
+      <a
+        href={href(p)}
+        class="flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors
+          {current ? 'bg-surface-3 font-medium text-fg' : 'text-muted hover:bg-surface-2 hover:text-fg'}"
+        aria-current={current ? 'page' : undefined}
+      >
+        <span class="grid size-5 place-items-center {current ? 'text-accent' : ''}">
+          <Icon name={p.icon || 'layout-grid'} size={17} />
         </span>
-        <button
-          onclick={toggle}
-          class="grid size-8 place-items-center rounded-lg text-muted transition-colors hover:bg-surface-2 hover:text-fg"
-          aria-label="Toggle theme"
-        >
-          {#if resolved() === 'dark'}
-            <svg
-              viewBox="0 0 24 24"
-              class="size-[18px]"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.8"
-              stroke-linecap="round"
-            >
-              <circle cx="12" cy="12" r="4" /><path
-                d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"
-              />
-            </svg>
-          {:else}
-            <svg
-              viewBox="0 0 24 24"
-              class="size-[18px]"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.8"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            >
-              <path
-                d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"
-              />
-            </svg>
-          {/if}
-        </button>
-      </div>
-    </div>
-  </header>
+        <span class="truncate">{p.title}</span>
+      </a>
+    {/each}
+  </nav>
+{/snippet}
 
-  <main class="mx-auto max-w-[1600px] px-4 py-5 md:px-6 md:py-6">
+{#snippet content()}
+  <main class="mx-auto max-w-[1600px] px-4 py-5 md:px-6 md:py-6" class:pb-32={layout.active}>
     {#if page}
       <h1 class="mb-4 text-xl font-semibold tracking-tight md:mb-5">{page.title}</h1>
-      {#if widgets.length}
-        <div class="board">
-          {#each widgets as w (w.id)}
-            {@const C = registry[w.type]}
-            <div class="cell" style:--w={w.width} style:--w-sm={spanSm(w)} style:--h={w.height}>
-              {#if C}<C {w} />{/if}
-            </div>
-          {/each}
-        </div>
-      {:else}
-        <p class="text-muted">No widgets on this page yet.</p>
-      {/if}
+      <PageView {page} {widgets} />
     {:else if ui.status === 'live'}
       <div class="grid place-items-center py-32 text-center">
         <p class="font-medium">Nothing to show</p>
-        <p class="mt-1 text-sm text-muted">Add an tessera page and some widgets in Node-RED, then deploy.</p>
+        <p class="mt-1 text-sm text-muted">Add a Tessera page and some widgets in Node-RED, then deploy.</p>
       </div>
     {/if}
   </main>
-</div>
+{/snippet}
+
+{#if sidebarNav}
+  <!-- ---------------------------------------------------- sidebar navigation -->
+  <div class="min-h-dvh lg:pl-64">
+    <aside class="fixed inset-y-0 left-0 z-20 hidden w-64 flex-col border-r border-line bg-surface lg:flex">
+      <div class="flex h-16 items-center px-5">{@render brand()}</div>
+      <div class="flex-1 overflow-y-auto px-3 py-2">{@render sideLinks()}</div>
+      <div class="flex items-center justify-between border-t border-line px-4 py-3">
+        <StatusPill compact={false} />
+        <ThemeToggle />
+      </div>
+    </aside>
+
+    <header
+      class="sticky top-0 z-10 flex h-14 items-center gap-3 border-b border-line bg-bg/80 px-4 backdrop-blur-xl lg:hidden"
+    >
+      <button
+        class="grid size-9 place-items-center rounded-lg text-muted hover:bg-surface-2 hover:text-fg"
+        onclick={() => (drawer = true)}
+        aria-label="Open navigation"
+      >
+        <Icon name="menu" size={20} />
+      </button>
+      <div class="min-w-0 flex-1">{@render brand()}</div>
+      <StatusPill compact />
+      <ThemeToggle />
+    </header>
+
+    {#if drawer}
+      <div class="fixed inset-0 z-30 lg:hidden" role="dialog" aria-modal="true" aria-label="Navigation">
+        <button class="absolute inset-0 bg-black/50" onclick={() => (drawer = false)} aria-label="Close navigation"
+        ></button>
+        <div class="drawer absolute inset-y-0 left-0 flex w-72 max-w-[85vw] flex-col bg-surface shadow-2xl">
+          <div class="flex h-14 items-center justify-between px-4">
+            {@render brand()}
+            <button
+              class="grid size-9 place-items-center rounded-lg text-muted hover:bg-surface-2"
+              onclick={() => (drawer = false)}
+              aria-label="Close navigation"
+            >
+              <Icon name="x" size={20} />
+            </button>
+          </div>
+          <div class="px-3 py-2">{@render sideLinks()}</div>
+        </div>
+      </div>
+    {/if}
+
+    {@render content()}
+  </div>
+{:else}
+  <!-- ------------------------------------------------------- tab navigation -->
+  <div class="min-h-dvh">
+    <header class="sticky top-0 z-10 border-b border-line bg-bg/80 backdrop-blur-xl">
+      <div class="mx-auto flex h-14 max-w-[1600px] items-center gap-4 px-4 md:px-6">
+        {@render brand()}
+        {#if ui.pages.length > 1}
+          <nav class="-mx-1 flex min-w-0 flex-1 gap-1 overflow-x-auto px-1" aria-label="Pages">
+            {#each ui.pages as p (p.id)}
+              {@const current = p.id === page?.id}
+              <a
+                href={href(p)}
+                class="flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm whitespace-nowrap transition-colors
+                  {current ? 'bg-surface-3 font-medium text-fg' : 'text-muted hover:bg-surface-2 hover:text-fg'}"
+                aria-current={current ? 'page' : undefined}
+              >
+                {#if p.icon}<Icon name={p.icon} size={15} class={current ? 'text-accent' : ''} />{/if}
+                {p.title}
+              </a>
+            {/each}
+          </nav>
+        {:else}
+          <div class="flex-1"></div>
+        {/if}
+        <div class="flex shrink-0 items-center gap-2">
+          <StatusPill />
+          <ThemeToggle />
+        </div>
+      </div>
+    </header>
+    {@render content()}
+  </div>
+{/if}
+
+{#if layout.active}
+  <EditToolbar {page} />
+{/if}
+
+<style>
+  .drawer {
+    animation: slide-in 0.2s ease-out;
+  }
+  @keyframes slide-in {
+    from {
+      transform: translateX(-100%);
+    }
+  }
+</style>

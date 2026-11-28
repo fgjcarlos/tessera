@@ -89,10 +89,10 @@ before(async () => {
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   port = server.address().port;
   require('../nodes/tessera.js')(fakeRED());
-  create('tessera-base', { title: 'Test', path: 'tessera' });
-  page = create('tessera-page', { title: 'Home', path: 'home' });
+  create('tessera-base', { title: 'Test', path: 'tessera', nav: 'sidebar' });
+  page = create('tessera-page', { title: 'Home', path: 'home', layout: 'sidebar-right', uiIcon: 'house' });
   stat = create('tessera-stat', { page: page.id, label: 'Temp', unit: '°C', uiIcon: 'thermometer' });
-  sw = create('tessera-switch', { page: page.id, label: 'Pump', topic: 'pump' });
+  sw = create('tessera-switch', { page: page.id, label: 'Pump', topic: 'pump', region: 'side' });
   btn = create('tessera-button', { page: page.id, label: 'Go', payload: '42', payloadType: 'num', topic: 'cmd' });
   await sleep(300); // let the debounced init settle
 });
@@ -171,4 +171,15 @@ test('messages with _client.id go only to that browser and are not stored', asyn
   const c = await client();
   assert.notEqual(c.inbox[0].widgets.find((w) => w.id === stat.id).state.value, 99);
   for (const ws of [a, b, c]) ws.close();
+});
+
+test('layout settings reach the browser: nav, page layout and icon, widget region', async () => {
+  const ws = await client();
+  const init = ws.inbox[0];
+  assert.equal(init.app.nav, 'sidebar');
+  assert.equal(init.pages[0].layout, 'sidebar-right');
+  assert.equal(init.pages[0].icon, 'house');
+  assert.equal(init.widgets.find((w) => w.id === sw.id).region, 'side');
+  assert.equal(init.widgets.find((w) => w.id === stat.id).region, 'main');
+  ws.close();
 });

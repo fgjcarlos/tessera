@@ -5,6 +5,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Added
+
+- **Visual layout editor**: from the new *Tessera* tab in the Node-RED editor sidebar, open any page in edit mode, drag widgets to reorder them, resize them from the corner and move them between regions, with the real components and live data. *Apply* turns the changes into normal editor edits (undo with Ctrl+Z); *Apply & deploy* publishes them at once.
+- **Sidebar navigation**: app setting `Navigation` = tabs (top) or sidebar (left, with page icons; a drawer on phones).
+- **Page layouts**: `Grid`, `Grid + sidebar (left)` and `Grid + sidebar (right)`. Widgets choose their `Region` (main grid or page sidebar).
+- Page icons (Lucide).
+
 ## [0.1.2] - 2026-11-28
 
 ### Changed
