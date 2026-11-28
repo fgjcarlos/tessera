@@ -5,6 +5,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-11-28
+
+### Fixed
+
+- Node definitions in the editor are now static literals, so the Node-RED Flow Library can list the nodes.
+- npm package page shows the English README (translations moved to `i18n/`).
+- READMEs: install from the palette, examples, no longer "not yet published".
+
 ## [0.1.0] - 2026-11-28
 
 First public preview.
@@ -20,5 +28,6 @@ First public preview.
 - Documentation site with live component demos.
 - Example flow (Import → Examples) with a simulated plant.
 
-[Unreleased]: https://github.com/fgjcarlos/tessera/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/fgjcarlos/tessera/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/fgjcarlos/tessera/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/fgjcarlos/tessera/releases/tag/v0.1.0

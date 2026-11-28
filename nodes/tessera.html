@@ -24,16 +24,9 @@
   });
 
   // ---------------------------------------------------------- widgets
-  const COLOR = '#2dd4bf';
-  const common = {
-    name: { value: '' },
-    page: { value: '', type: 'tessera-page', required: true },
-    order: { value: 0 },
-    width: { value: 3 },
-    height: { value: 1 },
-    label: { value: '' },
-    topic: { value: '' },
-  };
+  // Each type is registered with a literal name and an inline definition:
+  // the Node-RED Flow Library parses this file statically to list the nodes.
+
   // Icon picker: free text with autocomplete over the Lucide names + preview.
   let iconList;
   function iconField(id) {
@@ -52,56 +45,177 @@
     });
   }
 
-  function widget(type, extra, opts) {
-    RED.nodes.registerType(type, Object.assign({
-      category: 'tessera',
-      color: COLOR,
-      defaults: Object.assign({}, common, extra),
-      inputs: 1,
-      outputs: 0,
-      icon: 'font-awesome/fa-square',
-      paletteLabel: type.replace('tessera-', ''),
-      label: function () { return this.name || this.label || type.replace('tessera-', ''); },
-    }, opts || {}));
-  }
-
-  widget('tessera-button', {
-    variant: { value: 'solid' },
-    color: { value: 'accent' },
-    size: { value: 'md' },
-    uiIcon: { value: '' },
-    uiIconRight: { value: '' },
-    fullWidth: { value: true },
-    payload: { value: 'clicked', validate: RED.validators.typedInput('payloadType') },
-    payloadType: { value: 'str' },
-    confirm: { value: '' },
-  }, {
-    inputs: 1, outputs: 1, icon: 'font-awesome/fa-hand-pointer-o',
+  RED.nodes.registerType('tessera-button', {
+    category: 'tessera',
+    color: '#2dd4bf',
+    defaults: {
+      name: { value: '' },
+      page: { value: '', type: 'tessera-page', required: true },
+      order: { value: 0 },
+      width: { value: 3 },
+      height: { value: 1 },
+      label: { value: '' },
+      topic: { value: '' },
+      variant: { value: 'solid' },
+      color: { value: 'accent' },
+      size: { value: 'md' },
+      uiIcon: { value: '' },
+      uiIconRight: { value: '' },
+      fullWidth: { value: true },
+      payload: { value: 'clicked', validate: RED.validators.typedInput('payloadType') },
+      payloadType: { value: 'str' },
+      confirm: { value: '' },
+    },
+    inputs: 1,
+    outputs: 1,
+    icon: 'font-awesome/fa-hand-pointer-o',
+    paletteLabel: 'button',
+    label: function () {
+      return this.name || this.label || 'button';
+    },
     oneditprepare: function () {
       $('#node-input-payload').typedInput({
-        default: 'str', typeField: $('#node-input-payloadType'),
+        default: 'str',
+        typeField: $('#node-input-payloadType'),
         types: ['str', 'num', 'bool', 'json', 'date'],
       });
       iconField('node-input-uiIcon');
       iconField('node-input-uiIconRight');
     },
   });
-  widget('tessera-switch', { description: { value: '' }, uiIcon: { value: '' }, passthru: { value: false } },
-    { outputs: 1, icon: 'font-awesome/fa-toggle-on', oneditprepare: function () { iconField('node-input-uiIcon'); } });
-  widget('tessera-slider', {
-    min: { value: 0 }, max: { value: 100 }, step: { value: 1 }, unit: { value: '' },
-    passthru: { value: false },
-  }, { outputs: 1, icon: 'font-awesome/fa-sliders' });
-  widget('tessera-stat', {
-    unit: { value: '' }, decimals: { value: 1 }, warn: { value: '' }, alarm: { value: '' }, uiIcon: { value: '' },
-  }, { icon: 'font-awesome/fa-hashtag', oneditprepare: function () { iconField('node-input-uiIcon'); } });
-  widget('tessera-gauge', {
-    min: { value: 0 }, max: { value: 100 }, unit: { value: '' }, decimals: { value: 1 },
-    warn: { value: '' }, alarm: { value: '' },
-  }, { icon: 'font-awesome/fa-tachometer' });
-  widget('tessera-chart', {
-    unit: { value: '' }, window: { value: 300 }, maxPoints: { value: 2000 },
-  }, { icon: 'font-awesome/fa-line-chart' });
+
+  RED.nodes.registerType('tessera-switch', {
+    category: 'tessera',
+    color: '#2dd4bf',
+    defaults: {
+      name: { value: '' },
+      page: { value: '', type: 'tessera-page', required: true },
+      order: { value: 0 },
+      width: { value: 3 },
+      height: { value: 1 },
+      label: { value: '' },
+      topic: { value: '' },
+      description: { value: '' },
+      uiIcon: { value: '' },
+      passthru: { value: false },
+    },
+    inputs: 1,
+    outputs: 1,
+    icon: 'font-awesome/fa-toggle-on',
+    paletteLabel: 'switch',
+    label: function () {
+      return this.name || this.label || 'switch';
+    },
+    oneditprepare: function () {
+      iconField('node-input-uiIcon');
+    },
+  });
+
+  RED.nodes.registerType('tessera-slider', {
+    category: 'tessera',
+    color: '#2dd4bf',
+    defaults: {
+      name: { value: '' },
+      page: { value: '', type: 'tessera-page', required: true },
+      order: { value: 0 },
+      width: { value: 3 },
+      height: { value: 1 },
+      label: { value: '' },
+      topic: { value: '' },
+      min: { value: 0 },
+      max: { value: 100 },
+      step: { value: 1 },
+      unit: { value: '' },
+      passthru: { value: false },
+    },
+    inputs: 1,
+    outputs: 1,
+    icon: 'font-awesome/fa-sliders',
+    paletteLabel: 'slider',
+    label: function () {
+      return this.name || this.label || 'slider';
+    },
+  });
+
+  RED.nodes.registerType('tessera-stat', {
+    category: 'tessera',
+    color: '#2dd4bf',
+    defaults: {
+      name: { value: '' },
+      page: { value: '', type: 'tessera-page', required: true },
+      order: { value: 0 },
+      width: { value: 3 },
+      height: { value: 1 },
+      label: { value: '' },
+      topic: { value: '' },
+      unit: { value: '' },
+      decimals: { value: 1 },
+      warn: { value: '' },
+      alarm: { value: '' },
+      uiIcon: { value: '' },
+    },
+    inputs: 1,
+    outputs: 0,
+    icon: 'font-awesome/fa-hashtag',
+    paletteLabel: 'stat',
+    label: function () {
+      return this.name || this.label || 'stat';
+    },
+    oneditprepare: function () {
+      iconField('node-input-uiIcon');
+    },
+  });
+
+  RED.nodes.registerType('tessera-gauge', {
+    category: 'tessera',
+    color: '#2dd4bf',
+    defaults: {
+      name: { value: '' },
+      page: { value: '', type: 'tessera-page', required: true },
+      order: { value: 0 },
+      width: { value: 3 },
+      height: { value: 1 },
+      label: { value: '' },
+      topic: { value: '' },
+      min: { value: 0 },
+      max: { value: 100 },
+      unit: { value: '' },
+      decimals: { value: 1 },
+      warn: { value: '' },
+      alarm: { value: '' },
+    },
+    inputs: 1,
+    outputs: 0,
+    icon: 'font-awesome/fa-tachometer',
+    paletteLabel: 'gauge',
+    label: function () {
+      return this.name || this.label || 'gauge';
+    },
+  });
+
+  RED.nodes.registerType('tessera-chart', {
+    category: 'tessera',
+    color: '#2dd4bf',
+    defaults: {
+      name: { value: '' },
+      page: { value: '', type: 'tessera-page', required: true },
+      order: { value: 0 },
+      width: { value: 3 },
+      height: { value: 1 },
+      label: { value: '' },
+      topic: { value: '' },
+      unit: { value: '' },
+      window: { value: 300 },
+      maxPoints: { value: 2000 },
+    },
+    inputs: 1,
+    outputs: 0,
+    icon: 'font-awesome/fa-line-chart',
+    paletteLabel: 'chart',
+    label: function () {
+      return this.name || this.label || 'chart';
+    },
+  });
 })();
 </script>
 

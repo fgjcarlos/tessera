@@ -8,7 +8,7 @@
 [Report a bug](https://github.com/fgjcarlos/tessera/issues/new?template=bug_report.yml) ·
 [Request a feature](https://github.com/fgjcarlos/tessera/issues/new?template=feature_request.yml)
 
-**English** · [Español](README.es.md) · [Português](README.pt.md)
+**English** · [Español](i18n/README.es.md) · [Português](i18n/README.pt.md)
 
 [![CI](https://github.com/fgjcarlos/tessera/actions/workflows/ci.yml/badge.svg)](https://github.com/fgjcarlos/tessera/actions/workflows/ci.yml)
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
@@ -30,7 +30,7 @@
 - **2,400+ icons** from [Lucide](https://lucide.dev/icons), loaded on demand.
 
 > [!NOTE]
-> Tessera is in early development (v0.x) and **not yet published to npm**. Until the first release, install it from source (see [CONTRIBUTING.md](CONTRIBUTING.md#run-it-locally)). Expect breaking changes until 1.0.
+> Tessera is in early development (v0.x). Expect breaking changes until 1.0.
 
 ## Install
 
@@ -40,7 +40,7 @@ From your Node-RED user directory (usually `~/.node-red`):
 npm install @fgjcarlos/node-red-tessera
 ```
 
-Restart Node-RED and you'll find a **tessera** category in the palette.
+Or search for `@fgjcarlos/node-red-tessera` in Node-RED's **Manage palette → Install**. You'll find a **tessera** category in the palette and a demo flow in **Import → Examples**.
 
 ## Quick start
 

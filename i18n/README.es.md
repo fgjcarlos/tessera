@@ -8,11 +8,11 @@
 [Reportar un fallo](https://github.com/fgjcarlos/tessera/issues/new?template=bug_report.yml) ·
 [Proponer una mejora](https://github.com/fgjcarlos/tessera/issues/new?template=feature_request.yml)
 
-[English](README.md) · **Español** · [Português](README.pt.md)
+[English](../README.md) · **Español** · [Português](README.pt.md)
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset=".github/assets/screenshot-dark.png">
-  <img alt="Un panel de Tessera: indicadores, gauge, gráfica en tiempo real, interruptores, slider y botón" src=".github/assets/screenshot-light.png" width="860">
+  <source media="(prefers-color-scheme: dark)" srcset="../.github/assets/screenshot-dark.png">
+  <img alt="Un panel de Tessera: indicadores, gauge, gráfica en tiempo real, interruptores, slider y botón" src="../.github/assets/screenshot-light.png" width="860">
 </picture>
 
 </div>
@@ -26,7 +26,7 @@
 - **Más de 2.400 iconos** de [Lucide](https://lucide.dev/icons), cargados bajo demanda.
 
 > [!NOTE]
-> Tessera está en desarrollo temprano (v0.x) y **aún no está publicado en npm**. Hasta la primera versión, instálalo desde el código fuente (ver [CONTRIBUTING.md](CONTRIBUTING.md#run-it-locally)). Puede haber cambios incompatibles hasta la 1.0.
+> Tessera está en desarrollo temprano (v0.x). Puede haber cambios incompatibles hasta la 1.0.
 
 ## Instalación
 
@@ -36,7 +36,7 @@ Desde el directorio de usuario de Node-RED (normalmente `~/.node-red`):
 npm install @fgjcarlos/node-red-tessera
 ```
 
-Reinicia Node-RED y aparecerá la categoría **tessera** en la paleta.
+O busca `@fgjcarlos/node-red-tessera` en **Manage palette → Install** de Node-RED. Aparecerá la categoría **tessera** en la paleta y un flujo de demo en **Import → Examples**.
 
 ## Primeros pasos
 
@@ -44,7 +44,7 @@ Reinicia Node-RED y aparecerá la categoría **tessera** en la paleta.
 2. Conéctale cualquier número, por ejemplo un inject que se repita cada segundo.
 3. Despliega y abre `http://localhost:1880/tessera`.
 
-<img alt="Tessera en acción" src=".github/assets/demo.gif" width="860">
+<img alt="Tessera en acción" src="../.github/assets/demo.gif" width="860">
 
 ## Componentes
 
@@ -61,8 +61,8 @@ Próximamente: tabla, notificaciones, formularios y componentes propios. Todas l
 
 ## Contribuir
 
-Toda ayuda es bienvenida, desde reportar un fallo hasta crear un widget nuevo. Empieza por [CONTRIBUTING.md](CONTRIBUTING.md). Si usas un agente de IA para programar, indícale que lea [AGENTS.md](AGENTS.md). Puedes escribir issues y PRs en español.
+Toda ayuda es bienvenida, desde reportar un fallo hasta crear un widget nuevo. Empieza por [CONTRIBUTING.md](../CONTRIBUTING.md). Si usas un agente de IA para programar, indícale que lea [AGENTS.md](../AGENTS.md). Puedes escribir issues y PRs en español.
 
 ## Licencia
 
-[Apache-2.0](LICENSE). Iconos de [Lucide](https://lucide.dev) (ISC).
+[Apache-2.0](../LICENSE). Iconos de [Lucide](https://lucide.dev) (ISC).
