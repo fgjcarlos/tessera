@@ -40,8 +40,14 @@ jobs:
       - name: Checks (format, tests, builds)
         run: npm run check
 
-      - name: Publish to npm
-        run: npm publish --provenance --access public
+      - name: Publish to npm (skipped if this version is already there, e.g. a manual first release)
+        run: |
+          name=$(node -p "require('./package.json').name")
+          if npm view "$name@${GITHUB_REF_NAME#v}" version >/dev/null 2>&1; then
+            echo "$name@${GITHUB_REF_NAME#v} is already on npm, skipping publish"
+          else
+            npm publish --provenance --access public
+          fi
 
       - name: GitHub release
         env:
