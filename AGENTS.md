@@ -27,6 +27,7 @@ Always finish with `npm run check` passing.
 - **Message contract**: `msg.payload` → value, `msg.ui` → props, outputs carry `{ payload, topic, _client: { id } }`. A message with `_client.id` goes only to that browser and is not stored.
 - `ui/src/lib/store.svelte.js`: reactive client state (Svelte 5 runes) and the socket. Chart points are kept outside the reactive tree on purpose (performance).
 - `ui/src/widgets/*.svelte`: one component per widget, registered in `ui/src/widgets/index.js`. Each receives `w` (`{ id, type, props, state, width, height }`).
+- **Layout editor**: `ui/src/lib/layout.svelte.js` (draft/undo/apply) + `ui/src/shell/PageView.svelte` (regions, drag & resize) run in the dashboard opened with `?edit`. They talk to the Node-RED editor that opened the window via `postMessage` (`hello` → `state`, `apply` → `applied`); the bridge and the *Tessera* sidebar tab live in the last `<script>` of `nodes/tessera.html`. The editor stays the source of truth: changes become undoable node edits.
 - `docs/`: Astro Starlight. `docs/src/components/Demo.svelte` renders the real widgets fed by a simulated runtime (`dispatch()` from the store).
 
 ## Adding a widget (checklist)

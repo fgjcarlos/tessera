@@ -113,6 +113,8 @@ module.exports = function (RED) {
   });
 
   // --------------------------------------------------------- config nodes
+  const PAGE_LAYOUTS = ['grid', 'sidebar-left', 'sidebar-right'];
+
   function NruiBase(config) {
     RED.nodes.createNode(this, config);
     const p = (config.path || 'tessera').replace(/^\/+|\/+$/g, '') || 'tessera';
@@ -120,6 +122,7 @@ module.exports = function (RED) {
       title: config.title || 'tessera',
       theme: config.theme || 'dark',
       accent: config.accent || 'teal',
+      nav: config.nav === 'sidebar' ? 'sidebar' : 'tabs',
       path: p,
     };
     mountStatic(p);
@@ -134,6 +137,8 @@ module.exports = function (RED) {
       title: config.title || 'Page',
       path: (config.path || this.id).replace(/^\/+/, ''),
       order: Number(config.order) || 0,
+      layout: PAGE_LAYOUTS.includes(config.layout) ? config.layout : 'grid',
+      icon: config.uiIcon || '',
     });
     hub.scheduleInit();
     this.on('close', () => {
@@ -164,6 +169,7 @@ module.exports = function (RED) {
           order: Number(config.order) || 0,
           width: Math.min(12, Math.max(1, Number(config.width) || 3)),
           height: Math.max(1, Number(config.height) || 1),
+          region: config.region === 'side' ? 'side' : 'main',
           props: spec.props(config),
         },
         state: spec.initial ? spec.initial(config) : null,

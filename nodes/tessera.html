@@ -8,6 +8,7 @@
       path: { value: 'tessera', required: true },
       theme: { value: 'dark' },
       accent: { value: 'teal' },
+      nav: { value: 'tabs' },
     },
     label: function () { return this.title || 'tessera'; },
   });
@@ -19,8 +20,11 @@
       title: { value: 'Home', required: true },
       path: { value: 'home' },
       order: { value: 0 },
+      layout: { value: 'grid' },
+      uiIcon: { value: '' },
     },
     label: function () { return this.title || 'Page'; },
+    oneditprepare: function () { iconField('node-config-input-uiIcon'); },
   });
 
   // ---------------------------------------------------------- widgets
@@ -56,6 +60,7 @@
       height: { value: 1 },
       label: { value: '' },
       topic: { value: '' },
+      region: { value: 'main' },
       variant: { value: 'solid' },
       color: { value: 'accent' },
       size: { value: 'md' },
@@ -95,6 +100,7 @@
       height: { value: 1 },
       label: { value: '' },
       topic: { value: '' },
+      region: { value: 'main' },
       description: { value: '' },
       uiIcon: { value: '' },
       passthru: { value: false },
@@ -122,6 +128,7 @@
       height: { value: 1 },
       label: { value: '' },
       topic: { value: '' },
+      region: { value: 'main' },
       min: { value: 0 },
       max: { value: 100 },
       step: { value: 1 },
@@ -148,6 +155,7 @@
       height: { value: 1 },
       label: { value: '' },
       topic: { value: '' },
+      region: { value: 'main' },
       unit: { value: '' },
       decimals: { value: 1 },
       warn: { value: '' },
@@ -177,6 +185,7 @@
       height: { value: 1 },
       label: { value: '' },
       topic: { value: '' },
+      region: { value: 'main' },
       min: { value: 0 },
       max: { value: 100 },
       unit: { value: '' },
@@ -204,6 +213,7 @@
       height: { value: 1 },
       label: { value: '' },
       topic: { value: '' },
+      region: { value: 'main' },
       unit: { value: '' },
       window: { value: 300 },
       maxPoints: { value: 2000 },
@@ -226,6 +236,8 @@
     <select id="node-config-input-theme"><option value="dark">Dark</option><option value="light">Light</option><option value="system">System</option></select></div>
   <div class="form-row"><label for="node-config-input-accent">Accent</label>
     <select id="node-config-input-accent"><option value="teal">Teal</option><option value="blue">Blue</option><option value="violet">Violet</option><option value="amber">Amber</option></select></div>
+  <div class="form-row"><label for="node-config-input-nav">Navigation</label>
+    <select id="node-config-input-nav"><option value="tabs">Tabs (top)</option><option value="sidebar">Sidebar (left)</option></select></div>
 </script>
 
 <script type="text/html" data-template-name="tessera-page">
@@ -233,6 +245,9 @@
   <div class="form-row"><label for="node-config-input-title">Title</label><input type="text" id="node-config-input-title"></div>
   <div class="form-row"><label for="node-config-input-path">Path</label><input type="text" id="node-config-input-path"></div>
   <div class="form-row"><label for="node-config-input-order">Order</label><input type="number" id="node-config-input-order"></div>
+  <div class="form-row"><label for="node-config-input-layout">Layout</label>
+    <select id="node-config-input-layout"><option value="grid">Grid</option><option value="sidebar-left">Grid + sidebar (left)</option><option value="sidebar-right">Grid + sidebar (right)</option></select></div>
+  <div class="form-row"><label for="node-config-input-uiIcon">Icon</label><input type="text" id="node-config-input-uiIcon" style="width:200px"></div>
 </script>
 
 <!-- shared rows are repeated per template: Node-RED needs one template per type -->
@@ -249,6 +264,7 @@
   <div class="form-row"><label for="node-input-payload">Payload</label><input type="text" id="node-input-payload"><input type="hidden" id="node-input-payloadType"></div>
   <div class="form-row"><label for="node-input-topic">Topic</label><input type="text" id="node-input-topic"></div>
   <div class="form-row"><label for="node-input-confirm">Confirm</label><input type="text" id="node-input-confirm" placeholder="optional question"></div>
+  <div class="form-row"><label for="node-input-region">Region</label><select id="node-input-region" style="width:160px"><option value="main">Main grid</option><option value="side">Page sidebar</option></select></div>
   <div class="form-row"><label>Size</label><input type="number" id="node-input-width" style="width:70px" title="columns 1-12"> × <input type="number" id="node-input-height" style="width:70px" title="rows"> &nbsp; Order <input type="number" id="node-input-order" style="width:70px"></div>
   <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
   <div class="form-tips">Icons: any <a href="https://lucide.dev/icons" target="_blank">Lucide</a> name. Change any property at runtime with <code>msg.ui</code>, e.g. <code>{ loading: true }</code>.</div>
@@ -261,6 +277,7 @@
   <div class="form-row"><label for="node-input-description">Description</label><input type="text" id="node-input-description"></div>
   <div class="form-row"><label for="node-input-topic">Topic</label><input type="text" id="node-input-topic"></div>
   <div class="form-row"><label>&nbsp;</label><label for="node-input-passthru" style="width:auto"><input type="checkbox" id="node-input-passthru" style="width:auto"> Pass input messages through</label></div>
+  <div class="form-row"><label for="node-input-region">Region</label><select id="node-input-region" style="width:160px"><option value="main">Main grid</option><option value="side">Page sidebar</option></select></div>
   <div class="form-row"><label>Size</label><input type="number" id="node-input-width" style="width:70px"> × <input type="number" id="node-input-height" style="width:70px"> &nbsp; Order <input type="number" id="node-input-order" style="width:70px"></div>
   <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
 </script>
@@ -272,6 +289,7 @@
   <div class="form-row"><label for="node-input-unit">Unit</label><input type="text" id="node-input-unit"></div>
   <div class="form-row"><label for="node-input-topic">Topic</label><input type="text" id="node-input-topic"></div>
   <div class="form-row"><label>&nbsp;</label><label for="node-input-passthru" style="width:auto"><input type="checkbox" id="node-input-passthru" style="width:auto"> Pass input messages through</label></div>
+  <div class="form-row"><label for="node-input-region">Region</label><select id="node-input-region" style="width:160px"><option value="main">Main grid</option><option value="side">Page sidebar</option></select></div>
   <div class="form-row"><label>Size</label><input type="number" id="node-input-width" style="width:70px"> × <input type="number" id="node-input-height" style="width:70px"> &nbsp; Order <input type="number" id="node-input-order" style="width:70px"></div>
   <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
 </script>
@@ -282,6 +300,7 @@
   <div class="form-row"><label for="node-input-uiIcon">Icon</label><input type="text" id="node-input-uiIcon" style="width:200px"></div>
   <div class="form-row"><label for="node-input-unit">Unit</label><input type="text" id="node-input-unit" style="width:100px"> decimals <input type="number" id="node-input-decimals" style="width:60px"></div>
   <div class="form-row"><label>Limits</label>warn ≥ <input type="number" id="node-input-warn" style="width:80px"> alarm ≥ <input type="number" id="node-input-alarm" style="width:80px"></div>
+  <div class="form-row"><label for="node-input-region">Region</label><select id="node-input-region" style="width:160px"><option value="main">Main grid</option><option value="side">Page sidebar</option></select></div>
   <div class="form-row"><label>Size</label><input type="number" id="node-input-width" style="width:70px"> × <input type="number" id="node-input-height" style="width:70px"> &nbsp; Order <input type="number" id="node-input-order" style="width:70px"></div>
   <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
 </script>
@@ -292,6 +311,7 @@
   <div class="form-row"><label>Range</label><input type="number" id="node-input-min" style="width:80px"> – <input type="number" id="node-input-max" style="width:80px"></div>
   <div class="form-row"><label for="node-input-unit">Unit</label><input type="text" id="node-input-unit" style="width:100px"> decimals <input type="number" id="node-input-decimals" style="width:60px"></div>
   <div class="form-row"><label>Limits</label>warn ≥ <input type="number" id="node-input-warn" style="width:80px"> alarm ≥ <input type="number" id="node-input-alarm" style="width:80px"></div>
+  <div class="form-row"><label for="node-input-region">Region</label><select id="node-input-region" style="width:160px"><option value="main">Main grid</option><option value="side">Page sidebar</option></select></div>
   <div class="form-row"><label>Size</label><input type="number" id="node-input-width" style="width:70px"> × <input type="number" id="node-input-height" style="width:70px"> &nbsp; Order <input type="number" id="node-input-order" style="width:70px"></div>
   <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
 </script>
@@ -301,6 +321,7 @@
   <div class="form-row"><label for="node-input-label">Label</label><input type="text" id="node-input-label"></div>
   <div class="form-row"><label for="node-input-unit">Unit</label><input type="text" id="node-input-unit"></div>
   <div class="form-row"><label>Window</label><input type="number" id="node-input-window" style="width:80px"> s, max <input type="number" id="node-input-maxPoints" style="width:80px"> points</div>
+  <div class="form-row"><label for="node-input-region">Region</label><select id="node-input-region" style="width:160px"><option value="main">Main grid</option><option value="side">Page sidebar</option></select></div>
   <div class="form-row"><label>Size</label><input type="number" id="node-input-width" style="width:70px"> × <input type="number" id="node-input-height" style="width:70px"> &nbsp; Order <input type="number" id="node-input-order" style="width:70px"></div>
   <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
 </script>
@@ -308,4 +329,152 @@
 <script type="text/html" data-help-name="tessera-chart">
   <p>Line chart. Each <code>msg.payload</code> number is appended to the series named by <code>msg.topic</code>.
   Send <code>[]</code> to clear. <code>msg.ui</code> overrides props.</p>
+</script>
+
+<!-- ============================================ editor sidebar + layout bridge -->
+<script type="text/javascript">
+(function () {
+  // The visual layout editor runs inside the real dashboard (opened in a new
+  // window with ?edit). It talks to this editor with postMessage:
+  //   dashboard → editor  { source: 'tessera', type: 'hello' }
+  //   editor → dashboard  { source: 'tessera', type: 'state', widgets }
+  //   dashboard → editor  { source: 'tessera', type: 'apply', changes, deploy }
+  //   editor → dashboard  { source: 'tessera', type: 'applied', count, deployed }
+  // Changes become regular editor edits: undoable (Ctrl+Z) and applied on Deploy.
+  const WIDGETS = ['button', 'switch', 'slider', 'stat', 'gauge', 'chart'].map((t) => 'tessera-' + t);
+  const LAYOUT_KEYS = ['width', 'height', 'order', 'region'];
+  const windows = new Set();
+
+  function widgetState() {
+    const out = {};
+    RED.nodes.eachNode((n) => {
+      if (!WIDGETS.includes(n.type)) return;
+      out[n.id] = {
+        page: n.page,
+        width: Number(n.width) || 3,
+        height: Number(n.height) || 1,
+        order: Number(n.order) || 0,
+        region: n.region === 'side' ? 'side' : 'main',
+      };
+    });
+    return out;
+  }
+
+  function applyLayout(changes) {
+    const wasDirty = RED.nodes.dirty();
+    const events = [];
+    Object.keys(changes || {}).forEach((id) => {
+      const n = RED.nodes.node(id);
+      if (!n || !WIDGETS.includes(n.type)) return;
+      const old = {};
+      LAYOUT_KEYS.forEach((k) => {
+        if (!(k in changes[id])) return;
+        let v = changes[id][k];
+        if (k === 'region') v = v === 'side' ? 'side' : 'main';
+        else v = Math.max(k === 'order' ? 0 : 1, Math.min(k === 'width' ? 12 : 99, Math.round(Number(v) || 0)));
+        if (String(n[k]) === String(v)) return;
+        old[k] = n[k];
+        n[k] = v;
+      });
+      if (!Object.keys(old).length) return;
+      events.push({ t: 'edit', node: n, changes: old, changed: n.changed, dirty: wasDirty });
+      n.changed = true;
+      n.dirty = true;
+    });
+    if (events.length) {
+      RED.history.push({ t: 'multi', events: events, dirty: wasDirty });
+      RED.nodes.dirty(true);
+      RED.view.redraw(true);
+    }
+    return events.length;
+  }
+
+  window.addEventListener('message', (e) => {
+    const m = e.data;
+    if (!m || m.source !== 'tessera' || e.origin !== location.origin || !windows.has(e.source)) return;
+    const reply = (msg) => e.source.postMessage(Object.assign({ source: 'tessera' }, msg), e.origin);
+    if (m.type === 'hello') reply({ type: 'state', widgets: widgetState() });
+    if (m.type === 'apply') {
+      const count = applyLayout(m.changes);
+      let deployed = false;
+      if (m.deploy && RED.nodes.dirty()) {
+        RED.actions.invoke('core:deploy-flows');
+        deployed = true;
+      }
+      if (count) RED.notify('Tessera: layout updated for ' + count + ' widget' + (count > 1 ? 's' : '') + (deployed ? ', deploying…' : '. Deploy to publish it.'), 'success');
+      reply({ type: 'applied', count: count, deployed: deployed });
+    }
+  });
+
+  // ------------------------------------------------------------ sidebar tab
+  function dashboardUrl(base, page, edit) {
+    const root = ((RED.settings.httpNodeRoot || '/') + '/').replace(/\/+$/, '/');
+    return root + (base.path || 'tessera').replace(/^\/+|\/+$/g, '') + '/' + (edit ? '?edit=1' : '') + '#/' + encodeURIComponent(page.path || page.id);
+  }
+
+  function open(base, page, edit) {
+    const w = window.open(dashboardUrl(base, page, edit), edit ? 'tessera-layout' : '_blank');
+    if (w && edit) windows.add(w);
+  }
+
+  const $content = $('<div class="tessera-sidebar"></div>');
+  function render() {
+    $content.empty();
+    const bases = [];
+    RED.nodes.eachConfig((n) => { if (n.type === 'tessera-base') bases.push(n); });
+    const counts = {};
+    Object.values(widgetState()).forEach((w) => { counts[w.page] = (counts[w.page] || 0) + 1; });
+    if (!bases.length) {
+      $content.append('<p class="tessera-empty">No Tessera app yet. Add a widget node and create a page from its settings.</p>');
+      return;
+    }
+    bases.forEach((base) => {
+      const $app = $('<div class="tessera-app"></div>').appendTo($content);
+      $('<div class="tessera-app-title"></div>').text(base.title || 'tessera').appendTo($app);
+      const pages = [];
+      RED.nodes.eachConfig((n) => { if (n.type === 'tessera-page' && n.base === base.id) pages.push(n); });
+      pages.sort((a, b) => (Number(a.order) || 0) - (Number(b.order) || 0));
+      if (!pages.length) $('<p class="tessera-empty">No pages.</p>').appendTo($app);
+      pages.forEach((page) => {
+        const $row = $('<div class="tessera-page"></div>').appendTo($app);
+        const $info = $('<div class="tessera-page-info"></div>').appendTo($row);
+        $('<span class="tessera-page-title"></span>').text(page.title || 'Page').appendTo($info);
+        $('<span class="tessera-page-meta"></span>').text('/' + (page.path || '') + ' · ' + (counts[page.id] || 0) + ' widgets').appendTo($info);
+        const $actions = $('<div class="tessera-page-actions"></div>').appendTo($row);
+        $('<button class="red-ui-button red-ui-button-small"><i class="fa fa-th-large"></i> Edit layout</button>')
+          .on('click', () => open(base, page, true)).appendTo($actions);
+        $('<button class="red-ui-button red-ui-button-small" title="Open dashboard"><i class="fa fa-external-link"></i></button>')
+          .on('click', () => open(base, page, false)).appendTo($actions);
+      });
+    });
+    $content.append('<p class="tessera-hint">The layout editor shows deployed widgets. Drag to move, use the corner to resize, then <b>Apply</b>: changes come back here as normal edits (undo with Ctrl+Z) and go live on Deploy.</p>');
+  }
+
+  $('<style>').text(
+    '.tessera-sidebar{padding:12px;font-size:13px}' +
+    '.tessera-app{margin-bottom:16px}' +
+    '.tessera-app-title{font-weight:600;margin-bottom:6px;color:var(--red-ui-primary-text-color)}' +
+    '.tessera-page{display:flex;align-items:center;gap:8px;padding:8px 10px;margin-bottom:6px;border:1px solid var(--red-ui-secondary-border-color);border-radius:6px;background:var(--red-ui-secondary-background)}' +
+    '.tessera-page-info{flex:1;min-width:0;display:flex;flex-direction:column}' +
+    '.tessera-page-title{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
+    '.tessera-page-meta{font-size:11px;color:var(--red-ui-secondary-text-color)}' +
+    '.tessera-page-actions{display:flex;gap:4px;flex-shrink:0}' +
+    '.tessera-empty,.tessera-hint{color:var(--red-ui-secondary-text-color);line-height:1.5}' +
+    '.tessera-hint{margin-top:12px;font-size:12px}'
+  ).appendTo('head');
+
+  RED.sidebar.addTab({
+    id: 'tessera',
+    label: 'tessera',
+    name: 'Tessera',
+    iconClass: 'fa fa-th-large',
+    content: $content,
+    enableOnEdit: true,
+    onchange: render,
+  });
+  let timer;
+  const refresh = () => { clearTimeout(timer); timer = setTimeout(render, 200); };
+  ['nodes:add', 'nodes:remove', 'nodes:change', 'runtime-state', 'deploy'].forEach((ev) => RED.events.on(ev, refresh));
+  render();
+})();
 </script>
