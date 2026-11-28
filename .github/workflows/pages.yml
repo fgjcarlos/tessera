@@ -1,9 +1,10 @@
 name: Docs
 
+# Docs describe the released package, so they deploy with each version tag
+# (not on every push to main). Run it manually to redeploy without a release.
 on:
   push:
-    branches: [main]
-    paths: ['docs/**', 'ui/**', '.github/workflows/pages.yml']
+    tags: ['v*']
   workflow_dispatch:
 
 permissions:

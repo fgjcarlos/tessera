@@ -1,533 +1,533 @@
 [
-  {
-    "id": "tab1",
-    "type": "tab",
-    "label": "tessera demo"
-  },
-  {
-    "id": "base",
-    "type": "tessera-base",
-    "title": "Planta demo",
-    "path": "tessera",
-    "theme": "dark",
-    "accent": "teal",
-    "nav": "sidebar"
-  },
-  {
-    "id": "p1",
-    "type": "tessera-page",
-    "base": "base",
-    "title": "Resumen",
-    "path": "resumen",
-    "order": 0,
-    "layout": "sidebar-right",
-    "uiIcon": "layout-dashboard"
-  },
-  {
-    "id": "p2",
-    "type": "tessera-page",
-    "base": "base",
-    "title": "Control",
-    "path": "control",
-    "order": 1,
-    "layout": "grid",
-    "uiIcon": "sliders-horizontal"
-  },
-  {
-    "id": "tick",
-    "type": "inject",
-    "z": "tab1",
-    "name": "cada 1 s",
-    "props": [],
-    "repeat": "1",
-    "once": true,
-    "onceDelay": "0.5",
-    "topic": "",
-    "x": 130,
-    "y": 120,
-    "wires": [
-      [
-        "sim"
-      ]
-    ]
-  },
-  {
-    "id": "sim",
-    "type": "function",
-    "z": "tab1",
-    "name": "simulador",
-    "func": "const sp = flow.get('setpoint') ?? 24;\nconst pump = flow.get('pump') ?? true;\nlet t = flow.get('t') ?? sp;\nt += (sp - t) * 0.06 + (Math.random() - 0.5) * 0.25;\nflow.set('t', t);\nconst pres = 2.1 + Math.sin(Date.now() / 20000) * 0.4 + (Math.random() - 0.5) * 0.05;\nconst caudal = pump ? 38 + (Math.random() - 0.5) * 2 : 0;\nconst o2 = 9.2 - (t - 18) * 0.18 + (Math.random() - 0.5) * 0.08;\nreturn [\n  { topic: 'Temperatura', payload: +t.toFixed(2) },\n  { topic: 'Presión', payload: +pres.toFixed(3) },\n  { topic: 'Caudal', payload: +caudal.toFixed(1) },\n  { topic: 'Oxígeno', payload: +o2.toFixed(2) },\n  { topic: 'Consigna', payload: sp },\n];",
-    "outputs": 5,
-    "x": 320,
-    "y": 120,
-    "wires": [
-      [
-        "s_t",
-        "g_t",
-        "chart"
-      ],
-      [
-        "s_p"
-      ],
-      [
-        "s_q",
-        "s_q2"
-      ],
-      [
-        "s_o"
-      ],
-      [
-        "chart"
-      ]
-    ]
-  },
-  {
-    "id": "s_t",
-    "type": "tessera-stat",
-    "z": "tab1",
-    "name": "",
-    "page": "p1",
-    "order": 0,
-    "width": 3,
-    "height": 1,
-    "label": "Temperatura",
-    "topic": "",
-    "unit": "°C",
-    "decimals": 1,
-    "warn": 28,
-    "alarm": 31,
-    "x": 620,
-    "y": 60,
-    "wires": [],
-    "uiIcon": "thermometer",
-    "region": "main"
-  },
-  {
-    "id": "s_p",
-    "type": "tessera-stat",
-    "z": "tab1",
-    "name": "",
-    "page": "p1",
-    "order": 1,
-    "width": 3,
-    "height": 1,
-    "label": "Presión",
-    "topic": "",
-    "unit": "bar",
-    "decimals": 2,
-    "warn": "",
-    "alarm": "",
-    "x": 620,
-    "y": 100,
-    "wires": [],
-    "uiIcon": "gauge",
-    "region": "main"
-  },
-  {
-    "id": "s_q",
-    "type": "tessera-stat",
-    "z": "tab1",
-    "name": "",
-    "page": "p1",
-    "order": 2,
-    "width": 3,
-    "height": 1,
-    "label": "Caudal",
-    "topic": "",
-    "unit": "m³/h",
-    "decimals": 1,
-    "warn": "",
-    "alarm": "",
-    "x": 620,
-    "y": 140,
-    "wires": [],
-    "uiIcon": "waves",
-    "region": "main"
-  },
-  {
-    "id": "s_o",
-    "type": "tessera-stat",
-    "z": "tab1",
-    "name": "",
-    "page": "p1",
-    "order": 3,
-    "width": 3,
-    "height": 1,
-    "label": "Oxígeno disuelto",
-    "topic": "",
-    "unit": "mg/L",
-    "decimals": 2,
-    "warn": "",
-    "alarm": "",
-    "x": 620,
-    "y": 180,
-    "wires": [],
-    "uiIcon": "droplets",
-    "region": "main"
-  },
-  {
-    "id": "g_t",
-    "type": "tessera-gauge",
-    "z": "tab1",
-    "name": "",
-    "page": "p1",
-    "order": 4,
-    "width": 4,
-    "height": 3,
-    "label": "Temperatura agua",
-    "topic": "",
-    "min": 0,
-    "max": 40,
-    "unit": "°C",
-    "decimals": 1,
-    "warn": 28,
-    "alarm": 31,
-    "x": 620,
-    "y": 220,
-    "wires": [],
-    "region": "main"
-  },
-  {
-    "id": "chart",
-    "type": "tessera-chart",
-    "z": "tab1",
-    "name": "",
-    "page": "p1",
-    "order": 5,
-    "width": 8,
-    "height": 3,
-    "label": "Temperatura vs consigna",
-    "topic": "",
-    "unit": "°C",
-    "window": 180,
-    "maxPoints": 1000,
-    "x": 620,
-    "y": 260,
-    "wires": [],
-    "region": "main"
-  },
-  {
-    "id": "sw_pump",
-    "type": "tessera-switch",
-    "z": "tab1",
-    "name": "",
-    "page": "p1",
-    "order": 10,
-    "width": 3,
-    "height": 1,
-    "label": "Bomba principal",
-    "topic": "",
-    "description": "",
-    "passthru": false,
-    "x": 380,
-    "y": 360,
-    "wires": [
-      [
-        "set_pump"
-      ]
-    ],
-    "uiIcon": "power",
-    "region": "side"
-  },
-  {
-    "id": "sw_air",
-    "type": "tessera-switch",
-    "z": "tab1",
-    "name": "",
-    "page": "p1",
-    "order": 11,
-    "width": 3,
-    "height": 1,
-    "label": "Aireador",
-    "topic": "",
-    "description": "",
-    "passthru": false,
-    "x": 380,
-    "y": 420,
-    "wires": [
-      [
-        "dbg"
-      ]
-    ],
-    "uiIcon": "fan",
-    "region": "side"
-  },
-  {
-    "id": "sl_sp",
-    "type": "tessera-slider",
-    "z": "tab1",
-    "name": "",
-    "page": "p1",
-    "order": 12,
-    "width": 3,
-    "height": 1,
-    "label": "Consigna temperatura",
-    "topic": "",
-    "min": 15,
-    "max": 35,
-    "step": 0.5,
-    "unit": "°C",
-    "passthru": false,
-    "x": 380,
-    "y": 480,
-    "wires": [
-      [
-        "set_sp"
-      ]
-    ],
-    "region": "side"
-  },
-  {
-    "id": "bt_reset",
-    "type": "tessera-button",
-    "z": "tab1",
-    "name": "",
-    "page": "p1",
-    "order": 13,
-    "width": 3,
-    "height": 1,
-    "label": "Reiniciar alarmas",
-    "topic": "alarms",
-    "variant": "outline",
-    "payload": "reset",
-    "payloadType": "str",
-    "confirm": "¿Reiniciar todas las alarmas?",
-    "x": 380,
-    "y": 540,
-    "wires": [
-      [
-        "dbg"
-      ]
-    ],
-    "color": "danger",
-    "size": "lg",
-    "uiIcon": "bell-off",
-    "uiIconRight": "",
-    "fullWidth": true,
-    "region": "side"
-  },
-  {
-    "id": "init",
-    "type": "inject",
-    "z": "tab1",
-    "name": "valores iniciales",
-    "props": [],
-    "repeat": "",
-    "once": true,
-    "onceDelay": "0.2",
-    "topic": "",
-    "x": 140,
-    "y": 420,
-    "wires": [
-      [
-        "init_fn"
-      ]
-    ]
-  },
-  {
-    "id": "init_fn",
-    "type": "function",
-    "z": "tab1",
-    "name": "init",
-    "func": "flow.set('setpoint', 24);\nflow.set('pump', true);\nreturn [{payload: true}, {payload: 24}];",
-    "outputs": 2,
-    "x": 250,
-    "y": 440,
-    "wires": [
-      [
-        "sw_pump"
-      ],
-      [
-        "sl_sp"
-      ]
-    ]
-  },
-  {
-    "id": "set_pump",
-    "type": "function",
-    "z": "tab1",
-    "name": "bomba → flow + msg.ui",
-    "func": "flow.set('pump', msg.payload);\n// msg.ui changes widget props at runtime\nreturn { ui: { disabled: !msg.payload, label: msg.payload ? 'Arrancar ciclo' : 'Bomba parada', icon: msg.payload ? 'play' : 'pause' } };",
-    "outputs": 1,
-    "x": 620,
-    "y": 360,
-    "wires": [
-      [
-        "bt_start"
-      ]
-    ]
-  },
-  {
-    "id": "set_sp",
-    "type": "change",
-    "z": "tab1",
-    "name": "flow.setpoint",
-    "rules": [
-      {
-        "t": "set",
-        "p": "setpoint",
-        "pt": "flow",
-        "to": "payload",
-        "tot": "msg"
-      }
-    ],
-    "x": 600,
-    "y": 480,
-    "wires": [
-      []
-    ]
-  },
-  {
-    "id": "bt_start",
-    "type": "tessera-button",
-    "z": "tab1",
-    "name": "",
-    "page": "p2",
-    "order": 0,
-    "width": 4,
-    "height": 1,
-    "label": "Arrancar ciclo",
-    "topic": "cmd",
-    "variant": "solid",
-    "payload": "start",
-    "payloadType": "str",
-    "confirm": "",
-    "x": 860,
-    "y": 360,
-    "wires": [
-      [
-        "last"
-      ]
-    ],
-    "color": "accent",
-    "size": "xl",
-    "uiIcon": "play",
-    "fullWidth": true,
-    "region": "main"
-  },
-  {
-    "id": "bt_stop",
-    "type": "tessera-button",
-    "z": "tab1",
-    "name": "",
-    "page": "p2",
-    "order": 1,
-    "width": 4,
-    "height": 1,
-    "label": "Parada",
-    "topic": "cmd",
-    "variant": "soft",
-    "payload": "stop",
-    "payloadType": "str",
-    "confirm": "¿Detener el ciclo?",
-    "x": 860,
-    "y": 420,
-    "wires": [
-      [
-        "last"
-      ]
-    ],
-    "color": "danger",
-    "size": "xl",
-    "uiIcon": "octagon-x",
-    "fullWidth": true,
-    "region": "main"
-  },
-  {
-    "id": "bt_purge",
-    "type": "tessera-button",
-    "z": "tab1",
-    "name": "",
-    "page": "p2",
-    "order": 2,
-    "width": 4,
-    "height": 1,
-    "label": "Purga",
-    "topic": "cmd",
-    "variant": "outline",
-    "payload": "purge",
-    "payloadType": "str",
-    "confirm": "",
-    "x": 860,
-    "y": 480,
-    "wires": [
-      [
-        "last"
-      ]
-    ],
-    "color": "neutral",
-    "size": "xl",
-    "uiIcon": "droplets",
-    "fullWidth": true,
-    "region": "main"
-  },
-  {
-    "id": "last",
-    "type": "function",
-    "z": "tab1",
-    "name": "último comando",
-    "func": "return { payload: msg.payload.toUpperCase() };",
-    "outputs": 1,
-    "x": 1060,
-    "y": 420,
-    "wires": [
-      [
-        "s_last",
-        "dbg"
-      ]
-    ]
-  },
-  {
-    "id": "s_last",
-    "type": "tessera-stat",
-    "z": "tab1",
-    "name": "",
-    "page": "p2",
-    "order": 3,
-    "width": 6,
-    "height": 1,
-    "label": "Último comando",
-    "topic": "",
-    "unit": "",
-    "decimals": 0,
-    "warn": "",
-    "alarm": "",
-    "x": 1260,
-    "y": 420,
-    "wires": [],
-    "uiIcon": "settings-2",
-    "region": "main"
-  },
-  {
-    "id": "s_q2",
-    "type": "tessera-stat",
-    "z": "tab1",
-    "name": "",
-    "page": "p2",
-    "order": 4,
-    "width": 6,
-    "height": 1,
-    "label": "Caudal",
-    "topic": "",
-    "unit": "m³/h",
-    "decimals": 1,
-    "warn": "",
-    "alarm": "",
-    "x": 1260,
-    "y": 480,
-    "wires": [],
-    "uiIcon": "waves",
-    "region": "main"
-  },
-  {
-    "id": "dbg",
-    "type": "debug",
-    "z": "tab1",
-    "name": "eventos UI",
-    "active": true,
-    "complete": "true",
-    "x": 1260,
-    "y": 540,
-    "wires": []
-  }
+    {
+        "id": "tab1",
+        "type": "tab",
+        "label": "tessera demo"
+    },
+    {
+        "id": "base",
+        "type": "tessera-base",
+        "title": "Planta demo",
+        "path": "tessera",
+        "theme": "dark",
+        "accent": "teal",
+        "nav": "sidebar"
+    },
+    {
+        "id": "p1",
+        "type": "tessera-page",
+        "base": "base",
+        "title": "Resumen",
+        "path": "resumen",
+        "order": 0,
+        "layout": "grid",
+        "uiIcon": "layout-dashboard"
+    },
+    {
+        "id": "p2",
+        "type": "tessera-page",
+        "base": "base",
+        "title": "Control",
+        "path": "control",
+        "order": 1,
+        "layout": "grid",
+        "uiIcon": "sliders-horizontal"
+    },
+    {
+        "id": "tick",
+        "type": "inject",
+        "z": "tab1",
+        "name": "cada 1 s",
+        "props": [],
+        "repeat": "1",
+        "once": true,
+        "onceDelay": "0.5",
+        "topic": "",
+        "x": 130,
+        "y": 120,
+        "wires": [
+            [
+                "sim"
+            ]
+        ]
+    },
+    {
+        "id": "sim",
+        "type": "function",
+        "z": "tab1",
+        "name": "simulador",
+        "func": "const sp = flow.get('setpoint') ?? 24;\nconst pump = flow.get('pump') ?? true;\nlet t = flow.get('t') ?? sp;\nt += (sp - t) * 0.06 + (Math.random() - 0.5) * 0.25;\nflow.set('t', t);\nconst pres = 2.1 + Math.sin(Date.now() / 20000) * 0.4 + (Math.random() - 0.5) * 0.05;\nconst caudal = pump ? 38 + (Math.random() - 0.5) * 2 : 0;\nconst o2 = 9.2 - (t - 18) * 0.18 + (Math.random() - 0.5) * 0.08;\nreturn [\n  { topic: 'Temperatura', payload: +t.toFixed(2) },\n  { topic: 'Presión', payload: +pres.toFixed(3) },\n  { topic: 'Caudal', payload: +caudal.toFixed(1) },\n  { topic: 'Oxígeno', payload: +o2.toFixed(2) },\n  { topic: 'Consigna', payload: sp },\n];",
+        "outputs": 5,
+        "x": 320,
+        "y": 120,
+        "wires": [
+            [
+                "s_t",
+                "g_t",
+                "chart"
+            ],
+            [
+                "s_p"
+            ],
+            [
+                "s_q",
+                "s_q2"
+            ],
+            [
+                "s_o"
+            ],
+            [
+                "chart"
+            ]
+        ]
+    },
+    {
+        "id": "s_t",
+        "type": "tessera-stat",
+        "z": "tab1",
+        "name": "",
+        "page": "p1",
+        "order": 0,
+        "width": 3,
+        "height": 1,
+        "label": "Temperatura",
+        "topic": "",
+        "region": "main",
+        "unit": "°C",
+        "decimals": 1,
+        "warn": 28,
+        "alarm": 31,
+        "uiIcon": "thermometer",
+        "x": 620,
+        "y": 60,
+        "wires": []
+    },
+    {
+        "id": "s_p",
+        "type": "tessera-stat",
+        "z": "tab1",
+        "name": "",
+        "page": "p1",
+        "order": 1,
+        "width": 3,
+        "height": 1,
+        "label": "Presión",
+        "topic": "",
+        "region": "main",
+        "unit": "bar",
+        "decimals": 2,
+        "warn": "",
+        "alarm": "",
+        "uiIcon": "gauge",
+        "x": 620,
+        "y": 100,
+        "wires": []
+    },
+    {
+        "id": "s_q",
+        "type": "tessera-stat",
+        "z": "tab1",
+        "name": "",
+        "page": "p1",
+        "order": 2,
+        "width": 3,
+        "height": 1,
+        "label": "Caudal",
+        "topic": "",
+        "region": "main",
+        "unit": "m³/h",
+        "decimals": 1,
+        "warn": "",
+        "alarm": "",
+        "uiIcon": "waves",
+        "x": 620,
+        "y": 140,
+        "wires": []
+    },
+    {
+        "id": "s_o",
+        "type": "tessera-stat",
+        "z": "tab1",
+        "name": "",
+        "page": "p1",
+        "order": 3,
+        "width": 3,
+        "height": 1,
+        "label": "Oxígeno disuelto",
+        "topic": "",
+        "region": "main",
+        "unit": "mg/L",
+        "decimals": 2,
+        "warn": "",
+        "alarm": "",
+        "uiIcon": "droplets",
+        "x": 620,
+        "y": 180,
+        "wires": []
+    },
+    {
+        "id": "g_t",
+        "type": "tessera-gauge",
+        "z": "tab1",
+        "name": "",
+        "page": "p1",
+        "order": 4,
+        "width": 4,
+        "height": 3,
+        "label": "Temperatura agua",
+        "topic": "",
+        "region": "main",
+        "min": 0,
+        "max": 40,
+        "unit": "°C",
+        "decimals": 1,
+        "warn": 28,
+        "alarm": 31,
+        "x": 620,
+        "y": 220,
+        "wires": []
+    },
+    {
+        "id": "chart",
+        "type": "tessera-chart",
+        "z": "tab1",
+        "name": "",
+        "page": "p1",
+        "order": 5,
+        "width": 8,
+        "height": 3,
+        "label": "Temperatura vs consigna",
+        "topic": "",
+        "region": "main",
+        "unit": "°C",
+        "window": 180,
+        "maxPoints": 1000,
+        "x": 620,
+        "y": 260,
+        "wires": []
+    },
+    {
+        "id": "sw_pump",
+        "type": "tessera-switch",
+        "z": "tab1",
+        "name": "",
+        "page": "p1",
+        "order": 10,
+        "width": 3,
+        "height": 1,
+        "label": "Bomba principal",
+        "topic": "",
+        "region": "side",
+        "description": "",
+        "uiIcon": "power",
+        "passthru": false,
+        "x": 380,
+        "y": 360,
+        "wires": [
+            [
+                "set_pump"
+            ]
+        ]
+    },
+    {
+        "id": "sw_air",
+        "type": "tessera-switch",
+        "z": "tab1",
+        "name": "",
+        "page": "p1",
+        "order": 11,
+        "width": 3,
+        "height": 1,
+        "label": "Aireador",
+        "topic": "",
+        "region": "side",
+        "description": "",
+        "uiIcon": "fan",
+        "passthru": false,
+        "x": 380,
+        "y": 420,
+        "wires": [
+            [
+                "dbg"
+            ]
+        ]
+    },
+    {
+        "id": "sl_sp",
+        "type": "tessera-slider",
+        "z": "tab1",
+        "name": "",
+        "page": "p1",
+        "order": 12,
+        "width": 3,
+        "height": 1,
+        "label": "Consigna temperatura",
+        "topic": "",
+        "region": "side",
+        "min": 15,
+        "max": 35,
+        "step": 0.5,
+        "unit": "°C",
+        "passthru": false,
+        "x": 380,
+        "y": 480,
+        "wires": [
+            [
+                "set_sp"
+            ]
+        ]
+    },
+    {
+        "id": "bt_reset",
+        "type": "tessera-button",
+        "z": "tab1",
+        "name": "",
+        "page": "p1",
+        "order": 13,
+        "width": 3,
+        "height": 1,
+        "label": "Reiniciar alarmas",
+        "topic": "alarms",
+        "region": "side",
+        "variant": "outline",
+        "color": "danger",
+        "size": "lg",
+        "uiIcon": "bell-off",
+        "uiIconRight": "",
+        "fullWidth": true,
+        "payload": "reset",
+        "payloadType": "str",
+        "confirm": "¿Reiniciar todas las alarmas?",
+        "x": 380,
+        "y": 540,
+        "wires": [
+            [
+                "dbg"
+            ]
+        ]
+    },
+    {
+        "id": "init",
+        "type": "inject",
+        "z": "tab1",
+        "name": "valores iniciales",
+        "props": [],
+        "repeat": "",
+        "once": true,
+        "onceDelay": "0.2",
+        "topic": "",
+        "x": 140,
+        "y": 420,
+        "wires": [
+            [
+                "init_fn"
+            ]
+        ]
+    },
+    {
+        "id": "init_fn",
+        "type": "function",
+        "z": "tab1",
+        "name": "init",
+        "func": "flow.set('setpoint', 24);\nflow.set('pump', true);\nreturn [{payload: true}, {payload: 24}];",
+        "outputs": 2,
+        "x": 250,
+        "y": 440,
+        "wires": [
+            [
+                "sw_pump"
+            ],
+            [
+                "sl_sp"
+            ]
+        ]
+    },
+    {
+        "id": "set_pump",
+        "type": "function",
+        "z": "tab1",
+        "name": "bomba → flow + msg.ui",
+        "func": "flow.set('pump', msg.payload);\n// msg.ui changes widget props at runtime\nreturn { ui: { disabled: !msg.payload, label: msg.payload ? 'Arrancar ciclo' : 'Bomba parada', icon: msg.payload ? 'play' : 'pause' } };",
+        "outputs": 1,
+        "x": 620,
+        "y": 360,
+        "wires": [
+            [
+                "bt_start"
+            ]
+        ]
+    },
+    {
+        "id": "set_sp",
+        "type": "change",
+        "z": "tab1",
+        "name": "flow.setpoint",
+        "rules": [
+            {
+                "t": "set",
+                "p": "setpoint",
+                "pt": "flow",
+                "to": "payload",
+                "tot": "msg"
+            }
+        ],
+        "x": 600,
+        "y": 480,
+        "wires": [
+            []
+        ]
+    },
+    {
+        "id": "bt_start",
+        "type": "tessera-button",
+        "z": "tab1",
+        "name": "",
+        "page": "p2",
+        "order": 0,
+        "width": 4,
+        "height": 1,
+        "label": "Arrancar ciclo",
+        "topic": "cmd",
+        "region": "main",
+        "variant": "solid",
+        "color": "accent",
+        "size": "xl",
+        "uiIcon": "play",
+        "fullWidth": true,
+        "payload": "start",
+        "payloadType": "str",
+        "confirm": "",
+        "x": 860,
+        "y": 360,
+        "wires": [
+            [
+                "last"
+            ]
+        ]
+    },
+    {
+        "id": "bt_stop",
+        "type": "tessera-button",
+        "z": "tab1",
+        "name": "",
+        "page": "p2",
+        "order": 1,
+        "width": 4,
+        "height": 1,
+        "label": "Parada",
+        "topic": "cmd",
+        "region": "main",
+        "variant": "soft",
+        "color": "danger",
+        "size": "xl",
+        "uiIcon": "octagon-x",
+        "fullWidth": true,
+        "payload": "stop",
+        "payloadType": "str",
+        "confirm": "¿Detener el ciclo?",
+        "x": 860,
+        "y": 420,
+        "wires": [
+            [
+                "last"
+            ]
+        ]
+    },
+    {
+        "id": "bt_purge",
+        "type": "tessera-button",
+        "z": "tab1",
+        "name": "",
+        "page": "p2",
+        "order": 2,
+        "width": 4,
+        "height": 1,
+        "label": "Purga",
+        "topic": "cmd",
+        "region": "main",
+        "variant": "outline",
+        "color": "neutral",
+        "size": "xl",
+        "uiIcon": "droplets",
+        "fullWidth": true,
+        "payload": "purge",
+        "payloadType": "str",
+        "confirm": "",
+        "x": 860,
+        "y": 480,
+        "wires": [
+            [
+                "last"
+            ]
+        ]
+    },
+    {
+        "id": "last",
+        "type": "function",
+        "z": "tab1",
+        "name": "último comando",
+        "func": "return { payload: msg.payload.toUpperCase() };",
+        "outputs": 1,
+        "x": 1060,
+        "y": 420,
+        "wires": [
+            [
+                "s_last",
+                "dbg"
+            ]
+        ]
+    },
+    {
+        "id": "s_last",
+        "type": "tessera-stat",
+        "z": "tab1",
+        "name": "",
+        "page": "p2",
+        "order": 3,
+        "width": 6,
+        "height": 1,
+        "label": "Último comando",
+        "topic": "",
+        "region": "main",
+        "unit": "",
+        "decimals": 0,
+        "warn": "",
+        "alarm": "",
+        "uiIcon": "settings-2",
+        "x": 1260,
+        "y": 420,
+        "wires": []
+    },
+    {
+        "id": "s_q2",
+        "type": "tessera-stat",
+        "z": "tab1",
+        "name": "",
+        "page": "p2",
+        "order": 4,
+        "width": 6,
+        "height": 1,
+        "label": "Caudal",
+        "topic": "",
+        "region": "main",
+        "unit": "m³/h",
+        "decimals": 1,
+        "warn": "",
+        "alarm": "",
+        "uiIcon": "waves",
+        "x": 1260,
+        "y": 480,
+        "wires": []
+    },
+    {
+        "id": "dbg",
+        "type": "debug",
+        "z": "tab1",
+        "name": "eventos UI",
+        "active": true,
+        "complete": "true",
+        "x": 1260,
+        "y": 540,
+        "wires": []
+    }
 ]
