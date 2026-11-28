@@ -38,14 +38,32 @@ Give each page an **icon** (any [Lucide](https://lucide.dev/icons) name) on the 
 
 ## Page layouts
 
-Also on the page config node:
+Each page uses a **template** of regions. Pick it from the layout editor's toolbar (thumbnails) or on the page config node.
 
-| Layout | Use |
+| Template | Regions |
 |---|---|
-| **Grid** | everything on the 12-column grid |
-| **Grid + sidebar (left / right)** | a 340 px column next to the grid for controls, alarms or KPIs. It stays in view while you scroll |
+| **Grid** | main grid |
+| **Sidebar left / right** | main grid + a sidebar column |
+| **Top band** | a full-width band (great for KPIs) above the main grid |
+| **Band + sidebar** | band, then main grid + sidebar |
+| **Three columns** | left column + main grid + right column |
+| **Two columns** | two grids side by side |
 
-Put a widget in the page sidebar by setting its **Region** to *Page sidebar* (or drag it there in the layout editor). Sidebar widgets take the full sidebar width; only their height applies.
+Widgets choose their **Region** (main, sidebar, top band, left/right column, second column), or you drag them between regions in the layout editor. If a page switches to a template without that region, its widgets show in the main grid and keep their region for later.
+
+Sidebar and column widgets take the full width of their column; only their height applies. Sidebars stay in view while you scroll.
+
+### Resizing regions
+
+In the layout editor every region is outlined with a dashed line:
+
+- **Width**: drag the handle between a sidebar or column and the main grid. Sidebars snap to 240 – 560 px; two columns snap to 25 / 33 / 40 / 50 / 60 / 67 / 75 %.
+- **Height**: drag the handle on a region's bottom edge to give it a minimum height in rows. Double-click the handle to go back to automatic height.
+
+### Page options
+
+- **Fit to screen**: the page fills the window with no scrolling and the rows share the available height. Ideal for HMI screens and wall displays (desktop only; phones keep scrolling).
+- **Full width**: use the whole screen instead of a centered 1600 px column.
 
 ## Mobile
 
