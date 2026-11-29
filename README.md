@@ -46,7 +46,7 @@ Or search for `@fgjcarlos/node-red-tessera` in Node-RED's **Manage palette → I
 
 ## Quick start
 
-**See it running:** import **Menu → Import → Examples → @fgjcarlos/node-red-tessera → tessera-demo**, deploy and open `http://localhost:1880/tessera`. It simulates a small plant: live values, a chart, controls, a batches table and a production page with notifications.
+**See it running:** import **Menu → Import → Examples → @fgjcarlos/node-red-tessera → tessera-demo**, deploy and open `http://localhost:1880/tessera`. It simulates a small plant: live values, a chart, controls, a batches table, a production page with notifications and a shift page with bar and pie charts, an alarm list and a template.
 
 **Start from scratch:**
 
@@ -72,15 +72,24 @@ In the Node-RED editor, open the **Tessera** tab in the sidebar and click **Edit
 | [Progress](https://fgjcarlos.github.io/tessera/components/progress/) | Progress bar or vertical tank level, with limits |
 | [Gauge](https://fgjcarlos.github.io/tessera/components/gauge/) | Radial gauge with warning and alarm zones |
 | [Chart](https://fgjcarlos.github.io/tessera/components/chart/) | Real-time multi-series line chart |
+| [Bar chart](https://fgjcarlos.github.io/tessera/components/bar/) | Compare values by category: grouped or stacked, vertical or horizontal |
+| [Pie chart](https://fgjcarlos.github.io/tessera/components/pie/) | Parts of a whole, as a donut with the total or a pie |
 | [Table](https://fgjcarlos.github.io/tessera/components/table/) | Rows with sorting, search, badges and row clicks; append mode |
+| [Alarm list](https://fgjcarlos.github.io/tessera/components/alarms/) | Active alarms by severity, acknowledge one or all, history |
 | [Button](https://fgjcarlos.github.io/tessera/components/button/) | 4 styles × 5 colors × 4 sizes, icons, confirmation |
 | [Switch](https://fgjcarlos.github.io/tessera/components/switch/) | On/off toggle, in sync across browsers |
 | [Slider](https://fgjcarlos.github.io/tessera/components/slider/) | Numeric input that sends on release |
 | [Dropdown](https://fgjcarlos.github.io/tessera/components/dropdown/) | Pick a value from a list; search, keyboard, runtime options |
 | [Input](https://fgjcarlos.github.io/tessera/components/input/) | Text, number or password field with validation |
+| [Form](https://fgjcarlos.github.io/tessera/components/form/) | Several fields sent together, with validation |
+| [Date / time](https://fgjcarlos.github.io/tessera/components/datetime/) | Pick a date, a time, both, or a date range |
+| [Image](https://fgjcarlos.github.io/tessera/components/image/) | A picture from a URL (refreshed) or sent by the flow |
+| [Camera](https://fgjcarlos.github.io/tessera/components/camera/) | MJPEG, HLS or video streams that reconnect by themselves |
+| [Embed](https://fgjcarlos.github.io/tessera/components/embed/) | Another web page, in a sandboxed frame |
+| [Template](https://fgjcarlos.github.io/tessera/components/template/) | Your own component in HTML, CSS and JavaScript, or Svelte |
 | [Notification](https://fgjcarlos.github.io/tessera/components/notification/) | Toasts and confirmation dialogs, for everyone or one browser |
 
-More are on the way: forms, an alarm list, bar and pie charts, date and time pickers and custom components. See the [docs](https://fgjcarlos.github.io/tessera) for every property and example.
+Need something else? Write it in a [Template](https://fgjcarlos.github.io/tessera/components/template/), or ship it as a [widget package](https://fgjcarlos.github.io/tessera/guides/widget-package/) that adds its own node and palette entry. See the [docs](https://fgjcarlos.github.io/tessera) for every property and example.
 
 ## For AI agents
 

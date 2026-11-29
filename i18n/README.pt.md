@@ -42,7 +42,7 @@ Ou procure `@fgjcarlos/node-red-tessera` em **Manage palette → Install** no No
 
 ## Primeiros passos
 
-**Para vê-lo funcionando:** importe **Menu → Import → Examples → @fgjcarlos/node-red-tessera → tessera-demo**, faça o deploy e abra `http://localhost:1880/tessera`. Simula uma pequena fábrica: valores ao vivo, um gráfico, controles, uma tabela de lotes e uma página de produção com notificações.
+**Para vê-lo funcionando:** importe **Menu → Import → Examples → @fgjcarlos/node-red-tessera → tessera-demo**, faça o deploy e abra `http://localhost:1880/tessera`. Simula uma pequena fábrica: valores ao vivo, um gráfico, controles, uma tabela de lotes, uma página de produção com notificações e uma página de turno com gráficos de barras e pizza, uma lista de alarmes e um template.
 
 **Do zero:**
 
@@ -66,15 +66,24 @@ No editor do Node-RED, abra a aba **Tessera** na barra lateral e clique em **Edi
 | [Progress](https://fgjcarlos.github.io/tessera/components/progress/) | Barra de progresso ou nível de tanque vertical, com limites |
 | [Gauge](https://fgjcarlos.github.io/tessera/components/gauge/) | Indicador radial com zonas de aviso e alarme |
 | [Chart](https://fgjcarlos.github.io/tessera/components/chart/) | Gráfico de linhas em tempo real com várias séries |
+| [Bar chart](https://fgjcarlos.github.io/tessera/components/bar/) | Compara valores por categoria: agrupadas ou empilhadas, verticais ou horizontais |
+| [Pie chart](https://fgjcarlos.github.io/tessera/components/pie/) | Partes de um todo, como rosca com o total ou como pizza |
 | [Table](https://fgjcarlos.github.io/tessera/components/table/) | Linhas com ordenação, busca, badges e clique na linha; modo anexar |
+| [Alarm list](https://fgjcarlos.github.io/tessera/components/alarms/) | Alarmes ativos por severidade, reconhecer um ou todos, histórico |
 | [Button](https://fgjcarlos.github.io/tessera/components/button/) | 4 estilos × 5 cores × 4 tamanhos, ícones e confirmação |
 | [Switch](https://fgjcarlos.github.io/tessera/components/switch/) | Interruptor sincronizado entre navegadores |
 | [Slider](https://fgjcarlos.github.io/tessera/components/slider/) | Valor numérico enviado ao soltar |
 | [Dropdown](https://fgjcarlos.github.io/tessera/components/dropdown/) | Escolher um valor de uma lista; busca, teclado, opções em tempo de execução |
 | [Input](https://fgjcarlos.github.io/tessera/components/input/) | Campo de texto, número ou senha com validação |
+| [Form](https://fgjcarlos.github.io/tessera/components/form/) | Vários campos enviados juntos, com validação |
+| [Date / time](https://fgjcarlos.github.io/tessera/components/datetime/) | Escolha uma data, uma hora, ambas ou um intervalo de datas |
+| [Image](https://fgjcarlos.github.io/tessera/components/image/) | Uma imagem de uma URL (atualizada) ou enviada pelo fluxo |
+| [Camera](https://fgjcarlos.github.io/tessera/components/camera/) | Streams MJPEG, HLS ou de vídeo que se reconectam sozinhos |
+| [Embed](https://fgjcarlos.github.io/tessera/components/embed/) | Outra página web, em um quadro isolado |
+| [Template](https://fgjcarlos.github.io/tessera/components/template/) | Seu próprio componente em HTML, CSS e JavaScript, ou em Svelte |
 | [Notification](https://fgjcarlos.github.io/tessera/components/notification/) | Avisos (toasts) e diálogos de confirmação, para todos ou um navegador |
 
-Vêm mais: formulários, lista de alarmes, gráficos de barras e pizza, seletores de data e hora e componentes próprios. Todas as propriedades e exemplos estão na [documentação](https://fgjcarlos.github.io/tessera) (em inglês).
+Precisa de outra coisa? Escreva-a em um [Template](https://fgjcarlos.github.io/tessera/components/template/) ou publique-a como [pacote de widgets](https://fgjcarlos.github.io/tessera/guides/widget-package/), com seu próprio nó e entrada na paleta. Todas as propriedades e exemplos estão na [documentação](https://fgjcarlos.github.io/tessera) (em inglês).
 
 ## Para agentes de IA
 
