@@ -29,7 +29,7 @@ The editor starts from what the Node-RED editor has, including layout edits and 
 
 ### Adding widgets from the palette
 
-The **Components** palette on the left lists every widget with its default size. Drag one onto the page (or into a sidebar or band) and drop it where you want it: it appears straight away with sample data, marked **NEW**.
+The **Components** palette on the left lists every widget with its default size, grouped by category (*Indicators*, *Charts*, *Controls*…). Collapse the sections you don't use, or type in the search box: it matches names, descriptions and tags (try *toggle*, *trend* or *setpoint*). Drag one onto the page (or into a sidebar or band) and drop it where you want it: it appears straight away with sample data, marked **NEW**.
 
 - Drop it outside the page to cancel, or click **×** on a new widget to discard it. Ctrl+Z also undoes it.
 - **Apply** creates the nodes in Node-RED, already configured (page, region, size, position, label), in a flow called **Tessera UI** with **one group per page**. Open that flow and wire the new nodes to your logic.

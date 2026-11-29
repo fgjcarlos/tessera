@@ -4,8 +4,17 @@
 // Pure data + helpers: shared by the palette, the editor bridge, the
 // properties inspector and page templates.
 
+/** Palette sections, in display order. New widget kinds add their own. */
+export const CATEGORIES = [
+  { id: 'indicators', label: 'Indicators', icon: 'activity' },
+  { id: 'charts', label: 'Charts', icon: 'chart-line' },
+  { id: 'controls', label: 'Controls', icon: 'sliders-horizontal' },
+];
+
 export const CATALOG = {
   stat: {
+    category: 'indicators',
+    tags: ['value', 'kpi', 'number', 'metric', 'sparkline', 'threshold', 'alarm'],
     label: 'Stat',
     icon: 'hash',
     description: 'A value with unit and sparkline',
@@ -18,6 +27,8 @@ export const CATALOG = {
     },
   },
   gauge: {
+    category: 'indicators',
+    tags: ['dial', 'meter', 'level', 'percent', 'range', 'threshold', 'alarm'],
     label: 'Gauge',
     icon: 'gauge',
     description: 'Radial gauge with alarm zones',
@@ -27,6 +38,8 @@ export const CATALOG = {
     sample: () => ({ value: 64 }),
   },
   chart: {
+    category: 'charts',
+    tags: ['line', 'trend', 'time series', 'history', 'plot', 'real-time'],
     label: 'Chart',
     icon: 'chart-spline',
     description: 'Real-time line chart',
@@ -40,6 +53,8 @@ export const CATALOG = {
     },
   },
   button: {
+    category: 'controls',
+    tags: ['action', 'command', 'trigger', 'click', 'confirm', 'icon'],
     label: 'Button',
     icon: 'mouse-pointer-click',
     description: 'Sends a payload when pressed',
@@ -49,6 +64,8 @@ export const CATALOG = {
     sample: () => null,
   },
   switch: {
+    category: 'controls',
+    tags: ['toggle', 'on/off', 'boolean', 'checkbox', 'enable'],
     label: 'Switch',
     icon: 'toggle-right',
     description: 'On/off toggle',
@@ -58,6 +75,8 @@ export const CATALOG = {
     sample: () => ({ value: true }),
   },
   slider: {
+    category: 'controls',
+    tags: ['range', 'setpoint', 'number', 'input', 'level'],
     label: 'Slider',
     icon: 'sliders-horizontal',
     description: 'Pick a number in a range',
@@ -90,6 +109,26 @@ export function propsFromConfig(type, cfg) {
     }
   }
   return props;
+}
+
+/** Palette search: name, description, tags and category, all words must match. */
+export function matches(type, query) {
+  const q = query.trim().toLowerCase();
+  if (!q) return true;
+  const c = CATALOG[type];
+  const cat = CATEGORIES.find((x) => x.id === c.category)?.label ?? '';
+  const hay = [type, c.label, c.description, cat, ...(c.tags ?? [])].join(' ').toLowerCase();
+  return q.split(/\s+/).every((word) => hay.includes(word));
+}
+
+/** Catalog grouped by category (empty categories omitted), optionally filtered. */
+export function grouped(query = '') {
+  return CATEGORIES.map((cat) => ({
+    ...cat,
+    items: Object.entries(CATALOG)
+      .filter(([type, c]) => c.category === cat.id && matches(type, query))
+      .map(([type, c]) => ({ type, ...c })),
+  })).filter((g) => g.items.length);
 }
 
 /** A new, not-yet-created widget for the builder draft. */
