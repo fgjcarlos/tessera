@@ -3,6 +3,8 @@
 // purpose: everything else about the builder (lib/layout.svelte.js, the
 // catalog, the panels) is loaded on demand, only in edit mode (?edit).
 
+import { cleanGrid } from './grid.js';
+
 const hasWindow = typeof window !== 'undefined';
 
 export const layout = $state({
@@ -77,5 +79,12 @@ export function appGeom(app) {
     title: d?.title ?? app?.title ?? 'tessera',
     theme: d?.theme ?? app?.theme ?? 'dark',
     accent: d?.accent ?? app?.accent ?? 'teal',
+    ...gridOf({ gridCols: d?.gridCols ?? app?.gridCols, rowHeight: d?.rowHeight ?? app?.rowHeight }),
   };
+}
+
+/** The dashboard grid (#74) as { gridCols, rowHeight }, cleaned. */
+export function gridOf(a) {
+  const g = cleanGrid(a?.gridCols, a?.rowHeight);
+  return { gridCols: g.cols, rowHeight: g.rowHeight };
 }

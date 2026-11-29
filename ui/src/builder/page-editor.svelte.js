@@ -17,8 +17,12 @@ import {
 } from '../lib/layout.svelte.js';
 import { REGIONS, STEPS, sizeOf, snap } from '../lib/regions.js';
 
-const ROW = 104;
-const GAP = 16;
+import { ui } from '../lib/store.svelte.js';
+import { appGeom } from '../lib/edit-state.svelte.js';
+import { GAP } from '../lib/grid.js';
+
+// the dashboard grid (#74): columns and row height
+const grid = () => appGeom(ui.app);
 const isStack = (id) => REGIONS[id].kind === 'stack';
 
 /**
@@ -70,7 +74,7 @@ export function createPageEditor(ctx) {
     const colGap = parseFloat(cs.columnGap) || GAP;
     const rowGap = parseFloat(cs.rowGap) || colGap;
     const colW = (board.clientWidth - colGap * (cols - 1)) / cols;
-    let rowH = ROW;
+    let rowH = grid().rowHeight;
     if (ctx.pg.fit) {
       const rows = cs.gridTemplateRows
         .split(' ')
@@ -145,13 +149,14 @@ export function createPageEditor(ctx) {
       // Grid regions: the widget goes to the cell under the pointer (#73).
       if (!isStack(region)) {
         const m = metrics(zone);
-        if (m.cols < 12) {
+        const COLS = grid().gridCols;
+        if (m.cols < COLS) {
           s.ghost = { ...s.ghost, text: 'Widen the window to arrange widgets' };
           return;
         }
         const g = base[w.id] ?? geom(w);
-        const width = Math.min(12, g.width);
-        const col = Math.max(0, Math.min(12 - width, Math.floor((x - zr.left) / (m.colW + m.colGap)) - grab.col));
+        const width = Math.min(COLS, g.width);
+        const col = Math.max(0, Math.min(COLS - width, Math.floor((x - zr.left) / (m.colW + m.colGap)) - grab.col));
         const row = Math.max(0, Math.floor((y - zr.top + zone.scrollTop) / (m.rowH + m.rowGap)) - grab.row);
         const key = `${region}:${col}:${row}`;
         if (key === lastKey) return;
@@ -239,18 +244,19 @@ export function createPageEditor(ctx) {
     const base = snapshotDrafts();
     const g0 = geom(w);
     const cellEl = e.currentTarget.closest('[data-cell]');
-    const rowH = ctx.pg.fit ? (cellEl.offsetHeight - rowGap * (g0.height - 1)) / g0.height : ROW;
+    const COLS = grid().gridCols;
+    const rowH = ctx.pg.fit ? (cellEl.offsetHeight - rowGap * (g0.height - 1)) / g0.height : grid().rowHeight;
     const fixedWidth = isStack(region);
     const x0 = e.clientX;
     const y0 = e.clientY;
     // a placed widget can't grow past the right edge of the grid
-    const maxW = !fixedWidth && cols === 12 && g0.col != null ? 12 - g0.col : 12;
+    const maxW = !fixedWidth && cols === COLS && g0.col != null ? COLS - g0.col : COLS;
 
     track((ev) => {
       const dc = Math.round((ev.clientX - x0) / (colW + colGap));
       const dr = Math.round((ev.clientY - y0) / (rowH + rowGap));
-      const width = fixedWidth ? g0.width : Math.min(maxW, Math.max(1, g0.width + dc * (12 / cols)));
-      const height = Math.min(12, Math.max(1, g0.height + dr));
+      const width = fixedWidth ? g0.width : Math.min(maxW, Math.max(1, g0.width + dc * (COLS / cols)));
+      const height = Math.min(99, Math.max(1, g0.height + dr));
       const g = geom(w);
       if (g.width === width && g.height === height) return;
       restore(base);
@@ -312,7 +318,8 @@ export function createPageEditor(ctx) {
 
     track(
       (ev) => {
-        const rows = Math.max(0, Math.min(30, Math.round((h0 + ev.clientY - y0 + GAP) / (ROW + GAP))));
+        const ROW = grid().rowHeight;
+        const rows = Math.max(0, Math.min(60, Math.round((h0 + ev.clientY - y0 + GAP) / (ROW + GAP))));
         if (rows !== (ctx.pg.regions?.[id]?.minRows ?? 0)) setRegion(ctx.page.id, id, { minRows: rows || undefined });
         s.regionDrag = { id, kind: 'height', text: rowsText(rows) };
       },

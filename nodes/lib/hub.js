@@ -176,7 +176,7 @@ function init(RED) {
       const size = Number(v.size);
       if (Number.isFinite(size) && size > 0) o.size = Math.min(1200, Math.max(10, Math.round(size)));
       const minRows = Number(v.minRows);
-      if (Number.isFinite(minRows) && minRows > 0) o.minRows = Math.min(30, Math.round(minRows));
+      if (Number.isFinite(minRows) && minRows > 0) o.minRows = Math.min(60, Math.round(minRows)); // 60: fine grids have twice the rows (#74)
       if (Object.keys(o).length) out[id] = o;
     }
     return out;
@@ -201,10 +201,11 @@ function init(RED) {
           type: type.replace(/^tessera-/, ''),
           page: config.page,
           order: Number(config.order) || 0,
-          width: Math.min(12, Math.max(1, Number(config.width) || 3)),
+          // in the dashboard's grid units: up to 24 columns (#74); the browser keeps it inside the grid
+          width: Math.min(24, Math.max(1, Number(config.width) || 3)),
           height: Math.max(1, Number(config.height) || 1),
           // free placement (#73): grid cell of the top-left corner, or null (auto-flow by order)
-          col: cell(config.col, 11),
+          col: cell(config.col, 23),
           row: cell(config.row, 999),
           region: REGION_IDS.includes(config.region) ? config.region : 'main',
           props: spec.props(config),

@@ -801,7 +801,32 @@ test('free placement: col and row from config (cleaned), or null', async () => {
   const ws = await client();
   const w = (n) => ws.inbox[0].widgets.find((x) => x.id === n.id);
   assert.deepEqual([w(at).col, w(at).row], [3, 2]);
-  assert.deepEqual([w(far).col, w(far).row], [11, 0]);
+  assert.deepEqual([w(far).col, w(far).row], [23, 0]); // up to 24 columns (#74)
   assert.deepEqual([w(none).col, w(none).row], [null, null]);
   ws.close();
+});
+
+test('dashboard grid: gridCols and rowHeight cleaned on the base node; widths up to 24', async () => {
+  const keep = { ...require('../nodes/lib/hub')(fakeRED()).hub.app };
+  create('tessera-base', {
+    title: 'Test',
+    path: 'tessera',
+    nav: 'sidebar',
+    kioskRotate: '15',
+    gridCols: '24',
+    rowHeight: '44',
+  });
+  const wide = create('tessera-stat', { page: page.id, label: 'Wide', width: 20, col: 4, row: 0 });
+  await sleep(300);
+  let ws = await client();
+  assert.deepEqual([ws.inbox[0].app.gridCols, ws.inbox[0].app.rowHeight], [24, 44]);
+  const w = ws.inbox[0].widgets.find((x) => x.id === wide.id);
+  assert.deepEqual([w.width, w.col], [20, 4]);
+  ws.close();
+  create('tessera-base', { title: 'Test', path: 'tessera', gridCols: 16, rowHeight: 5 });
+  await sleep(300);
+  ws = await client();
+  assert.deepEqual([ws.inbox[0].app.gridCols, ws.inbox[0].app.rowHeight], [12, 32]);
+  ws.close();
+  Object.assign(require('../nodes/lib/hub')(fakeRED()).hub.app, keep); // back to the shared base
 });

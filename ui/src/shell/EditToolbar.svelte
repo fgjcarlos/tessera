@@ -18,8 +18,11 @@
     requestDelete,
     moveToPage,
     nudge,
+    changeGrid,
     relink,
   } from '../lib/layout.svelte.js';
+  import { GRIDS, COLUMN_CHOICES, ROW_MIN, ROW_MAX } from '../lib/grid.js';
+  import { presetOf } from '../lib/grid-convert.js';
   import { TEMPLATES, NAV_STYLES, thumbRects as thumb } from '../lib/regions.js';
   import PagesPanel from './PagesPanel.svelte';
 
@@ -91,6 +94,7 @@
   );
   const pg = $derived(page ? pageGeom(page) : null);
   const app = $derived(appGeom(ui.app));
+  const preset = $derived(presetOf({ cols: app.gridCols, rowHeight: app.rowHeight }));
 
   const NAVS = NAV_STYLES;
   /** Schematic of a navigation style: chrome (nav) rects + the page area. */
@@ -185,6 +189,58 @@
           <span>seconds (0 = off)</span>
         </label>
       {/if}
+      <p class="section">Grid</p>
+      <div class="grid nav-grid">
+        {#each Object.entries(GRIDS) as [id, g] (id)}
+          <button
+            class="tpl"
+            class:current={preset === id}
+            onclick={() => changeGrid(ui.app.id, { gridCols: g.cols, rowHeight: g.rowHeight })}
+            disabled={!ui.app.id}
+            title="{g.cols} columns, rows of {g.rowHeight} px"
+          >
+            <svg viewBox="0 0 48 32" width="64" height="43" aria-hidden="true">
+              {#each Array.from({ length: g.cols === 24 ? 8 : 4 }) as _, c (c)}
+                {#each Array.from({ length: g.cols === 24 ? 5 : 3 }) as __, r (r)}
+                  {@const n = g.cols === 24 ? 8 : 4}
+                  {@const m = g.cols === 24 ? 5 : 3}
+                  <rect
+                    x={c * (48 / n) + 0.6}
+                    y={r * (32 / m) + 0.6}
+                    width={48 / n - 1.2}
+                    height={32 / m - 1.2}
+                    rx="1.2"
+                  />
+                {/each}
+              {/each}
+            </svg>
+            <span>{g.label} · {g.cols} × {g.rowHeight} px</span>
+          </button>
+        {/each}
+      </div>
+      <label class="toggle">
+        <span>Columns</span>
+        <select
+          class="num-input"
+          value={app.gridCols}
+          onchange={(e) => changeGrid(ui.app.id, { gridCols: Number(e.currentTarget.value) })}
+          disabled={!ui.app.id}
+        >
+          {#each COLUMN_CHOICES as c (c)}<option value={c}>{c}</option>{/each}
+        </select>
+        <span>rows of</span>
+        <input
+          class="num-input"
+          type="number"
+          min={ROW_MIN}
+          max={ROW_MAX}
+          value={app.rowHeight}
+          onchange={(e) => changeGrid(ui.app.id, { rowHeight: Number(e.currentTarget.value) })}
+          disabled={!ui.app.id}
+        />
+        <span>px</span>
+      </label>
+      <p class="hint">Changing the grid converts every widget so pages keep their look.</p>
       <p class="section">Page</p>
       <div class="toggles">
         <label class="toggle">
@@ -410,6 +466,11 @@
   }
   .nav-grid {
     grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .hint {
+    margin: 4px 4px 0;
+    font-size: 12px;
+    color: var(--faint);
   }
   .num-input {
     width: 64px;
