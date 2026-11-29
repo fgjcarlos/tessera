@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-11-29
+
+**Extensions.** Eight new widgets (forms, an alarm list, bar and pie charts, a date and time picker, image, camera and embed) and your own components: HTML or Svelte templates in the flow, or whole widget packages from npm. The builder gets free placement on a finer, configurable grid and a link to the live dashboard. And dashboards got lighter: about 44 KB up front instead of ~110 KB, with each widget, and the builder, loaded only when it's needed.
+
 ### Added
 
 - **Shift report page template and demo page** (#38): a new *Shift report* template (period picker, totals, units per line as a bar chart, downtime by cause as a pie), and the *Alarms* template now uses the alarm list to acknowledge instead of a table. The demo flow (Import → Examples) gets a *Shift* page with a date range, bar and pie charts, an alarm list fed by a simulated packing line, and an HTML template drawing the line.
@@ -13,7 +17,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - **Free placement** (#73): widgets in a grid region keep their **column and row** (`col`, `row`). In the builder, drag a widget to any cell: it stays there, on any row and with empty cells around it, instead of flowing after the previous widget; whatever it lands on is pushed down, so widgets never overlap. Arrow keys move the selected widget by a cell, and the inspector shows its column and row. Phones and sidebars follow the reading order. Existing dashboards look the same: their widgets get their cells, where they already are, the first time a page is edited.
 - **View** link in the builder toolbar (#72): opens the current page of the live dashboard in another tab, without going back to Node-RED. A dot warns when there are changes not applied or not deployed yet, which the live view doesn't show.
 - **Svelte templates** (#68): the Template node gets a **Format** option, HTML or **Svelte**. A Svelte template is a Svelte 5 component (runes) that receives `w` (props and the last message) and `send()`, and can import from Svelte itself (`svelte/transition`, `svelte/motion`…). It's compiled in the browser: only pages with a Svelte template download the compiler and runtime (about 260 KB gzipped, once, cached), so dashboards without one don't change size. Compile and render errors show in the tile with the line. Switching format swaps the starter code, if it wasn't edited.
-- **Custom components** (#67): the **Template** node, in a new **Advanced** category and node set (`tessera-advanced`), renders your own HTML, CSS and JavaScript in a tile. It runs in a Shadow DOM, so styles don't leak either way, while the theme tokens (`--accent`, `--surface-2`…) follow dark and light. The script gets `root`, `on('message' | 'props' | 'destroy')` and `send(payload)`; the last message is stored and replayed, and `msg.ui` works as everywhere. Errors show in the tile with the template line. Edited with a code editor in the node and in the builder's inspector, with a live preview.
+- **Custom components** (#67): the **Template** node, in a new **Advanced** category and node set (`tessera-advanced`), renders your own HTML, CSS and JavaScript in a tile. It runs in a Shadow DOM, so styles don't leak either way, while the theme tokens (`--accent`, `--surface-2`…) follow dark and light. The script gets `root`, `on('message' | 'props' | 'destroy')` and `send(payload)`; the last message is stored and replayed, and `msg.ui` works as everywhere. Errors show in the tile with the template line. Edited with a code editor in the node and in the builder's inspector, with a live preview. Turn off **Tile frame** when the template draws its own card.
 - **Image, camera and embed widgets** (#36), in a new **Media** category and node set (`tessera-media`). **Image**: a URL (optionally reloaded every N s, without flicker) or an image sent by the flow as a Buffer, base64 or data URI. **Camera**: MJPEG, HLS or video streams that reconnect by themselves and pause while the tab is hidden; HLS uses the browser's own player where there is one and loads hls.js on demand elsewhere. **Embed**: another web page in a sandboxed frame, with toggles for scripts, forms, pop-ups and same origin. Only http(s) and relative URLs are accepted.
 - **Date / time picker** (#35): pick a date, a time, both, or a date range, with the browser's own pickers (each person's date format, native calendar on phones). Limits (`min`/`max`) grey out what can't be picked and the server checks them again. Outputs the date or time as text, date-and-time as ISO, and `msg.timestamp` in ms; a range sends `{ from, to }`. Part of the `tessera-inputs` set.
 - **Manage pages from the editor sidebar** (#63): each page in the *Tessera* tab has a ⋯ menu to **edit**, **duplicate** (with its widgets, unwired) or **delete** it (with its widgets, after asking), and pages can be **reordered** by dragging. The dashboard's menu edits its settings and deletes empty pages. Badges flag **empty** pages and pages on the **same path**. Every action is undoable and published with Deploy.
@@ -111,7 +115,8 @@ First public preview.
 - Documentation site with live component demos.
 - Example flow (Import → Examples) with a simulated plant.
 
-[Unreleased]: https://github.com/fgjcarlos/tessera/compare/v0.3.1...HEAD
+[Unreleased]: https://github.com/fgjcarlos/tessera/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/fgjcarlos/tessera/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/fgjcarlos/tessera/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/fgjcarlos/tessera/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/fgjcarlos/tessera/compare/v0.1.2...v0.2.0
