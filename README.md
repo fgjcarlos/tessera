@@ -62,6 +62,7 @@ In the Node-RED editor, open the **Tessera** tab in the sidebar and click **Edit
 |---|---|
 | [Stat](https://fgjcarlos.github.io/tessera/components/stat/) | Value with unit, thresholds and sparkline |
 | [Text](https://fgjcarlos.github.io/tessera/components/text/) | Text or a formatted value, colors by state, optional Markdown |
+| [Status](https://fgjcarlos.github.io/tessera/components/status/) | Device state as an LED, pill or tile; blink for alarms |
 | [Gauge](https://fgjcarlos.github.io/tessera/components/gauge/) | Radial gauge with warning and alarm zones |
 | [Chart](https://fgjcarlos.github.io/tessera/components/chart/) | Real-time multi-series line chart |
 | [Button](https://fgjcarlos.github.io/tessera/components/button/) | 4 styles × 5 colors × 4 sizes, icons, confirmation |

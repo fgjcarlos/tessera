@@ -37,6 +37,24 @@ export const CATALOG = {
     props: { label: 'Status', format: '', size: 'md', align: 'left', color: 'neutral', markdown: false },
     sample: () => ({ value: 'RUNNING' }),
   },
+  status: {
+    category: 'indicators',
+    tags: ['led', 'state', 'on/off', 'indicator', 'lamp', 'badge', 'fault', 'alarm', 'running', 'boolean'],
+    label: 'Status',
+    icon: 'circle-dot',
+    description: 'Device state as an LED, pill or tile',
+    size: [3, 1],
+    outputs: 0,
+    props: {
+      label: 'Status',
+      style: 'led',
+      states: [
+        { value: 'true', label: 'On', color: 'success', icon: '', blink: false },
+        { value: 'false', label: 'Off', color: 'neutral', icon: '', blink: false },
+      ],
+    },
+    sample: () => ({ value: true }),
+  },
   gauge: {
     category: 'indicators',
     tags: ['dial', 'meter', 'level', 'percent', 'range', 'threshold', 'alarm'],
@@ -168,7 +186,7 @@ export function sampleFor(type, spec = {}) {
   }
   if (type === 'gauge' || type === 'slider') return { value: base };
   if (type === 'switch') return { value: !!base };
-  if (type === 'text') return { value: base };
+  if (type === 'text' || type === 'status') return { value: base };
   return CATALOG[type].sample();
 }
 
@@ -248,6 +266,22 @@ export const FIELDS = {
     { key: 'size', label: 'Size', type: 'segmented', group: 'Appearance', options: SIZES },
     { key: 'align', label: 'Align', type: 'segmented', group: 'Appearance', options: ALIGNS },
     { key: 'color', label: 'Color', type: 'swatch', group: 'Appearance', options: COLORS },
+  ],
+  status: [
+    label,
+    icon,
+    {
+      key: 'style',
+      label: 'Style',
+      type: 'segmented',
+      group: 'Appearance',
+      options: [
+        { value: 'led', label: 'LED' },
+        { value: 'pill', label: 'Pill' },
+        { value: 'tile', label: 'Tile' },
+      ],
+    },
+    { key: 'states', label: 'States', type: 'states', group: 'Behaviour', options: COLORS },
   ],
   gauge: [label, unit, ...range, decimals, ...thresholds],
   chart: [

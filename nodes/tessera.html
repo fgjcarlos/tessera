@@ -212,6 +212,81 @@
     },
   });
 
+  RED.nodes.registerType('tessera-status', {
+    category: 'tessera',
+    color: '#2dd4bf',
+    defaults: {
+      name: { value: '' },
+      page: { value: '', type: 'tessera-page', required: true },
+      order: { value: 0 },
+      width: { value: 3 },
+      height: { value: 1 },
+      label: { value: '' },
+      topic: { value: '' },
+      region: { value: 'main' },
+      style: { value: 'led' },
+      states: {
+        value: [
+          { value: 'true', label: 'On', color: 'success', icon: '', blink: false },
+          { value: 'false', label: 'Off', color: 'neutral', icon: '', blink: false },
+        ],
+      },
+      uiIcon: { value: '' },
+    },
+    inputs: 1,
+    outputs: 0,
+    icon: 'font-awesome/fa-circle',
+    paletteLabel: 'status',
+    label: function () {
+      return this.name || this.label || 'status';
+    },
+    oneditprepare: function () {
+      iconField('node-input-uiIcon');
+      var colors = ['neutral', 'accent', 'success', 'warning', 'danger'];
+      $('#node-input-states-list').css('min-height', '120px').editableList({
+        sortable: true,
+        removable: true,
+        addButton: 'state',
+        header: $('<div style="display:flex; gap:6px; padding:4px 8px 4px 28px; font-size:11px; opacity:.7">')
+          .append('<span style="width:22%">value</span><span style="width:26%">label</span><span style="width:20%">color</span><span style="width:18%">icon</span><span>blink</span>'),
+        addItem: function (row, i, s) {
+          s = s || {};
+          var wrap = $('<div style="display:flex; gap:6px; align-items:center">').appendTo(row);
+          $('<input type="text" class="st-value" placeholder="value" style="width:22%">').val(s.value || '').appendTo(wrap);
+          $('<input type="text" class="st-label" placeholder="label" style="width:26%">').val(s.label || '').appendTo(wrap);
+          var sel = $('<select class="st-color" style="width:20%">').appendTo(wrap);
+          colors.forEach(function (c) { $('<option>').val(c).text(c).appendTo(sel); });
+          sel.val(s.color || 'neutral');
+          $('<input type="text" class="st-icon" placeholder="icon" style="width:18%">').val(s.icon || '').appendTo(wrap);
+          $('<input type="checkbox" class="st-blink" style="width:auto; margin:0">').prop('checked', !!s.blink).appendTo(wrap);
+        },
+      });
+      (this.states || []).forEach(function (s) { $('#node-input-states-list').editableList('addItem', s); });
+    },
+    oneditsave: function () {
+      var states = [];
+      $('#node-input-states-list').editableList('items').each(function () {
+        var r = $(this);
+        var value = r.find('.st-value').val().trim();
+        if (!value) return;
+        states.push({
+          value: value,
+          label: r.find('.st-label').val().trim(),
+          color: r.find('.st-color').val(),
+          icon: r.find('.st-icon').val().trim(),
+          blink: r.find('.st-blink').prop('checked'),
+        });
+      });
+      this.states = states;
+    },
+    oneditresize: function (size) {
+      var rows = $('#dialog-form>div:not(.node-input-states-row)');
+      var h = size.height;
+      rows.each(function () { h -= $(this).outerHeight(true); });
+      $('#node-input-states-list').editableList('height', Math.max(120, h - 40));
+    },
+  });
+
   RED.nodes.registerType('tessera-gauge', {
     category: 'tessera',
     color: '#2dd4bf',
@@ -378,6 +453,34 @@
   <code>align</code> (left, center, right), <code>color</code> (neutral, accent, success, warning, danger), <code>markdown</code>.</p>
 </script>
 
+<script type="text/html" data-template-name="tessera-status">
+  <div class="form-row"><label for="node-input-page">Page</label><input type="text" id="node-input-page"></div>
+  <div class="form-row"><label for="node-input-label">Label</label><input type="text" id="node-input-label"></div>
+  <div class="form-row"><label for="node-input-uiIcon">Icon</label><input type="text" id="node-input-uiIcon" style="width:200px"></div>
+  <div class="form-row"><label for="node-input-style">Style</label><select id="node-input-style" style="width:180px"><option value="led">LED</option><option value="pill">Pill</option><option value="tile">Tile</option></select></div>
+  <div class="form-row node-input-states-row"><label style="width:100%">States <small style="opacity:.7">— msg.payload is matched to a value (case-insensitive; on/off, 1/0, yes/no match true/false)</small></label><ol id="node-input-states-list"></ol></div>
+  <div class="form-row"><label for="node-input-region">Region</label><select id="node-input-region" style="width:180px"><option value="main">Main grid</option><option value="side">Sidebar</option><option value="band">Top band</option><option value="left">Left column</option><option value="right">Right column</option><option value="col2">Second column</option></select></div>
+  <div class="form-row"><label>Size</label><input type="number" id="node-input-width" style="width:70px"> × <input type="number" id="node-input-height" style="width:70px"> &nbsp; Order <input type="number" id="node-input-order" style="width:70px"></div>
+  <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
+</script>
+
+<script type="text/html" data-help-name="tessera-status">
+  <p>Shows the state of a device with color, icon and label: on, off, fault, maintenance…</p>
+  <h3>Inputs</h3>
+  <dl class="message-properties">
+    <dt>payload <span class="property-type">string | number | boolean</span></dt>
+    <dd>The state value, matched against the <i>States</i> list (case-insensitive).</dd>
+    <dt class="optional">ui <span class="property-type">object</span></dt>
+    <dd>Overrides properties at runtime, e.g. <code>{ style: 'tile' }</code> or a new <code>states</code> list.</dd>
+  </dl>
+  <h3>Details</h3>
+  <p>Each state has a <b>value</b>, a <b>label</b>, a <b>color</b> (neutral, accent, success, warning, danger),
+  an optional Lucide <b>icon</b> and <b>blink</b>. <code>on</code>/<code>off</code>, <code>1</code>/<code>0</code>
+  and <code>yes</code>/<code>no</code> also match states named <code>true</code>/<code>false</code>.
+  Values with no matching state are shown as <i>unknown</i>.</p>
+  <p>Styles: <b>LED</b> (lamp and label), <b>Pill</b> (badge on the right), <b>Tile</b> (the whole card takes the color).</p>
+</script>
+
 <script type="text/html" data-template-name="tessera-gauge">
   <div class="form-row"><label for="node-input-page">Page</label><input type="text" id="node-input-page"></div>
   <div class="form-row"><label for="node-input-label">Label</label><input type="text" id="node-input-label"></div>
@@ -417,8 +520,8 @@
   // Bump BRIDGE whenever the messages below change. The builder compares it
   // with its own: an editor tab opened before an upgrade keeps running the old
   // code until it is reloaded, and would otherwise ignore new fields silently.
-  const BRIDGE = 5;
-  const WIDGETS = ['button', 'switch', 'slider', 'stat', 'gauge', 'chart', 'text'].map((t) => 'tessera-' + t);
+  const BRIDGE = 6;
+  const WIDGETS = ['button', 'switch', 'slider', 'stat', 'gauge', 'chart', 'text', 'status'].map((t) => 'tessera-' + t);
   const LAYOUT_KEYS = ['width', 'height', 'order', 'region', 'page'];
   const REGION_IDS = ['main', 'side', 'band', 'left', 'right', 'col2'];
   const PAGE_KEYS = ['layout', 'regions', 'fit', 'fullWidth', 'title', 'order', 'icon'];
@@ -449,7 +552,7 @@
     Object.keys(n._def.defaults || {}).forEach((k) => {
       if (['page', 'width', 'height', 'order', 'region'].includes(k)) return;
       const v = n[k];
-      if (v === undefined || v === null || typeof v === 'object') return;
+      if (v === undefined || v === null || (typeof v === 'object' && !Array.isArray(v))) return;
       cfg[k] = v;
     });
     return cfg;
