@@ -56,6 +56,7 @@ Tessera's nodes come in groups, one per category. In Node-RED open **Menu → Ma
 | `tessera-data` | table, alarm list |
 | `tessera-controls` | button, switch, slider |
 | `tessera-inputs` | dropdown, input, date / time, form |
+| `tessera-media` | image, camera, embed |
 
 Turning a group off doesn't make your dashboards smaller or faster: a browser only ever downloads the widgets its pages use. It just keeps the palette tidy.
 

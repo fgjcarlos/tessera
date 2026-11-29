@@ -1,0 +1,35 @@
+---
+title: Embed
+description: Another web page inside the dashboard — a Grafana panel, a report, a machine's web interface — in a sandbox.
+sidebar: { order: 22 }
+---
+
+import Demo from '../../../components/Demo.svelte';
+
+Another web page in a tile: a Grafana panel, a report, the web interface of a machine. It runs in a **sandbox** (an `iframe` with limited permissions): by default it can run scripts and submit forms, but it can't open pop-ups or act as its own site (cookies, logins).
+
+<Demo client:only="svelte" type="embed" width={620} height={3} props={{ label: 'Shift report', icon: 'file-text' }} state={{ src: `${import.meta.env.BASE_URL.replace(/\/?$/, '/')}embed-demo.html` }} />
+
+## Properties
+
+| Property | Type | Default | Description |
+|---|---|---|---|
+| `label` | string | | Optional title; without it the page fills the whole tile |
+| `icon` | string | | [Lucide](https://lucide.dev/icons) icon before the title |
+| `src` (node config) | string | | Page URL: `https://…` or a path (`/grafana/d/…`) |
+| `allowScripts` | boolean | `true` | Let the page run JavaScript |
+| `allowForms` | boolean | `true` | Let the page submit forms |
+| `allowPopups` | boolean | `false` | Let the page open pop-ups and new tabs |
+| `allowSameOrigin` | boolean | `false` | Let the page keep its origin: cookies, logins, storage |
+
+## Input
+
+```js
+msg.payload = 'https://grafana.plant.local/d-solo/abc?panelId=2';   // show this page
+msg.payload = null;                                                 // clear
+```
+
+:::caution
+- Some sites refuse to be embedded (`X-Frame-Options` or `frame-ancestors`): the tile then stays blank. That is the site's choice; open it in a new tab instead.
+- Don't turn on both **scripts** and **same origin** for pages served by this Node-RED: together they let the page leave the sandbox and act as the dashboard.
+:::

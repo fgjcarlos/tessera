@@ -1,0 +1,33 @@
+---
+title: Camera
+description: A live camera in the dashboard — MJPEG, HLS or a video stream — that reconnects by itself when the signal drops.
+sidebar: { order: 21 }
+---
+
+A live stream from an IP camera or a video server. Most IP cameras offer **MJPEG** (`…/video.mjpg`, `…/mjpg/video.cgi`), which plays everywhere; **HLS** (`….m3u8`) and plain **video** (MP4, WebM) work too. *Auto* picks the player from the URL.
+
+The browser connects to the camera **directly**: the camera must be reachable from the browsers that show the dashboard, and HLS servers must allow it (CORS).
+
+- **Reconnects by itself.** When the stream drops, the widget shows *No signal · retrying in N s* and tries again after 2, 4, 8, 16 and then every 30 seconds.
+- **Pauses while the tab is hidden**, so a dashboard left open in the background doesn't keep pulling video over a slow plant network.
+- A **Live** / **Offline** badge in the title bar shows the state at a glance.
+- HLS plays natively in Safari and on phones. Other browsers download a player (hls.js, about 115 KB) the first time a page with an HLS camera opens: never for MJPEG or video, and never for dashboards without cameras.
+
+## Properties
+
+| Property | Type | Default | Description |
+|---|---|---|---|
+| `label` | string | `Camera` | Title; empty for edge-to-edge video |
+| `icon` | string | | [Lucide](https://lucide.dev/icons) icon before the title |
+| `src` (node config) | string | | Stream URL |
+| `kind` | `auto` · `mjpeg` · `hls` · `video` | `auto` | Player; *auto*: `.m3u8` is HLS, video files are video, anything else MJPEG |
+| `fit` | `contain` · `cover` | `contain` | Show the whole frame, or fill the tile (cropping) |
+
+## Input
+
+```js
+msg.payload = 'http://10.0.0.21/mjpg/video.mjpg';   // switch to another camera
+msg.payload = null;                                 // stop
+```
+
+Only `http(s)` and relative URLs are accepted. RTSP streams don't play in browsers: use the camera's MJPEG or HLS output, or a converter such as go2rtc or MediaMTX.

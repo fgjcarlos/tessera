@@ -735,3 +735,31 @@ test('date / time: the server checks the value, outputs ISO and timestamps, stor
   });
   for (const ws of [a, b]) ws.close();
 });
+
+test('image, camera, embed: config URL, flow payloads filtered and stored', async () => {
+  const img = create('tessera-image', { page: page.id, src: 'javascript:alert(1)', fit: 'zoom', refresh: '10' });
+  const cam = create('tessera-camera', { page: page.id, label: 'Line 1', src: 'http://cam/video.mjpg', kind: 'rtsp' });
+  const emb = create('tessera-embed', { page: page.id, src: '/grafana/d/x', allowPopups: true });
+  const warnings = [];
+  for (const n of [img, cam, emb]) n.warn = (m) => warnings.push(m);
+  await sleep(300);
+  const ws = await client();
+  const w = (n) => ws.inbox[0].widgets.find((x) => x.id === n.id);
+  assert.deepEqual([w(img).state.src, w(img).props.fit, w(img).props.refresh], ['', 'contain', 10]);
+  assert.deepEqual([w(cam).state.src, w(cam).props.kind], ['http://cam/video.mjpg', 'auto']);
+  assert.deepEqual(
+    [w(emb).state.src, w(emb).props.allowScripts, w(emb).props.allowPopups, w(emb).props.allowSameOrigin],
+    ['/grafana/d/x', true, true, false],
+  );
+  await input(img, { payload: Buffer.from('89504e470d0a1a0a', 'hex') });
+  await input(cam, { payload: 'javascript:alert(1)' });
+  await input(emb, { payload: null });
+  await sleep(50);
+  const c = await client();
+  const s = (n) => c.inbox[0].widgets.find((x) => x.id === n.id).state.src;
+  assert.match(s(img), /^data:image\/png;base64,/);
+  assert.equal(s(cam), 'http://cam/video.mjpg', 'refused URL leaves the stream as it was');
+  assert.equal(s(emb), '');
+  assert.equal(warnings.length, 1);
+  for (const x of [ws, c]) x.close();
+});
