@@ -131,20 +131,43 @@ export function grouped(query = '') {
   })).filter((g) => g.items.length);
 }
 
-/** A new, not-yet-created widget for the builder draft. */
-export function newWidget(type, page, id) {
+/** A new, not-yet-created widget for the builder draft. `spec` (templates) overrides defaults. */
+export function newWidget(type, page, id, spec = {}) {
   const entry = CATALOG[type];
   return {
     id,
     type,
     page,
-    width: entry.size[0],
-    height: entry.size[1],
+    width: spec.width ?? entry.size[0],
+    height: spec.height ?? entry.size[1],
     order: 9999,
-    region: 'main',
-    props: structuredClone(entry.props),
-    state: entry.sample(),
+    region: spec.region ?? 'main',
+    props: { ...structuredClone(entry.props), ...(spec.props ?? {}) },
+    state: sampleFor(type, spec),
   };
+}
+
+/** Sample state for previews; templates give a plausible `base` value. */
+export function sampleFor(type, spec = {}) {
+  const base = spec.base;
+  if (base === undefined) return CATALOG[type].sample();
+  if (type === 'stat') {
+    const history = walk(40, base, Math.max(Math.abs(base) * 0.03, 0.05));
+    return { value: history.at(-1), history };
+  }
+  if (type === 'gauge' || type === 'slider') return { value: base };
+  if (type === 'switch') return { value: !!base };
+  return CATALOG[type].sample();
+}
+
+/** Sample chart points; templates name their series and give base values. */
+export function seriesFor(spec = {}) {
+  const names = spec.series ?? ['value'];
+  const bases = spec.bases ?? names.map(() => spec.base ?? 50);
+  const now = Date.now();
+  return names.flatMap((name, i) =>
+    walk(120, bases[i], Math.max(Math.abs(bases[i]) * 0.02, 0.1)).map((y, k) => [now - (120 - k) * 1000, name, y]),
+  );
 }
 
 function isNumeric(v) {
@@ -262,3 +285,191 @@ export function sharedFields(types) {
   const unique = [...new Set(types)];
   return unique.length === 1 ? (FIELDS[unique[0]] ?? []) : [];
 }
+
+// ------------------------------------------------------------ page templates
+// A template is a page layout plus widgets with their region, size, props and
+// a plausible sample value. Plain data: add one by appending to the list.
+
+export const PAGE_TEMPLATES = [
+  {
+    id: 'monitoring',
+    label: 'Monitoring',
+    icon: 'activity',
+    description: 'Four KPIs, a gauge and a trend chart',
+    layout: 'grid',
+    widgets: [
+      {
+        type: 'stat',
+        width: 3,
+        props: { label: 'Temperature', icon: 'thermometer', unit: '°C', decimals: 1, warn: 28, alarm: 31 },
+        base: 24,
+      },
+      { type: 'stat', width: 3, props: { label: 'Pressure', icon: 'gauge', unit: 'bar', decimals: 2 }, base: 2.1 },
+      { type: 'stat', width: 3, props: { label: 'Flow', icon: 'waves', unit: 'm³/h', decimals: 1 }, base: 38 },
+      { type: 'stat', width: 3, props: { label: 'Level', icon: 'cylinder', unit: '%', decimals: 0 }, base: 72 },
+      {
+        type: 'gauge',
+        width: 4,
+        height: 3,
+        props: { label: 'Temperature', unit: '°C', min: 0, max: 40, decimals: 1, warn: 28, alarm: 31 },
+        base: 24,
+      },
+      {
+        type: 'chart',
+        width: 8,
+        height: 3,
+        props: { label: 'Temperature trend', unit: '°C', window: 120 },
+        series: ['Temperature', 'Setpoint'],
+        bases: [24, 25],
+      },
+    ],
+  },
+  {
+    id: 'control',
+    label: 'Control panel',
+    icon: 'sliders-horizontal',
+    description: 'Process chart and KPIs, controls in a sidebar',
+    layout: 'sidebar-right',
+    widgets: [
+      {
+        type: 'chart',
+        width: 12,
+        height: 3,
+        props: { label: 'Process value', unit: '°C', window: 120 },
+        series: ['Value', 'Setpoint'],
+        bases: [62, 65],
+      },
+      {
+        type: 'stat',
+        width: 6,
+        props: { label: 'Process value', icon: 'thermometer', unit: '°C', decimals: 1 },
+        base: 62,
+      },
+      { type: 'stat', width: 6, props: { label: 'Output', icon: 'zap', unit: '%', decimals: 0 }, base: 48 },
+      { type: 'switch', region: 'side', props: { label: 'Pump', icon: 'power' }, base: 1 },
+      { type: 'switch', region: 'side', props: { label: 'Valve', icon: 'pipette' }, base: 0 },
+      {
+        type: 'slider',
+        region: 'side',
+        props: { label: 'Setpoint', min: 20, max: 90, step: 0.5, unit: '°C' },
+        base: 65,
+      },
+      { type: 'slider', region: 'side', props: { label: 'Speed', min: 0, max: 100, step: 1, unit: '%' }, base: 48 },
+      { type: 'button', region: 'side', props: { label: 'Start', icon: 'play', size: 'lg' } },
+      {
+        type: 'button',
+        region: 'side',
+        props: {
+          label: 'Stop',
+          icon: 'square',
+          variant: 'soft',
+          color: 'danger',
+          size: 'lg',
+          confirm: 'Stop the process?',
+        },
+      },
+    ],
+  },
+  {
+    id: 'trend',
+    label: 'Trend',
+    icon: 'chart-line',
+    description: 'KPI band above a large chart',
+    layout: 'band',
+    widgets: [
+      {
+        type: 'stat',
+        region: 'band',
+        width: 3,
+        props: { label: 'Current', icon: 'activity', unit: 'kW', decimals: 1 },
+        base: 128,
+      },
+      {
+        type: 'stat',
+        region: 'band',
+        width: 3,
+        props: { label: 'Average', icon: 'sigma', unit: 'kW', decimals: 1 },
+        base: 121,
+      },
+      {
+        type: 'stat',
+        region: 'band',
+        width: 3,
+        props: { label: 'Peak', icon: 'trending-up', unit: 'kW', decimals: 1 },
+        base: 164,
+      },
+      {
+        type: 'stat',
+        region: 'band',
+        width: 3,
+        props: { label: 'Energy today', icon: 'battery-charging', unit: 'kWh', decimals: 0 },
+        base: 2140,
+      },
+      {
+        type: 'chart',
+        width: 12,
+        height: 4,
+        props: { label: 'Power', unit: 'kW', window: 300 },
+        series: ['Power'],
+        bases: [128],
+      },
+    ],
+  },
+  {
+    id: 'overview',
+    label: 'Overview',
+    icon: 'layout-dashboard',
+    description: 'KPI band, gauge and chart, controls on the side',
+    layout: 'band-sidebar',
+    widgets: [
+      {
+        type: 'stat',
+        region: 'band',
+        width: 4,
+        props: { label: 'Production', icon: 'factory', unit: 'u/h', decimals: 0 },
+        base: 860,
+      },
+      {
+        type: 'stat',
+        region: 'band',
+        width: 4,
+        props: { label: 'Efficiency', icon: 'percent', unit: '%', decimals: 1, warn: 90 },
+        base: 87,
+      },
+      {
+        type: 'stat',
+        region: 'band',
+        width: 4,
+        props: { label: 'Alarms', icon: 'bell', decimals: 0, warn: 1, alarm: 3 },
+        base: 0,
+      },
+      {
+        type: 'gauge',
+        width: 4,
+        height: 3,
+        props: { label: 'Load', unit: '%', min: 0, max: 100, decimals: 0, warn: 80, alarm: 95 },
+        base: 64,
+      },
+      {
+        type: 'chart',
+        width: 8,
+        height: 3,
+        props: { label: 'Output', unit: 'u/h', window: 120 },
+        series: ['Output'],
+        bases: [860],
+      },
+      { type: 'switch', region: 'side', props: { label: 'Line running', icon: 'power' }, base: 1 },
+      {
+        type: 'slider',
+        region: 'side',
+        props: { label: 'Target rate', min: 0, max: 1200, step: 10, unit: 'u/h' },
+        base: 900,
+      },
+      {
+        type: 'button',
+        region: 'side',
+        props: { label: 'Reset counters', icon: 'rotate-ccw', variant: 'outline', color: 'neutral' },
+      },
+    ],
+  },
+];

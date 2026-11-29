@@ -5,7 +5,8 @@
 // pages). The editor stays the source of truth.
 
 import { ui, seedSeries } from './store.svelte.js';
-import { CATALOG, newWidget, propsFromConfig, configKey, propKey } from './catalog.js';
+import { CATALOG, newWidget, propsFromConfig, configKey, propKey, seriesFor } from './catalog.js';
+import { regionsOf } from './regions.js';
 
 const KEYS = ['width', 'height', 'order', 'region', 'page'];
 const PAGE_KEYS = ['layout', 'regions', 'fit', 'fullWidth', 'title', 'order', 'icon'];
@@ -304,9 +305,10 @@ export function clearSelection() {
 // ------------------------------------------------------------ create / duplicate / delete widgets
 const tempId = () => `new-${Math.random().toString(36).slice(2, 10)}`;
 
-function seed(id, type) {
-  const points = CATALOG[type]?.series?.();
-  if (points) seedSeries(id, points);
+/** Sample chart data for previews (template series names when given). */
+function seed(id, type, spec) {
+  if (type !== 'chart') return;
+  seedSeries(id, spec?.series ? seriesFor(spec) : CATALOG.chart.series());
 }
 
 /** Palette drop: add a preview widget to a page (one undo step, started here). */
@@ -405,17 +407,84 @@ const slug = (s) =>
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-|-$/g, '') || 'page';
 
-export function createPage(title) {
+function addPage(title, icon = '', pageLayout = 'grid') {
   const pages = pageList();
   let path = slug(title);
   for (let n = 2; pages.some((p) => p.path === path); n++) path = `${slug(title)}-${n}`;
   const id = tempId();
   const order = Math.max(-1, ...pages.map((p) => p.order)) + 1;
-  step(id, () => {
-    layout.createdPages[id] = { id, title, path, order, icon: '', layout: 'grid', regions: {}, applied: false };
-    layout.pageDraft[id] = pickPage(layout.createdPages[id]);
-  });
+  layout.createdPages[id] = { id, title, path, order, icon, layout: pageLayout, regions: {}, applied: false };
+  layout.pageDraft[id] = pickPage(layout.createdPages[id]);
   return layout.createdPages[id];
+}
+
+export function createPage(title) {
+  let page;
+  step('page', () => (page = addPage(title)));
+  return page;
+}
+
+// ------------------------------------------------------------ page templates
+function layoutOf(pageId) {
+  return (
+    layout.pageDraft[pageId]?.layout ??
+    ui.pages.find((p) => p.id === pageId)?.layout ??
+    layout.createdPages[pageId]?.layout ??
+    'grid'
+  );
+}
+
+function addTemplateWidgets(tpl, pageId) {
+  const regions = regionsOf(layoutOf(pageId));
+  let order = Math.max(-1, ...pageWidgets(pageId).map((w) => geom(w).order)) + 1;
+  const ids = [];
+  for (const spec of tpl.widgets) {
+    const id = tempId();
+    const w = newWidget(spec.type, pageId, id, spec);
+    const chart = spec.series ? { series: spec.series, bases: spec.bases } : null;
+    layout.created[id] = {
+      id,
+      type: spec.type,
+      page: pageId,
+      props: w.props,
+      state: w.state,
+      applied: false,
+      spec: chart,
+    };
+    layout.draft[id] = {
+      width: w.width,
+      height: w.height,
+      order: order++,
+      region: regions.includes(w.region) ? w.region : 'main',
+      page: pageId,
+    };
+    seed(id, spec.type, chart);
+    ids.push(id);
+  }
+  return ids;
+}
+
+/** Drop a template on a page: an empty page also takes the template's layout. */
+export function applyTemplate(tpl, pageId) {
+  const empty = !pageWidgets(pageId).length;
+  step(`template:${tpl.id}`, () => {
+    if (empty) {
+      if (!layout.pageDraft[pageId])
+        layout.pageDraft[pageId] = pickPage(layout.createdPages[pageId] ?? { title: 'Page' });
+      setPage(pageId, { layout: tpl.layout });
+    }
+    layout.selected = addTemplateWidgets(tpl, pageId);
+  });
+}
+
+/** A new page built from a template (one undo step). */
+export function newPageFromTemplate(tpl) {
+  let page;
+  step(`template:${tpl.id}`, () => {
+    page = addPage(tpl.label, tpl.icon, tpl.layout);
+    addTemplateWidgets(tpl, page.id);
+  });
+  return page;
 }
 
 /** Swap a page with its neighbour (dir = -1 up, +1 down). */
@@ -641,7 +710,7 @@ function onApplied(m) {
     layout.draft[real] = layout.draft[temp];
     delete layout.created[temp];
     delete layout.draft[temp];
-    seed(real, c.type);
+    seed(real, c.type, c.spec);
   }
   for (const [id, s] of Object.entries(layout.deleted)) if (s === 'pending') layout.deleted[id] = 'applied';
   for (const [id, s] of Object.entries(layout.deletedPages)) if (s === 'pending') layout.deletedPages[id] = 'applied';

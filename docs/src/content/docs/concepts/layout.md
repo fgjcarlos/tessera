@@ -27,6 +27,21 @@ You don't have to type numbers. In the Node-RED editor, open the **Tessera** tab
 
 The editor starts from what the Node-RED editor has, including layout edits and widgets you haven't deployed yet.
 
+### Page templates
+
+The palette's **Page templates** section builds a whole page at once, with sample data so it looks right before you wire anything:
+
+| Template | Layout | Widgets |
+|---|---|---|
+| **Monitoring** | Grid | 4 KPIs, a gauge and a trend chart |
+| **Control panel** | Sidebar right | process chart and KPIs; switches, setpoint sliders, Start/Stop in the sidebar |
+| **Trend** | Top band | 4 KPIs in the band, a large chart |
+| **Overview** | Band + sidebar | KPI band, gauge and chart, controls on the side |
+
+- **Drag** a template onto the page to add its widgets there. An empty page also takes the template's layout; otherwise widgets go into the regions the page has.
+- **+ page** creates a new page from the template.
+- It's one undo step. On **Apply** the widgets become nodes in the *Tessera UI* flow like any other, ready to rename and wire.
+
 ### Properties inspector
 
 The panel on the right edits whatever is selected, with a live preview on the page:
