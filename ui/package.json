@@ -3,9 +3,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "predev": "node scripts/copy-icons.mjs public/icons",
+    "predev": "node scripts/copy-icons.mjs public/icons && node scripts/build-catalog.mjs public",
     "dev": "vite",
-    "prebuild": "node scripts/copy-icons.mjs public/icons",
+    "prebuild": "node scripts/copy-icons.mjs public/icons && node scripts/build-catalog.mjs public",
     "build": "vite build"
   },
   "devDependencies": {

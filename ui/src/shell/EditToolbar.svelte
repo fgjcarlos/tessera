@@ -19,7 +19,7 @@
     moveToPage,
     relink,
   } from '../lib/layout.svelte.js';
-  import { TEMPLATES, thumbRects as thumb } from '../lib/regions.js';
+  import { TEMPLATES, NAV_STYLES, thumbRects as thumb } from '../lib/regions.js';
   import PagesPanel from './PagesPanel.svelte';
 
   let { page, pages = [], widgets = [] } = $props();
@@ -76,12 +76,7 @@
   const pg = $derived(page ? pageGeom(page) : null);
   const app = $derived(appGeom(ui.app));
 
-  const NAVS = [
-    { id: 'topbar', label: 'Top bar' },
-    { id: 'sidebar', label: 'Sidebar' },
-    { id: 'sidebar-topbar', label: 'Sidebar + bar' },
-    { id: 'kiosk', label: 'Kiosk' },
-  ];
+  const NAVS = NAV_STYLES;
   /** Schematic of a navigation style: chrome (nav) rects + the page area. */
   function navThumb(id) {
     const page = { x: 0, y: 0, w: 48, h: 32, main: true };

@@ -1,0 +1,96 @@
+'use strict';
+// catalog.json / llms-full.txt for AI agents and tools (#41).
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const ROOT = path.join(__dirname, '..');
+const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
+const load = () => import('../ui/scripts/build-catalog.mjs');
+
+test('catalog covers every node type registered in the editor, as JSON', async () => {
+  const { buildCatalog } = await load();
+  const c = JSON.parse(JSON.stringify(await buildCatalog())); // must survive JSON
+  const pkg = JSON.parse(read('package.json'));
+  assert.equal(c.schemaVersion, 1);
+  assert.equal(c.tesseraVersion, pkg.version);
+  const registered = [...read('nodes/tessera.html').matchAll(/registerType\('(tessera-[\w-]+)'/g)].map((m) => m[1]);
+  const described = ['tessera-base', 'tessera-page', ...c.widgets.map((w) => w.node)];
+  assert.deepEqual([...described].sort(), [...new Set(registered)].sort());
+  assert.equal(c.app.node, 'tessera-base');
+  assert.equal(c.page.node, 'tessera-page');
+});
+
+test('widget fields and props map to config keys the editor defines', async () => {
+  const { buildCatalog } = await load();
+  const c = await buildCatalog();
+  for (const w of c.widgets) {
+    assert.ok(Object.keys(w.config).length, `${w.type}: editor defaults`);
+    for (const f of w.fields)
+      assert.ok(f.config in w.config, `${w.type}: field ${f.prop} → ${f.config} not in defaults`);
+    for (const k of Object.keys(w.props)) {
+      const ck = k === 'icon' ? 'uiIcon' : k === 'iconRight' ? 'uiIconRight' : k;
+      assert.ok(ck in w.config, `${w.type}: default prop ${k} → ${ck} not in defaults`);
+    }
+    assert.ok(w.messages?.input, `${w.type}: messages.input`);
+    assert.equal(w.outputs > 0, w.messages.output !== null, `${w.type}: messages.output matches outputs`);
+    if (w.placement === 'grid') assert.equal(w.config.page.ref, 'tessera-page', `${w.type}: page ref`);
+  }
+  const icon = c.widgets.find((w) => w.type === 'stat').fields.find((f) => f.prop === 'icon');
+  assert.equal(icon.config, 'uiIcon');
+});
+
+test('layouts, regions and navigation styles match the runtime', async () => {
+  const { buildCatalog } = await load();
+  const c = await buildCatalog();
+  const runtime = read('nodes/tessera.js');
+  const list = (name) =>
+    [...runtime.match(new RegExp(`const ${name} = \\[([^\\]]+)\\]`))[1].matchAll(/'([\w-]+)'/g)].map((m) => m[1]);
+  assert.deepEqual(
+    c.app.nav.map((n) => n.value),
+    list('NAV_STYLES'),
+  );
+  assert.deepEqual(
+    c.page.layouts.map((l) => l.id),
+    list('PAGE_LAYOUTS'),
+  );
+  assert.deepEqual(c.page.regions.map((r) => r.id).sort(), list('REGION_IDS').sort());
+  for (const t of c.pageTemplates) {
+    const regions = c.page.layouts.find((l) => l.id === t.layout).regions;
+    for (const w of t.widgets) assert.ok(regions.includes(w.region), `${t.id}: ${w.region}`);
+  }
+});
+
+test('MDX → text: imports, data exports and demos removed, code blocks kept', async () => {
+  const { stripMdx, buildLlmsFull } = await load();
+  const out = stripMdx(
+    [
+      "import Demo from '../x.svelte';",
+      'export const rows = [',
+      "  { a: 1, b: '(' },",
+      '];',
+      '',
+      'Text before.',
+      '',
+      '<Demo client:only="svelte" type="stat"',
+      '  props={{ label: "x" }} />',
+      '',
+      '```js',
+      'export const kept = 1;',
+      '  msg.payload = 1;',
+      '```',
+      '<Card title="Fast" icon="x">',
+      '    Body text.',
+      '</Card>',
+    ].join('\n'),
+  );
+  assert.ok(!/import Demo|export const rows|<Demo|<Card/.test(out), out);
+  assert.ok(out.includes('Text before.'));
+  assert.ok(out.includes('export const kept = 1;\n  msg.payload = 1;'), 'code untouched');
+  assert.ok(out.includes('### Fast\nBody text.'));
+  const full = buildLlmsFull();
+  for (const page of ['# Getting started', '# Messages', '# Table', '# Notification'])
+    assert.ok(full.includes(page), page);
+  assert.ok(!/client:only|^import /m.test(full));
+});

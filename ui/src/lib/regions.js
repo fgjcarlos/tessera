@@ -30,6 +30,16 @@ export const TEMPLATES = {
   'two-columns': { label: 'Two columns', rows: [['main', 'col2']], stack: ['main', 'col2'] },
 };
 
+/** App navigation styles (tessera-base `nav`). Same ids as NAV_STYLES in nodes/tessera.js. */
+export const NAV_STYLES = [
+  { id: 'topbar', label: 'Top bar' },
+  { id: 'sidebar', label: 'Sidebar' },
+  { id: 'sidebar-topbar', label: 'Sidebar + bar' },
+  { id: 'kiosk', label: 'Kiosk' },
+];
+export const THEMES = ['dark', 'light', 'system'];
+export const ACCENTS = ['teal', 'blue', 'violet', 'amber'];
+
 /** Snap steps: px for stack regions, % of the page for the two-column split. */
 export const STEPS = {
   px: [240, 280, 320, 340, 400, 480, 560],

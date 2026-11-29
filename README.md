@@ -74,7 +74,11 @@ In the Node-RED editor, open the **Tessera** tab in the sidebar and click **Edit
 | [Input](https://fgjcarlos.github.io/tessera/components/input/) | Text, number or password field with validation |
 | [Notification](https://fgjcarlos.github.io/tessera/components/notification/) | Toasts and confirmation dialogs, for everyone or one browser |
 
-More are on the way: table, notifications, forms and custom components. See the [docs](https://fgjcarlos.github.io/tessera) for every property and example.
+More are on the way: forms, an alarm list, bar and pie charts, date and time pickers and custom components. See the [docs](https://fgjcarlos.github.io/tessera) for every property and example.
+
+## For AI agents
+
+Agents can build Tessera dashboards through any Node-RED MCP server: they are regular nodes. Point them to [`llms-full.txt`](https://fgjcarlos.github.io/tessera/llms-full.txt) (the whole documentation as text) and [`catalog.json`](https://fgjcarlos.github.io/tessera/catalog.json) (node types, config keys, defaults, layouts and templates). A running dashboard serves the catalog of the installed version at `/tessera/catalog.json`.
 
 ## Contributing
 

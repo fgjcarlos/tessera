@@ -7,9 +7,16 @@ Install: `npm install @fgjcarlos/node-red-tessera` in the Node-RED user director
 ## Docs
 
 - [Getting started](https://fgjcarlos.github.io/tessera/getting-started/)
+- [Visual builder](https://fgjcarlos.github.io/tessera/builder/): build pages in the dashboard, applied as Node-RED edits
 - [Messages](https://fgjcarlos.github.io/tessera/concepts/messages/): the msg.payload / msg.ui contract
 - [Layout](https://fgjcarlos.github.io/tessera/concepts/layout/): 12-column grid, width/height/order
 - [Theming](https://fgjcarlos.github.io/tessera/concepts/theming/): themes, accents, design tokens
+
+## For agents and tools
+
+- [llms-full.txt](https://fgjcarlos.github.io/tessera/llms-full.txt): every docs page as one text file
+- [catalog.json](https://fgjcarlos.github.io/tessera/catalog.json): machine-readable catalog of the latest release — node types, config keys (e.g. icon → uiIcon), defaults, inspector fields, sizes, messages, page layouts and regions, navigation styles, page templates and builder conventions
+- A running dashboard serves the catalog of the **installed** version at `/<path>/catalog.json` (default `/tessera/catalog.json`): prefer it when generating nodes for a user's Node-RED
 
 ## Components
 
