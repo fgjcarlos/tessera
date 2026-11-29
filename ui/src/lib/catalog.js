@@ -8,6 +8,7 @@
 export const CATEGORIES = [
   { id: 'indicators', label: 'Indicators', icon: 'activity' },
   { id: 'charts', label: 'Charts', icon: 'chart-line' },
+  { id: 'data', label: 'Data', icon: 'table' },
   { id: 'controls', label: 'Controls', icon: 'sliders-horizontal' },
   { id: 'inputs', label: 'Inputs', icon: 'text-cursor-input' },
   { id: 'feedback', label: 'Feedback', icon: 'bell' },
@@ -188,6 +189,35 @@ export const CATALOG = {
       cancelLabel: 'Cancel',
     },
     sample: () => null,
+  },
+  table: {
+    category: 'data',
+    tags: ['grid', 'rows', 'list', 'log', 'batches', 'orders', 'alarms', 'records', 'sort', 'search'],
+    label: 'Table',
+    icon: 'table',
+    description: 'Rows with sorting and search',
+    size: [12, 4],
+    outputs: 1,
+    props: {
+      label: 'Table',
+      columns: [],
+      mode: 'replace',
+      maxRows: 500,
+      search: true,
+      clickable: true,
+      emptyText: '',
+    },
+    sample: () => {
+      const status = ['done', 'running', 'done', 'hold', 'done', 'fault', 'done', 'done'];
+      const rows = status.map((s, i) => ({
+        batch: `B-${2041 - i}`,
+        product: ['Olive oil 1 L', 'Olive oil 5 L', 'Sunflower 1 L'][i % 3],
+        units: 1200 - i * 85,
+        status: s,
+        started: `${String(14 - i).padStart(2, '0')}:${String((i * 17) % 60).padStart(2, '0')}`,
+      }));
+      return { rows, ids: rows.map((_, i) => i + 1) };
+    },
   },
 };
 
@@ -491,6 +521,26 @@ export const FIELDS = {
       when: { kind: ['dialog'] },
     },
     { ...topic, when: { kind: ['dialog'] } },
+  ],
+  table: [
+    label,
+    icon,
+    { key: 'columns', label: 'Columns', type: 'columns', group: 'Content' },
+    { key: 'emptyText', label: 'Empty text', type: 'text', group: 'Content', placeholder: 'No rows yet' },
+    { key: 'search', label: 'Search box', type: 'toggle', group: 'Appearance' },
+    {
+      key: 'mode',
+      label: 'New data',
+      type: 'segmented',
+      group: 'Behaviour',
+      options: [
+        { value: 'replace', label: 'Replaces rows' },
+        { value: 'append', label: 'Adds rows' },
+      ],
+    },
+    { key: 'maxRows', label: 'Max rows kept', type: 'number', group: 'Behaviour', min: 1, step: 100 },
+    { key: 'clickable', label: 'Send the row when clicked', type: 'toggle', group: 'Behaviour' },
+    topic,
   ],
   gauge: [label, unit, ...range, decimals, ...thresholds],
   chart: [

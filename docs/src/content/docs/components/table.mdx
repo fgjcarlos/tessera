@@ -1,0 +1,131 @@
+---
+title: Table
+description: Rows of data — batches, logs, orders, alarms — with sorting, search, badges and row clicks.
+sidebar: { order: 7 }
+---
+
+import Demo from '../../../components/Demo.svelte';
+
+Shows an array of objects as rows. Columns are automatic (one per property) or configured with a title, a format and an alignment. Click a header to sort, type in the search box to filter, click a row to send it to your flow. Only the rows in view are drawn, so thousands of rows stay fast.
+
+export const batches = [
+  { batch: 'B-2041', product: 'Olive oil 1 L', units: 1200, status: 'running', started: '2026-11-29T14:00:00' },
+  { batch: 'B-2040', product: 'Olive oil 5 L', units: 1115, status: 'done', started: '2026-11-29T13:17:00' },
+  { batch: 'B-2039', product: 'Sunflower 1 L', units: 1030, status: 'done', started: '2026-11-29T12:34:00' },
+  { batch: 'B-2038', product: 'Olive oil 1 L', units: 945, status: 'hold', started: '2026-11-29T11:51:00' },
+  { batch: 'B-2037', product: 'Olive oil 5 L', units: 860, status: 'done', started: '2026-11-29T11:08:00' },
+  { batch: 'B-2036', product: 'Sunflower 1 L', units: 775, status: 'fault', started: '2026-11-29T10:25:00' },
+  { batch: 'B-2035', product: 'Vinegar 0.5 L', units: 690, status: 'done', started: '2026-11-29T09:42:00' },
+];
+
+<Demo
+  client:only="svelte"
+  type="table"
+  height={4}
+  width={760}
+  props={{
+    label: 'Batches',
+    icon: 'package',
+    search: true,
+    clickable: true,
+    columns: [
+      { key: 'batch', title: 'Batch' },
+      { key: 'product', title: 'Product' },
+      { key: 'units', title: 'Units', format: 'number', align: 'right' },
+      { key: 'status', title: 'Status', format: 'badge' },
+      { key: 'started', title: 'Started', format: 'date' },
+    ],
+  }}
+  state={{ rows: batches }}
+/>
+
+### Append mode: a live log
+
+<Demo
+  client:only="svelte"
+  type="table"
+  height={3}
+  width={760}
+  log={false}
+  props={{
+    label: 'Events',
+    icon: 'scroll-text',
+    mode: 'append',
+    maxRows: 200,
+    clickable: false,
+    columns: [
+      { key: 'time', title: 'Time', format: 'date', width: 190 },
+      { key: 'source', title: 'Source', width: 120 },
+      { key: 'level', title: 'Level', format: 'badge', width: 110 },
+      { key: 'message', title: 'Message' },
+    ],
+  }}
+  state={{ rows: [] }}
+  sim={{
+    every: 1500,
+    rows: [
+      { source: 'Line 2', level: 'ok', message: 'Batch B-2041 started' },
+      { source: 'Tank 3', level: 'warning', message: 'Level above 85 %' },
+      { source: 'P-101', level: 'error', message: 'Overcurrent trip' },
+      { source: 'Line 1', level: 'idle', message: 'Waiting for material' },
+    ],
+  }}
+/>
+
+### 1,000 rows
+
+Only the rows in view are in the page; scrolling, sorting and searching stay instant.
+
+export const many = Array.from({ length: 1000 }, (_, i) => ({
+  order: `SO-${String(10000 + i)}`,
+  customer: ['Acme', 'Globex', 'Initech', 'Umbrella', 'Hooli'][i % 5],
+  amount: Math.round(((i * 7919) % 5000) + 120),
+  state: ['done', 'pending', 'done', 'blocked', 'done', 'running'][i % 6],
+}));
+
+<Demo client:only="svelte" type="table" height={4} width={760} log={false} props={{ label: 'Orders', icon: 'receipt', clickable: false, columns: [] }} state={{ rows: many }} />
+
+## Properties
+
+| Property | Type | Default | Description |
+|---|---|---|---|
+| `label` | string | `Table` | Title, with the row count |
+| `icon` | string | | [Lucide](https://lucide.dev/icons) icon before the label |
+| `columns` | array | automatic | `{ key, title, format, align, width, decimals }` — see below |
+| `mode` | `replace` · `append` | `replace` | Whether new rows replace the table or are added to it |
+| `maxRows` | number | `500` | Rows kept on the server; the oldest are dropped |
+| `search` | boolean | `true` | Show the search box |
+| `clickable` | boolean | `true` | Send the row when clicked (or Enter on a focused row) |
+| `emptyText` | string | `No rows yet` | Shown when there are no rows |
+
+Columns:
+
+| Field | Description |
+|---|---|
+| `key` | Row property; `motor.temp` reads nested values |
+| `title` | Header (defaults to the key, e.g. `batchId` → *Batch id*) |
+| `format` | `text` · `number` (thousands separator, `decimals`) · `date` (timestamps or ISO strings) · `badge` (green for ok/running/done, amber for warning/idle/hold, red for error/fault/stopped) |
+| `align` | `left` · `center` · `right` (numbers default to right) |
+| `width` | Pixels; empty shares the remaining space |
+
+Without configured columns, the table shows one per property of the rows (properties starting with `_` are hidden), numbers right-aligned and `status`/`state` as badges. The builder inspector suggests the keys of the current rows as columns.
+
+## Input
+
+```js
+msg.payload = [{ batch: 'B-2041', units: 1200, status: 'running' }, …];  // replace mode: the new table
+msg.payload = { time: Date.now(), message: 'Started' };                   // append mode: one more row
+msg.payload = [];                                                         // clear, in any mode
+msg.ui = { mode: 'append' };                                              // switch mode
+msg.ui = { columns: [{ key: 'batch' }, { key: 'units', format: 'number' }] };
+```
+
+In append mode only the new rows travel to the browsers, not the whole table.
+
+## Output
+
+```js
+{ payload: { batch: 'B-2040', units: 1115, status: 'done', … }, topic: 'batch', _client: { id: 'c7f…' } }
+```
+
+The row is identified on the server, so the message always carries the row the user clicked, whatever the browser sorted or filtered — and a browser can't make the node send a row it doesn't have.

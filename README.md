@@ -66,6 +66,7 @@ In the Node-RED editor, open the **Tessera** tab in the sidebar and click **Edit
 | [Progress](https://fgjcarlos.github.io/tessera/components/progress/) | Progress bar or vertical tank level, with limits |
 | [Gauge](https://fgjcarlos.github.io/tessera/components/gauge/) | Radial gauge with warning and alarm zones |
 | [Chart](https://fgjcarlos.github.io/tessera/components/chart/) | Real-time multi-series line chart |
+| [Table](https://fgjcarlos.github.io/tessera/components/table/) | Rows with sorting, search, badges and row clicks; append mode |
 | [Button](https://fgjcarlos.github.io/tessera/components/button/) | 4 styles × 5 colors × 4 sizes, icons, confirmation |
 | [Switch](https://fgjcarlos.github.io/tessera/components/switch/) | On/off toggle, in sync across browsers |
 | [Slider](https://fgjcarlos.github.io/tessera/components/slider/) | Numeric input that sends on release |

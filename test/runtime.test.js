@@ -85,7 +85,7 @@ function client() {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-let base, page, stat, sw, btn, txt, led, bar, dd, numIn, codeIn, pwIn, toast, dlg, page2, bandStat, lost;
+let base, page, stat, sw, btn, txt, led, bar, dd, numIn, codeIn, pwIn, toast, dlg, tbl, page2, bandStat, lost;
 
 before(async () => {
   server = http.createServer();
@@ -149,6 +149,13 @@ before(async () => {
   pwIn = create('tessera-input', { page: page.id, label: 'PIN', mode: 'password' });
   toast = create('tessera-notification', { kind: 'toast', level: 'success', timeout: '3', position: 'nowhere' });
   dlg = create('tessera-notification', { kind: 'dialog', level: 'warning', title: 'Stop line?', topic: 'confirm' });
+  tbl = create('tessera-table', {
+    page: page.id,
+    label: 'Batches',
+    topic: 'batch',
+    maxRows: '3',
+    columns: [{ key: 'id', title: 'Batch' }, { key: 'qty', format: 'number' }, { key: '' }, { title: 'no key' }],
+  });
   btn = create('tessera-button', { page: page.id, label: 'Go', payload: '42', payloadType: 'num', topic: 'cmd' });
   page2 = create('tessera-page', {
     title: 'Plant',
@@ -493,4 +500,46 @@ test('notification: msg.dismiss closes what the node shows', async () => {
   await input(toast, { dismiss: true });
   assert.ok(await ws.next((m) => m.t === 'dismiss' && m.id === toast.id));
   ws.close();
+});
+
+test('table: replace, append with max rows, and clicks only on known rows', async () => {
+  const ws = await client();
+  const t = ws.inbox[0].widgets.find((w) => w.id === tbl.id);
+  assert.deepEqual(
+    t.props.columns.map((c) => [c.key, c.format, c.align]),
+    [
+      ['id', 'text', 'left'],
+      ['qty', 'number', 'right'],
+    ],
+  );
+  await input(tbl, { payload: [{ id: 'A' }, { id: 'B' }] });
+  const s1 = await ws.next((m) => m.t === 'state' && m.id === tbl.id);
+  assert.deepEqual(
+    s1.state.rows.map((r) => r.id),
+    ['A', 'B'],
+  );
+  await input(tbl, { payload: [{ id: 'C' }, { id: 'D' }], ui: { mode: 'append' } });
+  const ap = await ws.next((m) => m.t === 'append' && m.id === tbl.id);
+  assert.deepEqual([ap.rows.length, ap.max], [2, 3]);
+  const later = await client();
+  const stored = later.inbox[0].widgets.find((w) => w.id === tbl.id).state;
+  assert.deepEqual(
+    stored.rows.map((r) => r.id),
+    ['B', 'C', 'D'],
+    'oldest dropped',
+  );
+  // a click sends the row with that server id; trimmed or unknown ids send nothing
+  ws.sendEvent(tbl.id, 'select', stored.ids[1]);
+  await sleep(50);
+  assert.deepEqual([tbl.sent.at(-1).payload, tbl.sent.at(-1).topic], [{ id: 'C' }, 'batch']);
+  const n = tbl.sent.length;
+  ws.sendEvent(tbl.id, 'select', s1.state.ids[0]); // row A was trimmed
+  ws.sendEvent(tbl.id, 'select', 999);
+  await sleep(50);
+  assert.equal(tbl.sent.length, n);
+  // [] clears in any mode
+  await input(tbl, { payload: [] });
+  assert.ok(await ws.next((m) => m.t === 'state' && m.id === tbl.id && m.state.rows.length === 0));
+  ws.close();
+  later.close();
 });
