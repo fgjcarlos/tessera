@@ -84,7 +84,7 @@ function client() {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-let base, page, stat, sw, btn, txt, led, bar, page2, bandStat, lost;
+let base, page, stat, sw, btn, txt, led, bar, dd, page2, bandStat, lost;
 
 before(async () => {
   server = http.createServer();
@@ -121,6 +121,19 @@ before(async () => {
     warn: '4000',
     orientation: 'vertical',
     showValue: true,
+  });
+  dd = create('tessera-dropdown', {
+    page: page.id,
+    label: 'Recipe',
+    topic: 'recipe',
+    passthru: true,
+    options: [
+      { label: 'Olive 1 L', value: 'olive-1', type: 'str' },
+      { label: 'Speed 2', value: '2', type: 'num' },
+      { label: 'Enabled', value: 'true', type: 'bool' },
+      { label: 'Broken', value: 'x', type: 'num' },
+      { label: 'Empty', value: '' },
+    ],
   });
   btn = create('tessera-button', { page: page.id, label: 'Go', payload: '42', payloadType: 'num', topic: 'cmd' });
   page2 = create('tessera-page', {
@@ -325,4 +338,47 @@ test('progress: numeric props and payload, non-numbers clear the value', async (
   await input(bar, { payload: 'n/a' });
   assert.ok(await ws.next((m) => m.t === 'state' && m.id === bar.id && m.state.value === null));
   ws.close();
+});
+
+test('dropdown: typed options, selection emits only listed values', async () => {
+  const ws = await client();
+  const d = ws.inbox[0].widgets.find((w) => w.id === dd.id);
+  assert.equal(d.type, 'dropdown');
+  assert.deepEqual(d.props.options, [
+    { label: 'Olive 1 L', value: 'olive-1' },
+    { label: 'Speed 2', value: 2 },
+    { label: 'Enabled', value: true },
+  ]);
+  ws.sendEvent(dd.id, 'change', '2'); // the browser may send a string: the node emits the typed value
+  await sleep(50);
+  assert.deepEqual({ payload: dd.sent.at(-1).payload, topic: dd.sent.at(-1).topic }, { payload: 2, topic: 'recipe' });
+  const before = dd.sent.length;
+  ws.sendEvent(dd.id, 'change', 'not-an-option');
+  await sleep(50);
+  assert.equal(dd.sent.length, before, 'values outside the list are ignored');
+  ws.close();
+});
+
+test('dropdown: msg.payload selects without output (unless passthru), msg.options replaces the list', async () => {
+  const ws = await client();
+  const before = dd.sent.length;
+  await input(dd, { payload: 'olive-1' });
+  assert.ok(await ws.next((m) => m.t === 'state' && m.id === dd.id && m.state.value === 'olive-1'));
+  assert.equal(dd.sent.length, before + 1, 'passthru forwards the input msg');
+  assert.equal(dd.sent.at(-1).payload, 'olive-1');
+  await input(dd, { options: ['A', { label: 'Bee', value: 'b' }, 3] });
+  const p = await ws.next((m) => m.t === 'props' && m.id === dd.id && m.props.options);
+  assert.deepEqual(p.props.options, [
+    { label: 'A', value: 'A' },
+    { label: 'Bee', value: 'b' },
+    { label: '3', value: 3 },
+  ]);
+  const later = await client();
+  assert.equal(later.inbox[0].widgets.find((w) => w.id === dd.id).props.options.length, 3, 'stored');
+  // per-client options are not stored
+  await input(dd, { options: ['Only me'], _client: { id: ws.clientId } });
+  await ws.next((m) => m.t === 'props' && m.id === dd.id && m.props.options?.length === 1);
+  const third = await client();
+  assert.equal(third.inbox[0].widgets.find((w) => w.id === dd.id).props.options.length, 3);
+  for (const c of [ws, later, third]) c.close();
 });

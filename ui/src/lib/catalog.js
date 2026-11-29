@@ -9,6 +9,7 @@ export const CATEGORIES = [
   { id: 'indicators', label: 'Indicators', icon: 'activity' },
   { id: 'charts', label: 'Charts', icon: 'chart-line' },
   { id: 'controls', label: 'Controls', icon: 'sliders-horizontal' },
+  { id: 'inputs', label: 'Inputs', icon: 'text-cursor-input' },
 ];
 
 export const CATALOG = {
@@ -124,6 +125,24 @@ export const CATALOG = {
     outputs: 1,
     props: { label: 'Slider', min: 0, max: 100, step: 1, unit: '' },
     sample: () => ({ value: 40 }),
+  },
+  dropdown: {
+    category: 'inputs',
+    tags: ['select', 'list', 'choice', 'options', 'menu', 'mode', 'recipe', 'combobox'],
+    label: 'Dropdown',
+    icon: 'list-collapse',
+    description: 'Pick one value from a list',
+    size: [3, 1],
+    outputs: 1,
+    props: {
+      label: 'Mode',
+      placeholder: '',
+      options: [
+        { label: 'Option 1', value: 'option1', type: 'str' },
+        { label: 'Option 2', value: 'option2', type: 'str' },
+      ],
+    },
+    sample: () => ({ value: 'option1' }),
   },
 };
 
@@ -314,6 +333,14 @@ export const FIELDS = {
       sizes: { horizontal: [3, 1], vertical: [2, 3] },
     },
     { key: 'showValue', label: 'Value inside the bar', type: 'toggle', group: 'Appearance' },
+  ],
+  dropdown: [
+    label,
+    icon,
+    { key: 'placeholder', label: 'Placeholder', type: 'text', group: 'Content', placeholder: 'Select…' },
+    { key: 'options', label: 'Options', type: 'options', group: 'Content' },
+    topic,
+    passthru,
   ],
   gauge: [label, unit, ...range, decimals, ...thresholds],
   chart: [
