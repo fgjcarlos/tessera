@@ -1,0 +1,261 @@
+// Builder only: drag, resize and region editing for a page view. Loaded with
+// the rest of the builder (see builder/index.js), never by plain dashboards.
+import { untrack } from 'svelte';
+import {
+  layout,
+  geom,
+  begin,
+  end,
+  set,
+  setRegion,
+  reorder,
+  cancelCreate,
+  select,
+  clearSelection,
+} from '../lib/layout.svelte.js';
+import { REGIONS, STEPS, sizeOf, snap } from '../lib/regions.js';
+
+const ROW = 104;
+const GAP = 16;
+const isStack = (id) => REGIONS[id].kind === 'stack';
+
+/**
+ * ctx: getters for the page view's current values
+ * { page, pg, tpl, widgets, byRegion, regionIds }.
+ * Call during component init (it registers an effect).
+ */
+export function createPageEditor(ctx) {
+  const s = $state({ ghost: null, regionDrag: null }); // floating drag label; region being resized
+
+  /** Which edge of a region faces the main region ('left' | 'right' | null). */
+  function innerEdge(id) {
+    if (ctx.pg.layout === 'two-columns') return id === 'main' ? 'right' : null;
+    if (!isStack(id)) return null;
+    const row = ctx.tpl.rows.find((r) => r.includes(id) && r.includes('main'));
+    if (!row) return null;
+    return row.indexOf(id) < row.indexOf('main') ? 'right' : 'left';
+  }
+
+  function sizeLabel(id) {
+    if (ctx.pg.layout === 'two-columns' && (id === 'main' || id === 'col2')) {
+      const pct = sizeOf(ctx.pg.regions, 'main', ctx.pg.layout);
+      return `${id === 'main' ? pct : 100 - pct}%`;
+    }
+    if (isStack(id)) return `${sizeOf(ctx.pg.regions, id, ctx.pg.layout)} px`;
+    return '';
+  }
+
+  // ------------------------------------------------------------ widgets
+
+  const label = (w) => w.props.label || w.type;
+  const allIds = () => ctx.regionIds.flatMap((r) => ctx.byRegion[r].map((x) => x.w.id));
+
+  function track(move, up) {
+    const done = () => {
+      up?.();
+      end();
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', done);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', done);
+  }
+
+  /** fromPalette: the widget was just created by a palette drag (history already started). */
+  function startMove(e, w, fromPalette = false) {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    if (!fromPalette) begin(w.id);
+    let lastKey = '';
+    let moved = fromPalette;
+    let shift = e.shiftKey;
+    const x0 = e.clientX;
+    const y0 = e.clientY;
+    if (moved) s.ghost = { x: x0, y: y0, text: label(w) };
+
+    const move = (ev) => {
+      // a click (no real movement) selects instead of moving
+      if (!moved && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 5) return;
+      moved = true;
+      s.ghost = { x: ev.clientX, y: ev.clientY, text: label(w) };
+
+      // over a page link (navigation): move the widget to that page on release
+      const link = document.elementFromPoint(ev.clientX, ev.clientY)?.closest('[data-page-drop]');
+      const dropTo = link?.dataset.pageDrop;
+      if (dropTo && dropTo !== ctx.page.id) {
+        layout.dropPage = dropTo;
+        s.ghost = { ...s.ghost, text: `Move to ${link.textContent.trim()}` };
+        return;
+      }
+      layout.dropPage = null;
+      // Hit-test against each cell's final grid position (offsetLeft/Top ignore
+      // the FLIP transforms), so fast drags don't react to cells mid-animation.
+      const x = ev.clientX;
+      const y = ev.clientY;
+      const zone = [...document.querySelectorAll('[data-region]')].find((z) => {
+        const r = z.getBoundingClientRect();
+        return x >= r.left - 24 && x <= r.right + 24 && y >= r.top - 24 && y <= r.bottom + 24;
+      });
+      if (!zone) return;
+      const region = zone.dataset.region;
+      const zr = zone.getBoundingClientRect();
+      const rects = [...zone.querySelectorAll(':scope > [data-cell]')].map((c) => ({
+        id: c.dataset.cell,
+        left: zr.left + c.offsetLeft - zone.scrollLeft,
+        top: zr.top + c.offsetTop - zone.scrollTop,
+        right: zr.left + c.offsetLeft - zone.scrollLeft + c.offsetWidth,
+        bottom: zr.top + c.offsetTop - zone.scrollTop + c.offsetHeight,
+      }));
+      const inside = (r) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+      if (rects.some((r) => r.id === w.id && inside(r))) return;
+      const others = rects.filter((r) => r.id !== w.id);
+      let target = others.find(inside);
+      // Over a gap or the board background: use the nearest cell, unless the
+      // pointer is below every cell (then append to the end of the region).
+      if (!target && !others.every((r) => y > r.bottom)) {
+        const dist = (r) => Math.max(r.left - x, 0, x - r.right) ** 2 + Math.max(r.top - y, 0, y - r.bottom) ** 2;
+        target = others.sort((p, q) => dist(p) - dist(q))[0];
+      }
+      const targetId = target?.id;
+
+      let after = true;
+      if (target) {
+        const vertical = isStack(region) || target.right - target.left > zr.width * 0.8;
+        after = vertical ? y > (target.top + target.bottom) / 2 : x > (target.left + target.right) / 2;
+      }
+      const key = `${region}:${targetId ?? 'end'}:${after}`;
+      if (key === lastKey) return;
+      lastKey = key;
+
+      // Rebuild the page order following the regions' phone order.
+      const ids = allIds().filter((id) => id !== w.id);
+      let at;
+      if (targetId) at = ids.indexOf(targetId) + (after ? 1 : 0);
+      else {
+        const inRegion = ctx.byRegion[region].map((it) => it.w.id).filter((id) => id !== w.id);
+        if (inRegion.length) at = ids.indexOf(inRegion.at(-1)) + 1;
+        else {
+          // empty region: insert after the last widget of the regions before it
+          const before = ctx.regionIds
+            .slice(0, ctx.regionIds.indexOf(region))
+            .flatMap((r) => ctx.byRegion[r].map((it) => it.w.id))
+            .filter((id) => id !== w.id);
+          at = before.length ? ids.indexOf(before.at(-1)) + 1 : 0;
+        }
+      }
+      ids.splice(at, 0, w.id);
+      if (geom(w).region !== region) set(w.id, { region });
+      reorder(ids);
+    };
+    track(move, () => {
+      s.ghost = null;
+      const dropPage = layout.dropPage;
+      layout.dropPage = null;
+      if (dropPage) {
+        set(w.id, { page: dropPage, region: 'main', order: 99999 });
+        clearSelection();
+      } else if (fromPalette && !lastKey) {
+        cancelCreate(w.id); // dropped outside the page: the palette drag creates nothing
+      } else if (!moved) {
+        select(w.id, shift);
+      }
+    });
+  }
+
+  function startResize(e, w, region) {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const board = e.currentTarget.closest('.board');
+    const cs = getComputedStyle(board);
+    const cols = cs.gridTemplateColumns.split(' ').length;
+    const colGap = parseFloat(cs.columnGap) || GAP;
+    const rowGap = parseFloat(cs.rowGap) || colGap;
+    const colW = (board.clientWidth - colGap * (cols - 1)) / cols;
+    const g0 = geom(w);
+    const cellEl = e.currentTarget.closest('[data-cell]');
+    const rowH = ctx.pg.fit ? (cellEl.offsetHeight - rowGap * (g0.height - 1)) / g0.height : ROW;
+    const fixedWidth = isStack(region);
+    const x0 = e.clientX;
+    const y0 = e.clientY;
+    begin(w.id);
+
+    track((ev) => {
+      const dc = Math.round((ev.clientX - x0) / (colW + colGap));
+      const dr = Math.round((ev.clientY - y0) / (rowH + rowGap));
+      const width = fixedWidth ? g0.width : Math.min(12, Math.max(1, g0.width + dc * (12 / cols)));
+      const height = Math.min(12, Math.max(1, g0.height + dr));
+      const g = geom(w);
+      if (g.width !== width || g.height !== height) set(w.id, { width, height });
+    });
+  }
+
+  // A palette drag creates the widget, then continues as a normal move.
+  $effect(() => {
+    const p = layout.pendingDrag;
+    if (!p) return;
+    const w = ctx.widgets.find((x) => x.id === p.id);
+    if (!w) return;
+    layout.pendingDrag = null;
+    untrack(() => startMove({ button: 0, clientX: p.x, clientY: p.y, preventDefault() {} }, w, true));
+  });
+
+  // ------------------------------------------------------------ regions
+
+  function startSplit(e, id) {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const W = e.currentTarget.closest('.page-grid').clientWidth;
+    const edge = innerEdge(id);
+    const two = ctx.pg.layout === 'two-columns';
+    const s0 = sizeOf(ctx.pg.regions, two ? 'main' : id, ctx.pg.layout);
+    const x0 = e.clientX;
+    begin(`region:${id}`);
+    s.regionDrag = { id, kind: 'width', text: sizeLabel(id) };
+
+    track(
+      (ev) => {
+        const dx = ev.clientX - x0;
+        if (two) {
+          const split = snap(s0 + (dx / W) * 100, STEPS.split);
+          if (split !== sizeOf(ctx.pg.regions, 'main', ctx.pg.layout)) setRegion(ctx.page.id, 'main', { size: split });
+        } else {
+          const size = snap(edge === 'right' ? s0 + dx : s0 - dx, STEPS.px);
+          if (size !== sizeOf(ctx.pg.regions, id, ctx.pg.layout)) setRegion(ctx.page.id, id, { size });
+        }
+        s.regionDrag = { id, kind: 'width', text: sizeLabel(id) };
+      },
+      () => (s.regionDrag = null),
+    );
+  }
+
+  const rowsText = (n) => (n ? `min ${n} row${n > 1 ? 's' : ''}` : 'auto height');
+
+  function startHeight(e, id) {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const h0 = e.currentTarget.closest('.region').querySelector('.board').offsetHeight;
+    const y0 = e.clientY;
+    begin(`region:${id}`);
+    s.regionDrag = { id, kind: 'height', text: rowsText(ctx.pg.regions?.[id]?.minRows ?? 0) };
+
+    track(
+      (ev) => {
+        const rows = Math.max(0, Math.min(30, Math.round((h0 + ev.clientY - y0 + GAP) / (ROW + GAP))));
+        if (rows !== (ctx.pg.regions?.[id]?.minRows ?? 0)) setRegion(ctx.page.id, id, { minRows: rows || undefined });
+        s.regionDrag = { id, kind: 'height', text: rowsText(rows) };
+      },
+      () => (s.regionDrag = null),
+    );
+  }
+
+  function resetHeight(id) {
+    begin(`region:${id}`);
+    setRegion(ctx.page.id, id, { minRows: undefined });
+    end();
+  }
+
+  return { s, startMove, startResize, startSplit, startHeight, resetHeight, innerEdge, sizeLabel, label };
+}

@@ -7,6 +7,7 @@
 import { ui, seedSeries } from './store.svelte.js';
 import { CATALOG, newWidget, propsFromConfig, configKey, propKey, seriesFor } from './catalog.js';
 import { regionsOf } from './regions.js';
+import { layout, geom, pageGeom, appGeom } from './edit-state.svelte.js';
 
 const KEYS = ['width', 'height', 'order', 'region', 'page'];
 const PAGE_KEYS = ['layout', 'regions', 'fit', 'fullWidth', 'title', 'order', 'icon'];
@@ -17,77 +18,9 @@ export const BRIDGE = 7;
 const clone = (v) => JSON.parse(JSON.stringify(v));
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
-export const layout = $state({
-  active: hasWindow && new URLSearchParams(location.search).has('edit'),
-  linked: false, // the Node-RED editor answered our hello
-  stale: false, // …but runs an older bridge: it must be reloaded before applying
-  relinking: false, // reconnecting after the editor tab was reloaded: keep our drafts
-  baseline: {}, // widget id -> geometry as the editor currently has it
-  draft: {}, // widget id -> geometry being edited
-  pageBaseline: {}, // page id -> { layout, regions, fit, fullWidth, title, order }
-  pageDraft: {},
-  appBaseline: {}, // app (tessera-base) id -> { nav, kioskRotate }
-  appDraft: {},
-  cfgBaseline: {}, // widget id -> node config the editor has (inspector fields)
-  cfgDraft: {}, // widget id -> { configKey: value } edited in the inspector
-  // Widgets made in the builder: { id, type, page, props, state, applied, copyOf? }.
-  // `applied: false` → only here (temp id); `true` → a node exists in the
-  // editor but is not deployed yet. Removed once the deployed widget arrives.
-  created: {},
-  deleted: {}, // widget id -> 'pending' (to delete on apply) | 'applied' (deleted in the editor)
-  // Pages made in the builder: { id, title, path, order, icon, layout, applied }.
-  createdPages: {},
-  deletedPages: {}, // page id -> 'pending' | 'applied'
-  wired: {}, // widget id -> true when the node has wires in the editor
-  selected: [], // selected widget ids
-  confirm: null, // { ids, names } when a delete needs confirmation
-  pendingDrag: null, // { id, x, y } handed from the palette to the page view
-  dropPage: null, // page id under the pointer while dragging a widget
-  history: [], // previous snapshots, for undo
-  dragging: null, // widget id or region id being moved or resized
-  notice: '',
-});
+export { layout, geom, pageGeom, appGeom };
 
 // ------------------------------------------------------------ reading
-/** Geometry a widget should render with (draft in edit mode, deployed otherwise). */
-export function geom(w) {
-  const d = layout.active ? layout.draft[w.id] : null;
-  return {
-    width: d?.width ?? w.width,
-    height: d?.height ?? w.height,
-    order: d?.order ?? w.order,
-    region: d?.region ?? w.region ?? 'main',
-    page: d?.page ?? w.page,
-  };
-}
-
-/** Page layout settings to render with. */
-export function pageGeom(p) {
-  const d = layout.active ? layout.pageDraft[p.id] : null;
-  return {
-    layout: d?.layout ?? p.layout ?? 'grid',
-    regions: d?.regions ?? p.regions ?? {},
-    fit: d?.fit ?? p.fit ?? false,
-    fullWidth: d?.fullWidth ?? p.fullWidth ?? false,
-    title: d?.title ?? p.title,
-    order: d?.order ?? p.order ?? 0,
-    icon: d?.icon ?? p.icon ?? '',
-  };
-}
-
-/** App-level settings to render with (navigation style, kiosk rotation). */
-export function appGeom(app) {
-  const d = layout.active && app?.id ? layout.appDraft[app.id] : null;
-  const nav = d?.nav ?? app?.nav;
-  return {
-    nav: nav === 'tabs' || !nav ? 'topbar' : nav,
-    kioskRotate: d?.kioskRotate ?? app?.kioskRotate ?? 0,
-    title: d?.title ?? app?.title ?? 'tessera',
-    theme: d?.theme ?? app?.theme ?? 'dark',
-    accent: d?.accent ?? app?.accent ?? 'teal',
-  };
-}
-
 /** Props to render with: deployed props plus inspector edits (live preview). */
 export function propsOf(w) {
   const d = layout.active ? layout.cfgDraft[w.id] : null;

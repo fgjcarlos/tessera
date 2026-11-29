@@ -2,31 +2,28 @@
   import Notifications from './shell/Notifications.svelte';
   import { ui } from './lib/store.svelte.js';
   import { resolved, theme } from './lib/theme.svelte.js';
-  import {
-    layout,
-    syncFromWidgets,
-    pageGeom,
-    appGeom,
-    pageList,
-    pageWidgets,
-    feedbackWidgets,
-  } from './lib/layout.svelte.js';
+  import { layout, pageGeom, appGeom } from './lib/edit-state.svelte.js';
   import Icon from './lib/Icon.svelte';
   import StatusPill from './shell/StatusPill.svelte';
   import ThemeToggle from './shell/ThemeToggle.svelte';
   import PageView from './shell/PageView.svelte';
-  import EditToolbar from './shell/EditToolbar.svelte';
-  import Palette from './shell/Palette.svelte';
-  import ConfirmDelete from './shell/ConfirmDelete.svelte';
-  import Inspector from './shell/Inspector.svelte';
+
+  // The builder (palette, inspector, toolbar, drag and resize) is a separate
+  // chunk, loaded only in edit mode: plain dashboards never download it.
+  let builder = $state.raw(null);
+  let builderError = $state('');
+  if (layout.active) {
+    import('./builder/index.js').then((m) => (builder = m)).catch((e) => (builderError = String(e?.message ?? e)));
+  }
+  const editing = $derived(layout.active && !!builder);
 
   // In the builder, pages and widgets include unapplied/undeployed changes.
-  const pages = $derived(layout.active ? pageList() : ui.pages);
+  const pages = $derived(editing ? builder.pageList() : ui.pages);
   const page = $derived(pages.find((p) => p.path === ui.route) ?? pages[0]);
   const widgets = $derived(
-    layout.active
+    editing
       ? page
-        ? pageWidgets(page.id)
+        ? builder.pageWidgets(page.id)
         : []
       : Object.values(ui.widgets).filter((w) => w.page === page?.id && w.props.visible !== false),
   );
@@ -66,7 +63,7 @@
 
   // Keep the layout draft in step with deployed widgets.
   $effect(() => {
-    if (layout.active && ui.widgets) syncFromWidgets();
+    if (editing && ui.widgets) builder.syncFromWidgets();
   });
 
   // Close phone navigation when navigating.
@@ -157,7 +154,15 @@
   >
     {#if page}
       {#if showTitle}<h1 class="mb-4 text-xl font-semibold tracking-tight md:mb-5">{page.title}</h1>{/if}
-      <PageView {page} {widgets} />
+      {#if !layout.active}
+        <PageView {page} {widgets} />
+      {:else if builder}
+        <PageView {page} {widgets} {builder} />
+      {:else}
+        <p class="py-24 text-center text-sm text-muted" role="status">
+          {builderError ? `Could not load the builder: ${builderError}` : 'Loading the builder…'}
+        </p>
+      {/if}
     {:else if ui.status === 'live'}
       <div class="grid place-items-center py-32 text-center">
         <p class="font-medium">Nothing to show</p>
@@ -322,11 +327,11 @@
 
 <Notifications />
 
-{#if layout.active}
-  <Palette {page} />
-  <EditToolbar {page} {pages} {widgets} />
-  <Inspector {page} widgets={[...widgets, ...feedbackWidgets()]} />
-  {#if layout.confirm}<ConfirmDelete />{/if}
+{#if editing}
+  <builder.Palette {page} />
+  <builder.EditToolbar {page} {pages} {widgets} />
+  <builder.Inspector {page} widgets={[...widgets, ...builder.feedbackWidgets()]} />
+  {#if layout.confirm}<builder.ConfirmDelete />{/if}
 {/if}
 
 <style>

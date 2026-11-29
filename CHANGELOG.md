@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Changed
+
+- **Smaller dashboards** (#51): a dashboard now downloads about 58 KB gzipped up front instead of ~110 KB. The visual builder (palette, inspector, toolbar, drag and resize, catalog) is a separate chunk loaded only in edit mode, and uPlot only on pages with a chart. A size budget (`npm run size`, 65 KB for the entry JS + CSS) runs in CI and fails if the builder or uPlot are loaded up front again.
+
 ## [0.3.1] - 2026-11-29
 
 ### Changed

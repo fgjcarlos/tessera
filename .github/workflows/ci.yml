@@ -21,6 +21,8 @@ jobs:
         run: npm test
       - name: Build dashboard app
         run: npm run build
+      - name: Bundle size budget
+        run: npm run size
       - name: Build docs
         run: npm run docs:build
       - name: Check the Node-RED nodes load
