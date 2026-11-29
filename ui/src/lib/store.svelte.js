@@ -10,6 +10,7 @@ export const ui = $state({
   widgets: {}, // id -> { id, type, page, order, width, height, props, state }
   route: '',
   notices: [], // toasts and dialogs from notification nodes, oldest first
+  ext: {}, // type -> { url, catalog }: widget types from extension packages (#69)
 });
 
 const series = new Map(); // chart id -> points [[ts, topic, y], ...]
@@ -48,6 +49,7 @@ export function dispatch(m) {
       if (m.clientId) ui.clientId = m.clientId;
       ui.app = m.app;
       ui.pages = m.pages;
+      if (JSON.stringify(m.ext ?? {}) !== JSON.stringify(ui.ext)) ui.ext = m.ext ?? {};
       const widgets = {};
       for (const w of m.widgets) {
         if (w.type === 'chart') {

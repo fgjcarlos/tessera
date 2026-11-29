@@ -16,6 +16,7 @@ export const CATEGORIES = [
   { id: 'media', label: 'Media', icon: 'image' },
   { id: 'advanced', label: 'Advanced', icon: 'code-xml' },
   { id: 'feedback', label: 'Feedback', icon: 'bell' },
+  { id: 'extensions', label: 'Extensions', icon: 'puzzle' }, // extension packages (#69) without a category of their own
 ];
 
 export const CATALOG = {
@@ -477,6 +478,27 @@ export const CATALOG = {
 // Config keys that differ from prop names (`icon` is reserved by Node-RED).
 const CONFIG_KEY = { icon: 'uiIcon', iconRight: 'uiIconRight' };
 const PROP_KEY = Object.fromEntries(Object.entries(CONFIG_KEY).map(([p, c]) => [c, p]));
+
+/**
+ * Adds the widget types of extension packages (#69, `ui.ext` from the runtime)
+ * to the catalog and the inspector: same shape as the entries above, except
+ * that `sample` is the preview state itself. Types that went away are removed.
+ */
+export function registerExtensions(ext = {}) {
+  for (const [type, c] of Object.entries(CATALOG)) if (c.extension && !ext[type]) delete CATALOG[type];
+  for (const [type, e] of Object.entries(ext)) {
+    if (CATALOG[type] && !CATALOG[type].extension) continue; // never shadow a built-in type
+    const c = JSON.parse(JSON.stringify(e.catalog)); // plain data: ui.ext is reactive (proxies can't be cloned)
+    const sample = c.sample ?? null;
+    CATALOG[type] = {
+      ...c,
+      extension: true,
+      category: CATEGORIES.some((x) => x.id === c.category && x.id !== 'feedback') ? c.category : 'extensions',
+      sample: () => structuredClone(sample),
+    };
+    FIELDS[type] = c.fields ?? [label, icon];
+  }
+}
 
 /** Widget props → node config fields (for creating/updating nodes). */
 export function configFromProps(props) {

@@ -16,6 +16,11 @@
     "ui",
     "svelte"
   ],
+  "main": "nodes/lib/api.js",
+  "exports": {
+    ".": "./nodes/lib/api.js",
+    "./package.json": "./package.json"
+  },
   "node-red": {
     "version": ">=4.0.0",
     "nodes": {

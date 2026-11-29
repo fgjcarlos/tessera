@@ -1,0 +1,66 @@
+<script type="text/javascript">
+  // `tessera: true` tells Tessera's editor bridge and builder that this node is a
+  // dashboard widget. Keep the geometry defaults (page … region) as they are.
+  RED.nodes.registerType('example-knob', {
+    category: 'tessera',
+    color: '#2dd4bf',
+    tessera: true,
+    defaults: {
+      name: { value: '' },
+      page: { value: '', type: 'tessera-page', required: true },
+      order: { value: 0 },
+      col: { value: '' },
+      row: { value: '' },
+      width: { value: 3 },
+      height: { value: 2 },
+      region: { value: 'main' },
+      label: { value: 'Knob' },
+      uiIcon: { value: '' },
+      topic: { value: '' },
+      unit: { value: '' },
+      min: { value: 0 },
+      max: { value: 100 },
+      step: { value: 1 },
+    },
+    inputs: 1,
+    outputs: 1,
+    icon: 'font-awesome/fa-dot-circle-o',
+    paletteLabel: 'knob',
+    label: function () {
+      return this.name || this.label || 'knob';
+    },
+  });
+</script>
+
+<script type="text/html" data-template-name="example-knob">
+  <div class="form-row"><label for="node-input-page">Page</label><input type="text" id="node-input-page" /></div>
+  <div class="form-row"><label for="node-input-label">Label</label><input type="text" id="node-input-label" /></div>
+  <div class="form-row">
+    <label for="node-input-unit">Unit</label><input type="text" id="node-input-unit" style="width:100px" />
+  </div>
+  <div class="form-row">
+    <label>Range</label><input type="number" id="node-input-min" style="width:80px" /> to
+    <input type="number" id="node-input-max" style="width:80px" /> step
+    <input type="number" id="node-input-step" style="width:70px" />
+  </div>
+  <div class="form-row">
+    <label>Size</label><input type="number" id="node-input-width" style="width:70px" /> ×
+    <input type="number" id="node-input-height" style="width:70px" />
+  </div>
+  <div class="form-row"><label for="node-input-topic">Topic</label><input type="text" id="node-input-topic" /></div>
+  <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name" /></div>
+</script>
+
+<script type="text/html" data-help-name="example-knob">
+  <p>A rotary knob for a Tessera dashboard: an example of an extension package.</p>
+  <h3>Inputs</h3>
+  <dl class="message-properties">
+    <dt>payload <span class="property-type">number</span></dt>
+    <dd>The value shown.</dd>
+  </dl>
+  <h3>Outputs</h3>
+  <dl class="message-properties">
+    <dt>payload <span class="property-type">number</span></dt>
+    <dd>The value the user set.</dd>
+  </dl>
+</script>

@@ -5,7 +5,7 @@
 // pages). The editor stays the source of truth.
 
 import { ui, seedSeries } from './store.svelte.js';
-import { CATALOG, newWidget, propsFromConfig, configKey, propKey, seriesFor } from './catalog.js';
+import { CATALOG, registerExtensions, newWidget, propsFromConfig, configKey, propKey, seriesFor } from './catalog.js';
 import { REGIONS, regionsOf, regionFor } from './regions.js';
 import { autoPlace, resolve, readingOrder, bottom, firstFree } from './placement.js';
 import { cleanGrid } from './grid.js';
@@ -23,7 +23,7 @@ const PAGE_KEYS = ['layout', 'regions', 'fit', 'fullWidth', 'title', 'order', 'i
 const APP_KEYS = ['nav', 'kioskRotate', 'title', 'theme', 'accent', 'gridCols', 'rowHeight'];
 const hasWindow = typeof window !== 'undefined';
 // Must match BRIDGE in nodes/tessera.html (see the note there).
-export const BRIDGE = 16;
+export const BRIDGE = 17;
 const clone = (v) => JSON.parse(JSON.stringify(v));
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -122,6 +122,7 @@ const snapshot = () => Object.fromEntries(SNAP.map((k) => [k, clone(layout[k])])
 /** Seed drafts from deployed widgets and pages; drop builder entries the deploy made real. */
 let lastSnapshot = null;
 export function syncFromWidgets() {
+  registerExtensions(ui.ext);
   // a new snapshot from the runtime (after a deploy): what was applied is live now
   if (ui.widgets !== lastSnapshot) {
     if (lastSnapshot) layout.undeployed = false;

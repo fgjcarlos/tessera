@@ -13,6 +13,7 @@ const types = {};
 const sockets = new Set(); // every client opened by a test, closed in after()
 const nodes = new Map();
 const routes = {}; // RED.httpNode.get handlers, by path
+const uses = {}; // RED.httpNode.use handlers, by path
 let server;
 let port;
 
@@ -20,7 +21,7 @@ function fakeRED() {
   return {
     settings: { httpNodeRoot: '/' },
     server,
-    httpNode: { use() {}, get: (p, h) => (routes[p] = h) },
+    httpNode: { use: (p, h) => (uses[p] = h), get: (p, h) => (routes[p] = h) },
     httpAdmin: { get() {} },
     auth: { needsPermission: () => (_req, _res, next) => next() },
     log: { warn() {} },
@@ -829,4 +830,104 @@ test('dashboard grid: gridCols and rowHeight cleaned on the base node; widths up
   assert.deepEqual([ws.inbox[0].app.gridCols, ws.inbox[0].app.rowHeight], [12, 32]);
   ws.close();
   Object.assign(require('../nodes/lib/hub')(fakeRED()).hub.app, keep); // back to the shared base
+});
+
+// Extension packages (#69): the example knob, loaded like Node-RED loads a module
+// next to Tessera (its require('@fgjcarlos/node-red-tessera') is the public API).
+test('extension package: palette entry, client module, input → state, event → output', async () => {
+  const Module = require('node:module');
+  const resolve = Module._resolveFilename;
+  Module._resolveFilename = function (req, ...rest) {
+    return req === '@fgjcarlos/node-red-tessera'
+      ? require.resolve('../nodes/lib/api.js')
+      : resolve.call(this, req, ...rest);
+  };
+  try {
+    require('../extensions/example-knob/knob.js')(fakeRED());
+  } finally {
+    Module._resolveFilename = resolve;
+  }
+  const knob = create('example-knob', {
+    page: page.id,
+    label: 'Speed',
+    min: '0',
+    max: '50',
+    step: '5',
+    width: 3,
+    height: 2,
+  });
+  await sleep(300);
+  const ws = await client();
+  const init = ws.inbox[0];
+  const w = init.widgets.find((x) => x.id === knob.id);
+  assert.equal(w.type, 'example-knob'); // extension types keep their node type
+  assert.deepEqual(w.props, { label: 'Speed', icon: '', unit: '', min: 0, max: 50, step: 5 });
+  const ext = init.ext['example-knob'];
+  assert.match(ext.url, /^ext\/example-knob\/knob\.js\?v=\w+$/);
+  assert.equal(ext.catalog.category, 'extensions');
+  assert.deepEqual(ext.catalog.size, [3, 2]);
+  assert.deepEqual(ext.catalog.sample, { value: 40 });
+
+  // the browser module is served from the package's client folder, nothing else
+  const get = (url) =>
+    new Promise((ok) => {
+      const req = { url: url.slice('/tessera/ext'.length), method: 'GET', headers: {} };
+      const srv = http.createServer((rq, rs) => {
+        rq.url = req.url;
+        uses['/tessera/ext'](rq, rs, () => {
+          rs.statusCode = 404;
+          rs.end();
+        });
+      });
+      srv.listen(0, '127.0.0.1', () =>
+        http.get(`http://127.0.0.1:${srv.address().port}${url}`, (res) => {
+          let body = '';
+          res.on('data', (d) => (body += d));
+          res.on('end', () => srv.close(() => ok({ status: res.statusCode, body })));
+        }),
+      );
+    });
+  const mod = await get('/tessera/ext/example-knob/knob.js');
+  assert.equal(mod.status, 200);
+  assert.match(mod.body, /export default function mount/);
+  assert.equal((await get('/tessera/ext/example-knob/../knob.js')).status, 404);
+  assert.equal((await get('/tessera/ext/example-knob/%2e%2e/knob.js')).status, 404);
+  assert.equal((await get('/tessera/ext/nope/knob.js')).status, 404);
+
+  // catalog.json lists it (dist/catalog.json may not be built yet: the merge itself)
+  const hubModule = require('../nodes/lib/hub.js');
+  const json = hubModule.withExtensions({ widgets: [] }, hubModule(fakeRED()).hub.extensions);
+  const entry = json.widgets.find((x) => x.type === 'example-knob');
+  assert.equal(entry.extension, true);
+  assert.deepEqual(entry.size, { width: 3, height: 2 });
+  assert.ok(entry.fields.some((f) => f.prop === 'max' && f.config === 'max'));
+
+  await input(knob, { payload: '35' });
+  assert.deepEqual((await ws.next((m) => m.t === 'state' && m.id === knob.id)).state, { value: 35 });
+  ws.sendEvent(knob.id, 'change', 20);
+  await sleep(100);
+  assert.deepEqual(knob.sent.at(-1).payload, 20);
+  assert.equal(knob.sent.at(-1)._client.id, ws.clientId);
+  ws.close();
+});
+
+test('extension package: type names and entries are checked', () => {
+  const api = require('../nodes/lib/api.js')(fakeRED());
+  const client = require.resolve('../extensions/example-knob/client/knob.js');
+  assert.throws(() => api.defineWidget('tessera-knob', { client }), /tessera- prefix/);
+  assert.throws(() => api.defineWidget('Bad Name', { client }), /lowercase/);
+  assert.throws(() => api.defineWidget('no-client', {}), /spec.client/);
+  assert.throws(() => api.defineWidget('lost-file', { client: '/nope/x.js' }), /not found/);
+  const { cleanEntry } = require('../nodes/lib/hub.js');
+  const e = cleanEntry({
+    label: 'X',
+    size: [40, 'a'],
+    sample: () => 1,
+    fields: [{ key: 'a' }, { nokey: 1 }],
+    extra: 1,
+  });
+  assert.deepEqual(
+    [e.label, e.icon, e.category, e.size, e.sample, e.fields.length, 'extra' in e],
+    ['X', 'puzzle', 'extensions', [12, 2], null, 1, false],
+  );
 });
