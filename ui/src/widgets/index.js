@@ -6,6 +6,7 @@ import Gauge from './Gauge.svelte';
 import Chart from './Chart.svelte';
 import Text from './Text.svelte';
 import Status from './Status.svelte';
+import Progress from './Progress.svelte';
 
 export const registry = {
   button: Button,
@@ -16,4 +17,5 @@ export const registry = {
   chart: Chart,
   text: Text,
   status: Status,
+  progress: Progress,
 };

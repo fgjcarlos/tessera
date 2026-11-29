@@ -84,7 +84,7 @@ function client() {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-let base, page, stat, sw, btn, txt, led, page2, bandStat, lost;
+let base, page, stat, sw, btn, txt, led, bar, page2, bandStat, lost;
 
 before(async () => {
   server = http.createServer();
@@ -112,6 +112,15 @@ before(async () => {
       { value: 'fault', label: 'Fault', color: 'purple', blink: 'true' },
       { label: 'no value' },
     ],
+  });
+  bar = create('tessera-progress', {
+    page: page.id,
+    label: 'Tank',
+    unit: 'L',
+    max: '5000',
+    warn: '4000',
+    orientation: 'vertical',
+    showValue: true,
   });
   btn = create('tessera-button', { page: page.id, label: 'Go', payload: '42', payloadType: 'num', topic: 'cmd' });
   page2 = create('tessera-page', {
@@ -292,5 +301,28 @@ test('status: default states when none are configured', async () => {
       ['false', 'Off', 'neutral'],
     ],
   );
+  ws.close();
+});
+
+test('progress: numeric props and payload, non-numbers clear the value', async () => {
+  const ws = await client();
+  const pb = ws.inbox[0].widgets.find((w) => w.id === bar.id);
+  assert.equal(pb.type, 'progress');
+  assert.deepEqual(pb.props, {
+    label: 'Tank',
+    icon: '',
+    unit: 'L',
+    min: 0,
+    max: 5000,
+    decimals: 0,
+    warn: 4000,
+    alarm: null,
+    orientation: 'vertical',
+    showValue: true,
+  });
+  await input(bar, { payload: '3200' });
+  assert.ok(await ws.next((m) => m.t === 'state' && m.id === bar.id && m.state.value === 3200));
+  await input(bar, { payload: 'n/a' });
+  assert.ok(await ws.next((m) => m.t === 'state' && m.id === bar.id && m.state.value === null));
   ws.close();
 });

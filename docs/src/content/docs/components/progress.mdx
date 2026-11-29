@@ -1,0 +1,44 @@
+---
+title: Progress
+description: A horizontal progress bar or a vertical tank level, with warning and alarm limits.
+sidebar: { order: 4 }
+---
+
+import Demo from '../../../components/Demo.svelte';
+
+Shows a value within a range as a bar: batch progress, fill percentage, tank level. Warning and alarm limits are marked on the bar, which changes color when the value crosses them — like [Stat](../stat/) and [Gauge](../gauge/).
+
+<Demo client:only="svelte" type="progress" width={340} props={{ label: 'Batch progress', icon: 'package', unit: '%', min: 0, max: 100, decimals: 0 }} sim={{ base: 62, amp: 4, min: 0, max: 100 }} />
+
+### Value inside the bar, with limits
+
+<Demo client:only="svelte" type="progress" width={340} props={{ label: 'Silo fill', icon: 'warehouse', unit: '%', min: 0, max: 100, decimals: 0, warn: 80, alarm: 92, showValue: true }} sim={{ base: 84, amp: 4, min: 0, max: 100 }} />
+
+### Vertical (tank)
+
+<Demo client:only="svelte" type="progress" height={3} width={220} props={{ label: 'Tank 3', icon: 'cylinder', unit: 'L', min: 0, max: 5000, decimals: 0, warn: 4200, alarm: 4700, orientation: 'vertical' }} sim={{ base: 3400, amp: 160, min: 0, max: 5000 }} />
+
+## Properties
+
+| Property | Type | Default | Description |
+|---|---|---|---|
+| `label` | string | `Level` | Title |
+| `icon` | string | | [Lucide](https://lucide.dev/icons) icon before the label |
+| `unit` | string | | Unit after the value |
+| `min`, `max` | number | `0`, `100` | Range of the bar |
+| `decimals` | number | `0` | Decimal places |
+| `warn` | number | | At or above it the bar turns amber; marked on the bar |
+| `alarm` | number | | At or above it the bar turns red; marked on the bar |
+| `orientation` | `horizontal` · `vertical` | `horizontal` | A bar, or a tank that fills from the bottom |
+| `showValue` | boolean | `false` | Horizontal only: show the value inside the bar instead of the header |
+
+Size: 3×1 for a bar, 2×3 for a tank. Switching the orientation in the builder inspector or the node dialog resizes a widget that still has the default size.
+
+## Input
+
+```js
+msg.payload = 68;              // drawn within min..max (clamped), shown as received
+msg.payload = '3200';          // numeric strings work too
+msg.payload = null;            // clears the value (—)
+msg.ui = { max: 8000 };        // change the range or any other property
+```

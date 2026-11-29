@@ -55,6 +55,17 @@ export const CATALOG = {
     },
     sample: () => ({ value: true }),
   },
+  progress: {
+    category: 'indicators',
+    tags: ['bar', 'level', 'tank', 'fill', 'percent', 'progress', 'meter', 'threshold', 'alarm'],
+    label: 'Progress',
+    icon: 'chart-bar-big',
+    description: 'Progress bar or tank level',
+    size: [3, 1],
+    outputs: 0,
+    props: { label: 'Level', unit: '%', min: 0, max: 100, decimals: 0, orientation: 'horizontal', showValue: false },
+    sample: () => ({ value: 68 }),
+  },
   gauge: {
     category: 'indicators',
     tags: ['dial', 'meter', 'level', 'percent', 'range', 'threshold', 'alarm'],
@@ -184,7 +195,7 @@ export function sampleFor(type, spec = {}) {
     const history = walk(40, base, Math.max(Math.abs(base) * 0.03, 0.05));
     return { value: history.at(-1), history };
   }
-  if (type === 'gauge' || type === 'slider') return { value: base };
+  if (type === 'gauge' || type === 'slider' || type === 'progress') return { value: base };
   if (type === 'switch') return { value: !!base };
   if (type === 'text' || type === 'status') return { value: base };
   return CATALOG[type].sample();
@@ -282,6 +293,27 @@ export const FIELDS = {
       ],
     },
     { key: 'states', label: 'States', type: 'states', group: 'Behaviour', options: COLORS },
+  ],
+  progress: [
+    label,
+    icon,
+    unit,
+    ...range,
+    decimals,
+    ...thresholds,
+    {
+      key: 'orientation',
+      label: 'Orientation',
+      type: 'segmented',
+      group: 'Appearance',
+      options: [
+        { value: 'horizontal', label: 'Bar' },
+        { value: 'vertical', label: 'Tank' },
+      ],
+      // Picking an option resizes widgets still at another option's default size.
+      sizes: { horizontal: [3, 1], vertical: [2, 3] },
+    },
+    { key: 'showValue', label: 'Value inside the bar', type: 'toggle', group: 'Appearance' },
   ],
   gauge: [label, unit, ...range, decimals, ...thresholds],
   chart: [
