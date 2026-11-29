@@ -369,9 +369,137 @@
         height: Number(n.height) || 1,
         order: Number(n.order) || 0,
         region: REGION_IDS.includes(n.region) ? n.region : 'main',
+        type: n.type.replace('tessera-', ''),
+        cfg: previewConfig(n),
       };
     });
     return out;
+  }
+
+  // Config values the builder needs to preview a node that is not deployed yet.
+  function previewConfig(n) {
+    const cfg = {};
+    Object.keys(n._def.defaults || {}).forEach((k) => {
+      if (['page', 'width', 'height', 'order', 'region', 'name', 'topic', 'payload', 'payloadType'].includes(k)) return;
+      const v = n[k];
+      if (v === '' || v === undefined || v === null || typeof v === 'object') return;
+      cfg[k] = v;
+    });
+    return cfg;
+  }
+
+  // ---------------------------------------------------------- builder: create
+  // Widgets dragged from the builder palette become nodes in a "Tessera UI"
+  // flow, inside one Node-RED group per page. All of it is part of the same
+  // history entry as the layout changes, so one Ctrl+Z removes it again.
+  const UI_TAB = 'Tessera UI';
+  const PROP_TO_CONFIG = { icon: 'uiIcon', iconRight: 'uiIconRight' };
+
+  function nodeWidth(label) {
+    let w = 100;
+    try {
+      w = RED.view.calculateTextWidth(label, 'red-ui-flow-node-label') + 50;
+    } catch (e) {
+      w = String(label).length * 7 + 50;
+    }
+    return Math.max(100, Math.ceil(w / 20) * 20);
+  }
+
+  function createWidgets(list, events, wasDirty) {
+    const mapping = {};
+    if (!Array.isArray(list) || !list.length) return mapping;
+    let tab = null;
+    RED.nodes.eachWorkspace((ws) => { if (!tab && ws.label === UI_TAB) tab = ws; });
+    const toImport = [];
+    if (!tab) {
+      toImport.push({ id: RED.nodes.id(), type: 'tab', label: UI_TAB, disabled: false, env: [],
+        info: 'Widgets created with the Tessera builder, one group per page. Wire them to your logic.' });
+    }
+    const tabId = tab ? tab.id : toImport[0].id;
+    const groups = tab ? RED.nodes.groups(tab.id) : [];
+
+    // Below everything already on the tab.
+    let bottom = 0;
+    if (tab) {
+      RED.nodes.filterNodes({ z: tab.id }).forEach((n) => { bottom = Math.max(bottom, n.y + 20); });
+      groups.forEach((g) => { bottom = Math.max(bottom, g.y + g.h); });
+    }
+
+    const byPage = {};
+    list.forEach((c) => {
+      if (!RED.nodes.getType('tessera-' + c.type)) return;
+      (byPage[c.page] = byPage[c.page] || []).push(c);
+    });
+    const plan = [];
+    Object.keys(byPage).forEach((pageId) => {
+      const page = RED.nodes.node(pageId);
+      const title = (page && page.title) || 'Page';
+      const existing = groups.find((g) => g.name === title) || null;
+      const items = byPage[pageId].sort((a, b) => a.order - b.order);
+      const x0 = existing ? existing.x + 90 : 150;
+      const y0 = existing ? existing.y + existing.h + 20 : bottom + 80;
+      const ids = items.map((c, i) => {
+        const type = 'tessera-' + c.type;
+        const def = RED.nodes.getType(type);
+        const id = RED.nodes.id();
+        mapping[c.id] = id;
+        const node = {
+          id: id, type: type, z: tabId, name: '',
+          x: x0 + (i % 3) * 240, y: y0 + Math.floor(i / 3) * 60,
+          page: pageId, region: c.region, width: c.width, height: c.height, order: c.order,
+          wires: def.outputs ? [[]] : [],
+        };
+        Object.keys(c.props || {}).forEach((k) => {
+          const key = PROP_TO_CONFIG[k] || k;
+          if (def.defaults && def.defaults[key]) node[key] = c.props[k];
+        });
+        toImport.push(node);
+        return id;
+      });
+      if (!existing) bottom = y0 + Math.ceil(items.length / 3) * 60 + 40;
+      plan.push({ title: title, ids: ids, existing: existing });
+    });
+    if (!plan.length) return mapping;
+
+    // reimport: keep each node's z on the existing "Tessera UI" tab (otherwise
+    // Node-RED moves imported nodes to whichever tab is active)
+    const result = RED.nodes.import(toImport, {
+      generateIds: false,
+      reimport: true,
+      markChanged: true,
+      applyNodeDefaults: true,
+    });
+    const newGroups = [];
+    const groupEvents = [];
+    plan.forEach((p) => {
+      const nodes = p.ids.map((id) => RED.nodes.node(id)).filter(Boolean);
+      nodes.forEach((n) => {
+        n.w = nodeWidth(n._def.label ? n._def.label.call(n) : n.type);
+        n.h = 30;
+        n.dirty = true;
+      });
+      if (p.existing) {
+        RED.group.addToGroup(p.existing, nodes);
+        groupEvents.push({ t: 'addToGroup', group: p.existing, nodes: nodes, dirty: wasDirty });
+      } else {
+        const g = RED.group.createGroup(nodes);
+        if (g) {
+          g.name = p.title;
+          g.style = Object.assign({}, g.style, { label: true });
+          RED.group.markDirty(g);
+          newGroups.push(g);
+        }
+      }
+    });
+    events.push({
+      t: 'add',
+      nodes: result.nodes.map((n) => n.id),
+      groups: newGroups,
+      workspaces: result.workspaces || [],
+      dirty: wasDirty,
+    });
+    groupEvents.forEach((e) => events.push(e));
+    return mapping;
   }
 
   function appState() {
@@ -400,7 +528,7 @@
     return out;
   }
 
-  function applyLayout(changes, pages, apps) {
+  function applyLayout(changes, pages, apps, create) {
     const wasDirty = RED.nodes.dirty();
     const events = [];
     Object.keys(changes || {}).forEach((id) => {
@@ -460,12 +588,13 @@
       n.changed = true;
       n.dirty = true;
     });
+    const created = createWidgets(create, events, wasDirty);
     if (events.length) {
       RED.history.push({ t: 'multi', events: events, dirty: wasDirty });
       RED.nodes.dirty(true);
       RED.view.redraw(true);
     }
-    return events.length;
+    return { count: events.length, created: created };
   }
 
   window.addEventListener('message', (e) => {
@@ -474,14 +603,17 @@
     const reply = (msg) => e.source.postMessage(Object.assign({ source: 'tessera' }, msg), e.origin);
     if (m.type === 'hello') reply({ type: 'state', widgets: widgetState(), pages: pageState(), apps: appState() });
     if (m.type === 'apply') {
-      const count = applyLayout(m.changes, m.pages, m.apps);
+      const res = applyLayout(m.changes, m.pages, m.apps, m.create);
+      const count = res.count;
+      const made = Object.keys(res.created).length;
       let deployed = false;
       if (m.deploy && RED.nodes.dirty()) {
         RED.actions.invoke('core:deploy-flows');
         deployed = true;
       }
-      if (count) RED.notify('Tessera: layout updated (' + count + ' change' + (count > 1 ? 's' : '') + ')' + (deployed ? ', deploying…' : '. Deploy to publish it.'), 'success');
-      reply({ type: 'applied', count: count, deployed: deployed });
+      if (count && !made) RED.notify('Tessera: layout updated (' + count + ' change' + (count > 1 ? 's' : '') + ')' + (deployed ? ', deploying…' : '. Deploy to publish it.'), 'success');
+      if (made) RED.notify('Tessera: created ' + made + ' widget' + (made > 1 ? 's' : '') + ' in the "' + UI_TAB + '" flow' + (deployed ? ', deploying…' : '. Wire them to your logic and deploy.'), 'success');
+      reply({ type: 'applied', count: count, deployed: deployed, created: res.created });
     }
   });
 
@@ -526,7 +658,7 @@
           .on('click', () => open(base, page, false)).appendTo($actions);
       });
     });
-    $content.append('<p class="tessera-hint">The layout editor shows deployed widgets. Drag to move, use the corner to resize, then <b>Apply</b>: changes come back here as normal edits (undo with Ctrl+Z) and go live on Deploy.</p>');
+    $content.append('<p class="tessera-hint"><b>Edit layout</b> opens the page in the builder: drag widgets from the <b>Components</b> palette, move and resize them, change the page layout. <b>Apply</b> turns it into normal edits here (undo with Ctrl+Z); new widgets go to the <b>Tessera UI</b> flow, one group per page, ready to wire. Deploy to publish.</p>');
   }
 
   $('<style>').text(

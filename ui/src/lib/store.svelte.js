@@ -94,6 +94,12 @@ function notify(id, reset) {
   listeners.get(id)?.forEach((fn) => fn(series.get(id) ?? [], reset));
 }
 
+/** Give a chart sample points without a server message (builder previews). */
+export function seedSeries(id, points) {
+  series.set(id, points);
+  notify(id, true);
+}
+
 /** Subscribe to a chart's points. Returns an unsubscribe function. */
 export function subscribe(id, fn) {
   if (!listeners.has(id)) listeners.set(id, new Set());

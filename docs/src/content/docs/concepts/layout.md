@@ -25,7 +25,16 @@ You don't have to type numbers. In the Node-RED editor, open the **Tessera** tab
 - **Undo** with the toolbar or Ctrl+Z.
 - **Apply** sends the changes back to the Node-RED editor as normal edits: they show as pending, can be undone with Ctrl+Z, and go live when you **Deploy**. **Apply & deploy** does both.
 
-The editor shows the deployed widgets (deploy new widgets first) and picks up layout edits you haven't deployed yet.
+The editor starts from what the Node-RED editor has, including layout edits and widgets you haven't deployed yet.
+
+### Adding widgets from the palette
+
+The **Components** palette on the left lists every widget with its default size. Drag one onto the page (or into a sidebar or band) and drop it where you want it: it appears straight away with sample data, marked **NEW**.
+
+- Drop it outside the page to cancel, or click **×** on a new widget to discard it. Ctrl+Z also undoes it.
+- **Apply** creates the nodes in Node-RED, already configured (page, region, size, position, label), in a flow called **Tessera UI** with **one group per page**. Open that flow and wire the new nodes to your logic.
+- Until you deploy, the builder shows them marked **not deployed**, even if you close and reopen it.
+- Undoing in the Node-RED editor (Ctrl+Z) removes the created nodes, and the group and flow if they were created by the same Apply.
 
 ## Navigation
 
