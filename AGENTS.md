@@ -30,14 +30,19 @@ Always finish with `npm run check` passing.
 - **Layout editor**: `ui/src/lib/layout.svelte.js` (draft/undo/apply) + `ui/src/shell/PageView.svelte` (regions, drag & resize) run in the dashboard opened with `?edit`. They talk to the Node-RED editor that opened the window via `postMessage` (`hello` → `state`, `apply` → `applied`); the bridge and the *Tessera* sidebar tab live in the last `<script>` of `nodes/tessera.html`. The editor stays the source of truth: changes become undoable node edits.
 - `docs/`: Astro Starlight. `docs/src/components/Demo.svelte` renders the real widgets fed by a simulated runtime (`dispatch()` from the store).
 
+## Catalog for tools and agents
+
+`ui/scripts/build-catalog.mjs` generates **`catalog.json`** at build time from `ui/src/lib/catalog.js`, `ui/src/lib/regions.js` and the node defaults in `nodes/tessera.html`: node types, config keys, defaults, inspector fields, sizes, messages, layouts and regions, navigation styles, page templates and builder conventions. It ships in `dist/` (served by the runtime at `/<path>/catalog.json`, i.e. the **installed** version) and on the docs site, next to **`llms-full.txt`** (every docs page as one text file). It is the contract for tools that create Tessera nodes (e.g. an MCP server): keep `catalog.js` complete — every widget needs `messages.input`/`messages.output` — and the tests in `test/agent-catalog.test.js` check it against the editor and the runtime. Bump `SCHEMA_VERSION` in the script when you change the JSON shape incompatibly.
+
 ## Adding a widget (checklist)
 
 1. Runtime: `defineWidget('tessera-<name>', {...})` in `nodes/tessera.js`.
 2. Editor: defaults + template + help in `nodes/tessera.html`.
 3. UI: `ui/src/widgets/<Name>.svelte` + entry in `ui/src/widgets/index.js`.
-4. Docs: `docs/src/content/docs/components/<name>.mdx` with a live `<Demo>`, a properties table, input/output examples.
-5. Tests: cover input → state and event → output in `test/runtime.test.js`.
-6. `CHANGELOG.md` entry under *Unreleased*.
+4. Catalog: entry in `ui/src/lib/catalog.js` (category, tags, size, props, `messages`, sample) and inspector fields in `FIELDS` — this also feeds `catalog.json`.
+5. Docs: `docs/src/content/docs/components/<name>.mdx` with a live `<Demo>`, a properties table, input/output examples.
+6. Tests: cover input → state and event → output in `test/runtime.test.js`.
+7. `CHANGELOG.md` entry under *Unreleased*.
 
 ## Conventions
 

@@ -23,6 +23,7 @@ export const CATALOG = {
     description: 'A value with unit and sparkline',
     size: [3, 1],
     outputs: 0,
+    messages: { input: 'number (or text) → the value; numbers feed the sparkline', output: null },
     props: { label: 'Value', unit: '', decimals: 1 },
     sample: () => {
       const history = walk(40, 42, 1.5);
@@ -37,6 +38,7 @@ export const CATALOG = {
     description: 'Text or a formatted value',
     size: [3, 1],
     outputs: 0,
+    messages: { input: 'any → the text; objects as JSON unless `format` picks a field ({{payload.id}})', output: null },
     props: { label: 'Status', format: '', size: 'md', align: 'left', color: 'neutral', markdown: false },
     sample: () => ({ value: 'RUNNING' }),
   },
@@ -48,6 +50,11 @@ export const CATALOG = {
     description: 'Device state as an LED, pill or tile',
     size: [3, 1],
     outputs: 0,
+    messages: {
+      input:
+        'string | number | boolean → matched (case-insensitive) to a configured state; on/off, 1/0, yes/no match true/false',
+      output: null,
+    },
     props: {
       label: 'Status',
       style: 'led',
@@ -66,6 +73,7 @@ export const CATALOG = {
     description: 'Progress bar or tank level',
     size: [3, 1],
     outputs: 0,
+    messages: { input: 'number (or numeric string) within min..max; non-numbers clear the value', output: null },
     props: { label: 'Level', unit: '%', min: 0, max: 100, decimals: 0, orientation: 'horizontal', showValue: false },
     sample: () => ({ value: 68 }),
   },
@@ -77,6 +85,7 @@ export const CATALOG = {
     description: 'Radial gauge with alarm zones',
     size: [3, 3],
     outputs: 0,
+    messages: { input: 'number within min..max', output: null },
     props: { label: 'Gauge', unit: '%', min: 0, max: 100, decimals: 0 },
     sample: () => ({ value: 64 }),
   },
@@ -88,6 +97,10 @@ export const CATALOG = {
     description: 'Real-time line chart',
     size: [6, 3],
     outputs: 0,
+    messages: {
+      input: 'number → appended to the series named by msg.topic (msg.timestamp optional); [] clears',
+      output: null,
+    },
     props: { label: 'Chart', unit: '', window: 120, maxPoints: 500 },
     sample: () => null,
     series: () => {
@@ -103,6 +116,7 @@ export const CATALOG = {
     description: 'Sends a payload when pressed',
     size: [3, 1],
     outputs: 1,
+    messages: { input: 'none needed (msg.ui changes props)', output: 'the configured payload (typed) on press' },
     props: { label: 'Button', variant: 'solid', color: 'accent', size: 'md', fullWidth: true },
     sample: () => null,
   },
@@ -114,6 +128,10 @@ export const CATALOG = {
     description: 'On/off toggle',
     size: [3, 1],
     outputs: 1,
+    messages: {
+      input: 'boolean-like → sets the state (no output unless passthru)',
+      output: 'true | false when toggled',
+    },
     props: { label: 'Switch', description: '' },
     sample: () => ({ value: true }),
   },
@@ -125,6 +143,7 @@ export const CATALOG = {
     description: 'Pick a number in a range',
     size: [3, 1],
     outputs: 1,
+    messages: { input: 'number → sets the value (no output unless passthru)', output: 'number on release' },
     props: { label: 'Slider', min: 0, max: 100, step: 1, unit: '' },
     sample: () => ({ value: 40 }),
   },
@@ -136,6 +155,11 @@ export const CATALOG = {
     description: 'Pick one value from a list',
     size: [3, 1],
     outputs: 1,
+    messages: {
+      input:
+        'value → selects that option (no output unless passthru); msg.options replaces the list (strings or {label, value})',
+      output: "the picked option's value, with its type",
+    },
     props: {
       label: 'Mode',
       placeholder: '',
@@ -154,6 +178,10 @@ export const CATALOG = {
     description: 'Type a text or number',
     size: [3, 1],
     outputs: 1,
+    messages: {
+      input: 'string | number → sets the field (not in password mode; no output unless passthru)',
+      output: 'the validated value: number (or null) in number mode, string otherwise',
+    },
     props: {
       label: 'Setpoint',
       mode: 'number',
@@ -179,6 +207,11 @@ export const CATALOG = {
     description: 'Toasts and confirm dialogs',
     size: [3, 1],
     outputs: 1,
+    messages: {
+      input:
+        'string → toast or dialog text; msg.ui: type, title, timeout, kind, position, okLabel, cancelLabel; msg.dismiss: true closes them',
+      output: "dialogs only: 'ok' | 'cancel', keeping the input msg properties",
+    },
     props: {
       title: '',
       kind: 'toast',
@@ -198,6 +231,11 @@ export const CATALOG = {
     description: 'Rows with sorting and search',
     size: [12, 4],
     outputs: 1,
+    messages: {
+      input:
+        'array of row objects (replace mode) or rows to add (append mode, also a single object); [] clears; msg.ui.mode / msg.ui.columns',
+      output: 'the clicked row object',
+    },
     props: {
       label: 'Table',
       columns: [],

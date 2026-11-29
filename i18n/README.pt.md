@@ -70,7 +70,11 @@ No editor do Node-RED, abra a aba **Tessera** na barra lateral e clique em **Edi
 | [Input](https://fgjcarlos.github.io/tessera/components/input/) | Campo de texto, número ou senha com validação |
 | [Notification](https://fgjcarlos.github.io/tessera/components/notification/) | Avisos (toasts) e diálogos de confirmação, para todos ou um navegador |
 
-Em breve: tabela, notificações, formulários e componentes personalizados. Todas as propriedades e exemplos estão na [documentação](https://fgjcarlos.github.io/tessera) (em inglês).
+Vêm mais: formulários, lista de alarmes, gráficos de barras e pizza, seletores de data e hora e componentes próprios. Todas as propriedades e exemplos estão na [documentação](https://fgjcarlos.github.io/tessera) (em inglês).
+
+## Para agentes de IA
+
+Os agentes podem criar dashboards do Tessera com qualquer servidor MCP do Node-RED: são nós normais. Indique-lhes [`llms-full.txt`](https://fgjcarlos.github.io/tessera/llms-full.txt) (toda a documentação em texto) e [`catalog.json`](https://fgjcarlos.github.io/tessera/catalog.json) (tipos de nó, chaves de configuração, valores padrão, layouts e modelos). Um dashboard em execução serve o catálogo da versão instalada em `/tessera/catalog.json`.
 
 ## Contribuir
 

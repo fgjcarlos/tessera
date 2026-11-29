@@ -1,0 +1,274 @@
+// Machine-readable catalog for AI agents and tools (issue #41).
+//
+//   node ui/scripts/build-catalog.mjs <outDir> [--llms]
+//
+// Writes <outDir>/catalog.json from the same sources the builder uses
+// (ui/src/lib/catalog.js, ui/src/lib/regions.js) plus the node defaults in
+// nodes/tessera.html, so adding a widget updates it with no extra work.
+// With --llms it also writes <outDir>/llms-full.txt: every docs page as one
+// plain-text reference.
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+const SCHEMA_VERSION = 1;
+const DOCS = 'https://fgjcarlos.github.io/tessera';
+
+/**
+ * Node defaults from the editor file: { 'tessera-stat': { label: { value: '' }, page: { value: '', type, required } } }.
+ * The file registers each node with a literal `defaults: { … }` object (a Flow Library requirement), which we evaluate.
+ */
+export function editorDefaults(html) {
+  const out = {};
+  const re = /registerType\('(tessera-[\w-]+)',\s*\{/g;
+  let m;
+  while ((m = re.exec(html))) {
+    const at = html.indexOf('defaults: {', m.index);
+    if (at < 0) continue;
+    let i = at + 'defaults: '.length;
+    let depth = 0;
+    let end = i;
+    for (; end < html.length; end++) {
+      if (html[end] === '{' || html[end] === '[') depth++;
+      if (html[end] === '}' || html[end] === ']') depth--;
+      if (depth === 0) break;
+    }
+    // `RED` stub: some defaults use validators (functions, dropped from the JSON)
+    const RED = { validators: new Proxy({}, { get: () => () => () => true }) };
+    out[m[1]] = new Function('RED', `return (${html.slice(i, end + 1)})`)(RED);
+  }
+  return out;
+}
+
+const RESERVED = ['name', 'page', 'order', 'width', 'height', 'region', 'topic'];
+const configOf = (defs) =>
+  Object.fromEntries(
+    Object.entries(defs ?? {}).map(([k, d]) => [
+      k,
+      {
+        default: d.value,
+        ...(d.type ? { ref: d.type } : {}),
+        ...(d.required ? { required: true } : {}),
+      },
+    ]),
+  );
+
+const options = (opts) =>
+  opts?.map((o) => (typeof o === 'object' ? { value: o.value, label: o.label } : { value: o, label: o }));
+
+export async function buildCatalog() {
+  const lib = (f) => import(pathToFileURL(path.join(ROOT, 'ui', 'src', 'lib', f)).href);
+  const { CATALOG, CATEGORIES, FIELDS, PAGE_TEMPLATES, configKey } = await lib('catalog.js');
+  const { REGIONS, TEMPLATES, NAV_STYLES, THEMES, ACCENTS } = await lib('regions.js');
+  const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+  const defaults = editorDefaults(fs.readFileSync(path.join(ROOT, 'nodes', 'tessera.html'), 'utf8'));
+
+  const widgets = Object.entries(CATALOG).map(([type, c]) => {
+    const node = `tessera-${type}`;
+    const grid = c.placement !== 'none';
+    return {
+      type,
+      node,
+      label: c.label,
+      category: c.category,
+      description: c.description,
+      tags: c.tags,
+      placement: grid ? 'grid' : 'none',
+      ...(grid ? { size: { width: c.size[0], height: c.size[1] } } : {}),
+      outputs: c.outputs,
+      messages: c.messages,
+      props: c.props,
+      fields: (FIELDS[type] ?? []).map((f) => ({
+        prop: f.key,
+        config: configKey(f.key),
+        label: f.label,
+        type: f.type,
+        group: f.group,
+        ...(f.config ? { configOnly: true } : {}),
+        ...(f.options ? { options: options(f.options) } : {}),
+        ...(f.min !== undefined ? { min: f.min } : {}),
+        ...(f.max !== undefined ? { max: f.max } : {}),
+        ...(f.step !== undefined ? { step: f.step } : {}),
+        ...(f.optional ? { optional: true } : {}),
+        ...(f.when ? { when: f.when } : {}),
+      })),
+      config: configOf(defaults[node]),
+      docs: `${DOCS}/components/${type}/`,
+    };
+  });
+
+  return {
+    $schema: `${DOCS}/catalog.json`,
+    schemaVersion: SCHEMA_VERSION,
+    tesseraVersion: pkg.version,
+    package: pkg.name,
+    docs: DOCS,
+    messageContract: {
+      input: {
+        payload: 'the widget value (see each widget messages.input)',
+        ui: 'object: overrides any widget prop at runtime, e.g. { label, disabled, color }',
+        _client: '{ id }: deliver only to that browser; such messages are not stored',
+      },
+      output: '{ payload, topic, _client: { id } } from input widgets; topic is the node topic',
+      state: 'the last value of each widget is stored on the server and replayed to new browsers',
+    },
+    app: {
+      node: 'tessera-base',
+      note: 'one per Node-RED instance: the dashboard app, served at /<path>/',
+      config: configOf(defaults['tessera-base']),
+      nav: NAV_STYLES.map((n) => ({ value: n.id, label: n.label })),
+      themes: THEMES,
+      accents: ACCENTS,
+    },
+    page: {
+      node: 'tessera-page',
+      note: 'config node: base = the tessera-base id; widgets reference it with `page`',
+      config: configOf(defaults['tessera-page']),
+      layouts: Object.entries(TEMPLATES).map(([id, t]) => ({
+        id,
+        label: t.label,
+        regions: [...new Set(t.rows.flat())],
+        rows: t.rows,
+        phoneOrder: t.stack,
+      })),
+      regions: Object.entries(REGIONS).map(([id, r]) => ({ id, label: r.label, kind: r.kind })),
+    },
+    grid: {
+      columns: 12,
+      rowHeight: 104,
+      note: 'grid widgets: width 1–12 columns, height in rows, order within the region; region must exist in the page layout',
+      widgetConfig: Object.fromEntries(
+        RESERVED.map((k) => [k, configOf(defaults['tessera-stat'])[k]]).filter(([, v]) => v),
+      ),
+    },
+    categories: CATEGORIES.map((c) => ({ id: c.id, label: c.label })),
+    widgets,
+    pageTemplates: PAGE_TEMPLATES.map((t) => ({
+      id: t.id,
+      label: t.label,
+      description: t.description,
+      layout: t.layout,
+      widgets: t.widgets.map((w) => ({
+        type: w.type,
+        node: `tessera-${w.type}`,
+        region: w.region ?? 'main',
+        width: w.width ?? CATALOG[w.type].size[0],
+        height: w.height ?? CATALOG[w.type].size[1],
+        props: w.props,
+      })),
+    })),
+    builderConventions: {
+      flow: 'new widgets go to a flow (tab) named "Tessera UI"',
+      groups:
+        'one Node-RED group per page, named after the page title; page-less nodes (notifications) go to a "Feedback" group',
+      icons:
+        'widget icons are Lucide names (https://lucide.dev/icons); the node config key is uiIcon (icon is reserved by Node-RED)',
+    },
+  };
+}
+
+/** Net open brackets in a line of JS, ignoring those inside string literals. */
+function bracketDelta(line) {
+  let d = 0;
+  let quote = null;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (quote) {
+      if (ch === '\\') i++;
+      else if (ch === quote) quote = null;
+    } else if (ch === "'" || ch === '"' || ch === '`') quote = ch;
+    else if ('([{'.includes(ch)) d++;
+    else if (')]}'.includes(ch)) d--;
+  }
+  return d;
+}
+
+/** MDX → plain Markdown: drop imports, `export const` data blocks and JSX components (live demos). */
+export function stripMdx(src) {
+  const out = [];
+  let depth = 0; // open brackets of an export block being skipped
+  let inCode = false;
+  let inCard = false;
+  for (const line of src.split('\n')) {
+    if (/^```/.test(line)) inCode = !inCode;
+    if (!inCode && depth === 0 && /^import\s/.test(line)) continue;
+    if (!inCode && (depth > 0 || /^export\s+const\s/.test(line))) {
+      depth += bracketDelta(line);
+      depth = Math.max(0, depth);
+      continue;
+    }
+    // card bodies are indented JSX children: dedent them (never code blocks)
+    if (!inCode && /^\s*<Card\s/.test(line)) inCard = true;
+    if (!inCode && /^\s*<\/Card>/.test(line)) inCard = false;
+    out.push(inCard && !inCode ? line.trimStart() : line);
+  }
+  return out
+    .join('\n')
+    .replace(/^<[A-Z][\w.]*[\s\S]*?\/>\s*$/gm, '') // live demo components
+    .replace(/^\s*<Card title="([^"]+)"[^>]*>\s*$/gm, '### $1') // Starlight cards → headings
+    .replace(/^\s*<\/?(Card|CardGrid)>\s*$/gm, '')
+    .replace(/^<p style=[^>]*>.*<\/p>\s*$/gm, '') // notes about the live demos
+
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+/** All docs pages as one text file, in sidebar order, without imports and live demos. */
+export function buildLlmsFull() {
+  const base = path.join(ROOT, 'docs', 'src', 'content', 'docs');
+  const pages = [];
+  const walk = (dir) => {
+    for (const f of fs.readdirSync(dir, { withFileTypes: true })) {
+      const p = path.join(dir, f.name);
+      if (f.isDirectory()) walk(p);
+      else if (/\.mdx?$/.test(f.name)) pages.push(p);
+    }
+  };
+  walk(base);
+  const parsed = pages.map((p) => {
+    const src = fs.readFileSync(p, 'utf8');
+    const fm = /^---\n([\s\S]*?)\n---\n/.exec(src);
+    const meta = fm?.[1] ?? '';
+    const title = /^title:\s*(.+)$/m.exec(meta)?.[1].trim() ?? path.basename(p);
+    const description = /^description:\s*(.+)$/m.exec(meta)?.[1].trim() ?? '';
+    const order = /(^|\/)index\.mdx?$/.test(p) ? -1 : Number(/order:\s*(\d+)/.exec(meta)?.[1] ?? 99);
+    const rel = path.relative(base, p).replace(/\\/g, '/');
+    const body = stripMdx(src.slice(fm ? fm[0].length : 0));
+    const section = rel.includes('/') ? rel.split('/')[0] : '';
+    return { rel, title, description, order, section, body };
+  });
+  const sectionRank = { '': 0, concepts: 1, components: 2 };
+  parsed.sort(
+    (a, b) =>
+      (sectionRank[a.section] ?? 3) - (sectionRank[b.section] ?? 3) || a.order - b.order || a.rel.localeCompare(b.rel),
+  );
+  const url = (rel) => `${DOCS}/${rel.replace(/(index)?\.mdx?$/, '')}`;
+  return [
+    '# Tessera — full reference',
+    '',
+    `> Every page of ${DOCS} as plain text, for AI agents. The machine-readable widget catalog (node types, config keys, fields, layouts, templates) is at ${DOCS}/catalog.json, and a running dashboard serves the installed version at /<path>/catalog.json.`,
+    '',
+    ...parsed.flatMap((p) => [
+      `\n---\n\n# ${p.title}\n`,
+      `Source: ${url(p.rel)}`,
+      p.description ? `\n${p.description}\n` : '',
+      p.body,
+    ]),
+    '',
+  ].join('\n');
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const out = path.resolve(process.argv[2] ?? '.');
+  fs.mkdirSync(out, { recursive: true });
+  const catalog = await buildCatalog();
+  fs.writeFileSync(path.join(out, 'catalog.json'), `${JSON.stringify(catalog, null, 2)}\n`);
+  let note = `catalog.json (${catalog.widgets.length} widgets)`;
+  if (process.argv.includes('--llms')) {
+    const txt = buildLlmsFull();
+    fs.writeFileSync(path.join(out, 'llms-full.txt'), txt);
+    note += `, llms-full.txt (${Math.round(txt.length / 1024)} KB)`;
+  }
+  console.log(`build-catalog: ${note} → ${path.relative(process.cwd(), out) || '.'}`);
+}

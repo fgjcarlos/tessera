@@ -3,9 +3,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "predev": "node ../ui/scripts/copy-icons.mjs public/icons",
+    "predev": "node ../ui/scripts/copy-icons.mjs public/icons && node ../ui/scripts/build-catalog.mjs public --llms",
     "dev": "astro dev",
-    "prebuild": "node ../ui/scripts/copy-icons.mjs public/icons",
+    "prebuild": "node ../ui/scripts/copy-icons.mjs public/icons && node ../ui/scripts/build-catalog.mjs public --llms",
     "build": "astro build",
     "preview": "astro preview"
   },
