@@ -11,12 +11,16 @@ const KEYS = ['width', 'height', 'order', 'region', 'page'];
 const PAGE_KEYS = ['layout', 'regions', 'fit', 'fullWidth', 'title', 'order', 'icon'];
 const APP_KEYS = ['nav', 'kioskRotate', 'title', 'theme', 'accent'];
 const hasWindow = typeof window !== 'undefined';
+// Must match BRIDGE in nodes/tessera.html (see the note there).
+export const BRIDGE = 5;
 const clone = (v) => JSON.parse(JSON.stringify(v));
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 export const layout = $state({
   active: hasWindow && new URLSearchParams(location.search).has('edit'),
   linked: false, // the Node-RED editor answered our hello
+  stale: false, // …but runs an older bridge: it must be reloaded before applying
+  relinking: false, // reconnecting after the editor tab was reloaded: keep our drafts
   baseline: {}, // widget id -> geometry as the editor currently has it
   draft: {}, // widget id -> geometry being edited
   pageBaseline: {}, // page id -> { layout, regions, fit, fullWidth, title, order }
@@ -543,7 +547,7 @@ function post(msg) {
 }
 
 export function apply(deploy = false) {
-  if (!layout.linked || !changeCount()) return;
+  if (!layout.linked || layout.stale || !changeCount()) return;
   const c = changes();
   post({
     type: 'apply',
@@ -560,9 +564,28 @@ export function apply(deploy = false) {
   });
 }
 
+/** Talk to the editor again (after it was reloaded) without losing unapplied edits. */
+export function relink() {
+  layout.relinking = true;
+  post({ type: 'hello' });
+}
+
 function onState(m) {
-  // The editor may hold undeployed edits: start from those.
   layout.linked = true;
+  layout.stale = m.bridge !== BRIDGE;
+  if (layout.relinking) {
+    // Only refresh what the editor has; the drafts keep the user's pending edits.
+    layout.relinking = false;
+    for (const [id, g] of Object.entries(m.widgets ?? {})) {
+      layout.baseline[id] = pick(g);
+      if (g.cfg) layout.cfgBaseline[id] = g.cfg;
+      layout.wired[id] = !!g.wired;
+    }
+    for (const [id, p] of Object.entries(m.pages ?? {})) layout.pageBaseline[id] = pickPage(p);
+    for (const [id, a] of Object.entries(m.apps ?? {})) layout.appBaseline[id] = pickApp(a);
+    return;
+  }
+  // The editor may hold undeployed edits: start from those.
   const inEditor = new Set(Object.keys(m.widgets ?? {}));
   for (const [id, g] of Object.entries(m.widgets ?? {})) {
     layout.baseline[id] = pick(g);
@@ -630,10 +653,12 @@ function onApplied(m) {
   layout.cfgDraft = {};
   layout.selected = [];
   layout.history = []; // applied changes are undone from the Node-RED editor now
-  layout.notice = m.deployed
-    ? 'Applied and deploying…'
-    : `Applied to Node-RED (${m.count} change${m.count === 1 ? '' : 's'}). Deploy to publish.`;
-  setTimeout(() => (layout.notice = ''), 4000);
+  layout.notice = !m.count
+    ? 'The Node-RED editor did not apply anything. Reload the editor (F5) and try again.'
+    : m.deployed
+      ? 'Applied and deploying…'
+      : `Applied to Node-RED (${m.count} change${m.count === 1 ? '' : 's'}). Deploy to publish.`;
+  setTimeout(() => (layout.notice = ''), m.count ? 4000 : 8000);
 }
 
 if (layout.active && hasWindow) {
