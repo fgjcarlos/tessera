@@ -17,6 +17,7 @@
     duplicate,
     requestDelete,
     moveToPage,
+    nudge,
     relink,
   } from '../lib/layout.svelte.js';
   import { TEMPLATES, NAV_STYLES, thumbRects as thumb } from '../lib/regions.js';
@@ -32,7 +33,8 @@
     ['Click', 'Select a widget'],
     ['Shift + click', 'Add to / remove from selection'],
     ['Ctrl + A', 'Select every widget on the page'],
-    ['Drag', 'Move; drop on a page link to move it there'],
+    ['Drag', 'Move to any cell; drop on a page link to move it there'],
+    ['Arrow keys', 'Move the selected widget by one cell'],
     ['Corner handle', 'Resize'],
     ['Delete', 'Delete selection'],
     ['Ctrl + D', 'Duplicate selection'],
@@ -67,6 +69,11 @@
     } else if (mod && k === 'a') {
       e.preventDefault();
       widgets.forEach((w, i) => select(w.id, i > 0));
+    } else if (e.key.startsWith('Arrow') && !mod && selected.length === 1) {
+      // move the selected widget by one cell (free placement, #73)
+      e.preventDefault();
+      const [dc, dr] = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+      nudge(selected[0], dc, dr);
     } else if ((e.key === 'Delete' || e.key === 'Backspace') && selected.length) {
       e.preventDefault();
       requestDelete(selected, names(selected));

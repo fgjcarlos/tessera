@@ -18,7 +18,13 @@
     tpl.rows.map((r) => (r.every((id) => id === 'band') ? 'auto' : pg.fit ? 'minmax(0, 1fr)' : 'auto')).join(' '),
   );
 
-  const sorted = $derived(widgets.map((w) => ({ w, g: geom(w) })).sort((a, b) => a.g.order - b.g.order));
+  // Placed widgets (#73) in reading order, the rest by `order` (the builder keeps both in step).
+  const placed = (g) => g.col != null && g.row != null;
+  const byPlace = (a, b) =>
+    placed(a.g) && placed(b.g)
+      ? a.g.row - b.g.row || a.g.col - b.g.col || a.g.order - b.g.order
+      : a.g.order - b.g.order;
+  const sorted = $derived(widgets.map((w) => ({ w, g: geom(w) })).sort(byPlace));
   const byRegion = $derived(
     Object.fromEntries(regionIds.map((id) => [id, sorted.filter((x) => regionFor(x.g.region, pg.layout) === id)])),
   );
@@ -36,7 +42,10 @@
   const ROW = 104;
   const GAP = 16;
   const minHeight = (id) => {
-    const n = pg.regions?.[id]?.minRows;
+    let n = pg.regions?.[id]?.minRows ?? 0;
+    // editing: one free row below the last widget, to drop there
+    if (editing && !isStack(id) && !pg.fit)
+      n = Math.max(n, ...byRegion[id].map(({ g }) => (g.row ?? -1) + g.height + 1));
     return !pg.fit && n ? `${n * ROW + (n - 1) * GAP}px` : undefined;
   };
 
@@ -83,7 +92,10 @@
       <div
         class="cell"
         class:pending={w.pending}
+        class:placed={placed(g) && !isStack(region)}
         data-cell={w.id}
+        style:--cs={g.col != null ? g.col + 1 : null}
+        style:--rs={g.row != null ? g.row + 1 : null}
         style:--w={g.width}
         style:--w-sm={spanSm(w, g)}
         style:--h={g.height}
@@ -192,6 +204,15 @@
       );
       background-size: calc((100% + 16px) / 12) 100%;
     }
+    /* row guides: the page background over each row gap */
+    .board.editing:not(.stack):not(.fill) {
+      background-image:
+        linear-gradient(to bottom, transparent 0 104px, var(--bg) 104px 120px),
+        linear-gradient(to right, color-mix(in srgb, var(--accent) 6%, transparent) 0 calc(100% - 16px), transparent 0);
+      background-size:
+        100% 120px,
+        calc((100% + 16px) / 12) 100%;
+    }
   }
   .board.editing.empty {
     display: grid;
@@ -204,5 +225,12 @@
   }
   .cell {
     position: relative;
+  }
+  /* free placement (#73): from tablet width up, a placed widget sits in its cell */
+  @media (min-width: 768px) {
+    .cell.placed {
+      grid-column: var(--cs) / span var(--w);
+      grid-row: var(--rs) / span var(--h);
+    }
   }
 </style>

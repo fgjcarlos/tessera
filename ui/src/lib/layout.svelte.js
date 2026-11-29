@@ -6,15 +6,16 @@
 
 import { ui, seedSeries } from './store.svelte.js';
 import { CATALOG, newWidget, propsFromConfig, configKey, propKey, seriesFor } from './catalog.js';
-import { regionsOf } from './regions.js';
+import { REGIONS, regionsOf, regionFor } from './regions.js';
+import { autoPlace, resolve, readingOrder, bottom, firstFree } from './placement.js';
 import { layout, geom, pageGeom, appGeom } from './edit-state.svelte.js';
 
-const KEYS = ['width', 'height', 'order', 'region', 'page'];
+const KEYS = ['width', 'height', 'order', 'region', 'page', 'col', 'row'];
 const PAGE_KEYS = ['layout', 'regions', 'fit', 'fullWidth', 'title', 'order', 'icon'];
 const APP_KEYS = ['nav', 'kioskRotate', 'title', 'theme', 'accent'];
 const hasWindow = typeof window !== 'undefined';
 // Must match BRIDGE in nodes/tessera.html (see the note there).
-export const BRIDGE = 14;
+export const BRIDGE = 15;
 const clone = (v) => JSON.parse(JSON.stringify(v));
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -84,6 +85,8 @@ const pick = (g) => ({
   width: g.width,
   height: g.height,
   order: g.order,
+  col: g.col ?? null,
+  row: g.row ?? null,
   region: g.region ?? 'main',
   page: g.page,
 });
@@ -221,11 +224,107 @@ export function reorder(ids) {
   });
 }
 
-/** Move a widget to another page: appended to that page's main grid. */
+// ------------------------------------------------------------ free placement (#73)
+const isGrid = (region) => REGIONS[region]?.kind !== 'stack';
+const placeable = (w) => CATALOG[w.type]?.placement !== 'none';
+
+/** The page's widgets of one region (as rendered: unknown regions fall back to main), by order. */
+function regionWidgets(pageId, region) {
+  const tplId = layoutOf(pageId);
+  return pageWidgets(pageId)
+    .filter((w) => placeable(w) && regionFor(geom(w).region, tplId) === region)
+    .sort((a, b) => geom(a).order - geom(b).order);
+}
+const itemOf = (w) => {
+  const g = geom(w);
+  return { id: w.id, col: g.col, row: g.row, w: g.width, h: g.height };
+};
+function place(id, col, row) {
+  const d = layout.draft[id];
+  if (d && (d.col !== col || d.row !== row)) layout.draft[id] = { ...d, col, row };
+}
+
+/**
+ * Every grid widget of the page gets a cell: those without one (pages made
+ * before #73) where auto-flow shows them now, so nothing moves. Overlaps are
+ * pushed down; the `first` widgets keep their cells. Stack regions keep no
+ * cells. Then `order` follows the reading order (phones, stacks, tools).
+ */
+export function settle(pageId, first = []) {
+  if (!pageId) return;
+  const ids = [];
+  for (const region of regionsOf(layoutOf(pageId))) {
+    const ws = regionWidgets(pageId, region);
+    if (!isGrid(region)) {
+      for (const w of ws) {
+        place(w.id, null, null);
+        ids.push(w.id);
+      }
+      continue;
+    }
+    const placed = resolve(autoPlace(ws.map(itemOf)), first);
+    for (const it of readingOrder(placed)) {
+      place(it.id, it.col, it.row);
+      ids.push(it.id);
+    }
+  }
+  reorder(ids);
+}
+
+/** New widgets of a page (template, moved in): below everything in their region, keeping their own arrangement. */
+export function append(pageId, newIds) {
+  const tplId = layoutOf(pageId);
+  for (const id of newIds) place(id, null, null);
+  for (const region of regionsOf(tplId)) {
+    if (!isGrid(region)) continue;
+    const ws = regionWidgets(pageId, region);
+    const fresh = ws.filter((w) => newIds.includes(w.id));
+    if (!fresh.length) continue;
+    const top = bottom(ws.filter((w) => !newIds.includes(w.id)).map(itemOf));
+    for (const it of autoPlace(fresh.map(itemOf))) place(it.id, it.col, it.row + top);
+  }
+  settle(pageId);
+}
+
+/** Arrow keys: move one grid widget by a cell (what it lands on is pushed down). */
+export function nudge(id, dc, dr) {
+  const d = layout.draft[id];
+  if (!d?.page || !isGrid(regionFor(d.region, layoutOf(d.page)))) return;
+  step(`nudge:${id}`, () => {
+    settle(d.page);
+    const g = layout.draft[id];
+    const col = Math.max(0, Math.min(12 - g.width, g.col + dc));
+    const row = Math.max(0, g.row + dr);
+    place(id, col, row);
+    settle(d.page, [id]);
+  });
+}
+
+/** Size or cell from the inspector: keep the widget inside the grid and push what it now covers. */
+export function resizeTo(ids, patch) {
+  step('resize', () => {
+    for (const id of ids) {
+      const d = layout.draft[id];
+      if (!d) continue;
+      if (d.page) settle(d.page);
+      const g = layout.draft[id];
+      const next = { ...patch };
+      const width = next.width ?? g.width;
+      const col = next.col ?? g.col;
+      if (col != null) next.col = Math.max(0, Math.min(col, 12 - width));
+      if (next.row != null) next.row = Math.max(0, next.row);
+      set(id, next);
+      if (d.page) settle(d.page, [id]);
+    }
+  });
+}
+
+/** Move a widget to another page: below everything in that page's main grid. */
 export function moveToPage(ids, pageId) {
   step(`move:${pageId}`, () => {
     const last = Math.max(-1, ...pageWidgets(pageId).map((w) => geom(w).order));
     ids.forEach((id, i) => set(id, { page: pageId, region: 'main', order: last + 1 + i }));
+    append(pageId, ids);
   });
   layout.selected = [];
 }
@@ -256,7 +355,16 @@ export function createWidget(type, pageId) {
   begin(id);
   const w = newWidget(type, pageId, id);
   layout.created[id] = { id, type, page: pageId, props: w.props, state: w.state, applied: false };
-  layout.draft[id] = { width: w.width, height: w.height, order: w.order, region: w.region, page: pageId };
+  // no cell yet: the palette drag places it under the pointer
+  layout.draft[id] = {
+    width: w.width,
+    height: w.height,
+    order: w.order,
+    region: w.region,
+    page: pageId,
+    col: null,
+    row: null,
+  };
   seed(id, type);
   return id;
 }
@@ -305,6 +413,8 @@ export function duplicate(ids, widgetsById) {
     for (const id of ids) {
       const w = widgetsById[id];
       if (!w) continue;
+      const pageOf = geom(w).page;
+      if (pageOf) settle(pageOf); // cells for the page before the copy exists
       const g = geom(w);
       const copy = tempId();
       const isNode = !layout.created[id] || layout.created[id].applied;
@@ -323,6 +433,13 @@ export function duplicate(ids, widgetsById) {
       layout.draft[copy] = { ...g, order: g.order + 0.5 };
       seed(copy, w.type);
       made.push(copy);
+      // the first free spot after the original (grid regions)
+      if (g.page && isGrid(regionFor(g.region, layoutOf(g.page)))) {
+        const o = layout.draft[id];
+        const others = regionWidgets(g.page, regionFor(g.region, layoutOf(g.page))).filter((x) => x.id !== copy);
+        const spot = firstFree(others.map(itemOf), o.width, o.height, { row: o.row, col: o.col + o.width });
+        place(copy, spot.col, spot.row);
+      }
     }
     // renumber each touched page so copies sit right after their originals
     for (const pageId of new Set(made.map((id) => layout.draft[id].page))) {
@@ -330,6 +447,7 @@ export function duplicate(ids, widgetsById) {
         .sort((a, b) => geom(a).order - geom(b).order)
         .map((w) => w.id);
       reorder(ids);
+      settle(pageId);
     }
   });
   layout.selected = made;
@@ -418,6 +536,8 @@ function addTemplateWidgets(tpl, pageId) {
     seed(id, spec.type, chart);
     ids.push(id);
   }
+  settle(pageId); // existing widgets first (pages made before free placement)
+  append(pageId, ids);
   return ids;
 }
 

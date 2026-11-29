@@ -45,6 +45,9 @@ export function geom(w) {
     width: d?.width ?? w.width,
     height: d?.height ?? w.height,
     order: d?.order ?? w.order,
+    // free placement (#73): grid cell, or null (auto-flow by order)
+    col: d && 'col' in d ? d.col : (w.col ?? null),
+    row: d && 'row' in d ? d.row : (w.row ?? null),
     region: d?.region ?? w.region ?? 'main',
     page: d?.page ?? w.page,
   };

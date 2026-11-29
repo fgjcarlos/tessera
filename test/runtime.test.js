@@ -792,3 +792,16 @@ test('template: config template as a prop, messages stored, send() is the output
   assert.deepEqual(c.inbox[0].widgets.find((x) => x.id === tpl.id).state.payload, { level: 3 });
   for (const x of [ws, c]) x.close();
 });
+
+test('free placement: col and row from config (cleaned), or null', async () => {
+  const at = create('tessera-stat', { page: page.id, label: 'Placed', col: '3', row: 2 });
+  const far = create('tessera-stat', { page: page.id, label: 'Far', col: 40, row: -5 });
+  const none = create('tessera-stat', { page: page.id, label: 'Flow', col: '', row: '' });
+  await sleep(300);
+  const ws = await client();
+  const w = (n) => ws.inbox[0].widgets.find((x) => x.id === n.id);
+  assert.deepEqual([w(at).col, w(at).row], [3, 2]);
+  assert.deepEqual([w(far).col, w(far).row], [11, 0]);
+  assert.deepEqual([w(none).col, w(none).row], [null, null]);
+  ws.close();
+});
