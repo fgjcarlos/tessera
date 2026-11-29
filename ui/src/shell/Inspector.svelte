@@ -79,6 +79,12 @@
     return Number.isFinite(n) ? n : undefined;
   }
 
+  /** Fields with `when: { key: [values] }` show only while every selected widget matches. */
+  function visible(f) {
+    if (!f.when) return true;
+    return Object.entries(f.when).every(([k, vals]) => sel.every((w) => vals.includes(fieldValue(w, k))));
+  }
+
   /** Option-specific default sizes: resize widgets that still have one of the defaults. */
   function resizeFor(sizes, option) {
     const to = sizes[option];
@@ -242,7 +248,7 @@
     <div class="body">
       {#if sel.length}
         {#each GROUPS as g (g)}
-          {@const fs = fields.filter((f) => f.group === g)}
+          {@const fs = fields.filter((f) => f.group === g && visible(f))}
           {#if fs.length}
             <section>
               <h3>{g}</h3>

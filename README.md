@@ -70,6 +70,7 @@ In the Node-RED editor, open the **Tessera** tab in the sidebar and click **Edit
 | [Switch](https://fgjcarlos.github.io/tessera/components/switch/) | On/off toggle, in sync across browsers |
 | [Slider](https://fgjcarlos.github.io/tessera/components/slider/) | Numeric input that sends on release |
 | [Dropdown](https://fgjcarlos.github.io/tessera/components/dropdown/) | Pick a value from a list; search, keyboard, runtime options |
+| [Input](https://fgjcarlos.github.io/tessera/components/input/) | Text, number or password field with validation |
 
 More are on the way: table, notifications, forms and custom components. See the [docs](https://fgjcarlos.github.io/tessera) for every property and example.
 

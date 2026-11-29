@@ -84,7 +84,7 @@ function client() {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-let base, page, stat, sw, btn, txt, led, bar, dd, page2, bandStat, lost;
+let base, page, stat, sw, btn, txt, led, bar, dd, numIn, codeIn, pwIn, page2, bandStat, lost;
 
 before(async () => {
   server = http.createServer();
@@ -135,6 +135,17 @@ before(async () => {
       { label: 'Empty', value: '' },
     ],
   });
+  numIn = create('tessera-input', {
+    page: page.id,
+    label: 'SP',
+    mode: 'number',
+    min: '10',
+    max: '90',
+    required: true,
+    topic: 'sp',
+  });
+  codeIn = create('tessera-input', { page: page.id, label: 'Code', pattern: '[A-Z]{2}-\\d{4}' });
+  pwIn = create('tessera-input', { page: page.id, label: 'PIN', mode: 'password' });
   btn = create('tessera-button', { page: page.id, label: 'Go', payload: '42', payloadType: 'num', topic: 'cmd' });
   page2 = create('tessera-page', {
     title: 'Plant',
@@ -381,4 +392,46 @@ test('dropdown: msg.payload selects without output (unless passthru), msg.option
   const third = await client();
   assert.equal(third.inbox[0].widgets.find((w) => w.id === dd.id).props.options.length, 3);
   for (const c of [ws, later, third]) c.close();
+});
+
+test('input: number mode validates on the server and emits numbers', async () => {
+  const ws = await client();
+  const p = ws.inbox[0].widgets.find((w) => w.id === numIn.id).props;
+  assert.deepEqual([p.mode, p.min, p.max, p.required, p.sendOn], ['number', 10, 90, true, 'enter']);
+  for (const bad of ['', '9', '91', 'abc']) ws.sendEvent(numIn.id, 'change', bad);
+  await sleep(60);
+  assert.equal(numIn.sent.length, 0, 'invalid values are not sent');
+  ws.sendEvent(numIn.id, 'change', '21,5');
+  await sleep(60);
+  assert.deepEqual([numIn.sent.at(-1).payload, numIn.sent.at(-1).topic], [21.5, 'sp']);
+  ws.close();
+});
+
+test('input: pattern is a full match', async () => {
+  const ws = await client();
+  ws.sendEvent(codeIn.id, 'change', 'xAB-1234');
+  ws.sendEvent(codeIn.id, 'change', 'AB-12345');
+  await sleep(60);
+  assert.equal(codeIn.sent.length, 0);
+  ws.sendEvent(codeIn.id, 'change', 'AB-1234');
+  await sleep(60);
+  assert.equal(codeIn.sent.at(-1).payload, 'AB-1234');
+  ws.close();
+});
+
+test('input: passwords are emitted but never stored or broadcast', async () => {
+  const a = await client();
+  const b = await client();
+  a.sendEvent(pwIn.id, 'change', 's3cret');
+  await sleep(80);
+  assert.equal(pwIn.sent.at(-1).payload, 's3cret');
+  assert.equal(
+    b.inbox.some((m) => m.id === pwIn.id && m.t === 'state'),
+    false,
+  );
+  await input(pwIn, { payload: 'from-flow' });
+  await sleep(50);
+  const c = await client();
+  assert.equal(c.inbox[0].widgets.find((w) => w.id === pwIn.id).state.value, null);
+  for (const ws of [a, b, c]) ws.close();
 });
