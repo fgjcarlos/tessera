@@ -24,7 +24,7 @@
 
 <script>
   import { onDestroy } from 'svelte';
-  import { registry } from '../../../ui/src/widgets/index.js';
+  import Widget from '../../../ui/src/widgets/Widget.svelte';
 
   /**
    * type:   widget type (button, switch, slider, stat, gauge, chart)
@@ -65,7 +65,6 @@
           : initial,
   };
   const w = ui.widgets[id];
-  const Comp = registry[type];
   const showLog = log ?? ['button', 'switch', 'slider', 'dropdown', 'input', 'table'].includes(type);
 
   let out = $state(null);
@@ -146,7 +145,7 @@
 <div class="not-content tessera-demo {bare ? '' : 'framed'}">
   <div class="stage">
     <div style:height="{height * 104}px" style:width="min(100%, {width}px)">
-      {#if Comp}<Comp {w} />{/if}
+      <Widget {w} />
     </div>
   </div>
   {#if showLog}
