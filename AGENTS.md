@@ -49,7 +49,7 @@ Always finish with `npm run check` passing.
 - **Colors only from tokens** (`ui/src/tokens.css`). Use Tailwind token utilities (`bg-surface`, `text-muted`, `border-line`) or `var(--token)`. Verify dark **and** light themes.
 - Svelte 5 runes (`$state`, `$derived`, `$effect`, `$props`). No legacy stores.
 - Formatting: Prettier (`npm run format`). Conventional Commits for messages.
-- Keep dependencies minimal; the bundle is ~50 KB gzipped and should stay small. Icons are fetched lazily from `dist/icons/` (Lucide, copied at build time); never import icon sets into the bundle.
+- Keep dependencies minimal; the bundle is ~110 KB gzipped (JS + CSS, builder included) and should stay small. Icons are fetched lazily from `dist/icons/` (Lucide, copied at build time); never import icon sets into the bundle.
 - Do not commit build output (`dist/`, `docs/dist/`, `**/public/icons`).
 
 ## Known pitfalls

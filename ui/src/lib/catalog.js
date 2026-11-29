@@ -322,6 +322,7 @@ export function newWidget(type, page, id, spec = {}) {
 /** Sample state for previews; templates give a plausible `base` value. */
 export function sampleFor(type, spec = {}) {
   const base = spec.base;
+  if (type === 'table' && spec.rows) return { rows: spec.rows, ids: spec.rows.map((_, i) => i + 1) };
   if (base === undefined) return CATALOG[type].sample();
   if (type === 'stat') {
     const history = walk(40, base, Math.max(Math.abs(base) * 0.03, 0.05));
@@ -329,7 +330,7 @@ export function sampleFor(type, spec = {}) {
   }
   if (type === 'gauge' || type === 'slider' || type === 'progress') return { value: base };
   if (type === 'switch') return { value: !!base };
-  if (type === 'text' || type === 'status') return { value: base };
+  if (type === 'text' || type === 'status' || type === 'dropdown' || type === 'input') return { value: base };
   return CATALOG[type].sample();
 }
 
@@ -643,6 +644,12 @@ export function sharedFields(types) {
 // A template is a page layout plus widgets with their region, size, props and
 // a plausible sample value. Plain data: add one by appending to the list.
 
+const MACHINE_STATES = [
+  { value: 'running', label: 'Running', color: 'success', icon: 'play', blink: false },
+  { value: 'stopped', label: 'Stopped', color: 'neutral', icon: 'square', blink: false },
+  { value: 'fault', label: 'Fault', color: 'danger', icon: 'triangle-alert', blink: true },
+];
+
 export const PAGE_TEMPLATES = [
   {
     id: 'monitoring',
@@ -822,6 +829,134 @@ export const PAGE_TEMPLATES = [
         type: 'button',
         region: 'side',
         props: { label: 'Reset counters', icon: 'rotate-ccw', variant: 'outline', color: 'neutral' },
+      },
+    ],
+  },
+  {
+    id: 'alarms',
+    label: 'Alarms',
+    icon: 'siren',
+    description: 'Device states, alarm count and an alarm log',
+    layout: 'band',
+    widgets: [
+      ...[
+        ['Pump 1', 'running'],
+        ['Pump 2', 'stopped'],
+        ['Compressor', 'fault'],
+        ['Conveyor', 'running'],
+      ].map(([label, base]) => ({
+        type: 'status',
+        region: 'band',
+        width: 3,
+        props: { label, style: 'tile', states: MACHINE_STATES },
+        base,
+      })),
+      {
+        type: 'stat',
+        width: 4,
+        props: { label: 'Active alarms', icon: 'bell-ring', decimals: 0, warn: 1, alarm: 3 },
+        base: 2,
+      },
+      {
+        type: 'text',
+        width: 8,
+        props: { label: 'Last event', icon: 'message-square-warning', color: 'danger' },
+        base: 'Compressor: motor overload (14:32)',
+      },
+      {
+        type: 'table',
+        width: 12,
+        height: 4,
+        props: {
+          label: 'Alarm log',
+          icon: 'list',
+          mode: 'append',
+          columns: [
+            { key: 'time', title: 'Time', width: 90 },
+            { key: 'device', title: 'Device', width: 140 },
+            { key: 'message', title: 'Message' },
+            { key: 'severity', title: 'Severity', format: 'badge', width: 120 },
+          ],
+        },
+        rows: [
+          ['14:32', 'Compressor', 'Motor overload', 'critical'],
+          ['14:28', 'Pump 2', 'Low suction pressure', 'warning'],
+          ['13:55', 'Conveyor', 'Belt speed restored', 'ok'],
+          ['13:41', 'Conveyor', 'Belt slip detected', 'warning'],
+          ['12:10', 'Pump 1', 'Maintenance due in 3 days', 'pending'],
+          ['11:02', 'Tank 2', 'High level', 'high'],
+        ].map(([time, device, message, severity]) => ({ time, device, message, severity })),
+      },
+    ],
+  },
+  {
+    id: 'production',
+    label: 'Production',
+    icon: 'factory',
+    description: 'Batch progress, tank levels and batch inputs',
+    layout: 'sidebar-right',
+    widgets: [
+      {
+        type: 'text',
+        width: 4,
+        props: { label: 'Machine', icon: 'cog', size: 'lg', color: 'success' },
+        base: 'RUNNING',
+      },
+      {
+        type: 'progress',
+        width: 8,
+        props: { label: 'Batch progress', icon: 'package', unit: 'u', max: 1200, showValue: true },
+        base: 780,
+      },
+      ...[
+        ['Tank A', 64],
+        ['Tank B', 88],
+        ['Tank C', 31],
+      ].map(([label, base]) => ({
+        type: 'progress',
+        width: 4,
+        height: 3,
+        props: { label, icon: 'cylinder', orientation: 'vertical', warn: 85, alarm: 95 },
+        base,
+      })),
+      {
+        type: 'dropdown',
+        region: 'side',
+        props: {
+          label: 'Recipe',
+          icon: 'book-open',
+          options: ['Olive oil 1 L', 'Olive oil 5 L', 'Sunflower 1 L'].map((label, i) => ({
+            label,
+            value: `R${i + 1}`,
+            type: 'str',
+          })),
+        },
+        base: 'R1',
+      },
+      {
+        type: 'input',
+        region: 'side',
+        props: { label: 'Batch size', icon: 'boxes', unit: 'u', min: 1, max: 5000, step: 100, required: true },
+        base: 1200,
+      },
+      {
+        type: 'input',
+        region: 'side',
+        props: { label: 'Operator', icon: 'user', mode: 'text', placeholder: 'Name or ID' },
+        base: '',
+      },
+      { type: 'button', region: 'side', props: { label: 'Start batch', icon: 'play', size: 'lg' } },
+      {
+        type: 'button',
+        region: 'side',
+        props: {
+          label: 'Abort batch',
+          icon: 'square',
+          variant: 'soft',
+          color: 'danger',
+          size: 'lg',
+          confirm: 'Abort the current batch?',
+        },
       },
     ],
   },

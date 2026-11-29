@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-11-29
+
+**Essentials.** Seven new widgets cover most real dashboards and HMIs: text, status, progress, dropdown, input, notifications and a data table. Each one works in the builder from day one, and a machine-readable catalog lets AI agents and tools build dashboards too.
+
 ### Added
 
 - **Text widget** (#24): text or a formatted value — machine states, messages, short notes. A format template (`{{payload}} °C`, `Batch {{payload.id}}`), four sizes, alignment, theme colors (neutral, accent, success, warning, danger; change them with `msg.ui` to color by state), an optional label and icon, and optional safe Markdown (bold, italic, code, links, lists; HTML in messages is always shown as text). In the builder palette under *Indicators*, with its inspector fields.
@@ -15,6 +19,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - **Notification** (#29): toasts (stacked per corner, auto-dismiss with a progress line, pause on hover; errors announced to screen readers) and modal confirmation dialogs (focus kept inside, Escape cancels, one at a time). For every browser or one (`msg._client`); `msg.ui` sets type, title, timeout, position and button labels per message; `msg.dismiss` closes them. Dialog answers keep the input message, and the first browser to answer closes the dialog in the others. A page-less node: the builder adds it from a new *Feedback* palette category and lists it under *Feedback on this dashboard*, with a preview button; applied nodes go to a *Feedback* group. Protocol: new `notify` and `dismiss` messages (see `DESIGN.md`).
 - **Table widget** (#30): rows of data with automatic or configured columns (title, format text/number/date/badge, alignment, width, nested keys), sorting by column, search, virtual scrolling for large data, empty state and row click output. Replace or append mode (only new rows are sent to browsers), max rows kept on the server. Rows carry server-side ids, so a click always sends the row that was clicked and nothing else. New *Data* palette category; the inspector edits columns and suggests the keys of the current rows. The example flow gains a *Batches* page: a table with 20 production batches and a debug node for row clicks.
 - **Catalog for AI agents and tools** (#41): `catalog.json`, generated at build time from the builder catalog, layout definitions and the editor defaults — node types, config keys (e.g. `icon` → `uiIcon`), defaults, inspector fields, sizes, message descriptions, page layouts and regions, navigation styles, page templates and builder conventions. A running dashboard serves the installed version at `/<path>/catalog.json`; the docs site serves the latest, plus `llms-full.txt` (every docs page as one text file), both linked from `llms.txt`.
+- **Page templates** (#31): *Alarms* (device states in a band, alarm count, last event and an alarm log table) and *Production* (machine state, batch progress, tank levels; recipe, batch size, operator and Start/Abort in a sidebar). Templates can now give tables sample rows and dropdowns and inputs a sample value.
+
+### Changed
+
+- Builder palette categories: *Indicators*, *Charts*, *Data*, *Controls*, *Inputs* and *Feedback*.
+- Docs: the home showcase includes status, progress, text and dropdown; the builder guide covers the new templates and Feedback widgets; the stated bundle size is corrected to about 110 KB gzipped (it includes the builder).
+- Dev instance (`npm run dev:nr`) loads Tessera as an installed package, so its example flows show under Import → Examples.
 
 ## [0.2.0] - 2026-11-29
 
@@ -71,7 +82,8 @@ First public preview.
 - Documentation site with live component demos.
 - Example flow (Import → Examples) with a simulated plant.
 
-[Unreleased]: https://github.com/fgjcarlos/tessera/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/fgjcarlos/tessera/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/fgjcarlos/tessera/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/fgjcarlos/tessera/compare/v0.1.2...v0.2.0
 [0.1.2]: https://github.com/fgjcarlos/tessera/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/fgjcarlos/tessera/compare/v0.1.0...v0.1.1
