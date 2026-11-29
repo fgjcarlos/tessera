@@ -103,6 +103,7 @@ The toolbar summarises your changes, e.g. *2 new · 1 deleted · 5 changed*.
 - **Apply & deploy** does both.
 - Until you deploy, the builder marks applied widgets as **not deployed**, even if you close and reopen it.
 - **Ctrl + Z** in the Node-RED editor undoes a whole Apply, including created nodes, groups and the flow.
+- **View** opens the current page of the live dashboard in another tab, as viewers see it. It shows what is **deployed**: a dot on the button means there are changes it doesn't show yet.
 
 ![Widgets created by the builder, ready to wire in the Tessera UI flow](/tessera/img/editor-tessera-ui.jpg)
 
