@@ -17,6 +17,7 @@
     duplicate,
     requestDelete,
     moveToPage,
+    relink,
   } from '../lib/layout.svelte.js';
   import { TEMPLATES, REGIONS } from '../lib/regions.js';
   import PagesPanel from './PagesPanel.svelte';
@@ -228,7 +229,16 @@
     </div>
   {/if}
 
-  {#if layout.notice}
+  {#if layout.stale}
+    <div class="notice stale" role="alert">
+      <Icon name="refresh-cw" size={15} />
+      <span>
+        The Node-RED editor is running an older version of Tessera. <b>Reload the editor tab (F5)</b>, then press
+        <b>Reconnect</b>: your changes here are kept.
+      </span>
+      <button class="reconnect" onclick={relink}>Reconnect</button>
+    </div>
+  {:else if layout.notice}
     <div class="notice"><Icon name="check" size={15} /> {layout.notice}</div>
   {:else if !layout.linked}
     <div class="notice warn">
@@ -317,8 +327,10 @@
       {count ? changeSummary() : 'No changes'}
     </span>
 
-    <button class="tb text" onclick={() => apply(false)} disabled={!count || !layout.linked}>Apply</button>
-    <button class="tb text primary" onclick={() => apply(true)} disabled={!count || !layout.linked}>
+    <button class="tb text" onclick={() => apply(false)} disabled={!count || !layout.linked || layout.stale}>
+      Apply
+    </button>
+    <button class="tb text primary" onclick={() => apply(true)} disabled={!count || !layout.linked || layout.stale}>
       <Icon name="rocket" size={15} /> Apply & deploy
     </button>
     <button class="tb" class:open={panel === 'help'} onclick={() => open('help')} title="Keyboard shortcuts">
@@ -625,6 +637,27 @@
     font-size: 12.5px;
     color: var(--fg);
     box-shadow: 0 10px 30px -10px rgb(0 0 0 / 0.4);
+  }
+  .notice.stale {
+    max-width: 560px;
+    align-items: flex-start;
+    border-color: color-mix(in srgb, var(--warn) 55%, transparent);
+    background: color-mix(in srgb, var(--warn) 12%, var(--surface-2));
+  }
+  .reconnect {
+    flex-shrink: 0;
+    align-self: center;
+    height: 28px;
+    padding: 0 12px;
+    border-radius: 8px;
+    background: var(--warn);
+    color: var(--warn-fg);
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .notice.stale :global(svg) {
+    margin-top: 2px;
+    color: var(--warn);
   }
   .notice.warn {
     color: var(--muted);

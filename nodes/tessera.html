@@ -352,6 +352,10 @@
   //   dashboard → editor  { source: 'tessera', type: 'apply', changes, deploy }
   //   editor → dashboard  { source: 'tessera', type: 'applied', count, deployed }
   // Changes become regular editor edits: undoable (Ctrl+Z) and applied on Deploy.
+  // Bump BRIDGE whenever the messages below change. The builder compares it
+  // with its own: an editor tab opened before an upgrade keeps running the old
+  // code until it is reloaded, and would otherwise ignore new fields silently.
+  const BRIDGE = 5;
   const WIDGETS = ['button', 'switch', 'slider', 'stat', 'gauge', 'chart'].map((t) => 'tessera-' + t);
   const LAYOUT_KEYS = ['width', 'height', 'order', 'region', 'page'];
   const REGION_IDS = ['main', 'side', 'band', 'left', 'right', 'col2'];
@@ -769,9 +773,19 @@
 
   window.addEventListener('message', (e) => {
     const m = e.data;
-    if (!m || m.source !== 'tessera' || e.origin !== location.origin || !windows.has(e.source)) return;
+    if (!m || m.source !== 'tessera' || e.origin !== location.origin) return;
+    // Builder windows opened from this tab, or the builder window that was open
+    // before this editor tab was reloaded (same origin, same window name).
+    let known = windows.has(e.source);
+    try {
+      known = known || e.source.name === 'tessera-layout';
+    } catch (err) {
+      known = false;
+    }
+    if (!known) return;
+    windows.add(e.source);
     const reply = (msg) => e.source.postMessage(Object.assign({ source: 'tessera' }, msg), e.origin);
-    if (m.type === 'hello') reply({ type: 'state', widgets: widgetState(), pages: pageState(), apps: appState() });
+    if (m.type === 'hello') reply({ type: 'state', bridge: BRIDGE, widgets: widgetState(), pages: pageState(), apps: appState() });
     if (m.type === 'apply') {
       const res = applyLayout(m);
       const count = res.count;

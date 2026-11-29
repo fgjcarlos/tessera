@@ -55,6 +55,7 @@ Always finish with `npm run check` passing.
 - Module-level code in `ui/src/lib` must not touch `window`/`document` unguarded: the docs import it during server rendering.
 - In `nodes/tessera.html`, **register every node as `RED.nodes.registerType('literal-name', { …inline object… })`** with inline `defaults` (no spread, no helper that builds the definition) and literal `color`, `icon`, `inputs`, `outputs`. The Node-RED Flow Library parses this file statically to list the nodes.
 - npm packs every root `README*` file and may pick the wrong one for the package page: translations live in `i18n/`.
+- When you change the builder ↔ editor messages, **bump `BRIDGE`** in both `nodes/tessera.html` and `ui/src/lib/layout.svelte.js`. An editor tab opened before an upgrade keeps running old code; the builder detects the mismatch and asks to reload instead of failing silently.
 - The docs use Tailwind **without preflight**; live demos get a scoped reset in `docs/src/styles/docs.css`.
 
 ## Boundaries
