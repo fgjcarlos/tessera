@@ -19,7 +19,12 @@
   "node-red": {
     "version": ">=4.0.0",
     "nodes": {
-      "tessera": "nodes/tessera.js"
+      "tessera": "nodes/tessera.js",
+      "tessera-indicators": "nodes/indicators.js",
+      "tessera-charts": "nodes/charts.js",
+      "tessera-data": "nodes/data.js",
+      "tessera-controls": "nodes/controls.js",
+      "tessera-inputs": "nodes/inputs.js"
     }
   },
   "engines": {

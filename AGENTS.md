@@ -21,8 +21,9 @@ Always finish with `npm run check` passing.
 
 ## Architecture in one minute
 
-- `nodes/tessera.js`: the runtime. A module-level **hub** keeps pages, widgets (with their last state) and connected clients. It serves `dist/` with `serve-static` on `RED.httpNode` and runs a WebSocket at `/<path>/ws` on the Node-RED HTTP server (`upgrade` event).
-- `defineWidget(type, spec)` creates every widget node. `spec.props(config)` → initial props, `spec.initial` → initial state, `spec.input(msg, w)` handles `msg.payload`, `spec.event(ev, value, w, clientId)` handles browser events.
+- **Node sets** (`package.json` → `node-red.nodes`): one per widget category, so users can disable a category in *Manage palette*. Each set is a `nodes/<set>.js` (runtime) plus `nodes/<set>.html` (editor). `tessera` (`tessera.js`/`.html`: base, page, notification, the sidebar and the builder bridge) is the core set and **must keep that name** (upgrades from one set rely on it); the others are `indicators`, `charts`, `data`, `controls`, `inputs`. The set of a widget is `nodeSet(type)` in `ui/src/lib/catalog.js` (its category), checked by `test/node-sets.test.js`.
+- `nodes/lib/hub.js`: the runtime shared by every set. A module-level **hub** keeps pages, widgets (with their last state) and connected clients, created once whichever set loads first. It serves `dist/` with `serve-static` on `RED.httpNode` (and `catalog.json` without the types of disabled sets) and runs a WebSocket at `/<path>/ws` on the Node-RED HTTP server (`upgrade` event).
+- `defineWidget(type, spec)` (from `require('./lib/hub')(RED)` in the set file) creates every widget node. `spec.props(config)` → initial props, `spec.initial` → initial state, `spec.input(msg, w)` handles `msg.payload`, `spec.event(ev, value, w, clientId)` handles browser events.
 - **Protocol** (JSON over WS). Server → client: `init`, `state`, `props`, `append`. Client → server: `event`. Details in `DESIGN.md`.
 - **Message contract**: `msg.payload` → value, `msg.ui` → props, outputs carry `{ payload, topic, _client: { id } }`. A message with `_client.id` goes only to that browser and is not stored.
 - `ui/src/lib/store.svelte.js`: reactive client state (Svelte 5 runes) and the socket. Chart points are kept outside the reactive tree on purpose (performance).
@@ -36,8 +37,8 @@ Always finish with `npm run check` passing.
 
 ## Adding a widget (checklist)
 
-1. Runtime: `defineWidget('tessera-<name>', {...})` in `nodes/tessera.js`.
-2. Editor: defaults + template + help in `nodes/tessera.html`.
+1. Runtime: `defineWidget('tessera-<name>', {...})` in the file of its node set, `nodes/<category>.js` (a new category means a new set: add it to `package.json` → `node-red.nodes`, with its `.js` and `.html`).
+2. Editor: defaults + template + help in `nodes/<category>.html`. Shared editor helpers come from the core file through `window.TesseraEditor`, only inside functions such as `oneditprepare` (the core file may load later).
 3. UI: `ui/src/widgets/<Name>.svelte` + loader entry in `ui/src/widgets/index.svelte.js`.
 4. Catalog: entry in `ui/src/lib/catalog.js` (category, tags, size, props, `messages`, sample) and inspector fields in `FIELDS` — this also feeds `catalog.json`.
 5. Docs: `docs/src/content/docs/components/<name>.mdx` with a live `<Demo>`, a properties table, input/output examples.
@@ -58,7 +59,7 @@ Always finish with `npm run check` passing.
 - **Class names that match Tailwind utilities** (`outline`, `hidden`, `block`, `ring`…) get Tailwind styles applied. Prefix component-scoped classes (`v-outline`, `s-md`).
 - In Node-RED node `defaults`, **`icon` is reserved** (it's the node's palette icon). Widget icons use `uiIcon` / `uiIconRight` in config and are exposed as `icon` / `iconRight` props.
 - Module-level code in `ui/src/lib` must not touch `window`/`document` unguarded: the docs import it during server rendering.
-- In `nodes/tessera.html`, **register every node as `RED.nodes.registerType('literal-name', { …inline object… })`** with inline `defaults` (no spread, no helper that builds the definition) and literal `color`, `icon`, `inputs`, `outputs`. The Node-RED Flow Library parses this file statically to list the nodes.
+- In `nodes/*.html`, **register every node as `RED.nodes.registerType('literal-name', { …inline object… })`** with inline `defaults` (no spread, no helper that builds the definition) and literal `color`, `icon`, `inputs`, `outputs`. The Node-RED Flow Library parses these files statically to list the nodes.
 - npm packs every root `README*` file and may pick the wrong one for the package page: translations live in `i18n/`.
 - When you change the builder ↔ editor messages, **bump `BRIDGE`** in both `nodes/tessera.html` and `ui/src/lib/layout.svelte.js`. An editor tab opened before an upgrade keeps running old code; the builder detects the mismatch and asks to reload instead of failing silently.
 - The docs use Tailwind **without preflight**; live demos get a scoped reset in `docs/src/styles/docs.css`.

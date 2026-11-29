@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Added
+
+- **Node groups you can switch off** (#58): Tessera's nodes are now split into Node-RED node sets, one per category: `tessera` (base, page, notification; always on), `tessera-indicators`, `tessera-charts`, `tessera-data`, `tessera-controls` and `tessera-inputs`. Disable the ones you don't use in **Manage palette** to keep the palette tidy. The builder's palette and the runtime `catalog.json` leave out the disabled ones, including templates that need them, and update when a set is enabled again. Existing installs upgrade with every set enabled.
+
 ### Changed
 
 - **Smaller dashboards** (#51): a dashboard now downloads about 58 KB gzipped up front instead of ~110 KB. The visual builder (palette, inspector, toolbar, drag and resize, catalog) is a separate chunk loaded only in edit mode, and uPlot only on pages with a chart. A size budget (`npm run size`, 65 KB for the entry JS + CSS) runs in CI and fails if the builder or uPlot are loaded up front again.

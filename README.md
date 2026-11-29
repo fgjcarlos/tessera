@@ -42,7 +42,7 @@ From your Node-RED user directory (usually `~/.node-red`):
 npm install @fgjcarlos/node-red-tessera
 ```
 
-Or search for `@fgjcarlos/node-red-tessera` in Node-RED's **Manage palette → Install**. You'll find a **tessera** category in the palette and a demo flow in **Import → Examples**.
+Or search for `@fgjcarlos/node-red-tessera` in Node-RED's **Manage palette → Install**. You'll find a **tessera** category in the palette and a demo flow in **Import → Examples**. Don't need every widget? Disable whole groups (charts, data, inputs…) in **Manage palette** to keep the palette tidy ([how](https://fgjcarlos.github.io/tessera/getting-started/#choose-whats-in-your-palette)).
 
 ## Quick start
 
@@ -84,7 +84,7 @@ More are on the way: forms, an alarm list, bar and pie charts, date and time pic
 
 ## For AI agents
 
-Agents can build Tessera dashboards through any Node-RED MCP server: they are regular nodes. Point them to [`llms-full.txt`](https://fgjcarlos.github.io/tessera/llms-full.txt) (the whole documentation as text) and [`catalog.json`](https://fgjcarlos.github.io/tessera/catalog.json) (node types, config keys, defaults, layouts and templates). A running dashboard serves the catalog of the installed version at `/tessera/catalog.json`.
+Agents can build Tessera dashboards through any Node-RED MCP server: they are regular nodes. Point them to [`llms-full.txt`](https://fgjcarlos.github.io/tessera/llms-full.txt) (the whole documentation as text) and [`catalog.json`](https://fgjcarlos.github.io/tessera/catalog.json) (node types, config keys, defaults, layouts and templates). A running dashboard serves the catalog of the installed version at `/tessera/catalog.json`, without the node groups that are disabled in Manage palette.
 
 ## Contributing
 

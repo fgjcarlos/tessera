@@ -10,6 +10,7 @@ export const layout = $state({
   linked: false, // the Node-RED editor answered our hello
   stale: false, // …but runs an older bridge: it must be reloaded before applying
   relinking: false, // reconnecting after the editor tab was reloaded: keep our drafts
+  types: null, // widget types the editor can create (null: not known yet, all); see node sets
   baseline: {}, // widget id -> geometry as the editor currently has it
   draft: {}, // widget id -> geometry being edited
   pageBaseline: {}, // page id -> { layout, regions, fit, fullWidth, title, order }

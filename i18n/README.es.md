@@ -38,7 +38,7 @@ Desde el directorio de usuario de Node-RED (normalmente `~/.node-red`):
 npm install @fgjcarlos/node-red-tessera
 ```
 
-O busca `@fgjcarlos/node-red-tessera` en **Manage palette → Install** de Node-RED. Aparecerá la categoría **tessera** en la paleta y un flujo de demo en **Import → Examples**.
+O busca `@fgjcarlos/node-red-tessera` en **Manage palette → Install** de Node-RED. Aparecerá la categoría **tessera** en la paleta y un flujo de demo en **Import → Examples**. ¿No necesitas todos los widgets? Desactiva grupos enteros (gráficas, datos, entradas…) en **Manage palette** para tener la paleta más limpia ([cómo](https://fgjcarlos.github.io/tessera/getting-started/#choose-whats-in-your-palette)).
 
 ## Primeros pasos
 

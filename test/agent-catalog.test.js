@@ -15,7 +15,8 @@ test('catalog covers every node type registered in the editor, as JSON', async (
   const pkg = JSON.parse(read('package.json'));
   assert.equal(c.schemaVersion, 1);
   assert.equal(c.tesseraVersion, pkg.version);
-  const registered = [...read('nodes/tessera.html').matchAll(/registerType\('(tessera-[\w-]+)'/g)].map((m) => m[1]);
+  const { editorHtml } = await load();
+  const registered = [...editorHtml(pkg).matchAll(/registerType\('(tessera-[\w-]+)'/g)].map((m) => m[1]);
   const described = ['tessera-base', 'tessera-page', ...c.widgets.map((w) => w.node)];
   assert.deepEqual([...described].sort(), [...new Set(registered)].sort());
   assert.equal(c.app.node, 'tessera-base');
@@ -44,7 +45,7 @@ test('widget fields and props map to config keys the editor defines', async () =
 test('layouts, regions and navigation styles match the runtime', async () => {
   const { buildCatalog } = await load();
   const c = await buildCatalog();
-  const runtime = read('nodes/tessera.js');
+  const runtime = read('nodes/lib/hub.js');
   const list = (name) =>
     [...runtime.match(new RegExp(`const ${name} = \\[([^\\]]+)\\]`))[1].matchAll(/'([\w-]+)'/g)].map((m) => m[1]);
   assert.deepEqual(

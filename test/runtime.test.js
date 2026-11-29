@@ -1,5 +1,5 @@
 'use strict';
-// Runtime tests: load nodes/tessera.js against a minimal fake RED API on a
+// Runtime tests: load every node set (package.json node-red.nodes) against a minimal fake RED API on a
 // real HTTP server, then talk to it over WebSocket like the browser does.
 // Run with `npm test` (node:test, no extra dependencies).
 
@@ -12,6 +12,7 @@ const WebSocket = require('ws');
 const types = {};
 const sockets = new Set(); // every client opened by a test, closed in after()
 const nodes = new Map();
+const routes = {}; // RED.httpNode.get handlers, by path
 let server;
 let port;
 
@@ -19,7 +20,7 @@ function fakeRED() {
   return {
     settings: { httpNodeRoot: '/' },
     server,
-    httpNode: { use() {} },
+    httpNode: { use() {}, get: (p, h) => (routes[p] = h) },
     httpAdmin: { get() {} },
     auth: { needsPermission: () => (_req, _res, next) => next() },
     log: { warn() {} },
@@ -91,7 +92,8 @@ before(async () => {
   server = http.createServer();
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   port = server.address().port;
-  require('../nodes/tessera.js')(fakeRED());
+  // every node set, as Node-RED loads them (each gets its own RED API object)
+  for (const file of Object.values(require('../package.json')['node-red'].nodes)) require(`../${file}`)(fakeRED());
   base = create('tessera-base', { title: 'Test', path: 'tessera', nav: 'sidebar', kioskRotate: '15' });
   page = create('tessera-page', { title: 'Home', path: 'home', layout: 'sidebar-right', uiIcon: 'house' });
   stat = create('tessera-stat', { page: page.id, label: 'Temp', unit: '°C', uiIcon: 'thermometer' });

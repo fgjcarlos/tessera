@@ -16,8 +16,10 @@ test('BRIDGE version matches between the editor bridge and the builder', () => {
 
 test('every catalog widget is registered in the editor, the bridge and the runtime', async () => {
   const read = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
-  const html = read('nodes/tessera.html');
-  const runtime = read('nodes/tessera.js');
+  // every node set: package.json `node-red.nodes`, each .js with its .html
+  const sets = Object.values(JSON.parse(read('package.json'))['node-red'].nodes);
+  const html = sets.map((f) => read(f.replace(/\.js$/, '.html'))).join('\n');
+  const runtime = sets.map((f) => read(f)).join('\n');
   const list = html.match(/const WIDGETS = \[([^\]]+)\]/)[1];
   const bridged = [...list.matchAll(/'([\w-]+)'/g)].map((m) => m[1]);
   const { CATALOG } = await import('../ui/src/lib/catalog.js');

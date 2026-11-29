@@ -44,8 +44,31 @@ Input widgets (**button**, **switch**, **slider**, **dropdown**, **input**, and 
 
 Wire them into your logic, and wire your logic back into any widget to display results.
 
+## Choose what's in your palette
+
+Tessera's nodes come in groups, one per category. In Node-RED open **Menu → Manage palette → Nodes**, find `@fgjcarlos/node-red-tessera`, and disable the groups you don't use: their nodes leave the Node-RED palette and the builder's palette.
+
+| Group | Nodes |
+|---|---|
+| `tessera` (always on) | base, page, notification |
+| `tessera-indicators` | stat, text, status, progress, gauge |
+| `tessera-charts` | chart |
+| `tessera-data` | table |
+| `tessera-controls` | button, switch, slider |
+| `tessera-inputs` | dropdown, input |
+
+Turning a group off doesn't make your dashboards smaller or faster: a browser only ever downloads the widgets its pages use. It just keeps the palette tidy.
+
+- Node-RED won't disable a group while its nodes are in your flows (the button shows **in use**). Delete those nodes and deploy first.
+- Templates that need a disabled widget are hidden in the builder. The tessera-demo example uses every group.
+
+:::caution
+If you import or deploy a flow that uses a node from a disabled group, Node-RED stops **every** flow, not just Tessera's, and logs `Waiting for missing types to be registered`. To recover, enable the group again in **Manage palette**: the flows start right away, no restart needed.
+:::
+
 ## Next steps
 
 - [Messages](/tessera/concepts/messages/): the full `msg.payload` / `msg.ui` contract.
 - [Layout](/tessera/concepts/layout/): sizing widgets on the 12-column grid.
 - [Components](/tessera/components/stat/): every widget with live examples.
+- [Choose what's in your palette](#choose-whats-in-your-palette): disable the groups of nodes you don't use.
