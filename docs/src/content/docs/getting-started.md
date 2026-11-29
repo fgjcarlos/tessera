@@ -36,7 +36,7 @@ Instead of configuring widgets one by one, open the [visual builder](/tessera/bu
 
 ## Add controls
 
-Input widgets (**button**, **switch**, **slider**, **dropdown**, **input**, **form**, and **table** row clicks) send a message when someone uses them:
+Input widgets (**button**, **switch**, **slider**, **dropdown**, **input**, **form**, **table** row clicks and **alarm list** acknowledgements) send a message when someone uses them:
 
 ```json
 { "payload": true, "topic": "pump", "_client": { "id": "c3-lq0z1" } }
@@ -53,7 +53,7 @@ Tessera's nodes come in groups, one per category. In Node-RED open **Menu → Ma
 | `tessera` (always on) | base, page, notification |
 | `tessera-indicators` | stat, text, status, progress, gauge |
 | `tessera-charts` | chart |
-| `tessera-data` | table |
+| `tessera-data` | table, alarm list |
 | `tessera-controls` | button, switch, slider |
 | `tessera-inputs` | dropdown, input, form |
 
