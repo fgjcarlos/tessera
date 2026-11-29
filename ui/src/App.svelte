@@ -1,6 +1,6 @@
 <script>
   import { ui } from './lib/store.svelte.js';
-  import { resolved } from './lib/theme.svelte.js';
+  import { resolved, theme } from './lib/theme.svelte.js';
   import { layout, syncFromWidgets, pageGeom, appGeom, pageList, pageWidgets } from './lib/layout.svelte.js';
   import Icon from './lib/Icon.svelte';
   import StatusPill from './shell/StatusPill.svelte';
@@ -9,6 +9,7 @@
   import EditToolbar from './shell/EditToolbar.svelte';
   import Palette from './shell/Palette.svelte';
   import ConfirmDelete from './shell/ConfirmDelete.svelte';
+  import Inspector from './shell/Inspector.svelte';
 
   // In the builder, pages and widgets include unapplied/undeployed changes.
   const pages = $derived(layout.active ? pageList() : ui.pages);
@@ -29,7 +30,9 @@
 
   // Collapsed sidebar is a per-viewer preference.
   const COLLAPSE_KEY = 'tessera.nav.collapsed';
-  let collapsed = $state(load());
+  let collapsedPref = $state(load());
+  // The builder needs room for its palette and inspector: icon rail while editing.
+  const collapsed = $derived(collapsedPref || layout.active);
   function load() {
     try {
       return localStorage.getItem(COLLAPSE_KEY) === '1';
@@ -38,17 +41,18 @@
     }
   }
   function toggleCollapsed() {
-    collapsed = !collapsed;
+    collapsedPref = !collapsedPref;
     try {
-      localStorage.setItem(COLLAPSE_KEY, collapsed ? '1' : '0');
+      localStorage.setItem(COLLAPSE_KEY, collapsedPref ? '1' : '0');
     } catch {}
   }
 
   $effect(() => {
     const root = document.documentElement;
+    theme.app = layout.active ? app.theme : null;
     root.dataset.theme = resolved();
-    root.dataset.accent = ui.app.accent ?? 'teal';
-    document.title = `${layout.active ? 'Edit · ' : ''}${page ? `${page.title} · ` : ''}${ui.app.title}`;
+    root.dataset.accent = app.accent ?? 'teal';
+    document.title = `${layout.active ? 'Edit · ' : ''}${page ? `${page.title} · ` : ''}${app.title}`;
   });
 
   // Keep the layout draft in step with deployed widgets.
@@ -109,7 +113,7 @@
 {#snippet brand(compact = false)}
   <div class="flex min-w-0 items-center gap-2.5" class:justify-center={compact}>
     <span class="size-2.5 shrink-0 rounded-[3px] bg-accent"></span>
-    {#if !compact}<span class="truncate text-[15px] font-semibold tracking-tight">{ui.app.title}</span>{/if}
+    {#if !compact}<span class="truncate text-[15px] font-semibold tracking-tight">{app.title}</span>{/if}
   </div>
 {/snippet}
 
@@ -310,6 +314,7 @@
 {#if layout.active}
   <Palette {page} />
   <EditToolbar {page} {pages} {widgets} />
+  <Inspector {page} {widgets} />
   {#if layout.confirm}<ConfirmDelete />{/if}
 {/if}
 
@@ -334,6 +339,10 @@
     .chrome-top,
     .chrome-kiosk {
       padding-left: var(--edit-left, 0px);
+      padding-right: var(--edit-right, 0px);
+    }
+    .chrome-side .side-content {
+      padding-right: var(--edit-right, 0px);
     }
     .side-nav {
       left: var(--edit-left, 0px) !important;

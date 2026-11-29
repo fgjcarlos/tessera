@@ -5,11 +5,11 @@
 // pages). The editor stays the source of truth.
 
 import { ui, seedSeries } from './store.svelte.js';
-import { CATALOG, newWidget, propsFromConfig } from './catalog.js';
+import { CATALOG, newWidget, propsFromConfig, configKey, propKey } from './catalog.js';
 
 const KEYS = ['width', 'height', 'order', 'region', 'page'];
-const PAGE_KEYS = ['layout', 'regions', 'fit', 'fullWidth', 'title', 'order'];
-const APP_KEYS = ['nav', 'kioskRotate'];
+const PAGE_KEYS = ['layout', 'regions', 'fit', 'fullWidth', 'title', 'order', 'icon'];
+const APP_KEYS = ['nav', 'kioskRotate', 'title', 'theme', 'accent'];
 const hasWindow = typeof window !== 'undefined';
 const clone = (v) => JSON.parse(JSON.stringify(v));
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -23,6 +23,8 @@ export const layout = $state({
   pageDraft: {},
   appBaseline: {}, // app (tessera-base) id -> { nav, kioskRotate }
   appDraft: {},
+  cfgBaseline: {}, // widget id -> node config the editor has (inspector fields)
+  cfgDraft: {}, // widget id -> { configKey: value } edited in the inspector
   // Widgets made in the builder: { id, type, page, props, state, applied, copyOf? }.
   // `applied: false` → only here (temp id); `true` → a node exists in the
   // editor but is not deployed yet. Removed once the deployed widget arrives.
@@ -64,6 +66,7 @@ export function pageGeom(p) {
     fullWidth: d?.fullWidth ?? p.fullWidth ?? false,
     title: d?.title ?? p.title,
     order: d?.order ?? p.order ?? 0,
+    icon: d?.icon ?? p.icon ?? '',
   };
 }
 
@@ -74,7 +77,48 @@ export function appGeom(app) {
   return {
     nav: nav === 'tabs' || !nav ? 'topbar' : nav,
     kioskRotate: d?.kioskRotate ?? app?.kioskRotate ?? 0,
+    title: d?.title ?? app?.title ?? 'tessera',
+    theme: d?.theme ?? app?.theme ?? 'dark',
+    accent: d?.accent ?? app?.accent ?? 'teal',
   };
+}
+
+/** Props to render with: deployed props plus inspector edits (live preview). */
+export function propsOf(w) {
+  const d = layout.active ? layout.cfgDraft[w.id] : null;
+  if (!d) return w.props;
+  const props = { ...w.props };
+  for (const [k, v] of Object.entries(d)) props[propKey(k)] = v;
+  return props;
+}
+
+/** Current value of an inspector field for a widget (prop key). */
+export function fieldValue(w, key) {
+  const c = layout.created[w.id];
+  if (c && !c.applied) return c.props[key];
+  const ck = configKey(key);
+  const d = layout.cfgDraft[w.id];
+  if (d && ck in d) return d[ck];
+  const b = layout.cfgBaseline[w.id];
+  if (b && ck in b) return b[ck];
+  return w.props?.[key];
+}
+
+/** Inspector edit (prop key). Created widgets carry it to Apply; nodes get a config edit. */
+export function setField(ids, key, value) {
+  for (const id of ids) {
+    const c = layout.created[id];
+    if (c && !c.applied) {
+      c.props = { ...c.props, [key]: value };
+      c.edits = { ...(c.edits ?? {}), [key]: value };
+    } else {
+      const ck = configKey(key);
+      const draft = { ...(layout.cfgDraft[id] ?? {}), [ck]: value };
+      if (layout.cfgBaseline[id] && same(layout.cfgBaseline[id][ck], value)) delete draft[ck];
+      if (Object.keys(draft).length) layout.cfgDraft[id] = draft;
+      else delete layout.cfgDraft[id];
+    }
+  }
 }
 
 /** Pages to show: deployed (minus deleted) plus builder-made ones, with draft titles and order. */
@@ -83,16 +127,18 @@ export function pageList() {
   const deployed = ui.pages.filter((p) => !layout.deletedPages[p.id]);
   const made = Object.values(layout.createdPages).filter((p) => !ui.pages.some((d) => d.id === p.id));
   return [...deployed, ...made]
-    .map((p) => ({ ...p, title: pageGeom(p).title, order: pageGeom(p).order }))
+    .map((p) => ({ ...p, title: pageGeom(p).title, order: pageGeom(p).order, icon: pageGeom(p).icon }))
     .sort((a, b) => a.order - b.order);
 }
 
 /** Widgets of a page in edit mode: deployed + created, minus deleted, following draft page moves. */
 export function pageWidgets(pageId) {
-  const deployed = Object.values(ui.widgets).filter((w) => !layout.deleted[w.id] && geom(w).page === pageId);
+  const deployed = Object.values(ui.widgets)
+    .filter((w) => !layout.deleted[w.id] && geom(w).page === pageId)
+    .map((w) => (layout.cfgDraft[w.id] ? { ...w, props: propsOf(w) } : w));
   const made = Object.values(layout.created)
     .filter((c) => !ui.widgets[c.id] && !layout.deleted[c.id] && geom(c).page === pageId)
-    .map((c) => ({ ...c, ...(layout.draft[c.id] ?? {}), pending: true }));
+    .map((c) => ({ ...c, ...(layout.draft[c.id] ?? {}), props: c.applied ? propsOf(c) : c.props, pending: true }));
   return [...deployed, ...made];
 }
 
@@ -110,12 +156,16 @@ const pickPage = (p) => ({
   fullWidth: !!p.fullWidth,
   title: p.title ?? 'Page',
   order: Number(p.order) || 0,
+  icon: p.icon ?? '',
 });
 const pickApp = (a) => ({
   nav: a.nav === 'tabs' || !a.nav ? 'topbar' : a.nav,
   kioskRotate: Number(a.kioskRotate) || 0,
+  title: a.title ?? 'tessera',
+  theme: a.theme ?? 'dark',
+  accent: a.accent ?? 'teal',
 });
-const SNAP = ['draft', 'pageDraft', 'appDraft', 'created', 'deleted', 'createdPages', 'deletedPages'];
+const SNAP = ['draft', 'pageDraft', 'appDraft', 'cfgDraft', 'created', 'deleted', 'createdPages', 'deletedPages'];
 const snapshot = () => Object.fromEntries(SNAP.map((k) => [k, clone(layout[k])]));
 
 // ------------------------------------------------------------ sync with deployed state
@@ -180,6 +230,7 @@ export function revert() {
   layout.draft = clone(layout.baseline);
   layout.pageDraft = clone(layout.pageBaseline);
   layout.appDraft = clone(layout.appBaseline);
+  layout.cfgDraft = {};
   for (const [id, c] of Object.entries(layout.created)) if (!c.applied) delete layout.created[id];
   for (const [id, p] of Object.entries(layout.createdPages)) if (!p.applied) delete layout.createdPages[id];
   for (const [id, s] of Object.entries(layout.deleted)) if (s === 'pending') delete layout.deleted[id];
@@ -298,10 +349,13 @@ export function duplicate(ids, widgetsById) {
         id: copy,
         type: w.type,
         page: g.page,
-        props: clone(w.props),
+        props: clone(propsOf(w)),
         state: w.type === 'chart' ? null : clone(w.state ?? null),
         applied: false,
         copyOf: isNode ? id : null,
+        edits: isNode
+          ? Object.fromEntries(Object.entries(layout.cfgDraft[id] ?? {}).map(([k, v]) => [propKey(k), v]))
+          : {},
       };
       layout.draft[copy] = { ...g, order: g.order + 0.5 };
       seed(copy, w.type);
@@ -415,12 +469,18 @@ export function changes() {
     for (const k of APP_KEYS) if (!same(d[k], b[k])) diff[k] = d[k];
     if (Object.keys(diff).length) apps[id] = diff;
   }
+  const config = {};
+  for (const [id, d] of Object.entries(layout.cfgDraft)) {
+    if (layout.deleted[id] || !Object.keys(d).length) continue;
+    config[id] = clone(d);
+  }
   const create = Object.values(layout.created)
     .filter((c) => !c.applied && !layout.deleted[c.id])
     .map((c) => ({
       id: c.id,
       type: c.type,
       props: clone(c.props),
+      edits: clone(c.edits ?? {}),
       copyOf: c.copyOf ?? undefined,
       ...pick(layout.draft[c.id]),
     }));
@@ -438,7 +498,7 @@ export function changes() {
   const deletePages = Object.entries(layout.deletedPages)
     .filter(([, s]) => s === 'pending')
     .map(([id]) => id);
-  return { widgets, pages, apps, create, createPages, deleteWidgets, deletePages };
+  return { widgets, pages, apps, config, create, createPages, deleteWidgets, deletePages };
 }
 
 export function changeCount() {
@@ -447,6 +507,7 @@ export function changeCount() {
     Object.keys(c.widgets).length +
     Object.keys(c.pages).length +
     Object.keys(c.apps).length +
+    Object.keys(c.config).length +
     c.create.length +
     c.createPages.length +
     c.deleteWidgets.length +
@@ -460,7 +521,10 @@ export function changeSummary() {
   const parts = [];
   const made = c.create.length + c.createPages.length;
   const gone = c.deleteWidgets.length + c.deletePages.length;
-  const other = Object.keys(c.widgets).length + Object.keys(c.pages).length + Object.keys(c.apps).length;
+  const other =
+    new Set([...Object.keys(c.widgets), ...Object.keys(c.config)]).size +
+    Object.keys(c.pages).length +
+    Object.keys(c.apps).length;
   if (made) parts.push(`${made} new`);
   if (gone) parts.push(`${gone} deleted`);
   if (other) parts.push(`${other} changed`);
@@ -487,6 +551,7 @@ export function apply(deploy = false) {
     changes: c.widgets,
     pages: c.pages,
     apps: c.apps,
+    config: c.config,
     create: c.create,
     createPages: c.createPages,
     deleteWidgets: c.deleteWidgets,
@@ -503,6 +568,7 @@ function onState(m) {
     layout.baseline[id] = pick(g);
     layout.draft[id] = pick(g);
     if (g.wired) layout.wired[id] = true;
+    if (g.cfg) layout.cfgBaseline[id] = g.cfg;
     // created in the editor (e.g. by an earlier builder session) but not deployed yet
     if (!ui.widgets[id] && g.type && CATALOG[g.type]) {
       layout.created[id] = {
@@ -559,6 +625,9 @@ function onApplied(m) {
   layout.baseline = clone(layout.draft);
   layout.pageBaseline = clone(layout.pageDraft);
   layout.appBaseline = clone(layout.appDraft);
+  for (const [id, d] of Object.entries(layout.cfgDraft))
+    layout.cfgBaseline[id] = { ...(layout.cfgBaseline[id] ?? {}), ...d };
+  layout.cfgDraft = {};
   layout.selected = [];
   layout.history = []; // applied changes are undone from the Node-RED editor now
   layout.notice = m.deployed

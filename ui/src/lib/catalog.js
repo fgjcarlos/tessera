@@ -160,3 +160,105 @@ function walk(n, base, amp) {
   }
   return out;
 }
+
+// ------------------------------------------------------------ inspector schema
+// One schema per widget drives the builder's properties inspector. `key` is the
+// prop name (config name via configFromProps); `config: true` marks node-config
+// fields that are not rendered props (topic, payload…). Groups keep the panel
+// scannable: Content → Appearance → Behaviour.
+
+const VARIANTS = ['solid', 'soft', 'outline', 'ghost'].map((v) => ({
+  value: v,
+  label: v[0].toUpperCase() + v.slice(1),
+}));
+const COLORS = ['accent', 'neutral', 'success', 'warning', 'danger'];
+const SIZES = ['sm', 'md', 'lg', 'xl'].map((v) => ({ value: v, label: v.toUpperCase() }));
+
+const label = { key: 'label', label: 'Label', type: 'text', group: 'Content' };
+const icon = { key: 'icon', label: 'Icon', type: 'icon', group: 'Content' };
+const unit = { key: 'unit', label: 'Unit', type: 'text', group: 'Content', placeholder: '°C, bar, %…' };
+const decimals = { key: 'decimals', label: 'Decimals', type: 'number', group: 'Appearance', min: 0, max: 6, step: 1 };
+const thresholds = [
+  { key: 'warn', label: 'Warning at', type: 'number', group: 'Appearance', optional: true, placeholder: 'off' },
+  { key: 'alarm', label: 'Alarm at', type: 'number', group: 'Appearance', optional: true, placeholder: 'off' },
+];
+const range = [
+  { key: 'min', label: 'Min', type: 'number', group: 'Appearance' },
+  { key: 'max', label: 'Max', type: 'number', group: 'Appearance' },
+];
+const topic = {
+  key: 'topic',
+  label: 'Topic',
+  type: 'text',
+  group: 'Behaviour',
+  config: true,
+  placeholder: 'msg.topic',
+};
+const passthru = {
+  key: 'passthru',
+  label: 'Pass input messages through',
+  type: 'toggle',
+  group: 'Behaviour',
+  config: true,
+};
+
+export const FIELDS = {
+  stat: [label, icon, unit, decimals, ...thresholds],
+  gauge: [label, unit, ...range, decimals, ...thresholds],
+  chart: [
+    label,
+    unit,
+    { key: 'window', label: 'Time window (s)', type: 'number', group: 'Appearance', min: 10, step: 10 },
+    { key: 'maxPoints', label: 'Max points', type: 'number', group: 'Behaviour', min: 10, step: 100 },
+  ],
+  button: [
+    { ...label, placeholder: 'empty = icon only' },
+    icon,
+    { key: 'iconRight', label: 'Icon right', type: 'icon', group: 'Content' },
+    { key: 'variant', label: 'Style', type: 'segmented', group: 'Appearance', options: VARIANTS },
+    { key: 'color', label: 'Color', type: 'swatch', group: 'Appearance', options: COLORS },
+    { key: 'size', label: 'Size', type: 'segmented', group: 'Appearance', options: SIZES },
+    { key: 'fullWidth', label: 'Fill the cell width', type: 'toggle', group: 'Appearance' },
+    { key: 'payload', label: 'Payload', type: 'payload', group: 'Behaviour', config: true },
+    topic,
+    { key: 'confirm', label: 'Ask to confirm', type: 'text', group: 'Behaviour', placeholder: 'optional question' },
+  ],
+  switch: [
+    label,
+    {
+      key: 'description',
+      label: 'Description',
+      type: 'text',
+      group: 'Content',
+      placeholder: 'shows On/Off when empty',
+    },
+    icon,
+    topic,
+    passthru,
+  ],
+  slider: [
+    label,
+    unit,
+    ...range,
+    { key: 'step', label: 'Step', type: 'number', group: 'Appearance', min: 0 },
+    topic,
+    passthru,
+  ],
+};
+
+export const PAYLOAD_TYPES = [
+  { value: 'str', label: 'text' },
+  { value: 'num', label: 'number' },
+  { value: 'bool', label: 'boolean' },
+  { value: 'json', label: 'JSON' },
+];
+
+/** Config key for a prop key (`icon` is reserved by Node-RED → `uiIcon`). */
+export const configKey = (key) => CONFIG_KEY[key] ?? key;
+export const propKey = (cfgKey) => PROP_KEY[cfgKey] ?? cfgKey;
+
+/** Fields every selected widget shares (same type: all; mixed types: none). */
+export function sharedFields(types) {
+  const unique = [...new Set(types)];
+  return unique.length === 1 ? (FIELDS[unique[0]] ?? []) : [];
+}
