@@ -1,0 +1,65 @@
+---
+title: Date / time
+description: Pick a date, a time, both, or a date range — a report period, a batch start, a shift — with limits, in the user's own format.
+sidebar: { order: 18 }
+---
+
+import Demo from '../../../components/Demo.svelte';
+
+A field to pick a **date**, a **time**, **both**, or a **date range**. It uses the browser's own pickers, so dates show in each person's format (1/12/2026, 12/1/2026…) and phones open their native calendar. The value is sent as soon as it is complete; limits grey out the days you can't pick, and the server checks them again.
+
+### Date
+
+<Demo client:only="svelte" type="datetime" width={340} props={{ label: 'Production day', mode: 'date', max: '2026-12-31', required: true }} state={{ value: '2026-12-01' }} />
+
+### Time
+
+<Demo client:only="svelte" type="datetime" width={340} props={{ label: 'Shift starts', mode: 'time', min: '05:00', max: '23:00' }} state={{ value: '06:00' }} />
+
+### Date and time
+
+<Demo client:only="svelte" type="datetime" width={340} props={{ label: 'Maintenance at', mode: 'datetime' }} />
+
+### Range
+
+<Demo client:only="svelte" type="datetime" width={440} props={{ label: 'Report period', mode: 'range' }} state={{ value: { from: '2026-12-01', to: '2026-12-07' } }} />
+
+## Properties
+
+| Property | Type | Default | Description |
+|---|---|---|---|
+| `label` | string | `Date` | Title above the field |
+| `icon` | string | per mode | [Lucide](https://lucide.dev/icons) icon; defaults to a calendar, a clock or a calendar range |
+| `mode` | `date` · `time` · `datetime` · `range` | `date` | What to pick |
+| `min`, `max` | string | | Limits: `YYYY-MM-DD` (whole days, also for date and time) or `HH:MM` for a time |
+| `required` | boolean | `false` | Can't be emptied (no clear button) |
+| `disabled` | boolean | `false` | Set with `msg.ui` to lock the field |
+
+A range is sent once both dates are set, and the end can't be before the start.
+
+## Input
+
+```js
+msg.payload = '2026-12-01';                       // date
+msg.payload = '14:30';                            // time
+msg.payload = '2026-12-01T13:30:00Z';             // an ISO date, or a timestamp: Date.now()
+msg.payload = { from: '2026-12-01', to: '2026-12-07' };   // range (or ['2026-12-01', '2026-12-07'])
+msg.payload = null;                               // clear
+```
+
+Setting the value doesn't produce an output, unless **Pass input messages through** is on.
+
+## Output
+
+| Mode | `msg.payload` | `msg.timestamp` |
+|---|---|---|
+| `date` | `'2026-12-01'` | local midnight, in ms |
+| `time` | `'14:30'` | — |
+| `datetime` | `'2026-12-01T13:30:00.000Z'` (ISO, UTC) | the same instant, in ms |
+| `range` | `{ from: '2026-12-01', to: '2026-12-07' }` | `{ from, to }`: start of the first day, end of the last, in ms |
+
+Clearing the field sends `null`.
+
+:::note[Time zones]
+Timestamps use the time zone of the browser that picked the value: a date picked in Madrid is midnight in Madrid. Dates and times as text (`'2026-12-01'`, `'14:30'`) are exactly what the person picked. Date-and-time values are stored as ISO, so every browser shows them in its own local time.
+:::

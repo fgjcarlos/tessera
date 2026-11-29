@@ -5,6 +5,7 @@
    swap values here. Components never hardcode colors. */
 :root,
 [data-theme='dark'] {
+  color-scheme: dark; /* native controls (date pickers, scrollbars) follow the theme */
   --bg: #0a0c0f;
   --surface: #121519;
   --surface-2: #191d22;
@@ -33,6 +34,7 @@
 }
 
 [data-theme='light'] {
+  color-scheme: light;
   --bg: #f4f5f7;
   --surface: #ffffff;
   --surface-2: #f6f7f9;

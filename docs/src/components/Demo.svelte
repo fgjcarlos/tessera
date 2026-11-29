@@ -66,7 +66,10 @@
   };
   const w = ui.widgets[id];
   const showLog =
-    log ?? ['button', 'switch', 'slider', 'dropdown', 'input', 'form', 'table', 'alarms', 'bar', 'pie'].includes(type);
+    log ??
+    ['button', 'switch', 'slider', 'dropdown', 'input', 'form', 'datetime', 'table', 'alarms', 'bar', 'pie'].includes(
+      type,
+    );
 
   let out = $state(null);
   let flash = $state(false);
@@ -85,6 +88,11 @@
   }
 
   handlers.set(id, (event, value) => {
+    if (type === 'datetime' && event === 'change') {
+      // as the runtime sends it: datetime as ISO (UTC), the rest as picked
+      const v = value?.value ?? null;
+      value = props.mode === 'datetime' && v ? new Date(value.timestamp).toISOString() : v;
+    }
     if (event === 'ack') {
       const a = ackAlarms(value);
       if (!a) return;

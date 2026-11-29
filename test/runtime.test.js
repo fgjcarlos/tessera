@@ -670,3 +670,68 @@ test('bar and pie: msg.topic names the series, clicks send only values the serve
   assert.deepEqual(pie.sent[0].payload, { label: 'Breakdown', series: 'value', value: 27 });
   ws.close();
 });
+
+test('date / time: the server checks the value, outputs ISO and timestamps, stores and syncs it', async () => {
+  const day = create('tessera-datetime', {
+    page: page.id,
+    label: 'Day',
+    topic: 'day',
+    max: '2026-12-31',
+    required: true,
+  });
+  const at = create('tessera-datetime', { page: page.id, label: 'At', mode: 'datetime' });
+  const per = create('tessera-datetime', { page: page.id, label: 'Period', mode: 'range' });
+  const tm = create('tessera-datetime', { page: page.id, label: 'Shift', mode: 'time', min: '06:00', mode2: 'x' });
+  await sleep(300);
+  const a = await client();
+  const b = await client();
+  const ts = Date.UTC(2026, 11, 1, 13, 30);
+  for (const bad of [
+    { value: '2027-01-01', timestamp: 1 },
+    { value: '2026-02-30', timestamp: 1 },
+    { value: null },
+    { value: '2026-12-01' },
+  ]) {
+    a.sendEvent(day.id, 'change', bad);
+  }
+  a.sendEvent(day.id, 'change', { value: '2026-12-01', timestamp: ts });
+  a.sendEvent(at.id, 'change', { value: '2026-12-01T14:30', timestamp: ts });
+  a.sendEvent(per.id, 'change', { value: { from: '2026-12-07', to: '2026-12-01' }, timestamp: { from: 1, to: 2 } });
+  a.sendEvent(per.id, 'change', { value: { from: '2026-12-01', to: '2026-12-07' }, timestamp: { from: 1, to: 2 } });
+  a.sendEvent(tm.id, 'change', { value: '05:00' });
+  a.sendEvent(tm.id, 'change', { value: '06:30' });
+  a.sendEvent(at.id, 'change', { value: null });
+  await sleep(80);
+  assert.deepEqual(
+    day.sent.map((m) => [m.payload, m.timestamp, m.topic]),
+    [['2026-12-01', ts, 'day']],
+  );
+  assert.deepEqual(
+    at.sent.map((m) => [m.payload, m.timestamp]),
+    [
+      ['2026-12-01T13:30:00.000Z', ts],
+      [null, null],
+    ],
+  );
+  assert.deepEqual(
+    per.sent.map((m) => [m.payload, m.timestamp]),
+    [
+      [
+        { from: '2026-12-01', to: '2026-12-07' },
+        { from: 1, to: 2 },
+      ],
+    ],
+  );
+  assert.deepEqual(
+    tm.sent.map((m) => [m.payload, 'timestamp' in m]),
+    [['06:30', false]],
+  );
+  const synced = b.inbox.filter((m) => m.t === 'state' && m.id === day.id).at(-1);
+  assert.equal(synced.state.value, '2026-12-01');
+  await input(per, { payload: { from: '2026-01-01', to: '2026-01-31' } });
+  assert.deepEqual((await client()).inbox[0].widgets.find((w) => w.id === per.id).state.value, {
+    from: '2026-01-01',
+    to: '2026-01-31',
+  });
+  for (const ws of [a, b]) ws.close();
+});
