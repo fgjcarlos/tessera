@@ -49,6 +49,7 @@ Templates build a whole page at once, with sample data so it looks right before 
 - **Arrow keys** move the selected widget by one cell. The inspector shows its **Column** and **Row** too.
 - **Resize** it from the bottom-right corner; it snaps to the 12-column grid, and pushes down what it now covers.
 - Arrange on a window at least 768 px wide: narrower, the page shows the phone layout.
+- For finer steps, switch the dashboard to the **Fine grid** (24 columns, 44 px rows) in the layout picker → *Grid*. Every widget is converted, so pages keep their look. See [Grid size](/tessera/concepts/layout/#grid-size).
 - **Resize regions** from the handles on the dashed outlines: the bar between the grid and a sidebar sets its width, the handle on a region's bottom edge sets a minimum height. See [Layout](/tessera/concepts/layout/#resizing-regions).
 
 ## Configure: the properties inspector

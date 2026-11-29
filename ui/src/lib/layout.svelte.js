@@ -8,14 +8,22 @@ import { ui, seedSeries } from './store.svelte.js';
 import { CATALOG, newWidget, propsFromConfig, configKey, propKey, seriesFor } from './catalog.js';
 import { REGIONS, regionsOf, regionFor } from './regions.js';
 import { autoPlace, resolve, readingOrder, bottom, firstFree } from './placement.js';
-import { layout, geom, pageGeom, appGeom } from './edit-state.svelte.js';
+import { cleanGrid } from './grid.js';
+import { convert, sizeIn, rowsIn } from './grid-convert.js';
+
+/** The dashboard grid being edited (#74): { cols, rowHeight }. */
+const grid = () => {
+  const a = appGeom(ui.app);
+  return { cols: a.gridCols, rowHeight: a.rowHeight };
+};
+import { layout, geom, pageGeom, appGeom, gridOf } from './edit-state.svelte.js';
 
 const KEYS = ['width', 'height', 'order', 'region', 'page', 'col', 'row'];
 const PAGE_KEYS = ['layout', 'regions', 'fit', 'fullWidth', 'title', 'order', 'icon'];
-const APP_KEYS = ['nav', 'kioskRotate', 'title', 'theme', 'accent'];
+const APP_KEYS = ['nav', 'kioskRotate', 'title', 'theme', 'accent', 'gridCols', 'rowHeight'];
 const hasWindow = typeof window !== 'undefined';
 // Must match BRIDGE in nodes/tessera.html (see the note there).
-export const BRIDGE = 15;
+export const BRIDGE = 16;
 const clone = (v) => JSON.parse(JSON.stringify(v));
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -105,6 +113,7 @@ const pickApp = (a) => ({
   title: a.title ?? 'tessera',
   theme: a.theme ?? 'dark',
   accent: a.accent ?? 'teal',
+  ...gridOf(a),
 });
 const SNAP = ['draft', 'pageDraft', 'appDraft', 'cfgDraft', 'created', 'deleted', 'createdPages', 'deletedPages'];
 const snapshot = () => Object.fromEntries(SNAP.map((k) => [k, clone(layout[k])]));
@@ -262,7 +271,8 @@ export function settle(pageId, first = []) {
       }
       continue;
     }
-    const placed = resolve(autoPlace(ws.map(itemOf)), first);
+    const cols = grid().cols;
+    const placed = resolve(autoPlace(ws.map(itemOf), cols), first, cols);
     for (const it of readingOrder(placed)) {
       place(it.id, it.col, it.row);
       ids.push(it.id);
@@ -281,9 +291,35 @@ export function append(pageId, newIds) {
     const fresh = ws.filter((w) => newIds.includes(w.id));
     if (!fresh.length) continue;
     const top = bottom(ws.filter((w) => !newIds.includes(w.id)).map(itemOf));
-    for (const it of autoPlace(fresh.map(itemOf))) place(it.id, it.col, it.row + top);
+    for (const it of autoPlace(fresh.map(itemOf), grid().cols)) place(it.id, it.col, it.row + top);
   }
   settle(pageId);
+}
+
+/**
+ * Change the dashboard grid (#74): every widget's size and cell, and every
+ * region's minimum height, are converted so pages keep their look. One undo step.
+ */
+export function changeGrid(appId, next) {
+  const from = grid();
+  const to = cleanGrid(next.gridCols ?? from.cols, next.rowHeight ?? from.rowHeight);
+  if (!appId || (to.cols === from.cols && to.rowHeight === from.rowHeight)) return;
+  step(`grid:${appId}`, () => {
+    const pages = pageList();
+    for (const p of pages) settle(p.id); // cells in the old grid first (pages made before #73)
+    for (const p of pages) {
+      for (const w of pageWidgets(p.id)) {
+        if (!placeable(w)) continue;
+        const g = geom(w);
+        const c = convert({ width: g.width, height: g.height, col: g.col, row: g.row }, from, to);
+        set(w.id, { width: c.width, height: c.height, col: c.col, row: c.row });
+      }
+      for (const [region, r] of Object.entries(layout.pageDraft[p.id]?.regions ?? {}))
+        if (r.minRows) setRegion(p.id, region, { minRows: rowsIn(r.minRows, from, to) });
+    }
+    layout.appDraft[appId] = { ...layout.appDraft[appId], gridCols: to.cols, rowHeight: to.rowHeight };
+    for (const p of pages) settle(p.id); // rounding may make neighbours meet
+  });
 }
 
 /** Arrow keys: move one grid widget by a cell (what it lands on is pushed down). */
@@ -293,7 +329,7 @@ export function nudge(id, dc, dr) {
   step(`nudge:${id}`, () => {
     settle(d.page);
     const g = layout.draft[id];
-    const col = Math.max(0, Math.min(12 - g.width, g.col + dc));
+    const col = Math.max(0, Math.min(grid().cols - g.width, g.col + dc));
     const row = Math.max(0, g.row + dr);
     place(id, col, row);
     settle(d.page, [id]);
@@ -311,7 +347,7 @@ export function resizeTo(ids, patch) {
       const next = { ...patch };
       const width = next.width ?? g.width;
       const col = next.col ?? g.col;
-      if (col != null) next.col = Math.max(0, Math.min(col, 12 - width));
+      if (col != null) next.col = Math.max(0, Math.min(col, grid().cols - width));
       if (next.row != null) next.row = Math.max(0, next.row);
       set(id, next);
       if (d.page) settle(d.page, [id]);
@@ -349,11 +385,17 @@ function seed(id, type, spec) {
   seedSeries(id, spec?.series ? seriesFor(spec) : CATALOG.chart.series());
 }
 
+/** A new widget's catalog size (written for the 12-column, 104 px grid) in the dashboard's grid. */
+function sized(w) {
+  const [width, height] = sizeIn([w.width, w.height], grid());
+  return { ...w, width, height };
+}
+
 /** Palette drop: add a preview widget to a page (one undo step, started here). */
 export function createWidget(type, pageId) {
   const id = tempId();
   begin(id);
-  const w = newWidget(type, pageId, id);
+  const w = sized(newWidget(type, pageId, id));
   layout.created[id] = { id, type, page: pageId, props: w.props, state: w.state, applied: false };
   // no cell yet: the palette drag places it under the pointer
   layout.draft[id] = {
@@ -437,7 +479,13 @@ export function duplicate(ids, widgetsById) {
       if (g.page && isGrid(regionFor(g.region, layoutOf(g.page)))) {
         const o = layout.draft[id];
         const others = regionWidgets(g.page, regionFor(g.region, layoutOf(g.page))).filter((x) => x.id !== copy);
-        const spot = firstFree(others.map(itemOf), o.width, o.height, { row: o.row, col: o.col + o.width });
+        const spot = firstFree(
+          others.map(itemOf),
+          o.width,
+          o.height,
+          { row: o.row, col: o.col + o.width },
+          grid().cols,
+        );
         place(copy, spot.col, spot.row);
       }
     }
@@ -515,7 +563,7 @@ function addTemplateWidgets(tpl, pageId) {
   const ids = [];
   for (const spec of tpl.widgets) {
     const id = tempId();
-    const w = newWidget(spec.type, pageId, id, spec);
+    const w = sized(newWidget(spec.type, pageId, id, spec));
     const chart = spec.series ? { series: spec.series, bases: spec.bases } : null;
     layout.created[id] = {
       id,

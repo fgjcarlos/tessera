@@ -5,19 +5,31 @@ description: The grid, navigation styles, page layouts and regions.
 
 ## The grid
 
-Each page is a **12-column grid**. Every widget has:
+Each page is a grid of **12 columns with 104 px rows**, unless you pick another grid for the dashboard (see [Grid size](#grid-size)). Every widget has:
 
 | Property | Meaning |
 |---|---|
-| `width` | columns, 1–12 |
-| `height` | rows (1 row = 104 px) |
-| `col`, `row` | the cell of its top-left corner, counted from 0 (column 0–11) |
+| `width` | columns, 1 to the number of columns |
+| `height` | rows |
+| `col`, `row` | the cell of its top-left corner, counted from 0 |
 | `order` | reading order: phones and sidebars follow it |
 | `region` | `main` grid or the page `side`bar |
 
 In a grid region, a widget with `col` and `row` stays in that cell: it can sit on any row, with empty cells around it, and widgets never overlap. The builder sets them when you drag a widget, and pushes down what it lands on.
 
 Widgets without `col`/`row` (dashboards made before Tessera 0.4, or nodes created by tools without a position) flow left to right, top to bottom, in `order`. The builder gives them their cells the first time you edit the page, where they already are, so nothing moves.
+
+## Grid size
+
+For finer steps, pick another grid for the whole dashboard: in the builder, open the layout picker (toolbar) → **Grid**, or *Page & app* in the inspector.
+
+| Grid | Columns | Row height |
+|---|---|---|
+| **Normal** (default) | 12 | 104 px |
+| **Fine** | 24 | 44 px (two rows and their gap = one normal row) |
+| Custom | 12 or 24 | 32–240 px |
+
+Changing the grid in the builder **converts every widget** (size and cell) and every region's minimum height, so pages keep their look; it's one undo step. Between Normal and Fine the conversion is exact. The *app* config node (`gridCols`, `rowHeight`) has the same settings, but there they're just numbers: the widgets aren't converted.
 
 ## Arrange visually
 

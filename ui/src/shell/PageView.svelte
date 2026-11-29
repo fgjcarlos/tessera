@@ -4,7 +4,9 @@
   import { flip } from 'svelte/animate';
   import Widget from '../widgets/Widget.svelte';
   import { preload } from '../widgets/index.svelte.js';
-  import { layout, geom, pageGeom } from '../lib/edit-state.svelte.js';
+  import { layout, geom, pageGeom, appGeom } from '../lib/edit-state.svelte.js';
+  import { ui } from '../lib/store.svelte.js';
+  import { GAP } from '../lib/grid.js';
   import { REGIONS, template, gridStyle, regionFor } from '../lib/regions.js';
 
   // builder: the builder module in edit mode (null for plain dashboards).
@@ -35,12 +37,16 @@
     preload(widgets.map((w) => w.type));
   });
 
-  // Mobile (4-column grid): narrow, compact widgets take half; the rest full width.
-  const compact = new Set(['stat', 'switch', 'button']);
-  const spanSm = (w, g) => (g.width <= 3 && g.height === 1 && compact.has(w.type) ? 2 : 4);
+  // The dashboard grid (#74): columns and row height.
+  const app = $derived(appGeom(ui.app));
+  const ROW = $derived(app.rowHeight);
 
-  const ROW = 104;
-  const GAP = 16;
+  // Mobile (4-column grid): narrow, compact widgets (a quarter of the grid, one
+  // 104 px row or less) take half; the rest full width.
+  const compact = new Set(['stat', 'switch', 'button']);
+  const spanSm = (w, g) =>
+    (g.width * 12) / app.gridCols <= 3 && g.height * (ROW + GAP) <= 120 && compact.has(w.type) ? 2 : 4;
+
   const minHeight = (id) => {
     let n = pg.regions?.[id]?.minRows ?? 0;
     // editing: one free row below the last widget, to drop there
@@ -119,6 +125,8 @@
   style:--areas-sm={grid.areasSm}
   style:--cols={grid.cols}
   style:--rows={rowsTemplate}
+  style:--grid-cols={app.gridCols}
+  style:--row-h="{ROW}px"
 >
   {#each regionIds as id (id)}
     <section class="region" class:sticky-side={isStack(id) && !pg.fit && !editing} style:grid-area={id}>
@@ -202,16 +210,16 @@
         color-mix(in srgb, var(--accent) 6%, transparent) 0 calc(100% - 16px),
         transparent 0
       );
-      background-size: calc((100% + 16px) / 12) 100%;
+      background-size: calc((100% + 16px) / var(--grid-cols, 12)) 100%;
     }
     /* row guides: the page background over each row gap */
     .board.editing:not(.stack):not(.fill) {
       background-image:
-        linear-gradient(to bottom, transparent 0 104px, var(--bg) 104px 120px),
+        linear-gradient(to bottom, transparent 0 var(--row-h), var(--bg) var(--row-h) calc(var(--row-h) + 16px)),
         linear-gradient(to right, color-mix(in srgb, var(--accent) 6%, transparent) 0 calc(100% - 16px), transparent 0);
       background-size:
-        100% 120px,
-        calc((100% + 16px) / 12) 100%;
+        100% calc(var(--row-h) + 16px),
+        calc((100% + 16px) / var(--grid-cols, 12)) 100%;
     }
   }
   .board.editing.empty {

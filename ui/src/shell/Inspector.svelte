@@ -8,6 +8,7 @@
   import { ui } from '../lib/store.svelte.js';
   import { CATALOG, sharedFields, PAYLOAD_TYPES } from '../lib/catalog.js';
   import { REGIONS, TEMPLATES, regionsOf, regionFor } from '../lib/regions.js';
+  import { GRIDS } from '../lib/grid.js';
   import {
     layout,
     begin,
@@ -18,6 +19,7 @@
     geom,
     pageGeom,
     resizeTo,
+    changeGrid,
     append,
     setPage,
     changePage,
@@ -326,11 +328,11 @@
                   <input
                     type="number"
                     min="1"
-                    max="12"
+                    max={app.gridCols}
                     value={shown(wv)}
                     placeholder="Mixed"
                     onchange={(e) =>
-                      resizeTo(ids, { width: Math.min(12, Math.max(1, Number(e.currentTarget.value) || 1)) })}
+                      resizeTo(ids, { width: Math.min(app.gridCols, Math.max(1, Number(e.currentTarget.value) || 1)) })}
                   />
                 {/if}
               </div>
@@ -341,11 +343,11 @@
                   <input
                     type="number"
                     min="1"
-                    max="12"
+                    max="99"
                     value={shown(hv)}
                     placeholder="Mixed"
                     onchange={(e) =>
-                      resizeTo(ids, { height: Math.min(12, Math.max(1, Number(e.currentTarget.value) || 1)) })}
+                      resizeTo(ids, { height: Math.min(99, Math.max(1, Number(e.currentTarget.value) || 1)) })}
                   />
                 {/if}
               </div>
@@ -359,7 +361,7 @@
                   <input
                     type="number"
                     min="1"
-                    max={13 - g.width}
+                    max={app.gridCols + 1 - g.width}
                     value={g.col != null ? g.col + 1 : ''}
                     placeholder="auto"
                     onchange={(e) => resizeTo(ids, { col: Math.max(0, (Number(e.currentTarget.value) || 1) - 1) })}
@@ -495,6 +497,28 @@
                 <option value="sidebar">Sidebar</option>
                 <option value="sidebar-topbar">Sidebar + top bar</option>
                 <option value="kiosk">Kiosk</option>
+              </select>
+            </div>
+            <div class="field">
+              <!-- the dashboard grid (#74): changing it converts every widget -->
+              <span class="lbl">Grid</span>
+              <select
+                value={`${app.gridCols}x${app.rowHeight}`}
+                onchange={(e) => {
+                  const [gridCols, rowHeight] = e.currentTarget.value.split('x').map(Number);
+                  changeGrid(ui.app.id, { gridCols, rowHeight });
+                }}
+              >
+                {#each Object.values(GRIDS) as g (g.label)}
+                  <option value={`${g.cols}x${g.rowHeight}`}>
+                    {g.label}: {g.cols} columns, rows of {g.rowHeight} px
+                  </option>
+                {/each}
+                {#if !Object.values(GRIDS).some((g) => g.cols === app.gridCols && g.rowHeight === app.rowHeight)}
+                  <option value={`${app.gridCols}x${app.rowHeight}`}>
+                    Custom: {app.gridCols} columns, rows of {app.rowHeight} px
+                  </option>
+                {/if}
               </select>
             </div>
             {#if app.nav === 'kiosk'}
