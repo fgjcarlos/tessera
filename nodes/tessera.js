@@ -343,6 +343,63 @@ module.exports = function (RED) {
     },
   });
 
+  // Input validation: same rules as ui/src/lib/validate.js; the server re-checks every value.
+  function validateInput(raw, p) {
+    const s = raw === null || raw === undefined ? '' : String(raw);
+    const isSet = (v) => v !== null && v !== undefined && v !== '';
+    if (p.mode === 'number') {
+      const t = s.trim();
+      if (!t) return p.required ? { ok: false } : { ok: true, value: null };
+      const n = Number(t.replace(',', '.'));
+      if (!Number.isFinite(n)) return { ok: false };
+      if (isSet(p.min) && n < Number(p.min)) return { ok: false };
+      if (isSet(p.max) && n > Number(p.max)) return { ok: false };
+      return { ok: true, value: n };
+    }
+    if (p.required && !s.trim()) return { ok: false };
+    let re = null;
+    try {
+      re = p.pattern ? new RegExp(`^(?:${p.pattern})$`, 'u') : null;
+    } catch {
+      re = null;
+    }
+    if (re && s && !re.test(s)) return { ok: false };
+    return { ok: true, value: s };
+  }
+
+  defineWidget('tessera-input', {
+    props: (c) => ({
+      label: c.label || 'Input',
+      icon: c.uiIcon || '',
+      mode: pick(c.mode, ['text', 'number', 'password'], 'text'),
+      placeholder: c.placeholder || '',
+      unit: c.unit || '',
+      min: num(c.min, null),
+      max: num(c.max, null),
+      step: num(c.step, 1),
+      required: c.required === true,
+      pattern: c.pattern || '',
+      patternMessage: c.patternMessage || '',
+      sendOn: pick(c.sendOn, ['enter', 'change'], 'enter'),
+    }),
+    initial: () => ({ value: null }),
+    input(msg, w) {
+      // Passwords are never stored or sent to browsers.
+      if (w.def.props.mode !== 'password') {
+        const v = msg.payload;
+        w.setState({ value: v === null || v === undefined ? null : v }, msg);
+      }
+      if (w.config.passthru) w.node.send(msg);
+    },
+    event(ev, value, w, clientId) {
+      if (ev !== 'change') return;
+      const r = validateInput(value, w.def.props);
+      if (!r.ok) return;
+      if (w.def.props.mode !== 'password') w.setState({ value: r.value }, null, clientId);
+      w.emit(r.value, clientId);
+    },
+  });
+
   defineWidget('tessera-slider', {
     props: (c) => ({
       label: c.label || 'Slider',

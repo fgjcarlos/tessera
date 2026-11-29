@@ -60,7 +60,7 @@
   };
   const w = ui.widgets[id];
   const Comp = registry[type];
-  const showLog = log ?? ['button', 'switch', 'slider', 'dropdown'].includes(type);
+  const showLog = log ?? ['button', 'switch', 'slider', 'dropdown', 'input'].includes(type);
 
   let out = $state(null);
   let flash = $state(false);
