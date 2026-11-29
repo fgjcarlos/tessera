@@ -14,7 +14,7 @@ npm run check        # format check + tests + app build + docs build (run before
 npm test             # runtime tests only (node:test, ~2 s)
 npm run build        # build the SPA into dist/
 npm run format       # apply Prettier
-npm run dev:nr       # Node-RED test instance on 127.0.0.1:1890, dashboard at /tessera
+npm run dev:nr       # Node-RED test instance on 127.0.0.1:1890, dashboard at /tessera (loads the repo as an installed package, examples included)
 ```
 
 Always finish with `npm run check` passing.
