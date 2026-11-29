@@ -8,36 +8,41 @@ import Demo from '../../../components/Demo.svelte';
 
 Shows an array of objects as rows. Columns are automatic (one per property) or configured with a title, a format and an alignment. Click a header to sort, type in the search box to filter, click a row to send it to your flow. Only the rows in view are drawn, so thousands of rows stay fast.
 
-export const batches = [
-  { batch: 'B-2041', product: 'Olive oil 1 L', units: 1200, status: 'running', started: '2026-11-29T14:00:00' },
-  { batch: 'B-2040', product: 'Olive oil 5 L', units: 1115, status: 'done', started: '2026-11-29T13:17:00' },
-  { batch: 'B-2039', product: 'Sunflower 1 L', units: 1030, status: 'done', started: '2026-11-29T12:34:00' },
-  { batch: 'B-2038', product: 'Olive oil 1 L', units: 945, status: 'hold', started: '2026-11-29T11:51:00' },
-  { batch: 'B-2037', product: 'Olive oil 5 L', units: 860, status: 'done', started: '2026-11-29T11:08:00' },
-  { batch: 'B-2036', product: 'Sunflower 1 L', units: 775, status: 'fault', started: '2026-11-29T10:25:00' },
-  { batch: 'B-2035', product: 'Vinegar 0.5 L', units: 690, status: 'done', started: '2026-11-29T09:42:00' },
-];
+export const batches = ['running', 'done', 'done', 'hold', 'done', 'done', 'fault', 'done', 'done', 'done',
+  'pending', 'done', 'done', 'done', 'stopped', 'done', 'done', 'done', 'done', 'done'].map((status, i) => ({
+  batch: `B-${2060 - i}`,
+  product: ['Olive oil 1 L', 'Olive oil 5 L', 'Sunflower 1 L', 'Vinegar 0.5 L', 'Dressing 250 ml'][(i * 3) % 5],
+  line: `Line ${(i % 3) + 1}`,
+  units: status === 'pending' ? 0 : 1450 - ((i * 137) % 900),
+  status,
+  operator: ['Ana', 'Luis', 'Marta', 'Jorge'][i % 4],
+  started: Date.parse('2026-11-29T14:00:00') - i * 52 * 60000,
+}));
 
 <Demo
   client:only="svelte"
   type="table"
-  height={4}
+  height={5}
   width={760}
   props={{
-    label: 'Batches',
+    label: 'Production batches',
     icon: 'package',
     search: true,
     clickable: true,
     columns: [
-      { key: 'batch', title: 'Batch' },
+      { key: 'batch', title: 'Batch', width: 80 },
       { key: 'product', title: 'Product' },
-      { key: 'units', title: 'Units', format: 'number', align: 'right' },
-      { key: 'status', title: 'Status', format: 'badge' },
-      { key: 'started', title: 'Started', format: 'date' },
+      { key: 'line', title: 'Line', width: 72 },
+      { key: 'units', title: 'Units', format: 'number', align: 'right', width: 78 },
+      { key: 'status', title: 'Status', format: 'badge', width: 100 },
+      { key: 'operator', title: 'Operator' },
+      { key: 'started', title: 'Started', format: 'date', width: 158 },
     ],
   }}
   state={{ rows: batches }}
 />
+
+The same data ships as an example flow: in Node-RED, *Import → Examples → @fgjcarlos/node-red-tessera → tessera-demo* adds a **Batches** page with this table (20 batches) and a debug node that shows the clicked row.
 
 ### Append mode: a live log
 

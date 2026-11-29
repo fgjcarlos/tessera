@@ -195,6 +195,8 @@
     flex: 1;
     min-height: 0;
     overflow: auto;
+    /* scroll wide tables inside the tile instead of widening the cell (phones, narrow cells) */
+    contain: inline-size;
     border-top: 1px solid var(--line);
   }
   .row {
