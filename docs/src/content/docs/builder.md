@@ -1,0 +1,107 @@
+---
+title: Visual builder
+description: Build dashboards on the real page — add, arrange and configure widgets, then wire them in Node-RED.
+---
+
+The builder opens your real dashboard, with live data, in edit mode. You add widgets from a palette, arrange and resize them on the page, set their properties, and organise pages and layouts. Everything you do comes back to the Node-RED editor as normal edits: pending until you **Deploy**, undoable with **Ctrl+Z**. The Node-RED editor stays the source of truth.
+
+![The builder: palette on the left, the page in the middle, the properties inspector on the right](/tessera/img/builder-overview.jpg)
+
+## Open it
+
+In the Node-RED editor, open the **Tessera** tab in the right sidebar (▦) and click **Edit layout** next to a page. The builder opens in a new window.
+
+![The Tessera tab in the Node-RED editor sidebar](/tessera/img/editor-sidebar.jpg)
+
+The builder starts from what the Node-RED editor has, including changes you haven't deployed yet.
+
+## Add widgets
+
+The **Components** palette on the left lists every widget with its default size, grouped by category (*Indicators*, *Charts*, *Controls*…). Collapse the sections you don't use, or search: names, descriptions and tags all match (try *toggle*, *trend* or *setpoint*).
+
+**Drag** a widget onto the page — the main grid, a sidebar or a band — and drop it where you want it. It appears straight away with sample data, marked **NEW**. Drop it outside the page to cancel, or click **×** to discard it.
+
+### Page templates
+
+Templates build a whole page at once, with sample data so it looks right before you wire anything.
+
+![Page templates in the palette](/tessera/img/builder-templates.jpg)
+
+| Template | Layout | Widgets |
+|---|---|---|
+| **Monitoring** | Grid | 4 KPIs, a gauge and a trend chart |
+| **Control panel** | Sidebar right | process chart and KPIs; switches, setpoint sliders, Start/Stop in the sidebar |
+| **Trend** | Top band | 4 KPIs in the band, a large chart |
+| **Overview** | Band + sidebar | KPI band, gauge and chart, controls on the side |
+
+- **Drag** a template onto the page to add its widgets. An empty page also takes the template's layout; otherwise the widgets go into the regions the page has.
+- **+ page** creates a new page from the template.
+
+![A page created from the Control panel template](/tessera/img/builder-template-page.jpg)
+
+## Arrange
+
+- **Drag** a widget to move it, also between regions (main grid, sidebar, band…). The other widgets make room as you go.
+- **Resize** it from the bottom-right corner; it snaps to the 12-column grid.
+- **Resize regions** from the handles on the dashed outlines: the bar between the grid and a sidebar sets its width, the handle on a region's bottom edge sets a minimum height. See [Layout](/tessera/concepts/layout/#resizing-regions).
+
+## Configure: the properties inspector
+
+The panel on the right edits whatever is selected, with a live preview on the page:
+
+- **One widget**: every property, grouped in *Content* (label, icon, unit…), *Appearance* (style, color, size, decimals, ranges, thresholds…) and *Behaviour* (payload, topic, confirmation…), plus *Layout* (width, height, region). Icons have a searchable picker with all ~2,400 Lucide icons.
+- **Several widgets of the same type**: change them all at once; fields that differ show *Mixed*.
+- **Several types**: their layout (width, height, region).
+- **Nothing selected**: the **page** (title, icon, layout, fit to screen, full width) and the **app** (title, theme, accent, navigation, kiosk rotation).
+
+## Select, duplicate, delete
+
+- **Click** a widget to select it, **Shift + click** to add or remove widgets, **Ctrl + A** for the whole page; **Esc** or a click on the background clears the selection.
+- **Ctrl + D** duplicates the selection right after the originals. In Node-RED the copy is a full copy of the node (payload, topic, thresholds…), placed next to the original, in the same group, without wires.
+- **Delete** removes the selection. If a node is wired to other nodes, the builder asks first; its wires are removed too. Undo in the Node-RED editor brings back the node and its wires.
+
+## Pages
+
+The **Pages** button in the toolbar opens the page list:
+
+![The pages panel](/tessera/img/builder-pages.jpg)
+
+- **Add** a page (it opens right away), **rename** it inline, **reorder** it with the arrows.
+- **Delete** empty pages. A page that still has widgets can't be deleted: move or delete them first.
+- **Move widgets to another page** by dragging one onto that page's link in the navigation, or select widgets and use **Move to…** in the toolbar.
+
+## Page layout and navigation
+
+The layout button in the toolbar opens the picker: seven page templates (grid, sidebars, bands, columns), the app's navigation style (top bar, sidebar, sidebar + top bar, kiosk) and the page options *Fit to screen* and *Full width*. Details in [Layout](/tessera/concepts/layout/).
+
+![The layout and navigation picker](/tessera/img/builder-layout-picker.jpg)
+
+## Apply and deploy
+
+The toolbar summarises your changes, e.g. *2 new · 1 deleted · 5 changed*.
+
+- **Apply** sends everything to the Node-RED editor as one undoable step. New widgets become configured nodes (page, region, size, position, label…) in a flow called **Tessera UI**, with **one group per page**. Open it and wire them to your logic.
+- **Apply & deploy** does both.
+- Until you deploy, the builder marks applied widgets as **not deployed**, even if you close and reopen it.
+- **Ctrl + Z** in the Node-RED editor undoes a whole Apply, including created nodes, groups and the flow.
+
+![Widgets created by the builder, ready to wire in the Tessera UI flow](/tessera/img/editor-tessera-ui.jpg)
+
+## Keyboard shortcuts
+
+The **?** button in the toolbar lists them too.
+
+| Shortcut | Action |
+|---|---|
+| Click / Shift + click | Select / add to the selection |
+| Ctrl + A | Select every widget on the page |
+| Drag | Move (drop on a page link to move it to that page) |
+| Corner handle | Resize |
+| Delete | Delete the selection |
+| Ctrl + D | Duplicate the selection |
+| Ctrl + Z | Undo |
+| Esc | Clear the selection, close panels |
+
+## After upgrading Tessera
+
+A Node-RED editor tab that was open before you upgraded keeps running the old code until you reload it. The builder notices: it shows a warning and disables Apply. Reload the editor tab (F5), then press **Reconnect** in the builder — your pending changes are kept.

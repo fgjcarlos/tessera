@@ -22,6 +22,7 @@ export default defineConfig({
           label: 'Start here',
           items: [
             { label: 'Getting started', slug: 'getting-started' },
+            { label: 'Visual builder', slug: 'builder' },
             { label: 'Messages', slug: 'concepts/messages' },
             { label: 'Layout', slug: 'concepts/layout' },
             { label: 'Theming', slug: 'concepts/theming' },

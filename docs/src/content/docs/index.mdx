@@ -3,11 +3,14 @@ title: Tessera
 description: Beautiful, fast dashboards for Node-RED.
 template: splash
 hero:
-  tagline: Beautiful, fast dashboards for Node-RED. Polished components out of the box, one simple message contract, and about 50 KB on the wire.
+  tagline: Beautiful, fast dashboards for Node-RED. Build them visually on the real page, wire them in Node-RED. Polished components, one simple message contract, about 50 KB on the wire.
   actions:
     - text: Get started
       link: /tessera/getting-started/
       icon: right-arrow
+    - text: Visual builder
+      link: /tessera/builder/
+      variant: minimal
     - text: Browse components
       link: /tessera/components/stat/
       variant: minimal
@@ -21,6 +24,12 @@ import { CardGrid, Card } from '@astrojs/starlight/components';
 <p style="text-align:center;opacity:.7;margin-top:-1rem">Live: every widget above is the real component, fed by a simulated runtime.</p>
 
 <CardGrid>
+  <Card title="Visual builder" icon="pencil">
+    Drag widgets and page templates onto the real page, resize them, set their properties. They become nodes in Node-RED, ready to wire.
+  </Card>
+  <Card title="Layouts and navigation" icon="seti:pipeline">
+    Seven page layouts with resizable regions, fit-to-screen for HMIs, and top bar, sidebar or kiosk navigation.
+  </Card>
   <Card title="Good-looking by default" icon="star">
     Typography, spacing, dark and light themes are designed in. No CSS required to ship something you are proud of.
   </Card>

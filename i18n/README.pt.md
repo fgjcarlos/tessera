@@ -19,6 +19,8 @@
 
 ## Por que Tessera
 
+- **Construtor visual.** Arraste widgets e modelos de página para o painel real, redimensione e configure; eles viram nós do Node-RED prontos para conectar.
+- **Layouts para telas reais.** Sete layouts de página com regiões redimensionáveis, ajuste à tela para IHM, e navegação com barra superior, barra lateral ou modo quiosque.
 - **Bonito desde o início.** Temas claro e escuro, tipografia limpa e espaçamento cuidadoso. Sem precisar de CSS.
 - **Um único contrato de mensagens.** `msg.payload` define o valor e `msg.ui` altera qualquer propriedade em tempo de execução, da mesma forma em todos os widgets.
 - **O estado fica no servidor.** Um navegador novo vê na hora os valores atuais e o histórico dos gráficos.
@@ -44,7 +46,11 @@ Ou procure `@fgjcarlos/node-red-tessera` em **Manage palette → Install** no No
 2. Conecte qualquer número, por exemplo um inject que se repete a cada segundo.
 3. Faça o deploy e abra `http://localhost:1880/tessera`.
 
-<img alt="Tessera em ação" src="../.github/assets/demo.gif" width="860">
+## Construtor visual
+
+No editor do Node-RED, abra a aba **Tessera** na barra lateral e clique em **Edit layout**. Seu painel abre com dados ao vivo: arraste widgets ou modelos de página completos da paleta, organize-os, ajuste as propriedades no inspetor e clique em **Apply**. Os novos widgets aparecem em um fluxo *Tessera UI*, com um grupo por página, prontos para conectar. Tudo são edições normais do Node-RED, que podem ser desfeitas. [Ler o guia →](https://fgjcarlos.github.io/tessera/builder/) (em inglês)
+
+<img alt="O construtor visual do Tessera: arrastar um widget da paleta, editá-lo no inspetor, mudar o layout da página" src="../.github/assets/builder.gif" width="860">
 
 ## Componentes
 
