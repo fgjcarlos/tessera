@@ -8,6 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 ### Added
 
 - **Text widget** (#24): text or a formatted value — machine states, messages, short notes. A format template (`{{payload}} °C`, `Batch {{payload.id}}`), four sizes, alignment, theme colors (neutral, accent, success, warning, danger; change them with `msg.ui` to color by state), an optional label and icon, and optional safe Markdown (bold, italic, code, links, lists; HTML in messages is always shown as text). In the builder palette under *Indicators*, with its inspector fields.
+- **Status widget** (#25): the state of a device as an **LED**, a **pill** or a full **tile**. A state list maps values to a label, theme color, icon and blink (case-insensitive; `on`/`off`, `1`/`0`, `yes`/`no` match `true`/`false`). Defaults to On/Off; unmatched values show as *unknown*. Blink respects reduced motion. Edit states in the node dialog or in the builder inspector, which gains a state list editor.
 
 ## [0.2.0] - 2026-11-29
 

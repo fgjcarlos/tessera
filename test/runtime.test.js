@@ -84,7 +84,7 @@ function client() {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-let base, page, stat, sw, btn, txt, page2, bandStat, lost;
+let base, page, stat, sw, btn, txt, led, page2, bandStat, lost;
 
 before(async () => {
   server = http.createServer();
@@ -102,6 +102,16 @@ before(async () => {
     size: 'huge',
     color: 'danger',
     markdown: true,
+  });
+  led = create('tessera-status', {
+    page: page.id,
+    label: 'Pump',
+    style: 'neon',
+    states: [
+      { value: 'run', label: 'Running', color: 'success' },
+      { value: 'fault', label: 'Fault', color: 'purple', blink: 'true' },
+      { label: 'no value' },
+    ],
   });
   btn = create('tessera-button', { page: page.id, label: 'Go', payload: '42', payloadType: 'num', topic: 'cmd' });
   page2 = create('tessera-page', {
@@ -251,5 +261,36 @@ test('text: props are validated and any payload becomes its value', async () => 
   assert.deepEqual(p.props, { color: 'success' });
   const s = await ws.next((m) => m.t === 'state' && m.id === txt.id && m.state.value === 'RUNNING');
   assert.ok(s);
+  ws.close();
+});
+
+test('status: states are sanitized and the payload becomes the state value', async () => {
+  const ws = await client();
+  const st = ws.inbox[0].widgets.find((w) => w.id === led.id);
+  assert.equal(st.type, 'status');
+  assert.equal(st.props.style, 'led', 'unknown style falls back');
+  assert.deepEqual(st.props.states, [
+    { value: 'run', label: 'Running', color: 'success', icon: '', blink: false },
+    { value: 'fault', label: 'Fault', color: 'neutral', icon: '', blink: true },
+  ]);
+  await input(led, { payload: 'fault' });
+  assert.equal((await ws.next((m) => m.t === 'state' && m.id === led.id)).state.value, 'fault');
+  await input(led, { payload: { code: 3 } });
+  assert.ok(await ws.next((m) => m.t === 'state' && m.id === led.id && m.state.value === '{"code":3}'));
+  ws.close();
+});
+
+test('status: default states when none are configured', async () => {
+  const n = create('tessera-status', { page: page.id, label: 'Default' });
+  await sleep(300);
+  const ws = await client();
+  const st = ws.inbox[0].widgets.find((w) => w.id === n.id);
+  assert.deepEqual(
+    st.props.states.map((s) => [s.value, s.label, s.color]),
+    [
+      ['true', 'On', 'success'],
+      ['false', 'Off', 'neutral'],
+    ],
+  );
   ws.close();
 });

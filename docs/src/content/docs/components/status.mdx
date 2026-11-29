@@ -1,0 +1,64 @@
+---
+title: Status
+description: The state of a device — on, off, fault, maintenance — as an LED, a pill or a full tile.
+sidebar: { order: 3 }
+---
+
+import Demo from '../../../components/Demo.svelte';
+
+Shows the state of a device with color, icon and label. Each incoming value is matched to a **state** you define (value → label, color, icon, blink). Booleans work out of the box: `true`/`false`, `on`/`off`, `1`/`0` and `yes`/`no`.
+
+export const machine = [
+  { value: 'run', label: 'Running', color: 'success', icon: '', blink: false },
+  { value: 'idle', label: 'Idle', color: 'neutral', icon: '', blink: false },
+  { value: 'maint', label: 'Maintenance', color: 'warning', icon: 'wrench', blink: false },
+  { value: 'fault', label: 'Fault', color: 'danger', icon: 'triangle-alert', blink: true },
+];
+export const steps = [{ value: 'run' }, { value: 'idle' }, { value: 'maint' }, { value: 'fault' }];
+
+### LED
+
+<Demo client:only="svelte" type="status" width={340} props={{ label: 'Pump 1', icon: 'droplets', style: 'led', states: machine }} sim={{ steps }} />
+
+### Pill
+
+<Demo client:only="svelte" type="status" width={340} props={{ label: 'Conveyor', icon: 'factory', style: 'pill', states: machine }} sim={{ steps, every: 2200 }} />
+
+### Tile
+
+<Demo client:only="svelte" type="status" width={340} props={{ label: 'Line 2', icon: 'cog', style: 'tile', states: machine }} sim={{ steps, every: 2800 }} />
+
+### Default on/off and unknown values
+
+<Demo client:only="svelte" type="status" width={340} props={{ label: 'Valve', style: 'pill' }} sim={{ steps: [{ value: true }, { value: false }, { value: 'stuck' }] }} />
+
+## Properties
+
+| Property | Type | Default | Description |
+|---|---|---|---|
+| `label` | string | `Status` | Name of the device |
+| `icon` | string | | [Lucide](https://lucide.dev/icons) icon next to the name (the *tile* style also uses it as the state icon) |
+| `style` | `led` · `pill` · `tile` | `led` | LED lamp and label, badge on the right, or the whole card in the state color |
+| `states` | array | on / off | The states, see below |
+
+Each state:
+
+| Field | Type | Description |
+|---|---|---|
+| `value` | string | The value to match, case-insensitive. A number or boolean payload is compared as text |
+| `label` | string | Text shown (the value when empty) |
+| `color` | `neutral` · `accent` · `success` · `warning` · `danger` | Theme color; `neutral` reads as *off* |
+| `icon` | string | Optional Lucide icon for this state |
+| `blink` | boolean | Blink to catch the eye (steady when the user prefers reduced motion) |
+
+Edit the states in the node's dialog or in the builder inspector (*Behaviour → States*).
+
+## Input
+
+```js
+msg.payload = true;      // matches "true" — or "on", "1", "yes"
+msg.payload = 'fault';   // matches the state named fault
+msg.payload = 'stuck';   // no match: shown as an unknown state, in neutral with a dashed outline
+msg.ui = { style: 'tile' };
+msg.ui = { states: [{ value: 'open', label: 'Open', color: 'success' }, { value: 'closed', label: 'Closed' }] };
+```

@@ -353,6 +353,38 @@ module.exports = function (RED) {
     },
   });
 
+  // Status states: same shape and defaults as ui/src/lib/status.js (cleanStates).
+  const DEFAULT_STATES = [
+    { value: 'true', label: 'On', color: 'success', icon: '', blink: false },
+    { value: 'false', label: 'Off', color: 'neutral', icon: '', blink: false },
+  ];
+  function cleanStates(list) {
+    if (!Array.isArray(list)) return DEFAULT_STATES.map((s) => ({ ...s }));
+    return list
+      .filter((s) => s && typeof s === 'object' && s.value !== undefined && s.value !== null && s.value !== '')
+      .map((s) => ({
+        value: String(s.value),
+        label: s.label ? String(s.label) : '',
+        color: pick(s.color, TEXT_COLORS, 'neutral'),
+        icon: s.icon ? String(s.icon) : '',
+        blink: s.blink === true || s.blink === 'true',
+      }));
+  }
+
+  defineWidget('tessera-status', {
+    props: (c) => ({
+      label: c.label || 'Status',
+      icon: c.uiIcon || '',
+      style: pick(c.style, ['led', 'pill', 'tile'], 'led'),
+      states: cleanStates(c.states),
+    }),
+    initial: () => ({ value: null }),
+    input(msg, w) {
+      const v = msg.payload;
+      w.setState({ value: v !== null && typeof v === 'object' ? JSON.stringify(v) : v }, msg);
+    },
+  });
+
   defineWidget('tessera-gauge', {
     props: (c) => ({
       label: c.label || 'Gauge',
