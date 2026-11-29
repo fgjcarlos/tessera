@@ -1,7 +1,16 @@
 <script>
+  import Notifications from './shell/Notifications.svelte';
   import { ui } from './lib/store.svelte.js';
   import { resolved, theme } from './lib/theme.svelte.js';
-  import { layout, syncFromWidgets, pageGeom, appGeom, pageList, pageWidgets } from './lib/layout.svelte.js';
+  import {
+    layout,
+    syncFromWidgets,
+    pageGeom,
+    appGeom,
+    pageList,
+    pageWidgets,
+    feedbackWidgets,
+  } from './lib/layout.svelte.js';
   import Icon from './lib/Icon.svelte';
   import StatusPill from './shell/StatusPill.svelte';
   import ThemeToggle from './shell/ThemeToggle.svelte';
@@ -311,10 +320,12 @@
   </div>
 {/if}
 
+<Notifications />
+
 {#if layout.active}
   <Palette {page} />
   <EditToolbar {page} {pages} {widgets} />
-  <Inspector {page} {widgets} />
+  <Inspector {page} widgets={[...widgets, ...feedbackWidgets()]} />
   {#if layout.confirm}<ConfirmDelete />{/if}
 {/if}
 

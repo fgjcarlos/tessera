@@ -437,6 +437,36 @@
     },
   });
 
+  RED.nodes.registerType('tessera-notification', {
+    category: 'tessera',
+    color: '#2dd4bf',
+    defaults: {
+      name: { value: '' },
+      kind: { value: 'toast' },
+      level: { value: 'info' },
+      title: { value: '' },
+      timeout: { value: 5 },
+      position: { value: 'top-right' },
+      okLabel: { value: 'OK' },
+      cancelLabel: { value: 'Cancel' },
+      topic: { value: '' },
+    },
+    inputs: 1,
+    outputs: 1,
+    icon: 'font-awesome/fa-bell',
+    paletteLabel: 'notification',
+    label: function () {
+      return this.name || this.title || (this.kind === 'dialog' ? 'dialog' : 'notification');
+    },
+    outputLabels: ['dialog answer: ok / cancel'],
+    oneditprepare: function () {
+      $('#node-input-kind').on('change', function () {
+        $('.tessera-note-toast').toggle(this.value === 'toast');
+        $('.tessera-note-dialog').toggle(this.value === 'dialog');
+      }).trigger('change');
+    },
+  });
+
   RED.nodes.registerType('tessera-gauge', {
     category: 'tessera',
     color: '#2dd4bf',
@@ -738,6 +768,43 @@
   and not replayed.</p>
 </script>
 
+<script type="text/html" data-template-name="tessera-notification">
+  <div class="form-row"><label for="node-input-kind">Show as</label><select id="node-input-kind" style="width:220px"><option value="toast">Toast (pop-up, closes itself)</option><option value="dialog">Dialog (asks to confirm)</option></select></div>
+  <div class="form-row"><label for="node-input-level">Type</label><select id="node-input-level" style="width:220px"><option value="info">Info</option><option value="success">Success</option><option value="warning">Warning</option><option value="error">Error</option></select></div>
+  <div class="form-row"><label for="node-input-title">Title</label><input type="text" id="node-input-title" placeholder="optional"></div>
+  <div class="form-row tessera-note-toast"><label for="node-input-position">Position</label><select id="node-input-position" style="width:220px"><option value="top-right">Top right</option><option value="top-center">Top center</option><option value="top-left">Top left</option><option value="bottom-right">Bottom right</option><option value="bottom-center">Bottom center</option><option value="bottom-left">Bottom left</option></select></div>
+  <div class="form-row tessera-note-toast"><label for="node-input-timeout">Close after</label><input type="number" id="node-input-timeout" style="width:80px" min="0"> s <span style="opacity:.7">(0 = stays until closed)</span></div>
+  <div class="form-row tessera-note-dialog"><label>Buttons</label>OK <input type="text" id="node-input-okLabel" style="width:110px"> Cancel <input type="text" id="node-input-cancelLabel" style="width:110px" placeholder="empty = none"></div>
+  <div class="form-row tessera-note-dialog"><label for="node-input-topic">Topic</label><input type="text" id="node-input-topic"></div>
+  <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
+  <div class="form-tips">Shows on every dashboard page, not on the grid. Send <code>msg._client</code> to notify one browser only.</div>
+</script>
+
+<script type="text/html" data-help-name="tessera-notification">
+  <p>Pop-up messages for operators: a <b>toast</b> that closes itself, or a <b>dialog</b> that asks to confirm.</p>
+  <h3>Inputs</h3>
+  <dl class="message-properties">
+    <dt>payload <span class="property-type">string</span></dt>
+    <dd>The message text (objects are shown as JSON).</dd>
+    <dt class="optional">ui <span class="property-type">object</span></dt>
+    <dd>Per message: <code>type</code> (info, success, warning, error), <code>title</code>, <code>timeout</code> (s),
+    <code>kind</code> (toast, dialog), <code>position</code>, <code>okLabel</code>, <code>cancelLabel</code>.</dd>
+    <dt class="optional">_client <span class="property-type">object</span></dt>
+    <dd><code>{ id }</code>: show it in that browser only, e.g. answer the operator who pressed a button.</dd>
+    <dt class="optional">dismiss <span class="property-type">boolean</span></dt>
+    <dd><code>true</code> closes everything this node is showing.</dd>
+  </dl>
+  <h3>Outputs</h3>
+  <dl class="message-properties">
+    <dt>payload <span class="property-type">string</span></dt>
+    <dd>Dialogs only: <code>"ok"</code> or <code>"cancel"</code>. The rest of the input message is kept, so you can tell which question was answered.</dd>
+    <dt>_client <span class="property-type">object</span></dt><dd><code>{ id }</code> of the browser that answered.</dd>
+  </dl>
+  <h3>Details</h3>
+  <p>Notifications are not stored: browsers that open later don't see them. Toasts stack per corner and pause while the pointer is over them.
+  Dialogs show one at a time; the first browser to answer closes the dialog in the others.</p>
+</script>
+
 <script type="text/html" data-template-name="tessera-gauge">
   <div class="form-row"><label for="node-input-page">Page</label><input type="text" id="node-input-page"></div>
   <div class="form-row"><label for="node-input-label">Label</label><input type="text" id="node-input-label"></div>
@@ -777,8 +844,8 @@
   // Bump BRIDGE whenever the messages below change. The builder compares it
   // with its own: an editor tab opened before an upgrade keeps running the old
   // code until it is reloaded, and would otherwise ignore new fields silently.
-  const BRIDGE = 6;
-  const WIDGETS = ['button', 'switch', 'slider', 'stat', 'gauge', 'chart', 'text', 'status', 'progress', 'dropdown', 'input'].map((t) => 'tessera-' + t);
+  const BRIDGE = 7;
+  const WIDGETS = ['button', 'switch', 'slider', 'stat', 'gauge', 'chart', 'text', 'status', 'progress', 'dropdown', 'input', 'notification'].map((t) => 'tessera-' + t);
   const LAYOUT_KEYS = ['width', 'height', 'order', 'region', 'page'];
   const REGION_IDS = ['main', 'side', 'band', 'left', 'right', 'col2'];
   const PAGE_KEYS = ['layout', 'regions', 'fit', 'fullWidth', 'title', 'order', 'icon'];
@@ -832,6 +899,7 @@
     return Math.max(100, Math.ceil(w / 20) * 20);
   }
 
+  const FEEDBACK = '__feedback';
   function createWidgets(list, events, wasDirty) {
     const mapping = {};
     if (!Array.isArray(list) || !list.length) return mapping;
@@ -855,12 +923,14 @@
     const byPage = {};
     list.forEach((c) => {
       if (!RED.nodes.getType('tessera-' + c.type)) return;
-      (byPage[c.page] = byPage[c.page] || []).push(c);
+      // Page-less nodes (notifications) go to a "Feedback" group.
+      const key = RED.nodes.getType('tessera-' + c.type).defaults.page ? c.page : FEEDBACK;
+      (byPage[key] = byPage[key] || []).push(c);
     });
     const plan = [];
     Object.keys(byPage).forEach((pageId) => {
-      const page = RED.nodes.node(pageId);
-      const title = (page && page.title) || 'Page';
+      const page = pageId === FEEDBACK ? null : RED.nodes.node(pageId);
+      const title = pageId === FEEDBACK ? 'Feedback' : (page && page.title) || 'Page';
       const existing = groups.find((g) => g.name === title) || null;
       const items = byPage[pageId].sort((a, b) => a.order - b.order);
       const x0 = existing ? existing.x + 90 : 150;
@@ -873,9 +943,11 @@
         const node = {
           id: id, type: type, z: tabId, name: '',
           x: x0 + (i % 3) * 240, y: y0 + Math.floor(i / 3) * 60,
-          page: pageId, region: c.region, width: c.width, height: c.height, order: c.order,
           wires: def.outputs ? [[]] : [],
         };
+        if (def.defaults.page) {
+          Object.assign(node, { page: pageId, region: c.region, width: c.width, height: c.height, order: c.order });
+        }
         Object.keys(c.props || {}).forEach((k) => {
           const key = PROP_TO_CONFIG[k] || k;
           if (def.defaults && def.defaults[key]) node[key] = c.props[k];

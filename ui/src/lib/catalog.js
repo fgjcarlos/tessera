@@ -10,6 +10,7 @@ export const CATEGORIES = [
   { id: 'charts', label: 'Charts', icon: 'chart-line' },
   { id: 'controls', label: 'Controls', icon: 'sliders-horizontal' },
   { id: 'inputs', label: 'Inputs', icon: 'text-cursor-input' },
+  { id: 'feedback', label: 'Feedback', icon: 'bell' },
 ];
 
 export const CATALOG = {
@@ -166,6 +167,27 @@ export const CATALOG = {
       sendOn: 'enter',
     },
     sample: () => ({ value: 42 }),
+  },
+  notification: {
+    category: 'feedback',
+    // Not on the grid: shows on every page. The builder lists it under Feedback.
+    placement: 'none',
+    tags: ['toast', 'alert', 'popup', 'dialog', 'confirm', 'message', 'notify', 'snackbar'],
+    label: 'Notification',
+    icon: 'bell',
+    description: 'Toasts and confirm dialogs',
+    size: [3, 1],
+    outputs: 1,
+    props: {
+      title: '',
+      kind: 'toast',
+      level: 'info',
+      timeout: 5,
+      position: 'top-right',
+      okLabel: 'OK',
+      cancelLabel: 'Cancel',
+    },
+    sample: () => null,
   },
 };
 
@@ -412,6 +434,63 @@ export const FIELDS = {
     },
     topic,
     passthru,
+  ],
+  notification: [
+    {
+      key: 'kind',
+      label: 'Show as',
+      type: 'segmented',
+      group: 'Content',
+      options: [
+        { value: 'toast', label: 'Toast' },
+        { value: 'dialog', label: 'Dialog' },
+      ],
+    },
+    {
+      key: 'level',
+      label: 'Type',
+      type: 'segmented',
+      group: 'Content',
+      options: ['info', 'success', 'warning', 'error'].map((v) => ({
+        value: v,
+        label: v[0].toUpperCase() + v.slice(1),
+      })),
+    },
+    { key: 'title', label: 'Title', type: 'text', group: 'Content', placeholder: 'optional' },
+    {
+      key: 'position',
+      label: 'Position',
+      type: 'select',
+      group: 'Appearance',
+      when: { kind: ['toast'] },
+      options: [
+        { value: 'top-right', label: 'Top right' },
+        { value: 'top-center', label: 'Top center' },
+        { value: 'top-left', label: 'Top left' },
+        { value: 'bottom-right', label: 'Bottom right' },
+        { value: 'bottom-center', label: 'Bottom center' },
+        { value: 'bottom-left', label: 'Bottom left' },
+      ],
+    },
+    {
+      key: 'timeout',
+      label: 'Close after (s, 0 = never)',
+      type: 'number',
+      group: 'Behaviour',
+      min: 0,
+      step: 1,
+      when: { kind: ['toast'] },
+    },
+    { key: 'okLabel', label: 'OK button', type: 'text', group: 'Behaviour', when: { kind: ['dialog'] } },
+    {
+      key: 'cancelLabel',
+      label: 'Cancel button',
+      type: 'text',
+      group: 'Behaviour',
+      placeholder: 'empty = no cancel',
+      when: { kind: ['dialog'] },
+    },
+    { ...topic, when: { kind: ['dialog'] } },
   ],
   gauge: [label, unit, ...range, decimals, ...thresholds],
   chart: [

@@ -9,6 +9,7 @@ export const ui = $state({
   pages: [],
   widgets: {}, // id -> { id, type, page, order, width, height, props, state }
   route: '',
+  notices: [], // toasts and dialogs from notification nodes, oldest first
 });
 
 const series = new Map(); // chart id -> points [[ts, topic, y], ...]
@@ -76,6 +77,17 @@ export function dispatch(m) {
       if (w) Object.assign(w.props, m.props);
       break;
     }
+    case 'notify': {
+      // Same key twice (reconnect replays) is ignored; keep the list bounded.
+      if (ui.notices.some((n) => n.key === m.key)) return;
+      ui.notices.push({ ...m, at: Date.now() });
+      if (ui.notices.length > 30) ui.notices.splice(0, ui.notices.length - 30);
+      break;
+    }
+    case 'dismiss': {
+      ui.notices = ui.notices.filter((n) => (m.key ? n.key !== m.key : n.id !== m.id));
+      break;
+    }
     case 'append': {
       const w = ui.widgets[m.id];
       if (!w) return;
@@ -120,4 +132,12 @@ function readHash() {
 if (typeof window !== 'undefined') {
   window.addEventListener('hashchange', readHash);
   readHash();
+}
+
+/** Close a toast or dialog locally; dialogs send the answer to their node. */
+export function closeNotice(key, action) {
+  const n = ui.notices.find((x) => x.key === key);
+  if (!n) return;
+  ui.notices = ui.notices.filter((x) => x.key !== key);
+  if (n.kind === 'dialog' && action) emit(n.id, 'action', { key, action });
 }

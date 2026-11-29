@@ -13,7 +13,7 @@ const PAGE_KEYS = ['layout', 'regions', 'fit', 'fullWidth', 'title', 'order', 'i
 const APP_KEYS = ['nav', 'kioskRotate', 'title', 'theme', 'accent'];
 const hasWindow = typeof window !== 'undefined';
 // Must match BRIDGE in nodes/tessera.html (see the note there).
-export const BRIDGE = 6;
+export const BRIDGE = 7;
 const clone = (v) => JSON.parse(JSON.stringify(v));
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -322,6 +322,24 @@ export function createWidget(type, pageId) {
   return id;
 }
 
+/** Page-less widgets (notifications): added from the palette with a click, listed under Feedback. */
+export function createFeedback(type) {
+  const id = tempId();
+  step(id, () => {
+    const props = structuredClone(CATALOG[type].props);
+    layout.created[id] = { id, type, page: '', props, state: null, applied: false };
+  });
+  layout.selected = [id];
+  return id;
+}
+
+/** Page-less widgets in the editor or the builder (not deleted), for the Feedback list and the inspector. */
+export function feedbackWidgets() {
+  return Object.values(layout.created)
+    .filter((c) => CATALOG[c.type]?.placement === 'none' && !layout.deleted[c.id])
+    .map((c) => ({ ...c, props: c.applied ? propsOf(c) : c.props, pending: !c.applied }));
+}
+
 /** Abort a palette drag that never reached the page. */
 export function cancelCreate(id) {
   if (!layout.created[id] || layout.created[id].applied) return;
@@ -555,7 +573,8 @@ export function changes() {
       props: clone(c.props),
       edits: clone(c.edits ?? {}),
       copyOf: c.copyOf ?? undefined,
-      ...pick(layout.draft[c.id]),
+      // page-less widgets (notifications) have no geometry
+      ...(layout.draft[c.id] ? pick(layout.draft[c.id]) : { page: '' }),
     }));
   const createPages = Object.values(layout.createdPages)
     .filter((p) => !p.applied)

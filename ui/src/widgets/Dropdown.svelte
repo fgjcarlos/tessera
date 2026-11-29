@@ -3,6 +3,7 @@
   import { emit } from '../lib/store.svelte.js';
   import { normalizeOptions, sameValue, filterOptions } from '../lib/options.js';
   import Icon from '../lib/Icon.svelte';
+  import { portal } from '../lib/portal.js';
 
   let { w } = $props();
   const p = $derived(w.props);
@@ -22,12 +23,8 @@
 
   const shown = $derived(filterOptions(options, query));
 
-  // Render the list on <body>: tiles clip overflow, and transformed ancestors
+  // The list renders on <body>: tiles clip overflow, and transformed ancestors
   // (builder drag, docs frames) would offset a fixed popover.
-  function portal(node) {
-    document.body.appendChild(node);
-    return { destroy: () => node.remove() };
-  }
 
   function place() {
     const r = trigger.getBoundingClientRect();

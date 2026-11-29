@@ -8,13 +8,14 @@
 @source '../components';
 
 /* Minimal preflight scoped to live demos (the app ships full Tailwind preflight).
-   .dd-pop: dropdown lists are rendered on <body>, outside the demo frame. */
+   .dd-pop, .nt-root: dropdown lists and notifications render outside the demo frame. */
 @layer base {
   .tessera-demo *,
   .tessera-demo ::before,
   .tessera-demo ::after,
   .showcase *,
-  .dd-pop * {
+  .dd-pop *,
+  .nt-root * {
     box-sizing: border-box;
     border: 0 solid;
     margin: 0;
@@ -22,13 +23,15 @@
   }
   .tessera-demo button,
   .tessera-demo input,
-  .dd-pop input {
+  .dd-pop input,
+  .nt-root button {
     font: inherit;
     color: inherit;
     background: transparent;
   }
   .tessera-demo svg,
-  .dd-pop svg {
+  .dd-pop svg,
+  .nt-root svg {
     display: block;
   }
 }
