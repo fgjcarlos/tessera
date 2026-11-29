@@ -1,13 +1,14 @@
-// Visual layout editor state. Active when the dashboard is opened with
-// `?edit` (the Node-RED editor's Tessera sidebar does that). Geometry and
-// page-layout edits live in a local draft; "Apply" sends them to the editor
-// window that opened us, where they become normal, undoable node edits.
+// Visual builder state. Active when the dashboard is opened with `?edit`
+// (the Node-RED editor's Tessera sidebar does that). Every edit lives in a
+// local draft; "Apply" sends it to the editor window that opened us, where it
+// becomes normal, undoable editor changes (node edits, new/deleted nodes and
+// pages). The editor stays the source of truth.
 
 import { ui, seedSeries } from './store.svelte.js';
 import { CATALOG, newWidget, propsFromConfig } from './catalog.js';
 
-const KEYS = ['width', 'height', 'order', 'region'];
-const PAGE_KEYS = ['layout', 'regions', 'fit', 'fullWidth'];
+const KEYS = ['width', 'height', 'order', 'region', 'page'];
+const PAGE_KEYS = ['layout', 'regions', 'fit', 'fullWidth', 'title', 'order'];
 const APP_KEYS = ['nav', 'kioskRotate'];
 const hasWindow = typeof window !== 'undefined';
 const clone = (v) => JSON.parse(JSON.stringify(v));
@@ -18,20 +19,29 @@ export const layout = $state({
   linked: false, // the Node-RED editor answered our hello
   baseline: {}, // widget id -> geometry as the editor currently has it
   draft: {}, // widget id -> geometry being edited
-  pageBaseline: {}, // page id -> { layout, regions, fit, fullWidth }
+  pageBaseline: {}, // page id -> { layout, regions, fit, fullWidth, title, order }
   pageDraft: {},
   appBaseline: {}, // app (tessera-base) id -> { nav, kioskRotate }
   appDraft: {},
-  // Widgets made in the builder: { id, type, page, props, state, applied }.
+  // Widgets made in the builder: { id, type, page, props, state, applied, copyOf? }.
   // `applied: false` → only here (temp id); `true` → a node exists in the
   // editor but is not deployed yet. Removed once the deployed widget arrives.
   created: {},
+  deleted: {}, // widget id -> 'pending' (to delete on apply) | 'applied' (deleted in the editor)
+  // Pages made in the builder: { id, title, path, order, icon, layout, applied }.
+  createdPages: {},
+  deletedPages: {}, // page id -> 'pending' | 'applied'
+  wired: {}, // widget id -> true when the node has wires in the editor
+  selected: [], // selected widget ids
+  confirm: null, // { ids, names } when a delete needs confirmation
   pendingDrag: null, // { id, x, y } handed from the palette to the page view
-  history: [], // previous { draft, pageDraft, appDraft, created } snapshots, for undo
+  dropPage: null, // page id under the pointer while dragging a widget
+  history: [], // previous snapshots, for undo
   dragging: null, // widget id or region id being moved or resized
   notice: '',
 });
 
+// ------------------------------------------------------------ reading
 /** Geometry a widget should render with (draft in edit mode, deployed otherwise). */
 export function geom(w) {
   const d = layout.active ? layout.draft[w.id] : null;
@@ -40,6 +50,7 @@ export function geom(w) {
     height: d?.height ?? w.height,
     order: d?.order ?? w.order,
     region: d?.region ?? w.region ?? 'main',
+    page: d?.page ?? w.page,
   };
 }
 
@@ -51,6 +62,8 @@ export function pageGeom(p) {
     regions: d?.regions ?? p.regions ?? {},
     fit: d?.fit ?? p.fit ?? false,
     fullWidth: d?.fullWidth ?? p.fullWidth ?? false,
+    title: d?.title ?? p.title,
+    order: d?.order ?? p.order ?? 0,
   };
 }
 
@@ -64,27 +77,57 @@ export function appGeom(app) {
   };
 }
 
-const pick = (g) => ({ width: g.width, height: g.height, order: g.order, region: g.region ?? 'main' });
+/** Pages to show: deployed (minus deleted) plus builder-made ones, with draft titles and order. */
+export function pageList() {
+  if (!layout.active) return ui.pages;
+  const deployed = ui.pages.filter((p) => !layout.deletedPages[p.id]);
+  const made = Object.values(layout.createdPages).filter((p) => !ui.pages.some((d) => d.id === p.id));
+  return [...deployed, ...made]
+    .map((p) => ({ ...p, title: pageGeom(p).title, order: pageGeom(p).order }))
+    .sort((a, b) => a.order - b.order);
+}
+
+/** Widgets of a page in edit mode: deployed + created, minus deleted, following draft page moves. */
+export function pageWidgets(pageId) {
+  const deployed = Object.values(ui.widgets).filter((w) => !layout.deleted[w.id] && geom(w).page === pageId);
+  const made = Object.values(layout.created)
+    .filter((c) => !ui.widgets[c.id] && !layout.deleted[c.id] && geom(c).page === pageId)
+    .map((c) => ({ ...c, ...(layout.draft[c.id] ?? {}), pending: true }));
+  return [...deployed, ...made];
+}
+
+const pick = (g) => ({
+  width: g.width,
+  height: g.height,
+  order: g.order,
+  region: g.region ?? 'main',
+  page: g.page,
+});
 const pickPage = (p) => ({
   layout: p.layout ?? 'grid',
   regions: clone(p.regions ?? {}),
   fit: !!p.fit,
   fullWidth: !!p.fullWidth,
+  title: p.title ?? 'Page',
+  order: Number(p.order) || 0,
 });
 const pickApp = (a) => ({
   nav: a.nav === 'tabs' || !a.nav ? 'topbar' : a.nav,
   kioskRotate: Number(a.kioskRotate) || 0,
 });
-const snapshot = () => ({
-  draft: clone(layout.draft),
-  pageDraft: clone(layout.pageDraft),
-  appDraft: clone(layout.appDraft),
-  created: clone(layout.created),
-});
+const SNAP = ['draft', 'pageDraft', 'appDraft', 'created', 'deleted', 'createdPages', 'deletedPages'];
+const snapshot = () => Object.fromEntries(SNAP.map((k) => [k, clone(layout[k])]));
 
-/** Seed drafts from deployed widgets and pages (editor values win when linked). */
+// ------------------------------------------------------------ sync with deployed state
+/** Seed drafts from deployed widgets and pages; drop builder entries the deploy made real. */
 export function syncFromWidgets() {
   for (const id of Object.keys(layout.created)) if (ui.widgets[id]) delete layout.created[id];
+  for (const id of Object.keys(layout.createdPages))
+    if (ui.pages.some((p) => p.id === id)) delete layout.createdPages[id];
+  for (const [id, s] of Object.entries(layout.deleted))
+    if (s === 'applied' && !ui.widgets[id]) delete layout.deleted[id];
+  for (const [id, s] of Object.entries(layout.deletedPages))
+    if (s === 'applied' && !ui.pages.some((p) => p.id === id)) delete layout.deletedPages[id];
   for (const w of Object.values(ui.widgets)) {
     if (!layout.baseline[w.id]) layout.baseline[w.id] = pick(w);
     if (!layout.draft[w.id]) layout.draft[w.id] = { ...layout.baseline[w.id] };
@@ -100,13 +143,7 @@ export function syncFromWidgets() {
   }
 }
 
-/** One-shot app change (navigation picker): its own undo step. */
-export function changeApp(id, patch) {
-  begin(`app:${id}`);
-  layout.appDraft[id] = { ...layout.appDraft[id], ...patch };
-  end();
-}
-
+// ------------------------------------------------------------ history
 /** Start a gesture: remember the drafts so it can be undone as one step. */
 export function begin(id) {
   layout.history.push(snapshot());
@@ -120,6 +157,37 @@ export function end() {
   if (last && same(last, snapshot())) layout.history.pop();
 }
 
+function step(id, fn) {
+  begin(id);
+  fn();
+  end();
+}
+
+export function undo() {
+  const prev = layout.history.pop();
+  if (!prev) return;
+  // keep what the editor already applied; restore the rest
+  const applied = Object.fromEntries(Object.entries(layout.created).filter(([, c]) => c.applied));
+  const appliedPages = Object.fromEntries(Object.entries(layout.createdPages).filter(([, p]) => p.applied));
+  for (const k of SNAP) layout[k] = prev[k];
+  layout.created = { ...layout.created, ...applied };
+  layout.createdPages = { ...layout.createdPages, ...appliedPages };
+  layout.selected = layout.selected.filter((id) => layout.draft[id] && !layout.deleted[id]);
+}
+
+export function revert() {
+  layout.history.push(snapshot());
+  layout.draft = clone(layout.baseline);
+  layout.pageDraft = clone(layout.pageBaseline);
+  layout.appDraft = clone(layout.appBaseline);
+  for (const [id, c] of Object.entries(layout.created)) if (!c.applied) delete layout.created[id];
+  for (const [id, p] of Object.entries(layout.createdPages)) if (!p.applied) delete layout.createdPages[id];
+  for (const [id, s] of Object.entries(layout.deleted)) if (s === 'pending') delete layout.deleted[id];
+  for (const [id, s] of Object.entries(layout.deletedPages)) if (s === 'pending') delete layout.deletedPages[id];
+  layout.selected = [];
+}
+
+// ------------------------------------------------------------ geometry edits
 export function set(id, patch) {
   layout.draft[id] = { ...layout.draft[id], ...patch };
 }
@@ -128,11 +196,17 @@ export function setPage(id, patch) {
   layout.pageDraft[id] = { ...layout.pageDraft[id], ...patch };
 }
 
-/** One-shot page change (template picker, toggles): its own undo step. */
+/** One-shot page change (template picker, toggles, rename): its own undo step. */
 export function changePage(id, patch) {
-  begin(id);
-  setPage(id, patch);
-  end();
+  step(id, () => {
+    if (layout.createdPages[id] && !layout.pageDraft[id]) layout.pageDraft[id] = pickPage(layout.createdPages[id]);
+    setPage(id, patch);
+  });
+}
+
+/** One-shot app change (navigation picker): its own undo step. */
+export function changeApp(id, patch) {
+  step(`app:${id}`, () => (layout.appDraft[id] = { ...layout.appDraft[id], ...patch }));
 }
 
 /** Set one region's size or minRows (undefined removes the key). */
@@ -148,31 +222,31 @@ export function setRegion(pageId, region, patch) {
 /** Rewrite `order` so it follows `ids` (all regions, in display order). */
 export function reorder(ids) {
   ids.forEach((id, i) => {
-    if (layout.draft[id].order !== i) layout.draft[id].order = i;
+    if (layout.draft[id] && layout.draft[id].order !== i) layout.draft[id].order = i;
   });
 }
 
-export function undo() {
-  const prev = layout.history.pop();
-  if (!prev) return;
-  layout.draft = prev.draft;
-  layout.pageDraft = prev.pageDraft;
-  layout.appDraft = prev.appDraft;
-  // keep widgets the editor already created; restore the rest
-  const applied = Object.fromEntries(Object.entries(layout.created).filter(([, c]) => c.applied));
-  layout.created = { ...prev.created, ...applied };
+/** Move a widget to another page: appended to that page's main grid. */
+export function moveToPage(ids, pageId) {
+  step(`move:${pageId}`, () => {
+    const last = Math.max(-1, ...pageWidgets(pageId).map((w) => geom(w).order));
+    ids.forEach((id, i) => set(id, { page: pageId, region: 'main', order: last + 1 + i }));
+  });
+  layout.selected = [];
 }
 
-export function revert() {
-  layout.history.push(snapshot());
-  layout.draft = clone(layout.baseline);
-  layout.pageDraft = clone(layout.pageBaseline);
-  layout.appDraft = clone(layout.appBaseline);
-  for (const [id, c] of Object.entries(layout.created)) if (!c.applied) delete layout.created[id];
-  for (const [id, c] of Object.entries(layout.created)) if (c.applied && !layout.draft[id]) delete layout.created[id];
+// ------------------------------------------------------------ selection
+export function select(id, additive = false) {
+  if (!additive) layout.selected = [id];
+  else if (layout.selected.includes(id)) layout.selected = layout.selected.filter((x) => x !== id);
+  else layout.selected = [...layout.selected, id];
 }
 
-// ------------------------------------------------------------ builder
+export function clearSelection() {
+  layout.selected = [];
+}
+
+// ------------------------------------------------------------ create / duplicate / delete widgets
 const tempId = () => `new-${Math.random().toString(36).slice(2, 10)}`;
 
 function seed(id, type) {
@@ -186,7 +260,7 @@ export function createWidget(type, pageId) {
   begin(id);
   const w = newWidget(type, pageId, id);
   layout.created[id] = { id, type, page: pageId, props: w.props, state: w.state, applied: false };
-  layout.draft[id] = { width: w.width, height: w.height, order: w.order, region: w.region };
+  layout.draft[id] = { width: w.width, height: w.height, order: w.order, region: w.region, page: pageId };
   seed(id, type);
   return id;
 }
@@ -203,33 +277,132 @@ export function cancelCreate(id) {
 /** Discard a widget that only exists in the builder (× on its chip). */
 export function discardCreated(id) {
   if (!layout.created[id] || layout.created[id].applied) return;
-  begin(id);
-  delete layout.created[id];
-  delete layout.draft[id];
-  end();
+  step(id, () => {
+    delete layout.created[id];
+    delete layout.draft[id];
+  });
+  layout.selected = layout.selected.filter((x) => x !== id);
 }
 
-/** Builder-only widgets for a page, shaped like deployed ones for rendering. */
-export function createdWidgets(pageId) {
-  return Object.values(layout.created)
-    .filter((c) => c.page === pageId && !ui.widgets[c.id])
-    .map((c) => ({ ...c, ...(layout.draft[c.id] ?? {}), pending: true }));
+/** Copies right after their originals (Ctrl+D). Node copies keep payload/topic in the editor. */
+export function duplicate(ids, widgetsById) {
+  const made = [];
+  step('duplicate', () => {
+    for (const id of ids) {
+      const w = widgetsById[id];
+      if (!w) continue;
+      const g = geom(w);
+      const copy = tempId();
+      const isNode = !layout.created[id] || layout.created[id].applied;
+      layout.created[copy] = {
+        id: copy,
+        type: w.type,
+        page: g.page,
+        props: clone(w.props),
+        state: w.type === 'chart' ? null : clone(w.state ?? null),
+        applied: false,
+        copyOf: isNode ? id : null,
+      };
+      layout.draft[copy] = { ...g, order: g.order + 0.5 };
+      seed(copy, w.type);
+      made.push(copy);
+    }
+    // renumber each touched page so copies sit right after their originals
+    for (const pageId of new Set(made.map((id) => layout.draft[id].page))) {
+      const ids = pageWidgets(pageId)
+        .sort((a, b) => geom(a).order - geom(b).order)
+        .map((w) => w.id);
+      reorder(ids);
+    }
+  });
+  layout.selected = made;
 }
 
-/** What differs from the editor: { widgets: {id: diff}, pages: {id: diff} }. */
+/** Delete widgets (asks first when a node has wires in the editor). */
+export function requestDelete(ids, names) {
+  if (!ids.length) return;
+  if (ids.some((id) => layout.wired[id] && !layout.created[id])) layout.confirm = { ids, names };
+  else deleteWidgets(ids);
+}
+
+export function deleteWidgets(ids) {
+  step('delete', () => {
+    for (const id of ids) {
+      if (layout.created[id] && !layout.created[id].applied) {
+        delete layout.created[id];
+        delete layout.draft[id];
+      } else layout.deleted[id] = 'pending';
+    }
+  });
+  layout.selected = [];
+  layout.confirm = null;
+}
+
+// ------------------------------------------------------------ pages
+const slug = (s) =>
+  String(s)
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '') || 'page';
+
+export function createPage(title) {
+  const pages = pageList();
+  let path = slug(title);
+  for (let n = 2; pages.some((p) => p.path === path); n++) path = `${slug(title)}-${n}`;
+  const id = tempId();
+  const order = Math.max(-1, ...pages.map((p) => p.order)) + 1;
+  step(id, () => {
+    layout.createdPages[id] = { id, title, path, order, icon: '', layout: 'grid', regions: {}, applied: false };
+    layout.pageDraft[id] = pickPage(layout.createdPages[id]);
+  });
+  return layout.createdPages[id];
+}
+
+/** Swap a page with its neighbour (dir = -1 up, +1 down). */
+export function movePage(id, dir) {
+  const pages = pageList();
+  const i = pages.findIndex((p) => p.id === id);
+  const j = i + dir;
+  if (i < 0 || j < 0 || j >= pages.length) return;
+  step('pages', () => {
+    const order = pages.map((p) => p.id);
+    [order[i], order[j]] = [order[j], order[i]];
+    order.forEach((pid, k) => {
+      if (!layout.pageDraft[pid]) layout.pageDraft[pid] = pickPage(layout.createdPages[pid] ?? { title: 'Page' });
+      layout.pageDraft[pid].order = k;
+    });
+  });
+}
+
+/** Only empty pages can be deleted. Returns false when the page still has widgets. */
+export function deletePage(id) {
+  if (pageWidgets(id).length) return false;
+  step(`page:${id}`, () => {
+    if (layout.createdPages[id] && !layout.createdPages[id].applied) {
+      delete layout.createdPages[id];
+      delete layout.pageDraft[id];
+    } else layout.deletedPages[id] = 'pending';
+  });
+  return true;
+}
+
+// ------------------------------------------------------------ changes
+/** Everything that differs from the editor. */
 export function changes() {
   const widgets = {};
   for (const [id, d] of Object.entries(layout.draft)) {
     const b = layout.baseline[id];
-    if (!b) continue;
+    if (!b || layout.deleted[id]) continue;
     const diff = {};
-    for (const k of KEYS) if (d[k] !== b[k]) diff[k] = d[k];
+    for (const k of KEYS) if (d[k] !== undefined && d[k] !== b[k]) diff[k] = d[k];
     if (Object.keys(diff).length) widgets[id] = diff;
   }
   const pages = {};
   for (const [id, d] of Object.entries(layout.pageDraft)) {
     const b = layout.pageBaseline[id];
-    if (!b) continue;
+    if (!b || layout.deletedPages[id]) continue;
     const diff = {};
     for (const k of PAGE_KEYS) if (!same(d[k], b[k])) diff[k] = clone(d[k]);
     if (Object.keys(diff).length) pages[id] = diff;
@@ -243,26 +416,55 @@ export function changes() {
     if (Object.keys(diff).length) apps[id] = diff;
   }
   const create = Object.values(layout.created)
-    .filter((c) => !c.applied)
-    .map((c) => ({ id: c.id, type: c.type, page: c.page, props: clone(c.props), ...pick(layout.draft[c.id]) }));
-  return { widgets, pages, apps, create };
-}
-
-/** Toolbar summary, e.g. "3 new · 10 changed". */
-export function changeSummary() {
-  const c = changes();
-  const made = c.create.length;
-  const other = Object.keys(c.widgets).length + Object.keys(c.pages).length + Object.keys(c.apps).length;
-  if (!made && !other) return '';
-  const parts = [];
-  if (made) parts.push(`${made} new`);
-  if (other) parts.push(`${other} changed`);
-  return parts.join(' · ');
+    .filter((c) => !c.applied && !layout.deleted[c.id])
+    .map((c) => ({
+      id: c.id,
+      type: c.type,
+      props: clone(c.props),
+      copyOf: c.copyOf ?? undefined,
+      ...pick(layout.draft[c.id]),
+    }));
+  const createPages = Object.values(layout.createdPages)
+    .filter((p) => !p.applied)
+    .map((p) => ({
+      ...clone(p),
+      ...pick(layout.pageDraft[p.id] ?? {}),
+      title: pageGeom(p).title,
+      order: pageGeom(p).order,
+    }));
+  const deleteWidgets = Object.entries(layout.deleted)
+    .filter(([, s]) => s === 'pending')
+    .map(([id]) => id);
+  const deletePages = Object.entries(layout.deletedPages)
+    .filter(([, s]) => s === 'pending')
+    .map(([id]) => id);
+  return { widgets, pages, apps, create, createPages, deleteWidgets, deletePages };
 }
 
 export function changeCount() {
   const c = changes();
-  return Object.keys(c.widgets).length + Object.keys(c.pages).length + Object.keys(c.apps).length + c.create.length;
+  return (
+    Object.keys(c.widgets).length +
+    Object.keys(c.pages).length +
+    Object.keys(c.apps).length +
+    c.create.length +
+    c.createPages.length +
+    c.deleteWidgets.length +
+    c.deletePages.length
+  );
+}
+
+/** Toolbar summary, e.g. "3 new · 1 deleted · 10 changed". */
+export function changeSummary() {
+  const c = changes();
+  const parts = [];
+  const made = c.create.length + c.createPages.length;
+  const gone = c.deleteWidgets.length + c.deletePages.length;
+  const other = Object.keys(c.widgets).length + Object.keys(c.pages).length + Object.keys(c.apps).length;
+  if (made) parts.push(`${made} new`);
+  if (gone) parts.push(`${gone} deleted`);
+  if (other) parts.push(`${other} changed`);
+  return parts.join(' · ');
 }
 
 // ------------------------------------------------------------ editor link
@@ -277,71 +479,100 @@ function post(msg) {
 }
 
 export function apply(deploy = false) {
-  const c = changes();
   if (!layout.linked || !changeCount()) return;
-  post({ type: 'apply', changes: c.widgets, pages: c.pages, apps: c.apps, create: c.create, deploy });
+  const c = changes();
+  post({
+    type: 'apply',
+    appId: ui.app?.id,
+    changes: c.widgets,
+    pages: c.pages,
+    apps: c.apps,
+    create: c.create,
+    createPages: c.createPages,
+    deleteWidgets: c.deleteWidgets,
+    deletePages: c.deletePages,
+    deploy,
+  });
+}
+
+function onState(m) {
+  // The editor may hold undeployed edits: start from those.
+  layout.linked = true;
+  const inEditor = new Set(Object.keys(m.widgets ?? {}));
+  for (const [id, g] of Object.entries(m.widgets ?? {})) {
+    layout.baseline[id] = pick(g);
+    layout.draft[id] = pick(g);
+    if (g.wired) layout.wired[id] = true;
+    // created in the editor (e.g. by an earlier builder session) but not deployed yet
+    if (!ui.widgets[id] && g.type && CATALOG[g.type]) {
+      layout.created[id] = {
+        id,
+        type: g.type,
+        page: g.page,
+        props: propsFromConfig(g.type, g.cfg),
+        state: CATALOG[g.type].sample(),
+        applied: true,
+      };
+      seed(id, g.type);
+    }
+  }
+  // deployed widgets the editor no longer has: deleted but not deployed yet
+  for (const id of Object.keys(ui.widgets)) if (!inEditor.has(id)) layout.deleted[id] = 'applied';
+  const pagesInEditor = new Set(Object.keys(m.pages ?? {}));
+  for (const [id, p] of Object.entries(m.pages ?? {})) {
+    layout.pageBaseline[id] = pickPage(p);
+    layout.pageDraft[id] = pickPage(p);
+    if (!ui.pages.some((d) => d.id === id)) layout.createdPages[id] = { id, ...p, applied: true };
+  }
+  for (const p of ui.pages) if (!pagesInEditor.has(p.id)) layout.deletedPages[p.id] = 'applied';
+  for (const [id, a] of Object.entries(m.apps ?? {})) {
+    layout.appBaseline[id] = pickApp(a);
+    layout.appDraft[id] = pickApp(a);
+  }
+  layout.history = [];
+}
+
+function onApplied(m) {
+  // temp page ids → page config node ids
+  for (const [temp, real] of Object.entries(m.createdPages ?? {})) {
+    const p = layout.createdPages[temp];
+    if (!p) continue;
+    layout.createdPages[real] = { ...p, id: real, applied: true };
+    layout.pageDraft[real] = layout.pageDraft[temp];
+    delete layout.createdPages[temp];
+    delete layout.pageDraft[temp];
+    for (const d of Object.values(layout.draft)) if (d.page === temp) d.page = real;
+    for (const c of Object.values(layout.created)) if (c.page === temp) c.page = real;
+  }
+  // temp widget ids → node ids the editor created
+  for (const [temp, real] of Object.entries(m.created ?? {})) {
+    const c = layout.created[temp];
+    if (!c) continue;
+    layout.created[real] = { ...c, id: real, applied: true, copyOf: null };
+    layout.draft[real] = layout.draft[temp];
+    delete layout.created[temp];
+    delete layout.draft[temp];
+    seed(real, c.type);
+  }
+  for (const [id, s] of Object.entries(layout.deleted)) if (s === 'pending') layout.deleted[id] = 'applied';
+  for (const [id, s] of Object.entries(layout.deletedPages)) if (s === 'pending') layout.deletedPages[id] = 'applied';
+  layout.baseline = clone(layout.draft);
+  layout.pageBaseline = clone(layout.pageDraft);
+  layout.appBaseline = clone(layout.appDraft);
+  layout.selected = [];
+  layout.history = []; // applied changes are undone from the Node-RED editor now
+  layout.notice = m.deployed
+    ? 'Applied and deploying…'
+    : `Applied to Node-RED (${m.count} change${m.count === 1 ? '' : 's'}). Deploy to publish.`;
+  setTimeout(() => (layout.notice = ''), 4000);
 }
 
 if (layout.active && hasWindow) {
   window.addEventListener('message', (e) => {
     const m = e.data;
     if (!m || m.source !== 'tessera' || e.origin !== location.origin || e.source !== editor) return;
-    if (m.type === 'state') {
-      // The editor may hold undeployed edits: start from those.
-      layout.linked = true;
-      for (const [id, g] of Object.entries(m.widgets ?? {})) {
-        layout.baseline[id] = pick(g);
-        layout.draft[id] = pick(g);
-        // created in the editor (e.g. by an earlier builder session) but not deployed yet
-        if (!ui.widgets[id] && g.type && CATALOG[g.type]) {
-          layout.created[id] = {
-            id,
-            type: g.type,
-            page: g.page,
-            props: propsFromConfig(g.type, g.cfg),
-            state: CATALOG[g.type].sample(),
-            applied: true,
-          };
-          seed(id, g.type);
-        }
-      }
-      for (const [id, p] of Object.entries(m.pages ?? {})) {
-        layout.pageBaseline[id] = pickPage(p);
-        layout.pageDraft[id] = pickPage(p);
-      }
-      for (const [id, a] of Object.entries(m.apps ?? {})) {
-        layout.appBaseline[id] = pickApp(a);
-        layout.appDraft[id] = pickApp(a);
-      }
-      layout.history = [];
-    }
-    if (m.type === 'applied') {
-      // temp ids → node ids the editor created
-      for (const [temp, real] of Object.entries(m.created ?? {})) {
-        const c = layout.created[temp];
-        if (!c) continue;
-        layout.created[real] = { ...c, id: real, applied: true };
-        layout.draft[real] = layout.draft[temp];
-        delete layout.created[temp];
-        delete layout.draft[temp];
-        seed(real, c.type);
-      }
-      layout.baseline = clone(layout.draft);
-      layout.pageBaseline = clone(layout.pageDraft);
-      layout.appBaseline = clone(layout.appDraft);
-      layout.history = []; // applied changes are undone from the Node-RED editor now
-      layout.notice = m.deployed
-        ? 'Applied and deploying…'
-        : `Applied to Node-RED (${m.count} change${m.count === 1 ? '' : 's'}). Deploy to publish.`;
-      setTimeout(() => (layout.notice = ''), 4000);
-    }
+    if (m.type === 'state') onState(m);
+    if (m.type === 'applied') onApplied(m);
   });
   post({ type: 'hello' });
-
-  window.addEventListener('keydown', (e) => {
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !e.shiftKey) {
-      e.preventDefault();
-      undo();
-    }
-  });
 }
