@@ -35,7 +35,8 @@ Templates build a whole page at once, with sample data so it looks right before 
 | **Control panel** | Sidebar right | process chart and KPIs; switches, setpoint sliders, Start/Stop in the sidebar |
 | **Trend** | Top band | 4 KPIs in the band, a large chart |
 | **Overview** | Band + sidebar | KPI band, gauge and chart, controls on the side |
-| **Alarms** | Top band | device states (running, stopped, fault) in the band, alarm count, last event and an alarm log table |
+| **Alarms** | Top band | device states (running, stopped, fault) in the band, alarm count, last event and an alarm list to acknowledge |
+| **Shift report** | Top band | a period picker and two totals in the band, units per line (bar chart) and downtime by cause (pie chart) |
 | **Production** | Sidebar right | machine state, batch progress and three tank levels; recipe, batch size, operator and Start/Abort in the sidebar |
 
 - **Drag** a template onto the page to add its widgets. An empty page also takes the template's layout; otherwise the widgets go into the regions the page has.
