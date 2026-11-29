@@ -4,7 +4,7 @@
 // Pure data + helpers: shared by the palette, the editor bridge, the
 // properties inspector and page templates.
 
-import { DEFAULT_TEMPLATE } from './template.js';
+import { DEFAULT_TEMPLATE, DEFAULT_SVELTE } from './template.js';
 
 /** Palette sections, in display order. New widget kinds add their own. */
 export const CATEGORIES = [
@@ -305,17 +305,17 @@ export const CATALOG = {
   },
   template: {
     category: 'advanced',
-    tags: ['template', 'custom', 'html', 'css', 'javascript', 'script', 'code', 'component', 'svg'],
+    tags: ['template', 'custom', 'html', 'css', 'javascript', 'script', 'code', 'component', 'svg', 'svelte'],
     label: 'Template',
     icon: 'code-xml',
-    description: 'Your own component in HTML, CSS and JavaScript',
+    description: 'Your own component in HTML or Svelte',
     size: [6, 3],
     outputs: 1,
     messages: {
       input: 'any msg.payload (and msg.topic) → stored and passed to the script\'s on("message") handlers',
       output: 'what the script passes to send(payload)',
     },
-    props: { label: 'My component', template: DEFAULT_TEMPLATE },
+    props: { label: 'My component', format: 'html', frame: true, template: DEFAULT_TEMPLATE },
     sample: () => ({ payload: 42 }),
   },
   embed: {
@@ -749,7 +749,25 @@ export const FIELDS = {
   template: [
     { ...label, placeholder: 'optional' },
     icon,
-    { key: 'template', label: 'Template (HTML, <style>, <script>)', type: 'code', group: 'Content' },
+    {
+      key: 'format',
+      label: 'Format',
+      type: 'segmented',
+      group: 'Content',
+      options: [
+        { value: 'html', label: 'HTML' },
+        { value: 'svelte', label: 'Svelte' },
+      ],
+      // switching format swaps the starter code, if it wasn't edited
+      presets: { html: { template: DEFAULT_TEMPLATE }, svelte: { template: DEFAULT_SVELTE } },
+    },
+    { key: 'template', label: 'Template', type: 'code', group: 'Content' },
+    {
+      key: 'frame',
+      label: 'Tile frame (off when the template draws its own card)',
+      type: 'toggle',
+      group: 'Appearance',
+    },
     topic,
   ],
   embed: [

@@ -1,12 +1,12 @@
 ---
 title: Template
-description: Your own component in HTML, CSS and JavaScript, with the dashboard's theme and the same message contract as every widget.
+description: Your own component in HTML, CSS and JavaScript, or as a Svelte component, with the dashboard's theme and the same message contract as every widget.
 sidebar: { order: 23 }
 ---
 
 import Demo from '../../../components/Demo.svelte';
 
-For anything the built-in widgets don't cover: a tank drawing, a machine diagram, a custom control. You write **HTML**, then optional **`<style>`** and **`<script>`** blocks, and the tile renders them. It keeps the theme and works like any other widget: `msg.payload` in, `send()` out, `msg.ui` for props.
+For anything the built-in widgets don't cover: a tank drawing, a machine diagram, a custom control. You write **HTML** with optional **`<style>`** and **`<script>`** blocks, or a **[Svelte](#svelte-templates)** component, and the tile renders it. It keeps the theme and works like any other widget: `msg.payload` in, `send()` out, `msg.ui` for props.
 
 export const tank = `<svg viewBox="0 0 120 150" class="tank">
   <rect x="10" y="10" width="100" height="130" rx="14" class="shell" />
@@ -54,17 +54,21 @@ The template above is the whole widget. Press **Drain** to see the message it se
 |---|---|---|---|
 | `label` | string | | Optional title; without it the template fills the whole tile |
 | `icon` | string | | [Lucide](https://lucide.dev/icons) icon before the title |
-| `template` | string | a small example | HTML, then optional `<style>` and `<script>` blocks |
+| `format` | `html` \| `svelte` | `html` | How the template is written |
+| `frame` | boolean | `true` | The tile's background, border and padding. Turn it off when the template draws its own card, so it doesn't look like a card inside a card |
+| `template` | string | a small example | The HTML (with optional `<style>` and `<script>` blocks), or the Svelte component |
 | `topic` (node config) | string | | `msg.topic` of what the script sends |
 
-## The template
+## HTML templates
 
 **HTML** goes first. It renders in a [Shadow DOM](https://developer.mozilla.org/docs/Web/API/Web_components/Using_shadow_DOM), so your styles stay inside the tile and the dashboard's styles stay out.
 
 **`<style>`**: plain CSS, scoped to the template.
 - `:host` is the tile's content area.
 - The theme tokens are inherited and follow the dark and light themes: `var(--fg)`, `var(--muted)`, `var(--faint)`, `var(--accent)`, `var(--accent-soft)`, `var(--surface)`, `var(--surface-2)`, `var(--line)`, `var(--line-strong)`, `var(--ok)`, `var(--warn)`, `var(--alarm)`.
-- The content has a padding like other widgets. To go edge to edge, set `:host { --tile-pad: 0 }`.
+- The content has a padding like other widgets. To go edge to edge, set `:host { --tile-pad: 0 }`, or turn off `frame` to drop the tile's background and border too.
+- The tile is as tall as its rows, not as its content: if the template needs more room, it scrolls. Make the tile taller in the builder, or make the template fit (`height: 100%`, flex).
+- Browsers give headings and paragraphs default margins inside the template (the dashboard's reset doesn't reach a Shadow DOM): set `margin: 0` where you don't want them.
 
 **`<script>`** runs once, when the tile is shown (and again if the template changes). Top-level `await` works. It gets:
 
@@ -89,6 +93,54 @@ The template above is the whole widget. Press **Drain** to see the message it se
 ```
 
 Errors in the script, including in your handlers, show in the tile with the template line. The rest of the page keeps working.
+
+## Svelte templates
+
+With **Format: Svelte**, the template is a [Svelte 5](https://svelte.dev/docs/svelte) component, written with runes. It gets two props:
+
+- `w`: `w.props` (label, icon, anything from `msg.ui`) and `w.state`, the last message stored (`{ payload, topic }`, or `null` before the first one);
+- `send(payload)`: sends `msg.payload` from the node's output.
+
+export const counter = `<script>
+  import { fade } from 'svelte/transition';
+  let { w, send } = $props();
+  const level = $derived(w.state?.payload ?? 0);
+  let target = $state(50);
+</script>
+
+<div class="box">
+  <div class="v" class:high={level > 80}>{level} %</div>
+  {#key level}<span class="tag" in:fade>updated</span>{/key}
+  <label>
+    Setpoint {target} %
+    <input type="range" min="0" max="100" bind:value={target} />
+  </label>
+  <button onclick={() => send(target)}>Send setpoint</button>
+</div>
+
+<style>
+  .box { display: flex; flex-direction: column; gap: 8px; height: 100%; }
+  .v { font-size: 32px; font-weight: 650; color: var(--accent); }
+  .v.high { color: var(--alarm); }
+  .tag { font-size: 12px; color: var(--muted); }
+  label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
+  input { accent-color: var(--accent); }
+  button {
+    align-self: start; padding: 6px 14px; border-radius: 8px; cursor: pointer;
+    font: inherit; font-weight: 600; color: var(--fg);
+    background: var(--surface-2); border: 1px solid var(--line-strong);
+  }
+</style>`;
+
+<Demo client:only="svelte" type="template" width={460} height={3} props={{ label: 'Tank 3 · Svelte', format: 'svelte', template: counter }} sim={{ steps: [{ payload: 42 }, { payload: 64 }, { payload: 88 }, { payload: 71 }], every: 2500 }} />
+
+- Styles are scoped by Svelte and stay inside the tile; the theme tokens work as in HTML templates.
+- Templates can import from Svelte itself: `svelte`, `svelte/transition`, `svelte/easing`, `svelte/animate`, `svelte/motion`, `svelte/store`, `svelte/reactivity`, `svelte/events` and `svelte/attachments`. Nothing else: no npm packages, no URLs (dashboards often run offline).
+- Compile errors show in the tile with the line; so do errors while rendering.
+
+:::note[Size]
+Svelte templates are compiled in the browser. A page with one downloads the Svelte compiler and runtime once, about 260 KB gzipped, and caches them. Pages without Svelte templates don't download them, and neither do HTML templates.
+:::
 
 ## Input
 

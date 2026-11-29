@@ -57,3 +57,37 @@ test('the editor default template is the builder one', () => {
   const { html: markup, script } = lib.parseTemplate(lib.DEFAULT_TEMPLATE);
   assert.ok(markup.includes('class="value"') && script.includes("on('message'"));
 });
+
+test('the editor Svelte starter is the builder one, and both compile', async () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'nodes', 'advanced.html'), 'utf8');
+  const m = /svelte: ('(?:[^'\\]|\\.)*') \};/.exec(html);
+  assert.ok(m, 'literal Svelte starter in advanced.html');
+  assert.equal(new Function(`return ${m[1]}`)(), lib.DEFAULT_SVELTE);
+  const { compile } = await import('svelte/compiler');
+  const js = compile(lib.DEFAULT_SVELTE, { generate: 'client', runes: true, css: 'injected' }).js.code;
+  // every import the compiled code makes is one the runtime provides
+  const specs = [...js.matchAll(/\b(?:from|import)\s*['"]([^'"]+)['"]/g)].map((x) => x[1]);
+  assert.ok(specs.includes('svelte/internal/client'));
+  const runtime = fs.readFileSync(path.join(__dirname, '..', 'ui', 'src', 'svelte-template', 'runtime.js'), 'utf8');
+  for (const s of specs) assert.ok(runtime.includes(`'${s}'`) || s === 'svelte', `runtime provides ${s}`);
+});
+
+test('linkImports: svelte specifiers to blob URLs, anything else refused', () => {
+  const urls = { 'svelte/internal/client': 'blob:a', svelte: 'blob:b' };
+  const code = `import 'svelte/internal/disclose-version';`;
+  assert.throws(() => lib.linkImports(code, urls), /only import from Svelte/);
+  assert.equal(
+    lib.linkImports(`import * as $ from 'svelte/internal/client';\nimport { onMount } from "svelte";`, urls),
+    `import * as $ from 'blob:a';\nimport { onMount } from "blob:b";`,
+  );
+  assert.throws(() => lib.linkImports(`import x from './x.js'`, urls), /not "\.\/x\.js"/);
+});
+
+test('reexport: named members of a global module', () => {
+  const src = lib.reexport('__g', 'svelte/internal/client', ['fade', 'if', 'default', 'bad-name']);
+  assert.equal(
+    src,
+    'const M = globalThis["__g"]["svelte/internal/client"];\nconst _0 = M.fade;\nconst _1 = M.if;\n' +
+      'export { _0 as fade, _1 as if };\nexport default M.default;\n',
+  );
+});

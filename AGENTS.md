@@ -63,7 +63,7 @@ Always finish with `npm run check` passing.
 - npm packs every root `README*` file and may pick the wrong one for the package page: translations live in `i18n/`.
 - When you change the builder ↔ editor messages, **bump `BRIDGE`** in both `nodes/tessera.html` and `ui/src/lib/layout.svelte.js`. An editor tab opened before an upgrade keeps running old code; the builder detects the mismatch and asks to reload instead of failing silently.
 - **Don't spread attributes** (`<input {...props}>`) in widgets or builder components: it pulls Svelte's spread runtime (~1.5 KB) into the core every dashboard downloads, even when only a lazy chunk uses it. Pass each attribute explicitly. `npm run size` shows the core growing.
-- The **Template** widget (`tessera-template`) renders author HTML in a Shadow DOM: the page's reset wins over `:host` rules, so the tile padding is set outside (`--tile-pad`). Don't use `$state.snapshot` in widgets: it moves into the core bundle (the template copies with JSON).
+- The **Template** widget (`tessera-template`) renders author HTML in a Shadow DOM: the page's reset wins over `:host` rules, so the tile padding is set outside (`--tile-pad`). Don't use `$state.snapshot` in widgets: it moves into the core bundle (the template copies with JSON). **Svelte templates** use a standalone Svelte runtime and compiler, built by `ui/scripts/build-svelte.mjs` into `dist/svelte/` (and `docs/public/svelte/`) and loaded with `import()` by `ui/src/lib/svelte-load.js`: never import `svelte/compiler` or the whole `svelte/internal/client` from the app, or the full runtime lands in the core (it went from 43 to 62 KB in a test).
 - The docs use Tailwind **without preflight**; live demos get a scoped reset in `docs/src/styles/docs.css`.
 
 ## Releasing
