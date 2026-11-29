@@ -10,7 +10,7 @@ Tessera is a dashboard for Node-RED: a set of Node-RED nodes (`tessera-*`) plus 
 
 ```bash
 npm install          # all workspaces (root, ui, docs)
-npm run check        # format check + tests + app build + docs build (run before finishing)
+npm run check        # format check + tests + app build + size budget + docs build (run before finishing)
 npm test             # runtime tests only (node:test, ~2 s)
 npm run build        # build the SPA into dist/
 npm run format       # apply Prettier
@@ -27,7 +27,7 @@ Always finish with `npm run check` passing.
 - **Message contract**: `msg.payload` → value, `msg.ui` → props, outputs carry `{ payload, topic, _client: { id } }`. A message with `_client.id` goes only to that browser and is not stored.
 - `ui/src/lib/store.svelte.js`: reactive client state (Svelte 5 runes) and the socket. Chart points are kept outside the reactive tree on purpose (performance).
 - `ui/src/widgets/*.svelte`: one component per widget, registered in `ui/src/widgets/index.js`. Each receives `w` (`{ id, type, props, state, width, height }`).
-- **Layout editor**: `ui/src/lib/layout.svelte.js` (draft/undo/apply) + `ui/src/shell/PageView.svelte` (regions, drag & resize) run in the dashboard opened with `?edit`. They talk to the Node-RED editor that opened the window via `postMessage` (`hello` → `state`, `apply` → `applied`); the bridge and the *Tessera* sidebar tab live in the last `<script>` of `nodes/tessera.html`. The editor stays the source of truth: changes become undoable node edits.
+- **Visual builder**: loaded on demand (`import('./builder/index.js')` in `App.svelte`) only when the dashboard is opened with `?edit`. `ui/src/lib/edit-state.svelte.js` is the small part the dashboard always has (edit-mode flag, draft geometry); `ui/src/lib/layout.svelte.js` (draft/undo/apply), `ui/src/lib/catalog.js`, the panels in `ui/src/shell/` and the page editing in `ui/src/builder/` (drag, resize, region handles) are only in the builder chunk. `PageView.svelte` renders pages and takes the builder as an optional prop. The builder talks to the Node-RED editor that opened the window via `postMessage` (`hello` → `state`, `apply` → `applied`); the bridge and the *Tessera* sidebar tab live in the last `<script>` of `nodes/tessera.html`. The editor stays the source of truth: changes become undoable node edits.
 - `docs/`: Astro Starlight. `docs/src/components/Demo.svelte` renders the real widgets fed by a simulated runtime (`dispatch()` from the store).
 
 ## Catalog for tools and agents
@@ -49,7 +49,7 @@ Always finish with `npm run check` passing.
 - **Colors only from tokens** (`ui/src/tokens.css`). Use Tailwind token utilities (`bg-surface`, `text-muted`, `border-line`) or `var(--token)`. Verify dark **and** light themes.
 - Svelte 5 runes (`$state`, `$derived`, `$effect`, `$props`). No legacy stores.
 - Formatting: Prettier (`npm run format`). Conventional Commits for messages.
-- Keep dependencies minimal; the bundle is ~110 KB gzipped (JS + CSS, builder included) and should stay small. Icons are fetched lazily from `dist/icons/` (Lucide, copied at build time); never import icon sets into the bundle.
+- Keep dependencies minimal. A dashboard downloads ~60 KB gzipped up front (entry JS + CSS); **`npm run size` enforces a 65 KB budget** (part of `npm run check` and CI). uPlot and the builder are separate chunks loaded with `import()`: never import them statically from the dashboard code. Icons are fetched lazily from `dist/icons/` (Lucide, copied at build time); never import icon sets into the bundle.
 - Do not commit build output (`dist/`, `docs/dist/`, `**/public/icons`).
 
 ## Known pitfalls

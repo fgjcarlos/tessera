@@ -1,5 +1,13 @@
+<script module>
+  let loadedUPlot = null;
+  let loading = null;
+  function loadUPlot() {
+    loading ??= import('uplot').then((m) => (loadedUPlot = m.default));
+    return loading;
+  }
+</script>
+
 <script>
-  import uPlot from 'uplot';
   import { subscribe } from '../lib/store.svelte.js';
   import { resolved } from '../lib/theme.svelte.js';
   import { fmt } from '../lib/format.js';
@@ -27,8 +35,13 @@
     return { keys: [...idx.keys()], data: [xs, ...ys] };
   }
 
+  // uPlot is loaded on demand: pages without charts never download it.
+  let uPlot = $state.raw(loadedUPlot);
+  if (!uPlot) loadUPlot().then((m) => (uPlot = m));
+
   $effect(() => {
     const dark = resolved() === 'dark'; // re-create on theme change
+    if (!uPlot) return;
     const unit = w.props.unit;
     const windowS = w.props.window;
     void dark;
