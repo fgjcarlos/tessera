@@ -182,12 +182,11 @@
     position: relative;
     display: flex;
     gap: 12px;
-    padding: 13px 12px 13px 14px;
+    padding: 13px 12px 13px 13px;
     overflow: hidden;
     border-radius: 12px;
-    border: 1px solid var(--line-strong);
-    border-left: 3px solid var(--c);
-    background: color-mix(in srgb, var(--surface) 94%, var(--c));
+    border: 1px solid color-mix(in srgb, var(--c) 35%, var(--line-strong));
+    background: color-mix(in srgb, var(--surface) 92%, var(--c));
     color: var(--fg);
     box-shadow: 0 14px 34px -12px rgb(0 0 0 / 0.45);
     pointer-events: auto;
