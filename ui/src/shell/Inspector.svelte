@@ -2,6 +2,7 @@
   import Icon from '../lib/Icon.svelte';
   import IconPicker from './IconPicker.svelte';
   import StatesField from './StatesField.svelte';
+  import OptionsField from './OptionsField.svelte';
   import { ui } from '../lib/store.svelte.js';
   import { CATALOG, sharedFields, PAYLOAD_TYPES } from '../lib/catalog.js';
   import { REGIONS, TEMPLATES, regionsOf } from '../lib/regions.js';
@@ -177,6 +178,14 @@
         value={v === MIXED ? null : v}
         colors={f.options}
         swatch={SWATCH}
+        onedit={(list) => setField(ids, f.key, list)}
+        onstep={(list) => oneStep(() => setField(ids, f.key, list))}
+        onfocus={startEdit}
+        onblur={stopEdit}
+      />
+    {:else if f.type === 'options'}
+      <OptionsField
+        value={v === MIXED ? null : v}
         onedit={(list) => setField(ids, f.key, list)}
         onstep={(list) => oneStep(() => setField(ids, f.key, list))}
         onfocus={startEdit}

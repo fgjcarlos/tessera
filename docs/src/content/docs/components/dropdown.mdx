@@ -1,0 +1,84 @@
+---
+title: Dropdown
+description: Pick one value from a list — mode, recipe, equipment — with search for long lists.
+sidebar: { order: 13 }
+---
+
+import Demo from '../../../components/Demo.svelte';
+
+Lets the operator pick one value from a list. Options are set in the editor (label and a typed value) or sent at runtime in `msg.options`. Long lists get a search box, and the whole list works with the keyboard.
+
+<Demo
+  client:only="svelte"
+  type="dropdown"
+  width={340}
+  props={{
+    label: 'Operating mode',
+    icon: 'settings-2',
+    options: [
+      { label: 'Automatic', value: 'auto' },
+      { label: 'Manual', value: 'manual' },
+      { label: 'Maintenance', value: 'maint' },
+    ],
+  }}
+  state={{ value: 'auto' }}
+/>
+
+### Long list with search and numeric values
+
+<Demo
+  client:only="svelte"
+  type="dropdown"
+  width={340}
+  props={{
+    label: 'Recipe',
+    icon: 'book-open',
+    placeholder: 'Pick a recipe',
+    options: [
+      'Olive oil 0.5 L',
+      'Olive oil 1 L',
+      'Olive oil 5 L',
+      'Sunflower oil 1 L',
+      'Sunflower oil 5 L',
+      'Vinegar 0.5 L',
+      'Vinegar 1 L',
+      'Dressing 250 ml',
+      'Dressing 500 ml',
+      'Cleaning cycle',
+    ].map((label, i) => ({ label, value: 100 + i })),
+  }}
+/>
+
+## Properties
+
+| Property | Type | Default | Description |
+|---|---|---|---|
+| `label` | string | `Select` | Title above the list |
+| `icon` | string | | [Lucide](https://lucide.dev/icons) icon before the label |
+| `placeholder` | string | `Select…` | Shown when nothing is selected |
+| `options` | array | | `{ label, value }` items; in the editor each value has a type: text, number or boolean |
+| `disabled` | boolean | `false` | Set with `msg.ui` to lock the selection |
+
+Lists with more than 8 options show a search box (matches labels and values, all words).
+
+## Input
+
+```js
+msg.payload = 'manual';                     // select by value (no output unless "Pass input messages through")
+msg.payload = null;                         // clear the selection
+msg.options = ['Line 1', 'Line 2'];         // replace the options: strings…
+msg.options = [{ label: 'Recipe A', value: 101 }, { label: 'Recipe B', value: 102 }]; // …or label/value
+msg.ui = { disabled: true };                // lock while a batch runs
+```
+
+`msg.options` with `msg._client` changes the list only for that browser and isn't stored.
+
+## Output
+
+When the user picks an option:
+
+```js
+{ payload: 101, topic: 'recipe', _client: { id: 'c7f…' } }  // the value keeps its type
+```
+
+Only values in the list are ever sent, whatever a browser asks for.

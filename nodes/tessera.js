@@ -234,6 +234,7 @@ module.exports = function (RED) {
             Object.assign(w.def.props, msg.ui);
             hub.deliver(msg, { t: 'props', id: node.id, props: msg.ui });
           }
+          if (spec.message) spec.message(msg, w); // widget-specific msg properties (msg.options…)
           if (spec.input && Object.prototype.hasOwnProperty.call(msg, 'payload')) {
             spec.input(msg, w);
           }
@@ -288,6 +289,57 @@ module.exports = function (RED) {
       const v = !!value;
       w.setState({ value: v }, null, clientId);
       w.emit(v, clientId);
+    },
+  });
+
+  // Dropdown options: same rules as ui/src/lib/options.js (normalizeOptions).
+  function typed(value, type) {
+    if (type === 'num') return Number(value);
+    if (type === 'bool') return value === true || value === 'true';
+    return value;
+  }
+  function normalizeOptions(list) {
+    if (!Array.isArray(list)) return [];
+    return list
+      .map((o) => {
+        if (o === null || o === undefined) return null;
+        if (typeof o !== 'object') return { label: String(o), value: o };
+        if (o.value === undefined || o.value === null || o.value === '') return null;
+        const value = typed(o.value, o.type);
+        if (typeof value === 'number' && !Number.isFinite(value)) return null;
+        return { label: o.label === undefined || o.label === '' ? String(value) : String(o.label), value };
+      })
+      .filter(Boolean);
+  }
+  const sameValue = (a, b) => a === b || (a != null && b != null && String(a) === String(b));
+
+  defineWidget('tessera-dropdown', {
+    props: (c) => ({
+      label: c.label || 'Select',
+      icon: c.uiIcon || '',
+      placeholder: c.placeholder || '',
+      options: normalizeOptions(c.options),
+    }),
+    initial: () => ({ value: null }),
+    message(msg, w) {
+      if (!Array.isArray(msg.options)) return;
+      const options = normalizeOptions(msg.options);
+      if (!(msg._client && msg._client.id)) w.def.props.options = options;
+      hub.deliver(msg, { t: 'props', id: w.node.id, props: { options } });
+    },
+    input(msg, w) {
+      const opt = w.def.props.options.find((o) => sameValue(o.value, msg.payload));
+      const v = msg.payload === null || msg.payload === '' ? null : opt ? opt.value : msg.payload;
+      w.setState({ value: v }, msg);
+      if (w.config.passthru) w.node.send(msg);
+    },
+    event(ev, value, w, clientId) {
+      if (ev !== 'change') return;
+      // Only values that are in the list: a browser can't make the node emit anything else.
+      const opt = w.def.props.options.find((o) => sameValue(o.value, value));
+      if (!opt) return;
+      w.setState({ value: opt.value }, null, clientId);
+      w.emit(opt.value, clientId);
     },
   });
 

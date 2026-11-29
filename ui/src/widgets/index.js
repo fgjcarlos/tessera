@@ -7,6 +7,7 @@ import Chart from './Chart.svelte';
 import Text from './Text.svelte';
 import Status from './Status.svelte';
 import Progress from './Progress.svelte';
+import Dropdown from './Dropdown.svelte';
 
 export const registry = {
   button: Button,
@@ -18,4 +19,5 @@ export const registry = {
   text: Text,
   status: Status,
   progress: Progress,
+  dropdown: Dropdown,
 };
