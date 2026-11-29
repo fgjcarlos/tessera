@@ -7,6 +7,7 @@ import { ui } from './store.svelte.js';
 
 const KEYS = ['width', 'height', 'order', 'region'];
 const PAGE_KEYS = ['layout', 'regions', 'fit', 'fullWidth'];
+const APP_KEYS = ['nav', 'kioskRotate'];
 const hasWindow = typeof window !== 'undefined';
 const clone = (v) => JSON.parse(JSON.stringify(v));
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -18,7 +19,9 @@ export const layout = $state({
   draft: {}, // widget id -> geometry being edited
   pageBaseline: {}, // page id -> { layout, regions, fit, fullWidth }
   pageDraft: {},
-  history: [], // previous { draft, pageDraft } snapshots, for undo
+  appBaseline: {}, // app (tessera-base) id -> { nav, kioskRotate }
+  appDraft: {},
+  history: [], // previous { draft, pageDraft, appDraft } snapshots, for undo
   dragging: null, // widget id or region id being moved or resized
   notice: '',
 });
@@ -45,6 +48,16 @@ export function pageGeom(p) {
   };
 }
 
+/** App-level settings to render with (navigation style, kiosk rotation). */
+export function appGeom(app) {
+  const d = layout.active && app?.id ? layout.appDraft[app.id] : null;
+  const nav = d?.nav ?? app?.nav;
+  return {
+    nav: nav === 'tabs' || !nav ? 'topbar' : nav,
+    kioskRotate: d?.kioskRotate ?? app?.kioskRotate ?? 0,
+  };
+}
+
 const pick = (g) => ({ width: g.width, height: g.height, order: g.order, region: g.region ?? 'main' });
 const pickPage = (p) => ({
   layout: p.layout ?? 'grid',
@@ -52,7 +65,15 @@ const pickPage = (p) => ({
   fit: !!p.fit,
   fullWidth: !!p.fullWidth,
 });
-const snapshot = () => ({ draft: clone(layout.draft), pageDraft: clone(layout.pageDraft) });
+const pickApp = (a) => ({
+  nav: a.nav === 'tabs' || !a.nav ? 'topbar' : a.nav,
+  kioskRotate: Number(a.kioskRotate) || 0,
+});
+const snapshot = () => ({
+  draft: clone(layout.draft),
+  pageDraft: clone(layout.pageDraft),
+  appDraft: clone(layout.appDraft),
+});
 
 /** Seed drafts from deployed widgets and pages (editor values win when linked). */
 export function syncFromWidgets() {
@@ -64,6 +85,18 @@ export function syncFromWidgets() {
     if (!layout.pageBaseline[p.id]) layout.pageBaseline[p.id] = pickPage(p);
     if (!layout.pageDraft[p.id]) layout.pageDraft[p.id] = clone(layout.pageBaseline[p.id]);
   }
+  const app = ui.app;
+  if (app?.id) {
+    if (!layout.appBaseline[app.id]) layout.appBaseline[app.id] = pickApp(app);
+    if (!layout.appDraft[app.id]) layout.appDraft[app.id] = clone(layout.appBaseline[app.id]);
+  }
+}
+
+/** One-shot app change (navigation picker): its own undo step. */
+export function changeApp(id, patch) {
+  begin(`app:${id}`);
+  layout.appDraft[id] = { ...layout.appDraft[id], ...patch };
+  end();
 }
 
 /** Start a gesture: remember the drafts so it can be undone as one step. */
@@ -116,12 +149,14 @@ export function undo() {
   if (!prev) return;
   layout.draft = prev.draft;
   layout.pageDraft = prev.pageDraft;
+  layout.appDraft = prev.appDraft;
 }
 
 export function revert() {
   layout.history.push(snapshot());
   layout.draft = clone(layout.baseline);
   layout.pageDraft = clone(layout.pageBaseline);
+  layout.appDraft = clone(layout.appBaseline);
 }
 
 /** What differs from the editor: { widgets: {id: diff}, pages: {id: diff} }. */
@@ -142,12 +177,20 @@ export function changes() {
     for (const k of PAGE_KEYS) if (!same(d[k], b[k])) diff[k] = clone(d[k]);
     if (Object.keys(diff).length) pages[id] = diff;
   }
-  return { widgets, pages };
+  const apps = {};
+  for (const [id, d] of Object.entries(layout.appDraft)) {
+    const b = layout.appBaseline[id];
+    if (!b) continue;
+    const diff = {};
+    for (const k of APP_KEYS) if (!same(d[k], b[k])) diff[k] = d[k];
+    if (Object.keys(diff).length) apps[id] = diff;
+  }
+  return { widgets, pages, apps };
 }
 
 export function changeCount() {
   const c = changes();
-  return Object.keys(c.widgets).length + Object.keys(c.pages).length;
+  return Object.keys(c.widgets).length + Object.keys(c.pages).length + Object.keys(c.apps).length;
 }
 
 // ------------------------------------------------------------ editor link
@@ -163,8 +206,8 @@ function post(msg) {
 
 export function apply(deploy = false) {
   const c = changes();
-  if (!layout.linked || !(Object.keys(c.widgets).length || Object.keys(c.pages).length)) return;
-  post({ type: 'apply', changes: c.widgets, pages: c.pages, deploy });
+  if (!layout.linked || !changeCount()) return;
+  post({ type: 'apply', changes: c.widgets, pages: c.pages, apps: c.apps, deploy });
 }
 
 if (layout.active && hasWindow) {
@@ -182,11 +225,16 @@ if (layout.active && hasWindow) {
         layout.pageBaseline[id] = pickPage(p);
         layout.pageDraft[id] = pickPage(p);
       }
+      for (const [id, a] of Object.entries(m.apps ?? {})) {
+        layout.appBaseline[id] = pickApp(a);
+        layout.appDraft[id] = pickApp(a);
+      }
       layout.history = [];
     }
     if (m.type === 'applied') {
       layout.baseline = clone(layout.draft);
       layout.pageBaseline = clone(layout.pageDraft);
+      layout.appBaseline = clone(layout.appDraft);
       layout.notice = m.deployed
         ? 'Applied and deploying…'
         : `Applied to Node-RED (${m.count} change${m.count === 1 ? '' : 's'}). Deploy to publish.`;

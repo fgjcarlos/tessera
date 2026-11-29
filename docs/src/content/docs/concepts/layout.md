@@ -29,12 +29,40 @@ The editor shows the deployed widgets (deploy new widgets first) and picks up la
 
 ## Navigation
 
-On the **app** config node, choose how pages are listed:
+Choose how people move between pages on the **app** config node, or visually from the layout editor (toolbar → layout picker → *Navigation*).
 
-- **Tabs**: a horizontal bar at the top. Best for a few pages.
-- **Sidebar**: a vertical menu on the left with page icons. Becomes a drawer on phones.
+### Top bar
 
-Give each page an **icon** (any [Lucide](https://lucide.dev/icons) name) on the **page** config node.
+A classic website header: brand on the left, page links with an underline on the current page, status and theme on the right. With many pages the links scroll horizontally; on phones they fold into a menu.
+
+![Top bar navigation](/tessera/img/nav-topbar.jpg)
+
+### Sidebar
+
+A vertical menu with page icons. The button at the bottom **collapses it to an icon rail**; each viewer's choice is remembered in their browser. On phones it becomes a drawer.
+
+![Sidebar navigation](/tessera/img/nav-sidebar.jpg)
+
+![Collapsed sidebar](/tessera/img/nav-sidebar-collapsed.jpg)
+
+### Sidebar + top bar
+
+The sidebar plus a header that shows the current page's icon and title, the connection status and the theme switch.
+
+![Sidebar and top bar](/tessera/img/nav-sidebar-topbar.jpg)
+
+### Kiosk
+
+No navigation at all: the page fills the screen, ideal for wall displays and fixed panels. Moving the pointer shows a small HUD with the connection status and page dots.
+
+- **Rotate pages** every *N* seconds (0 = off). Rotation pauses for 30 s after someone touches the screen.
+- Arrow keys ← → switch pages.
+
+![Kiosk mode](/tessera/img/nav-kiosk.jpg)
+
+### Page icons
+
+Give each page an **icon** (any [Lucide](https://lucide.dev/icons) name) on the **page** config node. Sidebars always show icons; the top bar shows them when set.
 
 ## Page layouts
 

@@ -113,6 +113,7 @@ module.exports = function (RED) {
   });
 
   // --------------------------------------------------------- config nodes
+  const NAV_STYLES = ['topbar', 'sidebar', 'sidebar-topbar', 'kiosk'];
   const PAGE_LAYOUTS = [
     'grid',
     'sidebar-left',
@@ -155,7 +156,9 @@ module.exports = function (RED) {
       title: config.title || 'tessera',
       theme: config.theme || 'dark',
       accent: config.accent || 'teal',
-      nav: config.nav === 'sidebar' ? 'sidebar' : 'tabs',
+      nav: NAV_STYLES.includes(config.nav) ? config.nav : 'topbar', // 'tabs' (≤0.1) → topbar
+      kioskRotate: Math.min(3600, Math.max(0, Math.round(Number(config.kioskRotate) || 0))),
+      id: this.id,
       path: p,
     };
     mountStatic(p);

@@ -84,14 +84,14 @@ function client() {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-let page, stat, sw, btn, page2, bandStat, lost;
+let base, page, stat, sw, btn, page2, bandStat, lost;
 
 before(async () => {
   server = http.createServer();
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   port = server.address().port;
   require('../nodes/tessera.js')(fakeRED());
-  create('tessera-base', { title: 'Test', path: 'tessera', nav: 'sidebar' });
+  base = create('tessera-base', { title: 'Test', path: 'tessera', nav: 'sidebar', kioskRotate: '15' });
   page = create('tessera-page', { title: 'Home', path: 'home', layout: 'sidebar-right', uiIcon: 'house' });
   stat = create('tessera-stat', { page: page.id, label: 'Temp', unit: '°C', uiIcon: 'thermometer' });
   sw = create('tessera-switch', { page: page.id, label: 'Pump', topic: 'pump', region: 'side' });
@@ -210,5 +210,14 @@ test('region templates: layout, sanitized region sizes, fit and full width', asy
   assert.equal(p.fullWidth, true);
   assert.equal(init.widgets.find((w) => w.id === bandStat.id).region, 'band');
   assert.equal(init.widgets.find((w) => w.id === lost.id).region, 'main');
+  ws.close();
+});
+
+test('app settings: navigation style, kiosk rotation and app id for the layout editor', async () => {
+  const ws = await client();
+  const { app } = ws.inbox[0];
+  assert.equal(app.nav, 'sidebar');
+  assert.equal(app.kioskRotate, 15);
+  assert.equal(app.id, base.id);
   ws.close();
 });

@@ -1,11 +1,52 @@
 <script>
   import Icon from '../lib/Icon.svelte';
-  import { layout, changeCount, undo, revert, apply, pageGeom, changePage } from '../lib/layout.svelte.js';
+  import { ui } from '../lib/store.svelte.js';
+  import {
+    layout,
+    changeCount,
+    undo,
+    revert,
+    apply,
+    pageGeom,
+    changePage,
+    appGeom,
+    changeApp,
+  } from '../lib/layout.svelte.js';
   import { TEMPLATES, REGIONS } from '../lib/regions.js';
 
   let { page } = $props();
   const count = $derived(changeCount());
   const pg = $derived(page ? pageGeom(page) : null);
+  const app = $derived(appGeom(ui.app));
+
+  const NAVS = [
+    { id: 'topbar', label: 'Top bar' },
+    { id: 'sidebar', label: 'Sidebar' },
+    { id: 'sidebar-topbar', label: 'Sidebar + bar' },
+    { id: 'kiosk', label: 'Kiosk' },
+  ];
+  /** Schematic of a navigation style: chrome (nav) rects + the page area. */
+  function navThumb(id) {
+    const page = { x: 0, y: 0, w: 48, h: 32, main: true };
+    if (id === 'topbar')
+      return [
+        { x: 0, y: 0, w: 48, h: 6 },
+        { ...page, y: 9, h: 23 },
+      ];
+    if (id === 'sidebar')
+      return [
+        { x: 0, y: 0, w: 12, h: 32 },
+        { ...page, x: 15, w: 33 },
+      ];
+    if (id === 'sidebar-topbar')
+      return [
+        { x: 0, y: 0, w: 12, h: 32 },
+        { x: 15, y: 0, w: 33, h: 6 },
+        { ...page, x: 15, y: 9, w: 33, h: 23 },
+      ];
+    return [page];
+  }
+  const setNav = (nav) => ui.app.id && app.nav !== nav && changeApp(ui.app.id, { nav });
   let picker = $state(false);
 
   /** Schematic of a template: one rect per region, laid out like the page grid. */
@@ -51,7 +92,8 @@
 
 <div class="toolbar-wrap" role="toolbar" aria-label="Layout editor">
   {#if picker && pg}
-    <div class="picker" role="dialog" aria-label="Page layout">
+    <div class="picker" role="dialog" aria-label="Page layout and navigation">
+      <p class="section">Page layout</p>
       <div class="grid">
         {#each Object.entries(TEMPLATES) as [id, t] (id)}
           <button class="tpl" class:current={pg.layout === id} onclick={() => choose(id)}>
@@ -64,6 +106,37 @@
           </button>
         {/each}
       </div>
+      <p class="section">Navigation</p>
+      <div class="grid nav-grid">
+        {#each NAVS as n (n.id)}
+          <button class="tpl" class:current={app.nav === n.id} onclick={() => setNav(n.id)} disabled={!ui.app.id}>
+            <svg viewBox="0 0 48 32" width="64" height="43" aria-hidden="true">
+              {#each navThumb(n.id) as r, i (i)}
+                <rect x={r.x} y={r.y} width={r.w} height={r.h} rx="2.5" class:main={r.main} />
+              {/each}
+            </svg>
+            <span>{n.label}</span>
+          </button>
+        {/each}
+      </div>
+      {#if app.nav === 'kiosk'}
+        <label class="toggle">
+          <span><b>Rotate pages</b> every</span>
+          <input
+            class="num-input"
+            type="number"
+            min="0"
+            max="3600"
+            value={app.kioskRotate}
+            onchange={(e) =>
+              changeApp(ui.app.id, {
+                kioskRotate: Math.max(0, Math.min(3600, Math.round(Number(e.currentTarget.value) || 0))),
+              })}
+          />
+          <span>seconds (0 = off)</span>
+        </label>
+      {/if}
+      <p class="section">Page</p>
       <div class="toggles">
         <label class="toggle">
           <input
@@ -96,7 +169,16 @@
   <div class="toolbar">
     <span class="title">
       <span class="dot"></span>
-      <span class="page">{page?.title ?? ''}</span>
+      <select
+        class="page-select"
+        value={page?.path}
+        onchange={(e) => (location.hash = `#/${e.currentTarget.value}`)}
+        aria-label="Page"
+      >
+        {#each ui.pages as p (p.id)}
+          <option value={p.path}>{p.title}</option>
+        {/each}
+      </select>
     </span>
 
     <button class="tb text" class:open={picker} onclick={() => (picker = !picker)} title="Page layout" disabled={!pg}>
@@ -164,6 +246,8 @@
   .picker {
     padding: 12px;
     width: min(560px, calc(100vw - 24px));
+    max-height: calc(100dvh - 120px);
+    overflow-y: auto;
   }
   .grid {
     display: grid;
@@ -205,6 +289,58 @@
   .tpl.current svg rect.main {
     fill: color-mix(in srgb, var(--accent) 40%, var(--surface-3));
   }
+  .section {
+    margin: 2px 4px 8px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--faint);
+  }
+  .section:not(:first-child) {
+    margin-top: 14px;
+  }
+  .nav-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .num-input {
+    width: 64px;
+    height: 28px;
+    padding: 0 8px;
+    border-radius: 7px;
+    border: 1px solid var(--line-strong);
+    background: var(--surface-2);
+    color: var(--fg);
+    font-variant-numeric: tabular-nums;
+  }
+  .page-select {
+    max-width: 160px;
+    height: 30px;
+    padding: 0 26px 0 8px;
+    border-radius: 8px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--fg);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+    appearance: none;
+    background-image:
+      linear-gradient(45deg, transparent 50%, var(--muted) 50%),
+      linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+    background-position:
+      calc(100% - 13px) 13px,
+      calc(100% - 9px) 13px;
+    background-size: 4px 4px;
+    background-repeat: no-repeat;
+  }
+  .page-select:hover {
+    background-color: var(--surface-3);
+  }
+  .page-select option {
+    background: var(--surface);
+    color: var(--fg);
+  }
   .toggles {
     display: grid;
     gap: 6px;
@@ -229,7 +365,7 @@
     color: var(--fg);
     font-weight: 600;
   }
-  .toggle input {
+  .toggle input[type='checkbox'] {
     width: 16px;
     height: 16px;
     accent-color: var(--accent);
@@ -249,11 +385,6 @@
     border-radius: 50%;
     background: var(--accent);
     box-shadow: 0 0 0 3px var(--accent-soft);
-  }
-  .page {
-    max-width: 140px;
-    overflow: hidden;
-    text-overflow: ellipsis;
   }
   .sep {
     width: 1px;
