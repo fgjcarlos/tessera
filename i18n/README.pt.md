@@ -42,6 +42,10 @@ Ou procure `@fgjcarlos/node-red-tessera` em **Manage palette → Install** no No
 
 ## Primeiros passos
 
+**Para vê-lo funcionando:** importe **Menu → Import → Examples → @fgjcarlos/node-red-tessera → tessera-demo**, faça o deploy e abra `http://localhost:1880/tessera`. Simula uma pequena fábrica: valores ao vivo, um gráfico, controles, uma tabela de lotes e uma página de produção com notificações.
+
+**Do zero:**
+
 1. Arraste um nó **stat** para o fluxo e crie uma **página** nas configurações dele.
 2. Conecte qualquer número, por exemplo um inject que se repete a cada segundo.
 3. Faça o deploy e abra `http://localhost:1880/tessera`.

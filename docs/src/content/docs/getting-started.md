@@ -19,7 +19,7 @@ Tessera is in early development (v0.x). Expect breaking changes until 1.0.
 
 ## Try the demo
 
-In Node-RED open **Menu → Import → Examples → @fgjcarlos/node-red-tessera → tessera-demo**, deploy, and open **http://localhost:1880/tessera**. It simulates a small plant with live values, a chart and controls.
+In Node-RED open **Menu → Import → Examples → @fgjcarlos/node-red-tessera → tessera-demo**, deploy, and open **http://localhost:1880/tessera**. It simulates a small plant: live values, a chart, controls, a batches table and a production page (text, status, progress, dropdown, inputs and notifications).
 
 ## Your first dashboard
 

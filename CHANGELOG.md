@@ -5,6 +5,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Changed
+
+- The example flow gains a *Production* page that uses every remaining node: text, status, progress (bar and tanks), dropdown, number and text inputs, a toast when a batch starts and a confirmation dialog for a simulated fault. Every Tessera node now appears in an example (a Flow Library scorecard check).
+- README: images and links use absolute URLs, so they show on npm and the Flow Library; the quick start points to the example flow first.
+
 ## [0.3.0] - 2026-11-29
 
 **Essentials.** Seven new widgets cover most real dashboards and HMIs: text, status, progress, dropdown, input, notifications and a data table. Each one works in the builder from day one, and a machine-readable catalog lets AI agents and tools build dashboards too.
