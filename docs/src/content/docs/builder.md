@@ -17,9 +17,11 @@ The builder starts from what the Node-RED editor has, including changes you have
 
 ## Add widgets
 
-The **Components** palette on the left lists every widget with its default size, grouped by category (*Indicators*, *Charts*, *Controls*…). Collapse the sections you don't use, or search: names, descriptions and tags all match (try *toggle*, *trend* or *setpoint*).
+The **Components** palette on the left lists every widget with its default size, grouped by category (*Indicators*, *Charts*, *Data*, *Controls*, *Inputs*, *Feedback*). Collapse the sections you don't use, or search: names, descriptions and tags all match (try *toggle*, *trend* or *setpoint*).
 
 **Drag** a widget onto the page — the main grid, a sidebar or a band — and drop it where you want it. It appears straight away with sample data, marked **NEW**. Drop it outside the page to cancel, or click **×** to discard it.
+
+**Feedback** widgets ([notifications](/tessera/components/notification/)) don't take a place on the grid: they show on every page. **Click** one in the palette to add it; the palette lists them under *Feedback on this dashboard*, with a button to preview each one. On *Apply* they go to a *Feedback* group in the *Tessera UI* flow.
 
 ### Page templates
 
@@ -33,6 +35,8 @@ Templates build a whole page at once, with sample data so it looks right before 
 | **Control panel** | Sidebar right | process chart and KPIs; switches, setpoint sliders, Start/Stop in the sidebar |
 | **Trend** | Top band | 4 KPIs in the band, a large chart |
 | **Overview** | Band + sidebar | KPI band, gauge and chart, controls on the side |
+| **Alarms** | Top band | device states (running, stopped, fault) in the band, alarm count, last event and an alarm log table |
+| **Production** | Sidebar right | machine state, batch progress and three tank levels; recipe, batch size, operator and Start/Abort in the sidebar |
 
 - **Drag** a template onto the page to add its widgets. An empty page also takes the template's layout; otherwise the widgets go into the regions the page has.
 - **+ page** creates a new page from the template.

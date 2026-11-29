@@ -36,7 +36,7 @@ Instead of configuring widgets one by one, open the [visual builder](/tessera/bu
 
 ## Add controls
 
-Input widgets (**button**, **switch**, **slider**) send a message when someone uses them:
+Input widgets (**button**, **switch**, **slider**, **dropdown**, **input**, and **table** row clicks) send a message when someone uses them:
 
 ```json
 { "payload": true, "topic": "pump", "_client": { "id": "c3-lq0z1" } }

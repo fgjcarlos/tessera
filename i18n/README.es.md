@@ -24,7 +24,7 @@
 - **Se ve bien desde el primer momento.** Temas claro y oscuro, tipografía limpia y espaciado cuidado. Sin escribir CSS.
 - **Un único contrato de mensajes.** `msg.payload` fija el valor y `msg.ui` cambia cualquier propiedad en tiempo de ejecución, igual en todos los widgets.
 - **El estado vive en el servidor.** Un navegador nuevo ve al instante los valores actuales y el histórico de las gráficas.
-- **Ligero y rápido.** Unos 50 KB comprimidos (Svelte 5 + uPlot), fluido en tablets de planta.
+- **Ligero y rápido.** Unos 110 KB comprimidos (Svelte 5 + uPlot), editor visual incluido, fluido en tablets de planta.
 - **Más de 2.400 iconos** de [Lucide](https://lucide.dev/icons), cargados bajo demanda.
 
 > [!NOTE]

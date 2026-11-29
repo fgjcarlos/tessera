@@ -116,6 +116,16 @@ test('page templates are valid: known widgets, regions of their layout, sane siz
       const w = newWidget(spec.type, 'p', 'x', spec);
       assert.ok(w.width >= 1 && w.width <= 12 && w.height >= 1, `${t.id}: size`);
       assert.ok(w.props.label, `${t.id}: every widget has a label`);
+      if (spec.type === 'table' && spec.rows) {
+        assert.equal(w.state.rows.length, spec.rows.length, `${t.id}: table sample rows`);
+        for (const c of spec.props.columns ?? []) assert.ok(c.key in spec.rows[0], `${t.id}: column ${c.key}`);
+      }
+      if (spec.type === 'dropdown' && spec.base !== undefined) {
+        assert.ok(
+          spec.props.options.some((o) => o.value === spec.base),
+          `${t.id}: dropdown value in options`,
+        );
+      }
       if (spec.type === 'chart') {
         const names = new Set(seriesFor(spec).map((p) => p[1]));
         assert.deepEqual([...names], spec.series ?? ['value']);
