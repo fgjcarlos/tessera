@@ -58,6 +58,12 @@ Always finish with `npm run check` passing.
 - When you change the builder ↔ editor messages, **bump `BRIDGE`** in both `nodes/tessera.html` and `ui/src/lib/layout.svelte.js`. An editor tab opened before an upgrade keeps running old code; the builder detects the mismatch and asks to reload instead of failing silently.
 - The docs use Tailwind **without preflight**; live demos get a scoped reset in `docs/src/styles/docs.css`.
 
+## Releasing
+
+1. Move the *Unreleased* entries in `CHANGELOG.md` under a new version heading and merge that to `main`.
+2. `npm version <x.y.z>` and `git push --follow-tags`. The `v*` tag triggers GitHub Actions: publish to npm (trusted publishing), create the GitHub release with the notes from that CHANGELOG section, and deploy the docs.
+3. **Refresh the Node-RED Flow Library**: it doesn't pick up new npm versions reliably, and the editor's *Manage palette* installs from its catalogue. Once the version is on npm, submit the module again at <https://flows.nodered.org/add/node> (signed in) and check that `catalogue.nodered.org/catalogue.json` lists the new version. Until then, users get the previous version from the palette.
+
 ## Boundaries
 
 - Don't change the WebSocket protocol or the message contract without an issue discussing it.

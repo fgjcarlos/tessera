@@ -78,6 +78,17 @@
     return Number.isFinite(n) ? n : undefined;
   }
 
+  /** Option-specific default sizes: resize widgets that still have one of the defaults. */
+  function resizeFor(sizes, option) {
+    const to = sizes[option];
+    if (!to) return;
+    const defaults = Object.values(sizes);
+    for (const w of sel) {
+      const g = geom(w);
+      if (defaults.some(([a, b]) => g.width === a && g.height === b)) set(w.id, { width: to[0], height: to[1] });
+    }
+  }
+
   function setGeom(key, value) {
     oneStep(() => ids.forEach((id) => set(id, { [key]: value })));
   }
@@ -120,7 +131,11 @@
             role="radio"
             aria-checked={v === o.value}
             class:on={v === o.value}
-            onclick={() => oneStep(() => setField(ids, f.key, o.value))}
+            onclick={() =>
+              oneStep(() => {
+                setField(ids, f.key, o.value);
+                if (f.sizes) resizeFor(f.sizes, o.value);
+              })}
           >
             {o.label}
           </button>

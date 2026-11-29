@@ -385,6 +385,26 @@ module.exports = function (RED) {
     },
   });
 
+  defineWidget('tessera-progress', {
+    props: (c) => ({
+      label: c.label || 'Level',
+      icon: c.uiIcon || '',
+      unit: c.unit || '',
+      min: num(c.min, 0),
+      max: num(c.max, 100),
+      decimals: num(c.decimals, 0),
+      warn: num(c.warn, null),
+      alarm: num(c.alarm, null),
+      orientation: pick(c.orientation, ['horizontal', 'vertical'], 'horizontal'),
+      showValue: c.showValue === true,
+    }),
+    initial: () => ({ value: null }),
+    input(msg, w) {
+      const v = Number(msg.payload);
+      w.setState({ value: msg.payload === null || msg.payload === '' || !Number.isFinite(v) ? null : v }, msg);
+    },
+  });
+
   defineWidget('tessera-gauge', {
     props: (c) => ({
       label: c.label || 'Gauge',
