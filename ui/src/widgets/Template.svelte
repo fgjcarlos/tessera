@@ -1,6 +1,7 @@
 <script>
-  // Custom component: the author's HTML, CSS and script in a Shadow DOM, so
-  // styles don't leak either way while the theme tokens are still inherited.
+  // Custom component: the author's HTML, CSS and script (or a Svelte component,
+  // compiled here on demand) in a Shadow DOM, so styles don't leak either way
+  // while the theme tokens are still inherited.
   import { untrack } from 'svelte';
   import { emit } from '../lib/store.svelte.js';
   import { parseTemplate, errorLine } from '../lib/template.js';
@@ -13,6 +14,8 @@
   let host = $state();
   let error = $state(null); // { message, line }
   let ready = $state(false);
+  let loading = $state(false); // fetching the Svelte compiler and runtime
+  let app = null; // a mounted Svelte template
   let handlers = { message: [], props: [], destroy: [] };
   let run = 0; // mount generation: a remount ignores the previous script's late calls
 
@@ -43,6 +46,12 @@
   }
 
   function unmount() {
+    try {
+      app?.destroy();
+    } catch {
+      /* going away anyway */
+    }
+    app = null;
     const old = handlers;
     handlers = { message: [], props: [], destroy: [] };
     for (const fn of old.destroy) {
@@ -54,17 +63,42 @@
     }
   }
 
+  const send = (gen) => (payload) => {
+    if (gen === run) emit(w.id, 'send', snap(payload));
+  };
+  const current = () => {
+    const { template: _t, ...props } = snap(w.props);
+    return { props, state: snap(w.state) ?? null };
+  };
+
   let parsed = null;
-  async function mount(src) {
+  async function mount(src, format) {
     unmount();
     const gen = ++run;
     ready = false;
     error = null;
-    parsed = parseTemplate(src);
+    parsed = null;
     const root = host.shadowRoot ?? host.attachShadow({ mode: 'open' });
     root.innerHTML = '';
     const base = document.createElement('style');
     base.textContent = BASE;
+    if (format === 'svelte') {
+      root.append(base);
+      loading = true;
+      try {
+        const { component, loadRuntime } = await import('../lib/svelte-load.js');
+        const [C, rt] = await Promise.all([component(src), loadRuntime()]);
+        if (gen !== run) return;
+        app = rt.start(C, root, current(), send(gen), (e) => gen === run && fail(e));
+      } catch (e) {
+        if (gen === run) error = { message: String(e?.message ?? e), line: e?.line ?? null };
+      } finally {
+        if (gen === run) loading = false;
+      }
+      if (gen === run) ready = true;
+      return;
+    }
+    parsed = parseTemplate(src);
     const own = document.createElement('style');
     own.textContent = parsed.css;
     const body = document.createElement('template');
@@ -84,9 +118,7 @@
         on(kind, fn) {
           if (gen === run && handlers[kind] && typeof fn === 'function') handlers[kind].push(fn);
         },
-        send(payload) {
-          if (gen === run) emit(w.id, 'send', snap(payload));
-        },
+        send: send(gen),
       };
       try {
         const fn = new AsyncFunction(...ARGS, `${parsed.script}\n//# sourceURL=${file()}`);
@@ -103,13 +135,14 @@
   let mounted = false;
   $effect(() => {
     const src = p.template ?? '';
+    const format = p.format === 'svelte' ? 'svelte' : 'html';
     if (!host) return;
     clearTimeout(timer);
     untrack(() => {
       if (!mounted) {
         mounted = true;
-        mount(src);
-      } else timer = setTimeout(() => mount(src), 350);
+        mount(src, format);
+      } else timer = setTimeout(() => mount(src, format), 350);
     });
   });
   $effect(() => () => {
@@ -118,10 +151,16 @@
     unmount();
   });
 
+  // A Svelte template gets { props, state } as its `w` prop.
+  $effect(() => {
+    const next = current();
+    if (ready && app) untrack(() => app.set(next));
+  });
+
   // The stored message, now and on every new one.
   $effect(() => {
     const st = w.state;
-    if (!ready || st === null || st === undefined) return;
+    if (!ready || app || st === null || st === undefined) return;
     untrack(() => call('message', snap(st), parsed));
   });
 
@@ -146,6 +185,9 @@
     </header>
   {/if}
   <div class="body" class:under={header} bind:this={host}></div>
+  {#if loading}
+    <div class="loading" aria-live="polite">Loading Svelte…</div>
+  {/if}
   {#if error}
     <div class="err" role="alert">
       <Icon name="circle-alert" size={14} class="shrink-0" />
@@ -187,6 +229,15 @@
   }
   .body.under {
     padding: var(--tile-pad, 2px 16px 14px);
+  }
+  .loading {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    font-size: 12.5px;
+    color: var(--faint);
+    pointer-events: none;
   }
   .err {
     position: absolute;

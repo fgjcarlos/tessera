@@ -62,3 +62,52 @@ export const DEFAULT_TEMPLATE = `<div class="value">–</div>
   root.querySelector('button').onclick = () => send('pressed');
 </script>
 `;
+
+/** The starting Svelte template (format: 'svelte'). */
+export const DEFAULT_SVELTE = `<script>
+  let { w, send } = $props();
+  let count = $state(0);
+</script>
+
+<div class="box">
+  <div class="value">{w.state?.payload ?? '–'}</div>
+  <button onclick={() => send(++count)}>Sent {count}</button>
+</div>
+
+<style>
+  .box { height: 100%; display: flex; flex-direction: column; justify-content: center; gap: 10px; }
+  .value { font-size: 36px; font-weight: 650; color: var(--accent); }
+  button {
+    align-self: start; padding: 6px 14px; border-radius: 8px; cursor: pointer;
+    font: inherit; font-weight: 600; color: var(--fg);
+    background: var(--surface-2); border: 1px solid var(--line-strong);
+  }
+</style>
+`;
+
+export const FORMATS = ['html', 'svelte'];
+
+/**
+ * Svelte's compiled output → the same code importing from blob modules: each
+ * `svelte…` specifier maps to `urls[spec]`. Throws on any other import
+ * (dashboards often run offline: no CDNs, no relative files).
+ */
+export function linkImports(code, urls) {
+  return code.replace(/\b(from|import)(\s*)(['"])([^'"]+)\3/g, (m, kw, sp, q, spec) => {
+    if (!(spec in urls))
+      throw new Error(`Templates can only import from Svelte (svelte, svelte/transition…), not "${spec}"`);
+    return `${kw}${sp}${q}${urls[spec]}${q}`;
+  });
+}
+
+/** Source of a module that re-exports the named members of a global object. */
+export function reexport(global, spec, names) {
+  // aliases, as some names are reserved words (the runtime exports `if`, `await`…)
+  const ok = names.filter((n) => /^[A-Za-z_$][\w$]*$/.test(n) && n !== 'default');
+  return (
+    `const M = globalThis[${JSON.stringify(global)}][${JSON.stringify(spec)}];\n` +
+    ok.map((n, i) => `const _${i} = M.${n};\n`).join('') +
+    (ok.length ? `export { ${ok.map((n, i) => `_${i} as ${n}`).join(', ')} };\n` : '') +
+    'export default M.default;\n'
+  );
+}

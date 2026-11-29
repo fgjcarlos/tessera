@@ -100,6 +100,17 @@
     }
   }
 
+  /** Option-specific defaults (e.g. a template's starter code): replaced only while untouched. */
+  function presetFor(presets, option) {
+    const to = presets[option];
+    if (!to) return;
+    for (const [key, value] of Object.entries(to)) {
+      const defaults = Object.values(presets).map((p) => p[key]);
+      const untouched = sel.filter((w) => defaults.includes(fieldValue(w, key))).map((w) => w.id);
+      if (untouched.length) setField(untouched, key, value);
+    }
+  }
+
   function setGeom(key, value) {
     oneStep(() => ids.forEach((id) => set(id, { [key]: value })));
   }
@@ -168,6 +179,7 @@
               oneStep(() => {
                 setField(ids, f.key, o.value);
                 if (f.sizes) resizeFor(f.sizes, o.value);
+                if (f.presets) presetFor(f.presets, o.value);
               })}
           >
             {o.label}

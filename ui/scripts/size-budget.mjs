@@ -45,6 +45,20 @@ for (const n of WIDGETS) {
   if (size > WIDGET_KB * 1024) errors.push(`widget ${n} is ${kb(size)} gzipped, over the ${WIDGET_KB} KB budget`);
 }
 
+// Svelte templates (#68): the standalone compiler and runtime in dist/svelte/,
+// fetched only by pages with a Svelte template.
+console.log('Svelte templates (dist/svelte/, on demand):');
+for (const f of ['runtime.js', 'compiler.js']) {
+  const file = path.join(DIST, 'svelte', f);
+  if (!fs.existsSync(file)) {
+    errors.push(`dist/svelte/${f} is missing: run the build (ui/scripts/build-svelte.mjs)`);
+    continue;
+  }
+  console.log(`  ${kb(zlib.gzipSync(fs.readFileSync(file), { level: 9 }).length).padStart(9)}  ${f}`);
+}
+if (html.includes('svelte/runtime.js') || html.includes('svelte/compiler.js'))
+  errors.push('the Svelte template runtime is loaded up front; it must stay on demand');
+
 if (total > BUDGET_KB * 1024) errors.push(`entry is ${kb(total)} gzipped, over the ${BUDGET_KB} KB budget`);
 for (const f of refs) if (LAZY.some((re) => re.test(f))) errors.push(`${f} is loaded up front; it must stay on demand`);
 for (const re of LAZY) if (!lazyChunks.some((f) => re.test(f))) errors.push(`no on-demand chunk matches ${re}`);

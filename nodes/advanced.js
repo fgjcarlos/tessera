@@ -1,11 +1,11 @@
 'use strict';
-// Node set `tessera-advanced`: custom components (template).
+// Node set `tessera-advanced`: custom components (template, in HTML or Svelte).
 // See nodes/lib/hub.js for the shared hub and widget factory.
 
 const tessera = require('./lib/hub');
 
 module.exports = function (RED) {
-  const { defineWidget } = tessera(RED);
+  const { defineWidget, pick } = tessera(RED);
 
   // Template: the author's HTML, CSS and script, rendered in the browser. The
   // last message is stored and replayed; the script's send(payload) is the output.
@@ -13,6 +13,7 @@ module.exports = function (RED) {
     props: (c) => ({
       label: c.label || '',
       icon: c.uiIcon || '',
+      format: pick(c.format, ['html', 'svelte'], 'html'),
       template: typeof c.template === 'string' ? c.template : '',
     }),
     initial: () => null,
