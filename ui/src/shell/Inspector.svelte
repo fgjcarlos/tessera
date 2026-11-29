@@ -4,6 +4,7 @@
   import StatesField from './StatesField.svelte';
   import OptionsField from './OptionsField.svelte';
   import ColumnsField from './ColumnsField.svelte';
+  import FormFieldsField from './FormFieldsField.svelte';
   import { ui } from '../lib/store.svelte.js';
   import { CATALOG, sharedFields, PAYLOAD_TYPES } from '../lib/catalog.js';
   import { REGIONS, TEMPLATES, regionsOf } from '../lib/regions.js';
@@ -213,6 +214,14 @@
       <ColumnsField
         value={v === MIXED ? null : v}
         rows={sel[0]?.state?.rows ?? []}
+        onedit={(list) => setField(ids, f.key, list)}
+        onstep={(list) => oneStep(() => setField(ids, f.key, list))}
+        onfocus={startEdit}
+        onblur={stopEdit}
+      />
+    {:else if f.type === 'formfields'}
+      <FormFieldsField
+        value={v === MIXED ? null : v}
         onedit={(list) => setField(ids, f.key, list)}
         onstep={(list) => oneStep(() => setField(ids, f.key, list))}
         onfocus={startEdit}

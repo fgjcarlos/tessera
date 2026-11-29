@@ -545,3 +545,49 @@ test('table: replace, append with max rows, and clicks only on known rows', asyn
   ws.close();
   later.close();
 });
+
+test('form: msg.payload pre-fills known fields, submit is validated and typed on the server', async () => {
+  const form = create('tessera-form', {
+    page: page.id,
+    label: 'Batch',
+    topic: 'batch',
+    fields: [
+      { key: 'recipe', type: 'select', options: 'R1, R2', required: true },
+      { key: 'size', type: 'number', min: 1, max: 5000, required: true, value: '1200' },
+      { key: 'rinse', type: 'toggle' },
+      { key: 'date', type: 'date' },
+      { key: 'size', type: 'text' }, // repeated key: dropped
+      { label: 'no key' },
+    ],
+  });
+  await sleep(300);
+  const ws = await client();
+  const p = ws.inbox[0].widgets.find((w) => w.id === form.id).props;
+  assert.deepEqual(
+    p.fields.map((f) => [f.key, f.type, f.value]),
+    [
+      ['recipe', 'select', null],
+      ['size', 'number', 1200],
+      ['rinse', 'toggle', false],
+      ['date', 'date', ''],
+    ],
+  );
+  assert.deepEqual([p.submitLabel, p.cancelLabel, p.resetOnSubmit], ['Submit', 'Cancel', false]);
+
+  await input(form, { payload: { recipe: 'R2', other: 1 } });
+  await sleep(50);
+  assert.deepEqual((await client()).inbox[0].widgets.find((w) => w.id === form.id).state.value, { recipe: 'R2' });
+
+  for (const bad of [{ recipe: 'R9', size: 10 }, { recipe: 'R1', size: 0 }, { recipe: 'R1' }, 'x', null]) {
+    ws.sendEvent(form.id, 'submit', bad);
+  }
+  await sleep(60);
+  assert.equal(form.sent.length, 0, 'invalid forms are not sent');
+  ws.sendEvent(form.id, 'submit', { recipe: 'R1', size: '250,5', rinse: 'true', date: '2026-12-01', extra: 'x' });
+  await sleep(60);
+  const out = form.sent.at(-1);
+  assert.deepEqual(out.payload, { recipe: 'R1', size: 250.5, rinse: true, date: '2026-12-01' });
+  assert.equal(out.topic, 'batch');
+  assert.ok(out._client.id);
+  ws.close();
+});

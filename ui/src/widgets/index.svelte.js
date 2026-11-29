@@ -14,6 +14,7 @@ const LOADERS = {
   dropdown: () => import('./Dropdown.svelte'),
   input: () => import('./Input.svelte'),
   table: () => import('./Table.svelte'),
+  form: () => import('./Form.svelte'),
 };
 
 /** type → component, filled in as components load. */

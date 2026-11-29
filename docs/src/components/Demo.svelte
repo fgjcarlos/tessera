@@ -65,7 +65,7 @@
           : initial,
   };
   const w = ui.widgets[id];
-  const showLog = log ?? ['button', 'switch', 'slider', 'dropdown', 'input', 'table'].includes(type);
+  const showLog = log ?? ['button', 'switch', 'slider', 'dropdown', 'input', 'form', 'table'].includes(type);
 
   let out = $state(null);
   let flash = $state(false);
