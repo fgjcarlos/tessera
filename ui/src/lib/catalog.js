@@ -286,6 +286,59 @@ export const CATALOG = {
       return { rows, ids: rows.map((_, i) => i + 1) };
     },
   },
+  alarms: {
+    category: 'data',
+    tags: ['alarm', 'alarms', 'events', 'faults', 'acknowledge', 'ack', 'hmi', 'severity', 'critical', 'isa'],
+    label: 'Alarm list',
+    icon: 'siren',
+    description: 'Active alarms to acknowledge, with history',
+    size: [12, 4],
+    outputs: 1,
+    messages: {
+      input:
+        '{ id, severity: critical|major|minor|info, text, time? } raises or updates an alarm (or an array of them); { id, active: false } clears it; { id, ack: true } acknowledges it; msg.reset = true empties the list',
+      output:
+        'each alarm acknowledged in the dashboard: { id, severity, text, time, ack, ackTime, cleared, clearTime }',
+    },
+    props: {
+      label: 'Alarms',
+      maxHistory: 50,
+      sort: 'severity',
+      blink: true,
+      ackable: true,
+      emptyText: '',
+    },
+    sample: () => {
+      const now = Date.now();
+      const a = (id, severity, text, min, extra = {}) => ({
+        id,
+        severity,
+        text,
+        time: now - min * 60000,
+        ack: false,
+        ackTime: null,
+        cleared: false,
+        clearTime: null,
+        ...extra,
+      });
+      return {
+        active: [
+          a('P-101', 'critical', 'Pump P-101 overload trip', 2),
+          a('T-3', 'major', 'Tank T-3 high level (92 %)', 9),
+          a('V-12', 'minor', 'Valve V-12 slow to open', 15, { cleared: true, clearTime: now - 12 * 60000 }),
+          a('M-4', 'info', 'Mixer M-4 maintenance due', 40, { ack: true, ackTime: now - 30 * 60000 }),
+        ],
+        history: [
+          a('C-2', 'major', 'Compressor C-2 low pressure', 95, {
+            ack: true,
+            ackTime: now - 90 * 60000,
+            cleared: true,
+            clearTime: now - 80 * 60000,
+          }),
+        ],
+      };
+    },
+  },
 };
 
 // Config keys that differ from prop names (`icon` is reserved by Node-RED).
@@ -452,6 +505,32 @@ export const FIELDS = {
     { key: 'size', label: 'Size', type: 'segmented', group: 'Appearance', options: SIZES },
     { key: 'align', label: 'Align', type: 'segmented', group: 'Appearance', options: ALIGNS },
     { key: 'color', label: 'Color', type: 'swatch', group: 'Appearance', options: COLORS },
+  ],
+  alarms: [
+    label,
+    icon,
+    { key: 'emptyText', label: 'Empty text', type: 'text', group: 'Content', placeholder: 'No active alarms' },
+    {
+      key: 'sort',
+      label: 'Sort by',
+      type: 'segmented',
+      group: 'Appearance',
+      options: [
+        { value: 'severity', label: 'Severity' },
+        { value: 'time', label: 'Time' },
+      ],
+    },
+    { key: 'blink', label: 'Blink unacknowledged critical alarms', type: 'toggle', group: 'Appearance' },
+    { key: 'ackable', label: 'Acknowledge from the dashboard', type: 'toggle', group: 'Behaviour' },
+    {
+      key: 'maxHistory',
+      label: 'History length (0: none)',
+      type: 'number',
+      group: 'Behaviour',
+      min: 0,
+      max: 1000,
+    },
+    topic,
   ],
   form: [
     label,

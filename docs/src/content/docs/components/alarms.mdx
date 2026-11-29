@@ -1,0 +1,77 @@
+---
+title: Alarm list
+description: The active alarms of a machine or a line — severities, counters, acknowledge, history — following the usual HMI life cycle.
+sidebar: { order: 8 }
+---
+
+import Demo from '../../../components/Demo.svelte';
+
+The alarms that are active right now, the most urgent first, with a counter per severity. Operators **acknowledge** them one by one or all at once; every acknowledgement goes to your flow. Cleared alarms move to the **History** tab.
+
+Try **Ack** on the cleared valve alarm, then open **History**:
+
+<Demo client:only="svelte" type="alarms" width={900} height={3} props={{ label: 'Line 2 alarms', icon: 'siren', maxHistory: 50, sort: 'severity', blink: true, ackable: true }} state={{ active: [
+  { id: 'P-101', severity: 'critical', text: 'Pump P-101 overload trip', time: Date.now() - 120000, ack: false, ackTime: null, cleared: false, clearTime: null },
+  { id: 'T-3', severity: 'major', text: 'Tank T-3 high level (92 %)', time: Date.now() - 540000, ack: false, ackTime: null, cleared: false, clearTime: null },
+  { id: 'V-12', severity: 'minor', text: 'Valve V-12 slow to open', time: Date.now() - 900000, ack: false, ackTime: null, cleared: true, clearTime: Date.now() - 720000 },
+  { id: 'M-4', severity: 'info', text: 'Mixer M-4 maintenance due', time: Date.now() - 2400000, ack: true, ackTime: Date.now() - 1800000, cleared: false, clearTime: null },
+], history: [
+  { id: 'C-2', severity: 'major', text: 'Compressor C-2 low pressure', time: Date.now() - 5700000, ack: true, ackTime: Date.now() - 5400000, cleared: true, clearTime: Date.now() - 4800000 },
+] }} />
+
+## How alarms move
+
+1. **Raised**: a message with an `id` adds it. Unacknowledged alarms are listed first and tinted; **critical** ones blink until someone acknowledges them.
+2. **Acknowledged**: someone pressed **Ack** (or your flow sent `ack: true`). The alarm stays in the list while it is still active.
+3. **Cleared**: your flow sends `active: false` when the condition is gone. If it was already acknowledged, it moves to the history. If not, it stays in the list marked **Cleared** until someone acknowledges it, so nobody misses an alarm that came and went.
+
+Raising a cleared alarm again (same `id`) starts a new occurrence. This is the usual life cycle of industrial alarm systems (ISA-18.2), kept simple.
+
+| Severity | Use it for |
+|---|---|
+| `critical` | Stops production or is a safety risk: act now |
+| `major` (default) | Needs action soon |
+| `minor` | Needs attention, not urgent |
+| `info` | Worth knowing: maintenance due, a recipe changed |
+
+## Properties
+
+| Property | Type | Default | Description |
+|---|---|---|---|
+| `label` | string | `Alarms` | Title at the top |
+| `icon` | string | | [Lucide](https://lucide.dev/icons) icon before the title |
+| `sort` | `severity` · `time` | `severity` | Order of the list (people can switch it); unacknowledged alarms always come first |
+| `maxHistory` | number | `50` | Cleared alarms kept in the History tab; `0` hides the tab |
+| `ackable` | boolean | `true` | Show **Ack** and **Ack all**; off for a read-only list |
+| `blink` | boolean | `true` | Blink unacknowledged critical alarms (never with *reduce motion*) |
+| `emptyText` | string | `No active alarms` | Shown when nothing is active |
+
+## Input
+
+```js
+// raise (or update the text and severity of an active alarm)
+msg.payload = { id: 'P-101', severity: 'critical', text: 'Pump P-101 overload trip' };
+msg.payload = { id: 'T-3', text: 'Tank T-3 high level', time: '2026-11-29T14:03:00Z' };  // time: default now
+
+msg.payload = { id: 'P-101', active: false };   // cleared
+msg.payload = { id: 'P-101', ack: true };       // acknowledged from the flow (no output)
+msg.payload = [ { id: 'A', … }, { id: 'B', active: false } ];   // several at once
+msg.reset = true;                                // empty the list and the history
+```
+
+A function node can turn PLC bits into alarms: send `{ id, text, severity }` when a bit rises and `{ id, active: false }` when it falls.
+
+## Output
+
+One message per alarm someone acknowledges in the dashboard (**Ack all** sends one per alarm):
+
+```js
+{
+  payload: { id: 'P-101', severity: 'critical', text: 'Pump P-101 overload trip',
+             time: 1764424980000, ack: true, ackTime: 1764425100000, cleared: false, clearTime: null },
+  topic: 'alarms',
+  _client: { id: 'c7f…' }
+}
+```
+
+The list (active and history) is kept on the server: every browser sees the same alarms and acknowledgements, and a page opened later shows them too.

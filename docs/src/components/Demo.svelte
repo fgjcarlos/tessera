@@ -65,11 +65,30 @@
           : initial,
   };
   const w = ui.widgets[id];
-  const showLog = log ?? ['button', 'switch', 'slider', 'dropdown', 'input', 'form', 'table'].includes(type);
+  const showLog = log ?? ['button', 'switch', 'slider', 'dropdown', 'input', 'form', 'table', 'alarms'].includes(type);
 
   let out = $state(null);
   let flash = $state(false);
+  // Alarm list: acknowledge locally, as the runtime would (cleared + acked → history).
+  function ackAlarms(which) {
+    const st = w.state;
+    const now = Date.now();
+    const acked = st.active.filter((a) => !a.ack && (which === '*' || a.id === which));
+    for (const a of acked) Object.assign(a, { ack: true, ackTime: now });
+    const gone = acked.filter((a) => a.cleared);
+    w.state = {
+      active: st.active.filter((a) => !gone.includes(a)),
+      history: [...gone, ...st.history].slice(0, props.maxHistory ?? 50),
+    };
+    return acked.at(-1);
+  }
+
   handlers.set(id, (event, value) => {
+    if (event === 'ack') {
+      const a = ackAlarms(value);
+      if (!a) return;
+      value = { ...a };
+    }
     const payload =
       event === 'click'
         ? (props.payload ?? 'clicked')

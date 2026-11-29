@@ -591,3 +591,48 @@ test('form: msg.payload pre-fills known fields, submit is validated and typed on
   assert.ok(out._client.id);
   ws.close();
 });
+
+test('alarm list: input drives the list, Ack from a browser emits each alarm and syncs everyone', async () => {
+  const al = create('tessera-alarms', { page: page.id, label: 'Alarms', topic: 'alarms', maxHistory: '10' });
+  const ro = create('tessera-alarms', { page: page.id, label: 'Read-only', ackable: false });
+  await sleep(300);
+  await input(al, {
+    payload: [
+      { id: 'P1', severity: 'critical', text: 'Overload' },
+      { id: 'T1', severity: 'minor' },
+    ],
+  });
+  await input(ro, { payload: { id: 'X', text: 'x' } });
+  const a = await client();
+  const b = await client();
+  const st = a.inbox[0].widgets.find((w) => w.id === al.id).state;
+  assert.deepEqual(
+    st.active.map((x) => [x.id, x.severity, x.ack]),
+    [
+      ['P1', 'critical', false],
+      ['T1', 'minor', false],
+    ],
+  );
+  a.sendEvent(al.id, 'ack', '*');
+  await sleep(80);
+  assert.deepEqual(
+    al.sent.map((m) => [m.payload.id, m.payload.ack, m.topic]),
+    [
+      ['P1', true, 'alarms'],
+      ['T1', true, 'alarms'],
+    ],
+  );
+  const synced = b.inbox.filter((m) => m.t === 'state' && m.id === al.id).at(-1);
+  assert.ok(
+    synced.state.active.every((x) => x.ack),
+    'the other browser sees the acknowledgement',
+  );
+  a.sendEvent(ro.id, 'ack', 'X');
+  await sleep(60);
+  assert.equal(ro.sent.length, 0, 'not ackable from the dashboard');
+  await input(al, { payload: { id: 'P1', active: false } });
+  await input(al, { reset: true });
+  const c = await client();
+  assert.deepEqual(c.inbox[0].widgets.find((w) => w.id === al.id).state, { active: [], history: [] });
+  for (const ws of [a, b, c]) ws.close();
+});

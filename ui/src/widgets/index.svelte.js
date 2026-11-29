@@ -15,6 +15,7 @@ const LOADERS = {
   input: () => import('./Input.svelte'),
   table: () => import('./Table.svelte'),
   form: () => import('./Form.svelte'),
+  alarms: () => import('./Alarms.svelte'),
 };
 
 /** type → component, filled in as components load. */
