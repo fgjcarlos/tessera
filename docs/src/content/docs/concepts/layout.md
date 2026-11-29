@@ -27,6 +27,17 @@ You don't have to type numbers. In the Node-RED editor, open the **Tessera** tab
 
 The editor starts from what the Node-RED editor has, including layout edits and widgets you haven't deployed yet.
 
+### Properties inspector
+
+The panel on the right edits whatever is selected, with a live preview on the page:
+
+- **One widget**: every property, grouped in *Content* (label, icon, unit…), *Appearance* (style, color, size, decimals, ranges, thresholds…) and *Behaviour* (payload, topic, confirmation…), plus *Layout* (width, height, region). Icons have a searchable picker with all Lucide icons.
+- **Several widgets of the same type**: change them all at once; fields that differ show *Mixed*.
+- **Several types**: their layout (width, height, region).
+- **Nothing selected**: the page (title, icon, layout, fit to screen, full width) and the app (title, theme, accent, navigation, kiosk rotation).
+
+Edits are part of the same *Apply* as everything else: regular node edits in the Node-RED editor, undoable with Ctrl+Z. While you edit, the sidebar navigation collapses to icons to give the page more room.
+
 ### Selecting, duplicating and deleting
 
 - **Click** a widget to select it, **Shift + click** to add or remove widgets, **Ctrl + A** for the whole page, **Esc** or a click on the background to clear.

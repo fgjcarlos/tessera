@@ -631,7 +631,7 @@
   }
   @media (min-width: 1024px) {
     .toolbar-wrap {
-      left: calc(50% + var(--edit-left, 0px) / 2);
+      left: calc(50% + (var(--edit-left, 0px) - var(--edit-right, 0px)) / 2);
     }
   }
   @media (max-width: 640px) {

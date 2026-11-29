@@ -64,3 +64,25 @@ test('palette search matches names, tags and categories', async () => {
     Object.keys((await load()).CATALOG).length,
   );
 });
+
+test('inspector schema: every widget has fields, keys map to props or node config', async () => {
+  const { CATALOG, FIELDS, configKey, sharedFields } = await load();
+  const types = ['text', 'number', 'select', 'segmented', 'swatch', 'toggle', 'icon', 'payload'];
+  for (const [type, c] of Object.entries(CATALOG)) {
+    const fields = FIELDS[type];
+    assert.ok(fields?.length, `${type}: fields`);
+    for (const f of fields) {
+      assert.ok(types.includes(f.type), `${type}.${f.key}: type ${f.type}`);
+      assert.ok(['Content', 'Appearance', 'Behaviour'].includes(f.group), `${type}.${f.key}: group`);
+      assert.ok(
+        f.config ||
+          f.key in c.props ||
+          ['icon', 'iconRight', 'confirm', 'warn', 'alarm', 'description'].includes(f.key),
+        `${type}.${f.key}: unknown prop`,
+      );
+    }
+  }
+  assert.equal(configKey('icon'), 'uiIcon');
+  assert.equal(sharedFields(['stat', 'stat']).length, FIELDS.stat.length);
+  assert.deepEqual(sharedFields(['stat', 'gauge']), []);
+});

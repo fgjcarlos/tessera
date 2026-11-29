@@ -1,0 +1,602 @@
+<script>
+  import Icon from '../lib/Icon.svelte';
+  import IconPicker from './IconPicker.svelte';
+  import { ui } from '../lib/store.svelte.js';
+  import { CATALOG, sharedFields, PAYLOAD_TYPES } from '../lib/catalog.js';
+  import { REGIONS, TEMPLATES, regionsOf } from '../lib/regions.js';
+  import {
+    layout,
+    begin,
+    end,
+    set,
+    setField,
+    fieldValue,
+    geom,
+    pageGeom,
+    setPage,
+    changePage,
+    appGeom,
+    changeApp,
+  } from '../lib/layout.svelte.js';
+
+  let { page, widgets = [] } = $props();
+  let open = $state(true);
+
+  const WIDTH = 300;
+  const MIXED = Symbol('mixed');
+  const GROUPS = ['Content', 'Appearance', 'Behaviour'];
+
+  const sel = $derived(widgets.filter((w) => layout.selected.includes(w.id)));
+  const ids = $derived(sel.map((w) => w.id));
+  const types = $derived(sel.map((w) => w.type));
+  const fields = $derived(sharedFields(types));
+  const pg = $derived(page ? pageGeom(page) : null);
+  const app = $derived(appGeom(ui.app));
+  const regions = $derived(pg ? regionsOf(pg.layout) : ['main']);
+
+  const SWATCH = {
+    accent: 'var(--accent)',
+    neutral: 'var(--fg)',
+    success: 'var(--ok)',
+    warning: 'var(--warn)',
+    danger: 'var(--alarm)',
+    teal: '#2dd4bf',
+    blue: '#60a5fa',
+    violet: '#a78bfa',
+    amber: '#fbbf24',
+  };
+
+  $effect(() => {
+    const root = document.documentElement;
+    root.style.setProperty('--edit-right', open ? `${WIDTH}px` : '0px');
+    return () => root.style.removeProperty('--edit-right');
+  });
+
+  /** Shared value across the selection, or MIXED. */
+  function valueOf(key) {
+    const vals = sel.map((w) => fieldValue(w, key));
+    return vals.every((v) => JSON.stringify(v) === JSON.stringify(vals[0])) ? vals[0] : MIXED;
+  }
+  function geomOf(key) {
+    const vals = sel.map((w) => geom(w)[key]);
+    return vals.every((v) => v === vals[0]) ? vals[0] : MIXED;
+  }
+  const shown = (v) => (v === MIXED || v === undefined || v === null ? '' : v);
+
+  // Text-like fields: one undo step per focus, live preview while typing.
+  const startEdit = () => begin('inspector');
+  const stopEdit = () => end();
+  function oneStep(fn) {
+    begin('inspector');
+    fn();
+    end();
+  }
+  function num(raw, f) {
+    if (raw === '') return f.optional ? '' : undefined;
+    const n = Number(raw);
+    return Number.isFinite(n) ? n : undefined;
+  }
+
+  function setGeom(key, value) {
+    oneStep(() => ids.forEach((id) => set(id, { [key]: value })));
+  }
+</script>
+
+{#snippet field(f)}
+  {@const v = valueOf(f.key)}
+  <div class="field" class:wide={f.type === 'toggle'}>
+    {#if f.type !== 'toggle'}<span class="lbl">{f.label}</span>{/if}
+    {#if f.type === 'text'}
+      <input
+        type="text"
+        value={shown(v)}
+        placeholder={v === MIXED ? 'Mixed' : (f.placeholder ?? '')}
+        onfocus={startEdit}
+        onblur={stopEdit}
+        oninput={(e) => setField(ids, f.key, e.currentTarget.value)}
+        onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+      />
+    {:else if f.type === 'number'}
+      <input
+        type="number"
+        value={shown(v)}
+        min={f.min}
+        max={f.max}
+        step={f.step ?? 'any'}
+        placeholder={v === MIXED ? 'Mixed' : (f.placeholder ?? '')}
+        onfocus={startEdit}
+        onblur={stopEdit}
+        oninput={(e) => {
+          const n = num(e.currentTarget.value, f);
+          if (n !== undefined) setField(ids, f.key, n);
+        }}
+        onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+      />
+    {:else if f.type === 'segmented'}
+      <div class="seg" role="radiogroup" aria-label={f.label}>
+        {#each f.options as o (o.value)}
+          <button
+            role="radio"
+            aria-checked={v === o.value}
+            class:on={v === o.value}
+            onclick={() => oneStep(() => setField(ids, f.key, o.value))}
+          >
+            {o.label}
+          </button>
+        {/each}
+      </div>
+    {:else if f.type === 'swatch'}
+      <div class="swatches" role="radiogroup" aria-label={f.label}>
+        {#each f.options as o (o)}
+          <button
+            role="radio"
+            aria-checked={v === o}
+            aria-label={o}
+            title={o}
+            class="sw"
+            class:on={v === o}
+            style:--c={SWATCH[o]}
+            onclick={() => oneStep(() => setField(ids, f.key, o))}
+          ></button>
+        {/each}
+      </div>
+    {:else if f.type === 'toggle'}
+      <label class="toggle">
+        <input
+          type="checkbox"
+          checked={v === true || v === 'true'}
+          indeterminate={v === MIXED}
+          onchange={(e) => oneStep(() => setField(ids, f.key, e.currentTarget.checked))}
+        />
+        <span>{f.label}</span>
+      </label>
+    {:else if f.type === 'icon'}
+      <IconPicker
+        value={v === MIXED ? '' : (v ?? '')}
+        placeholder={v === MIXED ? 'Mixed' : 'none'}
+        onchange={(name) => oneStep(() => setField(ids, f.key, name))}
+      />
+    {:else if f.type === 'payload'}
+      {@const t = valueOf('payloadType')}
+      <div class="row">
+        <select
+          class="type"
+          value={t === MIXED ? '' : (t ?? 'str')}
+          onchange={(e) => oneStep(() => setField(ids, 'payloadType', e.currentTarget.value))}
+          aria-label="Payload type"
+        >
+          {#each PAYLOAD_TYPES as o (o.value)}<option value={o.value}>{o.label}</option>{/each}
+        </select>
+        <input
+          type="text"
+          value={shown(v)}
+          placeholder={v === MIXED ? 'Mixed' : 'value sent on press'}
+          onfocus={startEdit}
+          onblur={stopEdit}
+          oninput={(e) => setField(ids, f.key, e.currentTarget.value)}
+        />
+      </div>
+    {/if}
+  </div>
+{/snippet}
+
+{#if open}
+  <aside class="inspector" style:width="{WIDTH}px" aria-label="Properties">
+    <header>
+      {#if sel.length === 1}
+        {@const c = CATALOG[sel[0].type]}
+        <span class="kind"><Icon name={c?.icon ?? 'square'} size={15} /></span>
+        <span class="title">
+          <b>{c?.label ?? sel[0].type}</b>
+          <small>{sel[0].props?.label || 'untitled'}</small>
+        </span>
+      {:else if sel.length > 1}
+        <span class="kind"><Icon name="layers" size={15} /></span>
+        <span class="title">
+          <b>{sel.length} widgets</b><small>{fields.length ? 'same type' : 'mixed types'}</small>
+        </span>
+      {:else}
+        <span class="kind"><Icon name="file" size={15} /></span>
+        <span class="title"><b>Page & app</b><small>select a widget to edit it</small></span>
+      {/if}
+      <button class="icon-btn" onclick={() => (open = false)} aria-label="Hide properties">
+        <Icon name="panel-right-close" size={16} />
+      </button>
+    </header>
+
+    <div class="body">
+      {#if sel.length}
+        {#each GROUPS as g (g)}
+          {@const fs = fields.filter((f) => f.group === g)}
+          {#if fs.length}
+            <section>
+              <h3>{g}</h3>
+              {#each fs as f (f.key)}{@render field(f)}{/each}
+            </section>
+          {/if}
+        {/each}
+        {#if !fields.length}
+          <p class="note">These widgets are of different types: only their layout can be edited together.</p>
+        {/if}
+
+        <section>
+          <h3>Layout</h3>
+          <div class="grid2">
+            <div class="field">
+              <span class="lbl">Width</span>
+              {#if sel.some((w) => REGIONS[geom(w).region]?.kind === 'stack' && regions.includes(geom(w).region))}
+                <input type="text" value="column" disabled />
+              {:else}
+                {@const wv = geomOf('width')}
+                <input
+                  type="number"
+                  min="1"
+                  max="12"
+                  value={shown(wv)}
+                  placeholder="Mixed"
+                  onchange={(e) => setGeom('width', Math.min(12, Math.max(1, Number(e.currentTarget.value) || 1)))}
+                />
+              {/if}
+            </div>
+            <div class="field">
+              <span class="lbl">Height</span>
+              {#if true}
+                {@const hv = geomOf('height')}
+                <input
+                  type="number"
+                  min="1"
+                  max="12"
+                  value={shown(hv)}
+                  placeholder="Mixed"
+                  onchange={(e) => setGeom('height', Math.min(12, Math.max(1, Number(e.currentTarget.value) || 1)))}
+                />
+              {/if}
+            </div>
+          </div>
+          {#if regions.length > 1}
+            {@const rv = geomOf('region')}
+            <div class="field">
+              <span class="lbl">Region</span>
+              <select value={rv === MIXED ? '' : rv} onchange={(e) => setGeom('region', e.currentTarget.value)}>
+                {#if rv === MIXED}<option value="">Mixed</option>{/if}
+                {#each regions as r (r)}<option value={r}>{REGIONS[r].label}</option>{/each}
+              </select>
+            </div>
+          {/if}
+        </section>
+      {:else if page && pg}
+        <section>
+          <h3>Page</h3>
+          <div class="field">
+            <span class="lbl">Title</span>
+            <input
+              type="text"
+              value={pg.title}
+              onfocus={startEdit}
+              onblur={stopEdit}
+              oninput={(e) => e.currentTarget.value.trim() && setPage(page.id, { title: e.currentTarget.value })}
+              onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+            />
+          </div>
+          <div class="field">
+            <span class="lbl">Icon</span>
+            <IconPicker value={pg.icon} onchange={(name) => changePage(page.id, { icon: name })} />
+          </div>
+          <div class="field">
+            <span class="lbl">Layout</span>
+            <select value={pg.layout} onchange={(e) => changePage(page.id, { layout: e.currentTarget.value })}>
+              {#each Object.entries(TEMPLATES) as [id, t] (id)}<option value={id}>{t.label}</option>{/each}
+            </select>
+          </div>
+          <label class="toggle">
+            <input
+              type="checkbox"
+              checked={pg.fit}
+              onchange={(e) => changePage(page.id, { fit: e.currentTarget.checked })}
+            />
+            <span>Fit to screen</span>
+          </label>
+          <label class="toggle">
+            <input
+              type="checkbox"
+              checked={pg.fullWidth}
+              onchange={(e) => changePage(page.id, { fullWidth: e.currentTarget.checked })}
+            />
+            <span>Full width</span>
+          </label>
+        </section>
+
+        {#if ui.app.id}
+          <section>
+            <h3>App</h3>
+            <div class="field">
+              <span class="lbl">Title</span>
+              <input
+                type="text"
+                value={app.title}
+                onfocus={startEdit}
+                onblur={stopEdit}
+                oninput={(e) =>
+                  e.currentTarget.value.trim() &&
+                  (layout.appDraft[ui.app.id] = { ...layout.appDraft[ui.app.id], title: e.currentTarget.value })}
+                onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+              />
+            </div>
+            <div class="field">
+              <span class="lbl">Theme</span>
+              <div class="seg" role="radiogroup" aria-label="Theme">
+                {#each ['dark', 'light', 'system'] as t (t)}
+                  <button
+                    role="radio"
+                    aria-checked={app.theme === t}
+                    class:on={app.theme === t}
+                    onclick={() => changeApp(ui.app.id, { theme: t })}
+                  >
+                    {t[0].toUpperCase() + t.slice(1)}
+                  </button>
+                {/each}
+              </div>
+            </div>
+            <div class="field">
+              <span class="lbl">Accent</span>
+              <div class="swatches" role="radiogroup" aria-label="Accent">
+                {#each ['teal', 'blue', 'violet', 'amber'] as a (a)}
+                  <button
+                    role="radio"
+                    aria-checked={app.accent === a}
+                    aria-label={a}
+                    title={a}
+                    class="sw"
+                    class:on={app.accent === a}
+                    style:--c={SWATCH[a]}
+                    onclick={() => changeApp(ui.app.id, { accent: a })}
+                  ></button>
+                {/each}
+              </div>
+            </div>
+            <div class="field">
+              <span class="lbl">Navigation</span>
+              <select value={app.nav} onchange={(e) => changeApp(ui.app.id, { nav: e.currentTarget.value })}>
+                <option value="topbar">Top bar</option>
+                <option value="sidebar">Sidebar</option>
+                <option value="sidebar-topbar">Sidebar + top bar</option>
+                <option value="kiosk">Kiosk</option>
+              </select>
+            </div>
+            {#if app.nav === 'kiosk'}
+              <div class="field">
+                <span class="lbl">Rotate pages every (s, 0 = off)</span>
+                <input
+                  type="number"
+                  min="0"
+                  max="3600"
+                  value={app.kioskRotate}
+                  onchange={(e) =>
+                    changeApp(ui.app.id, {
+                      kioskRotate: Math.max(0, Math.min(3600, Math.round(Number(e.currentTarget.value) || 0))),
+                    })}
+                />
+              </div>
+            {/if}
+          </section>
+        {/if}
+      {/if}
+    </div>
+  </aside>
+{:else}
+  <button class="reopen" onclick={() => (open = true)} title="Show properties" aria-label="Show properties">
+    <Icon name="sliders-vertical" size={18} />
+  </button>
+{/if}
+
+<style>
+  .inspector {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 35;
+    display: none;
+    flex-direction: column;
+    border-left: 1px solid var(--line-strong);
+    background: color-mix(in srgb, var(--surface) 96%, transparent);
+    backdrop-filter: blur(16px);
+  }
+  @media (min-width: 1024px) {
+    .inspector {
+      display: flex;
+    }
+  }
+  header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 14px 12px 12px 14px;
+    border-bottom: 1px solid var(--line);
+  }
+  .kind {
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+  .title {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    flex-direction: column;
+  }
+  .title b {
+    font-size: 13px;
+  }
+  .title small {
+    overflow: hidden;
+    font-size: 11.5px;
+    color: var(--muted);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 4px 14px 120px;
+  }
+  section {
+    padding: 12px 0 6px;
+    border-bottom: 1px solid var(--line);
+  }
+  section:last-child {
+    border-bottom: 0;
+  }
+  h3 {
+    margin: 0 0 10px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--faint);
+  }
+  .field {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    margin-bottom: 11px;
+  }
+  .lbl {
+    font-size: 12px;
+    color: var(--muted);
+  }
+  input[type='text'],
+  input[type='number'],
+  select {
+    width: 100%;
+    height: 32px;
+    padding: 0 9px;
+    border-radius: 8px;
+    border: 1px solid var(--line-strong);
+    background: var(--surface-2);
+    color: var(--fg);
+    font: inherit;
+    font-size: 12.5px;
+  }
+  input:focus,
+  select:focus {
+    outline: none;
+    border-color: var(--accent);
+  }
+  input:disabled {
+    color: var(--faint);
+  }
+  input::placeholder {
+    color: var(--faint);
+  }
+  .grid2 {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .row {
+    display: flex;
+    gap: 6px;
+  }
+  .row .type {
+    width: 96px;
+    flex-shrink: 0;
+  }
+  .seg {
+    display: flex;
+    padding: 3px;
+    border-radius: 9px;
+    background: var(--surface-3);
+  }
+  .seg button {
+    flex: 1;
+    height: 26px;
+    border-radius: 6px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .seg button:hover {
+    color: var(--fg);
+  }
+  .seg button.on {
+    background: var(--surface);
+    color: var(--fg);
+    font-weight: 600;
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.25);
+  }
+  .swatches {
+    display: flex;
+    gap: 8px;
+  }
+  .sw {
+    width: 26px;
+    height: 26px;
+    border-radius: 999px;
+    background: var(--c);
+    box-shadow:
+      0 0 0 2px var(--surface),
+      0 0 0 3px transparent;
+    transition: box-shadow 0.15s;
+  }
+  .sw.on {
+    box-shadow:
+      0 0 0 2px var(--surface),
+      0 0 0 4px var(--c);
+  }
+  .toggle {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    margin-bottom: 10px;
+    font-size: 12.5px;
+    cursor: pointer;
+  }
+  .toggle input {
+    width: 16px;
+    height: 16px;
+    accent-color: var(--accent);
+  }
+  .note {
+    margin: 12px 0 0;
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--faint);
+  }
+  .icon-btn {
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 7px;
+    color: var(--muted);
+  }
+  .icon-btn:hover {
+    background: var(--surface-3);
+    color: var(--fg);
+  }
+  .reopen {
+    position: fixed;
+    top: 72px;
+    right: 12px;
+    z-index: 35;
+    display: none;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
+    background: var(--surface-3);
+    color: var(--fg);
+    border: 1px solid var(--line-strong);
+    box-shadow: 0 10px 30px -8px rgb(0 0 0 / 0.5);
+  }
+  @media (min-width: 1024px) {
+    .reopen {
+      display: grid;
+    }
+  }
+</style>

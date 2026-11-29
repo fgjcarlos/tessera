@@ -10,12 +10,13 @@ function load() {
 }
 
 const media = typeof window !== 'undefined' ? window.matchMedia('(prefers-color-scheme: dark)') : null;
-export const theme = $state({ pref: load(), system: media?.matches === false ? 'light' : 'dark' });
+// app: the builder's draft app theme (live preview), else the deployed one
+export const theme = $state({ pref: load(), system: media?.matches === false ? 'light' : 'dark', app: null });
 media?.addEventListener('change', (e) => (theme.system = e.matches ? 'dark' : 'light'));
 
 /** Effective theme: viewer choice > app default > system. */
 export function resolved() {
-  const t = theme.pref ?? ui.app.theme ?? 'dark';
+  const t = theme.pref ?? theme.app ?? ui.app.theme ?? 'dark';
   return t === 'system' ? theme.system : t;
 }
 
