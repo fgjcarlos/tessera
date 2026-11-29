@@ -13,3 +13,20 @@ test('BRIDGE version matches between the editor bridge and the builder', () => {
   assert.ok(editor && builder, 'both files declare BRIDGE');
   assert.equal(editor[1], builder[1]);
 });
+
+test('every catalog widget is registered in the editor, the bridge and the runtime', async () => {
+  const read = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
+  const html = read('nodes/tessera.html');
+  const runtime = read('nodes/tessera.js');
+  const list = html.match(/const WIDGETS = \[([^\]]+)\]/)[1];
+  const bridged = [...list.matchAll(/'([\w-]+)'/g)].map((m) => m[1]);
+  const { CATALOG } = await import('../ui/src/lib/catalog.js');
+  const registry = read('ui/src/widgets/index.js');
+  for (const type of Object.keys(CATALOG)) {
+    assert.ok(bridged.includes(type), `${type}: missing from the bridge WIDGETS list`);
+    assert.ok(html.includes(`registerType('tessera-${type}'`), `${type}: no editor registerType`);
+    assert.ok(html.includes(`data-template-name="tessera-${type}"`), `${type}: no editor template`);
+    assert.ok(runtime.includes(`defineWidget('tessera-${type}'`), `${type}: no runtime defineWidget`);
+    assert.match(registry, new RegExp(`\\b${type}: \\w+`), `${type}: not in ui/src/widgets/index.js`);
+  }
+});

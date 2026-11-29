@@ -1,0 +1,74 @@
+---
+title: Text
+description: Text or a formatted value — machine states, messages and short notes, with optional Markdown.
+sidebar: { order: 2 }
+---
+
+import Demo from '../../../components/Demo.svelte';
+
+Shows text or a formatted value: a machine state, an operator message, a batch number, a short note. A **format** template places the value inside a sentence, **color** and **size** make it stand out, and `msg.ui` can change them with the value — for example red when the machine stops.
+
+<Demo
+  client:only="svelte"
+  type="text"
+  width={340}
+  props={{ label: 'Machine state', icon: 'factory', size: 'lg', color: 'success' }}
+  sim={{
+    steps: [
+      { value: 'RUNNING', ui: { color: 'success' } },
+      { value: 'STOPPED', ui: { color: 'danger' } },
+      { value: 'MAINTENANCE', ui: { color: 'warning' } },
+    ],
+  }}
+/>
+
+### With a format template
+
+<Demo
+  client:only="svelte"
+  type="text"
+  width={340}
+  props={{ label: 'Current batch', icon: 'package', format: 'Batch {{payload.id}} · {{payload.product}}' }}
+  state={{ value: { id: 'B-2041', product: 'Olive oil 1 L' } }}
+/>
+
+### Markdown note
+
+<Demo
+  client:only="svelte"
+  type="text"
+  height={2}
+  width={340}
+  props={{ label: 'Shift notes', icon: 'notebook-pen', size: 'sm', markdown: true }}
+  state={{
+    value:
+      '**Line 2** restarted at 06:40.\n- Check filter pressure\n- Refill *additive* tank\n\nSee the [procedure](https://fgjcarlos.github.io/tessera/).',
+  }}
+/>
+
+## Properties
+
+| Property | Type | Default | Description |
+|---|---|---|---|
+| `label` | string | | Small title above the text (optional) |
+| `icon` | string | | [Lucide](https://lucide.dev/icons) icon before the label |
+| `format` | string | | Template for the value: `{{payload}} °C`, `Batch {{payload.id}}`. Empty shows the payload as is |
+| `size` | `sm` · `md` · `lg` · `xl` | `md` | Text size |
+| `align` | `left` · `center` · `right` | `left` | Alignment |
+| `color` | `neutral` · `accent` · `success` · `warning` · `danger` | `neutral` | Text color, from the theme |
+| `markdown` | boolean | `false` | Render `**bold**`, `*italic*`, `` `code` ``, `[links](https://…)` and `-` / `1.` lists |
+
+## Input
+
+```js
+msg.payload = 'RUNNING';                 // shown as is
+msg.payload = 21.5;                      // with format '{{payload}} °C' → 21.5 °C
+msg.payload = { id: 'B-2041' };          // with format 'Batch {{payload.id}}' → Batch B-2041
+msg.ui = { color: 'danger' };            // change any property, e.g. color by state
+```
+
+Objects without a format are shown as JSON. The text keeps line breaks and wraps; if it doesn't fit, the widget scrolls.
+
+:::note[Safe by design]
+HTML in the message is always shown as text, even with Markdown on, and links only accept `http(s)`, `mailto:` and relative URLs. A message can't inject markup or scripts into the dashboard.
+:::

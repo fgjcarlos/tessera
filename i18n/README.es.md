@@ -57,6 +57,7 @@ En el editor de Node-RED, abre la pestaña **Tessera** de la barra lateral y pul
 | | |
 |---|---|
 | [Stat](https://fgjcarlos.github.io/tessera/components/stat/) | Valor con unidad, umbrales y sparkline |
+| [Text](https://fgjcarlos.github.io/tessera/components/text/) | Texto o valor con formato, color según estado, Markdown opcional |
 | [Gauge](https://fgjcarlos.github.io/tessera/components/gauge/) | Indicador radial con zonas de aviso y alarma |
 | [Chart](https://fgjcarlos.github.io/tessera/components/chart/) | Gráfica de líneas en tiempo real con varias series |
 | [Button](https://fgjcarlos.github.io/tessera/components/button/) | 4 estilos × 5 colores × 4 tamaños, iconos y confirmación |
