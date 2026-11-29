@@ -9,7 +9,8 @@ test('every palette entry has a size, default props and sample data', async () =
   const { CATALOG, newWidget } = await load();
   for (const [type, c] of Object.entries(CATALOG)) {
     assert.equal(c.size.length, 2, type);
-    assert.ok(c.props.label, type);
+    if (c.placement === 'none') assert.ok('title' in c.props, `${type}: page-less widgets have a title`);
+    else assert.ok(c.props.label, type);
     const w = newWidget(type, 'p1', 'new-1');
     assert.equal(w.type, type);
     assert.equal(w.page, 'p1');

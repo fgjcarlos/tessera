@@ -26,7 +26,13 @@ test('every catalog widget is registered in the editor, the bridge and the runti
     assert.ok(bridged.includes(type), `${type}: missing from the bridge WIDGETS list`);
     assert.ok(html.includes(`registerType('tessera-${type}'`), `${type}: no editor registerType`);
     assert.ok(html.includes(`data-template-name="tessera-${type}"`), `${type}: no editor template`);
-    assert.ok(runtime.includes(`defineWidget('tessera-${type}'`), `${type}: no runtime defineWidget`);
-    assert.match(registry, new RegExp(`\\b${type}: \\w+`), `${type}: not in ui/src/widgets/index.js`);
+    assert.ok(
+      runtime.includes(`defineWidget('tessera-${type}'`) || runtime.includes(`registerType('tessera-${type}'`),
+      `${type}: not registered in the runtime`,
+    );
+    // page-less widgets (notifications) render in the app shell, not as grid components
+    if (CATALOG[type].placement !== 'none') {
+      assert.match(registry, new RegExp(`\\b${type}: \\w+`), `${type}: not in ui/src/widgets/index.js`);
+    }
   }
 });

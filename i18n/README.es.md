@@ -67,6 +67,7 @@ En el editor de Node-RED, abre la pestaña **Tessera** de la barra lateral y pul
 | [Slider](https://fgjcarlos.github.io/tessera/components/slider/) | Valor numérico que se envía al soltar |
 | [Dropdown](https://fgjcarlos.github.io/tessera/components/dropdown/) | Elegir un valor de una lista; búsqueda, teclado, opciones en tiempo de ejecución |
 | [Input](https://fgjcarlos.github.io/tessera/components/input/) | Campo de texto, número o contraseña con validación |
+| [Notification](https://fgjcarlos.github.io/tessera/components/notification/) | Avisos (toasts) y diálogos de confirmación, para todos o un navegador |
 
 Próximamente: tabla, notificaciones, formularios y componentes propios. Todas las propiedades y ejemplos están en la [documentación](https://fgjcarlos.github.io/tessera) (en inglés).
 

@@ -56,9 +56,14 @@ Servidor → cliente
 - `{t:"state", id, state}` — nuevo estado completo de un widget.
 - `{t:"props", id, props}` — cambio de props (`msg.ui`).
 - `{t:"append", id, points}` — datos incrementales (gráficas).
+- `{t:"notify", id, key, kind, type, title, text, timeout, position, ok, cancel}` — toast o diálogo
+  de un nodo *notification* (sin página; no se guarda ni se repite al conectar).
+- `{t:"dismiss", key}` / `{t:"dismiss", id}` — cerrar una notificación (otro navegador respondió
+  el diálogo) o todas las de un nodo (`msg.dismiss`).
 
 Cliente → servidor
-- `{t:"event", id, event, value}` — interacción del usuario.
+- `{t:"event", id, event, value}` — interacción del usuario. Respuesta a un diálogo:
+  `event: "action"`, `value: {key, action: "ok"|"cancel"}`.
 
 ### Layout
 

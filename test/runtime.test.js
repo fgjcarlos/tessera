@@ -24,6 +24,7 @@ function fakeRED() {
     auth: { needsPermission: () => (_req, _res, next) => next() },
     log: { warn() {} },
     util: {
+      cloneMessage: (m) => structuredClone(m),
       evaluateNodeProperty: (v, t, _n, _m, cb) => cb(null, t === 'num' ? Number(v) : t === 'json' ? JSON.parse(v) : v),
     },
     nodes: {
@@ -84,7 +85,7 @@ function client() {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-let base, page, stat, sw, btn, txt, led, bar, dd, numIn, codeIn, pwIn, page2, bandStat, lost;
+let base, page, stat, sw, btn, txt, led, bar, dd, numIn, codeIn, pwIn, toast, dlg, page2, bandStat, lost;
 
 before(async () => {
   server = http.createServer();
@@ -146,6 +147,8 @@ before(async () => {
   });
   codeIn = create('tessera-input', { page: page.id, label: 'Code', pattern: '[A-Z]{2}-\\d{4}' });
   pwIn = create('tessera-input', { page: page.id, label: 'PIN', mode: 'password' });
+  toast = create('tessera-notification', { kind: 'toast', level: 'success', timeout: '3', position: 'nowhere' });
+  dlg = create('tessera-notification', { kind: 'dialog', level: 'warning', title: 'Stop line?', topic: 'confirm' });
   btn = create('tessera-button', { page: page.id, label: 'Go', payload: '42', payloadType: 'num', topic: 'cmd' });
   page2 = create('tessera-page', {
     title: 'Plant',
@@ -434,4 +437,60 @@ test('input: passwords are emitted but never stored or broadcast', async () => {
   const c = await client();
   assert.equal(c.inbox[0].widgets.find((w) => w.id === pwIn.id).state.value, null);
   for (const ws of [a, b, c]) ws.close();
+});
+
+test('notification: not a grid widget; toasts reach every browser or one', async () => {
+  const a = await client();
+  const b = await client();
+  assert.equal(
+    a.inbox[0].widgets.some((w) => w.id === toast.id),
+    false,
+    'not in init',
+  );
+  await input(toast, { payload: 'Saved', ui: { title: 'Recipe' } });
+  const m = await b.next((m) => m.t === 'notify' && m.id === toast.id);
+  assert.deepEqual(
+    { kind: m.kind, type: m.type, title: m.title, text: m.text, timeout: m.timeout, position: m.position },
+    { kind: 'toast', type: 'success', title: 'Recipe', text: 'Saved', timeout: 3, position: 'top-right' },
+  );
+  await input(toast, { payload: { n: 1 }, ui: { type: 'error' }, _client: { id: a.clientId } });
+  const only = await a.next((m) => m.t === 'notify' && m.type === 'error');
+  assert.equal(only.text, '{"n":1}');
+  await sleep(80);
+  assert.equal(
+    b.inbox.some((m) => m.t === 'notify' && m.type === 'error'),
+    false,
+    'per-client',
+  );
+  a.close();
+  b.close();
+});
+
+test('notification: dialog answer keeps the msg, first answer wins and closes the others', async () => {
+  const a = await client();
+  const b = await client();
+  await input(dlg, { payload: 'Stop line 2?', batch: 'B-7' });
+  const m = await a.next((m) => m.t === 'notify' && m.id === dlg.id);
+  assert.equal(m.kind, 'dialog');
+  assert.deepEqual([m.ok, m.cancel, m.title], ['OK', 'Cancel', 'Stop line?']);
+  a.sendEvent(dlg.id, 'action', { key: m.key, action: 'ok' });
+  const closed = await b.next((x) => x.t === 'dismiss' && x.key === m.key);
+  assert.ok(closed);
+  await sleep(50);
+  const out = dlg.sent.at(-1);
+  assert.deepEqual([out.payload, out.topic, out.batch, out._client.id], ['ok', 'confirm', 'B-7', a.clientId]);
+  const n = dlg.sent.length;
+  b.sendEvent(dlg.id, 'action', { key: m.key, action: 'cancel' }); // too late
+  b.sendEvent(dlg.id, 'action', { key: 'forged', action: 'ok' });
+  await sleep(50);
+  assert.equal(dlg.sent.length, n, 'answered once, unknown keys ignored');
+  a.close();
+  b.close();
+});
+
+test('notification: msg.dismiss closes what the node shows', async () => {
+  const ws = await client();
+  await input(toast, { dismiss: true });
+  assert.ok(await ws.next((m) => m.t === 'dismiss' && m.id === toast.id));
+  ws.close();
 });

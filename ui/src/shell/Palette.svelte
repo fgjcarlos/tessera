@@ -2,7 +2,18 @@
   import Icon from '../lib/Icon.svelte';
   import { grouped, PAGE_TEMPLATES } from '../lib/catalog.js';
   import { thumbRects } from '../lib/regions.js';
-  import { layout, createWidget, applyTemplate, newPageFromTemplate } from '../lib/layout.svelte.js';
+  import {
+    layout,
+    createWidget,
+    createFeedback,
+    feedbackWidgets,
+    discardCreated,
+    requestDelete,
+    applyTemplate,
+    newPageFromTemplate,
+  } from '../lib/layout.svelte.js';
+  import { CATALOG } from '../lib/catalog.js';
+  import { dispatch } from '../lib/store.svelte.js';
 
   let { page } = $props();
   let open = $state(true);
@@ -76,7 +87,27 @@
     location.hash = `#/${p.path}`;
   }
 
+  // Page-less widgets (notifications) are added with a click and listed under Feedback.
+  const feedback = $derived(feedbackWidgets());
+  function preview(f) {
+    const p = f.props;
+    dispatch({
+      t: 'notify',
+      id: f.id,
+      key: `preview-${Date.now()}`,
+      kind: p.kind,
+      type: p.level,
+      position: p.position,
+      title: p.title || (p.kind === 'dialog' ? 'Confirm' : 'Notification'),
+      text: 'Preview from the builder. Send msg.payload to set the text.',
+      timeout: p.timeout,
+      ok: p.okLabel || 'OK',
+      cancel: p.cancelLabel,
+    });
+  }
+
   function start(e, type) {
+    if (CATALOG[type]?.placement === 'none') return; // click adds it
     if (e.button !== 0 || !page) return;
     e.preventDefault();
     const id = createWidget(type, page.id);
@@ -127,13 +158,20 @@
                   <button
                     class="item"
                     onpointerdown={(e) => start(e, c.type)}
-                    disabled={!page}
+                    onclick={() => c.placement === 'none' && createFeedback(c.type)}
+                    disabled={!page && c.placement !== 'none'}
                     aria-label="Add {c.label}"
-                    title="Drag {c.label} onto the page"
+                    title={c.placement === 'none'
+                      ? `Click to add a ${c.label.toLowerCase()} (shows on every page)`
+                      : `Drag ${c.label} onto the page`}
                   >
                     <span class="ico"><Icon name={c.icon} size={18} /></span>
                     <span class="text">
-                      <span class="name">{c.label}<span class="size">{c.size[0]}×{c.size[1]}</span></span>
+                      <span class="name">
+                        {c.label}<span class="size">
+                          {c.placement === 'none' ? 'every page' : `${c.size[0]}×${c.size[1]}`}
+                        </span>
+                      </span>
                       <span class="desc">{c.description}</span>
                     </span>
                   </button>
@@ -143,6 +181,52 @@
           {/if}
         </section>
       {/each}
+      {#if feedback.length}
+        {@const shut = collapsed.inUse && !query}
+        <section>
+          <button class="section-head" onclick={() => toggle('inUse')} aria-expanded={!shut}>
+            <Icon name="chevron-right" size={14} class="chev {shut ? '' : 'open'}" />
+            <span class="section-label">Feedback on this dashboard</span>
+            <span class="section-count">{feedback.length}</span>
+          </button>
+          {#if !shut}
+            <ul>
+              {#each feedback as f (f.id)}
+                {@const sel = layout.selected.includes(f.id)}
+                <li class="fb" class:sel>
+                  <button
+                    class="item fb-item"
+                    onclick={() => (layout.selected = [f.id])}
+                    aria-pressed={sel}
+                    title="Select to edit in the inspector"
+                  >
+                    <span class="ico"><Icon name={CATALOG[f.type].icon} size={16} /></span>
+                    <span class="text">
+                      <span class="name">
+                        {f.props.title || (f.props.kind === 'dialog' ? 'Dialog' : 'Toast')}
+                        {#if f.pending}<span class="new">new</span>{/if}
+                      </span>
+                      <span class="desc">{f.props.kind} · {f.props.level}</span>
+                    </span>
+                  </button>
+                  <button class="mini" onclick={() => preview(f)} title="Preview" aria-label="Preview">
+                    <Icon name="eye" size={14} />
+                  </button>
+                  <button
+                    class="mini danger"
+                    onclick={() =>
+                      f.pending ? discardCreated(f.id) : requestDelete([f.id], [f.props.title || 'notification'])}
+                    title="Delete"
+                    aria-label="Delete"
+                  >
+                    <Icon name="trash-2" size={14} />
+                  </button>
+                </li>
+              {/each}
+            </ul>
+          {/if}
+        </section>
+      {/if}
       {#if templates.length}
         {@const shut = collapsed.templates && !query}
         <section>
@@ -350,6 +434,46 @@
     font-size: 13px;
     font-weight: 600;
     color: var(--fg);
+  }
+  .fb {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    border-radius: 10px;
+  }
+  .fb.sel {
+    background: var(--accent-soft);
+  }
+  .fb-item {
+    flex: 1;
+    min-width: 0;
+  }
+  .new {
+    margin-left: 6px;
+    padding: 0 5px;
+    border-radius: 999px;
+    background: var(--accent);
+    color: var(--accent-fg);
+    font-size: 9.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    vertical-align: 1px;
+  }
+  .mini {
+    display: grid;
+    flex-shrink: 0;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 7px;
+    color: var(--muted);
+  }
+  .mini:hover {
+    background: var(--surface-3);
+    color: var(--fg);
+  }
+  .mini.danger:hover {
+    color: var(--alarm);
   }
   .size {
     flex-shrink: 0;

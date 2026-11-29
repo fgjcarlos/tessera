@@ -32,6 +32,8 @@
   const ids = $derived(sel.map((w) => w.id));
   const types = $derived(sel.map((w) => w.type));
   const fields = $derived(sharedFields(types));
+  // Notifications and other page-less widgets have no size or region.
+  const pageless = $derived(sel.some((w) => CATALOG[w.type]?.placement === 'none'));
   const pg = $derived(page ? pageGeom(page) : null);
   const app = $derived(appGeom(ui.app));
   const regions = $derived(pg ? regionsOf(pg.layout) : ['main']);
@@ -131,6 +133,15 @@
         }}
         onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
       />
+    {:else if f.type === 'select'}
+      <select
+        value={v === MIXED ? '' : (v ?? '')}
+        aria-label={f.label}
+        onchange={(e) => oneStep(() => setField(ids, f.key, e.currentTarget.value))}
+      >
+        {#if v === MIXED}<option value="" disabled>Mixed</option>{/if}
+        {#each f.options as o (o.value)}<option value={o.value}>{o.label}</option>{/each}
+      </select>
     {:else if f.type === 'segmented'}
       <div class="seg" role="radiogroup" aria-label={f.label}>
         {#each f.options as o (o.value)}
@@ -229,7 +240,7 @@
         <span class="kind"><Icon name={c?.icon ?? 'square'} size={15} /></span>
         <span class="title">
           <b>{c?.label ?? sel[0].type}</b>
-          <small>{sel[0].props?.label || 'untitled'}</small>
+          <small>{sel[0].props?.label || sel[0].props?.title || 'untitled'}</small>
         </span>
       {:else if sel.length > 1}
         <span class="kind"><Icon name="layers" size={15} /></span>
@@ -260,51 +271,53 @@
           <p class="note">These widgets are of different types: only their layout can be edited together.</p>
         {/if}
 
-        <section>
-          <h3>Layout</h3>
-          <div class="grid2">
-            <div class="field">
-              <span class="lbl">Width</span>
-              {#if sel.some((w) => REGIONS[geom(w).region]?.kind === 'stack' && regions.includes(geom(w).region))}
-                <input type="text" value="column" disabled />
-              {:else}
-                {@const wv = geomOf('width')}
-                <input
-                  type="number"
-                  min="1"
-                  max="12"
-                  value={shown(wv)}
-                  placeholder="Mixed"
-                  onchange={(e) => setGeom('width', Math.min(12, Math.max(1, Number(e.currentTarget.value) || 1)))}
-                />
-              {/if}
+        {#if !pageless}
+          <section>
+            <h3>Layout</h3>
+            <div class="grid2">
+              <div class="field">
+                <span class="lbl">Width</span>
+                {#if sel.some((w) => REGIONS[geom(w).region]?.kind === 'stack' && regions.includes(geom(w).region))}
+                  <input type="text" value="column" disabled />
+                {:else}
+                  {@const wv = geomOf('width')}
+                  <input
+                    type="number"
+                    min="1"
+                    max="12"
+                    value={shown(wv)}
+                    placeholder="Mixed"
+                    onchange={(e) => setGeom('width', Math.min(12, Math.max(1, Number(e.currentTarget.value) || 1)))}
+                  />
+                {/if}
+              </div>
+              <div class="field">
+                <span class="lbl">Height</span>
+                {#if true}
+                  {@const hv = geomOf('height')}
+                  <input
+                    type="number"
+                    min="1"
+                    max="12"
+                    value={shown(hv)}
+                    placeholder="Mixed"
+                    onchange={(e) => setGeom('height', Math.min(12, Math.max(1, Number(e.currentTarget.value) || 1)))}
+                  />
+                {/if}
+              </div>
             </div>
-            <div class="field">
-              <span class="lbl">Height</span>
-              {#if true}
-                {@const hv = geomOf('height')}
-                <input
-                  type="number"
-                  min="1"
-                  max="12"
-                  value={shown(hv)}
-                  placeholder="Mixed"
-                  onchange={(e) => setGeom('height', Math.min(12, Math.max(1, Number(e.currentTarget.value) || 1)))}
-                />
-              {/if}
-            </div>
-          </div>
-          {#if regions.length > 1}
-            {@const rv = geomOf('region')}
-            <div class="field">
-              <span class="lbl">Region</span>
-              <select value={rv === MIXED ? '' : rv} onchange={(e) => setGeom('region', e.currentTarget.value)}>
-                {#if rv === MIXED}<option value="">Mixed</option>{/if}
-                {#each regions as r (r)}<option value={r}>{REGIONS[r].label}</option>{/each}
-              </select>
-            </div>
-          {/if}
-        </section>
+            {#if regions.length > 1}
+              {@const rv = geomOf('region')}
+              <div class="field">
+                <span class="lbl">Region</span>
+                <select value={rv === MIXED ? '' : rv} onchange={(e) => setGeom('region', e.currentTarget.value)}>
+                  {#if rv === MIXED}<option value="">Mixed</option>{/if}
+                  {#each regions as r (r)}<option value={r}>{REGIONS[r].label}</option>{/each}
+                </select>
+              </div>
+            {/if}
+          </section>
+        {/if}
       {:else if page && pg}
         <section>
           <h3>Page</h3>

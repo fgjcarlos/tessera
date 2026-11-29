@@ -5,6 +5,7 @@ docs/.astro
 package-lock.json
 dev/
 .atl/
+.impeccable/
 .github/assets
 # Node-RED editor files embed HTML templates in <script type="text/html">
 nodes/*.html
