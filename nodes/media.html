@@ -1,0 +1,180 @@
+<!-- ============ node set `tessera-media`: image, camera, embed -->
+<script type="text/javascript">
+(function () {
+  // Each type is registered with a literal name and an inline definition:
+  // the Node-RED Flow Library parses this file statically to list the nodes.
+  // Shared helpers live in the core set's file (tessera.html).
+  const iconField = (id) => window.TesseraEditor.iconField(id);
+
+  RED.nodes.registerType('tessera-image', {
+    category: 'tessera',
+    color: '#2dd4bf',
+    defaults: {
+      name: { value: '' },
+      page: { value: '', type: 'tessera-page', required: true },
+      order: { value: 0 },
+      width: { value: 6 },
+      height: { value: 4 },
+      label: { value: '' },
+      topic: { value: '' },
+      region: { value: 'main' },
+      uiIcon: { value: '' },
+      src: { value: '' },
+      fit: { value: 'contain' },
+      refresh: { value: 0 },
+      alt: { value: '' },
+    },
+    inputs: 1,
+    outputs: 0,
+    icon: 'font-awesome/fa-picture-o',
+    paletteLabel: 'image',
+    label: function () {
+      return this.name || this.label || 'image';
+    },
+    oneditprepare: function () {
+      iconField('node-input-uiIcon');
+    },
+  });
+
+  RED.nodes.registerType('tessera-camera', {
+    category: 'tessera',
+    color: '#2dd4bf',
+    defaults: {
+      name: { value: '' },
+      page: { value: '', type: 'tessera-page', required: true },
+      order: { value: 0 },
+      width: { value: 6 },
+      height: { value: 4 },
+      label: { value: '' },
+      topic: { value: '' },
+      region: { value: 'main' },
+      uiIcon: { value: '' },
+      src: { value: '' },
+      kind: { value: 'auto' },
+      fit: { value: 'contain' },
+    },
+    inputs: 1,
+    outputs: 0,
+    icon: 'font-awesome/fa-video-camera',
+    paletteLabel: 'camera',
+    label: function () {
+      return this.name || this.label || 'camera';
+    },
+    oneditprepare: function () {
+      iconField('node-input-uiIcon');
+    },
+  });
+
+  RED.nodes.registerType('tessera-embed', {
+    category: 'tessera',
+    color: '#2dd4bf',
+    defaults: {
+      name: { value: '' },
+      page: { value: '', type: 'tessera-page', required: true },
+      order: { value: 0 },
+      width: { value: 6 },
+      height: { value: 4 },
+      label: { value: '' },
+      topic: { value: '' },
+      region: { value: 'main' },
+      uiIcon: { value: '' },
+      src: { value: '' },
+      allowScripts: { value: true },
+      allowForms: { value: true },
+      allowPopups: { value: false },
+      allowSameOrigin: { value: false },
+    },
+    inputs: 1,
+    outputs: 0,
+    icon: 'font-awesome/fa-window-maximize',
+    paletteLabel: 'embed',
+    label: function () {
+      return this.name || this.label || 'embed';
+    },
+    oneditprepare: function () {
+      iconField('node-input-uiIcon');
+    },
+  });
+})();
+</script>
+
+<script type="text/html" data-template-name="tessera-image">
+  <div class="form-row"><label for="node-input-page">Page</label><input type="text" id="node-input-page"></div>
+  <div class="form-row"><label for="node-input-label">Label</label><input type="text" id="node-input-label" placeholder="optional: without it the media fills the tile"></div>
+  <div class="form-row"><label for="node-input-uiIcon">Icon</label><input type="text" id="node-input-uiIcon" style="width:200px"></div>
+  <div class="form-row"><label for="node-input-src">Image URL</label><input type="text" id="node-input-src" placeholder="https://… or /images/plan.png (msg.payload replaces it)"></div>
+  <div class="form-row"><label for="node-input-alt">Description</label><input type="text" id="node-input-alt" placeholder="for screen readers"></div>
+  <div class="form-row"><label for="node-input-fit">Fit</label><select id="node-input-fit" style="width:220px"><option value="contain">show the whole image</option><option value="cover">fill the tile (crops)</option></select></div>
+  <div class="form-row"><label for="node-input-refresh">Reload every</label><input type="number" id="node-input-refresh" style="width:90px" min="0"> s <span style="opacity:.7">(0: never; URLs only, e.g. a snapshot)</span></div>
+  <div class="form-row"><label for="node-input-region">Region</label><select id="node-input-region" style="width:180px"><option value="main">Main grid</option><option value="side">Sidebar</option><option value="band">Top band</option><option value="left">Left column</option><option value="right">Right column</option><option value="col2">Second column</option></select></div>
+  <div class="form-row"><label>Size</label><input type="number" id="node-input-width" style="width:70px"> × <input type="number" id="node-input-height" style="width:70px"> &nbsp; Order <input type="number" id="node-input-order" style="width:70px"></div>
+  <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
+</script>
+
+<script type="text/html" data-help-name="tessera-image">
+  <p>A picture: a plant diagram, a camera snapshot, a chart rendered elsewhere, a logo.</p>
+  <h3>Inputs</h3>
+  <dl class="message-properties">
+    <dt>payload <span class="property-type">string | Buffer</span></dt>
+    <dd>An http(s) or relative URL, a <code>data:image/…</code> URI, a Buffer (e.g. from <i>http request</i> or <i>file in</i>) or a base64 string.
+    PNG, JPEG, GIF, WebP, BMP and SVG are recognised; set <code>msg.mimetype</code> otherwise. Up to 5 MB. <code>null</code> clears.</dd>
+    <dt class="optional">mimetype <span class="property-type">string</span></dt>
+    <dd>The image type of a Buffer or base64 payload, e.g. <code>image/png</code>.</dd>
+  </dl>
+  <h3>Details</h3>
+  <p>Images sent by the flow are stored like any widget value and shown to browsers that open the page later.
+  With <i>Reload every</i>, a URL is fetched again every N seconds (the old image stays until the new one has loaded).</p>
+</script>
+
+<script type="text/html" data-template-name="tessera-camera">
+  <div class="form-row"><label for="node-input-page">Page</label><input type="text" id="node-input-page"></div>
+  <div class="form-row"><label for="node-input-label">Label</label><input type="text" id="node-input-label" placeholder="optional: without it the media fills the tile"></div>
+  <div class="form-row"><label for="node-input-uiIcon">Icon</label><input type="text" id="node-input-uiIcon" style="width:200px"></div>
+  <div class="form-row"><label for="node-input-src">Stream URL</label><input type="text" id="node-input-src" placeholder="http://camera/video.mjpg or …/live.m3u8"></div>
+  <div class="form-row"><label for="node-input-kind">Stream</label><select id="node-input-kind" style="width:240px"><option value="auto">auto (from the URL)</option><option value="mjpeg">MJPEG</option><option value="hls">HLS (.m3u8)</option><option value="video">video (MP4, WebM)</option></select></div>
+  <div class="form-row"><label for="node-input-fit">Fit</label><select id="node-input-fit" style="width:220px"><option value="contain">show the whole frame</option><option value="cover">fill the tile (crops)</option></select></div>
+  <div class="form-row"><label for="node-input-region">Region</label><select id="node-input-region" style="width:180px"><option value="main">Main grid</option><option value="side">Sidebar</option><option value="band">Top band</option><option value="left">Left column</option><option value="right">Right column</option><option value="col2">Second column</option></select></div>
+  <div class="form-row"><label>Size</label><input type="number" id="node-input-width" style="width:70px"> × <input type="number" id="node-input-height" style="width:70px"> &nbsp; Order <input type="number" id="node-input-order" style="width:70px"></div>
+  <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
+</script>
+
+<script type="text/html" data-help-name="tessera-camera">
+  <p>A live camera: MJPEG (most IP cameras), HLS or a video stream.</p>
+  <h3>Inputs</h3>
+  <dl class="message-properties">
+    <dt>payload <span class="property-type">string</span></dt>
+    <dd>An http(s) or relative URL: switches to that stream. <code>null</code> stops it.</dd>
+  </dl>
+  <h3>Details</h3>
+  <p>The browser connects to the camera directly, so it must be reachable from the browsers (and allow it: same network, CORS for HLS).
+  When the stream drops, the widget reconnects after 2, 4, 8, 16 and then every 30 seconds, and it pauses while the browser tab is hidden.
+  HLS plays natively in Safari and on phones; other browsers download a player (hls.js, about 115 KB) the first time.</p>
+</script>
+
+<script type="text/html" data-template-name="tessera-embed">
+  <div class="form-row"><label for="node-input-page">Page</label><input type="text" id="node-input-page"></div>
+  <div class="form-row"><label for="node-input-label">Label</label><input type="text" id="node-input-label" placeholder="optional: without it the media fills the tile"></div>
+  <div class="form-row"><label for="node-input-uiIcon">Icon</label><input type="text" id="node-input-uiIcon" style="width:200px"></div>
+  <div class="form-row"><label for="node-input-src">Page URL</label><input type="text" id="node-input-src" placeholder="https://… or /grafana/d/…"></div>
+  <div class="form-row"><label style="width:100%">The page runs in a sandbox. Allow it to:</label></div>
+  <div class="form-row"><label>&nbsp;</label><label for="node-input-allowScripts" style="width:auto"><input type="checkbox" id="node-input-allowScripts" style="width:auto"> run scripts</label></div>
+  <div class="form-row"><label>&nbsp;</label><label for="node-input-allowForms" style="width:auto"><input type="checkbox" id="node-input-allowForms" style="width:auto"> submit forms</label></div>
+  <div class="form-row"><label>&nbsp;</label><label for="node-input-allowPopups" style="width:auto"><input type="checkbox" id="node-input-allowPopups" style="width:auto"> open pop-ups and new tabs</label></div>
+  <div class="form-row"><label>&nbsp;</label><label for="node-input-allowSameOrigin" style="width:auto"><input type="checkbox" id="node-input-allowSameOrigin" style="width:auto"> keep its origin (cookies, logins). Not for pages served by this Node-RED.</label></div>
+  <div class="form-row"><label for="node-input-region">Region</label><select id="node-input-region" style="width:180px"><option value="main">Main grid</option><option value="side">Sidebar</option><option value="band">Top band</option><option value="left">Left column</option><option value="right">Right column</option><option value="col2">Second column</option></select></div>
+  <div class="form-row"><label>Size</label><input type="number" id="node-input-width" style="width:70px"> × <input type="number" id="node-input-height" style="width:70px"> &nbsp; Order <input type="number" id="node-input-order" style="width:70px"></div>
+  <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
+</script>
+
+<script type="text/html" data-help-name="tessera-embed">
+  <p>Another web page inside the dashboard: a Grafana panel, a report, a machine's web interface.</p>
+  <h3>Inputs</h3>
+  <dl class="message-properties">
+    <dt>payload <span class="property-type">string</span></dt>
+    <dd>An http(s) or relative URL: shows that page. <code>null</code> clears.</dd>
+  </dl>
+  <h3>Details</h3>
+  <p>The page is sandboxed: by default it can run scripts and submit forms, but not open pop-ups or keep its origin.
+  Some sites refuse to be embedded (<code>X-Frame-Options</code>, <code>frame-ancestors</code>): the frame then stays blank.
+  Don't combine <i>scripts</i> and <i>same origin</i> for pages served by this Node-RED: the sandbox would no longer protect the dashboard.</p>
+</script>

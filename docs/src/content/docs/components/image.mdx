@@ -1,0 +1,34 @@
+---
+title: Image
+description: A picture from a URL or from the flow — a plant diagram, a camera snapshot, a chart rendered elsewhere — optionally reloaded every few seconds.
+sidebar: { order: 20 }
+---
+
+import Demo from '../../../components/Demo.svelte';
+
+A picture that fills its tile. Point it at a URL (reloaded every few seconds if you want, e.g. a camera snapshot) or send the image from the flow: a Buffer from *http request* or *file in*, a base64 string or a `data:image` URI. Without a label it goes edge to edge.
+
+<Demo client:only="svelte" type="image" width={560} height={3} props={{ label: 'Control room snapshot', icon: 'monitor', fit: 'cover' }} state={{ src: `${import.meta.env.BASE_URL.replace(/\/?$/, '/')}img/nav-kiosk.jpg` }} />
+
+## Properties
+
+| Property | Type | Default | Description |
+|---|---|---|---|
+| `label` | string | | Optional title; without it the image fills the whole tile |
+| `icon` | string | | [Lucide](https://lucide.dev/icons) icon before the title |
+| `src` (node config) | string | | Image URL: `https://…` or a path served by Node-RED (`/images/plan.png`) |
+| `fit` | `contain` · `cover` | `contain` | Show the whole image, or fill the tile (cropping) |
+| `refresh` | number | `0` | Reload a URL every N seconds; the old image stays until the new one has loaded |
+| `alt` | string | | Description for screen readers |
+
+## Input
+
+```js
+msg.payload = 'http://10.0.0.20/snapshot.jpg';   // a URL
+msg.payload = buffer;                             // a Buffer: PNG, JPEG, GIF, WebP, BMP or SVG
+msg.payload = base64String;                       // the same, as base64
+msg.mimetype = 'image/x-icon';                    // when the type can't be recognised
+msg.payload = null;                               // clear
+```
+
+Images from the flow are kept (up to 5 MB) and shown to browsers that open the page later. Only `http(s)` and relative URLs are accepted: `javascript:` or other schemes are ignored with a warning.

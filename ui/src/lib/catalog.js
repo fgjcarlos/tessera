@@ -11,6 +11,7 @@ export const CATEGORIES = [
   { id: 'data', label: 'Data', icon: 'table' },
   { id: 'controls', label: 'Controls', icon: 'sliders-horizontal' },
   { id: 'inputs', label: 'Inputs', icon: 'text-cursor-input' },
+  { id: 'media', label: 'Media', icon: 'image' },
   { id: 'feedback', label: 'Feedback', icon: 'bell' },
 ];
 
@@ -264,6 +265,52 @@ export const CATALOG = {
     },
     props: { label: 'Start date', mode: 'date', min: '', max: '', required: false },
     sample: () => ({ value: new Date().toISOString().slice(0, 10) }),
+  },
+  image: {
+    category: 'media',
+    tags: ['image', 'picture', 'photo', 'snapshot', 'diagram', 'logo', 'png', 'jpeg', 'svg'],
+    label: 'Image',
+    icon: 'image',
+    description: 'A picture from a URL or from the flow',
+    size: [6, 4],
+    outputs: 0,
+    messages: {
+      input:
+        'a URL, a data:image URI, a Buffer or a base64 string (PNG, JPEG, GIF, WebP, BMP, SVG; msg.mimetype when unknown; up to 5 MB) → shows it; null clears',
+      output: null,
+    },
+    props: { label: 'Image', fit: 'contain', refresh: 0, alt: '' },
+    sample: () => ({
+      src:
+        'data:image/svg+xml;base64,' +
+        btoa(
+          '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 240"><rect width="400" height="240" fill="#1f2937"/><path d="M0 200 L90 120 L160 170 L250 80 L400 190 V240 H0Z" fill="#2dd4bf" opacity=".55"/><circle cx="320" cy="60" r="22" fill="#fbbf24"/></svg>',
+        ),
+    }),
+  },
+  camera: {
+    category: 'media',
+    tags: ['camera', 'video', 'stream', 'mjpeg', 'hls', 'cctv', 'ip camera', 'live', 'webcam'],
+    label: 'Camera',
+    icon: 'cctv',
+    description: 'A live MJPEG, HLS or video stream',
+    size: [6, 4],
+    outputs: 0,
+    messages: { input: 'a URL (http/https or relative) → switches to that stream; null stops it', output: null },
+    props: { label: 'Camera', kind: 'auto', fit: 'contain' },
+    sample: () => ({ src: '' }),
+  },
+  embed: {
+    category: 'media',
+    tags: ['embed', 'iframe', 'page', 'website', 'grafana', 'report', 'web', 'url'],
+    label: 'Embed',
+    icon: 'app-window',
+    description: 'Another web page, in a sandbox',
+    size: [6, 4],
+    outputs: 0,
+    messages: { input: 'a URL (http/https or relative) → shows that page; null clears', output: null },
+    props: { label: 'Web page', allowScripts: true, allowForms: true, allowPopups: false, allowSameOrigin: false },
+    sample: () => ({ src: '' }),
   },
   form: {
     category: 'inputs',
@@ -622,6 +669,73 @@ export const FIELDS = {
     { key: 'required', label: 'Required', type: 'toggle', group: 'Behaviour' },
     topic,
     passthru,
+  ],
+  image: [
+    { ...label, placeholder: 'optional' },
+    icon,
+    {
+      key: 'src',
+      label: 'Image URL',
+      type: 'text',
+      group: 'Content',
+      config: true,
+      placeholder: 'https://… or /images/plan.png',
+    },
+    { key: 'alt', label: 'Description (for screen readers)', type: 'text', group: 'Content' },
+    {
+      key: 'fit',
+      label: 'Fit',
+      type: 'segmented',
+      group: 'Appearance',
+      options: [
+        { value: 'contain', label: 'Whole image' },
+        { value: 'cover', label: 'Fill' },
+      ],
+    },
+    { key: 'refresh', label: 'Reload every (s, 0: never)', type: 'number', group: 'Behaviour', min: 0 },
+  ],
+  camera: [
+    { ...label, placeholder: 'optional' },
+    icon,
+    {
+      key: 'src',
+      label: 'Stream URL',
+      type: 'text',
+      group: 'Content',
+      config: true,
+      placeholder: 'http://camera/mjpeg',
+    },
+    {
+      key: 'kind',
+      label: 'Stream',
+      type: 'segmented',
+      group: 'Content',
+      options: [
+        { value: 'auto', label: 'Auto' },
+        { value: 'mjpeg', label: 'MJPEG' },
+        { value: 'hls', label: 'HLS' },
+        { value: 'video', label: 'Video' },
+      ],
+    },
+    {
+      key: 'fit',
+      label: 'Fit',
+      type: 'segmented',
+      group: 'Appearance',
+      options: [
+        { value: 'contain', label: 'Whole frame' },
+        { value: 'cover', label: 'Fill' },
+      ],
+    },
+  ],
+  embed: [
+    { ...label, placeholder: 'optional' },
+    icon,
+    { key: 'src', label: 'Page URL', type: 'text', group: 'Content', config: true, placeholder: 'https://…' },
+    { key: 'allowScripts', label: 'Allow scripts', type: 'toggle', group: 'Behaviour' },
+    { key: 'allowForms', label: 'Allow forms', type: 'toggle', group: 'Behaviour' },
+    { key: 'allowPopups', label: 'Allow pop-ups and new tabs', type: 'toggle', group: 'Behaviour' },
+    { key: 'allowSameOrigin', label: 'Same origin (cookies, logins)', type: 'toggle', group: 'Behaviour' },
   ],
   form: [
     label,

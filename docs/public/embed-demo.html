@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Shift report</title>
+    <style>
+      body {
+        margin: 0;
+        padding: 18px 20px;
+        font:
+          14px/1.5 system-ui,
+          sans-serif;
+        color: #1f2937;
+        background: #fff;
+      }
+      h1 {
+        margin: 0 0 2px;
+        font-size: 17px;
+      }
+      .sub {
+        color: #6b7280;
+        font-size: 12.5px;
+        margin-bottom: 14px;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+      }
+      th,
+      td {
+        text-align: left;
+        padding: 7px 8px;
+        border-bottom: 1px solid #e5e7eb;
+      }
+      th {
+        font-size: 11.5px;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: #6b7280;
+      }
+      td.n {
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+      }
+      .ok {
+        color: #047857;
+        font-weight: 600;
+      }
+      .warn {
+        color: #b45309;
+        font-weight: 600;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Shift report · Line 2</h1>
+    <div class="sub">A page from another system, shown in a Tessera embed · <span id="clock"></span></div>
+    <table>
+      <tr>
+        <th>Product</th>
+        <th class="n">Units</th>
+        <th class="n">Target</th>
+        <th>Status</th>
+      </tr>
+      <tr>
+        <td>Olive oil 1 L</td>
+        <td class="n">4 820</td>
+        <td class="n">4 800</td>
+        <td class="ok">On target</td>
+      </tr>
+      <tr>
+        <td>Olive oil 5 L</td>
+        <td class="n">1 130</td>
+        <td class="n">1 200</td>
+        <td class="warn">Behind</td>
+      </tr>
+      <tr>
+        <td>Sunflower 1 L</td>
+        <td class="n">2 410</td>
+        <td class="n">2 400</td>
+        <td class="ok">On target</td>
+      </tr>
+    </table>
+    <script>
+      const c = document.getElementById('clock');
+      const tick = () => (c.textContent = new Date().toLocaleTimeString());
+      tick();
+      setInterval(tick, 1000);
+    </script>
+  </body>
+</html>

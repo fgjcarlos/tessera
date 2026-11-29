@@ -5,7 +5,8 @@
 // Fails when the entry JS + CSS that dist/index.html loads goes over the
 // budget, when a widget (JS + CSS) goes over the per-widget budget, or when
 // the builder, uPlot or a widget is loaded up front again: they must stay
-// on demand (edit mode, pages with charts, pages that use the widget).
+// on demand (edit mode, pages with charts, pages that use the widget, HLS
+// cameras in browsers without native HLS).
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
@@ -19,7 +20,7 @@ const WIDGETS = fs
   .filter((f) => /^[A-Z]\w*\.svelte$/.test(f) && f !== 'Widget.svelte')
   .map((f) => f.replace('.svelte', ''));
 // must never be in index.html (script, stylesheet or modulepreload)
-const LAZY = [/^builder-/, /^uPlot/, ...WIDGETS.map((n) => new RegExp(`^${n}-`))];
+const LAZY = [/^builder-/, /^uPlot/, /^hls/, ...WIDGETS.map((n) => new RegExp(`^${n}-`))];
 
 const html = fs.readFileSync(path.join(DIST, 'index.html'), 'utf8');
 const refs = [...html.matchAll(/(?:src|href)="\.\/assets\/([^"]+)"/g)].map((m) => m[1]);
