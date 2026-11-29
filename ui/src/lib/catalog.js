@@ -108,6 +108,57 @@ export const CATALOG = {
       return walk(120, 50, 2).map((y, i) => [now - (120 - i) * 1000, 'value', y]);
     },
   },
+  bar: {
+    category: 'charts',
+    tags: ['bar', 'column', 'histogram', 'compare', 'grouped', 'stacked', 'categories', 'production', 'shift'],
+    label: 'Bar chart',
+    icon: 'chart-column',
+    description: 'Compare values by category',
+    size: [6, 3],
+    outputs: 1,
+    messages: {
+      input:
+        '{ label: value } or [{ label, value, series? }] → replaces the series named by msg.topic (or each item.series); null or [] clears',
+      output: 'the clicked bar: { label, series, value }',
+    },
+    props: {
+      label: 'Units per shift',
+      unit: '',
+      decimals: 0,
+      orientation: 'vertical',
+      stacked: false,
+      showValues: true,
+      min: '',
+      max: '',
+    },
+    sample: () => ({
+      labels: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'],
+      series: ['Line 1', 'Line 2'],
+      data: {
+        'Line 1': { Mon: 420, Tue: 465, Wed: 398, Thu: 512, Fri: 470 },
+        'Line 2': { Mon: 380, Tue: 352, Wed: 410, Thu: 436, Fri: 401 },
+      },
+    }),
+  },
+  pie: {
+    category: 'charts',
+    tags: ['pie', 'donut', 'share', 'percent', 'breakdown', 'distribution', 'parts', 'downtime'],
+    label: 'Pie chart',
+    icon: 'chart-pie',
+    description: 'Parts of a whole, as a pie or donut',
+    size: [4, 3],
+    outputs: 1,
+    messages: {
+      input: '{ label: value } or [{ label, value }] → replaces every slice; null or [] clears',
+      output: 'the clicked slice: { label, series: "value", value }',
+    },
+    props: { label: 'Downtime by cause', unit: 'min', decimals: 0, donut: true, labels: 'percent' },
+    sample: () => ({
+      labels: ['Changeover', 'Breakdown', 'Cleaning', 'No material'],
+      series: ['value'],
+      data: { value: { Changeover: 42, Breakdown: 27, Cleaning: 18, 'No material': 9 } },
+    }),
+  },
   button: {
     category: 'controls',
     tags: ['action', 'command', 'trigger', 'click', 'confirm', 'icon'],
@@ -719,6 +770,45 @@ export const FIELDS = {
     topic,
   ],
   gauge: [label, unit, ...range, decimals, ...thresholds],
+  bar: [
+    label,
+    icon,
+    unit,
+    decimals,
+    {
+      key: 'orientation',
+      label: 'Bars',
+      type: 'segmented',
+      group: 'Appearance',
+      options: [
+        { value: 'vertical', label: 'Vertical' },
+        { value: 'horizontal', label: 'Horizontal' },
+      ],
+    },
+    { key: 'stacked', label: 'Stack the series', type: 'toggle', group: 'Appearance' },
+    { key: 'showValues', label: 'Show values on the bars', type: 'toggle', group: 'Appearance' },
+    ...range.map((f) => ({ ...f, optional: true, placeholder: 'auto' })),
+    topic,
+  ],
+  pie: [
+    label,
+    icon,
+    unit,
+    decimals,
+    { key: 'donut', label: 'Donut (total in the middle)', type: 'toggle', group: 'Appearance' },
+    {
+      key: 'labels',
+      label: 'Slice labels',
+      type: 'segmented',
+      group: 'Appearance',
+      options: [
+        { value: 'percent', label: '%' },
+        { value: 'value', label: 'Value' },
+        { value: 'none', label: 'None' },
+      ],
+    },
+    topic,
+  ],
   chart: [
     label,
     unit,

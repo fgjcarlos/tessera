@@ -1,0 +1,49 @@
+---
+title: Bar chart
+description: Compare values by category — units per shift, energy per line, rejects per cause — vertical or horizontal, grouped or stacked.
+sidebar: { order: 7 }
+---
+
+import Demo from '../../../components/Demo.svelte';
+
+Bars to compare values by category. Each `msg.topic` is a **series**: send one message per line, machine or year, and the bars are grouped side by side or stacked. Colors come from the theme's series palette, so they match the line chart and both themes. Hover a bar for its value; click it (or select it with the keyboard and press Enter) to send it to your flow.
+
+### Grouped
+
+<Demo client:only="svelte" type="bar" width={620} height={3} props={{ label: 'Units per shift', icon: 'factory', decimals: 0, showValues: true }} state={{ labels: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'], series: ['Line 1', 'Line 2'], data: { 'Line 1': { Mon: 420, Tue: 465, Wed: 398, Thu: 512, Fri: 470 }, 'Line 2': { Mon: 380, Tue: 352, Wed: 410, Thu: 436, Fri: 401 } } }} />
+
+### Stacked, horizontal
+
+<Demo client:only="svelte" type="bar" width={620} height={3} props={{ label: 'Energy by area', unit: 'kWh', orientation: 'horizontal', stacked: true }} state={{ labels: ['Packing', 'Filling', 'Mixing', 'Utilities'], series: ['Day', 'Night'], data: { Day: { Packing: 310, Filling: 540, Mixing: 220, Utilities: 180 }, Night: { Packing: 120, Filling: 260, Mixing: 90, Utilities: 150 } } }} />
+
+## Properties
+
+| Property | Type | Default | Description |
+|---|---|---|---|
+| `label` | string | `Bar chart` | Title at the top |
+| `icon` | string | | [Lucide](https://lucide.dev/icons) icon before the title |
+| `unit` | string | | Shown in tooltips |
+| `decimals` | number | `0` | Decimals of values and labels |
+| `orientation` | `vertical` · `horizontal` | `vertical` | Bars going up, or across (long category names) |
+| `stacked` | boolean | `false` | Stack the series instead of grouping them; totals on top |
+| `showValues` | boolean | `true` | Values on the bars (when they fit) |
+| `min`, `max` | number | auto | Widen the value axis; it always includes zero |
+
+## Input
+
+```js
+msg.topic = 'Line 1';                                   // the series (one series when empty)
+msg.payload = { Mon: 420, Tue: 465, Wed: 398 };         // replaces that series
+msg.payload = [{ label: 'Mon', value: 420 }, …];        // same, as a list
+msg.payload = [{ label: 'Mon', value: 420, series: 'Line 1' },
+               { label: 'Mon', value: 380, series: 'Line 2' }];   // several series at once
+msg.payload = [];                                       // clear (also null)
+```
+
+A message replaces only the series it names; categories keep the order they first arrived in.
+
+## Output
+
+```js
+{ payload: { label: 'Tue', series: 'Line 1', value: 465 }, topic: 'units', _client: { id: 'c7f…' } }
+```

@@ -636,3 +636,37 @@ test('alarm list: input drives the list, Ack from a browser emits each alarm and
   assert.deepEqual(c.inbox[0].widgets.find((w) => w.id === al.id).state, { active: [], history: [] });
   for (const ws of [a, b, c]) ws.close();
 });
+
+test('bar and pie: msg.topic names the series, clicks send only values the server has', async () => {
+  const bar = create('tessera-bar', {
+    page: page.id,
+    label: 'Units',
+    topic: 'units',
+    stacked: true,
+    orientation: 'sideways',
+  });
+  const pie = create('tessera-pie', { page: page.id, label: 'Downtime', donut: false, labels: 'value' });
+  await sleep(300);
+  await input(bar, { topic: 'Line 1', payload: { Mon: 420, Tue: 465 } });
+  await input(bar, { topic: 'Line 2', payload: [{ label: 'Mon', value: 380 }] });
+  await input(pie, { topic: 'ignored', payload: { Changeover: 42, Breakdown: 27 } });
+  const ws = await client();
+  const w = (n) => ws.inbox[0].widgets.find((x) => x.id === n.id);
+  assert.deepEqual(w(bar).state, {
+    labels: ['Mon', 'Tue'],
+    series: ['Line 1', 'Line 2'],
+    data: { 'Line 1': { Mon: 420, Tue: 465 }, 'Line 2': { Mon: 380 } },
+  });
+  assert.deepEqual([w(bar).props.orientation, w(bar).props.stacked, w(bar).props.showValues], ['vertical', true, true]);
+  assert.deepEqual([w(pie).props.donut, w(pie).props.labels, w(pie).state.series], [false, 'value', ['value']]);
+  ws.sendEvent(bar.id, 'select', { label: 'Tue', series: 'Line 2' }); // no such bar
+  ws.sendEvent(bar.id, 'select', { label: 'Tue', series: 'Line 1' });
+  ws.sendEvent(pie.id, 'select', { label: 'Breakdown' });
+  await sleep(60);
+  assert.deepEqual(
+    bar.sent.map((m) => [m.payload, m.topic]),
+    [[{ label: 'Tue', series: 'Line 1', value: 465 }, 'units']],
+  );
+  assert.deepEqual(pie.sent[0].payload, { label: 'Breakdown', series: 'value', value: 27 });
+  ws.close();
+});

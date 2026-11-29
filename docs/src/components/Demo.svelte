@@ -65,7 +65,8 @@
           : initial,
   };
   const w = ui.widgets[id];
-  const showLog = log ?? ['button', 'switch', 'slider', 'dropdown', 'input', 'form', 'table', 'alarms'].includes(type);
+  const showLog =
+    log ?? ['button', 'switch', 'slider', 'dropdown', 'input', 'form', 'table', 'alarms', 'bar', 'pie'].includes(type);
 
   let out = $state(null);
   let flash = $state(false);
@@ -92,9 +93,11 @@
     const payload =
       event === 'click'
         ? (props.payload ?? 'clicked')
-        : event === 'select' // table: the row with that id, as the runtime sends it
-          ? w.state.rows[w.state.ids.indexOf(value)]
-          : value;
+        : event === 'select' && (type === 'bar' || type === 'pie') // the bar or slice, with its value
+          ? { ...value, value: w.state.data[value.series]?.[value.label] }
+          : event === 'select' // table: the row with that id, as the runtime sends it
+            ? w.state.rows[w.state.ids.indexOf(value)]
+            : value;
     out = { payload, topic: props.topic || undefined, _client: { id: 'c1-demo' } };
     flash = true;
     setTimeout(() => (flash = false), 400);

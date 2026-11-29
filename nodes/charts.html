@@ -1,4 +1,4 @@
-<!-- ============ node set `tessera-charts`: chart -->
+<!-- ============ node set `tessera-charts`: chart, bar, pie -->
 <script type="text/javascript">
 (function () {
   // Each type is registered with a literal name and an inline definition:
@@ -30,6 +30,71 @@
       return this.name || this.label || 'chart';
     },
   });
+
+  RED.nodes.registerType('tessera-bar', {
+    category: 'tessera',
+    color: '#2dd4bf',
+    defaults: {
+      name: { value: '' },
+      page: { value: '', type: 'tessera-page', required: true },
+      order: { value: 0 },
+      width: { value: 6 },
+      height: { value: 3 },
+      label: { value: '' },
+      topic: { value: '' },
+      region: { value: 'main' },
+      uiIcon: { value: '' },
+      unit: { value: '' },
+      decimals: { value: 0 },
+      orientation: { value: 'vertical' },
+      stacked: { value: false },
+      showValues: { value: true },
+      min: { value: '' },
+      max: { value: '' },
+    },
+    inputs: 1,
+    outputs: 1,
+    icon: 'font-awesome/fa-bar-chart',
+    paletteLabel: 'bar chart',
+    label: function () {
+      return this.name || this.label || 'bar chart';
+    },
+    outputLabels: ['clicked bar'],
+    oneditprepare: function () {
+      iconField('node-input-uiIcon');
+    },
+  });
+
+  RED.nodes.registerType('tessera-pie', {
+    category: 'tessera',
+    color: '#2dd4bf',
+    defaults: {
+      name: { value: '' },
+      page: { value: '', type: 'tessera-page', required: true },
+      order: { value: 0 },
+      width: { value: 4 },
+      height: { value: 3 },
+      label: { value: '' },
+      topic: { value: '' },
+      region: { value: 'main' },
+      uiIcon: { value: '' },
+      unit: { value: '' },
+      decimals: { value: 0 },
+      donut: { value: true },
+      labels: { value: 'percent' },
+    },
+    inputs: 1,
+    outputs: 1,
+    icon: 'font-awesome/fa-pie-chart',
+    paletteLabel: 'pie chart',
+    label: function () {
+      return this.name || this.label || 'pie chart';
+    },
+    outputLabels: ['clicked slice'],
+    oneditprepare: function () {
+      iconField('node-input-uiIcon');
+    },
+  });
 })();
 </script>
 
@@ -46,4 +111,69 @@
 <script type="text/html" data-help-name="tessera-chart">
   <p>Line chart. Each <code>msg.payload</code> number is appended to the series named by <code>msg.topic</code>.
   Send <code>[]</code> to clear. <code>msg.ui</code> overrides props.</p>
+</script>
+
+<script type="text/html" data-template-name="tessera-bar">
+  <div class="form-row"><label for="node-input-page">Page</label><input type="text" id="node-input-page"></div>
+  <div class="form-row"><label for="node-input-label">Label</label><input type="text" id="node-input-label"></div>
+  <div class="form-row"><label for="node-input-uiIcon">Icon</label><input type="text" id="node-input-uiIcon" style="width:200px"></div>
+  <div class="form-row"><label for="node-input-unit">Unit</label><input type="text" id="node-input-unit" style="width:100px"> decimals <input type="number" id="node-input-decimals" style="width:70px" min="0" max="6"></div>
+  <div class="form-row"><label for="node-input-orientation">Bars</label><select id="node-input-orientation" style="width:160px"><option value="vertical">vertical</option><option value="horizontal">horizontal</option></select></div>
+  <div class="form-row"><label>&nbsp;</label><label for="node-input-stacked" style="width:auto"><input type="checkbox" id="node-input-stacked" style="width:auto"> Stack the series</label></div>
+  <div class="form-row"><label>&nbsp;</label><label for="node-input-showValues" style="width:auto"><input type="checkbox" id="node-input-showValues" style="width:auto"> Show values on the bars</label></div>
+  <div class="form-row"><label>Value axis</label>min <input type="number" id="node-input-min" style="width:80px" placeholder="auto"> max <input type="number" id="node-input-max" style="width:80px" placeholder="auto"></div>
+  <div class="form-row"><label for="node-input-topic">Topic</label><input type="text" id="node-input-topic"></div>
+  <div class="form-row"><label for="node-input-region">Region</label><select id="node-input-region" style="width:180px"><option value="main">Main grid</option><option value="side">Sidebar</option><option value="band">Top band</option><option value="left">Left column</option><option value="right">Right column</option><option value="col2">Second column</option></select></div>
+  <div class="form-row"><label>Size</label><input type="number" id="node-input-width" style="width:70px"> × <input type="number" id="node-input-height" style="width:70px"> &nbsp; Order <input type="number" id="node-input-order" style="width:70px"></div>
+  <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
+</script>
+
+<script type="text/html" data-help-name="tessera-bar">
+  <p>Compare values by category: units per shift, energy per line, rejects per cause.</p>
+  <h3>Inputs</h3>
+  <dl class="message-properties">
+    <dt>payload <span class="property-type">object | array</span></dt>
+    <dd><code>{ Mon: 420, Tue: 465 }</code> or <code>[{ label: 'Mon', value: 420 }, …]</code> replaces the series named by
+    <code>msg.topic</code>; each topic is its own series (grouped or stacked bars). Items can name their series:
+    <code>{ label, value, series }</code>. <code>null</code> or <code>[]</code> clears the chart.</dd>
+    <dt class="optional">topic <span class="property-type">string</span></dt>
+    <dd>The series the values belong to (one series when empty).</dd>
+  </dl>
+  <h3>Outputs</h3>
+  <dl class="message-properties">
+    <dt>payload <span class="property-type">object</span></dt>
+    <dd>The bar clicked (or selected with Enter): <code>{ label, series, value }</code>.</dd>
+    <dt>_client <span class="property-type">object</span></dt><dd><code>{ id }</code> of the browser.</dd>
+  </dl>
+  <h3>Details</h3>
+  <p>The value axis always includes zero; <i>min</i>/<i>max</i> widen it. Colors come from the theme's series palette.</p>
+</script>
+
+<script type="text/html" data-template-name="tessera-pie">
+  <div class="form-row"><label for="node-input-page">Page</label><input type="text" id="node-input-page"></div>
+  <div class="form-row"><label for="node-input-label">Label</label><input type="text" id="node-input-label"></div>
+  <div class="form-row"><label for="node-input-uiIcon">Icon</label><input type="text" id="node-input-uiIcon" style="width:200px"></div>
+  <div class="form-row"><label for="node-input-unit">Unit</label><input type="text" id="node-input-unit" style="width:100px"> decimals <input type="number" id="node-input-decimals" style="width:70px" min="0" max="6"></div>
+  <div class="form-row"><label>&nbsp;</label><label for="node-input-donut" style="width:auto"><input type="checkbox" id="node-input-donut" style="width:auto"> Donut, with the total in the middle</label></div>
+  <div class="form-row"><label for="node-input-labels">Slice labels</label><select id="node-input-labels" style="width:160px"><option value="percent">percent</option><option value="value">value</option><option value="none">none</option></select></div>
+  <div class="form-row"><label for="node-input-topic">Topic</label><input type="text" id="node-input-topic"></div>
+  <div class="form-row"><label for="node-input-region">Region</label><select id="node-input-region" style="width:180px"><option value="main">Main grid</option><option value="side">Sidebar</option><option value="band">Top band</option><option value="left">Left column</option><option value="right">Right column</option><option value="col2">Second column</option></select></div>
+  <div class="form-row"><label>Size</label><input type="number" id="node-input-width" style="width:70px"> × <input type="number" id="node-input-height" style="width:70px"> &nbsp; Order <input type="number" id="node-input-order" style="width:70px"></div>
+  <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
+</script>
+
+<script type="text/html" data-help-name="tessera-pie">
+  <p>Parts of a whole: downtime by cause, energy by line, orders by status.</p>
+  <h3>Inputs</h3>
+  <dl class="message-properties">
+    <dt>payload <span class="property-type">object | array</span></dt>
+    <dd><code>{ Changeover: 42, Breakdown: 27 }</code> or <code>[{ label, value }, …]</code> replaces every slice.
+    Zero and negative values are left out. <code>null</code> or <code>[]</code> clears the chart.</dd>
+  </dl>
+  <h3>Outputs</h3>
+  <dl class="message-properties">
+    <dt>payload <span class="property-type">object</span></dt>
+    <dd>The slice clicked (or selected with Enter): <code>{ label, series: 'value', value }</code>.</dd>
+    <dt>_client <span class="property-type">object</span></dt><dd><code>{ id }</code> of the browser.</dd>
+  </dl>
 </script>

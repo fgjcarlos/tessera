@@ -16,6 +16,8 @@ const LOADERS = {
   table: () => import('./Table.svelte'),
   form: () => import('./Form.svelte'),
   alarms: () => import('./Alarms.svelte'),
+  bar: () => import('./Bar.svelte'),
+  pie: () => import('./Pie.svelte'),
 };
 
 /** type → component, filled in as components load. */
