@@ -73,6 +73,15 @@
     }
   }
   const count = $derived(changeCount());
+  // The live dashboard (no ?edit) on this page, in its own reused tab.
+  const liveHref = $derived(`${location.pathname}#/${page?.path ?? ''}`);
+  const liveNote = $derived(
+    count
+      ? 'Open the live dashboard. Your changes here are not applied yet: Apply & deploy to see them there.'
+      : layout.undeployed
+        ? 'Open the live dashboard. Applied changes show there once deployed.'
+        : 'Open the live dashboard, as viewers see it',
+  );
   const pg = $derived(page ? pageGeom(page) : null);
   const app = $derived(appGeom(ui.app));
 
@@ -295,6 +304,10 @@
     <button class="tb text primary" onclick={() => apply(true)} disabled={!count || !layout.linked || layout.stale}>
       <Icon name="rocket" size={15} /> Apply & deploy
     </button>
+    <a class="tb text live" href={liveHref} target="tessera-live" title={liveNote} aria-label={liveNote}>
+      <Icon name="external-link" size={15} /> <span class="hidden md:inline">View</span>
+      {#if count || layout.undeployed}<span class="pending-dot" aria-hidden="true"></span>{/if}
+    </a>
     <button class="tb" class:open={panel === 'help'} onclick={() => open('help')} title="Keyboard shortcuts">
       <Icon name="circle-help" size={16} />
     </button>
@@ -495,6 +508,20 @@
     transition:
       background-color 0.15s,
       color 0.15s;
+  }
+  .live {
+    position: relative;
+    text-decoration: none;
+  }
+  .pending-dot {
+    position: absolute;
+    top: 6px;
+    right: 5px;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--warn);
+    box-shadow: 0 0 0 2px var(--surface);
   }
   .tb:hover:not(:disabled),
   .tb.open {

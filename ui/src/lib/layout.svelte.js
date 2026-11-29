@@ -108,7 +108,13 @@ const snapshot = () => Object.fromEntries(SNAP.map((k) => [k, clone(layout[k])])
 
 // ------------------------------------------------------------ sync with deployed state
 /** Seed drafts from deployed widgets and pages; drop builder entries the deploy made real. */
+let lastSnapshot = null;
 export function syncFromWidgets() {
+  // a new snapshot from the runtime (after a deploy): what was applied is live now
+  if (ui.widgets !== lastSnapshot) {
+    if (lastSnapshot) layout.undeployed = false;
+    lastSnapshot = ui.widgets;
+  }
   for (const id of Object.keys(layout.created)) if (ui.widgets[id]) delete layout.created[id];
   for (const id of Object.keys(layout.createdPages))
     if (ui.pages.some((p) => p.id === id)) delete layout.createdPages[id];
@@ -675,6 +681,7 @@ function onApplied(m) {
   layout.cfgDraft = {};
   layout.selected = [];
   layout.history = []; // applied changes are undone from the Node-RED editor now
+  if (m.count) layout.undeployed = !m.deployed;
   layout.notice = !m.count
     ? 'The Node-RED editor did not apply anything. Reload the editor (F5) and try again.'
     : m.deployed
