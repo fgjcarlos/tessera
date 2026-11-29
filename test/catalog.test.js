@@ -86,3 +86,27 @@ test('inspector schema: every widget has fields, keys map to props or node confi
   assert.equal(sharedFields(['stat', 'stat']).length, FIELDS.stat.length);
   assert.deepEqual(sharedFields(['stat', 'gauge']), []);
 });
+
+test('page templates are valid: known widgets, regions of their layout, sane sizes', async () => {
+  const { PAGE_TEMPLATES, CATALOG, newWidget, seriesFor } = await load();
+  const { regionsOf, TEMPLATES } = await import('../ui/src/lib/regions.js');
+  assert.ok(PAGE_TEMPLATES.length >= 3);
+  const ids = new Set();
+  for (const t of PAGE_TEMPLATES) {
+    assert.ok(!ids.has(t.id), `duplicate template ${t.id}`);
+    ids.add(t.id);
+    assert.ok(TEMPLATES[t.layout], `${t.id}: unknown layout ${t.layout}`);
+    const regions = regionsOf(t.layout);
+    for (const spec of t.widgets) {
+      assert.ok(CATALOG[spec.type], `${t.id}: unknown widget ${spec.type}`);
+      assert.ok(regions.includes(spec.region ?? 'main'), `${t.id}: region ${spec.region} not in ${t.layout}`);
+      const w = newWidget(spec.type, 'p', 'x', spec);
+      assert.ok(w.width >= 1 && w.width <= 12 && w.height >= 1, `${t.id}: size`);
+      assert.ok(w.props.label, `${t.id}: every widget has a label`);
+      if (spec.type === 'chart') {
+        const names = new Set(seriesFor(spec).map((p) => p[1]));
+        assert.deepEqual([...names], spec.series ?? ['value']);
+      }
+    }
+  }
+});

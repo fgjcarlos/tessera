@@ -1,7 +1,8 @@
 <script>
   import Icon from '../lib/Icon.svelte';
-  import { grouped } from '../lib/catalog.js';
-  import { layout, createWidget } from '../lib/layout.svelte.js';
+  import { grouped, PAGE_TEMPLATES } from '../lib/catalog.js';
+  import { thumbRects } from '../lib/regions.js';
+  import { layout, createWidget, applyTemplate, newPageFromTemplate } from '../lib/layout.svelte.js';
 
   let { page } = $props();
   let open = $state(true);
@@ -9,7 +10,16 @@
 
   const WIDTH = 280;
   const sections = $derived(grouped(query));
-  const total = $derived(sections.reduce((n, s) => n + s.items.length, 0));
+  const templates = $derived(
+    PAGE_TEMPLATES.filter((t) =>
+      query
+        .trim()
+        .toLowerCase()
+        .split(/\s+/)
+        .every((w) => `${t.label} ${t.description} template page`.toLowerCase().includes(w)),
+    ),
+  );
+  const total = $derived(sections.reduce((n, s) => n + s.items.length, 0) + templates.length);
 
   // Collapsed sections are a per-viewer preference.
   const KEY = 'tessera.palette.collapsed';
@@ -35,6 +45,37 @@
     return () => root.style.removeProperty('--edit-left');
   });
 
+  // Template drag: drop anywhere on the page to add its widgets there.
+  let tdrag = $state(null); // { tpl, x, y, over }
+  function startTemplate(e, tpl) {
+    if (e.button !== 0 || !page) return;
+    e.preventDefault();
+    const x0 = e.clientX;
+    const y0 = e.clientY;
+    let moved = false;
+    const move = (ev) => {
+      if (!moved && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 5) return;
+      moved = true;
+      const el = document.elementFromPoint(ev.clientX, ev.clientY);
+      const over = !!el?.closest('main') && !el?.closest('.palette');
+      tdrag = { tpl, x: ev.clientX, y: ev.clientY, over };
+    };
+    const up = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      const drop = moved && tdrag?.over;
+      tdrag = null;
+      if (drop) applyTemplate(tpl, page.id);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  }
+
+  function newPage(tpl) {
+    const p = newPageFromTemplate(tpl);
+    location.hash = `#/${p.path}`;
+  }
+
   function start(e, type) {
     if (e.button !== 0 || !page) return;
     e.preventDefault();
@@ -42,6 +83,13 @@
     layout.pendingDrag = { id, x: e.clientX, y: e.clientY };
   }
 </script>
+
+{#if tdrag}
+  <div class="tghost" class:over={tdrag.over} style:left="{tdrag.x + 14}px" style:top="{tdrag.y + 14}px">
+    <Icon name={tdrag.over ? 'plus' : 'layout-template'} size={14} />
+    {tdrag.over ? `Add “${tdrag.tpl.label}” to ${page?.title ?? 'this page'}` : tdrag.tpl.label}
+  </div>
+{/if}
 
 {#if open}
   <aside class="palette" style:width="{WIDTH}px" aria-label="Components">
@@ -95,6 +143,45 @@
           {/if}
         </section>
       {/each}
+      {#if templates.length}
+        {@const shut = collapsed.templates && !query}
+        <section>
+          <button class="section-head" onclick={() => toggle('templates')} aria-expanded={!shut}>
+            <Icon name="chevron-right" size={14} class="chev {shut ? '' : 'open'}" />
+            <span class="section-label">Page templates</span>
+            <span class="section-count">{templates.length}</span>
+          </button>
+          {#if !shut}
+            <ul>
+              {#each templates as t (t.id)}
+                <li class="tpl">
+                  <button
+                    class="item tpl-item"
+                    onpointerdown={(e) => startTemplate(e, t)}
+                    disabled={!page}
+                    aria-label="Add template {t.label}"
+                    title="Drag onto the page to add its {t.widgets.length} widgets"
+                  >
+                    <svg viewBox="0 0 48 32" width="44" height="30" aria-hidden="true">
+                      {#each thumbRects(t.layout) as r, i (i)}
+                        <rect x={r.x} y={r.y} width={r.w} height={r.h} rx="2.5" class:main={r.main} />
+                      {/each}
+                    </svg>
+                    <span class="text">
+                      <span class="name">{t.label}</span>
+                      <span class="desc">{t.description}</span>
+                      <span class="meta">{t.widgets.length} widgets</span>
+                    </span>
+                  </button>
+                  <button class="new-page" onclick={() => newPage(t)} title="New page from this template">
+                    <Icon name="file-plus" size={14} /> page
+                  </button>
+                </li>
+              {/each}
+            </ul>
+          {/if}
+        </section>
+      {/if}
       {#if !total}
         <p class="empty">No components match “{query}”.</p>
       {/if}
@@ -280,6 +367,69 @@
     font-size: 11.5px;
     line-height: 1.4;
     color: var(--muted);
+  }
+  .tpl {
+    position: relative;
+  }
+  .tpl-item svg {
+    flex-shrink: 0;
+    margin-top: 2px;
+  }
+  .tpl-item rect {
+    fill: var(--surface-3);
+    stroke: var(--line-strong);
+    stroke-width: 1;
+  }
+  .tpl-item rect.main {
+    fill: color-mix(in srgb, var(--accent) 22%, var(--surface-3));
+    stroke: color-mix(in srgb, var(--accent) 55%, transparent);
+  }
+  .meta {
+    margin-top: 2px;
+    font-size: 10.5px;
+    color: var(--faint);
+    font-variant-numeric: tabular-nums;
+  }
+  .new-page {
+    position: absolute;
+    right: 8px;
+    bottom: 8px;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 24px;
+    padding: 0 8px;
+    border-radius: 7px;
+    border: 1px solid var(--line-strong);
+    background: var(--surface);
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--muted);
+  }
+  .new-page:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+  .tghost {
+    position: fixed;
+    z-index: 60;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 10px;
+    border-radius: 8px;
+    background: var(--surface-3);
+    border: 1px solid var(--line-strong);
+    color: var(--fg);
+    font-size: 12px;
+    font-weight: 600;
+    pointer-events: none;
+    box-shadow: 0 8px 24px -6px rgb(0 0 0 / 0.4);
+  }
+  .tghost.over {
+    background: var(--accent);
+    border-color: transparent;
+    color: var(--accent-fg);
   }
   .empty {
     padding: 16px 4px;

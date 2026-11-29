@@ -19,7 +19,7 @@
     moveToPage,
     relink,
   } from '../lib/layout.svelte.js';
-  import { TEMPLATES, REGIONS } from '../lib/regions.js';
+  import { TEMPLATES, thumbRects as thumb } from '../lib/regions.js';
   import PagesPanel from './PagesPanel.svelte';
 
   let { page, pages = [], widgets = [] } = $props();
@@ -105,39 +105,6 @@
   }
   const setNav = (nav) => ui.app.id && app.nav !== nav && changeApp(ui.app.id, { nav });
   let picker = $state(false);
-
-  /** Schematic of a template: one rect per region, laid out like the page grid. */
-  function thumb(id) {
-    const rows = TEMPLATES[id].rows;
-    const cols = rows.reduce((a, r) => Math.max(a, r.length), 0);
-    const W = 48;
-    const H = 32;
-    const g = 3;
-    const widths = (row) => {
-      if (id === 'two-columns') return [0.5, 0.5];
-      const units = row.map((r) => (REGIONS[r].kind === 'stack' ? 1 : 2.6));
-      const sum = units.reduce((a, b) => a + b, 0);
-      return units.map((u) => u / sum);
-    };
-    const rects = [];
-    const rowH = rows.map((r) => (r.every((x) => x === 'band') ? 0.28 : 1));
-    const totalH = rowH.reduce((a, b) => a + b, 0);
-    let y = 0;
-    rows.forEach((row, ri) => {
-      const h = (H - g * (rows.length - 1)) * (rowH[ri] / totalH);
-      const uniq = row.filter((r, i) => row.indexOf(r) === i);
-      const ws = uniq.length === row.length ? widths(row) : [1];
-      let x = 0;
-      uniq.forEach((r, ci) => {
-        const w = (W - g * (uniq.length - 1)) * ws[ci];
-        rects.push({ x, y, w, h, main: r === 'main' || r === 'col2' });
-        x += w + g;
-      });
-      y += h + g;
-    });
-    void cols;
-    return rects;
-  }
 
   function choose(id) {
     if (page && pg.layout !== id) changePage(page.id, { layout: id });
