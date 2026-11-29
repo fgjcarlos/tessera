@@ -2,7 +2,8 @@
   // A page: its regions and widgets. In edit mode the builder (loaded on
   // demand, see builder/index.js) adds the drag, resize and region handles.
   import { flip } from 'svelte/animate';
-  import { registry } from '../widgets/index.js';
+  import Widget from '../widgets/Widget.svelte';
+  import { preload } from '../widgets/index.svelte.js';
   import { layout, geom, pageGeom } from '../lib/edit-state.svelte.js';
   import { REGIONS, template, gridStyle, regionFor } from '../lib/regions.js';
 
@@ -22,6 +23,11 @@
     Object.fromEntries(regionIds.map((id) => [id, sorted.filter((x) => regionFor(x.g.region, pg.layout) === id)])),
   );
   const isStack = (id) => REGIONS[id].kind === 'stack';
+
+  // Start loading every widget type on the page at once (not one after another).
+  $effect(() => {
+    preload(widgets.map((w) => w.type));
+  });
 
   // Mobile (4-column grid): narrow, compact widgets take half; the rest full width.
   const compact = new Set(['stat', 'switch', 'button']);
@@ -74,7 +80,6 @@
     onpointerdown={(e) => editing && e.target === e.currentTarget && builder.clearSelection()}
   >
     {#each items as { w, g } (w.id)}
-      {@const C = registry[w.type]}
       <div
         class="cell"
         class:pending={w.pending}
@@ -84,7 +89,7 @@
         style:--h={g.height}
         animate:flip={{ duration: editing ? 180 : 0 }}
       >
-        {#if C}<C {w} />{/if}
+        <Widget {w} />
         {#if editing}<builder.CellOverlay {w} {g} {region} {ed} />{/if}
       </div>
     {/each}

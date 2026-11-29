@@ -1,18 +1,25 @@
-// Bundle size budget (issue #51): what a dashboard viewer downloads up front.
+// Bundle size budget (issues #51, #55): what a dashboard viewer downloads.
 //
 //   node ui/scripts/size-budget.mjs        (after `npm run build`)
 //
 // Fails when the entry JS + CSS that dist/index.html loads goes over the
-// budget, or when the builder or uPlot chunks are loaded up front again
-// (both must stay on-demand: edit mode / pages with charts).
+// budget, when a widget (JS + CSS) goes over the per-widget budget, or when
+// the builder, uPlot or a widget is loaded up front again: they must stay
+// on demand (edit mode, pages with charts, pages that use the widget).
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 
 const DIST = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'dist');
-const BUDGET_KB = 65; // entry JS + CSS, gzipped
-const LAZY = [/^builder-/, /^uPlot/]; // must never be in index.html (script, stylesheet or modulepreload)
+const BUDGET_KB = 45; // entry JS + CSS, gzipped: fixed, whatever the number of widgets
+const WIDGET_KB = 8; // each widget component, JS + CSS, gzipped
+const WIDGETS = fs
+  .readdirSync(path.join(DIST, '..', 'ui', 'src', 'widgets'))
+  .filter((f) => /^[A-Z]\w*\.svelte$/.test(f) && f !== 'Widget.svelte')
+  .map((f) => f.replace('.svelte', ''));
+// must never be in index.html (script, stylesheet or modulepreload)
+const LAZY = [/^builder-/, /^uPlot/, ...WIDGETS.map((n) => new RegExp(`^${n}-`))];
 
 const html = fs.readFileSync(path.join(DIST, 'index.html'), 'utf8');
 const refs = [...html.matchAll(/(?:src|href)="\.\/assets\/([^"]+)"/g)].map((m) => m[1]);
@@ -29,7 +36,14 @@ console.log(`  ${kb(total).padStart(9)}  total (budget ${BUDGET_KB} KB)`);
 console.log('On demand:');
 for (const f of lazyChunks) console.log(`  ${kb(gz(f)).padStart(9)}  ${f}`);
 
+console.log(`Per widget (budget ${WIDGET_KB} KB):`);
 const errors = [];
+for (const n of WIDGETS) {
+  const size = lazyChunks.filter((f) => f.startsWith(`${n}-`)).reduce((t, f) => t + gz(f), 0);
+  console.log(`  ${kb(size).padStart(9)}  ${n}`);
+  if (size > WIDGET_KB * 1024) errors.push(`widget ${n} is ${kb(size)} gzipped, over the ${WIDGET_KB} KB budget`);
+}
+
 if (total > BUDGET_KB * 1024) errors.push(`entry is ${kb(total)} gzipped, over the ${BUDGET_KB} KB budget`);
 for (const f of refs) if (LAZY.some((re) => re.test(f))) errors.push(`${f} is loaded up front; it must stay on demand`);
 for (const re of LAZY) if (!lazyChunks.some((f) => re.test(f))) errors.push(`no on-demand chunk matches ${re}`);

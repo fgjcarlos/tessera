@@ -7,12 +7,14 @@
   import StatusPill from './shell/StatusPill.svelte';
   import ThemeToggle from './shell/ThemeToggle.svelte';
   import PageView from './shell/PageView.svelte';
+  import { preload, preloadAll } from './widgets/index.svelte.js';
 
   // The builder (palette, inspector, toolbar, drag and resize) is a separate
   // chunk, loaded only in edit mode: plain dashboards never download it.
   let builder = $state.raw(null);
   let builderError = $state('');
   if (layout.active) {
+    preloadAll(); // the palette can drop any widget: have them all ready
     import('./builder/index.js').then((m) => (builder = m)).catch((e) => (builderError = String(e?.message ?? e)));
   }
   const editing = $derived(layout.active && !!builder);
@@ -28,6 +30,17 @@
       : Object.values(ui.widgets).filter((w) => w.page === page?.id && w.props.visible !== false),
   );
   const app = $derived(appGeom(ui.app));
+
+  // Each page loads its own widget types (PageView). Once the browser is idle,
+  // fetch the types the other pages use too, so navigating feels instant.
+  $effect(() => {
+    const types = Object.values(ui.widgets).map((w) => w.type);
+    if (!types.length) return;
+    const idle = window.requestIdleCallback ?? ((f) => setTimeout(f, 1500));
+    const cancel = window.cancelIdleCallback ?? clearTimeout;
+    const h = idle(() => preload(types), { timeout: 4000 });
+    return () => cancel(h);
+  });
   const nav = $derived(app.nav);
   const sideNav = $derived(nav === 'sidebar' || nav === 'sidebar-topbar');
   const pg = $derived(page ? pageGeom(page) : null);

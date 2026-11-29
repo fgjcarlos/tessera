@@ -1,0 +1,45 @@
+// Widget components, loaded on demand (issue #55): each type is its own chunk,
+// so the dashboard downloads only the widgets its pages use. Render them with
+// <Widget {w} />, which shows a skeleton until the component is loaded.
+const LOADERS = {
+  button: () => import('./Button.svelte'),
+  switch: () => import('./Switch.svelte'),
+  slider: () => import('./Slider.svelte'),
+  stat: () => import('./Stat.svelte'),
+  gauge: () => import('./Gauge.svelte'),
+  chart: () => import('./Chart.svelte'),
+  text: () => import('./Text.svelte'),
+  status: () => import('./Status.svelte'),
+  progress: () => import('./Progress.svelte'),
+  dropdown: () => import('./Dropdown.svelte'),
+  input: () => import('./Input.svelte'),
+  table: () => import('./Table.svelte'),
+};
+
+/** type → component, filled in as components load. */
+export const components = $state({});
+/** type → error message, when a chunk failed to load (e.g. the server was upgraded). */
+export const failed = $state({});
+const pending = {};
+
+export const known = (type) => type in LOADERS;
+
+/** Loads one widget type (once; concurrent calls share the request). */
+export function load(type) {
+  if (components[type] || !LOADERS[type]) return Promise.resolve(components[type]);
+  pending[type] ??= LOADERS[type]().then(
+    (m) => {
+      delete failed[type];
+      return (components[type] = m.default);
+    },
+    (e) => {
+      delete pending[type]; // let a later render retry
+      failed[type] = String(e?.message ?? e);
+    },
+  );
+  return pending[type];
+}
+
+/** Loads several types in parallel (a page's widgets, or all of them in the builder). */
+export const preload = (types) => Promise.all([...new Set(types)].map(load));
+export const preloadAll = () => preload(Object.keys(LOADERS));
