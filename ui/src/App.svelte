@@ -1,17 +1,20 @@
 <script>
   import { ui } from './lib/store.svelte.js';
   import { resolved } from './lib/theme.svelte.js';
-  import { layout, syncFromWidgets, pageGeom, appGeom } from './lib/layout.svelte.js';
+  import { layout, syncFromWidgets, pageGeom, appGeom, createdWidgets } from './lib/layout.svelte.js';
   import Icon from './lib/Icon.svelte';
   import StatusPill from './shell/StatusPill.svelte';
   import ThemeToggle from './shell/ThemeToggle.svelte';
   import PageView from './shell/PageView.svelte';
   import EditToolbar from './shell/EditToolbar.svelte';
+  import Palette from './shell/Palette.svelte';
 
   const page = $derived(ui.pages.find((p) => p.path === ui.route) ?? ui.pages[0]);
-  const widgets = $derived(
-    Object.values(ui.widgets).filter((w) => w.page === page?.id && (layout.active || w.props.visible !== false)),
-  );
+  const widgets = $derived([
+    ...Object.values(ui.widgets).filter((w) => w.page === page?.id && (layout.active || w.props.visible !== false)),
+    // builder: widgets created in this session or not deployed yet
+    ...(layout.active && page ? createdWidgets(page.id) : []),
+  ]);
   const app = $derived(appGeom(ui.app));
   const nav = $derived(app.nav);
   const sideNav = $derived(nav === 'sidebar' || nav === 'sidebar-topbar');
@@ -296,6 +299,7 @@
 {/if}
 
 {#if layout.active}
+  <Palette {page} />
   <EditToolbar {page} />
 {/if}
 
@@ -316,12 +320,20 @@
     width: 72px;
   }
   @media (min-width: 1024px) {
+    /* --edit-left: room for the builder palette while editing */
+    .chrome-top,
+    .chrome-kiosk {
+      padding-left: var(--edit-left, 0px);
+    }
+    .side-nav {
+      left: var(--edit-left, 0px) !important;
+    }
     .chrome-side .side-content {
-      padding-left: 16rem;
+      padding-left: calc(16rem + var(--edit-left, 0px));
       transition: padding-left 0.2s ease;
     }
     .chrome-side.collapsed .side-content {
-      padding-left: 72px;
+      padding-left: calc(72px + var(--edit-left, 0px));
     }
     .chrome-side:not(.with-topbar) {
       --chrome: 0px;

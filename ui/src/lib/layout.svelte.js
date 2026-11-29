@@ -3,7 +3,8 @@
 // page-layout edits live in a local draft; "Apply" sends them to the editor
 // window that opened us, where they become normal, undoable node edits.
 
-import { ui } from './store.svelte.js';
+import { ui, seedSeries } from './store.svelte.js';
+import { CATALOG, newWidget, propsFromConfig } from './catalog.js';
 
 const KEYS = ['width', 'height', 'order', 'region'];
 const PAGE_KEYS = ['layout', 'regions', 'fit', 'fullWidth'];
@@ -21,7 +22,12 @@ export const layout = $state({
   pageDraft: {},
   appBaseline: {}, // app (tessera-base) id -> { nav, kioskRotate }
   appDraft: {},
-  history: [], // previous { draft, pageDraft, appDraft } snapshots, for undo
+  // Widgets made in the builder: { id, type, page, props, state, applied }.
+  // `applied: false` → only here (temp id); `true` → a node exists in the
+  // editor but is not deployed yet. Removed once the deployed widget arrives.
+  created: {},
+  pendingDrag: null, // { id, x, y } handed from the palette to the page view
+  history: [], // previous { draft, pageDraft, appDraft, created } snapshots, for undo
   dragging: null, // widget id or region id being moved or resized
   notice: '',
 });
@@ -73,10 +79,12 @@ const snapshot = () => ({
   draft: clone(layout.draft),
   pageDraft: clone(layout.pageDraft),
   appDraft: clone(layout.appDraft),
+  created: clone(layout.created),
 });
 
 /** Seed drafts from deployed widgets and pages (editor values win when linked). */
 export function syncFromWidgets() {
+  for (const id of Object.keys(layout.created)) if (ui.widgets[id]) delete layout.created[id];
   for (const w of Object.values(ui.widgets)) {
     if (!layout.baseline[w.id]) layout.baseline[w.id] = pick(w);
     if (!layout.draft[w.id]) layout.draft[w.id] = { ...layout.baseline[w.id] };
@@ -150,6 +158,9 @@ export function undo() {
   layout.draft = prev.draft;
   layout.pageDraft = prev.pageDraft;
   layout.appDraft = prev.appDraft;
+  // keep widgets the editor already created; restore the rest
+  const applied = Object.fromEntries(Object.entries(layout.created).filter(([, c]) => c.applied));
+  layout.created = { ...prev.created, ...applied };
 }
 
 export function revert() {
@@ -157,6 +168,52 @@ export function revert() {
   layout.draft = clone(layout.baseline);
   layout.pageDraft = clone(layout.pageBaseline);
   layout.appDraft = clone(layout.appBaseline);
+  for (const [id, c] of Object.entries(layout.created)) if (!c.applied) delete layout.created[id];
+  for (const [id, c] of Object.entries(layout.created)) if (c.applied && !layout.draft[id]) delete layout.created[id];
+}
+
+// ------------------------------------------------------------ builder
+const tempId = () => `new-${Math.random().toString(36).slice(2, 10)}`;
+
+function seed(id, type) {
+  const points = CATALOG[type]?.series?.();
+  if (points) seedSeries(id, points);
+}
+
+/** Palette drop: add a preview widget to a page (one undo step, started here). */
+export function createWidget(type, pageId) {
+  const id = tempId();
+  begin(id);
+  const w = newWidget(type, pageId, id);
+  layout.created[id] = { id, type, page: pageId, props: w.props, state: w.state, applied: false };
+  layout.draft[id] = { width: w.width, height: w.height, order: w.order, region: w.region };
+  seed(id, type);
+  return id;
+}
+
+/** Abort a palette drag that never reached the page. */
+export function cancelCreate(id) {
+  if (!layout.created[id] || layout.created[id].applied) return;
+  delete layout.created[id];
+  delete layout.draft[id];
+  layout.history.pop();
+  layout.dragging = null;
+}
+
+/** Discard a widget that only exists in the builder (× on its chip). */
+export function discardCreated(id) {
+  if (!layout.created[id] || layout.created[id].applied) return;
+  begin(id);
+  delete layout.created[id];
+  delete layout.draft[id];
+  end();
+}
+
+/** Builder-only widgets for a page, shaped like deployed ones for rendering. */
+export function createdWidgets(pageId) {
+  return Object.values(layout.created)
+    .filter((c) => c.page === pageId && !ui.widgets[c.id])
+    .map((c) => ({ ...c, ...(layout.draft[c.id] ?? {}), pending: true }));
 }
 
 /** What differs from the editor: { widgets: {id: diff}, pages: {id: diff} }. */
@@ -185,12 +242,27 @@ export function changes() {
     for (const k of APP_KEYS) if (!same(d[k], b[k])) diff[k] = d[k];
     if (Object.keys(diff).length) apps[id] = diff;
   }
-  return { widgets, pages, apps };
+  const create = Object.values(layout.created)
+    .filter((c) => !c.applied)
+    .map((c) => ({ id: c.id, type: c.type, page: c.page, props: clone(c.props), ...pick(layout.draft[c.id]) }));
+  return { widgets, pages, apps, create };
+}
+
+/** Toolbar summary, e.g. "3 new · 10 changed". */
+export function changeSummary() {
+  const c = changes();
+  const made = c.create.length;
+  const other = Object.keys(c.widgets).length + Object.keys(c.pages).length + Object.keys(c.apps).length;
+  if (!made && !other) return '';
+  const parts = [];
+  if (made) parts.push(`${made} new`);
+  if (other) parts.push(`${other} changed`);
+  return parts.join(' · ');
 }
 
 export function changeCount() {
   const c = changes();
-  return Object.keys(c.widgets).length + Object.keys(c.pages).length + Object.keys(c.apps).length;
+  return Object.keys(c.widgets).length + Object.keys(c.pages).length + Object.keys(c.apps).length + c.create.length;
 }
 
 // ------------------------------------------------------------ editor link
@@ -207,7 +279,7 @@ function post(msg) {
 export function apply(deploy = false) {
   const c = changes();
   if (!layout.linked || !changeCount()) return;
-  post({ type: 'apply', changes: c.widgets, pages: c.pages, apps: c.apps, deploy });
+  post({ type: 'apply', changes: c.widgets, pages: c.pages, apps: c.apps, create: c.create, deploy });
 }
 
 if (layout.active && hasWindow) {
@@ -220,6 +292,18 @@ if (layout.active && hasWindow) {
       for (const [id, g] of Object.entries(m.widgets ?? {})) {
         layout.baseline[id] = pick(g);
         layout.draft[id] = pick(g);
+        // created in the editor (e.g. by an earlier builder session) but not deployed yet
+        if (!ui.widgets[id] && g.type && CATALOG[g.type]) {
+          layout.created[id] = {
+            id,
+            type: g.type,
+            page: g.page,
+            props: propsFromConfig(g.type, g.cfg),
+            state: CATALOG[g.type].sample(),
+            applied: true,
+          };
+          seed(id, g.type);
+        }
       }
       for (const [id, p] of Object.entries(m.pages ?? {})) {
         layout.pageBaseline[id] = pickPage(p);
@@ -232,9 +316,20 @@ if (layout.active && hasWindow) {
       layout.history = [];
     }
     if (m.type === 'applied') {
+      // temp ids → node ids the editor created
+      for (const [temp, real] of Object.entries(m.created ?? {})) {
+        const c = layout.created[temp];
+        if (!c) continue;
+        layout.created[real] = { ...c, id: real, applied: true };
+        layout.draft[real] = layout.draft[temp];
+        delete layout.created[temp];
+        delete layout.draft[temp];
+        seed(real, c.type);
+      }
       layout.baseline = clone(layout.draft);
       layout.pageBaseline = clone(layout.pageDraft);
       layout.appBaseline = clone(layout.appDraft);
+      layout.history = []; // applied changes are undone from the Node-RED editor now
       layout.notice = m.deployed
         ? 'Applied and deploying…'
         : `Applied to Node-RED (${m.count} change${m.count === 1 ? '' : 's'}). Deploy to publish.`;

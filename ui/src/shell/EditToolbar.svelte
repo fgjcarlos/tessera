@@ -4,6 +4,7 @@
   import {
     layout,
     changeCount,
+    changeSummary,
     undo,
     revert,
     apply,
@@ -203,7 +204,7 @@
     </button>
 
     <span class="count" class:has={count}>
-      {count ? `${count} change${count > 1 ? 's' : ''}` : 'No changes'}
+      {count ? changeSummary() : 'No changes'}
     </span>
 
     <button class="tb text" onclick={() => apply(false)} disabled={!count || !layout.linked}>Apply</button>
@@ -462,6 +463,11 @@
   }
   .notice.warn {
     color: var(--muted);
+  }
+  @media (min-width: 1024px) {
+    .toolbar-wrap {
+      left: calc(50% + var(--edit-left, 0px) / 2);
+    }
   }
   @media (max-width: 640px) {
     .count {

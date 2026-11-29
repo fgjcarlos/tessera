@@ -1,7 +1,19 @@
 <script>
   import { flip } from 'svelte/animate';
+  import { untrack } from 'svelte';
   import { registry } from '../widgets/index.js';
-  import { layout, geom, pageGeom, begin, end, set, setRegion, reorder } from '../lib/layout.svelte.js';
+  import {
+    layout,
+    geom,
+    pageGeom,
+    begin,
+    end,
+    set,
+    setRegion,
+    reorder,
+    cancelCreate,
+    discardCreated,
+  } from '../lib/layout.svelte.js';
   import { REGIONS, STEPS, template, gridStyle, regionFor, sizeOf, snap } from '../lib/regions.js';
 
   let { page, widgets } = $props();
@@ -66,10 +78,11 @@
     window.addEventListener('pointerup', done);
   }
 
-  function startMove(e, w) {
+  /** fromPalette: the widget was just created by a palette drag (history already started). */
+  function startMove(e, w, fromPalette = false) {
     if (e.button !== 0) return;
     e.preventDefault();
-    begin(w.id);
+    if (!fromPalette) begin(w.id);
     let lastKey = '';
     ghost = { x: e.clientX, y: e.clientY, text: label(w) };
 
@@ -134,7 +147,11 @@
       if (geom(w).region !== region) set(w.id, { region });
       reorder(ids);
     };
-    track(move, () => (ghost = null));
+    track(move, () => {
+      ghost = null;
+      // dropped outside the page: the palette drag creates nothing
+      if (fromPalette && !lastKey) cancelCreate(w.id);
+    });
   }
 
   function startResize(e, w, region) {
@@ -164,6 +181,16 @@
       if (g.width !== width || g.height !== height) set(w.id, { width, height });
     });
   }
+
+  // A palette drag creates the widget, then continues as a normal move.
+  $effect(() => {
+    const p = layout.pendingDrag;
+    if (!p) return;
+    const w = widgets.find((x) => x.id === p.id);
+    if (!w) return;
+    layout.pendingDrag = null;
+    untrack(() => startMove({ button: 0, clientX: p.x, clientY: p.y, preventDefault() {} }, w, true));
+  });
 
   // ------------------------------------------------------------ regions
   let regionDrag = $state(null); // { id, kind: 'width' | 'height', text } while resizing a region
@@ -238,6 +265,7 @@
       {@const C = registry[w.type]}
       <div
         class="cell"
+        class:pending={w.pending}
         data-cell={w.id}
         style:--w={g.width}
         style:--w-sm={spanSm(w, g)}
@@ -254,11 +282,23 @@
             tabindex="-1"
             aria-label="Move {label(w)}"
           >
-            <span class="chip">
+            <span class="chip" class:show={w.pending}>
+              {#if w.pending}<span class="badge">{w.applied ? 'not deployed' : 'new'}</span>{/if}
               <span class="chip-type">{w.type}</span>
               <span class="chip-name">{label(w)}</span>
               <span class="chip-size">{isStack(region) ? `↕${g.height}` : `${g.width}×${g.height}`}</span>
             </span>
+            {#if w.pending && !w.applied}
+              <button
+                class="discard"
+                onpointerdown={(e) => e.stopPropagation()}
+                onclick={() => discardCreated(w.id)}
+                title="Discard this new widget"
+                aria-label="Discard {label(w)}"
+              >
+                ×
+              </button>
+            {/if}
             <span
               class="resize"
               onpointerdown={(e) => startResize(e, w, region)}
@@ -557,6 +597,43 @@
   .edit-overlay:hover .chip,
   .edit-overlay.active .chip {
     opacity: 1;
+  }
+  .chip.show {
+    opacity: 1;
+  }
+  .badge {
+    padding: 0 6px;
+    border-radius: 999px;
+    background: var(--accent);
+    color: var(--accent-fg);
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+  .cell.pending > .edit-overlay {
+    outline: 1.5px dashed color-mix(in srgb, var(--accent) 80%, transparent);
+    background: color-mix(in srgb, var(--accent) 5%, transparent);
+  }
+  .discard {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    border-radius: 7px;
+    border: 1px solid var(--line-strong);
+    background: var(--surface-3);
+    color: var(--muted);
+    font-size: 16px;
+    line-height: 1;
+    cursor: pointer;
+  }
+  .discard:hover {
+    border-color: var(--alarm);
+    color: var(--alarm);
   }
   .chip-type {
     font-weight: 600;
