@@ -30,6 +30,10 @@ In Node-RED open **Menu → Import → Examples → @fgjcarlos/node-red-tessera 
 
 The value updates live. Open the page in a second browser: both stay in sync.
 
+## Build visually
+
+Instead of configuring widgets one by one, open the [visual builder](/tessera/builder/): in the Node-RED editor, **Tessera** tab in the right sidebar → **Edit layout**. Drag widgets or a whole page template onto the page, arrange them, set their properties, then **Apply**: the new widgets appear as nodes in a **Tessera UI** flow, ready to wire.
+
 ## Add controls
 
 Input widgets (**button**, **switch**, **slider**) send a message when someone uses them:

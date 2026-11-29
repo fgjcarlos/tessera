@@ -37,7 +37,7 @@
       {/if}
     </div>
     <div
-      class="num mt-1 truncate text-[28px] leading-none font-semibold tracking-tight"
+      class="num mt-1 truncate text-[28px] leading-none font-semibold tracking-tight @max-[200px]:text-[22px] @max-[150px]:text-[18px]"
       style:color={lvl === 'ok' ? 'var(--fg)' : color}
     >
       {fmt(v, p.decimals)}<span class="ml-1 text-sm font-normal tracking-normal text-muted">{p.unit}</span>

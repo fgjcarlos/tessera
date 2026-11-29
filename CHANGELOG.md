@@ -5,19 +5,31 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-11-29
+
+**The visual builder.** Build dashboards on the real page — add widgets and page templates, arrange and configure them, organise pages and layouts — and wire them in Node-RED. Everything the builder does becomes normal, undoable Node-RED editor edits.
+
 ### Added
 
 - **Visual layout editor**: from the new *Tessera* tab in the Node-RED editor sidebar, open any page in edit mode, drag widgets to reorder them, resize them from the corner and move them between regions, with the real components and live data. *Apply* turns the changes into normal editor edits (undo with Ctrl+Z); *Apply & deploy* publishes them at once.
-- **Navigation styles** (#7): **Top bar** (classic header with underlined current page, phone menu), **Sidebar** (page icons, collapsible to an icon rail, phone drawer), **Sidebar + top bar** (header with the page title) and **Kiosk** (no navigation, optional page rotation that pauses on interaction, arrow keys, discreet status HUD). Selectable on the app node or from the layout editor. The old `tabs` value maps to Top bar.
-- Layout editor: page selector in the toolbar.
 - **Builder palette** (#8): drag widgets from a *Components* palette onto the page; they show immediately with sample data. *Apply* creates configured nodes in a **Tessera UI** flow with one Node-RED group per page (one undoable step in the editor). Undeployed widgets stay visible in the builder; drop outside to cancel, × to discard, Ctrl+Z to undo. The palette groups components by category (Indicators, Charts, Controls…), with collapsible sections and a search over names, descriptions and tags.
-- **Builder management** (#9): click / Shift+click / Ctrl+A selection; Ctrl+D duplicate (full node copy next to the original, same group); Delete (asks first when a node is wired; wires restored on undo); pages panel to add, rename, reorder and delete (empty) pages; move widgets to another page by dropping them on a page link or with *Move to…*; keyboard shortcuts help. All applied as one undoable editor step.
-- **Properties inspector** (#10): right-hand panel in the builder generated from one schema per widget (text, number, segmented, color swatches, toggles, payload with type, searchable Lucide icon picker). Live preview; multi-selection edits shared fields (*Mixed* when values differ); page and app settings (title, icon, layout, fit, full width, theme, accent, navigation, kiosk rotation) when nothing is selected. Applied as node edits in the editor; new widgets and duplicates keep their edits. The sidebar navigation collapses to icons while editing.
-- Builder ↔ editor **protocol version**: an editor tab opened before an upgrade is detected (instead of silently ignoring new kinds of changes); the builder asks to reload the editor and **Reconnect** without losing pending edits. Apply reports when the editor applied nothing.
 - **Page templates** (#11): Monitoring, Control panel, Trend and Overview in the builder palette. Drag one onto a page to add its widgets (an empty page also takes its layout) or create a new page from it; plausible sample data and named chart series; one undo step. Templates are plain data in the catalog.
+- **Properties inspector** (#10): right-hand panel in the builder generated from one schema per widget (text, number, segmented, color swatches, toggles, payload with type, searchable Lucide icon picker). Live preview; multi-selection edits shared fields (*Mixed* when values differ); page and app settings (title, icon, layout, fit, full width, theme, accent, navigation, kiosk rotation) when nothing is selected. Applied as node edits in the editor; new widgets and duplicates keep their edits. The sidebar navigation collapses to icons while editing.
+- **Builder management** (#9): click / Shift+click / Ctrl+A selection; Ctrl+D duplicate (full node copy next to the original, same group); Delete (asks first when a node is wired; wires restored on undo); pages panel to add, rename, reorder and delete (empty) pages; move widgets to another page by dropping them on a page link or with *Move to…*; keyboard shortcuts help. All applied as one undoable editor step.
+- **Layout regions** (#6): seven page templates (grid, sidebar left/right, top band, band + sidebar, three columns, two columns), a layout picker with thumbnails in the layout editor, drag splitters to resize sidebars and column splits, drag a region's bottom edge to set its minimum height, **Fit to screen** (no scrolling, rows share the height) and **Full width**.
+- **Navigation styles** (#7): **Top bar** (classic header with underlined current page, phone menu), **Sidebar** (page icons, collapsible to an icon rail, phone drawer), **Sidebar + top bar** (header with the page title) and **Kiosk** (no navigation, optional page rotation that pauses on interaction, arrow keys, discreet status HUD). Selectable on the app node or from the layout editor. The old `tabs` value maps to Top bar.
 - **Page layouts**: `Grid`, `Grid + sidebar (left)` and `Grid + sidebar (right)`. Widgets choose their `Region` (main grid or page sidebar).
 - Page icons (Lucide).
-- **Layout regions** (#6): seven page templates (grid, sidebar left/right, top band, band + sidebar, three columns, two columns), a layout picker with thumbnails in the layout editor, drag splitters to resize sidebars and column splits, drag a region's bottom edge to set its minimum height, **Fit to screen** (no scrolling, rows share the height) and **Full width**.
+- Layout editor: page selector in the toolbar.
+
+### Changed
+
+- Stat values scale down in narrow cards instead of being cut off.
+- Documentation site: a *Visual builder* guide with screenshots; the docs now deploy with each release.
+
+### Fixed
+
+- Builder ↔ editor **protocol version**: an editor tab opened before an upgrade is detected (instead of silently ignoring new kinds of changes); the builder asks to reload the editor and **Reconnect** without losing pending edits. Apply reports when the editor applied nothing.
 
 ## [0.1.2] - 2026-11-28
 
@@ -48,7 +60,8 @@ First public preview.
 - Documentation site with live component demos.
 - Example flow (Import → Examples) with a simulated plant.
 
-[Unreleased]: https://github.com/fgjcarlos/tessera/compare/v0.1.2...HEAD
+[Unreleased]: https://github.com/fgjcarlos/tessera/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/fgjcarlos/tessera/compare/v0.1.2...v0.2.0
 [0.1.2]: https://github.com/fgjcarlos/tessera/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/fgjcarlos/tessera/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/fgjcarlos/tessera/releases/tag/v0.1.0
