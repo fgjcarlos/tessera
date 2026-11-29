@@ -657,6 +657,155 @@
     if (w && edit) windows.add(w);
   }
 
+  // ------------------------------------------------- sidebar: page actions
+  // Pages and dashboards are config nodes: global, so deleting flows leaves
+  // them behind. Each action here is one undoable history entry (Ctrl+Z),
+  // published with Deploy, like the builder's Apply.
+  function widgetsOf(pageId) {
+    const out = [];
+    RED.nodes.eachNode((n) => { if (WIDGETS.includes(n.type) && n.page === pageId) out.push(n); });
+    return out;
+  }
+
+  function commit(events, wasDirty) {
+    if (!events.length) return;
+    RED.history.push({ t: 'multi', events: events, dirty: wasDirty });
+    RED.nodes.dirty(true);
+    RED.view.redraw(true);
+    render();
+  }
+
+  // Removes nodes (widgets and/or pages) and the groups they leave empty, as one delete event.
+  function removeNodes(nodes, wasDirty) {
+    const removed = [];
+    let links = [];
+    const touched = [];
+    nodes.forEach((n) => {
+      if (n.g) {
+        const g = RED.nodes.group(n.g);
+        if (g) {
+          const i = g.nodes.indexOf(n);
+          if (i > -1) g.nodes.splice(i, 1);
+          if (touched.indexOf(g) < 0) touched.push(g);
+        }
+      }
+      const r = RED.nodes.remove(n.id);
+      removed.push(n);
+      (r.nodes || []).forEach((x) => removed.push(x));
+      links = links.concat(r.links || []);
+    });
+    const groups = [];
+    touched.forEach((g) => {
+      if (g.nodes.length) return RED.group.markDirty(g);
+      RED.nodes.removeGroup(g);
+      groups.push(g);
+    });
+    return { t: 'delete', nodes: removed, links: links, groups: groups, dirty: wasDirty };
+  }
+
+  function confirmDialog(html, okLabel, onOk) {
+    const n = RED.notify(html, {
+      modal: true,
+      fixed: true,
+      type: 'warning',
+      buttons: [
+        { text: 'Cancel', click: () => n.close() },
+        { text: okLabel, class: 'primary', click: () => { n.close(); onOk(); } },
+      ],
+    });
+  }
+
+  const esc = (t) => $('<div>').text(t).html();
+
+  function deletePage(page) {
+    const ws = widgetsOf(page.id);
+    const title = esc(page.title || 'Page');
+    confirmDialog(
+      '<p><b>Delete the page “' + title + '”' + (ws.length ? ' and its ' + ws.length + ' widget' + (ws.length > 1 ? 's' : '') : '') + '?</b></p>' +
+        '<p>Undo with Ctrl+Z. Deploy to publish.</p>',
+      'Delete',
+      () => {
+        const wasDirty = RED.nodes.dirty();
+        commit([removeNodes(ws.concat([page]), wasDirty)], wasDirty);
+        RED.notify('Tessera: deleted the page “' + title + '”' + (ws.length ? ' and ' + ws.length + ' widget' + (ws.length > 1 ? 's' : '') : '') + '. Deploy to publish.', 'success');
+      },
+    );
+  }
+
+  function deleteEmptyPages(base) {
+    const empty = [];
+    RED.nodes.eachConfig((n) => { if (n.type === 'tessera-page' && n.base === base.id && !widgetsOf(n.id).length) empty.push(n); });
+    if (!empty.length) return;
+    confirmDialog(
+      '<p><b>Delete ' + empty.length + ' page' + (empty.length > 1 ? 's' : '') + ' without widgets?</b></p><p>' +
+        empty.map((n) => esc(n.title || 'Page') + ' <small>/' + esc(n.path || '') + '</small>').join('<br>') + '</p><p>Undo with Ctrl+Z. Deploy to publish.</p>',
+      'Delete',
+      () => {
+        const wasDirty = RED.nodes.dirty();
+        commit([removeNodes(empty, wasDirty)], wasDirty);
+      },
+    );
+  }
+
+  function uniquePath(base, path) {
+    const used = {};
+    RED.nodes.eachConfig((n) => { if (n.type === 'tessera-page' && n.base === base.id) used[n.path] = true; });
+    const stem = String(path || 'page').replace(/-\d+$/, '');
+    let i = 2;
+    while (used[stem + '-' + i]) i++;
+    return stem + '-' + i;
+  }
+
+  // A copy of the page and its widgets (unwired), in the Tessera UI flow.
+  function duplicatePage(base, page) {
+    const wasDirty = RED.nodes.dirty();
+    const events = [];
+    const id = RED.nodes.id();
+    const copy = {
+      id: id, type: 'tessera-page', base: base.id,
+      title: (page.title || 'Page') + ' (copy)', path: uniquePath(base, page.path),
+      order: (Number(page.order) || 0) + 1, layout: page.layout || 'grid',
+      regions: JSON.parse(JSON.stringify(page.regions || {})), fit: !!page.fit, fullWidth: !!page.fullWidth, uiIcon: page.uiIcon || '',
+    };
+    RED.nodes.import([copy], { generateIds: false, reimport: true, markChanged: true, applyNodeDefaults: true });
+    events.push({ t: 'add', nodes: [id], dirty: wasDirty });
+    const SKIP = ['name', 'page', 'region', 'width', 'height', 'order'];
+    const list = widgetsOf(page.id).map((n) => {
+      const props = {};
+      Object.keys(n._def.defaults || {}).forEach((k) => {
+        if (SKIP.indexOf(k) < 0 && n[k] !== undefined) props[k] = JSON.parse(JSON.stringify(n[k]));
+      });
+      return {
+        id: 'copy-' + n.id, type: n.type.replace('tessera-', ''), page: id,
+        region: n.region, width: n.width, height: n.height, order: n.order, props: props,
+      };
+    });
+    createWidgets(list, events, wasDirty);
+    commit(events, wasDirty);
+    RED.notify('Tessera: copied “' + esc(page.title || 'Page') + '” with ' + list.length + ' widget' + (list.length === 1 ? '' : 's') + ' (not wired) to the “' + UI_TAB + '” flow. Deploy to publish.', 'success');
+  }
+
+  function reorderPages(ids) {
+    const wasDirty = RED.nodes.dirty();
+    const events = [];
+    ids.forEach((id, i) => {
+      const n = RED.nodes.node(id);
+      if (!n || Number(n.order) === i) return;
+      events.push({ t: 'edit', node: n, changes: { order: n.order }, changed: n.changed, dirty: wasDirty });
+      n.order = i;
+      n.changed = true;
+      n.dirty = true;
+    });
+    commit(events, wasDirty);
+  }
+
+  function menu(e, options) {
+    e.preventDefault();
+    e.stopPropagation();
+    const r = e.currentTarget.getBoundingClientRect();
+    RED.contextMenu.show({ x: r.right - 200, y: r.bottom + 2, options: options });
+  }
+
   const $content = $('<div class="tessera-sidebar"></div>');
   function render() {
     $content.empty();
@@ -670,34 +819,79 @@
     }
     bases.forEach((base) => {
       const $app = $('<div class="tessera-app"></div>').appendTo($content);
-      $('<div class="tessera-app-title"></div>').text(base.title || 'tessera').appendTo($app);
       const pages = [];
       RED.nodes.eachConfig((n) => { if (n.type === 'tessera-page' && n.base === base.id) pages.push(n); });
       pages.sort((a, b) => (Number(a.order) || 0) - (Number(b.order) || 0));
+      const empty = pages.filter((pg) => !counts[pg.id]).length;
+      const paths = {};
+      pages.forEach((pg) => { paths[pg.path] = (paths[pg.path] || 0) + 1; });
+
+      const $head = $('<div class="tessera-app-head"></div>').appendTo($app);
+      $('<div class="tessera-app-title"></div>').text(base.title || 'tessera').appendTo($head);
+      $('<button class="red-ui-button red-ui-button-small" title="Dashboard actions"><i class="fa fa-ellipsis-h"></i></button>')
+        .on('click', (e) => menu(e, [
+          { label: 'Edit dashboard…', onselect: () => RED.editor.editConfig('', 'tessera-base', base.id) },
+          { label: 'Delete empty pages' + (empty ? ' (' + empty + ')' : ''), disabled: !empty, onselect: () => deleteEmptyPages(base) },
+        ]))
+        .appendTo($head);
+
       if (!pages.length) $('<p class="tessera-empty">No pages.</p>').appendTo($app);
+      const $list = $('<div class="tessera-pages"></div>').appendTo($app);
       pages.forEach((page) => {
-        const $row = $('<div class="tessera-page"></div>').appendTo($app);
+        const n = counts[page.id] || 0;
+        const $row = $('<div class="tessera-page"></div>').attr('data-id', page.id).appendTo($list);
+        if (pages.length > 1) $('<span class="tessera-grip" title="Drag to reorder"><i class="fa fa-bars"></i></span>').appendTo($row);
         const $info = $('<div class="tessera-page-info"></div>').appendTo($row);
         $('<span class="tessera-page-title"></span>').text(page.title || 'Page').appendTo($info);
-        $('<span class="tessera-page-meta"></span>').text('/' + (page.path || '') + ' · ' + (counts[page.id] || 0) + ' widgets').appendTo($info);
+        const $meta = $('<span class="tessera-page-meta"></span>').appendTo($info);
+        $('<span class="tessera-page-where"></span>').text('/' + (page.path || '') + ' · ' + n + ' widget' + (n === 1 ? '' : 's')).appendTo($meta);
+        if (!n) $('<span class="tessera-badge">empty</span>').appendTo($meta);
+        if (paths[page.path] > 1) {
+          $('<span class="tessera-badge warn">same path</span>')
+            .attr('title', 'Another page of this dashboard uses /' + (page.path || '') + ': the dashboard can only show one of them. Change the path in Edit page.')
+            .appendTo($meta);
+        }
         const $actions = $('<div class="tessera-page-actions"></div>').appendTo($row);
         $('<button class="red-ui-button red-ui-button-small"><i class="fa fa-th-large"></i> Edit layout</button>')
           .on('click', () => open(base, page, true)).appendTo($actions);
         $('<button class="red-ui-button red-ui-button-small" title="Open dashboard"><i class="fa fa-external-link"></i></button>')
           .on('click', () => open(base, page, false)).appendTo($actions);
+        $('<button class="red-ui-button red-ui-button-small" title="Page actions"><i class="fa fa-ellipsis-h"></i></button>')
+          .on('click', (e) => menu(e, [
+            { label: 'Edit page…', onselect: () => RED.editor.editConfig('', 'tessera-page', page.id) },
+            { label: 'Duplicate', onselect: () => duplicatePage(base, page) },
+            null,
+            { label: 'Delete' + (n ? ' with ' + n + ' widget' + (n === 1 ? '' : 's') : '') + '…', onselect: () => deletePage(page) },
+          ]))
+          .appendTo($actions);
       });
+      if (pages.length > 1) {
+        $list.sortable({
+          handle: '.tessera-grip',
+          axis: 'y',
+          tolerance: 'pointer',
+          update: () => reorderPages($list.children('.tessera-page').map((i, el) => $(el).attr('data-id')).get()),
+        });
+      }
     });
-    $content.append('<p class="tessera-hint"><b>Edit layout</b> opens the page in the builder: drag widgets from the <b>Components</b> palette, move and resize them, change the page layout. <b>Apply</b> turns it into normal edits here (undo with Ctrl+Z); new widgets go to the <b>Tessera UI</b> flow, one group per page, ready to wire. Deploy to publish.</p>');
+    $content.append('<p class="tessera-hint"><b>Edit layout</b> opens the page in the builder: drag widgets from the <b>Components</b> palette, move and resize them, change the page layout. <b>Apply</b> turns it into normal edits here (undo with Ctrl+Z); new widgets go to the <b>Tessera UI</b> flow, one group per page, ready to wire. Deploy to publish. The <i class="fa fa-ellipsis-h"></i> menus edit, duplicate and delete pages; drag <i class="fa fa-bars"></i> to reorder them.</p>');
   }
 
   $('<style>').text(
     '.tessera-sidebar{padding:12px;font-size:13px}' +
     '.tessera-app{margin-bottom:16px}' +
-    '.tessera-app-title{font-weight:600;margin-bottom:6px;color:var(--red-ui-primary-text-color)}' +
+    '.tessera-app-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}' +
+    '.tessera-app-title{font-weight:600;color:var(--red-ui-primary-text-color);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
     '.tessera-page{display:flex;align-items:center;gap:8px;padding:8px 10px;margin-bottom:6px;border:1px solid var(--red-ui-secondary-border-color);border-radius:6px;background:var(--red-ui-secondary-background)}' +
+    '.tessera-page.ui-sortable-helper{box-shadow:0 4px 12px rgba(0,0,0,.2)}' +
+    '.tessera-grip{cursor:grab;color:var(--red-ui-secondary-text-color);opacity:.6;flex-shrink:0}' +
+    '.tessera-grip:hover{opacity:1}' +
     '.tessera-page-info{flex:1;min-width:0;display:flex;flex-direction:column}' +
     '.tessera-page-title{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
-    '.tessera-page-meta{font-size:11px;color:var(--red-ui-secondary-text-color)}' +
+    '.tessera-page-meta{font-size:11px;color:var(--red-ui-secondary-text-color);display:flex;flex-wrap:wrap;align-items:center;gap:4px}' +
+    '.tessera-page-where{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}' +
+    '.tessera-badge{display:inline-block;padding:0 6px;border-radius:8px;font-size:10px;line-height:16px;border:1px solid var(--red-ui-secondary-border-color);color:var(--red-ui-secondary-text-color)}' +
+    '.tessera-badge.warn{border-color:#e8a33d;color:#c47f17;background:rgba(232,163,61,.12)}' +
     '.tessera-page-actions{display:flex;gap:4px;flex-shrink:0}' +
     '.tessera-empty,.tessera-hint{color:var(--red-ui-secondary-text-color);line-height:1.5}' +
     '.tessera-hint{margin-top:12px;font-size:12px}'

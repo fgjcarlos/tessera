@@ -74,6 +74,21 @@ The **Pages** button in the toolbar opens the page list:
 - **Delete** empty pages. A page that still has widgets can't be deleted: move or delete them first.
 - **Move widgets to another page** by dragging one onto that page's link in the navigation, or select widgets and use **Move to…** in the toolbar.
 
+### From the Node-RED editor
+
+The **Tessera** tab in the editor sidebar manages pages too, without opening the builder:
+
+- The **⋯** menu of a page: **Edit page…** (title, path, icon, layout), **Duplicate** (a copy of the page and its widgets, not wired, in the *Tessera UI* flow, with its own path) and **Delete** (the page and its widgets, after asking).
+- The **⋯** menu of a dashboard: **Edit dashboard…** (title, path, theme, navigation) and **Delete empty pages**.
+- Drag **≡** to **reorder** the pages.
+- Badges flag pages that need a look: **empty** (no widgets) and **same path** (two pages of a dashboard on the same path: only one of them can be shown; change one in *Edit page*).
+
+Each action is one normal editor change: undo it with Ctrl+Z (click the canvas first) and deploy to publish.
+
+:::tip[Pages outlive deleted flows]
+Pages and dashboards are Node-RED **configuration nodes**: they don't belong to a flow, so deleting every flow leaves them behind, and importing the example over an existing dashboard adds a second set. Clean up with **Delete empty pages**, or from the editor's *Configuration nodes* sidebar (filter **unused**).
+:::
+
 ## Page layout and navigation
 
 The layout button in the toolbar opens the picker: seven page templates (grid, sidebars, bands, columns), the app's navigation style (top bar, sidebar, sidebar + top bar, kiosk) and the page options *Fit to screen* and *Full width*. Details in [Layout](/tessera/concepts/layout/).
