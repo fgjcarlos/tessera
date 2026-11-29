@@ -1,3 +1,5 @@
+import { ui } from '../lib/store.svelte.js';
+
 // Widget components, loaded on demand (issue #55): each type is its own chunk,
 // so the dashboard downloads only the widgets its pages use. Render them with
 // <Widget {w} />, which shows a skeleton until the component is loaded.
@@ -24,6 +26,9 @@ const LOADERS = {
   pie: () => import('./Pie.svelte'),
   template: () => import('./Template.svelte'),
 };
+// Extension packages' types (#69, ui.ext) all render with Extension.svelte,
+// which loads the package's own module.
+const loader = (type) => LOADERS[type] ?? (ui.ext[type] ? () => import('./Extension.svelte') : null);
 
 /** type → component, filled in as components load. */
 export const components = $state({});
@@ -31,12 +36,12 @@ export const components = $state({});
 export const failed = $state({});
 const pending = {};
 
-export const known = (type) => type in LOADERS;
+export const known = (type) => !!loader(type);
 
 /** Loads one widget type (once; concurrent calls share the request). */
 export function load(type) {
-  if (components[type] || !LOADERS[type]) return Promise.resolve(components[type]);
-  pending[type] ??= LOADERS[type]().then(
+  if (components[type] || !loader(type)) return Promise.resolve(components[type]);
+  pending[type] ??= loader(type)().then(
     (m) => {
       delete failed[type];
       return (components[type] = m.default);
@@ -51,4 +56,4 @@ export function load(type) {
 
 /** Loads several types in parallel (a page's widgets, or all of them in the builder). */
 export const preload = (types) => Promise.all([...new Set(types)].map(load));
-export const preloadAll = () => preload(Object.keys(LOADERS));
+export const preloadAll = () => preload([...Object.keys(LOADERS), ...Object.keys(ui.ext)]);

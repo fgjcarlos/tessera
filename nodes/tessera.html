@@ -172,8 +172,14 @@
   // Bump BRIDGE whenever the messages below change. The builder compares it
   // with its own: an editor tab opened before an upgrade keeps running the old
   // code until it is reloaded, and would otherwise ignore new fields silently.
-  const BRIDGE = 16;
+  const BRIDGE = 17;
   const WIDGETS = ['button', 'switch', 'slider', 'stat', 'gauge', 'chart', 'text', 'status', 'progress', 'dropdown', 'input', 'notification', 'table', 'form', 'alarms', 'bar', 'pie', 'datetime', 'image', 'camera', 'embed', 'template'].map((t) => 'tessera-' + t);
+  // Extension packages (#69) register their own widget types with `tessera: true`
+  // in the node definition. Their widget type is the node type, unprefixed.
+  const isExt = (t) => !WIDGETS.includes(t) && !!(RED.nodes.getType(t) || {}).tessera;
+  const isWidget = (t) => WIDGETS.includes(t) || isExt(t);
+  const nodeType = (t) => (WIDGETS.includes('tessera-' + t) ? 'tessera-' + t : t);
+  const widgetType = (t) => (WIDGETS.includes(t) ? t.slice('tessera-'.length) : t);
   const LAYOUT_KEYS = ['width', 'height', 'order', 'region', 'page', 'col', 'row'];
   // free placement (#73): '' in node config = no position (auto-flow by order)
   const cellOf = (v) => (v === '' || v === null || v === undefined || isNaN(Number(v)) ? null : Number(v));
@@ -185,7 +191,8 @@
   // Widget types the editor can create: a type is missing when its node set is
   // disabled in Manage palette. The builder hides those from its palette.
   function enabledTypes() {
-    return WIDGETS.filter((t) => RED.nodes.getType(t)).map((t) => t.replace('tessera-', ''));
+    const ext = RED.nodes.registry.getNodeTypes().filter(isExt);
+    return WIDGETS.filter((t) => RED.nodes.getType(t)).concat(ext).map(widgetType);
   }
   // Tell open builders when a set is enabled or disabled. Enabling a set that
   // wasn't loaded at startup only emits node-type-added (one per type).
@@ -204,7 +211,7 @@
   function widgetState() {
     const out = {};
     RED.nodes.eachNode((n) => {
-      if (!WIDGETS.includes(n.type)) return;
+      if (!isWidget(n.type)) return;
       out[n.id] = {
         page: n.page,
         width: Number(n.width) || 3,
@@ -213,7 +220,7 @@
         col: cellOf(n.col),
         row: cellOf(n.row),
         region: REGION_IDS.includes(n.region) ? n.region : 'main',
-        type: n.type.replace('tessera-', ''),
+        type: widgetType(n.type),
         cfg: previewConfig(n),
         wired: RED.nodes.filterLinks({ source: n }).length + RED.nodes.filterLinks({ target: n }).length > 0,
       };
@@ -273,9 +280,9 @@
 
     const byPage = {};
     list.forEach((c) => {
-      if (!RED.nodes.getType('tessera-' + c.type)) return;
+      if (!RED.nodes.getType(nodeType(c.type))) return;
       // Page-less nodes (notifications) go to a "Feedback" group.
-      const key = RED.nodes.getType('tessera-' + c.type).defaults.page ? c.page : FEEDBACK;
+      const key = RED.nodes.getType(nodeType(c.type)).defaults.page ? c.page : FEEDBACK;
       (byPage[key] = byPage[key] || []).push(c);
     });
     const plan = [];
@@ -287,7 +294,7 @@
       const x0 = existing ? existing.x + 90 : 150;
       const y0 = existing ? existing.y + existing.h + 20 : bottom + 80;
       const ids = items.map((c, i) => {
-        const type = 'tessera-' + c.type;
+        const type = nodeType(c.type);
         const def = RED.nodes.getType(type);
         const id = RED.nodes.id();
         mapping[c.id] = id;
@@ -399,7 +406,7 @@
     const create = (m.create || []).map((c) => Object.assign({}, c, { page: mapPage(c.page) }));
     Object.keys(changes).forEach((id) => {
       const n = RED.nodes.node(id);
-      if (!n || !WIDGETS.includes(n.type)) return;
+      if (!n || !isWidget(n.type)) return;
       const old = {};
       LAYOUT_KEYS.forEach((k) => {
         if (!(k in changes[id])) return;
@@ -425,7 +432,7 @@
     const FIXED = ['page', 'width', 'height', 'order', 'region', 'col', 'row', 'id', 'type', 'z', 'x', 'y', 'g', 'wires'];
     Object.keys(m.config || {}).forEach((id) => {
       const n = RED.nodes.node(id);
-      if (!n || !WIDGETS.includes(n.type)) return;
+      if (!n || !isWidget(n.type)) return;
       const old = {};
       Object.keys(m.config[id]).forEach((k) => {
         if (FIXED.includes(k) || !n._def.defaults || !n._def.defaults[k]) return;
@@ -601,7 +608,7 @@
     let links = [];
     (ids || []).forEach((id) => {
       const n = RED.nodes.node(id);
-      if (!n || !WIDGETS.includes(n.type)) return;
+      if (!n || !isWidget(n.type)) return;
       const removed = RED.nodes.remove(id);
       nodes.push(n);
       (removed.nodes || []).forEach((x) => nodes.push(x));
@@ -626,7 +633,7 @@
       const n = RED.nodes.node(id);
       if (!n || n.type !== 'tessera-page') return;
       let used = false;
-      RED.nodes.eachNode((w) => { if (WIDGETS.includes(w.type) && w.page === id) used = true; });
+      RED.nodes.eachNode((w) => { if (isWidget(w.type) && w.page === id) used = true; });
       if (used) return;
       RED.nodes.remove(id);
       nodes.push(n);
@@ -690,7 +697,7 @@
   // published with Deploy, like the builder's Apply.
   function widgetsOf(pageId) {
     const out = [];
-    RED.nodes.eachNode((n) => { if (WIDGETS.includes(n.type) && n.page === pageId) out.push(n); });
+    RED.nodes.eachNode((n) => { if (isWidget(n.type) && n.page === pageId) out.push(n); });
     return out;
   }
 
@@ -803,7 +810,7 @@
         if (SKIP.indexOf(k) < 0 && n[k] !== undefined) props[k] = JSON.parse(JSON.stringify(n[k]));
       });
       return {
-        id: 'copy-' + n.id, type: n.type.replace('tessera-', ''), page: id,
+        id: 'copy-' + n.id, type: widgetType(n.type), page: id,
         region: n.region, width: n.width, height: n.height, order: n.order, props: props,
       };
     });

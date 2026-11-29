@@ -29,6 +29,7 @@ export default defineConfig({
           ],
         },
         { label: 'Components', items: [{ autogenerate: { directory: 'components' } }] },
+        { label: 'Guides', items: [{ label: 'Write a widget package', slug: 'guides/widget-package' }] },
       ],
     }),
     svelte(),

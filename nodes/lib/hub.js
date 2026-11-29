@@ -13,7 +13,9 @@ const serveStatic = require('serve-static');
 
 const DIST = path.join(__dirname, '..', '..', 'dist');
 
-let shared = null;
+// One hub per Node-RED runtime, even when an extension package (#69) brings
+// its own copy of this module (e.g. a nested node_modules): the copies find it here.
+const SHARED = Symbol.for('@fgjcarlos/node-red-tessera/hub');
 
 function init(RED) {
   // ---------------------------------------------------------------- hub
@@ -24,6 +26,7 @@ function init(RED) {
     pages: new Map(), // id -> { id, title, path, order }
     widgets: new Map(), // id -> { node, def, state }
     notifiers: new Map(), // id -> notification node handler (no page, not in init)
+    extensions: new Map(), // type -> { type, dir, file, version, catalog, serve }: extension packages (#69)
     clients: new Map(), // clientId -> ws
     seq: 0,
     initTimer: null,
@@ -34,6 +37,7 @@ function init(RED) {
         app: hub.app,
         pages: [...hub.pages.values()].sort((a, b) => a.order - b.order),
         widgets: [...hub.widgets.values()].map((w) => ({ ...w.def, state: w.state })),
+        ext: extSnapshot(hub.extensions),
       };
     },
     scheduleInit() {
@@ -125,11 +129,19 @@ function init(RED) {
       fs.readFile(path.join(DIST, 'catalog.json'), 'utf8', (err, text) => {
         if (err) return next();
         try {
-          res.json(filterCatalog(JSON.parse(text), registered));
+          res.json(withExtensions(filterCatalog(JSON.parse(text), registered), hub.extensions));
         } catch {
           next();
         }
       });
+    });
+    // Extension packages' browser modules (and the files next to them): /<path>/ext/<type>/<file>
+    RED.httpNode.use(`/${p}/ext`, (req, res, next) => {
+      const m = /^\/([^/]+)(\/.*)$/.exec(req.url);
+      const ext = m && hub.extensions.get(decodeURIComponent(m[1]));
+      if (!ext) return next();
+      req.url = m[2];
+      ext.serve(req, res, next);
     });
     RED.httpNode.use(`/${p}`, serveStatic(DIST, { index: 'index.html' }));
     if (!fs.existsSync(path.join(DIST, 'index.html'))) {
@@ -185,7 +197,10 @@ function init(RED) {
   // -------------------------------------------------------- widget factory
   // spec: { props(config) -> props, initial(config) -> state,
   //         input(msg, w) -> {state?} | {append?}, event(ev, value, w, clientId) }
+  // Extension packages (#69) add `client` (the path of the browser module) and
+  // `catalog` (the builder palette entry): see nodes/lib/api.js.
   function defineWidget(RED, type, spec) {
+    const ext = spec.client ? extension(type, spec) : null;
     function Widget(config) {
       RED.nodes.createNode(this, config);
       const node = this;
@@ -198,7 +213,7 @@ function init(RED) {
         config,
         def: {
           id: node.id,
-          type: type.replace(/^tessera-/, ''),
+          type: ext ? type : type.replace(/^tessera-/, ''),
           page: config.page,
           order: Number(config.order) || 0,
           // in the dashboard's grid units: up to 24 columns (#74); the browser keeps it inside the grid
@@ -250,9 +265,102 @@ function init(RED) {
     }
     RED.nodes.registerType(type, Widget);
     registered.add(type);
+    if (ext) hub.extensions.set(type, ext);
+  }
+
+  // An extension widget type: its browser module is served from its folder.
+  function extension(type, spec) {
+    if (typeof type !== 'string' || !/^[a-z][a-z0-9-]*$/.test(type) || type.startsWith('tessera-'))
+      throw new Error(
+        `[tessera] extension widget type "${type}": use lowercase letters, digits and dashes, not the tessera- prefix`,
+      );
+    const file = path.resolve(String(spec.client));
+    let stat;
+    try {
+      stat = fs.statSync(file);
+    } catch {
+      throw new Error(`[tessera] ${type}: client module not found: ${file}`);
+    }
+    const dir = path.dirname(file);
+    return {
+      type,
+      dir,
+      file: path.basename(file),
+      version: Math.round(stat.mtimeMs).toString(36), // a new file → a new URL (no stale cache)
+      catalog: cleanEntry(spec.catalog),
+      serve: serveStatic(dir, { index: false, dotfiles: 'ignore' }),
+    };
   }
 
   return { hub, registered, mountStatic, cleanRegions, defineWidget, NAV_STYLES, PAGE_LAYOUTS, REGION_IDS };
+}
+
+/** What the browser needs about each extension type: its module URL and palette entry. */
+function extSnapshot(extensions) {
+  const out = {};
+  for (const e of extensions.values())
+    out[e.type] = { url: `ext/${encodeURIComponent(e.type)}/${e.file}?v=${e.version}`, catalog: e.catalog };
+  return out;
+}
+
+const ENTRY_KEYS = [
+  'label',
+  'icon',
+  'category',
+  'description',
+  'tags',
+  'size',
+  'outputs',
+  'messages',
+  'props',
+  'sample',
+  'fields',
+  'placement',
+];
+/**
+ * An extension's palette entry, as plain JSON (it is sent to browsers): the same
+ * shape as the built-in entries in ui/src/lib/catalog.js, but `sample` is the
+ * preview state itself (not a function) and `fields` the inspector fields.
+ */
+function cleanEntry(raw) {
+  const c = {};
+  for (const k of ENTRY_KEYS) if (raw && raw[k] !== undefined && typeof raw[k] !== 'function') c[k] = raw[k];
+  const json = JSON.parse(JSON.stringify(c));
+  const int = (v, lo, hi, d) => (Number.isFinite(Number(v)) ? Math.min(hi, Math.max(lo, Math.round(Number(v)))) : d);
+  const size = Array.isArray(json.size) ? json.size : [];
+  return {
+    ...json,
+    label: typeof json.label === 'string' && json.label ? json.label : 'Widget',
+    icon: typeof json.icon === 'string' && json.icon ? json.icon : 'puzzle',
+    category: typeof json.category === 'string' && json.category ? json.category : 'extensions',
+    description: typeof json.description === 'string' ? json.description : '',
+    tags: Array.isArray(json.tags) ? json.tags.map(String) : [],
+    size: [int(size[0], 1, 12, 3), int(size[1], 1, 12, 2)],
+    outputs: int(json.outputs, 0, 1, 0),
+    props: json.props && typeof json.props === 'object' && !Array.isArray(json.props) ? json.props : {},
+    sample: json.sample === undefined ? null : json.sample,
+    fields: Array.isArray(json.fields) ? json.fields.filter((f) => f && typeof f.key === 'string') : null,
+  };
+}
+
+/** catalog.json with the extension types (and their own node sets) added. */
+function withExtensions(catalog, extensions) {
+  const ext = [...extensions.values()].map((e) => ({
+    type: e.type,
+    node: e.type,
+    extension: true,
+    label: e.catalog.label,
+    category: e.catalog.category,
+    description: e.catalog.description,
+    tags: e.catalog.tags,
+    placement: 'grid',
+    size: { width: e.catalog.size[0], height: e.catalog.size[1] },
+    outputs: e.catalog.outputs,
+    messages: e.catalog.messages,
+    props: e.catalog.props,
+    fields: (e.catalog.fields ?? []).map(({ key, ...f }) => ({ prop: key, config: key, ...f })),
+  }));
+  return ext.length ? { ...catalog, widgets: [...catalog.widgets, ...ext] } : catalog;
 }
 
 /** The catalog without the widgets (and templates) whose node set is disabled. */
@@ -283,7 +391,7 @@ const pick = (v, list, dflt) => (list.includes(v) ? v : dflt);
  * registered through it so Node-RED knows which set each type belongs to.
  */
 module.exports = function tessera(RED) {
-  if (!shared) shared = init(RED);
+  const shared = (globalThis[SHARED] ??= init(RED));
   return {
     ...shared,
     defineWidget: (type, spec) => shared.defineWidget(RED, type, spec),
@@ -293,3 +401,5 @@ module.exports = function tessera(RED) {
   };
 };
 module.exports.filterCatalog = filterCatalog;
+module.exports.cleanEntry = cleanEntry;
+module.exports.withExtensions = withExtensions;

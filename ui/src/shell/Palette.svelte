@@ -13,7 +13,7 @@
     newPageFromTemplate,
   } from '../lib/layout.svelte.js';
   import { CATALOG } from '../lib/catalog.js';
-  import { dispatch } from '../lib/store.svelte.js';
+  import { dispatch, ui } from '../lib/store.svelte.js';
 
   let { page } = $props();
   let open = $state(true);
@@ -21,7 +21,7 @@
 
   const WIDTH = 280;
   // Widgets whose node set is disabled in Node-RED's Manage palette can't be created.
-  const sections = $derived(grouped(query, layout.types));
+  const sections = $derived((ui.ext, grouped(query, layout.types))); // ui.ext: extension packages (#69)
   const hidden = $derived(layout.types ? Object.keys(CATALOG).filter((t) => !layout.types.includes(t)).length : 0);
   const usable = (t) => !layout.types || t.widgets.every((w) => layout.types.includes(w.type));
   const templates = $derived(
