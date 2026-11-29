@@ -1,0 +1,212 @@
+<script>
+  // Custom component: the author's HTML, CSS and script in a Shadow DOM, so
+  // styles don't leak either way while the theme tokens are still inherited.
+  import { untrack } from 'svelte';
+  import { emit } from '../lib/store.svelte.js';
+  import { parseTemplate, errorLine } from '../lib/template.js';
+  import Icon from '../lib/Icon.svelte';
+
+  let { w } = $props();
+  const p = $derived(w.props);
+  const header = $derived(!!(p.label || p.icon));
+
+  let host = $state();
+  let error = $state(null); // { message, line }
+  let ready = $state(false);
+  let handlers = { message: [], props: [], destroy: [] };
+  let run = 0; // mount generation: a remount ignores the previous script's late calls
+
+  const BASE =
+    ':host{display:block;overflow:auto;color:var(--fg);font:inherit;font-size:14px;line-height:1.4}' +
+    '*,*::before,*::after{box-sizing:border-box}';
+  const AsyncFunction = (async () => {}).constructor;
+  const ARGS = ['root', 'w', 'on', 'send'];
+  const OFFSET = 2; // lines the Function constructor adds before the body
+
+  // plain copies (the data came as JSON); $state.snapshot would grow the core bundle
+  const snap = (v) => (v === undefined ? v : JSON.parse(JSON.stringify(v)));
+  const file = () => `tessera-template-${w.id}.js`;
+
+  function fail(e, parsed) {
+    const line = parsed ? errorLine(e, file(), parsed.scriptLine, OFFSET) : null;
+    error = { message: String(e?.message ?? e), line };
+  }
+
+  function call(kind, arg, parsed) {
+    for (const fn of handlers[kind]) {
+      try {
+        fn(arg);
+      } catch (e) {
+        fail(e, parsed);
+      }
+    }
+  }
+
+  function unmount() {
+    const old = handlers;
+    handlers = { message: [], props: [], destroy: [] };
+    for (const fn of old.destroy) {
+      try {
+        fn();
+      } catch {
+        /* the old template is going away anyway */
+      }
+    }
+  }
+
+  let parsed = null;
+  async function mount(src) {
+    unmount();
+    const gen = ++run;
+    ready = false;
+    error = null;
+    parsed = parseTemplate(src);
+    const root = host.shadowRoot ?? host.attachShadow({ mode: 'open' });
+    root.innerHTML = '';
+    const base = document.createElement('style');
+    base.textContent = BASE;
+    const own = document.createElement('style');
+    own.textContent = parsed.css;
+    const body = document.createElement('template');
+    body.innerHTML = parsed.html;
+    root.append(base, own, body.content);
+    if (parsed.script.trim()) {
+      const api = {
+        root,
+        w: {
+          get props() {
+            return snap(w.props);
+          },
+          get state() {
+            return snap(w.state);
+          },
+        },
+        on(kind, fn) {
+          if (gen === run && handlers[kind] && typeof fn === 'function') handlers[kind].push(fn);
+        },
+        send(payload) {
+          if (gen === run) emit(w.id, 'send', snap(payload));
+        },
+      };
+      try {
+        const fn = new AsyncFunction(...ARGS, `${parsed.script}\n//# sourceURL=${file()}`);
+        await fn(...ARGS.map((k) => api[k]));
+      } catch (e) {
+        if (gen === run) fail(e, parsed);
+      }
+    }
+    if (gen === run) ready = true;
+  }
+
+  // (Re)mount when the template changes; typing in the builder waits a moment.
+  let timer;
+  let mounted = false;
+  $effect(() => {
+    const src = p.template ?? '';
+    if (!host) return;
+    clearTimeout(timer);
+    untrack(() => {
+      if (!mounted) {
+        mounted = true;
+        mount(src);
+      } else timer = setTimeout(() => mount(src), 350);
+    });
+  });
+  $effect(() => () => {
+    clearTimeout(timer);
+    run++;
+    unmount();
+  });
+
+  // The stored message, now and on every new one.
+  $effect(() => {
+    const st = w.state;
+    if (!ready || st === null || st === undefined) return;
+    untrack(() => call('message', snap(st), parsed));
+  });
+
+  // msg.ui: the other props changed.
+  let lastProps;
+  $effect(() => {
+    const { template: _t, ...rest } = snap(w.props);
+    const key = JSON.stringify(rest);
+    if (!ready) return;
+    untrack(() => {
+      if (lastProps !== undefined && key !== lastProps) call('props', rest, parsed);
+      lastProps = key;
+    });
+  });
+</script>
+
+<div class="tile frame" class:opacity-50={p.disabled}>
+  {#if header}
+    <header>
+      {#if p.icon}<Icon name={p.icon} size={15} class="shrink-0 text-muted" />{/if}
+      <span class="title">{p.label}</span>
+    </header>
+  {/if}
+  <div class="body" class:under={header} bind:this={host}></div>
+  {#if error}
+    <div class="err" role="alert">
+      <Icon name="circle-alert" size={14} class="shrink-0" />
+      <span><b>Template error{error.line ? ` (line ${error.line})` : ''}:</b> {error.message}</span>
+    </div>
+  {/if}
+</div>
+
+<style>
+  .frame {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    overflow: hidden;
+  }
+  header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 16px 4px;
+  }
+  .title {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--muted);
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  /* the page's reset wins over :host, so the padding lives here; a template
+     sets :host { --tile-pad: 0 } to go edge to edge */
+  .body {
+    flex: 1;
+    min-height: 0;
+    padding: var(--tile-pad, 14px 16px);
+  }
+  .body.under {
+    padding: var(--tile-pad, 2px 16px 14px);
+  }
+  .err {
+    position: absolute;
+    inset: auto 8px 8px;
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    max-height: calc(100% - 16px);
+    overflow: auto;
+    padding: 8px 10px;
+    border-radius: 8px;
+    border: 1px solid color-mix(in srgb, var(--alarm) 45%, transparent);
+    background: color-mix(in srgb, var(--alarm) 12%, var(--surface));
+    color: var(--fg);
+    font-size: 12.5px;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+  }
+  .err :global(svg) {
+    margin-top: 1px;
+    color: var(--alarm);
+  }
+</style>

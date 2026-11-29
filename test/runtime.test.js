@@ -763,3 +763,31 @@ test('image, camera, embed: config URL, flow payloads filtered and stored', asyn
   assert.equal(warnings.length, 1);
   for (const x of [ws, c]) x.close();
 });
+
+test('template: config template as a prop, messages stored, send() is the output', async () => {
+  const tpl = create('tessera-template', {
+    page: page.id,
+    label: 'Mine',
+    topic: 'custom',
+    template: '<b class="v"></b><script>on("message", (m) => {})</script>',
+  });
+  await sleep(300);
+  const ws = await client();
+  const w = ws.inbox[0].widgets.find((x) => x.id === tpl.id);
+  assert.equal(w.type, 'template');
+  assert.equal(w.props.template, '<b class="v"></b><script>on("message", (m) => {})</script>');
+  assert.equal(w.state, null);
+  await input(tpl, { payload: { level: 3 }, topic: 'tank' });
+  const st = await ws.next((m) => m.t === 'state' && m.id === tpl.id);
+  assert.deepEqual(st.state, { payload: { level: 3 }, topic: 'tank' });
+  ws.sendEvent(tpl.id, 'send', { ack: true });
+  ws.sendEvent(tpl.id, 'other', 1); // unknown events are ignored
+  await sleep(50);
+  assert.equal(tpl.sent.length, 1);
+  assert.deepEqual(tpl.sent[0].payload, { ack: true });
+  assert.equal(tpl.sent[0].topic, 'custom');
+  assert.equal(tpl.sent[0]._client.id, ws.clientId);
+  const c = await client();
+  assert.deepEqual(c.inbox[0].widgets.find((x) => x.id === tpl.id).state.payload, { level: 3 });
+  for (const x of [ws, c]) x.close();
+});

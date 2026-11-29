@@ -1,0 +1,114 @@
+---
+title: Template
+description: Your own component in HTML, CSS and JavaScript, with the dashboard's theme and the same message contract as every widget.
+sidebar: { order: 23 }
+---
+
+import Demo from '../../../components/Demo.svelte';
+
+For anything the built-in widgets don't cover: a tank drawing, a machine diagram, a custom control. You write **HTML**, then optional **`<style>`** and **`<script>`** blocks, and the tile renders them. It keeps the theme and works like any other widget: `msg.payload` in, `send()` out, `msg.ui` for props.
+
+export const tank = `<svg viewBox="0 0 120 150" class="tank">
+  <rect x="10" y="10" width="100" height="130" rx="14" class="shell" />
+  <rect x="10" y="140" width="100" height="0" rx="14" class="liquid" />
+</svg>
+<div class="side">
+  <div class="v">–</div>
+  <button>Drain</button>
+</div>
+
+<style>
+  :host { display: flex; align-items: center; gap: 18px; }
+  .tank { height: 100%; max-height: 140px; }
+  .shell { fill: var(--surface-2); stroke: var(--line-strong); stroke-width: 2; }
+  .liquid { fill: var(--accent); opacity: .85; transition: y .6s, height .6s; }
+  .liquid.high { fill: var(--alarm); }
+  .v { font-size: 30px; font-weight: 650; }
+  button {
+    margin-top: 8px; padding: 6px 14px; border-radius: 8px; cursor: pointer;
+    font: inherit; font-weight: 600; color: var(--fg);
+    background: var(--surface-2); border: 1px solid var(--line-strong);
+  }
+</style>
+
+<script>
+  const liquid = root.querySelector('.liquid');
+  const value = root.querySelector('.v');
+  on('message', ({ payload }) => {
+    const h = 1.3 * payload;
+    liquid.setAttribute('y', 140 - h);
+    liquid.setAttribute('height', h);
+    liquid.classList.toggle('high', payload > 85);
+    value.textContent = payload + ' %';
+  });
+  root.querySelector('button').onclick = () => send('drain');
+</script>`;
+
+<Demo client:only="svelte" type="template" width={460} height={3} props={{ label: 'Tank 3', icon: 'cylinder', template: tank }} sim={{ steps: [{ payload: 42 }, { payload: 64 }, { payload: 88 }, { payload: 71 }], every: 2000 }} />
+
+The template above is the whole widget. Press **Drain** to see the message it sends.
+
+## Properties
+
+| Property | Type | Default | Description |
+|---|---|---|---|
+| `label` | string | | Optional title; without it the template fills the whole tile |
+| `icon` | string | | [Lucide](https://lucide.dev/icons) icon before the title |
+| `template` | string | a small example | HTML, then optional `<style>` and `<script>` blocks |
+| `topic` (node config) | string | | `msg.topic` of what the script sends |
+
+## The template
+
+**HTML** goes first. It renders in a [Shadow DOM](https://developer.mozilla.org/docs/Web/API/Web_components/Using_shadow_DOM), so your styles stay inside the tile and the dashboard's styles stay out.
+
+**`<style>`**: plain CSS, scoped to the template.
+- `:host` is the tile's content area.
+- The theme tokens are inherited and follow the dark and light themes: `var(--fg)`, `var(--muted)`, `var(--faint)`, `var(--accent)`, `var(--accent-soft)`, `var(--surface)`, `var(--surface-2)`, `var(--line)`, `var(--line-strong)`, `var(--ok)`, `var(--warn)`, `var(--alarm)`.
+- The content has a padding like other widgets. To go edge to edge, set `:host { --tile-pad: 0 }`.
+
+**`<script>`** runs once, when the tile is shown (and again if the template changes). Top-level `await` works. It gets:
+
+| Name | What it is |
+|---|---|
+| `root` | The shadow root: find your elements with `root.querySelector(…)` |
+| `on('message', fn)` | `fn({ payload, topic })` for every message. Also called once at the start with the last message stored, so one handler covers both. |
+| `on('props', fn)` | `fn(props)` when `msg.ui` changes the props |
+| `on('destroy', fn)` | Clean up timers and listeners: the tile is going away or the template changed |
+| `send(payload)` | Sends `msg.payload` from the node's output |
+| `w.props`, `w.state` | The current props, and the last message stored (`{ payload, topic }`) |
+
+```html
+<span class="clock"></span>
+<script>
+  const el = root.querySelector('.clock');
+  const tick = () => (el.textContent = new Date().toLocaleTimeString());
+  tick();
+  const timer = setInterval(tick, 1000);
+  on('destroy', () => clearInterval(timer));
+</script>
+```
+
+Errors in the script, including in your handlers, show in the tile with the template line. The rest of the page keeps working.
+
+## Input
+
+```js
+msg.payload = 72;                            // any value: stored and passed to on('message')
+msg.payload = { level: 72, pump: 'run' };
+msg.ui = { label: 'Tank 4' };                // props, as with every widget
+msg.ui = { template: '<b>New content</b>' }; // even the template
+```
+
+The last message is stored, so a browser that opens the dashboard later gets it too. With `msg._client`, it goes to one browser only and isn't stored.
+
+## Output
+
+What the script passes to `send()`:
+
+```js
+{ payload: 'drain', topic: 'tank3', _client: { id: 'c1-…' } }
+```
+
+:::caution
+The script runs in the browsers that open the dashboard, with the dashboard's privileges, the same way a *function* node runs with Node-RED's. Only flow authors should write templates, and don't build a template from text that comes from outside (`msg.ui.template` from an HTTP request, for example).
+:::

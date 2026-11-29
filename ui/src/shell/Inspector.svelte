@@ -119,6 +119,19 @@
         oninput={(e) => setField(ids, f.key, e.currentTarget.value)}
         onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
       />
+    {:else if f.type === 'code'}
+      <textarea
+        class="code-input"
+        rows="14"
+        spellcheck="false"
+        autocapitalize="off"
+        autocomplete="off"
+        value={shown(v)}
+        placeholder={v === MIXED ? 'Mixed' : ''}
+        aria-label={f.label}
+        onfocus={startEdit}
+        onblur={stopEdit}
+        oninput={(e) => setField(ids, f.key, e.currentTarget.value)}></textarea>
     {:else if f.type === 'number'}
       <input
         type="number"
@@ -556,8 +569,24 @@
     font: inherit;
     font-size: 12.5px;
   }
+  .code-input {
+    width: 100%;
+    min-height: 120px;
+    padding: 8px 9px;
+    border-radius: 8px;
+    border: 1px solid var(--line-strong);
+    background: var(--surface-2);
+    color: var(--fg);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 11.5px;
+    line-height: 1.45;
+    tab-size: 2;
+    white-space: pre;
+    resize: vertical;
+  }
   input:focus,
-  select:focus {
+  select:focus,
+  .code-input:focus {
     outline: none;
     border-color: var(--accent);
   }

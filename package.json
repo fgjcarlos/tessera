@@ -25,7 +25,8 @@
       "tessera-data": "nodes/data.js",
       "tessera-controls": "nodes/controls.js",
       "tessera-inputs": "nodes/inputs.js",
-      "tessera-media": "nodes/media.js"
+      "tessera-media": "nodes/media.js",
+      "tessera-advanced": "nodes/advanced.js"
     }
   },
   "engines": {
