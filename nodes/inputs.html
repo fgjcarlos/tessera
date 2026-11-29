@@ -1,4 +1,4 @@
-<!-- ============ node set `tessera-inputs`: dropdown, input -->
+<!-- ============ node set `tessera-inputs`: dropdown, input, form -->
 <script type="text/javascript">
 (function () {
   // Each type is registered with a literal name and an inline definition:
@@ -114,6 +114,104 @@
       }).trigger('change');
     },
   });
+
+  RED.nodes.registerType('tessera-form', {
+    category: 'tessera',
+    color: '#2dd4bf',
+    defaults: {
+      name: { value: '' },
+      page: { value: '', type: 'tessera-page', required: true },
+      order: { value: 0 },
+      width: { value: 6 },
+      height: { value: 4 },
+      label: { value: '' },
+      topic: { value: '' },
+      region: { value: 'main' },
+      fields: { value: [] },
+      submitLabel: { value: 'Submit' },
+      cancelLabel: { value: 'Cancel' },
+      resetOnSubmit: { value: false },
+      uiIcon: { value: '' },
+      passthru: { value: false },
+    },
+    inputs: 1,
+    outputs: 1,
+    icon: 'font-awesome/fa-list-alt',
+    paletteLabel: 'form',
+    label: function () {
+      return this.name || this.label || 'form';
+    },
+    outputLabels: ['submitted values'],
+    oneditprepare: function () {
+      iconField('node-input-uiIcon');
+      var types = ['text', 'number', 'select', 'toggle', 'date'];
+      var optionsText = function (o) {
+        if (typeof o === 'string') return o;
+        return (o || []).map(function (x) { return x && typeof x === 'object' ? x.value : x; }).join(', ');
+      };
+      $('#node-input-fields-list').css('min-height', '150px').editableList({
+        sortable: true,
+        removable: true,
+        addButton: 'field',
+        header: $('<div style="display:flex; gap:6px; padding:4px 8px 4px 28px; font-size:11px; opacity:.7">')
+          .append('<span style="width:20%">key (in msg.payload)</span><span style="width:24%">label</span><span style="width:14%">type</span><span>details</span>'),
+        addItem: function (row, i, f) {
+          f = f || { type: 'text' };
+          var wrap = $('<div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap">').appendTo(row);
+          $('<input type="text" class="fld-key" placeholder="key" style="width:20%">').val(f.key || '').appendTo(wrap);
+          $('<input type="text" class="fld-label" placeholder="label" style="width:24%">').val(f.label || '').appendTo(wrap);
+          var t = $('<select class="fld-type" style="width:14%">').appendTo(wrap);
+          types.forEach(function (x) { $('<option>').val(x).text(x).appendTo(t); });
+          t.val(types.indexOf(f.type) >= 0 ? f.type : 'text');
+          var req = $('<label style="width:auto; margin:0"><input type="checkbox" class="fld-required" style="width:auto; margin:0 4px 0 0"> required</label>').appendTo(wrap);
+          req.find('input').prop('checked', f.required === true || f.required === 'true');
+          var opts = $('<input type="text" class="fld-options" placeholder="options: R1, R2, R3" style="width:30%">').val(optionsText(f.options)).appendTo(wrap);
+          var min = $('<input type="number" class="fld-min" placeholder="min" style="width:70px">').val(f.min === undefined || f.min === null ? '' : f.min).appendTo(wrap);
+          var max = $('<input type="number" class="fld-max" placeholder="max" style="width:70px">').val(f.max === undefined || f.max === null ? '' : f.max).appendTo(wrap);
+          var dflt = $('<input type="text" class="fld-value" placeholder="default" style="width:18%">').val(f.value === undefined || f.value === null ? '' : String(f.value)).appendTo(wrap);
+          var sync = function () {
+            var type = t.val();
+            opts.toggle(type === 'select');
+            min.toggle(type === 'number');
+            max.toggle(type === 'number');
+            req.toggle(type !== 'toggle');
+            dflt.attr('placeholder', type === 'toggle' ? 'default: true / false' : type === 'date' ? 'default: YYYY-MM-DD' : 'default');
+          };
+          t.on('change', sync);
+          sync();
+        },
+      });
+      (this.fields || []).forEach(function (f) { $('#node-input-fields-list').editableList('addItem', f); });
+    },
+    oneditsave: function () {
+      var fields = [];
+      $('#node-input-fields-list').editableList('items').each(function () {
+        var r = $(this);
+        var key = r.find('.fld-key').val().trim();
+        if (!key) return;
+        var type = r.find('.fld-type').val();
+        var f = { key: key, label: r.find('.fld-label').val().trim(), type: type };
+        if (type !== 'toggle' && r.find('.fld-required').prop('checked')) f.required = true;
+        var v = r.find('.fld-value').val().trim();
+        if (v !== '') f.value = type === 'toggle' ? v === 'true' : type === 'number' && !isNaN(Number(v)) ? Number(v) : v;
+        if (type === 'select') {
+          f.options = r.find('.fld-options').val().split(',').map(function (x) { return x.trim(); }).filter(Boolean);
+        }
+        if (type === 'number') {
+          if (r.find('.fld-min').val() !== '') f.min = Number(r.find('.fld-min').val());
+          if (r.find('.fld-max').val() !== '') f.max = Number(r.find('.fld-max').val());
+        }
+        fields.push(f);
+      });
+      this.fields = fields;
+    },
+    oneditresize: function (size) {
+      var rows = $('#dialog-form>div:not(.node-input-fields-row)');
+      var h = size.height;
+      rows.each(function () { h -= $(this).outerHeight(true); });
+      $('#node-input-fields-list').editableList('height', Math.max(150, h - 40));
+    },
+  });
 })();
 </script>
 
@@ -194,4 +292,40 @@
   Number mode accepts a decimal comma, has −/+ buttons and arrow keys.</p>
   <p><b>Password</b> values are sent to the flow only: they are not stored, not shown to other browsers
   and not replayed.</p>
+</script>
+
+<script type="text/html" data-template-name="tessera-form">
+  <div class="form-row"><label for="node-input-page">Page</label><input type="text" id="node-input-page"></div>
+  <div class="form-row"><label for="node-input-label">Label</label><input type="text" id="node-input-label"></div>
+  <div class="form-row"><label for="node-input-uiIcon">Icon</label><input type="text" id="node-input-uiIcon" style="width:200px"></div>
+  <div class="form-row node-input-fields-row"><label style="width:100%">Fields <small style="opacity:.7">— sent together as <code>msg.payload = { key: value, … }</code></small></label><ol id="node-input-fields-list"></ol></div>
+  <div class="form-row"><label for="node-input-submitLabel">Buttons</label><input type="text" id="node-input-submitLabel" style="width:140px" placeholder="Submit"> <input type="text" id="node-input-cancelLabel" style="width:140px" placeholder="empty: no Cancel"></div>
+  <div class="form-row"><label>&nbsp;</label><label for="node-input-resetOnSubmit" style="width:auto"><input type="checkbox" id="node-input-resetOnSubmit" style="width:auto"> Clear the fields after sending</label></div>
+  <div class="form-row"><label for="node-input-topic">Topic</label><input type="text" id="node-input-topic"></div>
+  <div class="form-row"><label>&nbsp;</label><label for="node-input-passthru" style="width:auto"><input type="checkbox" id="node-input-passthru" style="width:auto"> Pass input messages through</label></div>
+  <div class="form-row"><label for="node-input-region">Region</label><select id="node-input-region" style="width:180px"><option value="main">Main grid</option><option value="side">Sidebar</option><option value="band">Top band</option><option value="left">Left column</option><option value="right">Right column</option><option value="col2">Second column</option></select></div>
+  <div class="form-row"><label>Size</label><input type="number" id="node-input-width" style="width:70px"> × <input type="number" id="node-input-height" style="width:70px"> &nbsp; Order <input type="number" id="node-input-order" style="width:70px"></div>
+  <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
+</script>
+
+<script type="text/html" data-help-name="tessera-form">
+  <p>Several fields sent together: a recipe and batch size, a shift report, settings.</p>
+  <h3>Inputs</h3>
+  <dl class="message-properties">
+    <dt>payload <span class="property-type">object | null</span></dt>
+    <dd>Pre-fills the fields it names, e.g. <code>{ recipe: "R2", size: 800 }</code>. <code>null</code> resets every field to its default. No output unless <i>Pass input messages through</i>.</dd>
+    <dt class="optional">ui <span class="property-type">object</span></dt>
+    <dd><code>{ fields: [...] }</code> replaces the fields; <code>{ label, submitLabel, disabled }</code>…</dd>
+  </dl>
+  <h3>Outputs</h3>
+  <dl class="message-properties">
+    <dt>payload <span class="property-type">object</span></dt>
+    <dd>On <b>Submit</b>, one property per field: a number (or <code>null</code>) for number fields, a string for text,
+    the option's value for select, <code>true</code>/<code>false</code> for toggle and <code>"YYYY-MM-DD"</code> (or <code>null</code>) for date.</dd>
+    <dt>_client <span class="property-type">object</span></dt><dd><code>{ id }</code> of the browser.</dd>
+  </dl>
+  <h3>Details</h3>
+  <p>Fields: <b>key</b> is the property in <code>msg.payload</code>; types are text, number (min, max), select (options separated by commas),
+  toggle and date. Required fields and ranges are checked in the browser, with the error under the field, and again on the server.
+  What someone types stays in their browser until they submit; <b>Cancel</b> goes back to the last values sent by the flow.</p>
 </script>

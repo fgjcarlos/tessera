@@ -14,7 +14,7 @@ const PAGE_KEYS = ['layout', 'regions', 'fit', 'fullWidth', 'title', 'order', 'i
 const APP_KEYS = ['nav', 'kioskRotate', 'title', 'theme', 'accent'];
 const hasWindow = typeof window !== 'undefined';
 // Must match BRIDGE in nodes/tessera.html (see the note there).
-export const BRIDGE = 8;
+export const BRIDGE = 9;
 const clone = (v) => JSON.parse(JSON.stringify(v));
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 

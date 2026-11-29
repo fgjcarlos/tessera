@@ -197,6 +197,35 @@ export const CATALOG = {
     },
     sample: () => ({ value: 42 }),
   },
+  form: {
+    category: 'inputs',
+    tags: ['form', 'fields', 'submit', 'recipe', 'batch', 'login', 'settings', 'validation', 'date', 'select'],
+    label: 'Form',
+    icon: 'clipboard-list',
+    description: 'Several fields sent together',
+    size: [6, 4],
+    outputs: 1,
+    messages: {
+      input:
+        'object → pre-fills the fields it names ({ key: value }); null resets to the defaults; msg.ui.fields replaces the fields',
+      output:
+        'on Submit: { key: value } for every field (number or null, string, boolean, option value, YYYY-MM-DD or null)',
+    },
+    props: {
+      label: 'New batch',
+      fields: [
+        { key: 'recipe', label: 'Recipe', type: 'select', required: true, options: ['R1', 'R2', 'R3'] },
+        { key: 'size', label: 'Batch size', type: 'number', required: true, min: 1, max: 5000, value: 1200 },
+        { key: 'operator', label: 'Operator', type: 'text', placeholder: 'Name' },
+        { key: 'date', label: 'Start date', type: 'date' },
+        { key: 'rinse', label: 'Rinse after', type: 'toggle', value: true },
+      ],
+      submitLabel: 'Start batch',
+      cancelLabel: 'Cancel',
+      resetOnSubmit: false,
+    },
+    sample: () => ({ value: { recipe: 'R2' } }),
+  },
   notification: {
     category: 'feedback',
     // Not on the grid: shows on every page. The builder lists it under Feedback.
@@ -423,6 +452,22 @@ export const FIELDS = {
     { key: 'size', label: 'Size', type: 'segmented', group: 'Appearance', options: SIZES },
     { key: 'align', label: 'Align', type: 'segmented', group: 'Appearance', options: ALIGNS },
     { key: 'color', label: 'Color', type: 'swatch', group: 'Appearance', options: COLORS },
+  ],
+  form: [
+    label,
+    icon,
+    { key: 'fields', label: 'Fields', type: 'formfields', group: 'Content' },
+    { key: 'submitLabel', label: 'Submit button', type: 'text', group: 'Content', placeholder: 'Submit' },
+    {
+      key: 'cancelLabel',
+      label: 'Cancel button',
+      type: 'text',
+      group: 'Content',
+      placeholder: 'empty: no Cancel button',
+    },
+    { key: 'resetOnSubmit', label: 'Clear the fields after sending', type: 'toggle', group: 'Behaviour' },
+    topic,
+    passthru,
   ],
   status: [
     label,

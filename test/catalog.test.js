@@ -80,6 +80,7 @@ test('inspector schema: every widget has fields, keys map to props or node confi
     'states',
     'options',
     'columns',
+    'formfields',
   ];
   for (const [type, c] of Object.entries(CATALOG)) {
     const fields = FIELDS[type];

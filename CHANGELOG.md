@@ -7,6 +7,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- **Form widget** (#32): several fields sent together as one message (`msg.payload = { key: value, … }`) when someone presses Submit. Fields can be text, number (min/max), select, toggle or date, with labels, defaults and required; errors show under each field and the server checks again. `msg.payload` pre-fills, `msg.ui.fields` replaces the fields, and Cancel goes back to the last values sent by the flow. Edited in the node or the builder's inspector; part of the `tessera-inputs` set.
 - **Node groups you can switch off** (#58): Tessera's nodes are now split into Node-RED node sets, one per category: `tessera` (base, page, notification; always on), `tessera-indicators`, `tessera-charts`, `tessera-data`, `tessera-controls` and `tessera-inputs`. Disable the ones you don't use in **Manage palette** to keep the palette tidy. The builder's palette and the runtime `catalog.json` leave out the disabled ones, including templates that need them, and update when a set is enabled again. Existing installs upgrade with every set enabled.
 
 ### Changed
