@@ -1,0 +1,147 @@
+<!-- ============ node set `tessera-controls`: button, switch, slider -->
+<script type="text/javascript">
+(function () {
+  // Each type is registered with a literal name and an inline definition:
+  // the Node-RED Flow Library parses this file statically to list the nodes.
+  // Shared helpers live in the core set's file (tessera.html).
+  const iconField = (id) => window.TesseraEditor.iconField(id);
+
+  RED.nodes.registerType('tessera-button', {
+    category: 'tessera',
+    color: '#2dd4bf',
+    defaults: {
+      name: { value: '' },
+      page: { value: '', type: 'tessera-page', required: true },
+      order: { value: 0 },
+      width: { value: 3 },
+      height: { value: 1 },
+      label: { value: '' },
+      topic: { value: '' },
+      region: { value: 'main' },
+      variant: { value: 'solid' },
+      color: { value: 'accent' },
+      size: { value: 'md' },
+      uiIcon: { value: '' },
+      uiIconRight: { value: '' },
+      fullWidth: { value: true },
+      payload: { value: 'clicked', validate: RED.validators.typedInput('payloadType') },
+      payloadType: { value: 'str' },
+      confirm: { value: '' },
+    },
+    inputs: 1,
+    outputs: 1,
+    icon: 'font-awesome/fa-hand-pointer-o',
+    paletteLabel: 'button',
+    label: function () {
+      return this.name || this.label || 'button';
+    },
+    oneditprepare: function () {
+      $('#node-input-payload').typedInput({
+        default: 'str',
+        typeField: $('#node-input-payloadType'),
+        types: ['str', 'num', 'bool', 'json', 'date'],
+      });
+      iconField('node-input-uiIcon');
+      iconField('node-input-uiIconRight');
+    },
+  });
+
+  RED.nodes.registerType('tessera-switch', {
+    category: 'tessera',
+    color: '#2dd4bf',
+    defaults: {
+      name: { value: '' },
+      page: { value: '', type: 'tessera-page', required: true },
+      order: { value: 0 },
+      width: { value: 3 },
+      height: { value: 1 },
+      label: { value: '' },
+      topic: { value: '' },
+      region: { value: 'main' },
+      description: { value: '' },
+      uiIcon: { value: '' },
+      passthru: { value: false },
+    },
+    inputs: 1,
+    outputs: 1,
+    icon: 'font-awesome/fa-toggle-on',
+    paletteLabel: 'switch',
+    label: function () {
+      return this.name || this.label || 'switch';
+    },
+    oneditprepare: function () {
+      iconField('node-input-uiIcon');
+    },
+  });
+
+  RED.nodes.registerType('tessera-slider', {
+    category: 'tessera',
+    color: '#2dd4bf',
+    defaults: {
+      name: { value: '' },
+      page: { value: '', type: 'tessera-page', required: true },
+      order: { value: 0 },
+      width: { value: 3 },
+      height: { value: 1 },
+      label: { value: '' },
+      topic: { value: '' },
+      region: { value: 'main' },
+      min: { value: 0 },
+      max: { value: 100 },
+      step: { value: 1 },
+      unit: { value: '' },
+      passthru: { value: false },
+    },
+    inputs: 1,
+    outputs: 1,
+    icon: 'font-awesome/fa-sliders',
+    paletteLabel: 'slider',
+    label: function () {
+      return this.name || this.label || 'slider';
+    },
+  });
+})();
+</script>
+
+<script type="text/html" data-template-name="tessera-button">
+  <div class="form-row"><label for="node-input-page">Page</label><input type="text" id="node-input-page"></div>
+  <div class="form-row"><label for="node-input-label">Label</label><input type="text" id="node-input-label" placeholder="empty = icon-only button"></div>
+  <div class="form-row"><label for="node-input-variant">Style</label>
+    <select id="node-input-variant" style="width:110px"><option value="solid">Solid</option><option value="soft">Soft</option><option value="outline">Outline</option><option value="ghost">Ghost</option></select>
+    <select id="node-input-color" style="width:110px"><option value="accent">Accent</option><option value="neutral">Neutral</option><option value="success">Success</option><option value="warning">Warning</option><option value="danger">Danger</option></select>
+    <select id="node-input-size" style="width:80px"><option value="sm">S</option><option value="md">M</option><option value="lg">L</option><option value="xl">XL</option></select></div>
+  <div class="form-row"><label for="node-input-uiIcon">Icon</label><input type="text" id="node-input-uiIcon" style="width:200px"></div>
+  <div class="form-row"><label for="node-input-uiIconRight">Icon right</label><input type="text" id="node-input-uiIconRight" style="width:200px"></div>
+  <div class="form-row"><label>&nbsp;</label><label for="node-input-fullWidth" style="width:auto"><input type="checkbox" id="node-input-fullWidth" style="width:auto"> Fill the cell width</label></div>
+  <div class="form-row"><label for="node-input-payload">Payload</label><input type="text" id="node-input-payload"><input type="hidden" id="node-input-payloadType"></div>
+  <div class="form-row"><label for="node-input-topic">Topic</label><input type="text" id="node-input-topic"></div>
+  <div class="form-row"><label for="node-input-confirm">Confirm</label><input type="text" id="node-input-confirm" placeholder="optional question"></div>
+  <div class="form-row"><label for="node-input-region">Region</label><select id="node-input-region" style="width:180px"><option value="main">Main grid</option><option value="side">Sidebar</option><option value="band">Top band</option><option value="left">Left column</option><option value="right">Right column</option><option value="col2">Second column</option></select></div>
+  <div class="form-row"><label>Size</label><input type="number" id="node-input-width" style="width:70px" title="columns 1-12"> × <input type="number" id="node-input-height" style="width:70px" title="rows"> &nbsp; Order <input type="number" id="node-input-order" style="width:70px"></div>
+  <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
+  <div class="form-tips">Icons: any <a href="https://lucide.dev/icons" target="_blank">Lucide</a> name. Change any property at runtime with <code>msg.ui</code>, e.g. <code>{ loading: true }</code>.</div>
+</script>
+
+<script type="text/html" data-template-name="tessera-switch">
+  <div class="form-row"><label for="node-input-page">Page</label><input type="text" id="node-input-page"></div>
+  <div class="form-row"><label for="node-input-label">Label</label><input type="text" id="node-input-label"></div>
+  <div class="form-row"><label for="node-input-uiIcon">Icon</label><input type="text" id="node-input-uiIcon" style="width:200px"></div>
+  <div class="form-row"><label for="node-input-description">Description</label><input type="text" id="node-input-description"></div>
+  <div class="form-row"><label for="node-input-topic">Topic</label><input type="text" id="node-input-topic"></div>
+  <div class="form-row"><label>&nbsp;</label><label for="node-input-passthru" style="width:auto"><input type="checkbox" id="node-input-passthru" style="width:auto"> Pass input messages through</label></div>
+  <div class="form-row"><label for="node-input-region">Region</label><select id="node-input-region" style="width:180px"><option value="main">Main grid</option><option value="side">Sidebar</option><option value="band">Top band</option><option value="left">Left column</option><option value="right">Right column</option><option value="col2">Second column</option></select></div>
+  <div class="form-row"><label>Size</label><input type="number" id="node-input-width" style="width:70px"> × <input type="number" id="node-input-height" style="width:70px"> &nbsp; Order <input type="number" id="node-input-order" style="width:70px"></div>
+  <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
+</script>
+
+<script type="text/html" data-template-name="tessera-slider">
+  <div class="form-row"><label for="node-input-page">Page</label><input type="text" id="node-input-page"></div>
+  <div class="form-row"><label for="node-input-label">Label</label><input type="text" id="node-input-label"></div>
+  <div class="form-row"><label>Range</label><input type="number" id="node-input-min" style="width:70px"> – <input type="number" id="node-input-max" style="width:70px"> step <input type="number" id="node-input-step" style="width:60px"></div>
+  <div class="form-row"><label for="node-input-unit">Unit</label><input type="text" id="node-input-unit"></div>
+  <div class="form-row"><label for="node-input-topic">Topic</label><input type="text" id="node-input-topic"></div>
+  <div class="form-row"><label>&nbsp;</label><label for="node-input-passthru" style="width:auto"><input type="checkbox" id="node-input-passthru" style="width:auto"> Pass input messages through</label></div>
+  <div class="form-row"><label for="node-input-region">Region</label><select id="node-input-region" style="width:180px"><option value="main">Main grid</option><option value="side">Sidebar</option><option value="band">Top band</option><option value="left">Left column</option><option value="right">Right column</option><option value="col2">Second column</option></select></div>
+  <div class="form-row"><label>Size</label><input type="number" id="node-input-width" style="width:70px"> × <input type="number" id="node-input-height" style="width:70px"> &nbsp; Order <input type="number" id="node-input-order" style="width:70px"></div>
+  <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
+</script>

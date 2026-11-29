@@ -1,6 +1,32 @@
-<!-- ===================================================== config: base -->
+<!-- ============ node set `tessera`: base, page, notification -->
+<!-- The core set, always enabled. The other sets (indicators, charts, data,
+     controls, inputs) can be disabled in Manage palette; they use the helpers
+     shared below and may load before this file. -->
 <script type="text/javascript">
 (function () {
+  // Each type is registered with a literal name and an inline definition:
+  // the Node-RED Flow Library parses this file statically to list the nodes.
+
+  // Icon picker: free text with autocomplete over the Lucide names + preview.
+  let iconList;
+  function iconField(id) {
+    const $in = $('#' + id).attr('list', 'tessera-icons').attr('placeholder', 'e.g. play, power, thermometer');
+    const $pv = $('<img style="width:20px;height:20px;margin-left:8px;vertical-align:middle;opacity:.8">').insertAfter($in);
+    const show = () => {
+      const v = ($in.val() || '').trim();
+      if (/^[a-z0-9-]+$/.test(v)) $pv.attr('src', 'tessera/icons/' + v + '.svg').show(); else $pv.hide();
+    };
+    $in.on('input change', show); show();
+    $pv.on('error', () => $pv.hide());
+    if ($('#tessera-icons').length) return;
+    const $dl = $('<datalist id="tessera-icons"></datalist>').appendTo('body');
+    (iconList || (iconList = $.getJSON('tessera/icons/index.json'))).then((names) => {
+      $dl.html(names.map((n) => '<option value="' + n + '">').join(''));
+    });
+  }
+  // Shared with the other node sets: they call it from oneditprepare only.
+  window.TesseraEditor = { iconField: iconField };
+
   RED.nodes.registerType('tessera-base', {
     category: 'config',
     defaults: {
@@ -34,409 +60,6 @@
     oneditprepare: function () { iconField('node-config-input-uiIcon'); },
   });
 
-  // ---------------------------------------------------------- widgets
-  // Each type is registered with a literal name and an inline definition:
-  // the Node-RED Flow Library parses this file statically to list the nodes.
-
-  // Icon picker: free text with autocomplete over the Lucide names + preview.
-  let iconList;
-  function iconField(id) {
-    const $in = $('#' + id).attr('list', 'tessera-icons').attr('placeholder', 'e.g. play, power, thermometer');
-    const $pv = $('<img style="width:20px;height:20px;margin-left:8px;vertical-align:middle;opacity:.8">').insertAfter($in);
-    const show = () => {
-      const v = ($in.val() || '').trim();
-      if (/^[a-z0-9-]+$/.test(v)) $pv.attr('src', 'tessera/icons/' + v + '.svg').show(); else $pv.hide();
-    };
-    $in.on('input change', show); show();
-    $pv.on('error', () => $pv.hide());
-    if ($('#tessera-icons').length) return;
-    const $dl = $('<datalist id="tessera-icons"></datalist>').appendTo('body');
-    (iconList || (iconList = $.getJSON('tessera/icons/index.json'))).then((names) => {
-      $dl.html(names.map((n) => '<option value="' + n + '">').join(''));
-    });
-  }
-
-  RED.nodes.registerType('tessera-button', {
-    category: 'tessera',
-    color: '#2dd4bf',
-    defaults: {
-      name: { value: '' },
-      page: { value: '', type: 'tessera-page', required: true },
-      order: { value: 0 },
-      width: { value: 3 },
-      height: { value: 1 },
-      label: { value: '' },
-      topic: { value: '' },
-      region: { value: 'main' },
-      variant: { value: 'solid' },
-      color: { value: 'accent' },
-      size: { value: 'md' },
-      uiIcon: { value: '' },
-      uiIconRight: { value: '' },
-      fullWidth: { value: true },
-      payload: { value: 'clicked', validate: RED.validators.typedInput('payloadType') },
-      payloadType: { value: 'str' },
-      confirm: { value: '' },
-    },
-    inputs: 1,
-    outputs: 1,
-    icon: 'font-awesome/fa-hand-pointer-o',
-    paletteLabel: 'button',
-    label: function () {
-      return this.name || this.label || 'button';
-    },
-    oneditprepare: function () {
-      $('#node-input-payload').typedInput({
-        default: 'str',
-        typeField: $('#node-input-payloadType'),
-        types: ['str', 'num', 'bool', 'json', 'date'],
-      });
-      iconField('node-input-uiIcon');
-      iconField('node-input-uiIconRight');
-    },
-  });
-
-  RED.nodes.registerType('tessera-switch', {
-    category: 'tessera',
-    color: '#2dd4bf',
-    defaults: {
-      name: { value: '' },
-      page: { value: '', type: 'tessera-page', required: true },
-      order: { value: 0 },
-      width: { value: 3 },
-      height: { value: 1 },
-      label: { value: '' },
-      topic: { value: '' },
-      region: { value: 'main' },
-      description: { value: '' },
-      uiIcon: { value: '' },
-      passthru: { value: false },
-    },
-    inputs: 1,
-    outputs: 1,
-    icon: 'font-awesome/fa-toggle-on',
-    paletteLabel: 'switch',
-    label: function () {
-      return this.name || this.label || 'switch';
-    },
-    oneditprepare: function () {
-      iconField('node-input-uiIcon');
-    },
-  });
-
-  RED.nodes.registerType('tessera-slider', {
-    category: 'tessera',
-    color: '#2dd4bf',
-    defaults: {
-      name: { value: '' },
-      page: { value: '', type: 'tessera-page', required: true },
-      order: { value: 0 },
-      width: { value: 3 },
-      height: { value: 1 },
-      label: { value: '' },
-      topic: { value: '' },
-      region: { value: 'main' },
-      min: { value: 0 },
-      max: { value: 100 },
-      step: { value: 1 },
-      unit: { value: '' },
-      passthru: { value: false },
-    },
-    inputs: 1,
-    outputs: 1,
-    icon: 'font-awesome/fa-sliders',
-    paletteLabel: 'slider',
-    label: function () {
-      return this.name || this.label || 'slider';
-    },
-  });
-
-  RED.nodes.registerType('tessera-stat', {
-    category: 'tessera',
-    color: '#2dd4bf',
-    defaults: {
-      name: { value: '' },
-      page: { value: '', type: 'tessera-page', required: true },
-      order: { value: 0 },
-      width: { value: 3 },
-      height: { value: 1 },
-      label: { value: '' },
-      topic: { value: '' },
-      region: { value: 'main' },
-      unit: { value: '' },
-      decimals: { value: 1 },
-      warn: { value: '' },
-      alarm: { value: '' },
-      uiIcon: { value: '' },
-    },
-    inputs: 1,
-    outputs: 0,
-    icon: 'font-awesome/fa-hashtag',
-    paletteLabel: 'stat',
-    label: function () {
-      return this.name || this.label || 'stat';
-    },
-    oneditprepare: function () {
-      iconField('node-input-uiIcon');
-    },
-  });
-
-  RED.nodes.registerType('tessera-text', {
-    category: 'tessera',
-    color: '#2dd4bf',
-    defaults: {
-      name: { value: '' },
-      page: { value: '', type: 'tessera-page', required: true },
-      order: { value: 0 },
-      width: { value: 3 },
-      height: { value: 1 },
-      label: { value: '' },
-      topic: { value: '' },
-      region: { value: 'main' },
-      format: { value: '' },
-      size: { value: 'md' },
-      align: { value: 'left' },
-      color: { value: 'neutral' },
-      markdown: { value: false },
-      uiIcon: { value: '' },
-    },
-    inputs: 1,
-    outputs: 0,
-    icon: 'font-awesome/fa-font',
-    paletteLabel: 'text',
-    label: function () {
-      return this.name || this.label || 'text';
-    },
-    oneditprepare: function () {
-      iconField('node-input-uiIcon');
-    },
-  });
-
-  RED.nodes.registerType('tessera-status', {
-    category: 'tessera',
-    color: '#2dd4bf',
-    defaults: {
-      name: { value: '' },
-      page: { value: '', type: 'tessera-page', required: true },
-      order: { value: 0 },
-      width: { value: 3 },
-      height: { value: 1 },
-      label: { value: '' },
-      topic: { value: '' },
-      region: { value: 'main' },
-      style: { value: 'led' },
-      states: {
-        value: [
-          { value: 'true', label: 'On', color: 'success', icon: '', blink: false },
-          { value: 'false', label: 'Off', color: 'neutral', icon: '', blink: false },
-        ],
-      },
-      uiIcon: { value: '' },
-    },
-    inputs: 1,
-    outputs: 0,
-    icon: 'font-awesome/fa-circle',
-    paletteLabel: 'status',
-    label: function () {
-      return this.name || this.label || 'status';
-    },
-    oneditprepare: function () {
-      iconField('node-input-uiIcon');
-      var colors = ['neutral', 'accent', 'success', 'warning', 'danger'];
-      $('#node-input-states-list').css('min-height', '120px').editableList({
-        sortable: true,
-        removable: true,
-        addButton: 'state',
-        header: $('<div style="display:flex; gap:6px; padding:4px 8px 4px 28px; font-size:11px; opacity:.7">')
-          .append('<span style="width:22%">value</span><span style="width:26%">label</span><span style="width:20%">color</span><span style="width:18%">icon</span><span>blink</span>'),
-        addItem: function (row, i, s) {
-          s = s || {};
-          var wrap = $('<div style="display:flex; gap:6px; align-items:center">').appendTo(row);
-          $('<input type="text" class="st-value" placeholder="value" style="width:22%">').val(s.value || '').appendTo(wrap);
-          $('<input type="text" class="st-label" placeholder="label" style="width:26%">').val(s.label || '').appendTo(wrap);
-          var sel = $('<select class="st-color" style="width:20%">').appendTo(wrap);
-          colors.forEach(function (c) { $('<option>').val(c).text(c).appendTo(sel); });
-          sel.val(s.color || 'neutral');
-          $('<input type="text" class="st-icon" placeholder="icon" style="width:18%">').val(s.icon || '').appendTo(wrap);
-          $('<input type="checkbox" class="st-blink" style="width:auto; margin:0">').prop('checked', !!s.blink).appendTo(wrap);
-        },
-      });
-      (this.states || []).forEach(function (s) { $('#node-input-states-list').editableList('addItem', s); });
-    },
-    oneditsave: function () {
-      var states = [];
-      $('#node-input-states-list').editableList('items').each(function () {
-        var r = $(this);
-        var value = r.find('.st-value').val().trim();
-        if (!value) return;
-        states.push({
-          value: value,
-          label: r.find('.st-label').val().trim(),
-          color: r.find('.st-color').val(),
-          icon: r.find('.st-icon').val().trim(),
-          blink: r.find('.st-blink').prop('checked'),
-        });
-      });
-      this.states = states;
-    },
-    oneditresize: function (size) {
-      var rows = $('#dialog-form>div:not(.node-input-states-row)');
-      var h = size.height;
-      rows.each(function () { h -= $(this).outerHeight(true); });
-      $('#node-input-states-list').editableList('height', Math.max(120, h - 40));
-    },
-  });
-
-  RED.nodes.registerType('tessera-progress', {
-    category: 'tessera',
-    color: '#2dd4bf',
-    defaults: {
-      name: { value: '' },
-      page: { value: '', type: 'tessera-page', required: true },
-      order: { value: 0 },
-      width: { value: 3 },
-      height: { value: 1 },
-      label: { value: '' },
-      topic: { value: '' },
-      region: { value: 'main' },
-      unit: { value: '' },
-      min: { value: 0 },
-      max: { value: 100 },
-      decimals: { value: 0 },
-      warn: { value: '' },
-      alarm: { value: '' },
-      orientation: { value: 'horizontal' },
-      showValue: { value: false },
-      uiIcon: { value: '' },
-    },
-    inputs: 1,
-    outputs: 0,
-    icon: 'font-awesome/fa-tasks',
-    paletteLabel: 'progress',
-    label: function () {
-      return this.name || this.label || 'progress';
-    },
-    oneditprepare: function () {
-      iconField('node-input-uiIcon');
-      var node = this;
-      // Vertical bars want a taller cell: suggest 2×3 when switching from the default size.
-      $('#node-input-orientation').on('change', function () {
-        var w = $('#node-input-width'), h = $('#node-input-height');
-        if (this.value === 'vertical' && +w.val() === 3 && +h.val() === 1) { w.val(2); h.val(3); }
-        if (this.value === 'horizontal' && +w.val() === 2 && +h.val() === 3) { w.val(3); h.val(1); }
-      });
-    },
-  });
-
-  RED.nodes.registerType('tessera-dropdown', {
-    category: 'tessera',
-    color: '#2dd4bf',
-    defaults: {
-      name: { value: '' },
-      page: { value: '', type: 'tessera-page', required: true },
-      order: { value: 0 },
-      width: { value: 3 },
-      height: { value: 1 },
-      label: { value: '' },
-      topic: { value: '' },
-      region: { value: 'main' },
-      placeholder: { value: '' },
-      options: {
-        value: [
-          { label: 'Option 1', value: 'option1', type: 'str' },
-          { label: 'Option 2', value: 'option2', type: 'str' },
-        ],
-      },
-      uiIcon: { value: '' },
-      passthru: { value: false },
-    },
-    inputs: 1,
-    outputs: 1,
-    icon: 'font-awesome/fa-caret-square-o-down',
-    paletteLabel: 'dropdown',
-    label: function () {
-      return this.name || this.label || 'dropdown';
-    },
-    oneditprepare: function () {
-      iconField('node-input-uiIcon');
-      $('#node-input-options-list').css('min-height', '140px').editableList({
-        sortable: true,
-        removable: true,
-        addButton: 'option',
-        header: $('<div style="display:flex; gap:6px; padding:4px 8px 4px 28px; font-size:11px; opacity:.7">')
-          .append('<span style="width:42%">label</span><span>value (sent as msg.payload)</span>'),
-        addItem: function (row, i, o) {
-          o = o || {};
-          var wrap = $('<div style="display:flex; gap:6px; align-items:center">').appendTo(row);
-          $('<input type="text" class="opt-label" placeholder="label" style="width:42%">').val(o.label || '').appendTo(wrap);
-          var v = $('<input type="text" class="opt-value" style="width:52%">').appendTo(wrap);
-          v.typedInput({ default: 'str', types: ['str', 'num', 'bool'] });
-          v.typedInput('type', o.type || (typeof o.value === 'number' ? 'num' : typeof o.value === 'boolean' ? 'bool' : 'str'));
-          v.typedInput('value', o.value === undefined ? '' : String(o.value));
-        },
-      });
-      (this.options || []).forEach(function (o) { $('#node-input-options-list').editableList('addItem', o); });
-    },
-    oneditsave: function () {
-      var options = [];
-      $('#node-input-options-list').editableList('items').each(function () {
-        var r = $(this);
-        var v = r.find('.opt-value');
-        var value = v.typedInput('value');
-        if (value === '') return;
-        options.push({ label: r.find('.opt-label').val().trim(), value: value, type: v.typedInput('type') });
-      });
-      this.options = options;
-    },
-    oneditresize: function (size) {
-      var rows = $('#dialog-form>div:not(.node-input-options-row)');
-      var h = size.height;
-      rows.each(function () { h -= $(this).outerHeight(true); });
-      $('#node-input-options-list').editableList('height', Math.max(140, h - 40));
-    },
-  });
-
-  RED.nodes.registerType('tessera-input', {
-    category: 'tessera',
-    color: '#2dd4bf',
-    defaults: {
-      name: { value: '' },
-      page: { value: '', type: 'tessera-page', required: true },
-      order: { value: 0 },
-      width: { value: 3 },
-      height: { value: 1 },
-      label: { value: '' },
-      topic: { value: '' },
-      region: { value: 'main' },
-      mode: { value: 'text' },
-      placeholder: { value: '' },
-      unit: { value: '' },
-      min: { value: '' },
-      max: { value: '' },
-      step: { value: 1 },
-      required: { value: false },
-      pattern: { value: '' },
-      patternMessage: { value: '' },
-      sendOn: { value: 'enter' },
-      uiIcon: { value: '' },
-      passthru: { value: false },
-    },
-    inputs: 1,
-    outputs: 1,
-    icon: 'font-awesome/fa-i-cursor',
-    paletteLabel: 'input',
-    label: function () {
-      return this.name || this.label || 'input';
-    },
-    oneditprepare: function () {
-      iconField('node-input-uiIcon');
-      $('#node-input-mode').on('change', function () {
-        $('.tessera-input-num').toggle(this.value === 'number');
-        $('.tessera-input-text').toggle(this.value !== 'number');
-      }).trigger('change');
-    },
-  });
-
   RED.nodes.registerType('tessera-notification', {
     category: 'tessera',
     color: '#2dd4bf',
@@ -466,138 +89,6 @@
       }).trigger('change');
     },
   });
-
-  RED.nodes.registerType('tessera-table', {
-    category: 'tessera',
-    color: '#2dd4bf',
-    defaults: {
-      name: { value: '' },
-      page: { value: '', type: 'tessera-page', required: true },
-      order: { value: 0 },
-      width: { value: 12 },
-      height: { value: 4 },
-      label: { value: '' },
-      topic: { value: '' },
-      region: { value: 'main' },
-      columns: { value: [] },
-      mode: { value: 'replace' },
-      maxRows: { value: 500 },
-      search: { value: true },
-      clickable: { value: true },
-      emptyText: { value: '' },
-      uiIcon: { value: '' },
-    },
-    inputs: 1,
-    outputs: 1,
-    icon: 'font-awesome/fa-table',
-    paletteLabel: 'table',
-    label: function () {
-      return this.name || this.label || 'table';
-    },
-    outputLabels: ['clicked row'],
-    oneditprepare: function () {
-      iconField('node-input-uiIcon');
-      var formats = ['text', 'number', 'date', 'badge'];
-      var aligns = ['left', 'center', 'right'];
-      $('#node-input-columns-list').css('min-height', '120px').editableList({
-        sortable: true,
-        removable: true,
-        addButton: 'column',
-        header: $('<div style="display:flex; gap:6px; padding:4px 8px 4px 28px; font-size:11px; opacity:.7">')
-          .append('<span style="width:26%">key (row property)</span><span style="width:28%">title</span><span style="width:16%">format</span><span style="width:14%">align</span><span>width px</span>'),
-        addItem: function (row, i, c) {
-          c = c || {};
-          var wrap = $('<div style="display:flex; gap:6px; align-items:center">').appendTo(row);
-          $('<input type="text" class="col-key" placeholder="key" style="width:26%">').val(c.key || '').appendTo(wrap);
-          $('<input type="text" class="col-title" placeholder="title" style="width:28%">').val(c.title || '').appendTo(wrap);
-          var f = $('<select class="col-format" style="width:16%">').appendTo(wrap);
-          formats.forEach(function (x) { $('<option>').val(x).text(x).appendTo(f); });
-          f.val(c.format || 'text');
-          var a = $('<select class="col-align" style="width:14%">').appendTo(wrap);
-          aligns.forEach(function (x) { $('<option>').val(x).text(x).appendTo(a); });
-          a.val(c.align || (c.format === 'number' ? 'right' : 'left'));
-          $('<input type="number" class="col-width" placeholder="auto" style="width:12%">').val(c.width || '').appendTo(wrap);
-        },
-      });
-      (this.columns || []).forEach(function (c) { $('#node-input-columns-list').editableList('addItem', c); });
-    },
-    oneditsave: function () {
-      var columns = [];
-      $('#node-input-columns-list').editableList('items').each(function () {
-        var r = $(this);
-        var key = r.find('.col-key').val().trim();
-        if (!key) return;
-        var width = r.find('.col-width').val();
-        columns.push({
-          key: key,
-          title: r.find('.col-title').val().trim(),
-          format: r.find('.col-format').val(),
-          align: r.find('.col-align').val(),
-          width: width === '' ? '' : Number(width),
-        });
-      });
-      this.columns = columns;
-    },
-    oneditresize: function (size) {
-      var rows = $('#dialog-form>div:not(.node-input-columns-row)');
-      var h = size.height;
-      rows.each(function () { h -= $(this).outerHeight(true); });
-      $('#node-input-columns-list').editableList('height', Math.max(120, h - 40));
-    },
-  });
-
-  RED.nodes.registerType('tessera-gauge', {
-    category: 'tessera',
-    color: '#2dd4bf',
-    defaults: {
-      name: { value: '' },
-      page: { value: '', type: 'tessera-page', required: true },
-      order: { value: 0 },
-      width: { value: 3 },
-      height: { value: 1 },
-      label: { value: '' },
-      topic: { value: '' },
-      region: { value: 'main' },
-      min: { value: 0 },
-      max: { value: 100 },
-      unit: { value: '' },
-      decimals: { value: 1 },
-      warn: { value: '' },
-      alarm: { value: '' },
-    },
-    inputs: 1,
-    outputs: 0,
-    icon: 'font-awesome/fa-tachometer',
-    paletteLabel: 'gauge',
-    label: function () {
-      return this.name || this.label || 'gauge';
-    },
-  });
-
-  RED.nodes.registerType('tessera-chart', {
-    category: 'tessera',
-    color: '#2dd4bf',
-    defaults: {
-      name: { value: '' },
-      page: { value: '', type: 'tessera-page', required: true },
-      order: { value: 0 },
-      width: { value: 3 },
-      height: { value: 1 },
-      label: { value: '' },
-      topic: { value: '' },
-      region: { value: 'main' },
-      unit: { value: '' },
-      window: { value: 300 },
-      maxPoints: { value: 2000 },
-    },
-    inputs: 1,
-    outputs: 0,
-    icon: 'font-awesome/fa-line-chart',
-    paletteLabel: 'chart',
-    label: function () {
-      return this.name || this.label || 'chart';
-    },
-  });
 })();
 </script>
 
@@ -624,227 +115,6 @@
   <div class="form-row"><label>&nbsp;</label><label for="node-config-input-fullWidth" style="width:auto"><input type="checkbox" id="node-config-input-fullWidth" style="width:auto"> Full width</label></div>
   <div class="form-row"><label for="node-config-input-uiIcon">Icon</label><input type="text" id="node-config-input-uiIcon" style="width:200px"></div>
   <div class="form-tips">Region sizes are set by dragging in the layout editor (Tessera sidebar → Edit layout).</div>
-</script>
-
-<!-- shared rows are repeated per template: Node-RED needs one template per type -->
-<script type="text/html" data-template-name="tessera-button">
-  <div class="form-row"><label for="node-input-page">Page</label><input type="text" id="node-input-page"></div>
-  <div class="form-row"><label for="node-input-label">Label</label><input type="text" id="node-input-label" placeholder="empty = icon-only button"></div>
-  <div class="form-row"><label for="node-input-variant">Style</label>
-    <select id="node-input-variant" style="width:110px"><option value="solid">Solid</option><option value="soft">Soft</option><option value="outline">Outline</option><option value="ghost">Ghost</option></select>
-    <select id="node-input-color" style="width:110px"><option value="accent">Accent</option><option value="neutral">Neutral</option><option value="success">Success</option><option value="warning">Warning</option><option value="danger">Danger</option></select>
-    <select id="node-input-size" style="width:80px"><option value="sm">S</option><option value="md">M</option><option value="lg">L</option><option value="xl">XL</option></select></div>
-  <div class="form-row"><label for="node-input-uiIcon">Icon</label><input type="text" id="node-input-uiIcon" style="width:200px"></div>
-  <div class="form-row"><label for="node-input-uiIconRight">Icon right</label><input type="text" id="node-input-uiIconRight" style="width:200px"></div>
-  <div class="form-row"><label>&nbsp;</label><label for="node-input-fullWidth" style="width:auto"><input type="checkbox" id="node-input-fullWidth" style="width:auto"> Fill the cell width</label></div>
-  <div class="form-row"><label for="node-input-payload">Payload</label><input type="text" id="node-input-payload"><input type="hidden" id="node-input-payloadType"></div>
-  <div class="form-row"><label for="node-input-topic">Topic</label><input type="text" id="node-input-topic"></div>
-  <div class="form-row"><label for="node-input-confirm">Confirm</label><input type="text" id="node-input-confirm" placeholder="optional question"></div>
-  <div class="form-row"><label for="node-input-region">Region</label><select id="node-input-region" style="width:180px"><option value="main">Main grid</option><option value="side">Sidebar</option><option value="band">Top band</option><option value="left">Left column</option><option value="right">Right column</option><option value="col2">Second column</option></select></div>
-  <div class="form-row"><label>Size</label><input type="number" id="node-input-width" style="width:70px" title="columns 1-12"> × <input type="number" id="node-input-height" style="width:70px" title="rows"> &nbsp; Order <input type="number" id="node-input-order" style="width:70px"></div>
-  <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
-  <div class="form-tips">Icons: any <a href="https://lucide.dev/icons" target="_blank">Lucide</a> name. Change any property at runtime with <code>msg.ui</code>, e.g. <code>{ loading: true }</code>.</div>
-</script>
-
-<script type="text/html" data-template-name="tessera-switch">
-  <div class="form-row"><label for="node-input-page">Page</label><input type="text" id="node-input-page"></div>
-  <div class="form-row"><label for="node-input-label">Label</label><input type="text" id="node-input-label"></div>
-  <div class="form-row"><label for="node-input-uiIcon">Icon</label><input type="text" id="node-input-uiIcon" style="width:200px"></div>
-  <div class="form-row"><label for="node-input-description">Description</label><input type="text" id="node-input-description"></div>
-  <div class="form-row"><label for="node-input-topic">Topic</label><input type="text" id="node-input-topic"></div>
-  <div class="form-row"><label>&nbsp;</label><label for="node-input-passthru" style="width:auto"><input type="checkbox" id="node-input-passthru" style="width:auto"> Pass input messages through</label></div>
-  <div class="form-row"><label for="node-input-region">Region</label><select id="node-input-region" style="width:180px"><option value="main">Main grid</option><option value="side">Sidebar</option><option value="band">Top band</option><option value="left">Left column</option><option value="right">Right column</option><option value="col2">Second column</option></select></div>
-  <div class="form-row"><label>Size</label><input type="number" id="node-input-width" style="width:70px"> × <input type="number" id="node-input-height" style="width:70px"> &nbsp; Order <input type="number" id="node-input-order" style="width:70px"></div>
-  <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
-</script>
-
-<script type="text/html" data-template-name="tessera-slider">
-  <div class="form-row"><label for="node-input-page">Page</label><input type="text" id="node-input-page"></div>
-  <div class="form-row"><label for="node-input-label">Label</label><input type="text" id="node-input-label"></div>
-  <div class="form-row"><label>Range</label><input type="number" id="node-input-min" style="width:70px"> – <input type="number" id="node-input-max" style="width:70px"> step <input type="number" id="node-input-step" style="width:60px"></div>
-  <div class="form-row"><label for="node-input-unit">Unit</label><input type="text" id="node-input-unit"></div>
-  <div class="form-row"><label for="node-input-topic">Topic</label><input type="text" id="node-input-topic"></div>
-  <div class="form-row"><label>&nbsp;</label><label for="node-input-passthru" style="width:auto"><input type="checkbox" id="node-input-passthru" style="width:auto"> Pass input messages through</label></div>
-  <div class="form-row"><label for="node-input-region">Region</label><select id="node-input-region" style="width:180px"><option value="main">Main grid</option><option value="side">Sidebar</option><option value="band">Top band</option><option value="left">Left column</option><option value="right">Right column</option><option value="col2">Second column</option></select></div>
-  <div class="form-row"><label>Size</label><input type="number" id="node-input-width" style="width:70px"> × <input type="number" id="node-input-height" style="width:70px"> &nbsp; Order <input type="number" id="node-input-order" style="width:70px"></div>
-  <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
-</script>
-
-<script type="text/html" data-template-name="tessera-stat">
-  <div class="form-row"><label for="node-input-page">Page</label><input type="text" id="node-input-page"></div>
-  <div class="form-row"><label for="node-input-label">Label</label><input type="text" id="node-input-label"></div>
-  <div class="form-row"><label for="node-input-uiIcon">Icon</label><input type="text" id="node-input-uiIcon" style="width:200px"></div>
-  <div class="form-row"><label for="node-input-unit">Unit</label><input type="text" id="node-input-unit" style="width:100px"> decimals <input type="number" id="node-input-decimals" style="width:60px"></div>
-  <div class="form-row"><label>Limits</label>warn ≥ <input type="number" id="node-input-warn" style="width:80px"> alarm ≥ <input type="number" id="node-input-alarm" style="width:80px"></div>
-  <div class="form-row"><label for="node-input-region">Region</label><select id="node-input-region" style="width:180px"><option value="main">Main grid</option><option value="side">Sidebar</option><option value="band">Top band</option><option value="left">Left column</option><option value="right">Right column</option><option value="col2">Second column</option></select></div>
-  <div class="form-row"><label>Size</label><input type="number" id="node-input-width" style="width:70px"> × <input type="number" id="node-input-height" style="width:70px"> &nbsp; Order <input type="number" id="node-input-order" style="width:70px"></div>
-  <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
-</script>
-
-<script type="text/html" data-template-name="tessera-text">
-  <div class="form-row"><label for="node-input-page">Page</label><input type="text" id="node-input-page"></div>
-  <div class="form-row"><label for="node-input-label">Label</label><input type="text" id="node-input-label" placeholder="optional"></div>
-  <div class="form-row"><label for="node-input-uiIcon">Icon</label><input type="text" id="node-input-uiIcon" style="width:200px"></div>
-  <div class="form-row"><label for="node-input-format">Format</label><input type="text" id="node-input-format" placeholder="{{payload}} °C"></div>
-  <div class="form-row"><label for="node-input-size">Size</label><select id="node-input-size" style="width:90px"><option value="sm">SM</option><option value="md">MD</option><option value="lg">LG</option><option value="xl">XL</option></select>
-    align <select id="node-input-align" style="width:90px"><option value="left">left</option><option value="center">center</option><option value="right">right</option></select></div>
-  <div class="form-row"><label for="node-input-color">Color</label><select id="node-input-color" style="width:140px"><option value="neutral">neutral</option><option value="accent">accent</option><option value="success">success</option><option value="warning">warning</option><option value="danger">danger</option></select></div>
-  <div class="form-row"><label for="node-input-markdown">Markdown</label><input type="checkbox" id="node-input-markdown" style="width:auto; margin:0"> <span>bold, italic, links and lists</span></div>
-  <div class="form-row"><label for="node-input-region">Region</label><select id="node-input-region" style="width:180px"><option value="main">Main grid</option><option value="side">Sidebar</option><option value="band">Top band</option><option value="left">Left column</option><option value="right">Right column</option><option value="col2">Second column</option></select></div>
-  <div class="form-row"><label>Size</label><input type="number" id="node-input-width" style="width:70px"> × <input type="number" id="node-input-height" style="width:70px"> &nbsp; Order <input type="number" id="node-input-order" style="width:70px"></div>
-  <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
-</script>
-
-<script type="text/html" data-help-name="tessera-text">
-  <p>Shows text or a formatted value: machine states, messages, short notes.</p>
-  <h3>Inputs</h3>
-  <dl class="message-properties">
-    <dt>payload <span class="property-type">any</span></dt>
-    <dd>The value to show. Objects are shown as JSON unless a <i>Format</i> picks a field.</dd>
-    <dt class="optional">ui <span class="property-type">object</span></dt>
-    <dd>Overrides properties at runtime, e.g. <code>{ color: 'danger' }</code>.</dd>
-  </dl>
-  <h3>Details</h3>
-  <p><b>Format</b> is a template: <code>{{payload}} °C</code> or <code>Batch {{payload.id}}</code>.
-  With <b>Markdown</b> on, <code>**bold**</code>, <code>*italic*</code>, <code>`code`</code>, links and
-  <code>-</code> / <code>1.</code> lists are rendered; HTML in the message is always shown as text.</p>
-  <p>Properties: <code>label</code>, <code>icon</code>, <code>format</code>, <code>size</code> (sm, md, lg, xl),
-  <code>align</code> (left, center, right), <code>color</code> (neutral, accent, success, warning, danger), <code>markdown</code>.</p>
-</script>
-
-<script type="text/html" data-template-name="tessera-status">
-  <div class="form-row"><label for="node-input-page">Page</label><input type="text" id="node-input-page"></div>
-  <div class="form-row"><label for="node-input-label">Label</label><input type="text" id="node-input-label"></div>
-  <div class="form-row"><label for="node-input-uiIcon">Icon</label><input type="text" id="node-input-uiIcon" style="width:200px"></div>
-  <div class="form-row"><label for="node-input-style">Style</label><select id="node-input-style" style="width:180px"><option value="led">LED</option><option value="pill">Pill</option><option value="tile">Tile</option></select></div>
-  <div class="form-row node-input-states-row"><label style="width:100%">States <small style="opacity:.7">— msg.payload is matched to a value (case-insensitive; on/off, 1/0, yes/no match true/false)</small></label><ol id="node-input-states-list"></ol></div>
-  <div class="form-row"><label for="node-input-region">Region</label><select id="node-input-region" style="width:180px"><option value="main">Main grid</option><option value="side">Sidebar</option><option value="band">Top band</option><option value="left">Left column</option><option value="right">Right column</option><option value="col2">Second column</option></select></div>
-  <div class="form-row"><label>Size</label><input type="number" id="node-input-width" style="width:70px"> × <input type="number" id="node-input-height" style="width:70px"> &nbsp; Order <input type="number" id="node-input-order" style="width:70px"></div>
-  <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
-</script>
-
-<script type="text/html" data-help-name="tessera-status">
-  <p>Shows the state of a device with color, icon and label: on, off, fault, maintenance…</p>
-  <h3>Inputs</h3>
-  <dl class="message-properties">
-    <dt>payload <span class="property-type">string | number | boolean</span></dt>
-    <dd>The state value, matched against the <i>States</i> list (case-insensitive).</dd>
-    <dt class="optional">ui <span class="property-type">object</span></dt>
-    <dd>Overrides properties at runtime, e.g. <code>{ style: 'tile' }</code> or a new <code>states</code> list.</dd>
-  </dl>
-  <h3>Details</h3>
-  <p>Each state has a <b>value</b>, a <b>label</b>, a <b>color</b> (neutral, accent, success, warning, danger),
-  an optional Lucide <b>icon</b> and <b>blink</b>. <code>on</code>/<code>off</code>, <code>1</code>/<code>0</code>
-  and <code>yes</code>/<code>no</code> also match states named <code>true</code>/<code>false</code>.
-  Values with no matching state are shown as <i>unknown</i>.</p>
-  <p>Styles: <b>LED</b> (lamp and label), <b>Pill</b> (badge on the right), <b>Tile</b> (the whole card takes the color).</p>
-</script>
-
-<script type="text/html" data-template-name="tessera-progress">
-  <div class="form-row"><label for="node-input-page">Page</label><input type="text" id="node-input-page"></div>
-  <div class="form-row"><label for="node-input-label">Label</label><input type="text" id="node-input-label"></div>
-  <div class="form-row"><label for="node-input-uiIcon">Icon</label><input type="text" id="node-input-uiIcon" style="width:200px"></div>
-  <div class="form-row"><label>Range</label><input type="number" id="node-input-min" style="width:80px"> – <input type="number" id="node-input-max" style="width:80px"></div>
-  <div class="form-row"><label for="node-input-unit">Unit</label><input type="text" id="node-input-unit" style="width:100px"> decimals <input type="number" id="node-input-decimals" style="width:60px"></div>
-  <div class="form-row"><label>Limits</label>warn ≥ <input type="number" id="node-input-warn" style="width:80px"> alarm ≥ <input type="number" id="node-input-alarm" style="width:80px"></div>
-  <div class="form-row"><label for="node-input-orientation">Orientation</label><select id="node-input-orientation" style="width:180px"><option value="horizontal">Horizontal bar</option><option value="vertical">Vertical (tank)</option></select></div>
-  <div class="form-row"><label for="node-input-showValue">Value</label><input type="checkbox" id="node-input-showValue" style="width:auto; margin:0"> <span>inside the bar (horizontal)</span></div>
-  <div class="form-row"><label for="node-input-region">Region</label><select id="node-input-region" style="width:180px"><option value="main">Main grid</option><option value="side">Sidebar</option><option value="band">Top band</option><option value="left">Left column</option><option value="right">Right column</option><option value="col2">Second column</option></select></div>
-  <div class="form-row"><label>Size</label><input type="number" id="node-input-width" style="width:70px"> × <input type="number" id="node-input-height" style="width:70px"> &nbsp; Order <input type="number" id="node-input-order" style="width:70px"></div>
-  <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
-</script>
-
-<script type="text/html" data-help-name="tessera-progress">
-  <p>A horizontal bar or a vertical level (tank) for progress, fill and level values.</p>
-  <h3>Inputs</h3>
-  <dl class="message-properties">
-    <dt>payload <span class="property-type">number</span></dt>
-    <dd>The value, drawn within <i>Range</i> (values outside are clamped; the number shows as received).</dd>
-    <dt class="optional">ui <span class="property-type">object</span></dt>
-    <dd>Overrides properties at runtime, e.g. <code>{ max: 5000 }</code>.</dd>
-  </dl>
-  <h3>Details</h3>
-  <p>At or above <b>warn</b> / <b>alarm</b> the bar turns amber / red; both limits are marked on the bar.
-  <b>Vertical</b> works as a tank indicator in a taller cell (2×3 by default).</p>
-</script>
-
-<script type="text/html" data-template-name="tessera-dropdown">
-  <div class="form-row"><label for="node-input-page">Page</label><input type="text" id="node-input-page"></div>
-  <div class="form-row"><label for="node-input-label">Label</label><input type="text" id="node-input-label"></div>
-  <div class="form-row"><label for="node-input-uiIcon">Icon</label><input type="text" id="node-input-uiIcon" style="width:200px"></div>
-  <div class="form-row"><label for="node-input-placeholder">Placeholder</label><input type="text" id="node-input-placeholder" placeholder="Select…"></div>
-  <div class="form-row node-input-options-row"><label style="width:100%">Options <small style="opacity:.7">— or send <code>msg.options</code> at runtime</small></label><ol id="node-input-options-list"></ol></div>
-  <div class="form-row"><label for="node-input-topic">Topic</label><input type="text" id="node-input-topic"></div>
-  <div class="form-row"><label>&nbsp;</label><label for="node-input-passthru" style="width:auto"><input type="checkbox" id="node-input-passthru" style="width:auto"> Pass input messages through</label></div>
-  <div class="form-row"><label for="node-input-region">Region</label><select id="node-input-region" style="width:180px"><option value="main">Main grid</option><option value="side">Sidebar</option><option value="band">Top band</option><option value="left">Left column</option><option value="right">Right column</option><option value="col2">Second column</option></select></div>
-  <div class="form-row"><label>Size</label><input type="number" id="node-input-width" style="width:70px"> × <input type="number" id="node-input-height" style="width:70px"> &nbsp; Order <input type="number" id="node-input-order" style="width:70px"></div>
-  <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
-</script>
-
-<script type="text/html" data-help-name="tessera-dropdown">
-  <p>Pick one value from a list: mode, recipe, equipment.</p>
-  <h3>Inputs</h3>
-  <dl class="message-properties">
-    <dt>payload <span class="property-type">any</span></dt>
-    <dd>Selects the option with this value (no output unless <i>Pass input messages through</i>). <code>null</code> clears the selection.</dd>
-    <dt class="optional">options <span class="property-type">array</span></dt>
-    <dd>Replaces the options: strings, numbers or <code>{ label, value }</code> objects. With <code>msg._client</code>, only for that browser.</dd>
-    <dt class="optional">ui <span class="property-type">object</span></dt>
-    <dd>Overrides properties, e.g. <code>{ disabled: true }</code> or <code>{ placeholder: 'Pick a recipe' }</code>.</dd>
-  </dl>
-  <h3>Outputs</h3>
-  <dl class="message-properties">
-    <dt>payload <span class="property-type">any</span></dt>
-    <dd>The value of the option the user picked, with its type (text, number or boolean).</dd>
-    <dt>topic <span class="property-type">string</span></dt><dd>The configured topic.</dd>
-    <dt>_client <span class="property-type">object</span></dt><dd><code>{ id }</code> of the browser that made the choice.</dd>
-  </dl>
-  <h3>Details</h3>
-  <p>Lists with more than 8 options get a search box. Only values in the list are sent, whatever a browser asks.</p>
-</script>
-
-<script type="text/html" data-template-name="tessera-input">
-  <div class="form-row"><label for="node-input-page">Page</label><input type="text" id="node-input-page"></div>
-  <div class="form-row"><label for="node-input-label">Label</label><input type="text" id="node-input-label"></div>
-  <div class="form-row"><label for="node-input-uiIcon">Icon</label><input type="text" id="node-input-uiIcon" style="width:200px"></div>
-  <div class="form-row"><label for="node-input-mode">Mode</label><select id="node-input-mode" style="width:180px"><option value="text">Text</option><option value="number">Number</option><option value="password">Password</option></select></div>
-  <div class="form-row"><label for="node-input-placeholder">Placeholder</label><input type="text" id="node-input-placeholder"></div>
-  <div class="form-row tessera-input-num"><label for="node-input-unit">Unit</label><input type="text" id="node-input-unit" style="width:100px"> step <input type="number" id="node-input-step" style="width:80px"></div>
-  <div class="form-row tessera-input-num"><label>Range</label>min <input type="number" id="node-input-min" style="width:80px"> max <input type="number" id="node-input-max" style="width:80px"></div>
-  <div class="form-row tessera-input-text"><label for="node-input-pattern">Pattern</label><input type="text" id="node-input-pattern" placeholder="regex, e.g. [A-Z]{2}-\d{4}"></div>
-  <div class="form-row tessera-input-text"><label for="node-input-patternMessage">Pattern error</label><input type="text" id="node-input-patternMessage" placeholder="Invalid format"></div>
-  <div class="form-row"><label>&nbsp;</label><label for="node-input-required" style="width:auto"><input type="checkbox" id="node-input-required" style="width:auto"> Required</label></div>
-  <div class="form-row"><label for="node-input-sendOn">Send</label><select id="node-input-sendOn" style="width:240px"><option value="enter">on Enter or leaving the field</option><option value="change">while typing (after a pause)</option></select></div>
-  <div class="form-row"><label for="node-input-topic">Topic</label><input type="text" id="node-input-topic"></div>
-  <div class="form-row"><label>&nbsp;</label><label for="node-input-passthru" style="width:auto"><input type="checkbox" id="node-input-passthru" style="width:auto"> Pass input messages through</label></div>
-  <div class="form-row"><label for="node-input-region">Region</label><select id="node-input-region" style="width:180px"><option value="main">Main grid</option><option value="side">Sidebar</option><option value="band">Top band</option><option value="left">Left column</option><option value="right">Right column</option><option value="col2">Second column</option></select></div>
-  <div class="form-row"><label>Size</label><input type="number" id="node-input-width" style="width:70px"> × <input type="number" id="node-input-height" style="width:70px"> &nbsp; Order <input type="number" id="node-input-order" style="width:70px"></div>
-  <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
-</script>
-
-<script type="text/html" data-help-name="tessera-input">
-  <p>Type a value: an exact setpoint, a name, a code.</p>
-  <h3>Inputs</h3>
-  <dl class="message-properties">
-    <dt>payload <span class="property-type">string | number</span></dt>
-    <dd>Sets the value shown (not in password mode). No output unless <i>Pass input messages through</i>.</dd>
-    <dt class="optional">ui <span class="property-type">object</span></dt>
-    <dd>Overrides properties, e.g. <code>{ disabled: true }</code> or <code>{ max: 90 }</code>.</dd>
-  </dl>
-  <h3>Outputs</h3>
-  <dl class="message-properties">
-    <dt>payload <span class="property-type">string | number | null</span></dt>
-    <dd>The value typed: a number in number mode (<code>null</code> when cleared), text otherwise.</dd>
-    <dt>topic <span class="property-type">string</span></dt><dd>The configured topic.</dd>
-    <dt>_client <span class="property-type">object</span></dt><dd><code>{ id }</code> of the browser.</dd>
-  </dl>
-  <h3>Details</h3>
-  <p>The value is sent on Enter or when the field loses focus, or while typing after a short pause.
-  <b>Required</b>, <b>min</b>/<b>max</b> and <b>pattern</b> (a regular expression the whole value must match)
-  are checked in the browser, with an inline error, and again on the server: invalid values are never sent.
-  Number mode accepts a decimal comma, has −/+ buttons and arrow keys.</p>
-  <p><b>Password</b> values are sent to the flow only: they are not stored, not shown to other browsers
-  and not replayed.</p>
 </script>
 
 <script type="text/html" data-template-name="tessera-notification">
@@ -884,90 +154,46 @@
   Dialogs show one at a time; the first browser to answer closes the dialog in the others.</p>
 </script>
 
-<script type="text/html" data-template-name="tessera-table">
-  <div class="form-row"><label for="node-input-page">Page</label><input type="text" id="node-input-page"></div>
-  <div class="form-row"><label for="node-input-label">Label</label><input type="text" id="node-input-label"></div>
-  <div class="form-row"><label for="node-input-uiIcon">Icon</label><input type="text" id="node-input-uiIcon" style="width:200px"></div>
-  <div class="form-row node-input-columns-row"><label style="width:100%">Columns <small style="opacity:.7">— empty: one column per row property</small></label><ol id="node-input-columns-list"></ol></div>
-  <div class="form-row"><label for="node-input-mode">New data</label><select id="node-input-mode" style="width:220px"><option value="replace">replaces the rows</option><option value="append">is added to the rows</option></select></div>
-  <div class="form-row"><label for="node-input-maxRows">Max rows</label><input type="number" id="node-input-maxRows" style="width:100px" min="1"> <span style="opacity:.7">oldest are dropped</span></div>
-  <div class="form-row"><label>&nbsp;</label><label for="node-input-search" style="width:auto"><input type="checkbox" id="node-input-search" style="width:auto"> Search box</label></div>
-  <div class="form-row"><label>&nbsp;</label><label for="node-input-clickable" style="width:auto"><input type="checkbox" id="node-input-clickable" style="width:auto"> Send the row when clicked</label></div>
-  <div class="form-row"><label for="node-input-emptyText">Empty text</label><input type="text" id="node-input-emptyText" placeholder="No rows yet"></div>
-  <div class="form-row"><label for="node-input-topic">Topic</label><input type="text" id="node-input-topic"></div>
-  <div class="form-row"><label for="node-input-region">Region</label><select id="node-input-region" style="width:180px"><option value="main">Main grid</option><option value="side">Sidebar</option><option value="band">Top band</option><option value="left">Left column</option><option value="right">Right column</option><option value="col2">Second column</option></select></div>
-  <div class="form-row"><label>Size</label><input type="number" id="node-input-width" style="width:70px"> × <input type="number" id="node-input-height" style="width:70px"> &nbsp; Order <input type="number" id="node-input-order" style="width:70px"></div>
-  <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
-</script>
-
-<script type="text/html" data-help-name="tessera-table">
-  <p>A table of rows: batches, logs, orders, alarms.</p>
-  <h3>Inputs</h3>
-  <dl class="message-properties">
-    <dt>payload <span class="property-type">array | object</span></dt>
-    <dd>Rows as objects. In <i>replace</i> mode they replace the table; in <i>append</i> mode they are added (a single object adds one row). <code>[]</code> clears.</dd>
-    <dt class="optional">ui <span class="property-type">object</span></dt>
-    <dd><code>{ mode: 'append' }</code> for this and later messages, <code>{ columns: [...] }</code>, <code>{ label }</code>…</dd>
-  </dl>
-  <h3>Outputs</h3>
-  <dl class="message-properties">
-    <dt>payload <span class="property-type">object</span></dt>
-    <dd>The row the user clicked (or selected with Enter).</dd>
-    <dt>_client <span class="property-type">object</span></dt><dd><code>{ id }</code> of the browser.</dd>
-  </dl>
-  <h3>Details</h3>
-  <p>Columns: <b>key</b> is the row property (<code>motor.temp</code> reads nested values), <b>format</b> is text, number,
-  date (timestamps or ISO strings) or badge (green for ok/running/done, amber for warning/idle/pending,
-  red for error/fault/stopped). Click a header to sort; the search box filters on every column.
-  Only the visible rows are drawn, so thousands of rows stay fast. The server keeps at most <i>Max rows</i>.</p>
-</script>
-
-<script type="text/html" data-template-name="tessera-gauge">
-  <div class="form-row"><label for="node-input-page">Page</label><input type="text" id="node-input-page"></div>
-  <div class="form-row"><label for="node-input-label">Label</label><input type="text" id="node-input-label"></div>
-  <div class="form-row"><label>Range</label><input type="number" id="node-input-min" style="width:80px"> – <input type="number" id="node-input-max" style="width:80px"></div>
-  <div class="form-row"><label for="node-input-unit">Unit</label><input type="text" id="node-input-unit" style="width:100px"> decimals <input type="number" id="node-input-decimals" style="width:60px"></div>
-  <div class="form-row"><label>Limits</label>warn ≥ <input type="number" id="node-input-warn" style="width:80px"> alarm ≥ <input type="number" id="node-input-alarm" style="width:80px"></div>
-  <div class="form-row"><label for="node-input-region">Region</label><select id="node-input-region" style="width:180px"><option value="main">Main grid</option><option value="side">Sidebar</option><option value="band">Top band</option><option value="left">Left column</option><option value="right">Right column</option><option value="col2">Second column</option></select></div>
-  <div class="form-row"><label>Size</label><input type="number" id="node-input-width" style="width:70px"> × <input type="number" id="node-input-height" style="width:70px"> &nbsp; Order <input type="number" id="node-input-order" style="width:70px"></div>
-  <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
-</script>
-
-<script type="text/html" data-template-name="tessera-chart">
-  <div class="form-row"><label for="node-input-page">Page</label><input type="text" id="node-input-page"></div>
-  <div class="form-row"><label for="node-input-label">Label</label><input type="text" id="node-input-label"></div>
-  <div class="form-row"><label for="node-input-unit">Unit</label><input type="text" id="node-input-unit"></div>
-  <div class="form-row"><label>Window</label><input type="number" id="node-input-window" style="width:80px"> s, max <input type="number" id="node-input-maxPoints" style="width:80px"> points</div>
-  <div class="form-row"><label for="node-input-region">Region</label><select id="node-input-region" style="width:180px"><option value="main">Main grid</option><option value="side">Sidebar</option><option value="band">Top band</option><option value="left">Left column</option><option value="right">Right column</option><option value="col2">Second column</option></select></div>
-  <div class="form-row"><label>Size</label><input type="number" id="node-input-width" style="width:70px"> × <input type="number" id="node-input-height" style="width:70px"> &nbsp; Order <input type="number" id="node-input-order" style="width:70px"></div>
-  <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
-</script>
-
-<script type="text/html" data-help-name="tessera-chart">
-  <p>Line chart. Each <code>msg.payload</code> number is appended to the series named by <code>msg.topic</code>.
-  Send <code>[]</code> to clear. <code>msg.ui</code> overrides props.</p>
-</script>
-
 <!-- ============================================ editor sidebar + layout bridge -->
 <script type="text/javascript">
 (function () {
   // The visual layout editor runs inside the real dashboard (opened in a new
   // window with ?edit). It talks to this editor with postMessage:
   //   dashboard → editor  { source: 'tessera', type: 'hello' }
-  //   editor → dashboard  { source: 'tessera', type: 'state', widgets }
+  //   editor → dashboard  { source: 'tessera', type: 'state', widgets, pages, apps, types }
   //   dashboard → editor  { source: 'tessera', type: 'apply', changes, deploy }
   //   editor → dashboard  { source: 'tessera', type: 'applied', count, deployed }
+  //   editor → dashboard  { source: 'tessera', type: 'types', types } when a node set is enabled/disabled
   // Changes become regular editor edits: undoable (Ctrl+Z) and applied on Deploy.
   // Bump BRIDGE whenever the messages below change. The builder compares it
   // with its own: an editor tab opened before an upgrade keeps running the old
   // code until it is reloaded, and would otherwise ignore new fields silently.
-  const BRIDGE = 7;
+  const BRIDGE = 8;
   const WIDGETS = ['button', 'switch', 'slider', 'stat', 'gauge', 'chart', 'text', 'status', 'progress', 'dropdown', 'input', 'notification', 'table'].map((t) => 'tessera-' + t);
   const LAYOUT_KEYS = ['width', 'height', 'order', 'region', 'page'];
   const REGION_IDS = ['main', 'side', 'band', 'left', 'right', 'col2'];
   const PAGE_KEYS = ['layout', 'regions', 'fit', 'fullWidth', 'title', 'order', 'icon'];
   const NAV_STYLES = ['topbar', 'sidebar', 'sidebar-topbar', 'kiosk'];
   const windows = new Set();
+
+  // Widget types the editor can create: a type is missing when its node set is
+  // disabled in Manage palette. The builder hides those from its palette.
+  function enabledTypes() {
+    return WIDGETS.filter((t) => RED.nodes.getType(t)).map((t) => t.replace('tessera-', ''));
+  }
+  // Tell open builders when a set is enabled or disabled. Enabling a set that
+  // wasn't loaded at startup only emits node-type-added (one per type).
+  let typesTimer;
+  function postTypes() {
+    clearTimeout(typesTimer);
+    typesTimer = setTimeout(() => {
+      windows.forEach((w) => {
+        if (w.closed) return windows.delete(w);
+        w.postMessage({ source: 'tessera', type: 'types', types: enabledTypes() }, location.origin);
+      });
+    }, 100);
+  }
+  ['registry:node-set-enabled', 'registry:node-set-disabled', 'registry:node-set-removed', 'registry:node-type-added', 'registry:node-type-removed'].forEach((ev) => RED.events.on(ev, postTypes));
 
   function widgetState() {
     const out = {};
@@ -1396,7 +622,7 @@
     if (!known) return;
     windows.add(e.source);
     const reply = (msg) => e.source.postMessage(Object.assign({ source: 'tessera' }, msg), e.origin);
-    if (m.type === 'hello') reply({ type: 'state', bridge: BRIDGE, widgets: widgetState(), pages: pageState(), apps: appState() });
+    if (m.type === 'hello') reply({ type: 'state', bridge: BRIDGE, widgets: widgetState(), pages: pageState(), apps: appState(), types: enabledTypes() });
     if (m.type === 'apply') {
       const res = applyLayout(m);
       const count = res.count;

@@ -20,9 +20,12 @@
   let query = $state('');
 
   const WIDTH = 280;
-  const sections = $derived(grouped(query));
+  // Widgets whose node set is disabled in Node-RED's Manage palette can't be created.
+  const sections = $derived(grouped(query, layout.types));
+  const hidden = $derived(layout.types ? Object.keys(CATALOG).filter((t) => !layout.types.includes(t)).length : 0);
+  const usable = (t) => !layout.types || t.widgets.every((w) => layout.types.includes(w.type));
   const templates = $derived(
-    PAGE_TEMPLATES.filter((t) =>
+    PAGE_TEMPLATES.filter(usable).filter((t) =>
       query
         .trim()
         .toLowerCase()
@@ -268,6 +271,12 @@
       {/if}
       {#if !total}
         <p class="empty">No components match “{query}”.</p>
+      {/if}
+      {#if hidden}
+        <p class="empty">
+          {hidden} component{hidden > 1 ? 's are' : ' is'} hidden: {hidden > 1 ? 'their' : 'its'} node set is disabled in
+          Node-RED (<b>Manage palette</b>).
+        </p>
       {/if}
     </div>
 

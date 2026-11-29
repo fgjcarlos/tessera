@@ -1,0 +1,126 @@
+<!-- ============ node set `tessera-data`: table -->
+<script type="text/javascript">
+(function () {
+  // Each type is registered with a literal name and an inline definition:
+  // the Node-RED Flow Library parses this file statically to list the nodes.
+  // Shared helpers live in the core set's file (tessera.html).
+  const iconField = (id) => window.TesseraEditor.iconField(id);
+
+  RED.nodes.registerType('tessera-table', {
+    category: 'tessera',
+    color: '#2dd4bf',
+    defaults: {
+      name: { value: '' },
+      page: { value: '', type: 'tessera-page', required: true },
+      order: { value: 0 },
+      width: { value: 12 },
+      height: { value: 4 },
+      label: { value: '' },
+      topic: { value: '' },
+      region: { value: 'main' },
+      columns: { value: [] },
+      mode: { value: 'replace' },
+      maxRows: { value: 500 },
+      search: { value: true },
+      clickable: { value: true },
+      emptyText: { value: '' },
+      uiIcon: { value: '' },
+    },
+    inputs: 1,
+    outputs: 1,
+    icon: 'font-awesome/fa-table',
+    paletteLabel: 'table',
+    label: function () {
+      return this.name || this.label || 'table';
+    },
+    outputLabels: ['clicked row'],
+    oneditprepare: function () {
+      iconField('node-input-uiIcon');
+      var formats = ['text', 'number', 'date', 'badge'];
+      var aligns = ['left', 'center', 'right'];
+      $('#node-input-columns-list').css('min-height', '120px').editableList({
+        sortable: true,
+        removable: true,
+        addButton: 'column',
+        header: $('<div style="display:flex; gap:6px; padding:4px 8px 4px 28px; font-size:11px; opacity:.7">')
+          .append('<span style="width:26%">key (row property)</span><span style="width:28%">title</span><span style="width:16%">format</span><span style="width:14%">align</span><span>width px</span>'),
+        addItem: function (row, i, c) {
+          c = c || {};
+          var wrap = $('<div style="display:flex; gap:6px; align-items:center">').appendTo(row);
+          $('<input type="text" class="col-key" placeholder="key" style="width:26%">').val(c.key || '').appendTo(wrap);
+          $('<input type="text" class="col-title" placeholder="title" style="width:28%">').val(c.title || '').appendTo(wrap);
+          var f = $('<select class="col-format" style="width:16%">').appendTo(wrap);
+          formats.forEach(function (x) { $('<option>').val(x).text(x).appendTo(f); });
+          f.val(c.format || 'text');
+          var a = $('<select class="col-align" style="width:14%">').appendTo(wrap);
+          aligns.forEach(function (x) { $('<option>').val(x).text(x).appendTo(a); });
+          a.val(c.align || (c.format === 'number' ? 'right' : 'left'));
+          $('<input type="number" class="col-width" placeholder="auto" style="width:12%">').val(c.width || '').appendTo(wrap);
+        },
+      });
+      (this.columns || []).forEach(function (c) { $('#node-input-columns-list').editableList('addItem', c); });
+    },
+    oneditsave: function () {
+      var columns = [];
+      $('#node-input-columns-list').editableList('items').each(function () {
+        var r = $(this);
+        var key = r.find('.col-key').val().trim();
+        if (!key) return;
+        var width = r.find('.col-width').val();
+        columns.push({
+          key: key,
+          title: r.find('.col-title').val().trim(),
+          format: r.find('.col-format').val(),
+          align: r.find('.col-align').val(),
+          width: width === '' ? '' : Number(width),
+        });
+      });
+      this.columns = columns;
+    },
+    oneditresize: function (size) {
+      var rows = $('#dialog-form>div:not(.node-input-columns-row)');
+      var h = size.height;
+      rows.each(function () { h -= $(this).outerHeight(true); });
+      $('#node-input-columns-list').editableList('height', Math.max(120, h - 40));
+    },
+  });
+})();
+</script>
+
+<script type="text/html" data-template-name="tessera-table">
+  <div class="form-row"><label for="node-input-page">Page</label><input type="text" id="node-input-page"></div>
+  <div class="form-row"><label for="node-input-label">Label</label><input type="text" id="node-input-label"></div>
+  <div class="form-row"><label for="node-input-uiIcon">Icon</label><input type="text" id="node-input-uiIcon" style="width:200px"></div>
+  <div class="form-row node-input-columns-row"><label style="width:100%">Columns <small style="opacity:.7">— empty: one column per row property</small></label><ol id="node-input-columns-list"></ol></div>
+  <div class="form-row"><label for="node-input-mode">New data</label><select id="node-input-mode" style="width:220px"><option value="replace">replaces the rows</option><option value="append">is added to the rows</option></select></div>
+  <div class="form-row"><label for="node-input-maxRows">Max rows</label><input type="number" id="node-input-maxRows" style="width:100px" min="1"> <span style="opacity:.7">oldest are dropped</span></div>
+  <div class="form-row"><label>&nbsp;</label><label for="node-input-search" style="width:auto"><input type="checkbox" id="node-input-search" style="width:auto"> Search box</label></div>
+  <div class="form-row"><label>&nbsp;</label><label for="node-input-clickable" style="width:auto"><input type="checkbox" id="node-input-clickable" style="width:auto"> Send the row when clicked</label></div>
+  <div class="form-row"><label for="node-input-emptyText">Empty text</label><input type="text" id="node-input-emptyText" placeholder="No rows yet"></div>
+  <div class="form-row"><label for="node-input-topic">Topic</label><input type="text" id="node-input-topic"></div>
+  <div class="form-row"><label for="node-input-region">Region</label><select id="node-input-region" style="width:180px"><option value="main">Main grid</option><option value="side">Sidebar</option><option value="band">Top band</option><option value="left">Left column</option><option value="right">Right column</option><option value="col2">Second column</option></select></div>
+  <div class="form-row"><label>Size</label><input type="number" id="node-input-width" style="width:70px"> × <input type="number" id="node-input-height" style="width:70px"> &nbsp; Order <input type="number" id="node-input-order" style="width:70px"></div>
+  <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
+</script>
+
+<script type="text/html" data-help-name="tessera-table">
+  <p>A table of rows: batches, logs, orders, alarms.</p>
+  <h3>Inputs</h3>
+  <dl class="message-properties">
+    <dt>payload <span class="property-type">array | object</span></dt>
+    <dd>Rows as objects. In <i>replace</i> mode they replace the table; in <i>append</i> mode they are added (a single object adds one row). <code>[]</code> clears.</dd>
+    <dt class="optional">ui <span class="property-type">object</span></dt>
+    <dd><code>{ mode: 'append' }</code> for this and later messages, <code>{ columns: [...] }</code>, <code>{ label }</code>…</dd>
+  </dl>
+  <h3>Outputs</h3>
+  <dl class="message-properties">
+    <dt>payload <span class="property-type">object</span></dt>
+    <dd>The row the user clicked (or selected with Enter).</dd>
+    <dt>_client <span class="property-type">object</span></dt><dd><code>{ id }</code> of the browser.</dd>
+  </dl>
+  <h3>Details</h3>
+  <p>Columns: <b>key</b> is the row property (<code>motor.temp</code> reads nested values), <b>format</b> is text, number,
+  date (timestamps or ISO strings) or badge (green for ok/running/done, amber for warning/idle/pending,
+  red for error/fault/stopped). Click a header to sort; the search box filters on every column.
+  Only the visible rows are drawn, so thousands of rows stay fast. The server keeps at most <i>Max rows</i>.</p>
+</script>

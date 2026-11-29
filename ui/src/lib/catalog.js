@@ -293,12 +293,25 @@ export function matches(type, query) {
   return q.split(/\s+/).every((word) => hay.includes(word));
 }
 
-/** Catalog grouped by category (empty categories omitted), optionally filtered. */
-export function grouped(query = '') {
+/**
+ * Node-RED node set a widget type ships in (package.json `node-red.nodes`):
+ * one set per category, so a whole category can be disabled in Manage palette.
+ * Feedback (notifications) is in the core set, `tessera`, which is always on.
+ */
+export const nodeSet = (type) => {
+  const c = CATALOG[type]?.category;
+  return !c || c === 'feedback' ? 'tessera' : `tessera-${c}`;
+};
+
+/**
+ * Catalog grouped by category (empty categories omitted), optionally filtered.
+ * `enabled`: the widget types the editor can create (null: all).
+ */
+export function grouped(query = '', enabled = null) {
   return CATEGORIES.map((cat) => ({
     ...cat,
     items: Object.entries(CATALOG)
-      .filter(([type, c]) => c.category === cat.id && matches(type, query))
+      .filter(([type, c]) => c.category === cat.id && matches(type, query) && (!enabled || enabled.includes(type)))
       .map(([type, c]) => ({ type, ...c })),
   })).filter((g) => g.items.length);
 }

@@ -3,8 +3,9 @@
 //   node ui/scripts/build-catalog.mjs <outDir> [--llms]
 //
 // Writes <outDir>/catalog.json from the same sources the builder uses
-// (ui/src/lib/catalog.js, ui/src/lib/regions.js) plus the node defaults in
-// nodes/tessera.html, so adding a widget updates it with no extra work.
+// (ui/src/lib/catalog.js, ui/src/lib/regions.js) plus the node defaults in the
+// editor files of every node set (nodes/*.html), so adding a widget updates it
+// with no extra work.
 // With --llms it also writes <outDir>/llms-full.txt: every docs page as one
 // plain-text reference.
 import fs from 'node:fs';
@@ -54,15 +55,25 @@ const configOf = (defs) =>
     ]),
   );
 
+/** The node sets in package.json (`node-red.nodes`): { name: 'nodes/x.js' }. */
+export const nodeSets = (pkg) => pkg['node-red'].nodes;
+
+/** Every set's editor file, concatenated (each set's .js has its .html next to it). */
+export function editorHtml(pkg) {
+  return Object.values(nodeSets(pkg))
+    .map((js) => fs.readFileSync(path.join(ROOT, js.replace(/\.js$/, '.html')), 'utf8'))
+    .join('\n');
+}
+
 const options = (opts) =>
   opts?.map((o) => (typeof o === 'object' ? { value: o.value, label: o.label } : { value: o, label: o }));
 
 export async function buildCatalog() {
   const lib = (f) => import(pathToFileURL(path.join(ROOT, 'ui', 'src', 'lib', f)).href);
-  const { CATALOG, CATEGORIES, FIELDS, PAGE_TEMPLATES, configKey } = await lib('catalog.js');
+  const { CATALOG, CATEGORIES, FIELDS, PAGE_TEMPLATES, configKey, nodeSet } = await lib('catalog.js');
   const { REGIONS, TEMPLATES, NAV_STYLES, THEMES, ACCENTS } = await lib('regions.js');
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
-  const defaults = editorDefaults(fs.readFileSync(path.join(ROOT, 'nodes', 'tessera.html'), 'utf8'));
+  const defaults = editorDefaults(editorHtml(pkg));
 
   const widgets = Object.entries(CATALOG).map(([type, c]) => {
     const node = `tessera-${type}`;
@@ -72,6 +83,7 @@ export async function buildCatalog() {
       node,
       label: c.label,
       category: c.category,
+      set: nodeSet(type),
       description: c.description,
       tags: c.tags,
       placement: grid ? 'grid' : 'none',
@@ -143,6 +155,19 @@ export async function buildCatalog() {
       ),
     },
     categories: CATEGORIES.map((c) => ({ id: c.id, label: c.label })),
+    nodeSets: {
+      note: 'Node-RED node sets: each can be disabled in Manage palette (except tessera, the core). A flow that uses a type from a disabled set stops every flow of the instance until the set is enabled again. A running dashboard serves /<path>/catalog.json without the disabled ones (listed in `disabled`).',
+      sets: Object.keys(nodeSets(pkg)).map((name) => ({
+        name,
+        core: name === 'tessera',
+        types: [
+          ...(name === 'tessera' ? ['tessera-base', 'tessera-page'] : []),
+          ...Object.keys(CATALOG)
+            .filter((t) => nodeSet(t) === name)
+            .map((t) => `tessera-${t}`),
+        ],
+      })),
+    },
     widgets,
     pageTemplates: PAGE_TEMPLATES.map((t) => ({
       id: t.id,

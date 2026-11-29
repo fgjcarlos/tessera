@@ -14,7 +14,7 @@ const PAGE_KEYS = ['layout', 'regions', 'fit', 'fullWidth', 'title', 'order', 'i
 const APP_KEYS = ['nav', 'kioskRotate', 'title', 'theme', 'accent'];
 const hasWindow = typeof window !== 'undefined';
 // Must match BRIDGE in nodes/tessera.html (see the note there).
-export const BRIDGE = 7;
+export const BRIDGE = 8;
 const clone = (v) => JSON.parse(JSON.stringify(v));
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -593,6 +593,7 @@ export function relink() {
 
 function onState(m) {
   layout.linked = true;
+  if (Array.isArray(m.types)) layout.types = m.types;
   layout.stale = m.bridge !== BRIDGE;
   if (layout.relinking) {
     // Only refresh what the editor has; the drafts keep the user's pending edits.
@@ -688,6 +689,7 @@ if (layout.active && hasWindow) {
     if (!m || m.source !== 'tessera' || e.origin !== location.origin || e.source !== editor) return;
     if (m.type === 'state') onState(m);
     if (m.type === 'applied') onApplied(m);
+    if (m.type === 'types' && Array.isArray(m.types)) layout.types = m.types;
   });
   post({ type: 'hello' });
 }
