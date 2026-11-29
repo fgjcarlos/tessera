@@ -12,10 +12,65 @@
     changePage,
     appGeom,
     changeApp,
+    select,
+    clearSelection,
+    duplicate,
+    requestDelete,
+    moveToPage,
   } from '../lib/layout.svelte.js';
   import { TEMPLATES, REGIONS } from '../lib/regions.js';
+  import PagesPanel from './PagesPanel.svelte';
 
-  let { page } = $props();
+  let { page, pages = [], widgets = [] } = $props();
+  let panel = $state(null); // 'pages' | 'help' | null (the layout picker uses `picker`)
+  const selected = $derived(layout.selected.filter((id) => widgets.some((w) => w.id === id)));
+  const byId = $derived(Object.fromEntries(widgets.map((w) => [w.id, w])));
+  const names = (ids) => ids.map((id) => byId[id]?.props?.label || byId[id]?.type || id);
+
+  const SHORTCUTS = [
+    ['Click', 'Select a widget'],
+    ['Shift + click', 'Add to / remove from selection'],
+    ['Ctrl + A', 'Select every widget on the page'],
+    ['Drag', 'Move; drop on a page link to move it there'],
+    ['Corner handle', 'Resize'],
+    ['Delete', 'Delete selection'],
+    ['Ctrl + D', 'Duplicate selection'],
+    ['Ctrl + Z', 'Undo'],
+    ['Esc', 'Clear selection / close panels'],
+  ];
+
+  function open(name) {
+    panel = panel === name ? null : name;
+    picker = false;
+  }
+
+  function onKey(e) {
+    const t = e.target;
+    const typing = t?.closest?.('input, textarea, select, [contenteditable="true"]');
+    const mod = e.ctrlKey || e.metaKey;
+    if (e.key === 'Escape') {
+      if (picker || panel) {
+        picker = false;
+        panel = null;
+      } else clearSelection();
+      return;
+    }
+    if (typing || layout.confirm) return;
+    const k = e.key.toLowerCase();
+    if (mod && k === 'z' && !e.shiftKey) {
+      e.preventDefault();
+      undo();
+    } else if (mod && k === 'd') {
+      e.preventDefault();
+      if (selected.length) duplicate(selected, byId);
+    } else if (mod && k === 'a') {
+      e.preventDefault();
+      widgets.forEach((w, i) => select(w.id, i > 0));
+    } else if ((e.key === 'Delete' || e.key === 'Backspace') && selected.length) {
+      e.preventDefault();
+      requestDelete(selected, names(selected));
+    }
+  }
   const count = $derived(changeCount());
   const pg = $derived(page ? pageGeom(page) : null);
   const app = $derived(appGeom(ui.app));
@@ -89,9 +144,23 @@
   }
 </script>
 
-<svelte:window onkeydown={(e) => e.key === 'Escape' && (picker = false)} />
+<svelte:window onkeydown={onKey} />
 
 <div class="toolbar-wrap" role="toolbar" aria-label="Layout editor">
+  {#if panel === 'pages'}
+    <PagesPanel {pages} {page} onclose={() => (panel = null)} />
+  {:else if panel === 'help'}
+    <div class="help" role="dialog" aria-label="Keyboard shortcuts">
+      <p class="section">Shortcuts</p>
+      <dl>
+        {#each SHORTCUTS as [k, v] (k)}
+          <dt><kbd>{k}</kbd></dt>
+          <dd>{v}</dd>
+        {/each}
+      </dl>
+    </div>
+  {/if}
+
   {#if picker && pg}
     <div class="picker" role="dialog" aria-label="Page layout and navigation">
       <p class="section">Page layout</p>
@@ -176,13 +245,26 @@
         onchange={(e) => (location.hash = `#/${e.currentTarget.value}`)}
         aria-label="Page"
       >
-        {#each ui.pages as p (p.id)}
+        {#each pages as p (p.id)}
           <option value={p.path}>{p.title}</option>
         {/each}
       </select>
     </span>
 
-    <button class="tb text" class:open={picker} onclick={() => (picker = !picker)} title="Page layout" disabled={!pg}>
+    <button class="tb" class:open={panel === 'pages'} onclick={() => open('pages')} title="Pages">
+      <Icon name="files" size={16} />
+    </button>
+
+    <button
+      class="tb text"
+      class:open={picker}
+      onclick={() => {
+        picker = !picker;
+        panel = null;
+      }}
+      title="Page layout"
+      disabled={!pg}
+    >
       {#if pg}
         <svg viewBox="0 0 48 32" width="27" height="18" aria-hidden="true" class="mini">
           {#each thumb(pg.layout) as r, i (i)}
@@ -193,6 +275,34 @@
       {/if}
       <Icon name="chevron-up" size={14} class="chev" />
     </button>
+
+    {#if selected.length}
+      <span class="sep"></span>
+      <span class="selection">{selected.length} selected</span>
+      <button class="tb" onclick={() => duplicate(selected, byId)} title="Duplicate (Ctrl+D)">
+        <Icon name="copy" size={16} />
+      </button>
+      {#if pages.length > 1}
+        <select
+          class="move-select"
+          value=""
+          onchange={(e) => {
+            if (e.currentTarget.value) moveToPage(selected, e.currentTarget.value);
+            e.currentTarget.value = '';
+          }}
+          title="Move to another page"
+          aria-label="Move selection to page"
+        >
+          <option value="">Move to…</option>
+          {#each pages.filter((p) => p.id !== page?.id) as p (p.id)}
+            <option value={p.id}>{p.title}</option>
+          {/each}
+        </select>
+      {/if}
+      <button class="tb danger" onclick={() => requestDelete(selected, names(selected))} title="Delete (Del)">
+        <Icon name="trash-2" size={16} />
+      </button>
+    {/if}
 
     <span class="sep"></span>
 
@@ -210,6 +320,9 @@
     <button class="tb text" onclick={() => apply(false)} disabled={!count || !layout.linked}>Apply</button>
     <button class="tb text primary" onclick={() => apply(true)} disabled={!count || !layout.linked}>
       <Icon name="rocket" size={15} /> Apply & deploy
+    </button>
+    <button class="tb" class:open={panel === 'help'} onclick={() => open('help')} title="Keyboard shortcuts">
+      <Icon name="circle-help" size={16} />
     </button>
   </div>
 </div>
@@ -437,6 +550,58 @@
     background: var(--accent);
     color: var(--accent-fg);
     filter: brightness(1.08);
+  }
+  .selection {
+    padding: 0 6px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--accent);
+    white-space: nowrap;
+  }
+  .tb.danger:hover:not(:disabled) {
+    color: var(--alarm);
+  }
+  .move-select {
+    height: 30px;
+    padding: 0 8px;
+    border-radius: 8px;
+    border: 1px solid var(--line-strong);
+    background: var(--surface-2);
+    color: var(--fg);
+    font: inherit;
+    font-size: 12.5px;
+  }
+  .help {
+    width: min(360px, calc(100vw - 24px));
+    padding: 12px 14px;
+    border-radius: 14px;
+    border: 1px solid var(--line-strong);
+    background: color-mix(in srgb, var(--surface) 96%, transparent);
+    box-shadow: 0 20px 50px -12px rgb(0 0 0 / 0.5);
+    backdrop-filter: blur(16px);
+  }
+  dl {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 7px 12px;
+    margin: 0;
+    font-size: 12.5px;
+  }
+  dt {
+    white-space: nowrap;
+  }
+  dd {
+    margin: 0;
+    color: var(--muted);
+  }
+  kbd {
+    padding: 1px 6px;
+    border-radius: 5px;
+    border: 1px solid var(--line-strong);
+    background: var(--surface-2);
+    font: inherit;
+    font-size: 11.5px;
+    font-weight: 600;
   }
   .count {
     padding: 0 10px;

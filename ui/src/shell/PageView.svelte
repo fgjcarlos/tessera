@@ -13,6 +13,8 @@
     reorder,
     cancelCreate,
     discardCreated,
+    select,
+    clearSelection,
   } from '../lib/layout.svelte.js';
   import { REGIONS, STEPS, template, gridStyle, regionFor, sizeOf, snap } from '../lib/regions.js';
 
@@ -84,10 +86,27 @@
     e.preventDefault();
     if (!fromPalette) begin(w.id);
     let lastKey = '';
-    ghost = { x: e.clientX, y: e.clientY, text: label(w) };
+    let moved = fromPalette;
+    let shift = e.shiftKey;
+    const x0 = e.clientX;
+    const y0 = e.clientY;
+    if (moved) ghost = { x: x0, y: y0, text: label(w) };
 
     const move = (ev) => {
-      ghost = { ...ghost, x: ev.clientX, y: ev.clientY };
+      // a click (no real movement) selects instead of moving
+      if (!moved && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 5) return;
+      moved = true;
+      ghost = { x: ev.clientX, y: ev.clientY, text: label(w) };
+
+      // over a page link (navigation): move the widget to that page on release
+      const link = document.elementFromPoint(ev.clientX, ev.clientY)?.closest('[data-page-drop]');
+      const dropTo = link?.dataset.pageDrop;
+      if (dropTo && dropTo !== page.id) {
+        layout.dropPage = dropTo;
+        ghost = { ...ghost, text: `Move to ${link.textContent.trim()}` };
+        return;
+      }
+      layout.dropPage = null;
       // Hit-test against each cell's final grid position (offsetLeft/Top ignore
       // the FLIP transforms), so fast drags don't react to cells mid-animation.
       const x = ev.clientX;
@@ -149,8 +168,16 @@
     };
     track(move, () => {
       ghost = null;
-      // dropped outside the page: the palette drag creates nothing
-      if (fromPalette && !lastKey) cancelCreate(w.id);
+      const dropPage = layout.dropPage;
+      layout.dropPage = null;
+      if (dropPage) {
+        set(w.id, { page: dropPage, region: 'main', order: 99999 });
+        clearSelection();
+      } else if (fromPalette && !lastKey) {
+        cancelCreate(w.id); // dropped outside the page: the palette drag creates nothing
+      } else if (!moved) {
+        select(w.id, shift);
+      }
     });
   }
 
@@ -252,6 +279,8 @@
 </script>
 
 {#snippet board(items, region)}
+  <!-- pointer-only convenience: clicking the background clears the selection (keyboard: Esc) -->
+  <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div
     class="board {region}"
     class:stack={isStack(region)}
@@ -260,6 +289,7 @@
     class:fill={pg.fit && region !== 'band'}
     data-region={layout.active ? region : undefined}
     style:min-height={minHeight(region)}
+    onpointerdown={(e) => layout.active && e.target === e.currentTarget && clearSelection()}
   >
     {#each items as { w, g } (w.id)}
       {@const C = registry[w.type]}
@@ -277,6 +307,7 @@
           <div
             class="edit-overlay"
             class:active={layout.dragging === w.id}
+            class:selected={layout.selected.includes(w.id)}
             onpointerdown={(e) => startMove(e, w)}
             role="button"
             tabindex="-1"
@@ -567,6 +598,15 @@
   .edit-overlay:hover {
     outline-color: color-mix(in srgb, var(--accent) 70%, transparent);
     background: color-mix(in srgb, var(--accent) 4%, transparent);
+  }
+  .edit-overlay.selected {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+    background: color-mix(in srgb, var(--accent) 7%, transparent);
+  }
+  .edit-overlay.selected .chip,
+  .edit-overlay.selected .resize {
+    opacity: 1;
   }
   .edit-overlay.active {
     cursor: grabbing;

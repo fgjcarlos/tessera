@@ -1,20 +1,25 @@
 <script>
   import { ui } from './lib/store.svelte.js';
   import { resolved } from './lib/theme.svelte.js';
-  import { layout, syncFromWidgets, pageGeom, appGeom, createdWidgets } from './lib/layout.svelte.js';
+  import { layout, syncFromWidgets, pageGeom, appGeom, pageList, pageWidgets } from './lib/layout.svelte.js';
   import Icon from './lib/Icon.svelte';
   import StatusPill from './shell/StatusPill.svelte';
   import ThemeToggle from './shell/ThemeToggle.svelte';
   import PageView from './shell/PageView.svelte';
   import EditToolbar from './shell/EditToolbar.svelte';
   import Palette from './shell/Palette.svelte';
+  import ConfirmDelete from './shell/ConfirmDelete.svelte';
 
-  const page = $derived(ui.pages.find((p) => p.path === ui.route) ?? ui.pages[0]);
-  const widgets = $derived([
-    ...Object.values(ui.widgets).filter((w) => w.page === page?.id && (layout.active || w.props.visible !== false)),
-    // builder: widgets created in this session or not deployed yet
-    ...(layout.active && page ? createdWidgets(page.id) : []),
-  ]);
+  // In the builder, pages and widgets include unapplied/undeployed changes.
+  const pages = $derived(layout.active ? pageList() : ui.pages);
+  const page = $derived(pages.find((p) => p.path === ui.route) ?? pages[0]);
+  const widgets = $derived(
+    layout.active
+      ? page
+        ? pageWidgets(page.id)
+        : []
+      : Object.values(ui.widgets).filter((w) => w.page === page?.id && w.props.visible !== false),
+  );
   const app = $derived(appGeom(ui.app));
   const nav = $derived(app.nav);
   const sideNav = $derived(nav === 'sidebar' || nav === 'sidebar-topbar');
@@ -73,22 +78,22 @@
 
   // Rotate pages; pause for 30 s after someone touches the screen.
   $effect(() => {
-    if (nav !== 'kiosk' || layout.active || !app.kioskRotate || ui.pages.length < 2) return;
+    if (nav !== 'kiosk' || layout.active || !app.kioskRotate || pages.length < 2) return;
     const t = setInterval(() => {
       if (Date.now() - lastActivity < 30000) return;
-      const i = ui.pages.findIndex((p) => p.id === page?.id);
-      go(ui.pages[(i + 1) % ui.pages.length]);
+      const i = pages.findIndex((p) => p.id === page?.id);
+      go(pages[(i + 1) % pages.length]);
     }, app.kioskRotate * 1000);
     return () => clearInterval(t);
   });
 
   function kioskKeys(e) {
-    if (nav !== 'kiosk' || layout.active || ui.pages.length < 2) return;
+    if (nav !== 'kiosk' || layout.active || pages.length < 2) return;
     if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
     activity();
-    const i = ui.pages.findIndex((p) => p.id === page?.id);
-    const n = ui.pages.length;
-    go(ui.pages[(i + (e.key === 'ArrowRight' ? 1 : n - 1)) % n]);
+    const i = pages.findIndex((p) => p.id === page?.id);
+    const n = pages.length;
+    go(pages[(i + (e.key === 'ArrowRight' ? 1 : n - 1)) % n]);
   }
 </script>
 
@@ -110,10 +115,12 @@
 
 {#snippet sideLinks(compact = false)}
   <nav class="flex flex-col gap-0.5" aria-label="Pages">
-    {#each ui.pages as p (p.id)}
+    {#each pages as p (p.id)}
       {@const current = p.id === page?.id}
       <a
         href={href(p)}
+        data-page-drop={layout.active ? p.id : undefined}
+        class:drop-target={layout.dropPage === p.id}
         title={compact ? p.title : undefined}
         class="flex items-center gap-3 rounded-lg py-2 text-sm transition-colors
           {compact ? 'justify-center px-0' : 'px-3'}
@@ -176,9 +183,9 @@
     {#if !layout.active}
       <div class="kiosk-hud" class:visible={showKioskUi || ui.status !== 'live'}>
         <StatusPill compact />
-        {#if ui.pages.length > 1}
+        {#if pages.length > 1}
           <span class="flex items-center gap-1.5">
-            {#each ui.pages as p (p.id)}
+            {#each pages as p (p.id)}
               <a
                 href={href(p)}
                 class="kiosk-dot"
@@ -256,12 +263,14 @@
     <header class="sticky top-0 z-10 border-b border-line bg-bg/80 backdrop-blur-xl">
       <div class="mx-auto flex h-14 items-center gap-6 px-4 md:px-6 {pg?.fullWidth ? 'max-w-none' : 'max-w-[1600px]'}">
         {@render brand()}
-        {#if ui.pages.length > 1}
+        {#if pages.length > 1}
           <nav class="top-links hidden h-full min-w-0 flex-1 md:flex" aria-label="Pages">
-            {#each ui.pages as p (p.id)}
+            {#each pages as p (p.id)}
               {@const current = p.id === page?.id}
               <a
                 href={href(p)}
+                data-page-drop={layout.active ? p.id : undefined}
+                class:drop-target={layout.dropPage === p.id}
                 class="top-link relative flex h-full shrink-0 items-center gap-2 px-3 text-sm whitespace-nowrap transition-colors
                   {current ? 'font-medium text-fg' : 'text-muted hover:text-fg'}"
                 class:current
@@ -276,7 +285,7 @@
         <div class="ml-auto flex shrink-0 items-center gap-2">
           <StatusPill />
           <ThemeToggle />
-          {#if ui.pages.length > 1}
+          {#if pages.length > 1}
             <button
               class="-mr-1 grid size-9 place-items-center rounded-lg text-muted hover:bg-surface-2 hover:text-fg md:hidden"
               onclick={() => (drawer = !drawer)}
@@ -300,7 +309,8 @@
 
 {#if layout.active}
   <Palette {page} />
-  <EditToolbar {page} />
+  <EditToolbar {page} {pages} {widgets} />
+  {#if layout.confirm}<ConfirmDelete />{/if}
 {/if}
 
 <style>
@@ -379,6 +389,13 @@
     }
   }
 
+  /* builder: a page link under a dragged widget */
+  .drop-target {
+    outline: 2px dashed var(--accent);
+    outline-offset: -2px;
+    background: var(--accent-soft) !important;
+    color: var(--fg) !important;
+  }
   .drawer {
     animation: slide-in 0.2s ease-out;
   }

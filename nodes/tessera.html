@@ -353,9 +353,9 @@
   //   editor → dashboard  { source: 'tessera', type: 'applied', count, deployed }
   // Changes become regular editor edits: undoable (Ctrl+Z) and applied on Deploy.
   const WIDGETS = ['button', 'switch', 'slider', 'stat', 'gauge', 'chart'].map((t) => 'tessera-' + t);
-  const LAYOUT_KEYS = ['width', 'height', 'order', 'region'];
+  const LAYOUT_KEYS = ['width', 'height', 'order', 'region', 'page'];
   const REGION_IDS = ['main', 'side', 'band', 'left', 'right', 'col2'];
-  const PAGE_KEYS = ['layout', 'regions', 'fit', 'fullWidth'];
+  const PAGE_KEYS = ['layout', 'regions', 'fit', 'fullWidth', 'title', 'order'];
   const NAV_STYLES = ['topbar', 'sidebar', 'sidebar-topbar', 'kiosk'];
   const windows = new Set();
 
@@ -371,6 +371,7 @@
         region: REGION_IDS.includes(n.region) ? n.region : 'main',
         type: n.type.replace('tessera-', ''),
         cfg: previewConfig(n),
+        wired: RED.nodes.filterLinks({ source: n }).length + RED.nodes.filterLinks({ target: n }).length > 0,
       };
     });
     return out;
@@ -519,6 +520,10 @@
     RED.nodes.eachConfig((n) => {
       if (n.type !== 'tessera-page') return;
       out[n.id] = {
+        title: n.title || 'Page',
+        path: n.path || n.id,
+        order: Number(n.order) || 0,
+        icon: n.uiIcon || '',
         layout: n.layout || 'grid',
         regions: n.regions && typeof n.regions === 'object' ? n.regions : {},
         fit: n.fit === true,
@@ -528,10 +533,17 @@
     return out;
   }
 
-  function applyLayout(changes, pages, apps, create) {
+  function applyLayout(m) {
     const wasDirty = RED.nodes.dirty();
     const events = [];
-    Object.keys(changes || {}).forEach((id) => {
+    // New pages first: widgets created or moved in the same apply may use them.
+    const pageMap = createPages(m.createPages, m.appId, events, wasDirty);
+    const mapPage = (id) => pageMap[id] || id;
+    const changes = m.changes || {};
+    const pages = m.pages || {};
+    const apps = m.apps;
+    const create = (m.create || []).map((c) => Object.assign({}, c, { page: mapPage(c.page) }));
+    Object.keys(changes).forEach((id) => {
       const n = RED.nodes.node(id);
       if (!n || !WIDGETS.includes(n.type)) return;
       const old = {};
@@ -539,7 +551,11 @@
         if (!(k in changes[id])) return;
         let v = changes[id][k];
         if (k === 'region') v = REGION_IDS.includes(v) ? v : 'main';
-        else v = Math.max(k === 'order' ? 0 : 1, Math.min(k === 'width' ? 12 : 99, Math.round(Number(v) || 0)));
+        else if (k === 'page') {
+          v = mapPage(v);
+          const pg = RED.nodes.node(v);
+          if (!pg || pg.type !== 'tessera-page') return;
+        } else v = Math.max(k === 'order' ? 0 : 1, Math.min(k === 'width' ? 12 : 99, Math.round(Number(v) || 0)));
         if (String(n[k]) === String(v)) return;
         old[k] = n[k];
         n[k] = v;
@@ -558,6 +574,8 @@
         let v = pages[id][k];
         if (k === 'fit' || k === 'fullWidth') v = v === true;
         if (k === 'layout') v = String(v);
+        if (k === 'title') v = String(v).trim() || n.title;
+        if (k === 'order') v = Math.max(0, Math.round(Number(v) || 0));
         if (k === 'regions') v = v && typeof v === 'object' ? JSON.parse(JSON.stringify(v)) : {};
         if (JSON.stringify(n[k]) === JSON.stringify(v)) return;
         old[k] = n[k];
@@ -588,13 +606,118 @@
       n.changed = true;
       n.dirty = true;
     });
-    const created = createWidgets(create, events, wasDirty);
+    const copies = create.filter((c) => c.copyOf && RED.nodes.node(c.copyOf));
+    const created = Object.assign(
+      createWidgets(create.filter((c) => copies.indexOf(c) === -1), events, wasDirty),
+      copyWidgets(copies, events, wasDirty),
+    );
+    const deleted = deleteWidgets(m.deleteWidgets, events, wasDirty);
+    const deletedPages = deletePages(m.deletePages, events, wasDirty);
     if (events.length) {
       RED.history.push({ t: 'multi', events: events, dirty: wasDirty });
       RED.nodes.dirty(true);
       RED.view.redraw(true);
     }
-    return { count: events.length, created: created };
+    return { count: events.length, created: created, createdPages: pageMap, deleted: deleted, deletedPages: deletedPages };
+  }
+
+  // ---------------------------------------------------------- builder: manage
+  function createPages(list, appId, events, wasDirty) {
+    const mapping = {};
+    if (!Array.isArray(list) || !list.length) return mapping;
+    let base = appId ? RED.nodes.node(appId) : null;
+    if (!base || base.type !== 'tessera-base') {
+      base = null;
+      RED.nodes.eachConfig((n) => { if (!base && n.type === 'tessera-base') base = n; });
+    }
+    if (!base) return mapping;
+    const pages = list.map((p) => {
+      const id = RED.nodes.id();
+      mapping[p.id] = id;
+      return {
+        id: id, type: 'tessera-page', base: base.id,
+        title: String(p.title || 'Page'), path: String(p.path || id), order: Math.round(Number(p.order) || 0),
+        layout: p.layout || 'grid', regions: {}, fit: false, fullWidth: false, uiIcon: p.icon || '',
+      };
+    });
+    RED.nodes.import(pages, { generateIds: false, reimport: true, markChanged: true, applyNodeDefaults: true });
+    events.push({ t: 'add', nodes: pages.map((p) => p.id), dirty: wasDirty });
+    return mapping;
+  }
+
+  // Duplicates: full copy of the source node (payload, topic…), next to it, same group, no wires.
+  function copyWidgets(list, events, wasDirty) {
+    const mapping = {};
+    if (!list.length) return mapping;
+    const toImport = [];
+    const groupOf = {};
+    list.forEach((c, i) => {
+      const src = RED.nodes.node(c.copyOf);
+      const def = src._def;
+      const id = RED.nodes.id();
+      mapping[c.id] = id;
+      const node = { id: id, type: src.type, z: src.z, x: src.x + 30, y: src.y + 50 + i * 10 };
+      Object.keys(def.defaults || {}).forEach((k) => {
+        if (src[k] !== undefined) node[k] = JSON.parse(JSON.stringify(src[k]));
+      });
+      const outputs = src.outputs !== undefined ? src.outputs : def.outputs || 0;
+      node.wires = Array.from({ length: outputs }, () => []);
+      Object.assign(node, { page: c.page, region: c.region, width: c.width, height: c.height, order: c.order });
+      toImport.push(node);
+      if (src.g) groupOf[id] = src.g;
+    });
+    const result = RED.nodes.import(toImport, { generateIds: false, reimport: true, markChanged: true, applyNodeDefaults: true });
+    events.push({ t: 'add', nodes: result.nodes.map((n) => n.id), dirty: wasDirty });
+    Object.keys(groupOf).forEach((id) => {
+      const g = RED.nodes.group(groupOf[id]);
+      const n = RED.nodes.node(id);
+      if (!g || !n) return;
+      n.w = nodeWidth(n._def.label ? n._def.label.call(n) : n.type);
+      n.h = 30;
+      RED.group.addToGroup(g, [n]);
+      events.push({ t: 'addToGroup', group: g, nodes: [n], dirty: wasDirty });
+    });
+    return mapping;
+  }
+
+  // Same as deleting in the editor: wires go too; undo restores node, wires and group.
+  function deleteWidgets(ids, events, wasDirty) {
+    const nodes = [];
+    let links = [];
+    (ids || []).forEach((id) => {
+      const n = RED.nodes.node(id);
+      if (!n || !WIDGETS.includes(n.type)) return;
+      const removed = RED.nodes.remove(id);
+      nodes.push(n);
+      (removed.nodes || []).forEach((x) => nodes.push(x));
+      links = links.concat(removed.links || []);
+      if (n.g) {
+        const g = RED.nodes.group(n.g);
+        if (g) {
+          const i = g.nodes.indexOf(n);
+          if (i > -1) g.nodes.splice(i, 1);
+          RED.group.markDirty(g);
+        }
+      }
+    });
+    if (nodes.length) events.push({ t: 'delete', nodes: nodes, links: links, groups: [], dirty: wasDirty });
+    return nodes.length;
+  }
+
+  // Only empty pages: widgets must be moved or deleted first.
+  function deletePages(ids, events, wasDirty) {
+    const nodes = [];
+    (ids || []).forEach((id) => {
+      const n = RED.nodes.node(id);
+      if (!n || n.type !== 'tessera-page') return;
+      let used = false;
+      RED.nodes.eachNode((w) => { if (WIDGETS.includes(w.type) && w.page === id) used = true; });
+      if (used) return;
+      RED.nodes.remove(id);
+      nodes.push(n);
+    });
+    if (nodes.length) events.push({ t: 'delete', nodes: nodes, links: [], groups: [], dirty: wasDirty });
+    return nodes.length;
   }
 
   window.addEventListener('message', (e) => {
@@ -603,17 +726,25 @@
     const reply = (msg) => e.source.postMessage(Object.assign({ source: 'tessera' }, msg), e.origin);
     if (m.type === 'hello') reply({ type: 'state', widgets: widgetState(), pages: pageState(), apps: appState() });
     if (m.type === 'apply') {
-      const res = applyLayout(m.changes, m.pages, m.apps, m.create);
+      const res = applyLayout(m);
       const count = res.count;
       const made = Object.keys(res.created).length;
+      const pagesMade = Object.keys(res.createdPages).length;
       let deployed = false;
       if (m.deploy && RED.nodes.dirty()) {
         RED.actions.invoke('core:deploy-flows');
         deployed = true;
       }
-      if (count && !made) RED.notify('Tessera: layout updated (' + count + ' change' + (count > 1 ? 's' : '') + ')' + (deployed ? ', deploying…' : '. Deploy to publish it.'), 'success');
-      if (made) RED.notify('Tessera: created ' + made + ' widget' + (made > 1 ? 's' : '') + ' in the "' + UI_TAB + '" flow' + (deployed ? ', deploying…' : '. Wire them to your logic and deploy.'), 'success');
-      reply({ type: 'applied', count: count, deployed: deployed, created: res.created });
+      if (count) {
+        const parts = [];
+        if (made) parts.push('created ' + made + ' widget' + (made > 1 ? 's' : '') + ' in the "' + UI_TAB + '" flow');
+        if (res.deleted) parts.push('deleted ' + res.deleted + ' widget' + (res.deleted > 1 ? 's' : ''));
+        if (pagesMade) parts.push('added ' + pagesMade + ' page' + (pagesMade > 1 ? 's' : ''));
+        if (res.deletedPages) parts.push('removed ' + res.deletedPages + ' page' + (res.deletedPages > 1 ? 's' : ''));
+        if (!parts.length) parts.push('layout updated');
+        RED.notify('Tessera: ' + parts.join(', ') + (deployed ? '. Deploying…' : made ? '. Wire them to your logic and deploy.' : '. Deploy to publish.'), 'success');
+      }
+      reply({ type: 'applied', count: count, deployed: deployed, created: res.created, createdPages: res.createdPages });
     }
   });
 
