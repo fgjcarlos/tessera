@@ -1,7 +1,7 @@
 <script>
   import { ui } from './lib/store.svelte.js';
   import { resolved } from './lib/theme.svelte.js';
-  import { layout, syncFromWidgets, pageGeom } from './lib/layout.svelte.js';
+  import { layout, syncFromWidgets, pageGeom, appGeom } from './lib/layout.svelte.js';
   import Icon from './lib/Icon.svelte';
   import StatusPill from './shell/StatusPill.svelte';
   import ThemeToggle from './shell/ThemeToggle.svelte';
@@ -12,9 +12,29 @@
   const widgets = $derived(
     Object.values(ui.widgets).filter((w) => w.page === page?.id && (layout.active || w.props.visible !== false)),
   );
-  const sidebarNav = $derived(ui.app.nav === 'sidebar');
+  const app = $derived(appGeom(ui.app));
+  const nav = $derived(app.nav);
+  const sideNav = $derived(nav === 'sidebar' || nav === 'sidebar-topbar');
   const pg = $derived(page ? pageGeom(page) : null);
-  let drawer = $state(false);
+
+  let drawer = $state(false); // phone navigation (drawer or dropdown)
+
+  // Collapsed sidebar is a per-viewer preference.
+  const COLLAPSE_KEY = 'tessera.nav.collapsed';
+  let collapsed = $state(load());
+  function load() {
+    try {
+      return localStorage.getItem(COLLAPSE_KEY) === '1';
+    } catch {
+      return false;
+    }
+  }
+  function toggleCollapsed() {
+    collapsed = !collapsed;
+    try {
+      localStorage.setItem(COLLAPSE_KEY, collapsed ? '1' : '0');
+    } catch {}
+  }
 
   $effect(() => {
     const root = document.documentElement;
@@ -28,49 +48,92 @@
     if (layout.active && ui.widgets) syncFromWidgets();
   });
 
-  // Close the mobile drawer when navigating.
+  // Close phone navigation when navigating.
   $effect(() => {
     void ui.route;
     drawer = false;
   });
 
   const href = (p) => `${layout.active ? '?edit=1' : ''}#/${p.path}`;
+  const go = (p) => (location.hash = `#/${p.path}`);
+
+  // ------------------------------------------------------------ kiosk
+  let lastActivity = 0; // no interaction yet: rotation starts right away
+  let showKioskUi = $state(false);
+  let hideTimer;
+  function activity() {
+    lastActivity = Date.now();
+    showKioskUi = true;
+    clearTimeout(hideTimer);
+    hideTimer = setTimeout(() => (showKioskUi = false), 3000);
+  }
+
+  // Rotate pages; pause for 30 s after someone touches the screen.
+  $effect(() => {
+    if (nav !== 'kiosk' || layout.active || !app.kioskRotate || ui.pages.length < 2) return;
+    const t = setInterval(() => {
+      if (Date.now() - lastActivity < 30000) return;
+      const i = ui.pages.findIndex((p) => p.id === page?.id);
+      go(ui.pages[(i + 1) % ui.pages.length]);
+    }, app.kioskRotate * 1000);
+    return () => clearInterval(t);
+  });
+
+  function kioskKeys(e) {
+    if (nav !== 'kiosk' || layout.active || ui.pages.length < 2) return;
+    if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+    activity();
+    const i = ui.pages.findIndex((p) => p.id === page?.id);
+    const n = ui.pages.length;
+    go(ui.pages[(i + (e.key === 'ArrowRight' ? 1 : n - 1)) % n]);
+  }
 </script>
 
-{#snippet brand()}
-  <div class="flex min-w-0 items-center gap-2.5">
+<svelte:window
+  onkeydown={(e) => {
+    if (e.key === 'Escape') drawer = false;
+    kioskKeys(e);
+  }}
+  onpointermove={() => nav === 'kiosk' && activity()}
+  onpointerdown={() => nav === 'kiosk' && activity()}
+/>
+
+{#snippet brand(compact = false)}
+  <div class="flex min-w-0 items-center gap-2.5" class:justify-center={compact}>
     <span class="size-2.5 shrink-0 rounded-[3px] bg-accent"></span>
-    <span class="truncate text-[15px] font-semibold tracking-tight">{ui.app.title}</span>
+    {#if !compact}<span class="truncate text-[15px] font-semibold tracking-tight">{ui.app.title}</span>{/if}
   </div>
 {/snippet}
 
-{#snippet sideLinks()}
+{#snippet sideLinks(compact = false)}
   <nav class="flex flex-col gap-0.5" aria-label="Pages">
     {#each ui.pages as p (p.id)}
       {@const current = p.id === page?.id}
       <a
         href={href(p)}
-        class="flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors
+        title={compact ? p.title : undefined}
+        class="flex items-center gap-3 rounded-lg py-2 text-sm transition-colors
+          {compact ? 'justify-center px-0' : 'px-3'}
           {current ? 'bg-surface-3 font-medium text-fg' : 'text-muted hover:bg-surface-2 hover:text-fg'}"
         aria-current={current ? 'page' : undefined}
       >
-        <span class="grid size-5 place-items-center {current ? 'text-accent' : ''}">
+        <span class="grid size-5 shrink-0 place-items-center {current ? 'text-accent' : ''}">
           <Icon name={p.icon || 'layout-grid'} size={17} />
         </span>
-        <span class="truncate">{p.title}</span>
+        {#if compact}<span class="sr-only">{p.title}</span>{:else}<span class="truncate">{p.title}</span>{/if}
       </a>
     {/each}
   </nav>
 {/snippet}
 
-{#snippet content()}
+{#snippet content(showTitle = true)}
   <main
-    class="mx-auto px-4 py-5 md:px-6 md:py-6 {pg?.fullWidth ? 'max-w-none' : 'max-w-[1600px]'}"
+    class="mx-auto w-full px-4 py-5 md:px-6 md:py-6 {pg?.fullWidth ? 'max-w-none' : 'max-w-[1600px]'}"
     class:pb-32={layout.active}
     class:fit-main={pg?.fit}
   >
     {#if page}
-      <h1 class="mb-4 text-xl font-semibold tracking-tight md:mb-5">{page.title}</h1>
+      {#if showTitle}<h1 class="mb-4 text-xl font-semibold tracking-tight md:mb-5">{page.title}</h1>{/if}
       <PageView {page} {widgets} />
     {:else if ui.status === 'live'}
       <div class="grid place-items-center py-32 text-center">
@@ -81,69 +144,124 @@
   </main>
 {/snippet}
 
-{#if sidebarNav}
-  <!-- ---------------------------------------------------- sidebar navigation -->
-  <div class="chrome-sidebar min-h-dvh lg:pl-64">
-    <aside class="fixed inset-y-0 left-0 z-20 hidden w-64 flex-col border-r border-line bg-surface lg:flex">
-      <div class="flex h-16 items-center px-5">{@render brand()}</div>
-      <div class="flex-1 overflow-y-auto px-3 py-2">{@render sideLinks()}</div>
-      <div class="flex items-center justify-between border-t border-line px-4 py-3">
-        <StatusPill compact={false} />
-        <ThemeToggle />
+{#snippet drawerPanel()}
+  {#if drawer}
+    <div class="fixed inset-0 z-30 lg:hidden" role="dialog" aria-modal="true" aria-label="Navigation">
+      <button class="absolute inset-0 bg-black/50" onclick={() => (drawer = false)} aria-label="Close navigation"
+      ></button>
+      <div class="drawer absolute inset-y-0 left-0 flex w-72 max-w-[85vw] flex-col bg-surface shadow-2xl">
+        <div class="flex h-14 items-center justify-between px-4">
+          {@render brand()}
+          <button
+            class="grid size-9 place-items-center rounded-lg text-muted hover:bg-surface-2"
+            onclick={() => (drawer = false)}
+            aria-label="Close navigation"
+          >
+            <Icon name="x" size={20} />
+          </button>
+        </div>
+        <div class="px-3 py-2">{@render sideLinks()}</div>
+      </div>
+    </div>
+  {/if}
+{/snippet}
+
+{#if nav === 'kiosk'}
+  <!-- ---------------------------------------------------------------- kiosk -->
+  <div class="chrome-kiosk min-h-dvh">
+    {@render content(true)}
+    {#if !layout.active}
+      <div class="kiosk-hud" class:visible={showKioskUi || ui.status !== 'live'}>
+        <StatusPill compact />
+        {#if ui.pages.length > 1}
+          <span class="flex items-center gap-1.5">
+            {#each ui.pages as p (p.id)}
+              <a
+                href={href(p)}
+                class="kiosk-dot"
+                class:current={p.id === page?.id}
+                aria-label={p.title}
+                aria-current={p.id === page?.id ? 'page' : undefined}
+              ></a>
+            {/each}
+          </span>
+        {/if}
+      </div>
+    {/if}
+  </div>
+{:else if sideNav}
+  <!-- --------------------------------------------- sidebar (+ optional top bar) -->
+  <div class="chrome-side min-h-dvh" class:with-topbar={nav === 'sidebar-topbar'} class:collapsed>
+    <aside class="side-nav fixed inset-y-0 left-0 z-20 hidden flex-col border-r border-line bg-surface lg:flex">
+      <div class="flex h-16 items-center" class:px-5={!collapsed} class:justify-center={collapsed}>
+        {@render brand(collapsed)}
+      </div>
+      <div class="flex-1 overflow-y-auto py-2" class:px-3={!collapsed} class:px-2.5={collapsed}>
+        {@render sideLinks(collapsed)}
+      </div>
+      <div
+        class="flex items-center gap-2 border-t border-line px-3 py-3"
+        class:flex-col={collapsed}
+        class:justify-between={!collapsed}
+      >
+        {#if nav === 'sidebar'}
+          <StatusPill compact={collapsed} />
+          <ThemeToggle />
+        {/if}
+        <button
+          class="grid size-8 place-items-center rounded-lg text-muted transition-colors hover:bg-surface-2 hover:text-fg"
+          class:ml-auto={nav === 'sidebar-topbar' && !collapsed}
+          onclick={toggleCollapsed}
+          aria-label={collapsed ? 'Expand navigation' : 'Collapse navigation'}
+          title={collapsed ? 'Expand' : 'Collapse'}
+        >
+          <Icon name={collapsed ? 'panel-left-open' : 'panel-left-close'} size={18} stroke={1.8} />
+        </button>
       </div>
     </aside>
 
-    <header
-      class="sticky top-0 z-10 flex h-14 items-center gap-3 border-b border-line bg-bg/80 px-4 backdrop-blur-xl lg:hidden"
-    >
-      <button
-        class="grid size-9 place-items-center rounded-lg text-muted hover:bg-surface-2 hover:text-fg"
-        onclick={() => (drawer = true)}
-        aria-label="Open navigation"
+    <div class="side-content">
+      <header
+        class="sticky top-0 z-10 flex h-14 items-center gap-3 border-b border-line bg-bg/80 px-4 backdrop-blur-xl md:px-6
+          {nav === 'sidebar' ? 'lg:hidden' : ''}"
       >
-        <Icon name="menu" size={20} />
-      </button>
-      <div class="min-w-0 flex-1">{@render brand()}</div>
-      <StatusPill compact />
-      <ThemeToggle />
-    </header>
-
-    {#if drawer}
-      <div class="fixed inset-0 z-30 lg:hidden" role="dialog" aria-modal="true" aria-label="Navigation">
-        <button class="absolute inset-0 bg-black/50" onclick={() => (drawer = false)} aria-label="Close navigation"
-        ></button>
-        <div class="drawer absolute inset-y-0 left-0 flex w-72 max-w-[85vw] flex-col bg-surface shadow-2xl">
-          <div class="flex h-14 items-center justify-between px-4">
-            {@render brand()}
-            <button
-              class="grid size-9 place-items-center rounded-lg text-muted hover:bg-surface-2"
-              onclick={() => (drawer = false)}
-              aria-label="Close navigation"
-            >
-              <Icon name="x" size={20} />
-            </button>
+        <button
+          class="-ml-1 grid size-9 place-items-center rounded-lg text-muted hover:bg-surface-2 hover:text-fg lg:hidden"
+          onclick={() => (drawer = true)}
+          aria-label="Open navigation"
+        >
+          <Icon name="menu" size={20} />
+        </button>
+        {#if nav === 'sidebar-topbar' && page}
+          <div class="flex min-w-0 flex-1 items-center gap-2.5">
+            <span class="hidden text-accent lg:inline"><Icon name={page.icon || 'layout-grid'} size={18} /></span>
+            <h1 class="truncate text-[15px] font-semibold tracking-tight">{page.title}</h1>
           </div>
-          <div class="px-3 py-2">{@render sideLinks()}</div>
-        </div>
-      </div>
-    {/if}
-
-    {@render content()}
+        {:else}
+          <div class="min-w-0 flex-1">{@render brand()}</div>
+        {/if}
+        <StatusPill compact />
+        <ThemeToggle />
+      </header>
+      {@render content(nav === 'sidebar')}
+    </div>
+    {@render drawerPanel()}
   </div>
 {:else}
-  <!-- ------------------------------------------------------- tab navigation -->
-  <div class="chrome-tabs min-h-dvh">
+  <!-- -------------------------------------------------------------- top bar -->
+  <div class="chrome-top min-h-dvh">
     <header class="sticky top-0 z-10 border-b border-line bg-bg/80 backdrop-blur-xl">
-      <div class="mx-auto flex h-14 max-w-[1600px] items-center gap-4 px-4 md:px-6">
+      <div class="mx-auto flex h-14 items-center gap-6 px-4 md:px-6 {pg?.fullWidth ? 'max-w-none' : 'max-w-[1600px]'}">
         {@render brand()}
         {#if ui.pages.length > 1}
-          <nav class="-mx-1 flex min-w-0 flex-1 gap-1 overflow-x-auto px-1" aria-label="Pages">
+          <nav class="top-links hidden h-full min-w-0 flex-1 md:flex" aria-label="Pages">
             {#each ui.pages as p (p.id)}
               {@const current = p.id === page?.id}
               <a
                 href={href(p)}
-                class="flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm whitespace-nowrap transition-colors
-                  {current ? 'bg-surface-3 font-medium text-fg' : 'text-muted hover:bg-surface-2 hover:text-fg'}"
+                class="top-link relative flex h-full shrink-0 items-center gap-2 px-3 text-sm whitespace-nowrap transition-colors
+                  {current ? 'font-medium text-fg' : 'text-muted hover:text-fg'}"
+                class:current
                 aria-current={current ? 'page' : undefined}
               >
                 {#if p.icon}<Icon name={p.icon} size={15} class={current ? 'text-accent' : ''} />{/if}
@@ -151,16 +269,29 @@
               </a>
             {/each}
           </nav>
-        {:else}
-          <div class="flex-1"></div>
         {/if}
-        <div class="flex shrink-0 items-center gap-2">
+        <div class="ml-auto flex shrink-0 items-center gap-2">
           <StatusPill />
           <ThemeToggle />
+          {#if ui.pages.length > 1}
+            <button
+              class="-mr-1 grid size-9 place-items-center rounded-lg text-muted hover:bg-surface-2 hover:text-fg md:hidden"
+              onclick={() => (drawer = !drawer)}
+              aria-label={drawer ? 'Close navigation' : 'Open navigation'}
+              aria-expanded={drawer}
+            >
+              <Icon name={drawer ? 'x' : 'menu'} size={20} />
+            </button>
+          {/if}
         </div>
       </div>
+      {#if drawer}
+        <div class="dropdown border-t border-line px-3 py-2 md:hidden">
+          {@render sideLinks()}
+        </div>
+      {/if}
     </header>
-    {@render content()}
+    {@render content(true)}
   </div>
 {/if}
 
@@ -169,13 +300,30 @@
 {/if}
 
 <style>
-  /* height taken by the app chrome above the page (used by fit-to-screen and sticky sidebars) */
-  .chrome-tabs,
-  .chrome-sidebar {
+  /* height taken by the app chrome above the page (fit-to-screen, sticky sidebars) */
+  .chrome-top,
+  .chrome-side {
     --chrome: 56px;
   }
+  .chrome-kiosk {
+    --chrome: 0px;
+  }
+  .side-nav {
+    width: 16rem;
+    transition: width 0.2s ease;
+  }
+  .collapsed .side-nav {
+    width: 72px;
+  }
   @media (min-width: 1024px) {
-    .chrome-sidebar {
+    .chrome-side .side-content {
+      padding-left: 16rem;
+      transition: padding-left 0.2s ease;
+    }
+    .chrome-side.collapsed .side-content {
+      padding-left: 72px;
+    }
+    .chrome-side:not(.with-topbar) {
       --chrome: 0px;
     }
     .fit-main {
@@ -184,6 +332,41 @@
       height: calc(100dvh - var(--chrome));
     }
   }
+
+  /* top bar: underline marks the current page; fade the edges when links scroll */
+  .top-links {
+    overflow-x: auto;
+    scrollbar-width: none;
+    mask-image: linear-gradient(to right, transparent, #000 12px, #000 calc(100% - 24px), transparent);
+  }
+  .top-links::-webkit-scrollbar {
+    display: none;
+  }
+  .top-link::after {
+    content: '';
+    position: absolute;
+    left: 12px;
+    right: 12px;
+    bottom: -1px;
+    height: 2px;
+    border-radius: 2px;
+    background: var(--accent);
+    transform: scaleX(0);
+    transition: transform 0.2s ease;
+  }
+  .top-link.current::after {
+    transform: scaleX(1);
+  }
+  .dropdown {
+    animation: drop 0.15s ease-out;
+  }
+  @keyframes drop {
+    from {
+      opacity: 0;
+      transform: translateY(-4px);
+    }
+  }
+
   .drawer {
     animation: slide-in 0.2s ease-out;
   }
@@ -191,5 +374,45 @@
     from {
       transform: translateX(-100%);
     }
+  }
+
+  /* kiosk: a discreet HUD that appears when someone moves the pointer */
+  .kiosk-hud {
+    position: fixed;
+    right: 16px;
+    bottom: 16px;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 6px 10px 6px 6px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--surface) 85%, transparent);
+    border: 1px solid var(--line);
+    backdrop-filter: blur(12px);
+    opacity: 0;
+    transform: translateY(6px);
+    pointer-events: none;
+    transition:
+      opacity 0.3s,
+      transform 0.3s;
+  }
+  .kiosk-hud.visible {
+    opacity: 1;
+    transform: none;
+    pointer-events: auto;
+  }
+  .kiosk-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 999px;
+    background: var(--line-strong);
+    transition:
+      width 0.2s,
+      background-color 0.2s;
+  }
+  .kiosk-dot.current {
+    width: 20px;
+    background: var(--accent);
   }
 </style>
