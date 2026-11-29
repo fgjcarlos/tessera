@@ -1,0 +1,40 @@
+---
+title: Pie chart
+description: Parts of a whole — downtime by cause, energy by line, orders by status — as a donut with the total in the middle, or a pie.
+sidebar: { order: 8 }
+---
+
+import Demo from '../../../components/Demo.svelte';
+
+Slices that add up to a whole, with a legend of values and percentages. As a **donut** (the default) the middle shows the total, or the value of the slice under the pointer. Click a slice (or select it with the keyboard and press Enter) to send it to your flow.
+
+<Demo client:only="svelte" type="pie" width={520} height={3} props={{ label: 'Downtime by cause', unit: 'min', donut: true, labels: 'percent' }} state={{ labels: ['Changeover', 'Breakdown', 'Cleaning', 'No material'], series: ['value'], data: { value: { Changeover: 42, Breakdown: 27, Cleaning: 18, 'No material': 9 } } }} />
+
+## Properties
+
+| Property | Type | Default | Description |
+|---|---|---|---|
+| `label` | string | `Pie chart` | Title at the top |
+| `icon` | string | | [Lucide](https://lucide.dev/icons) icon before the title |
+| `unit` | string | | Shown with the total and in the accessible labels |
+| `decimals` | number | `0` | Decimals of values |
+| `donut` | boolean | `true` | A ring with the total in the middle; off for a full pie |
+| `labels` | `percent` · `value` · `none` | `percent` | Text on the slices (only where it fits) |
+
+On a wide tile the legend goes beside the chart; on a tall or narrow one, below it.
+
+## Input
+
+```js
+msg.payload = { Changeover: 42, Breakdown: 27, Cleaning: 18 };   // replaces every slice
+msg.payload = [{ label: 'Changeover', value: 42 }, …];          // same, as a list
+msg.payload = [];                                               // clear (also null)
+```
+
+Zero and negative values are left out. `msg.topic` doesn't matter: a pie has one series.
+
+## Output
+
+```js
+{ payload: { label: 'Breakdown', series: 'value', value: 27 }, topic: '', _client: { id: 'c7f…' } }
+```
