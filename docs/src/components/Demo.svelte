@@ -127,7 +127,7 @@
     const show = () => {
       const s = sim.steps[i++ % sim.steps.length];
       if (s.ui) dispatch({ t: 'props', id, props: s.ui });
-      dispatch({ t: 'state', id, state: { value: s.value } });
+      dispatch({ t: 'state', id, state: 'payload' in s ? { payload: s.payload } : { value: s.value } });
     };
     show();
     timer = setInterval(show, sim.every ?? 2500);

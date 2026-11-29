@@ -21,7 +21,7 @@ Always finish with `npm run check` passing.
 
 ## Architecture in one minute
 
-- **Node sets** (`package.json` → `node-red.nodes`): one per widget category, so users can disable a category in *Manage palette*. Each set is a `nodes/<set>.js` (runtime) plus `nodes/<set>.html` (editor). `tessera` (`tessera.js`/`.html`: base, page, notification, the sidebar and the builder bridge) is the core set and **must keep that name** (upgrades from one set rely on it); the others are `indicators`, `charts`, `data`, `controls`, `inputs`, `media`. The set of a widget is `nodeSet(type)` in `ui/src/lib/catalog.js` (its category), checked by `test/node-sets.test.js`.
+- **Node sets** (`package.json` → `node-red.nodes`): one per widget category, so users can disable a category in *Manage palette*. Each set is a `nodes/<set>.js` (runtime) plus `nodes/<set>.html` (editor). `tessera` (`tessera.js`/`.html`: base, page, notification, the sidebar and the builder bridge) is the core set and **must keep that name** (upgrades from one set rely on it); the others are `indicators`, `charts`, `data`, `controls`, `inputs`, `media`, `advanced`. The set of a widget is `nodeSet(type)` in `ui/src/lib/catalog.js` (its category), checked by `test/node-sets.test.js`.
 - `nodes/lib/hub.js`: the runtime shared by every set. A module-level **hub** keeps pages, widgets (with their last state) and connected clients, created once whichever set loads first. It serves `dist/` with `serve-static` on `RED.httpNode` (and `catalog.json` without the types of disabled sets) and runs a WebSocket at `/<path>/ws` on the Node-RED HTTP server (`upgrade` event).
 - `defineWidget(type, spec)` (from `require('./lib/hub')(RED)` in the set file) creates every widget node. `spec.props(config)` → initial props, `spec.initial` → initial state, `spec.input(msg, w)` handles `msg.payload`, `spec.event(ev, value, w, clientId)` handles browser events.
 - **Protocol** (JSON over WS). Server → client: `init`, `state`, `props`, `append`. Client → server: `event`. Details in `DESIGN.md`.
@@ -63,6 +63,7 @@ Always finish with `npm run check` passing.
 - npm packs every root `README*` file and may pick the wrong one for the package page: translations live in `i18n/`.
 - When you change the builder ↔ editor messages, **bump `BRIDGE`** in both `nodes/tessera.html` and `ui/src/lib/layout.svelte.js`. An editor tab opened before an upgrade keeps running old code; the builder detects the mismatch and asks to reload instead of failing silently.
 - **Don't spread attributes** (`<input {...props}>`) in widgets or builder components: it pulls Svelte's spread runtime (~1.5 KB) into the core every dashboard downloads, even when only a lazy chunk uses it. Pass each attribute explicitly. `npm run size` shows the core growing.
+- The **Template** widget (`tessera-template`) renders author HTML in a Shadow DOM: the page's reset wins over `:host` rules, so the tile padding is set outside (`--tile-pad`). Don't use `$state.snapshot` in widgets: it moves into the core bundle (the template copies with JSON).
 - The docs use Tailwind **without preflight**; live demos get a scoped reset in `docs/src/styles/docs.css`.
 
 ## Releasing

@@ -1,0 +1,100 @@
+<!-- ============ node set `tessera-advanced`: custom components -->
+<script type="text/javascript">
+(function () {
+  // Each type is registered with a literal name and an inline definition:
+  // the Node-RED Flow Library parses this file statically to list the nodes.
+  // Shared helpers live in the core set's file (tessera.html).
+  const iconField = (id) => window.TesseraEditor.iconField(id);
+
+  RED.nodes.registerType('tessera-template', {
+    category: 'tessera',
+    color: '#2dd4bf',
+    defaults: {
+      name: { value: '' },
+      page: { value: '', type: 'tessera-page', required: true },
+      order: { value: 0 },
+      width: { value: 6 },
+      height: { value: 3 },
+      label: { value: '' },
+      topic: { value: '' },
+      region: { value: 'main' },
+      uiIcon: { value: '' },
+      template: { value: '<div class="value">–</div>\n<button>Send</button>\n\n<style>\n  :host { display: flex; flex-direction: column; justify-content: center; gap: 10px; }\n  .value { font-size: 36px; font-weight: 650; color: var(--accent); }\n  button {\n    align-self: start; padding: 6px 14px; border-radius: 8px; cursor: pointer;\n    font: inherit; font-weight: 600; color: var(--fg);\n    background: var(--surface-2); border: 1px solid var(--line-strong);\n  }\n</style>\n\n<script>\n  const value = root.querySelector(\'.value\');\n  on(\'message\', (msg) => (value.textContent = msg.payload));\n  root.querySelector(\'button\').onclick = () => send(\'pressed\');\n<\/script>\n' },
+    },
+    inputs: 1,
+    outputs: 1,
+    icon: 'font-awesome/fa-code',
+    paletteLabel: 'template',
+    label: function () {
+      return this.name || this.label || 'template';
+    },
+    oneditprepare: function () {
+      iconField('node-input-uiIcon');
+      this.editor = RED.editor.createEditor({
+        id: 'node-input-template-editor',
+        mode: 'ace/mode/html',
+        value: $('#node-input-template').val(),
+      });
+      this.editor.focus();
+    },
+    oneditsave: function () {
+      $('#node-input-template').val(this.editor.getValue());
+      this.editor.destroy();
+      delete this.editor;
+    },
+    oneditcancel: function () {
+      this.editor.destroy();
+      delete this.editor;
+    },
+    oneditresize: function (size) {
+      const rows = $('#dialog-form>div:not(.node-text-editor-row)');
+      let height = size.height;
+      rows.each(function () {
+        height -= $(this).outerHeight(true);
+      });
+      const row = $('#dialog-form>div.node-text-editor-row');
+      height -= parseInt(row.css('marginTop')) + parseInt(row.css('marginBottom'));
+      $('#node-input-template-editor').css('height', Math.max(height, 200) + 'px');
+      this.editor.resize();
+    },
+  });
+})();
+</script>
+
+<script type="text/html" data-template-name="tessera-template">
+  <div class="form-row"><label for="node-input-page">Page</label><input type="text" id="node-input-page"></div>
+  <div class="form-row"><label for="node-input-label">Label</label><input type="text" id="node-input-label" placeholder="optional: without it the template fills the tile"></div>
+  <div class="form-row"><label for="node-input-uiIcon">Icon</label><input type="text" id="node-input-uiIcon" style="width:200px"></div>
+  <div class="form-row"><label for="node-input-region">Region</label><select id="node-input-region" style="width:180px"><option value="main">Main grid</option><option value="side">Sidebar</option><option value="band">Top band</option><option value="left">Left column</option><option value="right">Right column</option><option value="col2">Second column</option></select></div>
+  <div class="form-row"><label>Size</label><input type="number" id="node-input-width" style="width:70px"> × <input type="number" id="node-input-height" style="width:70px"> &nbsp; Order <input type="number" id="node-input-order" style="width:70px"></div>
+  <div class="form-row"><label for="node-input-topic">Topic</label><input type="text" id="node-input-topic" placeholder="msg.topic of what the script sends"></div>
+  <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
+  <div class="form-row" style="margin-bottom:4px"><label style="width:auto">Template: HTML, then optional <code>&lt;style&gt;</code> and <code>&lt;script&gt;</code></label><input type="hidden" id="node-input-template"></div>
+  <div class="form-row node-text-editor-row"><div style="height:250px;min-height:150px" class="node-text-editor" id="node-input-template-editor"></div></div>
+</script>
+
+<script type="text/html" data-help-name="tessera-template">
+  <p>Your own component, written in HTML, CSS and JavaScript, with the dashboard's theme. For anything the built-in widgets don't cover.</p>
+  <p>The template renders in a <b>Shadow DOM</b>: its styles don't leak into the page, and the page's don't leak in. The theme tokens are inherited, so <code>var(--accent)</code>, <code>var(--surface-2)</code>, <code>var(--fg)</code>, <code>var(--muted)</code>, <code>var(--line)</code>, <code>var(--ok)</code>, <code>var(--warn)</code>, <code>var(--alarm)</code>… follow the dark and light themes.</p>
+  <h3>Script</h3>
+  <p>The <code>&lt;script&gt;</code> runs once when the template is shown (top-level <code>await</code> is allowed), with:</p>
+  <dl class="message-properties">
+    <dt>root</dt><dd>the shadow root: <code>root.querySelector('.value')</code>.</dd>
+    <dt>on(event, fn)</dt><dd><code>'message'</code>: <code>fn({ payload, topic })</code> for each message, and once at the start with the last one stored. <code>'props'</code>: <code>fn(props)</code> when <code>msg.ui</code> changes them. <code>'destroy'</code>: clean up timers and listeners.</dd>
+    <dt>send(payload)</dt><dd>sends <code>msg.payload</code> from the node's output.</dd>
+    <dt>w</dt><dd><code>w.props</code> and <code>w.state</code> (the last message stored).</dd>
+  </dl>
+  <p>Errors show in the tile, with the line. The script runs in the browsers that open the dashboard, with the dashboard's privileges, the same way a <i>function</i> node runs with Node-RED's: only flow authors should write templates.</p>
+  <h3>Inputs</h3>
+  <dl class="message-properties">
+    <dt>payload <span class="property-type">any</span></dt>
+    <dd>Stored (with <code>msg.topic</code>) and passed to the <code>on('message')</code> handlers. New browsers get the last one.</dd>
+    <dt class="optional">ui <span class="property-type">object</span></dt>
+    <dd>Changes props: <code>label</code>, <code>icon</code>, even <code>template</code>.</dd>
+  </dl>
+  <h3>Outputs</h3>
+  <dl class="message-properties">
+    <dt>payload <span class="property-type">any</span></dt>
+    <dd>What the script passes to <code>send()</code>, with <code>msg._client</code> naming the browser.</dd>
+  </dl>
+</script>

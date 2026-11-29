@@ -22,6 +22,7 @@ const LOADERS = {
   alarms: () => import('./Alarms.svelte'),
   bar: () => import('./Bar.svelte'),
   pie: () => import('./Pie.svelte'),
+  template: () => import('./Template.svelte'),
 };
 
 /** type → component, filled in as components load. */

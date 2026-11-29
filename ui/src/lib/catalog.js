@@ -4,6 +4,8 @@
 // Pure data + helpers: shared by the palette, the editor bridge, the
 // properties inspector and page templates.
 
+import { DEFAULT_TEMPLATE } from './template.js';
+
 /** Palette sections, in display order. New widget kinds add their own. */
 export const CATEGORIES = [
   { id: 'indicators', label: 'Indicators', icon: 'activity' },
@@ -12,6 +14,7 @@ export const CATEGORIES = [
   { id: 'controls', label: 'Controls', icon: 'sliders-horizontal' },
   { id: 'inputs', label: 'Inputs', icon: 'text-cursor-input' },
   { id: 'media', label: 'Media', icon: 'image' },
+  { id: 'advanced', label: 'Advanced', icon: 'code-xml' },
   { id: 'feedback', label: 'Feedback', icon: 'bell' },
 ];
 
@@ -299,6 +302,21 @@ export const CATALOG = {
     messages: { input: 'a URL (http/https or relative) → switches to that stream; null stops it', output: null },
     props: { label: 'Camera', kind: 'auto', fit: 'contain' },
     sample: () => ({ src: '' }),
+  },
+  template: {
+    category: 'advanced',
+    tags: ['template', 'custom', 'html', 'css', 'javascript', 'script', 'code', 'component', 'svg'],
+    label: 'Template',
+    icon: 'code-xml',
+    description: 'Your own component in HTML, CSS and JavaScript',
+    size: [6, 3],
+    outputs: 1,
+    messages: {
+      input: 'any msg.payload (and msg.topic) → stored and passed to the script\'s on("message") handlers',
+      output: 'what the script passes to send(payload)',
+    },
+    props: { label: 'My component', template: DEFAULT_TEMPLATE },
+    sample: () => ({ payload: 42 }),
   },
   embed: {
     category: 'media',
@@ -727,6 +745,12 @@ export const FIELDS = {
         { value: 'cover', label: 'Fill' },
       ],
     },
+  ],
+  template: [
+    { ...label, placeholder: 'optional' },
+    icon,
+    { key: 'template', label: 'Template (HTML, <style>, <script>)', type: 'code', group: 'Content' },
+    topic,
   ],
   embed: [
     { ...label, placeholder: 'optional' },
