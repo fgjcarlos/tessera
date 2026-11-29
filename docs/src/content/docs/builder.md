@@ -45,8 +45,10 @@ Templates build a whole page at once, with sample data so it looks right before 
 
 ## Arrange
 
-- **Drag** a widget to move it, also between regions (main grid, sidebar, band…). The other widgets make room as you go.
-- **Resize** it from the bottom-right corner; it snaps to the 12-column grid.
+- **Drag** a widget to any cell of the grid: it stays where you drop it, on any row, even with empty cells around. If it lands on other widgets, they're pushed down. You can also drag between regions (main grid, sidebar, band…); in sidebars, widgets just go one after another.
+- **Arrow keys** move the selected widget by one cell. The inspector shows its **Column** and **Row** too.
+- **Resize** it from the bottom-right corner; it snaps to the 12-column grid, and pushes down what it now covers.
+- Arrange on a window at least 768 px wide: narrower, the page shows the phone layout.
 - **Resize regions** from the handles on the dashed outlines: the bar between the grid and a sidebar sets its width, the handle on a region's bottom edge sets a minimum height. See [Layout](/tessera/concepts/layout/#resizing-regions).
 
 ## Configure: the properties inspector

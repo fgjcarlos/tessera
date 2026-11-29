@@ -7,7 +7,7 @@
   import FormFieldsField from './FormFieldsField.svelte';
   import { ui } from '../lib/store.svelte.js';
   import { CATALOG, sharedFields, PAYLOAD_TYPES } from '../lib/catalog.js';
-  import { REGIONS, TEMPLATES, regionsOf } from '../lib/regions.js';
+  import { REGIONS, TEMPLATES, regionsOf, regionFor } from '../lib/regions.js';
   import {
     layout,
     begin,
@@ -17,6 +17,8 @@
     fieldValue,
     geom,
     pageGeom,
+    resizeTo,
+    append,
     setPage,
     changePage,
     appGeom,
@@ -109,10 +111,6 @@
       const untouched = sel.filter((w) => defaults.includes(fieldValue(w, key))).map((w) => w.id);
       if (untouched.length) setField(untouched, key, value);
     }
-  }
-
-  function setGeom(key, value) {
-    oneStep(() => ids.forEach((id) => set(id, { [key]: value })));
   }
 </script>
 
@@ -331,7 +329,8 @@
                     max="12"
                     value={shown(wv)}
                     placeholder="Mixed"
-                    onchange={(e) => setGeom('width', Math.min(12, Math.max(1, Number(e.currentTarget.value) || 1)))}
+                    onchange={(e) =>
+                      resizeTo(ids, { width: Math.min(12, Math.max(1, Number(e.currentTarget.value) || 1)) })}
                   />
                 {/if}
               </div>
@@ -345,16 +344,53 @@
                     max="12"
                     value={shown(hv)}
                     placeholder="Mixed"
-                    onchange={(e) => setGeom('height', Math.min(12, Math.max(1, Number(e.currentTarget.value) || 1)))}
+                    onchange={(e) =>
+                      resizeTo(ids, { height: Math.min(12, Math.max(1, Number(e.currentTarget.value) || 1)) })}
                   />
                 {/if}
               </div>
             </div>
+            {#if sel.length === 1 && REGIONS[regionFor(geom(sel[0]).region, pg?.layout)]?.kind !== 'stack'}
+              {@const g = geom(sel[0])}
+              <!-- free placement (#73): the cell of the top-left corner, counted from 1 -->
+              <div class="grid2">
+                <div class="field">
+                  <span class="lbl">Column</span>
+                  <input
+                    type="number"
+                    min="1"
+                    max={13 - g.width}
+                    value={g.col != null ? g.col + 1 : ''}
+                    placeholder="auto"
+                    onchange={(e) => resizeTo(ids, { col: Math.max(0, (Number(e.currentTarget.value) || 1) - 1) })}
+                  />
+                </div>
+                <div class="field">
+                  <span class="lbl">Row</span>
+                  <input
+                    type="number"
+                    min="1"
+                    value={g.row != null ? g.row + 1 : ''}
+                    placeholder="auto"
+                    onchange={(e) => resizeTo(ids, { row: Math.max(0, (Number(e.currentTarget.value) || 1) - 1) })}
+                  />
+                </div>
+              </div>
+            {/if}
             {#if regions.length > 1}
               {@const rv = geomOf('region')}
               <div class="field">
                 <span class="lbl">Region</span>
-                <select value={rv === MIXED ? '' : rv} onchange={(e) => setGeom('region', e.currentTarget.value)}>
+                <select
+                  value={rv === MIXED ? '' : rv}
+                  onchange={(e) => {
+                    const region = e.currentTarget.value;
+                    oneStep(() => {
+                      ids.forEach((id) => set(id, { region }));
+                      if (page) append(page.id, ids); // below everything in the new region
+                    });
+                  }}
+                >
                   {#if rv === MIXED}<option value="">Mixed</option>{/if}
                   {#each regions as r (r)}<option value={r}>{REGIONS[r].label}</option>{/each}
                 </select>

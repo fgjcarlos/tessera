@@ -9,6 +9,8 @@ import {
   set,
   setRegion,
   reorder,
+  settle,
+  append,
   cancelCreate,
   select,
   clearSelection,
@@ -61,6 +63,34 @@ export function createPageEditor(ctx) {
     window.addEventListener('pointerup', done);
   }
 
+  /** Grid metrics of a board: column width, row height, gaps (fit mode: measured rows). */
+  function metrics(board) {
+    const cs = getComputedStyle(board);
+    const cols = cs.gridTemplateColumns.split(' ').length;
+    const colGap = parseFloat(cs.columnGap) || GAP;
+    const rowGap = parseFloat(cs.rowGap) || colGap;
+    const colW = (board.clientWidth - colGap * (cols - 1)) / cols;
+    let rowH = ROW;
+    if (ctx.pg.fit) {
+      const rows = cs.gridTemplateRows
+        .split(' ')
+        .map(parseFloat)
+        .filter((n) => n > 0);
+      if (rows.length) rowH = rows[0];
+    }
+    return { cols, colGap, rowGap, colW, rowH };
+  }
+
+  // Positions of every widget of the page when a gesture starts: each step of
+  // a drag starts again from these, so what was pushed aside comes back.
+  function snapshotDrafts() {
+    settle(ctx.page.id); // pages made before free placement get their cells now (nothing moves)
+    return Object.fromEntries(ctx.widgets.map((x) => [x.id, { ...layout.draft[x.id] }]));
+  }
+  function restore(base) {
+    for (const [id, d] of Object.entries(base)) layout.draft[id] = { ...d };
+  }
+
   /** fromPalette: the widget was just created by a palette drag (history already started). */
   function startMove(e, w, fromPalette = false) {
     if (e.button !== 0) return;
@@ -72,6 +102,18 @@ export function createPageEditor(ctx) {
     const x0 = e.clientX;
     const y0 = e.clientY;
     if (moved) s.ghost = { x: x0, y: y0, text: label(w) };
+    const base = snapshotDrafts();
+    // which cell of the widget the pointer holds (a palette drag holds the top-left one)
+    let grab = { col: 0, row: 0 };
+    const own = !fromPalette && e.currentTarget?.closest?.('[data-cell]');
+    if (own) {
+      const m = metrics(own.parentElement);
+      const r = own.getBoundingClientRect();
+      grab = {
+        col: Math.floor((x0 - r.left) / (m.colW + m.colGap)),
+        row: Math.floor((y0 - r.top) / (m.rowH + m.rowGap)),
+      };
+    }
 
     const move = (ev) => {
       // a click (no real movement) selects instead of moving
@@ -99,6 +141,27 @@ export function createPageEditor(ctx) {
       if (!zone) return;
       const region = zone.dataset.region;
       const zr = zone.getBoundingClientRect();
+
+      // Grid regions: the widget goes to the cell under the pointer (#73).
+      if (!isStack(region)) {
+        const m = metrics(zone);
+        if (m.cols < 12) {
+          s.ghost = { ...s.ghost, text: 'Widen the window to arrange widgets' };
+          return;
+        }
+        const g = base[w.id] ?? geom(w);
+        const width = Math.min(12, g.width);
+        const col = Math.max(0, Math.min(12 - width, Math.floor((x - zr.left) / (m.colW + m.colGap)) - grab.col));
+        const row = Math.max(0, Math.floor((y - zr.top + zone.scrollTop) / (m.rowH + m.rowGap)) - grab.row);
+        const key = `${region}:${col}:${row}`;
+        if (key === lastKey) return;
+        lastKey = key;
+        restore(base);
+        set(w.id, { region, col, row });
+        settle(ctx.page.id, [w.id]);
+        return;
+      }
+
       const rects = [...zone.querySelectorAll(':scope > [data-cell]')].map((c) => ({
         id: c.dataset.cell,
         left: zr.left + c.offsetLeft - zone.scrollLeft,
@@ -126,6 +189,7 @@ export function createPageEditor(ctx) {
       const key = `${region}:${targetId ?? 'end'}:${after}`;
       if (key === lastKey) return;
       lastKey = key;
+      restore(base);
 
       // Rebuild the page order following the regions' phone order.
       const ids = allIds().filter((id) => id !== w.id);
@@ -146,13 +210,16 @@ export function createPageEditor(ctx) {
       ids.splice(at, 0, w.id);
       if (geom(w).region !== region) set(w.id, { region });
       reorder(ids);
+      settle(ctx.page.id); // stack: no cell; the rest keep theirs
     };
     track(move, () => {
       s.ghost = null;
       const dropPage = layout.dropPage;
       layout.dropPage = null;
       if (dropPage) {
+        restore(base);
         set(w.id, { page: dropPage, region: 'main', order: 99999 });
+        append(dropPage, [w.id]); // below everything on that page
         clearSelection();
       } else if (fromPalette && !lastKey) {
         cancelCreate(w.id); // dropped outside the page: the palette drag creates nothing
@@ -167,26 +234,28 @@ export function createPageEditor(ctx) {
     e.preventDefault();
     e.stopPropagation();
     const board = e.currentTarget.closest('.board');
-    const cs = getComputedStyle(board);
-    const cols = cs.gridTemplateColumns.split(' ').length;
-    const colGap = parseFloat(cs.columnGap) || GAP;
-    const rowGap = parseFloat(cs.rowGap) || colGap;
-    const colW = (board.clientWidth - colGap * (cols - 1)) / cols;
+    const { cols, colGap, rowGap, colW } = metrics(board);
+    begin(w.id);
+    const base = snapshotDrafts();
     const g0 = geom(w);
     const cellEl = e.currentTarget.closest('[data-cell]');
     const rowH = ctx.pg.fit ? (cellEl.offsetHeight - rowGap * (g0.height - 1)) / g0.height : ROW;
     const fixedWidth = isStack(region);
     const x0 = e.clientX;
     const y0 = e.clientY;
-    begin(w.id);
+    // a placed widget can't grow past the right edge of the grid
+    const maxW = !fixedWidth && cols === 12 && g0.col != null ? 12 - g0.col : 12;
 
     track((ev) => {
       const dc = Math.round((ev.clientX - x0) / (colW + colGap));
       const dr = Math.round((ev.clientY - y0) / (rowH + rowGap));
-      const width = fixedWidth ? g0.width : Math.min(12, Math.max(1, g0.width + dc * (12 / cols)));
+      const width = fixedWidth ? g0.width : Math.min(maxW, Math.max(1, g0.width + dc * (12 / cols)));
       const height = Math.min(12, Math.max(1, g0.height + dr));
       const g = geom(w);
-      if (g.width !== width || g.height !== height) set(w.id, { width, height });
+      if (g.width === width && g.height === height) return;
+      restore(base);
+      set(w.id, { width, height });
+      settle(ctx.page.id, [w.id]); // what it now covers is pushed down
     });
   }
 

@@ -168,9 +168,11 @@
   // Bump BRIDGE whenever the messages below change. The builder compares it
   // with its own: an editor tab opened before an upgrade keeps running the old
   // code until it is reloaded, and would otherwise ignore new fields silently.
-  const BRIDGE = 14;
+  const BRIDGE = 15;
   const WIDGETS = ['button', 'switch', 'slider', 'stat', 'gauge', 'chart', 'text', 'status', 'progress', 'dropdown', 'input', 'notification', 'table', 'form', 'alarms', 'bar', 'pie', 'datetime', 'image', 'camera', 'embed', 'template'].map((t) => 'tessera-' + t);
-  const LAYOUT_KEYS = ['width', 'height', 'order', 'region', 'page'];
+  const LAYOUT_KEYS = ['width', 'height', 'order', 'region', 'page', 'col', 'row'];
+  // free placement (#73): '' in node config = no position (auto-flow by order)
+  const cellOf = (v) => (v === '' || v === null || v === undefined || isNaN(Number(v)) ? null : Number(v));
   const REGION_IDS = ['main', 'side', 'band', 'left', 'right', 'col2'];
   const PAGE_KEYS = ['layout', 'regions', 'fit', 'fullWidth', 'title', 'order', 'icon'];
   const NAV_STYLES = ['topbar', 'sidebar', 'sidebar-topbar', 'kiosk'];
@@ -204,6 +206,8 @@
         width: Number(n.width) || 3,
         height: Number(n.height) || 1,
         order: Number(n.order) || 0,
+        col: cellOf(n.col),
+        row: cellOf(n.row),
         region: REGION_IDS.includes(n.region) ? n.region : 'main',
         type: n.type.replace('tessera-', ''),
         cfg: previewConfig(n),
@@ -217,7 +221,7 @@
   function previewConfig(n) {
     const cfg = {};
     Object.keys(n._def.defaults || {}).forEach((k) => {
-      if (['page', 'width', 'height', 'order', 'region'].includes(k)) return;
+      if (['page', 'width', 'height', 'order', 'region', 'col', 'row'].includes(k)) return;
       const v = n[k];
       if (v === undefined || v === null || (typeof v === 'object' && !Array.isArray(v))) return;
       cfg[k] = v;
@@ -289,7 +293,7 @@
           wires: def.outputs ? [[]] : [],
         };
         if (def.defaults.page) {
-          Object.assign(node, { page: pageId, region: c.region, width: c.width, height: c.height, order: c.order });
+          Object.assign(node, { page: pageId, region: c.region, width: c.width, height: c.height, order: c.order, col: c.col == null ? '' : c.col, row: c.row == null ? '' : c.row });
         }
         Object.keys(c.props || {}).forEach((k) => {
           const key = PROP_TO_CONFIG[k] || k;
@@ -399,6 +403,8 @@
           v = mapPage(v);
           const pg = RED.nodes.node(v);
           if (!pg || pg.type !== 'tessera-page') return;
+        } else if (k === 'col' || k === 'row') {
+          v = v === null || v === '' || isNaN(Number(v)) ? '' : Math.max(0, Math.min(k === 'col' ? 11 : 999, Math.round(Number(v))));
         } else v = Math.max(k === 'order' ? 0 : 1, Math.min(k === 'width' ? 12 : 99, Math.round(Number(v) || 0)));
         if (String(n[k]) === String(v)) return;
         old[k] = n[k];
@@ -410,7 +416,7 @@
       n.dirty = true;
     });
     // Inspector edits: any field the node defines, except geometry and identity.
-    const FIXED = ['page', 'width', 'height', 'order', 'region', 'id', 'type', 'z', 'x', 'y', 'g', 'wires'];
+    const FIXED = ['page', 'width', 'height', 'order', 'region', 'col', 'row', 'id', 'type', 'z', 'x', 'y', 'g', 'wires'];
     Object.keys(m.config || {}).forEach((id) => {
       const n = RED.nodes.node(id);
       if (!n || !WIDGETS.includes(n.type)) return;
@@ -546,7 +552,7 @@
       });
       const outputs = src.outputs !== undefined ? src.outputs : def.outputs || 0;
       node.wires = Array.from({ length: outputs }, () => []);
-      Object.assign(node, { page: c.page, region: c.region, width: c.width, height: c.height, order: c.order });
+      Object.assign(node, { page: c.page, region: c.region, width: c.width, height: c.height, order: c.order, col: c.col == null ? '' : c.col, row: c.row == null ? '' : c.row });
       Object.keys(c.edits || {}).forEach((k) => {
         const key = PROP_TO_CONFIG[k] || k;
         if (def.defaults && def.defaults[key]) node[key] = c.edits[k];

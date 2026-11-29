@@ -42,7 +42,7 @@ export function editorDefaults(html) {
   return out;
 }
 
-const RESERVED = ['name', 'page', 'order', 'width', 'height', 'region', 'topic'];
+const RESERVED = ['name', 'page', 'order', 'width', 'height', 'col', 'row', 'region', 'topic'];
 const configOf = (defs) =>
   Object.fromEntries(
     Object.entries(defs ?? {}).map(([k, d]) => [
@@ -149,7 +149,7 @@ export async function buildCatalog() {
     grid: {
       columns: 12,
       rowHeight: 104,
-      note: 'grid widgets: width 1–12 columns, height in rows, order within the region; region must exist in the page layout',
+      note: 'grid widgets: width 1–12 columns, height in rows; col (0–11) and row (0-based) place the top-left corner in a grid region (empty: auto-flow by order, as before); widgets must not overlap; order is the reading order (phones, stack regions); region must exist in the page layout',
       widgetConfig: Object.fromEntries(
         RESERVED.map((k) => [k, configOf(defaults['tessera-stat'])[k]]).filter(([, v]) => v),
       ),

@@ -203,6 +203,9 @@ function init(RED) {
           order: Number(config.order) || 0,
           width: Math.min(12, Math.max(1, Number(config.width) || 3)),
           height: Math.max(1, Number(config.height) || 1),
+          // free placement (#73): grid cell of the top-left corner, or null (auto-flow by order)
+          col: cell(config.col, 11),
+          row: cell(config.row, 999),
           region: REGION_IDS.includes(config.region) ? config.region : 'main',
           props: spec.props(config),
         },
@@ -264,6 +267,12 @@ function filterCatalog(catalog, registered) {
   };
 }
 
+/** A 0-based grid line from node config: an integer in 0..max, or null when unset. */
+const cell = (v, max) => {
+  if (v === '' || v === null || v === undefined) return null;
+  const n = Math.round(Number(v));
+  return Number.isFinite(n) ? Math.max(0, Math.min(max, n)) : null;
+};
 const num = (v, d) => (v === '' || v === undefined || isNaN(Number(v)) ? d : Number(v));
 const toBool = (v) => v === true || v === 1 || v === 'true' || v === 'on' || v === '1';
 const pick = (v, list, dflt) => (list.includes(v) ? v : dflt);

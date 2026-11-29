@@ -11,10 +11,13 @@ Each page is a **12-column grid**. Every widget has:
 |---|---|
 | `width` | columns, 1–12 |
 | `height` | rows (1 row = 104 px) |
-| `order` | position on the page, ascending |
+| `col`, `row` | the cell of its top-left corner, counted from 0 (column 0–11) |
+| `order` | reading order: phones and sidebars follow it |
 | `region` | `main` grid or the page `side`bar |
 
-Widgets flow left to right, top to bottom, in `order`.
+In a grid region, a widget with `col` and `row` stays in that cell: it can sit on any row, with empty cells around it, and widgets never overlap. The builder sets them when you drag a widget, and pushes down what it lands on.
+
+Widgets without `col`/`row` (dashboards made before Tessera 0.4, or nodes created by tools without a position) flow left to right, top to bottom, in `order`. The builder gives them their cells the first time you edit the page, where they already are, so nothing moves.
 
 ## Arrange visually
 
@@ -88,7 +91,7 @@ In the layout editor every region is outlined with a dashed line:
 
 ## Mobile
 
-Below 768 px the grid becomes 4 columns:
+Below 768 px the grid becomes 4 columns and widgets go one after another in reading order (row by row, left to right), ignoring their columns:
 
 - compact widgets (stat, switch, button) that are 3 columns or narrower and 1 row tall take **half** the width;
 - everything else takes the **full** width;
