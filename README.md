@@ -8,15 +8,15 @@
 [Report a bug](https://github.com/fgjcarlos/tessera/issues/new?template=bug_report.yml) ·
 [Request a feature](https://github.com/fgjcarlos/tessera/issues/new?template=feature_request.yml)
 
-**English** · [Español](i18n/README.es.md) · [Português](i18n/README.pt.md)
+**English** · [Español](https://github.com/fgjcarlos/tessera/blob/main/i18n/README.es.md) · [Português](https://github.com/fgjcarlos/tessera/blob/main/i18n/README.pt.md)
 
 [![CI](https://github.com/fgjcarlos/tessera/actions/workflows/ci.yml/badge.svg)](https://github.com/fgjcarlos/tessera/actions/workflows/ci.yml)
-[![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
+[![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](https://github.com/fgjcarlos/tessera/blob/main/LICENSE)
 [![Node-RED](https://img.shields.io/badge/Node--RED-%E2%89%A54.0-8f0000)](https://nodered.org)
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset=".github/assets/screenshot-dark.png">
-  <img alt="A Tessera dashboard: stats, gauge, real-time chart, switches, slider and button" src=".github/assets/screenshot-light.png" width="860">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/fgjcarlos/tessera/main/.github/assets/screenshot-dark.png">
+  <img alt="A Tessera dashboard: stats, gauge, real-time chart, switches, slider and button" src="https://raw.githubusercontent.com/fgjcarlos/tessera/main/.github/assets/screenshot-light.png" width="860">
 </picture>
 
 </div>
@@ -46,15 +46,21 @@ Or search for `@fgjcarlos/node-red-tessera` in Node-RED's **Manage palette → I
 
 ## Quick start
 
+**See it running:** import **Menu → Import → Examples → @fgjcarlos/node-red-tessera → tessera-demo**, deploy and open `http://localhost:1880/tessera`. It simulates a small plant: live values, a chart, controls, a batches table and a production page with notifications.
+
+**Start from scratch:**
+
 1. Drag a **stat** node onto your flow and create a **page** for it from its settings.
 2. Wire any number into it, for example an inject node that repeats every second.
 3. Deploy and open `http://localhost:1880/tessera`.
+
+Or lay out the dashboard in the [visual builder](#visual-builder) and only wire the data.
 
 ## Visual builder
 
 In the Node-RED editor, open the **Tessera** tab in the sidebar and click **Edit layout**. Your dashboard opens with live data: drag widgets or whole page templates from the palette, arrange them, set their properties in the inspector, then **Apply** — new widgets land in a *Tessera UI* flow, one group per page, ready to wire. Everything is a normal, undoable Node-RED edit. [Read the guide →](https://fgjcarlos.github.io/tessera/builder/)
 
-<img alt="The Tessera visual builder: drag a widget from the palette, edit it in the inspector, change the page layout" src=".github/assets/builder.gif" width="860">
+<img alt="The Tessera visual builder: drag a widget from the palette, edit it in the inspector, change the page layout" src="https://raw.githubusercontent.com/fgjcarlos/tessera/main/.github/assets/builder.gif" width="860">
 
 ## Components
 
@@ -82,8 +88,8 @@ Agents can build Tessera dashboards through any Node-RED MCP server: they are re
 
 ## Contributing
 
-Contributions are welcome, from bug reports to new widgets. Read [CONTRIBUTING.md](CONTRIBUTING.md) to get started. If you use an AI coding agent, point it to [AGENTS.md](AGENTS.md).
+Contributions are welcome, from bug reports to new widgets. Read [CONTRIBUTING.md](https://github.com/fgjcarlos/tessera/blob/main/CONTRIBUTING.md) to get started. If you use an AI coding agent, point it to [AGENTS.md](https://github.com/fgjcarlos/tessera/blob/main/AGENTS.md).
 
 ## License
 
-[Apache-2.0](LICENSE). Icons by [Lucide](https://lucide.dev) (ISC).
+[Apache-2.0](https://github.com/fgjcarlos/tessera/blob/main/LICENSE). Icons by [Lucide](https://lucide.dev) (ISC).

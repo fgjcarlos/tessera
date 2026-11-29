@@ -42,6 +42,10 @@ O busca `@fgjcarlos/node-red-tessera` en **Manage palette → Install** de Node-
 
 ## Primeros pasos
 
+**Para verlo funcionando:** importa **Menú → Import → Examples → @fgjcarlos/node-red-tessera → tessera-demo**, despliega y abre `http://localhost:1880/tessera`. Simula una pequeña planta: valores en vivo, una gráfica, controles, una tabla de lotes y una página de producción con notificaciones.
+
+**Desde cero:**
+
 1. Arrastra un nodo **stat** al flujo y crea una **página** desde su configuración.
 2. Conéctale cualquier número, por ejemplo un inject que se repita cada segundo.
 3. Despliega y abre `http://localhost:1880/tessera`.
