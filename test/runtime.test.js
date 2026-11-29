@@ -84,7 +84,7 @@ function client() {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-let base, page, stat, sw, btn, page2, bandStat, lost;
+let base, page, stat, sw, btn, txt, page2, bandStat, lost;
 
 before(async () => {
   server = http.createServer();
@@ -95,6 +95,14 @@ before(async () => {
   page = create('tessera-page', { title: 'Home', path: 'home', layout: 'sidebar-right', uiIcon: 'house' });
   stat = create('tessera-stat', { page: page.id, label: 'Temp', unit: '°C', uiIcon: 'thermometer' });
   sw = create('tessera-switch', { page: page.id, label: 'Pump', topic: 'pump', region: 'side' });
+  txt = create('tessera-text', {
+    page: page.id,
+    label: 'State',
+    format: 'Batch {{payload.id}}',
+    size: 'huge',
+    color: 'danger',
+    markdown: true,
+  });
   btn = create('tessera-button', { page: page.id, label: 'Go', payload: '42', payloadType: 'num', topic: 'cmd' });
   page2 = create('tessera-page', {
     title: 'Plant',
@@ -219,5 +227,29 @@ test('app settings: navigation style, kiosk rotation and app id for the layout e
   assert.equal(app.nav, 'sidebar');
   assert.equal(app.kioskRotate, 15);
   assert.equal(app.id, base.id);
+  ws.close();
+});
+
+test('text: props are validated and any payload becomes its value', async () => {
+  const ws = await client();
+  const t = ws.inbox[0].widgets.find((w) => w.id === txt.id);
+  assert.equal(t.type, 'text');
+  assert.deepEqual(t.props, {
+    label: 'State',
+    icon: '',
+    format: 'Batch {{payload.id}}',
+    size: 'md', // unknown size falls back
+    align: 'left',
+    color: 'danger',
+    markdown: true,
+  });
+  await input(txt, { payload: { id: 7 } });
+  const m = await ws.next((m) => m.t === 'state' && m.id === txt.id);
+  assert.deepEqual(m.state.value, { id: 7 });
+  await input(txt, { ui: { color: 'success' }, payload: 'RUNNING' });
+  const p = await ws.next((m) => m.t === 'props' && m.id === txt.id);
+  assert.deepEqual(p.props, { color: 'success' });
+  const s = await ws.next((m) => m.t === 'state' && m.id === txt.id && m.state.value === 'RUNNING');
+  assert.ok(s);
   ws.close();
 });

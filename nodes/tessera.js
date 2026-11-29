@@ -332,6 +332,27 @@ module.exports = function (RED) {
     },
   });
 
+  const TEXT_SIZES = ['sm', 'md', 'lg', 'xl'];
+  const TEXT_ALIGN = ['left', 'center', 'right'];
+  const TEXT_COLORS = ['neutral', 'accent', 'success', 'warning', 'danger'];
+  const pick = (v, list, dflt) => (list.includes(v) ? v : dflt);
+
+  defineWidget('tessera-text', {
+    props: (c) => ({
+      label: c.label || '',
+      icon: c.uiIcon || '',
+      format: c.format || '',
+      size: pick(c.size, TEXT_SIZES, 'md'),
+      align: pick(c.align, TEXT_ALIGN, 'left'),
+      color: pick(c.color, TEXT_COLORS, 'neutral'),
+      markdown: c.markdown === true,
+    }),
+    initial: () => ({ value: null }),
+    input(msg, w) {
+      w.setState({ value: msg.payload }, msg);
+    },
+  });
+
   defineWidget('tessera-gauge', {
     props: (c) => ({
       label: c.label || 'Gauge',

@@ -4,6 +4,7 @@ docs/.astro
 **/public/icons
 package-lock.json
 dev/
+.atl/
 .github/assets
 # Node-RED editor files embed HTML templates in <script type="text/html">
 nodes/*.html

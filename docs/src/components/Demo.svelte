@@ -32,7 +32,8 @@
    * state:  initial state (named `initial` locally: a `state` binding would shadow the $state rune)
    * height: rows (1 row = 104px)
    * width:  preview width in px
-   * sim:    { base, amp, series?: string[], min?, max? } simulated live input
+   * sim:    { base, amp, series?: string[], min?, max? } simulated live input,
+   *         or { steps: [{ value, ui? }], every? } to cycle through scripted messages
    * log:    show the output msg panel (defaults to true for input widgets)
    */
   let {
@@ -72,7 +73,17 @@
 
   // ------------------------------------------------------------- simulation
   let timer;
-  if (sim) {
+  if (sim?.steps) {
+    // Scripted demo: cycle through { value, ui } steps (text and other non-numeric widgets).
+    let i = 0;
+    const show = () => {
+      const s = sim.steps[i++ % sim.steps.length];
+      if (s.ui) dispatch({ t: 'props', id, props: s.ui });
+      dispatch({ t: 'state', id, state: { value: s.value } });
+    };
+    show();
+    timer = setInterval(show, sim.every ?? 2500);
+  } else if (sim) {
     const series = sim.series ?? ['value'];
     const vals = series.map((_, i) => sim.base + i * (sim.offset ?? 0));
     const step = (i) => {

@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Added
+
+- **Text widget** (#24): text or a formatted value — machine states, messages, short notes. A format template (`{{payload}} °C`, `Batch {{payload.id}}`), four sizes, alignment, theme colors (neutral, accent, success, warning, danger; change them with `msg.ui` to color by state), an optional label and icon, and optional safe Markdown (bold, italic, code, links, lists; HTML in messages is always shown as text). In the builder palette under *Indicators*, with its inspector fields.
+
 ## [0.2.0] - 2026-11-29
 
 **The visual builder.** Build dashboards on the real page — add widgets and page templates, arrange and configure them, organise pages and layouts — and wire them in Node-RED. Everything the builder does becomes normal, undoable Node-RED editor edits.

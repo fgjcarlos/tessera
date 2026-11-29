@@ -26,6 +26,17 @@ export const CATALOG = {
       return { value: history.at(-1), history };
     },
   },
+  text: {
+    category: 'indicators',
+    tags: ['label', 'message', 'state', 'status', 'string', 'note', 'markdown', 'format'],
+    label: 'Text',
+    icon: 'type',
+    description: 'Text or a formatted value',
+    size: [3, 1],
+    outputs: 0,
+    props: { label: 'Status', format: '', size: 'md', align: 'left', color: 'neutral', markdown: false },
+    sample: () => ({ value: 'RUNNING' }),
+  },
   gauge: {
     category: 'indicators',
     tags: ['dial', 'meter', 'level', 'percent', 'range', 'threshold', 'alarm'],
@@ -157,6 +168,7 @@ export function sampleFor(type, spec = {}) {
   }
   if (type === 'gauge' || type === 'slider') return { value: base };
   if (type === 'switch') return { value: !!base };
+  if (type === 'text') return { value: base };
   return CATALOG[type].sample();
 }
 
@@ -196,6 +208,7 @@ const VARIANTS = ['solid', 'soft', 'outline', 'ghost'].map((v) => ({
 }));
 const COLORS = ['accent', 'neutral', 'success', 'warning', 'danger'];
 const SIZES = ['sm', 'md', 'lg', 'xl'].map((v) => ({ value: v, label: v.toUpperCase() }));
+const ALIGNS = ['left', 'center', 'right'].map((v) => ({ value: v, label: v[0].toUpperCase() + v.slice(1) }));
 
 const label = { key: 'label', label: 'Label', type: 'text', group: 'Content' };
 const icon = { key: 'icon', label: 'Icon', type: 'icon', group: 'Content' };
@@ -227,6 +240,15 @@ const passthru = {
 
 export const FIELDS = {
   stat: [label, icon, unit, decimals, ...thresholds],
+  text: [
+    { ...label, placeholder: 'optional' },
+    icon,
+    { key: 'format', label: 'Format', type: 'text', group: 'Content', placeholder: '{{payload}} °C' },
+    { key: 'markdown', label: 'Markdown (bold, links, lists)', type: 'toggle', group: 'Content' },
+    { key: 'size', label: 'Size', type: 'segmented', group: 'Appearance', options: SIZES },
+    { key: 'align', label: 'Align', type: 'segmented', group: 'Appearance', options: ALIGNS },
+    { key: 'color', label: 'Color', type: 'swatch', group: 'Appearance', options: COLORS },
+  ],
   gauge: [label, unit, ...range, decimals, ...thresholds],
   chart: [
     label,
