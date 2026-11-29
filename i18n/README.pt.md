@@ -62,6 +62,7 @@ No editor do Node-RED, abra a aba **Tessera** na barra lateral e clique em **Edi
 | [Progress](https://fgjcarlos.github.io/tessera/components/progress/) | Barra de progresso ou nível de tanque vertical, com limites |
 | [Gauge](https://fgjcarlos.github.io/tessera/components/gauge/) | Indicador radial com zonas de aviso e alarme |
 | [Chart](https://fgjcarlos.github.io/tessera/components/chart/) | Gráfico de linhas em tempo real com várias séries |
+| [Table](https://fgjcarlos.github.io/tessera/components/table/) | Linhas com ordenação, busca, badges e clique na linha; modo anexar |
 | [Button](https://fgjcarlos.github.io/tessera/components/button/) | 4 estilos × 5 cores × 4 tamanhos, ícones e confirmação |
 | [Switch](https://fgjcarlos.github.io/tessera/components/switch/) | Interruptor sincronizado entre navegadores |
 | [Slider](https://fgjcarlos.github.io/tessera/components/slider/) | Valor numérico enviado ao soltar |

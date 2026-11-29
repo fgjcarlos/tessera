@@ -34,6 +34,16 @@
     "uiIcon": "sliders-horizontal"
   },
   {
+    "id": "p3",
+    "type": "tessera-page",
+    "base": "base",
+    "title": "Batches",
+    "path": "batches",
+    "order": 2,
+    "layout": "grid",
+    "uiIcon": "package"
+  },
+  {
     "id": "tick",
     "type": "inject",
     "z": "tab1",
@@ -455,6 +465,126 @@
     "complete": "true",
     "x": 1260,
     "y": 540,
+    "wires": []
+  },
+  {
+    "id": "load_batches",
+    "type": "inject",
+    "z": "tab1",
+    "name": "load 20 batches",
+    "props": [],
+    "repeat": "",
+    "crontab": "",
+    "once": true,
+    "onceDelay": "1",
+    "topic": "",
+    "x": 150,
+    "y": 620,
+    "wires": [["gen_batches"]]
+  },
+  {
+    "id": "gen_batches",
+    "type": "function",
+    "z": "tab1",
+    "name": "20 batches",
+    "func": "// 20 production batches, the newest first (started = timestamps for the date column).\nconst products = ['Olive oil 1 L', 'Olive oil 5 L', 'Sunflower 1 L', 'Vinegar 0.5 L', 'Dressing 250 ml'];\nconst operators = ['Ana', 'Luis', 'Marta', 'Jorge'];\nconst status = ['running', 'done', 'done', 'hold', 'done', 'done', 'fault', 'done', 'done', 'done',\n                'pending', 'done', 'done', 'done', 'stopped', 'done', 'done', 'done', 'done', 'done'];\nconst now = Date.now();\nmsg.payload = status.map((s, i) => ({\n    batch: `B-${2060 - i}`,\n    product: products[(i * 3) % products.length],\n    line: `Line ${(i % 3) + 1}`,\n    units: s === 'pending' ? 0 : 1450 - ((i * 137) % 900),\n    status: s,\n    operator: operators[i % operators.length],\n    started: now - i * 52 * 60000,\n}));\nreturn msg;",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 350,
+    "y": 620,
+    "wires": [["t_batches"]]
+  },
+  {
+    "id": "t_batches",
+    "type": "tessera-table",
+    "z": "tab1",
+    "name": "",
+    "page": "p3",
+    "order": 0,
+    "width": 12,
+    "height": 6,
+    "label": "Production batches",
+    "topic": "batch",
+    "region": "main",
+    "columns": [
+      {
+        "key": "batch",
+        "title": "Batch",
+        "format": "text",
+        "align": "left",
+        "width": 110
+      },
+      {
+        "key": "product",
+        "title": "Product",
+        "format": "text",
+        "align": "left"
+      },
+      {
+        "key": "line",
+        "title": "Line",
+        "format": "text",
+        "align": "left",
+        "width": 90
+      },
+      {
+        "key": "units",
+        "title": "Units",
+        "format": "number",
+        "align": "right",
+        "width": 100
+      },
+      {
+        "key": "status",
+        "title": "Status",
+        "format": "badge",
+        "align": "left",
+        "width": 120
+      },
+      {
+        "key": "operator",
+        "title": "Operator",
+        "format": "text",
+        "align": "left",
+        "width": 110
+      },
+      {
+        "key": "started",
+        "title": "Started",
+        "format": "date",
+        "align": "left",
+        "width": 190
+      }
+    ],
+    "mode": "replace",
+    "maxRows": 500,
+    "search": true,
+    "clickable": true,
+    "emptyText": "",
+    "uiIcon": "package",
+    "x": 560,
+    "y": 620,
+    "wires": [["dbg_batch"]]
+  },
+  {
+    "id": "dbg_batch",
+    "type": "debug",
+    "z": "tab1",
+    "name": "clicked batch",
+    "active": true,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": true,
+    "complete": "payload",
+    "targetType": "msg",
+    "statusVal": "payload.batch",
+    "statusType": "msg",
+    "x": 790,
+    "y": 620,
     "wires": []
   }
 ]

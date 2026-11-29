@@ -33,7 +33,8 @@
    * height: rows (1 row = 104px)
    * width:  preview width in px
    * sim:    { base, amp, series?: string[], min?, max? } simulated live input,
-   *         or { steps: [{ value, ui? }], every? } to cycle through scripted messages
+   *         or { steps: [{ value, ui? }], every? } to cycle through scripted messages,
+   *         or { rows: [...], every? } to append table rows like a live log
    * log:    show the output msg panel (defaults to true for input widgets)
    */
   let {
@@ -56,16 +57,26 @@
     width: 3,
     height,
     props: { ...props },
-    state: type === 'chart' ? null : initial,
+    state:
+      type === 'chart'
+        ? null
+        : type === 'table' && initial?.rows && !initial.ids
+          ? { ...initial, ids: initial.rows.map((_, i) => i + 1) } // the runtime gives rows ids
+          : initial,
   };
   const w = ui.widgets[id];
   const Comp = registry[type];
-  const showLog = log ?? ['button', 'switch', 'slider', 'dropdown', 'input'].includes(type);
+  const showLog = log ?? ['button', 'switch', 'slider', 'dropdown', 'input', 'table'].includes(type);
 
   let out = $state(null);
   let flash = $state(false);
   handlers.set(id, (event, value) => {
-    const payload = event === 'click' ? (props.payload ?? 'clicked') : value;
+    const payload =
+      event === 'click'
+        ? (props.payload ?? 'clicked')
+        : event === 'select' // table: the row with that id, as the runtime sends it
+          ? w.state.rows[w.state.ids.indexOf(value)]
+          : value;
     out = { payload, topic: props.topic || undefined, _client: { id: 'c1-demo' } };
     flash = true;
     setTimeout(() => (flash = false), 400);
@@ -73,7 +84,15 @@
 
   // ------------------------------------------------------------- simulation
   let timer;
-  if (sim?.steps) {
+  if (sim?.rows) {
+    // Table log: append the sample rows one by one, stamped with the time.
+    let i = 0;
+    let n = 1000;
+    timer = setInterval(() => {
+      const row = { time: Date.now(), ...sim.rows[i++ % sim.rows.length] };
+      dispatch({ t: 'append', id, rows: [row], ids: [++n], max: props.maxRows ?? 500 });
+    }, sim.every ?? 2000);
+  } else if (sim?.steps) {
     // Scripted demo: cycle through { value, ui } steps (text and other non-numeric widgets).
     let i = 0;
     const show = () => {

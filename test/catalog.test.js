@@ -58,7 +58,7 @@ test('palette search matches names, tags and categories', async () => {
   assert.equal(matches('button', 'chart'), false);
   assert.deepEqual(
     grouped('alarm').map((g) => g.id),
-    ['indicators'],
+    ['indicators', 'data'],
   );
   assert.equal(
     grouped('').reduce((n, g) => n + g.items.length, 0),
@@ -68,7 +68,19 @@ test('palette search matches names, tags and categories', async () => {
 
 test('inspector schema: every widget has fields, keys map to props or node config', async () => {
   const { CATALOG, FIELDS, configKey, sharedFields } = await load();
-  const types = ['text', 'number', 'select', 'segmented', 'swatch', 'toggle', 'icon', 'payload', 'states', 'options'];
+  const types = [
+    'text',
+    'number',
+    'select',
+    'segmented',
+    'swatch',
+    'toggle',
+    'icon',
+    'payload',
+    'states',
+    'options',
+    'columns',
+  ];
   for (const [type, c] of Object.entries(CATALOG)) {
     const fields = FIELDS[type];
     assert.ok(fields?.length, `${type}: fields`);

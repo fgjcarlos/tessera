@@ -91,6 +91,16 @@ export function dispatch(m) {
     case 'append': {
       const w = ui.widgets[m.id];
       if (!w) return;
+      if (w.type === 'table') {
+        // new rows (with their server ids), trimmed to maxRows
+        const st = w.state ?? { rows: [], ids: [] };
+        const rows = [...st.rows, ...m.rows];
+        const ids = [...st.ids, ...m.ids];
+        const extra = rows.length - (m.max ?? w.props.maxRows ?? 500);
+        if (extra > 0) (rows.splice(0, extra), ids.splice(0, extra));
+        w.state = { ...st, rows, ids };
+        return;
+      }
       const pts = series.get(m.id) ?? [];
       pts.push(...m.points);
       const max = w.props.maxPoints ?? 2000;
