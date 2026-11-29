@@ -248,6 +248,23 @@ export const CATALOG = {
     },
     sample: () => ({ value: 42 }),
   },
+  datetime: {
+    category: 'inputs',
+    tags: ['date', 'time', 'calendar', 'datetime', 'range', 'period', 'schedule', 'picker', 'from', 'to'],
+    label: 'Date / time',
+    icon: 'calendar',
+    description: 'Pick a date, a time, both, or a date range',
+    size: [3, 1],
+    outputs: 1,
+    messages: {
+      input:
+        "'YYYY-MM-DD', 'HH:MM', an ISO date or a timestamp (ms) → sets the value; range: { from, to }; null clears (no output unless passthru)",
+      output:
+        "date: 'YYYY-MM-DD' + msg.timestamp (local midnight); time: 'HH:MM'; datetime: ISO (UTC) + msg.timestamp; range: { from, to } + msg.timestamp { from, to }; null when cleared",
+    },
+    props: { label: 'Start date', mode: 'date', min: '', max: '', required: false },
+    sample: () => ({ value: new Date().toISOString().slice(0, 10) }),
+  },
   form: {
     category: 'inputs',
     tags: ['form', 'fields', 'submit', 'recipe', 'batch', 'login', 'settings', 'validation', 'date', 'select'],
@@ -582,6 +599,29 @@ export const FIELDS = {
       max: 1000,
     },
     topic,
+  ],
+  datetime: [
+    label,
+    icon,
+    {
+      key: 'mode',
+      label: 'Pick',
+      type: 'segmented',
+      group: 'Content',
+      options: [
+        { value: 'date', label: 'Date' },
+        { value: 'time', label: 'Time' },
+        { value: 'datetime', label: 'Both' },
+        { value: 'range', label: 'Range' },
+      ],
+      // A range needs room for two dates.
+      sizes: { date: [3, 1], time: [3, 1], datetime: [3, 1], range: [4, 1] },
+    },
+    { key: 'min', label: 'Earliest', type: 'text', group: 'Behaviour', placeholder: 'YYYY-MM-DD or HH:MM' },
+    { key: 'max', label: 'Latest', type: 'text', group: 'Behaviour', placeholder: 'YYYY-MM-DD or HH:MM' },
+    { key: 'required', label: 'Required', type: 'toggle', group: 'Behaviour' },
+    topic,
+    passthru,
   ],
   form: [
     label,

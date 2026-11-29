@@ -1,5 +1,5 @@
 'use strict';
-// Node set `tessera-inputs`: dropdown, input, form.
+// Node set `tessera-inputs`: dropdown, input, form, date/time picker.
 // See nodes/lib/hub.js for the shared hub and widget factory.
 
 const tessera = require('./lib/hub');
@@ -24,6 +24,45 @@ function normalizeOptions(list) {
     .filter(Boolean);
 }
 const sameValue = (a, b) => a === b || (a != null && b != null && String(a) === String(b));
+
+// Date / time picker: same rules as ui/src/lib/datetime.js (test/datetime.test.js compares both).
+const DT_MODES = ['date', 'time', 'datetime', 'range'];
+const DT_DATE = /^\d{4}-\d{2}-\d{2}$/;
+const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
+const DATETIME = /^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d$/;
+const realDay = (s) => {
+  if (!DT_DATE.test(s)) return false;
+  const t = Date.parse(`${s}T00:00:00Z`);
+  return Number.isFinite(t) && new Date(t).toISOString().slice(0, 10) === s;
+};
+
+const isEmpty = (mode, v) => (mode === 'range' ? !v || (!v.from && !v.to) : !v);
+
+// A min/max given as a date ('YYYY-MM-DD') bounds whole days, also in datetime mode.
+const cut = (v, bound) => (bound.length === 10 ? v.slice(0, 10) : v);
+
+function checkOne(mode, v, p) {
+  const ok =
+    mode === 'time' ? TIME.test(v) : mode === 'datetime' ? DATETIME.test(v) && realDay(v.slice(0, 10)) : realDay(v);
+  if (!ok) return mode === 'time' ? 'Invalid time' : 'Invalid date';
+  if (p.min && cut(v, p.min) < p.min) return `From ${p.min}`;
+  if (p.max && cut(v, p.max) > p.max) return `Until ${p.max}`;
+  return '';
+}
+
+/** Checks an input-form value against { min, max, required }. `{ ok, error }`. */
+function checkValue(mode, value, p = {}) {
+  if (isEmpty(mode, value)) return p.required ? { ok: false, error: 'Required' } : { ok: true };
+  if (mode === 'range') {
+    if (!value.from || !value.to) return { ok: false, error: !value.from ? 'Pick a start date' : 'Pick an end date' };
+    const e = checkOne('date', value.from, p) || checkOne('date', value.to, p);
+    if (e) return { ok: false, error: e };
+    if (value.from > value.to) return { ok: false, error: 'End before start' };
+    return { ok: true };
+  }
+  const e = checkOne(mode, value, p);
+  return e ? { ok: false, error: e } : { ok: true };
+}
 
 // Form fields: same rules as ui/src/lib/form.js (test/form.test.js compares both).
 const FIELD_TYPES = ['text', 'number', 'select', 'toggle', 'date'];
@@ -230,6 +269,49 @@ module.exports = function (RED) {
     },
   });
 
+  // Date / time picker. The browser sends the value as its inputs hold it plus
+  // the timestamp(s) in its own time zone; the server checks the format and
+  // limits again. Datetime values are stored as ISO (UTC) so every browser
+  // shows them in its local time.
+  defineWidget('tessera-datetime', {
+    props: (c) => ({
+      label: c.label || 'Date',
+      icon: c.uiIcon || '',
+      mode: pick(c.mode, DT_MODES, 'date'),
+      min: c.min ? String(c.min) : '',
+      max: c.max ? String(c.max) : '',
+      required: c.required === true,
+    }),
+    initial: () => ({ value: null }),
+    input(msg, w) {
+      const v = msg.payload;
+      w.setState({ value: v === undefined || v === '' ? null : v }, msg);
+      if (w.config.passthru) w.node.send(msg);
+    },
+    event(ev, value, w, clientId) {
+      if (ev !== 'change' || !value || typeof value !== 'object') return;
+      const p = w.def.props;
+      const v = value.value;
+      const ts = value.timestamp;
+      if (isEmpty(p.mode, v)) {
+        if (p.required) return;
+        w.setState({ value: null }, null, clientId);
+        return w.emit(null, clientId, { timestamp: null });
+      }
+      if (!checkValue(p.mode, v, p).ok) return;
+      const finite = (n) => typeof n === 'number' && Number.isFinite(n);
+      if (p.mode === 'range' ? !(ts && finite(ts.from) && finite(ts.to)) : p.mode !== 'time' && !finite(ts)) return;
+      const payload =
+        p.mode === 'datetime' ? new Date(ts).toISOString() : p.mode === 'range' ? { from: v.from, to: v.to } : v;
+      w.setState({ value: payload }, null, clientId);
+      w.emit(
+        payload,
+        clientId,
+        p.mode === 'time' ? {} : { timestamp: p.mode === 'range' ? { from: ts.from, to: ts.to } : ts },
+      );
+    },
+  });
+
   // Form: several fields sent together as one object. Values a browser types
   // are its own until submitted; msg.payload pre-fills (and is stored).
   defineWidget('tessera-form', {
@@ -271,3 +353,4 @@ module.exports = function (RED) {
 
 // For tests: compared with ui/src/lib/form.js.
 module.exports.form = { cleanFields, validateForm, coerce };
+module.exports.datetime = { checkValue };

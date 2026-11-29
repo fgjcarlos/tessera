@@ -15,6 +15,7 @@ const LOADERS = {
   input: () => import('./Input.svelte'),
   table: () => import('./Table.svelte'),
   form: () => import('./Form.svelte'),
+  datetime: () => import('./DateTime.svelte'),
   alarms: () => import('./Alarms.svelte'),
   bar: () => import('./Bar.svelte'),
   pie: () => import('./Pie.svelte'),
