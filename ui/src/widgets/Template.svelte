@@ -10,6 +10,8 @@
   let { w } = $props();
   const p = $derived(w.props);
   const header = $derived(!!(p.label || p.icon));
+  // frame: false → no background, border or padding: the template is the tile
+  const framed = $derived(p.frame !== false);
 
   let host = $state();
   let error = $state(null); // { message, line }
@@ -177,14 +179,14 @@
   });
 </script>
 
-<div class="tile frame" class:opacity-50={p.disabled}>
+<div class="frame" class:tile={framed} class:opacity-50={p.disabled}>
   {#if header}
     <header>
       {#if p.icon}<Icon name={p.icon} size={15} class="shrink-0 text-muted" />{/if}
       <span class="title">{p.label}</span>
     </header>
   {/if}
-  <div class="body" class:under={header} bind:this={host}></div>
+  <div class="body" class:under={header} class:bare={!framed} bind:this={host}></div>
   {#if loading}
     <div class="loading" aria-live="polite">Loading Svelte…</div>
   {/if}
@@ -203,6 +205,9 @@
     flex-direction: column;
     height: 100%;
     overflow: hidden;
+  }
+  .frame:not(.tile) header {
+    padding-inline: 2px;
   }
   header {
     display: flex;
@@ -229,6 +234,9 @@
   }
   .body.under {
     padding: var(--tile-pad, 2px 16px 14px);
+  }
+  .body.bare {
+    padding: var(--tile-pad, 0);
   }
   .loading {
     position: absolute;

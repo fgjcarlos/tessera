@@ -777,6 +777,7 @@ test('template: config template as a prop, messages stored, send() is the output
   assert.equal(w.type, 'template');
   assert.equal(w.props.template, '<b class="v"></b><script>on("message", (m) => {})</script>');
   assert.equal(w.state, null);
+  assert.deepEqual([w.props.format, w.props.frame], ['html', true]);
   await input(tpl, { payload: { level: 3 }, topic: 'tank' });
   const st = await ws.next((m) => m.t === 'state' && m.id === tpl.id);
   assert.deepEqual(st.state, { payload: { level: 3 }, topic: 'tank' });

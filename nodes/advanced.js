@@ -14,6 +14,7 @@ module.exports = function (RED) {
       label: c.label || '',
       icon: c.uiIcon || '',
       format: pick(c.format, ['html', 'svelte'], 'html'),
+      frame: c.frame !== false,
       template: typeof c.template === 'string' ? c.template : '',
     }),
     initial: () => null,

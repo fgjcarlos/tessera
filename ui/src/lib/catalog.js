@@ -315,7 +315,7 @@ export const CATALOG = {
       input: 'any msg.payload (and msg.topic) → stored and passed to the script\'s on("message") handlers',
       output: 'what the script passes to send(payload)',
     },
-    props: { label: 'My component', format: 'html', template: DEFAULT_TEMPLATE },
+    props: { label: 'My component', format: 'html', frame: true, template: DEFAULT_TEMPLATE },
     sample: () => ({ payload: 42 }),
   },
   embed: {
@@ -762,6 +762,12 @@ export const FIELDS = {
       presets: { html: { template: DEFAULT_TEMPLATE }, svelte: { template: DEFAULT_SVELTE } },
     },
     { key: 'template', label: 'Template', type: 'code', group: 'Content' },
+    {
+      key: 'frame',
+      label: 'Tile frame (off when the template draws its own card)',
+      type: 'toggle',
+      group: 'Appearance',
+    },
     topic,
   ],
   embed: [

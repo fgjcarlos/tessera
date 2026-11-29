@@ -20,6 +20,7 @@
       region: { value: 'main' },
       uiIcon: { value: '' },
       format: { value: 'html' },
+      frame: { value: true },
       template: { value: '<div class="value">–</div>\n<button>Send</button>\n\n<style>\n  :host { display: flex; flex-direction: column; justify-content: center; gap: 10px; }\n  .value { font-size: 36px; font-weight: 650; color: var(--accent); }\n  button {\n    align-self: start; padding: 6px 14px; border-radius: 8px; cursor: pointer;\n    font: inherit; font-weight: 600; color: var(--fg);\n    background: var(--surface-2); border: 1px solid var(--line-strong);\n  }\n</style>\n\n<script>\n  const value = root.querySelector(\'.value\');\n  on(\'message\', (msg) => (value.textContent = msg.payload));\n  root.querySelector(\'button\').onclick = () => send(\'pressed\');\n<\/script>\n' },
     },
     inputs: 1,
@@ -78,6 +79,7 @@
   <div class="form-row"><label for="node-input-topic">Topic</label><input type="text" id="node-input-topic" placeholder="msg.topic of what the script sends"></div>
   <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
   <div class="form-row"><label for="node-input-format">Format</label><select id="node-input-format" style="width:280px"><option value="html">HTML, &lt;style&gt; and &lt;script&gt;</option><option value="svelte">Svelte component (runes)</option></select></div>
+  <div class="form-row"><label for="node-input-frame">Tile frame</label><input type="checkbox" id="node-input-frame" style="width:auto;margin:0 6px 0 0;vertical-align:middle"> <span style="opacity:.8">background, border and padding; off when the template draws its own card</span></div>
   <div class="form-row" style="margin-bottom:4px"><label style="width:auto">Template</label><input type="hidden" id="node-input-template"></div>
   <div class="form-row node-text-editor-row"><div style="height:250px;min-height:150px" class="node-text-editor" id="node-input-template-editor"></div></div>
 </script>
@@ -101,7 +103,7 @@
     <dt>payload <span class="property-type">any</span></dt>
     <dd>Stored (with <code>msg.topic</code>) and passed to the <code>on('message')</code> handlers. New browsers get the last one.</dd>
     <dt class="optional">ui <span class="property-type">object</span></dt>
-    <dd>Changes props: <code>label</code>, <code>icon</code>, even <code>template</code>.</dd>
+    <dd>Changes props: <code>label</code>, <code>icon</code>, <code>frame</code>, even <code>template</code>.</dd>
   </dl>
   <h3>Outputs</h3>
   <dl class="message-properties">

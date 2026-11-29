@@ -55,6 +55,7 @@ The template above is the whole widget. Press **Drain** to see the message it se
 | `label` | string | | Optional title; without it the template fills the whole tile |
 | `icon` | string | | [Lucide](https://lucide.dev/icons) icon before the title |
 | `format` | `html` \| `svelte` | `html` | How the template is written |
+| `frame` | boolean | `true` | The tile's background, border and padding. Turn it off when the template draws its own card, so it doesn't look like a card inside a card |
 | `template` | string | a small example | The HTML (with optional `<style>` and `<script>` blocks), or the Svelte component |
 | `topic` (node config) | string | | `msg.topic` of what the script sends |
 
@@ -65,7 +66,9 @@ The template above is the whole widget. Press **Drain** to see the message it se
 **`<style>`**: plain CSS, scoped to the template.
 - `:host` is the tile's content area.
 - The theme tokens are inherited and follow the dark and light themes: `var(--fg)`, `var(--muted)`, `var(--faint)`, `var(--accent)`, `var(--accent-soft)`, `var(--surface)`, `var(--surface-2)`, `var(--line)`, `var(--line-strong)`, `var(--ok)`, `var(--warn)`, `var(--alarm)`.
-- The content has a padding like other widgets. To go edge to edge, set `:host { --tile-pad: 0 }`.
+- The content has a padding like other widgets. To go edge to edge, set `:host { --tile-pad: 0 }`, or turn off `frame` to drop the tile's background and border too.
+- The tile is as tall as its rows, not as its content: if the template needs more room, it scrolls. Make the tile taller in the builder, or make the template fit (`height: 100%`, flex).
+- Browsers give headings and paragraphs default margins inside the template (the dashboard's reset doesn't reach a Shadow DOM): set `margin: 0` where you don't want them.
 
 **`<script>`** runs once, when the tile is shown (and again if the template changes). Top-level `await` works. It gets:
 
