@@ -2,7 +2,7 @@
 // resize, undo, Apply & deploy, and find the node in the flow. Both windows (editor and builder)
 // must stay free of console errors: that is what catches regressions like the DataCloneError of #69.
 const { test, expect } = require('@playwright/test');
-const { openTesseraSidebar } = require('../helpers');
+const { openTesseraSidebar, settledBox } = require('../helpers');
 
 const PAGE_ID = 'e2e_page_builder'; // e2e/fixtures/builder.flow.json (empty page "Builder")
 test.use({ viewport: { width: 1600, height: 900 } });
@@ -12,7 +12,7 @@ const flows = async (request) => (await request.get('/flows')).json();
 const gauges = async (request) =>
   (await flows(request)).filter((n) => n.type === 'tessera-gauge' && n.page === PAGE_ID);
 const center = async (locator) => {
-  const b = await locator.boundingBox();
+  const b = await settledBox(locator, { expect });
   return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
 };
 
@@ -53,7 +53,9 @@ test('builder: palette drop, move, resize, undo, Apply & deploy', async ({ page:
 
   // --- drop a Gauge from the palette onto the empty page
   const board = builder.locator('[data-region="main"]');
-  const target = await board.boundingBox();
+  // The board shifts right while the palette opens (padding-left transition): measured too early,
+  // the drop point lands on the palette itself and the drag creates nothing.
+  const target = await settledBox(board, { expect });
   const item = palette.getByRole('button', { name: 'Add Gauge' });
   const from = await center(item);
   await builder.mouse.move(from.x, from.y);
