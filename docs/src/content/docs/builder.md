@@ -66,6 +66,7 @@ The panel on the right edits whatever is selected, with a live preview on the pa
 
 - **Click** a widget to select it, **Shift + click** to add or remove widgets, **Ctrl + A** for the whole page; **Esc** or a click on the background clears the selection.
 - **Ctrl + D** duplicates the selection right after the originals. In Node-RED the copy is a full copy of the node (payload, topic, thresholds…), placed next to the original, in the same group, without wires.
+- **Ctrl + C** copies the selection and **Ctrl + V** pastes it on the page you are on, this one or another: the widgets keep their relative positions, as a block, at the first free spot of the page (and region); if the dashboard's grid changed since the copy, they are converted. Pasted widgets are created without wires (a full copy of the node otherwise, in the target page's group) and become the selection. The copy lives in the builder only: reloading it forgets it. One undo step.
 - **Delete** removes the selection. If a node is wired to other nodes, the builder asks first; its wires are removed too. Undo in the Node-RED editor brings back the node and its wires.
 
 ## Pages
@@ -124,6 +125,7 @@ The **?** button in the toolbar lists them too.
 | Corner handle | Resize |
 | Delete | Delete the selection |
 | Ctrl + D | Duplicate the selection |
+| Ctrl + C / Ctrl + V | Copy the selection, paste it on this or another page |
 | Ctrl + Z | Undo |
 | Ctrl + Shift + Z / Ctrl + Y | Redo |
 | Esc | Clear the selection, close panels |

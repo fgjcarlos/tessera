@@ -11,6 +11,7 @@ import { autoPlace, resolve, readingOrder, bottom, firstFree } from './placement
 import { cleanGrid } from './grid.js';
 import { copyPath, orderAfter } from './pages.js';
 import { convert, sizeIn, rowsIn } from './grid-convert.js';
+import { pasteBlock } from './paste.js';
 import * as hist from './history.js';
 
 /** The dashboard grid being edited (#74): { cols, rowHeight }. */
@@ -458,27 +459,26 @@ export function discardCreated(id) {
   layout.selected = layout.selected.filter((x) => x !== id);
 }
 
-/**
- * A builder-only copy of widget `w` with geometry `g` (a node copy keeps payload/topic in the
- * editor; a copy of a builder-only widget carries its props). No wires. Returns the temp id.
- */
-function addCopy(w, g) {
-  const copy = tempId();
+/** What a copy needs from widget `w`, frozen now (a node copy keeps payload/topic in the editor; a builder-only widget carries its props). */
+function source(w) {
   const isNode = !layout.created[w.id] || layout.created[w.id].applied;
-  layout.created[copy] = {
-    id: copy,
+  return {
     type: w.type,
-    page: g.page,
     props: clone(propsOf(w)),
     state: w.type === 'chart' ? null : clone(w.state ?? null),
-    applied: false,
     copyOf: isNode ? w.id : null,
     edits: isNode
       ? Object.fromEntries(Object.entries(layout.cfgDraft[w.id] ?? {}).map(([k, v]) => [propKey(k), v]))
       : {},
   };
+}
+
+/** A builder-only copy of `src` (see `source`) with geometry `g`. No wires. Returns the temp id. */
+function addCopy(src, g) {
+  const copy = tempId();
+  layout.created[copy] = { id: copy, ...src, page: g.page, applied: false };
   layout.draft[copy] = g;
-  seed(copy, w.type);
+  seed(copy, src.type);
   return copy;
 }
 
@@ -492,7 +492,7 @@ export function duplicate(ids, widgetsById) {
       const pageOf = geom(w).page;
       if (pageOf) settle(pageOf); // cells for the page before the copy exists
       const g = geom(w);
-      const copy = addCopy(w, { ...g, order: g.order + 0.5 });
+      const copy = addCopy(source(w), { ...g, order: g.order + 0.5 });
       made.push(copy);
       // the first free spot after the original (grid regions)
       if (g.page && isGrid(regionFor(g.region, layoutOf(g.page)))) {
@@ -518,6 +518,79 @@ export function duplicate(ids, widgetsById) {
     }
   });
   layout.selected = made;
+}
+
+// ------------------------------------------------------------ copy / paste (#92)
+// The builder's own clipboard (not the system one): a reload loses it. It holds frozen copies of the
+// widgets, so it survives edits, deletes and Apply (temp ids change then) of the originals.
+let clipboard = null; // { grid, items: [{ src, g }] }
+
+/** Cells of the page's grid widgets as they are shown now (auto-flow for those without one), without touching the draft. */
+function cellsOf(pageId) {
+  const cells = {};
+  for (const region of regionsOf(layoutOf(pageId)))
+    if (isGrid(region))
+      for (const it of autoPlace(regionWidgets(pageId, region).map(itemOf), grid().cols)) cells[it.id] = it;
+  return cells;
+}
+
+/** Ctrl+C: remember the selection (widgets of one page). Returns how many widgets were copied. */
+export function copy(ids, widgetsById) {
+  const ws = ids.map((id) => widgetsById[id]).filter((w) => w && placeable(w));
+  if (!ws.length) return 0;
+  const cells = cellsOf(geom(ws[0]).page);
+  clipboard = {
+    grid: grid(),
+    items: ws.map((w) => {
+      const g = geom(w);
+      const c = cells[w.id];
+      return { src: source(w), g: { ...g, col: c ? c.col : null, row: c ? c.row : null, width: c ? c.w : g.width } };
+    }),
+  };
+  return ws.length;
+}
+
+/**
+ * Ctrl+V: the copied block on `pageId`, in the same regions (main when the page's layout lacks one),
+ * at the first free spot that fits it, converted when the dashboard's grid changed since the copy.
+ * No wires. One undo step; the copies become the selection.
+ */
+export function paste(pageId) {
+  if (!clipboard || !pageId) return [];
+  const made = [];
+  step('paste', () => {
+    settle(pageId); // cells for what is already there, so nothing is placed over it
+    const tplId = layoutOf(pageId);
+    let order = Math.max(-1, ...pageWidgets(pageId).map((w) => geom(w).order)) + 1;
+    const byRegion = {};
+    for (const it of clipboard.items) (byRegion[regionFor(it.g.region, tplId)] ??= []).push(it);
+    for (const [region, items] of Object.entries(byRegion)) {
+      const there = regionWidgets(pageId, region).map(itemOf);
+      const spots = pasteBlock(
+        isGrid(region) ? there : [],
+        items.map((it, i) => ({ id: i, ...it.g })),
+        clipboard.grid,
+        grid(),
+      );
+      items.forEach((it, i) => {
+        const g = spots[i];
+        made.push(
+          addCopy(it.src, {
+            width: g.width,
+            height: g.height,
+            order: order++,
+            region,
+            page: pageId,
+            col: isGrid(region) ? g.col : null,
+            row: isGrid(region) ? g.row : null,
+          }),
+        );
+      });
+    }
+    settle(pageId, made);
+  });
+  layout.selected = made;
+  return made;
 }
 
 /** Delete widgets (asks first when a node has wires in the editor). */
@@ -670,7 +743,7 @@ export function duplicatePage(id) {
       layout.pageDraft[pid].order = order;
     }
     page.order = layout.pageDraft[copyId].order;
-    for (const w of pageWidgets(id)) addCopy(w, { ...geom(w), page: copyId });
+    for (const w of pageWidgets(id)) addCopy(source(w), { ...geom(w), page: copyId });
   });
   return page;
 }
