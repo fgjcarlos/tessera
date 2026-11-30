@@ -13,7 +13,19 @@ async function openTesseraSidebar(editor) {
   await editor.waitForFunction(
     () => window.RED?.sidebar && !document.querySelector('#red-ui-loading-progress')?.offsetParent,
   );
-  await editor.evaluate(() => RED.sidebar.show('tessera'));
+  // Then retry show() until the tab is registered (it throws before) and its content is visible.
+  await editor
+    .waitForFunction(() => {
+      try {
+        RED.sidebar.show('tessera');
+      } catch {
+        return false;
+      }
+      return !!document.querySelector('.tessera-sidebar')?.offsetParent;
+    })
+    .catch((e) => {
+      throw new Error(`The Tessera sidebar tab never showed in the Node-RED editor: ${e.message}`);
+    });
 }
 
 module.exports = { openTesseraSidebar };

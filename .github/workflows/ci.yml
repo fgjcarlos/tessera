@@ -49,8 +49,10 @@ jobs:
       - name: Use Node-RED 4 (the declared floor)
         if: matrix.node-red == '4'
         run: npm install --no-save node-red@4
-      - name: Node-RED version
-        run: node -p "'Node-RED ' + require('node-red/package.json').version"
+      - name: Check the Node-RED version is the one the leg tests
+        env:
+          WANT: ${{ matrix.node-red }}
+        run: node -e "const v=require('node-red/package.json').version;console.log('Node-RED '+v);if(v.split('.')[0]!==process.env.WANT){console.error('expected Node-RED '+process.env.WANT+'.x');process.exit(1)}"
       - name: Build dashboard app
         run: npm run build
       - name: Install Chromium
