@@ -1,6 +1,7 @@
 // Regressions found while verifying #92 (copy/paste and duplicate page), on e2e/fixtures/regressions.flow.json:
 // "Regr" (a wired button + a gauge, one group) and "Regr2" (a gauge).
 const { test, expect } = require('@playwright/test');
+const { openTesseraSidebar } = require('../helpers');
 
 test.use({ viewport: { width: 1600, height: 900 } });
 
@@ -18,12 +19,7 @@ test.beforeEach(({ request }) => restore(request));
 test.afterAll(({ request }) => restore(request));
 
 async function openBuilder(editor, context) {
-  await editor.addLocatorHandler(editor.getByRole('button', { name: 'No, do not enable notifications' }), (b) =>
-    b.click(),
-  );
-  await editor.goto('/');
-  await editor.locator('.red-ui-tab-link-button-menu').click();
-  await editor.locator('#red-ui-tabs-menu-option-tessera').click();
+  await openTesseraSidebar(editor);
   const row = editor.locator('.tessera-page[data-id="e2e_br_page"]');
   await expect(row).toBeVisible();
   const [builder] = await Promise.all([

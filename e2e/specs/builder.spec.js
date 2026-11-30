@@ -2,6 +2,7 @@
 // resize, undo, Apply & deploy, and find the node in the flow. Both windows (editor and builder)
 // must stay free of console errors: that is what catches regressions like the DataCloneError of #69.
 const { test, expect } = require('@playwright/test');
+const { openTesseraSidebar } = require('../helpers');
 
 const PAGE_ID = 'e2e_page_builder'; // e2e/fixtures/builder.flow.json (empty page "Builder")
 test.use({ viewport: { width: 1600, height: 900 } });
@@ -37,15 +38,7 @@ test('builder: palette drop, move, resize, undo, Apply & deploy', async ({ page:
   expect(await gauges(request)).toHaveLength(0);
 
   // --- open the builder from the sidebar (it opens a window named tessera-layout)
-  // a fresh userDir asks about update notifications (a modal): answer it whenever it shows up
-  await editor.addLocatorHandler(editor.getByRole('button', { name: 'No, do not enable notifications' }), (b) =>
-    b.click(),
-  );
-  await editor.goto('/');
-  // Node-RED 4 collapses the sidebar tabs into a menu and 5 uses an icon bar: open the tab through
-  // the editor API, which both have.
-  await editor.waitForFunction(() => window.RED?.sidebar?.show);
-  await editor.evaluate(() => RED.sidebar.show('tessera'));
+  await openTesseraSidebar(editor);
   const row = editor.locator(`.tessera-page[data-id="${PAGE_ID}"]`);
   await expect(row).toContainText('/builder · 0 widgets');
   const [builder] = await Promise.all([

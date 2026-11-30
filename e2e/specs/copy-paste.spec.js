@@ -3,6 +3,7 @@
 // first row). The block keeps its relative positions at the first free spot, the copies are unwired,
 // join the target page's group, and undo/redo cover the paste.
 const { test, expect } = require('@playwright/test');
+const { openTesseraSidebar } = require('../helpers');
 
 const PAGE_ID = 'e2e_dup_page';
 test.use({ viewport: { width: 1600, height: 900 } });
@@ -33,12 +34,7 @@ test('builder: copy on one page, paste on another, undo/redo, Apply & deploy', a
     p.on('pageerror', (e) => problems.push(`${where} pageerror: ${e.message}`));
   };
   watch(editor, 'editor');
-  await editor.addLocatorHandler(editor.getByRole('button', { name: 'No, do not enable notifications' }), (b) =>
-    b.click(),
-  );
-  await editor.goto('/');
-  await editor.locator('.red-ui-tab-link-button-menu').click();
-  await editor.locator('#red-ui-tabs-menu-option-tessera').click();
+  await openTesseraSidebar(editor);
   const row = editor.locator(`.tessera-page[data-id="${PAGE_ID}"]`);
   await expect(row).toContainText('/dup · 2 widgets');
   const [builder] = await Promise.all([

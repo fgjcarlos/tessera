@@ -2,6 +2,7 @@
 // copy `<path>-copy`, `-copy-2`…; the builder one copies deployed and builder-only widgets without
 // wires into the new page's group, places the copy after the original, and undo/redo cover it.
 const { test, expect } = require('@playwright/test');
+const { openTesseraSidebar } = require('../helpers');
 
 const PAGE_ID = 'e2e_dup_page'; // e2e/fixtures/duplicate.flow.json: "Dup", a button (wired) and a gauge
 test.use({ viewport: { width: 1600, height: 900 } });
@@ -26,13 +27,7 @@ test.afterAll(async ({ request }) => {
 });
 
 async function openSidebar(editor) {
-  // a fresh userDir asks about update notifications (a modal): answer it whenever it shows up
-  await editor.addLocatorHandler(editor.getByRole('button', { name: 'No, do not enable notifications' }), (b) =>
-    b.click(),
-  );
-  await editor.goto('/');
-  await editor.locator('.red-ui-tab-link-button-menu').click();
-  await editor.locator('#red-ui-tabs-menu-option-tessera').click();
+  await openTesseraSidebar(editor);
   const row = editor.locator(`.tessera-page[data-id="${PAGE_ID}"]`);
   await expect(row).toContainText('/dup · 2 widgets');
   return row;
