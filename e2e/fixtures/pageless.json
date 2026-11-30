@@ -1,0 +1,11 @@
+[
+  {
+    "id": "e2e_empty_base",
+    "type": "tessera-base",
+    "title": "e2e empty app",
+    "path": "tessera",
+    "theme": "dark",
+    "accent": "teal",
+    "nav": "topbar"
+  }
+]

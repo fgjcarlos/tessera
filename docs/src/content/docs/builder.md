@@ -92,7 +92,7 @@ The **Pages** button in the toolbar opens the page list:
 The **Tessera** tab in the editor sidebar manages pages too, without opening the builder:
 
 - The **⋯** menu of a page: **Edit page…** (title, path, icon, layout), **Duplicate** (a copy of the page and its widgets, not wired, in the *Tessera UI* flow, with the path `<path>-copy`, as in the builder) and **Delete** (the page and its widgets, after asking).
-- The **⋯** menu of a dashboard: **Edit dashboard…** (title, path, theme, navigation) and **Delete empty pages**.
+- The **⋯** menu of a dashboard: **Add page** (a new empty page, last in the navigation), **Edit dashboard…** (title, path, theme, navigation) and **Delete empty pages**. A dashboard without pages shows an **Add page** button too: add one and **Edit layout** is there.
 - Drag **≡** to **reorder** the pages.
 - Badges flag pages that need a look: **empty** (no widgets) and **same path** (two pages of a dashboard on the same path: only one of them can be shown; change one in *Edit page*).
 
