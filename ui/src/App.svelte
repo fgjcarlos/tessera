@@ -59,7 +59,11 @@
       return false;
     }
   }
+  // Animate the content's padding only after the viewer collapses the nav: a media-query change
+  // (resize across the desktop breakpoint, a full-page capture) must not replay it from 0.
+  let animateNav = $state(false);
   function toggleCollapsed() {
+    animateNav = true;
     collapsedPref = !collapsedPref;
     try {
       localStorage.setItem(COLLAPSE_KEY, collapsedPref ? '1' : '0');
@@ -232,7 +236,12 @@
   </div>
 {:else if sideNav}
   <!-- --------------------------------------------- sidebar (+ optional top bar) -->
-  <div class="chrome-side min-h-dvh" class:with-topbar={nav === 'sidebar-topbar'} class:collapsed>
+  <div
+    class="chrome-side min-h-dvh"
+    class:with-topbar={nav === 'sidebar-topbar'}
+    class:collapsed
+    class:animate-nav={animateNav}
+  >
     <aside class="side-nav fixed inset-y-0 left-0 z-20 hidden flex-col border-r border-line bg-surface lg:flex">
       <div class="flex h-16 items-center" class:px-5={!collapsed} class:justify-center={collapsed}>
         {@render brand(collapsed)}
@@ -378,6 +387,8 @@
     }
     .chrome-side .side-content {
       padding-left: calc(16rem + var(--edit-left, 0px));
+    }
+    .chrome-side.animate-nav .side-content {
       transition: padding-left 0.2s ease;
     }
     .chrome-side.collapsed .side-content {
