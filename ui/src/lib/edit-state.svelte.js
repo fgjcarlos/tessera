@@ -36,6 +36,7 @@ export const layout = $state({
   pendingDrag: null, // { id, x, y } handed from the palette to the page view
   dropPage: null, // page id under the pointer while dragging a widget
   history: [], // previous snapshots, for undo
+  future: [], // undone snapshots, for redo (cleared by the next change)
   dragging: null, // widget id or region id being moved or resized
   notice: '',
 });

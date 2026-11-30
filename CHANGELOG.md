@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Added
+
+- **Builder redo** (#99): **Ctrl+Shift+Z** or **Ctrl+Y** (Cmd on macOS) and a toolbar button next to Undo bring back what you undid, for every undoable change (geometry, inspector edits, pages, grid, create and delete). Any new change clears the redo steps.
+
 ## [0.4.0] - 2026-11-29
 
 **Extensions.** Eight new widgets (forms, an alarm list, bar and pie charts, a date and time picker, image, camera and embed) and your own components: HTML or Svelte templates in the flow, or whole widget packages from npm. The builder gets free placement on a finer, configurable grid and a link to the live dashboard. And dashboards got lighter: about 44 KB up front instead of ~110 KB, with each widget, and the builder, loaded only when it's needed.
