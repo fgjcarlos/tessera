@@ -1,5 +1,9 @@
 [
-  { "id": "e2e_tab", "type": "tab", "label": "e2e" },
+  {
+    "id": "e2e_tab",
+    "type": "tab",
+    "label": "e2e"
+  },
   {
     "id": "e2e_page_knob",
     "type": "tessera-page",
@@ -26,6 +30,71 @@
     "unit": "%",
     "x": 200,
     "y": 80,
+    "wires": [["e2e_knob_store"]]
+  },
+  {
+    "id": "e2e_knob_inject",
+    "type": "inject",
+    "z": "e2e_tab",
+    "name": "knob 42",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "payload": "42",
+    "payloadType": "num",
+    "x": 80,
+    "y": 80,
+    "wires": [["e2e_knob"]]
+  },
+  {
+    "id": "e2e_knob_store",
+    "type": "function",
+    "z": "e2e_tab",
+    "name": "remember last knob value",
+    "func": "flow.set('knob', msg.payload);\nreturn null;",
+    "outputs": 1,
+    "x": 420,
+    "y": 80,
     "wires": [[]]
+  },
+  {
+    "id": "e2e_knob_http_in",
+    "type": "http in",
+    "z": "e2e_tab",
+    "name": "",
+    "url": "/e2e/knob",
+    "method": "get",
+    "upload": false,
+    "swaggerDoc": "",
+    "x": 100,
+    "y": 160,
+    "wires": [["e2e_knob_read"]]
+  },
+  {
+    "id": "e2e_knob_read",
+    "type": "function",
+    "z": "e2e_tab",
+    "name": "last knob value",
+    "func": "msg.payload = { value: flow.get('knob') ?? null };\nreturn msg;",
+    "outputs": 1,
+    "x": 320,
+    "y": 160,
+    "wires": [["e2e_knob_http_out"]]
+  },
+  {
+    "id": "e2e_knob_http_out",
+    "type": "http response",
+    "z": "e2e_tab",
+    "name": "",
+    "statusCode": "",
+    "headers": {},
+    "x": 540,
+    "y": 160,
+    "wires": []
   }
 ]
