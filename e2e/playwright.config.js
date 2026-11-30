@@ -9,8 +9,9 @@ module.exports = defineConfig({
   workers: 1,
   fullyParallel: false,
   forbidOnly: !!process.env.CI,
-  retries: process.env.CI ? 1 : 0,
-  reporter: [['list'], ['html', { outputFolder: './report', open: 'never' }]],
+  // no retries, not even in CI: a flaky test must show up as a failure
+  retries: 0,
+  reporter: [process.env.CI ? ['github'] : ['list'], ['html', { outputFolder: './report', open: 'never' }]],
   use: {
     // set by global-setup.js (a free port): specs use relative URLs
     baseURL: process.env.E2E_BASE_URL,

@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Added
+
+- **End-to-end tests** (#87): `npm run e2e` starts a throwaway Node-RED with the repo and the example extension installed and drives it with Playwright (Chromium): every page of the demo in dark and light, desktop and phone width without console errors; widget round trips; two browsers in sync; the extension knob; and the builder from the editor sidebar (drop, move, resize, undo, Apply & deploy). It runs in CI as its own job, with screenshots and traces of failures as an artifact, so `npm test` stays fast.
+
 ## [0.4.0] - 2026-11-29
 
 **Extensions.** Eight new widgets (forms, an alarm list, bar and pie charts, a date and time picker, image, camera and embed) and your own components: HTML or Svelte templates in the flow, or whole widget packages from npm. The builder gets free placement on a finer, configurable grid and a link to the live dashboard. And dashboards got lighter: about 44 KB up front instead of ~110 KB, with each widget, and the builder, loaded only when it's needed.
