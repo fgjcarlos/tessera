@@ -7,7 +7,17 @@
 import { ui, seedSeries } from './store.svelte.js';
 import { CATALOG, registerExtensions, newWidget, propsFromConfig, configKey, propKey, seriesFor } from './catalog.js';
 import { REGIONS, regionsOf, regionFor } from './regions.js';
-import { autoPlace, resolve, readingOrder, bottom, firstFree } from './placement.js';
+import {
+  autoPlace,
+  resolve,
+  readingOrder,
+  bottom,
+  firstFree,
+  align,
+  distribute,
+  matchSize,
+  keepers,
+} from './placement.js';
 import { cleanGrid } from './grid.js';
 import { copyPath, orderAfter } from './pages.js';
 import { convert, sizeIn, rowsIn } from './grid-convert.js';
@@ -365,6 +375,40 @@ export function resizeTo(ids, patch) {
     }
   });
 }
+
+// ------------------------------------------------------------ align, distribute, match size (#102)
+/** The grid region that holds all of `ids` (2+ widgets of one page), or null: the multi-selection tools need it. */
+export function arrangeRegion(ids) {
+  const pageId = layout.draft[ids[0]]?.page;
+  if (ids.length < 2 || !pageId) return null;
+  const region = regionFor(layout.draft[ids[0]].region, layoutOf(pageId));
+  if (!isGrid(region)) return null;
+  const there = regionWidgets(pageId, region).map((w) => w.id);
+  return ids.every((id) => there.includes(id)) ? region : null;
+}
+
+/** One undo step: `fn(items, cols)` returns the selection's new cells/sizes; overlaps are then pushed down, as usual. */
+function arrange(name, ids, fn) {
+  if (!arrangeRegion(ids)) return;
+  const pageId = layout.draft[ids[0]].page;
+  step(name, () => {
+    settle(pageId); // cells for widgets without one (pages made before #73)
+    const items = ids.map((id) => {
+      const d = layout.draft[id];
+      return { id, col: d.col, row: d.row, w: d.width, h: d.height };
+    });
+    const out = fn(items, grid().cols);
+    for (const it of out) set(it.id, { col: it.col, row: it.row, width: it.w, height: it.h });
+    settle(pageId, keepers(out));
+  });
+}
+
+/** how: 'left' | 'right' | 'hcenter' | 'top' | 'bottom' | 'vcenter' (to the selection's bounding box). */
+export const alignTo = (ids, how) => arrange('align', ids, (items) => align(items, how));
+/** axis: 'x' | 'y' (3+ widgets). */
+export const distributeTo = (ids, axis) => arrange('distribute', ids, (items, cols) => distribute(items, axis, cols));
+/** dim: 'width' | 'height' | 'both', to the first selected widget (`ids[0]`). */
+export const matchTo = (ids, dim) => arrange('match', ids, (items, cols) => matchSize(items, dim, ids[0], cols));
 
 /** Move a widget to another page: below everything in that page's main grid. */
 export function moveToPage(ids, pageId) {
