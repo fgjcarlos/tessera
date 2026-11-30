@@ -101,3 +101,69 @@ export function firstFree(items, w, h, from = { row: 0, col: 0 }, cols = COLS) {
       if (fits(occ, r, c, w, h)) return { row: r, col: c };
   }
 }
+
+// ------------------------------------------------------------ align, distribute, match size (#102)
+// Multi-selection tools of the builder, in grid cells. They take the selection's placed items and
+// return new objects in the same order; the caller runs settle() so overlaps are pushed down.
+
+/**
+ * Aligns the edges or centers of the items to the selection's bounding box.
+ * how: 'left' | 'right' | 'hcenter' | 'top' | 'bottom' | 'vcenter'. Centers round toward the left/top.
+ */
+export function align(items, how) {
+  const l = Math.min(...items.map((it) => it.col));
+  const r = Math.max(...items.map((it) => it.col + it.w));
+  const t = Math.min(...items.map((it) => it.row));
+  const b = Math.max(...items.map((it) => it.row + it.h));
+  const at = {
+    left: () => ({ col: l }),
+    right: (it) => ({ col: r - it.w }),
+    hcenter: (it) => ({ col: l + Math.floor((r - l - it.w) / 2) }),
+    top: () => ({ row: t }),
+    bottom: (it) => ({ row: b - it.h }),
+    vcenter: (it) => ({ row: t + Math.floor((b - t - it.h) / 2) }),
+  }[how];
+  return items.map((it) => ({ ...it, ...at(it) }));
+}
+
+/**
+ * Equal gaps between 3+ items along 'x' or 'y', the outer ones keeping their edges. A gap that
+ * doesn't divide into whole cells is spread one cell at a time. Without room (the items are wider
+ * than their span) the gaps are 0: as close as possible, moved left to stay inside the grid.
+ */
+export function distribute(items, axis, cols = COLS) {
+  if (items.length < 3) return items.map((it) => ({ ...it }));
+  const [pos, size] = axis === 'x' ? ['col', 'w'] : ['row', 'h'];
+  const sorted = [...items].sort((a, b) => a[pos] - b[pos]);
+  const start = sorted[0][pos];
+  const total = sorted.reduce((n, it) => n + it[size], 0);
+  const free = Math.max(0, Math.max(...items.map((it) => it[pos] + it[size])) - start - total);
+  const gaps = sorted.length - 1;
+  let at = start;
+  const to = new Map();
+  sorted.forEach((it, i) => {
+    to.set(it.id, at);
+    at += it[size] + Math.floor(((i + 1) * free) / gaps) - Math.floor((i * free) / gaps);
+  });
+  const over = axis === 'x' ? Math.min(start, Math.max(0, start + total + free - cols)) : 0;
+  return items.map((it) => ({ ...it, [pos]: to.get(it.id) - over }));
+}
+
+/**
+ * Width, height or both ('width' | 'height' | 'both') of the reference item (`refId`) for all of them;
+ * an item that no longer fits the grid is moved left, not cut.
+ */
+export function matchSize(items, dim, refId, cols = COLS) {
+  const ref = items.find((it) => it.id === refId) ?? items[0];
+  return items.map((it) => {
+    const w = dim === 'height' ? it.w : ref.w;
+    return { ...it, w, h: dim === 'width' ? it.h : ref.h, col: Math.max(0, Math.min(cols - w, it.col)) };
+  });
+}
+
+/** Ids of a subset of the items, taken in reading order, that don't overlap each other: they keep their cells in resolve(), the rest is pushed down. */
+export function keepers(items) {
+  const kept = [];
+  for (const it of readingOrder(items)) if (!kept.some((k) => overlap(k, it))) kept.push(it);
+  return kept.map((it) => it.id);
+}

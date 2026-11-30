@@ -23,6 +23,10 @@
     requestDelete,
     moveToPage,
     nudge,
+    arrangeRegion,
+    alignTo,
+    distributeTo,
+    matchTo,
     changeGrid,
     relink,
   } from '../lib/layout.svelte.js';
@@ -43,6 +47,7 @@
     ['Ctrl + A', 'Select every widget on the page'],
     ['Drag', 'Move to any cell; drop on a page link to move it there'],
     ['Arrow keys', 'Move the selected widget by one cell'],
+    ['2+ widgets selected', 'Align, distribute and match size (to the first selected) from the bar above the toolbar'],
     ['Corner handle', 'Resize'],
     ['Delete', 'Delete selection'],
     ['Ctrl + D', 'Duplicate selection'],
@@ -52,6 +57,29 @@
     ['Ctrl + Shift + Z / Ctrl + Y', 'Redo'],
     ['Esc', 'Clear selection / close panels'],
   ];
+
+  // Multi-selection tools (#102): [icon, title, action, needs 3+ widgets], in groups.
+  const ARRANGE = $derived([
+    [
+      ['align-start-vertical', 'Align left edges', () => alignTo(selected, 'left')],
+      ['align-center-vertical', 'Center horizontally', () => alignTo(selected, 'hcenter')],
+      ['align-end-vertical', 'Align right edges', () => alignTo(selected, 'right')],
+    ],
+    [
+      ['align-start-horizontal', 'Align top edges', () => alignTo(selected, 'top')],
+      ['align-center-horizontal', 'Center vertically', () => alignTo(selected, 'vcenter')],
+      ['align-end-horizontal', 'Align bottom edges', () => alignTo(selected, 'bottom')],
+    ],
+    [
+      ['align-horizontal-space-between', 'Distribute horizontally', () => distributeTo(selected, 'x'), true],
+      ['align-vertical-space-between', 'Distribute vertically', () => distributeTo(selected, 'y'), true],
+    ],
+    [
+      ['move-horizontal', 'Match width to the first selected', () => matchTo(selected, 'width')],
+      ['move-vertical', 'Match height to the first selected', () => matchTo(selected, 'height')],
+      ['scaling', 'Match width and height to the first selected', () => matchTo(selected, 'both')],
+    ],
+  ]);
 
   function open(name) {
     panel = panel === name ? null : name;
@@ -300,6 +328,19 @@
   {:else if !layout.linked}
     <div class="notice warn">
       <Icon name="unlink" size={15} /> Preview only. Open it from the <b>Tessera</b> tab in the Node-RED editor to save changes.
+    </div>
+  {/if}
+
+  {#if arrangeRegion(selected)}
+    <div class="toolbar" role="group" aria-label="Align and distribute">
+      {#each ARRANGE as group, i (i)}
+        {#if i}<span class="sep"></span>{/if}
+        {#each group as [icon, title, run, three] (title)}
+          <button class="tb" onclick={run} disabled={three && selected.length < 3} {title} aria-label={title}>
+            <Icon name={icon} size={16} />
+          </button>
+        {/each}
+      {/each}
     </div>
   {/if}
 
