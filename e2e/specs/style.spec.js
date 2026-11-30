@@ -3,7 +3,7 @@
 // gets color and size, the gauge nothing), data stays (payload, label), undo/redo cover the paste as one
 // step, and Apply & deploy writes it to the nodes.
 const { test, expect } = require('@playwright/test');
-const { openTesseraSidebar } = require('../helpers');
+const { openTesseraSidebar, deployFlows } = require('../helpers');
 
 const PAGE_ID = 'e2e_style_page';
 test.use({ viewport: { width: 1600, height: 900 } });
@@ -16,11 +16,7 @@ test.beforeAll(async ({ request }) => {
 });
 
 test.afterAll(async ({ request }) => {
-  const res = await request.post('/flows', {
-    data: original,
-    headers: { 'Node-RED-Deployment-Type': 'full' },
-  });
-  expect(res.ok()).toBe(true);
+  await deployFlows(request, original);
 });
 
 test('builder: copy style, paste on other widgets, undo/redo, Apply & deploy', async ({

@@ -3,11 +3,10 @@
 // spec deploys e2e/fixtures/pageless.json (a lone dashboard; not a *.flow.json, global-setup would
 // load it) over the shared flows and restores them afterwards.
 const { test, expect } = require('@playwright/test');
-const { openTesseraSidebar, settledBox } = require('../helpers');
+const { openTesseraSidebar, settledBox, deployFlows } = require('../helpers');
 
 const fixture = require('../fixtures/pageless.json');
 const BASE_ID = fixture[0].id;
-const deploy = (request, data) => request.post('/flows', { data, headers: { 'Node-RED-Deployment-Type': 'full' } });
 test.use({ viewport: { width: 1600, height: 900 } });
 
 let original; // the flow as found: restored afterwards, the instance is shared with other specs
@@ -15,11 +14,11 @@ const flows = async (request) => (await request.get('/flows')).json();
 
 test.beforeAll(async ({ request }) => {
   original = await flows(request);
-  expect((await deploy(request, fixture)).ok()).toBe(true);
+  await deployFlows(request, fixture);
 });
 
 test.afterAll(async ({ request }) => {
-  expect((await deploy(request, original)).ok()).toBe(true);
+  await deployFlows(request, original);
 });
 
 test('sidebar: Add page on a dashboard without pages, then Edit layout in the builder', async ({

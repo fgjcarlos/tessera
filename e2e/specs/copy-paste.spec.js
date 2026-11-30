@@ -3,7 +3,7 @@
 // first row). The block keeps its relative positions at the first free spot, the copies are unwired,
 // join the target page's group, and undo/redo cover the paste.
 const { test, expect } = require('@playwright/test');
-const { openTesseraSidebar } = require('../helpers');
+const { openTesseraSidebar, deployFlows } = require('../helpers');
 
 const PAGE_ID = 'e2e_dup_page';
 test.use({ viewport: { width: 1600, height: 900 } });
@@ -16,11 +16,7 @@ test.beforeAll(async ({ request }) => {
 });
 
 test.afterAll(async ({ request }) => {
-  const res = await request.post('/flows', {
-    data: original,
-    headers: { 'Node-RED-Deployment-Type': 'full' },
-  });
-  expect(res.ok()).toBe(true);
+  await deployFlows(request, original);
 });
 
 test('builder: copy on one page, paste on another, undo/redo, Apply & deploy', async ({

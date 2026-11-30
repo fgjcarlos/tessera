@@ -1,4 +1,5 @@
 // Shared by the specs that drive the Node-RED editor.
+const WebSocket = require('ws');
 
 // Opens the editor and shows the Tessera sidebar tab. A fresh userDir asks about update
 // notifications (a modal): it is answered whenever it shows up. Node-RED 4 collapses the sidebar
@@ -44,4 +45,39 @@ async function settledBox(locator, { expect }) {
   return JSON.parse(prev);
 }
 
-module.exports = { openTesseraSidebar, settledBox };
+// Full deploy of `flows` that resolves once the dashboard has the result. POST /flows answers
+// before the new nodes exist (Node-RED returns the revision "asynchronously to the actual start")
+// and the hub then re-sends `init` to every browser 250 ms after the last widget changed. A spec
+// that goes on right away gets that late `init`, built from the server state, over whatever it
+// did meanwhile (a stale value over a fresh local change). So: listen on the dashboard socket and
+// wait for the first `init` after the deploy that lists exactly the widgets of `flows`.
+async function deployFlows(request, flows) {
+  const widgets = (list) =>
+    list
+      .map((w) => w.id ?? w)
+      .sort()
+      .join();
+  const want = widgets(flows.filter((n) => typeof n.page === 'string'));
+  const sock = new WebSocket(`${process.env.E2E_BASE_URL.replace(/^http/, 'ws')}/tessera/ws`);
+  let deployed = false;
+  const settled = new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('the dashboard did not get the deployed flows in 30 s')), 30_000);
+    sock.on('error', reject);
+    sock.on('message', (raw) => {
+      const m = JSON.parse(raw);
+      if (deployed && m.t === 'init' && widgets(m.widgets) === want) (clearTimeout(timer), resolve());
+    });
+  });
+  settled.catch(() => {}); // reported by the await below, not as an unhandled rejection
+  try {
+    await new Promise((resolve, reject) => (sock.once('open', resolve), sock.once('error', reject)));
+    const res = await request.post('/flows', { data: flows, headers: { 'Node-RED-Deployment-Type': 'full' } });
+    if (!res.ok()) throw new Error(`POST /flows failed: ${res.status()}`);
+    deployed = true;
+    await settled;
+  } finally {
+    sock.close();
+  }
+}
+
+module.exports = { openTesseraSidebar, settledBox, deployFlows };
