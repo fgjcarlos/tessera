@@ -109,7 +109,7 @@
 <div class="tile flex h-full flex-col justify-center gap-2 overflow-hidden px-5" class:opacity-50={p.disabled}>
   <div class="flex items-center gap-2">
     {#if p.icon}<Icon name={p.icon} size={15} class="-mr-0.5 shrink-0 text-muted" />{/if}
-    <label for={uid} class="min-w-0 flex-1 truncate text-[13px] font-medium text-muted">
+    <label for={uid} class="min-w-0 flex-1 truncate text-[13px] font-medium text-muted" data-inline="label">
       {p.label}{#if p.required}<span class="req" aria-hidden="true"> *</span>{/if}
     </label>
     {#if sent && !error}

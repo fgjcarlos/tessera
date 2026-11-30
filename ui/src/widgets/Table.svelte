@@ -59,7 +59,7 @@
 <div class="tile flex h-full flex-col overflow-hidden">
   <header class="flex items-center gap-2 px-4 pt-3 pb-2.5">
     {#if p.icon}<Icon name={p.icon} size={15} class="shrink-0 text-muted" />{/if}
-    <span class="truncate text-[13px] font-medium text-muted">{p.label}</span>
+    <span class="truncate text-[13px] font-medium text-muted" data-inline="label">{p.label}</span>
     <span class="count">{shown.length === rows.length ? rows.length : `${shown.length} / ${rows.length}`}</span>
     <span class="flex-1"></span>
     {#if p.search !== false && rows.length}

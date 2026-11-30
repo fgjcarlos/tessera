@@ -23,6 +23,7 @@
     requestDelete,
     moveToPage,
     nudge,
+    startInline,
     arrangeRegion,
     alignTo,
     distributeTo,
@@ -45,6 +46,10 @@
     ['Click', 'Select a widget'],
     ['Shift + click', 'Add to / remove from selection'],
     ['Ctrl + A', 'Select every widget on the page'],
+    [
+      'Enter / double-click',
+      'Edit the title in place (a Text: its text; a Button: its caption). Enter saves, Esc cancels',
+    ],
     ['Drag', 'Move to any cell; drop on a page link to move it there'],
     ['Arrow keys', 'Move the selected widget by one cell'],
     ['2+ widgets selected', 'Align, distribute and match size (to the first selected) from the bar above the toolbar'],
@@ -128,6 +133,10 @@
       e.preventDefault();
       const [dc, dr] = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
       nudge(selected[0], dc, dr);
+    } else if (e.key === 'Enter' && !mod && !e.repeat && !t?.closest?.('button, a') && selected.length === 1) {
+      // edit the title in place (#100); the double-click does the same, on the text under the pointer
+      e.preventDefault();
+      if (byId[selected[0]]) startInline(byId[selected[0]]);
     } else if ((e.key === 'Delete' || e.key === 'Backspace') && selected.length) {
       e.preventDefault();
       requestDelete(selected, names(selected));

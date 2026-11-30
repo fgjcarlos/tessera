@@ -32,7 +32,7 @@
 {#snippet head()}
   <div class="flex min-w-0 items-center gap-2">
     {#if p.icon}<Icon name={p.icon} size={15} class="-mr-0.5 shrink-0 text-muted" />{/if}
-    <span class="truncate text-[13px] font-medium text-muted">{p.label}</span>
+    <span class="truncate text-[13px] font-medium text-muted" data-inline="label">{p.label}</span>
     {#if lvl !== 'ok'}
       <span
         class="rounded px-1.5 py-px text-[10px] font-semibold tracking-wide uppercase"

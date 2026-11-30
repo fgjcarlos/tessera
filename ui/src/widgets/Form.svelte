@@ -74,7 +74,7 @@
 <form class="tile form" class:opacity-50={p.disabled} onsubmit={submit} novalidate aria-labelledby="{uid}-title">
   <header>
     {#if p.icon}<Icon name={p.icon} size={15} class="shrink-0 text-muted" />{/if}
-    <span id="{uid}-title" class="title">{p.label}</span>
+    <span id="{uid}-title" class="title" data-inline="label">{p.label}</span>
     {#if sent}
       <span class="msg ok" aria-live="polite"><Icon name="check" size={13} />Sent</span>
     {:else if errCount}

@@ -911,6 +911,31 @@ test('extension package: palette entry, client module, input â†’ state, event â†
   ws.close();
 });
 
+// `style` (copy / paste style, #103) and `inline` (inline editing, #100) are lists of prop keys an extension opts in with.
+test('extension package: style and inline lists reach the browsers and catalog.json, anything else is dropped', async () => {
+  const api = require('../nodes/lib/api.js')(fakeRED());
+  const clientFile = require.resolve('../extensions/example-knob/client/knob.js');
+  api.defineWidget('opt-in', { client: clientFile, catalog: { style: ['color', 'size'], inline: ['label'] } });
+  api.defineWidget('opt-bad', {
+    client: clientFile,
+    catalog: { style: 'color', inline: ['label', 3, null, {}, ['x'], 'label', ''] },
+  });
+  api.defineWidget('opt-none', { client: clientFile, catalog: { label: 'None' } });
+  const ws = await client();
+  const ext = ws.inbox[0].ext;
+  assert.deepEqual([ext['opt-in'].catalog.style, ext['opt-in'].catalog.inline], [['color', 'size'], ['label']]);
+  assert.deepEqual([ext['opt-bad'].catalog.style, ext['opt-bad'].catalog.inline], [[], ['label']]);
+  assert.deepEqual([ext['opt-none'].catalog.style, ext['opt-none'].catalog.inline], [[], []]);
+  ws.close();
+
+  const hubModule = require('../nodes/lib/hub.js');
+  const json = hubModule.withExtensions({ widgets: [] }, hubModule(fakeRED()).hub.extensions);
+  const entry = (t) => json.widgets.find((x) => x.type === t);
+  assert.deepEqual([entry('opt-in').style, entry('opt-in').inline], [['color', 'size'], ['label']]);
+  assert.deepEqual([entry('opt-bad').style, entry('opt-bad').inline], [[], ['label']]);
+  assert.deepEqual([entry('opt-none').style, entry('opt-none').inline], [[], []]);
+});
+
 test('extension package: type names and entries are checked', () => {
   const api = require('../nodes/lib/api.js')(fakeRED());
   const client = require.resolve('../extensions/example-knob/client/knob.js');

@@ -24,7 +24,7 @@
 
 <div class="tile flex h-full flex-col justify-center gap-3 px-5">
   <div class="flex items-baseline justify-between gap-3">
-    <span class="truncate text-[15px] font-medium">{w.props.label}</span>
+    <span class="truncate text-[15px] font-medium" data-inline="label">{w.props.label}</span>
     <span class="num shrink-0 text-lg font-semibold tracking-tight">
       {fmt(value, decimals)}<span class="ml-1 text-sm font-normal text-muted">{w.props.unit}</span>
     </span>

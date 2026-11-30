@@ -10,7 +10,7 @@
   {#if label || icon}
     <header>
       {#if icon}<Icon name={icon} size={15} class="shrink-0 text-muted" />{/if}
-      <span class="title">{label}</span>
+      <span class="title" data-inline="label">{label}</span>
       {#if live !== null}
         <span class="live" class:on={live} title={live ? 'Live' : 'Not connected'}>
           <span class="dot"></span>{live ? 'Live' : 'Offline'}

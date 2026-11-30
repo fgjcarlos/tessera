@@ -23,6 +23,7 @@ import { copyPath, orderAfter } from './pages.js';
 import { convert, sizeIn, rowsIn } from './grid-convert.js';
 import { pasteBlock } from './paste.js';
 import { copyStyle as pickStyle, pasteStyle as styleFor } from './style.js';
+import { inlineKey, inlineValue } from './inline.js';
 import * as hist from './history.js';
 
 /** The dashboard grid being edited (#74): { cols, rowHeight }. */
@@ -660,6 +661,23 @@ export function pasteStyle(ids, widgetsById) {
       for (const [k, v] of Object.entries(styleFor(w.type, styleClip.style))) setField([id], k, v);
     }
   });
+}
+
+// ------------------------------------------------------------ inline editing (#100)
+/** Enter / double-click: edit in place `key` of widget `w` (its first inline key if it doesn't list `key`). */
+export function startInline(w, key) {
+  const k = inlineKey(w.type, key);
+  if (k) layout.inline = { id: w.id, key: k };
+}
+
+/** Leave the editor without saving (Esc). */
+export const stopInline = () => (layout.inline = null);
+
+/** Enter / blur: save what the editor holds through `setField`, like the inspector. One undo step; none if nothing changes. */
+export function commitInline(w, key, raw) {
+  const value = inlineValue(w.type, key, raw, fieldValue(w, key));
+  layout.inline = null;
+  if (value !== undefined) step(w.id, () => setField([w.id], key, value));
 }
 
 /** Delete widgets (asks first when a node has wires in the editor). */

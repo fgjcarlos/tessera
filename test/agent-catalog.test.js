@@ -40,6 +40,8 @@ test('widget fields and props map to config keys the editor defines', async () =
       assert.ok(ck in w.config, `${w.type}: style key ${k} → ${ck} not in defaults`);
       assert.ok(!['topic', 'payload', 'page', 'order', 'width', 'height', 'col', 'row', 'region'].includes(k), k);
     }
+    assert.ok(Array.isArray(w.inline), `${w.type}: inline list`);
+    for (const k of w.inline) assert.ok(k in w.config, `${w.type}: inline key ${k} not in defaults`);
     assert.ok(w.messages?.input, `${w.type}: messages.input`);
     assert.equal(w.outputs > 0, w.messages.output !== null, `${w.type}: messages.output matches outputs`);
     if (w.placement === 'grid') assert.equal(w.config.page.ref, 'tessera-page', `${w.type}: page ref`);

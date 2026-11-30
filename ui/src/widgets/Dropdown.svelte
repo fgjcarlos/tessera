@@ -109,7 +109,7 @@
 <div class="tile flex h-full flex-col justify-center gap-2 px-5" class:opacity-50={p.disabled}>
   <div class="flex items-center gap-2">
     {#if p.icon}<Icon name={p.icon} size={15} class="-mr-0.5 shrink-0 text-muted" />{/if}
-    <span class="truncate text-[13px] font-medium text-muted" id="{uid}-label">{p.label}</span>
+    <span class="truncate text-[13px] font-medium text-muted" id="{uid}-label" data-inline="label">{p.label}</span>
   </div>
   <button
     bind:this={trigger}
