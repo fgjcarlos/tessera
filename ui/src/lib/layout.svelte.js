@@ -467,6 +467,8 @@ function source(w) {
     props: clone(propsOf(w)),
     state: w.type === 'chart' ? null : clone(w.state ?? null),
     copyOf: isNode ? w.id : null,
+    // the node's config now: the editor falls back to it when the node is gone by the time of the paste
+    snap: isNode ? clone(layout.cfgBaseline[w.id] ?? {}) : null,
     edits: isNode
       ? Object.fromEntries(Object.entries(layout.cfgDraft[w.id] ?? {}).map(([k, v]) => [propKey(k), v]))
       : {},
@@ -816,6 +818,7 @@ export function changes() {
       props: clone(c.props),
       edits: clone(c.edits ?? {}),
       copyOf: c.copyOf ?? undefined,
+      snap: c.copyOf ? clone(c.snap ?? {}) : undefined,
       // page-less widgets (notifications) have no geometry
       ...(layout.draft[c.id] ? pick(layout.draft[c.id]) : { page: '' }),
     }));

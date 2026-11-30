@@ -536,15 +536,22 @@
     });
     // Copies of nodes: next to the original (same page: its group, its flow) or, on another page,
     // full copies created like new widgets: in the "Tessera UI" flow, in the target page's group.
+    // When the source node is gone (deleted and applied after the copy) the builder's `snap` (its config
+    // when copied) stands in for it.
+    const toConfig = (o) => {
+      const r = {};
+      Object.keys(o || {}).forEach((k) => { r[PROP_TO_CONFIG[k] || k] = o[k]; });
+      return r;
+    };
     const copies = create.filter((c) => c.copyOf && RED.nodes.node(c.copyOf));
     const near = copies.filter((c) => RED.nodes.node(c.copyOf).page === c.page);
-    const other = copies.filter((c) => near.indexOf(c) === -1).map((c) => {
-      const props = nodeProps(RED.nodes.node(c.copyOf), GEOMETRY);
-      Object.keys(c.edits || {}).forEach((k) => { props[PROP_TO_CONFIG[k] || k] = c.edits[k]; });
-      return Object.assign({}, c, { props: props });
+    const other = create.filter((c) => c.copyOf && near.indexOf(c) === -1).map((c) => {
+      const src = RED.nodes.node(c.copyOf);
+      const props = src ? nodeProps(src, GEOMETRY) : Object.assign(toConfig(c.props), c.snap);
+      return Object.assign({}, c, { props: Object.assign(props, toConfig(c.edits)) });
     });
     const created = Object.assign(
-      createWidgets(create.filter((c) => copies.indexOf(c) === -1).concat(other), events, wasDirty),
+      createWidgets(create.filter((c) => !c.copyOf).concat(other), events, wasDirty),
       copyWidgets(near, events, wasDirty),
     );
     const deleted = deleteWidgets(m.deleteWidgets, events, wasDirty);
