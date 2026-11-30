@@ -31,6 +31,7 @@ jobs:
   # Separate job so `npm test` in `build` stays fast (#87). The suite tests the built app.
   e2e:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
