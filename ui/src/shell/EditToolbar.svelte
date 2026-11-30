@@ -6,6 +6,7 @@
     changeCount,
     changeSummary,
     undo,
+    redo,
     revert,
     apply,
     pageGeom,
@@ -42,6 +43,7 @@
     ['Delete', 'Delete selection'],
     ['Ctrl + D', 'Duplicate selection'],
     ['Ctrl + Z', 'Undo'],
+    ['Ctrl + Shift + Z / Ctrl + Y', 'Redo'],
     ['Esc', 'Clear selection / close panels'],
   ];
 
@@ -66,6 +68,9 @@
     if (mod && k === 'z' && !e.shiftKey) {
       e.preventDefault();
       undo();
+    } else if (mod && ((k === 'z' && e.shiftKey) || k === 'y')) {
+      e.preventDefault();
+      redo();
     } else if (mod && k === 'd') {
       e.preventDefault();
       if (selected.length) duplicate(selected, byId);
@@ -352,6 +357,9 @@
 
     <button class="tb" onclick={undo} disabled={!layout.history.length} title="Undo (Ctrl+Z)">
       <Icon name="undo-2" size={16} />
+    </button>
+    <button class="tb" onclick={redo} disabled={!layout.future.length} title="Redo (Ctrl+Shift+Z)">
+      <Icon name="redo-2" size={16} />
     </button>
     <button class="tb" onclick={revert} disabled={!count} title="Revert unapplied changes">
       <Icon name="rotate-ccw" size={16} />

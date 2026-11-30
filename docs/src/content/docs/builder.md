@@ -3,7 +3,7 @@ title: Visual builder
 description: Build dashboards on the real page — add, arrange and configure widgets, then wire them in Node-RED.
 ---
 
-The builder opens your real dashboard, with live data, in edit mode. You add widgets from a palette, arrange and resize them on the page, set their properties, and organise pages and layouts. Everything you do comes back to the Node-RED editor as normal edits: pending until you **Deploy**, undoable with **Ctrl+Z**. The Node-RED editor stays the source of truth.
+The builder opens your real dashboard, with live data, in edit mode. You add widgets from a palette, arrange and resize them on the page, set their properties, and organise pages and layouts. Everything you do comes back to the Node-RED editor as normal edits: pending until you **Deploy**, undoable with **Ctrl+Z** (redo with **Ctrl+Shift+Z** or **Ctrl+Y**). The Node-RED editor stays the source of truth.
 
 ![The builder: palette on the left, the page in the middle, the properties inspector on the right](/tessera/img/builder-overview.jpg)
 
@@ -124,6 +124,7 @@ The **?** button in the toolbar lists them too.
 | Delete | Delete the selection |
 | Ctrl + D | Duplicate the selection |
 | Ctrl + Z | Undo |
+| Ctrl + Shift + Z / Ctrl + Y | Redo |
 | Esc | Clear the selection, close panels |
 
 ## After upgrading Tessera
