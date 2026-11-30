@@ -3,7 +3,7 @@
 // inspector's path, Esc cancels, one undo step (and redo), plain text only, shortcuts don't leak out of the editor,
 // Apply & deploy writes the node config. A second test checks the phone width in the light theme.
 const { test, expect } = require('@playwright/test');
-const { openTesseraSidebar, settledBox } = require('../helpers');
+const { openTesseraSidebar, settledBox, deployFlows } = require('../helpers');
 
 const PAGE_ID = 'e2e_inline_page';
 
@@ -15,11 +15,7 @@ test.beforeAll(async ({ request }) => {
 });
 
 test.afterAll(async ({ request }) => {
-  const res = await request.post('/flows', {
-    data: original,
-    headers: { 'Node-RED-Deployment-Type': 'full' },
-  });
-  expect(res.ok()).toBe(true);
+  await deployFlows(request, original);
 });
 
 async function openBuilder(editor, context, problems, pageId = PAGE_ID, path = 'inline', widgets = 3) {

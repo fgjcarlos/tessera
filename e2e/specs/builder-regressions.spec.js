@@ -1,16 +1,13 @@
 // Regressions found while verifying #92 (copy/paste and duplicate page), on e2e/fixtures/regressions.flow.json:
 // "Regr" (a wired button + a gauge, one group) and "Regr2" (a gauge).
 const { test, expect } = require('@playwright/test');
-const { openTesseraSidebar } = require('../helpers');
+const { openTesseraSidebar, deployFlows } = require('../helpers');
 
 test.use({ viewport: { width: 1600, height: 900 } });
 
 let original; // the flow as found: restored before each test and afterwards, the instance is shared with other specs
 const flows = async (request) => (await request.get('/flows')).json();
-const restore = async (request) => {
-  const res = await request.post('/flows', { data: original, headers: { 'Node-RED-Deployment-Type': 'full' } });
-  expect(res.ok()).toBe(true);
-};
+const restore = (request) => deployFlows(request, original);
 
 test.beforeAll(async ({ request }) => {
   original = await flows(request);

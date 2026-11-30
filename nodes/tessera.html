@@ -818,6 +818,22 @@
     return p;
   }
 
+  // A new empty page, last in the dashboard. It is what a dashboard without pages needs to open the builder.
+  function addPage(base) {
+    const pages = [];
+    RED.nodes.eachConfig((n) => { if (n.type === 'tessera-page' && n.base === base.id) pages.push(n); });
+    const first = !pages.length;
+    let path = first ? 'home' : 'page-' + (pages.length + 1);
+    for (let i = pages.length + 2; pages.some((p) => p.path === path); i++) path = 'page-' + i;
+    const wasDirty = RED.nodes.dirty();
+    const id = RED.nodes.id();
+    RED.nodes.import([{
+      id: id, type: 'tessera-page', base: base.id, title: first ? 'Home' : 'Page ' + (pages.length + 1), path: path,
+      order: Math.max(-1, ...pages.map((p) => Number(p.order) || 0)) + 1, layout: 'grid',
+    }], { generateIds: false, reimport: true, markChanged: true, applyNodeDefaults: true });
+    commit([{ t: 'add', nodes: [id], dirty: wasDirty }], wasDirty);
+  }
+
   // A copy of the page and its widgets (unwired), in the Tessera UI flow.
   function duplicatePage(base, page) {
     const wasDirty = RED.nodes.dirty();
@@ -889,11 +905,15 @@
       $('<button class="red-ui-button red-ui-button-small" title="Dashboard actions"><i class="fa fa-ellipsis-h"></i></button>')
         .on('click', (e) => menu(e, [
           { label: 'Edit dashboard…', onselect: () => RED.editor.editConfig('', 'tessera-base', base.id) },
+          { label: 'Add page', onselect: () => addPage(base) },
           { label: 'Delete empty pages' + (empty ? ' (' + empty + ')' : ''), disabled: !empty, onselect: () => deleteEmptyPages(base) },
         ]))
         .appendTo($head);
 
-      if (!pages.length) $('<p class="tessera-empty">No pages.</p>').appendTo($app);
+      if (!pages.length) {
+        $('<p class="tessera-empty">No pages yet: add one to edit this dashboard in the builder.</p>').appendTo($app);
+        $('<button class="red-ui-button red-ui-button-small"><i class="fa fa-plus"></i> Add page</button>').on('click', () => addPage(base)).appendTo($app);
+      }
       const $list = $('<div class="tessera-pages"></div>').appendTo($app);
       pages.forEach((page) => {
         const n = counts[page.id] || 0;
@@ -932,7 +952,7 @@
         });
       }
     });
-    $content.append('<p class="tessera-hint"><b>Edit layout</b> opens the page in the builder: drag widgets from the <b>Components</b> palette, move and resize them, change the page layout. <b>Apply</b> turns it into normal edits here (undo with Ctrl+Z); new widgets go to the <b>Tessera UI</b> flow, one group per page, ready to wire. Deploy to publish. The <i class="fa fa-ellipsis-h"></i> menus edit, duplicate and delete pages; drag <i class="fa fa-bars"></i> to reorder them.</p>');
+    $content.append('<p class="tessera-hint"><b>Edit layout</b> opens the page in the builder: drag widgets from the <b>Components</b> palette, move and resize them, change the page layout. <b>Apply</b> turns it into normal edits here (undo with Ctrl+Z); new widgets go to the <b>Tessera UI</b> flow, one group per page, ready to wire. Deploy to publish. The <i class="fa fa-ellipsis-h"></i> menus add, edit, duplicate and delete pages; drag <i class="fa fa-bars"></i> to reorder them.</p>');
   }
 
   $('<style>').text(

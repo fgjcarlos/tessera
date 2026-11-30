@@ -2,7 +2,7 @@
 // resize, undo, Apply & deploy, and find the node in the flow. Both windows (editor and builder)
 // must stay free of console errors: that is what catches regressions like the DataCloneError of #69.
 const { test, expect } = require('@playwright/test');
-const { openTesseraSidebar, settledBox } = require('../helpers');
+const { openTesseraSidebar, settledBox, deployFlows } = require('../helpers');
 
 const PAGE_ID = 'e2e_page_builder'; // e2e/fixtures/builder.flow.json (empty page "Builder")
 test.use({ viewport: { width: 1600, height: 900 } });
@@ -21,11 +21,7 @@ test.beforeAll(async ({ request }) => {
 });
 
 test.afterAll(async ({ request }) => {
-  const res = await request.post('/flows', {
-    data: original,
-    headers: { 'Node-RED-Deployment-Type': 'full' },
-  });
-  expect(res.ok()).toBe(true);
+  await deployFlows(request, original);
 });
 
 test('builder: palette drop, move, resize, undo, Apply & deploy', async ({ page: editor, context, request }) => {

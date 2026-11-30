@@ -2,7 +2,7 @@
 // copy `<path>-copy`, `-copy-2`…; the builder one copies deployed and builder-only widgets without
 // wires into the new page's group, places the copy after the original, and undo/redo cover it.
 const { test, expect } = require('@playwright/test');
-const { openTesseraSidebar } = require('../helpers');
+const { openTesseraSidebar, deployFlows } = require('../helpers');
 
 const PAGE_ID = 'e2e_dup_page'; // e2e/fixtures/duplicate.flow.json: "Dup", a button (wired) and a gauge
 test.use({ viewport: { width: 1600, height: 900 } });
@@ -19,11 +19,7 @@ test.beforeAll(async ({ request }) => {
 });
 
 test.afterAll(async ({ request }) => {
-  const res = await request.post('/flows', {
-    data: original,
-    headers: { 'Node-RED-Deployment-Type': 'full' },
-  });
-  expect(res.ok()).toBe(true);
+  await deployFlows(request, original);
 });
 
 async function openSidebar(editor) {

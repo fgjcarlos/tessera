@@ -3,7 +3,7 @@
 // horizontally (equal gaps), match height to the first selected, align left (the others are pushed
 // down); undo/redo cover each action, then Apply & deploy writes the cells to the nodes.
 const { test, expect } = require('@playwright/test');
-const { openTesseraSidebar } = require('../helpers');
+const { openTesseraSidebar, deployFlows } = require('../helpers');
 
 const PAGE_ID = 'e2e_align_page';
 test.use({ viewport: { width: 1600, height: 900 } });
@@ -16,8 +16,7 @@ test.beforeAll(async ({ request }) => {
 });
 
 test.afterAll(async ({ request }) => {
-  const res = await request.post('/flows', { data: original, headers: { 'Node-RED-Deployment-Type': 'full' } });
-  expect(res.ok()).toBe(true);
+  await deployFlows(request, original);
 });
 
 test('builder: distribute, match size and align a multi-selection, undo/redo, Apply & deploy', async ({
