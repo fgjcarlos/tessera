@@ -28,4 +28,20 @@ async function openTesseraSidebar(editor) {
     });
 }
 
-module.exports = { openTesseraSidebar };
+// Waits until the element stopped moving (two equal bounding boxes in a row) and returns the box.
+// The builder animates layout shifts (padding-left transition when the palette opens, FLIP on
+// cells), so a box taken right after the element appears is stale by the time the mouse uses it.
+async function settledBox(locator, { expect }) {
+  let prev;
+  await expect
+    .poll(async () => {
+      const cur = JSON.stringify(await locator.boundingBox());
+      const same = cur === prev;
+      prev = cur;
+      return same;
+    })
+    .toBe(true);
+  return JSON.parse(prev);
+}
+
+module.exports = { openTesseraSidebar, settledBox };
