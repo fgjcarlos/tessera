@@ -183,7 +183,7 @@
   {#if header}
     <header>
       {#if p.icon}<Icon name={p.icon} size={15} class="shrink-0 text-muted" />{/if}
-      <span class="title">{p.label}</span>
+      <span class="title" data-inline="label">{p.label}</span>
     </header>
   {/if}
   <div class="body" class:under={header} class:bare={!framed} bind:this={host}></div>

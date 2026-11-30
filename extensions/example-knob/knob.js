@@ -18,6 +18,8 @@ module.exports = function (RED) {
       outputs: 1,
       messages: { input: 'number → the value', output: 'number: the value the user set' },
       props: { label: 'Knob', min: 0, max: 100, step: 1, unit: '' },
+      // props the builder edits in place (double-click the title); `style: [...]` would list the ones copy / paste style carries
+      inline: ['label'],
       sample: { value: 40 },
       fields: [
         { key: 'label', label: 'Label', type: 'text', group: 'Content' },

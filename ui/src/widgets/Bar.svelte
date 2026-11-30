@@ -147,7 +147,7 @@
 <div class="tile flex h-full flex-col overflow-hidden" class:opacity-50={p.disabled}>
   <header>
     {#if p.icon}<Icon name={p.icon} size={15} class="shrink-0 text-muted" />{/if}
-    <span class="title">{p.label}</span>
+    <span class="title" data-inline="label">{p.label}</span>
     {#if series.length > 1}
       <ul class="legend" aria-label="Series">
         {#each series as s, i (s)}

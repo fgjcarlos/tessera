@@ -1,10 +1,18 @@
 <script>
   // Builder only: the move/resize layer over a widget in edit mode.
-  import { layout, discardCreated } from '../lib/layout.svelte.js';
+  import { layout, discardCreated, startInline } from '../lib/layout.svelte.js';
   import { REGIONS } from '../lib/regions.js';
+  import InlineEditor from './InlineEditor.svelte';
 
   let { w, g, region, ed } = $props();
   const stack = $derived(REGIONS[region].kind === 'stack');
+
+  // Double-click edits in place the text under the pointer (marked `data-inline` by the widget), else its first one.
+  function edit(e) {
+    const cell = e.currentTarget.parentElement;
+    const hit = document.elementsFromPoint(e.clientX, e.clientY).find((n) => n.dataset?.inline && cell.contains(n));
+    startInline(w, hit?.dataset.inline);
+  }
 </script>
 
 <div
@@ -12,6 +20,7 @@
   class:active={layout.dragging === w.id}
   class:selected={layout.selected.includes(w.id)}
   onpointerdown={(e) => ed.startMove(e, w)}
+  ondblclick={edit}
   role="button"
   tabindex="-1"
   aria-label="Move {ed.label(w)}"
@@ -41,6 +50,7 @@
     aria-label="Resize {ed.label(w)}"
   ></span>
 </div>
+{#if layout.inline?.id === w.id}<InlineEditor {w} prop={layout.inline.key} />{/if}
 
 <style>
   .edit-overlay {

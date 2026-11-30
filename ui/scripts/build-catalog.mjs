@@ -92,6 +92,7 @@ export async function buildCatalog() {
       messages: c.messages,
       props: c.props,
       style: c.style ?? [],
+      inline: c.inline ?? [],
       fields: (FIELDS[type] ?? []).map((f) => ({
         prop: f.key,
         config: configKey(f.key),

@@ -160,7 +160,7 @@
 
 <div class="tile flex h-full flex-col px-5 pt-4 pb-2">
   <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-    <span class="truncate text-[13px] font-medium text-muted">{w.props.label}</span>
+    <span class="truncate text-[13px] font-medium text-muted" data-inline="label">{w.props.label}</span>
     <div class="flex flex-wrap items-center gap-x-4 gap-y-1">
       {#each names as n, i (n)}
         <span class="flex items-center gap-1.5 text-xs">

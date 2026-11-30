@@ -21,10 +21,14 @@ export const CATEGORIES = [
 
 // `style`: the visual prop keys of the widget (copy / paste style, #103; exported in catalog.json). Never
 // data, topic, page or geometry. Extension widgets declare their own list (none: they have no style).
+// `inline`: the text props edited in place in the builder (double-click, or Enter on the selected widget for the
+// first; #100; exported in catalog.json): the title (`label`) of every widget with a header, the text of `text`, the
+// caption of `button`. Same opt-in for extension widgets (none by default).
 export const CATALOG = {
   stat: {
     category: 'indicators',
     style: ['decimals', 'warn', 'alarm'],
+    inline: ['label'],
     tags: ['value', 'kpi', 'number', 'metric', 'sparkline', 'threshold', 'alarm'],
     label: 'Stat',
     icon: 'hash',
@@ -41,6 +45,7 @@ export const CATALOG = {
   text: {
     category: 'indicators',
     style: ['format', 'size', 'align', 'color'],
+    inline: ['format', 'label'],
     tags: ['label', 'message', 'state', 'status', 'string', 'note', 'markdown', 'format'],
     label: 'Text',
     icon: 'type',
@@ -54,6 +59,7 @@ export const CATALOG = {
   status: {
     category: 'indicators',
     style: ['style'],
+    inline: ['label'],
     tags: ['led', 'state', 'on/off', 'indicator', 'lamp', 'badge', 'fault', 'alarm', 'running', 'boolean'],
     label: 'Status',
     icon: 'circle-dot',
@@ -78,6 +84,7 @@ export const CATALOG = {
   progress: {
     category: 'indicators',
     style: ['decimals', 'warn', 'alarm', 'orientation', 'showValue'],
+    inline: ['label'],
     tags: ['bar', 'level', 'tank', 'fill', 'percent', 'progress', 'meter', 'threshold', 'alarm'],
     label: 'Progress',
     icon: 'chart-bar-big',
@@ -91,6 +98,7 @@ export const CATALOG = {
   gauge: {
     category: 'indicators',
     style: ['decimals', 'warn', 'alarm'],
+    inline: ['label'],
     tags: ['dial', 'meter', 'level', 'percent', 'range', 'threshold', 'alarm'],
     label: 'Gauge',
     icon: 'gauge',
@@ -104,6 +112,7 @@ export const CATALOG = {
   chart: {
     category: 'charts',
     style: [],
+    inline: ['label'],
     tags: ['line', 'trend', 'time series', 'history', 'plot', 'real-time'],
     label: 'Chart',
     icon: 'chart-spline',
@@ -124,6 +133,7 @@ export const CATALOG = {
   bar: {
     category: 'charts',
     style: ['decimals', 'orientation', 'stacked', 'showValues'],
+    inline: ['label'],
     tags: ['bar', 'column', 'histogram', 'compare', 'grouped', 'stacked', 'categories', 'production', 'shift'],
     label: 'Bar chart',
     icon: 'chart-column',
@@ -157,6 +167,7 @@ export const CATALOG = {
   pie: {
     category: 'charts',
     style: ['decimals', 'donut', 'labels'],
+    inline: ['label'],
     tags: ['pie', 'donut', 'share', 'percent', 'breakdown', 'distribution', 'parts', 'downtime'],
     label: 'Pie chart',
     icon: 'chart-pie',
@@ -177,6 +188,7 @@ export const CATALOG = {
   button: {
     category: 'controls',
     style: ['variant', 'color', 'size', 'fullWidth', 'icon', 'iconRight'],
+    inline: ['label'],
     tags: ['action', 'command', 'trigger', 'click', 'confirm', 'icon'],
     label: 'Button',
     icon: 'mouse-pointer-click',
@@ -190,6 +202,7 @@ export const CATALOG = {
   switch: {
     category: 'controls',
     style: [],
+    inline: ['label'],
     tags: ['toggle', 'on/off', 'boolean', 'checkbox', 'enable'],
     label: 'Switch',
     icon: 'toggle-right',
@@ -206,6 +219,7 @@ export const CATALOG = {
   slider: {
     category: 'controls',
     style: [],
+    inline: ['label'],
     tags: ['range', 'setpoint', 'number', 'input', 'level'],
     label: 'Slider',
     icon: 'sliders-horizontal',
@@ -219,6 +233,7 @@ export const CATALOG = {
   dropdown: {
     category: 'inputs',
     style: [],
+    inline: ['label'],
     tags: ['select', 'list', 'choice', 'options', 'menu', 'mode', 'recipe', 'combobox'],
     label: 'Dropdown',
     icon: 'list-collapse',
@@ -243,6 +258,7 @@ export const CATALOG = {
   input: {
     category: 'inputs',
     style: [],
+    inline: ['label'],
     tags: ['text', 'number', 'field', 'setpoint', 'password', 'form', 'entry', 'type', 'validation'],
     label: 'Input',
     icon: 'text-cursor-input',
@@ -271,6 +287,7 @@ export const CATALOG = {
   datetime: {
     category: 'inputs',
     style: [],
+    inline: ['label'],
     tags: ['date', 'time', 'calendar', 'datetime', 'range', 'period', 'schedule', 'picker', 'from', 'to'],
     label: 'Date / time',
     icon: 'calendar',
@@ -289,6 +306,7 @@ export const CATALOG = {
   image: {
     category: 'media',
     style: ['fit'],
+    inline: ['label'],
     tags: ['image', 'picture', 'photo', 'snapshot', 'diagram', 'logo', 'png', 'jpeg', 'svg'],
     label: 'Image',
     icon: 'image',
@@ -312,6 +330,7 @@ export const CATALOG = {
   camera: {
     category: 'media',
     style: ['fit'],
+    inline: ['label'],
     tags: ['camera', 'video', 'stream', 'mjpeg', 'hls', 'cctv', 'ip camera', 'live', 'webcam'],
     label: 'Camera',
     icon: 'cctv',
@@ -325,6 +344,7 @@ export const CATALOG = {
   template: {
     category: 'advanced',
     style: ['frame'],
+    inline: ['label'],
     tags: ['template', 'custom', 'html', 'css', 'javascript', 'script', 'code', 'component', 'svg', 'svelte'],
     label: 'Template',
     icon: 'code-xml',
@@ -341,6 +361,7 @@ export const CATALOG = {
   embed: {
     category: 'media',
     style: [],
+    inline: ['label'],
     tags: ['embed', 'iframe', 'page', 'website', 'grafana', 'report', 'web', 'url'],
     label: 'Embed',
     icon: 'app-window',
@@ -354,6 +375,7 @@ export const CATALOG = {
   form: {
     category: 'inputs',
     style: [],
+    inline: ['label'],
     tags: ['form', 'fields', 'submit', 'recipe', 'batch', 'login', 'settings', 'validation', 'date', 'select'],
     label: 'Form',
     icon: 'clipboard-list',
@@ -384,6 +406,7 @@ export const CATALOG = {
   notification: {
     category: 'feedback',
     style: [],
+    inline: [],
     // Not on the grid: shows on every page. The builder lists it under Feedback.
     placement: 'none',
     tags: ['toast', 'alert', 'popup', 'dialog', 'confirm', 'message', 'notify', 'snackbar'],
@@ -411,6 +434,7 @@ export const CATALOG = {
   table: {
     category: 'data',
     style: [],
+    inline: ['label'],
     tags: ['grid', 'rows', 'list', 'log', 'batches', 'orders', 'alarms', 'records', 'sort', 'search'],
     label: 'Table',
     icon: 'table',
@@ -446,6 +470,7 @@ export const CATALOG = {
   alarms: {
     category: 'data',
     style: ['blink'],
+    inline: ['label'],
     tags: ['alarm', 'alarms', 'events', 'faults', 'acknowledge', 'ack', 'hmi', 'severity', 'critical', 'isa'],
     label: 'Alarm list',
     icon: 'siren',

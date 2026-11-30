@@ -34,7 +34,7 @@
     <div class="min-w-0 flex-1">
       <div class="flex items-center gap-1.5">
         {#if p.icon}<Icon name={p.icon} size={14} class="shrink-0 text-muted" />{/if}
-        <span class="truncate text-[13px] font-medium text-muted">{p.label}</span>
+        <span class="truncate text-[13px] font-medium text-muted" data-inline="label">{p.label}</span>
       </div>
       <div class="value mt-0.5 flex items-center gap-1.5">
         {#if s.icon}<Icon name={s.icon} size={16} class="shrink-0" />{/if}
@@ -44,7 +44,7 @@
   {:else if kind === 'pill'}
     <div class="flex min-w-0 flex-1 items-center gap-2">
       {#if p.icon}<Icon name={p.icon} size={15} class="shrink-0 text-muted" />{/if}
-      <span class="truncate text-[14px] font-medium">{p.label}</span>
+      <span class="truncate text-[14px] font-medium" data-inline="label">{p.label}</span>
     </div>
     <span class="pill">
       {#if s.icon}<Icon name={s.icon} size={14} class="shrink-0" />{:else}<span class="dot" aria-hidden="true"
@@ -58,7 +58,7 @@
       <span class="led" aria-hidden="true"></span>
     {/if}
     <div class="min-w-0 flex-1">
-      <div class="truncate text-[12.5px] font-medium text-muted">{p.label}</div>
+      <div class="truncate text-[12.5px] font-medium text-muted" data-inline="label">{p.label}</div>
       <div class="value big truncate">{s.label}</div>
     </div>
   {/if}

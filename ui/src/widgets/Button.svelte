@@ -89,7 +89,7 @@
       {:else if p.icon}
         <Icon name={p.icon} size={iconSize[size]} />
       {/if}
-      {#if p.label}<span class="truncate">{p.label}</span>{/if}
+      {#if p.label}<span class="truncate" data-inline="label">{p.label}</span>{/if}
       {#if p.iconRight && !p.loading}<Icon name={p.iconRight} size={iconSize[size]} />{/if}
     </button>
   {/if}

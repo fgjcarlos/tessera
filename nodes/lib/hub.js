@@ -316,7 +316,12 @@ const ENTRY_KEYS = [
   'sample',
   'fields',
   'placement',
+  'style',
+  'inline',
 ];
+// A list of prop keys (`style`, `inline`): the strings of an array, once each; anything else is dropped.
+const keyList = (v) => (Array.isArray(v) ? [...new Set(v.filter((k) => typeof k === 'string' && k))] : []);
+
 /**
  * An extension's palette entry, as plain JSON (it is sent to browsers): the same
  * shape as the built-in entries in ui/src/lib/catalog.js, but `sample` is the
@@ -340,6 +345,8 @@ function cleanEntry(raw) {
     props: json.props && typeof json.props === 'object' && !Array.isArray(json.props) ? json.props : {},
     sample: json.sample === undefined ? null : json.sample,
     fields: Array.isArray(json.fields) ? json.fields.filter((f) => f && typeof f.key === 'string') : null,
+    style: keyList(json.style),
+    inline: keyList(json.inline),
   };
 }
 
@@ -358,6 +365,8 @@ function withExtensions(catalog, extensions) {
     outputs: e.catalog.outputs,
     messages: e.catalog.messages,
     props: e.catalog.props,
+    style: e.catalog.style,
+    inline: e.catalog.inline,
     fields: (e.catalog.fields ?? []).map(({ key, ...f }) => ({ prop: key, config: key, ...f })),
   }));
   return ext.length ? { ...catalog, widgets: [...catalog.widgets, ...ext] } : catalog;
