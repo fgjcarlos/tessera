@@ -42,9 +42,10 @@ test('builder: palette drop, move, resize, undo, Apply & deploy', async ({ page:
     b.click(),
   );
   await editor.goto('/');
-  // the sidebar tabs are collapsed into a menu at this width
-  await editor.locator('.red-ui-tab-link-button-menu').click();
-  await editor.locator('#red-ui-tabs-menu-option-tessera').click();
+  // Node-RED 4 collapses the sidebar tabs into a menu and 5 uses an icon bar: open the tab through
+  // the editor API, which both have.
+  await editor.waitForFunction(() => window.RED?.sidebar?.show);
+  await editor.evaluate(() => RED.sidebar.show('tessera'));
   const row = editor.locator(`.tessera-page[data-id="${PAGE_ID}"]`);
   await expect(row).toContainText('/builder · 0 widgets');
   const [builder] = await Promise.all([

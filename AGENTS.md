@@ -15,12 +15,12 @@ npm test             # runtime tests only (node:test, ~2 s)
 npm run build        # build the SPA into dist/
 npm run e2e          # Playwright end-to-end tests (needs a prior `npm run build`; Chromium once via `npx playwright install chromium`)
 npm run format       # apply Prettier
-npm run dev:nr       # Node-RED test instance on 127.0.0.1:1890, dashboard at /tessera (loads the repo as an installed package, examples included)
+npm run dev:nr       # Node-RED 5 (root devDependency) test instance on 127.0.0.1:1890, dashboard at /tessera (loads the repo as an installed package, examples included)
 ```
 
-Always finish with `npm run check` passing. CI runs `npm run e2e` as a separate job (not part of `check`): run it when you touch the builder, the hub or a widget's round trip.
+Always finish with `npm run check` passing. CI runs `npm run e2e` as a separate job (not part of `check`), in a matrix on Node-RED 4 (the floor the package declares, `node-red.version`) and 5: run it when you touch the builder, the hub or a widget's round trip. `dev:nr` and a local `npm run e2e` use Node-RED 5, the root devDependency; to try 4 run `npm i --no-save node-red@4 && npm run e2e`, then `npm ci` (or `npm install`) to get 5 back. Node-RED 5 needs Node >= 22.9.
 
-**E2E layout** (`e2e/`, Playwright, Chromium only): `global-setup.js` starts one throwaway Node-RED (temp user dir, free port, the repo and `extensions/example-knob` installed) with `examples/tessera-demo.json` plus every `e2e/fixtures/*.flow.json` (a JSON array of nodes, ids prefixed `e2e_`). Specs live in `e2e/specs/` and run one at a time against that shared instance, so a spec that deploys or edits the flow must restore it.
+**E2E layout** (`e2e/`, Playwright, Chromium only): `global-setup.js` starts one throwaway Node-RED (temp user dir, free port, the repo and `extensions/example-knob` installed) with `examples/tessera-demo.json` plus every `e2e/fixtures/*.flow.json` (a JSON array of nodes, ids prefixed `e2e_`). Specs live in `e2e/specs/` and run one at a time against that shared instance, so a spec that deploys or edits the flow must restore it. `global-setup.js` logs the Node-RED version it starts. Specs must work on 4 and 5 (the editor UI differs: e.g. the builder spec opens the sidebar tab with `RED.sidebar.show`, not by clicking).
 
 ## Architecture in one minute
 

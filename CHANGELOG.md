@@ -8,7 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 ### Added
 
 - **Builder redo** (#99): **Ctrl+Shift+Z** or **Ctrl+Y** (Cmd on macOS) and a toolbar button next to Undo bring back what you undid, for every undoable change (geometry, inspector edits, pages, grid, create and delete). Any new change clears the redo steps.
-- **End-to-end tests** (#87): `npm run e2e` starts a throwaway Node-RED with the repo and the example extension installed and drives it with Playwright (Chromium): every page of the demo in dark and light, desktop and phone width without console errors; widget round trips; two browsers in sync; the extension knob; and the builder from the editor sidebar (drop, move, resize, undo, Apply & deploy). It runs in CI as its own job, with screenshots and traces of failures as an artifact, so `npm test` stays fast.
+- **End-to-end tests** (#87): `npm run e2e` starts a throwaway Node-RED with the repo and the example extension installed and drives it with Playwright (Chromium): every page of the demo in dark and light, desktop and phone width without console errors; widget round trips; two browsers in sync; the extension knob; and the builder from the editor sidebar (drop, move, resize, undo, Apply & deploy). It runs in CI as its own job on Node-RED 4 (the declared minimum) and 5, with screenshots and traces of failures as an artifact, so `npm test` stays fast.
 
 ## [0.4.0] - 2026-11-29
 
