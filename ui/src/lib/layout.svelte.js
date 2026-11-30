@@ -9,6 +9,7 @@ import { CATALOG, registerExtensions, newWidget, propsFromConfig, configKey, pro
 import { REGIONS, regionsOf, regionFor } from './regions.js';
 import { autoPlace, resolve, readingOrder, bottom, firstFree } from './placement.js';
 import { cleanGrid } from './grid.js';
+import { copyPath, orderAfter } from './pages.js';
 import { convert, sizeIn, rowsIn } from './grid-convert.js';
 import * as hist from './history.js';
 
@@ -24,7 +25,7 @@ const PAGE_KEYS = ['layout', 'regions', 'fit', 'fullWidth', 'title', 'order', 'i
 const APP_KEYS = ['nav', 'kioskRotate', 'title', 'theme', 'accent', 'gridCols', 'rowHeight'];
 const hasWindow = typeof window !== 'undefined';
 // Must match BRIDGE in nodes/tessera.html (see the note there).
-export const BRIDGE = 17;
+export const BRIDGE = 18;
 const clone = (v) => JSON.parse(JSON.stringify(v));
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -457,6 +458,30 @@ export function discardCreated(id) {
   layout.selected = layout.selected.filter((x) => x !== id);
 }
 
+/**
+ * A builder-only copy of widget `w` with geometry `g` (a node copy keeps payload/topic in the
+ * editor; a copy of a builder-only widget carries its props). No wires. Returns the temp id.
+ */
+function addCopy(w, g) {
+  const copy = tempId();
+  const isNode = !layout.created[w.id] || layout.created[w.id].applied;
+  layout.created[copy] = {
+    id: copy,
+    type: w.type,
+    page: g.page,
+    props: clone(propsOf(w)),
+    state: w.type === 'chart' ? null : clone(w.state ?? null),
+    applied: false,
+    copyOf: isNode ? w.id : null,
+    edits: isNode
+      ? Object.fromEntries(Object.entries(layout.cfgDraft[w.id] ?? {}).map(([k, v]) => [propKey(k), v]))
+      : {},
+  };
+  layout.draft[copy] = g;
+  seed(copy, w.type);
+  return copy;
+}
+
 /** Copies right after their originals (Ctrl+D). Node copies keep payload/topic in the editor. */
 export function duplicate(ids, widgetsById) {
   const made = [];
@@ -467,22 +492,7 @@ export function duplicate(ids, widgetsById) {
       const pageOf = geom(w).page;
       if (pageOf) settle(pageOf); // cells for the page before the copy exists
       const g = geom(w);
-      const copy = tempId();
-      const isNode = !layout.created[id] || layout.created[id].applied;
-      layout.created[copy] = {
-        id: copy,
-        type: w.type,
-        page: g.page,
-        props: clone(propsOf(w)),
-        state: w.type === 'chart' ? null : clone(w.state ?? null),
-        applied: false,
-        copyOf: isNode ? id : null,
-        edits: isNode
-          ? Object.fromEntries(Object.entries(layout.cfgDraft[id] ?? {}).map(([k, v]) => [propKey(k), v]))
-          : {},
-      };
-      layout.draft[copy] = { ...g, order: g.order + 0.5 };
-      seed(copy, w.type);
+      const copy = addCopy(w, { ...g, order: g.order + 0.5 });
       made.push(copy);
       // the first free spot after the original (grid regions)
       if (g.page && isGrid(regionFor(g.region, layoutOf(g.page)))) {
@@ -621,6 +631,50 @@ export function newPageFromTemplate(tpl) {
   return page;
 }
 
+/**
+ * Duplicate a page (#92): the page and all its widgets (deployed nodes and builder-only ones), path
+ * `<path>-copy`, right after the original in the nav. Copies are unwired and keep their cells.
+ * One undo step; returns the new page (null when `id` is unknown).
+ */
+export function duplicatePage(id) {
+  const pages = pageList();
+  const src = pages.find((p) => p.id === id);
+  if (!src) return null;
+  let page;
+  step('page-copy', () => {
+    const copyId = tempId();
+    const g = pageGeom(src);
+    page = {
+      id: copyId,
+      title: `${g.title} (copy)`,
+      path: copyPath(
+        src.path,
+        pages.map((p) => p.path),
+      ),
+      order: 0,
+      icon: g.icon,
+      layout: g.layout,
+      regions: clone(g.regions),
+      applied: false,
+    };
+    layout.createdPages[copyId] = page;
+    layout.pageDraft[copyId] = pickPage({ ...page, fit: g.fit, fullWidth: g.fullWidth });
+    for (const [pid, order] of Object.entries(
+      orderAfter(
+        pages.map((p) => p.id),
+        id,
+        copyId,
+      ),
+    )) {
+      if (!layout.pageDraft[pid]) layout.pageDraft[pid] = pickPage(layout.createdPages[pid] ?? { title: 'Page' });
+      layout.pageDraft[pid].order = order;
+    }
+    page.order = layout.pageDraft[copyId].order;
+    for (const w of pageWidgets(id)) addCopy(w, { ...geom(w), page: copyId });
+  });
+  return page;
+}
+
 /** Swap a page with its neighbour (dir = -1 up, +1 down). */
 export function movePage(id, dir) {
   const pages = pageList();
@@ -696,9 +750,7 @@ export function changes() {
     .filter((p) => !p.applied)
     .map((p) => ({
       ...clone(p),
-      ...pick(layout.pageDraft[p.id] ?? {}),
-      title: pageGeom(p).title,
-      order: pageGeom(p).order,
+      ...clone(layout.pageDraft[p.id] ?? {}),
     }));
   const deleteWidgets = Object.entries(layout.deleted)
     .filter(([, s]) => s === 'pending')

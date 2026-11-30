@@ -75,6 +75,7 @@ The **Pages** button in the toolbar opens the page list:
 ![The pages panel](/tessera/img/builder-pages.jpg)
 
 - **Add** a page (it opens right away), **rename** it inline, **reorder** it with the arrows.
+- **Duplicate** a page (the copy icon): the page and all its widgets, deployed or not yet applied, go to a new page titled *… (copy)* with the path `<path>-copy` (`-copy-2`, `-copy-3`… when taken), right after the original in the navigation. Widgets are copied without wires, with their settings and positions; on Apply they become nodes in the *Tessera UI* flow, in a group for the new page. One undo step.
 - **Delete** empty pages. A page that still has widgets can't be deleted: move or delete them first.
 - **Move widgets to another page** by dragging one onto that page's link in the navigation, or select widgets and use **Move to…** in the toolbar.
 
@@ -82,7 +83,7 @@ The **Pages** button in the toolbar opens the page list:
 
 The **Tessera** tab in the editor sidebar manages pages too, without opening the builder:
 
-- The **⋯** menu of a page: **Edit page…** (title, path, icon, layout), **Duplicate** (a copy of the page and its widgets, not wired, in the *Tessera UI* flow, with its own path) and **Delete** (the page and its widgets, after asking).
+- The **⋯** menu of a page: **Edit page…** (title, path, icon, layout), **Duplicate** (a copy of the page and its widgets, not wired, in the *Tessera UI* flow, with the path `<path>-copy`, as in the builder) and **Delete** (the page and its widgets, after asking).
 - The **⋯** menu of a dashboard: **Edit dashboard…** (title, path, theme, navigation) and **Delete empty pages**.
 - Drag **≡** to **reorder** the pages.
 - Badges flag pages that need a look: **empty** (no widgets) and **same path** (two pages of a dashboard on the same path: only one of them can be shown; change one in *Edit page*).
