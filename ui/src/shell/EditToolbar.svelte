@@ -18,6 +18,8 @@
     duplicate,
     copy,
     paste,
+    copyStyle,
+    pasteStyle,
     requestDelete,
     moveToPage,
     nudge,
@@ -50,6 +52,7 @@
     ['Delete', 'Delete selection'],
     ['Ctrl + D', 'Duplicate selection'],
     ['Ctrl + C / Ctrl + V', 'Copy the selection, paste it on this or another page'],
+    ['Ctrl + Alt + C / Ctrl + Alt + V', 'Copy the style of the first selected widget, paste it on the selection'],
     ['Ctrl + Z', 'Undo'],
     ['Ctrl + Shift + Z / Ctrl + Y', 'Redo'],
     ['Esc', 'Clear selection / close panels'],
@@ -102,6 +105,12 @@
     } else if (mod && ((k === 'z' && e.shiftKey) || k === 'y')) {
       e.preventDefault();
       redo();
+    } else if (mod && e.altKey && (e.code === 'KeyC' || e.code === 'KeyV')) {
+      // copy / paste style (#103); `e.code` because Alt changes `e.key` on some layouts
+      e.preventDefault();
+      if (!selected.length) return;
+      if (e.code === 'KeyC') copyStyle(byId[selected[0]]);
+      else pasteStyle(selected, byId);
     } else if (mod && k === 'd') {
       e.preventDefault();
       if (selected.length) duplicate(selected, byId);

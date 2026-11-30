@@ -34,6 +34,12 @@ test('widget fields and props map to config keys the editor defines', async () =
       const ck = k === 'icon' ? 'uiIcon' : k === 'iconRight' ? 'uiIconRight' : k;
       assert.ok(ck in w.config, `${w.type}: default prop ${k} → ${ck} not in defaults`);
     }
+    assert.ok(Array.isArray(w.style), `${w.type}: style list`);
+    for (const k of w.style) {
+      const ck = k === 'icon' ? 'uiIcon' : k === 'iconRight' ? 'uiIconRight' : k;
+      assert.ok(ck in w.config, `${w.type}: style key ${k} → ${ck} not in defaults`);
+      assert.ok(!['topic', 'payload', 'page', 'order', 'width', 'height', 'col', 'row', 'region'].includes(k), k);
+    }
     assert.ok(w.messages?.input, `${w.type}: messages.input`);
     assert.equal(w.outputs > 0, w.messages.output !== null, `${w.type}: messages.output matches outputs`);
     if (w.placement === 'grid') assert.equal(w.config.page.ref, 'tessera-page', `${w.type}: page ref`);

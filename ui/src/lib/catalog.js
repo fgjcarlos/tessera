@@ -19,9 +19,12 @@ export const CATEGORIES = [
   { id: 'extensions', label: 'Extensions', icon: 'puzzle' }, // extension packages (#69) without a category of their own
 ];
 
+// `style`: the visual prop keys of the widget (copy / paste style, #103; exported in catalog.json). Never
+// data, topic, page or geometry. Extension widgets declare their own list (none: they have no style).
 export const CATALOG = {
   stat: {
     category: 'indicators',
+    style: ['decimals', 'warn', 'alarm'],
     tags: ['value', 'kpi', 'number', 'metric', 'sparkline', 'threshold', 'alarm'],
     label: 'Stat',
     icon: 'hash',
@@ -37,6 +40,7 @@ export const CATALOG = {
   },
   text: {
     category: 'indicators',
+    style: ['format', 'size', 'align', 'color'],
     tags: ['label', 'message', 'state', 'status', 'string', 'note', 'markdown', 'format'],
     label: 'Text',
     icon: 'type',
@@ -49,6 +53,7 @@ export const CATALOG = {
   },
   status: {
     category: 'indicators',
+    style: ['style'],
     tags: ['led', 'state', 'on/off', 'indicator', 'lamp', 'badge', 'fault', 'alarm', 'running', 'boolean'],
     label: 'Status',
     icon: 'circle-dot',
@@ -72,6 +77,7 @@ export const CATALOG = {
   },
   progress: {
     category: 'indicators',
+    style: ['decimals', 'warn', 'alarm', 'orientation', 'showValue'],
     tags: ['bar', 'level', 'tank', 'fill', 'percent', 'progress', 'meter', 'threshold', 'alarm'],
     label: 'Progress',
     icon: 'chart-bar-big',
@@ -84,6 +90,7 @@ export const CATALOG = {
   },
   gauge: {
     category: 'indicators',
+    style: ['decimals', 'warn', 'alarm'],
     tags: ['dial', 'meter', 'level', 'percent', 'range', 'threshold', 'alarm'],
     label: 'Gauge',
     icon: 'gauge',
@@ -96,6 +103,7 @@ export const CATALOG = {
   },
   chart: {
     category: 'charts',
+    style: [],
     tags: ['line', 'trend', 'time series', 'history', 'plot', 'real-time'],
     label: 'Chart',
     icon: 'chart-spline',
@@ -115,6 +123,7 @@ export const CATALOG = {
   },
   bar: {
     category: 'charts',
+    style: ['decimals', 'orientation', 'stacked', 'showValues'],
     tags: ['bar', 'column', 'histogram', 'compare', 'grouped', 'stacked', 'categories', 'production', 'shift'],
     label: 'Bar chart',
     icon: 'chart-column',
@@ -147,6 +156,7 @@ export const CATALOG = {
   },
   pie: {
     category: 'charts',
+    style: ['decimals', 'donut', 'labels'],
     tags: ['pie', 'donut', 'share', 'percent', 'breakdown', 'distribution', 'parts', 'downtime'],
     label: 'Pie chart',
     icon: 'chart-pie',
@@ -166,6 +176,7 @@ export const CATALOG = {
   },
   button: {
     category: 'controls',
+    style: ['variant', 'color', 'size', 'fullWidth', 'icon', 'iconRight'],
     tags: ['action', 'command', 'trigger', 'click', 'confirm', 'icon'],
     label: 'Button',
     icon: 'mouse-pointer-click',
@@ -178,6 +189,7 @@ export const CATALOG = {
   },
   switch: {
     category: 'controls',
+    style: [],
     tags: ['toggle', 'on/off', 'boolean', 'checkbox', 'enable'],
     label: 'Switch',
     icon: 'toggle-right',
@@ -193,6 +205,7 @@ export const CATALOG = {
   },
   slider: {
     category: 'controls',
+    style: [],
     tags: ['range', 'setpoint', 'number', 'input', 'level'],
     label: 'Slider',
     icon: 'sliders-horizontal',
@@ -205,6 +218,7 @@ export const CATALOG = {
   },
   dropdown: {
     category: 'inputs',
+    style: [],
     tags: ['select', 'list', 'choice', 'options', 'menu', 'mode', 'recipe', 'combobox'],
     label: 'Dropdown',
     icon: 'list-collapse',
@@ -228,6 +242,7 @@ export const CATALOG = {
   },
   input: {
     category: 'inputs',
+    style: [],
     tags: ['text', 'number', 'field', 'setpoint', 'password', 'form', 'entry', 'type', 'validation'],
     label: 'Input',
     icon: 'text-cursor-input',
@@ -255,6 +270,7 @@ export const CATALOG = {
   },
   datetime: {
     category: 'inputs',
+    style: [],
     tags: ['date', 'time', 'calendar', 'datetime', 'range', 'period', 'schedule', 'picker', 'from', 'to'],
     label: 'Date / time',
     icon: 'calendar',
@@ -272,6 +288,7 @@ export const CATALOG = {
   },
   image: {
     category: 'media',
+    style: ['fit'],
     tags: ['image', 'picture', 'photo', 'snapshot', 'diagram', 'logo', 'png', 'jpeg', 'svg'],
     label: 'Image',
     icon: 'image',
@@ -294,6 +311,7 @@ export const CATALOG = {
   },
   camera: {
     category: 'media',
+    style: ['fit'],
     tags: ['camera', 'video', 'stream', 'mjpeg', 'hls', 'cctv', 'ip camera', 'live', 'webcam'],
     label: 'Camera',
     icon: 'cctv',
@@ -306,6 +324,7 @@ export const CATALOG = {
   },
   template: {
     category: 'advanced',
+    style: ['frame'],
     tags: ['template', 'custom', 'html', 'css', 'javascript', 'script', 'code', 'component', 'svg', 'svelte'],
     label: 'Template',
     icon: 'code-xml',
@@ -321,6 +340,7 @@ export const CATALOG = {
   },
   embed: {
     category: 'media',
+    style: [],
     tags: ['embed', 'iframe', 'page', 'website', 'grafana', 'report', 'web', 'url'],
     label: 'Embed',
     icon: 'app-window',
@@ -333,6 +353,7 @@ export const CATALOG = {
   },
   form: {
     category: 'inputs',
+    style: [],
     tags: ['form', 'fields', 'submit', 'recipe', 'batch', 'login', 'settings', 'validation', 'date', 'select'],
     label: 'Form',
     icon: 'clipboard-list',
@@ -362,6 +383,7 @@ export const CATALOG = {
   },
   notification: {
     category: 'feedback',
+    style: [],
     // Not on the grid: shows on every page. The builder lists it under Feedback.
     placement: 'none',
     tags: ['toast', 'alert', 'popup', 'dialog', 'confirm', 'message', 'notify', 'snackbar'],
@@ -388,6 +410,7 @@ export const CATALOG = {
   },
   table: {
     category: 'data',
+    style: [],
     tags: ['grid', 'rows', 'list', 'log', 'batches', 'orders', 'alarms', 'records', 'sort', 'search'],
     label: 'Table',
     icon: 'table',
@@ -422,6 +445,7 @@ export const CATALOG = {
   },
   alarms: {
     category: 'data',
+    style: ['blink'],
     tags: ['alarm', 'alarms', 'events', 'faults', 'acknowledge', 'ack', 'hmi', 'severity', 'critical', 'isa'],
     label: 'Alarm list',
     icon: 'siren',
