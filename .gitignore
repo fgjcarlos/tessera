@@ -17,3 +17,7 @@ ui/public/catalog.json
 docs/public/catalog.json
 docs/public/llms-full.txt
 dev/package.json
+
+# Playwright (e2e/)
+e2e/test-results
+e2e/report

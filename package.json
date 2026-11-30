@@ -50,6 +50,7 @@
     "prepack": "npm run build",
     "build": "npm -w ui run build",
     "test": "node --test \"test/**/*.test.js\"",
+    "e2e": "playwright test -c e2e/playwright.config.js",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "size": "node ui/scripts/size-budget.mjs",
@@ -64,6 +65,8 @@
     "ws": "^8.18.0"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.1",
+    "node-red": "^4.1.18",
     "prettier": "^3.10.1",
     "prettier-plugin-astro": "^1.1.2",
     "prettier-plugin-svelte": "^4.2.0"

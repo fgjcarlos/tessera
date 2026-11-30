@@ -1,0 +1,111 @@
+// Starts a throwaway Node-RED (temp userDir, free port, the repo and example-knob installed,
+// the fixture flows imported) and returns the function that stops it and removes the userDir.
+// Specs get `E2E_BASE_URL` (http://127.0.0.1:<port>), the userDir in `E2E_USER_DIR` and the
+// editor at `${E2E_BASE_URL}/`. Dashboard: `${E2E_BASE_URL}/tessera/`.
+const { spawn } = require('node:child_process');
+const fs = require('node:fs');
+const net = require('node:net');
+const os = require('node:os');
+const path = require('node:path');
+
+const ROOT = path.join(__dirname, '..');
+const PKG = '@fgjcarlos/node-red-tessera';
+
+const freePort = () =>
+  new Promise((resolve, reject) => {
+    const s = net.createServer();
+    s.once('error', reject);
+    s.listen(0, '127.0.0.1', () => {
+      const { port } = s.address();
+      s.close(() => resolve(port));
+    });
+  });
+
+// Fixture flows: the demo plus every e2e/fixtures/*.flow.json (a JSON array of nodes).
+// Specs add their nodes by dropping a file there; ids must be unique (prefix them `e2e_`).
+function fixtureFlows() {
+  const dir = path.join(__dirname, 'fixtures');
+  const files = fs
+    .readdirSync(dir)
+    .filter((f) => f.endsWith('.flow.json'))
+    .sort();
+  return [
+    ...JSON.parse(fs.readFileSync(path.join(ROOT, 'examples', 'tessera-demo.json'), 'utf8')),
+    ...files.flatMap((f) => JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'))),
+  ];
+}
+
+async function waitReady(url, child, log) {
+  const t0 = Date.now();
+  while (Date.now() - t0 < 60_000) {
+    if (child.exitCode !== null) throw new Error(`Node-RED exited (${child.exitCode}):\n${log()}`);
+    try {
+      // the dashboard answers once the flows have started
+      if ((await fetch(`${url}/tessera/`)).ok) return;
+    } catch {}
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  throw new Error(`Node-RED did not start in 60 s:\n${log()}`);
+}
+
+module.exports = async function globalSetup() {
+  // Build check: the suite tests the built app, and building here would hide a stale dist/ in CI
+  // logs. Fail fast and say what to run.
+  if (!fs.existsSync(path.join(ROOT, 'dist', 'index.html'))) {
+    throw new Error('dist/ is missing: run `npm run build` before `npm run e2e`.');
+  }
+
+  const userDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tessera-e2e-'));
+  const modules = path.join(userDir, 'node_modules');
+  fs.mkdirSync(path.join(modules, '@fgjcarlos'), { recursive: true });
+  // The repo installed as a package (like dev/settings.js)...
+  fs.symlinkSync(ROOT, path.join(modules, PKG), 'dir');
+  // ...and the example extension. Copied, not linked: it requires the package by name, which
+  // Node resolves from the real path of a symlink (the repo has no node_modules/@fgjcarlos).
+  const knob = path.join(ROOT, 'extensions', 'example-knob');
+  fs.cpSync(knob, path.join(modules, require(path.join(knob, 'package.json')).name), { recursive: true });
+
+  const port = await freePort();
+  fs.writeFileSync(path.join(userDir, 'flows.json'), JSON.stringify(fixtureFlows(), null, 2));
+  fs.writeFileSync(
+    path.join(userDir, 'settings.js'),
+    `module.exports = {
+  uiHost: '127.0.0.1',
+  uiPort: ${port},
+  flowFile: 'flows.json',
+  credentialSecret: false,
+  logging: { console: { level: 'warn' } },
+  editorTheme: { tours: false, projects: { enabled: false } },
+};
+`,
+  );
+
+  let output = '';
+  const child = spawn(
+    process.execPath,
+    [path.join(ROOT, 'node_modules', 'node-red', 'red.js'), '-u', userDir, '-s', path.join(userDir, 'settings.js')],
+    { cwd: userDir, env: { ...process.env, NODE_ENV: 'production' }, stdio: ['ignore', 'pipe', 'pipe'] },
+  );
+  for (const s of [child.stdout, child.stderr]) s.on('data', (d) => (output = (output + d).slice(-8000)));
+
+  const baseUrl = `http://127.0.0.1:${port}`;
+  const stop = async () => {
+    if (child.exitCode === null) {
+      child.kill('SIGTERM');
+      await new Promise((r) => {
+        const k = setTimeout(() => child.kill('SIGKILL'), 5000);
+        child.once('exit', () => (clearTimeout(k), r()));
+      });
+    }
+    fs.rmSync(userDir, { recursive: true, force: true });
+  };
+  try {
+    await waitReady(baseUrl, child, () => output);
+  } catch (e) {
+    await stop();
+    throw e;
+  }
+  process.env.E2E_BASE_URL = baseUrl;
+  process.env.E2E_USER_DIR = userDir;
+  return stop;
+};

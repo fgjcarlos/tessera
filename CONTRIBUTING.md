@@ -30,6 +30,7 @@ Open the editor at http://127.0.0.1:1890 and the dashboard at http://127.0.0.1:1
 | `npm run dev:ui` | Dashboard with hot reload on http://localhost:5180 (needs `dev:nr` running) |
 | `npm run docs:dev` | Docs site with hot reload |
 | `npm test` | Runtime tests |
+| `npm run e2e` | End-to-end tests with Playwright (run `npm run build` first; install Chromium once with `npx playwright install chromium`) |
 | `npm run format` | Format the code with Prettier |
 | `npm run check` | Everything CI runs: format, tests, builds |
 
@@ -45,6 +46,7 @@ To try your local build in your own Node-RED, run `npm install /path/to/tessera`
 | `ui/src/tokens.css` | Design tokens: the only place colors are defined |
 | `docs/` | Documentation site (Astro Starlight). Component pages live in `docs/src/content/docs/components/` |
 | `test/` | Runtime tests (`node:test`) |
+| `e2e/` | End-to-end tests (Playwright): a throwaway Node-RED, flow fixtures in `fixtures/`, specs in `specs/` |
 | `dev/` | Settings and demo flow for the test instance |
 
 The architecture and protocol are described in [DESIGN.md](DESIGN.md).

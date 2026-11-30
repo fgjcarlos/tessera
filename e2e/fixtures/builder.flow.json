@@ -1,0 +1,12 @@
+[
+  {
+    "id": "e2e_page_builder",
+    "type": "tessera-page",
+    "base": "base",
+    "title": "Builder",
+    "path": "builder",
+    "order": 6,
+    "layout": "grid",
+    "uiIcon": "layout-grid"
+  }
+]
