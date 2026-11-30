@@ -29,9 +29,16 @@ jobs:
         run: node -e "require('./nodes/tessera.js')"
 
   # Separate job so `npm test` in `build` stays fast (#87). The suite tests the built app.
+  # Runs on the Node-RED the package declares as its floor (4) and on the current one (5, the
+  # root devDependency, so no extra install there).
   e2e:
+    name: e2e (Node-RED ${{ matrix.node-red }})
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        node-red: ['4', '5']
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -39,6 +46,13 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Use Node-RED 4 (the declared floor)
+        if: matrix.node-red == '4'
+        run: npm install --no-save node-red@4
+      - name: Check the Node-RED version is the one the leg tests
+        env:
+          WANT: ${{ matrix.node-red }}
+        run: node -e "const v=require('node-red/package.json').version;console.log('Node-RED '+v);if(v.split('.')[0]!==process.env.WANT){console.error('expected Node-RED '+process.env.WANT+'.x');process.exit(1)}"
       - name: Build dashboard app
         run: npm run build
       - name: Install Chromium
@@ -49,6 +63,6 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: e2e-test-results
+          name: e2e-test-results-node-red-${{ matrix.node-red }}
           path: e2e/test-results
           if-no-files-found: ignore

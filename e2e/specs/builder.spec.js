@@ -2,6 +2,7 @@
 // resize, undo, Apply & deploy, and find the node in the flow. Both windows (editor and builder)
 // must stay free of console errors: that is what catches regressions like the DataCloneError of #69.
 const { test, expect } = require('@playwright/test');
+const { openTesseraSidebar, settledBox } = require('../helpers');
 
 const PAGE_ID = 'e2e_page_builder'; // e2e/fixtures/builder.flow.json (empty page "Builder")
 test.use({ viewport: { width: 1600, height: 900 } });
@@ -11,7 +12,7 @@ const flows = async (request) => (await request.get('/flows')).json();
 const gauges = async (request) =>
   (await flows(request)).filter((n) => n.type === 'tessera-gauge' && n.page === PAGE_ID);
 const center = async (locator) => {
-  const b = await locator.boundingBox();
+  const b = await settledBox(locator, { expect });
   return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
 };
 
@@ -37,14 +38,7 @@ test('builder: palette drop, move, resize, undo, Apply & deploy', async ({ page:
   expect(await gauges(request)).toHaveLength(0);
 
   // --- open the builder from the sidebar (it opens a window named tessera-layout)
-  // a fresh userDir asks about update notifications (a modal): answer it whenever it shows up
-  await editor.addLocatorHandler(editor.getByRole('button', { name: 'No, do not enable notifications' }), (b) =>
-    b.click(),
-  );
-  await editor.goto('/');
-  // the sidebar tabs are collapsed into a menu at this width
-  await editor.locator('.red-ui-tab-link-button-menu').click();
-  await editor.locator('#red-ui-tabs-menu-option-tessera').click();
+  await openTesseraSidebar(editor);
   const row = editor.locator(`.tessera-page[data-id="${PAGE_ID}"]`);
   await expect(row).toContainText('/builder · 0 widgets');
   const [builder] = await Promise.all([
@@ -59,7 +53,9 @@ test('builder: palette drop, move, resize, undo, Apply & deploy', async ({ page:
 
   // --- drop a Gauge from the palette onto the empty page
   const board = builder.locator('[data-region="main"]');
-  const target = await board.boundingBox();
+  // The board shifts right while the palette opens (padding-left transition): measured too early,
+  // the drop point lands on the palette itself and the drag creates nothing.
+  const target = await settledBox(board, { expect });
   const item = palette.getByRole('button', { name: 'Add Gauge' });
   const from = await center(item);
   await builder.mouse.move(from.x, from.y);

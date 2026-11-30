@@ -13,7 +13,7 @@ For larger changes (new widgets, protocol or API changes), please open an issue 
 
 ## Run it locally
 
-Requirements: Node.js 22+ and [Node-RED](https://nodered.org/docs/getting-started/local) 4+ installed globally (`npm i -g node-red`).
+Requirements: Node.js 22.9+. Node-RED 5 comes with `npm install` (devDependency), so `dev:nr` and `e2e` don't need a global install.
 
 ```bash
 git clone https://github.com/fgjcarlos/tessera.git
@@ -30,7 +30,7 @@ Open the editor at http://127.0.0.1:1890 and the dashboard at http://127.0.0.1:1
 | `npm run dev:ui` | Dashboard with hot reload on http://localhost:5180 (needs `dev:nr` running) |
 | `npm run docs:dev` | Docs site with hot reload |
 | `npm test` | Runtime tests |
-| `npm run e2e` | End-to-end tests with Playwright (run `npm run build` first; install Chromium once with `npx playwright install chromium`) |
+| `npm run e2e` | End-to-end tests with Playwright (run `npm run build` first; install Chromium once with `npx playwright install chromium`). It runs on Node-RED 5; CI also runs it on 4, the declared minimum (locally: `npm i --no-save node-red@4 && npm run e2e`, then `npm ci` to restore 5) |
 | `npm run format` | Format the code with Prettier |
 | `npm run check` | Everything CI runs: format, tests, builds |
 

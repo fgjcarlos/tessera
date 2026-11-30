@@ -89,6 +89,7 @@ module.exports = async function globalSetup() {
   for (const s of [child.stdout, child.stderr]) s.on('data', (d) => (output = (output + d).slice(-8000)));
 
   const baseUrl = `http://127.0.0.1:${port}`;
+  console.log(`Node-RED ${require('node-red/package.json').version} at ${baseUrl}`);
   const stop = async () => {
     if (child.exitCode === null) {
       child.kill('SIGTERM');
