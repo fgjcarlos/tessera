@@ -67,6 +67,7 @@ The panel on the right edits whatever is selected, with a live preview on the pa
 - **Click** a widget to select it, **Shift + click** to add or remove widgets, **Ctrl + A** for the whole page; **Esc** or a click on the background clears the selection.
 - **Ctrl + D** duplicates the selection right after the originals. In Node-RED the copy is a full copy of the node (payload, topic, thresholds…), placed next to the original, in the same group, without wires.
 - **Ctrl + C** copies the selection and **Ctrl + V** pastes it on the page you are on, this one or another: the widgets keep their relative positions, as a block, at the first free spot of the page (and region); if the dashboard's grid changed since the copy, they are converted. Pasted widgets are created without wires (a full copy of the node otherwise, in the target page's group) and become the selection. The copy lives in the builder only: reloading it forgets it. One undo step.
+- **Ctrl + Alt + C** copies the style of the (first) selected widget and **Ctrl + Alt + V** applies it to the whole selection. Style is the visual props each widget lists as `style` in the catalog (`catalog.json`): variant, color, size, full width and icons of a button, format, size, alignment and color of a text, decimals and thresholds of a stat, gauge or progress, orientation, the status style, the image fit, the template frame… never the label, data, payload, topic, page or position and size. Pasting onto another widget type applies only the keys that type has (a button's color on a text, nothing on a switch). Widgets from extension packages take part only if their catalog declares `style`. One undo step; the copied style lives in the builder only.
 - **Delete** removes the selection. If a node is wired to other nodes, the builder asks first; its wires are removed too. Undo in the Node-RED editor brings back the node and its wires.
 
 ## Pages
@@ -126,6 +127,7 @@ The **?** button in the toolbar lists them too.
 | Delete | Delete the selection |
 | Ctrl + D | Duplicate the selection |
 | Ctrl + C / Ctrl + V | Copy the selection, paste it on this or another page |
+| Ctrl + Alt + C / Ctrl + Alt + V | Copy the style of the first selected widget, paste it on the selection |
 | Ctrl + Z | Undo |
 | Ctrl + Shift + Z / Ctrl + Y | Redo |
 | Esc | Clear the selection, close panels |

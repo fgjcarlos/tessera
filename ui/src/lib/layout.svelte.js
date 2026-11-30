@@ -12,6 +12,7 @@ import { cleanGrid } from './grid.js';
 import { copyPath, orderAfter } from './pages.js';
 import { convert, sizeIn, rowsIn } from './grid-convert.js';
 import { pasteBlock } from './paste.js';
+import { copyStyle as pickStyle, pasteStyle as styleFor } from './style.js';
 import * as hist from './history.js';
 
 /** The dashboard grid being edited (#74): { cols, rowHeight }. */
@@ -593,6 +594,28 @@ export function paste(pageId) {
   });
   layout.selected = made;
   return made;
+}
+
+// ------------------------------------------------------------ copy / paste style (#103)
+let styleClip = null; // { style: { key: value } } of the last widget whose style was copied
+
+/** Ctrl+Alt+C: remember the style (visual props, see `style` in the catalog) of widget `w`. Returns how many props it has. */
+export function copyStyle(w) {
+  if (!w) return 0;
+  styleClip = { style: pickStyle(w.type, (k) => fieldValue(w, k)) };
+  return Object.keys(styleClip.style).length;
+}
+
+/** Ctrl+Alt+V: apply the copied style to widgets, each taking only the keys its type has. One undo step. */
+export function pasteStyle(ids, widgetsById) {
+  if (!styleClip) return;
+  step('style', () => {
+    for (const id of ids) {
+      const w = widgetsById[id];
+      if (!w) continue;
+      for (const [k, v] of Object.entries(styleFor(w.type, styleClip.style))) setField([id], k, v);
+    }
+  });
 }
 
 /** Delete widgets (asks first when a node has wires in the editor). */
