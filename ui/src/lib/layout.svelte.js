@@ -10,6 +10,7 @@ import { REGIONS, regionsOf, regionFor } from './regions.js';
 import { autoPlace, resolve, readingOrder, bottom, firstFree } from './placement.js';
 import { cleanGrid } from './grid.js';
 import { convert, sizeIn, rowsIn } from './grid-convert.js';
+import * as hist from './history.js';
 
 /** The dashboard grid being edited (#74): { cols, rowHeight }. */
 const grid = () => {
@@ -153,15 +154,13 @@ export function syncFromWidgets() {
 // ------------------------------------------------------------ history
 /** Start a gesture: remember the drafts so it can be undone as one step. */
 export function begin(id) {
-  layout.history.push(snapshot());
-  if (layout.history.length > 100) layout.history.shift();
+  hist.begin(layout, snapshot());
   layout.dragging = id;
 }
 
 export function end() {
   layout.dragging = null;
-  const last = layout.history.at(-1);
-  if (last && same(last, snapshot())) layout.history.pop();
+  hist.end(layout, snapshot(), same);
 }
 
 function step(id, fn) {
@@ -170,20 +169,28 @@ function step(id, fn) {
   end();
 }
 
-export function undo() {
-  const prev = layout.history.pop();
-  if (!prev) return;
-  // keep what the editor already applied; restore the rest
+/** Put a snapshot back, keeping what the editor already applied. */
+function restore(snap) {
   const applied = Object.fromEntries(Object.entries(layout.created).filter(([, c]) => c.applied));
   const appliedPages = Object.fromEntries(Object.entries(layout.createdPages).filter(([, p]) => p.applied));
-  for (const k of SNAP) layout[k] = prev[k];
+  for (const k of SNAP) layout[k] = snap[k];
   layout.created = { ...layout.created, ...applied };
   layout.createdPages = { ...layout.createdPages, ...appliedPages };
   layout.selected = layout.selected.filter((id) => layout.draft[id] && !layout.deleted[id]);
 }
 
+export function undo() {
+  const prev = hist.undo(layout, snapshot());
+  if (prev) restore(prev);
+}
+
+export function redo() {
+  const next = hist.redo(layout, snapshot());
+  if (next) restore(next);
+}
+
 export function revert() {
-  layout.history.push(snapshot());
+  hist.begin(layout, snapshot());
   layout.draft = clone(layout.baseline);
   layout.pageDraft = clone(layout.pageBaseline);
   layout.appDraft = clone(layout.appBaseline);
@@ -193,6 +200,7 @@ export function revert() {
   for (const [id, s] of Object.entries(layout.deleted)) if (s === 'pending') delete layout.deleted[id];
   for (const [id, s] of Object.entries(layout.deletedPages)) if (s === 'pending') delete layout.deletedPages[id];
   layout.selected = [];
+  hist.end(layout, snapshot(), same);
 }
 
 // ------------------------------------------------------------ geometry edits
@@ -815,7 +823,7 @@ function onState(m) {
     layout.appBaseline[id] = pickApp(a);
     layout.appDraft[id] = pickApp(a);
   }
-  layout.history = [];
+  hist.reset(layout);
 }
 
 function onApplied(m) {
@@ -849,7 +857,7 @@ function onApplied(m) {
     layout.cfgBaseline[id] = { ...(layout.cfgBaseline[id] ?? {}), ...d };
   layout.cfgDraft = {};
   layout.selected = [];
-  layout.history = []; // applied changes are undone from the Node-RED editor now
+  hist.reset(layout); // applied changes are undone from the Node-RED editor now
   if (m.count) layout.undeployed = !m.deployed;
   layout.notice = !m.count
     ? 'The Node-RED editor did not apply anything. Reload the editor (F5) and try again.'
