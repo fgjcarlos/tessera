@@ -66,6 +66,7 @@ The panel on the right edits whatever is selected, with a live preview on the pa
 
 - **Click** a widget to select it, **Shift + click** to add or remove widgets, **Ctrl + A** for the whole page; **Esc** or a click on the background clears the selection.
 - **Ctrl + D** duplicates the selection right after the originals. In Node-RED the copy is a full copy of the node (payload, topic, thresholds…), placed next to the original, in the same group, without wires.
+- **Ctrl + C** copies the selection and **Ctrl + V** pastes it on the page you are on, this one or another: the widgets keep their relative positions, as a block, at the first free spot of the page (and region); if the dashboard's grid changed since the copy, they are converted. Pasted widgets are created without wires (a full copy of the node otherwise, in the target page's group) and become the selection. The copy lives in the builder only: reloading it forgets it. One undo step.
 - **Delete** removes the selection. If a node is wired to other nodes, the builder asks first; its wires are removed too. Undo in the Node-RED editor brings back the node and its wires.
 
 ## Pages
@@ -75,6 +76,7 @@ The **Pages** button in the toolbar opens the page list:
 ![The pages panel](/tessera/img/builder-pages.jpg)
 
 - **Add** a page (it opens right away), **rename** it inline, **reorder** it with the arrows.
+- **Duplicate** a page (the copy icon): the page and all its widgets, deployed or not yet applied, go to a new page titled *… (copy)* with the path `<path>-copy` (`-copy-2`, `-copy-3`… when taken), right after the original in the navigation. Widgets are copied without wires, with their settings and positions; on Apply they become nodes in the *Tessera UI* flow, in a group for the new page. One undo step.
 - **Delete** empty pages. A page that still has widgets can't be deleted: move or delete them first.
 - **Move widgets to another page** by dragging one onto that page's link in the navigation, or select widgets and use **Move to…** in the toolbar.
 
@@ -82,7 +84,7 @@ The **Pages** button in the toolbar opens the page list:
 
 The **Tessera** tab in the editor sidebar manages pages too, without opening the builder:
 
-- The **⋯** menu of a page: **Edit page…** (title, path, icon, layout), **Duplicate** (a copy of the page and its widgets, not wired, in the *Tessera UI* flow, with its own path) and **Delete** (the page and its widgets, after asking).
+- The **⋯** menu of a page: **Edit page…** (title, path, icon, layout), **Duplicate** (a copy of the page and its widgets, not wired, in the *Tessera UI* flow, with the path `<path>-copy`, as in the builder) and **Delete** (the page and its widgets, after asking).
 - The **⋯** menu of a dashboard: **Edit dashboard…** (title, path, theme, navigation) and **Delete empty pages**.
 - Drag **≡** to **reorder** the pages.
 - Badges flag pages that need a look: **empty** (no widgets) and **same path** (two pages of a dashboard on the same path: only one of them can be shown; change one in *Edit page*).
@@ -123,6 +125,7 @@ The **?** button in the toolbar lists them too.
 | Corner handle | Resize |
 | Delete | Delete the selection |
 | Ctrl + D | Duplicate the selection |
+| Ctrl + C / Ctrl + V | Copy the selection, paste it on this or another page |
 | Ctrl + Z | Undo |
 | Ctrl + Shift + Z / Ctrl + Y | Redo |
 | Esc | Clear the selection, close panels |

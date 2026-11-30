@@ -1,0 +1,36 @@
+[
+  { "id": "e2e_paste_tab", "type": "tab", "label": "e2e paste target" },
+  {
+    "id": "e2e_paste_page",
+    "type": "tessera-page",
+    "base": "base",
+    "title": "Paste target",
+    "path": "paste-target",
+    "order": 9,
+    "layout": "grid"
+  },
+  {
+    "id": "e2e_paste_gauge",
+    "type": "tessera-gauge",
+    "z": "e2e_paste_tab",
+    "name": "",
+    "page": "e2e_paste_page",
+    "order": 0,
+    "width": 6,
+    "height": 1,
+    "col": 0,
+    "row": 0,
+    "label": "Already here",
+    "topic": "",
+    "region": "main",
+    "min": 0,
+    "max": 100,
+    "unit": "W",
+    "decimals": 1,
+    "warn": "",
+    "alarm": "",
+    "x": 400,
+    "y": 60,
+    "wires": []
+  }
+]
