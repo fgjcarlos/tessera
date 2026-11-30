@@ -93,6 +93,8 @@ Without `event`, the module's `send(payload)` is sent from the output as is.
 | `sample` | `null` | The state shown in the builder preview, before any message. |
 | `fields` | label and icon | Inspector fields: `{ key, label, type, group }` with `type` one of `text`, `number`, `toggle`, `select` or `segmented` (with `options: [{ value, label }]`), `icon`, `code`. `key` is the node config property. |
 | `outputs`, `messages` | | For tools that read [`catalog.json`](/tessera/catalog.json): number of outputs and `{ input, output }` descriptions. |
+| `style` | `[]` | Builder: the **visual** props that copy / paste style (Ctrl+Alt+C / Ctrl+Alt+V) carries to other widgets, e.g. `['color', 'size']`: keys of `props`, never data, topic or geometry. A widget of another type takes only the keys it has. |
+| `inline` | `[]` | Builder: the text props edited in place (double-click, or Enter on the selected widget; the first key is the one Enter edits), e.g. `['label']`. Keys of `props` that hold plain text. The tile's header shows `label` and is the target of the double-click; other keys are edited in a box at the tile's top left. |
 
 ## The editor definition
 

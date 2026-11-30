@@ -32,13 +32,13 @@
       class:justify-end={align === 'right'}
     >
       {#if p.icon}<Icon name={p.icon} size={15} class="-mr-0.5 shrink-0 text-muted" />{/if}
-      {#if p.label}<span class="truncate text-[13px] font-medium text-muted">{p.label}</span>{/if}
+      {#if p.label}<span class="truncate text-[13px] font-medium text-muted" data-inline="label">{p.label}</span>{/if}
     </div>
   {/if}
   {#if html !== null}
-    <div class="txt rich t-{size} min-h-0 overflow-y-auto" style:color>{@html html}</div>
+    <div class="txt rich t-{size} min-h-0 overflow-y-auto" style:color data-inline="format">{@html html}</div>
   {:else}
-    <div class="txt t-{size} min-h-0 overflow-y-auto" style:color>{text || '—'}</div>
+    <div class="txt t-{size} min-h-0 overflow-y-auto" style:color data-inline="format">{text || '—'}</div>
   {/if}
 </div>
 

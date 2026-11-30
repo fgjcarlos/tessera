@@ -23,7 +23,7 @@
   <header>
     <div class="title">
       {#if p.icon}<Icon name={p.icon} size={15} class="shrink-0 text-muted" />{/if}
-      <span class="truncate">{p.label}</span>
+      <span class="truncate" data-inline="label">{p.label}</span>
     </div>
     <div class="counts" aria-label="Active alarms by severity">
       {#each SEVERITIES as s (s.id)}
