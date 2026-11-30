@@ -171,7 +171,8 @@
       overflow: auto;
       grid-auto-rows: minmax(56px, 1fr);
     }
-    .sticky-side {
+    /* .region.sticky-side: must outrank `.region { position: relative }` below, or `top` shifts the column */
+    .region.sticky-side {
       position: sticky;
       top: calc(var(--chrome, 56px) + 24px);
       align-self: start;

@@ -16,6 +16,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - **Builder redo** (#99): **Ctrl+Shift+Z** or **Ctrl+Y** (Cmd on macOS) and a toolbar button next to Undo bring back what you undid, for every undoable change (geometry, inspector edits, pages, grid, create and delete). Any new change clears the redo steps.
 - **End-to-end tests** (#87): `npm run e2e` starts a throwaway Node-RED with the repo and the example extension installed and drives it with Playwright (Chromium): every page of the demo in dark and light, desktop and phone width without console errors; widget round trips; two browsers in sync; the extension knob; and the builder from the editor sidebar (drop, move, resize, undo, Apply & deploy). It runs in CI as its own job on Node-RED 4 (the declared minimum) and 5, with screenshots and traces of failures as an artifact, so `npm test` stays fast.
 
+### Fixed
+
+- **Example flow looked wrong in a dashboard with another grid**: `examples/tessera-demo.json` now declares its grid (12 columns, 104 px rows) on its base, since its widget sizes are written for it. Production and Shift were rearranged (two 3×3 tanks beside three stacked status tiles; shorter alarm list) so no tile is mostly empty.
+- **Sidebar column shifted down on pages with a sidebar layout**: `.sticky-side` lost to `.region { position: relative }`, so the column was offset by its sticky `top` (24 px) instead of sticking while the page scrolls.
+- **Page content under the sidebar navigation**: the content's `padding-left` transition (meant for collapsing the nav) replayed from 0 whenever the desktop media query was re-evaluated (resizing across 1024 px, full-page screenshots), drawing the title and left edge under the nav. It now animates only after the viewer collapses or expands the nav.
+
 ## [0.4.0] - 2026-11-29
 
 **Extensions.** Eight new widgets (forms, an alarm list, bar and pie charts, a date and time picker, image, camera and embed) and your own components: HTML or Svelte templates in the flow, or whole widget packages from npm. The builder gets free placement on a finer, configurable grid and a link to the live dashboard. And dashboards got lighter: about 44 KB up front instead of ~110 KB, with each widget, and the builder, loaded only when it's needed.

@@ -11,7 +11,9 @@
     "path": "tessera",
     "theme": "dark",
     "accent": "teal",
-    "nav": "sidebar"
+    "nav": "sidebar",
+    "gridCols": 12,
+    "rowHeight": 104
   },
   {
     "id": "p1",
@@ -657,8 +659,8 @@
     "id": "t_state",
     "type": "tessera-text",
     "label": "Machine",
-    "order": 0,
-    "width": 4,
+    "order": 2,
+    "width": 6,
     "height": 1,
     "region": "main",
     "format": "",
@@ -668,7 +670,9 @@
     "markdown": false,
     "x": 590,
     "y": 700,
-    "wires": []
+    "wires": [],
+    "col": 6,
+    "row": 0
   },
   {
     "z": "tab1",
@@ -679,8 +683,8 @@
     "id": "st_line",
     "type": "tessera-status",
     "label": "Line 1",
-    "order": 1,
-    "width": 4,
+    "order": 3,
+    "width": 6,
     "height": 1,
     "region": "main",
     "style": "tile",
@@ -709,7 +713,9 @@
     ],
     "x": 590,
     "y": 740,
-    "wires": []
+    "wires": [],
+    "col": 6,
+    "row": 1
   },
   {
     "z": "tab1",
@@ -720,8 +726,8 @@
     "id": "pr_batch",
     "type": "tessera-progress",
     "label": "Batch progress",
-    "order": 2,
-    "width": 4,
+    "order": 4,
+    "width": 6,
     "height": 1,
     "region": "main",
     "unit": "u",
@@ -734,7 +740,9 @@
     "showValue": true,
     "x": 600,
     "y": 780,
-    "wires": []
+    "wires": [],
+    "col": 6,
+    "row": 2
   },
   {
     "z": "tab1",
@@ -745,8 +753,8 @@
     "id": "pr_tank_a",
     "type": "tessera-progress",
     "label": "Tank A",
-    "order": 3,
-    "width": 6,
+    "order": 0,
+    "width": 3,
     "height": 3,
     "region": "main",
     "unit": "%",
@@ -759,7 +767,9 @@
     "showValue": false,
     "x": 590,
     "y": 820,
-    "wires": []
+    "wires": [],
+    "col": 0,
+    "row": 0
   },
   {
     "z": "tab1",
@@ -770,8 +780,8 @@
     "id": "pr_tank_b",
     "type": "tessera-progress",
     "label": "Tank B",
-    "order": 4,
-    "width": 6,
+    "order": 1,
+    "width": 3,
     "height": 3,
     "region": "main",
     "unit": "%",
@@ -784,7 +794,9 @@
     "showValue": false,
     "x": 590,
     "y": 860,
-    "wires": []
+    "wires": [],
+    "col": 3,
+    "row": 0
   },
   {
     "id": "prod_init",
@@ -1287,7 +1299,7 @@
     "col": "",
     "row": "",
     "width": 12,
-    "height": 4,
+    "height": 2,
     "label": "Packing line alarms",
     "topic": "alarm",
     "region": "main",
@@ -1307,7 +1319,7 @@
     "z": "tab1",
     "name": "",
     "page": "p5",
-    "order": 1,
+    "order": 6,
     "col": "",
     "row": "",
     "width": 4,
