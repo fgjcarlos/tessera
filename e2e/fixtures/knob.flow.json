@@ -1,0 +1,31 @@
+[
+  { "id": "e2e_tab", "type": "tab", "label": "e2e" },
+  {
+    "id": "e2e_page_knob",
+    "type": "tessera-page",
+    "base": "base",
+    "title": "Knob",
+    "path": "knob",
+    "order": 5,
+    "layout": "grid",
+    "uiIcon": "circle-gauge"
+  },
+  {
+    "id": "e2e_knob",
+    "type": "example-knob",
+    "z": "e2e_tab",
+    "name": "",
+    "page": "e2e_page_knob",
+    "order": 0,
+    "width": 3,
+    "height": 2,
+    "label": "Setpoint",
+    "min": 0,
+    "max": 100,
+    "step": 1,
+    "unit": "%",
+    "x": 200,
+    "y": 80,
+    "wires": [[]]
+  }
+]
