@@ -7,6 +7,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- **Duplicate page in the builder** (#92): the **Pages** panel gets a duplicate button: the page and all its widgets (deployed and not yet applied) are copied, without wires, to a new page with the path `<path>-copy` (then `-copy-2`, `-copy-3`…), placed right after the original in the navigation. One undo step (and redo); on Apply the copies are created in the page's own group of the *Tessera UI* flow. The editor sidebar's **Duplicate** names its copy the same way (it used to add `-2`).
+  **Copy and paste** the selection across pages with **Ctrl+C** / **Ctrl+V** (Cmd on macOS): the block keeps its relative positions, goes to the first free spot of the target page and is converted if the grid differs; the copies have no wires, are created in the target page's group on Apply, and one undo step covers the paste.
 - **Builder redo** (#99): **Ctrl+Shift+Z** or **Ctrl+Y** (Cmd on macOS) and a toolbar button next to Undo bring back what you undid, for every undoable change (geometry, inspector edits, pages, grid, create and delete). Any new change clears the redo steps.
 - **End-to-end tests** (#87): `npm run e2e` starts a throwaway Node-RED with the repo and the example extension installed and drives it with Playwright (Chromium): every page of the demo in dark and light, desktop and phone width without console errors; widget round trips; two browsers in sync; the extension knob; and the builder from the editor sidebar (drop, move, resize, undo, Apply & deploy). It runs in CI as its own job on Node-RED 4 (the declared minimum) and 5, with screenshots and traces of failures as an artifact, so `npm test` stays fast.
 

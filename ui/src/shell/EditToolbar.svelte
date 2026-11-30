@@ -16,6 +16,8 @@
     select,
     clearSelection,
     duplicate,
+    copy,
+    paste,
     requestDelete,
     moveToPage,
     nudge,
@@ -42,6 +44,7 @@
     ['Corner handle', 'Resize'],
     ['Delete', 'Delete selection'],
     ['Ctrl + D', 'Duplicate selection'],
+    ['Ctrl + C / Ctrl + V', 'Copy the selection, paste it on this or another page'],
     ['Ctrl + Z', 'Undo'],
     ['Ctrl + Shift + Z / Ctrl + Y', 'Redo'],
     ['Esc', 'Clear selection / close panels'],
@@ -74,6 +77,12 @@
     } else if (mod && k === 'd') {
       e.preventDefault();
       if (selected.length) duplicate(selected, byId);
+    } else if (mod && k === 'c' && selected.length) {
+      e.preventDefault();
+      copy(selected, byId);
+    } else if (mod && k === 'v') {
+      e.preventDefault();
+      if (page) paste(page.id);
     } else if (mod && k === 'a') {
       e.preventDefault();
       widgets.forEach((w, i) => select(w.id, i > 0));

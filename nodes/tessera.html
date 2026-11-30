@@ -172,7 +172,7 @@
   // Bump BRIDGE whenever the messages below change. The builder compares it
   // with its own: an editor tab opened before an upgrade keeps running the old
   // code until it is reloaded, and would otherwise ignore new fields silently.
-  const BRIDGE = 17;
+  const BRIDGE = 18;
   const WIDGETS = ['button', 'switch', 'slider', 'stat', 'gauge', 'chart', 'text', 'status', 'progress', 'dropdown', 'input', 'notification', 'table', 'form', 'alarms', 'bar', 'pie', 'datetime', 'image', 'camera', 'embed', 'template'].map((t) => 'tessera-' + t);
   // Extension packages (#69) register their own widget types with `tessera: true`
   // in the node definition. Their widget type is the node type, unprefixed.
@@ -255,6 +255,16 @@
       w = String(label).length * 7 + 50;
     }
     return Math.max(100, Math.ceil(w / 20) * 20);
+  }
+
+  // A node's own settings (payload, topic, thresholds…) as props for createWidgets, minus `skip`.
+  const GEOMETRY = ['page', 'region', 'width', 'height', 'order', 'col', 'row'];
+  function nodeProps(n, skip) {
+    const props = {};
+    Object.keys(n._def.defaults || {}).forEach((k) => {
+      if (skip.indexOf(k) < 0 && n[k] !== undefined) props[k] = JSON.parse(JSON.stringify(n[k]));
+    });
+    return props;
   }
 
   const FEEDBACK = '__feedback';
@@ -524,10 +534,25 @@
       n.changed = true;
       n.dirty = true;
     });
+    // Copies of nodes: next to the original (same page: its group, its flow) or, on another page,
+    // full copies created like new widgets: in the "Tessera UI" flow, in the target page's group.
+    // When the source node is gone (deleted and applied after the copy) the builder's `snap` (its config
+    // when copied) stands in for it.
+    const toConfig = (o) => {
+      const r = {};
+      Object.keys(o || {}).forEach((k) => { r[PROP_TO_CONFIG[k] || k] = o[k]; });
+      return r;
+    };
     const copies = create.filter((c) => c.copyOf && RED.nodes.node(c.copyOf));
+    const near = copies.filter((c) => RED.nodes.node(c.copyOf).page === c.page);
+    const other = create.filter((c) => c.copyOf && near.indexOf(c) === -1).map((c) => {
+      const src = RED.nodes.node(c.copyOf);
+      const props = src ? nodeProps(src, GEOMETRY) : Object.assign(toConfig(c.props), c.snap);
+      return Object.assign({}, c, { props: Object.assign(props, toConfig(c.edits)) });
+    });
     const created = Object.assign(
-      createWidgets(create.filter((c) => copies.indexOf(c) === -1), events, wasDirty),
-      copyWidgets(copies, events, wasDirty),
+      createWidgets(create.filter((c) => !c.copyOf).concat(other), events, wasDirty),
+      copyWidgets(near, events, wasDirty),
     );
     const deleted = deleteWidgets(m.deleteWidgets, events, wasDirty);
     const deletedPages = deletePages(m.deletePages, events, wasDirty);
@@ -555,7 +580,8 @@
       return {
         id: id, type: 'tessera-page', base: base.id,
         title: String(p.title || 'Page'), path: String(p.path || id), order: Math.round(Number(p.order) || 0),
-        layout: p.layout || 'grid', regions: {}, fit: false, fullWidth: false, uiIcon: p.icon || '',
+        layout: p.layout || 'grid', regions: p.regions && typeof p.regions === 'object' ? JSON.parse(JSON.stringify(p.regions)) : {},
+        fit: p.fit === true, fullWidth: p.fullWidth === true, uiIcon: p.icon || '',
       };
     });
     RED.nodes.import(pages, { generateIds: false, reimport: true, markChanged: true, applyNodeDefaults: true });
@@ -563,7 +589,8 @@
     return mapping;
   }
 
-  // Duplicates: full copy of the source node (payload, topic…), next to it, same group, no wires.
+  // Duplicates on the same page: full copy of the source node (payload, topic…), next to it, same group, no wires.
+  // On another page the copy is created by createWidgets instead (see applyLayout), in that page's group.
   function copyWidgets(list, events, wasDirty) {
     const mapping = {};
     if (!list.length) return mapping;
@@ -784,10 +811,11 @@
   function uniquePath(base, path) {
     const used = {};
     RED.nodes.eachConfig((n) => { if (n.type === 'tessera-page' && n.base === base.id) used[n.path] = true; });
-    const stem = String(path || 'page').replace(/-\d+$/, '');
-    let i = 2;
-    while (used[stem + '-' + i]) i++;
-    return stem + '-' + i;
+    // same scheme as the builder (ui/src/lib/pages.js): <path>-copy, -copy-2, -copy-3…
+    const stem = String(path || 'page') + '-copy';
+    let p = stem;
+    for (let i = 2; used[p]; i++) p = stem + '-' + i;
+    return p;
   }
 
   // A copy of the page and its widgets (unwired), in the Tessera UI flow.
@@ -805,13 +833,9 @@
     events.push({ t: 'add', nodes: [id], dirty: wasDirty });
     const SKIP = ['name', 'page', 'region', 'width', 'height', 'order'];
     const list = widgetsOf(page.id).map((n) => {
-      const props = {};
-      Object.keys(n._def.defaults || {}).forEach((k) => {
-        if (SKIP.indexOf(k) < 0 && n[k] !== undefined) props[k] = JSON.parse(JSON.stringify(n[k]));
-      });
       return {
         id: 'copy-' + n.id, type: widgetType(n.type), page: id,
-        region: n.region, width: n.width, height: n.height, order: n.order, props: props,
+        region: n.region, width: n.width, height: n.height, order: n.order, props: nodeProps(n, SKIP),
       };
     });
     createWidgets(list, events, wasDirty);

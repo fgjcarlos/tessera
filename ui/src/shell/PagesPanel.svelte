@@ -1,6 +1,14 @@
 <script>
   import Icon from '../lib/Icon.svelte';
-  import { layout, pageWidgets, changePage, createPage, movePage, deletePage } from '../lib/layout.svelte.js';
+  import {
+    layout,
+    pageWidgets,
+    changePage,
+    createPage,
+    duplicatePage,
+    movePage,
+    deletePage,
+  } from '../lib/layout.svelte.js';
 
   let { pages, page, onclose } = $props();
   let newTitle = $state('');
@@ -16,6 +24,11 @@
     const p = createPage(title);
     newTitle = '';
     go(p);
+  }
+
+  function copy(p) {
+    const c = duplicatePage(p.id);
+    if (c) go(c);
   }
 
   function rename(p, value) {
@@ -72,6 +85,9 @@
         >
           <Icon name="arrow-down" size={14} />
         </button>
+        <button class="icon-btn" onclick={() => copy(p)} title="Duplicate page" aria-label="Duplicate {p.title}">
+          <Icon name="copy" size={14} />
+        </button>
         <button
           class="icon-btn danger"
           onclick={() => remove(p)}
@@ -91,7 +107,10 @@
     <input placeholder="New page title…" bind:value={newTitle} aria-label="New page title" />
     <button class="add" disabled={!newTitle.trim()}><Icon name="plus" size={15} /> Add</button>
   </form>
-  <p class="hint">Drag a widget onto a page link in the navigation to move it there.</p>
+  <p class="hint">
+    Drag a widget onto a page link in the navigation to move it there. Duplicate copies a page with its widgets, without
+    wires.
+  </p>
 </div>
 
 <style>
