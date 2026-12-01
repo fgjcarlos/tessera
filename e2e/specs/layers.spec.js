@@ -310,3 +310,301 @@ test('keyboard: an ARIA tree with a roving tabindex; arrows move, Right/Left ope
   await expect(toggle(page, 'Lock', 'Tank 2')).toBeFocused();
   await expect(page.getByText('No changes')).toBeVisible();
 });
+
+// ---------------------------------------------------------------- drag and reorder in the tree (T3)
+// e2e/fixtures/layers-drag.flow.json: page "Layers drag" (sidebar-left): Side 1-3 (stack), in main the sections Zone (0,0 6×3, framing
+// Mem A and Mem B) and Zone 2 (0,4 6×2, framing Mem C), the loose Loose 1-3 (col 8, rows 0-2) and Wide (12 wide, row 8).
+// A row is dragged onto another (top half: before it; bottom half: after it; over a section: into its frame; over a region:
+// the end of it) or moved with Alt+Up / Alt+Down; the widget takes the cell of the sibling it goes before and the page settles as
+// for a canvas drag. One undo step; locked widgets neither move nor are pushed; nothing here applies.
+const { settledBox } = require('../helpers');
+
+test.describe('drag and reorder in the tree', () => {
+  test.use({ viewport: { width: 1600, height: 900 } });
+
+  const cellOf = (page, id) => page.locator(`[data-cell="e2e_ld_${id}"]`);
+  // [col, row, width, height] as the grid shows it
+  const geo = (page, id) =>
+    cellOf(page, id).evaluate((el) => {
+      const n = (k) => Number(el.style.getPropertyValue(k));
+      return [n('--cs') - 1, n('--rs') - 1, n('--w'), n('--h')];
+    });
+  // the order of some rows (the others left out)
+  const among = (page, list) =>
+    expect.poll(async () => (await rows(page).allTextContents()).map((t) => t.trim()).filter((t) => list.includes(t)));
+  const inRegion = (page, region, id) => page.locator(`[data-region="${region}"] [data-cell="e2e_ld_${id}"]`);
+  const START = [
+    'Layers drag',
+    'Sidebar',
+    'Side 1',
+    'Side 2',
+    'Side 3',
+    'Main',
+    'Zone',
+    'Mem A',
+    'Mem B',
+    'Zone 2',
+    'Mem C',
+    'Loose 1',
+    'Loose 2',
+    'Loose 3',
+    'Wide',
+  ];
+
+  async function openDrag(page) {
+    await page.goto('/tessera/?edit=1#/layers-drag');
+    await expect(page.locator('[data-cell]')).toHaveCount(12);
+    await expect(page.locator('.skel')).toHaveCount(0);
+    await expect(page.getByText('No changes')).toBeVisible();
+    await page.getByRole('tab', { name: 'Layers' }).click();
+    await expect(rows(page)).toHaveText(START);
+  }
+
+  // Drags the row `from` over the row `to` (frac: 0 top … 1 bottom of it) and drops it there, or leaves it there with `hold`.
+  async function drag(page, from, to, frac = 0.25, hold = false) {
+    const a = await settledBox(row(page, from), { expect });
+    const b = await settledBox(row(page, to), { expect });
+    await page.mouse.move(a.x + 70, a.y + a.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(b.x + 70, b.y + b.height * frac, { steps: 10 });
+    if (!hold) await page.mouse.up();
+  }
+  const hint = (page, text) => page.getByText(text);
+
+  test('reorder within a region: the dropped widget takes the place before the row under it, the canvas follows, one undo restores', async ({
+    page,
+  }) => {
+    await openDrag(page);
+    await drag(page, 'Loose 3', 'Loose 1', 0.2, true);
+    await expect(tree(page).locator('.drop-before')).toHaveCount(1); // the indicator, with the colour of the theme
+    await expect(row(page, 'Loose 1')).toHaveClass(/drop-before/);
+    await page.mouse.up();
+    await expect(rows(page)).toHaveText([...START.slice(0, 11), 'Loose 3', 'Loose 1', 'Loose 2', 'Wide']);
+    expect(await geo(page, 'l3')).toEqual([8, 0, 3, 1]); // it took the cell, the others yielded below it
+    expect((await geo(page, 'l1'))[1]).toBeLessThan((await geo(page, 'l2'))[1]);
+    await expect(page.getByText(/changed/)).toBeVisible();
+    await expect(tree(page).locator('.drop-before, .drop-after, .drop-into')).toHaveCount(0);
+
+    await page.keyboard.press('Control+z'); // one step
+    await expect(rows(page)).toHaveText(START);
+    expect(await geo(page, 'l3')).toEqual([8, 2, 3, 1]);
+    await expect(page.getByText('No changes')).toBeVisible();
+
+    // the bottom half of a row: after it
+    await drag(page, 'Loose 1', 'Loose 2', 0.8);
+    await expect(rows(page)).toHaveText([...START.slice(0, 11), 'Loose 2', 'Loose 1', 'Loose 3', 'Wide']);
+    await page.keyboard.press('Control+z');
+    // a drop that goes nowhere (on the page, on itself, where it is) changes nothing
+    await drag(page, 'Loose 1', 'Loose 1', 0.5);
+    await drag(page, 'Loose 1', 'Loose 2', 0.2);
+    const box = await cellOf(page, 'wide').boundingBox();
+    await drag(page, 'Loose 2', 'Loose 3', 0.5, true);
+    await page.mouse.move(box.x + 200, box.y + 20, { steps: 5 });
+    await expect(tree(page).locator('.drop-before, .drop-after, .drop-into')).toHaveCount(0);
+    await page.mouse.up();
+    await expect(rows(page)).toHaveText(START);
+    await expect(page.getByText('No changes')).toBeVisible();
+    // a plain click still selects
+    await row(page, 'Loose 2').click();
+    await expect(row(page, 'Loose 2')).toHaveAttribute('aria-selected', 'true');
+  });
+
+  test('move to another region: onto its row (the end of it) or a row of it (before it); stack regions keep their order', async ({
+    page,
+  }) => {
+    await openDrag(page);
+    await drag(page, 'Loose 2', 'Sidebar', 0.5);
+    await expect(inRegion(page, 'side', 'l2')).toHaveCount(1);
+    await expect(rows(page)).toHaveText([
+      ...START.slice(0, 5),
+      'Loose 2',
+      'Main',
+      ...START.slice(6, 12),
+      'Loose 3',
+      'Wide',
+    ]);
+    await page.keyboard.press('Control+z');
+    await expect(inRegion(page, 'main', 'l2')).toHaveCount(1);
+    await expect(rows(page)).toHaveText(START);
+
+    // a stack widget to the grid: it gets a cell below everything
+    await drag(page, 'Side 1', 'Main', 0.5);
+    await expect(inRegion(page, 'main', 's1')).toHaveCount(1);
+    expect((await geo(page, 's1'))[1]).toBeGreaterThanOrEqual(9);
+    await expect(row(page, 'Side 1')).toHaveAttribute('aria-level', '3');
+    await page.keyboard.press('Control+z');
+
+    // inside a stack region: order
+    await drag(page, 'Side 3', 'Side 1', 0.2);
+    await expect(rows(page)).toHaveText(['Layers drag', 'Sidebar', 'Side 3', 'Side 1', 'Side 2', ...START.slice(5)]);
+    await page.keyboard.press('Control+z');
+    // before a row of another region
+    await drag(page, 'Loose 1', 'Side 2', 0.2);
+    await expect(inRegion(page, 'side', 'l1')).toHaveCount(1);
+    await expect(rows(page)).toHaveText([
+      'Layers drag',
+      'Sidebar',
+      'Side 1',
+      'Loose 1',
+      'Side 2',
+      'Side 3',
+      ...START.slice(5, 11),
+      ...START.slice(12),
+    ]);
+    await page.keyboard.press('Control+z');
+    await expect(page.getByText('No changes')).toBeVisible();
+  });
+
+  test('a section moves with its members; a section does not go in a stack region', async ({ page }) => {
+    await openDrag(page);
+    const before = await Promise.all(['zone', 'ma', 'mb', 'zone2', 'mc'].map((id) => geo(page, id)));
+    expect(before.map((g) => g.slice(0, 2))).toEqual([
+      [0, 0],
+      [0, 0],
+      [3, 1],
+      [0, 4],
+      [0, 4],
+    ]);
+
+    // Zone 2 before Zone: it takes its cell, Zone yields with Mem A and Mem B
+    await drag(page, 'Zone 2', 'Zone', 0.1);
+    await among(page, ['Zone 2', 'Mem C', 'Zone', 'Mem A', 'Mem B']).toEqual([
+      'Zone 2',
+      'Mem C',
+      'Zone',
+      'Mem A',
+      'Mem B',
+    ]);
+    expect((await geo(page, 'zone2')).slice(0, 2)).toEqual([0, 0]);
+    expect((await geo(page, 'mc')).slice(0, 2)).toEqual([0, 0]);
+    const zone = await geo(page, 'zone');
+    expect(zone[1]).toBeGreaterThan(0);
+    // its members moved by the same offset
+    expect((await geo(page, 'ma')).slice(0, 2)).toEqual([0, zone[1]]);
+    expect((await geo(page, 'mb')).slice(0, 2)).toEqual([3, zone[1] + 1]);
+    await page.keyboard.press('Control+z');
+    expect(await Promise.all(['zone', 'ma', 'mb', 'zone2', 'mc'].map((id) => geo(page, id)))).toEqual(before);
+
+    // onto the region row: the end of the region, below everything
+    await drag(page, 'Zone', 'Main', 0.5);
+    const z = await geo(page, 'zone');
+    expect(z[1]).toBeGreaterThanOrEqual(9);
+    expect((await geo(page, 'ma')).slice(0, 2)).toEqual([0, z[1]]);
+    expect((await geo(page, 'mb')).slice(0, 2)).toEqual([3, z[1] + 1]);
+    await expect(row(page, 'Mem A')).toHaveAttribute('aria-level', '4'); // still its members
+    await page.keyboard.press('Control+z');
+    await expect(page.getByText('No changes')).toBeVisible();
+
+    // not into a stack region, not over widgets or into a frame
+    await drag(page, 'Zone', 'Sidebar', 0.5);
+    await expect(hint(page, 'Sections go in grid regions')).toBeVisible();
+    await expect(rows(page)).toHaveText(START);
+    await drag(page, 'Zone', 'Loose 1', 0.2, true);
+    await expect(tree(page).locator('.drop-before, .drop-after, .drop-into')).toHaveCount(0);
+    await page.mouse.up();
+    await drag(page, 'Zone', 'Mem C', 0.5);
+    await expect(rows(page)).toHaveText(START);
+    await expect(page.getByText('No changes')).toBeVisible();
+  });
+
+  test('into and out of a section: a widget dropped on a section row takes a free spot in its frame, if it fits', async ({
+    page,
+  }) => {
+    await openDrag(page);
+    await drag(page, 'Loose 1', 'Zone', 0.5);
+    await expect(row(page, 'Loose 1')).toHaveAttribute('aria-level', '4');
+    await among(page, ['Zone', 'Mem A', 'Loose 1', 'Mem B']).toEqual(['Zone', 'Mem A', 'Loose 1', 'Mem B']);
+    expect((await geo(page, 'l1')).slice(0, 2)).toEqual([3, 0]); // the first free spot: next to Mem A
+    await page.keyboard.press('Control+z');
+    await expect(row(page, 'Loose 1')).toHaveAttribute('aria-level', '3');
+
+    // the frame is full (or the widget too wide): nothing happens, and it says why
+    await drag(page, 'Wide', 'Zone', 0.5);
+    await expect(hint(page, 'It does not fit inside that section')).toBeVisible();
+    await expect(rows(page)).toHaveText(START);
+    await expect(page.getByText('No changes')).toBeVisible();
+
+    // among the members: a member row, before it; the member leaves a frame onto a loose row
+    await drag(page, 'Loose 2', 'Mem A', 0.2);
+    await expect(row(page, 'Loose 2')).toHaveAttribute('aria-level', '4');
+    await among(page, ['Zone', 'Loose 2', 'Mem A', 'Mem B']).toEqual(['Zone', 'Loose 2', 'Mem A', 'Mem B']);
+    await page.keyboard.press('Control+z');
+    await drag(page, 'Mem B', 'Loose 3', 0.2);
+    await expect(row(page, 'Mem B')).toHaveAttribute('aria-level', '3'); // out of its frame
+    await expect(row(page, 'Mem A')).toHaveAttribute('aria-level', '4');
+    expect((await geo(page, 'mb')).slice(0, 2)).toEqual([8, 2]);
+    await page.keyboard.press('Control+z');
+    await expect(rows(page)).toHaveText(START);
+  });
+
+  test('locked rows are not draggable and nothing is pushed over a locked widget', async ({ page }) => {
+    await openDrag(page);
+    await page.getByRole('button', { name: 'Lock Loose 1', exact: true }).click();
+    await expect(row(page, 'Loose 1')).toHaveAttribute('data-fixed', 'true');
+    await expect(row(page, 'Loose 2')).not.toHaveAttribute('data-fixed');
+    await drag(page, 'Loose 1', 'Loose 3', 0.8);
+    await expect(hint(page, /Locked: unlock it/)).toBeVisible();
+    await expect(rows(page)).toHaveText(START);
+    expect(await geo(page, 'l1')).toEqual([8, 0, 3, 1]);
+
+    // a drop that would take the cell of a locked widget is refused
+    await drag(page, 'Loose 3', 'Loose 1', 0.2);
+    await expect(hint(page, 'A locked widget is in the way')).toBeVisible();
+    await expect(rows(page)).toHaveText(START);
+    expect(await geo(page, 'l3')).toEqual([8, 2, 3, 1]);
+    await expect(page.getByText('1 changed')).toBeVisible(); // only the lock
+
+    // the members of a locked section are locked too
+    await page.getByRole('button', { name: 'Lock Zone', exact: true }).click();
+    await expect(row(page, 'Mem A')).toHaveAttribute('data-fixed', 'true');
+    await drag(page, 'Mem A', 'Loose 2', 0.2);
+    await expect(rows(page)).toHaveText(START);
+    await drag(page, 'Loose 2', 'Zone', 0.5); // into a locked section
+    await expect(rows(page)).toHaveText(START);
+    expect(await geo(page, 'l2')).toEqual([8, 1, 3, 1]);
+  });
+
+  test('keyboard: Alt+Up / Alt+Down move a row one place among its siblings, the focus stays on it, one undo restores', async ({
+    page,
+  }) => {
+    await openDrag(page);
+    await row(page, 'Loose 2').click();
+    await row(page, 'Loose 2').focus();
+    await page.keyboard.press('Alt+ArrowUp');
+    await expect(rows(page)).toHaveText([...START.slice(0, 11), 'Loose 2', 'Loose 1', 'Loose 3', 'Wide']);
+    await expect(row(page, 'Loose 2')).toBeFocused();
+    expect(await geo(page, 'l2')).toEqual([8, 0, 3, 1]); // not nudged on top of it
+    await page.keyboard.press('Alt+ArrowUp'); // first of its kind: nothing
+    await expect(rows(page)).toHaveText([...START.slice(0, 11), 'Loose 2', 'Loose 1', 'Loose 3', 'Wide']);
+    await page.keyboard.press('Alt+ArrowDown');
+    await page.keyboard.press('Alt+ArrowDown');
+    await expect(rows(page)).toHaveText([...START.slice(0, 11), 'Loose 1', 'Loose 3', 'Loose 2', 'Wide']);
+    await expect(row(page, 'Loose 2')).toBeFocused();
+    await page.keyboard.press('Control+z');
+    await page.keyboard.press('Control+z');
+    await page.keyboard.press('Control+z');
+    await expect(rows(page)).toHaveText(START);
+    await expect(page.getByText('No changes')).toBeVisible();
+
+    // in a stack region, among the members of a section, among the sections
+    await row(page, 'Side 1').focus();
+    await page.keyboard.press('Alt+ArrowDown');
+    await expect(rows(page)).toHaveText(['Layers drag', 'Sidebar', 'Side 2', 'Side 1', 'Side 3', ...START.slice(5)]);
+    await row(page, 'Mem B').focus();
+    await page.keyboard.press('Alt+ArrowUp');
+    await among(page, ['Mem B', 'Mem A']).toEqual(['Mem B', 'Mem A']);
+    await row(page, 'Zone 2').focus();
+    await page.keyboard.press('Alt+ArrowUp');
+    await among(page, ['Zone 2', 'Zone']).toEqual(['Zone 2', 'Zone']);
+    await expect(row(page, 'Zone 2')).toBeFocused();
+
+    // a region row, a locked widget: nothing moves (the locked one says why)
+    await row(page, 'Main').focus();
+    await page.keyboard.press('Alt+ArrowDown');
+    await expect(row(page, 'Main')).toBeFocused();
+    await page.getByRole('button', { name: 'Lock Loose 1', exact: true }).click();
+    await row(page, 'Loose 1').focus();
+    await page.keyboard.press('Alt+ArrowDown');
+    await expect(hint(page, /Locked: unlock it/)).toBeVisible();
+  });
+});

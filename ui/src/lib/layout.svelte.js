@@ -32,6 +32,7 @@ import {
   withLocks,
   hitsLocked,
 } from './placement.js';
+import { cellFor } from './layers.js';
 import { cleanGrid } from './grid.js';
 import { copyPath, orderAfter } from './pages.js';
 import { convert, sizeIn, rowsIn } from './grid-convert.js';
@@ -640,6 +641,70 @@ export function moveToPage(ids, pageId) {
   if (!free.length) return;
   step(`move:${pageId}`, () => sendToPage(free, pageId));
   layout.selected = [];
+}
+
+// ------------------------------------------------------------ reorder from the layers tree (#107)
+/**
+ * Drop or Alt+arrow in the layers tree: widget `id` goes to `plan.region`, inside the frame of section `plan.section` (null:
+ * loose), before the sibling `plan.before` (null: at the end); see `dropPlan` in layers.js. One undo step; a refusal leaves
+ * the drafts as they were and says why.
+ * - Grid region: the widget takes the cell of the sibling it goes before (below everything, or the first free slot of the
+ *   frame, when it goes last) and settles like a canvas drag onto that cell: the others yield, a section carries its members
+ *   (`moveTo`), free placement is kept (no cell is cleared).
+ * - Stack region: `order` is rewritten (`reorder`), as the canvas does there; the cell goes with `settle`.
+ */
+export function dropLayer(id, plan) {
+  const d = layout.draft[id];
+  if (!d?.page) return;
+  if (frozen(id)) return hint(LOCKED_HINT);
+  if (isSection(id) && !isGrid(plan.region)) return hint('Sections go in grid regions');
+  const pageId = d.page;
+  const tplId = layoutOf(pageId);
+  step('layers', () => {
+    settle(pageId); // cells for widgets without one (pages made before #73)
+    const saved = Object.fromEntries(pageWidgets(pageId).map((w) => [w.id, { ...layout.draft[w.id] }]));
+    const back = () => Object.entries(saved).forEach(([k, v]) => (layout.draft[k] = v));
+    const moved = regionFor(layout.draft[id].region, tplId) !== plan.region;
+
+    if (!isGrid(plan.region)) {
+      const regions = regionsOf(tplId);
+      const ids = regions.flatMap((r) => regionWidgets(pageId, r).map((w) => w.id)).filter((x) => x !== id);
+      let at = plan.before ? ids.indexOf(plan.before) : -1;
+      if (at < 0) {
+        // the end of the region: after the last widget of it and of the regions before
+        const upto = regions.slice(0, regions.indexOf(plan.region) + 1);
+        at = upto.flatMap((r) => regionWidgets(pageId, r).map((w) => w.id)).filter((x) => x !== id).length;
+      }
+      ids.splice(at, 0, id);
+      if (moved) set(id, { region: plan.region, phoneOrder: null }); // the phone position was in the old region
+      reorder(ids);
+      return settle(pageId);
+    }
+
+    const kids = membersIn(id);
+    const me = itemOf(pageWidgets(pageId).find((w) => w.id === id));
+    const cell = cellFor(regionWidgets(pageId, plan.region).map(itemOf), me, plan, grid().cols, kids);
+    if (!cell) return hint('It does not fit inside that section');
+    const frame = plan.section ? membersIn(plan.section) : [];
+    let carried = [];
+    const stayed = keepOff(pageId, [id, ...kids], () => {
+      carried = moveTo(id, { region: plan.region, ...cell, ...(moved ? { phoneOrder: null } : {}) });
+      settle(pageId, [id, ...carried]);
+    });
+    // a position inside a locked section would lock the widget (landsOnLocked sees it as locked already): refused too
+    if (stayed && isLocked(id)) {
+      back();
+      return hint('A locked widget is in the way');
+    }
+    // into a frame: it has to end up inside, and what was inside has to stay there (the others yield to it)
+    if (stayed && plan.section) {
+      const now = membersIn(plan.section);
+      if (!now.includes(id) || !frame.every((m) => now.includes(m))) {
+        back();
+        hint('It does not fit inside that section');
+      }
+    }
+  });
 }
 
 // ------------------------------------------------------------ selection
