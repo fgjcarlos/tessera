@@ -331,7 +331,7 @@
           <button
             class="tb"
             onclick={() => run(selected)}
-            disabled={three && selected.length < 3}
+            disabled={(three && selected.length < 3) || shown() !== 'desktop'}
             {title}
             aria-label={title}
           >
