@@ -2,11 +2,13 @@
   import { emit } from '../lib/store.svelte.js';
   import { validate, stepDecimals } from '../lib/validate.js';
   import Icon from '../lib/Icon.svelte';
+  import { echoGuard } from './echo.svelte.js';
 
   let { w } = $props();
   const p = $derived(w.props);
   const isNum = $derived(p.mode === 'number');
-  const server = $derived(w.state?.value ?? null);
+  const echo = echoGuard(() => w.state?.value ?? null);
+  const server = $derived(echo.show(w.state?.value ?? null));
   const uid = `in-${w.id}`;
 
   let draft = $state('');
@@ -39,7 +41,7 @@
     }
     error = '';
     if (p.mode !== 'password' && shown(r.value) === shown(server)) return true;
-    if (p.mode !== 'password') w.state = { value: r.value }; // optimistic, the server confirms
+    if (p.mode !== 'password') echo.sent(r.value);
     emit(w.id, 'change', r.value);
     if (p.mode === 'password') draft = '';
     sent = true;

@@ -4,11 +4,13 @@
   import { normalizeOptions, sameValue, filterOptions } from '../lib/options.js';
   import Icon from '../lib/Icon.svelte';
   import { portal } from '../lib/portal.js';
+  import { echoGuard } from './echo.svelte.js';
 
   let { w } = $props();
   const p = $derived(w.props);
   const options = $derived(normalizeOptions(p.options));
-  const value = $derived(w.state?.value ?? null);
+  const echo = echoGuard(() => w.state?.value);
+  const value = $derived(echo.show(w.state?.value ?? null));
   const current = $derived(options.find((o) => sameValue(o.value, value)));
   const searchable = $derived(options.length > 8);
   const uid = `dd-${w.id}`;
@@ -62,7 +64,7 @@
   function choose(o) {
     close();
     if (sameValue(o.value, value)) return;
-    w.state = { value: o.value }; // optimistic, the server confirms
+    echo.sent(o.value);
     emit(w.id, 'change', o.value);
   }
 
