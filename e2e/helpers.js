@@ -1,5 +1,6 @@
 // Shared by the specs that drive the Node-RED editor.
 const WebSocket = require('ws');
+const { expect } = require('@playwright/test');
 
 // Opens the editor and shows the Tessera sidebar tab. A fresh userDir asks about update
 // notifications (a modal): it is answered whenever it shows up. Node-RED 4 collapses the sidebar
@@ -103,4 +104,43 @@ const watchErrors = (problems) => (page, where) => {
   page.on('pageerror', (e) => problems.push(`${where} pageerror: ${e.message}`));
 };
 
-module.exports = { openTesseraSidebar, settledBox, deployFlows, flows, useFlow, watchErrors };
+// The layout of a page (every cell's box inside its board) and the comparison used by the specs that
+// check a preview frame against a real window of the same width.
+// Every cell: id, and its box relative to its board (x and width as a fraction of the board).
+const REGIONS = ['main', 'band', 'col2', 'side', 'left', 'right'];
+const snapshot = (page) =>
+  page.locator('[data-cell]').evaluateAll(
+    (cells, REGIONS) =>
+      cells
+        .map((c) => {
+          const r = c.getBoundingClientRect();
+          const b = c.closest('.board').getBoundingClientRect();
+          return {
+            id: c.dataset.cell,
+            region: [...c.closest('.board').classList].find((n) => REGIONS.includes(n)),
+            x: (r.x - b.x) / b.width,
+            w: r.width / b.width,
+            y: r.y - b.y,
+            h: r.height,
+            shown: r.width > 0,
+          };
+        })
+        .filter((c) => c.shown),
+    REGIONS,
+  );
+
+const sameLayout = (frame, real) => {
+  const order = (l) => l.sort((a, b) => a.region.localeCompare(b.region) || a.y - b.y || a.x - b.x).map((c) => c.id);
+  expect(order([...frame])).toEqual(order([...real]));
+  const byId = Object.fromEntries(real.map((c) => [c.id, c]));
+  for (const c of frame) {
+    const o = byId[c.id];
+    // fractions differ a little (the gap is in px, the real window has its page padding): 3 %
+    expect(Math.abs(c.x - o.x), `${c.id} x`).toBeLessThan(0.03);
+    expect(Math.abs(c.w - o.w), `${c.id} width`).toBeLessThan(0.03);
+    expect(Math.abs(c.y - o.y), `${c.id} y`).toBeLessThan(2);
+    expect(Math.abs(c.h - o.h), `${c.id} height`).toBeLessThan(2);
+  }
+};
+
+module.exports = { openTesseraSidebar, settledBox, deployFlows, flows, useFlow, watchErrors, snapshot, sameLayout };

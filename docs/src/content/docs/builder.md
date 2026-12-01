@@ -111,6 +111,7 @@ The **Tessera** tab in the editor sidebar manages pages too, without opening the
 
 - The **⋯** menu of a page: **Edit page…** (title, path, icon, layout), **Duplicate** (a copy of the page and its widgets, not wired, in the *Tessera UI* flow, with the path `<path>-copy`, as in the builder) and **Delete** (the page and its widgets, after asking).
 - The **⋯** menu of a dashboard: **Add page** (a new empty page, last in the navigation), **Edit dashboard…** (title, path, theme, navigation) and **Delete empty pages**. A dashboard without pages shows an **Add page** button too: add one and **Edit layout** is there.
+- The arrow next to **Open dashboard** (↗): **Desktop**, **Tablet** or **Phone** opens the live dashboard in the [device preview](#on-the-live-dashboard) (`?preview&device=…`); the button itself opens it as viewers see it.
 - Drag **≡** to **reorder** the pages.
 - Badges flag pages that need a look: **empty** (no widgets) and **same path** (two pages of a dashboard on the same path: only one of them can be shown; change one in *Edit page*).
 
@@ -142,6 +143,12 @@ The page's breakpoints (phone under 768 px, tablet 768–1023 px, desktop from 1
 - **Inspector → Phone and tablet** (every preview, for the whole selection): **Hide on phone**, **Hide on tablet**, **Phone order** and **Phone rows**. Clear the two number fields to go back to automatic. The **Width**, **Height**, **Column** and **Row** fields above them are the desktop layout: while the preview shows the tablet or the phone layout they are read-only, with an *Edit on Desktop* hint (switch to **Desktop**, or rotate a tablet to landscape, to edit them), so they never write the desktop cells from another layout. The **align, distribute and match size** bar is disabled there too, like **Arrange** in the context menu.
 - New widgets come from the palette on the **Desktop** preview. Pasting or duplicating keeps the hidden devices and phone rows; the phone position is kept only by duplicate, and a copy or move to another page starts in reading order.
 
+### On the live dashboard
+
+The same device frame and controls are available on the live dashboard, for authors: open it with **`?preview`** in the address (`/tessera/?preview`), and optionally **`&device=desktop`**, **`tablet`** or **`phone`** (or any id of the device list, such as `iphone-15`) to start on that device: `/tessera/?preview&device=phone#/overview`. A small bar at the bottom of the page has the Desktop, Tablet and Phone buttons, the device list, the width × height fields and rotate, and the page shows inside the frame as in the builder (with the same layout as a browser window of that width, including what you hide per device). The widgets are the live ones: switches, sliders and buttons work and their events reach the flow. There is no editing. **Desktop** is the normal view. The choice is remembered in this browser (shared with the builder); `?device=` overrides it.
+
+Operators never see this: without `?preview` the dashboard has no such button and does not even download the preview. In the Node-RED editor sidebar, the arrow next to **Open dashboard** opens the page as a **Desktop**, **Tablet** or **Phone** preview; a plain click of the button still opens the dashboard as before.
+
 ## Apply and deploy
 
 The toolbar summarises your changes, e.g. *2 new · 1 deleted · 5 changed*.
@@ -150,7 +157,7 @@ The toolbar summarises your changes, e.g. *2 new · 1 deleted · 5 changed*.
 - **Apply & deploy** does both.
 - Until you deploy, the builder marks applied widgets as **not deployed**, even if you close and reopen it.
 - **Ctrl + Z** in the Node-RED editor undoes a whole Apply, including created nodes, groups and the flow.
-- **View** opens the current page of the live dashboard in another tab, as viewers see it. It shows what is **deployed**: a dot on the button means there are changes it doesn't show yet.
+- **View** opens the current page of the live dashboard in another tab, as viewers see it. It shows what is **deployed**: a dot on the button means there are changes it doesn't show yet. To see it on a phone or tablet, add `?preview` to its address (see [On the live dashboard](#on-the-live-dashboard)).
 
 ![Widgets created by the builder, ready to wire in the Tessera UI flow](/tessera/img/editor-tessera-ui.jpg)
 

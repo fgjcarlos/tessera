@@ -1,4 +1,4 @@
-// Device preview (#104, #136): which device the builder shows the page in, and its size. Builder chunk only.
+// Device preview (#104, #136): which device the builder (and the dashboard's ?preview, #150) shows the page in, and its size.
 
 /**
  * Preview devices: `width` × `height` is the frame's content box in px (portrait; the page's container
