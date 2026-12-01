@@ -43,11 +43,6 @@
       background-position: -50% 0;
     }
   }
-  @media (prefers-reduced-motion: reduce) {
-    .skel::after {
-      animation: none;
-    }
-  }
   .failed {
     display: flex;
     flex-direction: column;

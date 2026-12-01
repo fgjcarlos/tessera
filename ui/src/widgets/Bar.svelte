@@ -158,7 +158,9 @@
   </header>
   <div class="plot" bind:clientWidth={width} bind:clientHeight={height}>
     {#if !labels.length}
-      <div class="empty"><Icon name="chart-column" size={22} /><span>No data yet</span></div>
+      <div class="h-full flex flex-col items-center justify-center gap-2 text-[13px] text-faint">
+        <Icon name="chart-column" size={22} /><span>No data yet</span>
+      </div>
     {:else if width && height}
       <svg {width} {height} role="group" aria-label={p.label}>
         <!-- value axis: grid lines and ticks -->
@@ -388,20 +390,5 @@
   .tip b {
     color: var(--fg);
     font-variant-numeric: tabular-nums;
-  }
-  .empty {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-    height: 100%;
-    font-size: 13px;
-    color: var(--faint);
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .bar {
-      transition: none;
-    }
   }
 </style>

@@ -2,25 +2,17 @@
 // copy `<path>-copy`, `-copy-2`…; the builder one copies deployed and builder-only widgets without
 // wires into the new page's group, places the copy after the original, and undo/redo cover it.
 const { test, expect } = require('@playwright/test');
-const { openTesseraSidebar, deployFlows } = require('../helpers');
+const { openTesseraSidebar, flows, useFlow, watchErrors } = require('../helpers');
 
 const PAGE_ID = 'e2e_dup_page'; // e2e/fixtures/duplicate.flow.json: "Dup", a button (wired) and a gauge
 test.use({ viewport: { width: 1600, height: 900 } });
 
-let original; // the flow as found: restored afterwards, the instance is shared with other specs
-const flows = async (request) => (await request.get('/flows')).json();
 const center = async (locator) => {
   const b = await locator.boundingBox();
   return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
 };
 
-test.beforeAll(async ({ request }) => {
-  original = await flows(request);
-});
-
-test.afterAll(async ({ request }) => {
-  await deployFlows(request, original);
-});
+useFlow(test);
 
 async function openSidebar(editor) {
   await openTesseraSidebar(editor);
@@ -50,10 +42,7 @@ test('builder: duplicate a page with its widgets, undo/redo, Apply & deploy', as
   request,
 }) => {
   const problems = [];
-  const watch = (p, where) => {
-    p.on('console', (m) => m.type() === 'error' && problems.push(`${where} console: ${m.text()}`));
-    p.on('pageerror', (e) => problems.push(`${where} pageerror: ${e.message}`));
-  };
+  const watch = watchErrors(problems);
   watch(editor, 'editor');
   const row = await openSidebar(editor);
   const [builder] = await Promise.all([

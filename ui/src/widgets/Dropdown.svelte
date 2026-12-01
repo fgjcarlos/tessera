@@ -323,9 +323,4 @@
     color: var(--faint);
     cursor: default;
   }
-  @media (prefers-reduced-motion: reduce) {
-    .dd-pop {
-      animation: none;
-    }
-  }
 </style>
