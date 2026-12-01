@@ -9,6 +9,7 @@
   import { CATALOG, sharedFields, PAYLOAD_TYPES } from '../lib/catalog.js';
   import { REGIONS, TEMPLATES, regionsOf, regionFor } from '../lib/regions.js';
   import { GRIDS } from '../lib/grid.js';
+  import { DEVICES } from '../lib/device.js';
   import {
     layout,
     begin,
@@ -72,6 +73,24 @@
     return vals.every((v) => v === vals[0]) ? vals[0] : MIXED;
   }
   const shown = (v) => (v === MIXED || v === undefined || v === null ? '' : v);
+
+  // Per-device layout (#105): hide on phone / tablet, phone order and rows (empty = automatic).
+  function hiddenOn(device) {
+    const vals = sel.map((w) => geom(w).hideOn.includes(device));
+    return vals.every((v) => v === vals[0]) ? vals[0] : MIXED;
+  }
+  function hide(device, on) {
+    oneStep(() =>
+      sel.forEach((w) =>
+        set(w.id, { hideOn: DEVICES.filter((d) => (d === device ? on : geom(w).hideOn.includes(d))) }),
+      ),
+    );
+  }
+  function phoneKey(key, raw, min, max) {
+    const n = raw === '' ? null : Math.min(max, Math.max(min, Math.round(Number(raw))));
+    if (n !== null && !Number.isFinite(n)) return;
+    oneStep(() => ids.forEach((id) => set(id, { [key]: n })));
+  }
 
   // Text-like fields: one undo step per focus, live preview while typing.
   const startEdit = () => begin('inspector');
@@ -388,7 +407,7 @@
                   onchange={(e) => {
                     const region = e.currentTarget.value;
                     oneStep(() => {
-                      ids.forEach((id) => set(id, { region }));
+                      ids.forEach((id) => set(id, { region, phoneOrder: null })); // the phone position was in the old region
                       if (page) append(page.id, ids); // below everything in the new region
                     });
                   }}
@@ -398,6 +417,49 @@
                 </select>
               </div>
             {/if}
+          </section>
+          <section>
+            <h3>Phone and tablet</h3>
+            {#each DEVICES as d (d)}
+              {@const hv = hiddenOn(d)}
+              <label class="toggle">
+                <input
+                  type="checkbox"
+                  checked={hv === true}
+                  indeterminate={hv === MIXED}
+                  onchange={(e) => hide(d, e.currentTarget.checked)}
+                />
+                <span>Hide on {d}</span>
+              </label>
+            {/each}
+            <div class="grid2">
+              <div class="field">
+                <span class="lbl">Phone order</span>
+                <input
+                  type="number"
+                  min="0"
+                  max="999"
+                  aria-label="Phone order"
+                  title="Position on phones, from 0 (empty: reading order)"
+                  value={shown(geomOf('phoneOrder'))}
+                  placeholder={geomOf('phoneOrder') === MIXED ? 'Mixed' : 'auto'}
+                  onchange={(e) => phoneKey('phoneOrder', e.currentTarget.value, 0, 999)}
+                />
+              </div>
+              <div class="field">
+                <span class="lbl">Phone rows</span>
+                <input
+                  type="number"
+                  min="1"
+                  max="99"
+                  aria-label="Phone rows"
+                  title="Height on phones in rows (empty: same as desktop)"
+                  value={shown(geomOf('phoneHeight'))}
+                  placeholder={geomOf('phoneHeight') === MIXED ? 'Mixed' : 'auto'}
+                  onchange={(e) => phoneKey('phoneHeight', e.currentTarget.value, 1, 99)}
+                />
+              </div>
+            </div>
           </section>
         {/if}
       {:else if page && pg}

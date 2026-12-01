@@ -129,8 +129,8 @@
     } else if (mod && k === 'a') {
       e.preventDefault();
       widgets.forEach((w, i) => select(w.id, i > 0));
-    } else if (e.key.startsWith('Arrow') && !mod && selected.length === 1) {
-      // move the selected widget by one cell (free placement, #73)
+    } else if (e.key.startsWith('Arrow') && !mod && selected.length === 1 && preview.device === 'desktop') {
+      // move the selected widget by one cell (free placement, #73); the tablet and phone previews don't move cells
       e.preventDefault();
       const [dc, dr] = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
       nudge(selected[0], dc, dr);

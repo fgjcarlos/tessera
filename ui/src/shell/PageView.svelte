@@ -55,7 +55,8 @@
   const minHeight = (id) => {
     let n = pg.regions?.[id]?.minRows ?? 0;
     // editing: one free row below the last widget, to drop there
-    if (editing && !isStack(id) && !pg.fit)
+    // (not in the phone preview, where the desktop rows don't apply)
+    if (editing && !isStack(id) && !pg.fit && device !== 'phone')
       n = Math.max(n, ...byRegion[id].map(({ g }) => (g.row ?? -1) + g.height + 1));
     return !pg.fit && n ? `${n * ROW + (n - 1) * GAP}px` : undefined;
   };
@@ -84,9 +85,11 @@
       })
     : null;
   const editing = $derived(layout.active && !!ed);
-  // Per-device keys (#105) apply on the dashboard. Edit mode shows every widget in reading order,
-  // also in a device preview for now: the preview editing (ghosts, phone order) switches this on.
-  const perDevice = $derived(!editing);
+  // Per-device keys (#105) apply on the dashboard and in the builder's tablet and phone previews, where
+  // what is hidden on that device shows as a ghost (CellOverlay) instead of disappearing. The desktop
+  // preview shows every widget in reading order, as it always did.
+  const device = $derived(editing ? builder.preview.device : null);
+  const perDevice = $derived(!editing || device !== 'desktop');
 </script>
 
 {#snippet board(items, region)}
@@ -107,8 +110,8 @@
         class="cell"
         class:pending={w.pending}
         class:placed={placed(g) && !isStack(region)}
-        class:hide-phone={perDevice && g.hideOn.includes('phone')}
-        class:hide-tablet={perDevice && g.hideOn.includes('tablet')}
+        class:hide-phone={!editing && g.hideOn.includes('phone')}
+        class:hide-tablet={!editing && g.hideOn.includes('tablet')}
         data-cell={w.id}
         style:--cs={g.col != null ? g.col + 1 : null}
         style:--rs={g.row != null ? g.row + 1 : null}
