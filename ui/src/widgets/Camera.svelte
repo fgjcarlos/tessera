@@ -20,6 +20,22 @@
   let retryIn = $state(0); // seconds until the next attempt
   let stamp = $state(Date.now()); // MJPEG reconnects with a fresh URL
   let hidden = $state(typeof document !== 'undefined' && document.hidden);
+  // This browser's on/off choice (null: follow the flow's `msg.ui.live`); a new value from the flow wins.
+  let local = $state(null);
+  const off = $derived(local ?? p.live === false);
+  const paused = $derived(hidden || off);
+  $effect(() => {
+    void p.live;
+    local = null;
+  });
+  $effect(() => {
+    if (!off) return;
+    clearTimeout(timer);
+    clearInterval(tick);
+    live = false;
+    attempt = 0;
+    retryIn = 0;
+  });
   let video = $state();
   let timer;
   let tick;
@@ -31,6 +47,10 @@
     return () => document.removeEventListener('visibilitychange', on);
   });
 
+  function toggle() {
+    local = !off;
+    if (!off) stamp = Date.now(); // a fresh URL: the browser must not reuse the last frame it kept
+  }
   function fail() {
     live = false;
     clearTimeout(timer);
@@ -67,7 +87,7 @@
   // a HEAD request (no second stream), no-cors (cameras rarely send CORS headers:
   // only a network failure is visible, which is what we need).
   $effect(() => {
-    if (kind !== 'mjpeg' || !src || hidden || !live) return;
+    if (kind !== 'mjpeg' || !src || paused || !live) return;
     const t = setInterval(() => {
       const ctrl = new AbortController();
       const limit = setTimeout(() => ctrl.abort(), 5000);
@@ -80,7 +100,7 @@
 
   // Video and HLS: attach the stream (re-run on reconnect via `stamp`).
   $effect(() => {
-    if (!video || !src || hidden || kind === 'mjpeg') return;
+    if (!video || !src || paused || kind === 'mjpeg') return;
     void stamp;
     let hls;
     let stalled;
@@ -124,9 +144,29 @@
   });
 </script>
 
-<MediaFrame label={p.label} icon={p.icon} live={src ? live : null}>
+{#snippet power()}
+  <button
+    type="button"
+    class="power"
+    aria-pressed={!off}
+    aria-label={off ? 'Turn camera on' : 'Turn camera off'}
+    title={off ? 'Turn camera on' : 'Turn camera off'}
+    onclick={toggle}
+  >
+    <Icon name="power" size={15} />
+  </button>
+{/snippet}
+
+<MediaFrame
+  label={p.label}
+  icon={p.icon}
+  live={src ? live && !off : null}
+  actions={src && p.showPower !== false ? power : undefined}
+>
   {#if !src}
     <div class="none"><Icon name="video-off" size={22} /><span>No camera URL</span></div>
+  {:else if off}
+    <div class="none"><Icon name="video-off" size={22} /><span>Camera off</span></div>
   {:else if hidden}
     <div class="none"><Icon name="pause" size={22} /><span>Paused</span></div>
   {:else if kind === 'mjpeg'}
@@ -144,7 +184,7 @@
     <!-- svelte-ignore a11y_media_has_caption -->
     <video bind:this={video} muted autoplay playsinline style:object-fit={p.fit || 'contain'}></video>
   {/if}
-  {#if src && !hidden && !live && attempt > 0}
+  {#if src && !paused && !live && attempt > 0}
     <div class="none over" aria-hidden="true"><Icon name="video-off" size={22} /></div>
     <div class="status" role="status">
       <Icon name="refresh-cw" size={14} class={retryIn ? '' : 'spin'} />
@@ -174,6 +214,24 @@
     position: absolute;
     inset: 0;
     height: auto;
+  }
+  .power {
+    display: grid;
+    flex-shrink: 0;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    margin: -4px -6px -4px 0;
+    border-radius: 8px;
+    color: var(--muted);
+    cursor: pointer;
+  }
+  .power[aria-pressed='false'] {
+    color: var(--faint);
+  }
+  .power:hover {
+    background: var(--surface-3);
+    color: var(--fg);
   }
   .status {
     position: absolute;

@@ -84,6 +84,7 @@ module.exports = function (RED) {
       icon: c.uiIcon || '',
       kind: pick(c.kind, ['auto', 'mjpeg', 'hls', 'video'], 'auto'),
       fit: pick(c.fit, FITS, 'contain'),
+      showPower: c.showPower !== false,
     }),
     initial: (c) => ({ src: safeUrl(c.src) }),
     input(msg, w) {
