@@ -1,0 +1,180 @@
+[
+  {
+    "id": "e2e_pl_tab",
+    "type": "tab",
+    "label": "e2e pie legend"
+  },
+  {
+    "id": "e2e_pl_page",
+    "type": "tessera-page",
+    "base": "base",
+    "title": "Pie legend",
+    "path": "pie-legend",
+    "order": 30,
+    "layout": "grid"
+  },
+  {
+    "id": "e2e_pl_p5",
+    "type": "tessera-pie",
+    "z": "e2e_pl_tab",
+    "name": "",
+    "page": "e2e_pl_page",
+    "order": 2,
+    "col": 0,
+    "row": 0,
+    "width": 4,
+    "height": 3,
+    "region": "main",
+    "label": "Five causes",
+    "unit": "min",
+    "topic": "",
+    "donut": true,
+    "labels": "percent",
+    "x": 300,
+    "y": 100,
+    "wires": []
+  },
+  {
+    "id": "e2e_pl_inj_p5",
+    "type": "inject",
+    "z": "e2e_pl_tab",
+    "name": "Five causes",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": true,
+    "onceDelay": 0.1,
+    "payload": "{\"Changeover\":42,\"Breakdown\":27,\"Cleaning\":18,\"No material\":9,\"Setup\":4}",
+    "payloadType": "json",
+    "x": 120,
+    "y": 120,
+    "wires": [["e2e_pl_p5"]]
+  },
+  {
+    "id": "e2e_pl_p10",
+    "type": "tessera-pie",
+    "z": "e2e_pl_tab",
+    "name": "",
+    "page": "e2e_pl_page",
+    "order": 4,
+    "col": 4,
+    "row": 0,
+    "width": 4,
+    "height": 3,
+    "region": "main",
+    "label": "Ten causes",
+    "unit": "min",
+    "topic": "",
+    "donut": true,
+    "labels": "percent",
+    "x": 300,
+    "y": 140,
+    "wires": []
+  },
+  {
+    "id": "e2e_pl_inj_p10",
+    "type": "inject",
+    "z": "e2e_pl_tab",
+    "name": "Ten causes",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": true,
+    "onceDelay": 0.1,
+    "payload": "{\"Changeover\":40,\"Breakdown\":37,\"Cleaning\":34,\"No material\":31,\"Setup\":28,\"Quality hold\":25,\"Maintenance\":22,\"Tool change\":19,\"Operator break\":16,\"Waiting for forklift\":13}",
+    "payloadType": "json",
+    "x": 120,
+    "y": 160,
+    "wires": [["e2e_pl_p10"]]
+  },
+  {
+    "id": "e2e_pl_w10",
+    "type": "tessera-pie",
+    "z": "e2e_pl_tab",
+    "name": "",
+    "page": "e2e_pl_page",
+    "order": 6,
+    "col": 0,
+    "row": 3,
+    "width": 12,
+    "height": 3,
+    "region": "main",
+    "label": "Ten causes, wide",
+    "unit": "min",
+    "topic": "",
+    "donut": true,
+    "labels": "percent",
+    "x": 300,
+    "y": 180,
+    "wires": []
+  },
+  {
+    "id": "e2e_pl_inj_w10",
+    "type": "inject",
+    "z": "e2e_pl_tab",
+    "name": "Ten causes, wide",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": true,
+    "onceDelay": 0.1,
+    "payload": "{\"Changeover\":40,\"Breakdown\":37,\"Cleaning\":34,\"No material\":31,\"Setup\":28,\"Quality hold\":25,\"Maintenance\":22,\"Tool change\":19,\"Operator break\":16,\"Waiting for forklift\":13}",
+    "payloadType": "json",
+    "x": 120,
+    "y": 200,
+    "wires": [["e2e_pl_w10"]]
+  },
+  {
+    "id": "e2e_pl_s10",
+    "type": "tessera-pie",
+    "z": "e2e_pl_tab",
+    "name": "",
+    "page": "e2e_pl_page",
+    "order": 8,
+    "col": 0,
+    "row": 6,
+    "width": 4,
+    "height": 2,
+    "region": "main",
+    "label": "Ten causes, short",
+    "unit": "min",
+    "topic": "",
+    "donut": true,
+    "labels": "percent",
+    "x": 300,
+    "y": 340,
+    "wires": []
+  },
+  {
+    "id": "e2e_pl_inj_s10",
+    "type": "inject",
+    "z": "e2e_pl_tab",
+    "name": "Ten causes, short",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": true,
+    "onceDelay": 0.1,
+    "payload": "{\"Changeover\":40,\"Breakdown\":37,\"Cleaning\":34,\"No material\":31,\"Setup\":28,\"Quality hold\":25,\"Maintenance\":22,\"Tool change\":19,\"Operator break\":16,\"Waiting for forklift\":13}",
+    "payloadType": "json",
+    "x": 120,
+    "y": 360,
+    "wires": [["e2e_pl_s10"]]
+  }
+]
