@@ -76,7 +76,7 @@ The **type** is the Node-RED node type: lowercase letters, digits and dashes, un
 | `props(config)` | Node config → the props the browser gets. Anything in `msg.ui` later overrides them. |
 | `initial(config)` | The state before any message, usually `null`. |
 | `input(msg, w)` | Handles `msg.payload`: call `w.setState(state, msg)` to store the state and send it to the browsers. `msg._client` messages go to that browser only and aren't stored. |
-| `event(ev, value, w, clientId)` | Handles what the browser module emits. `w.emit(payload, clientId)` sends a message from the node's output; `w.setState(state, null, clientId)` updates the other browsers. |
+| `event(ev, value, w, clientId)` | Handles what the browser module emits. `w.emit(payload, clientId)` sends a message from the node's output; `w.setState(state)` stores the state and sends it to every browser, the sender included (its echo corrects an older `init` that arrived after its local change). |
 
 Without `event`, the module's `send(payload)` is sent from the output as is.
 

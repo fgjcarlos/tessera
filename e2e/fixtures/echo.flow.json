@@ -1,0 +1,77 @@
+[
+  { "id": "e2e_echo_tab", "type": "tab", "label": "e2e echo order" },
+  {
+    "id": "e2e_echo_page",
+    "type": "tessera-page",
+    "base": "base",
+    "title": "Echo order",
+    "path": "echo-order",
+    "order": 7,
+    "layout": "grid",
+    "uiIcon": "repeat"
+  },
+  {
+    "id": "e2e_echo_input",
+    "type": "tessera-input",
+    "z": "e2e_echo_tab",
+    "name": "",
+    "page": "e2e_echo_page",
+    "order": 0,
+    "width": 4,
+    "height": 1,
+    "label": "Name",
+    "topic": "name",
+    "mode": "text",
+    "sendOn": "change",
+    "passthru": false,
+    "x": 200,
+    "y": 80,
+    "wires": [["e2e_echo_store"]]
+  },
+  {
+    "id": "e2e_echo_store",
+    "type": "function",
+    "z": "e2e_echo_tab",
+    "name": "remember last input value",
+    "func": "flow.set('echoInput', msg.payload);\nreturn null;",
+    "outputs": 1,
+    "x": 440,
+    "y": 80,
+    "wires": [[]]
+  },
+  {
+    "id": "e2e_echo_http_in",
+    "type": "http in",
+    "z": "e2e_echo_tab",
+    "name": "",
+    "url": "/e2e/echo-input",
+    "method": "get",
+    "upload": false,
+    "swaggerDoc": "",
+    "x": 130,
+    "y": 160,
+    "wires": [["e2e_echo_read"]]
+  },
+  {
+    "id": "e2e_echo_read",
+    "type": "function",
+    "z": "e2e_echo_tab",
+    "name": "last input value",
+    "func": "msg.payload = { value: flow.get('echoInput') ?? null };\nreturn msg;",
+    "outputs": 1,
+    "x": 380,
+    "y": 160,
+    "wires": [["e2e_echo_http_out"]]
+  },
+  {
+    "id": "e2e_echo_http_out",
+    "type": "http response",
+    "z": "e2e_echo_tab",
+    "name": "",
+    "statusCode": "",
+    "headers": {},
+    "x": 610,
+    "y": 160,
+    "wires": []
+  }
+]

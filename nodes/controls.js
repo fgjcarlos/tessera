@@ -38,7 +38,7 @@ module.exports = function (RED) {
     event(ev, value, w, clientId) {
       if (ev !== 'change') return;
       const v = !!value;
-      w.setState({ value: v }, null, clientId);
+      w.setState({ value: v });
       w.emit(v, clientId);
     },
   });
@@ -59,7 +59,7 @@ module.exports = function (RED) {
     event(ev, value, w, clientId) {
       if (ev !== 'change') return;
       const v = Number(value);
-      w.setState({ value: v }, null, clientId);
+      w.setState({ value: v });
       w.emit(v, clientId);
     },
   });

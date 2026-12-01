@@ -37,6 +37,8 @@ export default function mount(el, ctx) {
   const fill = el.querySelector('.arc');
   let props = ctx.props;
   let value = ctx.state?.value ?? props.min;
+  // values emitted whose echo hasn't come back yet (#140): the echo of step N must not undo step N+1
+  let sent = [];
 
   const clamp = (v) => {
     const { min, max, step } = props;
@@ -59,7 +61,10 @@ export default function mount(el, ctx) {
     if (next === value) return;
     value = next;
     draw();
-    if (send) ctx.emit('change', value);
+    if (send) {
+      sent = [...sent.slice(-49), value];
+      ctx.emit('change', value);
+    }
   }
 
   // drag around the centre; arrow keys for keyboards
@@ -89,7 +94,10 @@ export default function mount(el, ctx) {
 
   return {
     message(state) {
-      if (!dragging && state && Number.isFinite(state.value)) {
+      if (!state || !Number.isFinite(state.value)) return;
+      const i = sent.indexOf(state.value);
+      sent = i < 0 ? [] : sent.slice(i + 1); // an echo drops itself and the older steps; anything else is news
+      if (!dragging && !sent.length) {
         value = clamp(state.value);
         draw();
       }
