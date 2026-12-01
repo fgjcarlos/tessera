@@ -42,3 +42,12 @@ test('every catalog widget is registered in the editor, the bridge and the runti
     }
   }
 });
+
+test('the geometry keys the builder sends are the ones the editor applies (#105: hideOn, phoneOrder, phoneHeight)', () => {
+  const read = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
+  const keys = (src, re) => [...src.match(re)[1].matchAll(/'(\w+)'/g)].map((m) => m[1]);
+  const editor = keys(read('nodes/tessera.html'), /const LAYOUT_KEYS = \[([^\]]+)\]/);
+  const builder = keys(read('ui/src/lib/layout.svelte.js'), /const KEYS = \[([^\]]+)\]/);
+  assert.deepEqual(editor, builder);
+  for (const k of ['hideOn', 'phoneOrder', 'phoneHeight']) assert.ok(builder.includes(k), `${k} is builder geometry`);
+});

@@ -55,7 +55,7 @@ Templates build a whole page at once, with sample data so it looks right before 
   - **Match width, height or both** to the **first selected** widget (the one you clicked first). A widget that no longer fits the grid is moved left, not cut.
 
   Widgets that end up overlapping are pushed down, as always. The bar isn't shown for sidebars and other stack regions, which have no cells.
-- Arrange on a window at least 768 px wide: narrower, the page shows the phone layout.
+- Arrange on a window at least 768 px wide: narrower, the page shows the phone layout. To arrange the phone layout use the [Phone preview](#preview-on-tablet-and-phone) from any window size.
 - For finer steps, switch the dashboard to the **Fine grid** (24 columns, 44 px rows) in the layout picker → *Grid*. Every widget is converted, so pages keep their look. See [Grid size](/tessera/concepts/layout/#grid-size).
 - **Resize regions** from the handles on the dashed outlines: the bar between the grid and a sidebar sets its width, the handle on a region's bottom edge sets a minimum height. See [Layout](/tessera/concepts/layout/#resizing-regions).
 
@@ -108,6 +108,18 @@ Pages and dashboards are Node-RED **configuration nodes**: they don't belong to 
 The layout button in the toolbar opens the picker: seven page templates (grid, sidebars, bands, columns), the app's navigation style (top bar, sidebar, sidebar + top bar, kiosk) and the page options *Fit to screen* and *Full width*. Details in [Layout](/tessera/concepts/layout/).
 
 ![The layout and navigation picker](/tessera/img/builder-layout-picker.jpg)
+
+## Preview on tablet and phone
+
+The three buttons next to the layout button (**Desktop**, **Tablet** 768 px, **Phone** 390 px) show the page being edited inside a frame of that width, centered, so you see the tablet or phone layout (columns, spans, stacked regions) while you edit, without resizing the browser window. **Desktop** is the full width, as always. Only the page is previewed: the navigation and the builder panels keep following the window.
+
+The page's breakpoints (phone under 768 px, tablet 768–1023 px, desktop from 1024 px) follow the window on a dashboard, as always. In a preview the frame lays the page out by its own width, with the same breakpoints, so the preview matches a browser window of that width. The per-device settings (hide, phone order, phone height) apply in the tablet and phone previews, and you edit them there (see [Per device](/tessera/concepts/layout/#per-device)):
+
+- **Phone preview**: **drag** a widget to reorder it inside its region. This writes `phoneOrder` (the region's widgets are renumbered so the result is the order you see; a widget that ends up in its reading position stays automatic) and never touches `col` or `row`. The **corner handle** changes only the rows on phones (`phoneHeight`, shown as ↕3 on the widget); the width is always the full one. Each gesture is one undo step (and redo), and **Apply** writes only those keys: the desktop layout is not changed. Widgets can't change region or page in the phone preview, and the arrow keys don't move widgets there.
+- **Hidden widgets show as ghosts**: a widget hidden on the device being previewed stays on the page, faded and hatched, with a *hidden on phone* (or *tablet*) label, so you can still select and edit it. Ghosts exist only in the builder: the dashboard hides the widget.
+- **Tablet preview**: the tablet has no order or size of its own, so it shows the desktop layout. Selecting, the inspector and the hide toggle work; dragging and resizing are disabled (a drag shows a hint and moves nothing), so a tablet-preview gesture can never change the desktop layout. Switch to **Desktop** to arrange.
+- **Inspector → Phone and tablet** (every preview, for the whole selection): **Hide on phone**, **Hide on tablet**, **Phone order** and **Phone rows**. Clear the two number fields to go back to automatic. The size and position fields above them stay the desktop ones.
+- New widgets come from the palette on the **Desktop** preview. Pasting or duplicating keeps the hidden devices and phone rows; the phone position is kept only by duplicate, and a copy or move to another page starts in reading order.
 
 ## Apply and deploy
 

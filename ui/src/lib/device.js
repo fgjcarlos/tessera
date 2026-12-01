@@ -7,15 +7,37 @@ export const DEVICES = ['phone', 'tablet'];
 export const cleanHideOn = (v) => (Array.isArray(v) ? DEVICES.filter((d) => v.includes(d)) : []);
 
 /**
- * Phone order of the widgets of one region. `items` are in reading order; each
- * `phoneOrder` is the position the widget takes on phones, and a widget without
- * it keeps its reading position. Ties: widgets with a phoneOrder first, then
- * reading order. Returns { id: rank } with ranks 0..n-1, for CSS `order`.
+ * Widget ids of one region in the order they show on phones. `items` are in reading
+ * order; each `phoneOrder` is the position the widget takes on phones, and a widget
+ * without it keeps its reading position. Ties: widgets with a phoneOrder first, then
+ * reading order.
  */
-export function phoneRanks(items) {
+export function phoneIds(items) {
   const key = (it, i) => (Number.isFinite(it.phoneOrder) ? [it.phoneOrder, 0, i] : [i, 1, i]);
-  const sorted = items
+  return items
     .map((it, i) => ({ id: it.id, k: key(it, i) }))
-    .sort((a, b) => a.k[0] - b.k[0] || a.k[1] - b.k[1] || a.k[2] - b.k[2]);
-  return Object.fromEntries(sorted.map((x, rank) => [x.id, rank]));
+    .sort((a, b) => a.k[0] - b.k[0] || a.k[1] - b.k[1] || a.k[2] - b.k[2])
+    .map((x) => x.id);
 }
+
+/** { id: rank } of `phoneIds`, ranks 0..n-1, for CSS `order`. */
+export const phoneRanks = (items) => Object.fromEntries(phoneIds(items).map((id, rank) => [id, rank]));
+
+/**
+ * Drag on the phone preview: widget `id` goes to position `to` (0-based, in the list without it,
+ * clamped). Returns the `phoneOrder` of every item of the region so the result is the order the
+ * author sees: its position, or null where that equals its reading position (stays automatic;
+ * back in reading order, nothing is stored). Only phoneOrder: desktop geometry is not involved.
+ */
+export function movePhone(items, id, to) {
+  const ids = phoneIds(items);
+  if (ids.includes(id)) {
+    ids.splice(ids.indexOf(id), 1);
+    ids.splice(Math.max(0, Math.min(ids.length, to)), 0, id);
+  }
+  const reading = items.map((it) => it.id);
+  return Object.fromEntries(ids.map((x, pos) => [x, pos === reading.indexOf(x) ? null : pos]));
+}
+
+/** Rows on a phone after dragging the resize handle `dy` px, one row being `step` px (row + gap). */
+export const phoneRows = (rows, dy, step) => Math.min(99, Math.max(1, rows + Math.round(dy / step)));

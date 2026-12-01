@@ -15,7 +15,9 @@ import {
   select,
   clearSelection,
 } from '../lib/layout.svelte.js';
-import { REGIONS, STEPS, sizeOf, snap } from '../lib/regions.js';
+import { REGIONS, STEPS, sizeOf, snap, regionFor } from '../lib/regions.js';
+import { phoneIds, movePhone, phoneRows } from '../lib/device.js';
+import { preview } from './preview.svelte.js';
 
 import { ui } from '../lib/store.svelte.js';
 import { appGeom } from '../lib/edit-state.svelte.js';
@@ -95,8 +97,85 @@ export function createPageEditor(ctx) {
     for (const [id, d] of Object.entries(base)) layout.draft[id] = { ...d };
   }
 
+  /**
+   * Where a drag over a stack-like board would drop widget `id`: the cell it lands next to and the side,
+   * or null when the pointer is over the widget itself. Hit-tests each cell's final grid position
+   * (offsetLeft/Top ignore the FLIP transforms), so fast drags don't react to cells mid-animation.
+   */
+  function dropAt(zone, x, y, id, region) {
+    const zr = zone.getBoundingClientRect();
+    const rects = [...zone.querySelectorAll(':scope > [data-cell]')].map((c) => ({
+      id: c.dataset.cell,
+      left: zr.left + c.offsetLeft - zone.scrollLeft,
+      top: zr.top + c.offsetTop - zone.scrollTop,
+      right: zr.left + c.offsetLeft - zone.scrollLeft + c.offsetWidth,
+      bottom: zr.top + c.offsetTop - zone.scrollTop + c.offsetHeight,
+    }));
+    const inside = (r) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+    if (rects.some((r) => r.id === id && inside(r))) return null;
+    const others = rects.filter((r) => r.id !== id);
+    let target = others.find(inside);
+    // Over a gap or the board background: use the nearest cell, unless the
+    // pointer is below every cell (then append to the end of the region).
+    if (!target && !others.every((r) => y > r.bottom)) {
+      const dist = (r) => Math.max(r.left - x, 0, x - r.right) ** 2 + Math.max(r.top - y, 0, y - r.bottom) ** 2;
+      target = others.sort((p, q) => dist(p) - dist(q))[0];
+    }
+    let after = true;
+    if (target) {
+      const vertical = isStack(region) || target.right - target.left > zr.width * 0.8;
+      after = vertical ? y > (target.top + target.bottom) / 2 : x > (target.left + target.right) / 2;
+    }
+    return { targetId: target?.id, after };
+  }
+
+  /**
+   * Tablet and phone previews (#105). Phone: the drag reorders the widget inside its region and writes
+   * `phoneOrder` (movePhone renumbers the region so it is the order shown); col/row/order are never
+   * touched. Tablet has no layout of its own: a click selects, a drag only shows a hint. Palette drags
+   * need the desktop (they create a widget with a desktop place).
+   */
+  function startDeviceMove(e, w, fromPalette) {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    if (!fromPalette) begin(w.id);
+    const phone = preview.device === 'phone' && !fromPalette;
+    const hint = fromPalette
+      ? 'Switch to Desktop to add widgets'
+      : 'Tablet shows the desktop layout: edit it on Desktop';
+    const region = regionFor(geom(w).region, ctx.pg.layout);
+    const items = (ctx.byRegion[region] ?? []).map((it) => ({ id: it.w.id, phoneOrder: it.g.phoneOrder }));
+    const others = phoneIds(items).filter((id) => id !== w.id);
+    const { clientX: x0, clientY: y0, shiftKey: shift } = e;
+    let moved = fromPalette;
+    let lastKey = '';
+    if (moved) s.ghost = { x: x0, y: y0, text: hint };
+
+    const move = (ev) => {
+      if (!moved && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 5) return;
+      moved = true;
+      s.ghost = { x: ev.clientX, y: ev.clientY, text: phone ? label(w) : hint };
+      if (!phone) return;
+      const zone = document.querySelector(`[data-region="${region}"]`);
+      if (!zone) return;
+      const hit = dropAt(zone, ev.clientX, ev.clientY, w.id, region);
+      if (!hit) return;
+      const key = `${hit.targetId}:${hit.after}`;
+      if (key === lastKey) return;
+      lastKey = key;
+      const at = hit.targetId ? others.indexOf(hit.targetId) + (hit.after ? 1 : 0) : others.length;
+      for (const [id, phoneOrder] of Object.entries(movePhone(items, w.id, at))) set(id, { phoneOrder });
+    };
+    track(move, () => {
+      s.ghost = null;
+      if (fromPalette) cancelCreate(w.id);
+      else if (!moved) select(w.id, shift);
+    });
+  }
+
   /** fromPalette: the widget was just created by a palette drag (history already started). */
   function startMove(e, w, fromPalette = false) {
+    if (preview.device !== 'desktop') return startDeviceMove(e, w, fromPalette);
     if (e.button !== 0) return;
     e.preventDefault();
     if (!fromPalette) begin(w.id);
@@ -162,35 +241,14 @@ export function createPageEditor(ctx) {
         if (key === lastKey) return;
         lastKey = key;
         restore(base);
-        set(w.id, { region, col, row });
+        set(w.id, { region, col, row, ...(geom(w).region !== region ? { phoneOrder: null } : {}) });
         settle(ctx.page.id, [w.id]);
         return;
       }
 
-      const rects = [...zone.querySelectorAll(':scope > [data-cell]')].map((c) => ({
-        id: c.dataset.cell,
-        left: zr.left + c.offsetLeft - zone.scrollLeft,
-        top: zr.top + c.offsetTop - zone.scrollTop,
-        right: zr.left + c.offsetLeft - zone.scrollLeft + c.offsetWidth,
-        bottom: zr.top + c.offsetTop - zone.scrollTop + c.offsetHeight,
-      }));
-      const inside = (r) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
-      if (rects.some((r) => r.id === w.id && inside(r))) return;
-      const others = rects.filter((r) => r.id !== w.id);
-      let target = others.find(inside);
-      // Over a gap or the board background: use the nearest cell, unless the
-      // pointer is below every cell (then append to the end of the region).
-      if (!target && !others.every((r) => y > r.bottom)) {
-        const dist = (r) => Math.max(r.left - x, 0, x - r.right) ** 2 + Math.max(r.top - y, 0, y - r.bottom) ** 2;
-        target = others.sort((p, q) => dist(p) - dist(q))[0];
-      }
-      const targetId = target?.id;
-
-      let after = true;
-      if (target) {
-        const vertical = isStack(region) || target.right - target.left > zr.width * 0.8;
-        after = vertical ? y > (target.top + target.bottom) / 2 : x > (target.left + target.right) / 2;
-      }
+      const hit = dropAt(zone, x, y, w.id, region);
+      if (!hit) return;
+      const { targetId, after } = hit;
       const key = `${region}:${targetId ?? 'end'}:${after}`;
       if (key === lastKey) return;
       lastKey = key;
@@ -213,7 +271,7 @@ export function createPageEditor(ctx) {
         }
       }
       ids.splice(at, 0, w.id);
-      if (geom(w).region !== region) set(w.id, { region });
+      if (geom(w).region !== region) set(w.id, { region, phoneOrder: null }); // the phone position was in the old region
       reorder(ids);
       settle(ctx.page.id); // stack: no cell; the rest keep theirs
     };
@@ -223,7 +281,7 @@ export function createPageEditor(ctx) {
       layout.dropPage = null;
       if (dropPage) {
         restore(base);
-        set(w.id, { page: dropPage, region: 'main', order: 99999 });
+        set(w.id, { page: dropPage, region: 'main', order: 99999, phoneOrder: null });
         append(dropPage, [w.id]); // below everything on that page
         clearSelection();
       } else if (fromPalette && !lastKey) {
@@ -241,6 +299,17 @@ export function createPageEditor(ctx) {
     const board = e.currentTarget.closest('.board');
     const { cols, colGap, rowGap, colW } = metrics(board);
     begin(w.id);
+    if (preview.device === 'phone') {
+      // phone preview (#105): only the rows on phones change; width stays full, desktop geometry untouched
+      const { phoneHeight, height } = geom(w);
+      const y0 = e.clientY;
+      track((ev) => {
+        const rows = phoneRows(phoneHeight ?? height, ev.clientY - y0, grid().rowHeight + rowGap);
+        set(w.id, { phoneHeight: phoneHeight == null && rows === height ? null : rows });
+      });
+      return;
+    }
+    if (preview.device === 'tablet') return end(); // no size of its own (the handle is hidden there)
     const base = snapshotDrafts();
     const g0 = geom(w);
     const cellEl = e.currentTarget.closest('[data-cell]');

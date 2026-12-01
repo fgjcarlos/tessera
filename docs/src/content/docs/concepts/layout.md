@@ -119,7 +119,7 @@ Optional, per widget, to tune the phone and tablet layouts (empty = the same as 
 | `phoneOrder` | its position on phones, counted from 0. A widget without it keeps its reading position; on a tie, the widgets with `phoneOrder` go first |
 | `phoneHeight` | rows on phones instead of `height` |
 
-For example, `phoneOrder: 0` brings a widget to the top of a phone, and `phoneHeight: 3` gives a chart more room there. The [builder](/tessera/builder/) shows every widget, whatever the window width.
+For example, `phoneOrder: 0` brings a widget to the top of a phone, and `phoneHeight: 3` gives a chart more room there. In the [builder](/tessera/builder/) you set them from the Phone and Tablet previews (drag to reorder, corner handle for the rows) and from the inspector, with hidden widgets shown as ghosts.
 
 ## Recommended sizes
 

@@ -1,6 +1,7 @@
 <script>
   import Icon from '../lib/Icon.svelte';
   import { ui } from '../lib/store.svelte.js';
+  import { DEVICES, preview } from '../builder/preview.svelte.js';
   import {
     layout,
     changeCount,
@@ -128,8 +129,8 @@
     } else if (mod && k === 'a') {
       e.preventDefault();
       widgets.forEach((w, i) => select(w.id, i > 0));
-    } else if (e.key.startsWith('Arrow') && !mod && selected.length === 1) {
-      // move the selected widget by one cell (free placement, #73)
+    } else if (e.key.startsWith('Arrow') && !mod && selected.length === 1 && preview.device === 'desktop') {
+      // move the selected widget by one cell (free placement, #73); the tablet and phone previews don't move cells
       e.preventDefault();
       const [dc, dr] = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
       nudge(selected[0], dc, dr);
@@ -393,6 +394,21 @@
       <Icon name="chevron-up" size={14} class="chev" />
     </button>
 
+    <div class="devices" role="group" aria-label="Device preview">
+      {#each DEVICES as d (d.id)}
+        <button
+          class="tb"
+          class:open={preview.device === d.id}
+          onclick={() => (preview.device = d.id)}
+          aria-pressed={preview.device === d.id}
+          aria-label={d.title}
+          title={d.title}
+        >
+          <Icon name={d.icon} size={16} />
+        </button>
+      {/each}
+    </div>
+
     {#if selected.length}
       <span class="sep"></span>
       <span class="selection">{selected.length} selected</span>
@@ -630,6 +646,13 @@
     border-radius: 50%;
     background: var(--accent);
     box-shadow: 0 0 0 3px var(--accent-soft);
+  }
+  .devices {
+    display: inline-flex;
+    gap: 2px;
+    padding: 2px;
+    border-radius: 11px;
+    background: var(--surface-2);
   }
   .sep {
     width: 1px;

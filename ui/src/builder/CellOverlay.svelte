@@ -3,9 +3,16 @@
   import { layout, discardCreated, startInline } from '../lib/layout.svelte.js';
   import { REGIONS } from '../lib/regions.js';
   import InlineEditor from './InlineEditor.svelte';
+  import { preview } from './preview.svelte.js';
 
   let { w, g, region, ed } = $props();
   const stack = $derived(REGIONS[region].kind === 'stack');
+  // Device previews (#105): a widget hidden on the device being previewed stays as a ghost; on the
+  // phone its size is its phone rows, and the tablet preview has no resize.
+  const ghost = $derived(preview.device !== 'desktop' && g.hideOn.includes(preview.device) ? preview.device : null);
+  const size = $derived(
+    preview.device === 'phone' ? `↕${g.phoneHeight ?? g.height}` : stack ? `↕${g.height}` : `${g.width}×${g.height}`,
+  );
 
   // Double-click edits in place the text under the pointer (marked `data-inline` by the widget), else its first one.
   function edit(e) {
@@ -19,6 +26,8 @@
   class="edit-overlay"
   class:active={layout.dragging === w.id}
   class:selected={layout.selected.includes(w.id)}
+  class:ghost
+  data-ghost={ghost ?? undefined}
   onpointerdown={(e) => ed.startMove(e, w)}
   ondblclick={edit}
   role="button"
@@ -29,8 +38,9 @@
     {#if w.pending}<span class="badge">{w.applied ? 'not deployed' : 'new'}</span>{/if}
     <span class="chip-type">{w.type}</span>
     <span class="chip-name">{ed.label(w)}</span>
-    <span class="chip-size">{stack ? `↕${g.height}` : `${g.width}×${g.height}`}</span>
+    <span class="chip-size">{size}</span>
   </span>
+  {#if ghost}<span class="ghost-tag">hidden on {ghost}</span>{/if}
   {#if w.pending && !w.applied}
     <button
       class="discard"
@@ -42,13 +52,15 @@
       ×
     </button>
   {/if}
-  <span
-    class="resize"
-    onpointerdown={(e) => ed.startResize(e, w, region)}
-    role="button"
-    tabindex="-1"
-    aria-label="Resize {ed.label(w)}"
-  ></span>
+  {#if preview.device !== 'tablet'}
+    <span
+      class="resize"
+      onpointerdown={(e) => ed.startResize(e, w, region)}
+      role="button"
+      tabindex="-1"
+      aria-label="Resize {ed.label(w)}"
+    ></span>
+  {/if}
 </div>
 {#if layout.inline?.id === w.id}<InlineEditor {w} prop={layout.inline.key} />{/if}
 
@@ -85,6 +97,32 @@
     outline: 2px solid var(--accent);
     background: color-mix(in srgb, var(--accent) 8%, transparent);
     box-shadow: 0 18px 40px -12px rgb(0 0 0 / 0.45);
+  }
+  /* hidden on the previewed device: faded and hatched, with a label (tokens only, both themes) */
+  .edit-overlay.ghost::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    background:
+      repeating-linear-gradient(135deg, transparent 0 7px, color-mix(in srgb, var(--muted) 35%, transparent) 7px 8px),
+      color-mix(in srgb, var(--bg) 62%, transparent);
+  }
+  .ghost-tag {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    padding: 3px 10px;
+    border-radius: 999px;
+    border: 1px dashed var(--line-strong);
+    background: var(--surface-3);
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 600;
+    white-space: nowrap;
+    pointer-events: none;
   }
   .chip {
     position: absolute;

@@ -33,12 +33,12 @@ const grid = () => {
 };
 import { layout, geom, pageGeom, appGeom, gridOf } from './edit-state.svelte.js';
 
-const KEYS = ['width', 'height', 'order', 'region', 'page', 'col', 'row'];
+const KEYS = ['width', 'height', 'order', 'region', 'page', 'col', 'row', 'hideOn', 'phoneOrder', 'phoneHeight'];
 const PAGE_KEYS = ['layout', 'regions', 'fit', 'fullWidth', 'title', 'order', 'icon'];
 const APP_KEYS = ['nav', 'kioskRotate', 'title', 'theme', 'accent', 'gridCols', 'rowHeight'];
 const hasWindow = typeof window !== 'undefined';
 // Must match BRIDGE in nodes/tessera.html (see the note there).
-export const BRIDGE = 18;
+export const BRIDGE = 19;
 const clone = (v) => JSON.parse(JSON.stringify(v));
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -112,6 +112,10 @@ const pick = (g) => ({
   row: g.row ?? null,
   region: g.region ?? 'main',
   page: g.page,
+  // per-device layout (#105)
+  hideOn: [...(g.hideOn ?? [])],
+  phoneOrder: g.phoneOrder ?? null,
+  phoneHeight: g.phoneHeight ?? null,
 });
 const pickPage = (p) => ({
   layout: p.layout ?? 'grid',
@@ -335,7 +339,13 @@ export function changeGrid(appId, next) {
         if (!placeable(w)) continue;
         const g = geom(w);
         const c = convert({ width: g.width, height: g.height, col: g.col, row: g.row }, from, to);
-        set(w.id, { width: c.width, height: c.height, col: c.col, row: c.row });
+        set(w.id, {
+          width: c.width,
+          height: c.height,
+          col: c.col,
+          row: c.row,
+          ...(g.phoneHeight ? { phoneHeight: rowsIn(g.phoneHeight, from, to) } : {}),
+        });
       }
       for (const [region, r] of Object.entries(layout.pageDraft[p.id]?.regions ?? {}))
         if (r.minRows) setRegion(p.id, region, { minRows: rowsIn(r.minRows, from, to) });
@@ -416,7 +426,7 @@ export const matchTo = (ids, dim) => arrange('match', ids, (items, cols) => matc
 export function moveToPage(ids, pageId) {
   step(`move:${pageId}`, () => {
     const last = Math.max(-1, ...pageWidgets(pageId).map((w) => geom(w).order));
-    ids.forEach((id, i) => set(id, { page: pageId, region: 'main', order: last + 1 + i }));
+    ids.forEach((id, i) => set(id, { page: pageId, region: 'main', order: last + 1 + i, phoneOrder: null }));
     append(pageId, ids);
   });
   layout.selected = [];
@@ -631,6 +641,10 @@ export function paste(pageId) {
             page: pageId,
             col: isGrid(region) ? g.col : null,
             row: isGrid(region) ? g.row : null,
+            // per-device layout (#105): hidden devices and phone rows come along, the phone position (a place in the old page) does not
+            hideOn: [...(it.g.hideOn ?? [])],
+            phoneOrder: null,
+            phoneHeight: rowsIn(it.g.phoneHeight ?? null, clipboard.grid, grid()),
           }),
         );
       });
@@ -871,7 +885,7 @@ export function changes() {
     const b = layout.baseline[id];
     if (!b || layout.deleted[id]) continue;
     const diff = {};
-    for (const k of KEYS) if (d[k] !== undefined && d[k] !== b[k]) diff[k] = d[k];
+    for (const k of KEYS) if (d[k] !== undefined && !same(d[k], b[k])) diff[k] = clone(d[k]); // hideOn is an array: postMessage can't clone a state proxy
     if (Object.keys(diff).length) widgets[id] = diff;
   }
   const pages = {};

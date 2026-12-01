@@ -55,7 +55,8 @@
   const minHeight = (id) => {
     let n = pg.regions?.[id]?.minRows ?? 0;
     // editing: one free row below the last widget, to drop there
-    if (editing && !isStack(id) && !pg.fit)
+    // (not in the phone preview, where the desktop rows don't apply)
+    if (editing && !isStack(id) && !pg.fit && device !== 'phone')
       n = Math.max(n, ...byRegion[id].map(({ g }) => (g.row ?? -1) + g.height + 1));
     return !pg.fit && n ? `${n * ROW + (n - 1) * GAP}px` : undefined;
   };
@@ -84,6 +85,11 @@
       })
     : null;
   const editing = $derived(layout.active && !!ed);
+  // Per-device keys (#105) apply on the dashboard and in the builder's tablet and phone previews, where
+  // what is hidden on that device shows as a ghost (CellOverlay) instead of disappearing. The desktop
+  // preview shows every widget in reading order, as it always did.
+  const device = $derived(editing ? builder.preview.device : null);
+  const perDevice = $derived(!editing || device !== 'desktop');
 </script>
 
 {#snippet board(items, region)}
@@ -112,8 +118,8 @@
         style:--w={g.width}
         style:--w-sm={spanSm(w, g)}
         style:--h={g.height}
-        style:--h-sm={editing ? null : g.phoneHeight}
-        style:--po={editing ? null : ranks[w.id]}
+        style:--h-sm={perDevice ? g.phoneHeight : null}
+        style:--po={perDevice ? ranks[w.id] : null}
         animate:flip={{ duration: editing ? 180 : 0 }}
       >
         <Widget {w} />
@@ -153,6 +159,10 @@
 
 <style>
   /* ---------------------------------------------------------- page grid */
+  /* Breakpoints follow the window (@media). The builder's tablet and phone preview frame (#104) lays the
+     page out by its own width with !important rules of its own: builder/DeviceFrame.svelte, which has
+     to list every property set here and in tokens.css. Change one, change the other (an e2e spec
+     compares the preview with a real window of the same width). */
   .page-grid {
     display: grid;
     gap: 16px;

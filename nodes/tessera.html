@@ -172,7 +172,7 @@
   // Bump BRIDGE whenever the messages below change. The builder compares it
   // with its own: an editor tab opened before an upgrade keeps running the old
   // code until it is reloaded, and would otherwise ignore new fields silently.
-  const BRIDGE = 18;
+  const BRIDGE = 19;
   const WIDGETS = ['button', 'switch', 'slider', 'stat', 'gauge', 'chart', 'text', 'status', 'progress', 'dropdown', 'input', 'notification', 'table', 'form', 'alarms', 'bar', 'pie', 'datetime', 'image', 'camera', 'embed', 'template'].map((t) => 'tessera-' + t);
   // Extension packages (#69) register their own widget types with `tessera: true`
   // in the node definition. Their widget type is the node type, unprefixed.
@@ -180,9 +180,21 @@
   const isWidget = (t) => WIDGETS.includes(t) || isExt(t);
   const nodeType = (t) => (WIDGETS.includes('tessera-' + t) ? 'tessera-' + t : t);
   const widgetType = (t) => (WIDGETS.includes(t) ? t.slice('tessera-'.length) : t);
-  const LAYOUT_KEYS = ['width', 'height', 'order', 'region', 'page', 'col', 'row'];
+  const LAYOUT_KEYS = ['width', 'height', 'order', 'region', 'page', 'col', 'row', 'hideOn', 'phoneOrder', 'phoneHeight'];
   // free placement (#73): '' in node config = no position (auto-flow by order)
   const cellOf = (v) => (v === '' || v === null || v === undefined || isNaN(Number(v)) ? null : Number(v));
+  // per-device layout (#105): hidden devices, position and rows on phones ('' in node config = automatic)
+  const DEVICE_IDS = ['phone', 'tablet'];
+  const hiddenOf = (v) => DEVICE_IDS.filter((d) => Array.isArray(v) && v.indexOf(d) > -1);
+  const deviceNum = (v, min, max) => (cellOf(v) === null ? '' : Math.max(min, Math.min(max, Math.round(Number(v)))));
+  // what a new node or copy takes from the builder: only what is set, the node defaults do the rest
+  function deviceCfg(c) {
+    const o = {};
+    if (hiddenOf(c.hideOn).length) o.hideOn = hiddenOf(c.hideOn);
+    if (deviceNum(c.phoneOrder, 0, 999) !== '') o.phoneOrder = deviceNum(c.phoneOrder, 0, 999);
+    if (deviceNum(c.phoneHeight, 1, 99) !== '') o.phoneHeight = deviceNum(c.phoneHeight, 1, 99);
+    return o;
+  }
   const REGION_IDS = ['main', 'side', 'band', 'left', 'right', 'col2'];
   const PAGE_KEYS = ['layout', 'regions', 'fit', 'fullWidth', 'title', 'order', 'icon'];
   const NAV_STYLES = ['topbar', 'sidebar', 'sidebar-topbar', 'kiosk'];
@@ -219,6 +231,9 @@
         order: Number(n.order) || 0,
         col: cellOf(n.col),
         row: cellOf(n.row),
+        hideOn: hiddenOf(n.hideOn),
+        phoneOrder: cellOf(n.phoneOrder),
+        phoneHeight: cellOf(n.phoneHeight),
         region: REGION_IDS.includes(n.region) ? n.region : 'main',
         type: widgetType(n.type),
         cfg: previewConfig(n),
@@ -232,7 +247,7 @@
   function previewConfig(n) {
     const cfg = {};
     Object.keys(n._def.defaults || {}).forEach((k) => {
-      if (['page', 'width', 'height', 'order', 'region', 'col', 'row'].includes(k)) return;
+      if (['page', 'width', 'height', 'order', 'region', 'col', 'row', 'hideOn', 'phoneOrder', 'phoneHeight'].includes(k)) return;
       const v = n[k];
       if (v === undefined || v === null || (typeof v === 'object' && !Array.isArray(v))) return;
       cfg[k] = v;
@@ -258,7 +273,7 @@
   }
 
   // A node's own settings (payload, topic, thresholds…) as props for createWidgets, minus `skip`.
-  const GEOMETRY = ['page', 'region', 'width', 'height', 'order', 'col', 'row'];
+  const GEOMETRY = ['page', 'region', 'width', 'height', 'order', 'col', 'row', 'hideOn', 'phoneOrder', 'phoneHeight'];
   function nodeProps(n, skip) {
     const props = {};
     Object.keys(n._def.defaults || {}).forEach((k) => {
@@ -314,7 +329,7 @@
           wires: def.outputs ? [[]] : [],
         };
         if (def.defaults.page) {
-          Object.assign(node, { page: pageId, region: c.region, width: c.width, height: c.height, order: c.order, col: c.col == null ? '' : c.col, row: c.row == null ? '' : c.row });
+          Object.assign(node, { page: pageId, region: c.region, width: c.width, height: c.height, order: c.order, col: c.col == null ? '' : c.col, row: c.row == null ? '' : c.row }, deviceCfg(c));
         }
         Object.keys(c.props || {}).forEach((k) => {
           const key = PROP_TO_CONFIG[k] || k;
@@ -421,6 +436,14 @@
       LAYOUT_KEYS.forEach((k) => {
         if (!(k in changes[id])) return;
         let v = changes[id][k];
+        if (k === 'hideOn' || k === 'phoneOrder' || k === 'phoneHeight') {
+          if (!n._def.defaults || !n._def.defaults[k]) return; // an extension without the keys
+          v = k === 'hideOn' ? hiddenOf(v) : deviceNum(v, k === 'phoneOrder' ? 0 : 1, k === 'phoneOrder' ? 999 : 99);
+          if (JSON.stringify(v) === JSON.stringify(n[k] === undefined ? (k === 'hideOn' ? [] : '') : n[k])) return;
+          old[k] = n[k];
+          n[k] = v;
+          return;
+        }
         if (k === 'region') v = REGION_IDS.includes(v) ? v : 'main';
         else if (k === 'page') {
           v = mapPage(v);
@@ -439,7 +462,7 @@
       n.dirty = true;
     });
     // Inspector edits: any field the node defines, except geometry and identity.
-    const FIXED = ['page', 'width', 'height', 'order', 'region', 'col', 'row', 'id', 'type', 'z', 'x', 'y', 'g', 'wires'];
+    const FIXED = ['page', 'width', 'height', 'order', 'region', 'col', 'row', 'hideOn', 'phoneOrder', 'phoneHeight', 'id', 'type', 'z', 'x', 'y', 'g', 'wires'];
     Object.keys(m.config || {}).forEach((id) => {
       const n = RED.nodes.node(id);
       if (!n || !isWidget(n.type)) return;
@@ -608,6 +631,9 @@
       const outputs = src.outputs !== undefined ? src.outputs : def.outputs || 0;
       node.wires = Array.from({ length: outputs }, () => []);
       Object.assign(node, { page: c.page, region: c.region, width: c.width, height: c.height, order: c.order, col: c.col == null ? '' : c.col, row: c.row == null ? '' : c.row });
+      // the copy's own per-device layout, also when it is cleared (the source's is copied above)
+      ['hideOn', 'phoneOrder', 'phoneHeight'].forEach((k) => { if (def.defaults && def.defaults[k]) node[k] = k === 'hideOn' ? [] : ''; });
+      Object.assign(node, deviceCfg(c));
       Object.keys(c.edits || {}).forEach((k) => {
         const key = PROP_TO_CONFIG[k] || k;
         if (def.defaults && def.defaults[key]) node[key] = c.edits[k];
