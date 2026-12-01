@@ -1,0 +1,61 @@
+[
+  {
+    "id": "e2e_pv_tab",
+    "type": "tab",
+    "label": "e2e preview"
+  },
+  {
+    "id": "e2e_pv_page",
+    "type": "tessera-page",
+    "base": "base",
+    "title": "Preview",
+    "path": "preview",
+    "order": 11,
+    "layout": "sidebar-right"
+  },
+  {
+    "id": "e2e_pv_a",
+    "type": "tessera-text",
+    "z": "e2e_pv_tab",
+    "name": "",
+    "page": "e2e_pv_page",
+    "order": 0,
+    "width": 6,
+    "height": 1,
+    "region": "main",
+    "label": "Alpha",
+    "x": 300,
+    "y": 60,
+    "wires": []
+  },
+  {
+    "id": "e2e_pv_b",
+    "type": "tessera-text",
+    "z": "e2e_pv_tab",
+    "name": "",
+    "page": "e2e_pv_page",
+    "order": 1,
+    "width": 6,
+    "height": 1,
+    "region": "main",
+    "label": "Bravo",
+    "x": 300,
+    "y": 100,
+    "wires": []
+  },
+  {
+    "id": "e2e_pv_s",
+    "type": "tessera-text",
+    "z": "e2e_pv_tab",
+    "name": "",
+    "page": "e2e_pv_page",
+    "order": 2,
+    "width": 12,
+    "height": 1,
+    "region": "side",
+    "label": "Side",
+    "x": 300,
+    "y": 140,
+    "wires": []
+  }
+]

@@ -84,6 +84,9 @@
       })
     : null;
   const editing = $derived(layout.active && !!ed);
+  // Per-device keys (#105) apply on the dashboard. Edit mode shows every widget in reading order,
+  // also in a device preview for now: the preview editing (ghosts, phone order) switches this on.
+  const perDevice = $derived(!editing);
 </script>
 
 {#snippet board(items, region)}
@@ -104,16 +107,16 @@
         class="cell"
         class:pending={w.pending}
         class:placed={placed(g) && !isStack(region)}
-        class:hide-phone={!editing && g.hideOn.includes('phone')}
-        class:hide-tablet={!editing && g.hideOn.includes('tablet')}
+        class:hide-phone={perDevice && g.hideOn.includes('phone')}
+        class:hide-tablet={perDevice && g.hideOn.includes('tablet')}
         data-cell={w.id}
         style:--cs={g.col != null ? g.col + 1 : null}
         style:--rs={g.row != null ? g.row + 1 : null}
         style:--w={g.width}
         style:--w-sm={spanSm(w, g)}
         style:--h={g.height}
-        style:--h-sm={editing ? null : g.phoneHeight}
-        style:--po={editing ? null : ranks[w.id]}
+        style:--h-sm={perDevice ? g.phoneHeight : null}
+        style:--po={perDevice ? ranks[w.id] : null}
         animate:flip={{ duration: editing ? 180 : 0 }}
       >
         <Widget {w} />
@@ -153,13 +156,15 @@
 
 <style>
   /* ---------------------------------------------------------- page grid */
+  /* Breakpoints are container queries (#104): the container is <body> (the window width, as media
+     queries were) or, in the builder's tablet and phone preview, the device frame. */
   .page-grid {
     display: grid;
     gap: 16px;
     grid-template-areas: var(--areas-sm);
     grid-template-columns: minmax(0, 1fr);
   }
-  @media (min-width: 1024px) {
+  @container (min-width: 1024px) {
     .page-grid {
       grid-template-areas: var(--areas);
       grid-template-columns: var(--cols);
@@ -212,7 +217,7 @@
     outline: 1px dashed var(--line-strong);
     outline-offset: 8px;
   }
-  @media (min-width: 768px) {
+  @container (min-width: 768px) {
     .board.editing:not(.stack) {
       /* 12 column guides: each tile is one column plus its gap */
       background-image: linear-gradient(
@@ -245,7 +250,7 @@
     position: relative;
   }
   /* per-device layout (#105): every device rule is here. Phone < 768 px, tablet 768–1023 px. */
-  @media (max-width: 767px) {
+  @container (max-width: 767px) {
     .cell {
       order: var(--po);
       grid-row: span var(--h-sm, var(--h));
@@ -254,13 +259,13 @@
       display: none;
     }
   }
-  @media (min-width: 768px) and (max-width: 1023px) {
+  @container (min-width: 768px) and (max-width: 1023px) {
     .cell.hide-tablet {
       display: none;
     }
   }
   /* free placement (#73): from tablet width up, a placed widget sits in its cell */
-  @media (min-width: 768px) {
+  @container (min-width: 768px) {
     .cell.placed {
       grid-column: var(--cs) / span var(--w);
       grid-row: var(--rs) / span var(--h);

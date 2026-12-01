@@ -132,7 +132,8 @@
   grid-row: span var(--h);
   min-width: 0;
 }
-@media (min-width: 768px) {
+/* a container query, not a media query: <body> is the container, or the builder's device frame (#104) */
+@container (min-width: 768px) {
   .board {
     grid-template-columns: repeat(var(--grid-cols, 12), minmax(0, 1fr));
     gap: 16px;

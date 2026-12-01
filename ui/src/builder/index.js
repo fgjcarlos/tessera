@@ -8,5 +8,6 @@ export { default as ConfirmDelete } from '../shell/ConfirmDelete.svelte';
 export { default as CellOverlay } from './CellOverlay.svelte';
 export { default as RegionChrome } from './RegionChrome.svelte';
 export { default as DragGhost } from './DragGhost.svelte';
+export { default as DeviceFrame } from './DeviceFrame.svelte';
 export { createPageEditor } from './page-editor.svelte.js';
 export { pageList, pageWidgets, feedbackWidgets, syncFromWidgets, clearSelection } from '../lib/layout.svelte.js';

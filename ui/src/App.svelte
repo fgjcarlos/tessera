@@ -174,7 +174,7 @@
       {#if !layout.active}
         <PageView {page} {widgets} />
       {:else if builder}
-        <PageView {page} {widgets} {builder} />
+        <builder.DeviceFrame><PageView {page} {widgets} {builder} /></builder.DeviceFrame>
       {:else}
         <p class="py-24 text-center text-sm text-muted" role="status">
           {builderError ? `Could not load the builder: ${builderError}` : 'Loading the builder…'}

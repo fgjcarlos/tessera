@@ -11,6 +11,9 @@ html {
 }
 body {
   min-height: 100dvh;
+  /* the page layout's breakpoints are container queries (#104): <body> is the container, so they
+     follow the window width, until the builder's device frame becomes the nearer container */
+  container-type: inline-size;
 }
 
 :focus-visible {

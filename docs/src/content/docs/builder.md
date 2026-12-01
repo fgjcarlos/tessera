@@ -109,6 +109,12 @@ The layout button in the toolbar opens the picker: seven page templates (grid, s
 
 ![The layout and navigation picker](/tessera/img/builder-layout-picker.jpg)
 
+## Preview on tablet and phone
+
+The three buttons next to the layout button (**Desktop**, **Tablet** 768 px, **Phone** 390 px) show the page being edited inside a frame of that width, centered, so you see the tablet or phone layout (columns, spans, stacked regions) while you edit, without resizing the browser window. **Desktop** is the full width, as always. Only the page is previewed: the navigation and the builder panels keep following the window.
+
+The page's breakpoints (phone under 768 px, tablet 768–1023 px, desktop from 1024 px) react to the width of the page's container, not of the window: the frame is that container in a preview, and the window is it everywhere else, so a dashboard outside the builder lays out exactly as before. The per-device settings (hide, phone order, phone height) don't show in the preview yet: the builder keeps every widget visible in reading order.
+
 ## Apply and deploy
 
 The toolbar summarises your changes, e.g. *2 new · 1 deleted · 5 changed*.

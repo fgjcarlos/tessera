@@ -175,6 +175,16 @@
   .body {
     padding: 16px;
   }
+  /* the board's wide layout is a container query in tokens.css; the docs have no container: window width */
+  @media (min-width: 768px) {
+    .board {
+      grid-template-columns: repeat(var(--grid-cols, 12), minmax(0, 1fr));
+      gap: 16px;
+    }
+    .cell {
+      grid-column: span var(--w);
+    }
+  }
   .showcase :global(.tessera-demo) {
     margin: 0;
     height: 100%;
