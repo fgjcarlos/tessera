@@ -132,8 +132,8 @@
   grid-row: span var(--h);
   min-width: 0;
 }
-/* a container query, not a media query: <body> is the container, or the builder's device frame (#104) */
-@container (min-width: 768px) {
+/* the builder's device frame (#104) repeats these rules for its own width: builder/DeviceFrame.svelte */
+@media (min-width: 768px) {
   .board {
     grid-template-columns: repeat(var(--grid-cols, 12), minmax(0, 1fr));
     gap: 16px;

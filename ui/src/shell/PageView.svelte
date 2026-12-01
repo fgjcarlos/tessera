@@ -159,15 +159,17 @@
 
 <style>
   /* ---------------------------------------------------------- page grid */
-  /* Breakpoints are container queries (#104): the container is <body> (the window width, as media
-     queries were) or, in the builder's tablet and phone preview, the device frame. */
+  /* Breakpoints follow the window (@media). The builder's tablet and phone preview frame (#104) lays the
+     page out by its own width with !important rules of its own: builder/DeviceFrame.svelte, which has
+     to list every property set here and in tokens.css. Change one, change the other (an e2e spec
+     compares the preview with a real window of the same width). */
   .page-grid {
     display: grid;
     gap: 16px;
     grid-template-areas: var(--areas-sm);
     grid-template-columns: minmax(0, 1fr);
   }
-  @container (min-width: 1024px) {
+  @media (min-width: 1024px) {
     .page-grid {
       grid-template-areas: var(--areas);
       grid-template-columns: var(--cols);
@@ -220,7 +222,7 @@
     outline: 1px dashed var(--line-strong);
     outline-offset: 8px;
   }
-  @container (min-width: 768px) {
+  @media (min-width: 768px) {
     .board.editing:not(.stack) {
       /* 12 column guides: each tile is one column plus its gap */
       background-image: linear-gradient(
@@ -253,7 +255,7 @@
     position: relative;
   }
   /* per-device layout (#105): every device rule is here. Phone < 768 px, tablet 768–1023 px. */
-  @container (max-width: 767px) {
+  @media (max-width: 767px) {
     .cell {
       order: var(--po);
       grid-row: span var(--h-sm, var(--h));
@@ -262,13 +264,13 @@
       display: none;
     }
   }
-  @container (min-width: 768px) and (max-width: 1023px) {
+  @media (min-width: 768px) and (max-width: 1023px) {
     .cell.hide-tablet {
       display: none;
     }
   }
   /* free placement (#73): from tablet width up, a placed widget sits in its cell */
-  @container (min-width: 768px) {
+  @media (min-width: 768px) {
     .cell.placed {
       grid-column: var(--cs) / span var(--w);
       grid-row: var(--rs) / span var(--h);
