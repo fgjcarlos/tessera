@@ -11,7 +11,21 @@ export default defineConfig({
   integrations: [
     starlight({
       title: 'Tessera',
-      description: 'Beautiful, fast dashboards for Node-RED.',
+      description:
+        'Visual dashboard builder and HMI for Node-RED: drag-and-drop pages, gauges, charts, tables and forms, dark and light themes, phone layouts, tiny bundle.',
+      head: [
+        { tag: 'meta', attrs: { property: 'og:image', content: 'https://fgjcarlos.github.io/tessera/og.png' } },
+        { tag: 'meta', attrs: { property: 'og:image:width', content: '1200' } },
+        { tag: 'meta', attrs: { property: 'og:image:height', content: '630' } },
+        {
+          tag: 'meta',
+          attrs: {
+            property: 'og:image:alt',
+            content: 'A Tessera dashboard with stat tiles, a gauge and a line chart in the dark theme.',
+          },
+        },
+        { tag: 'meta', attrs: { name: 'twitter:image', content: 'https://fgjcarlos.github.io/tessera/og.png' } },
+      ],
       logo: { src: './src/assets/logo.svg' },
       favicon: '/favicon.svg',
       social: [{ icon: 'github', label: 'GitHub', href: 'https://github.com/fgjcarlos/tessera' }],
