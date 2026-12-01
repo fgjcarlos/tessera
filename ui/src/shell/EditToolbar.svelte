@@ -281,8 +281,10 @@
           max={COLS_MAX}
           value={app.gridCols}
           onchange={(e) => {
-            changeGrid(ui.app.id, { gridCols: Number(e.currentTarget.value) });
-            e.currentTarget.value = app.gridCols; // out of range: shows what was kept
+            // an empty or non-numeric field changes nothing (Number('') is 0: it would convert to the default)
+            if (e.currentTarget.value.trim() !== '' && !isNaN(Number(e.currentTarget.value)))
+              changeGrid(ui.app.id, { gridCols: Number(e.currentTarget.value) });
+            e.currentTarget.value = app.gridCols; // out of range or empty: shows what was kept
           }}
           disabled={!ui.app.id}
         />
@@ -295,7 +297,8 @@
           max={ROW_MAX}
           value={app.rowHeight}
           onchange={(e) => {
-            changeGrid(ui.app.id, { rowHeight: Number(e.currentTarget.value) });
+            if (e.currentTarget.value.trim() !== '' && !isNaN(Number(e.currentTarget.value)))
+              changeGrid(ui.app.id, { rowHeight: Number(e.currentTarget.value) });
             e.currentTarget.value = app.rowHeight;
           }}
           disabled={!ui.app.id}

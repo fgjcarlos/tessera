@@ -4,6 +4,7 @@
 // compact) and Delta (9) on row 1, in the demo's 12 × 104 grid.
 // Real windows and the builder's previews must agree, and a dashboard without the new keys is unchanged.
 const { test, expect } = require('@playwright/test');
+const WebSocket = require('ws');
 const { openTesseraSidebar, deployFlows } = require('../helpers');
 
 test.use({ viewport: { width: 1600, height: 1000 } });
@@ -15,12 +16,34 @@ const cell = (page, id) => page.locator(`[data-cell="e2e_gc_${id}"]`);
 let original; // the flow as found: restored afterwards, the instance is shared with other specs
 const flows = async (request) => (await request.get('/flows')).json();
 const base = async (request) => (await flows(request)).find((n) => n.type === 'tessera-base');
-// Redeploys with `cfg` merged into the base node (a key set to undefined is removed).
-const setBase = async (request, cfg) =>
-  deployFlows(
+// Redeploys with `cfg` merged into the base node (a key set to undefined is removed), and waits until the
+// dashboard serves that grid: the widgets don't change, so deployFlows alone can return on an old `init`.
+// Always starts from the flow as found: the builder test leaves the widgets converted to 48 columns.
+const setBase = async (request, cfg) => {
+  await deployFlows(
     request,
-    (await flows(request)).map((n) => (n.type === 'tessera-base' ? { ...n, ...cfg } : n)),
+    original.map((n) => (n.type === 'tessera-base' ? { ...n, ...cfg } : n)),
   );
+  const want = {
+    gridCols: cfg.gridCols,
+    rowHeight: cfg.rowHeight,
+    tabletCols: cfg.tabletCols ?? 0,
+    phoneCols: cfg.phoneCols ?? 4,
+  };
+  const sock = new WebSocket(`${process.env.E2E_BASE_URL.replace(/^http/, 'ws')}/tessera/ws`);
+  try {
+    await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('the dashboard never served the new grid')), 15_000);
+      sock.on('error', reject);
+      sock.on('message', (raw) => {
+        const m = JSON.parse(raw);
+        if (m.t === 'init' && Object.entries(want).every(([k, v]) => m.app[k] === v)) (clearTimeout(timer), resolve());
+      });
+    });
+  } finally {
+    sock.close();
+  }
+};
 const NONE = { gridCols: 12, rowHeight: 104, tabletCols: undefined, phoneCols: undefined };
 
 test.beforeAll(async ({ request }) => {
@@ -201,6 +224,15 @@ test('builder: 36 columns, Normal and Extra fine (exact), tablet and phone colum
   await columns.fill('36');
   await columns.press('Enter');
   await expect(columns).toHaveValue('36');
+  // an empty field must not convert the dashboard (to 12, the default): the value stays
+  await columns.fill('');
+  await columns.press('Enter');
+  await expect(columns).toHaveValue('36');
+  expect((await grid()).cols).toBe(36);
+  await rows.fill('');
+  await rows.press('Enter');
+  await expect(rows).toHaveValue('104');
+  expect(Math.round((await grid()).cells.a.h)).toBe(104);
 
   // --- Normal: back to 12 × 104, exactly (36 = 3 × 12)
   await picker.getByRole('button', { name: /Normal/ }).click();
@@ -260,5 +292,32 @@ test('builder: 36 columns, Normal and Extra fine (exact), tablet and phone colum
     expect(t.colGap).toBe(gap);
     if (width === 1280) expect(t.cells.a.h).toBeCloseTo(104, 0);
     await page.close();
+  }
+});
+
+test('a 24 × 44 dashboard is unchanged: 24 columns and a 16 px gap on desktop and tablet, 4 columns on phones', async ({
+  browser,
+  request,
+}) => {
+  await setBase(request, { ...NONE, gridCols: 24, rowHeight: 44 });
+  // the fixture is written for 12 × 104: Alpha is 6 of 24 columns now, all placed as they are
+  for (const width of [1280, 800]) {
+    const page = await openAt(browser, width);
+    const s = await snapshot(page);
+    expect([s.cols, s.colGap]).toEqual([24, 16]);
+    expect(s.cells.a.w).toBeCloseTo(0.25, 1);
+    expect(s.cells.a.h).toBeCloseTo(44, 0);
+    await page.close();
+  }
+  const phone = await openAt(browser, 390);
+  expect([(await snapshot(phone)).cols, (await snapshot(phone)).colGap]).toEqual([4, 12]);
+  await phone.close();
+  const real = await openAt(browser, 800);
+  const want = await snapshot(real);
+  await real.close();
+  for (const win of [1600, 700]) {
+    const builder = await preview(browser, 'Tablet', win);
+    sameLayout(await snapshot(builder), want);
+    await builder.close();
   }
 });

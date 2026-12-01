@@ -177,3 +177,56 @@ test('phoneSpan (#148): compact widgets take half the phone columns, the rest al
   assert.equal(G.phoneSpan({ width: 12, height: 4 }, 48, 20, 4, true), 2);
   assert.equal(G.phoneSpan({ width: 12, height: 5 }, 48, 20, 4, true), 4);
 });
+
+test('the three cleaners (grid.js, nodes/tessera.js, the editor bridge) agree on edge values, for each of the four keys (#148)', () => {
+  const html = require('node:fs').readFileSync(require('node:path').join(__dirname, '../nodes/tessera.html'), 'utf8');
+  const src = html.match(/function cleanGridConfig\(c\) \{[\s\S]*?\n  \}\n/)[0];
+  const editor = new Function(`${src}; return cleanGridConfig;`)();
+  const runtime = require('../nodes/tessera.js').cleanGridConfig;
+  const values = [
+    undefined,
+    null,
+    '',
+    'x',
+    '12',
+    '36.5',
+    NaN,
+    Infinity,
+    -5,
+    -0.4,
+    0,
+    0.4,
+    0.5,
+    1,
+    2,
+    3,
+    3.5,
+    4,
+    15,
+    16,
+    24,
+    25,
+    48,
+    49,
+    99,
+    240,
+    241,
+    true,
+    [],
+    {},
+  ];
+  for (const key of ['gridCols', 'rowHeight', 'tabletCols', 'phoneCols'])
+    for (const v of values) {
+      const cfg = { [key]: v };
+      const one = G.cleanGrid(cfg.gridCols, cfg.rowHeight);
+      const want = {
+        gridCols: one.cols,
+        rowHeight: one.rowHeight,
+        tabletCols: G.cleanTablet(cfg.tabletCols),
+        phoneCols: G.cleanPhone(cfg.phoneCols),
+      };
+      const label = `${key}=${typeof v === 'object' ? JSON.stringify(v) : String(v)}`;
+      assert.deepEqual(runtime(cfg), want, `runtime ${label}`);
+      assert.deepEqual(editor(cfg), want, `editor ${label}`);
+    }
+});

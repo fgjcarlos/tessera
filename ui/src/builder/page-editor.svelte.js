@@ -230,7 +230,9 @@ export function createPageEditor(ctx) {
         const m = metrics(zone);
         const COLS = grid().gridCols;
         if (m.cols !== COLS) {
-          s.ghost = { ...s.ghost, text: 'Arrange widgets in the Desktop view' };
+          // fewer columns than the desktop grid: a narrow window (as before); more: a tablet of its own
+          const text = m.cols < COLS ? 'Widen the window to arrange widgets' : 'Arrange widgets in the Desktop view';
+          s.ghost = { ...s.ghost, text };
           return;
         }
         const g = base[w.id] ?? geom(w);
