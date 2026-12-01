@@ -144,7 +144,25 @@
   });
 </script>
 
-<MediaFrame label={p.label} icon={p.icon} live={src ? live && !off : null}>
+{#snippet power()}
+  <button
+    type="button"
+    class="power"
+    aria-pressed={!off}
+    aria-label={off ? 'Turn camera on' : 'Turn camera off'}
+    title={off ? 'Turn camera on' : 'Turn camera off'}
+    onclick={toggle}
+  >
+    <Icon name="power" size={15} />
+  </button>
+{/snippet}
+
+<MediaFrame
+  label={p.label}
+  icon={p.icon}
+  live={src ? live && !off : null}
+  actions={src && p.showPower !== false ? power : undefined}
+>
   {#if !src}
     <div class="none"><Icon name="video-off" size={22} /><span>No camera URL</span></div>
   {:else if off}
@@ -173,18 +191,6 @@
       {retryIn ? `No signal · retrying in ${retryIn} s` : 'Reconnecting…'}
     </div>
   {/if}
-  {#if src && p.showPower !== false}
-    <button
-      type="button"
-      class="power"
-      aria-pressed={!off}
-      aria-label={off ? 'Turn camera on' : 'Turn camera off'}
-      title={off ? 'Turn camera on' : 'Turn camera off'}
-      onclick={toggle}
-    >
-      <Icon name="power" size={15} />
-    </button>
-  {/if}
 </MediaFrame>
 
 <style>
@@ -210,24 +216,22 @@
     height: auto;
   }
   .power {
-    position: absolute;
-    top: 8px;
-    right: 8px;
     display: grid;
+    flex-shrink: 0;
     place-items: center;
-    width: 30px;
-    height: 30px;
-    border: 1px solid var(--line);
-    border-radius: 999px;
-    background: color-mix(in srgb, var(--bg) 80%, transparent);
-    color: var(--fg);
+    width: 28px;
+    height: 28px;
+    margin: -4px -6px -4px 0;
+    border-radius: 8px;
+    color: var(--muted);
     cursor: pointer;
   }
   .power[aria-pressed='false'] {
     color: var(--faint);
   }
   .power:hover {
-    background: var(--surface-2);
+    background: var(--surface-3);
+    color: var(--fg);
   }
   .status {
     position: absolute;
