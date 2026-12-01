@@ -24,8 +24,21 @@
   // Legend beside the pie when the tile is wide, below when it is tall.
   const side = $derived(width > height * 1.35);
   const size = $derived(
-    Math.max(0, Math.min(side ? Math.min(height, width * 0.55) : Math.min(width, height * 0.62), 360)),
+    Math.max(
+      0,
+      // beside: the legend keeps 140 px (32 padding + 24 gap + 140) even on a narrow tile
+      Math.min(side ? Math.min(height, width * 0.55, width - 196) : Math.min(width, height * 0.62), 360),
+    ),
   );
+  // Legend rows are a fixed height so the legend can show a whole number of them (never half a
+  // row at rest); what doesn't fit scrolls, a row at a time. 16 = the body's vertical padding
+  // (4 + 12) and 10 the gap between the donut and the legend when it is below.
+  const ROW = 19;
+  const GAP = 6;
+  const rows = $derived(
+    Math.max(1, Math.floor((Math.max(0, height - 16 - (side ? 0 : size + 10)) + GAP) / (ROW + GAP))),
+  );
+  const scrolls = $derived(items.length > rows);
   const R = $derived(size / 2 - 4);
   const r = $derived(p.donut === false ? 0 : R * 0.62);
 
@@ -108,7 +121,13 @@
           </div>
         {/if}
       </div>
-      <ul class="legend" aria-label="Legend">
+      <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+      <ul
+        class="legend"
+        aria-label="Legend"
+        tabindex={scrolls ? 0 : undefined}
+        style:max-height="{rows * (ROW + GAP) - GAP}px"
+      >
         {#each slices as s (s.label)}
           <li class:dim={hover && hover !== s.label}>
             <span class="dot" style:background={s.color}></span>
@@ -210,16 +229,25 @@
   .legend {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto auto;
+    grid-auto-rows: 19px;
     gap: 6px 10px;
     align-items: center;
     min-width: 0;
     max-width: 100%;
-    max-height: 100%;
     margin: 0;
     padding: 0;
     overflow: auto;
     list-style: none;
     font-size: 12.5px;
+    line-height: 19px;
+    scroll-snap-type: y mandatory;
+  }
+  .legend:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  .legend :is(.name, .v, .pc) {
+    scroll-snap-align: start;
   }
   .legend li {
     display: contents;
