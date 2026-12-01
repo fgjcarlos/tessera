@@ -4,15 +4,13 @@
 // writes those three keys and leaves the desktop geometry alone, and the plain dashboard at 390 px
 // shows the result. The Tablet preview selects but does not move or resize.
 const { test, expect } = require('@playwright/test');
-const { openTesseraSidebar, settledBox, deployFlows } = require('../helpers');
+const { openTesseraSidebar, settledBox, flows, useFlow } = require('../helpers');
 
 const PAGE_ID = 'e2e_pe_page';
 const IDS = ['a', 'b', 'c', 'd'];
 const DESKTOP = ['col', 'row', 'width', 'height', 'order', 'region', 'page'];
 test.use({ viewport: { width: 1600, height: 1000 } });
 
-let original; // the flow as found: restored afterwards, the instance is shared with other specs
-const flows = async (request) => (await request.get('/flows')).json();
 const widgets = async (request) =>
   Object.fromEntries((await flows(request)).filter((n) => n.page === PAGE_ID).map((n) => [n.id, n]));
 const cell = (page, id) => page.locator(`[data-cell="e2e_pe_${id}"]`);
@@ -32,12 +30,7 @@ async function shown(page) {
 }
 const cssVar = (page, id, name) => cell(page, id).evaluate((el, n) => el.style.getPropertyValue(n), name);
 
-test.beforeAll(async ({ request }) => {
-  original = await flows(request);
-});
-test.afterAll(async ({ request }) => {
-  await deployFlows(request, original);
-});
+useFlow(test);
 
 async function openBuilder(editor, context) {
   await openTesseraSidebar(editor);

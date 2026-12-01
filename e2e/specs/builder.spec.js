@@ -2,13 +2,11 @@
 // resize, undo, Apply & deploy, and find the node in the flow. Both windows (editor and builder)
 // must stay free of console errors: that is what catches regressions like the DataCloneError of #69.
 const { test, expect } = require('@playwright/test');
-const { openTesseraSidebar, settledBox, deployFlows } = require('../helpers');
+const { openTesseraSidebar, settledBox, flows, useFlow, watchErrors } = require('../helpers');
 
 const PAGE_ID = 'e2e_page_builder'; // e2e/fixtures/builder.flow.json (empty page "Builder")
 test.use({ viewport: { width: 1600, height: 900 } });
 
-let original; // the flow as found: restored afterwards, the instance is shared with other specs
-const flows = async (request) => (await request.get('/flows')).json();
 const gauges = async (request) =>
   (await flows(request)).filter((n) => n.type === 'tessera-gauge' && n.page === PAGE_ID);
 const center = async (locator) => {
@@ -16,20 +14,11 @@ const center = async (locator) => {
   return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
 };
 
-test.beforeAll(async ({ request }) => {
-  original = await flows(request);
-});
-
-test.afterAll(async ({ request }) => {
-  await deployFlows(request, original);
-});
+useFlow(test);
 
 test('builder: palette drop, move, resize, undo, Apply & deploy', async ({ page: editor, context, request }) => {
   const problems = [];
-  const watch = (p, where) => {
-    p.on('console', (m) => m.type() === 'error' && problems.push(`${where} console: ${m.text()}`));
-    p.on('pageerror', (e) => problems.push(`${where} pageerror: ${e.message}`));
-  };
+  const watch = watchErrors(problems);
   watch(editor, 'editor');
   expect(await gauges(request)).toHaveLength(0);
 

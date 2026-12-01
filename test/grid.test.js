@@ -178,11 +178,11 @@ test('phoneSpan (#148): compact widgets take half the phone columns, the rest al
   assert.equal(G.phoneSpan({ width: 12, height: 5 }, 48, 20, 4, true), 4);
 });
 
-test('the three cleaners (grid.js, nodes/tessera.js, the editor bridge) agree on edge values, for each of the four keys (#148)', () => {
+test('the three cleaners (grid.js, its generated runtime copy, the generated editor copy) agree on edge values, for each of the four keys (#148)', () => {
   const html = require('node:fs').readFileSync(require('node:path').join(__dirname, '../nodes/tessera.html'), 'utf8');
-  const src = html.match(/function cleanGridConfig\(c\) \{[\s\S]*?\n  \}\n/)[0];
+  const src = html.match(/\/\/ shared:grid\n([\s\S]*?)\/\/ \/shared:grid/)[1];
   const editor = new Function(`${src}; return cleanGridConfig;`)();
-  const runtime = require('../nodes/tessera.js').cleanGridConfig;
+  const runtime = require('../nodes/lib/shared/grid.js').cleanGridConfig;
   const values = [
     undefined,
     null,

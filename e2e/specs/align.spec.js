@@ -3,21 +3,12 @@
 // horizontally (equal gaps), match height to the first selected, align left (the others are pushed
 // down); undo/redo cover each action, then Apply & deploy writes the cells to the nodes.
 const { test, expect } = require('@playwright/test');
-const { openTesseraSidebar, deployFlows } = require('../helpers');
+const { openTesseraSidebar, flows, useFlow, watchErrors } = require('../helpers');
 
 const PAGE_ID = 'e2e_align_page';
 test.use({ viewport: { width: 1600, height: 900 } });
 
-let original; // the flow as found: restored afterwards, the instance is shared with other specs
-const flows = async (request) => (await request.get('/flows')).json();
-
-test.beforeAll(async ({ request }) => {
-  original = await flows(request);
-});
-
-test.afterAll(async ({ request }) => {
-  await deployFlows(request, original);
-});
+useFlow(test);
 
 test('builder: distribute, match size and align a multi-selection, undo/redo, Apply & deploy', async ({
   page: editor,
@@ -25,10 +16,7 @@ test('builder: distribute, match size and align a multi-selection, undo/redo, Ap
   request,
 }) => {
   const problems = [];
-  const watch = (p, where) => {
-    p.on('console', (m) => m.type() === 'error' && problems.push(`${where} console: ${m.text()}`));
-    p.on('pageerror', (e) => problems.push(`${where} pageerror: ${e.message}`));
-  };
+  const watch = watchErrors(problems);
   watch(editor, 'editor');
   await openTesseraSidebar(editor);
   const row = editor.locator(`.tessera-page[data-id="${PAGE_ID}"]`);

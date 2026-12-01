@@ -71,18 +71,19 @@ test('camera: the on/off button is a documented config key, default shown (#141)
 test('layouts, regions and navigation styles match the runtime', async () => {
   const { buildCatalog } = await load();
   const c = await buildCatalog();
-  const runtime = read('nodes/lib/hub.js');
-  const list = (name) =>
-    [...runtime.match(new RegExp(`const ${name} = \\[([^\\]]+)\\]`))[1].matchAll(/'([\w-]+)'/g)].map((m) => m[1]);
+  const rules = require('../nodes/lib/shared/rules.js'); // what the runtime and the editor use (ui/src/lib/rules.js)
   assert.deepEqual(
-    c.app.nav.map((n) => n.value),
-    list('NAV_STYLES'),
+    c.app.nav,
+    rules.NAV_STYLES.map((n) => ({ value: n.id, label: n.label })),
   );
   assert.deepEqual(
     c.page.layouts.map((l) => l.id),
-    list('PAGE_LAYOUTS'),
+    rules.PAGE_LAYOUTS,
   );
-  assert.deepEqual(c.page.regions.map((r) => r.id).sort(), list('REGION_IDS').sort());
+  assert.deepEqual(
+    c.page.regions.map((r) => r.id),
+    Object.keys(rules.REGIONS),
+  );
   for (const t of c.pageTemplates) {
     const regions = c.page.layouts.find((l) => l.id === t.layout).regions;
     for (const w of t.widgets) assert.ok(regions.includes(w.region), `${t.id}: ${w.region}`);

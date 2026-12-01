@@ -4,6 +4,9 @@
 
 const tessera = require('./lib/hub');
 
+// Status states and colours: generated from ui/src/lib/status.js (ui/scripts/build-shared.mjs).
+const { STATUS_COLORS, cleanStates } = require('./lib/shared/status');
+
 module.exports = function (RED) {
   const { defineWidget, num, pick } = tessera(RED);
 
@@ -29,7 +32,7 @@ module.exports = function (RED) {
 
   const TEXT_SIZES = ['sm', 'md', 'lg', 'xl'];
   const TEXT_ALIGN = ['left', 'center', 'right'];
-  const TEXT_COLORS = ['neutral', 'accent', 'success', 'warning', 'danger'];
+  const TEXT_COLORS = STATUS_COLORS;
 
   defineWidget('tessera-text', {
     props: (c) => ({
@@ -46,24 +49,6 @@ module.exports = function (RED) {
       w.setState({ value: msg.payload }, msg);
     },
   });
-
-  // Status states: same shape and defaults as ui/src/lib/status.js (cleanStates).
-  const DEFAULT_STATES = [
-    { value: 'true', label: 'On', color: 'success', icon: '', blink: false },
-    { value: 'false', label: 'Off', color: 'neutral', icon: '', blink: false },
-  ];
-  function cleanStates(list) {
-    if (!Array.isArray(list)) return DEFAULT_STATES.map((s) => ({ ...s }));
-    return list
-      .filter((s) => s && typeof s === 'object' && s.value !== undefined && s.value !== null && s.value !== '')
-      .map((s) => ({
-        value: String(s.value),
-        label: s.label ? String(s.label) : '',
-        color: pick(s.color, TEXT_COLORS, 'neutral'),
-        icon: s.icon ? String(s.icon) : '',
-        blink: s.blink === true || s.blink === 'true',
-      }));
-  }
 
   defineWidget('tessera-status', {
     props: (c) => ({

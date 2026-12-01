@@ -5,7 +5,7 @@
 // Real windows and the builder's previews must agree, and a dashboard without the new keys is unchanged.
 const { test, expect } = require('@playwright/test');
 const WebSocket = require('ws');
-const { openTesseraSidebar, deployFlows } = require('../helpers');
+const { openTesseraSidebar, deployFlows, flows, useFlow } = require('../helpers');
 
 test.use({ viewport: { width: 1600, height: 1000 } });
 
@@ -13,8 +13,6 @@ const PAGE = 'grid-columns';
 const IDS = ['a', 'b', 'c', 'd'];
 const cell = (page, id) => page.locator(`[data-cell="e2e_gc_${id}"]`);
 
-let original; // the flow as found: restored afterwards, the instance is shared with other specs
-const flows = async (request) => (await request.get('/flows')).json();
 const base = async (request) => (await flows(request)).find((n) => n.type === 'tessera-base');
 // Redeploys with `cfg` merged into the base node (a key set to undefined is removed), and waits until the
 // dashboard serves that grid: the widgets don't change, so deployFlows alone can return on an old `init`.
@@ -22,7 +20,7 @@ const base = async (request) => (await flows(request)).find((n) => n.type === 't
 const setBase = async (request, cfg) => {
   await deployFlows(
     request,
-    original.map((n) => (n.type === 'tessera-base' ? { ...n, ...cfg } : n)),
+    original().map((n) => (n.type === 'tessera-base' ? { ...n, ...cfg } : n)),
   );
   const want = {
     gridCols: cfg.gridCols,
@@ -46,12 +44,7 @@ const setBase = async (request, cfg) => {
 };
 const NONE = { gridCols: 12, rowHeight: 104, tabletCols: undefined, phoneCols: undefined };
 
-test.beforeAll(async ({ request }) => {
-  original = await flows(request);
-});
-test.afterAll(async ({ request }) => {
-  await deployFlows(request, original);
-});
+const { original } = useFlow(test);
 
 async function load(page, url) {
   await page.goto(url);

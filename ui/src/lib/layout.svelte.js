@@ -24,7 +24,7 @@ import { convert, sizeIn, rowsIn } from './grid-convert.js';
 import { pasteBlock } from './paste.js';
 import { copyStyle as pickStyle, pasteStyle as styleFor } from './style.js';
 import { inlineKey, inlineValue } from './inline.js';
-import { DEVICES } from './device.js';
+import { DEVICES } from './rules.js';
 import * as hist from './history.js';
 
 /** The dashboard grid being edited (#74): { cols, rowHeight }. */

@@ -93,7 +93,9 @@
   </header>
   <div class="body" class:side bind:clientWidth={width} bind:clientHeight={height}>
     {#if !items.length}
-      <div class="empty"><Icon name="chart-pie" size={22} /><span>No data yet</span></div>
+      <div class="flex flex-col items-center justify-center gap-2 text-[13px] text-faint">
+        <Icon name="chart-pie" size={22} /><span>No data yet</span>
+      </div>
     {:else if size > 20}
       <div class="pie" style:width="{size}px" style:height="{size}px">
         <svg width={size} height={size} role="group" aria-label={p.label}>
@@ -326,14 +328,5 @@
     color: var(--faint);
     text-align: right;
     font-variant-numeric: tabular-nums;
-  }
-  .empty {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-    font-size: 13px;
-    color: var(--faint);
   }
 </style>

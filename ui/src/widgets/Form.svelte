@@ -432,9 +432,5 @@
     .msg.ok {
       animation: none;
     }
-    .sw,
-    .sw span {
-      transition: none;
-    }
   }
 </style>

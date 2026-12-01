@@ -1,10 +1,9 @@
-// Per-device layout (#105). Devices follow the breakpoints of PageView.svelte:
-// phone < 768 px, tablet 768–1023 px, desktop from 1024 px.
+// Per-device layout (#105). The devices (phone < 768 px, tablet 768–1023 px, desktop from 1024 px, as in
+// PageView.svelte) and `cleanHideOn` are in rules.js, shared with the runtime and the editor.
 
-export const DEVICES = ['phone', 'tablet'];
+import { DEVICES, cleanHideOn } from './rules.js';
 
-/** `hideOn` as the runtime sends it: a list of known devices (anything else dropped). */
-export const cleanHideOn = (v) => (Array.isArray(v) ? DEVICES.filter((d) => v.includes(d)) : []);
+export { DEVICES, cleanHideOn };
 
 /**
  * Widget ids of one region in the order they show on phones. `items` are in reading

@@ -24,8 +24,78 @@
       $dl.html(names.map((n) => '<option value="' + n + '">').join(''));
     });
   }
+  // Region ids, navigation styles, devices and the limits of geometry come from ui/src/lib/rules.js: node ui/scripts/build-shared.mjs
+  // regenerates this block. The bridge script below reads them from TesseraEditor.rules.
+  // shared:rules
+  // Generated from ui/src/lib/rules.js by ui/scripts/build-shared.mjs: do not edit.
+  const { REGIONS, NAV_STYLES, DEVICES, cleanHideOn, LIMITS, clamp, cellIn } = (() => {
+    const REGIONS = {
+      main: { label: 'Main', kind: 'grid' },
+      side: { label: 'Sidebar', kind: 'stack' },
+      band: { label: 'Top band', kind: 'grid' },
+      left: { label: 'Left column', kind: 'stack' },
+      right: { label: 'Right column', kind: 'stack' },
+      col2: { label: 'Second column', kind: 'grid' },
+    };
+    const NAV_STYLES = [
+      { id: 'topbar', label: 'Top bar' },
+      { id: 'sidebar', label: 'Sidebar' },
+      { id: 'sidebar-topbar', label: 'Sidebar + bar' },
+      { id: 'kiosk', label: 'Kiosk' },
+    ];
+    const PAGE_LAYOUTS = [
+      'grid',
+      'sidebar-left',
+      'sidebar-right',
+      'band',
+      'band-sidebar',
+      'three-columns',
+      'two-columns',
+    ];
+    const DEVICES = ['phone', 'tablet'];
+    const cleanHideOn = (v) => (Array.isArray(v) ? DEVICES.filter((d) => v.includes(d)) : []);
+    const LIMITS = {
+      width: [1, 48],
+      height: [1, 99],
+      order: [0, 99],
+      col: [0, 47],
+      row: [0, 999],
+      phoneOrder: [0, 999],
+      phoneHeight: [1, 99],
+    };
+    const clamp = (n, [min, max]) => Math.max(min, Math.min(max, n));
+    const cellIn = (v, range) => {
+      if (v === '' || v === null || v === undefined) return null;
+      const n = Math.round(Number(v));
+      return Number.isFinite(n) ? clamp(n, range) : null;
+    };
+    const toBool = (v) => v === true || v === 1 || v === 'true' || v === 'on' || v === '1';
+    return { REGIONS, NAV_STYLES, DEVICES, cleanHideOn, LIMITS, clamp, cellIn };
+  })();
+  // /shared:rules
+  // Region, Size, Phone and Name: the rows every widget dialog shares, rendered in place of the template's
+  // `<div data-tessera-rows></div>`. Node-RED fills the fields from the node BEFORE oneditprepare, so the
+  // values are set here; saving reads the fields by id as for any other. `opts`: { name: false } leaves the
+  // Name row to the template, { widthTitle, heightTitle } add tooltips to the Size inputs.
+  const COMMON_KEYS = ['region', 'width', 'height', 'order', 'hideOn', 'phoneOrder', 'phoneHeight', 'name'];
+  function commonRows(node, opts) {
+    opts = opts || {};
+    const tip = (t) => (t ? ' title="' + t + '"' : '');
+    const regions = Object.keys(REGIONS).map((id) => '<option value="' + id + '">' + (id === 'main' ? 'Main grid' : REGIONS[id].label) + '</option>').join('');
+    const devices = DEVICES.map((d) => '<option value="' + d + '">' + d + '</option>').join('');
+    $('#dialog-form [data-tessera-rows]').replaceWith(
+      '<div class="form-row"><label for="node-input-region">Region</label><select id="node-input-region" style="width:180px">' + regions + '</select></div>' +
+      '<div class="form-row"><label>Size</label><input type="number" id="node-input-width" style="width:70px"' + tip(opts.widthTitle) + '> × <input type="number" id="node-input-height" style="width:70px"' + tip(opts.heightTitle) + '> &nbsp; Order <input type="number" id="node-input-order" style="width:70px"></div>' +
+      '<div class="form-row"><label>Phone</label>Hide on <select multiple size="' + DEVICES.length + '" id="node-input-hideOn" style="width:90px;vertical-align:middle" title="Ctrl/Cmd-click to pick both">' + devices + '</select> &nbsp; Order <input type="number" id="node-input-phoneOrder" style="width:70px" min="' + LIMITS.phoneOrder[0] + '" title="position on phones (empty: reading order)"> Rows <input type="number" id="node-input-phoneHeight" style="width:70px" min="' + LIMITS.phoneHeight[0] + '" title="height on phones (empty: same as desktop)"></div>' +
+      (opts.name === false ? '' : '<div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>')
+    );
+    COMMON_KEYS.forEach((k) => {
+      const $f = $('#node-input-' + k).val(node[k] == null ? '' : node[k]);
+      if ($f[0].nodeName === 'INPUT') RED.text.bidi.prepareInput($f); // as the editor does for the fields it binds
+    });
+  }
   // Shared with the other node sets: they call it from oneditprepare only.
-  window.TesseraEditor = { iconField: iconField };
+  window.TesseraEditor = { iconField: iconField, commonRows: commonRows, rules: { REGIONS: REGIONS, NAV_STYLES: NAV_STYLES, DEVICES: DEVICES, cleanHideOn: cleanHideOn, LIMITS: LIMITS, clamp: clamp, cellIn: cellIn } };
 
   RED.nodes.registerType('tessera-base', {
     category: 'config',
@@ -187,38 +257,62 @@
   const isWidget = (t) => WIDGETS.includes(t) || isExt(t);
   const nodeType = (t) => (WIDGETS.includes('tessera-' + t) ? 'tessera-' + t : t);
   const widgetType = (t) => (WIDGETS.includes(t) ? t.slice('tessera-'.length) : t);
-  // The grid (#74, #148): 4–48 columns, rows of 16–240 px, tablet columns 4–16 (0 = follow the desktop grid),
-  // phone columns 2–8 (default 4). Same rules as ui/src/lib/grid.js and nodes/tessera.js (a test checks the three).
-  function cleanGridConfig(c) {
+  // The grid (#74, #148) rules come from ui/src/lib/grid.js: node ui/scripts/build-shared.mjs regenerates this block.
+  // shared:grid
+  // Generated from ui/src/lib/grid.js by ui/scripts/build-shared.mjs: do not edit.
+  const { cleanGridConfig } = (() => {
+    const COLS_MIN = 4;
+    const COLS_MAX = 48;
+    const ROW_MIN = 16;
+    const ROW_MAX = 240;
+    const TABLET_MIN = 4;
+    const TABLET_MAX = 16;
+    const PHONE_MIN = 2;
+    const PHONE_MAX = 8;
+    const GRIDS = {
+      normal: { label: 'Normal', cols: 12, rowHeight: 104 },
+      fine: { label: 'Fine', cols: 24, rowHeight: 44 }, // 2 rows + a 16 px gap = 104 px: exact conversions
+      xfine: { label: 'Extra fine', cols: 48, rowHeight: 20 }, // 4 rows + 3 gaps of 8 px = 104 px
+    };
+    const BASE = GRIDS.normal;
+    const gapOf = (cols) => (cols > 24 ? 8 : 16);
     const whole = (v, min, max, def) => {
       const n = Math.round(Number(v));
       return n > 0 ? Math.min(max, Math.max(min, n)) : def;
     };
-    return {
-      gridCols: whole(c.gridCols, 4, 48, 12),
-      rowHeight: whole(c.rowHeight, 16, 240, 104),
-      tabletCols: whole(c.tabletCols, 4, 16, 0),
-      phoneCols: whole(c.phoneCols, 2, 8, 4),
+    const cleanGrid = (cols, rowHeight) => ({
+      cols: whole(cols, COLS_MIN, COLS_MAX, BASE.cols),
+      rowHeight: whole(rowHeight, ROW_MIN, ROW_MAX, BASE.rowHeight),
+    });
+    const cleanTablet = (v) => whole(v, TABLET_MIN, TABLET_MAX, 0);
+    const cleanPhone = (v) => whole(v, PHONE_MIN, PHONE_MAX, 4);
+    const cleanGridConfig = (c) => {
+      const { cols, rowHeight } = cleanGrid(c.gridCols, c.rowHeight);
+      return { gridCols: cols, rowHeight, tabletCols: cleanTablet(c.tabletCols), phoneCols: cleanPhone(c.phoneCols) };
     };
-  }
+    const tabletSpan = (width, cols, tablet) => Math.min(tablet, Math.max(1, Math.round((width * tablet) / cols)));
+    const phoneSpan = (g, cols, row, phone, compact) =>
+      compact && g.width * 4 <= cols && g.height * (row + gapOf(cols)) <= 120 ? phone >> 1 : phone;
+    return { cleanGridConfig };
+  })();
+  // /shared:grid
   const LAYOUT_KEYS = ['width', 'height', 'order', 'region', 'page', 'col', 'row', 'hideOn', 'phoneOrder', 'phoneHeight'];
   // free placement (#73): '' in node config = no position (auto-flow by order)
   const cellOf = (v) => (v === '' || v === null || v === undefined || isNaN(Number(v)) ? null : Number(v));
   // per-device layout (#105): hidden devices, position and rows on phones ('' in node config = automatic)
-  const DEVICE_IDS = ['phone', 'tablet'];
-  const hiddenOf = (v) => DEVICE_IDS.filter((d) => Array.isArray(v) && v.indexOf(d) > -1);
-  const deviceNum = (v, min, max) => (cellOf(v) === null ? '' : Math.max(min, Math.min(max, Math.round(Number(v)))));
+  const deviceNum = (v, key) => { const n = cellIn(v, LIMITS[key]); return n === null ? '' : n; };
   // what a new node or copy takes from the builder: only what is set, the node defaults do the rest
   function deviceCfg(c) {
     const o = {};
-    if (hiddenOf(c.hideOn).length) o.hideOn = hiddenOf(c.hideOn);
-    if (deviceNum(c.phoneOrder, 0, 999) !== '') o.phoneOrder = deviceNum(c.phoneOrder, 0, 999);
-    if (deviceNum(c.phoneHeight, 1, 99) !== '') o.phoneHeight = deviceNum(c.phoneHeight, 1, 99);
+    if (cleanHideOn(c.hideOn).length) o.hideOn = cleanHideOn(c.hideOn);
+    if (deviceNum(c.phoneOrder, 'phoneOrder') !== '') o.phoneOrder = deviceNum(c.phoneOrder, 'phoneOrder');
+    if (deviceNum(c.phoneHeight, 'phoneHeight') !== '') o.phoneHeight = deviceNum(c.phoneHeight, 'phoneHeight');
     return o;
   }
-  const REGION_IDS = ['main', 'side', 'band', 'left', 'right', 'col2'];
+  const { REGIONS, NAV_STYLES, DEVICES, cleanHideOn, LIMITS, clamp, cellIn } = window.TesseraEditor.rules;
+  const REGION_IDS = Object.keys(REGIONS);
   const PAGE_KEYS = ['layout', 'regions', 'fit', 'fullWidth', 'title', 'order', 'icon'];
-  const NAV_STYLES = ['topbar', 'sidebar', 'sidebar-topbar', 'kiosk'];
+  const NAV_IDS = NAV_STYLES.map((n) => n.id);
   const windows = new Set();
 
   // Widget types the editor can create: a type is missing when its node set is
@@ -252,7 +346,7 @@
         order: Number(n.order) || 0,
         col: cellOf(n.col),
         row: cellOf(n.row),
-        hideOn: hiddenOf(n.hideOn),
+        hideOn: cleanHideOn(n.hideOn),
         phoneOrder: cellOf(n.phoneOrder),
         phoneHeight: cellOf(n.phoneHeight),
         region: REGION_IDS.includes(n.region) ? n.region : 'main',
@@ -410,7 +504,7 @@
     RED.nodes.eachConfig((n) => {
       if (n.type !== 'tessera-base') return;
       out[n.id] = {
-        nav: NAV_STYLES.includes(n.nav) ? n.nav : 'topbar',
+        nav: NAV_IDS.includes(n.nav) ? n.nav : 'topbar',
         kioskRotate: Number(n.kioskRotate) || 0,
         title: n.title || 'tessera',
         theme: n.theme || 'dark',
@@ -458,7 +552,7 @@
         let v = changes[id][k];
         if (k === 'hideOn' || k === 'phoneOrder' || k === 'phoneHeight') {
           if (!n._def.defaults || !n._def.defaults[k]) return; // an extension without the keys
-          v = k === 'hideOn' ? hiddenOf(v) : deviceNum(v, k === 'phoneOrder' ? 0 : 1, k === 'phoneOrder' ? 999 : 99);
+          v = k === 'hideOn' ? cleanHideOn(v) : deviceNum(v, k);
           if (JSON.stringify(v) === JSON.stringify(n[k] === undefined ? (k === 'hideOn' ? [] : '') : n[k])) return;
           old[k] = n[k];
           n[k] = v;
@@ -470,8 +564,8 @@
           const pg = RED.nodes.node(v);
           if (!pg || pg.type !== 'tessera-page') return;
         } else if (k === 'col' || k === 'row') {
-          v = v === null || v === '' || isNaN(Number(v)) ? '' : Math.max(0, Math.min(k === 'col' ? 47 : 999, Math.round(Number(v))));
-        } else v = Math.max(k === 'order' ? 0 : 1, Math.min(k === 'width' ? 48 : 99, Math.round(Number(v) || 0)));
+          v = deviceNum(v, k);
+        } else v = clamp(Math.round(Number(v) || 0), LIMITS[k]);
         if (String(n[k]) === String(v)) return;
         old[k] = n[k];
         n[k] = v;
@@ -532,7 +626,7 @@
       const n = RED.nodes.node(id);
       if (!n || n.type !== 'tessera-base') return;
       const old = {};
-      if ('nav' in apps[id] && NAV_STYLES.includes(apps[id].nav) && n.nav !== apps[id].nav) {
+      if ('nav' in apps[id] && NAV_IDS.includes(apps[id].nav) && n.nav !== apps[id].nav) {
         old.nav = n.nav;
         n.nav = apps[id].nav;
       }

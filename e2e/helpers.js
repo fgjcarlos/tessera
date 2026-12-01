@@ -80,4 +80,27 @@ async function deployFlows(request, flows) {
   }
 }
 
-module.exports = { openTesseraSidebar, settledBox, deployFlows };
+const flows = async (request) => (await request.get('/flows')).json();
+
+// For a spec that deploys or edits the flow of the shared Node-RED instance: remembers the flow as
+// found and puts it back after the spec's tests (and before each one with `each`). With `fixture`
+// (a flow array), deploys it first. Call it at the top level of the spec. Returns `original()`.
+function useFlow(test, { fixture, each = false } = {}) {
+  let original;
+  const restore = (request) => deployFlows(request, original);
+  test.beforeAll(async ({ request }) => {
+    original = await flows(request);
+    if (fixture) await deployFlows(request, fixture);
+  });
+  if (each) test.beforeEach(({ request }) => restore(request));
+  test.afterAll(({ request }) => restore(request));
+  return { original: () => original };
+}
+
+// Collects console errors and uncaught page errors of `page` into `problems` (for a final empty-check).
+const watchErrors = (problems) => (page, where) => {
+  page.on('console', (m) => m.type() === 'error' && problems.push(`${where} console: ${m.text()}`));
+  page.on('pageerror', (e) => problems.push(`${where} pageerror: ${e.message}`));
+};
+
+module.exports = { openTesseraSidebar, settledBox, deployFlows, flows, useFlow, watchErrors };

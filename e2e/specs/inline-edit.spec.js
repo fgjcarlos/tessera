@@ -3,26 +3,14 @@
 // inspector's path, Esc cancels, one undo step (and redo), plain text only, shortcuts don't leak out of the editor,
 // Apply & deploy writes the node config. A second test checks the phone width in the light theme.
 const { test, expect } = require('@playwright/test');
-const { openTesseraSidebar, settledBox, deployFlows } = require('../helpers');
+const { openTesseraSidebar, settledBox, flows, useFlow, watchErrors } = require('../helpers');
 
 const PAGE_ID = 'e2e_inline_page';
 
-let original; // the flow as found: restored afterwards, the instance is shared with other specs
-const flows = async (request) => (await request.get('/flows')).json();
-
-test.beforeAll(async ({ request }) => {
-  original = await flows(request);
-});
-
-test.afterAll(async ({ request }) => {
-  await deployFlows(request, original);
-});
+useFlow(test);
 
 async function openBuilder(editor, context, problems, pageId = PAGE_ID, path = 'inline', widgets = 3) {
-  const watch = (p, where) => {
-    p.on('console', (m) => m.type() === 'error' && problems.push(`${where} console: ${m.text()}`));
-    p.on('pageerror', (e) => problems.push(`${where} pageerror: ${e.message}`));
-  };
+  const watch = watchErrors(problems);
   watch(editor, 'editor');
   await openTesseraSidebar(editor);
   const row = editor.locator(`.tessera-page[data-id="${pageId}"]`);

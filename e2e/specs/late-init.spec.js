@@ -3,17 +3,9 @@
 // The post-deploy frames are held (routeWebSocket), the user moves a slider, then they are released in order.
 // The page and flow are e2e/fixtures/roundtrip.flow.json.
 const { test, expect } = require('@playwright/test');
-const { deployFlows } = require('../helpers');
+const { useFlow } = require('../helpers');
 
-let original; // the flow as found: restored afterwards, the instance is shared with other specs
-
-test.beforeAll(async ({ request }) => {
-  original = await (await request.get('/flows')).json();
-});
-
-test.afterAll(async ({ request }) => {
-  await deployFlows(request, original);
-});
+const { original } = useFlow(test);
 
 test.beforeEach(async ({ request }) => {
   expect((await request.post('/inject/e2e_rt_reset')).ok()).toBe(true); // switch off, slider 0
@@ -44,7 +36,7 @@ test('a stale init held back, then the echo of a local change: the widget ends o
 
   // deploy: the hub rebuilds the widgets and sends a fresh `init` (value 0) 250 ms later: hold it
   holding = true;
-  const res = await request.post('/flows', { data: original, headers: { 'Node-RED-Deployment-Type': 'full' } });
+  const res = await request.post('/flows', { data: original(), headers: { 'Node-RED-Deployment-Type': 'full' } });
   expect(res.ok()).toBe(true);
   await expect.poll(types, { message: 'the post-deploy init reaches the page' }).toContain('init');
 

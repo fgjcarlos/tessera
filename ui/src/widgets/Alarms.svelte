@@ -101,7 +101,7 @@
         {/if}
       </li>
     {:else}
-      <li class="empty">
+      <li class="h-full min-h-[120px] flex flex-col items-center justify-center gap-2 text-[13px] text-faint">
         {#if tab === 'active'}
           <Icon name="shield-check" size={22} />
           <span>{p.emptyText || 'No active alarms'}</span>
@@ -317,17 +317,6 @@
   }
   .badge.done {
     border-color: transparent;
-    color: var(--faint);
-  }
-  .empty {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-    height: 100%;
-    min-height: 120px;
-    font-size: 13px;
     color: var(--faint);
   }
   @media (prefers-reduced-motion: reduce) {

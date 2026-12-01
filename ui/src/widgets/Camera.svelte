@@ -256,9 +256,4 @@
       transform: rotate(360deg);
     }
   }
-  @media (prefers-reduced-motion: reduce) {
-    .status :global(.spin) {
-      animation: none;
-    }
-  }
 </style>
