@@ -32,7 +32,12 @@ test('the dialogs show the old nav "kiosk" as top bar + Kiosk by default and wri
   page,
 }) => {
   await openTesseraSidebar(page);
-  const open = (type, id) => page.evaluate(([t, i]) => RED.editor.editConfig('', t, i), [type, id]);
+  // A closed dialog stays in the DOM for 250 ms; one opened meanwhile is filled in through ids the old one still owns
+  // (its title reads empty, its buttons are missing): wait for the tray to be gone, as a person would.
+  const open = async (type, id) => {
+    await expect(page.locator('.red-ui-tray')).toHaveCount(0);
+    await page.evaluate(([t, i]) => RED.editor.editConfig('', t, i), [type, id]);
+  };
   const nodeOf = (id) => page.evaluate((i) => ({ ...RED.nodes.node(i) }), id);
 
   await open('tessera-base', 'e2e_ke_base');
