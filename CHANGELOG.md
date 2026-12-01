@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-01
+
+**The builder.** The visual builder gets the tools of an editor: redo, copy and paste across pages, duplicate page, align and distribute, copy style, inline editing and a context menu. Layouts can differ per device, with Tablet and Phone previews (landscape and a list of real device sizes) and `?preview` to see the live dashboard in a device frame. The grid takes any number of columns from 4 to 48, with its own columns for tablets and phones. Kiosk is now the app in full screen, which **removes page rotation**. End-to-end tests run on Node-RED 4 and 5.
+
 ### Added
 
 - **Kiosk is the app in full screen** (#151): open the dashboard with `?kiosk` and the first click, tap or key press puts the browser in full screen (browsers only allow it after a gesture); `?kiosk=0` turns it off for a screen, and the app's new **Kiosk by default** (`kioskDefault`, off by default; layout picker in the builder, dialog in Node-RED) makes every screen start in kiosk. It works with every navigation style, which stays visible. A **full-screen button** (⛶, `aria-pressed`, "Full screen" / "Exit full screen") next to the theme switch enters and exits full screen on any dashboard; it is hidden where the Fullscreen API is missing (iPhone Safari). For unattended screens start the browser in kiosk mode (`chromium --kiosk <url>`), documented in *Layout → Kiosk*. `catalog.json` documents `kioskDefault` and lists `nav: 'kiosk'` under `app.navDeprecated`. A dashboard saved with `nav: 'kiosk'` is read as Top bar + Kiosk by default (the dialog shows it so, and the first change from the builder writes it); tools that still write it keep working, but it is deprecated. The builder bridge is now version 22: reload the Node-RED editor tab after upgrading.
@@ -156,7 +160,8 @@ First public preview.
 - Documentation site with live component demos.
 - Example flow (Import → Examples) with a simulated plant.
 
-[Unreleased]: https://github.com/fgjcarlos/tessera/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/fgjcarlos/tessera/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/fgjcarlos/tessera/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/fgjcarlos/tessera/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/fgjcarlos/tessera/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/fgjcarlos/tessera/compare/v0.2.0...v0.3.0
