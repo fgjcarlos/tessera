@@ -106,7 +106,11 @@
       title: { value: 'tessera' },
       path: { value: 'tessera', required: true },
       theme: { value: 'dark' },
-      accent: { value: 'teal' },
+      accent: { value: 'teal', validate: function (v) { return !v || /^(teal|blue|violet|amber|#[0-9a-f]{3}|#[0-9a-f]{6})$/i.test(String(v).trim()); } },
+      logo: { value: '', validate: function (v) { return !v || /^https?:\/\/[^\s\\]+$/i.test(v) || !/^([a-z][a-z0-9+.-]*:|\/\/|.*[\s\\])/i.test(v); } },
+      logoDark: { value: '', validate: function (v) { return !v || /^https?:\/\/[^\s\\]+$/i.test(v) || !/^([a-z][a-z0-9+.-]*:|\/\/|.*[\s\\])/i.test(v); } },
+      shortName: { value: '' },
+      css: { value: '' },
       nav: { value: 'topbar' },
       kioskDefault: { value: false },
       gridCols: { value: 12 },
@@ -125,6 +129,18 @@
       // desktop grid, phones have 4); nothing is written unless the dialog is saved
       if (this.tabletCols === undefined) $('#node-config-input-tabletCols').val(0);
       if (this.phoneCols === undefined) $('#node-config-input-phoneCols').val(4);
+      // accent (#93): the field holds a preset name or a #hex; the presets and the colour picker write to it
+      const $accent = $('#node-config-input-accent');
+      const $picker = $('#node-config-input-accentPicker');
+      const PRESET_HEX = { teal: '#2dd4bf', blue: '#60a5fa', violet: '#a78bfa', amber: '#fbbf24' };
+      const showAccent = function () {
+        const v = String($accent.val()).trim().toLowerCase();
+        $picker.val(/^#[0-9a-f]{6}$/.test(v) ? v : PRESET_HEX[v] || PRESET_HEX.teal);
+      };
+      $accent.on('input', showAccent);
+      $picker.on('input', function () { $accent.val(this.value).trigger('input'); });
+      $('#node-config-accent-presets button').on('click', function () { $accent.val($(this).data('accent')).trigger('input'); });
+      showAccent();
     },
   });
 
@@ -217,12 +233,19 @@
   <div class="form-row"><label for="node-config-input-theme">Theme</label>
     <select id="node-config-input-theme"><option value="dark">Dark</option><option value="light">Light</option><option value="system">System</option></select></div>
   <div class="form-row"><label for="node-config-input-accent">Accent</label>
-    <select id="node-config-input-accent"><option value="teal">Teal</option><option value="blue">Blue</option><option value="violet">Violet</option><option value="amber">Amber</option></select></div>
+    <input type="text" id="node-config-input-accent" placeholder="teal or #rrggbb" style="width:110px">
+    <input type="color" id="node-config-input-accentPicker" aria-label="Pick an accent colour" style="width:40px;padding:0 2px">
+    <span id="node-config-accent-presets"><button type="button" class="red-ui-button red-ui-button-small" data-accent="teal">Teal</button> <button type="button" class="red-ui-button red-ui-button-small" data-accent="blue">Blue</button> <button type="button" class="red-ui-button red-ui-button-small" data-accent="violet">Violet</button> <button type="button" class="red-ui-button red-ui-button-small" data-accent="amber">Amber</button></span></div>
+  <div class="form-row"><label for="node-config-input-logo">Logo</label><input type="text" id="node-config-input-logo" placeholder="/logo.svg or https://…"></div>
+  <div class="form-row"><label for="node-config-input-logoDark">Dark logo</label><input type="text" id="node-config-input-logoDark" placeholder="optional: used in the dark theme"></div>
+  <div class="form-row"><label for="node-config-input-shortName">Short name</label><input type="text" id="node-config-input-shortName" placeholder="optional: home screen / app name" style="width:200px"></div>
   <div class="form-row"><label for="node-config-input-nav">Navigation</label>
     <select id="node-config-input-nav"><option value="topbar">Top bar</option><option value="sidebar">Sidebar</option><option value="sidebar-topbar">Sidebar + top bar</option></select></div>
   <div class="form-row"><label>&nbsp;</label><label for="node-config-input-kioskDefault" style="width:auto"><input type="checkbox" id="node-config-input-kioskDefault" style="width:auto"> Kiosk by default: full screen on the first click (<code>?kiosk=0</code> turns it off on a screen)</label></div>
   <div class="form-row"><label for="node-config-input-gridCols">Grid</label><input type="number" id="node-config-input-gridCols" min="4" max="48" style="width:70px"> columns (4–48) &nbsp; rows of <input type="number" id="node-config-input-rowHeight" min="16" max="240" style="width:70px"> px (16–240)</div>
   <div class="form-row"><label for="node-config-input-tabletCols">Tablet</label><input type="number" id="node-config-input-tabletCols" min="0" max="16" style="width:70px"> columns (4–16; 0 = the desktop grid) &nbsp; <label for="node-config-input-phoneCols" style="width:auto">Phone</label> <input type="number" id="node-config-input-phoneCols" min="2" max="8" style="width:70px"> columns (2–8)</div>
+  <div class="form-row"><label for="node-config-input-css" style="vertical-align:top">Custom CSS</label><textarea id="node-config-input-css" rows="4" spellcheck="false" style="width:70%;font-family:monospace" placeholder="advanced, unsupported"></textarea></div>
+  <div class="form-tips"><b>Branding.</b> The accent is a preset or any colour: the dashboard derives the soft background and text-on-accent colours so they stay readable (WCAG AA) in dark and light, so a very light or very dark colour is shown adjusted. Logos are a path served by Node-RED (<code>/logo.svg</code>, <code>httpStatic</code>) or an <code>http(s)</code> URL; the title is its alt text. <b>Custom CSS</b> is served as a stylesheet after the theme: it can restyle anything, may break between versions and is not supported.</div>
   <div class="form-tips">Widget sizes and positions are in grid cells. Change the grid from the builder (<b>Edit layout</b> → layout picker → <i>Grid</i>) to convert them so pages keep their look; here they are kept as numbers. Above 24 columns the gap between cells is 8 px instead of 16. A tablet with its own column count lays widgets out in reading order, scaled to it; phones always do.</div>
 </script>
 

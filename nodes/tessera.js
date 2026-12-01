@@ -8,6 +8,7 @@ const tessera = require('./lib/hub');
 // Generated from ui/src/lib/grid.js (ui/scripts/build-shared.mjs).
 const { cleanGridConfig } = require('./lib/shared/grid');
 const { cleanNav } = require('./lib/shared/rules');
+const { cleanBrand } = require('./lib/brand');
 
 module.exports = function (RED) {
   const { hub, registered, mountStatic, cleanRegions, num, pick, toBool, PAGE_LAYOUTS, defineWidget } = tessera(RED);
@@ -15,10 +16,15 @@ module.exports = function (RED) {
   function NruiBase(config) {
     RED.nodes.createNode(this, config);
     const p = (config.path || 'tessera').replace(/^\/+|\/+$/g, '') || 'tessera';
+    // accent (a preset or a #hex), logo, logoDark, shortName and the `brand` version of the stylesheet (#93)
+    const brand = cleanBrand(config);
+    for (const k of brand.rejected)
+      RED.log.warn(`[tessera] ${k} ignored (logos: a relative path or http(s) URL; css: up to 50000 characters)`);
+    hub.brand = brand.sheet;
     hub.app = {
       title: config.title || 'tessera',
       theme: config.theme || 'dark',
-      accent: config.accent || 'teal',
+      ...brand.app,
       // nav + kioskDefault; the old nav 'kiosk' is the top bar in kiosk (#151). Old keys (kioskRotate, a page's kiosk) are ignored
       ...cleanNav(config),
       ...cleanGridConfig(config),

@@ -53,6 +53,13 @@ Node-RED runtime                                   Navegador (SPA Svelte)
 Servidor → cliente
 - `{t:"init", app, pages:[...], widgets:[{id,type,page,order,width,height,props,state}]}`
   al conectar y tras cada deploy (cambio de esquema).
+- `app` (en `init`): `title`, `theme`, `accent`, navegación y grid, más la marca (#93), campos aditivos:
+  `accent` es un preset (`teal`, `blue`, `violet`, `amber`) o un color `#rrggbb` (el runtime lo normaliza);
+  `logo`, `logoDark` (URL relativa o http(s); otras se descartan) y `shortName`, solo si se definen; `brand` es un
+  hash de la hoja de estilos de marca (`""` si no hay). La hoja `/<path>/brand.css` (mismo origen, `no-cache`) la
+  genera el runtime: la rampa del acento calculada para oscuro y claro con contraste AA (el cliente no calcula
+  nada) y el CSS personalizado del autor (sin soporte). `index.html` se sirve con `?v=<brand>` en su enlace y el
+  cliente lo actualiza cuando un deploy cambia `brand`.
 - `{t:"state", id, state}` — nuevo estado completo de un widget.
   Si lo provoca un evento del navegador (`msg` sin `_client`), también se devuelve al que lo envió
   (eco): llega después de cualquier `init` anterior en el mismo socket y lo corrige (#140). Un

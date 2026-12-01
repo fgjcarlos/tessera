@@ -155,6 +155,8 @@ export async function buildCatalog() {
         'Kiosk is the app in browser full screen, nothing else: the navigation stays visible. ?kiosk on the dashboard URL turns it on for that screen, ?kiosk=0 turns it off, otherwise kioskDefault (default false) decides. Browsers only allow full screen after a user gesture, so the first click or key press on a kiosk screen asks for it; a full-screen button in the navigation (any dashboard, hidden where the Fullscreen API is missing) enters and leaves it. For an unattended screen start the browser itself in kiosk mode (chromium --kiosk <url>)',
       themes: THEMES,
       accents: ACCENTS,
+      branding:
+        "accent is a preset (accents) or any hex colour, #rrggbb or #rgb (anything else is teal): the runtime derives the dark and light token ramps (--accent, --accent-fg, --accent-soft, --series-1) and nudges the lightness so text on the accent and the accent on every surface keep WCAG AA (4.5:1), so a very light or dark colour is shown adjusted. logo and logoDark (the dark theme's, optional) are image URLs: a path relative to the dashboard (/logo.svg, served by Node-RED httpStatic) or http(s); data:, javascript: and //host are dropped. Shown in the top bar and the sidebar, alt text = the title. shortName is the short app name (30 characters) for the home screen / PWA manifest. css is advanced and unsupported: stylesheet text served after the theme at /<path>/brand.css (up to 50000 characters); selectors and tokens may change between versions. The app object of `init` carries accent, logo, logoDark, shortName (only when set) and brand (a hash of the stylesheet, '' when there is none: the browser puts it in the stylesheet URL)",
     },
     page: {
       node: 'tessera-page',

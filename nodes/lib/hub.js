@@ -12,6 +12,7 @@ const { WebSocketServer } = require('ws');
 const serveStatic = require('serve-static');
 // Generated from ui/src/lib/rules.js (ui/scripts/build-shared.mjs).
 const rules = require('./shared/rules');
+const { withBrandVersion } = require('./brand');
 
 const { REGIONS, PAGE_LAYOUTS, LIMITS, cleanHideOn, cellIn, clamp, toBool } = rules;
 const REGION_IDS = Object.keys(REGIONS);
@@ -28,6 +29,7 @@ function init(RED) {
   // are closed/created; clients receive a fresh `init` after changes settle.
   const hub = {
     app: { title: 'tessera', theme: 'dark', path: 'tessera' },
+    brand: '', // the brand stylesheet (nodes/lib/brand.js): custom accent ramp + the CSS hook, served at /<path>/brand.css
     pages: new Map(), // id -> { id, title, path, order }
     widgets: new Map(), // id -> { node, def, state }
     notifiers: new Map(), // id -> notification node handler (no page, not in init)
@@ -140,6 +142,10 @@ function init(RED) {
         }
       });
     });
+    // Branding (#93): one same-origin stylesheet; `app.brand` (a hash of it) is in its URL, so a deploy refreshes it.
+    RED.httpNode.get(`/${p}/brand.css`, (req, res) => {
+      res.set({ 'Content-Type': 'text/css; charset=utf-8', 'Cache-Control': 'no-cache' }).send(hub.brand);
+    });
     // Extension packages' browser modules (and the files next to them): /<path>/ext/<type>/<file>
     RED.httpNode.use(`/${p}/ext`, (req, res, next) => {
       const m = /^\/([^/]+)(\/.*)$/.exec(req.url);
@@ -148,7 +154,19 @@ function init(RED) {
       req.url = m[2];
       ext.serve(req, res, next);
     });
-    RED.httpNode.use(`/${p}`, serveStatic(DIST, { index: 'index.html' }));
+    const files = serveStatic(DIST, { index: 'index.html' });
+    RED.httpNode.use(`/${p}`, (req, res, next) => {
+      // the app page carries the brand stylesheet's version (#93); a path without the slash is the static server's redirect
+      const url = req.originalUrl.split('?')[0];
+      if (url !== `${nodeRoot}/${p}/` && url !== `${nodeRoot}/${p}/index.html`) return files(req, res, next);
+      fs.readFile(path.join(DIST, 'index.html'), 'utf8', (err, html) => {
+        if (err) return next();
+        res
+          .set('Cache-Control', 'no-cache')
+          .type('html')
+          .send(withBrandVersion(html, hub.app.brand ?? ''));
+      });
+    });
     if (!fs.existsSync(path.join(DIST, 'index.html'))) {
       RED.log.warn('[tessera] dist/ not built: run `npm run build`');
     }
