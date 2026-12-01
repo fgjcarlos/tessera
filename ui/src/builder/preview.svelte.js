@@ -2,19 +2,19 @@
 
 /**
  * Preview devices: `width` × `height` is the frame's content box in px (portrait; the page's container
- * size). `quick` ones are the buttons of the toolbar, the others are in its list. Desktop has no frame.
+ * size). `quick` ones are the buttons of the toolbar, the others are in its list (`kind`: its group; the size is in the width × height fields). Desktop has no frame.
  */
 export const DEVICES = [
   { id: 'desktop', label: 'Desktop', title: 'Desktop', icon: 'monitor', width: null, quick: true },
   { id: 'tablet', label: 'Tablet', title: 'Tablet (768 px)', icon: 'tablet', width: 768, height: 1024, quick: true },
   { id: 'phone', label: 'Phone', title: 'Phone (390 px)', icon: 'smartphone', width: 390, height: 844, quick: true },
-  { id: 'iphone-se', label: 'iPhone SE (375×667)', width: 375, height: 667 },
-  { id: 'iphone-15', label: 'iPhone 15 (393×852)', width: 393, height: 852 },
-  { id: 'pixel-8', label: 'Pixel 8 (412×915)', width: 412, height: 915 },
-  { id: 'galaxy-s24', label: 'Galaxy S24 (360×780)', width: 360, height: 780 },
-  { id: 'ipad-mini', label: 'iPad mini (744×1133)', width: 744, height: 1133 },
-  { id: 'ipad-air', label: 'iPad Air (820×1180)', width: 820, height: 1180 },
-  { id: 'galaxy-tab-s9', label: 'Galaxy Tab S9 (800×1280)', width: 800, height: 1280 },
+  { id: 'iphone-se', label: 'iPhone SE', kind: 'phone', width: 375, height: 667 },
+  { id: 'iphone-15', label: 'iPhone 15', kind: 'phone', width: 393, height: 852 },
+  { id: 'pixel-8', label: 'Pixel 8', kind: 'phone', width: 412, height: 915 },
+  { id: 'galaxy-s24', label: 'Galaxy S24', kind: 'phone', width: 360, height: 780 },
+  { id: 'ipad-mini', label: 'iPad mini', kind: 'tablet', width: 744, height: 1133 },
+  { id: 'ipad-air', label: 'iPad Air', kind: 'tablet', width: 820, height: 1180 },
+  { id: 'galaxy-tab-s9', label: 'Galaxy Tab S9', kind: 'tablet', width: 800, height: 1280 },
 ];
 
 export const MIN = 240;

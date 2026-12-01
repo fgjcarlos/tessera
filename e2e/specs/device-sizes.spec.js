@@ -37,14 +37,14 @@ const resizable = (page) => cell(page, 'a').getByRole('button', { name: /^Resize
 test('pick a device from the list: frame size, layout class and the picker shows it', async ({ page }) => {
   await open(page);
   await expect(picker(page)).toHaveValue('');
-  await picker(page).selectOption({ label: 'iPhone SE (375×667)' });
+  await picker(page).selectOption({ label: 'iPhone SE' });
   await expect(frame(page)).toHaveAttribute('data-device-frame', 'iphone-se');
   expect(await size(page)).toEqual([375, 667]);
   await expect(width(page)).toHaveValue('375');
   await expect(height(page)).toHaveValue('667');
   expect(await layout(page)).toBe('phone');
 
-  await picker(page).selectOption({ label: 'iPad Air (820×1180)' });
+  await picker(page).selectOption({ label: 'iPad Air' });
   expect(await size(page)).toEqual([820, 1180]);
   expect(await layout(page)).toBe('tablet');
 
@@ -148,7 +148,7 @@ test('rotate swaps width and height, also for a custom size', async ({ page }) =
 
 test('the choice is remembered in this browser', async ({ page }) => {
   await open(page);
-  await picker(page).selectOption({ label: 'Pixel 8 (412×915)' });
+  await picker(page).selectOption({ label: 'Pixel 8' });
   await width(page).fill('450');
   await width(page).press('Enter');
   await page.reload();
@@ -159,4 +159,96 @@ test('the choice is remembered in this browser', async ({ page }) => {
   await page.reload();
   await expect(cell(page, 's')).toBeVisible();
   await expect(frame(page)).toHaveCount(0);
+});
+
+// The device picker is a closed <select>: the chosen device's name must fit in it, and the open list
+// groups the devices under Phones and Tablets.
+test('the picker shows every device name unclipped and groups phones and tablets', async ({ page }) => {
+  await open(page);
+  const groups = await picker(page).evaluate((el) =>
+    [...el.querySelectorAll('optgroup')].map((g) => [g.label, [...g.querySelectorAll('option')].map((o) => o.label)]),
+  );
+  expect(groups.map((g) => g[0])).toEqual(['Phones', 'Tablets']);
+  expect(groups[0][1]).toContain('iPhone SE');
+  expect(groups[1][1]).toContain('iPad Air');
+  const names = groups.flatMap((g) => g[1]);
+  expect(names.length).toBe(7);
+  for (const label of names) {
+    await picker(page).selectOption({ label });
+    await expect(picker(page)).not.toHaveValue('');
+    const [sw, cw] = await picker(page).evaluate((el) => [el.scrollWidth, el.clientWidth]);
+    expect(sw, `${label} fits`).toBeLessThanOrEqual(cw);
+    // the text itself, not the select's padding: a long name must not be cut by the select box
+    const fits = await picker(page).evaluate((el) => {
+      const c = document.createElement('canvas').getContext('2d');
+      const s = getComputedStyle(el);
+      c.font = `${s.fontWeight} ${s.fontSize} ${s.fontFamily}`;
+      const text = el.selectedOptions[0].label;
+      return (
+        el.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight) - 24 >= // 24: the arrow
+        c.measureText(text).width
+      );
+    });
+    expect(fits, `${label} is not clipped`).toBe(true);
+  }
+});
+
+// Changing the page layout in a phone or tablet preview: the region handles are desktop chrome (the page
+// is one column there) and must not stick out of the frame and make it scroll sideways.
+for (const [name, w] of [
+  ['Phone', 390],
+  ['Tablet', 768],
+]) {
+  test(`${name} preview: no layout makes the frame scroll sideways`, async ({ page }) => {
+    await open(page);
+    await group(page).getByRole('button', { name }).click();
+    await expect(frame(page)).toHaveCSS('width', `${w}px`);
+    const layoutSelect = page
+      .locator('.field', { has: page.locator('.lbl', { hasText: /^Layout$/ }) })
+      .locator('select');
+    for (const l of [
+      'Grid',
+      'Sidebar left',
+      'Sidebar right',
+      'Top band',
+      'Band + sidebar',
+      'Three columns',
+      'Two columns',
+    ]) {
+      await layoutSelect.selectOption({ label: l });
+      await expect(page.locator('.page-grid')).toBeVisible();
+      await expect
+        .poll(() => frame(page).evaluate((el) => el.scrollWidth - el.clientWidth), { message: `${name}, ${l}` })
+        .toBeLessThanOrEqual(0);
+      await expect(page.getByRole('separator', { name: /^Resize / })).toHaveCount(0);
+    }
+  });
+}
+
+test('the region handles are still there at a desktop-class width', async ({ page }) => {
+  await open(page);
+  await layoutSelectFor(page, 'Sidebar left');
+  await expect(page.getByRole('separator', { name: /^Resize / })).toHaveCount(1);
+  await group(page).getByRole('button', { name: 'Phone' }).click();
+  await expect(page.getByRole('separator', { name: /^Resize / })).toHaveCount(0);
+});
+
+function layoutSelectFor(page, label) {
+  return page
+    .locator('.field', { has: page.locator('.lbl', { hasText: /^Layout$/ }) })
+    .locator('select')
+    .selectOption({ label });
+}
+
+// The region's width tag (e.g. "340 px") is desktop chrome too: tablet and phone stack the regions.
+test('the region width tag shows only in the desktop layout', async ({ page }) => {
+  await open(page);
+  const tag = page.locator('.region-size');
+  await expect(tag).toHaveText('340 px');
+  for (const name of ['Phone', 'Tablet']) {
+    await group(page).getByRole('button', { name }).click();
+    await expect(tag).toHaveCount(0);
+  }
+  await group(page).getByRole('button', { name: 'Desktop' }).click();
+  await expect(tag).toHaveText('340 px');
 });
