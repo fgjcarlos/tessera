@@ -7,6 +7,7 @@
   import { layout, geom, pageGeom, appGeom } from '../lib/edit-state.svelte.js';
   import { ui } from '../lib/store.svelte.js';
   import { GAP } from '../lib/grid.js';
+  import { phoneRanks } from '../lib/device.js';
   import { REGIONS, template, gridStyle, regionFor } from '../lib/regions.js';
 
   // builder: the builder module in edit mode (null for plain dashboards).
@@ -31,6 +32,10 @@
     Object.fromEntries(regionIds.map((id) => [id, sorted.filter((x) => regionFor(x.g.region, pg.layout) === id)])),
   );
   const isStack = (id) => REGIONS[id].kind === 'stack';
+  // Per-device layout (#105): the phone order of each region (CSS `order`).
+  const ranks = $derived(
+    Object.assign({}, ...regionIds.map((id) => phoneRanks(byRegion[id].map(({ w, g }) => ({ id: w.id, ...g }))))),
+  );
 
   // Start loading every widget type on the page at once (not one after another).
   $effect(() => {
@@ -99,12 +104,16 @@
         class="cell"
         class:pending={w.pending}
         class:placed={placed(g) && !isStack(region)}
+        class:hide-phone={!editing && g.hideOn.includes('phone')}
+        class:hide-tablet={!editing && g.hideOn.includes('tablet')}
         data-cell={w.id}
         style:--cs={g.col != null ? g.col + 1 : null}
         style:--rs={g.row != null ? g.row + 1 : null}
         style:--w={g.width}
         style:--w-sm={spanSm(w, g)}
         style:--h={g.height}
+        style:--h-sm={editing ? null : g.phoneHeight}
+        style:--po={editing ? null : ranks[w.id]}
         animate:flip={{ duration: editing ? 180 : 0 }}
       >
         <Widget {w} />
@@ -234,6 +243,21 @@
   }
   .cell {
     position: relative;
+  }
+  /* per-device layout (#105): every device rule is here. Phone < 768 px, tablet 768–1023 px. */
+  @media (max-width: 767px) {
+    .cell {
+      order: var(--po);
+      grid-row: span var(--h-sm, var(--h));
+    }
+    .cell.hide-phone {
+      display: none;
+    }
+  }
+  @media (min-width: 768px) and (max-width: 1023px) {
+    .cell.hide-tablet {
+      display: none;
+    }
   }
   /* free placement (#73): from tablet width up, a placed widget sits in its cell */
   @media (min-width: 768px) {

@@ -109,6 +109,18 @@ Below 768 px the grid becomes 4 columns and widgets go one after another in read
 - everything else takes the **full** width;
 - page sidebars stack below (right) or above (left) the grid.
 
+### Per device
+
+Optional, per widget, to tune the phone and tablet layouts (empty = the same as desktop). A phone is a window under 768 px wide, a tablet 768–1023 px:
+
+| Property | Meaning |
+|---|---|
+| `hideOn` | `phone` and/or `tablet`: the widget is not shown on those devices (in the editor, pick them in **Phone → Hide on**) |
+| `phoneOrder` | its position on phones, counted from 0. A widget without it keeps its reading position; on a tie, the widgets with `phoneOrder` go first |
+| `phoneHeight` | rows on phones instead of `height` |
+
+For example, `phoneOrder: 0` brings a widget to the top of a phone, and `phoneHeight: 3` gives a chart more room there. The [builder](/tessera/builder/) shows every widget, whatever the window width.
+
 ## Recommended sizes
 
 | Widget | Size |

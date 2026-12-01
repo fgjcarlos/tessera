@@ -807,6 +807,25 @@ test('free placement: col and row from config (cleaned), or null', async () => {
   ws.close();
 });
 
+test('per-device layout (#105): hideOn, phoneOrder and phoneHeight reach init, cleaned', async () => {
+  const mk = (cfg) => create('tessera-stat', { page: page.id, label: 'Dev', ...cfg });
+  const both = mk({ hideOn: ['tablet', 'phone'], phoneOrder: '2', phoneHeight: 3 });
+  const bad = mk({ hideOn: ['desktop', 'phone', 7, 'phone'], phoneOrder: -4, phoneHeight: 0 });
+  const junk = mk({ hideOn: 'phone', phoneOrder: 'x', phoneHeight: 'y' });
+  const plain = mk({ hideOn: [], phoneOrder: '', phoneHeight: '' });
+  const old = mk({}); // a node saved before #105
+  await sleep(300);
+  const ws = await client();
+  const w = (n) => ws.inbox[0].widgets.find((x) => x.id === n.id);
+  const dev = (n) => [w(n).hideOn, w(n).phoneOrder, w(n).phoneHeight];
+  assert.deepEqual(dev(both), [['phone', 'tablet'], 2, 3]);
+  assert.deepEqual(dev(bad), [['phone'], 0, null]);
+  assert.deepEqual(dev(junk), [[], null, null]);
+  assert.deepEqual(dev(plain), [[], null, null]);
+  assert.deepEqual(dev(old), [[], null, null]);
+  ws.close();
+});
+
 test('dashboard grid: gridCols and rowHeight cleaned on the base node; widths up to 24', async () => {
   const keep = { ...require('../nodes/lib/hub')(fakeRED()).hub.app };
   create('tessera-base', {
