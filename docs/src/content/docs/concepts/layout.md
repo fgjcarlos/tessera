@@ -21,7 +21,7 @@ Widgets without `col`/`row` (dashboards made before Tessera 0.4, or nodes create
 
 ## Grid size
 
-For finer steps, pick another grid for the whole dashboard: in the builder, open the layout picker (toolbar) → **Grid**, or *Page & app* in the inspector.
+For finer steps, pick another grid for the whole dashboard: in the builder, open **Dashboard settings** (toolbar) → *Layout* → **Grid**, or **Dashboard settings…** in the inspector.
 
 | Grid | Columns | Row height |
 |---|---|---|
@@ -40,7 +40,7 @@ You don't have to type numbers: the [visual builder](/tessera/builder/) lets you
 
 ## Navigation
 
-Choose how people move between pages on the **app** config node, or visually from the layout editor (toolbar → layout picker → *Navigation*). Every style has a full-screen button next to the theme switch (see [Kiosk](#kiosk)).
+Choose how people move between pages on the **app** config node, or visually from the layout editor (toolbar → **Dashboard settings** → *Navigation*). Every style has a full-screen button next to the theme switch (see [Kiosk](#kiosk)).
 
 ### Top bar
 
@@ -71,7 +71,7 @@ Give each page an **icon** (any [Lucide](https://lucide.dev/icons) name) on the 
 Kiosk is the app in **browser full screen**, nothing else: the page gets the whole display and the dashboard's navigation (top bar or sidebar) stays where it is, so people can still go to any page. It works with every navigation style.
 
 - **Per screen**: open the dashboard with `?kiosk` (for example `/tessera/?kiosk`) to turn it on, or `?kiosk=0` to turn it off.
-- **Kiosk by default** on the **app** config node (off unless you turn it on): every screen starts in kiosk unless it is opened with `?kiosk=0`. Set it in the layout editor too (toolbar → layout picker).
+- **Kiosk by default** on the **app** config node (off unless you turn it on): every screen starts in kiosk unless it is opened with `?kiosk=0`. Set it in the layout editor too (toolbar → **Dashboard settings** → *Navigation*).
 - **The first click, tap or key press** puts the browser in full screen. Browsers only allow full screen after a user gesture, so a page cannot do it by itself on load; it asks once, and if you leave full screen (Esc) it does not ask again.
 - **The full-screen button** (⛶) in the navigation enters and exits full screen on any dashboard, kiosk or not. It is hidden in browsers without the Fullscreen API (for example iPhone Safari).
 - **Unattended screens** (a wall display, a panel that restarts on its own) cannot wait for a click: start the browser itself in kiosk mode, for example `chromium --kiosk http://localhost:1880/tessera/`.
@@ -119,7 +119,7 @@ Below 768 px the grid becomes **4 columns** (configurable, see [Tablet and phone
 
 ### Tablet and phone columns
 
-The *app* config node (and the layout picker → **Grid**, in the builder) sets the columns of each device:
+The *app* config node (and **Dashboard settings** → *Layout* → **Grid**, in the builder) sets the columns of each device:
 
 | Setting | Default | Range | Meaning |
 |---|---|---|---|

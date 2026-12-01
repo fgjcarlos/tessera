@@ -56,7 +56,7 @@ Templates build a whole page at once, with sample data so it looks right before 
 
   Widgets that end up overlapping are pushed down, as always. The bar isn't shown for sidebars and other stack regions, which have no cells.
 - Arrange on a window at least 768 px wide: narrower, the page shows the phone layout. To arrange the phone layout use the [Phone preview](#preview-on-tablet-and-phone) from any window size.
-- For finer steps, switch the dashboard to the **Fine** (24 × 44 px) or **Extra fine** (48 × 20 px) grid, or type any number of columns from 4 to 48 and a row height of 16–240 px, in the layout picker → *Grid*. Every widget is converted, so pages keep their look. The same section sets the columns of the Tablet and Phone previews. See [Grid size](/tessera/concepts/layout/#grid-size).
+- For finer steps, switch the dashboard to the **Fine** (24 × 44 px) or **Extra fine** (48 × 20 px) grid, or type any number of columns from 4 to 48 and a row height of 16–240 px, in **Dashboard settings** → *Layout* → *Grid*. Every widget is converted, so pages keep their look. The same section sets the columns of the Tablet and Phone previews. See [Grid size](/tessera/concepts/layout/#grid-size).
 - **Resize regions** from the handles on the dashed outlines: the bar between the grid and a sidebar sets its width, the handle on a region's bottom edge sets a minimum height. See [Layout](/tessera/concepts/layout/#resizing-regions).
 
 ## Configure: the properties inspector
@@ -66,7 +66,7 @@ The panel on the right edits whatever is selected, with a live preview on the pa
 - **One widget**: every property, grouped in *Content* (label, icon, unit…), *Appearance* (style, color, size, decimals, ranges, thresholds…) and *Behaviour* (payload, topic, confirmation…), plus *Layout* (width, height, region). Icons have a searchable picker with all ~2,400 Lucide icons.
 - **Several widgets of the same type**: change them all at once; fields that differ show *Mixed*.
 - **Several types**: their layout (width, height, region).
-- **Nothing selected**: the **page** (title, icon, layout, fit to screen, full width) and the **app** (title, theme, accent, navigation, *Kiosk by default*; the rest of the branding is in the layout picker).
+- **Nothing selected**: the **page** (title, icon, layout, fit to screen, full width) and a **Dashboard settings…** button for the **app** (grid, navigation, theme, accent, title, logos, custom CSS), which opens the [dashboard settings](#dashboard-settings) on the tab you used last.
 
 ## Select, duplicate, delete
 
@@ -143,21 +143,34 @@ Each action is one normal editor change: undo it with Ctrl+Z (click the canvas f
 Pages and dashboards are Node-RED **configuration nodes**: they don't belong to a flow, so deleting every flow leaves them behind, and importing the example over an existing dashboard adds a second set. Clean up with **Delete empty pages**, or from the editor's *Configuration nodes* sidebar (filter **unused**).
 :::
 
-## Page layout and navigation
+## Dashboard settings
 
-The layout button in the toolbar opens the picker: seven page templates (grid, sidebars, bands, columns), the app's navigation style (top bar, sidebar, sidebar + top bar), *Kiosk by default* (full screen), and the page options *Fit to screen* and *Full width*. Details in [Layout](/tessera/concepts/layout/).
+The **Settings** button in the toolbar (*Dashboard settings*) opens one dialog with everything that applies to the page or the whole dashboard, in four tabs. It keeps the same height whatever the tab, and **Esc** closes it.
 
-![The layout and navigation picker](/tessera/img/builder-layout-picker.jpg)
+| Tab | What it has | Applies to |
+| --- | --- | --- |
+| **Layout** | the page's template (seven: grid, sidebars, bands, columns), *Fit to screen* and *Full width*; the grid preset, columns and row height, and the columns of the Tablet and Phone previews | the page (*This page*); the grid and the devices (*All pages*) |
+| **Navigation** | the navigation style (top bar, sidebar, sidebar + top bar) and *Kiosk by default* (full screen) | *All pages* |
+| **Appearance** | the **theme**, the **accent** and the branding: **title**, **short name** and **logos** | *Dashboard* |
+| **Advanced** | the **custom CSS** (unsupported) | *Dashboard* |
+
+A label next to each group says what it changes: *This page*, *All pages* or *Dashboard*. Details in [Layout](/tessera/concepts/layout/).
+
+![The dashboard settings](/tessera/img/builder-layout-picker.jpg)
+
+The tabs are the [WAI-ARIA tab pattern](https://www.w3.org/WAI/ARIA/apg/patterns/tabs/): Tab goes to the tab list once and into the panel next; **←**, **→**, **Home** and **End** move between tabs.
+
+**Changes since the last Apply** show twice, from the same draft that drives the toolbar's *N changes*: a number on each tab (how many of its settings differ from what the editor has) and a dot beside each changed setting. Putting a value back, **Undo** and **Revert** take them away.
 
 ### Branding
 
-The same picker has a **Branding** section for the whole dashboard: the **accent** (the four presets, a hex field and a colour picker), the **title**, the **short name**, the **logo** and the **logo for the dark theme** (a path such as `/logo.svg` or an `http(s)` address) and the advanced, **unsupported** **custom CSS**. Each field takes its value when you leave it (Tab or Enter); one the runtime would drop (`javascript:`, `data:`, `//host`, a colour that is not a preset or `#rrggbb`, text over the limits) is refused with the reason and the draft keeps what it had.
+The *Appearance* tab has the **accent** (the four presets, a hex field and a colour picker), the **title**, the **short name**, the **logo** and the **logo for the dark theme** (a path such as `/logo.svg` or an `http(s)` address); the advanced, **unsupported** **custom CSS** is in *Advanced*. Each field takes its value when you leave it (Tab or Enter); one the runtime would drop (`javascript:`, `data:`, `//host`, a colour that is not a preset or `#rrggbb`, text over the limits) is refused with the reason and the draft keeps what it had.
 
 Like any other change these are drafts: undo, redo and *Revert* work on them, and **Apply** writes them to the app node (`tessera-base`) as one undoable edit in the Node-RED editor, the same fields as its dialog. The canvas previews the accent (with the same text-on-accent and soft colours the dashboard gets, in both themes), the title and the logos before you apply. The **custom CSS** shows on the dashboard after **Apply & deploy**. See [Branding](/tessera/concepts/theming/#branding).
 
 ## Preview on tablet and phone
 
-The three buttons next to the layout button (**Desktop**, **Tablet** 768 px, **Phone** 390 px) show the page being edited inside a frame of that width, centered, so you see the tablet or phone layout (columns, spans, stacked regions) while you edit, without resizing the browser window. **Desktop** is the full width, as always. Only the page is previewed: the navigation and the builder panels keep following the window.
+The three buttons next to the settings button (**Desktop**, **Tablet** 768 px, **Phone** 390 px) show the page being edited inside a frame of that width, centered, so you see the tablet or phone layout (columns, spans, stacked regions) while you edit, without resizing the browser window. **Desktop** is the full width, as always. Only the page is previewed: the navigation and the builder panels keep following the window.
 
 Beside the buttons, the **device list**, grouped under *Phones* (iPhone SE 375×667, iPhone 15 393×852, Pixel 8 412×915, Galaxy S24 360×780) and *Tablets* (iPad mini 744×1133, iPad Air 820×1180, Galaxy Tab S9 800×1280), picks a real device, like the browser's dev tools; its size shows in the **width** and **height** fields. Once a device is shown, the **width** and **height** fields next to the list set any size (240–3840 px; the list then reads *Custom*), and you can **drag the frame**: its right edge changes the width, its bottom edge the height and its corner both (the frame is centered, so the width moves by twice the drag). The edges are buttons too: focus one and use the arrow keys (10 px, Shift for 50). The **height** is honoured: the page scrolls inside the frame, so you see what is above the fold. A frame wider than the page column runs under the inspector: type its width instead of dragging. The region **width handles** of the page layouts (sidebars, columns) are desktop chrome: they show only while the frame shows the desktop layout (1024 px and wider), since tablet and phone lay the regions out in one column. The choice is remembered in this browser.
 

@@ -8,9 +8,9 @@
   import { ui } from '../lib/store.svelte.js';
   import { CATALOG, sharedFields, PAYLOAD_TYPES } from '../lib/catalog.js';
   import { REGIONS, TEMPLATES, regionsOf, regionFor } from '../lib/regions.js';
-  import { GRIDS } from '../lib/grid.js';
   import { DEVICES } from '../lib/device.js';
   import { shown as layoutShown } from '../builder/preview.svelte.js';
+  import { openSettings } from '../builder/settings-request.svelte.js';
   import {
     layout,
     begin,
@@ -21,12 +21,10 @@
     geom,
     pageGeom,
     resizeTo,
-    changeGrid,
     append,
     setPage,
     changePage,
     appGeom,
-    changeApp,
     setHidden,
     isLocked,
     frozen,
@@ -556,90 +554,11 @@
 
         {#if ui.app.id}
           <section>
-            <h3>App</h3>
-            <div class="field">
-              <span class="lbl">Title</span>
-              <input
-                type="text"
-                value={app.title}
-                onfocus={startEdit}
-                onblur={stopEdit}
-                oninput={(e) =>
-                  e.currentTarget.value.trim() &&
-                  (layout.appDraft[ui.app.id] = { ...layout.appDraft[ui.app.id], title: e.currentTarget.value })}
-                onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
-              />
-            </div>
-            <div class="field">
-              <span class="lbl">Theme</span>
-              <div class="seg" role="radiogroup" aria-label="Theme">
-                {#each ['dark', 'light', 'system'] as t (t)}
-                  <button
-                    role="radio"
-                    aria-checked={app.theme === t}
-                    class:on={app.theme === t}
-                    onclick={() => changeApp(ui.app.id, { theme: t })}
-                  >
-                    {t[0].toUpperCase() + t.slice(1)}
-                  </button>
-                {/each}
-              </div>
-            </div>
-            <div class="field">
-              <span class="lbl">Accent</span>
-              <div class="swatches" role="radiogroup" aria-label="Accent">
-                {#each ['teal', 'blue', 'violet', 'amber'] as a (a)}
-                  <button
-                    role="radio"
-                    aria-checked={app.accent === a}
-                    aria-label={a}
-                    title={a}
-                    class="sw"
-                    class:on={app.accent === a}
-                    style:--c={SWATCH[a]}
-                    onclick={() => changeApp(ui.app.id, { accent: a })}
-                  ></button>
-                {/each}
-              </div>
-            </div>
-            <div class="field">
-              <span class="lbl">Navigation</span>
-              <select value={app.nav} onchange={(e) => changeApp(ui.app.id, { nav: e.currentTarget.value })}>
-                <option value="topbar">Top bar</option>
-                <option value="sidebar">Sidebar</option>
-                <option value="sidebar-topbar">Sidebar + top bar</option>
-              </select>
-            </div>
-            <div class="field">
-              <!-- the dashboard grid (#74): changing it converts every widget -->
-              <span class="lbl">Grid</span>
-              <select
-                value={`${app.gridCols}x${app.rowHeight}`}
-                onchange={(e) => {
-                  const [gridCols, rowHeight] = e.currentTarget.value.split('x').map(Number);
-                  changeGrid(ui.app.id, { gridCols, rowHeight });
-                }}
-              >
-                {#each Object.values(GRIDS) as g (g.label)}
-                  <option value={`${g.cols}x${g.rowHeight}`}>
-                    {g.label}: {g.cols} columns, rows of {g.rowHeight} px
-                  </option>
-                {/each}
-                {#if !Object.values(GRIDS).some((g) => g.cols === app.gridCols && g.rowHeight === app.rowHeight)}
-                  <option value={`${app.gridCols}x${app.rowHeight}`}>
-                    Custom: {app.gridCols} columns, rows of {app.rowHeight} px
-                  </option>
-                {/if}
-              </select>
-            </div>
-            <label class="toggle">
-              <input
-                type="checkbox"
-                checked={app.kioskDefault}
-                onchange={(e) => changeApp(ui.app.id, { kioskDefault: e.currentTarget.checked })}
-              />
-              <span>Kiosk by default (full screen)</span>
-            </label>
+            <h3>Dashboard</h3>
+            <button class="link" onclick={() => openSettings()}>
+              <Icon name="settings" size={14} /> Dashboard settings…
+            </button>
+            <p class="note">Grid, navigation, theme, accent, title, logos and custom CSS.</p>
           </section>
         {/if}
       {/if}
@@ -844,6 +763,22 @@
     font-size: 12px;
     line-height: 1.5;
     color: var(--faint);
+  }
+  .link {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    height: 32px;
+    padding: 0 10px;
+    border-radius: 8px;
+    border: 1px solid var(--line-strong);
+    background: var(--surface-2);
+    color: var(--fg);
+    font-size: 12.5px;
+    font-weight: 550;
+  }
+  .link:hover {
+    background: var(--surface-3);
   }
   .icon-btn {
     display: grid;

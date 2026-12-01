@@ -193,8 +193,8 @@ test('builder: 36 columns, Normal and Extra fine (exact), tablet and phone colum
   await expect(cell(builder, 'd')).toBeVisible();
   await expect(builder.locator('.skel')).toHaveCount(0);
 
-  await builder.getByTitle('Page layout').click();
-  const picker = builder.getByRole('dialog', { name: 'Page layout and navigation' });
+  await builder.getByTitle('Dashboard settings').click();
+  const picker = builder.getByRole('dialog', { name: 'Dashboard settings' });
   const columns = picker.getByLabel('Columns', { exact: true });
   const rows = picker.getByLabel('Row height');
   const grid = async () => {
@@ -315,10 +315,10 @@ test('a 24 × 44 dashboard is unchanged: 24 columns and a 16 px gap on desktop a
   }
 });
 
-// The Tablet and Phone selects of the grid popover are wide enough for their longest option (they shared the
+// The Tablet and Phone selects of the grid settings are wide enough for their longest option (they shared the
 // 64 px of the numeric inputs and cut "Desktop grid" and "16 columns"), in both themes.
 for (const theme of ['dark', 'light']) {
-  test(`grid popover: the Tablet and Phone selects show every option uncut (${theme})`, async ({
+  test(`grid settings: the Tablet and Phone selects show every option uncut (${theme})`, async ({
     browser,
     request,
   }, testInfo) => {
@@ -326,8 +326,8 @@ for (const theme of ['dark', 'light']) {
     const builder = await browser.newPage({ viewport: { width: 1600, height: 1000 } });
     await builder.addInitScript((t) => localStorage.setItem('tessera.theme', t), theme);
     await load(builder, `/tessera/?edit=1#/${PAGE}`);
-    await builder.getByTitle('Page layout').click();
-    const picker = builder.getByRole('dialog', { name: 'Page layout and navigation' });
+    await builder.getByTitle('Dashboard settings').click();
+    const picker = builder.getByRole('dialog', { name: 'Dashboard settings' });
     await expect(picker).toBeVisible();
 
     for (const label of ['Tablet columns', 'Phone columns']) {
