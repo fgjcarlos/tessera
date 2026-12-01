@@ -301,7 +301,7 @@
       <label class="toggle">
         <span>Tablet</span>
         <select
-          class="num-input"
+          class="num-input dev-select"
           aria-label="Tablet columns"
           value={app.tabletCols}
           onchange={(e) => changeApp(ui.app.id, { tabletCols: Number(e.currentTarget.value) })}
@@ -316,7 +316,7 @@
       <label class="toggle">
         <span>Phone</span>
         <select
-          class="num-input"
+          class="num-input dev-select"
           aria-label="Phone columns"
           value={app.phoneCols}
           onchange={(e) => changeApp(ui.app.id, { phoneCols: Number(e.currentTarget.value) })}
@@ -595,6 +595,10 @@
     background: var(--surface-2);
     color: var(--fg);
     font-variant-numeric: tabular-nums;
+  }
+  /* Tablet and Phone: text options ("Desktop grid", "16 columns") plus the arrow need more than a number */
+  .dev-select {
+    width: 132px;
   }
   .page-select {
     max-width: 160px;

@@ -314,3 +314,43 @@ test('a 24 × 44 dashboard is unchanged: 24 columns and a 16 px gap on desktop a
     await builder.close();
   }
 });
+
+// The Tablet and Phone selects of the grid popover are wide enough for their longest option (they shared the
+// 64 px of the numeric inputs and cut "Desktop grid" and "16 columns"), in both themes.
+for (const theme of ['dark', 'light']) {
+  test(`grid popover: the Tablet and Phone selects show every option uncut (${theme})`, async ({
+    browser,
+    request,
+  }, testInfo) => {
+    await setBase(request, NONE);
+    const builder = await browser.newPage({ viewport: { width: 1600, height: 1000 } });
+    await builder.addInitScript((t) => localStorage.setItem('tessera.theme', t), theme);
+    await load(builder, `/tessera/?edit=1#/${PAGE}`);
+    await builder.getByTitle('Page layout').click();
+    const picker = builder.getByRole('dialog', { name: 'Page layout and navigation' });
+    await expect(picker).toBeVisible();
+
+    for (const label of ['Tablet columns', 'Phone columns']) {
+      const select = picker.getByLabel(label);
+      const options = await select.locator('option').allTextContents();
+      expect(options.length).toBeGreaterThan(3);
+      const missing = await select.evaluate((el, texts) => {
+        const cs = getComputedStyle(el);
+        const ctx = document.createElement('canvas').getContext('2d');
+        ctx.font = cs.font;
+        const arrow = 20; // the native arrow
+        const room = el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - arrow;
+        return texts
+          .filter((t) => ctx.measureText(t).width > room)
+          .map((t) => `${t} (${Math.round(ctx.measureText(t).width)} > ${Math.round(room)})`);
+      }, options);
+      expect(missing, `${label}: options that do not fit`).toEqual([]);
+    }
+    await testInfo.attach(`grid-popover-${theme}`, {
+      body: await picker.screenshot(),
+      contentType: 'image/png',
+    });
+    await picker.screenshot({ path: `/tmp/tessera-grid-popover-${theme}.png` });
+    await builder.close();
+  });
+}
