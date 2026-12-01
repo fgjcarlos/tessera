@@ -1,7 +1,7 @@
 {
   "name": "@fgjcarlos/node-red-tessera",
   "version": "0.5.0",
-  "description": "Modern, beautiful dashboard nodes for Node-RED",
+  "description": "Visual dashboard builder and HMI for Node-RED: drag-and-drop pages, gauges, charts, tables and forms, dark and light themes, phone layouts, tiny bundle.",
   "license": "Apache-2.0",
   "author": "fgjcarlos",
   "homepage": "https://fgjcarlos.github.io/tessera",
@@ -14,7 +14,20 @@
     "dashboard",
     "hmi",
     "ui",
-    "svelte"
+    "svelte",
+    "node-red-dashboard",
+    "dashboard-builder",
+    "visual-builder",
+    "drag-and-drop",
+    "low-code",
+    "scada",
+    "iiot",
+    "industrial",
+    "widgets",
+    "gauge",
+    "chart",
+    "real-time",
+    "kiosk"
   ],
   "main": "nodes/lib/api.js",
   "exports": {
