@@ -1,6 +1,7 @@
 <script>
   import { tick } from 'svelte';
   import Icon from '../lib/Icon.svelte';
+  import Layers from './Layers.svelte';
   import { paletteRequest } from '../builder/palette-request.svelte.js';
   import { grouped, PAGE_TEMPLATES } from '../lib/catalog.js';
   import { thumbRects } from '../lib/regions.js';
@@ -21,13 +22,23 @@
   let open = $state(true);
   let query = $state('');
   let search = $state(); // the search input
+  let tab = $state('widgets'); // 'widgets' | 'layers' (#107): builder-local, not remembered
 
   // "Add widget…" in the context menu: show the palette and focus its search
   $effect(() => {
     if (!paletteRequest.n) return;
     open = true;
+    tab = 'widgets';
     tick().then(() => search?.focus());
   });
+
+  // Left / Right switch tabs (ARIA tabs); the tab in use is the one in the tab order
+  function tabKey(e) {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    e.preventDefault();
+    tab = tab === 'widgets' ? 'layers' : 'widgets';
+    tick().then(() => e.currentTarget.querySelector('[aria-selected="true"]')?.focus());
+  }
 
   const WIDTH = 280;
   // Widgets whose node set is disabled in Node-RED's Manage palette can't be created.
@@ -144,154 +155,181 @@
       </button>
     </header>
 
-    <label class="search">
-      <Icon name="search" size={15} />
-      <input
-        type="search"
-        bind:this={search}
-        placeholder="Search components…"
-        bind:value={query}
-        onkeydown={(e) => e.key === 'Escape' && (query = '')}
-        aria-label="Search components"
-      />
-    </label>
-
-    <div class="sections">
-      {#each sections as s (s.id)}
-        {@const shut = collapsed[s.id] && !query}
-        <section>
-          <button class="section-head" onclick={() => toggle(s.id)} aria-expanded={!shut}>
-            <Icon name="chevron-right" size={14} class="chev {shut ? '' : 'open'}" />
-            <span class="section-label">{s.label}</span>
-            <span class="section-count">{s.items.length}</span>
-          </button>
-          {#if !shut}
-            <ul>
-              {#each s.items as c (c.type)}
-                <li>
-                  <button
-                    class="item"
-                    onpointerdown={(e) => start(e, c.type)}
-                    onclick={() => c.placement === 'none' && createFeedback(c.type)}
-                    disabled={!page && c.placement !== 'none'}
-                    aria-label="Add {c.label}"
-                    title={c.placement === 'none'
-                      ? `Click to add a ${c.label.toLowerCase()} (shows on every page)`
-                      : `Drag ${c.label} onto the page`}
-                  >
-                    <span class="ico"><Icon name={c.icon} size={18} /></span>
-                    <span class="text">
-                      <span class="name">
-                        {c.label}<span class="size">
-                          {c.placement === 'none' ? 'every page' : `${c.size[0]}×${c.size[1]}`}
-                        </span>
-                      </span>
-                      <span class="desc">{c.description}</span>
-                    </span>
-                  </button>
-                </li>
-              {/each}
-            </ul>
-          {/if}
-        </section>
+    <div class="tabs" role="tablist" aria-label="Palette" tabindex="-1" onkeydown={tabKey}>
+      {#each [['widgets', 'Widgets'], ['layers', 'Layers']] as [id, text] (id)}
+        <button
+          role="tab"
+          id="palette-tab-{id}"
+          aria-selected={tab === id}
+          aria-controls="palette-pane-{id}"
+          tabindex={tab === id ? 0 : -1}
+          onclick={() => (tab = id)}
+        >
+          {text}
+        </button>
       {/each}
-      {#if feedback.length}
-        {@const shut = collapsed.inUse && !query}
-        <section>
-          <button class="section-head" onclick={() => toggle('inUse')} aria-expanded={!shut}>
-            <Icon name="chevron-right" size={14} class="chev {shut ? '' : 'open'}" />
-            <span class="section-label">Feedback on this dashboard</span>
-            <span class="section-count">{feedback.length}</span>
-          </button>
-          {#if !shut}
-            <ul>
-              {#each feedback as f (f.id)}
-                {@const sel = layout.selected.includes(f.id)}
-                <li class="fb" class:sel>
-                  <button
-                    class="item fb-item"
-                    onclick={() => (layout.selected = [f.id])}
-                    aria-pressed={sel}
-                    title="Select to edit in the inspector"
-                  >
-                    <span class="ico"><Icon name={CATALOG[f.type].icon} size={16} /></span>
-                    <span class="text">
-                      <span class="name">
-                        {f.props.title || (f.props.kind === 'dialog' ? 'Dialog' : 'Toast')}
-                        {#if f.pending}<span class="new">new</span>{/if}
-                      </span>
-                      <span class="desc">{f.props.kind} · {f.props.level}</span>
-                    </span>
-                  </button>
-                  <button class="mini" onclick={() => preview(f)} title="Preview" aria-label="Preview">
-                    <Icon name="eye" size={14} />
-                  </button>
-                  <button
-                    class="mini danger"
-                    onclick={() =>
-                      f.pending ? discardCreated(f.id) : requestDelete([f.id], [f.props.title || 'notification'])}
-                    title="Delete"
-                    aria-label="Delete"
-                  >
-                    <Icon name="trash-2" size={14} />
-                  </button>
-                </li>
-              {/each}
-            </ul>
-          {/if}
-        </section>
-      {/if}
-      {#if templates.length}
-        {@const shut = collapsed.templates && !query}
-        <section>
-          <button class="section-head" onclick={() => toggle('templates')} aria-expanded={!shut}>
-            <Icon name="chevron-right" size={14} class="chev {shut ? '' : 'open'}" />
-            <span class="section-label">Page templates</span>
-            <span class="section-count">{templates.length}</span>
-          </button>
-          {#if !shut}
-            <ul>
-              {#each templates as t (t.id)}
-                <li class="tpl">
-                  <button
-                    class="item tpl-item"
-                    onpointerdown={(e) => startTemplate(e, t)}
-                    disabled={!page}
-                    aria-label="Add template {t.label}"
-                    title="Drag onto the page to add its {t.widgets.length} widgets"
-                  >
-                    <svg viewBox="0 0 48 32" width="44" height="30" aria-hidden="true">
-                      {#each thumbRects(t.layout) as r, i (i)}
-                        <rect x={r.x} y={r.y} width={r.w} height={r.h} rx="2.5" class:main={r.main} />
-                      {/each}
-                    </svg>
-                    <span class="text">
-                      <span class="name">{t.label}</span>
-                      <span class="desc">{t.description}</span>
-                      <span class="meta">{t.widgets.length} widgets</span>
-                    </span>
-                  </button>
-                  <button class="new-page" onclick={() => newPage(t)} title="New page from this template">
-                    <Icon name="file-plus" size={14} /> page
-                  </button>
-                </li>
-              {/each}
-            </ul>
-          {/if}
-        </section>
-      {/if}
-      {#if !total}
-        <p class="empty">No components match “{query}”.</p>
-      {/if}
-      {#if hidden}
-        <p class="empty">
-          {hidden} component{hidden > 1 ? 's are' : ' is'} hidden: {hidden > 1 ? 'their' : 'its'} node set is disabled in
-          Node-RED (<b>Manage palette</b>).
-        </p>
-      {/if}
     </div>
 
-    <p class="foot">Drag onto the page. New widgets go to the <b>Tessera UI</b> flow, one group per page.</p>
+    <div
+      class="pane"
+      id="palette-pane-layers"
+      role="tabpanel"
+      aria-labelledby="palette-tab-layers"
+      hidden={tab !== 'layers'}
+    >
+      <Layers {page} visible={tab === 'layers'} />
+    </div>
+
+    {#if tab === 'widgets'}
+      <label class="search">
+        <Icon name="search" size={15} />
+        <input
+          type="search"
+          bind:this={search}
+          placeholder="Search components…"
+          bind:value={query}
+          onkeydown={(e) => e.key === 'Escape' && (query = '')}
+          aria-label="Search components"
+        />
+      </label>
+
+      <div class="sections" id="palette-pane-widgets" role="tabpanel" aria-labelledby="palette-tab-widgets">
+        {#each sections as s (s.id)}
+          {@const shut = collapsed[s.id] && !query}
+          <section>
+            <button class="section-head" onclick={() => toggle(s.id)} aria-expanded={!shut}>
+              <Icon name="chevron-right" size={14} class="chev {shut ? '' : 'open'}" />
+              <span class="section-label">{s.label}</span>
+              <span class="section-count">{s.items.length}</span>
+            </button>
+            {#if !shut}
+              <ul>
+                {#each s.items as c (c.type)}
+                  <li>
+                    <button
+                      class="item"
+                      onpointerdown={(e) => start(e, c.type)}
+                      onclick={() => c.placement === 'none' && createFeedback(c.type)}
+                      disabled={!page && c.placement !== 'none'}
+                      aria-label="Add {c.label}"
+                      title={c.placement === 'none'
+                        ? `Click to add a ${c.label.toLowerCase()} (shows on every page)`
+                        : `Drag ${c.label} onto the page`}
+                    >
+                      <span class="ico"><Icon name={c.icon} size={18} /></span>
+                      <span class="text">
+                        <span class="name">
+                          {c.label}<span class="size">
+                            {c.placement === 'none' ? 'every page' : `${c.size[0]}×${c.size[1]}`}
+                          </span>
+                        </span>
+                        <span class="desc">{c.description}</span>
+                      </span>
+                    </button>
+                  </li>
+                {/each}
+              </ul>
+            {/if}
+          </section>
+        {/each}
+        {#if feedback.length}
+          {@const shut = collapsed.inUse && !query}
+          <section>
+            <button class="section-head" onclick={() => toggle('inUse')} aria-expanded={!shut}>
+              <Icon name="chevron-right" size={14} class="chev {shut ? '' : 'open'}" />
+              <span class="section-label">Feedback on this dashboard</span>
+              <span class="section-count">{feedback.length}</span>
+            </button>
+            {#if !shut}
+              <ul>
+                {#each feedback as f (f.id)}
+                  {@const sel = layout.selected.includes(f.id)}
+                  <li class="fb" class:sel>
+                    <button
+                      class="item fb-item"
+                      onclick={() => (layout.selected = [f.id])}
+                      aria-pressed={sel}
+                      title="Select to edit in the inspector"
+                    >
+                      <span class="ico"><Icon name={CATALOG[f.type].icon} size={16} /></span>
+                      <span class="text">
+                        <span class="name">
+                          {f.props.title || (f.props.kind === 'dialog' ? 'Dialog' : 'Toast')}
+                          {#if f.pending}<span class="new">new</span>{/if}
+                        </span>
+                        <span class="desc">{f.props.kind} · {f.props.level}</span>
+                      </span>
+                    </button>
+                    <button class="mini" onclick={() => preview(f)} title="Preview" aria-label="Preview">
+                      <Icon name="eye" size={14} />
+                    </button>
+                    <button
+                      class="mini danger"
+                      onclick={() =>
+                        f.pending ? discardCreated(f.id) : requestDelete([f.id], [f.props.title || 'notification'])}
+                      title="Delete"
+                      aria-label="Delete"
+                    >
+                      <Icon name="trash-2" size={14} />
+                    </button>
+                  </li>
+                {/each}
+              </ul>
+            {/if}
+          </section>
+        {/if}
+        {#if templates.length}
+          {@const shut = collapsed.templates && !query}
+          <section>
+            <button class="section-head" onclick={() => toggle('templates')} aria-expanded={!shut}>
+              <Icon name="chevron-right" size={14} class="chev {shut ? '' : 'open'}" />
+              <span class="section-label">Page templates</span>
+              <span class="section-count">{templates.length}</span>
+            </button>
+            {#if !shut}
+              <ul>
+                {#each templates as t (t.id)}
+                  <li class="tpl">
+                    <button
+                      class="item tpl-item"
+                      onpointerdown={(e) => startTemplate(e, t)}
+                      disabled={!page}
+                      aria-label="Add template {t.label}"
+                      title="Drag onto the page to add its {t.widgets.length} widgets"
+                    >
+                      <svg viewBox="0 0 48 32" width="44" height="30" aria-hidden="true">
+                        {#each thumbRects(t.layout) as r, i (i)}
+                          <rect x={r.x} y={r.y} width={r.w} height={r.h} rx="2.5" class:main={r.main} />
+                        {/each}
+                      </svg>
+                      <span class="text">
+                        <span class="name">{t.label}</span>
+                        <span class="desc">{t.description}</span>
+                        <span class="meta">{t.widgets.length} widgets</span>
+                      </span>
+                    </button>
+                    <button class="new-page" onclick={() => newPage(t)} title="New page from this template">
+                      <Icon name="file-plus" size={14} /> page
+                    </button>
+                  </li>
+                {/each}
+              </ul>
+            {/if}
+          </section>
+        {/if}
+        {#if !total}
+          <p class="empty">No components match “{query}”.</p>
+        {/if}
+        {#if hidden}
+          <p class="empty">
+            {hidden} component{hidden > 1 ? 's are' : ' is'} hidden: {hidden > 1 ? 'their' : 'its'} node set is disabled in
+            Node-RED (<b>Manage palette</b>).
+          </p>
+        {/if}
+      </div>
+
+      <p class="foot">Drag onto the page. New widgets go to the <b>Tessera UI</b> flow, one group per page.</p>
+    {/if}
   </aside>
 {:else}
   <button class="reopen" onclick={() => (open = true)} title="Show components" aria-label="Show components">
@@ -325,6 +363,38 @@
     padding: 0 4px;
     font-size: 13px;
     font-weight: 600;
+  }
+  .tabs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 2px;
+    margin-top: 10px;
+    padding: 2px;
+    border-radius: 9px;
+    background: var(--surface-2);
+  }
+  .tabs button {
+    height: 28px;
+    border-radius: 7px;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--muted);
+  }
+  .tabs button:hover {
+    color: var(--fg);
+  }
+  .tabs button[aria-selected='true'] {
+    background: var(--surface-3);
+    color: var(--fg);
+  }
+  .pane {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+    flex-direction: column;
+  }
+  .pane[hidden] {
+    display: none;
   }
   .search {
     display: flex;

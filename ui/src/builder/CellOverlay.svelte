@@ -8,6 +8,7 @@
     isLocked,
     frozen,
     ownLocked,
+    isEditorHidden,
   } from '../lib/layout.svelte.js';
   import Icon from '../lib/Icon.svelte';
   import { REGIONS } from '../lib/regions.js';
@@ -47,6 +48,7 @@
   class:ghost
   class:frame={w.type === 'section'}
   class:locked={fixed}
+  class:editor-hidden={isEditorHidden(w.id)}
   data-ghost={ghost ?? undefined}
   onpointerdown={(e) => ed.startMove(e, w)}
   ondblclick={edit}
@@ -193,6 +195,11 @@
   }
   .edit-overlay.locked {
     cursor: default;
+  }
+  /* hidden in the layers panel (#107): the tile keeps its cell (nothing reflows) but is neither drawn nor hit-testable,
+     so what is underneath can be reached. Edit canvas only: this overlay never renders on the live dashboard. */
+  :global(.cell:has(> .edit-overlay.editor-hidden)) {
+    visibility: hidden;
   }
   .lock {
     position: absolute;

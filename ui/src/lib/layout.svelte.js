@@ -653,6 +653,17 @@ export function clearSelection() {
   layout.selected = [];
 }
 
+// ------------------------------------------------------------ hide in editor (#107)
+/** Widgets the author hid on the edit canvas to reach what is underneath. Builder-local view state: not in the drafts, undo
+ * history or Apply, never sent to the editor or the runtime, and empty again after a reload. */
+const hiddenIds = $state({}); // id -> true (a record, not a SvelteSet: that grew the core chunk by about 35 bytes)
+export const isEditorHidden = (id) => hiddenIds[id] === true;
+
+export function toggleHidden(id) {
+  if (hiddenIds[id]) delete hiddenIds[id];
+  else hiddenIds[id] = true;
+}
+
 // ------------------------------------------------------------ create / duplicate / delete widgets
 const tempId = () => `new-${Math.random().toString(36).slice(2, 10)}`;
 
@@ -1328,6 +1339,7 @@ function onApplied(m) {
       ...(CATALOG[c.type]?.extension ? {} : { locked: c.props?.locked === true }),
     };
     layout.draft[real] = layout.draft[temp];
+    if (hiddenIds[temp]) (delete hiddenIds[temp], (hiddenIds[real] = true)); // still hidden under its new id
     delete layout.created[temp];
     delete layout.draft[temp];
     seed(real, c.type, c.spec);

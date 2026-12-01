@@ -17,7 +17,7 @@ The builder starts from what the Node-RED editor has, including changes you have
 
 ## Add widgets
 
-The **Components** palette on the left lists every widget with its default size, grouped by category (*Indicators*, *Charts*, *Data*, *Controls*, *Inputs*, *Media*, *Feedback*). Collapse the sections you don't use, or search: names, descriptions and tags all match (try *toggle*, *trend* or *setpoint*).
+The **Components** palette on the left (its **Widgets** tab; the other tab is [Layers](#layers)) lists every widget with its default size, grouped by category (*Indicators*, *Charts*, *Data*, *Controls*, *Inputs*, *Media*, *Feedback*). Collapse the sections you don't use, or search: names, descriptions and tags all match (try *toggle*, *trend* or *setpoint*).
 
 **Drag** a widget onto the page — the main grid, a sidebar or a band — and drop it where you want it. It appears straight away with sample data, marked **NEW**. Drop it outside the page to cancel, or click **×** to discard it.
 
@@ -80,12 +80,22 @@ The panel on the right edits whatever is selected, with a live preview on the pa
 
 ### Lock
 
-**Lock** a widget (**Inspector → Layout → Lock position and size**, or **Lock** in the [context menu](#context-menu)) so it can't be moved, resized or deleted from the canvas until you unlock it. A small lock shows on its tile while you edit; the live dashboard never shows it. Selecting, the inspector's other fields (label, data, style…), inline editing, copy and duplicate keep working: a copy of a locked widget is locked too. Locking is one undo step and, on **Apply**, is written to the node as `locked` (an editor-only setting: it is not a property of the widget and never reaches the browser or the flow's messages).
+**Lock** a widget (**Inspector → Layout → Lock position and size**, **Lock** in the [context menu](#context-menu), or the lock in its row of the [Layers](#layers) tab) so it can't be moved, resized or deleted from the canvas until you unlock it. A small lock shows on its tile while you edit; the live dashboard never shows it. Selecting, the inspector's other fields (label, data, style…), inline editing, copy and duplicate keep working: a copy of a locked widget is locked too. Locking is one undo step and, on **Apply**, is written to the node as `locked` (an editor-only setting: it is not a property of the widget and never reaches the browser or the flow's messages).
 
 - **Every way of moving is covered**: dragging (also on the Phone preview, where it reorders), the size handle, the arrow keys, the *Width*, *Height*, *Column*, *Row* and *Region* fields, **Arrange**, **Move to page**, and **Delete** (key, toolbar, context menu, × on a new widget). The toolbar says why when a gesture skips a locked widget. A selection that mixes locked and unlocked widgets moves, resizes or deletes only the unlocked ones; **Arrange** still aligns to a locked widget (or matches its size) without moving it.
 - **A locked widget is an obstacle, not a pushover**: the other widgets yield around it, and dragging or resizing one onto it (or into a locked section) stops at the last free spot. Changing the dashboard grid still converts every widget, locked ones included.
 - **Locking a section locks what it frames**: neither the frame nor the widgets inside it can be moved, resized or deleted. A widget locked inside an unlocked section keeps the section from moving too (it would carry that widget), and *Delete section and N widgets* leaves it out.
 - Extension widgets whose node doesn't define `locked` can't be locked (the toggle is disabled). The node's `locked` key is listed in `catalog.json` for tools that create nodes.
+
+## Layers
+
+The left column has two tabs, **Widgets** (the palette) and **Layers**. Layers lists the page you are editing as a tree: the **page**, its **regions**, the **sections** in them with the widgets they frame, then the loose widgets. Each row has the widget's icon and label (its type when it has none). The order is the page's reading order, the one the canvas has. Only regions that have widgets are listed. The tab you use is not remembered: the builder opens on **Widgets**.
+
+- **Click** a row to select the widget on the page (**Shift** or **Ctrl + click** adds or removes it, as on the canvas). The other way works too: what you select on the page is highlighted in the tree, scrolled into view and its groups opened. Clicking a region or the page opens and closes it.
+- **Search** filters by label or type (*gauge*, *section*…), in any case, every word has to match. The matches keep the groups they are in, and a search shows them even when a group is closed.
+- **Hide in editor** (the eye): the widget disappears from the page you edit, and can't be clicked, so you can reach what is underneath. The tile keeps its place, nothing moves. It is a view of **this builder session only**: it is not stored in the flow, not undoable, never part of **Apply**, never changes the live dashboard, and reloading the builder shows everything again. Hiding a **section** hides its frame; the widgets it frames stay (hide them too if you want them gone).
+- **Lock** (the padlock) locks and unlocks the widget like the [inspector's toggle](#lock), as one undo step, and shows the state: a widget whose section is locked shows the padlock dimmed (*Locked by its section*). It is disabled for widgets that can't be locked.
+- **Keyboard**: the tree is an ARIA tree (`role="tree"`). **Tab** enters it on one row (the one you used last); **↑ ↓** move, **→** opens a group and then enters it, **←** closes it and then goes to the parent, **Home** and **End** go to the first and last row, **Enter** (or Space) selects the widget, as a click does, or opens and closes a group (**Shift + Enter** adds to the selection). The arrow keys move the focus here, they don't move the selected widget on the page. **Tab** on a row reaches its *Hide* and *Lock* buttons.
 
 ## Context menu
 
@@ -180,6 +190,8 @@ The **?** button in the toolbar lists them too.
 |---|---|
 | Click / Shift + click | Select / add to the selection |
 | Ctrl + A | Select every widget on the page |
+| In the Layers tree: ↑ ↓ → ← Home End | Move over the rows, open and close groups, go to the parent |
+| In the Layers tree: Enter | Select the widget (Shift + Enter adds), or open / close a group |
 | Enter / double-click | Edit the title (a Text: its text; a Button: its caption) in place. Enter saves, Esc cancels |
 | Drag | Move (drop on a page link to move it to that page) |
 | Corner handle | Resize |
