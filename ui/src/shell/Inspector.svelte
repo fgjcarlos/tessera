@@ -10,6 +10,7 @@
   import { REGIONS, TEMPLATES, regionsOf, regionFor } from '../lib/regions.js';
   import { GRIDS } from '../lib/grid.js';
   import { DEVICES } from '../lib/device.js';
+  import { shown as layoutShown } from '../builder/preview.svelte.js';
   import {
     layout,
     begin,
@@ -42,6 +43,8 @@
   const fields = $derived(sharedFields(types));
   // Notifications and other page-less widgets have no size or region.
   const pageless = $derived(sel.some((w) => CATALOG[w.type]?.placement === 'none'));
+  // The size and position fields are the desktop geometry: read-only while the preview shows another layout (#137).
+  const onDesktop = $derived(layoutShown() === 'desktop');
   const pg = $derived(page ? pageGeom(page) : null);
   const app = $derived(appGeom(ui.app));
   const regions = $derived(pg ? regionsOf(pg.layout) : ['main']);
@@ -332,6 +335,11 @@
         {#if !pageless}
           <section>
             <h3>Layout</h3>
+            {#if !onDesktop}
+              <p class="note">
+                Edit on Desktop: width, height and position are the desktop layout. Phone order and rows are below.
+              </p>
+            {/if}
             <div class="grid2">
               <div class="field">
                 <span class="lbl">Width</span>
@@ -343,6 +351,8 @@
                     type="number"
                     min="1"
                     max={app.gridCols}
+                    aria-label="Width"
+                    disabled={!onDesktop}
                     value={shown(wv)}
                     placeholder="Mixed"
                     onchange={(e) =>
@@ -358,6 +368,8 @@
                     type="number"
                     min="1"
                     max="99"
+                    aria-label="Height"
+                    disabled={!onDesktop}
                     value={shown(hv)}
                     placeholder="Mixed"
                     onchange={(e) =>
@@ -376,6 +388,8 @@
                     type="number"
                     min="1"
                     max={app.gridCols + 1 - g.width}
+                    aria-label="Column"
+                    disabled={!onDesktop}
                     value={g.col != null ? g.col + 1 : ''}
                     placeholder="auto"
                     onchange={(e) => resizeTo(ids, { col: Math.max(0, (Number(e.currentTarget.value) || 1) - 1) })}
@@ -386,6 +400,8 @@
                   <input
                     type="number"
                     min="1"
+                    aria-label="Row"
+                    disabled={!onDesktop}
                     value={g.row != null ? g.row + 1 : ''}
                     placeholder="auto"
                     onchange={(e) => resizeTo(ids, { row: Math.max(0, (Number(e.currentTarget.value) || 1) - 1) })}
