@@ -15,6 +15,7 @@ export const CATEGORIES = [
   { id: 'inputs', label: 'Inputs', icon: 'text-cursor-input' },
   { id: 'media', label: 'Media', icon: 'image' },
   { id: 'advanced', label: 'Advanced', icon: 'code-xml' },
+  { id: 'layout', label: 'Layout', icon: 'frame' }, // page structure (sections), in the core set
   { id: 'feedback', label: 'Feedback', icon: 'bell' },
   { id: 'extensions', label: 'Extensions', icon: 'puzzle' }, // extension packages (#69) without a category of their own
 ];
@@ -407,6 +408,24 @@ export const CATALOG = {
     },
     sample: () => ({ value: { recipe: 'R2' } }),
   },
+  section: {
+    category: 'layout',
+    style: ['background', 'border'],
+    inline: ['label'],
+    // A frame on the grid (#106): shares cells with the widgets it frames and is painted under them.
+    tags: ['section', 'group', 'frame', 'container', 'box', 'panel', 'card', 'title', 'border', 'strip'],
+    label: 'Section',
+    icon: 'frame',
+    description: 'A titled frame that groups widgets',
+    size: [6, 3],
+    outputs: 0,
+    messages: {
+      input: 'msg.ui only: label, icon, background (none, surface, tint), border; msg.payload is ignored',
+      output: null,
+    },
+    props: { label: 'Section', icon: '', background: 'none', border: true },
+    sample: () => null,
+  },
   notification: {
     category: 'feedback',
     style: [],
@@ -546,7 +565,9 @@ export function registerExtensions(ext = {}) {
     CATALOG[type] = {
       ...c,
       extension: true,
-      category: CATEGORIES.some((x) => x.id === c.category && x.id !== 'feedback') ? c.category : 'extensions',
+      category: CATEGORIES.some((x) => x.id === c.category && !['feedback', 'layout'].includes(x.id))
+        ? c.category
+        : 'extensions',
       sample: () => structuredClone(sample),
     };
     FIELDS[type] = c.fields ?? [label, icon];
@@ -586,11 +607,11 @@ export function matches(type, query) {
 /**
  * Node-RED node set a widget type ships in (package.json `node-red.nodes`):
  * one set per category, so a whole category can be disabled in Manage palette.
- * Feedback (notifications) is in the core set, `tessera`, which is always on.
+ * Feedback (notifications) and layout (sections) are in the core set, `tessera`, which is always on.
  */
 export const nodeSet = (type) => {
   const c = CATALOG[type]?.category;
-  return !c || c === 'feedback' ? 'tessera' : `tessera-${c}`;
+  return !c || c === 'feedback' || c === 'layout' ? 'tessera' : `tessera-${c}`;
 };
 
 /**
@@ -713,6 +734,22 @@ export const FIELDS = {
     { key: 'size', label: 'Size', type: 'segmented', group: 'Appearance', options: SIZES },
     { key: 'align', label: 'Align', type: 'segmented', group: 'Appearance', options: ALIGNS },
     { key: 'color', label: 'Color', type: 'swatch', group: 'Appearance', options: COLORS },
+  ],
+  section: [
+    { ...label, placeholder: 'optional' },
+    icon,
+    {
+      key: 'background',
+      label: 'Background',
+      type: 'segmented',
+      group: 'Appearance',
+      options: [
+        { value: 'none', label: 'None' },
+        { value: 'surface', label: 'Surface' },
+        { value: 'tint', label: 'Tint' },
+      ],
+    },
+    { key: 'border', label: 'Border', type: 'toggle', group: 'Appearance' },
   ],
   alarms: [
     label,

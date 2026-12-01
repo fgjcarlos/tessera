@@ -882,6 +882,40 @@ test('template: config template as a prop, messages stored, send() is the output
   for (const x of [ws, c]) x.close();
 });
 
+test('section: geometry-only frame, props cleaned, msg.ui works, payload and output do nothing', async () => {
+  const sec = create('tessera-section', {
+    page: page.id,
+    label: 'Pumps',
+    uiIcon: 'droplets',
+    background: 'neon', // unknown falls back to none
+    width: '6',
+    height: '3',
+    col: '0',
+    row: '2',
+  });
+  const plain = create('tessera-section', { page: page.id, background: 'tint', border: false });
+  await sleep(300);
+  const ws = await client();
+  const w = ws.inbox[0].widgets.find((x) => x.id === sec.id);
+  assert.equal(w.type, 'section');
+  assert.deepEqual(w.props, { label: 'Pumps', icon: 'droplets', background: 'none', border: true });
+  assert.deepEqual([w.width, w.height, w.col, w.row], [6, 3, 0, 2]);
+  assert.equal(w.state, null);
+  const q = ws.inbox[0].widgets.find((x) => x.id === plain.id);
+  assert.deepEqual(q.props, { label: '', icon: '', background: 'tint', border: false });
+  await input(sec, { ui: { background: 'surface', border: false }, payload: 'ignored' });
+  const p = await ws.next((m) => m.t === 'props' && m.id === sec.id);
+  assert.deepEqual(p.props, { background: 'surface', border: false });
+  await sleep(50);
+  assert.equal(
+    ws.inbox.some((m) => m.t === 'state' && m.id === sec.id),
+    false,
+    'a payload is not a value',
+  );
+  assert.equal(sec.sent.length, 0, 'no output');
+  ws.close();
+});
+
 test('free placement: col and row from config (cleaned), or null', async () => {
   const at = create('tessera-stat', { page: page.id, label: 'Placed', col: '3', row: 2 });
   const far = create('tessera-stat', { page: page.id, label: 'Far', col: 60, row: -5 });

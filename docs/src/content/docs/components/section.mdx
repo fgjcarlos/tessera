@@ -1,0 +1,53 @@
+---
+title: Section
+description: A titled frame that groups widgets on the grid, with an optional background and border.
+sidebar: { order: 25 }
+---
+
+import Demo from '../../../components/Demo.svelte';
+
+A section is a **frame on the grid**: a rectangle with a title on its top border, a background and a border. It does not contain widgets; it shares cells with the ones it frames and is painted **under** them. Place the section over the cells you want to group and the widgets inside it look like one block. It has no value and no output: it only draws.
+
+<Demo
+  client:only="svelte"
+  type="section"
+  height={2}
+  width={420}
+  log={false}
+  props={{ label: 'Tanks', icon: 'cylinder', background: 'surface', border: true }}
+  sim={{
+    steps: [
+      { value: null, ui: { background: 'surface' } },
+      { value: null, ui: { background: 'tint' } },
+      { value: null, ui: { background: 'none' } },
+    ],
+    every: 2500,
+  }}
+/>
+
+The title sits on the border like the legend of a form group and takes no cells: the widgets can use the whole frame. A section only works in the grid regions of a page (Main, Top band, Second column), not in stack regions such as the sidebar.
+
+:::note[Which widgets belong to it]
+A widget is inside a section when its **whole** rectangle (`col`, `row`, `width`, `height`) lies within the section's rectangle, in the same region. Widgets without cells (auto-flow) are never inside one. Sections don't overlap each other.
+:::
+
+## Properties
+
+| Property | Type | Default | Description |
+|---|---|---|---|
+| `label` | string | `Section` | Title on the top border (optional) |
+| `icon` | string | | [Lucide](https://lucide.dev/icons) icon before the title |
+| `background` | `none` · `surface` · `tint` | `none` | Fill of the frame: transparent, the surface of a tile, or a soft tint of the accent color |
+| `border` | boolean | `true` | Draw the border |
+
+Colors come from the theme, so the frame follows the dark and light themes and the accent color. Hidden on phones and tablets with `hideOn` like any widget.
+
+## Input
+
+A section has no value: `msg.payload` is ignored and there is no output. `msg.ui` changes its properties, for example to mark a line that stopped:
+
+```js
+msg.ui = { background: 'tint' };       // highlight the frame
+msg.ui = { label: 'Line 1 · STOPPED' }; // change the title
+msg.ui = { border: false };            // no border
+```

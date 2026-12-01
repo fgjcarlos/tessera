@@ -1,4 +1,4 @@
-<!-- ============ node set `tessera`: base, page, notification -->
+<!-- ============ node set `tessera`: base, page, section, notification -->
 <!-- The core set, always enabled. The other sets (indicators, charts, data,
      controls, inputs) can be disabled in Manage palette; they use the helpers
      shared below and may load before this file. -->
@@ -145,6 +145,39 @@
     oneditprepare: function () { iconField('node-config-input-uiIcon'); },
   });
 
+  RED.nodes.registerType('tessera-section', {
+    category: 'tessera',
+    color: '#2dd4bf',
+    defaults: {
+      name: { value: '' },
+      page: { value: '', type: 'tessera-page', required: true },
+      order: { value: 0 },
+      col: { value: '' },
+      row: { value: '' },
+      hideOn: { value: [] },
+      phoneOrder: { value: '' },
+      phoneHeight: { value: '' },
+      width: { value: 6 },
+      height: { value: 3 },
+      label: { value: 'Section' },
+      region: { value: 'main' },
+      background: { value: 'none' },
+      border: { value: true },
+      uiIcon: { value: '' },
+    },
+    inputs: 1,
+    outputs: 0,
+    icon: 'font-awesome/fa-object-group',
+    paletteLabel: 'section',
+    label: function () {
+      return this.name || this.label || 'section';
+    },
+    oneditprepare: function () {
+      commonRows(this);
+      iconField('node-input-uiIcon');
+    },
+  });
+
   RED.nodes.registerType('tessera-notification', {
     category: 'tessera',
     color: '#2dd4bf',
@@ -205,6 +238,29 @@
   <div class="form-tips">Region sizes are set by dragging in the layout editor (Tessera sidebar → Edit layout).</div>
 </script>
 
+<script type="text/html" data-template-name="tessera-section">
+  <div class="form-row"><label for="node-input-page">Page</label><input type="text" id="node-input-page"></div>
+  <div class="form-row"><label for="node-input-label">Title</label><input type="text" id="node-input-label" placeholder="optional"></div>
+  <div class="form-row"><label for="node-input-uiIcon">Icon</label><input type="text" id="node-input-uiIcon" style="width:200px"></div>
+  <div class="form-row"><label for="node-input-background">Background</label><select id="node-input-background" style="width:140px"><option value="none">None</option><option value="surface">Surface</option><option value="tint">Accent tint</option></select></div>
+  <div class="form-row"><label>&nbsp;</label><label for="node-input-border" style="width:auto"><input type="checkbox" id="node-input-border" style="width:auto"> Border</label></div>
+  <div data-tessera-rows></div>
+  <div class="form-tips">A frame on the grid, in grid regions only. Widgets that lie wholly inside it belong to it; place the section under them with the same cells.</div>
+</script>
+
+<script type="text/html" data-help-name="tessera-section">
+  <p>A titled frame that groups widgets on the dashboard grid: a title on the border, an optional background and border.</p>
+  <h3>Inputs</h3>
+  <dl class="message-properties">
+    <dt class="optional">ui <span class="property-type">object</span></dt>
+    <dd>Overrides properties at runtime, e.g. <code>{ background: 'tint' }</code>. <code>msg.payload</code> is ignored.</dd>
+  </dl>
+  <h3>Details</h3>
+  <p>The section has no value and no output: it only draws the frame, under the widgets that share its cells.
+  Properties: <code>label</code> (the title), <code>icon</code>, <code>background</code> (none, surface, tint) and
+  <code>border</code> (true or false).</p>
+</script>
+
 <script type="text/html" data-template-name="tessera-notification">
   <div class="form-row"><label for="node-input-kind">Show as</label><select id="node-input-kind" style="width:220px"><option value="toast">Toast (pop-up, closes itself)</option><option value="dialog">Dialog (asks to confirm)</option></select></div>
   <div class="form-row"><label for="node-input-level">Type</label><select id="node-input-level" style="width:220px"><option value="info">Info</option><option value="success">Success</option><option value="warning">Warning</option><option value="error">Error</option></select></div>
@@ -256,8 +312,8 @@
   // Bump BRIDGE whenever the messages below change. The builder compares it
   // with its own: an editor tab opened before an upgrade keeps running the old
   // code until it is reloaded, and would otherwise ignore new fields silently.
-  const BRIDGE = 22;
-  const WIDGETS = ['button', 'switch', 'slider', 'stat', 'gauge', 'chart', 'text', 'status', 'progress', 'dropdown', 'input', 'notification', 'table', 'form', 'alarms', 'bar', 'pie', 'datetime', 'image', 'camera', 'embed', 'template'].map((t) => 'tessera-' + t);
+  const BRIDGE = 23;
+  const WIDGETS = ['button', 'switch', 'slider', 'stat', 'gauge', 'chart', 'text', 'status', 'progress', 'dropdown', 'input', 'notification', 'table', 'form', 'alarms', 'bar', 'pie', 'datetime', 'image', 'camera', 'embed', 'template', 'section'].map((t) => 'tessera-' + t);
   // Extension packages (#69) register their own widget types with `tessera: true`
   // in the node definition. Their widget type is the node type, unprefixed.
   const isExt = (t) => !WIDGETS.includes(t) && !!(RED.nodes.getType(t) || {}).tessera;

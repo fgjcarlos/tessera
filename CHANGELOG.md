@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Added
+
+- **Sections: framed groups of widgets, part 1** (#106): new node **`tessera-section`**, a titled frame on the grid (Layout category, in the core `tessera` node set so it is always available). It has a `label` (the title, on the top border like a legend, taking no cells), an `icon` (`uiIcon`), a `background` (`none`, `surface` or `tint`, a soft accent) and a `border` (on by default); colors come from the theme tokens, dark and light. It is geometry only: no value and no output, `msg.payload` is ignored and `msg.ui` changes its props like any widget. The frame shares cells with the widgets it frames and is painted under them (it never captures the pointer on the live dashboard); in the browser it is a lazy widget chunk and the core does not grow noticeably. Grid regions only. It has a docs page with a live demo, a `catalog.json` entry (`style`: `background`, `border`; `inline`: `label`), and the demo flow frames the tanks and the line on the Production page. The builder ↔ editor bridge lists the new type, so `BRIDGE` is 23: reload the Node-RED editor tab after upgrading. Membership, moving and resizing with the frame, the delete dialog and the phone grouping come in the next parts.
+
 ## [0.5.0] - 2026-12-01
 
 **The builder.** The visual builder gets the tools of an editor: redo, copy and paste across pages, duplicate page, align and distribute, copy style, inline editing and a context menu. Layouts can differ per device, with Tablet and Phone previews (landscape and a list of real device sizes) and `?preview` to see the live dashboard in a device frame. The grid takes any number of columns from 4 to 48, with its own columns for tablets and phones. Kiosk is now the app in full screen, which **removes page rotation**. End-to-end tests run on Node-RED 4 and 5.

@@ -100,6 +100,7 @@
     class:stack={isStack(region)}
     class:editing
     class:empty={!items.length}
+    class:framed={items.some(({ w }) => w.type === 'section')}
     class:fill={pg.fit && region !== 'band'}
     data-region={editing ? region : undefined}
     style:min-height={minHeight(region)}
@@ -109,6 +110,7 @@
       <div
         class="cell"
         class:pending={w.pending}
+        class:frame={w.type === 'section'}
         class:placed={placed(g) && !isStack(region)}
         class:hide-phone={!editing && g.hideOn.includes('phone')}
         class:hide-tablet={!editing && g.hideOn.includes('tablet')}
@@ -238,6 +240,17 @@
   .cell {
     position: relative;
   }
+  /* sections (#106): the frame shares cells with its widgets and is painted under them. The board makes its own
+     stacking context so the frame stays above the page background; the live dashboard never captures the pointer. */
+  .board.framed {
+    isolation: isolate;
+  }
+  .cell.frame {
+    z-index: -1;
+  }
+  .board:not(.editing) > .cell.frame {
+    pointer-events: none;
+  }
   /* per-device layout (#105): every device rule is here. Phone < 768 px, tablet 768–1023 px. */
   @media (max-width: 767px) {
     .cell {
@@ -253,6 +266,11 @@
     .cell.placed {
       grid-column: var(--cs) / span var(--wd);
       grid-row: var(--rs) / span var(--h);
+    }
+    /* a section's border runs through the middle of the gap around its cells, so the members (which fill
+       the cells) sit inside it and its title shows above them */
+    .cell.frame.placed {
+      margin: calc(var(--bgap) / -2);
     }
   }
   /* tablet (768–1023 px, #148): its own columns, widths scaled to them. With a count of its own (.tflow)
