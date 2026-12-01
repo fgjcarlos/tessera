@@ -8,6 +8,7 @@
 </script>
 
 <script>
+  import 'uplot/dist/uPlot.min.css'; // with the chart's chunk, not the core
   import { subscribe } from '../lib/store.svelte.js';
   import { resolved } from '../lib/theme.svelte.js';
   import { fmt } from '../lib/format.js';

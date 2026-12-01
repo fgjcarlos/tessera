@@ -1,6 +1,5 @@
 <script module>
   import '@fontsource-variable/inter';
-  import 'uplot/dist/uPlot.min.css';
   import { ui, dispatch, devtools } from '../../../ui/src/lib/store.svelte.js';
   import { theme } from '../../../ui/src/lib/theme.svelte.js';
   import { iconConfig } from '../../../ui/src/lib/Icon.svelte';
