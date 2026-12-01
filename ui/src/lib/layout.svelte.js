@@ -41,6 +41,7 @@ import { copyStyle as pickStyle, pasteStyle as styleFor } from './style.js';
 import { inlineKey, inlineValue } from './inline.js';
 import { DEVICES } from './rules.js';
 import * as hist from './history.js';
+import { BRAND_KEYS, pickBrand, cleanAccent } from './brand-edit.js';
 
 /** The dashboard grid being edited (#74): { cols, rowHeight }. */
 const grid = () => {
@@ -61,10 +62,11 @@ const APP_KEYS = [
   'rowHeight',
   'tabletCols',
   'phoneCols',
+  ...BRAND_KEYS, // branding (#93)
 ];
 const hasWindow = typeof window !== 'undefined';
 // Must match BRIDGE in nodes/tessera.html (see the note there).
-export const BRIDGE = 23;
+export const BRIDGE = 24;
 const clone = (v) => JSON.parse(JSON.stringify(v));
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -157,7 +159,8 @@ const pickApp = (a) => ({
   kioskDefault: !!a.kioskDefault,
   title: a.title ?? 'tessera',
   theme: a.theme ?? 'dark',
-  accent: a.accent ?? 'teal',
+  accent: cleanAccent(a.accent), // as the runtime serves it: a node may hold '#abc' or ' #ABC '
+  ...pickBrand(a),
   ...gridOf(a),
   tabletCols: Number(a.tabletCols) || 0,
   phoneCols: Number(a.phoneCols) || 4,

@@ -106,7 +106,11 @@
       title: { value: 'tessera' },
       path: { value: 'tessera', required: true },
       theme: { value: 'dark' },
-      accent: { value: 'teal' },
+      accent: { value: 'teal', validate: function (v) { return !v || /^(teal|blue|violet|amber|#[0-9a-f]{3}|#[0-9a-f]{6})$/i.test(String(v).trim()); } },
+      logo: { value: '', validate: function (v) { return !v || /^https?:\/\/[^\s\\]+$/i.test(v) || !/^([a-z][a-z0-9+.-]*:|\/\/|.*[\s\\])/i.test(v); } },
+      logoDark: { value: '', validate: function (v) { return !v || /^https?:\/\/[^\s\\]+$/i.test(v) || !/^([a-z][a-z0-9+.-]*:|\/\/|.*[\s\\])/i.test(v); } },
+      shortName: { value: '' },
+      css: { value: '' },
       nav: { value: 'topbar' },
       kioskDefault: { value: false },
       gridCols: { value: 12 },
@@ -125,6 +129,18 @@
       // desktop grid, phones have 4); nothing is written unless the dialog is saved
       if (this.tabletCols === undefined) $('#node-config-input-tabletCols').val(0);
       if (this.phoneCols === undefined) $('#node-config-input-phoneCols').val(4);
+      // accent (#93): the field holds a preset name or a #hex; the presets and the colour picker write to it
+      const $accent = $('#node-config-input-accent');
+      const $picker = $('#node-config-input-accentPicker');
+      const PRESET_HEX = { teal: '#2dd4bf', blue: '#60a5fa', violet: '#a78bfa', amber: '#fbbf24' };
+      const showAccent = function () {
+        const v = String($accent.val()).trim().toLowerCase();
+        $picker.val(/^#[0-9a-f]{6}$/.test(v) ? v : PRESET_HEX[v] || PRESET_HEX.teal);
+      };
+      $accent.on('input', showAccent);
+      $picker.on('input', function () { $accent.val(this.value).trigger('input'); });
+      $('#node-config-accent-presets button').on('click', function () { $accent.val($(this).data('accent')).trigger('input'); });
+      showAccent();
     },
   });
 
@@ -217,12 +233,19 @@
   <div class="form-row"><label for="node-config-input-theme">Theme</label>
     <select id="node-config-input-theme"><option value="dark">Dark</option><option value="light">Light</option><option value="system">System</option></select></div>
   <div class="form-row"><label for="node-config-input-accent">Accent</label>
-    <select id="node-config-input-accent"><option value="teal">Teal</option><option value="blue">Blue</option><option value="violet">Violet</option><option value="amber">Amber</option></select></div>
+    <input type="text" id="node-config-input-accent" placeholder="teal or #rrggbb" style="width:110px">
+    <input type="color" id="node-config-input-accentPicker" aria-label="Pick an accent colour" style="width:40px;padding:0 2px">
+    <span id="node-config-accent-presets"><button type="button" class="red-ui-button red-ui-button-small" data-accent="teal">Teal</button> <button type="button" class="red-ui-button red-ui-button-small" data-accent="blue">Blue</button> <button type="button" class="red-ui-button red-ui-button-small" data-accent="violet">Violet</button> <button type="button" class="red-ui-button red-ui-button-small" data-accent="amber">Amber</button></span></div>
+  <div class="form-row"><label for="node-config-input-logo">Logo</label><input type="text" id="node-config-input-logo" placeholder="/logo.svg or https://…"></div>
+  <div class="form-row"><label for="node-config-input-logoDark">Dark logo</label><input type="text" id="node-config-input-logoDark" placeholder="optional: used in the dark theme"></div>
+  <div class="form-row"><label for="node-config-input-shortName">Short name</label><input type="text" id="node-config-input-shortName" placeholder="optional: home screen / app name" style="width:200px"></div>
   <div class="form-row"><label for="node-config-input-nav">Navigation</label>
     <select id="node-config-input-nav"><option value="topbar">Top bar</option><option value="sidebar">Sidebar</option><option value="sidebar-topbar">Sidebar + top bar</option></select></div>
   <div class="form-row"><label>&nbsp;</label><label for="node-config-input-kioskDefault" style="width:auto"><input type="checkbox" id="node-config-input-kioskDefault" style="width:auto"> Kiosk by default: full screen on the first click (<code>?kiosk=0</code> turns it off on a screen)</label></div>
   <div class="form-row"><label for="node-config-input-gridCols">Grid</label><input type="number" id="node-config-input-gridCols" min="4" max="48" style="width:70px"> columns (4–48) &nbsp; rows of <input type="number" id="node-config-input-rowHeight" min="16" max="240" style="width:70px"> px (16–240)</div>
   <div class="form-row"><label for="node-config-input-tabletCols">Tablet</label><input type="number" id="node-config-input-tabletCols" min="0" max="16" style="width:70px"> columns (4–16; 0 = the desktop grid) &nbsp; <label for="node-config-input-phoneCols" style="width:auto">Phone</label> <input type="number" id="node-config-input-phoneCols" min="2" max="8" style="width:70px"> columns (2–8)</div>
+  <div class="form-row"><label for="node-config-input-css" style="vertical-align:top">Custom CSS</label><textarea id="node-config-input-css" rows="4" spellcheck="false" style="width:70%;font-family:monospace" placeholder="advanced, unsupported"></textarea></div>
+  <div class="form-tips"><b>Branding.</b> The accent is a preset or any colour: the dashboard derives the soft background and text-on-accent colours so they stay readable (WCAG AA) in dark and light, so a very light or very dark colour is shown adjusted. Logos are a path served by Node-RED (<code>/logo.svg</code>, <code>httpStatic</code>) or an <code>http(s)</code> URL; the title is its alt text. <b>Custom CSS</b> is served as a stylesheet after the theme: it can restyle anything, may break between versions and is not supported.</div>
   <div class="form-tips">Widget sizes and positions are in grid cells. Change the grid from the builder (<b>Edit layout</b> → layout picker → <i>Grid</i>) to convert them so pages keep their look; here they are kept as numbers. Above 24 columns the gap between cells is 8 px instead of 16. A tablet with its own column count lays widgets out in reading order, scaled to it; phones always do.</div>
 </script>
 
@@ -313,7 +336,7 @@
   // Bump BRIDGE whenever the messages below change. The builder compares it
   // with its own: an editor tab opened before an upgrade keeps running the old
   // code until it is reloaded, and would otherwise ignore new fields silently.
-  const BRIDGE = 23;
+  const BRIDGE = 24;
   const WIDGETS = ['button', 'switch', 'slider', 'stat', 'gauge', 'chart', 'text', 'status', 'progress', 'dropdown', 'input', 'notification', 'table', 'form', 'alarms', 'bar', 'pie', 'datetime', 'image', 'camera', 'embed', 'template', 'section'].map((t) => 'tessera-' + t);
   // Extension packages (#69) register their own widget types with `tessera: true`
   // in the node definition. Their widget type is the node type, unprefixed.
@@ -360,6 +383,40 @@
     return { cleanGridConfig };
   })();
   // /shared:grid
+  // brand:edit
+  // Branding applied from the builder (#93): the rules of nodes/lib/brand.js and ui/src/lib/brand-edit.js
+  // (test/brand-edit.test.js checks that the three agree). check(key, raw) is the value to write, or null to refuse it.
+  const BRAND = (function () {
+    const PRESETS = ['teal', 'blue', 'violet', 'amber'];
+    const str = (v) => (typeof v === 'string' ? v : '');
+    const accent = (v) => {
+      const s = str(v).trim().toLowerCase();
+      if (PRESETS.indexOf(s) !== -1) return s;
+      if (/^#[0-9a-f]{3}$/.test(s)) return '#' + s.slice(1).split('').map((c) => c + c).join('');
+      return /^#[0-9a-f]{6}$/.test(s) ? s : null;
+    };
+    const canParse = (u) => { try { return !!new URL(u); } catch (e) { return false; } };
+    const logo = (v) => {
+      const u = str(v).trim();
+      if (!u) return '';
+      if (u.length > 2000 || /[\s\\\u0000-\u001f]/.test(u)) return null;
+      if (/^https?:\/\//i.test(u)) return /^https?:\/\/[^/?#]+/i.test(u) && canParse(u) ? u : null;
+      return /^([a-z][a-z0-9+.-]*:|\/\/)/i.test(u) ? null : u;
+    };
+    function check(key, raw) {
+      if (typeof raw !== 'string') return null; // never a field cleared by a wrong type
+      const v = raw;
+      const t = v.trim();
+      if (key === 'accent') return accent(t);
+      if (key === 'logo' || key === 'logoDark') return logo(t);
+      if (key === 'shortName') return t.length > 30 ? null : t;
+      if (key === 'css') return v.length > 50000 ? null : v;
+      if (key === 'title') return t || null;
+      return null;
+    }
+    return { check: check };
+  })();
+  // /brand:edit
   const LAYOUT_KEYS = ['width', 'height', 'order', 'region', 'page', 'col', 'row', 'hideOn', 'phoneOrder', 'phoneHeight'];
   // free placement (#73): '' in node config = no position (auto-flow by order)
   const cellOf = (v) => (v === '' || v === null || v === undefined || isNaN(Number(v)) ? null : Number(v));
@@ -574,6 +631,10 @@
         title: n.title || 'tessera',
         theme: n.theme || 'dark',
         accent: n.accent || 'teal',
+        logo: n.logo || '',
+        logoDark: n.logoDark || '',
+        shortName: n.shortName || '',
+        css: n.css || '',
         ...cleanGridConfig(n),
       };
     });
@@ -707,20 +768,20 @@
         if (!('kioskDefault' in old)) old.kioskDefault = n.kioskDefault;
         n.kioskDefault = apps[id].kioskDefault === true;
       }
-      const APP_ENUMS = { theme: ['dark', 'light', 'system'], accent: ['teal', 'blue', 'violet', 'amber'] };
-      Object.keys(APP_ENUMS).forEach((k) => {
-        if (k in apps[id] && APP_ENUMS[k].includes(apps[id][k]) && n[k] !== apps[id][k]) {
+      if ('theme' in apps[id] && ['dark', 'light', 'system'].includes(apps[id].theme) && n.theme !== apps[id].theme) {
+        old.theme = n.theme;
+        n.theme = apps[id].theme;
+      }
+      // branding (#93): the same rules as the runtime; a value it would drop is not written
+      const BRAND_APPLY = ['accent', 'title', 'logo', 'logoDark', 'shortName', 'css'];
+      BRAND_APPLY.forEach((k) => {
+        if (!(k in apps[id])) return;
+        const v = BRAND.check(k, apps[id][k]);
+        if (v !== null && (n[k] || '') !== v) {
           old[k] = n[k];
-          n[k] = apps[id][k];
+          n[k] = v;
         }
       });
-      if ('title' in apps[id]) {
-        const t = String(apps[id].title).trim();
-        if (t && t !== n.title) {
-          old.title = n.title;
-          n.title = t;
-        }
-      }
       // the grid (#74, #148); the builder converts widget geometry in the same apply
       const grid = cleanGridConfig(apps[id]);
       const had = cleanGridConfig(n);

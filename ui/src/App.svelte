@@ -37,6 +37,8 @@
       : Object.values(ui.widgets).filter((w) => w.page === page?.id && w.props.visible !== false),
   );
   const app = $derived(appGeom(ui.app));
+  // Branding (#93): the logo (the dark variant in the dark theme); the stylesheet is the runtime's (`app.brand` busts its cache)
+  const logo = $derived((resolved() === 'dark' && ui.app.logoDark) || ui.app.logo);
 
   // Each page loads its own widget types (PageView). Once the browser is idle,
   // fetch the types the other pages use too, so navigating feels instant.
@@ -82,6 +84,10 @@
     theme.app = layout.active ? app.theme : null;
     root.dataset.theme = resolved();
     root.dataset.accent = app.accent ?? 'teal';
+    // a deploy changed the brand stylesheet (#93): its URL carries the version (the server wrote the current one in index.html)
+    const css = document.getElementById('brand-css');
+    const url = `brand.css?v=${ui.app.brand}`;
+    if (ui.app.id && css.getAttribute('href') !== url) css.href = url;
     document.title = `${layout.active ? 'Edit · ' : ''}${page ? `${page.title} · ` : ''}${app.title}`;
   });
 
@@ -117,7 +123,11 @@
 
 {#snippet brand(compact = false)}
   <div class="flex min-w-0 items-center gap-2.5" class:justify-center={compact}>
-    <span class="size-2.5 shrink-0 rounded-[3px] bg-accent"></span>
+    {#if logo}
+      <img src={logo} alt={app.title} class="max-h-7 max-w-full shrink-0" />
+    {:else}
+      <span class="size-2.5 shrink-0 rounded-[3px] bg-accent"></span>
+    {/if}
     {#if !compact}<span class="truncate text-[15px] font-semibold tracking-tight">{app.title}</span>{/if}
   </div>
 {/snippet}

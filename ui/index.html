@@ -7,6 +7,8 @@
     <title>tessera</title>
   </head>
   <body>
+    <!-- the brand stylesheet (#93), in the body so it comes after the app's CSS, which Vite appends to the head: the author's CSS hook wins -->
+    <link id="brand-css" rel="stylesheet" href="brand.css" />
     <div id="app"></div>
     <script type="module" src="/src/main.js"></script>
   </body>

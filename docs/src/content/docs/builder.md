@@ -66,7 +66,7 @@ The panel on the right edits whatever is selected, with a live preview on the pa
 - **One widget**: every property, grouped in *Content* (label, icon, unit…), *Appearance* (style, color, size, decimals, ranges, thresholds…) and *Behaviour* (payload, topic, confirmation…), plus *Layout* (width, height, region). Icons have a searchable picker with all ~2,400 Lucide icons.
 - **Several widgets of the same type**: change them all at once; fields that differ show *Mixed*.
 - **Several types**: their layout (width, height, region).
-- **Nothing selected**: the **page** (title, icon, layout, fit to screen, full width) and the **app** (title, theme, accent, navigation, *Kiosk by default*).
+- **Nothing selected**: the **page** (title, icon, layout, fit to screen, full width) and the **app** (title, theme, accent, navigation, *Kiosk by default*; the rest of the branding is in the layout picker).
 
 ## Select, duplicate, delete
 
@@ -148,6 +148,12 @@ Pages and dashboards are Node-RED **configuration nodes**: they don't belong to 
 The layout button in the toolbar opens the picker: seven page templates (grid, sidebars, bands, columns), the app's navigation style (top bar, sidebar, sidebar + top bar), *Kiosk by default* (full screen), and the page options *Fit to screen* and *Full width*. Details in [Layout](/tessera/concepts/layout/).
 
 ![The layout and navigation picker](/tessera/img/builder-layout-picker.jpg)
+
+### Branding
+
+The same picker has a **Branding** section for the whole dashboard: the **accent** (the four presets, a hex field and a colour picker), the **title**, the **short name**, the **logo** and the **logo for the dark theme** (a path such as `/logo.svg` or an `http(s)` address) and the advanced, **unsupported** **custom CSS**. Each field takes its value when you leave it (Tab or Enter); one the runtime would drop (`javascript:`, `data:`, `//host`, a colour that is not a preset or `#rrggbb`, text over the limits) is refused with the reason and the draft keeps what it had.
+
+Like any other change these are drafts: undo, redo and *Revert* work on them, and **Apply** writes them to the app node (`tessera-base`) as one undoable edit in the Node-RED editor, the same fields as its dialog. The canvas previews the accent (with the same text-on-accent and soft colours the dashboard gets, in both themes), the title and the logos before you apply. The **custom CSS** shows on the dashboard after **Apply & deploy**. See [Branding](/tessera/concepts/theming/#branding).
 
 ## Preview on tablet and phone
 

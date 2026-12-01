@@ -45,10 +45,13 @@
   import { presetOf } from '../lib/grid-convert.js';
   import { TEMPLATES, NAV_STYLES, thumbRects as thumb } from '../lib/regions.js';
   import PagesPanel from './PagesPanel.svelte';
+  import BrandingPanel from './BrandingPanel.svelte';
+  import { previewBrand } from '../builder/brand-preview.svelte.js';
   import ContextMenu from '../builder/ContextMenu.svelte';
   import { ARRANGE } from '../builder/arrange.js';
 
   let { page, pages = [], widgets = [] } = $props();
+  previewBrand();
   let panel = $state(null); // 'pages' | 'help' | null (the layout picker uses `picker`)
   const selected = $derived(layout.selected.filter((id) => widgets.some((w) => w.id === id)));
   const byId = $derived(Object.fromEntries(widgets.map((w) => [w.id, w])));
@@ -332,6 +335,8 @@
         Changing the desktop grid converts every widget so pages keep their look. A tablet or phone with its own columns
         lays widgets out in reading order. Above 24 columns the gap is 8 px.
       </p>
+      <p class="section">Branding</p>
+      <BrandingPanel />
       <p class="section">Page</p>
       <div class="toggles">
         <label class="toggle">
