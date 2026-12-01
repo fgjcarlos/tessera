@@ -28,6 +28,11 @@
     appGeom,
     changeApp,
     setHidden,
+    isLocked,
+    frozen,
+    lockable,
+    ownLocked,
+    setLocked,
   } from '../lib/layout.svelte.js';
 
   let { page, widgets = [] } = $props();
@@ -86,6 +91,15 @@
     return vals.every((v) => v === vals[0]) ? vals[0] : MIXED;
   }
   const hide = (device, on) => setHidden(ids, device, on);
+
+  // Lock (#107): the toggle is the widget's own lock; geometry fields are off while anything selected is locked
+  // by it or by its section (or is a section holding a locked widget).
+  const lockState = $derived.by(() => {
+    const v = sel.map((w) => ownLocked(w.id));
+    return v.every((x) => x === v[0]) ? v[0] : MIXED;
+  });
+  const anyFrozen = $derived(sel.some((w) => frozen(w.id)));
+  const byFrame = $derived(sel.some((w) => isLocked(w.id) && !ownLocked(w.id)));
   function phoneKey(key, raw, min, max) {
     const n = raw === '' ? null : Math.min(max, Math.max(min, Math.round(Number(raw))));
     if (n !== null && !Number.isFinite(n)) return;
@@ -118,6 +132,7 @@
     if (!to) return;
     const defaults = Object.values(sizes);
     for (const w of sel) {
+      if (frozen(w.id)) continue;
       const g = geom(w);
       if (defaults.some(([a, b]) => g.width === a && g.height === b)) set(w.id, { width: to[0], height: to[1] });
     }
@@ -337,6 +352,21 @@
         {#if !pageless}
           <section>
             <h3>Layout</h3>
+            <label class="toggle">
+              <input
+                type="checkbox"
+                checked={lockState === true}
+                indeterminate={lockState === MIXED}
+                disabled={!sel.some((w) => lockable(w.id))}
+                onchange={(e) => setLocked(ids, e.currentTarget.checked)}
+              />
+              <span>Lock position and size</span>
+            </label>
+            {#if anyFrozen}
+              <p class="note">
+                {byFrame ? 'Locked by its section.' : 'Locked.'} Unlock to change size, position or region.
+              </p>
+            {/if}
             {#if !onDesktop}
               <p class="note">
                 Edit on Desktop: width, height and position are the desktop layout. Phone order and rows are below.
@@ -354,7 +384,7 @@
                     min="1"
                     max={app.gridCols}
                     aria-label="Width"
-                    disabled={!onDesktop}
+                    disabled={!onDesktop || anyFrozen}
                     value={shown(wv)}
                     placeholder="Mixed"
                     onchange={(e) =>
@@ -371,7 +401,7 @@
                     min="1"
                     max="99"
                     aria-label="Height"
-                    disabled={!onDesktop}
+                    disabled={!onDesktop || anyFrozen}
                     value={shown(hv)}
                     placeholder="Mixed"
                     onchange={(e) =>
@@ -391,7 +421,7 @@
                     min="1"
                     max={app.gridCols + 1 - g.width}
                     aria-label="Column"
-                    disabled={!onDesktop}
+                    disabled={!onDesktop || anyFrozen}
                     value={g.col != null ? g.col + 1 : ''}
                     placeholder="auto"
                     onchange={(e) => resizeTo(ids, { col: Math.max(0, (Number(e.currentTarget.value) || 1) - 1) })}
@@ -403,7 +433,7 @@
                     type="number"
                     min="1"
                     aria-label="Row"
-                    disabled={!onDesktop}
+                    disabled={!onDesktop || anyFrozen}
                     value={g.row != null ? g.row + 1 : ''}
                     placeholder="auto"
                     onchange={(e) => resizeTo(ids, { row: Math.max(0, (Number(e.currentTarget.value) || 1) - 1) })}
@@ -417,6 +447,7 @@
                 <span class="lbl">Region</span>
                 <select
                   value={rv === MIXED ? '' : rv}
+                  disabled={anyFrozen}
                   onchange={(e) => {
                     const region = e.currentTarget.value;
                     if (hasSection && REGIONS[region].kind === 'stack') return;
@@ -457,6 +488,7 @@
                   min="0"
                   max="999"
                   aria-label="Phone order"
+                  disabled={anyFrozen}
                   title="Position on phones, from 0 (empty: reading order)"
                   value={shown(geomOf('phoneOrder'))}
                   placeholder={geomOf('phoneOrder') === MIXED ? 'Mixed' : 'auto'}
@@ -470,6 +502,7 @@
                   min="1"
                   max="99"
                   aria-label="Phone rows"
+                  disabled={anyFrozen}
                   title="Height on phones in rows (empty: same as desktop)"
                   value={shown(geomOf('phoneHeight'))}
                   placeholder={geomOf('phoneHeight') === MIXED ? 'Mixed' : 'auto'}

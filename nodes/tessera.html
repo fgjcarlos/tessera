@@ -155,6 +155,7 @@
       col: { value: '' },
       row: { value: '' },
       hideOn: { value: [] },
+      locked: { value: false },
       phoneOrder: { value: '' },
       phoneHeight: { value: '' },
       width: { value: 6 },
@@ -430,6 +431,8 @@
       if (v === undefined || v === null || (typeof v === 'object' && !Array.isArray(v))) return;
       cfg[k] = v;
     });
+    // editor-only lock (#107): always told, so flows made before it (no value) are lockable
+    if (n._def.defaults && n._def.defaults.locked) cfg.locked = n.locked === true;
     return cfg;
   }
 
