@@ -740,6 +740,7 @@ test('date / time: the server checks the value, outputs ISO and timestamps, stor
 test('image, camera, embed: config URL, flow payloads filtered and stored', async () => {
   const img = create('tessera-image', { page: page.id, src: 'javascript:alert(1)', fit: 'zoom', refresh: '10' });
   const cam = create('tessera-camera', { page: page.id, label: 'Line 1', src: 'http://cam/video.mjpg', kind: 'rtsp' });
+  const noPower = create('tessera-camera', { page: page.id, src: '/cam', showPower: false });
   const emb = create('tessera-embed', { page: page.id, src: '/grafana/d/x', allowPopups: true });
   const warnings = [];
   for (const n of [img, cam, emb]) n.warn = (m) => warnings.push(m);
@@ -749,9 +750,18 @@ test('image, camera, embed: config URL, flow payloads filtered and stored', asyn
   assert.deepEqual([w(img).state.src, w(img).props.fit, w(img).props.refresh], ['', 'contain', 10]);
   assert.deepEqual([w(cam).state.src, w(cam).props.kind], ['http://cam/video.mjpg', 'auto']);
   assert.deepEqual(
+    [w(cam).props.showPower, w(noPower).props.showPower],
+    [true, false],
+    'on/off button: shown unless off',
+  );
+  assert.equal(w(cam).props.live, undefined, 'msg.ui.live is the only source of `live`');
+  assert.deepEqual(
     [w(emb).state.src, w(emb).props.allowScripts, w(emb).props.allowPopups, w(emb).props.allowSameOrigin],
     ['/grafana/d/x', true, true, false],
   );
+  await input(cam, { ui: { live: false } });
+  const live = await ws.next((m) => m.t === 'props' && m.id === cam.id);
+  assert.deepEqual(live.props, { live: false }, 'msg.ui.live reaches the browsers as a prop');
   await input(img, { payload: Buffer.from('89504e470d0a1a0a', 'hex') });
   await input(cam, { payload: 'javascript:alert(1)' });
   await input(emb, { payload: null });

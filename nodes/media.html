@@ -62,6 +62,7 @@
       src: { value: '' },
       kind: { value: 'auto' },
       fit: { value: 'contain' },
+      showPower: { value: true },
     },
     inputs: 1,
     outputs: 0,
@@ -149,6 +150,7 @@
   <div class="form-row"><label for="node-input-src">Stream URL</label><input type="text" id="node-input-src" placeholder="http://camera/video.mjpg or …/live.m3u8"></div>
   <div class="form-row"><label for="node-input-kind">Stream</label><select id="node-input-kind" style="width:240px"><option value="auto">auto (from the URL)</option><option value="mjpeg">MJPEG</option><option value="hls">HLS (.m3u8)</option><option value="video">video (MP4, WebM)</option></select></div>
   <div class="form-row"><label for="node-input-fit">Fit</label><select id="node-input-fit" style="width:220px"><option value="contain">show the whole frame</option><option value="cover">fill the tile (crops)</option></select></div>
+  <div class="form-row"><label>&nbsp;</label><label for="node-input-showPower" style="width:auto"><input type="checkbox" id="node-input-showPower" style="width:auto"> On/off button in the tile</label></div>
   <div class="form-row"><label for="node-input-region">Region</label><select id="node-input-region" style="width:180px"><option value="main">Main grid</option><option value="side">Sidebar</option><option value="band">Top band</option><option value="left">Left column</option><option value="right">Right column</option><option value="col2">Second column</option></select></div>
   <div class="form-row"><label>Size</label><input type="number" id="node-input-width" style="width:70px"> × <input type="number" id="node-input-height" style="width:70px"> &nbsp; Order <input type="number" id="node-input-order" style="width:70px"></div>
   <div class="form-row"><label>Phone</label>Hide on <select multiple size="2" id="node-input-hideOn" style="width:90px;vertical-align:middle" title="Ctrl/Cmd-click to pick both"><option value="phone">phone</option><option value="tablet">tablet</option></select> &nbsp; Order <input type="number" id="node-input-phoneOrder" style="width:70px" min="0" title="position on phones (empty: reading order)"> Rows <input type="number" id="node-input-phoneHeight" style="width:70px" min="1" title="height on phones (empty: same as desktop)"></div>
@@ -161,8 +163,11 @@
   <dl class="message-properties">
     <dt>payload <span class="property-type">string</span></dt>
     <dd>An http(s) or relative URL: switches to that stream. <code>null</code> stops it.</dd>
+    <dt class="optional">ui.live <span class="property-type">boolean</span></dt>
+    <dd><code>false</code> switches the camera off in every browser (the stream is released), <code>true</code> switches it on again.</dd>
   </dl>
   <h3>Details</h3>
+  <p>The tile has an on/off button: each browser can switch the camera off for itself (it connects again after a reload) to save bandwidth. It can be hidden in the node's settings.</p>
   <p>The browser connects to the camera directly, so it must be reachable from the browsers (and allow it: same network, CORS for HLS).
   When the stream drops, the widget reconnects after 2, 4, 8, 16 and then every 30 seconds, and it pauses while the browser tab is hidden.
   HLS plays natively in Safari and on phones; other browsers download a player (hls.js, about 115 KB) the first time.</p>
