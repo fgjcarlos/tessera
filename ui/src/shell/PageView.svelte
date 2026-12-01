@@ -88,7 +88,7 @@
   // Per-device keys (#105) apply on the dashboard and in the builder's tablet and phone previews, where
   // what is hidden on that device shows as a ghost (CellOverlay) instead of disappearing. The desktop
   // preview shows every widget in reading order, as it always did.
-  const device = $derived(editing ? builder.preview.device : null);
+  const device = $derived(editing ? builder.shown() : null);
   const perDevice = $derived(!editing || device !== 'desktop');
 </script>
 

@@ -12,7 +12,16 @@ const { test, expect } = require('@playwright/test');
 const devices = [
   { name: 'Tablet', frame: 'tablet', width: 768, real: 800 },
   { name: 'Phone', frame: 'phone', width: 390, real: 390 },
+  // rotated: a landscape phone is 844 px wide and lays out like an 844 px window (the tablet layout)
+  { name: 'Phone', landscape: true, frame: 'phone', width: 844, real: 844 },
 ];
+const title = (d) => `${d.name}${d.landscape ? ' landscape' : ''}`;
+const select = async (builder, d) => {
+  const group = builder.getByRole('group', { name: 'Device preview' });
+  await group.getByRole('button', { name: d.name }).click();
+  if (d.landscape) await group.getByRole('button', { name: 'Rotate to landscape' }).click();
+  await expect(builder.locator('[data-device-frame]')).toHaveCSS('width', `${d.width}px`);
+};
 const PAGES = ['parity', 'parity-fit'];
 
 // Every cell: id, and its box relative to its board (x and width as a fraction of the board).
@@ -61,7 +70,7 @@ async function load(page, url) {
 
 for (const d of devices) {
   for (const path of PAGES) {
-    test(`${d.name} preview = a ${d.real} px window: ${path}`, async ({ browser }) => {
+    test(`${title(d)} preview = a ${d.real} px window: ${path}`, async ({ browser }) => {
       const real = await browser.newPage({ viewport: { width: d.real, height: 900 } });
       await load(real, `/tessera/#/${path}`);
       const want = await snapshot(real);
@@ -71,7 +80,7 @@ for (const d of devices) {
       for (const win of [1600, 700]) {
         const builder = await browser.newPage({ viewport: { width: win, height: 1000 } });
         await load(builder, `/tessera/?edit=1#/${path}`);
-        await builder.getByRole('group', { name: 'Device preview' }).getByRole('button', { name: d.name }).click();
+        await select(builder, d);
         await expect(builder.locator('[data-device-frame]')).toHaveAttribute('data-device-frame', d.frame);
         await builder.waitForTimeout(400);
         sameLayout(await snapshot(builder), want);
@@ -91,7 +100,7 @@ test('hidden widgets: the preview ghosts what a real window hides (device page)'
 
     const builder = await browser.newPage({ viewport: { width: 1600, height: 1000 } });
     await load(builder, '/tessera/?edit=1#/device');
-    await builder.getByRole('group', { name: 'Device preview' }).getByRole('button', { name: d.name }).click();
+    await select(builder, d);
     await expect(builder.locator('[data-device-frame]')).toHaveAttribute('data-device-frame', d.frame);
     await builder.waitForTimeout(400);
     const all = await builder.locator('[data-cell]').evaluateAll((l) => l.map((c) => c.dataset.cell).sort());

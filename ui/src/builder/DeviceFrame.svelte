@@ -7,14 +7,14 @@
   // 700 px window the phone ones) and must lose whatever their specificity, so every property those
   // rules set is set again here, per device. Keep this block in step with them: an e2e spec
   // (preview-parity) compares the preview with a real window of the same width.
-  import { DEVICES, preview } from './preview.svelte.js';
+  import { DEVICES, preview, frameWidth } from './preview.svelte.js';
 
   let { children } = $props();
   const dev = $derived(DEVICES.find((d) => d.id === preview.device));
 </script>
 
 {#if dev?.width}
-  <div class="device-frame" data-device-frame={dev.id} style:width="{dev.width}px">
+  <div class="device-frame" data-device-frame={dev.id} style:width="{frameWidth()}px">
     {@render children()}
   </div>
 {:else}
