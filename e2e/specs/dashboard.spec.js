@@ -18,8 +18,9 @@ for (const theme of ['dark', 'light']) {
           browser.on('console', (m) => m.type() === 'error' && problems.push(`console: ${m.text()}`));
           browser.on('pageerror', (e) => problems.push(`pageerror: ${e.message}`));
           browser.on('requestfailed', (r) => problems.push(`request failed: ${r.url()}`));
-          // the viewer's theme choice (ThemeToggle) wins over the dashboard default
-          await browser.addInitScript((t) => localStorage.setItem('tessera.theme', t), theme);
+          // the viewer's theme choice (ThemeToggle) wins over the dashboard default; only in the
+          // page itself: a sandboxed iframe (the Embed widget) has no localStorage to set
+          await browser.addInitScript((t) => window === window.top && localStorage.setItem('tessera.theme', t), theme);
 
           await browser.goto(`/tessera/#/${page.path}`);
 

@@ -42,7 +42,7 @@ Ou procure `@fgjcarlos/node-red-tessera` em **Manage palette → Install** no No
 
 ## Primeiros passos
 
-**Para vê-lo funcionando:** importe **Menu → Import → Examples → @fgjcarlos/node-red-tessera → tessera-demo**, faça o deploy e abra `http://localhost:1880/tessera`. Simula uma pequena fábrica: valores ao vivo, um gráfico, controles, uma tabela de lotes, uma página de produção com notificações e uma página de turno com gráficos de barras e pizza, uma lista de alarmes e um template.
+**Para vê-lo funcionando:** importe **Menu → Import → Examples → @fgjcarlos/node-red-tessera → tessera-demo**, faça o deploy e abra `http://localhost:1880/tessera`. Simula uma pequena fábrica: valores ao vivo, um gráfico, controles, uma tabela de lotes, uma página de produção com notificações e uma página de turno com gráficos de barras e pizza, uma lista de alarmes e um template, e uma página de mídia e formulários com um formulário pré-preenchido, uma imagem, uma câmera e uma página incorporada (tudo servido pelo próprio fluxo, então funciona offline).
 
 **Do zero:**
 
