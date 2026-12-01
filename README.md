@@ -46,7 +46,7 @@ Or search for `@fgjcarlos/node-red-tessera` in Node-RED's **Manage palette → I
 
 ## Quick start
 
-**See it running:** import **Menu → Import → Examples → @fgjcarlos/node-red-tessera → tessera-demo**, deploy and open `http://localhost:1880/tessera`. It simulates a small plant: live values, a chart, controls, a batches table, a production page with notifications and a shift page with bar and pie charts, an alarm list and a template.
+**See it running:** import **Menu → Import → Examples → @fgjcarlos/node-red-tessera → tessera-demo**, deploy and open `http://localhost:1880/tessera`. It simulates a small plant: live values, a chart, controls, a batches table, a production page with notifications and a shift page with bar and pie charts, an alarm list and a template, and a media & forms page with a pre-filled form, an image, a camera and an embedded page (all served by the flow itself, so it works offline).
 
 **Start from scratch:**
 
