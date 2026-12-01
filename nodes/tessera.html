@@ -114,6 +114,10 @@
     label: function () { return this.title || 'tessera'; },
     oneditprepare: function () {
       if (this.nav === 'tabs' || !this.nav) $('#node-config-input-nav').val('topbar'); // ≤0.1 value
+      // a node saved before #148 has no per-device columns: show what applies (the tablet follows the
+      // desktop grid, phones have 4); nothing is written unless the dialog is saved
+      if (this.tabletCols === undefined) $('#node-config-input-tabletCols').val(0);
+      if (this.phoneCols === undefined) $('#node-config-input-phoneCols').val(4);
     },
   });
 
