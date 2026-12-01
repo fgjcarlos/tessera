@@ -39,6 +39,18 @@
     Math.max(1, Math.floor((Math.max(0, height - 16 - (side ? 0 : size + 10)) + GAP) / (ROW + GAP))),
   );
   const scrolls = $derived(items.length > rows);
+  // #138: which edges of a scrolling legend have more rows (drives the fades)
+  let legend = $state();
+  let more = $state({ top: false, end: false });
+  function sync() {
+    const { scrollTop: t, clientHeight: c, scrollHeight: h } = legend;
+    more = { top: t > 1, end: t + c < h - 1 };
+  }
+  $effect(() => {
+    // re-measure when the rows or the room for them change
+    void [slices.length, rows, size];
+    if (legend) sync();
+  });
   const R = $derived(size / 2 - 4);
   const r = $derived(p.donut === false ? 0 : R * 0.62);
 
@@ -122,21 +134,25 @@
         {/if}
       </div>
       <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-      <ul
-        class="legend"
-        aria-label="Legend"
-        tabindex={scrolls ? 0 : undefined}
-        style:max-height="{rows * (ROW + GAP) - GAP}px"
-      >
-        {#each slices as s (s.label)}
-          <li class:dim={hover && hover !== s.label}>
-            <span class="dot" style:background={s.color}></span>
-            <span class="name" title={s.label}>{s.label}</span>
-            <span class="v">{fmt(s.value, p.decimals ?? 0)}</span>
-            <span class="pc">{fmt(pct(s.value), 0)}%</span>
-          </li>
-        {/each}
-      </ul>
+      <div class="legend-wrap" class:more-top={more.top} class:more-end={more.end}>
+        <ul
+          class="legend"
+          aria-label="Legend"
+          tabindex={scrolls ? 0 : undefined}
+          style:max-height="{rows * (ROW + GAP) - GAP}px"
+          bind:this={legend}
+          onscroll={sync}
+        >
+          {#each slices as s (s.label)}
+            <li class:dim={hover && hover !== s.label}>
+              <span class="dot" style:background={s.color}></span>
+              <span class="name" title={s.label}>{s.label}</span>
+              <span class="v">{fmt(s.value, p.decimals ?? 0)}</span>
+              <span class="pc">{fmt(pct(s.value), 0)}%</span>
+            </li>
+          {/each}
+        </ul>
+      </div>
     {/if}
   </div>
 </div>
@@ -225,6 +241,40 @@
     color: var(--muted);
     white-space: nowrap;
     text-overflow: ellipsis;
+  }
+  .legend-wrap {
+    position: relative;
+    min-width: 0;
+    max-width: 100%;
+  }
+  /* #138: a fade into the tile at the edge that has more rows; decorative, no cue when all fit */
+  .legend-wrap::before,
+  .legend-wrap::after {
+    position: absolute;
+    right: 0;
+    left: 0;
+    height: 18px;
+    pointer-events: none;
+    content: '';
+    opacity: 0;
+  }
+  .legend-wrap::before {
+    top: 0;
+    background: linear-gradient(to bottom, var(--surface), transparent);
+  }
+  .legend-wrap::after {
+    bottom: 0;
+    background: linear-gradient(to top, var(--surface), transparent);
+  }
+  .more-top::before,
+  .more-end::after {
+    opacity: 1;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .legend-wrap::before,
+    .legend-wrap::after {
+      transition: opacity 0.15s;
+    }
   }
   .legend {
     display: grid;

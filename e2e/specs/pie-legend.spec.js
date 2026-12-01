@@ -1,8 +1,10 @@
 // #82: a pie's legend never clips a row. Fixture e2e/fixtures/pie-legend.flow.json, page "Pie legend":
-// two 4×3 pies (5 and 10 categories), a 12×3 one and a 4×2 one (10 categories). Whatever the tile size, the
+// two 4×3 pies (5 and 10 categories), a 12×3 one and a 4×2 one (10 categories), plus a 4×4 one with 4 (#138). Whatever the tile size, the
 // legend stays inside the tile and every row is either fully visible or reachable by scrolling the
 // legend (a focusable, labelled region), with the donut fixed. Checked in a desktop window, a 390 px
 // window and the builder's Phone preview, in both themes (screenshots attached, no baselines).
+// #138: a legend that scrolls shows a fade at the edge that has more rows (top / bottom, pseudo-elements
+// of .legend-wrap, opacity 1) and none when everything fits; it follows the scroll position.
 const { test, expect } = require('@playwright/test');
 
 const PIES = ['p5', 'p10', 'w10', 's10'];
@@ -46,10 +48,29 @@ function audit(el) {
   return { problems, scrolls, rows: rows.length, scrollable: legend.scrollHeight - legend.clientHeight };
 }
 
+// Opacity of the fade at the top and bottom of a legend (0 = no cue).
+const cue = (page, k) =>
+  cell(page, k).evaluate((el) => {
+    const wrap = el.querySelector('.legend-wrap');
+    return ['::before', '::after'].map((p) => getComputedStyle(wrap, p).opacity);
+  });
+const scrollLegend = (page, k, to) =>
+  cell(page, k).evaluate((el, t) => {
+    const l = el.querySelector('.legend');
+    l.scrollTop = t === 'end' ? l.scrollHeight : 0;
+  }, to);
+
 async function check(page, theme, name, testInfo) {
   for (const k of PIES) await expect(cell(page, k).locator('.legend li').first()).toBeVisible();
   await expect(page.locator('.skel')).toHaveCount(0);
   for (const k of PIES) {
+    // the cue is on exactly when the legend scrolls (at rest: more below, nothing above); read before
+    // the audit, which scrolls the legend
+    const scrolls = await cell(page, k).evaluate((el) => {
+      const l = el.querySelector('.legend');
+      return l.scrollHeight > l.clientHeight + 1;
+    });
+    await expect.poll(() => cue(page, k), { message: `${name} ${k} cue` }).toEqual(scrolls ? ['0', '1'] : ['0', '0']);
     const r = await cell(page, k).evaluate(audit);
     expect(r.problems, `${name} ${k}: ${JSON.stringify(r)}`).toEqual([]);
     expect(r.rows).toBe(k === 'p5' ? 5 : 10);
@@ -72,6 +93,30 @@ for (const theme of ['dark', 'light']) {
       await page.goto('/tessera/#/pie-legend');
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
       await check(page, theme, 'desktop', testInfo);
+    });
+
+    test('cue: shown while the legend has more rows, gone at the end, none when all fit', async ({ page }) => {
+      await page.setViewportSize({ width: 1280, height: 900 });
+      await page.goto('/tessera/#/pie-legend');
+      await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+      await expect(cell(page, 'p10').locator('.legend li').first()).toBeVisible();
+      await expect(cell(page, 'p4').locator('.legend li')).toHaveCount(4);
+      // 4×3 with 10 categories: more below; scrolled to the end: more above, none below; and back
+      await expect.poll(() => cue(page, 'p10')).toEqual(['0', '1']);
+      await scrollLegend(page, 'p10', 'end');
+      await expect.poll(() => cue(page, 'p10')).toEqual(['1', '0']);
+      await scrollLegend(page, 'p10', 'top');
+      await expect.poll(() => cue(page, 'p10')).toEqual(['0', '1']);
+      // 4 categories in a 4×4 tile fit: no cue
+      expect((await cell(page, 'p4').evaluate(audit)).scrolls).toBe(false);
+      await expect.poll(() => cue(page, 'p4')).toEqual(['0', '0']);
+      // the cue is decorative: it does not intercept the pointer or add anything to the tab order
+      const wrap = cell(page, 'p10').locator('.legend-wrap');
+      expect(await wrap.evaluate((w) => getComputedStyle(w, '::after').pointerEvents)).toBe('none');
+      // reduced motion: the cue changes without a transition
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      expect(await wrap.evaluate((w) => getComputedStyle(w, '::after').transitionDuration)).toBe('0s');
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
     });
 
     test('390 px window (phone)', async ({ page }, testInfo) => {
