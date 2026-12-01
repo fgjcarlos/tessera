@@ -15,6 +15,9 @@
       order: { value: 0 },
       col: { value: '' },
       row: { value: '' },
+      hideOn: { value: [] },
+      phoneOrder: { value: '' },
+      phoneHeight: { value: '' },
       width: { value: 3 },
       height: { value: 1 },
       label: { value: '' },
@@ -85,6 +88,9 @@
       order: { value: 0 },
       col: { value: '' },
       row: { value: '' },
+      hideOn: { value: [] },
+      phoneOrder: { value: '' },
+      phoneHeight: { value: '' },
       width: { value: 3 },
       height: { value: 1 },
       label: { value: '' },
@@ -128,6 +134,9 @@
       order: { value: 0 },
       col: { value: '' },
       row: { value: '' },
+      hideOn: { value: [] },
+      phoneOrder: { value: '' },
+      phoneHeight: { value: '' },
       width: { value: 3 },
       height: { value: 1 },
       label: { value: '' },
@@ -166,6 +175,9 @@
       order: { value: 0 },
       col: { value: '' },
       row: { value: '' },
+      hideOn: { value: [] },
+      phoneOrder: { value: '' },
+      phoneHeight: { value: '' },
       width: { value: 6 },
       height: { value: 4 },
       label: { value: '' },
@@ -269,6 +281,7 @@
   <div class="form-row"><label>&nbsp;</label><label for="node-input-passthru" style="width:auto"><input type="checkbox" id="node-input-passthru" style="width:auto"> Pass input messages through</label></div>
   <div class="form-row"><label for="node-input-region">Region</label><select id="node-input-region" style="width:180px"><option value="main">Main grid</option><option value="side">Sidebar</option><option value="band">Top band</option><option value="left">Left column</option><option value="right">Right column</option><option value="col2">Second column</option></select></div>
   <div class="form-row"><label>Size</label><input type="number" id="node-input-width" style="width:70px"> × <input type="number" id="node-input-height" style="width:70px"> &nbsp; Order <input type="number" id="node-input-order" style="width:70px"></div>
+  <div class="form-row"><label>Phone</label>Hide on <select multiple size="2" id="node-input-hideOn" style="width:90px;vertical-align:middle" title="Ctrl/Cmd-click to pick both"><option value="phone">phone</option><option value="tablet">tablet</option></select> &nbsp; Order <input type="number" id="node-input-phoneOrder" style="width:70px" min="0" title="position on phones (empty: reading order)"> Rows <input type="number" id="node-input-phoneHeight" style="width:70px" min="1" title="height on phones (empty: same as desktop)"></div>
   <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
 </script>
 
@@ -310,6 +323,7 @@
   <div class="form-row"><label>&nbsp;</label><label for="node-input-passthru" style="width:auto"><input type="checkbox" id="node-input-passthru" style="width:auto"> Pass input messages through</label></div>
   <div class="form-row"><label for="node-input-region">Region</label><select id="node-input-region" style="width:180px"><option value="main">Main grid</option><option value="side">Sidebar</option><option value="band">Top band</option><option value="left">Left column</option><option value="right">Right column</option><option value="col2">Second column</option></select></div>
   <div class="form-row"><label>Size</label><input type="number" id="node-input-width" style="width:70px"> × <input type="number" id="node-input-height" style="width:70px"> &nbsp; Order <input type="number" id="node-input-order" style="width:70px"></div>
+  <div class="form-row"><label>Phone</label>Hide on <select multiple size="2" id="node-input-hideOn" style="width:90px;vertical-align:middle" title="Ctrl/Cmd-click to pick both"><option value="phone">phone</option><option value="tablet">tablet</option></select> &nbsp; Order <input type="number" id="node-input-phoneOrder" style="width:70px" min="0" title="position on phones (empty: reading order)"> Rows <input type="number" id="node-input-phoneHeight" style="width:70px" min="1" title="height on phones (empty: same as desktop)"></div>
   <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
 </script>
 
@@ -349,6 +363,7 @@
   <div class="form-row"><label>&nbsp;</label><label for="node-input-passthru" style="width:auto"><input type="checkbox" id="node-input-passthru" style="width:auto"> Pass input messages through</label></div>
   <div class="form-row"><label for="node-input-region">Region</label><select id="node-input-region" style="width:180px"><option value="main">Main grid</option><option value="side">Sidebar</option><option value="band">Top band</option><option value="left">Left column</option><option value="right">Right column</option><option value="col2">Second column</option></select></div>
   <div class="form-row"><label>Size</label><input type="number" id="node-input-width" style="width:70px"> × <input type="number" id="node-input-height" style="width:70px"> &nbsp; Order <input type="number" id="node-input-order" style="width:70px"></div>
+  <div class="form-row"><label>Phone</label>Hide on <select multiple size="2" id="node-input-hideOn" style="width:90px;vertical-align:middle" title="Ctrl/Cmd-click to pick both"><option value="phone">phone</option><option value="tablet">tablet</option></select> &nbsp; Order <input type="number" id="node-input-phoneOrder" style="width:70px" min="0" title="position on phones (empty: reading order)"> Rows <input type="number" id="node-input-phoneHeight" style="width:70px" min="1" title="height on phones (empty: same as desktop)"></div>
   <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
 </script>
 
@@ -385,6 +400,7 @@
   <div class="form-row"><label>&nbsp;</label><label for="node-input-passthru" style="width:auto"><input type="checkbox" id="node-input-passthru" style="width:auto"> Pass input messages through</label></div>
   <div class="form-row"><label for="node-input-region">Region</label><select id="node-input-region" style="width:180px"><option value="main">Main grid</option><option value="side">Sidebar</option><option value="band">Top band</option><option value="left">Left column</option><option value="right">Right column</option><option value="col2">Second column</option></select></div>
   <div class="form-row"><label>Size</label><input type="number" id="node-input-width" style="width:70px"> × <input type="number" id="node-input-height" style="width:70px"> &nbsp; Order <input type="number" id="node-input-order" style="width:70px"></div>
+  <div class="form-row"><label>Phone</label>Hide on <select multiple size="2" id="node-input-hideOn" style="width:90px;vertical-align:middle" title="Ctrl/Cmd-click to pick both"><option value="phone">phone</option><option value="tablet">tablet</option></select> &nbsp; Order <input type="number" id="node-input-phoneOrder" style="width:70px" min="0" title="position on phones (empty: reading order)"> Rows <input type="number" id="node-input-phoneHeight" style="width:70px" min="1" title="height on phones (empty: same as desktop)"></div>
   <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
 </script>
 

@@ -54,6 +54,10 @@ export function geom(w) {
     row: d && 'row' in d ? d.row : (w.row ?? null),
     region: d?.region ?? w.region ?? 'main',
     page: d?.page ?? w.page,
+    // per-device layout (#105): null / empty = same as desktop
+    hideOn: d?.hideOn ?? w.hideOn ?? [],
+    phoneOrder: d && 'phoneOrder' in d ? d.phoneOrder : (w.phoneOrder ?? null),
+    phoneHeight: d && 'phoneHeight' in d ? d.phoneHeight : (w.phoneHeight ?? null),
   };
 }
 

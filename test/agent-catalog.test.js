@@ -103,3 +103,19 @@ test('MDX → text: imports, data exports and demos removed, code blocks kept', 
     assert.ok(full.includes(page), page);
   assert.ok(!/client:only|^import /m.test(full));
 });
+
+test('per-device layout keys (#105): in every grid widget config and documented in grid', async () => {
+  const { buildCatalog } = await load();
+  const c = await buildCatalog();
+  assert.deepEqual(
+    Object.keys(c.grid.widgetConfig)
+      .filter((k) => /^(hideOn|phone)/.test(k))
+      .sort(),
+    ['hideOn', 'phoneHeight', 'phoneOrder'],
+  );
+  assert.deepEqual(c.grid.widgetConfig.hideOn.default, []);
+  assert.equal(c.grid.widgetConfig.phoneOrder.default, '');
+  assert.match(c.grid.devices, /hideOn.*phoneOrder.*phoneHeight/s);
+  for (const w of c.widgets.filter((w) => w.placement === 'grid'))
+    for (const k of ['hideOn', 'phoneOrder', 'phoneHeight']) assert.ok(k in w.config, `${w.type}: ${k}`);
+});

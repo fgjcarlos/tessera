@@ -222,6 +222,10 @@ function init(RED) {
           // free placement (#73): grid cell of the top-left corner, or null (auto-flow by order)
           col: cell(config.col, 23),
           row: cell(config.row, 999),
+          // per-device layout (#105): hidden on these devices; position and height (rows) on phones
+          hideOn: DEVICES.filter((d) => Array.isArray(config.hideOn) && config.hideOn.includes(d)),
+          phoneOrder: cell(config.phoneOrder, 999),
+          phoneHeight: cell(config.phoneHeight, 99) || null,
           region: REGION_IDS.includes(config.region) ? config.region : 'main',
           props: spec.props(config),
         },
@@ -386,6 +390,7 @@ function filterCatalog(catalog, registered) {
 }
 
 /** A 0-based grid line from node config: an integer in 0..max, or null when unset. */
+const DEVICES = ['phone', 'tablet']; // keep in step with ui/src/lib/device.js
 const cell = (v, max) => {
   if (v === '' || v === null || v === undefined) return null;
   const n = Math.round(Number(v));
