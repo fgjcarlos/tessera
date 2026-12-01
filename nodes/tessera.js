@@ -9,7 +9,7 @@ const tessera = require('./lib/hub');
 const { cleanGridConfig } = require('./lib/shared/grid');
 
 module.exports = function (RED) {
-  const { hub, registered, mountStatic, cleanRegions, num, pick, NAV_STYLES, PAGE_LAYOUTS } = tessera(RED);
+  const { hub, registered, mountStatic, cleanRegions, num, pick, toBool, NAV_STYLES, PAGE_LAYOUTS } = tessera(RED);
 
   function NruiBase(config) {
     RED.nodes.createNode(this, config);
@@ -39,8 +39,8 @@ module.exports = function (RED) {
       order: Number(config.order) || 0,
       layout: PAGE_LAYOUTS.includes(config.layout) ? config.layout : 'grid',
       regions: cleanRegions(config.regions),
-      fit: config.fit === true || config.fit === 'true',
-      fullWidth: config.fullWidth === true || config.fullWidth === 'true',
+      fit: toBool(config.fit),
+      fullWidth: toBool(config.fullWidth),
       icon: config.uiIcon || '',
     });
     hub.scheduleInit();

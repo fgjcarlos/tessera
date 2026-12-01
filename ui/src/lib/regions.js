@@ -1,16 +1,11 @@
 // Page layout templates. Each template is a small CSS grid of named regions;
 // widgets pick a region with their `region` property. Pure data + helpers,
-// shared by the dashboard, the layout editor and the docs.
+// shared by the dashboard, the layout editor and the docs. The ids of regions, navigation styles and layouts
+// live in rules.js, which the runtime and the Node-RED editor use too.
 
-/** Region kinds: `grid` regions are 12-column boards, `stack` regions are one column. */
-export const REGIONS = {
-  main: { label: 'Main', kind: 'grid' },
-  band: { label: 'Top band', kind: 'grid' },
-  col2: { label: 'Second column', kind: 'grid' },
-  side: { label: 'Sidebar', kind: 'stack' },
-  left: { label: 'Left column', kind: 'stack' },
-  right: { label: 'Right column', kind: 'stack' },
-};
+import { REGIONS, NAV_STYLES } from './rules.js';
+
+export { REGIONS, NAV_STYLES };
 
 /** rows: desktop grid-template-areas. stack: phone order (single column). */
 export const TEMPLATES = {
@@ -30,13 +25,6 @@ export const TEMPLATES = {
   'two-columns': { label: 'Two columns', rows: [['main', 'col2']], stack: ['main', 'col2'] },
 };
 
-/** App navigation styles (tessera-base `nav`). Same ids as NAV_STYLES in nodes/tessera.js. */
-export const NAV_STYLES = [
-  { id: 'topbar', label: 'Top bar' },
-  { id: 'sidebar', label: 'Sidebar' },
-  { id: 'sidebar-topbar', label: 'Sidebar + bar' },
-  { id: 'kiosk', label: 'Kiosk' },
-];
 export const THEMES = ['dark', 'light', 'system'];
 export const ACCENTS = ['teal', 'blue', 'violet', 'amber'];
 

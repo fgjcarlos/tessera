@@ -10,6 +10,12 @@ const path = require('path');
 const fs = require('fs');
 const { WebSocketServer } = require('ws');
 const serveStatic = require('serve-static');
+// Generated from ui/src/lib/rules.js (ui/scripts/build-shared.mjs).
+const rules = require('./shared/rules');
+
+const { REGIONS, PAGE_LAYOUTS, LIMITS, cleanHideOn, cellIn, clamp, toBool } = rules;
+const NAV_STYLES = rules.NAV_STYLES.map((n) => n.id);
+const REGION_IDS = Object.keys(REGIONS);
 
 const DIST = path.join(__dirname, '..', '..', 'dist');
 
@@ -158,17 +164,6 @@ function init(RED) {
   });
 
   // --------------------------------------------------------- config nodes
-  const NAV_STYLES = ['topbar', 'sidebar', 'sidebar-topbar', 'kiosk'];
-  const PAGE_LAYOUTS = [
-    'grid',
-    'sidebar-left',
-    'sidebar-right',
-    'band',
-    'band-sidebar',
-    'three-columns',
-    'two-columns',
-  ];
-  const REGION_IDS = ['main', 'side', 'band', 'left', 'right', 'col2'];
 
   // { [regionId]: { size?: number, minRows?: number } } with sane bounds.
   function cleanRegions(raw) {
@@ -217,15 +212,15 @@ function init(RED) {
           page: config.page,
           order: Number(config.order) || 0,
           // in the dashboard's grid units: up to 48 columns (#148); the browser keeps it inside the grid
-          width: Math.min(48, Math.max(1, Number(config.width) || 3)),
+          width: clamp(Number(config.width) || 3, LIMITS.width),
           height: Math.max(1, Number(config.height) || 1),
           // free placement (#73): grid cell of the top-left corner, or null (auto-flow by order)
-          col: cell(config.col, 47),
-          row: cell(config.row, 999),
+          col: cellIn(config.col, LIMITS.col),
+          row: cellIn(config.row, LIMITS.row),
           // per-device layout (#105): hidden on these devices; position and height (rows) on phones
-          hideOn: DEVICES.filter((d) => Array.isArray(config.hideOn) && config.hideOn.includes(d)),
-          phoneOrder: cell(config.phoneOrder, 999),
-          phoneHeight: cell(config.phoneHeight, 99) || null,
+          hideOn: cleanHideOn(config.hideOn),
+          phoneOrder: cellIn(config.phoneOrder, LIMITS.phoneOrder),
+          phoneHeight: cellIn(config.phoneHeight, [0, LIMITS.phoneHeight[1]]) || null, // 0 = automatic
           region: REGION_IDS.includes(config.region) ? config.region : 'main',
           props: spec.props(config),
         },
@@ -389,15 +384,7 @@ function filterCatalog(catalog, registered) {
   };
 }
 
-/** A 0-based grid line from node config: an integer in 0..max, or null when unset. */
-const DEVICES = ['phone', 'tablet']; // keep in step with ui/src/lib/device.js
-const cell = (v, max) => {
-  if (v === '' || v === null || v === undefined) return null;
-  const n = Math.round(Number(v));
-  return Number.isFinite(n) ? Math.max(0, Math.min(max, n)) : null;
-};
 const num = (v, d) => (v === '' || v === undefined || isNaN(Number(v)) ? d : Number(v));
-const toBool = (v) => v === true || v === 1 || v === 'true' || v === 'on' || v === '1';
 const pick = (v, list, dflt) => (list.includes(v) ? v : dflt);
 
 /**

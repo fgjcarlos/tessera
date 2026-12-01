@@ -19,6 +19,11 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const EDITOR = 'nodes/tessera.html';
 export const SHARED = [
+  {
+    name: 'rules',
+    from: 'ui/src/lib/rules.js',
+    editor: ['REGIONS', 'NAV_STYLES', 'DEVICES', 'cleanHideOn', 'LIMITS', 'clamp', 'cellIn'],
+  },
   { name: 'grid', from: 'ui/src/lib/grid.js', editor: ['cleanGridConfig'] },
   { name: 'status', from: 'ui/src/lib/status.js' },
   { name: 'options', from: 'ui/src/lib/options.js' },

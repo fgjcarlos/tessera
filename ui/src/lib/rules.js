@@ -1,0 +1,62 @@
+// Ids and bounds the dashboard, the runtime and the Node-RED editor all rely on (#149): regions, navigation
+// styles, page layouts, devices and the limits of widget geometry in node config. The runtime and the editor use
+// generated copies of this file (ui/scripts/build-shared.mjs, test/shared.test.js).
+
+/** Regions, in the order the editor lists them: `grid` regions are boards, `stack` regions one column. */
+export const REGIONS = {
+  main: { label: 'Main', kind: 'grid' },
+  side: { label: 'Sidebar', kind: 'stack' },
+  band: { label: 'Top band', kind: 'grid' },
+  left: { label: 'Left column', kind: 'stack' },
+  right: { label: 'Right column', kind: 'stack' },
+  col2: { label: 'Second column', kind: 'grid' },
+};
+
+/** App navigation styles (tessera-base `nav`). */
+export const NAV_STYLES = [
+  { id: 'topbar', label: 'Top bar' },
+  { id: 'sidebar', label: 'Sidebar' },
+  { id: 'sidebar-topbar', label: 'Sidebar + bar' },
+  { id: 'kiosk', label: 'Kiosk' },
+];
+
+/** Page layout ids: the keys of TEMPLATES in regions.js (test/shared.test.js compares them). One per line: the generated copy keeps the shape. */
+// prettier-ignore
+export const PAGE_LAYOUTS = [
+  'grid',
+  'sidebar-left',
+  'sidebar-right',
+  'band',
+  'band-sidebar',
+  'three-columns',
+  'two-columns',
+];
+
+// Per-device layout (#105). Devices follow the breakpoints of PageView.svelte:
+// phone < 768 px, tablet 768–1023 px, desktop from 1024 px.
+export const DEVICES = ['phone', 'tablet'];
+
+/** `hideOn` as the runtime sends it: a list of known devices (anything else dropped). */
+export const cleanHideOn = (v) => (Array.isArray(v) ? DEVICES.filter((d) => v.includes(d)) : []);
+
+/** [min, max] of each geometry key in node config (width and col in grid units; the grid has up to 48 columns). */
+export const LIMITS = {
+  width: [1, 48],
+  height: [1, 99],
+  order: [0, 99],
+  col: [0, 47],
+  row: [0, 999],
+  phoneOrder: [0, 999],
+  phoneHeight: [1, 99],
+};
+
+export const clamp = (n, [min, max]) => Math.max(min, Math.min(max, n));
+
+/** An integer inside `range` from node config, or null when unset (empty) or not a number. */
+export const cellIn = (v, range) => {
+  if (v === '' || v === null || v === undefined) return null;
+  const n = Math.round(Number(v));
+  return Number.isFinite(n) ? clamp(n, range) : null;
+};
+
+export const toBool = (v) => v === true || v === 1 || v === 'true' || v === 'on' || v === '1';

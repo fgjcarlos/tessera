@@ -4,12 +4,12 @@
 // the server re-checks every submitted form with the same code.
 
 import { normalizeOptions, sameValue } from './options.js';
+import { toBool } from './rules.js';
 
 export const FIELD_TYPES = ['text', 'number', 'select', 'toggle', 'date'];
 
 export const isSet = (v) => v !== null && v !== undefined && v !== '';
 const numOr = (v, d) => (isSet(v) && Number.isFinite(Number(v)) ? Number(v) : d);
-const toBool = (v) => v === true || v === 1 || v === 'true' || v === 'on' || v === '1';
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 // Real calendar days only: JavaScript would roll 2026-02-30 over to March.
 const validDate = (s) => {
