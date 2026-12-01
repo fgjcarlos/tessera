@@ -176,5 +176,46 @@
     "x": 120,
     "y": 360,
     "wires": [["e2e_pl_s10"]]
+  },
+  {
+    "id": "e2e_pl_p4",
+    "type": "tessera-pie",
+    "z": "e2e_pl_tab",
+    "name": "",
+    "page": "e2e_pl_page",
+    "order": 10,
+    "col": 4,
+    "row": 6,
+    "width": 4,
+    "height": 4,
+    "region": "main",
+    "label": "Four causes",
+    "unit": "min",
+    "topic": "",
+    "donut": true,
+    "labels": "percent",
+    "x": 300,
+    "y": 380,
+    "wires": []
+  },
+  {
+    "id": "e2e_pl_inj_p4",
+    "type": "inject",
+    "z": "e2e_pl_tab",
+    "name": "Four causes",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": true,
+    "onceDelay": 0.1,
+    "payload": "{\"Changeover\":42,\"Breakdown\":27,\"Cleaning\":18,\"Setup\":4}",
+    "payloadType": "json",
+    "x": 120,
+    "y": 400,
+    "wires": [["e2e_pl_p4"]]
   }
 ]
