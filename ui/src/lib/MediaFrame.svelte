@@ -1,13 +1,15 @@
 <script>
   // Shared frame for the media widgets: an optional title bar, then the media
-  // filling the rest of the tile (edge to edge when there is no title).
+  // filling the rest of the tile (edge to edge when there is no title). `actions`
+  // (optional) are buttons for the end of the title bar, which then shows even
+  // without a title.
   import Icon from './Icon.svelte';
 
-  let { label = '', icon = '', live = null, children } = $props();
+  let { label = '', icon = '', live = null, actions = undefined, children } = $props();
 </script>
 
 <div class="tile frame">
-  {#if label || icon}
+  {#if label || icon || actions}
     <header>
       {#if icon}<Icon name={icon} size={15} class="shrink-0 text-muted" />{/if}
       <span class="title" data-inline="label">{label}</span>
@@ -16,9 +18,10 @@
           <span class="dot"></span>{live ? 'Live' : 'Offline'}
         </span>
       {/if}
+      {@render actions?.()}
     </header>
   {/if}
-  <div class="media" class:bare={!label && !icon}>
+  <div class="media" class:bare={!label && !icon && !actions}>
     {@render children()}
   </div>
 </div>
