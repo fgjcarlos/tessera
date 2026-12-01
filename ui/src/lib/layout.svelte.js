@@ -24,6 +24,7 @@ import { convert, sizeIn, rowsIn } from './grid-convert.js';
 import { pasteBlock } from './paste.js';
 import { copyStyle as pickStyle, pasteStyle as styleFor } from './style.js';
 import { inlineKey, inlineValue } from './inline.js';
+import { DEVICES } from './device.js';
 import * as hist from './history.js';
 
 /** The dashboard grid being edited (#74): { cols, rowHeight }. */
@@ -592,6 +593,9 @@ function cellsOf(pageId) {
   return cells;
 }
 
+/** Whether Ctrl+V has something to paste. */
+export const canPaste = () => !!clipboard;
+
 /** Ctrl+C: remember the selection (widgets of one page). Returns how many widgets were copied. */
 export function copy(ids, widgetsById) {
   const ws = ids.map((id) => widgetsById[id]).filter((w) => w && placeable(w));
@@ -665,6 +669,11 @@ export function copyStyle(w) {
   return Object.keys(styleClip.style).length;
 }
 
+/** Whether there is a copied style that some of `ids` can take (the context menu disables Paste style otherwise). */
+export const canPasteStyle = (ids, widgetsById) =>
+  !!styleClip &&
+  ids.some((id) => widgetsById[id] && Object.keys(styleFor(widgetsById[id].type, styleClip.style)).length);
+
 /** Ctrl+Alt+V: apply the copied style to widgets, each taking only the keys its type has. One undo step. */
 export function pasteStyle(ids, widgetsById) {
   if (!styleClip) return;
@@ -673,6 +682,16 @@ export function pasteStyle(ids, widgetsById) {
       const w = widgetsById[id];
       if (!w) continue;
       for (const [k, v] of Object.entries(styleFor(w.type, styleClip.style))) setField([id], k, v);
+    }
+  });
+}
+
+/** Hide the widgets on a device (`'phone'` | `'tablet'`) or show them again (#105). One undo step. */
+export function setHidden(ids, device, on) {
+  step('hide', () => {
+    for (const id of ids) {
+      const hideOn = layout.draft[id]?.hideOn ?? [];
+      if (layout.draft[id]) set(id, { hideOn: DEVICES.filter((d) => (d === device ? on : hideOn.includes(d))) });
     }
   });
 }

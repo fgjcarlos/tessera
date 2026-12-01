@@ -26,9 +26,6 @@
     nudge,
     startInline,
     arrangeRegion,
-    alignTo,
-    distributeTo,
-    matchTo,
     changeGrid,
     relink,
   } from '../lib/layout.svelte.js';
@@ -36,6 +33,8 @@
   import { presetOf } from '../lib/grid-convert.js';
   import { TEMPLATES, NAV_STYLES, thumbRects as thumb } from '../lib/regions.js';
   import PagesPanel from './PagesPanel.svelte';
+  import ContextMenu from '../builder/ContextMenu.svelte';
+  import { ARRANGE } from '../builder/arrange.js';
 
   let { page, pages = [], widgets = [] } = $props();
   let panel = $state(null); // 'pages' | 'help' | null (the layout picker uses `picker`)
@@ -55,6 +54,10 @@
     ['Arrow keys', 'Move the selected widget by one cell'],
     ['2+ widgets selected', 'Align, distribute and match size (to the first selected) from the bar above the toolbar'],
     ['Corner handle', 'Resize'],
+    [
+      'Right-click / Shift + F10',
+      'Context menu: the actions above for the widget, or Paste / Add widget / Select all on the page',
+    ],
     ['Delete', 'Delete selection'],
     ['Ctrl + D', 'Duplicate selection'],
     ['Ctrl + C / Ctrl + V', 'Copy the selection, paste it on this or another page'],
@@ -63,29 +66,6 @@
     ['Ctrl + Shift + Z / Ctrl + Y', 'Redo'],
     ['Esc', 'Clear selection / close panels'],
   ];
-
-  // Multi-selection tools (#102): [icon, title, action, needs 3+ widgets], in groups.
-  const ARRANGE = $derived([
-    [
-      ['align-start-vertical', 'Align left edges', () => alignTo(selected, 'left')],
-      ['align-center-vertical', 'Center horizontally', () => alignTo(selected, 'hcenter')],
-      ['align-end-vertical', 'Align right edges', () => alignTo(selected, 'right')],
-    ],
-    [
-      ['align-start-horizontal', 'Align top edges', () => alignTo(selected, 'top')],
-      ['align-center-horizontal', 'Center vertically', () => alignTo(selected, 'vcenter')],
-      ['align-end-horizontal', 'Align bottom edges', () => alignTo(selected, 'bottom')],
-    ],
-    [
-      ['align-horizontal-space-between', 'Distribute horizontally', () => distributeTo(selected, 'x'), true],
-      ['align-vertical-space-between', 'Distribute vertically', () => distributeTo(selected, 'y'), true],
-    ],
-    [
-      ['move-horizontal', 'Match width to the first selected', () => matchTo(selected, 'width')],
-      ['move-vertical', 'Match height to the first selected', () => matchTo(selected, 'height')],
-      ['scaling', 'Match width and height to the first selected', () => matchTo(selected, 'both')],
-    ],
-  ]);
 
   function open(name) {
     panel = panel === name ? null : name;
@@ -189,6 +169,8 @@
 </script>
 
 <svelte:window onkeydown={onKey} />
+
+<ContextMenu {page} {pages} {widgets} />
 
 <div class="toolbar-wrap" role="toolbar" aria-label="Layout editor">
   {#if panel === 'pages'}
@@ -346,7 +328,13 @@
       {#each ARRANGE as group, i (i)}
         {#if i}<span class="sep"></span>{/if}
         {#each group as [icon, title, run, three] (title)}
-          <button class="tb" onclick={run} disabled={three && selected.length < 3} {title} aria-label={title}>
+          <button
+            class="tb"
+            onclick={() => run(selected)}
+            disabled={three && selected.length < 3}
+            {title}
+            aria-label={title}
+          >
             <Icon name={icon} size={16} />
           </button>
         {/each}
