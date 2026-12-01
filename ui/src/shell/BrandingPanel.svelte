@@ -4,10 +4,11 @@
   import { onMount } from 'svelte';
   import { ui } from '../lib/store.svelte.js';
   import { layout, changeApp } from '../lib/layout.svelte.js';
-  import { PRESETS, checkBrand, MAX_SHORT } from '../lib/brand-edit.js';
+  import { PRESETS, checkBrand, cleanAccent, MAX_SHORT } from '../lib/brand-edit.js';
 
   const id = $derived(ui.app.id);
   const d = $derived(layout.appDraft[id] ?? {});
+  const accent = $derived(cleanAccent(d.accent)); // the draft is clean already; a state from an older source may not be
   let errors = $state({});
   let ready = $state(false); // the preset swatches exist (their token colours are read for the colour input)
   let swatches = {};
@@ -16,7 +17,8 @@
   /** Take a field from the form: into the draft, or the reason it was refused. */
   function commit(key, el) {
     const r = checkBrand(key, el.value);
-    errors[key] = r.error ?? '';
+    // the typed text stays so it can be fixed, but flagged: the draft (and the canvas) keep the previous value
+    errors[key] = r.error ? `Not applied. ${r.error}` : '';
     if (r.error) return;
     el.value = r.value; // what was kept (trimmed, #abc → #aabbcc)
     if (r.value !== d[key]) changeApp(id, { [key]: r.value });
@@ -24,9 +26,8 @@
 
   // the colour input needs #rrggbb: the colour itself, or the preset's token (each swatch carries its own data-accent)
   const swatch = $derived.by(() => {
-    if (d.accent?.startsWith('#')) return d.accent;
-    const v =
-      ready && swatches[d.accent] ? getComputedStyle(swatches[d.accent]).getPropertyValue('--accent').trim() : '';
+    if (accent.startsWith('#')) return accent;
+    const v = ready && swatches[accent] ? getComputedStyle(swatches[accent]).getPropertyValue('--accent').trim() : '';
     return /^#[0-9a-f]{6}$/i.test(v) ? v : '#000000';
   });
 
@@ -45,9 +46,9 @@
       <button
         type="button"
         class="swatch"
-        class:current={d.accent === p}
+        class:current={accent === p}
         aria-label="{p[0].toUpperCase() + p.slice(1)} accent"
-        aria-pressed={d.accent === p}
+        aria-pressed={accent === p}
         title={p}
         disabled={!id}
         onclick={() => {
@@ -66,7 +67,7 @@
       aria-invalid={errors.accent ? 'true' : undefined}
       aria-describedby={errors.accent ? 'brand-err-accent' : undefined}
       placeholder="#1a73e8"
-      value={d.accent ?? ''}
+      value={accent}
       disabled={!id}
       onchange={(e) => commit('accent', e.currentTarget)}
     />

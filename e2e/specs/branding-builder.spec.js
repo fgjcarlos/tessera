@@ -2,11 +2,17 @@
 // to tessera-base as an undoable editor edit, Apply & deploy restyles the dashboard. Runs on the shared demo flow
 // (tessera-base `base`, page `overview`); useFlow puts it back.
 const { test, expect } = require('@playwright/test');
-const { openTesseraSidebar, flows, useFlow } = require('../helpers');
+const { openTesseraSidebar, deployFlows, flows, useFlow } = require('../helpers');
 const brand = require('../../nodes/lib/brand');
 
 test.use({ viewport: { width: 1600, height: 1000 } });
-useFlow(test, { each: true });
+const { original } = useFlow(test, { each: true });
+// the demo flow with `cfg` merged into its tessera-base (as if typed in the node's dialog)
+const withBase = (request, cfg) =>
+  deployFlows(
+    request,
+    original().map((n) => (n.type === 'tessera-base' ? { ...n, ...cfg } : n)),
+  );
 
 const HEX = '#e11d48'; // saturated: the ramp lightens it on dark and darkens it on light
 const token = (page, name) =>
@@ -79,6 +85,9 @@ test('accent: presets and any hex are drafts that preview on the canvas, undo an
   await enter(f.hex, 'red');
   await expect(settings.getByRole('alert')).toContainText('#1a73e8');
   await expect(f.hex).toHaveAttribute('aria-invalid', 'true');
+  await expect(settings.getByRole('alert')).toContainText('Not applied'); // the typed text stays to be fixed, flagged as not applied
+  await expect(f.hex).toHaveValue('red');
+  await expect(builder.getByText('1 changed')).toBeVisible();
   await expect(html).toHaveAttribute('data-accent', HEX);
   await settings.getByRole('button', { name: 'Violet accent' }).click();
   await expect(settings.getByRole('alert')).toHaveCount(0);
@@ -239,4 +248,56 @@ test('the fields are readable (AA) in the dark and the light theme, with the dra
     }
     await builder.close();
   }
+});
+
+test('a hand-typed accent in the dialog (#abc, padded) previews as the runtime serves it', async ({
+  page: editor,
+  context,
+  request,
+}) => {
+  for (const typed of ['#abc', ' #ABC ']) {
+    await withBase(request, { accent: typed });
+    const { builder, settings } = await openBuilder(editor, context);
+    const f = fields(settings);
+    await expect(f.hex).toHaveValue('#aabbcc');
+    await expect(f.picker).toHaveValue('#aabbcc');
+    await expect(builder.locator('html')).toHaveAttribute('data-accent', '#aabbcc');
+    await expect(builder.getByText('No changes')).toBeVisible();
+    const ramp = brand.accentRamp('#aabbcc').dark; // what the dashboard itself wears (the server cleans the accent)
+    await expect.poll(() => token(builder, '--accent')).toBe(ramp.accent);
+    expect(await token(builder, '--accent-fg')).toBe(ramp.fg);
+    await builder.close();
+  }
+});
+
+test('a logo draft is previewed, and Revert shows the node’s logo again (or none)', async ({
+  page: editor,
+  context,
+  request,
+}) => {
+  // none: preview one, revert, none
+  let { builder, settings } = await openBuilder(editor, context);
+  let f = fields(settings);
+  await enter(f.logo, 'icons/house.svg');
+  await expect(builder.locator('aside img').first()).toHaveAttribute('src', 'icons/house.svg');
+  await builder.getByTitle('Revert unapplied changes').click();
+  await expect(builder.getByText('No changes')).toBeVisible();
+  await expect(builder.locator('aside img')).toHaveCount(0);
+  await expect(f.logo).toHaveValue('');
+  await builder.close();
+
+  // the node has one: preview another, revert, the node's
+  await withBase(request, { logo: 'icons/house.svg' });
+  ({ builder, settings } = await openBuilder(editor, context));
+  f = fields(settings);
+  const img = builder.locator('aside img').first();
+  await expect(img).toHaveAttribute('src', 'icons/house.svg');
+  await enter(f.logo, 'icons/moon.svg');
+  await expect(img).toHaveAttribute('src', 'icons/moon.svg');
+  await builder.getByTitle('Revert unapplied changes').click();
+  await expect(img).toHaveAttribute('src', 'icons/house.svg');
+  await expect(builder.getByText('No changes')).toBeVisible();
+  await enter(f.logo, 'icons/moon.svg');
+  await undo(builder).click();
+  await expect(img).toHaveAttribute('src', 'icons/house.svg');
 });

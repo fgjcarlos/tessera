@@ -155,3 +155,30 @@ test('the core only pays for what it already had: no builder branding code in th
   ])
     assert.ok(!/brand-edit|BrandingPanel|brand-preview/.test(read(f)), f);
 });
+
+test('the preview wears the runtime ramp for a hand-typed accent (#abc, #ABC, padded)', () => {
+  for (const c of ['#abc', '#ABC', ' #abc', '#ABCDEF ', '#aBc ']) {
+    const run = brand.cleanBrand({ accent: c }).sheet;
+    assert.ok(run, c);
+    assert.equal(B.previewCss(c), run, JSON.stringify(c));
+  }
+  for (const c of ['teal', ' Blue ', 'red', '', undefined]) assert.equal(B.previewCss(c), '', JSON.stringify(c));
+});
+
+test('the editor bridge refuses non-string branding values instead of clearing the field', () => {
+  const E = editor();
+  for (const k of KEYS)
+    for (const v of [null, undefined, 5, {}, [], true, ['/a.svg']])
+      assert.equal(E.check(k, v), null, `${k} ${JSON.stringify(v)}`);
+});
+
+test('the builder form refuses non-string branding values too', () => {
+  for (const k of KEYS)
+    for (const v of [null, undefined, 5, {}, [], true, ['/a.svg']])
+      assert.ok(B.checkBrand(k, v).error, `${k} ${JSON.stringify(v)}`);
+});
+
+test('the builder drafts the accent the way the runtime serves it (#abc → #aabbcc), from the editor state too', () => {
+  const layout = read('ui/src/lib/layout.svelte.js');
+  assert.match(layout, /accent: cleanAccent\(a\.accent\)/);
+});

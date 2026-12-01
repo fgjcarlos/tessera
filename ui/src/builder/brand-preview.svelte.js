@@ -17,7 +17,7 @@ export function previewBrand() {
     return () => el.remove();
   });
   $effect(() => {
-    const d = layout.appDraft[ui.app.id];
+    const d = layout.appDraft[ui.app.id] ?? layout.appBaseline[ui.app.id]; // no draft: the node's own
     if (d) for (const k of ['logo', 'logoDark']) if ((ui.app[k] ?? '') !== cleanLogo(d[k])) ui.app[k] = cleanLogo(d[k]);
   });
 }

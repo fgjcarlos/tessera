@@ -404,7 +404,8 @@
       return /^([a-z][a-z0-9+.-]*:|\/\/)/i.test(u) ? null : u;
     };
     function check(key, raw) {
-      const v = str(raw);
+      if (typeof raw !== 'string') return null; // never a field cleared by a wrong type
+      const v = raw;
       const t = v.trim();
       if (key === 'accent') return accent(t);
       if (key === 'logo' || key === 'logoDark') return logo(t);

@@ -44,7 +44,8 @@ ERRORS.logoDark = ERRORS.logo;
 
 /** What a branding field takes from the form: `{ value }` to put in the draft, or `{ error }` to show and drop. */
 export function checkBrand(key, raw) {
-  const v = typeof raw === 'string' ? raw : '';
+  if (typeof raw !== 'string' && key in ERRORS) return { error: ERRORS[key] }; // never a field cleared by a wrong type
+  const v = raw;
   const t = v.trim();
   let value;
   if (key === 'accent') {
@@ -134,8 +135,9 @@ export function accentRamp(color) {
 
 /** The stylesheet that previews a draft accent: the rules the runtime serves for it ('' for a preset). */
 export function previewCss(accent) {
-  if (!accent?.startsWith('#')) return '';
-  const ramp = accentRamp(accent);
+  const color = cleanAccent(accent); // the node may hold '#abc' or ' #ABC ': the runtime serves the cleaned colour
+  if (!color.startsWith('#')) return '';
+  const ramp = accentRamp(color);
   return ['dark', 'light']
     .map((th) => {
       const t = ramp[th];

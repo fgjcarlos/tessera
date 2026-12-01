@@ -41,7 +41,7 @@ import { copyStyle as pickStyle, pasteStyle as styleFor } from './style.js';
 import { inlineKey, inlineValue } from './inline.js';
 import { DEVICES } from './rules.js';
 import * as hist from './history.js';
-import { BRAND_KEYS, pickBrand } from './brand-edit.js';
+import { BRAND_KEYS, pickBrand, cleanAccent } from './brand-edit.js';
 
 /** The dashboard grid being edited (#74): { cols, rowHeight }. */
 const grid = () => {
@@ -159,7 +159,7 @@ const pickApp = (a) => ({
   kioskDefault: !!a.kioskDefault,
   title: a.title ?? 'tessera',
   theme: a.theme ?? 'dark',
-  accent: a.accent ?? 'teal',
+  accent: cleanAccent(a.accent), // as the runtime serves it: a node may hold '#abc' or ' #ABC '
   ...pickBrand(a),
   ...gridOf(a),
   tabletCols: Number(a.tabletCols) || 0,
