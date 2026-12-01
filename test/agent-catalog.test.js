@@ -50,6 +50,24 @@ test('widget fields and props map to config keys the editor defines', async () =
   assert.equal(icon.config, 'uiIcon');
 });
 
+test('camera: the on/off button is a documented config key, default shown (#141)', async () => {
+  const { buildCatalog } = await load();
+  const cam = (await buildCatalog()).widgets.find((w) => w.type === 'camera');
+  assert.equal(cam.props.showPower, true);
+  assert.equal(cam.config.showPower.default, true);
+  assert.deepEqual(
+    cam.fields.find((f) => f.prop === 'showPower'),
+    {
+      prop: 'showPower',
+      label: 'On/off button',
+      type: 'toggle',
+      group: 'Behaviour',
+      config: 'showPower',
+    },
+  );
+  assert.match(cam.messages.input, /msg\.ui\.live/);
+});
+
 test('layouts, regions and navigation styles match the runtime', async () => {
   const { buildCatalog } = await load();
   const c = await buildCatalog();

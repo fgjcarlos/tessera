@@ -337,8 +337,12 @@ export const CATALOG = {
     description: 'A live MJPEG, HLS or video stream',
     size: [6, 4],
     outputs: 0,
-    messages: { input: 'a URL (http/https or relative) → switches to that stream; null stops it', output: null },
-    props: { label: 'Camera', kind: 'auto', fit: 'contain' },
+    messages: {
+      input:
+        'a URL (http/https or relative) → switches to that stream; null stops it. msg.ui.live false/true → switches the camera off/on in every browser',
+      output: null,
+    },
+    props: { label: 'Camera', kind: 'auto', fit: 'contain', showPower: true },
     sample: () => ({ src: '' }),
   },
   template: {
@@ -816,6 +820,7 @@ export const FIELDS = {
         { value: 'cover', label: 'Fill' },
       ],
     },
+    { key: 'showPower', label: 'On/off button', type: 'toggle', group: 'Behaviour' },
   ],
   template: [
     { ...label, placeholder: 'optional' },
