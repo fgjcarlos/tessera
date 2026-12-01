@@ -232,24 +232,8 @@
           disabled={!ui.app.id}
         />
         <span>
-          <b>Kiosk by default</b> · no navigation until someone touches the screen; <code>?kiosk</code> /
-          <code>?kiosk=0</code> per screen
+          <b>Kiosk by default</b> · full screen on the first click; <code>?kiosk</code> / <code>?kiosk=0</code> per screen
         </span>
-      </label>
-      <label class="toggle">
-        <span><b>Kiosk: rotate pages</b> every</span>
-        <input
-          class="num-input"
-          type="number"
-          min="0"
-          max="3600"
-          value={app.kioskRotate}
-          onchange={(e) =>
-            changeApp(ui.app.id, {
-              kioskRotate: Math.max(0, Math.min(3600, Math.round(Number(e.currentTarget.value) || 0))),
-            })}
-        />
-        <span>seconds (0 = off)</span>
       </label>
       <p class="section">Grid</p>
       <div class="grid nav-grid">
@@ -364,14 +348,6 @@
             onchange={(e) => changePage(page.id, { fullWidth: e.currentTarget.checked })}
           />
           <span><b>Full width</b> · use the whole screen</span>
-        </label>
-        <label class="toggle">
-          <input
-            type="checkbox"
-            checked={pg.kiosk}
-            onchange={(e) => changePage(page.id, { kiosk: e.currentTarget.checked })}
-          />
-          <span><b>Include in kiosk</b> · the rotation skips pages left out</span>
         </label>
       </div>
     </div>

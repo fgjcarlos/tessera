@@ -1,8 +1,10 @@
-// #151: kiosk is a display mode, separate from the navigation. `?kiosk` turns it on for a screen, `?kiosk=0` off,
-// "Kiosk by default" decides otherwise; the page fills the screen, the dashboard's own navigation shows while the
-// pointer moves, and the rotation and the arrow keys only visit the pages included in kiosk. A dashboard saved with
-// the old `nav: 'kiosk'` is the top bar in kiosk by default. Each describe deploys its own dashboard (pages A, B, C;
-// B is left out of the kiosk) over the shared flows; useFlow restores them.
+// #151: kiosk is the app in browser full screen, nothing else. The navigation stays visible. `?kiosk` (or "Kiosk
+// by default" on the dashboard, `?kiosk=0` off) makes the first click or key press request full screen, once: the
+// browser only allows it after a gesture. A button in the navigation enters and exits full screen whatever the
+// mode, and is hidden where the Fullscreen API isn't available. A dashboard saved with the old `nav: 'kiosk'` is the
+// top bar in kiosk by default. Headless Chromium may refuse full screen: the API is replaced by a spy that records
+// the calls and fires `fullscreenchange` like a browser. Each describe deploys its own dashboard over the shared
+// flows (useFlow restores them).
 const { test, expect } = require('@playwright/test');
 const { deployFlows, useFlow } = require('../helpers');
 
@@ -13,10 +15,9 @@ const dashboard = (base) => [
   { id: 'e2e_k_tab', type: 'tab', label: 'e2e kiosk' },
   { id: 'e2e_k_base', type: 'tessera-base', title: 'Kiosk e2e', path: 'tessera', ...base },
   ...[
-    ['a', 'Alpha', true],
-    ['b', 'Bravo', false],
-    ['c', 'Charlie', true],
-  ].flatMap(([id, title, kiosk], i) => [
+    ['a', 'Alpha'],
+    ['b', 'Bravo'],
+  ].flatMap(([id, title], i) => [
     {
       id: `e2e_k_page_${id}`,
       type: 'tessera-page',
@@ -25,7 +26,6 @@ const dashboard = (base) => [
       path: id,
       order: i,
       layout: 'grid',
-      kiosk,
     },
     {
       id: `e2e_k_stat_${id}`,
@@ -39,180 +39,163 @@ const dashboard = (base) => [
       wires: [],
     },
   ]),
-  // controls on page A: the arrow keys belong to them in kiosk
-  {
-    id: 'e2e_k_input',
-    type: 'tessera-input',
-    z: 'e2e_k_tab',
-    page: 'e2e_k_page_a',
-    label: 'Note',
-    width: 4,
-    height: 1,
-    order: 1,
-    wires: [],
-  },
-  {
-    id: 'e2e_k_slider',
-    type: 'tessera-slider',
-    z: 'e2e_k_tab',
-    page: 'e2e_k_page_a',
-    label: 'Level',
-    min: 0,
-    max: 100,
-    step: 1,
-    width: 4,
-    height: 1,
-    order: 2,
-    wires: [],
-  },
 ];
 const deploy = (base) => test.beforeAll(({ request }) => deployFlows(request, dashboard(base)));
 
+// the Fullscreen API as a spy: `window.__fs` lists the calls ('enter:HTML', 'exit')
+const spy = (page, enabled = true) =>
+  page.addInitScript((enabled) => {
+    window.__fs = [];
+    const set = (el) => {
+      Object.defineProperty(document, 'fullscreenElement', { value: el, configurable: true });
+      document.dispatchEvent(new Event('fullscreenchange'));
+    };
+    Object.defineProperty(document, 'fullscreenEnabled', { value: enabled, configurable: true });
+    Element.prototype.requestFullscreen = function () {
+      window.__fs.push(`enter:${this.tagName}`);
+      set(this);
+      return Promise.resolve();
+    };
+    document.exitFullscreen = () => {
+      window.__fs.push('exit');
+      set(null);
+      return Promise.resolve();
+    };
+  }, enabled);
+const calls = (page) => page.evaluate(() => window.__fs);
+// a fresh page for each URL: the spy is installed before the app starts
+const open = async (browser, url, enabled) => {
+  const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
+  await spy(page, enabled);
+  await page.goto(url);
+  await expect(page.locator('[data-cell="e2e_k_stat_a"]')).toBeVisible();
+  return page;
+};
 const pagesNav = (page) => page.getByRole('navigation', { name: 'Pages' });
-const hashes = (page) => page.evaluate(() => window.__hashes.slice());
-const track = (page) =>
-  page.evaluate(() => {
-    window.__hashes = [];
-    addEventListener('hashchange', () => window.__hashes.push(location.hash));
-  });
+const fsButton = (page) => page.getByRole('button', { name: /^(Exit full screen|Full screen)$/ });
+const clickPage = (page) => page.locator('main').click({ position: { x: 5, y: 5 } });
 
-test.describe('Sidebar dashboard, rotating every second', () => {
-  deploy({ nav: 'sidebar', kioskRotate: 1 });
+test.describe('Sidebar dashboard', () => {
+  deploy({ nav: 'sidebar' });
 
-  test('without ?kiosk: the normal app, nothing rotates', async ({ page }) => {
-    await page.goto('/tessera/#/a');
+  test('?kiosk: the navigation stays visible; the first click requests full screen, once', async ({ browser }) => {
+    const page = await open(browser, '/tessera/?kiosk#/a');
     await expect(pagesNav(page)).toBeVisible();
-    await track(page);
-    await page.waitForTimeout(2500);
-    expect(await hashes(page)).toEqual([]);
-  });
-
-  test('?kiosk: no chrome, the page fills the screen and the rotation skips the page left out', async ({ page }) => {
-    await page.goto('/tessera/?kiosk#/a');
-    await expect(page.locator('[data-cell="e2e_k_stat_a"]')).toBeVisible();
-    await expect(pagesNav(page)).toBeHidden();
-    expect((await page.locator('main').boundingBox()).x).toBe(0); // no room kept for the sidebar
-    await track(page);
-    await expect.poll(async () => (await hashes(page)).length, { timeout: 8000 }).toBeGreaterThanOrEqual(3);
-    expect((await hashes(page)).slice(0, 3)).toEqual(['#/c', '#/a', '#/c']); // never #/b
-  });
-
-  test('pointer move shows the sidebar, any page is reachable, then it hides again and the rotation waits', async ({
-    page,
-  }) => {
-    await page.goto('/tessera/?kiosk#/a');
-    await expect(page.locator('[data-cell="e2e_k_stat_a"]')).toBeVisible();
-    await expect(pagesNav(page)).toBeHidden();
-    await page.mouse.move(200, 200);
+    expect((await page.locator('main').boundingBox()).x).toBeGreaterThan(200); // the sidebar keeps its room
+    expect(await calls(page)).toEqual([]); // nothing before a gesture
+    await clickPage(page);
+    expect(await calls(page)).toEqual(['enter:HTML']);
+    await clickPage(page);
+    await page.keyboard.press('a');
+    expect(await calls(page)).toEqual(['enter:HTML']);
+    // left with Esc: not entered again
+    await page.evaluate(() => document.exitFullscreen());
+    await clickPage(page);
+    await page.keyboard.press('b');
+    expect(await calls(page)).toEqual(['enter:HTML', 'exit']);
     await expect(pagesNav(page)).toBeVisible();
-    await pagesNav(page).getByRole('link', { name: 'Bravo' }).click(); // not included in kiosk
-    await expect(page.locator('[data-cell="e2e_k_stat_b"]')).toBeVisible();
-    await expect(pagesNav(page)).toBeHidden({ timeout: 8000 }); // a few seconds after the last movement
-    expect(page.url()).toMatch(/#\/b$/); // the rotation (1 s) pauses 30 s after interaction
+    await page.close();
   });
 
-  test('arrow keys step through the included pages, also from one left out', async ({ page }) => {
-    await page.goto('/tessera/?kiosk#/a');
-    await expect(page.locator('[data-cell="e2e_k_stat_a"]')).toBeVisible();
-    const stat = (id) => page.locator(`[data-cell="e2e_k_stat_${id}"]`);
-    await page.keyboard.press('ArrowRight');
-    await expect(stat('c')).toBeVisible(); // B is skipped
-    await page.keyboard.press('ArrowLeft');
-    await expect(stat('a')).toBeVisible();
-    await page.keyboard.press('ArrowLeft');
-    await expect(stat('c')).toBeVisible(); // wraps
-    await page.goto('/tessera/?kiosk#/b');
-    await expect(stat('b')).toBeVisible();
-    await page.keyboard.press('ArrowRight');
-    await expect(stat('c')).toBeVisible(); // from a page left out: the next included one
+  test('?kiosk: a key press is a gesture too', async ({ browser }) => {
+    const page = await open(browser, '/tessera/?kiosk#/a');
+    await page.keyboard.press('Space');
+    await expect.poll(() => calls(page)).toEqual(['enter:HTML']);
+    await page.close();
   });
 
-  test('arrow keys belong to the control being used: a text input, a slider, a modifier', async ({ page }) => {
-    await page.goto('/tessera/?kiosk#/a');
-    const stat = page.locator('[data-cell="e2e_k_stat_a"]');
-    await expect(stat).toBeVisible();
-    await page.mouse.move(600, 600); // someone is here: the 1 s rotation waits 30 s
-    // typing: the caret moves, the page stays
-    const note = page.getByRole('textbox', { name: 'Note' });
-    await note.fill('abc');
-    await page.keyboard.press('ArrowLeft');
-    await page.keyboard.press('ArrowLeft');
-    await page.keyboard.type('X');
-    await expect(note).toHaveValue('aXbc');
-    // a slider: the arrow changes its value
-    const level = page.getByRole('slider', { name: 'Level' });
-    const before = Number(await level.inputValue());
-    await level.focus();
-    await page.keyboard.press('ArrowRight');
-    await expect(level).toHaveValue(String(before + 1));
-    await page.waitForTimeout(300);
-    await expect(page).toHaveURL(/#\/a$/);
-    await expect(stat).toBeVisible();
-    // a modifier keeps the browser's own shortcut (Alt+← is "back")
-    await page.locator('body').click({ position: { x: 5, y: 5 } });
-    await page.keyboard.press('Shift+ArrowRight');
-    await page.waitForTimeout(300);
-    await expect(page).toHaveURL(/#\/a$/);
-    // and without a control, the same key steps pages
-    await page.keyboard.press('ArrowRight');
-    await expect(page).toHaveURL(/#\/c$/);
+  test('without ?kiosk, with ?kiosk=0 and in the builder: no request', async ({ browser }) => {
+    for (const url of ['/tessera/#/a', '/tessera/?kiosk=0#/a', '/tessera/?edit=1&kiosk#/a']) {
+      const page = await open(browser, url);
+      await clickPage(page);
+      await page.keyboard.press('a');
+      expect(await calls(page), url).toEqual([]);
+      await page.close();
+    }
   });
 
-  test('arrow keys do nothing outside kiosk', async ({ page }) => {
-    await page.goto('/tessera/#/a');
-    await expect(page.locator('[data-cell="e2e_k_stat_a"]')).toBeVisible();
-    await page.keyboard.press('ArrowRight');
-    await page.waitForTimeout(300);
-    expect(page.url()).toMatch(/#\/a$/);
+  test('the button toggles full screen, and follows it when the browser leaves it', async ({ browser }) => {
+    const page = await open(browser, '/tessera/#/a'); // not a kiosk: the button is always there
+    const button = page.getByRole('button', { name: 'Full screen' });
+    await expect(button).toHaveAttribute('aria-pressed', 'false');
+    await button.click();
+    expect(await calls(page)).toEqual(['enter:HTML']);
+    const exit = page.getByRole('button', { name: 'Exit full screen' });
+    await expect(exit).toHaveAttribute('aria-pressed', 'true');
+    await exit.click();
+    expect(await calls(page)).toEqual(['enter:HTML', 'exit']);
+    await expect(button).toHaveAttribute('aria-pressed', 'false');
+    await button.click();
+    await expect(exit).toBeVisible();
+    await page.evaluate(() => document.exitFullscreen()); // Esc, or the browser's own control
+    await expect(button).toHaveAttribute('aria-pressed', 'false');
+    await page.close();
+  });
+
+  test('?kiosk: clicking the button first enters once (the gesture does not undo it)', async ({ browser }) => {
+    const page = await open(browser, '/tessera/?kiosk#/a');
+    await fsButton(page).click();
+    await expect(page.getByRole('button', { name: 'Exit full screen' })).toHaveAttribute('aria-pressed', 'true');
+    await clickPage(page);
+    expect(await calls(page)).toEqual(['enter:HTML']);
+    await page.close();
+  });
+
+  test('the button looks like its neighbour in dark and light, with its icon', async ({ browser }) => {
+    const page = await open(browser, '/tessera/#/a');
+    const button = page.getByRole('button', { name: 'Full screen' });
+    const theme = page.getByRole('button', { name: 'Toggle theme' });
+    for (const mode of ['dark', 'light']) {
+      await page.evaluate((m) => (document.documentElement.dataset.theme = m), mode);
+      const [a, b] = await Promise.all([button, theme].map((l) => l.evaluate((e) => getComputedStyle(e).color)));
+      expect(a, mode).toBe(b); // same token
+    }
+    await expect(button.locator('svg path, svg rect, svg polyline').first()).toBeAttached(); // the fetched Lucide icon
+    await page.close();
+  });
+
+  test('no Fullscreen API (iPhone Safari): no button and no request', async ({ browser }) => {
+    const page = await open(browser, '/tessera/?kiosk#/a', false);
+    await expect(pagesNav(page)).toBeVisible();
+    await expect(fsButton(page)).toHaveCount(0);
+    await clickPage(page);
+    expect(await calls(page)).toEqual([]);
+    await page.close();
   });
 });
 
-test.describe('Sidebar + top bar dashboard, Kiosk by default, no rotation', () => {
+test.describe('Sidebar + top bar dashboard, Kiosk by default', () => {
   deploy({ nav: 'sidebar-topbar', kioskDefault: true });
 
-  test('kiosk without a query; ?kiosk=0 turns it off on that screen; pointer move shows both bars', async ({
-    page,
-  }) => {
-    await page.goto('/tessera/#/a');
-    await expect(page.locator('[data-cell="e2e_k_stat_a"]')).toBeVisible();
-    await expect(pagesNav(page)).toBeHidden();
-    await expect(page.getByRole('banner')).toBeHidden();
-    await page.mouse.move(300, 300);
+  test('kiosk without a query; ?kiosk=0 turns it off; the button is in the top bar', async ({ browser }) => {
+    let page = await open(browser, '/tessera/#/a');
     await expect(pagesNav(page)).toBeVisible();
-    await expect(page.getByRole('banner')).toBeVisible();
-    await expect(page.getByRole('main').getByRole('heading', { name: 'Alpha' })).toBeVisible(); // the page title stays in the page
-
-    await page.goto('/tessera/?kiosk=0#/a');
-    await expect(pagesNav(page)).toBeVisible();
-    await expect(page.getByRole('banner')).toBeVisible();
-    expect((await page.locator('main').boundingBox()).x).toBeGreaterThan(200);
-    await page.waitForTimeout(3500);
-    await expect(pagesNav(page)).toBeVisible(); // the normal app keeps its navigation
+    await expect(page.getByRole('banner').getByRole('button', { name: 'Full screen' })).toBeVisible();
+    await clickPage(page);
+    expect(await calls(page)).toEqual(['enter:HTML']);
+    await page.close();
+    page = await open(browser, '/tessera/?kiosk=0#/a');
+    await clickPage(page);
+    expect(await calls(page)).toEqual([]);
+    await page.close();
   });
 });
 
 test.describe('dashboard saved with the old nav "kiosk"', () => {
   deploy({ nav: 'kiosk', kioskRotate: 1 });
 
-  test('still a kiosk: no chrome, rotating; the top bar and the status show on interaction', async ({ page }) => {
-    await page.goto('/tessera/#/a');
-    await expect(page.locator('[data-cell="e2e_k_stat_a"]')).toBeVisible();
-    await expect(pagesNav(page)).toBeHidden();
-    await track(page);
-    await expect.poll(async () => (await hashes(page)).length, { timeout: 8000 }).toBeGreaterThanOrEqual(2);
-    expect((await hashes(page)).slice(0, 2)).toEqual(['#/c', '#/a']);
-    await page.mouse.move(300, 300);
+  test('a top bar dashboard in kiosk by default; the old rotation does nothing', async ({ browser }) => {
+    let page = await open(browser, '/tessera/#/a');
     await expect(pagesNav(page)).toBeVisible();
-    await expect(page.getByText('Live')).toBeVisible();
-    // slides over the page (it doesn't push it down)
-    await expect.poll(() => page.evaluate(() => document.querySelector('header').getBoundingClientRect().top)).toBe(0);
-    expect((await page.locator('main').boundingBox()).y).toBe(0);
-  });
-
-  test('?kiosk=0 shows it as a top bar dashboard', async ({ page }) => {
-    await page.goto('/tessera/?kiosk=0#/a');
-    await expect(pagesNav(page)).toBeVisible();
-    await page.waitForTimeout(3500);
-    await expect(pagesNav(page)).toBeVisible();
+    await expect(page.getByRole('banner').getByRole('button', { name: 'Full screen' })).toBeVisible();
+    await clickPage(page);
+    expect(await calls(page)).toEqual(['enter:HTML']);
+    await page.waitForTimeout(2500);
+    expect(page.url()).toMatch(/#\/a$/); // kioskRotate: 1 is ignored
+    await page.close();
+    page = await open(browser, '/tessera/?kiosk=0#/a');
+    await clickPage(page);
+    expect(await calls(page)).toEqual([]);
+    await page.close();
   });
 });

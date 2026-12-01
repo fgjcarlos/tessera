@@ -1,0 +1,17 @@
+<script>
+  import { fs, toggleFullscreen, canFullscreen } from '../lib/fullscreen.svelte.js';
+  import Icon from '../lib/Icon.svelte';
+</script>
+
+{#if canFullscreen}
+  <button
+    data-fs
+    onclick={toggleFullscreen}
+    class="grid size-8 place-items-center rounded-lg text-muted transition-colors hover:bg-surface-2 hover:text-fg"
+    aria-label={fs.on ? 'Exit full screen' : 'Full screen'}
+    aria-pressed={fs.on}
+    title={fs.on ? 'Exit full screen' : 'Full screen'}
+  >
+    <Icon name={fs.on ? 'minimize' : 'maximize'} size={18} stroke={1.8} />
+  </button>
+{/if}

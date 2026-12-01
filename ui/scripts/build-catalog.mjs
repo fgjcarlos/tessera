@@ -152,15 +152,13 @@ export async function buildCatalog() {
         },
       ],
       kiosk:
-        'Kiosk is a display mode, whatever the nav: ?kiosk on the dashboard URL turns it on for that screen, ?kiosk=0 turns it off, otherwise kioskDefault (default false) decides. The page fills the screen with no chrome until the pointer moves or the screen is touched: then the dashboard navigation and the connection status show for a few seconds. kioskRotate (seconds, 0 = off, up to 3600) goes to the next page that is included in kiosk, pausing 30 s after any interaction; the arrow keys step the same way',
+        'Kiosk is the app in browser full screen, nothing else: the navigation stays visible. ?kiosk on the dashboard URL turns it on for that screen, ?kiosk=0 turns it off, otherwise kioskDefault (default false) decides. Browsers only allow full screen after a user gesture, so the first click or key press on a kiosk screen asks for it; a full-screen button in the navigation (any dashboard, hidden where the Fullscreen API is missing) enters and leaves it. For an unattended screen start the browser itself in kiosk mode (chromium --kiosk <url>)',
       themes: THEMES,
       accents: ACCENTS,
     },
     page: {
       node: 'tessera-page',
       note: 'config node: base = the tessera-base id; widgets reference it with `page`',
-      kiosk:
-        'kiosk: true (default) includes the page in the kiosk rotation and arrow keys; false leaves it out, reachable from the navigation only',
       config: configOf(defaults['tessera-page']),
       layouts: Object.entries(TEMPLATES).map(([id, t]) => ({
         id,

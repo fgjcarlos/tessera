@@ -19,8 +19,8 @@ module.exports = function (RED) {
       title: config.title || 'tessera',
       theme: config.theme || 'dark',
       accent: config.accent || 'teal',
-      ...cleanNav(config), // nav + kioskDefault; the old nav 'kiosk' is the top bar in kiosk (#151)
-      kioskRotate: Math.min(3600, Math.max(0, Math.round(Number(config.kioskRotate) || 0))),
+      // nav + kioskDefault; the old nav 'kiosk' is the top bar in kiosk (#151). Old keys (kioskRotate, a page's kiosk) are ignored
+      ...cleanNav(config),
       ...cleanGridConfig(config),
       id: this.id,
       path: p,
@@ -42,7 +42,6 @@ module.exports = function (RED) {
       regions: cleanRegions(config.regions),
       fit: toBool(config.fit),
       fullWidth: toBool(config.fullWidth),
-      kiosk: config.kiosk === undefined || toBool(config.kiosk), // in the kiosk rotation (#151); pages from before are included
       icon: config.uiIcon || '',
     });
     hub.scheduleInit();

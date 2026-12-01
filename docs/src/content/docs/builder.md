@@ -66,7 +66,7 @@ The panel on the right edits whatever is selected, with a live preview on the pa
 - **One widget**: every property, grouped in *Content* (label, icon, unit…), *Appearance* (style, color, size, decimals, ranges, thresholds…) and *Behaviour* (payload, topic, confirmation…), plus *Layout* (width, height, region). Icons have a searchable picker with all ~2,400 Lucide icons.
 - **Several widgets of the same type**: change them all at once; fields that differ show *Mixed*.
 - **Several types**: their layout (width, height, region).
-- **Nothing selected**: the **page** (title, icon, layout, fit to screen, full width, include in kiosk) and the **app** (title, theme, accent, navigation, *Kiosk by default* and its rotation).
+- **Nothing selected**: the **page** (title, icon, layout, fit to screen, full width) and the **app** (title, theme, accent, navigation, *Kiosk by default*).
 
 ## Select, duplicate, delete
 
@@ -123,7 +123,7 @@ Pages and dashboards are Node-RED **configuration nodes**: they don't belong to 
 
 ## Page layout and navigation
 
-The layout button in the toolbar opens the picker: seven page templates (grid, sidebars, bands, columns), the app's navigation style (top bar, sidebar, sidebar + top bar), *Kiosk by default* with its rotation, and the page options *Fit to screen*, *Full width* and *Include in kiosk*. Details in [Layout](/tessera/concepts/layout/).
+The layout button in the toolbar opens the picker: seven page templates (grid, sidebars, bands, columns), the app's navigation style (top bar, sidebar, sidebar + top bar), *Kiosk by default* (full screen), and the page options *Fit to screen* and *Full width*. Details in [Layout](/tessera/concepts/layout/).
 
 ![The layout and navigation picker](/tessera/img/builder-layout-picker.jpg)
 

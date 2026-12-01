@@ -513,14 +513,6 @@
             />
             <span>Full width</span>
           </label>
-          <label class="toggle">
-            <input
-              type="checkbox"
-              checked={pg.kiosk}
-              onchange={(e) => changePage(page.id, { kiosk: e.currentTarget.checked })}
-            />
-            <span>Include in kiosk</span>
-          </label>
         </section>
 
         {#if ui.app.id}
@@ -607,21 +599,8 @@
                 checked={app.kioskDefault}
                 onchange={(e) => changeApp(ui.app.id, { kioskDefault: e.currentTarget.checked })}
               />
-              <span>Kiosk by default</span>
+              <span>Kiosk by default (full screen)</span>
             </label>
-            <div class="field">
-              <span class="lbl">Kiosk: rotate pages every (s, 0 = off)</span>
-              <input
-                type="number"
-                min="0"
-                max="3600"
-                value={app.kioskRotate}
-                onchange={(e) =>
-                  changeApp(ui.app.id, {
-                    kioskRotate: Math.max(0, Math.min(3600, Math.round(Number(e.currentTarget.value) || 0))),
-                  })}
-              />
-            </div>
           </section>
         {/if}
       {/if}
