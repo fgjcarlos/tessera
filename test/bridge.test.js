@@ -51,3 +51,14 @@ test('the geometry keys the builder sends are the ones the editor applies (#105:
   assert.deepEqual(editor, builder);
   for (const k of ['hideOn', 'phoneOrder', 'phoneHeight']) assert.ok(builder.includes(k), `${k} is builder geometry`);
 });
+
+test('every inline script of the editor files is valid JavaScript (a bad merge would only show in the editor)', () => {
+  const vm = require('node:vm');
+  const read = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
+  const sets = Object.values(JSON.parse(read('package.json'))['node-red'].nodes);
+  for (const f of sets.map((s) => s.replace(/\.js$/, '.html'))) {
+    const scripts = [...read(f).matchAll(/<script(?: type="text\/javascript")?>([\s\S]*?)<\/script>/g)];
+    assert.ok(scripts.length, `${f}: has scripts`);
+    for (const [i, m] of scripts.entries()) assert.doesNotThrow(() => new vm.Script(m[1]), `${f}: script ${i}`);
+  }
+});

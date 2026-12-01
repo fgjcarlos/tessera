@@ -123,7 +123,7 @@
 /* ------------------------------------------------------------ layout */
 .board {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(var(--phone-cols, 4), minmax(0, 1fr));
   grid-auto-rows: var(--row-h, 104px); /* the dashboard's row height (#74) */
   gap: 12px;
 }
@@ -135,11 +135,14 @@
 /* the builder's device frame (#104) repeats these rules for its own width: builder/DeviceFrame.svelte */
 @media (min-width: 768px) {
   .board {
-    grid-template-columns: repeat(var(--grid-cols, 12), minmax(0, 1fr));
-    gap: 16px;
+    --bcols: var(--grid-cols, 12); /* columns and gap now: the tablet's own in PageView.svelte (#148) */
+    --bgap: calc(16px - 8px * clamp(0, var(--grid-cols, 12) - 24, 1)); /* gapOf(): 8 px above 24 columns */
+    grid-template-columns: repeat(var(--bcols), minmax(0, 1fr));
+    gap: var(--bgap);
   }
   .cell {
-    grid-column: span var(--w);
+    --wd: var(--w); /* the columns it spans now: the tablet's in PageView.svelte */
+    grid-column: span var(--wd);
   }
 }
 

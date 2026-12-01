@@ -165,7 +165,9 @@ export async function buildCatalog() {
       columns: 12,
       rowHeight: 104,
       perDashboard:
-        'tessera-base sets the grid: gridCols (12 or 24) and rowHeight (32–240 px), default 12 × 104. Widget width/col/height/row are in that grid; catalog sizes are for 12 × 104 (double width and height for 24 × 44)',
+        'tessera-base sets the grid: gridCols (any integer 4–48) and rowHeight (16–240 px), default 12 × 104; out-of-range values are clamped. Widget width/col/height/row are in that grid; catalog sizes are for 12 × 104 (double width and height for 24 × 44, four times for 48 × 20). The gap between cells is 16 px up to 24 columns and 8 px above. Presets: Normal 12 × 104, Fine 24 × 44, Extra fine 48 × 20 (exact conversions between them)',
+      deviceColumns:
+        'tessera-base also sets the columns of tablets and phones. tabletCols: 0 (default) = the tablet uses the desktop grid, placed cells kept; 4–16 = its own count, then widgets auto-flow in reading order with their width scaled to it (round, 1 to tabletCols) and a 16 px gap. phoneCols: 2–8, default 4; phones always auto-flow, compact widgets (stat, switch, button up to a quarter of the grid and one 104 px row) take half of them, the rest all',
       note: 'grid widgets: width 1–gridCols columns, height in rows; col (0 to gridCols−1) and row (0-based) place the top-left corner in a grid region (empty: auto-flow by order, as before); widgets must not overlap; order is the reading order (phones, stack regions); region must exist in the page layout',
       devices:
         'optional per-device layout, empty = same as desktop. Phone is a viewport under 768 px, tablet 768–1023 px, desktop from 1024 px. hideOn: array with "phone" and/or "tablet" (other values are dropped); the widget is not shown on those devices. phoneOrder: integer ≥ 0, the position of the widget on phones among its region (a widget without it keeps its reading position; on a tie, widgets with phoneOrder come first). phoneHeight: integer ≥ 1, rows on phones instead of height',

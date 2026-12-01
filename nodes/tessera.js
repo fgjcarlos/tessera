@@ -4,6 +4,22 @@
 
 const tessera = require('./lib/hub');
 
+// The grid (#74, #148): 4–48 columns, rows of 16–240 px; tablet columns 4–16 (0 = follow the desktop
+// grid) and phone columns 2–8 (default 4). Same rules as ui/src/lib/grid.js and the editor bridge in
+// nodes/tessera.html (test/runtime.test.js checks the three agree).
+function cleanGridConfig(c) {
+  const whole = (v, min, max, def) => {
+    const n = Math.round(Number(v));
+    return n > 0 ? Math.min(max, Math.max(min, n)) : def;
+  };
+  return {
+    gridCols: whole(c.gridCols, 4, 48, 12),
+    rowHeight: whole(c.rowHeight, 16, 240, 104),
+    tabletCols: whole(c.tabletCols, 4, 16, 0),
+    phoneCols: whole(c.phoneCols, 2, 8, 4),
+  };
+}
+
 module.exports = function (RED) {
   const { hub, registered, mountStatic, cleanRegions, num, pick, NAV_STYLES, PAGE_LAYOUTS } = tessera(RED);
 
@@ -16,9 +32,7 @@ module.exports = function (RED) {
       accent: config.accent || 'teal',
       nav: NAV_STYLES.includes(config.nav) ? config.nav : 'topbar', // 'tabs' (≤0.1) → topbar
       kioskRotate: Math.min(3600, Math.max(0, Math.round(Number(config.kioskRotate) || 0))),
-      // the grid (#74): 12 or 24 columns, rows of 32–240 px (same rules as ui/src/lib/grid.js)
-      gridCols: Number(config.gridCols) === 24 ? 24 : 12,
-      rowHeight: Math.min(240, Math.max(32, Math.round(Number(config.rowHeight)) || 104)),
+      ...cleanGridConfig(config),
       id: this.id,
       path: p,
     };
@@ -138,3 +152,4 @@ module.exports = function (RED) {
   RED.nodes.registerType('tessera-notification', NotificationNode);
   registered.add('tessera-notification');
 };
+module.exports.cleanGridConfig = cleanGridConfig;

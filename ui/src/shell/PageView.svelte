@@ -6,7 +6,7 @@
   import { preload } from '../widgets/index.svelte.js';
   import { layout, geom, pageGeom, appGeom } from '../lib/edit-state.svelte.js';
   import { ui } from '../lib/store.svelte.js';
-  import { GAP } from '../lib/grid.js';
+  import { gapOf, tabletSpan, phoneSpan } from '../lib/grid.js';
   import { phoneRanks } from '../lib/device.js';
   import { REGIONS, template, gridStyle, regionFor } from '../lib/regions.js';
 
@@ -42,15 +42,15 @@
     preload(widgets.map((w) => w.type));
   });
 
-  // The dashboard grid (#74): columns and row height.
+  // The dashboard grid (#74, #148): columns, row height and gap; the tablet's columns (its own, or the desktop's).
   const app = $derived(appGeom(ui.app));
   const ROW = $derived(app.rowHeight);
+  const tc = $derived(app.tabletCols || app.gridCols);
 
-  // Mobile (4-column grid): narrow, compact widgets (a quarter of the grid, one
+  // Mobile (phoneCols columns, 4 by default): narrow, compact widgets (a quarter of the grid, one
   // 104 px row or less) take half; the rest full width.
   const compact = new Set(['stat', 'switch', 'button']);
-  const spanSm = (w, g) =>
-    (g.width * 12) / app.gridCols <= 3 && g.height * (ROW + GAP) <= 120 && compact.has(w.type) ? 2 : 4;
+  const spanSm = (w, g) => phoneSpan(g, app.gridCols, ROW, app.phoneCols, compact.has(w.type));
 
   const minHeight = (id) => {
     let n = pg.regions?.[id]?.minRows ?? 0;
@@ -58,7 +58,7 @@
     // (not in the phone preview, where the desktop rows don't apply)
     if (editing && !isStack(id) && !pg.fit && device !== 'phone')
       n = Math.max(n, ...byRegion[id].map(({ g }) => (g.row ?? -1) + g.height + 1));
-    return !pg.fit && n ? `${n * ROW + (n - 1) * GAP}px` : undefined;
+    return !pg.fit && n ? `${n * ROW + (n - 1) * gapOf(app.gridCols)}px` : undefined;
   };
 
   // Set once: App only mounts the page view in edit mode after the builder has loaded.
@@ -117,6 +117,7 @@
         style:--rs={g.row != null ? g.row + 1 : null}
         style:--w={g.width}
         style:--w-sm={spanSm(w, g)}
+        style:--w-tb={tabletSpan(g.width, app.gridCols, tc)}
         style:--h={g.height}
         style:--h-sm={perDevice ? g.phoneHeight : null}
         style:--po={perDevice ? ranks[w.id] : null}
@@ -136,11 +137,14 @@
   class="page-grid"
   class:fit={pg.fit}
   class:editing
+  class:tflow={tc !== app.gridCols}
   style:--areas={grid.areas}
   style:--areas-sm={grid.areasSm}
   style:--cols={grid.cols}
   style:--rows={rowsTemplate}
   style:--grid-cols={app.gridCols}
+  style:--tablet-cols={tc}
+  style:--phone-cols={app.phoneCols}
   style:--row-h="{ROW}px"
 >
   {#each regionIds as id (id)}
@@ -222,26 +226,6 @@
     outline: 1px dashed var(--line-strong);
     outline-offset: 8px;
   }
-  @media (min-width: 768px) {
-    .board.editing:not(.stack) {
-      /* 12 column guides: each tile is one column plus its gap */
-      background-image: linear-gradient(
-        to right,
-        color-mix(in srgb, var(--accent) 6%, transparent) 0 calc(100% - 16px),
-        transparent 0
-      );
-      background-size: calc((100% + 16px) / var(--grid-cols, 12)) 100%;
-    }
-    /* row guides: the page background over each row gap */
-    .board.editing:not(.stack):not(.fill) {
-      background-image:
-        linear-gradient(to bottom, transparent 0 var(--row-h), var(--bg) var(--row-h) calc(var(--row-h) + 16px)),
-        linear-gradient(to right, color-mix(in srgb, var(--accent) 6%, transparent) 0 calc(100% - 16px), transparent 0);
-      background-size:
-        100% calc(var(--row-h) + 16px),
-        calc((100% + 16px) / var(--grid-cols, 12)) 100%;
-    }
-  }
   .board.editing.empty {
     display: grid;
     place-items: center;
@@ -264,16 +248,32 @@
       display: none;
     }
   }
-  @media (min-width: 768px) and (max-width: 1023px) {
-    .cell.hide-tablet {
-      display: none;
-    }
-  }
   /* free placement (#73): from tablet width up, a placed widget sits in its cell */
   @media (min-width: 768px) {
     .cell.placed {
-      grid-column: var(--cs) / span var(--w);
+      grid-column: var(--cs) / span var(--wd);
       grid-row: var(--rs) / span var(--h);
+    }
+  }
+  /* tablet (768–1023 px, #148): its own columns, widths scaled to them. With a count of its own (.tflow)
+     the widgets auto-flow in reading order and the gap is 16 px; following the desktop grid they keep their
+     cells and its gap. builder/DeviceFrame.svelte repeats this for the tablet preview. */
+  @media (min-width: 768px) and (max-width: 1023px) {
+    .board {
+      --bcols: var(--tablet-cols);
+    }
+    .tflow .board {
+      --bgap: 16px;
+    }
+    .cell {
+      --wd: var(--w-tb);
+    }
+    .tflow .cell.placed {
+      grid-column: span var(--wd);
+      grid-row: span var(--h);
+    }
+    .cell.hide-tablet {
+      display: none;
     }
   }
 </style>

@@ -156,6 +156,33 @@
     border-radius: 50%;
   }
 
+  /* the grid guides of the window (from 768 px): kept here, not in PageView, because they exist in edit mode
+     only. --bcols and --bgap are the columns and gap of the layout now (tokens.css, PageView). */
+  @media (min-width: 768px) {
+    :global(.board.editing:not(.stack)) {
+      /* column guides: each tile is one column plus its gap */
+      background-image: linear-gradient(
+        to right,
+        color-mix(in srgb, var(--accent) 6%, transparent) 0 calc(100% - var(--bgap)),
+        transparent 0
+      );
+      background-size: calc((100% + var(--bgap)) / var(--bcols)) 100%;
+    }
+    /* row guides: the page background over each row gap */
+    :global(.board.editing:not(.stack):not(.fill)) {
+      background-image:
+        linear-gradient(to bottom, transparent 0 var(--row-h), var(--bg) var(--row-h) calc(var(--row-h) + var(--bgap))),
+        linear-gradient(
+          to right,
+          color-mix(in srgb, var(--accent) 6%, transparent) 0 calc(100% - var(--bgap)),
+          transparent 0
+        );
+      background-size:
+        100% calc(var(--row-h) + var(--bgap)),
+        calc((100% + var(--bgap)) / var(--bcols)) 100%;
+    }
+  }
+
   /* tablet (768–1023 px) and phone (< 768 px): the page is one column of regions, no fit-to-screen,
      no sticky sidebar (PageView: the min-width 1024 rules) */
   @container device (max-width: 1023px) {
@@ -182,45 +209,59 @@
   /* tablet: the dashboard grid (tokens.css, PageView: the min-width 768 rules), free placement, no phone order */
   @container device (min-width: 768px) and (max-width: 1023px) {
     :global(.device-frame .board) {
-      gap: 16px !important;
+      --bcols: var(--tablet-cols) !important;
+      --bgap: calc(16px - 8px * clamp(0, var(--grid-cols, 12) - 24, 1)) !important; /* gapOf(): 8 px above 24 columns */
+      gap: var(--bgap) !important;
+    }
+    :global(.device-frame .tflow .board) {
+      --bgap: 16px !important;
     }
     :global(.device-frame .board:not(.stack)) {
-      grid-template-columns: repeat(var(--grid-cols, 12), minmax(0, 1fr)) !important;
+      grid-template-columns: repeat(var(--bcols), minmax(0, 1fr)) !important;
     }
     :global(.device-frame .cell) {
-      grid-column: span var(--w) !important;
+      --wd: var(--w-tb) !important;
+      grid-column: span var(--wd) !important;
       grid-row: span var(--h) !important;
       order: 0 !important;
     }
     :global(.device-frame .cell.placed) {
-      grid-column: var(--cs) / span var(--w) !important;
+      grid-column: var(--cs) / span var(--wd) !important;
       grid-row: var(--rs) / span var(--h) !important;
+    }
+    :global(.device-frame .tflow .cell.placed) {
+      grid-column: span var(--wd) !important;
+      grid-row: span var(--h) !important;
     }
     :global(.device-frame .board.editing:not(.stack)) {
       background-image: linear-gradient(
         to right,
-        color-mix(in srgb, var(--accent) 6%, transparent) 0 calc(100% - 16px),
+        color-mix(in srgb, var(--accent) 6%, transparent) 0 calc(100% - var(--bgap)),
         transparent 0
       ) !important;
-      background-size: calc((100% + 16px) / var(--grid-cols, 12)) 100% !important;
+      background-size: calc((100% + var(--bgap)) / var(--bcols)) 100% !important;
     }
     :global(.device-frame .board.editing:not(.stack):not(.fill)) {
       background-image:
-        linear-gradient(to bottom, transparent 0 var(--row-h), var(--bg) var(--row-h) calc(var(--row-h) + 16px)),
-        linear-gradient(to right, color-mix(in srgb, var(--accent) 6%, transparent) 0 calc(100% - 16px), transparent 0) !important;
+        linear-gradient(to bottom, transparent 0 var(--row-h), var(--bg) var(--row-h) calc(var(--row-h) + var(--bgap))),
+        linear-gradient(
+          to right,
+          color-mix(in srgb, var(--accent) 6%, transparent) 0 calc(100% - var(--bgap)),
+          transparent 0
+        ) !important;
       background-size:
-        100% calc(var(--row-h) + 16px),
-        calc((100% + 16px) / var(--grid-cols, 12)) 100% !important;
+        100% calc(var(--row-h) + var(--bgap)),
+        calc((100% + var(--bgap)) / var(--bcols)) 100% !important;
     }
   }
 
-  /* phone: 4 columns, compact widgets take half (--w-sm), the phone order and height */
+  /* phone: its columns (4 by default), compact widgets take half (--w-sm), the phone order and height */
   @container device (max-width: 767px) {
     :global(.device-frame .board) {
       gap: 12px !important;
     }
     :global(.device-frame .board:not(.stack)) {
-      grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+      grid-template-columns: repeat(var(--phone-cols, 4), minmax(0, 1fr)) !important;
       background-image: none !important;
     }
     :global(.device-frame .cell) {

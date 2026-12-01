@@ -21,7 +21,7 @@ import { shown } from './preview.svelte.js';
 
 import { ui } from '../lib/store.svelte.js';
 import { appGeom } from '../lib/edit-state.svelte.js';
-import { GAP } from '../lib/grid.js';
+import { gapOf } from '../lib/grid.js';
 
 // the dashboard grid (#74): columns and row height
 const grid = () => appGeom(ui.app);
@@ -73,7 +73,7 @@ export function createPageEditor(ctx) {
   function metrics(board) {
     const cs = getComputedStyle(board);
     const cols = cs.gridTemplateColumns.split(' ').length;
-    const colGap = parseFloat(cs.columnGap) || GAP;
+    const colGap = parseFloat(cs.columnGap) || gapOf(grid().gridCols);
     const rowGap = parseFloat(cs.rowGap) || colGap;
     const colW = (board.clientWidth - colGap * (cols - 1)) / cols;
     let rowH = grid().rowHeight;
@@ -229,8 +229,10 @@ export function createPageEditor(ctx) {
       if (!isStack(region)) {
         const m = metrics(zone);
         const COLS = grid().gridCols;
-        if (m.cols < COLS) {
-          s.ghost = { ...s.ghost, text: 'Widen the window to arrange widgets' };
+        if (m.cols !== COLS) {
+          // fewer columns than the desktop grid: a narrow window (as before); more: a tablet of its own
+          const text = m.cols < COLS ? 'Widen the window to arrange widgets' : 'Arrange widgets in the Desktop view';
+          s.ghost = { ...s.ghost, text };
           return;
         }
         const g = base[w.id] ?? geom(w);
@@ -388,6 +390,7 @@ export function createPageEditor(ctx) {
     track(
       (ev) => {
         const ROW = grid().rowHeight;
+        const GAP = gapOf(grid().gridCols);
         const rows = Math.max(0, Math.min(60, Math.round((h0 + ev.clientY - y0 + GAP) / (ROW + GAP))));
         if (rows !== (ctx.pg.regions?.[id]?.minRows ?? 0)) setRegion(ctx.page.id, id, { minRows: rows || undefined });
         s.regionDrag = { id, kind: 'height', text: rowsText(rows) };

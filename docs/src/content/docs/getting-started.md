@@ -71,6 +71,6 @@ If you import or deploy a flow that uses a node from a disabled group, Node-RED 
 ## Next steps
 
 - [Messages](/tessera/concepts/messages/): the full `msg.payload` / `msg.ui` contract.
-- [Layout](/tessera/concepts/layout/): sizing widgets on the 12-column grid.
+- [Layout](/tessera/concepts/layout/): sizing widgets on the grid (12 columns by default).
 - [Components](/tessera/components/stat/): every widget with live examples.
 - [Choose what's in your palette](#choose-whats-in-your-palette): disable the groups of nodes you don't use.

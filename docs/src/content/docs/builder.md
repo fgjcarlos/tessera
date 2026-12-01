@@ -48,7 +48,7 @@ Templates build a whole page at once, with sample data so it looks right before 
 
 - **Drag** a widget to any cell of the grid: it stays where you drop it, on any row, even with empty cells around. If it lands on other widgets, they're pushed down. You can also drag between regions (main grid, sidebar, band…); in sidebars, widgets just go one after another.
 - **Arrow keys** move the selected widget by one cell. The inspector shows its **Column** and **Row** too.
-- **Resize** it from the bottom-right corner; it snaps to the 12-column grid, and pushes down what it now covers.
+- **Resize** it from the bottom-right corner; it snaps to the dashboard's grid (12 columns by default), and pushes down what it now covers.
 - **Align, distribute and match size**: with two or more widgets of the same grid region selected (Shift + click, or Ctrl + A), a bar appears above the toolbar. All in grid cells, each action one undo step (and redo):
   - **Align** the left, right, top or bottom edges, or the horizontal / vertical centers, to the selection's bounding box (a center that falls between two cells goes to the left / top one).
   - **Distribute** horizontally or vertically (3 or more widgets): the outermost widgets stay and the others get equal gaps, one cell apart at most when the space doesn't divide evenly. If the widgets are wider than the space between the outer ones, they sit side by side without gaps, as close as possible.
@@ -56,7 +56,7 @@ Templates build a whole page at once, with sample data so it looks right before 
 
   Widgets that end up overlapping are pushed down, as always. The bar isn't shown for sidebars and other stack regions, which have no cells.
 - Arrange on a window at least 768 px wide: narrower, the page shows the phone layout. To arrange the phone layout use the [Phone preview](#preview-on-tablet-and-phone) from any window size.
-- For finer steps, switch the dashboard to the **Fine grid** (24 columns, 44 px rows) in the layout picker → *Grid*. Every widget is converted, so pages keep their look. See [Grid size](/tessera/concepts/layout/#grid-size).
+- For finer steps, switch the dashboard to the **Fine** (24 × 44 px) or **Extra fine** (48 × 20 px) grid, or type any number of columns from 4 to 48 and a row height of 16–240 px, in the layout picker → *Grid*. Every widget is converted, so pages keep their look. The same section sets the columns of the Tablet and Phone previews. See [Grid size](/tessera/concepts/layout/#grid-size).
 - **Resize regions** from the handles on the dashed outlines: the bar between the grid and a sidebar sets its width, the handle on a region's bottom edge sets a minimum height. See [Layout](/tessera/concepts/layout/#resizing-regions).
 
 ## Configure: the properties inspector
