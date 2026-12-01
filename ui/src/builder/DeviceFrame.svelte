@@ -204,6 +204,23 @@
       top: auto !important;
       align-self: auto !important;
     }
+    :global(.device-frame .page-grid .board.framed:not(.stack)) {
+      grid-auto-rows: calc((var(--row-h) + var(--g, 0px)) / var(--k, 1) - var(--g, 0px)) !important;
+    }
+  }
+
+  /* sections (#106): the frame, as on the desktop (a narrow window's phone rules would leave the header on) */
+  @container device (min-width: 768px) {
+    :global(.device-frame .board.framed) {
+      --k: 1 !important;
+      --g: 0px !important;
+      --sf: block !important;
+      --sh: none !important;
+      --sb: block !important;
+    }
+    :global(.device-frame .cell.frame.placed) {
+      margin: calc(var(--bgap) / -2) !important;
+    }
   }
 
   /* tablet: the dashboard grid (tokens.css, PageView: the min-width 768 rules), free placement, no phone order */
@@ -222,7 +239,7 @@
     :global(.device-frame .cell) {
       --wd: var(--w-tb) !important;
       grid-column: span var(--wd) !important;
-      grid-row: span var(--h) !important;
+      grid-row: span calc(var(--k, 1) * var(--h)) !important;
       order: 0 !important;
     }
     :global(.device-frame .cell.placed) {
@@ -234,7 +251,23 @@
     }
     :global(.device-frame .tflow .cell.placed) {
       grid-column: span var(--wd) !important;
-      grid-row: span var(--h) !important;
+      grid-row: span calc(var(--k, 1) * var(--h)) !important;
+    }
+    :global(.device-frame .tflow .board.framed .cell) {
+      order: var(--pt) !important;
+    }
+    /* sections (#106, D8) in a tablet flow: PageView's header and block */
+    :global(.device-frame .tflow .board.framed) {
+      --k: 2 !important;
+      --g: 16px !important;
+      --sf: none !important;
+      --sh: flex !important;
+      --sb: none !important;
+    }
+    :global(.device-frame .tflow .board .cell.frame) {
+      grid-column: 1 / -1 !important;
+      grid-row: span var(--hs) !important;
+      margin: 0 !important;
     }
     :global(.device-frame .board.editing:not(.stack)) {
       background-image: linear-gradient(
@@ -285,8 +318,21 @@
     }
     :global(.device-frame .cell) {
       grid-column: span var(--w-sm) !important;
-      grid-row: span var(--h-sm, var(--h)) !important;
+      grid-row: span calc(var(--k, 1) * var(--h-sm, var(--h))) !important;
       order: var(--po) !important;
+    }
+    /* sections (#106, D8): a header followed by its members, rows are halves (PageView) */
+    :global(.device-frame .board.framed) {
+      --k: 2 !important;
+      --g: 12px !important;
+      --sf: none !important;
+      --sh: flex !important;
+      --sb: none !important;
+    }
+    :global(.device-frame .board .cell.frame) {
+      grid-column: 1 / -1 !important;
+      grid-row: span var(--hs) !important;
+      margin: 0 !important;
     }
   }
 </style>

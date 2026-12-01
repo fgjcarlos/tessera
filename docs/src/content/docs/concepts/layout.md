@@ -138,6 +138,8 @@ Optional, per widget, to tune the phone and tablet layouts (empty = the same as 
 | `phoneOrder` | its position on phones, counted from 0. A widget without it keeps its reading position; on a tie, the widgets with `phoneOrder` go first |
 | `phoneHeight` | rows on phones instead of `height` |
 
+A [section](/tessera/components/section/) is a header followed by its members, as one block, on phones and on tablets with their own columns: its `phoneOrder` places the block and the members' `phoneOrder` orders them inside it.
+
 For example, `phoneOrder: 0` brings a widget to the top of a phone, and `phoneHeight: 3` gives a chart more room there. In the [builder](/tessera/builder/) you set them from the Phone and Tablet previews (drag to reorder, corner handle for the rows) and from the inspector, with hidden widgets shown as ghosts.
 
 ## Recommended sizes

@@ -10,7 +10,7 @@ const { cleanGridConfig } = require('./lib/shared/grid');
 const { cleanNav } = require('./lib/shared/rules');
 
 module.exports = function (RED) {
-  const { hub, registered, mountStatic, cleanRegions, num, pick, toBool, PAGE_LAYOUTS } = tessera(RED);
+  const { hub, registered, mountStatic, cleanRegions, num, pick, toBool, PAGE_LAYOUTS, defineWidget } = tessera(RED);
 
   function NruiBase(config) {
     RED.nodes.createNode(this, config);
@@ -52,6 +52,17 @@ module.exports = function (RED) {
   }
   RED.nodes.registerType('tessera-page', NruiPage);
   registered.add('tessera-page');
+
+  // Section (#106): a titled frame on the grid, painted under the widgets that lie inside it. Geometry only:
+  // no value, no output; msg.ui changes its props like any widget. Page structure, so it is in the core set.
+  defineWidget('tessera-section', {
+    props: (c) => ({
+      label: c.label || '',
+      icon: c.uiIcon || '',
+      background: pick(c.background, ['none', 'surface', 'tint'], 'none'),
+      border: c.border !== false,
+    }),
+  });
 
   // ------------------------------------------------- notification (no page)
   // Toasts and dialogs for the whole dashboard. Not a grid widget: it isn't in

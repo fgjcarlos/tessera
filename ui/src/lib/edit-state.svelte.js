@@ -32,7 +32,7 @@ export const layout = $state({
   deletedPages: {}, // page id -> 'pending' | 'applied'
   wired: {}, // widget id -> true when the node has wires in the editor
   selected: [], // selected widget ids
-  confirm: null, // { ids, names } when a delete needs confirmation
+  confirm: null, // { ids, names, sections?, members? } when a delete needs confirmation (members: what a section frames)
   inline: null, // { id, key } of the widget prop being edited in place (#100)
   pendingDrag: null, // { id, x, y } handed from the palette to the page view
   dropPage: null, // page id under the pointer while dragging a widget

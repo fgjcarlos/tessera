@@ -10,13 +10,16 @@ import {
   setRegion,
   reorder,
   settle,
-  append,
+  sendToPage,
+  moveTo,
+  keepMembers,
   cancelCreate,
   select,
   clearSelection,
 } from '../lib/layout.svelte.js';
 import { REGIONS, STEPS, sizeOf, snap, regionFor } from '../lib/regions.js';
-import { phoneIds, movePhone, phoneRows } from '../lib/device.js';
+import { phoneIds, phoneItem } from '../lib/device.js';
+import { movePhone, phoneRows, phoneBlock } from '../lib/device-edit.js';
 import { shown } from './preview.svelte.js';
 
 import { ui } from '../lib/store.svelte.js';
@@ -144,8 +147,10 @@ export function createPageEditor(ctx) {
       ? 'Switch to Desktop to add widgets'
       : 'Tablet shows the desktop layout: edit it on Desktop';
     const region = regionFor(geom(w).region, ctx.pg.layout);
-    const items = (ctx.byRegion[region] ?? []).map((it) => ({ id: it.w.id, phoneOrder: it.g.phoneOrder }));
-    const others = phoneIds(items).filter((id) => id !== w.id);
+    const items = (ctx.byRegion[region] ?? []).map((it) => phoneItem(it.w, it.g));
+    // a section travels with its members (a block on phones): they are not drop targets for it
+    const block = phoneBlock(items, w.id);
+    const others = phoneIds(items).filter((id) => !block.includes(id));
     const { clientX: x0, clientY: y0, shiftKey: shift } = e;
     let moved = fromPalette;
     let lastKey = '';
@@ -159,7 +164,7 @@ export function createPageEditor(ctx) {
       const zone = document.querySelector(`[data-region="${region}"]`);
       if (!zone) return;
       const hit = dropAt(zone, ev.clientX, ev.clientY, w.id, region);
-      if (!hit) return;
+      if (!hit || block.includes(hit.targetId)) return;
       const key = `${hit.targetId}:${hit.after}`;
       if (key === lastKey) return;
       lastKey = key;
@@ -243,8 +248,13 @@ export function createPageEditor(ctx) {
         if (key === lastKey) return;
         lastKey = key;
         restore(base);
-        set(w.id, { region, col, row, ...(geom(w).region !== region ? { phoneOrder: null } : {}) });
-        settle(ctx.page.id, [w.id]);
+        // a section's members move with it (the drafts are back at where they started)
+        const kids = moveTo(w.id, { region, col, row, ...(geom(w).region !== region ? { phoneOrder: null } : {}) });
+        settle(ctx.page.id, [w.id, ...kids]);
+        return;
+      }
+      if (w.type === 'section') {
+        s.ghost = { ...s.ghost, text: 'Sections go in grid regions' };
         return;
       }
 
@@ -283,8 +293,7 @@ export function createPageEditor(ctx) {
       layout.dropPage = null;
       if (dropPage) {
         restore(base);
-        set(w.id, { page: dropPage, region: 'main', order: 99999, phoneOrder: null });
-        append(dropPage, [w.id]); // below everything on that page
+        sendToPage([w.id], dropPage); // below everything on that page, a section with its members
         clearSelection();
       } else if (fromPalette && !lastKey) {
         cancelCreate(w.id); // dropped outside the page: the palette drag creates nothing
@@ -331,7 +340,7 @@ export function createPageEditor(ctx) {
       const g = geom(w);
       if (g.width === width && g.height === height) return;
       restore(base);
-      set(w.id, { width, height });
+      set(w.id, w.type === 'section' ? keepMembers(w.id, { width, height }) : { width, height }); // a section keeps its members
       settle(ctx.page.id, [w.id]); // what it now covers is pushed down
     });
   }

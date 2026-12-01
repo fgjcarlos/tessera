@@ -7,7 +7,7 @@
   import { layout, geom, pageGeom, appGeom } from '../lib/edit-state.svelte.js';
   import { ui } from '../lib/store.svelte.js';
   import { gapOf, tabletSpan, phoneSpan } from '../lib/grid.js';
-  import { phoneRanks } from '../lib/device.js';
+  import { phoneRanks, phoneItem } from '../lib/device.js';
   import { REGIONS, template, gridStyle, regionFor } from '../lib/regions.js';
 
   // builder: the builder module in edit mode (null for plain dashboards).
@@ -33,9 +33,18 @@
   );
   const isStack = (id) => REGIONS[id].kind === 'stack';
   // Per-device layout (#105): the phone order of each region (CSS `order`).
-  const ranks = $derived(
-    Object.assign({}, ...regionIds.map((id) => phoneRanks(byRegion[id].map(({ w, g }) => ({ id: w.id, ...g }))))),
-  );
+  // Sections (#106): a header and its members are one block on phones and in a tablet flow (the flow follows reading order).
+  const rank = (flow) =>
+    Object.assign(
+      {},
+      ...regionIds.map((id) =>
+        phoneRanks(
+          byRegion[id].map(({ w, g }) => phoneItem(w, g)),
+          flow,
+        ),
+      ),
+    );
+  const ranks = $derived(rank(false));
 
   // Start loading every widget type on the page at once (not one after another).
   $effect(() => {
@@ -46,6 +55,9 @@
   const app = $derived(appGeom(ui.app));
   const ROW = $derived(app.rowHeight);
   const tc = $derived(app.tabletCols || app.gridCols);
+  const flowRanks = $derived(tc === app.gridCols ? {} : rank(true));
+  // rows a section header takes where rows are halves (widgets/Section.svelte): about 28 px or more, for either gap (12, 16)
+  const hdrRows = $derived(Math.max(1, Math.ceil(88 / (ROW + 16))));
 
   // Mobile (phoneCols columns, 4 by default): narrow, compact widgets (a quarter of the grid, one
   // 104 px row or less) take half; the rest full width.
@@ -100,6 +112,7 @@
     class:stack={isStack(region)}
     class:editing
     class:empty={!items.length}
+    class:framed={items.some(({ w }) => w.type === 'section')}
     class:fill={pg.fit && region !== 'band'}
     data-region={editing ? region : undefined}
     style:min-height={minHeight(region)}
@@ -109,6 +122,8 @@
       <div
         class="cell"
         class:pending={w.pending}
+        class:frame={w.type === 'section'}
+        class:bare={!editing && w.type === 'section' && !w.props.label && !w.props.icon}
         class:placed={placed(g) && !isStack(region)}
         class:hide-phone={!editing && g.hideOn.includes('phone')}
         class:hide-tablet={!editing && g.hideOn.includes('tablet')}
@@ -121,6 +136,7 @@
         style:--h={g.height}
         style:--h-sm={perDevice ? g.phoneHeight : null}
         style:--po={perDevice ? ranks[w.id] : null}
+        style:--pt={perDevice ? flowRanks[w.id] : null}
         animate:flip={{ duration: editing ? 180 : 0 }}
       >
         <Widget {w} />
@@ -146,6 +162,7 @@
   style:--tablet-cols={tc}
   style:--phone-cols={app.phoneCols}
   style:--row-h="{ROW}px"
+  style:--hs={hdrRows}
 >
   {#each regionIds as id (id)}
     <section class="region" class:sticky-side={isStack(id) && !pg.fit && !editing} style:grid-area={id}>
@@ -166,7 +183,8 @@
   /* Breakpoints follow the window (@media). The builder's tablet and phone preview frame (#104) lays the
      page out by its own width with !important rules of its own: builder/DeviceFrame.svelte, which has
      to list every property set here and in tokens.css. Change one, change the other (an e2e spec
-     compares the preview with a real window of the same width). */
+     compares the preview with a real window of the same width). The section rules for phones and tablet flow
+     (#106) are in widgets/Section.svelte, so the core does not carry them: DeviceFrame repeats them too. */
   .page-grid {
     display: grid;
     gap: 16px;
@@ -238,6 +256,17 @@
   .cell {
     position: relative;
   }
+  /* sections (#106): the frame shares cells with its widgets and is painted under them. The board makes its own
+     stacking context so the frame stays above the page background; the live dashboard never captures the pointer. */
+  .board.framed {
+    isolation: isolate;
+  }
+  .cell.frame {
+    z-index: -1;
+  }
+  .board:not(.editing) > .cell.frame {
+    pointer-events: none;
+  }
   /* per-device layout (#105): every device rule is here. Phone < 768 px, tablet 768–1023 px. */
   @media (max-width: 767px) {
     .cell {
@@ -253,6 +282,11 @@
     .cell.placed {
       grid-column: var(--cs) / span var(--wd);
       grid-row: var(--rs) / span var(--h);
+    }
+    /* a section's border runs through the middle of the gap around its cells, so the members (which fill
+       the cells) sit inside it and its title shows above them */
+    .cell.frame.placed {
+      margin: calc(var(--bgap) / -2);
     }
   }
   /* tablet (768–1023 px, #148): its own columns, widths scaled to them. With a count of its own (.tflow)

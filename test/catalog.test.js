@@ -19,6 +19,23 @@ test('every palette entry has a size, default props and sample data', async () =
   }
 });
 
+test('section (#106): a layout widget in the core set, geometry only', async () => {
+  const { CATALOG, CATEGORIES, FIELDS, nodeSet } = await load();
+  const s = CATALOG.section;
+  assert.equal(s.category, 'layout');
+  assert.ok(CATEGORIES.some((c) => c.id === 'layout'));
+  assert.equal(nodeSet('section'), 'tessera', 'page structure, not a category to disable');
+  assert.equal(s.outputs, 0);
+  assert.equal(s.messages.output, null);
+  assert.deepEqual(s.style, ['background', 'border']);
+  assert.deepEqual(s.inline, ['label']);
+  assert.deepEqual(s.props, { label: 'Section', icon: '', background: 'none', border: true });
+  assert.deepEqual(
+    FIELDS.section.map((field) => field.key),
+    ['label', 'icon', 'background', 'border'],
+  );
+});
+
 test('icons map to uiIcon in node config and back', async () => {
   const { configFromProps, propsFromConfig } = await load();
   assert.deepEqual(configFromProps({ label: 'Go', icon: 'play', iconRight: 'arrow-right' }), {

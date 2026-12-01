@@ -1,6 +1,6 @@
 <script>
   // Builder only: the move/resize layer over a widget in edit mode.
-  import { layout, discardCreated, startInline } from '../lib/layout.svelte.js';
+  import { layout, discardCreated, requestDelete, startInline } from '../lib/layout.svelte.js';
   import { REGIONS } from '../lib/regions.js';
   import InlineEditor from './InlineEditor.svelte';
   import { shown } from './preview.svelte.js';
@@ -11,7 +11,13 @@
   // phone its size is its phone rows, and the tablet preview has no resize.
   const ghost = $derived(shown() !== 'desktop' && g.hideOn.includes(shown()) ? shown() : null);
   const size = $derived(
-    shown() === 'phone' ? `↕${g.phoneHeight ?? g.height}` : stack ? `↕${g.height}` : `${g.width}×${g.height}`,
+    shown() === 'phone'
+      ? w.type === 'section'
+        ? 'header'
+        : `↕${g.phoneHeight ?? g.height}`
+      : stack
+        ? `↕${g.height}`
+        : `${g.width}×${g.height}`,
   );
 
   // Double-click edits in place the text under the pointer (marked `data-inline` by the widget), else its first one.
@@ -27,6 +33,7 @@
   class:active={layout.dragging === w.id}
   class:selected={layout.selected.includes(w.id)}
   class:ghost
+  class:frame={w.type === 'section'}
   data-ghost={ghost ?? undefined}
   onpointerdown={(e) => ed.startMove(e, w)}
   ondblclick={edit}
@@ -45,14 +52,15 @@
     <button
       class="discard"
       onpointerdown={(e) => e.stopPropagation()}
-      onclick={() => discardCreated(w.id)}
+      onclick={() => (w.type === 'section' ? requestDelete([w.id], [ed.label(w)]) : discardCreated(w.id))}
       title="Discard this new widget"
       aria-label="Discard {ed.label(w)}"
     >
       ×
     </button>
   {/if}
-  {#if shown() !== 'tablet'}
+  <!-- a section's size is its frame: only on the desktop (on phones and in a tablet flow it is a header) -->
+  {#if w.type === 'section' ? shown() === 'desktop' : shown() !== 'tablet'}
     <span
       class="resize"
       onpointerdown={(e) => ed.startResize(e, w, region)}
@@ -225,6 +233,11 @@
   .edit-overlay:hover .resize,
   .edit-overlay.active .resize {
     opacity: 1;
+  }
+  /* a section's corner is mostly under its members: its handle sits half outside the frame, where they are not */
+  .frame .resize {
+    right: -6px;
+    bottom: -6px;
   }
   .resize:hover {
     border-color: var(--accent);

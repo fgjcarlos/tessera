@@ -50,7 +50,7 @@ Tessera's nodes come in groups, one per category. In Node-RED open **Menu → Ma
 
 | Group | Nodes |
 |---|---|
-| `tessera` (always on) | base, page, notification |
+| `tessera` (always on) | base, page, notification, section |
 | `tessera-indicators` | stat, text, status, progress, gauge |
 | `tessera-charts` | chart, bar, pie |
 | `tessera-data` | table, alarm list |

@@ -4,6 +4,12 @@
 //
 // items: [{ id, col, row, w, h }]; col/row null → not placed yet (dashboards
 // made before #73, or nodes created by tools without a position).
+//
+// Sections (#106) are items with `section: true`: frames that share cells with the widgets inside them
+// (their members, derived: `membersOf`). They take no room from widgets and widgets none from them; two
+// sections never overlap. Everything below treats the two kinds as separate layers.
+
+import { membersOf } from './members.js';
 
 export const COLS = 12;
 
@@ -23,6 +29,28 @@ const width = (it, cols) => Math.max(1, Math.min(cols, it.w || 1));
  * kept as they are (clamped into the grid).
  */
 export function autoPlace(items, cols = COLS) {
+  const secs = items.filter((it) => it.section);
+  if (!secs.length) return flow(items, cols);
+  const widgets = new Map(
+    flow(
+      items.filter((it) => !it.section),
+      cols,
+    ).map((it) => [it.id, it]),
+  );
+  // a section without a cell goes below everything, one after the other; the placed ones keep theirs
+  const placed = secs.filter((it) => it.col != null && it.row != null).map((it) => flow([it], cols)[0]);
+  let top = bottom([...widgets.values(), ...placed]);
+  const frames = new Map(placed.map((it) => [it.id, it]));
+  for (const it of secs) {
+    if (frames.has(it.id)) continue;
+    const f = { ...it, w: width(it, cols), h: Math.max(1, it.h || 1), col: 0, row: top };
+    top += f.h;
+    frames.set(it.id, f);
+  }
+  return items.map((it) => widgets.get(it.id) ?? frames.get(it.id));
+}
+
+function flow(items, cols) {
   const occ = new Set();
   const out = items.map((it) => ({ ...it, w: width(it, cols), h: Math.max(1, it.h || 1) }));
   for (const it of out) {
@@ -52,7 +80,38 @@ export function autoPlace(items, cols = COLS) {
   return out;
 }
 
-const overlap = (a, b) => a.col < b.col + b.w && b.col < a.col + a.w && a.row < b.row + b.h && b.row < a.row + a.h;
+// widgets and sections are separate layers: only items of the same kind overlap
+const overlap = (a, b) =>
+  !a.section === !b.section && a.col < b.col + b.w && b.col < a.col + a.w && a.row < b.row + b.h && b.row < a.row + a.h;
+
+// `membersOf` (which widgets a section frames) is in members.js: the dashboard's core uses it too, without the rest of this file
+export { membersOf };
+
+/**
+ * The members of the sections that move: `to` is { id: { col, row } } (the new cells of the items that
+ * move); returns [{ id, col, row }] for the members that follow, by the section's offset. Members that
+ * are in `to` themselves move on their own.
+ */
+export function carry(items, to) {
+  const out = [];
+  for (const s of items) {
+    const t = to[s.id];
+    if (!s.section || !t || (t.col === s.col && t.row === s.row)) continue;
+    for (const m of membersOf(items, s))
+      if (!to[m.id]) out.push({ id: m.id, col: m.col + t.col - s.col, row: m.row + t.row - s.row });
+  }
+  return out;
+}
+
+/** The rectangle { col, row, w, h } of a section made to keep its `members` (their bounding box) inside it. */
+export function clampSection(members, rect) {
+  if (!members.length) return rect;
+  const col = Math.min(rect.col, ...members.map((m) => m.col));
+  const row = Math.min(rect.row, ...members.map((m) => m.row));
+  const right = Math.max(rect.col + rect.w, ...members.map((m) => m.col + m.w));
+  const below = Math.max(rect.row + rect.h, ...members.map((m) => m.row + m.h));
+  return { col, row, w: right - col, h: below - row };
+}
 
 /**
  * Removes overlaps by pushing items down, never up: gaps stay where the user
@@ -61,6 +120,30 @@ const overlap = (a, b) => a.col < b.col + b.w && b.col < a.col + a.w && a.row < 
  * Every item must be placed. Returns new objects.
  */
 export function resolve(items, first = [], cols = COLS) {
+  if (!items.some((it) => it.section)) return pushDown(items, first, cols);
+  // sections first: one pushed down takes its members along (the ones not moved by the caller)
+  const frames = pushDown(
+    items.filter((it) => it.section),
+    first,
+    cols,
+  );
+  const loose = items.filter((it) => !it.section);
+  const carried = carry(
+    items.filter((it) => it.section || !first.includes(it.id)),
+    Object.fromEntries(frames.map((f) => [f.id, { col: f.col, row: f.row }])),
+  );
+  const to = new Map(carried.map((c) => [c.id, c]));
+  // carried members are placed like the rest: if one lands on a widget the caller moved, it is pushed down
+  const widgets = pushDown(
+    loose.map((it) => ({ ...it, ...to.get(it.id) })),
+    first,
+    cols,
+  );
+  const out = new Map([...frames, ...widgets].map((it) => [it.id, it]));
+  return items.map((it) => out.get(it.id));
+}
+
+function pushDown(items, first, cols) {
   const all = items.map((it) => ({
     ...it,
     w: width(it, cols),
@@ -86,7 +169,8 @@ export function resolve(items, first = [], cols = COLS) {
 }
 
 /** Reading order (rows top to bottom, then columns): phones and tools follow it. */
-export const readingOrder = (items) => [...items].sort((a, b) => a.row - b.row || a.col - b.col);
+export const readingOrder = (items) =>
+  [...items].sort((a, b) => a.row - b.row || a.col - b.col || !!b.section - !!a.section);
 
 /** First free row below everything (to append widgets). */
 export const bottom = (items) => Math.max(0, ...items.map((it) => (it.row ?? 0) + (it.h || 1)));
