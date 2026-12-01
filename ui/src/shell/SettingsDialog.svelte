@@ -19,7 +19,7 @@
   } from '../lib/grid.js';
   import { presetOf } from '../lib/grid-convert.js';
   import { TEMPLATES, NAV_STYLES, thumbRects as thumb } from '../lib/regions.js';
-  import { TABS, settingsChanges, tabCounts } from '../lib/settings-tabs.js';
+  import { TABS, settingsChanges, tabCounts, describedBy, changedId } from '../lib/settings-tabs.js';
   import { settings } from '../builder/settings-request.svelte.js';
   import ChangedDot from '../builder/ChangedDot.svelte';
   import BrandingPanel from './BrandingPanel.svelte';
@@ -94,6 +94,11 @@
 {/snippet}
 
 <div class="dlg" role="dialog" aria-labelledby="settings-title">
+  <!-- what a changed control's aria-describedby points to (the dot is visual only); first in the dialog, so that its text never follows a tab's count -->
+  <div hidden>
+    {#each [...changed] as f (f)}<span id={changedId(f)}>Changed since the last apply</span>{/each}
+  </div>
+
   <div class="head">
     <Icon name="settings" size={16} />
     <h3 id="settings-title">Dashboard settings</h3>
@@ -136,19 +141,25 @@
     hidden={settings.tab !== 'layout'}
   >
     {@render sec('Page layout', 'This page', 'pageLayout')}
-    <div class="grid" role="group" aria-label="Page layout">
+    <div class="grid" role="group" aria-label="Page layout" aria-describedby={describedBy(changed, 'pageLayout')}>
       {#each Object.entries(TEMPLATES) as [id, t] (id)}
         {@render tile(t.label, thumb(id), pg.layout === id, () => changePage(page.id, { layout: id }))}
       {/each}
     </div>
     <label class="check">
-      <input type="checkbox" checked={pg.fit} onchange={(e) => changePage(page.id, { fit: e.currentTarget.checked })} />
+      <input
+        type="checkbox"
+        aria-describedby={describedBy(changed, 'fit')}
+        checked={pg.fit}
+        onchange={(e) => changePage(page.id, { fit: e.currentTarget.checked })}
+      />
       <span><b>Fit to screen</b> · no scrolling, rows share the height</span>
       <ChangedDot on={changed.has('fit')} field="fit" />
     </label>
     <label class="check">
       <input
         type="checkbox"
+        aria-describedby={describedBy(changed, 'fullWidth')}
         checked={pg.fullWidth}
         onchange={(e) => changePage(page.id, { fullWidth: e.currentTarget.checked })}
       />
@@ -157,7 +168,7 @@
     </label>
 
     {@render sec('Grid', 'All pages', 'grid')}
-    <div class="grid three" role="group" aria-label="Grid preset">
+    <div class="grid three" role="group" aria-label="Grid preset" aria-describedby={describedBy(changed, 'grid')}>
       {#each Object.entries(GRIDS) as [id, g] (id)}
         <button
           class="tpl"
@@ -186,7 +197,7 @@
         </button>
       {/each}
     </div>
-    <div class="row" role="group" aria-label="Grid size">
+    <div class="row" role="group" aria-label="Grid size" aria-describedby={describedBy(changed, 'grid')}>
       <span class="lab">Columns</span>
       <div class="ctl">
         <input
@@ -219,6 +230,7 @@
         <select
           class="num-input dev-select"
           aria-label="Tablet columns"
+          aria-describedby={describedBy(changed, 'tabletCols')}
           value={app.tabletCols}
           onchange={(e) => changeApp(ui.app.id, { tabletCols: Number(e.currentTarget.value) })}
           disabled={noApp}
@@ -236,6 +248,7 @@
         <select
           class="num-input dev-select"
           aria-label="Phone columns"
+          aria-describedby={describedBy(changed, 'phoneCols')}
           value={app.phoneCols}
           onchange={(e) => changeApp(ui.app.id, { phoneCols: Number(e.currentTarget.value) })}
           disabled={noApp}
@@ -261,7 +274,7 @@
     hidden={settings.tab !== 'navigation'}
   >
     {@render sec('Navigation style', 'All pages', 'nav')}
-    <div class="grid three" role="group" aria-label="Navigation style">
+    <div class="grid three" role="group" aria-label="Navigation style" aria-describedby={describedBy(changed, 'nav')}>
       {#each NAV_STYLES as n (n.id)}
         {@render tile(
           n.label,
@@ -276,6 +289,7 @@
     <label class="check">
       <input
         type="checkbox"
+        aria-describedby={describedBy(changed, 'kioskDefault')}
         checked={app.kioskDefault}
         onchange={(e) => changeApp(ui.app.id, { kioskDefault: e.currentTarget.checked })}
         disabled={noApp}
@@ -299,7 +313,7 @@
     <div class="row">
       <span class="lab">Theme<ChangedDot on={changed.has('theme')} field="theme" /></span>
       <div class="ctl">
-        <div class="seg" role="radiogroup" aria-label="Theme">
+        <div class="seg" role="radiogroup" aria-label="Theme" aria-describedby={describedBy(changed, 'theme')}>
           {#each ['dark', 'light', 'system'] as t (t)}
             <button
               role="radio"

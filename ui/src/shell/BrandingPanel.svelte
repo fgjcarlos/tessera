@@ -7,6 +7,7 @@
   import { layout, changeApp } from '../lib/layout.svelte.js';
   import { PRESETS, checkBrand, cleanAccent, MAX_SHORT } from '../lib/brand-edit.js';
   import ChangedDot from '../builder/ChangedDot.svelte';
+  import { describedBy } from '../lib/settings-tabs.js';
 
   let { part, changed = new Set() } = $props();
 
@@ -45,7 +46,7 @@
 
 <div class="branding">
   {#if part === 'accent'}
-    <div class="row" role="group" aria-label="Accent">
+    <div class="row" role="group" aria-label="Accent" aria-describedby={describedBy(changed, 'accent')}>
       <span class="lab">Accent<ChangedDot on={changed.has('accent')} field="accent" /></span>
       {#each PRESETS as p (p)}
         <button
@@ -96,7 +97,7 @@
           inputmode={type === 'url' ? 'url' : undefined}
           placeholder={type === 'url' ? '/logo.svg' : undefined}
           aria-invalid={errors[key] ? 'true' : undefined}
-          aria-describedby={errors[key] ? `brand-err-${key}` : `brand-hint-${key}`}
+          aria-describedby={describedBy(changed, key, errors[key] ? `brand-err-${key}` : `brand-hint-${key}`)}
           value={d[key] ?? ''}
           disabled={!id}
           onchange={(e) => commit(key, e.currentTarget)}
@@ -113,7 +114,7 @@
         rows="8"
         spellcheck="false"
         aria-invalid={errors.css ? 'true' : undefined}
-        aria-describedby="brand-css-hint"
+        aria-describedby={describedBy(changed, 'css', 'brand-css-hint')}
         value={d.css ?? ''}
         disabled={!id}
         onchange={(e) => commit('css', e.currentTarget)}></textarea>

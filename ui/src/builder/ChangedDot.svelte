@@ -1,6 +1,7 @@
 <script>
-  // The dot beside a setting that differs from the last Apply (#166). Not colour alone: the title says it, and the
-  // tab's own count is text.
+  // The dot beside a setting that differs from the last Apply (#166): the visual cue only. For assistive tech the
+  // dialog renders a hidden "changed" text per changed field, outside the labels, and the control points to it with
+  // aria-describedby (describedBy() in settings-tabs.js): its name stays as it was.
   let { on, field } = $props();
 </script>
 

@@ -65,3 +65,12 @@ test('counts add up per tab', () => {
   const ch = new Set(['title', 'shortName', 'theme', 'fit', 'tabletCols']);
   assert.deepEqual(S.tabCounts(ch), { layout: 2, navigation: 0, appearance: 3, advanced: 0 });
 });
+
+test('a changed field is referred to by its "changed" cue, next to its own descriptions, until it is back to the baseline', () => {
+  const changed = new Set(['title']);
+  assert.equal(S.changedId('title'), 'changed-title');
+  assert.equal(S.describedBy(changed, 'title'), 'changed-title');
+  assert.equal(S.describedBy(changed, 'title', 'brand-hint-title'), 'brand-hint-title changed-title');
+  assert.equal(S.describedBy(changed, 'logo', 'brand-hint-logo'), 'brand-hint-logo');
+  assert.equal(S.describedBy(changed, 'logo'), undefined);
+});

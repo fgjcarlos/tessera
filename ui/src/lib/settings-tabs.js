@@ -45,6 +45,15 @@ export function settingsChanges(changes, appId, pageId) {
   return out;
 }
 
+/** The id of a field's "changed" cue (ChangedDot), which the control points to with aria-describedby. */
+export const changedId = (field) => `changed-${field}`;
+
+/** An aria-describedby value: the given ids plus the field's "changed" cue while it differs from the baseline. */
+export function describedBy(changed, field, ...ids) {
+  const all = [...ids, changed.has(field) ? changedId(field) : null].filter(Boolean);
+  return all.length ? all.join(' ') : undefined;
+}
+
 /** { tab id: number of changed fields } */
 export function tabCounts(changed) {
   const n = Object.fromEntries(TABS.map((t) => [t.id, 0]));

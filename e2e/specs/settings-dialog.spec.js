@@ -370,3 +370,73 @@ test('Apply writes the settings of every tab to the nodes as one editor edit; th
   expect(await editor.evaluate(() => RED.nodes.node('p1').fit)).toBe(true);
   expect(await editor.evaluate(() => RED.nodes.dirty())).toBe(true);
 });
+
+test('a changed field says so to assistive tech (accessible description), and stops when it is back to the applied value', async ({
+  page: editor,
+  context,
+}) => {
+  const builder = await openBuilder(editor, context);
+  await openSettings(builder);
+  const d = dialog(builder);
+  const changed = /changed/i;
+  const undo = () => builder.getByTitle('Undo (Ctrl+Z)').click();
+
+  // Navigation: a tile group and a checkbox
+  await tab(builder, 'Navigation').click();
+  const nav = d.getByRole('group', { name: 'Navigation style' });
+  const kiosk = d.getByRole('checkbox', { name: /Kiosk by default/ });
+  await expect(nav).not.toHaveAccessibleDescription(changed);
+  await expect(kiosk).not.toHaveAccessibleDescription(changed);
+  await nav.getByRole('button', { name: /Top bar/ }).click();
+  await kiosk.check();
+  await expect(nav).toHaveAccessibleDescription(changed);
+  await expect(kiosk).toHaveAccessibleDescription(changed);
+  await expect(kiosk).toHaveAccessibleName(/^Kiosk by default/); // the name is not touched by the cue
+  await undo(); // the checkbox
+  await expect(kiosk).not.toHaveAccessibleDescription(changed);
+  await expect(nav).toHaveAccessibleDescription(changed);
+  await undo(); // the style
+  await expect(nav).not.toHaveAccessibleDescription(changed);
+
+  // Layout: a select inside a label, the grid and a page checkbox
+  await tab(builder, 'Layout').click();
+  const tablet = d.getByLabel('Tablet columns');
+  const grid = d.getByRole('group', { name: 'Grid preset' });
+  const fit = d.getByRole('checkbox', { name: /Fit to screen/ });
+  await tablet.selectOption('8');
+  await grid.getByRole('button', { name: /Fine/ }).click();
+  await fit.check();
+  for (const field of [tablet, grid, fit]) await expect(field).toHaveAccessibleDescription(changed);
+
+  // Appearance: the theme, the accent and a text field that already has a help text
+  await tab(builder, 'Appearance').click();
+  const theme = d.getByRole('radiogroup', { name: 'Theme' });
+  const accent = d.getByRole('group', { name: 'Accent', exact: true });
+  const title = d.getByLabel('Title', { exact: true });
+  await expect(title).toHaveAccessibleDescription(/alt text/); // the help text, as before
+  await expect(title).not.toHaveAccessibleDescription(changed);
+  await theme.getByRole('radio', { name: 'Light' }).click();
+  await d.getByRole('button', { name: 'Blue accent' }).click();
+  await title.fill('Plant One');
+  await title.press('Tab');
+  for (const field of [theme, accent, title]) await expect(field).toHaveAccessibleDescription(changed);
+  await expect(title).toHaveAccessibleDescription(/alt text/); // … and still has it
+  await expect(title).toHaveAccessibleName('Title'); // the name is not touched by the cue
+
+  // Advanced
+  await tab(builder, 'Advanced').click();
+  const css = d.getByRole('textbox', { name: /Custom CSS/ });
+  await css.fill('.tile { border-radius: 3px; }');
+  await css.press('Tab');
+  await expect(css).toHaveAccessibleDescription(changed);
+
+  // Revert: none of them says it any more
+  await builder.getByTitle('Revert unapplied changes').click();
+  await expect(builder.getByText('No changes')).toBeVisible();
+  await expect(css).not.toHaveAccessibleDescription(changed);
+  await tab(builder, 'Appearance').click();
+  for (const field of [theme, accent, title]) await expect(field).not.toHaveAccessibleDescription(changed);
+  await expect(title).toHaveAccessibleDescription(/alt text/);
+  await tab(builder, 'Layout').click();
+  for (const field of [tablet, grid, fit]) await expect(field).not.toHaveAccessibleDescription(changed);
+});
