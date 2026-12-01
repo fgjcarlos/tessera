@@ -22,3 +22,17 @@ test('the runtime copy of the status rules is the ESM module', async () => {
   for (const list of [undefined, [], [{ value: 2, color: 'pink', blink: 'true', icon: 3 }, { label: 'x' }, null]])
     assert.deepEqual(cjs.cleanStates(list), esm.cleanStates(list));
 });
+
+test('the runtime copies of options and form (one imports the other) are the ESM modules', async () => {
+  for (const name of ['options', 'form']) {
+    const esm = await import(`../ui/src/lib/${name}.js`);
+    const cjs = require(`../nodes/lib/shared/${name}.js`);
+    assert.deepEqual(Object.keys(cjs).sort(), Object.keys(esm).sort());
+  }
+  const cjs = require('../nodes/lib/shared/form.js');
+  const f = cjs.cleanFields([{ key: 'm', type: 'select', options: 'a, b' }]);
+  assert.deepEqual(f[0].options, [
+    { label: 'a', value: 'a' },
+    { label: 'b', value: 'b' },
+  ]);
+});

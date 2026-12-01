@@ -10,7 +10,8 @@
 //     editor script can't require anything, and a static file keeps the Flow Library parser happy). The module
 //     goes into an IIFE that exposes only those names, so nothing else lands in the editor's scope.
 // To share another module: add it to SHARED (and the markers to the editor file if the editor needs it).
-// shortcut: handles `export const|let|function` and no imports; extend the transform when a module needs them.
+// shortcut: handles `export const|let|function` and single-line `import { a, b } from './other.js'` between shared
+// modules (not the editor copy); extend the transform when a module needs more.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -20,6 +21,8 @@ const EDITOR = 'nodes/tessera.html';
 export const SHARED = [
   { name: 'grid', from: 'ui/src/lib/grid.js', editor: ['cleanGridConfig'] },
   { name: 'status', from: 'ui/src/lib/status.js' },
+  { name: 'options', from: 'ui/src/lib/options.js' },
+  { name: 'form', from: 'ui/src/lib/form.js' },
 ];
 
 const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
@@ -34,9 +37,16 @@ const indent = (s, pad) => s.replace(/^(?=.)/gm, pad);
 
 function parse({ from }) {
   const src = read(from);
-  if (/^import\s/m.test(src)) throw new Error(`${from}: imports are not supported by build-shared`);
+  const imports = [...src.matchAll(/^import (\{[^}]*\}) from '\.\/(\w+)\.js';\n/gm)];
+  if ((src.match(/^import\s/gm) || []).length !== imports.length)
+    throw new Error(`${from}: only single-line \`import { … } from './x.js'\` is supported by build-shared`);
+  const requires = imports.map((m) => `const ${m[1]} = require('./${m[2]}');\n`).join('');
   const names = [...src.matchAll(/^export (?:const|let|function) (\w+)/gm)].map((m) => m[1]);
-  return { names, body: src.replace(/^export (?=const|let|function)/gm, '').trimEnd() };
+  const body = src
+    .replace(/^import .*\n\n?/gm, '')
+    .replace(/^export (?=const|let|function)/gm, '')
+    .trim();
+  return { names, requires, body };
 }
 
 /** { [repo path]: content } of every generated file; the editor file with its blocks replaced. */
@@ -44,10 +54,11 @@ export function generate() {
   const out = {};
   let html = read(EDITOR);
   for (const mod of SHARED) {
-    const { names, body } = parse(mod);
+    const { names, requires, body } = parse(mod);
+    if (mod.editor && requires) throw new Error(`${mod.from}: the editor copy can't have imports`);
     const exports = names.map((n) => `  ${n},\n`).join('');
     out[`nodes/lib/shared/${mod.name}.js`] =
-      `'use strict';\n// Generated from ${mod.from} by ui/scripts/build-shared.mjs: do not edit.\n\n${body}\n\n` +
+      `'use strict';\n// Generated from ${mod.from} by ui/scripts/build-shared.mjs: do not edit.\n\n${requires ? requires + '\n' : ''}${body}\n\n` +
       `module.exports = {\n${exports}};\n`;
     if (!mod.editor) continue;
     const block = new RegExp(`( *)// shared:${mod.name}\\n[\\s\\S]*?\\1// /shared:${mod.name}\\n`);

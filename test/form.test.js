@@ -1,5 +1,5 @@
 'use strict';
-// Form widget: the browser (ui/src/lib/form.js) and the server (nodes/inputs.js)
+// Form widget: the browser (ui/src/lib/form.js) and the server (its generated copy, nodes/lib/shared/form.js)
 // must agree on fields, defaults and validation.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
