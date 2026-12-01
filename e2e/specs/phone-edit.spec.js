@@ -193,3 +193,60 @@ test('tablet preview: selecting works, dragging and resizing change nothing', as
   await expect(alpha.locator('[data-ghost]')).toHaveCount(0);
   await expect(builder.getByText('No changes')).toBeVisible();
 });
+
+// S3 (landscape): the width class the frame shows drives the editing. A landscape phone (844 px) shows
+// the tablet layout, so it behaves like the Tablet preview: no phone gestures, no phone ghosts, and
+// nothing a gesture could write. A landscape tablet (1024 px) shows the desktop layout: desktop gestures.
+test('landscape phone edits like the tablet preview; landscape tablet like desktop', async ({
+  page: editor,
+  context,
+}) => {
+  const builder = await openBuilder(editor, context);
+  const group = builder.getByRole('group', { name: 'Device preview' });
+  await device(builder, 'Phone');
+  await group.getByRole('button', { name: 'Rotate to landscape' }).click();
+  await expect(builder.locator('[data-device-frame="phone"]')).toHaveCSS('width', '844px');
+  const alpha = cell(builder, 'a');
+  const box = await settledBox(alpha, { expect });
+  await expect(alpha.getByRole('button', { name: /^Resize / })).toBeHidden();
+
+  // a drag only shows the tablet hint: no phoneOrder, no col/row, nothing to apply
+  const grab = await center(alpha.getByRole('button', { name: /^Move / }));
+  await builder.mouse.move(grab.x, grab.y);
+  await builder.mouse.down();
+  await builder.mouse.move(grab.x + 200, grab.y + 200, { steps: 8 });
+  await expect(builder.getByText('Tablet shows the desktop layout')).toBeVisible();
+  await builder.mouse.up();
+  expect(await settledBox(alpha, { expect })).toEqual(box);
+  await expect(builder.getByText('No changes')).toBeVisible();
+
+  // hidden on phone is not a ghost here (the layout shown is the tablet one); hidden on tablet is
+  await alpha.getByRole('button', { name: /^Move / }).click();
+  await builder.getByLabel('Hide on phone').check();
+  await expect(alpha.locator('[data-ghost]')).toHaveCount(0);
+  await builder.getByLabel('Hide on phone').uncheck();
+  await builder.getByLabel('Hide on tablet').check();
+  await expect(alpha.locator('[data-ghost="tablet"]')).toBeVisible();
+  await builder.getByLabel('Hide on tablet').uncheck();
+  await expect(alpha.locator('[data-ghost]')).toHaveCount(0);
+
+  // the landscape tablet shows the desktop layout: its drag moves cells, never phoneOrder
+  await device(builder, 'Tablet');
+  await group.getByRole('button', { name: 'Rotate to landscape' }).click();
+  await expect(builder.locator('[data-device-frame="tablet"]')).toHaveCSS('width', '1024px');
+  await expect(alpha.getByRole('button', { name: /^Resize / })).toBeVisible();
+  await alpha.getByRole('button', { name: /^Move / }).click();
+  await builder.getByLabel('Hide on tablet').check();
+  await expect(alpha.locator('[data-ghost]')).toHaveCount(0);
+  await builder.getByLabel('Hide on tablet').uncheck();
+  const grab2 = await center(alpha.getByRole('button', { name: /^Move / }));
+  const d = await settledBox(cell(builder, 'd'), { expect });
+  await builder.mouse.move(grab2.x, grab2.y);
+  await builder.mouse.down();
+  await builder.mouse.move(d.x + d.width / 2, d.y + d.height / 2, { steps: 10 });
+  await builder.mouse.up();
+  await expect(builder.getByText(/changed/)).toBeVisible();
+  await builder.locator('main').click({ position: { x: 5, y: 5 } }); // focus off the inspector's checkbox
+  await builder.keyboard.press('Control+z');
+  await expect(builder.getByText('No changes')).toBeVisible();
+});

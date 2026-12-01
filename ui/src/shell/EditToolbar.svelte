@@ -1,7 +1,7 @@
 <script>
   import Icon from '../lib/Icon.svelte';
   import { ui } from '../lib/store.svelte.js';
-  import { DEVICES, preview } from '../builder/preview.svelte.js';
+  import { DEVICES, preview, shown } from '../builder/preview.svelte.js';
   import {
     layout,
     changeCount,
@@ -129,7 +129,7 @@
     } else if (mod && k === 'a') {
       e.preventDefault();
       widgets.forEach((w, i) => select(w.id, i > 0));
-    } else if (e.key.startsWith('Arrow') && !mod && selected.length === 1 && preview.device === 'desktop') {
+    } else if (e.key.startsWith('Arrow') && !mod && selected.length === 1 && shown() === 'desktop') {
       // move the selected widget by one cell (free placement, #73); the tablet and phone previews don't move cells
       e.preventDefault();
       const [dc, dr] = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
@@ -399,7 +399,10 @@
         <button
           class="tb"
           class:open={preview.device === d.id}
-          onclick={() => (preview.device = d.id)}
+          onclick={() => {
+            preview.device = d.id;
+            preview.landscape = false;
+          }}
           aria-pressed={preview.device === d.id}
           aria-label={d.title}
           title={d.title}
@@ -407,6 +410,18 @@
           <Icon name={d.icon} size={16} />
         </button>
       {/each}
+      {#if preview.device !== 'desktop'}
+        <button
+          class="tb"
+          class:open={preview.landscape}
+          onclick={() => (preview.landscape = !preview.landscape)}
+          aria-pressed={preview.landscape}
+          aria-label={preview.landscape ? 'Rotate to portrait' : 'Rotate to landscape'}
+          title={preview.landscape ? 'Rotate to portrait' : 'Rotate to landscape'}
+        >
+          <Icon name="rotate-cw" size={16} />
+        </button>
+      {/if}
     </div>
 
     {#if selected.length}

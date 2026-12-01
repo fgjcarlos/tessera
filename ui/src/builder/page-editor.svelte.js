@@ -17,7 +17,7 @@ import {
 } from '../lib/layout.svelte.js';
 import { REGIONS, STEPS, sizeOf, snap, regionFor } from '../lib/regions.js';
 import { phoneIds, movePhone, phoneRows } from '../lib/device.js';
-import { preview } from './preview.svelte.js';
+import { shown } from './preview.svelte.js';
 
 import { ui } from '../lib/store.svelte.js';
 import { appGeom } from '../lib/edit-state.svelte.js';
@@ -139,7 +139,7 @@ export function createPageEditor(ctx) {
     if (e.button !== 0) return;
     e.preventDefault();
     if (!fromPalette) begin(w.id);
-    const phone = preview.device === 'phone' && !fromPalette;
+    const phone = shown() === 'phone' && !fromPalette;
     const hint = fromPalette
       ? 'Switch to Desktop to add widgets'
       : 'Tablet shows the desktop layout: edit it on Desktop';
@@ -175,7 +175,7 @@ export function createPageEditor(ctx) {
 
   /** fromPalette: the widget was just created by a palette drag (history already started). */
   function startMove(e, w, fromPalette = false) {
-    if (preview.device !== 'desktop') return startDeviceMove(e, w, fromPalette);
+    if (shown() !== 'desktop') return startDeviceMove(e, w, fromPalette);
     if (e.button !== 0) return;
     e.preventDefault();
     if (!fromPalette) begin(w.id);
@@ -299,7 +299,7 @@ export function createPageEditor(ctx) {
     const board = e.currentTarget.closest('.board');
     const { cols, colGap, rowGap, colW } = metrics(board);
     begin(w.id);
-    if (preview.device === 'phone') {
+    if (shown() === 'phone') {
       // phone preview (#105): only the rows on phones change; width stays full, desktop geometry untouched
       const { phoneHeight, height } = geom(w);
       const y0 = e.clientY;
@@ -309,7 +309,7 @@ export function createPageEditor(ctx) {
       });
       return;
     }
-    if (preview.device === 'tablet') return end(); // no size of its own (the handle is hidden there)
+    if (shown() === 'tablet') return end(); // no size of its own (the handle is hidden there)
     const base = snapshotDrafts();
     const g0 = geom(w);
     const cellEl = e.currentTarget.closest('[data-cell]');

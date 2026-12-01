@@ -3,15 +3,15 @@
   import { layout, discardCreated, startInline } from '../lib/layout.svelte.js';
   import { REGIONS } from '../lib/regions.js';
   import InlineEditor from './InlineEditor.svelte';
-  import { preview } from './preview.svelte.js';
+  import { shown } from './preview.svelte.js';
 
   let { w, g, region, ed } = $props();
   const stack = $derived(REGIONS[region].kind === 'stack');
   // Device previews (#105): a widget hidden on the device being previewed stays as a ghost; on the
   // phone its size is its phone rows, and the tablet preview has no resize.
-  const ghost = $derived(preview.device !== 'desktop' && g.hideOn.includes(preview.device) ? preview.device : null);
+  const ghost = $derived(shown() !== 'desktop' && g.hideOn.includes(shown()) ? shown() : null);
   const size = $derived(
-    preview.device === 'phone' ? `↕${g.phoneHeight ?? g.height}` : stack ? `↕${g.height}` : `${g.width}×${g.height}`,
+    shown() === 'phone' ? `↕${g.phoneHeight ?? g.height}` : stack ? `↕${g.height}` : `${g.width}×${g.height}`,
   );
 
   // Double-click edits in place the text under the pointer (marked `data-inline` by the widget), else its first one.
@@ -52,7 +52,7 @@
       ×
     </button>
   {/if}
-  {#if preview.device !== 'tablet'}
+  {#if shown() !== 'tablet'}
     <span
       class="resize"
       onpointerdown={(e) => ed.startResize(e, w, region)}
