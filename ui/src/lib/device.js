@@ -12,11 +12,19 @@ export { DEVICES, cleanHideOn };
 /** A widget as the ordering below needs it: its geometry g (edit-state `geom`) in the shape of placement.js items. */
 export const phoneItem = (w, g) => ({ id: w.id, ...g, w: g.width, h: g.height, section: w.type === 'section' });
 
-// widgets and sections of a region (reading order) → { list: the units, kids: section id → its members }
-// (sections never overlap, D3: a widget has at most one)
+// widgets and sections of a region (reading order) → { list: the units, kids: section id → its members }.
+// A widget inside several sections (they should not overlap, D3, but imported flows may) belongs to the first.
 export function units(items) {
-  const kids = new Map(items.filter((s) => s.section && s.col != null).map((s) => [s.id, membersOf(items, s)]));
-  const taken = new Set([...kids.values()].flat().map((m) => m.id));
+  const taken = new Set();
+  const kids = new Map(
+    items
+      .filter((s) => s.section && s.col != null)
+      .map((s) => {
+        const ms = membersOf(items, s).filter((m) => !taken.has(m.id));
+        ms.forEach((m) => taken.add(m.id));
+        return [s.id, ms];
+      }),
+  );
   return { list: items.filter((it) => !taken.has(it.id)), kids };
 }
 

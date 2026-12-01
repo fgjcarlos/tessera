@@ -183,3 +183,129 @@ test("the block of a section is the builder's membership: placement.js re-export
   const M = await import('../ui/src/lib/members.js');
   assert.equal(P.membersOf, M.membersOf);
 });
+
+// ---- a widget inside two sections belongs to the first one in reading order (hand-edited or imported flows)
+
+test("phoneIds: a widget inside two overlapping or nested sections is in one block only, the first section's", () => {
+  const items = [
+    sec('Z1', 0, 0, 6, 3),
+    sec('Z2', 0, 0, 3, 2), // nested in Z1: it is a unit of its own, never a member
+    at('both', 0, 0, 3, 1), // inside Z1 and Z2
+    at('only1', 3, 0, 3, 1),
+    sec('Z3', 3, 0, 6, 2), // overlaps Z1 and holds only1 too, and 'late'
+    at('late', 6, 1, 3, 1),
+  ];
+  const out = D.phoneIds(items);
+  assert.deepEqual([...out].sort(), items.map((it) => it.id).sort(), 'a permutation: nobody twice, nobody lost');
+  assert.equal(out.join(), 'Z1,both,only1,Z2,Z3,late');
+  assert.deepEqual(Object.values(D.phoneRanks(items)).sort(), [0, 1, 2, 3, 4, 5]);
+});
+
+// ---- durable regression tests: pages without sections order as before, blocks stay together
+
+// mulberry32: a small seeded generator, so a failure repeats
+const seeded = (seed) => () => {
+  seed = (seed + 0x6d2b79f5) | 0;
+  let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+};
+const reading_ = (items) => [...items].sort((a, b) => a.row - b.row || a.col - b.col || !!b.section - !!a.section);
+// random items of one region on the 12-column grid, in reading order
+function randomItems(rnd, { sections = 0, n = 8 } = {}) {
+  const pick = (k) => Math.floor(rnd() * k);
+  const items = [];
+  for (let i = 0; i < n; i++) {
+    const w = 1 + pick(4);
+    const placed = rnd() > 0.15;
+    items.push({
+      id: `w${i}`,
+      col: placed ? pick(13 - w) : null,
+      row: placed ? pick(6) : null,
+      w,
+      h: 1 + pick(2),
+      phoneOrder: rnd() > 0.6 ? pick(n + 2) : null,
+    });
+  }
+  for (let i = 0; i < sections; i++) {
+    const w = 3 + pick(8);
+    items.push({
+      id: `s${i}`,
+      section: true,
+      col: pick(13 - w),
+      row: pick(4),
+      w,
+      h: 2 + pick(3),
+      phoneOrder: rnd() > 0.7 ? pick(n) : null,
+    });
+  }
+  // reading order as PageView sorts it: placed ones by place, the rest keep their place in the list
+  return reading_(items.filter((it) => it.col != null)).concat(items.filter((it) => it.col == null));
+}
+
+// phoneIds as of 38cd28b, before sections
+function phoneIdsBefore(items) {
+  const key = (it, i) => (Number.isFinite(it.phoneOrder) ? [it.phoneOrder, 0, i] : [i, 1, i]);
+  return items
+    .map((it, i) => ({ id: it.id, k: key(it, i) }))
+    .sort((a, b) => a.k[0] - b.k[0] || a.k[1] - b.k[1] || a.k[2] - b.k[2])
+    .map((x) => x.id);
+}
+
+test('phoneIds and phoneRanks: layouts without sections come out exactly as before sections (seeded random)', () => {
+  const rnd = seeded(106);
+  for (let k = 0; k < 500; k++) {
+    const items = randomItems(rnd, { sections: 0, n: 1 + Math.floor(rnd() * 12) });
+    const want = phoneIdsBefore(items);
+    assert.deepEqual(D.phoneIds(items), want, `layout ${k}`);
+    assert.deepEqual(
+      D.phoneIds(items, true),
+      items.map((it) => it.id),
+      'the flow is reading order',
+    );
+    assert.deepEqual(D.phoneRanks(items), Object.fromEntries(want.map((id, r) => [id, r])));
+  }
+});
+
+test('phoneIds with sections (seeded random): a permutation, members right after their section, flow in reading order', async () => {
+  const { membersOf } = await import('../ui/src/lib/members.js');
+  const rnd = seeded(2106);
+  for (let k = 0; k < 500; k++) {
+    const items = randomItems(rnd, { sections: 1 + Math.floor(rnd() * 3), n: 3 + Math.floor(rnd() * 9) });
+    // the first section in reading order claims a widget (sections may overlap in imported flows)
+    const claimed = new Set();
+    const kids = {};
+    for (const s of items.filter((it) => it.section && it.col != null)) {
+      kids[s.id] = membersOf(items, s).filter((m) => !claimed.has(m.id));
+      kids[s.id].forEach((m) => claimed.add(m.id));
+    }
+    for (const flow of [false, true]) {
+      const out = D.phoneIds(items, flow);
+      assert.deepEqual([...out].sort(), items.map((it) => it.id).sort(), `layout ${k}: a permutation`);
+      for (const [sid, ms] of Object.entries(kids)) {
+        const at0 = out.indexOf(sid);
+        const block = out.slice(at0 + 1, at0 + 1 + ms.length);
+        assert.deepEqual([...block].sort(), ms.map((m) => m.id).sort(), `layout ${k}: ${sid}'s members follow it`);
+        if (flow) {
+          const reading = items.filter((it) => ms.some((m) => m.id === it.id)).map((it) => it.id);
+          assert.deepEqual(block, reading, `layout ${k}: flow keeps reading order in ${sid}`);
+        }
+      }
+    }
+    // movePhone: any widget or section to any place keeps every block together, and writes only phoneOrder
+    const id = items[Math.floor(rnd() * items.length)].id;
+    const out = D.movePhone(items, id, Math.floor(rnd() * (items.length + 2)) - 1);
+    assert.ok(Object.values(out).every((v) => v === null || Number.isInteger(v)));
+    const moved = D.phoneIds(items.map((it) => (it.id in out ? { ...it, phoneOrder: out[it.id] } : it)));
+    assert.deepEqual([...moved].sort(), items.map((it) => it.id).sort(), `layout ${k}: move keeps a permutation`);
+    for (const [sid, ms] of Object.entries(kids)) {
+      const at0 = moved.indexOf(sid);
+      const block = moved.slice(at0 + 1, at0 + 1 + ms.length);
+      assert.deepEqual(
+        [...block].sort(),
+        ms.map((m) => m.id).sort(),
+        `layout ${k}: move of ${id} keeps ${sid}'s block`,
+      );
+    }
+  }
+});

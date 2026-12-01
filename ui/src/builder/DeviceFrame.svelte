@@ -253,7 +253,7 @@
       grid-column: span var(--wd) !important;
       grid-row: span calc(var(--k, 1) * var(--h)) !important;
     }
-    :global(.device-frame .tflow .cell) {
+    :global(.device-frame .tflow .board.framed .cell) {
       order: var(--pt) !important;
     }
     /* sections (#106, D8) in a tablet flow: PageView's header and block */

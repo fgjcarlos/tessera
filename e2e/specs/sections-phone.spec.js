@@ -78,6 +78,21 @@ for (const theme of ['dark', 'light']) {
   });
 }
 
+test('phone: members keep their heights next to a section (2 rows 220 px, 3 rows or phoneHeight 3 336 px)', async ({
+  browser,
+}) => {
+  const heights = async (path, pre) => {
+    const page = await browser.newPage({ viewport: { width: 390, height: 1400 } });
+    await load(page, `/tessera/#/${path}`, path === 'sections-rows' ? 4 : 3);
+    const cells = await order(page);
+    await page.close();
+    return Object.fromEntries(cells.filter((c) => c.id.startsWith(`e2e_sp_${pre}_`)).map((c) => [c.id.slice(-1), c.h]));
+  };
+  const plain = await heights('sections-plain', 'n');
+  expect(plain).toEqual({ a: 220, b: 336, c: 336 }); // the 12 × 104 grid, 12 px gaps
+  expect(await heights('sections-rows', 'r')).toEqual({ ...plain, z: expect.any(Number) });
+});
+
 test('phone: a section hidden on phones hides only its header, a section without title takes no room', async ({
   browser,
 }) => {
