@@ -54,6 +54,9 @@ Servidor → cliente
 - `{t:"init", app, pages:[...], widgets:[{id,type,page,order,width,height,props,state}]}`
   al conectar y tras cada deploy (cambio de esquema).
 - `{t:"state", id, state}` — nuevo estado completo de un widget.
+  Si lo provoca un evento del navegador (`msg` sin `_client`), también se devuelve al que lo envió
+  (eco): llega después de cualquier `init` anterior en el mismo socket y lo corrige (#140). Un
+  mensaje con `_client.id` va solo a ese navegador.
 - `{t:"props", id, props}` — cambio de props (`msg.ui`).
 - `{t:"append", id, points}` — datos incrementales (gráficas).
 - `{t:"notify", id, key, kind, type, title, text, timeout, position, ok, cancel}` — toast o diálogo

@@ -2,6 +2,7 @@
   import { emit } from '../lib/store.svelte.js';
   import { toInput, checkValue, timestampOf } from '../lib/datetime.js';
   import Icon from '../lib/Icon.svelte';
+  import { echoGuard } from './echo.svelte.js';
 
   let { w } = $props();
   const p = $derived(w.props);
@@ -10,6 +11,13 @@
   const uid = $derived(`dt-${w.id}`);
   const type = $derived(mode === 'time' ? 'time' : mode === 'datetime' ? 'datetime-local' : 'date');
 
+  // values are strings or { from, to }
+  const echo = echoGuard(
+    () => w.state?.value ?? null,
+    (a, b) => JSON.stringify(a) === JSON.stringify(b),
+  );
+  const server = $derived(echo.show(w.state?.value ?? null));
+
   // What the inputs hold. Follows the server until the user edits.
   let draft = $state('');
   let editing = $state(false);
@@ -17,7 +25,7 @@
   let sent = $state(false);
   let flash;
   $effect(() => {
-    const v = toInput(mode, w.state?.value ?? null);
+    const v = toInput(mode, server);
     if (!editing) draft = v;
   });
 
@@ -40,8 +48,8 @@
     editing = false;
     const value = range ? { from: draft.from, to: draft.to } : draft;
     const timestamp = empty ? null : timestampOf(mode, value);
-    // optimistic, as the server stores it (it doesn't echo the change back to this browser)
-    w.state = { value: empty ? null : mode === 'datetime' ? new Date(timestamp).toISOString() : value };
+    // shown as the server stores it; the echo that follows brings the same value
+    echo.sent(empty ? null : mode === 'datetime' ? new Date(timestamp).toISOString() : value);
     emit(w.id, 'change', { value: empty ? null : value, timestamp });
     sent = true;
     clearTimeout(flash);

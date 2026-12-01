@@ -47,7 +47,7 @@ module.exports = function (RED) {
     // ctx.emit('change', value) in the browser → the node's output
     event(ev, value, w, clientId) {
       if (ev !== 'change' || !Number.isFinite(Number(value))) return;
-      w.setState({ value: Number(value) }, null, clientId); // other browsers follow
+      w.setState({ value: Number(value) }); // every browser follows, this one too
       w.emit(Number(value), clientId);
     },
   });

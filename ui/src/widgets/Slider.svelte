@@ -1,12 +1,14 @@
 <script>
   import { emit } from '../lib/store.svelte.js';
   import { fmt } from '../lib/format.js';
+  import { echoGuard } from './echo.svelte.js';
 
   let { w } = $props();
   let dragging = $state(false);
   let local = $state(0);
 
-  const value = $derived(dragging ? local : (w.state?.value ?? w.props.min));
+  const echo = echoGuard(() => w.state?.value);
+  const value = $derived(dragging ? local : echo.show(w.state?.value ?? w.props.min));
   const pct = $derived(((value - w.props.min) / (w.props.max - w.props.min || 1)) * 100);
   const decimals = $derived(String(w.props.step).split('.')[1]?.length ?? 0);
 
@@ -17,7 +19,7 @@
   function commit() {
     if (!dragging) return;
     dragging = false;
-    w.state = { value: local };
+    echo.sent(local);
     emit(w.id, 'change', local);
   }
 </script>

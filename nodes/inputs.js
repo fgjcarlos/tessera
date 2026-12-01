@@ -207,7 +207,7 @@ module.exports = function (RED) {
       // Only values that are in the list: a browser can't make the node emit anything else.
       const opt = w.def.props.options.find((o) => sameValue(o.value, value));
       if (!opt) return;
-      w.setState({ value: opt.value }, null, clientId);
+      w.setState({ value: opt.value });
       w.emit(opt.value, clientId);
     },
   });
@@ -264,7 +264,7 @@ module.exports = function (RED) {
       if (ev !== 'change') return;
       const r = validateInput(value, w.def.props);
       if (!r.ok) return;
-      if (w.def.props.mode !== 'password') w.setState({ value: r.value }, null, clientId);
+      if (w.def.props.mode !== 'password') w.setState({ value: r.value });
       w.emit(r.value, clientId);
     },
   });
@@ -295,7 +295,7 @@ module.exports = function (RED) {
       const ts = value.timestamp;
       if (isEmpty(p.mode, v)) {
         if (p.required) return;
-        w.setState({ value: null }, null, clientId);
+        w.setState({ value: null });
         return w.emit(null, clientId, { timestamp: null });
       }
       if (!checkValue(p.mode, v, p).ok) return;
@@ -303,7 +303,7 @@ module.exports = function (RED) {
       if (p.mode === 'range' ? !(ts && finite(ts.from) && finite(ts.to)) : p.mode !== 'time' && !finite(ts)) return;
       const payload =
         p.mode === 'datetime' ? new Date(ts).toISOString() : p.mode === 'range' ? { from: v.from, to: v.to } : v;
-      w.setState({ value: payload }, null, clientId);
+      w.setState({ value: payload });
       w.emit(
         payload,
         clientId,
