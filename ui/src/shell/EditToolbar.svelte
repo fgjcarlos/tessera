@@ -405,9 +405,12 @@
         onchange={(e) => e.currentTarget.value && setDevice(e.currentTarget.value)}
       >
         <option value="">Devices</option>
-        {#each DEVICES.filter((d) => !d.quick) as d (d.id)}
-          <option value={d.id}>{d.label}</option>
-        {/each}
+        <optgroup label="Phones">
+          {#each DEVICES.filter((d) => d.kind === 'phone') as d (d.id)}<option value={d.id}>{d.label}</option>{/each}
+        </optgroup>
+        <optgroup label="Tablets">
+          {#each DEVICES.filter((d) => d.kind === 'tablet') as d (d.id)}<option value={d.id}>{d.label}</option>{/each}
+        </optgroup>
         <option value="custom" hidden disabled>Custom</option>
       </select>
       {#if preview.device !== 'desktop'}
@@ -699,7 +702,7 @@
     background: var(--surface-2);
   }
   .dev-select {
-    max-width: 96px;
+    width: 128px; /* the longest name in the list (Galaxy Tab S9) plus the arrow */
     height: 30px;
     padding: 0 4px;
     border-radius: 9px;
