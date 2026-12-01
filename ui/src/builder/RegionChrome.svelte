@@ -1,6 +1,7 @@
 <script>
   // Builder only: a region's label and its resize handles in edit mode.
   import { REGIONS } from '../lib/regions.js';
+  import { shown } from './preview.svelte.js';
 
   let { id, fit, ed } = $props();
   const edge = $derived(ed.innerEdge(id));
@@ -10,11 +11,12 @@
 
 <span class="region-tag" class:live>
   {REGIONS[id].label}
-  {#if ed.sizeLabel(id) || (live && drag.kind === 'height')}
+  {#if (shown() === 'desktop' && ed.sizeLabel(id)) || (live && drag.kind === 'height')}
     <span class="region-size">{live ? drag.text : ed.sizeLabel(id)}</span>
   {/if}
 </span>
-{#if edge}
+<!-- the width splitters are desktop chrome: tablet and phone show one column, and they would stick out of the frame -->
+{#if edge && shown() === 'desktop'}
   <span
     class="splitter {edge}"
     class:live={live && drag.kind === 'width'}
