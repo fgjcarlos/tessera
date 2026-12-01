@@ -4,6 +4,10 @@
 
   const c = $derived(layout.confirm);
   const n = $derived(c?.ids.length ?? 0);
+  // sections (#106): what they frame can stay or go with them
+  const sections = $derived(c?.sections?.length ?? 0);
+  const kept = $derived(c?.members?.length ?? 0);
+  const widgets = (k) => `${k} widget${k === 1 ? '' : 's'}`;
   let confirmBtn = $state();
 
   $effect(() => confirmBtn?.focus());
@@ -12,20 +16,50 @@
 <svelte:window onkeydown={(e) => e.key === 'Escape' && (layout.confirm = null)} />
 
 <div class="backdrop" role="presentation" onclick={() => (layout.confirm = null)}></div>
-<div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="del-title" aria-describedby="del-desc">
-  <span class="ico"><Icon name="unplug" size={20} /></span>
+<div
+  class="dialog"
+  class:wide={sections > 0}
+  role="alertdialog"
+  aria-modal="true"
+  aria-labelledby="del-title"
+  aria-describedby="del-desc"
+>
+  <span class="ico"><Icon name={sections ? 'frame' : 'unplug'} size={20} /></span>
   <h2 id="del-title">Delete {n === 1 ? (c.names[0] ?? 'this widget') : `${n} widgets`}?</h2>
-  <p id="del-desc">
-    {n === 1 ? 'It is' : 'Some of them are'} wired to other nodes in Node-RED. Deleting removes the
-    {n === 1 ? 'node' : 'nodes'} and {n === 1 ? 'its' : 'their'} wires when you apply. You can undo it in the editor with
-    Ctrl+Z.
-  </p>
-  <div class="actions">
-    <button class="btn" onclick={() => (layout.confirm = null)}>Cancel</button>
-    <button class="btn danger" bind:this={confirmBtn} onclick={() => deleteWidgets(c.ids)}>
-      <Icon name="trash-2" size={15} /> Delete
-    </button>
-  </div>
+  {#if sections}
+    <p id="del-desc">
+      {#if kept}
+        {sections === 1 ? 'The section frames' : 'The sections frame'}
+        {widgets(kept)}. Keep {kept === 1 ? 'it' : 'them'} on the page or delete {kept === 1 ? 'it' : 'them'} too. You can
+        undo it with Ctrl+Z.
+      {:else}
+        {sections === 1 ? 'The section frames' : 'The sections frame'} no widgets. You can undo it with Ctrl+Z.
+      {/if}
+    </p>
+    <div class="actions">
+      <button class="btn" onclick={() => (layout.confirm = null)}>Cancel</button>
+      {#if kept}
+        <button class="btn danger" onclick={() => deleteWidgets([...c.ids, ...c.members])}>
+          <Icon name="trash-2" size={15} /> Delete section{sections === 1 ? '' : 's'} and {widgets(kept)}
+        </button>
+      {/if}
+      <button class="btn danger" bind:this={confirmBtn} onclick={() => deleteWidgets(c.ids)}>
+        <Icon name="trash-2" size={15} /> Delete section{sections === 1 ? '' : 's'}{kept ? ' only' : ''}
+      </button>
+    </div>
+  {:else}
+    <p id="del-desc">
+      {n === 1 ? 'It is' : 'Some of them are'} wired to other nodes in Node-RED. Deleting removes the
+      {n === 1 ? 'node' : 'nodes'} and {n === 1 ? 'its' : 'their'} wires when you apply. You can undo it in the editor with
+      Ctrl+Z.
+    </p>
+    <div class="actions">
+      <button class="btn" onclick={() => (layout.confirm = null)}>Cancel</button>
+      <button class="btn danger" bind:this={confirmBtn} onclick={() => deleteWidgets(c.ids)}>
+        <Icon name="trash-2" size={15} /> Delete
+      </button>
+    </div>
+  {/if}
 </div>
 
 <style>
@@ -48,6 +82,9 @@
     box-shadow: 0 30px 80px -20px rgb(0 0 0 / 0.6);
     transform: translate(-50%, -50%);
     animation: pop 0.15s ease-out;
+  }
+  .dialog.wide {
+    width: min(560px, calc(100vw - 32px));
   }
   @keyframes pop {
     from {
@@ -78,6 +115,7 @@
   .actions {
     display: flex;
     justify-content: flex-end;
+    flex-wrap: wrap;
     gap: 8px;
     margin-top: 20px;
   }

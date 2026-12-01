@@ -17,6 +17,9 @@ import {
   distribute,
   matchSize,
   keepers,
+  membersOf,
+  carry,
+  clampSection,
 } from './placement.js';
 import { cleanGrid } from './grid.js';
 import { copyPath, orderAfter } from './pages.js';
@@ -286,8 +289,61 @@ function regionWidgets(pageId, region) {
 }
 const itemOf = (w) => {
   const g = geom(w);
-  return { id: w.id, col: g.col, row: g.row, w: g.width, h: g.height };
+  return { id: w.id, col: g.col, row: g.row, w: g.width, h: g.height, section: w.type === 'section' };
 };
+
+// ------------------------------------------------------------ sections (#106)
+// A section frames the widgets whose whole rectangle lies inside it (derived, see placement.js `membersOf`);
+// the builder moves, copies, sends and deletes them with it. Sections live in grid regions only.
+const isSection = (id) => (layout.created[id]?.type ?? ui.widgets[id]?.type) === 'section';
+
+/** The items of the grid region that holds widget `id`, as the drafts have them (none in a stack region). */
+function siblings(id) {
+  const d = layout.draft[id];
+  if (!d?.page) return [];
+  const region = regionFor(d.region, layoutOf(d.page));
+  return isGrid(region) ? regionWidgets(d.page, region).map(itemOf) : [];
+}
+
+/** Ids of the widgets inside section `id` (none for any other widget, or a section without a cell). */
+export function membersIn(id) {
+  if (!isSection(id)) return [];
+  const items = siblings(id);
+  const sec = items.find((it) => it.id === id);
+  return sec && sec.col != null && sec.row != null ? membersOf(items, sec).map((m) => m.id) : [];
+}
+
+/** The width and height a section can take: never less than its members need (growing leaves them in place). */
+export function keepMembers(id, size) {
+  const kids = membersIn(id);
+  if (!kids.length) return size;
+  const items = siblings(id);
+  const sec = items.find((it) => it.id === id);
+  const r = clampSection(
+    items.filter((it) => kids.includes(it.id)),
+    { col: sec.col, row: sec.row, w: size.width ?? sec.w, h: size.height ?? sec.h },
+  );
+  return { width: r.w, height: r.h };
+}
+
+/**
+ * Put a widget in a cell (and region): the members of a section follow it by the same offset.
+ * `patch` has `col` and `row`. Returns the ids that moved with it, for settle's `first`.
+ */
+export function moveTo(id, patch) {
+  const d = layout.draft[id];
+  const kids = d.col == null || d.row == null ? [] : membersIn(id);
+  const cells = Object.fromEntries(kids.map((k) => [k, layout.draft[k]]));
+  const region = patch.region !== undefined && patch.region !== (d.region ?? 'main') ? patch.region : null;
+  set(id, patch);
+  for (const k of kids)
+    set(k, {
+      col: cells[k].col + patch.col - d.col,
+      row: cells[k].row + patch.row - d.row,
+      ...(region ? { region, phoneOrder: null } : {}),
+    });
+  return kids;
+}
 function place(id, col, row) {
   const d = layout.draft[id];
   if (d && (d.col !== col || d.row !== row)) layout.draft[id] = { ...d, col, row };
@@ -377,8 +433,7 @@ export function nudge(id, dc, dr) {
     const g = layout.draft[id];
     const col = Math.max(0, Math.min(grid().cols - g.width, g.col + dc));
     const row = Math.max(0, g.row + dr);
-    place(id, col, row);
-    settle(d.page, [id]);
+    settle(d.page, [id, ...moveTo(id, { col, row })]);
   });
 }
 
@@ -395,8 +450,14 @@ export function resizeTo(ids, patch) {
       const col = next.col ?? g.col;
       if (col != null) next.col = Math.max(0, Math.min(col, grid().cols - width));
       if (next.row != null) next.row = Math.max(0, next.row);
-      set(id, next);
-      if (d.page) settle(d.page, [id]);
+      let kids = [];
+      if (isSection(id)) {
+        // a new cell moves the section with its members; a new size can't leave them out
+        const { col, row, ...size } = next;
+        if (col != null || row != null) kids = moveTo(id, { col: col ?? g.col, row: row ?? g.row });
+        if (size.width != null || size.height != null) set(id, keepMembers(id, size));
+      } else set(id, next);
+      if (d.page) settle(d.page, [id, ...kids]);
     }
   });
 }
@@ -418,13 +479,22 @@ function arrange(name, ids, fn) {
   const pageId = layout.draft[ids[0]].page;
   step(name, () => {
     settle(pageId); // cells for widgets without one (pages made before #73)
-    const items = ids.map((id) => {
-      const d = layout.draft[id];
-      return { id, col: d.col, row: d.row, w: d.width, h: d.height };
-    });
-    const out = fn(items, grid().cols);
-    for (const it of out) set(it.id, { col: it.col, row: it.row, width: it.w, height: it.h });
-    settle(pageId, keepers(out));
+    const all = siblings(ids[0]);
+    const out = fn(
+      ids.map((id) => all.find((it) => it.id === id)),
+      grid().cols,
+    );
+    // the members of the sections that move follow them; a section that shrinks (match size) keeps them inside
+    const follow = carry(all, Object.fromEntries(out.map((it) => [it.id, { col: it.col, row: it.row }])));
+    const now = new Map([...out, ...follow].map((it) => [it.id, it]));
+    for (const k of follow) set(k.id, { col: k.col, row: k.row });
+    for (const it of out) {
+      const sec = all.find((a) => a.id === it.id);
+      const members = sec.section ? membersOf(all, sec).map((m) => ({ ...m, ...now.get(m.id) })) : [];
+      const r = clampSection(members, { col: it.col, row: it.row, w: it.w, h: it.h });
+      set(it.id, { col: r.col, row: r.row, width: r.w, height: r.h });
+    }
+    settle(pageId, [...keepers(out), ...follow.map((k) => k.id)]);
   });
 }
 
@@ -435,13 +505,30 @@ export const distributeTo = (ids, axis) => arrange('distribute', ids, (items, co
 /** dim: 'width' | 'height' | 'both', to the first selected widget (`ids[0]`). */
 export const matchTo = (ids, dim) => arrange('match', ids, (items, cols) => matchSize(items, dim, ids[0], cols));
 
-/** Move a widget to another page: below everything in that page's main grid. */
+/**
+ * Move widgets to another page: below everything in that page's main grid. A section takes its members
+ * along and keeps their arrangement. No undo step of its own (the caller's gesture is one).
+ */
+export function sendToPage(ids, pageId) {
+  const blocks = ids.filter(isSection).map((id) => ({ id, kids: membersIn(id) }));
+  const inBlock = new Set(blocks.flatMap((b) => [b.id, ...b.kids]));
+  const to = (id, order) => set(id, { page: pageId, region: 'main', order, phoneOrder: null });
+  let last = Math.max(-1, ...pageWidgets(pageId).map((w) => geom(w).order));
+  const loose = ids.filter((id) => !inBlock.has(id));
+  loose.forEach((id) => to(id, ++last));
+  append(pageId, loose);
+  for (const { id, kids } of blocks) {
+    const sec = layout.draft[id];
+    const top = bottom(regionWidgets(pageId, 'main').map(itemOf));
+    for (const k of kids) set(k, { row: top + layout.draft[k].row - sec.row });
+    set(id, { row: top });
+    for (const b of [id, ...kids]) to(b, ++last);
+  }
+  settle(pageId);
+}
+
 export function moveToPage(ids, pageId) {
-  step(`move:${pageId}`, () => {
-    const last = Math.max(-1, ...pageWidgets(pageId).map((w) => geom(w).order));
-    ids.forEach((id, i) => set(id, { page: pageId, region: 'main', order: last + 1 + i, phoneOrder: null }));
-    append(pageId, ids);
-  });
+  step(`move:${pageId}`, () => sendToPage(ids, pageId));
   layout.selected = [];
 }
 
@@ -557,26 +644,35 @@ function addCopy(src, g) {
 export function duplicate(ids, widgetsById) {
   const made = [];
   step('duplicate', () => {
+    for (const id of ids) if (widgetsById[id] && geom(widgetsById[id]).page) settle(geom(widgetsById[id]).page); // cells first
+    const inSection = new Set(ids.flatMap(membersIn)); // copied with their section, not on their own
     for (const id of ids) {
       const w = widgetsById[id];
-      if (!w) continue;
-      const pageOf = geom(w).page;
-      if (pageOf) settle(pageOf); // cells for the page before the copy exists
+      if (!w || inSection.has(id)) continue;
       const g = geom(w);
       const copy = addCopy(source(w), { ...g, order: g.order + 0.5 });
       made.push(copy);
-      // the first free spot after the original (grid regions)
+      // the first free spot after the original (grid regions); a section and its members go where nothing else is
       if (g.page && isGrid(regionFor(g.region, layoutOf(g.page)))) {
         const o = layout.draft[id];
-        const others = regionWidgets(g.page, regionFor(g.region, layoutOf(g.page))).filter((x) => x.id !== copy);
-        const spot = firstFree(
-          others.map(itemOf),
-          o.width,
-          o.height,
-          { row: o.row, col: o.col + o.width },
-          grid().cols,
-        );
+        const kids = membersIn(id);
+        const others = regionWidgets(g.page, regionFor(g.region, layoutOf(g.page)))
+          .map(itemOf)
+          .filter((x) => x.id !== copy && (w.type === 'section' || !x.section));
+        const spot = firstFree(others, o.width, o.height, { row: o.row, col: o.col + o.width }, grid().cols);
         place(copy, spot.col, spot.row);
+        for (const k of kids) {
+          if (!widgetsById[k]) continue;
+          const kg = layout.draft[k];
+          made.push(
+            addCopy(source(widgetsById[k]), {
+              ...kg,
+              order: kg.order + 0.5,
+              col: kg.col + spot.col - o.col,
+              row: kg.row + spot.row - o.row,
+            }),
+          );
+        }
       }
     }
     // renumber each touched page so copies sit right after their originals
@@ -610,7 +706,10 @@ export const canPaste = () => !!clipboard;
 
 /** Ctrl+C: remember the selection (widgets of one page). Returns how many widgets were copied. */
 export function copy(ids, widgetsById) {
-  const ws = ids.map((id) => widgetsById[id]).filter((w) => w && placeable(w));
+  // a section is copied with the widgets inside it
+  const ws = [...new Set(ids.flatMap((id) => [id, ...membersIn(id)]))]
+    .map((id) => widgetsById[id])
+    .filter((w) => w && placeable(w));
   if (!ws.length) return 0;
   const cells = cellsOf(geom(ws[0]).page);
   clipboard = {
@@ -725,10 +824,19 @@ export function commitInline(w, key, raw) {
   if (value !== undefined) step(w.id, () => setField([w.id], key, value));
 }
 
-/** Delete widgets (asks first when a node has wires in the editor). */
+/** Delete widgets (asks first when a node has wires in the editor, and always for a section). */
 export function requestDelete(ids, names) {
   if (!ids.length) return;
-  if (ids.some((id) => layout.wired[id] && !layout.created[id])) layout.confirm = { ids, names };
+  const sections = ids.filter(isSection);
+  // a section always asks (#106): keep its widgets or delete them with it
+  if (sections.length)
+    layout.confirm = {
+      ids,
+      names,
+      sections,
+      members: [...new Set(sections.flatMap(membersIn))].filter((id) => !ids.includes(id)),
+    };
+  else if (ids.some((id) => layout.wired[id] && !layout.created[id])) layout.confirm = { ids, names };
   else deleteWidgets(ids);
 }
 

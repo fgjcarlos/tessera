@@ -27,6 +27,7 @@
   class:active={layout.dragging === w.id}
   class:selected={layout.selected.includes(w.id)}
   class:ghost
+  class:frame={w.type === 'section'}
   data-ghost={ghost ?? undefined}
   onpointerdown={(e) => ed.startMove(e, w)}
   ondblclick={edit}
@@ -225,6 +226,11 @@
   .edit-overlay:hover .resize,
   .edit-overlay.active .resize {
     opacity: 1;
+  }
+  /* a section's corner is mostly under its members: its handle sits half outside the frame, where they are not */
+  .frame .resize {
+    right: -6px;
+    bottom: -6px;
   }
   .resize:hover {
     border-color: var(--accent);

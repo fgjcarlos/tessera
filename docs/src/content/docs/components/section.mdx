@@ -31,6 +31,18 @@ The title sits on the border like the legend of a form group and takes no cells:
 A widget is inside a section when its **whole** rectangle (`col`, `row`, `width`, `height`) lies within the section's rectangle, in the same region. Widgets without cells (auto-flow) are never inside one. Sections don't overlap each other.
 :::
 
+## In the builder
+
+Drop a **Section** (Layout category) on the page and size it over the widgets you want to group, or drag it onto them: the widgets whose whole rectangle ends up inside belong to it. Membership is never stored; it is read from the cells every time.
+
+- **Move**: dragging the section (grab it in an empty part of the frame, a click on a widget inside selects that widget), the arrow keys or the *Column* / *Row* fields move the section **with its members** as one block, in one undo step. Drag a member out of the frame and it no longer belongs to it.
+- **Resize**: the section can't shrink past its members (it stops at their bounding box); growing it leaves them where they are, and the widgets that then fit inside belong to it.
+- **Duplicate** (Ctrl + D), **Copy / Paste** (Ctrl + C / Ctrl + V) and **Move to page** take the members along and keep their arrangement; the copy lands where the whole block fits.
+- **Overlaps**: a section shares cells with its widgets (they don't push it and it doesn't push them), but two sections never overlap: the one you drop or grow over another pushes it down, members included. **Align**, **Distribute** and **Match size** work on sections too.
+- **Delete** always asks what to do with the widgets inside: **Delete section only**, **Delete section and N widgets** or **Cancel**. One undo step.
+- A section only goes in grid regions; dragging it into a sidebar shows a hint and does nothing.
+- On the Tablet and Phone previews a section is still an ordinary tile (the phone grouping comes later).
+
 ## Properties
 
 | Property | Type | Default | Description |

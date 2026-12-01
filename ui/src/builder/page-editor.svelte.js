@@ -10,7 +10,9 @@ import {
   setRegion,
   reorder,
   settle,
-  append,
+  sendToPage,
+  moveTo,
+  keepMembers,
   cancelCreate,
   select,
   clearSelection,
@@ -243,8 +245,13 @@ export function createPageEditor(ctx) {
         if (key === lastKey) return;
         lastKey = key;
         restore(base);
-        set(w.id, { region, col, row, ...(geom(w).region !== region ? { phoneOrder: null } : {}) });
-        settle(ctx.page.id, [w.id]);
+        // a section's members move with it (the drafts are back at where they started)
+        const kids = moveTo(w.id, { region, col, row, ...(geom(w).region !== region ? { phoneOrder: null } : {}) });
+        settle(ctx.page.id, [w.id, ...kids]);
+        return;
+      }
+      if (w.type === 'section') {
+        s.ghost = { ...s.ghost, text: 'Sections go in grid regions' };
         return;
       }
 
@@ -283,8 +290,7 @@ export function createPageEditor(ctx) {
       layout.dropPage = null;
       if (dropPage) {
         restore(base);
-        set(w.id, { page: dropPage, region: 'main', order: 99999, phoneOrder: null });
-        append(dropPage, [w.id]); // below everything on that page
+        sendToPage([w.id], dropPage); // below everything on that page, a section with its members
         clearSelection();
       } else if (fromPalette && !lastKey) {
         cancelCreate(w.id); // dropped outside the page: the palette drag creates nothing
@@ -331,7 +337,7 @@ export function createPageEditor(ctx) {
       const g = geom(w);
       if (g.width === width && g.height === height) return;
       restore(base);
-      set(w.id, { width, height });
+      set(w.id, w.type === 'section' ? keepMembers(w.id, { width, height }) : { width, height }); // a section keeps its members
       settle(ctx.page.id, [w.id]); // what it now covers is pushed down
     });
   }
