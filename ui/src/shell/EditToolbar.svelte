@@ -2,6 +2,7 @@
   import Icon from '../lib/Icon.svelte';
   import { ui } from '../lib/store.svelte.js';
   import { shown } from '../builder/preview.svelte.js';
+  import { sample, setSample } from '../builder/sample.svelte.js';
   import DeviceControls from './DeviceControls.svelte';
   import {
     layout,
@@ -431,6 +432,19 @@
 
     <DeviceControls />
 
+    <div
+      class="data-toggle"
+      role="group"
+      aria-label="Preview data"
+      title="Show every widget with its sample data (builder only)"
+    >
+      {#each [['Live', false], ['Sample', true]] as [label, on] (label)}
+        <button class="seg" class:open={sample.on === on} aria-pressed={sample.on === on} onclick={() => setSample(on)}>
+          {label}
+        </button>
+      {/each}
+    </div>
+
     {#if selected.length}
       <span class="sep"></span>
       <span class="selection">{selected.length} selected</span>
@@ -708,6 +722,29 @@
     border-radius: 50%;
     background: var(--warn);
     box-shadow: 0 0 0 2px var(--surface);
+  }
+  .data-toggle {
+    display: inline-flex;
+    gap: 2px;
+    padding: 2px;
+    border-radius: 9px;
+    background: var(--surface-2);
+  }
+  .seg {
+    height: 30px;
+    padding: 0 10px;
+    border-radius: 7px;
+    font-size: 12.5px;
+    font-weight: 550;
+    color: var(--muted);
+  }
+  .seg:hover,
+  .seg.open {
+    background: var(--surface-3);
+    color: var(--fg);
+  }
+  .seg.open {
+    box-shadow: inset 0 0 0 1px var(--accent);
   }
   .tb:hover:not(:disabled),
   .tb.open {
