@@ -925,12 +925,12 @@ test('dashboard grid: gridCols, rowHeight, tabletCols and phoneCols cleaned on t
   Object.assign(require('../nodes/lib/hub')(fakeRED()).hub.app, keep); // back to the shared base
 });
 
-test('the three copies of the grid clean-up (ui/src/lib/grid.js, nodes/tessera.js, nodes/tessera.html) agree (#148)', async () => {
+test('the generated copies of the grid clean-up (runtime, editor) agree with ui/src/lib/grid.js (#148, #149)', async () => {
   const G = await import('../ui/src/lib/grid.js');
   const html = require('node:fs').readFileSync(require('node:path').join(__dirname, '../nodes/tessera.html'), 'utf8');
-  const src = html.match(/function cleanGridConfig\(c\) \{[\s\S]*?\n  \}\n/)[0];
+  const src = html.match(/\/\/ shared:grid\n([\s\S]*?)\/\/ \/shared:grid/)[1];
   const editor = new Function(`${src}; return cleanGridConfig;`)();
-  const runtime = require('../nodes/tessera.js').cleanGridConfig;
+  const runtime = require('../nodes/lib/shared/grid.js').cleanGridConfig;
   const samples = [
     undefined,
     null,

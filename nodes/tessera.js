@@ -4,21 +4,9 @@
 
 const tessera = require('./lib/hub');
 
-// The grid (#74, #148): 4–48 columns, rows of 16–240 px; tablet columns 4–16 (0 = follow the desktop
-// grid) and phone columns 2–8 (default 4). Same rules as ui/src/lib/grid.js and the editor bridge in
-// nodes/tessera.html (test/runtime.test.js checks the three agree).
-function cleanGridConfig(c) {
-  const whole = (v, min, max, def) => {
-    const n = Math.round(Number(v));
-    return n > 0 ? Math.min(max, Math.max(min, n)) : def;
-  };
-  return {
-    gridCols: whole(c.gridCols, 4, 48, 12),
-    rowHeight: whole(c.rowHeight, 16, 240, 104),
-    tabletCols: whole(c.tabletCols, 4, 16, 0),
-    phoneCols: whole(c.phoneCols, 2, 8, 4),
-  };
-}
+// The grid (#74, #148): 4–48 columns, rows of 16–240 px, tablet 4–16 (0 = follow the desktop grid), phone 2–8.
+// Generated from ui/src/lib/grid.js (ui/scripts/build-shared.mjs).
+const { cleanGridConfig } = require('./lib/shared/grid');
 
 module.exports = function (RED) {
   const { hub, registered, mountStatic, cleanRegions, num, pick, NAV_STYLES, PAGE_LAYOUTS } = tessera(RED);
@@ -152,4 +140,3 @@ module.exports = function (RED) {
   RED.nodes.registerType('tessera-notification', NotificationNode);
   registered.add('tessera-notification');
 };
-module.exports.cleanGridConfig = cleanGridConfig;

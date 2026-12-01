@@ -3,7 +3,7 @@
 // (tabletCols, phoneCols). Widget positions and sizes are in grid units, so changing the grid
 // converts them to keep each page's look. Pure functions shared by the dashboard, the builder and
 // the tests (test/grid.test.js). The runtime (nodes/tessera.js) and the editor bridge
-// (nodes/tessera.html) clean the same values: keep the three in step (test/grid.test.js checks it).
+// (nodes/tessera.html) use generated copies of this file (ui/scripts/build-shared.mjs, test/shared.test.js).
 // The dashboard downloads this file: conversions (builder only) are in grid-convert.js.
 
 export const COLS_MIN = 4;
@@ -42,6 +42,12 @@ export const cleanTablet = (v) => whole(v, TABLET_MIN, TABLET_MAX, 0);
 
 /** Phone columns: 2–8, default 4. */
 export const cleanPhone = (v) => whole(v, PHONE_MIN, PHONE_MAX, 4);
+
+/** The grid keys of a tessera-base config (runtime and editor): { gridCols, rowHeight, tabletCols, phoneCols }. */
+export const cleanGridConfig = (c) => {
+  const { cols, rowHeight } = cleanGrid(c.gridCols, c.rowHeight);
+  return { gridCols: cols, rowHeight, tabletCols: cleanTablet(c.tabletCols), phoneCols: cleanPhone(c.phoneCols) };
+};
 
 /** A width of `cols` desktop columns on a tablet of `tablet` columns (round, 1..tablet). */
 export const tabletSpan = (width, cols, tablet) => Math.min(tablet, Math.max(1, Math.round((width * tablet) / cols)));
