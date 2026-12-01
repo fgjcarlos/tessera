@@ -92,6 +92,61 @@ for (const theme of ['dark', 'light']) {
       expectDesktop(await boxes(page));
     });
   });
+
+  test.describe(`builder preview rotation, ${theme} theme`, () => {
+    test.use({ viewport: { width: 1600, height: 1000 } });
+
+    test('rotate Phone and Tablet to landscape', async ({ page }, testInfo) => {
+      await page.addInitScript((t) => localStorage.setItem('tessera.theme', t), theme);
+      await page.goto('/tessera/?edit=1#/preview');
+      await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+      await ready(page);
+      const buttons = page.getByRole('group', { name: 'Device preview' });
+      const pick = (name) => buttons.getByRole('button', { name }).click();
+      const rotate = buttons.getByRole('button', { name: /^Rotate to/ });
+      const shot = async (name) =>
+        testInfo.attach(`${theme}-${name}`, { body: await page.screenshot(), contentType: 'image/png' });
+
+      // no rotation on Desktop
+      await expect(rotate).toHaveCount(0);
+
+      // phone: landscape is 844 px wide and, like a real device, shows the tablet layout
+      await pick('Phone');
+      await expect(rotate).toHaveAccessibleName('Rotate to landscape');
+      await expect(rotate).toHaveAttribute('aria-pressed', 'false');
+      await expect(frame(page)).toHaveCSS('width', '390px');
+      await rotate.click();
+      await expect(rotate).toHaveAccessibleName('Rotate to portrait');
+      await expect(rotate).toHaveAttribute('aria-pressed', 'true');
+      await expect(frame(page)).toHaveAttribute('data-device-frame', 'phone');
+      await expect(frame(page)).toHaveCSS('width', '844px');
+      expect(await page.evaluate(() => innerWidth)).toBe(1600);
+      await ready(page);
+      expectTablet(await boxes(page));
+      await shot('phone-landscape');
+      await rotate.click();
+      await expect(frame(page)).toHaveCSS('width', '390px');
+      await ready(page);
+      expectPhone(await boxes(page), 390);
+
+      // tablet: landscape is 1024 px wide and shows the desktop layout
+      await pick('Tablet');
+      await expect(frame(page)).toHaveCSS('width', '768px');
+      await rotate.click();
+      await expect(frame(page)).toHaveAttribute('data-device-frame', 'tablet');
+      await expect(frame(page)).toHaveCSS('width', '1024px');
+      await ready(page);
+      expectDesktop(await boxes(page));
+      await shot('tablet-landscape');
+
+      // another device starts in portrait again, and Desktop has no rotation
+      await pick('Phone');
+      await expect(frame(page)).toHaveCSS('width', '390px');
+      await pick('Desktop');
+      await expect(frame(page)).toHaveCount(0);
+      await expect(rotate).toHaveCount(0);
+    });
+  });
 }
 
 // Outside the builder the layout follows the window, as before: the page is next to the sidebar nav
