@@ -57,6 +57,17 @@ test('embed: loads the page Node-RED serves', async ({ page }) => {
   await expect(frame.locator('#c')).toHaveText(/\d\d:\d\d:\d\d/);
 });
 
+// #139: the embedded report follows the dashboard theme (the Embed widget posts it to the frame).
+test('embed: the report follows the dashboard theme, also when it changes', async ({ page }) => {
+  await page.addInitScript(() => window === window.top && localStorage.setItem('tessera.theme', 'dark'));
+  await page.goto('/tessera/#/media');
+  const body = cell(page, 'm_embed').frameLocator('iframe').locator('body');
+  const bg = () => body.evaluate((b) => getComputedStyle(b).backgroundColor);
+  await expect.poll(bg).toBe('rgb(18, 21, 25)'); // --surface, dark
+  await page.getByRole('button', { name: 'Toggle theme' }).click();
+  await expect.poll(bg).toBe('rgb(255, 255, 255)'); // --surface, light
+});
+
 test('no widget of the page shows an error or a skeleton', async ({ page }) => {
   await page.goto('/tessera/#/media');
   await expect(page.locator('[data-cell]')).toHaveCount(4);

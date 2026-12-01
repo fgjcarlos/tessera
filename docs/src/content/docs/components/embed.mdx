@@ -22,6 +22,19 @@ Another web page in a tile: a Grafana panel, a report, the web interface of a ma
 | `allowPopups` | boolean | `false` | Let the page open pop-ups and new tabs |
 | `allowSameOrigin` | boolean | `false` | Let the page keep its origin: cookies, logins, storage |
 
+## Theme
+
+The tile tells the page which theme the dashboard is using, so an embedded page can match it. On load and every time the theme changes, the widget posts a message to the frame (the page is not reloaded):
+
+```js
+// in the embedded page
+addEventListener('message', (e) => {
+  if (e.data?.tessera === 'theme') document.documentElement.dataset.theme = e.data.theme; // 'dark' | 'light'
+});
+```
+
+Check `e.source === parent` if you want to ignore other senders. Pages that don't listen simply ignore it; the message carries nothing but `dark` or `light`. The example flow's report page (*Media & forms*) does exactly this.
+
 ## Input
 
 ```js
