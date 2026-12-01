@@ -416,3 +416,41 @@ test('plain behaviour is intact: double-click edits in place, a drag still moves
   await expect(menu(page)).toHaveCount(0);
   await expect(menu(page, 'Page menu')).toHaveCount(0);
 });
+
+test('rotating a preview: a landscape tablet shows the desktop layout (Arrange and Add widget… work), a landscape phone the tablet one (they do not)', async ({
+  page,
+}) => {
+  await open(page);
+  const rotate = page.getByRole('button', { name: 'Rotate to landscape' });
+  const enabled = async (on) => {
+    await page.keyboard.press('Control+a');
+    await cell(page, 'a').click({ button: 'right' });
+    const arrange = item(page, 'Arrange');
+    if (on) await expect(arrange).not.toHaveAttribute('aria-disabled', 'true');
+    else await expect(arrange).toHaveAttribute('aria-disabled', 'true');
+    await page.keyboard.press('Escape');
+    // the page itself (the board), whatever the layout puts under a point
+    await page
+      .locator('.board')
+      .first()
+      .evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        const init = { bubbles: true, cancelable: true, button: 2, clientX: r.left + 4, clientY: r.bottom - 4 };
+        el.dispatchEvent(new MouseEvent('contextmenu', init));
+      });
+    const add = item(page, 'Add widget…', menu(page, 'Page menu'));
+    if (on) await expect(add).not.toHaveAttribute('aria-disabled', 'true');
+    else await expect(add).toHaveAttribute('aria-disabled', 'true');
+    await page.keyboard.press('Escape');
+  };
+
+  await page.getByRole('button', { name: 'Tablet (768 px)' }).click();
+  await enabled(false); // portrait: the tablet layout
+  await rotate.click();
+  await enabled(true); // 1024 px: the desktop layout
+
+  await page.getByRole('button', { name: 'Phone (390 px)' }).click(); // back to portrait
+  await enabled(false);
+  await page.getByRole('button', { name: 'Rotate to landscape' }).click();
+  await enabled(false); // 844 px: the tablet layout
+});

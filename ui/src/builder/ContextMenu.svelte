@@ -21,7 +21,7 @@
     arrangeRegion,
   } from '../lib/layout.svelte.js';
   import { styleKeys } from '../lib/style.js';
-  import { preview } from './preview.svelte.js';
+  import { shown as layoutShown } from './preview.svelte.js';
   import { ARRANGE } from './arrange.js';
   import { requestPalette } from './palette-request.svelte.js';
 
@@ -37,7 +37,7 @@
   // ------------------------------------------------------------ entries
   // { label, keys (aria-keyshortcuts), run, disabled, title, danger, sub: [entries] } or { sep: true }
   function widgetEntries(ids) {
-    const desktop = preview.device === 'desktop'; // the tablet and phone previews don't move cells
+    const desktop = layoutShown() === 'desktop'; // the layouts of a tablet and a phone don't move cells (a landscape tablet shows the desktop one)
     const arrange = !!arrangeRegion(ids) && desktop;
     const hide = (device) => {
       const all = ids.every((id) => geom(byId[id]).hideOn.includes(device));
@@ -101,8 +101,8 @@
     { label: 'Paste', keys: 'Control+V', disabled: !canPaste() || !page, run: () => paste(page.id) },
     {
       label: 'Add widget…',
-      disabled: preview.device !== 'desktop',
-      title: preview.device !== 'desktop' ? 'Switch to Desktop to add widgets' : undefined,
+      disabled: layoutShown() !== 'desktop',
+      title: layoutShown() !== 'desktop' ? 'Switch to Desktop to add widgets' : undefined,
       run: requestPalette,
     },
     {
