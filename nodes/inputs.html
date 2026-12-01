@@ -5,6 +5,7 @@
   // the Node-RED Flow Library parses this file statically to list the nodes.
   // Shared helpers live in the core set's file (tessera.html).
   const iconField = (id) => window.TesseraEditor.iconField(id);
+  const commonRows = (node, opts) => window.TesseraEditor.commonRows(node, opts);
 
   RED.nodes.registerType('tessera-dropdown', {
     category: 'tessera',
@@ -41,6 +42,7 @@
       return this.name || this.label || 'dropdown';
     },
     oneditprepare: function () {
+      commonRows(this);
       iconField('node-input-uiIcon');
       $('#node-input-options-list').css('min-height', '140px').editableList({
         sortable: true,
@@ -117,6 +119,7 @@
       return this.name || this.label || 'input';
     },
     oneditprepare: function () {
+      commonRows(this);
       iconField('node-input-uiIcon');
       $('#node-input-mode').on('change', function () {
         $('.tessera-input-num').toggle(this.value === 'number');
@@ -158,6 +161,7 @@
     },
     outputLabels: ['picked date or time'],
     oneditprepare: function () {
+      commonRows(this);
       iconField('node-input-uiIcon');
       $('#node-input-mode').on('change', function () {
         var ph = this.value === 'time' ? 'HH:MM' : 'YYYY-MM-DD';
@@ -199,6 +203,7 @@
     },
     outputLabels: ['submitted values'],
     oneditprepare: function () {
+      commonRows(this);
       iconField('node-input-uiIcon');
       var types = ['text', 'number', 'select', 'toggle', 'date'];
       var optionsText = function (o) {
@@ -279,10 +284,7 @@
   <div class="form-row node-input-options-row"><label style="width:100%">Options <small style="opacity:.7">— or send <code>msg.options</code> at runtime</small></label><ol id="node-input-options-list"></ol></div>
   <div class="form-row"><label for="node-input-topic">Topic</label><input type="text" id="node-input-topic"></div>
   <div class="form-row"><label>&nbsp;</label><label for="node-input-passthru" style="width:auto"><input type="checkbox" id="node-input-passthru" style="width:auto"> Pass input messages through</label></div>
-  <div class="form-row"><label for="node-input-region">Region</label><select id="node-input-region" style="width:180px"><option value="main">Main grid</option><option value="side">Sidebar</option><option value="band">Top band</option><option value="left">Left column</option><option value="right">Right column</option><option value="col2">Second column</option></select></div>
-  <div class="form-row"><label>Size</label><input type="number" id="node-input-width" style="width:70px"> × <input type="number" id="node-input-height" style="width:70px"> &nbsp; Order <input type="number" id="node-input-order" style="width:70px"></div>
-  <div class="form-row"><label>Phone</label>Hide on <select multiple size="2" id="node-input-hideOn" style="width:90px;vertical-align:middle" title="Ctrl/Cmd-click to pick both"><option value="phone">phone</option><option value="tablet">tablet</option></select> &nbsp; Order <input type="number" id="node-input-phoneOrder" style="width:70px" min="0" title="position on phones (empty: reading order)"> Rows <input type="number" id="node-input-phoneHeight" style="width:70px" min="1" title="height on phones (empty: same as desktop)"></div>
-  <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
+  <div data-tessera-rows></div>
 </script>
 
 <script type="text/html" data-help-name="tessera-dropdown">
@@ -321,10 +323,7 @@
   <div class="form-row"><label for="node-input-sendOn">Send</label><select id="node-input-sendOn" style="width:240px"><option value="enter">on Enter or leaving the field</option><option value="change">while typing (after a pause)</option></select></div>
   <div class="form-row"><label for="node-input-topic">Topic</label><input type="text" id="node-input-topic"></div>
   <div class="form-row"><label>&nbsp;</label><label for="node-input-passthru" style="width:auto"><input type="checkbox" id="node-input-passthru" style="width:auto"> Pass input messages through</label></div>
-  <div class="form-row"><label for="node-input-region">Region</label><select id="node-input-region" style="width:180px"><option value="main">Main grid</option><option value="side">Sidebar</option><option value="band">Top band</option><option value="left">Left column</option><option value="right">Right column</option><option value="col2">Second column</option></select></div>
-  <div class="form-row"><label>Size</label><input type="number" id="node-input-width" style="width:70px"> × <input type="number" id="node-input-height" style="width:70px"> &nbsp; Order <input type="number" id="node-input-order" style="width:70px"></div>
-  <div class="form-row"><label>Phone</label>Hide on <select multiple size="2" id="node-input-hideOn" style="width:90px;vertical-align:middle" title="Ctrl/Cmd-click to pick both"><option value="phone">phone</option><option value="tablet">tablet</option></select> &nbsp; Order <input type="number" id="node-input-phoneOrder" style="width:70px" min="0" title="position on phones (empty: reading order)"> Rows <input type="number" id="node-input-phoneHeight" style="width:70px" min="1" title="height on phones (empty: same as desktop)"></div>
-  <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
+  <div data-tessera-rows></div>
 </script>
 
 <script type="text/html" data-help-name="tessera-input">
@@ -361,10 +360,7 @@
   <div class="form-row"><label>&nbsp;</label><label for="node-input-resetOnSubmit" style="width:auto"><input type="checkbox" id="node-input-resetOnSubmit" style="width:auto"> Clear the fields after sending</label></div>
   <div class="form-row"><label for="node-input-topic">Topic</label><input type="text" id="node-input-topic"></div>
   <div class="form-row"><label>&nbsp;</label><label for="node-input-passthru" style="width:auto"><input type="checkbox" id="node-input-passthru" style="width:auto"> Pass input messages through</label></div>
-  <div class="form-row"><label for="node-input-region">Region</label><select id="node-input-region" style="width:180px"><option value="main">Main grid</option><option value="side">Sidebar</option><option value="band">Top band</option><option value="left">Left column</option><option value="right">Right column</option><option value="col2">Second column</option></select></div>
-  <div class="form-row"><label>Size</label><input type="number" id="node-input-width" style="width:70px"> × <input type="number" id="node-input-height" style="width:70px"> &nbsp; Order <input type="number" id="node-input-order" style="width:70px"></div>
-  <div class="form-row"><label>Phone</label>Hide on <select multiple size="2" id="node-input-hideOn" style="width:90px;vertical-align:middle" title="Ctrl/Cmd-click to pick both"><option value="phone">phone</option><option value="tablet">tablet</option></select> &nbsp; Order <input type="number" id="node-input-phoneOrder" style="width:70px" min="0" title="position on phones (empty: reading order)"> Rows <input type="number" id="node-input-phoneHeight" style="width:70px" min="1" title="height on phones (empty: same as desktop)"></div>
-  <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
+  <div data-tessera-rows></div>
 </script>
 
 <script type="text/html" data-help-name="tessera-form">
@@ -398,10 +394,7 @@
   <div class="form-row"><label>&nbsp;</label><label for="node-input-required" style="width:auto"><input type="checkbox" id="node-input-required" style="width:auto"> Required (no clear button)</label></div>
   <div class="form-row"><label for="node-input-topic">Topic</label><input type="text" id="node-input-topic"></div>
   <div class="form-row"><label>&nbsp;</label><label for="node-input-passthru" style="width:auto"><input type="checkbox" id="node-input-passthru" style="width:auto"> Pass input messages through</label></div>
-  <div class="form-row"><label for="node-input-region">Region</label><select id="node-input-region" style="width:180px"><option value="main">Main grid</option><option value="side">Sidebar</option><option value="band">Top band</option><option value="left">Left column</option><option value="right">Right column</option><option value="col2">Second column</option></select></div>
-  <div class="form-row"><label>Size</label><input type="number" id="node-input-width" style="width:70px"> × <input type="number" id="node-input-height" style="width:70px"> &nbsp; Order <input type="number" id="node-input-order" style="width:70px"></div>
-  <div class="form-row"><label>Phone</label>Hide on <select multiple size="2" id="node-input-hideOn" style="width:90px;vertical-align:middle" title="Ctrl/Cmd-click to pick both"><option value="phone">phone</option><option value="tablet">tablet</option></select> &nbsp; Order <input type="number" id="node-input-phoneOrder" style="width:70px" min="0" title="position on phones (empty: reading order)"> Rows <input type="number" id="node-input-phoneHeight" style="width:70px" min="1" title="height on phones (empty: same as desktop)"></div>
-  <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
+  <div data-tessera-rows></div>
 </script>
 
 <script type="text/html" data-help-name="tessera-datetime">

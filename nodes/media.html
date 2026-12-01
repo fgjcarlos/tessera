@@ -5,6 +5,7 @@
   // the Node-RED Flow Library parses this file statically to list the nodes.
   // Shared helpers live in the core set's file (tessera.html).
   const iconField = (id) => window.TesseraEditor.iconField(id);
+  const commonRows = (node, opts) => window.TesseraEditor.commonRows(node, opts);
 
   RED.nodes.registerType('tessera-image', {
     category: 'tessera',
@@ -37,6 +38,7 @@
       return this.name || this.label || 'image';
     },
     oneditprepare: function () {
+      commonRows(this);
       iconField('node-input-uiIcon');
     },
   });
@@ -72,6 +74,7 @@
       return this.name || this.label || 'camera';
     },
     oneditprepare: function () {
+      commonRows(this);
       iconField('node-input-uiIcon');
     },
   });
@@ -108,6 +111,7 @@
       return this.name || this.label || 'embed';
     },
     oneditprepare: function () {
+      commonRows(this);
       iconField('node-input-uiIcon');
     },
   });
@@ -122,10 +126,7 @@
   <div class="form-row"><label for="node-input-alt">Description</label><input type="text" id="node-input-alt" placeholder="for screen readers"></div>
   <div class="form-row"><label for="node-input-fit">Fit</label><select id="node-input-fit" style="width:220px"><option value="contain">show the whole image</option><option value="cover">fill the tile (crops)</option></select></div>
   <div class="form-row"><label for="node-input-refresh">Reload every</label><input type="number" id="node-input-refresh" style="width:90px" min="0"> s <span style="opacity:.7">(0: never; URLs only, e.g. a snapshot)</span></div>
-  <div class="form-row"><label for="node-input-region">Region</label><select id="node-input-region" style="width:180px"><option value="main">Main grid</option><option value="side">Sidebar</option><option value="band">Top band</option><option value="left">Left column</option><option value="right">Right column</option><option value="col2">Second column</option></select></div>
-  <div class="form-row"><label>Size</label><input type="number" id="node-input-width" style="width:70px"> × <input type="number" id="node-input-height" style="width:70px"> &nbsp; Order <input type="number" id="node-input-order" style="width:70px"></div>
-  <div class="form-row"><label>Phone</label>Hide on <select multiple size="2" id="node-input-hideOn" style="width:90px;vertical-align:middle" title="Ctrl/Cmd-click to pick both"><option value="phone">phone</option><option value="tablet">tablet</option></select> &nbsp; Order <input type="number" id="node-input-phoneOrder" style="width:70px" min="0" title="position on phones (empty: reading order)"> Rows <input type="number" id="node-input-phoneHeight" style="width:70px" min="1" title="height on phones (empty: same as desktop)"></div>
-  <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
+  <div data-tessera-rows></div>
 </script>
 
 <script type="text/html" data-help-name="tessera-image">
@@ -151,10 +152,7 @@
   <div class="form-row"><label for="node-input-kind">Stream</label><select id="node-input-kind" style="width:240px"><option value="auto">auto (from the URL)</option><option value="mjpeg">MJPEG</option><option value="hls">HLS (.m3u8)</option><option value="video">video (MP4, WebM)</option></select></div>
   <div class="form-row"><label for="node-input-fit">Fit</label><select id="node-input-fit" style="width:220px"><option value="contain">show the whole frame</option><option value="cover">fill the tile (crops)</option></select></div>
   <div class="form-row"><label>&nbsp;</label><label for="node-input-showPower" style="width:auto"><input type="checkbox" id="node-input-showPower" style="width:auto"> On/off button in the tile</label></div>
-  <div class="form-row"><label for="node-input-region">Region</label><select id="node-input-region" style="width:180px"><option value="main">Main grid</option><option value="side">Sidebar</option><option value="band">Top band</option><option value="left">Left column</option><option value="right">Right column</option><option value="col2">Second column</option></select></div>
-  <div class="form-row"><label>Size</label><input type="number" id="node-input-width" style="width:70px"> × <input type="number" id="node-input-height" style="width:70px"> &nbsp; Order <input type="number" id="node-input-order" style="width:70px"></div>
-  <div class="form-row"><label>Phone</label>Hide on <select multiple size="2" id="node-input-hideOn" style="width:90px;vertical-align:middle" title="Ctrl/Cmd-click to pick both"><option value="phone">phone</option><option value="tablet">tablet</option></select> &nbsp; Order <input type="number" id="node-input-phoneOrder" style="width:70px" min="0" title="position on phones (empty: reading order)"> Rows <input type="number" id="node-input-phoneHeight" style="width:70px" min="1" title="height on phones (empty: same as desktop)"></div>
-  <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
+  <div data-tessera-rows></div>
 </script>
 
 <script type="text/html" data-help-name="tessera-camera">
@@ -183,10 +181,7 @@
   <div class="form-row"><label>&nbsp;</label><label for="node-input-allowForms" style="width:auto"><input type="checkbox" id="node-input-allowForms" style="width:auto"> submit forms</label></div>
   <div class="form-row"><label>&nbsp;</label><label for="node-input-allowPopups" style="width:auto"><input type="checkbox" id="node-input-allowPopups" style="width:auto"> open pop-ups and new tabs</label></div>
   <div class="form-row"><label>&nbsp;</label><label for="node-input-allowSameOrigin" style="width:auto"><input type="checkbox" id="node-input-allowSameOrigin" style="width:auto"> keep its origin (cookies, logins). Not for pages served by this Node-RED.</label></div>
-  <div class="form-row"><label for="node-input-region">Region</label><select id="node-input-region" style="width:180px"><option value="main">Main grid</option><option value="side">Sidebar</option><option value="band">Top band</option><option value="left">Left column</option><option value="right">Right column</option><option value="col2">Second column</option></select></div>
-  <div class="form-row"><label>Size</label><input type="number" id="node-input-width" style="width:70px"> × <input type="number" id="node-input-height" style="width:70px"> &nbsp; Order <input type="number" id="node-input-order" style="width:70px"></div>
-  <div class="form-row"><label>Phone</label>Hide on <select multiple size="2" id="node-input-hideOn" style="width:90px;vertical-align:middle" title="Ctrl/Cmd-click to pick both"><option value="phone">phone</option><option value="tablet">tablet</option></select> &nbsp; Order <input type="number" id="node-input-phoneOrder" style="width:70px" min="0" title="position on phones (empty: reading order)"> Rows <input type="number" id="node-input-phoneHeight" style="width:70px" min="1" title="height on phones (empty: same as desktop)"></div>
-  <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
+  <div data-tessera-rows></div>
 </script>
 
 <script type="text/html" data-help-name="tessera-embed">

@@ -24,8 +24,29 @@
       $dl.html(names.map((n) => '<option value="' + n + '">').join(''));
     });
   }
+  // Region, Size, Phone and Name: the rows every widget dialog shares, rendered in place of the template's
+  // `<div data-tessera-rows></div>`. Node-RED fills the fields from the node BEFORE oneditprepare, so the
+  // values are set here; saving reads the fields by id as for any other. `opts`: { name: false } leaves the
+  // Name row to the template, { widthTitle, heightTitle } add tooltips to the Size inputs.
+  const REGIONS = { main: 'Main grid', side: 'Sidebar', band: 'Top band', left: 'Left column', right: 'Right column', col2: 'Second column' };
+  const COMMON_KEYS = ['region', 'width', 'height', 'order', 'hideOn', 'phoneOrder', 'phoneHeight', 'name'];
+  function commonRows(node, opts) {
+    opts = opts || {};
+    const tip = (t) => (t ? ' title="' + t + '"' : '');
+    const regions = Object.keys(REGIONS).map((id) => '<option value="' + id + '">' + REGIONS[id] + '</option>').join('');
+    $('#dialog-form [data-tessera-rows]').replaceWith(
+      '<div class="form-row"><label for="node-input-region">Region</label><select id="node-input-region" style="width:180px">' + regions + '</select></div>' +
+      '<div class="form-row"><label>Size</label><input type="number" id="node-input-width" style="width:70px"' + tip(opts.widthTitle) + '> × <input type="number" id="node-input-height" style="width:70px"' + tip(opts.heightTitle) + '> &nbsp; Order <input type="number" id="node-input-order" style="width:70px"></div>' +
+      '<div class="form-row"><label>Phone</label>Hide on <select multiple size="2" id="node-input-hideOn" style="width:90px;vertical-align:middle" title="Ctrl/Cmd-click to pick both"><option value="phone">phone</option><option value="tablet">tablet</option></select> &nbsp; Order <input type="number" id="node-input-phoneOrder" style="width:70px" min="0" title="position on phones (empty: reading order)"> Rows <input type="number" id="node-input-phoneHeight" style="width:70px" min="1" title="height on phones (empty: same as desktop)"></div>' +
+      (opts.name === false ? '' : '<div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>')
+    );
+    COMMON_KEYS.forEach((k) => {
+      const $f = $('#node-input-' + k).val(node[k] == null ? '' : node[k]);
+      if ($f[0].nodeName === 'INPUT') RED.text.bidi.prepareInput($f); // as the editor does for the fields it binds
+    });
+  }
   // Shared with the other node sets: they call it from oneditprepare only.
-  window.TesseraEditor = { iconField: iconField };
+  window.TesseraEditor = { iconField: iconField, commonRows: commonRows };
 
   RED.nodes.registerType('tessera-base', {
     category: 'config',
