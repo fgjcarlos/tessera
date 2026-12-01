@@ -8,6 +8,8 @@
 // Sections (#106) are items with `section: true`: frames that share cells with the widgets inside them
 // (their members, derived: `membersOf`). They take no room from widgets and widgets none from them; two
 // sections never overlap. Everything below treats the two kinds as separate layers.
+//
+// Lock (#107): an item with `locked: true` is a fixed obstacle for resolve(): never pushed, the others yield.
 
 import { membersOf } from './members.js';
 
@@ -113,11 +115,34 @@ export function clampSection(members, rect) {
   return { col, row, w: right - col, h: below - row };
 }
 
+/** The items with `locked: true` also on the members of the locked sections (a locked frame locks what it holds). */
+export function withLocks(items) {
+  const frames = items.filter((it) => it.section && it.locked && it.col != null && it.row != null);
+  if (!frames.length) return items;
+  const held = new Set(frames.flatMap((s) => membersOf(items, s).map((m) => m.id)));
+  return items.map((it) => (held.has(it.id) && !it.locked ? { ...it, locked: true } : it));
+}
+
+/**
+ * Whether the items `ids` (just moved or resized; `items` already locked with `withLocks`) sit on a locked item
+ * that is not among them, or are wholly inside a locked section (they would become its members): the builder
+ * refuses that position.
+ */
+export const hitsLocked = (items, ids) =>
+  items.some(
+    (a) =>
+      ids.includes(a.id) &&
+      !a.locked &&
+      items.some(
+        (b) => b.locked && !ids.includes(b.id) && (overlap(a, b) || (b.section && membersOf([a], b).length > 0)),
+      ),
+  );
+
 /**
  * Removes overlaps by pushing items down, never up: gaps stay where the user
  * left them. The items in `first` (just moved or resized) keep their place;
  * the others are taken top to bottom and moved just below whatever they hit.
- * Every item must be placed. Returns new objects.
+ * Locked items stay where they are too, whoever hits them. Every item must be placed. Returns new objects.
  */
 export function resolve(items, first = [], cols = COLS) {
   if (!items.some((it) => it.section)) return pushDown(items, first, cols);
@@ -151,9 +176,10 @@ function pushDown(items, first, cols) {
     col: Math.max(0, Math.min(cols - width(it, cols), it.col ?? 0)),
     row: Math.max(0, it.row ?? 0),
   }));
-  const fixed = all.filter((it) => first.includes(it.id));
+  const stays = (it) => it.locked || first.includes(it.id);
+  const fixed = all.filter(stays);
   const rest = all
-    .filter((it) => !first.includes(it.id))
+    .filter((it) => !stays(it))
     .sort((a, b) => a.row - b.row || a.col - b.col || String(a.id).localeCompare(String(b.id)));
   const placed = [...fixed];
   for (const it of rest) {

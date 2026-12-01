@@ -5,7 +5,16 @@
 // pages). The editor stays the source of truth.
 
 import { ui, seedSeries } from './store.svelte.js';
-import { CATALOG, registerExtensions, newWidget, propsFromConfig, configKey, propKey, seriesFor } from './catalog.js';
+import {
+  CATALOG,
+  registerExtensions,
+  newWidget,
+  propsFromConfig,
+  configFromProps,
+  configKey,
+  propKey,
+  seriesFor,
+} from './catalog.js';
 import { REGIONS, regionsOf, regionFor } from './regions.js';
 import {
   autoPlace,
@@ -20,7 +29,10 @@ import {
   membersOf,
   carry,
   clampSection,
+  withLocks,
+  hitsLocked,
 } from './placement.js';
+import { cellFor } from './layers.js';
 import { cleanGrid } from './grid.js';
 import { copyPath, orderAfter } from './pages.js';
 import { convert, sizeIn, rowsIn } from './grid-convert.js';
@@ -64,7 +76,7 @@ export function propsOf(w) {
   const d = layout.active ? layout.cfgDraft[w.id] : null;
   if (!d) return w.props;
   const props = { ...w.props };
-  for (const [k, v] of Object.entries(d)) props[propKey(k)] = v;
+  for (const [k, v] of Object.entries(d)) if (k !== 'locked') props[propKey(k)] = v; // editor-only, not a prop
   return props;
 }
 
@@ -289,7 +301,15 @@ function regionWidgets(pageId, region) {
 }
 const itemOf = (w) => {
   const g = geom(w);
-  return { id: w.id, col: g.col, row: g.row, w: g.width, h: g.height, section: w.type === 'section' };
+  return {
+    id: w.id,
+    col: g.col,
+    row: g.row,
+    w: g.width,
+    h: g.height,
+    section: w.type === 'section',
+    locked: ownLocked(w.id),
+  };
 };
 
 // ------------------------------------------------------------ sections (#106)
@@ -302,7 +322,82 @@ function siblings(id) {
   const d = layout.draft[id];
   if (!d?.page) return [];
   const region = regionFor(d.region, layoutOf(d.page));
-  return isGrid(region) ? regionWidgets(d.page, region).map(itemOf) : [];
+  return isGrid(region) ? withLocks(regionWidgets(d.page, region).map(itemOf)) : [];
+}
+
+// ------------------------------------------------------------ lock (#107)
+// `locked` is editor-only node config (default false), edited like any inspector field (`setField`: cfgDraft →
+// `changes().config`), so it never reaches the runtime or the browser. A locked widget can't be moved, resized or
+// deleted from the canvas; the members of a locked section are locked too (derived, `withLocks`). A section that
+// holds a locked widget is frozen as well: moving it would move that widget.
+export function ownLocked(id) {
+  const c = layout.created[id];
+  const v = c && !c.applied ? c.props?.locked : (layout.cfgDraft[id]?.locked ?? layout.cfgBaseline[id]?.locked);
+  return v === true;
+}
+
+// Which widgets are locked by their section, and which sections hold a locked widget: resolved once per change of
+// the drafts (every tile asks), not once per call.
+const lockMap = $derived.by(() => {
+  const inFrame = new Set();
+  const holding = new Set();
+  for (const p of pageList())
+    for (const region of regionsOf(layoutOf(p.id))) {
+      if (!isGrid(region)) continue;
+      const items = withLocks(regionWidgets(p.id, region).map(itemOf));
+      for (const it of items) if (it.locked) inFrame.add(it.id);
+      for (const sec of items)
+        if (sec.section && !sec.locked && sec.col != null && sec.row != null)
+          if (membersOf(items, sec).some((m) => m.locked)) holding.add(sec.id);
+    }
+  return { inFrame, holding };
+});
+
+/** Locked on its own or by the section that frames it. */
+export const isLocked = (id) => ownLocked(id) || lockMap.inFrame.has(id);
+
+/** Can't be moved or resized: locked, or a section that holds a locked widget. */
+export const frozen = (id) => isLocked(id) || lockMap.holding.has(id);
+
+/** Whether the node (or the type, for a widget the editor does not have yet) has the `locked` key: extension types may not. */
+export function lockable(id) {
+  const c = layout.created[id];
+  if (c && !c.applied) return !CATALOG[c.type]?.extension;
+  const cfg = layout.cfgBaseline[id]; // the editor's config: it has the key when the node type defines it
+  return cfg ? 'locked' in cfg : !CATALOG[ui.widgets[id]?.type]?.extension;
+}
+
+/** Lock or unlock widgets: one undo step. */
+export const setLocked = (ids, on) =>
+  step('lock', () =>
+    setField(
+      ids.filter((id) => lockable(id)),
+      'locked',
+      on,
+    ),
+  );
+
+/** A short word on what a gesture skipped, in the toolbar's notice. */
+let hintTimer;
+export function hint(text) {
+  clearTimeout(hintTimer); // a repeated hint lasts 3.5 s from the last one
+  layout.notice = text;
+  // only its own text: a notice set meanwhile by something else (Apply) is left alone
+  hintTimer = setTimeout(() => layout.notice === text && (layout.notice = ''), 3500);
+}
+export const LOCKED_HINT = 'Locked: unlock it to move, resize or delete it (right-click → Unlock)';
+
+/** Whether the drafts put one of `ids` on a locked item (or into a locked section): that position is refused. */
+export const landsOnLocked = (ids) => !!ids.length && hitsLocked(siblings(ids[0]), ids);
+
+/** Run `fn` (it moves or resizes `ids` and settles the page); a result on a locked item is put back. Returns whether it stayed. */
+function keepOff(pageId, ids, fn) {
+  const before = Object.fromEntries(pageWidgets(pageId).map((w) => [w.id, { ...layout.draft[w.id] }]));
+  fn();
+  if (!landsOnLocked(ids)) return true;
+  for (const [id, d] of Object.entries(before)) layout.draft[id] = d;
+  hint('A locked widget is in the way');
+  return false;
 }
 
 /** Ids of the widgets inside section `id` (none for any other widget, or a section without a cell). */
@@ -368,7 +463,7 @@ export function settle(pageId, first = []) {
       continue;
     }
     const cols = grid().cols;
-    const placed = resolve(autoPlace(ws.map(itemOf), cols), first, cols);
+    const placed = resolve(withLocks(autoPlace(ws.map(itemOf), cols)), first, cols);
     for (const it of readingOrder(placed)) {
       place(it.id, it.col, it.row);
       ids.push(it.id);
@@ -428,19 +523,21 @@ export function changeGrid(appId, next) {
 export function nudge(id, dc, dr) {
   const d = layout.draft[id];
   if (!d?.page || !isGrid(regionFor(d.region, layoutOf(d.page)))) return;
+  if (frozen(id)) return hint(LOCKED_HINT);
   step(`nudge:${id}`, () => {
     settle(d.page);
     const g = layout.draft[id];
     const col = Math.max(0, Math.min(grid().cols - g.width, g.col + dc));
     const row = Math.max(0, g.row + dr);
-    settle(d.page, [id, ...moveTo(id, { col, row })]);
+    keepOff(d.page, [id, ...membersIn(id)], () => settle(d.page, [id, ...moveTo(id, { col, row })]));
   });
 }
 
 /** Size or cell from the inspector: keep the widget inside the grid and push what it now covers. */
 export function resizeTo(ids, patch) {
+  if (ids.some(frozen)) hint(LOCKED_HINT);
   step('resize', () => {
-    for (const id of ids) {
+    for (const id of ids.filter((id) => !frozen(id))) {
       const d = layout.draft[id];
       if (!d) continue;
       if (d.page) settle(d.page);
@@ -450,14 +547,18 @@ export function resizeTo(ids, patch) {
       const col = next.col ?? g.col;
       if (col != null) next.col = Math.max(0, Math.min(col, grid().cols - width));
       if (next.row != null) next.row = Math.max(0, next.row);
-      let kids = [];
-      if (isSection(id)) {
-        // a new cell moves the section with its members; a new size can't leave them out
-        const { col, row, ...size } = next;
-        if (col != null || row != null) kids = moveTo(id, { col: col ?? g.col, row: row ?? g.row });
-        if (size.width != null || size.height != null) set(id, keepMembers(id, size));
-      } else set(id, next);
-      if (d.page) settle(d.page, [id, ...kids]);
+      const go = () => {
+        let kids = [];
+        if (isSection(id)) {
+          // a new cell moves the section with its members; a new size can't leave them out
+          const { col, row, ...size } = next;
+          if (col != null || row != null) kids = moveTo(id, { col: col ?? g.col, row: row ?? g.row });
+          if (size.width != null || size.height != null) set(id, keepMembers(id, size));
+        } else set(id, next);
+        if (d.page) settle(d.page, [id, ...kids]);
+      };
+      if (d.page) keepOff(d.page, [id, ...membersIn(id)], go);
+      else go();
     }
   });
 }
@@ -482,7 +583,10 @@ function arrange(name, ids, fn) {
     const all = siblings(ids[0]);
     const picked = ids.map((id) => all.find((it) => it.id === id)).filter(Boolean); // ids of another region are not arranged
     if (picked.length < 2) return;
-    const out = fn(picked, grid().cols);
+    // locked items stay where they are but still count (align to a locked widget, match its size)
+    const out = fn(picked, grid().cols).filter((it) => !frozen(it.id));
+    if (out.length < picked.length) hint(LOCKED_HINT);
+    if (!out.length) return;
     // the members of the sections that move follow them; a section that shrinks (match size) keeps them inside
     const follow = carry(all, Object.fromEntries(out.map((it) => [it.id, { col: it.col, row: it.row }])));
     const now = new Map([...out, ...follow].map((it) => [it.id, it]));
@@ -493,7 +597,9 @@ function arrange(name, ids, fn) {
       const r = clampSection(members, { col: it.col, row: it.row, w: it.w, h: it.h });
       set(it.id, { col: r.col, row: r.row, width: r.w, height: r.h });
     }
-    settle(pageId, [...keepers(out), ...follow.map((k) => k.id)]);
+    keepOff(pageId, [...out.map((it) => it.id), ...follow.map((k) => k.id)], () =>
+      settle(pageId, [...keepers(out), ...follow.map((k) => k.id)]),
+    );
   });
 }
 
@@ -530,8 +636,75 @@ export function sendToPage(ids, pageId) {
 }
 
 export function moveToPage(ids, pageId) {
-  step(`move:${pageId}`, () => sendToPage(ids, pageId));
+  const free = ids.filter((id) => !frozen(id));
+  if (free.length < ids.length) hint(LOCKED_HINT);
+  if (!free.length) return;
+  step(`move:${pageId}`, () => sendToPage(free, pageId));
   layout.selected = [];
+}
+
+// ------------------------------------------------------------ reorder from the layers tree (#107)
+/**
+ * Drop or Alt+arrow in the layers tree: widget `id` goes to `plan.region`, inside the frame of section `plan.section` (null:
+ * loose), before the sibling `plan.before` (null: at the end); see `dropPlan` in layers.js. One undo step; a refusal leaves
+ * the drafts as they were and says why.
+ * - Grid region: the widget takes the cell of the sibling it goes before (below everything, or the first free slot of the
+ *   frame, when it goes last) and settles like a canvas drag onto that cell: the others yield, a section carries its members
+ *   (`moveTo`), free placement is kept (no cell is cleared).
+ * - Stack region: `order` is rewritten (`reorder`), as the canvas does there; the cell goes with `settle`.
+ */
+export function dropLayer(id, plan) {
+  const d = layout.draft[id];
+  if (!d?.page) return;
+  if (frozen(id)) return hint(LOCKED_HINT);
+  if (isSection(id) && !isGrid(plan.region)) return hint('Sections go in grid regions');
+  const pageId = d.page;
+  const tplId = layoutOf(pageId);
+  step('layers', () => {
+    settle(pageId); // cells for widgets without one (pages made before #73)
+    const saved = Object.fromEntries(pageWidgets(pageId).map((w) => [w.id, { ...layout.draft[w.id] }]));
+    const back = () => Object.entries(saved).forEach(([k, v]) => (layout.draft[k] = v));
+    const moved = regionFor(layout.draft[id].region, tplId) !== plan.region;
+
+    if (!isGrid(plan.region)) {
+      const regions = regionsOf(tplId);
+      const ids = regions.flatMap((r) => regionWidgets(pageId, r).map((w) => w.id)).filter((x) => x !== id);
+      let at = plan.before ? ids.indexOf(plan.before) : -1;
+      if (at < 0) {
+        // the end of the region: after the last widget of it and of the regions before
+        const upto = regions.slice(0, regions.indexOf(plan.region) + 1);
+        at = upto.flatMap((r) => regionWidgets(pageId, r).map((w) => w.id)).filter((x) => x !== id).length;
+      }
+      ids.splice(at, 0, id);
+      if (moved) set(id, { region: plan.region, phoneOrder: null }); // the phone position was in the old region
+      reorder(ids);
+      return settle(pageId);
+    }
+
+    const kids = membersIn(id);
+    const me = itemOf(pageWidgets(pageId).find((w) => w.id === id));
+    const cell = cellFor(regionWidgets(pageId, plan.region).map(itemOf), me, plan, grid().cols, kids);
+    if (!cell) return hint('It does not fit inside that section');
+    const frame = plan.section ? membersIn(plan.section) : [];
+    let carried = [];
+    const stayed = keepOff(pageId, [id, ...kids], () => {
+      carried = moveTo(id, { region: plan.region, ...cell, ...(moved ? { phoneOrder: null } : {}) });
+      settle(pageId, [id, ...carried]);
+    });
+    // a position inside a locked section would lock the widget (landsOnLocked sees it as locked already): refused too
+    if (stayed && isLocked(id)) {
+      back();
+      return hint('A locked widget is in the way');
+    }
+    // into a frame: it has to end up inside, and what was inside has to stay there (the others yield to it)
+    if (stayed && plan.section) {
+      const now = membersIn(plan.section);
+      if (!now.includes(id) || !frame.every((m) => now.includes(m))) {
+        back();
+        hint('It does not fit inside that section');
+      }
+    }
+  });
 }
 
 // ------------------------------------------------------------ selection
@@ -543,6 +716,17 @@ export function select(id, additive = false) {
 
 export function clearSelection() {
   layout.selected = [];
+}
+
+// ------------------------------------------------------------ hide in editor (#107)
+/** Widgets the author hid on the edit canvas to reach what is underneath. Builder-local view state: not in the drafts, undo
+ * history or Apply, never sent to the editor or the runtime, and empty again after a reload. */
+const hiddenIds = $state({}); // id -> true (a record, not a SvelteSet: that grew the core chunk by about 35 bytes)
+export const isEditorHidden = (id) => hiddenIds[id] === true;
+
+export function toggleHidden(id) {
+  if (hiddenIds[id]) delete hiddenIds[id];
+  else hiddenIds[id] = true;
 }
 
 // ------------------------------------------------------------ create / duplicate / delete widgets
@@ -610,6 +794,7 @@ export function cancelCreate(id) {
 /** Discard a widget that only exists in the builder (× on its chip). */
 export function discardCreated(id) {
   if (!layout.created[id] || layout.created[id].applied) return;
+  if (isLocked(id)) return hint(LOCKED_HINT);
   step(id, () => {
     delete layout.created[id];
     delete layout.draft[id];
@@ -622,7 +807,7 @@ function source(w) {
   const isNode = !layout.created[w.id] || layout.created[w.id].applied;
   return {
     type: w.type,
-    props: clone(propsOf(w)),
+    props: { ...clone(propsOf(w)), ...(ownLocked(w.id) ? { locked: true } : {}) }, // a copy of a locked widget is locked
     state: w.type === 'chart' ? null : clone(w.state ?? null),
     copyOf: isNode ? w.id : null,
     // the node's config now: the editor falls back to it when the node is gone by the time of the paste
@@ -828,12 +1013,17 @@ export function commitInline(w, key, raw) {
 
 /** Delete widgets (asks first when a node has wires in the editor, and always for a section). */
 export function requestDelete(ids, names) {
+  const free = ids.filter((id) => !isLocked(id));
+  if (free.length < ids.length) hint(LOCKED_HINT);
+  names = names?.filter((_, i) => !isLocked(ids[i]));
+  ids = free;
   if (!ids.length) return;
   const sections = ids.filter(isSection);
   const wired = (list) => list.filter((id) => layout.wired[id] && !layout.created[id]).length;
   // a section always asks (#106): keep the widgets it frames (those not selected too) or delete them with it
   if (sections.length) {
-    const members = [...new Set(sections.flatMap(membersIn))].filter((id) => !ids.includes(id));
+    // a locked widget inside an unlocked section stays: it is not offered for deletion
+    const members = [...new Set(sections.flatMap(membersIn))].filter((id) => !ids.includes(id) && !isLocked(id));
     layout.confirm = { ids, names, sections, members, wired: wired(ids), wiredMembers: wired(members) };
   } else if (wired(ids)) layout.confirm = { ids, names };
   else deleteWidgets(ids);
@@ -1208,7 +1398,13 @@ function onApplied(m) {
     const c = layout.created[temp];
     if (!c) continue;
     layout.created[real] = { ...c, id: real, applied: true, copyOf: null };
+    // the node exists now: from here on its config is read from the baseline (inspector fields, `locked`), as for any node
+    layout.cfgBaseline[real] = {
+      ...configFromProps(c.props),
+      ...(CATALOG[c.type]?.extension ? {} : { locked: c.props?.locked === true }),
+    };
     layout.draft[real] = layout.draft[temp];
+    if (hiddenIds[temp]) (delete hiddenIds[temp], (hiddenIds[real] = true)); // still hidden under its new id
     delete layout.created[temp];
     delete layout.draft[temp];
     seed(real, c.type, c.spec);

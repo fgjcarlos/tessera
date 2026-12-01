@@ -17,7 +17,7 @@ The builder starts from what the Node-RED editor has, including changes you have
 
 ## Add widgets
 
-The **Components** palette on the left lists every widget with its default size, grouped by category (*Indicators*, *Charts*, *Data*, *Controls*, *Inputs*, *Media*, *Feedback*). Collapse the sections you don't use, or search: names, descriptions and tags all match (try *toggle*, *trend* or *setpoint*).
+The **Components** palette on the left (its **Widgets** tab; the other tab is [Layers](#layers)) lists every widget with its default size, grouped by category (*Indicators*, *Charts*, *Data*, *Controls*, *Inputs*, *Media*, *Feedback*). Collapse the sections you don't use, or search: names, descriptions and tags all match (try *toggle*, *trend* or *setpoint*).
 
 **Drag** a widget onto the page — the main grid, a sidebar or a band — and drop it where you want it. It appears straight away with sample data, marked **NEW**. Drop it outside the page to cancel, or click **×** to discard it.
 
@@ -78,6 +78,26 @@ The panel on the right edits whatever is selected, with a live preview on the pa
 - **Delete** removes the selection. If a node is wired to other nodes, the builder asks first; its wires are removed too. Undo in the Node-RED editor brings back the node and its wires. A [section](/tessera/components/section/) always asks, wired or not: **Delete section only** keeps the widgets it frames, **Delete section and N widgets** removes them too, **Cancel** (or Esc) does nothing. With other widgets selected too, the dialog says that those are deleted either way and warns when any node that goes is wired. The × on a section that is not applied yet asks as well. The dialog is keyboard operable (Tab, Enter, Esc; the first focus is on *Delete section only*) and the choice is one undo step.
 - **Sections** (frames that group widgets) move and copy as a block: see [Sections in the builder](/tessera/components/section/#in-the-builder).
 
+### Lock
+
+**Lock** a widget (**Inspector → Layout → Lock position and size**, **Lock** in the [context menu](#context-menu), or the lock in its row of the [Layers](#layers) tab) so it can't be moved, resized or deleted from the canvas until you unlock it. A small lock shows on its tile while you edit; the live dashboard never shows it. Selecting, the inspector's other fields (label, data, style…), inline editing, copy and duplicate keep working: a copy of a locked widget is locked too. Locking is one undo step and, on **Apply**, is written to the node as `locked` (an editor-only setting: it is not a property of the widget and never reaches the browser or the flow's messages).
+
+- **Every way of moving is covered**: dragging (also on the Phone preview, where it reorders), the size handle, the arrow keys, the *Width*, *Height*, *Column*, *Row* and *Region* fields, **Arrange**, **Move to page**, and **Delete** (key, toolbar, context menu, × on a new widget). The toolbar says why when a gesture skips a locked widget. A selection that mixes locked and unlocked widgets moves, resizes or deletes only the unlocked ones; **Arrange** still aligns to a locked widget (or matches its size) without moving it.
+- **A locked widget is an obstacle, not a pushover**: the other widgets yield around it, and dragging or resizing one onto it (or into a locked section) stops at the last free spot. Changing the dashboard grid still converts every widget, locked ones included.
+- **Locking a section locks what it frames**: neither the frame nor the widgets inside it can be moved, resized or deleted. A widget locked inside an unlocked section keeps the section from moving too (it would carry that widget), and *Delete section and N widgets* leaves it out.
+- Extension widgets whose node doesn't define `locked` can't be locked (the toggle is disabled). The node's `locked` key is listed in `catalog.json` for tools that create nodes.
+
+## Layers
+
+The left column has two tabs, **Widgets** (the palette) and **Layers**. Layers lists the page you are editing as a tree: the **page**, its **regions**, the **sections** in them with the widgets they frame, then the loose widgets. Each row has the widget's icon and label (its type when it has none). The order is the page's reading order, the one the canvas has. Only regions that have widgets are listed. The tab you use is not remembered: the builder opens on **Widgets**.
+
+- **Click** a row to select the widget on the page (**Shift** or **Ctrl + click** adds or removes it, as on the canvas). The other way works too: what you select on the page is highlighted in the tree, scrolled into view and its groups opened. Clicking a region or the page opens and closes it.
+- **Search** filters by label or type (*gauge*, *section*…), in any case, every word has to match. The matches keep the groups they are in, and a search shows them even when a group is closed.
+- **Hide in editor** (the eye): the widget disappears from the page you edit, and can't be clicked, so you can reach what is underneath. The tile keeps its place, nothing moves. It is a view of **this builder session only**: it is not stored in the flow, not undoable, never part of **Apply**, never changes the live dashboard, and reloading the builder shows everything again. Hiding a **section** hides its frame; the widgets it frames stay (hide them too if you want them gone).
+- **Lock** (the padlock) locks and unlocks the widget like the [inspector's toggle](#lock), as one undo step, and shows the state: a widget whose section is locked shows the padlock dimmed (*Locked by its section*). It is disabled for widgets that can't be locked.
+- **Drag to reorder** (Desktop view): drag a widget row onto another row to put it **before** it (upper half) or **after** it (lower half); a line shows where it lands. Drop it on a **region** row to move it to the end of that region, or on a **section** row to move it **into** the section's frame, in the first free spot that fits (if it doesn't fit, nothing happens and the toolbar says so; a drop on a member row puts it among the members, and a member dropped on a loose row leaves the frame). Dragging a **section** moves it with its widgets, before or after another section or to the end of a grid region. In a grid region the widget takes the cell of the one it goes before and the others yield around it, exactly as when you drag it there on the page (its position stays free: no cell is cleared); in a sidebar or band-like stack region the order changes. Every drop is one undo step. A locked widget (or a section that holds one) can't be dragged and nothing is pushed onto a locked widget; a section doesn't go in a stack region. Dragging works on the Desktop preview only. A click without moving still selects.
+- **Keyboard**: the tree is an ARIA tree (`role="tree"`). **Tab** enters it on one row (the one you used last); **↑ ↓** move, **→** opens a group and then enters it, **←** closes it and then goes to the parent, **Home** and **End** go to the first and last row, **Alt + ↑ / Alt + ↓** move the widget one place up or down among its siblings (a widget among widgets, a section among sections; the same as a drag, one undo step), **Enter** (or Space) selects the widget, as a click does, or opens and closes a group (**Shift + Enter** adds to the selection). The arrow keys move the focus here, they don't move the selected widget on the page. **Tab** on a row reaches its *Hide* and *Lock* buttons.
+
 ## Context menu
 
 **Right-click** a widget, or select it and press **Shift + F10** (or the **Menu** key), to get its menu. Every entry is an action you already have, with the same shortcut and the same single undo step:
@@ -89,6 +109,7 @@ The panel on the right edits whatever is selected, with a live preview on the pa
 | **Move to page ›** | Lists the other pages; the selection goes below everything on the one you pick. |
 | **Arrange ›** | Align, distribute and match size (see [Arrange](#arrange)) for two or more widgets of the same grid region; *Distribute* needs three. Disabled otherwise, and in the Tablet and Phone previews, which don't move cells. |
 | **Hide on phone**, **Hide on tablet** | Hide the selection on that device (the entry reads **Show on…** when every selected widget is already hidden there). |
+| **Lock** / **Unlock** | Locks the selection (see [Lock](#lock)); the entry reads **Unlock** when every selected widget is locked. |
 | **Delete** (Del) | Deletes the selection, asking first for wired nodes. |
 
 Right-clicking a widget that isn't selected selects it first; right-clicking inside a multi-selection keeps it, and the menu acts on all of it. **Right-click on the empty page** (or Shift + F10 with nothing selected) offers **Paste**, **Add widget…** (shows the Components palette and focuses its search; needs the Desktop preview, like dragging from the palette) and **Select all**.
@@ -170,9 +191,13 @@ The **?** button in the toolbar lists them too.
 |---|---|
 | Click / Shift + click | Select / add to the selection |
 | Ctrl + A | Select every widget on the page |
+| In the Layers tree: ↑ ↓ → ← Home End | Move over the rows, open and close groups, go to the parent |
+| In the Layers tree: Enter | Select the widget (Shift + Enter adds), or open / close a group |
+| In the Layers tree: Alt + ↑ ↓ | Move the widget one place up or down among its siblings |
 | Enter / double-click | Edit the title (a Text: its text; a Button: its caption) in place. Enter saves, Esc cancels |
 | Drag | Move (drop on a page link to move it to that page) |
 | Corner handle | Resize |
+| Arrow keys | Move the selected widget one cell |
 | 2+ widgets selected | Align, distribute and match size (to the first selected) from the bar above the toolbar |
 | Delete | Delete the selection |
 | Ctrl + D | Duplicate the selection |

@@ -19,6 +19,7 @@ const ENTRIES = [
   'Arrange',
   'Hide on phone',
   'Hide on tablet',
+  'Lock',
   'Delete',
 ];
 
@@ -72,7 +73,16 @@ test('right-click opens the widget menu with its entries, shortcut hints and the
   // disabled, not hidden: nothing copied yet, one widget selected
   for (const name of ['Paste', 'Paste style', 'Arrange'])
     await expect(item(page, name)).toHaveAttribute('aria-disabled', 'true');
-  for (const name of ['Duplicate', 'Copy', 'Copy style', 'Move to page', 'Hide on phone', 'Hide on tablet', 'Delete'])
+  for (const name of [
+    'Duplicate',
+    'Copy',
+    'Copy style',
+    'Move to page',
+    'Hide on phone',
+    'Hide on tablet',
+    'Lock',
+    'Delete',
+  ])
     await expect(item(page, name)).not.toHaveAttribute('aria-disabled', 'true');
   await item(page, 'Paste').click({ force: true }); // a disabled entry does nothing and keeps the menu open
   await expect(menu(page)).toBeVisible();

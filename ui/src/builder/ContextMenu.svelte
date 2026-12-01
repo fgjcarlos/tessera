@@ -19,6 +19,9 @@
     moveToPage,
     setHidden,
     arrangeRegion,
+    lockable,
+    ownLocked,
+    setLocked,
   } from '../lib/layout.svelte.js';
   import { styleKeys } from '../lib/style.js';
   import { shown as layoutShown } from './preview.svelte.js';
@@ -44,6 +47,7 @@
       return { label: `${all ? 'Show' : 'Hide'} on ${device}`, run: () => setHidden(ids, device, !all) };
     };
     const others = pages.filter((p) => p.id !== page?.id);
+    const locked = ids.every(ownLocked); // locked by its section alone, a widget offers Lock
     return [
       { label: 'Duplicate', keys: 'Control+D', run: () => duplicate(ids, byId) },
       { label: 'Copy', keys: 'Control+C', run: () => copy(ids, byId) },
@@ -84,6 +88,12 @@
       hide('phone'),
       hide('tablet'),
       { sep: true },
+      {
+        label: locked ? 'Unlock' : 'Lock',
+        disabled: !ids.some(lockable),
+        title: !ids.some(lockable) ? 'This widget type has no lock' : undefined,
+        run: () => setLocked(ids, !locked),
+      },
       {
         label: 'Delete',
         keys: 'Delete',

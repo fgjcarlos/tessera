@@ -1,12 +1,25 @@
 <script>
   // Builder only: the move/resize layer over a widget in edit mode.
-  import { layout, discardCreated, requestDelete, startInline } from '../lib/layout.svelte.js';
+  import {
+    layout,
+    discardCreated,
+    requestDelete,
+    startInline,
+    isLocked,
+    frozen,
+    ownLocked,
+    isEditorHidden,
+  } from '../lib/layout.svelte.js';
+  import Icon from '../lib/Icon.svelte';
   import { REGIONS } from '../lib/regions.js';
   import InlineEditor from './InlineEditor.svelte';
   import { shown } from './preview.svelte.js';
 
   let { w, g, region, ed } = $props();
   const stack = $derived(REGIONS[region].kind === 'stack');
+  // Lock (#107): the badge is part of the edit canvas only (this overlay never renders on the live dashboard)
+  const locked = $derived(isLocked(w.id));
+  const fixed = $derived(frozen(w.id)); // locked, or a section that holds a locked widget
   // Device previews (#105): a widget hidden on the device being previewed stays as a ghost; on the
   // phone its size is its phone rows, and the tablet preview has no resize.
   const ghost = $derived(shown() !== 'desktop' && g.hideOn.includes(shown()) ? shown() : null);
@@ -34,12 +47,14 @@
   class:selected={layout.selected.includes(w.id)}
   class:ghost
   class:frame={w.type === 'section'}
+  class:locked={fixed}
+  class:editor-hidden={isEditorHidden(w.id)}
   data-ghost={ghost ?? undefined}
   onpointerdown={(e) => ed.startMove(e, w)}
   ondblclick={edit}
   role="button"
   tabindex="-1"
-  aria-label="Move {ed.label(w)}"
+  aria-label="Move {ed.label(w)}{locked ? ' (locked)' : ''}"
 >
   <span class="chip" class:show={w.pending}>
     {#if w.pending}<span class="badge">{w.applied ? 'not deployed' : 'new'}</span>{/if}
@@ -48,7 +63,12 @@
     <span class="chip-size">{size}</span>
   </span>
   {#if ghost}<span class="ghost-tag">hidden on {ghost}</span>{/if}
-  {#if w.pending && !w.applied}
+  {#if locked}
+    <span class="lock" role="img" aria-label={ownLocked(w.id) ? 'Locked' : 'Locked by its section'}>
+      <Icon name="lock" size={12} />
+    </span>
+  {/if}
+  {#if w.pending && !w.applied && !locked}
     <button
       class="discard"
       onpointerdown={(e) => e.stopPropagation()}
@@ -60,7 +80,7 @@
     </button>
   {/if}
   <!-- a section's size is its frame: only on the desktop (on phones and in a tablet flow it is a header) -->
-  {#if w.type === 'section' ? shown() === 'desktop' : shown() !== 'tablet'}
+  {#if !fixed && (w.type === 'section' ? shown() === 'desktop' : shown() !== 'tablet')}
     <span
       class="resize"
       onpointerdown={(e) => ed.startResize(e, w, region)}
@@ -172,6 +192,28 @@
   :global(.cell.pending) > .edit-overlay {
     outline: 1.5px dashed color-mix(in srgb, var(--accent) 80%, transparent);
     background: color-mix(in srgb, var(--accent) 5%, transparent);
+  }
+  .edit-overlay.locked {
+    cursor: default;
+  }
+  /* hidden in the layers panel (#107): the tile keeps its cell (nothing reflows) but is neither drawn nor hit-testable,
+     so what is underneath can be reached. Edit canvas only: this overlay never renders on the live dashboard. */
+  :global(.cell:has(> .edit-overlay.editor-hidden)) {
+    visibility: hidden;
+  }
+  .lock {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    display: grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    border-radius: 7px;
+    border: 1px solid var(--line-strong);
+    background: var(--surface-3);
+    color: var(--muted);
+    pointer-events: none;
   }
   .discard {
     position: absolute;

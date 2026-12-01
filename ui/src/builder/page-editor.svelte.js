@@ -16,6 +16,10 @@ import {
   cancelCreate,
   select,
   clearSelection,
+  frozen,
+  hint,
+  landsOnLocked,
+  LOCKED_HINT,
 } from '../lib/layout.svelte.js';
 import { REGIONS, STEPS, sizeOf, snap, regionFor } from '../lib/regions.js';
 import { phoneIds, phoneItem } from '../lib/device.js';
@@ -143,7 +147,8 @@ export function createPageEditor(ctx) {
     e.preventDefault();
     if (!fromPalette) begin(w.id);
     const phone = shown() === 'phone' && !fromPalette;
-    const hint = fromPalette
+    const locked = !fromPalette && frozen(w.id); // a click selects it, a drag only says why
+    const tip = fromPalette
       ? 'Switch to Desktop to add widgets'
       : 'Tablet shows the desktop layout: edit it on Desktop';
     const region = regionFor(geom(w).region, ctx.pg.layout);
@@ -154,12 +159,17 @@ export function createPageEditor(ctx) {
     const { clientX: x0, clientY: y0, shiftKey: shift } = e;
     let moved = fromPalette;
     let lastKey = '';
-    if (moved) s.ghost = { x: x0, y: y0, text: hint };
+    if (moved) s.ghost = { x: x0, y: y0, text: tip };
 
     const move = (ev) => {
       if (!moved && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 5) return;
+      if (locked) {
+        if (!moved) hint(LOCKED_HINT);
+        moved = true;
+        return;
+      }
       moved = true;
-      s.ghost = { x: ev.clientX, y: ev.clientY, text: phone ? label(w) : hint };
+      s.ghost = { x: ev.clientX, y: ev.clientY, text: phone ? label(w) : tip };
       if (!phone) return;
       const zone = document.querySelector(`[data-region="${region}"]`);
       if (!zone) return;
@@ -184,6 +194,7 @@ export function createPageEditor(ctx) {
     if (e.button !== 0) return;
     e.preventDefault();
     if (!fromPalette) begin(w.id);
+    const locked = !fromPalette && frozen(w.id); // a click selects it, a drag only says why
     let lastKey = '';
     let moved = fromPalette;
     let shift = e.shiftKey;
@@ -191,6 +202,8 @@ export function createPageEditor(ctx) {
     const y0 = e.clientY;
     if (moved) s.ghost = { x: x0, y: y0, text: label(w) };
     const base = snapshotDrafts();
+    // the last cell that was not on a locked widget (a drop there is refused: the widget waits at that cell)
+    let good = { region: base[w.id]?.region ?? 'main', col: base[w.id]?.col, row: base[w.id]?.row };
     // which cell of the widget the pointer holds (a palette drag holds the top-left one)
     let grab = { col: 0, row: 0 };
     const own = !fromPalette && e.currentTarget?.closest?.('[data-cell]');
@@ -206,6 +219,11 @@ export function createPageEditor(ctx) {
     const move = (ev) => {
       // a click (no real movement) selects instead of moving
       if (!moved && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 5) return;
+      if (locked) {
+        if (!moved) hint(LOCKED_HINT);
+        moved = true;
+        return;
+      }
       moved = true;
       s.ghost = { x: ev.clientX, y: ev.clientY, text: label(w) };
 
@@ -249,7 +267,12 @@ export function createPageEditor(ctx) {
         lastKey = key;
         restore(base);
         // a section's members move with it (the drafts are back at where they started)
-        const kids = moveTo(w.id, { region, col, row, ...(geom(w).region !== region ? { phoneOrder: null } : {}) });
+        const to = { region, col, row, ...(geom(w).region !== region ? { phoneOrder: null } : {}) };
+        let kids = moveTo(w.id, to);
+        if (landsOnLocked([w.id, ...kids])) {
+          restore(base);
+          kids = moveTo(w.id, good);
+        } else good = to;
         settle(ctx.page.id, [w.id, ...kids]);
         return;
       }
@@ -307,6 +330,7 @@ export function createPageEditor(ctx) {
     if (e.button !== 0) return;
     e.preventDefault();
     e.stopPropagation();
+    if (frozen(w.id)) return hint(LOCKED_HINT);
     const board = e.currentTarget.closest('.board');
     const { cols, colGap, rowGap, colW } = metrics(board);
     begin(w.id);
@@ -331,6 +355,7 @@ export function createPageEditor(ctx) {
     const y0 = e.clientY;
     // a placed widget can't grow past the right edge of the grid
     const maxW = !fixedWidth && cols === COLS && g0.col != null ? COLS - g0.col : COLS;
+    let fit = { width: g0.width, height: g0.height };
 
     track((ev) => {
       const dc = Math.round((ev.clientX - x0) / (colW + colGap));
@@ -340,7 +365,12 @@ export function createPageEditor(ctx) {
       const g = geom(w);
       if (g.width === width && g.height === height) return;
       restore(base);
-      set(w.id, w.type === 'section' ? keepMembers(w.id, { width, height }) : { width, height }); // a section keeps its members
+      const size = w.type === 'section' ? keepMembers(w.id, { width, height }) : { width, height }; // a section keeps its members
+      set(w.id, size);
+      if (landsOnLocked([w.id])) {
+        restore(base);
+        set(w.id, fit); // refused: it keeps the last size that was clear of locked widgets
+      } else fit = size;
       settle(ctx.page.id, [w.id]); // what it now covers is pushed down
     });
   }
