@@ -171,6 +171,12 @@ The same device frame and controls are available on the live dashboard, for auth
 
 Operators never see this: without `?preview` the dashboard has no such button and does not even download the preview. In the Node-RED editor sidebar, the arrow next to **Open dashboard** opens the page as a **Desktop**, **Tablet** or **Phone** preview; a plain click of the button still opens the dashboard as before.
 
+## Sample data
+
+The **Live | Sample** toggle in the toolbar (right of the device buttons) makes every widget on the edit canvas show its **sample** state, the same one the palette previews use (an extension widget shows its `catalog.sample`), charts included. It works in the Desktop, Tablet and Phone previews, and helps to judge a layout before real data arrives, or to take a screenshot for your docs. A widget with no sample (a button, a section) keeps its live state.
+
+Sample is only a view of your builder session: nothing is saved, applied or sent to the flow (*Apply* still says *No changes*), other browsers keep seeing the live dashboard, and a reload goes back to **Live**. While it is on, widgets don't send events: a switch or slider you move in the preview does nothing to the flow. Live data keeps arriving underneath, so **Live** shows the current state at once.
+
 ## Apply and deploy
 
 The toolbar summarises your changes, e.g. *2 new · 1 deleted · 5 changed*.

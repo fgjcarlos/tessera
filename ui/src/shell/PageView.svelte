@@ -139,7 +139,7 @@
         style:--pt={perDevice ? flowRanks[w.id] : null}
         animate:flip={{ duration: editing ? 180 : 0 }}
       >
-        <Widget {w} />
+        <Widget w={editing ? builder.view(w) : w} />
         {#if editing}<builder.CellOverlay {w} {g} {region} {ed} />{/if}
       </div>
     {/each}

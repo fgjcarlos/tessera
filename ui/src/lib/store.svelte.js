@@ -19,8 +19,8 @@ const listeners = new Map(); // chart id -> Set<fn>
 let ws;
 let retry = 0;
 
-/** Hooks for the docs playground: observe emitted events without a server. */
-export const devtools = { onEmit: null };
+/** Hooks for the docs playground (observe emitted events without a server) and the builder's Sample preview (`mute`: send nothing). */
+export const devtools = { onEmit: null, mute: false };
 
 function wsUrl() {
   const proto = location.protocol === 'https:' ? 'wss' : 'ws';
@@ -134,7 +134,7 @@ export function subscribe(id, fn) {
 
 export function emit(id, event, value) {
   devtools.onEmit?.(id, event, value);
-  if (ws?.readyState === 1) ws.send(JSON.stringify({ t: 'event', id, event, value }));
+  if (!devtools.mute && ws?.readyState === 1) ws.send(JSON.stringify({ t: 'event', id, event, value }));
 }
 
 // ------------------------------------------------------------- routing
