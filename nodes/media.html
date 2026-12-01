@@ -195,4 +195,5 @@
   <p>The page is sandboxed: by default it can run scripts and submit forms, but not open pop-ups or keep its origin.
   Some sites refuse to be embedded (<code>X-Frame-Options</code>, <code>frame-ancestors</code>): the frame then stays blank.
   Don't combine <i>scripts</i> and <i>same origin</i> for pages served by this Node-RED: the sandbox would no longer protect the dashboard.</p>
+  <p>The widget posts <code>{ tessera: 'theme', theme: 'dark' | 'light' }</code> to the page on load and whenever the dashboard theme changes, so an embedded page can match it (<code>message</code> event).</p>
 </script>
