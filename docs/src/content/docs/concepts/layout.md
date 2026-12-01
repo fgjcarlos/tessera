@@ -27,9 +27,12 @@ For finer steps, pick another grid for the whole dashboard: in the builder, open
 |---|---|---|
 | **Normal** (default) | 12 | 104 px |
 | **Fine** | 24 | 44 px (two rows and their gap = one normal row) |
-| Custom | 12 or 24 | 32–240 px |
+| **Extra fine** | 48 | 20 px (four rows and their gaps = one normal row) |
+| Custom | any whole number from **4 to 48** | **16–240 px** |
 
-Changing the grid in the builder **converts every widget** (size and cell) and every region's minimum height, so pages keep their look; it's one undo step. Between Normal and Fine the conversion is exact. The *app* config node (`gridCols`, `rowHeight`) has the same settings, but there they're just numbers: the widgets aren't converted.
+The gap between cells is 16 px up to 24 columns and **8 px above**. Values outside the range are clamped (a hand-edited `gridCols: 16` is a valid 16-column grid; only a value that is not a number falls back to 12).
+
+Changing the grid in the builder **converts every widget** (size and cell) and every region's minimum height, so pages keep their look; it's one undo step. Between Normal, Fine and Extra fine the conversion is exact (Normal ↔ Extra fine: 4 rows of 20 px and 3 gaps of 8 px are the 104 px of a normal row); for other counts (12 → 10, say) sizes and cells are rounded and what then overlaps is pushed down. The *app* config node (`gridCols`, `rowHeight`, `tabletCols`, `phoneCols`) has the same settings, but there they're just numbers: the widgets aren't converted.
 
 ## Arrange visually
 
@@ -103,11 +106,22 @@ In the layout editor every region is outlined with a dashed line:
 
 ## Mobile
 
-Below 768 px the grid becomes 4 columns and widgets go one after another in reading order (row by row, left to right), ignoring their columns:
+Below 768 px the grid becomes **4 columns** (configurable, see [Tablet and phone columns](#tablet-and-phone-columns)) and widgets go one after another in reading order (row by row, left to right), ignoring their columns:
 
-- compact widgets (stat, switch, button) that are 3 columns or narrower and 1 row tall take **half** the width;
+- compact widgets (stat, switch, button) that are a quarter of the grid (3 columns of 12) or narrower and 1 row tall (up to 120 px) take **half** the columns;
 - everything else takes the **full** width;
 - page sidebars stack below (right) or above (left) the grid.
+
+### Tablet and phone columns
+
+The *app* config node (and the layout picker → **Grid**, in the builder) sets the columns of each device:
+
+| Setting | Default | Range | Meaning |
+|---|---|---|---|
+| `tabletCols` | `0` | `0`, or **4–16** | Columns of a tablet (768–1023 px). `0` = **follow the desktop grid**: widgets keep their cells, as always. A number: the tablet has its own columns, and widgets **auto-flow in reading order** with their width scaled to that count (rounded, at least 1 and at most the count), with a 16 px gap |
+| `phoneCols` | `4` | **2–8** | Columns of a phone (under 768 px). Compact widgets take half of them (rounded down), the rest all; 12 px gap |
+
+Values outside the range are clamped. A dashboard without these keys looks exactly as before (tablet = desktop grid, phone = 4 columns). The builder's Tablet and Phone previews show the same layout as a window of that width.
 
 ### Per device
 

@@ -853,13 +853,13 @@ test('template: config template as a prop, messages stored, send() is the output
 
 test('free placement: col and row from config (cleaned), or null', async () => {
   const at = create('tessera-stat', { page: page.id, label: 'Placed', col: '3', row: 2 });
-  const far = create('tessera-stat', { page: page.id, label: 'Far', col: 40, row: -5 });
+  const far = create('tessera-stat', { page: page.id, label: 'Far', col: 60, row: -5 });
   const none = create('tessera-stat', { page: page.id, label: 'Flow', col: '', row: '' });
   await sleep(300);
   const ws = await client();
   const w = (n) => ws.inbox[0].widgets.find((x) => x.id === n.id);
   assert.deepEqual([w(at).col, w(at).row], [3, 2]);
-  assert.deepEqual([w(far).col, w(far).row], [23, 0]); // up to 24 columns (#74)
+  assert.deepEqual([w(far).col, w(far).row], [47, 0]); // up to 48 columns (#148)
   assert.deepEqual([w(none).col, w(none).row], [null, null]);
   ws.close();
 });
@@ -883,7 +883,7 @@ test('per-device layout (#105): hideOn, phoneOrder and phoneHeight reach init, c
   ws.close();
 });
 
-test('dashboard grid: gridCols and rowHeight cleaned on the base node; widths up to 24', async () => {
+test('dashboard grid: gridCols, rowHeight, tabletCols and phoneCols cleaned on the base node; widths up to 48', async () => {
   const keep = { ...require('../nodes/lib/hub')(fakeRED()).hub.app };
   create('tessera-base', {
     title: 'Test',
@@ -894,18 +894,86 @@ test('dashboard grid: gridCols and rowHeight cleaned on the base node; widths up
     rowHeight: '44',
   });
   const wide = create('tessera-stat', { page: page.id, label: 'Wide', width: 20, col: 4, row: 0 });
+  const huge = create('tessera-stat', { page: page.id, label: 'Huge', width: 60, col: 4, row: 0 });
   await sleep(300);
   let ws = await client();
-  assert.deepEqual([ws.inbox[0].app.gridCols, ws.inbox[0].app.rowHeight], [24, 44]);
+  const grid = () => {
+    const a = ws.inbox[0].app;
+    return [a.gridCols, a.rowHeight, a.tabletCols, a.phoneCols];
+  };
+  // no per-device keys (a dashboard from before #148): the tablet follows the desktop grid, phones have 4 columns
+  assert.deepEqual(grid(), [24, 44, 0, 4]);
   const w = ws.inbox[0].widgets.find((x) => x.id === wide.id);
   assert.deepEqual([w.width, w.col], [20, 4]);
+  assert.equal(ws.inbox[0].widgets.find((x) => x.id === huge.id).width, 48);
   ws.close();
-  create('tessera-base', { title: 'Test', path: 'tessera', gridCols: 16, rowHeight: 5 });
-  await sleep(300);
-  ws = await client();
-  assert.deepEqual([ws.inbox[0].app.gridCols, ws.inbox[0].app.rowHeight], [12, 32]);
-  ws.close();
+  // odd counts are valid now (they used to fall back to 12); out of range is clamped
+  const base = (cfg) => create('tessera-base', { title: 'Test', path: 'tessera', ...cfg });
+  for (const [cfg, want] of [
+    [{ gridCols: 16, rowHeight: 5 }, [16, 16, 0, 4]],
+    [{ gridCols: '36', rowHeight: '20', tabletCols: '8', phoneCols: 6 }, [36, 20, 8, 6]],
+    [{ gridCols: 99, rowHeight: 999, tabletCols: 40, phoneCols: 1 }, [48, 240, 16, 2]],
+    [{ gridCols: 2, tabletCols: 2, phoneCols: 'x' }, [4, 104, 4, 4]],
+    [{ gridCols: 'x', rowHeight: '', tabletCols: '', phoneCols: '' }, [12, 104, 0, 4]],
+  ]) {
+    base(cfg);
+    await sleep(300);
+    ws = await client();
+    assert.deepEqual(grid(), want, JSON.stringify(cfg));
+    ws.close();
+  }
   Object.assign(require('../nodes/lib/hub')(fakeRED()).hub.app, keep); // back to the shared base
+});
+
+test('the three copies of the grid clean-up (ui/src/lib/grid.js, nodes/tessera.js, nodes/tessera.html) agree (#148)', async () => {
+  const G = await import('../ui/src/lib/grid.js');
+  const html = require('node:fs').readFileSync(require('node:path').join(__dirname, '../nodes/tessera.html'), 'utf8');
+  const src = html.match(/function cleanGridConfig\(c\) \{[\s\S]*?\n  \}\n/)[0];
+  const editor = new Function(`${src}; return cleanGridConfig;`)();
+  const runtime = require('../nodes/tessera.js').cleanGridConfig;
+  const samples = [
+    undefined,
+    null,
+    '',
+    'x',
+    NaN,
+    -3,
+    0,
+    1,
+    2,
+    3,
+    4,
+    7.4,
+    7.5,
+    '8',
+    12,
+    16,
+    17,
+    24,
+    '24',
+    25,
+    36,
+    47,
+    48,
+    49,
+    99,
+    1e9,
+    104,
+    240,
+    999,
+  ];
+  for (const g of samples)
+    for (const r of [undefined, 5, 16, 44.6, 240, 999]) {
+      const one = G.cleanGrid(g, r);
+      const want = {
+        gridCols: one.cols,
+        rowHeight: one.rowHeight,
+        tabletCols: G.cleanTablet(g),
+        phoneCols: G.cleanPhone(g),
+      };
+      assert.deepEqual(runtime({ gridCols: g, rowHeight: r, tabletCols: g, phoneCols: g }), want, `runtime ${g} ${r}`);
+      assert.deepEqual(editor({ gridCols: g, rowHeight: r, tabletCols: g, phoneCols: g }), want, `editor ${g} ${r}`);
+    }
 });
 
 // Extension packages (#69): the example knob, loaded like Node-RED loads a module

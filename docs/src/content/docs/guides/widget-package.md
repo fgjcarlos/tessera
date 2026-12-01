@@ -88,7 +88,7 @@ Without `event`, the module's `send(payload)` is sent from the output as is.
 | `icon` | `puzzle` | A [Lucide](https://lucide.dev/icons/) icon name. |
 | `category` | `extensions` | A palette section: `indicators`, `charts`, `data`, `controls`, `inputs`, `media`, `advanced` or `extensions`. |
 | `description`, `tags` | | Shown and searched in the palette. |
-| `size` | `[3, 2]` | Default width × height, in the normal 12-column grid (scaled for [finer grids](/tessera/concepts/layout/#grid-size)). |
+| `size` | `[3, 2]` | Default width × height, in the normal 12-column grid (scaled for [other grids](/tessera/concepts/layout/#grid-size), 4–48 columns). |
 | `props` | `{}` | Default props of a widget added in the builder. |
 | `sample` | `null` | The state shown in the builder preview, before any message. |
 | `fields` | label and icon | Inspector fields: `{ key, label, type, group }` with `type` one of `text`, `number`, `toggle`, `select` or `segmented` (with `options: [{ value, label }]`), `icon`, `code`. `key` is the node config property. |

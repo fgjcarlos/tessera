@@ -137,3 +137,15 @@ test('per-device layout keys (#105): in every grid widget config and documented 
   for (const w of c.widgets.filter((w) => w.placement === 'grid'))
     for (const k of ['hideOn', 'phoneOrder', 'phoneHeight']) assert.ok(k in w.config, `${w.type}: ${k}`);
 });
+
+test('grid (#148): the app config has the grid and per-device columns, documented in grid (additive)', async () => {
+  const { buildCatalog } = await load();
+  const c = await buildCatalog();
+  assert.equal(c.schemaVersion, 1);
+  for (const [k, v] of Object.entries({ gridCols: 12, rowHeight: 104, tabletCols: 0, phoneCols: 4 }))
+    assert.equal(c.app.config[k].default, v, k);
+  assert.equal(c.grid.columns, 12);
+  assert.equal(c.grid.rowHeight, 104);
+  assert.match(c.grid.perDashboard, /4–48.*16–240.*8 px/s);
+  assert.match(c.grid.deviceColumns, /tabletCols.*0.*4–16.*phoneCols.*2–8.*default 4/s);
+});

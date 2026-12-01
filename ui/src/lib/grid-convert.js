@@ -1,10 +1,16 @@
-// Grid conversions (#74), builder only: kept apart from grid.js so the
+// Grid conversions (#74, #148), builder only: kept apart from grid.js so the
 // dashboard's core bundle doesn't carry them. See grid.js.
-import { GAP, GRIDS, BASE } from './grid.js';
+import { gapOf, GRIDS, BASE } from './grid.js';
 
-// rows: a span of n rows is n·row + (n−1)·gap px; a top edge at row r is r·(row + gap) px.
-const spanRows = (n, from, to) => Math.max(1, Math.round((n * (from + GAP) - GAP + GAP) / (to + GAP)));
-const startRow = (r, from, to) => Math.max(0, Math.round((r * (from + GAP)) / (to + GAP)));
+// rows: n rows (a span) or the n rows above a widget (its row) are n·(row + gap) px; the gap depends
+// on the column count (gapOf). With two gaps, both grids are measured with the smaller one, so the
+// conversion is symmetrical and Normal (104 px) ↔ Extra fine (4 rows of 20 + 3 gaps of 8) is exact.
+const ratio = (n, from, to) => {
+  const g = Math.min(gapOf(from.cols), gapOf(to.cols));
+  return Math.round((n * (from.rowHeight + g)) / (to.rowHeight + g));
+};
+const spanRows = (n, from, to) => Math.max(1, ratio(n, from, to));
+const startRow = (r, from, to) => Math.max(0, ratio(r, from, to));
 
 /**
  * A widget's geometry in another grid, keeping its place and size on screen
@@ -13,9 +19,9 @@ const startRow = (r, from, to) => Math.max(0, Math.round((r * (from + GAP)) / (t
 export function convert(g, from, to) {
   const fx = to.cols / from.cols;
   const width = Math.max(1, Math.min(to.cols, Math.round(g.width * fx)));
-  const out = { ...g, width, height: spanRows(g.height, from.rowHeight, to.rowHeight) };
+  const out = { ...g, width, height: spanRows(g.height, from, to) };
   if (g.col != null) out.col = Math.max(0, Math.min(to.cols - width, Math.round(g.col * fx)));
-  if (g.row != null) out.row = startRow(g.row, from.rowHeight, to.rowHeight);
+  if (g.row != null) out.row = startRow(g.row, from, to);
   return out;
 }
 
@@ -26,7 +32,7 @@ export function sizeIn([w, h], to) {
 }
 
 /** A number of rows (e.g. a region's minimum height) in another grid. */
-export const rowsIn = (n, from, to) => (n ? spanRows(n, from.rowHeight, to.rowHeight) : n);
+export const rowsIn = (n, from, to) => (n ? spanRows(n, from, to) : n);
 
 /** Which preset a grid is, or null (custom). */
 export const presetOf = (g) =>

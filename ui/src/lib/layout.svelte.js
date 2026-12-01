@@ -36,10 +36,10 @@ import { layout, geom, pageGeom, appGeom, gridOf } from './edit-state.svelte.js'
 
 const KEYS = ['width', 'height', 'order', 'region', 'page', 'col', 'row', 'hideOn', 'phoneOrder', 'phoneHeight'];
 const PAGE_KEYS = ['layout', 'regions', 'fit', 'fullWidth', 'title', 'order', 'icon'];
-const APP_KEYS = ['nav', 'kioskRotate', 'title', 'theme', 'accent', 'gridCols', 'rowHeight'];
+const APP_KEYS = ['nav', 'kioskRotate', 'title', 'theme', 'accent', 'gridCols', 'rowHeight', 'tabletCols', 'phoneCols'];
 const hasWindow = typeof window !== 'undefined';
 // Must match BRIDGE in nodes/tessera.html (see the note there).
-export const BRIDGE = 19;
+export const BRIDGE = 20;
 const clone = (v) => JSON.parse(JSON.stringify(v));
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -134,6 +134,8 @@ const pickApp = (a) => ({
   theme: a.theme ?? 'dark',
   accent: a.accent ?? 'teal',
   ...gridOf(a),
+  tabletCols: Number(a.tabletCols) || 0,
+  phoneCols: Number(a.phoneCols) || 4,
 });
 const SNAP = ['draft', 'pageDraft', 'appDraft', 'cfgDraft', 'created', 'deleted', 'createdPages', 'deletedPages'];
 const snapshot = () => Object.fromEntries(SNAP.map((k) => [k, clone(layout[k])]));

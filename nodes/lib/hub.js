@@ -216,11 +216,11 @@ function init(RED) {
           type: ext ? type : type.replace(/^tessera-/, ''),
           page: config.page,
           order: Number(config.order) || 0,
-          // in the dashboard's grid units: up to 24 columns (#74); the browser keeps it inside the grid
-          width: Math.min(24, Math.max(1, Number(config.width) || 3)),
+          // in the dashboard's grid units: up to 48 columns (#148); the browser keeps it inside the grid
+          width: Math.min(48, Math.max(1, Number(config.width) || 3)),
           height: Math.max(1, Number(config.height) || 1),
           // free placement (#73): grid cell of the top-left corner, or null (auto-flow by order)
-          col: cell(config.col, 23),
+          col: cell(config.col, 47),
           row: cell(config.row, 999),
           // per-device layout (#105): hidden on these devices; position and height (rows) on phones
           hideOn: DEVICES.filter((d) => Array.isArray(config.hideOn) && config.hideOn.includes(d)),

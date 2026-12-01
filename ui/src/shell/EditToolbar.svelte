@@ -29,7 +29,17 @@
     changeGrid,
     relink,
   } from '../lib/layout.svelte.js';
-  import { GRIDS, COLUMN_CHOICES, ROW_MIN, ROW_MAX } from '../lib/grid.js';
+  import {
+    GRIDS,
+    COLS_MIN,
+    COLS_MAX,
+    ROW_MIN,
+    ROW_MAX,
+    TABLET_MIN,
+    TABLET_MAX,
+    PHONE_MIN,
+    PHONE_MAX,
+  } from '../lib/grid.js';
   import { presetOf } from '../lib/grid-convert.js';
   import { TEMPLATES, NAV_STYLES, thumbRects as thumb } from '../lib/regions.js';
   import PagesPanel from './PagesPanel.svelte';
@@ -243,10 +253,10 @@
             title="{g.cols} columns, rows of {g.rowHeight} px"
           >
             <svg viewBox="0 0 48 32" width="64" height="43" aria-hidden="true">
-              {#each Array.from({ length: g.cols === 24 ? 8 : 4 }) as _, c (c)}
-                {#each Array.from({ length: g.cols === 24 ? 5 : 3 }) as __, r (r)}
-                  {@const n = g.cols === 24 ? 8 : 4}
-                  {@const m = g.cols === 24 ? 5 : 3}
+              {#each Array.from({ length: g.cols / 3 }) as _, c (c)}
+                {#each Array.from({ length: g.cols / 6 + 1 }) as __, r (r)}
+                  {@const n = g.cols / 3}
+                  {@const m = g.cols / 6 + 1}
                   <rect
                     x={c * (48 / n) + 0.6}
                     y={r * (32 / m) + 0.6}
@@ -263,27 +273,68 @@
       </div>
       <label class="toggle">
         <span>Columns</span>
-        <select
+        <input
           class="num-input"
+          type="number"
+          aria-label="Columns"
+          min={COLS_MIN}
+          max={COLS_MAX}
           value={app.gridCols}
-          onchange={(e) => changeGrid(ui.app.id, { gridCols: Number(e.currentTarget.value) })}
+          onchange={(e) => {
+            changeGrid(ui.app.id, { gridCols: Number(e.currentTarget.value) });
+            e.currentTarget.value = app.gridCols; // out of range: shows what was kept
+          }}
           disabled={!ui.app.id}
-        >
-          {#each COLUMN_CHOICES as c (c)}<option value={c}>{c}</option>{/each}
-        </select>
+        />
         <span>rows of</span>
         <input
           class="num-input"
           type="number"
+          aria-label="Row height"
           min={ROW_MIN}
           max={ROW_MAX}
           value={app.rowHeight}
-          onchange={(e) => changeGrid(ui.app.id, { rowHeight: Number(e.currentTarget.value) })}
+          onchange={(e) => {
+            changeGrid(ui.app.id, { rowHeight: Number(e.currentTarget.value) });
+            e.currentTarget.value = app.rowHeight;
+          }}
           disabled={!ui.app.id}
         />
         <span>px</span>
       </label>
-      <p class="hint">Changing the grid converts every widget so pages keep their look.</p>
+      <label class="toggle">
+        <span>Tablet</span>
+        <select
+          class="num-input"
+          aria-label="Tablet columns"
+          value={app.tabletCols}
+          onchange={(e) => changeApp(ui.app.id, { tabletCols: Number(e.currentTarget.value) })}
+          disabled={!ui.app.id}
+        >
+          <option value={0}>Desktop grid</option>
+          {#each Array.from({ length: TABLET_MAX - TABLET_MIN + 1 }, (_, i) => TABLET_MIN + i) as c (c)}
+            <option value={c}>{c} columns</option>
+          {/each}
+        </select>
+      </label>
+      <label class="toggle">
+        <span>Phone</span>
+        <select
+          class="num-input"
+          aria-label="Phone columns"
+          value={app.phoneCols}
+          onchange={(e) => changeApp(ui.app.id, { phoneCols: Number(e.currentTarget.value) })}
+          disabled={!ui.app.id}
+        >
+          {#each Array.from({ length: PHONE_MAX - PHONE_MIN + 1 }, (_, i) => PHONE_MIN + i) as c (c)}
+            <option value={c}>{c} columns</option>
+          {/each}
+        </select>
+      </label>
+      <p class="hint">
+        Changing the desktop grid converts every widget so pages keep their look. A tablet or phone with its own columns
+        lays widgets out in reading order. Above 24 columns the gap is 8 px.
+      </p>
       <p class="section">Page</p>
       <div class="toggles">
         <label class="toggle">

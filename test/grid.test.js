@@ -8,12 +8,51 @@ test.before(async () => {
   G = { ...(await import('../ui/src/lib/grid.js')), ...(await import('../ui/src/lib/grid-convert.js')) };
 });
 
-test('cleanGrid: 12 or 24 columns, rows within 32–240 px', () => {
+test('cleanGrid (#148): any integer 4–48 columns, rows within 16–240 px', () => {
   assert.deepEqual(G.cleanGrid(24, 48), { cols: 24, rowHeight: 48 });
   assert.deepEqual(G.cleanGrid('24', '64.4'), { cols: 24, rowHeight: 64 });
-  assert.deepEqual(G.cleanGrid(16, 10), { cols: 12, rowHeight: 32 });
+  // odd values are valid now (they used to fall back to 12); out of range is clamped
+  assert.deepEqual(G.cleanGrid(16, 10), { cols: 16, rowHeight: 16 });
+  assert.deepEqual(G.cleanGrid(36.4, 20), { cols: 36, rowHeight: 20 });
+  assert.deepEqual(G.cleanGrid(48, 240), { cols: 48, rowHeight: 240 });
+  assert.deepEqual(G.cleanGrid(4, 16), { cols: 4, rowHeight: 16 });
+  assert.deepEqual(G.cleanGrid(3, 15), { cols: 4, rowHeight: 16 });
+  assert.deepEqual(G.cleanGrid(100, 900), { cols: 48, rowHeight: 240 });
+  // not a number: the defaults
   assert.deepEqual(G.cleanGrid(undefined, ''), { cols: 12, rowHeight: 104 });
-  assert.deepEqual(G.cleanGrid(12, 900), { cols: 12, rowHeight: 240 });
+  assert.deepEqual(G.cleanGrid('x', null), { cols: 12, rowHeight: 104 });
+  assert.deepEqual(G.cleanGrid(-5, 0), { cols: 12, rowHeight: 104 });
+});
+
+test('per-device columns (#148): tablet 4–16 (0 = follow the desktop grid), phone 2–8 (default 4)', () => {
+  assert.equal(G.cleanTablet(undefined), 0);
+  assert.equal(G.cleanTablet(''), 0);
+  assert.equal(G.cleanTablet(0), 0);
+  assert.equal(G.cleanTablet('x'), 0);
+  assert.equal(G.cleanTablet(8), 8);
+  assert.equal(G.cleanTablet('7.6'), 8);
+  assert.equal(G.cleanTablet(2), 4);
+  assert.equal(G.cleanTablet(40), 16);
+  assert.equal(G.cleanPhone(undefined), 4);
+  assert.equal(G.cleanPhone('x'), 4);
+  assert.equal(G.cleanPhone(0), 4);
+  assert.equal(G.cleanPhone(6), 6);
+  assert.equal(G.cleanPhone(1), 2);
+  assert.equal(G.cleanPhone(30), 8);
+});
+
+test('presets and the gap rule (#148): 16 px up to 24 columns, 8 px above', () => {
+  assert.deepEqual(
+    Object.values(G.GRIDS).map((g) => [g.label, g.cols, g.rowHeight]),
+    [
+      ['Normal', 12, 104],
+      ['Fine', 24, 44],
+      ['Extra fine', 48, 20],
+    ],
+  );
+  assert.deepEqual([4, 12, 24, 25, 36, 48].map(G.gapOf), [16, 16, 16, 8, 8, 8]);
+  assert.equal(G.presetOf({ cols: 48, rowHeight: 20 }), 'xfine');
+  assert.equal(G.presetOf({ cols: 36, rowHeight: 20 }), null);
 });
 
 test('convert: normal → fine keeps the place on screen, and back', () => {
@@ -52,4 +91,89 @@ test('sizeIn, rowsIn and presetOf', () => {
       assert.deepEqual(G.convert(f, G.GRIDS.fine, G.GRIDS.normal), g);
     }
   assert.equal(G.presetOf({ cols: 24, rowHeight: 60 }), null);
+});
+
+test('convert (#148): Normal ↔ Extra fine is exact (4 rows of 20 + 3 gaps of 8 = 104 px)', () => {
+  const { normal, fine, xfine } = G.GRIDS;
+  // Fine ↔ Extra fine: a Normal row (2 fine rows) is 4 extra fine rows, both ways
+  assert.deepEqual(G.convert({ width: 8, height: 2, col: 2, row: 2 }, fine, xfine), {
+    width: 16,
+    height: 4,
+    col: 4,
+    row: 4,
+  });
+  assert.deepEqual(G.convert({ width: 16, height: 4, col: 4, row: 4 }, xfine, fine), {
+    width: 8,
+    height: 2,
+    col: 2,
+    row: 2,
+  });
+  for (let h = 1; h < 8; h++)
+    for (let r = 0; r < 8; r++) {
+      const g = { width: 5, height: h, col: 3, row: r };
+      const x = G.convert(g, normal, xfine);
+      assert.deepEqual([x.width, x.col, x.height, x.row], [20, 12, 4 * h, 4 * r]);
+      assert.deepEqual(G.convert(x, xfine, normal), g);
+    }
+  assert.deepEqual(G.sizeIn([3, 1], G.GRIDS.xfine), [12, 4]);
+  assert.equal(G.rowsIn(2, G.GRIDS.normal, G.GRIDS.xfine), 8);
+});
+
+test('convert (#148): any column count; a non-multiple (12 → 10) stays inside and resolves without overlaps', async () => {
+  const P = await import('../ui/src/lib/placement.js');
+  const from = G.GRIDS.normal;
+  const to = { cols: 10, rowHeight: 104 };
+  const items = [
+    { id: 'a', col: 0, row: 0, w: 5, h: 1 },
+    { id: 'b', col: 5, row: 0, w: 5, h: 1 },
+    { id: 'c', col: 10, row: 0, w: 2, h: 1 },
+    { id: 'd', col: 0, row: 1, w: 12, h: 2 },
+  ];
+  const conv = items.map((it) => {
+    const c = G.convert({ width: it.w, height: it.h, col: it.col, row: it.row }, from, to);
+    assert.ok(c.width >= 1 && c.col >= 0 && c.col + c.width <= 10, `${it.id} inside the grid`);
+    return { id: it.id, col: c.col, row: c.row, w: c.width, h: c.height };
+  });
+  const done = P.resolve(conv, [], 10);
+  for (const [i, a] of done.entries())
+    for (const b of done.slice(i + 1))
+      assert.ok(
+        !(a.col < b.col + b.w && b.col < a.col + a.w && a.row < b.row + b.h && b.row < a.row + a.h),
+        `${a.id} overlaps ${b.id}`,
+      );
+  // 4 columns: the narrowest grid
+  assert.deepEqual(G.convert({ width: 12, height: 1, col: 0, row: 0 }, from, { cols: 4, rowHeight: 104 }), {
+    width: 4,
+    height: 1,
+    col: 0,
+    row: 0,
+  });
+});
+
+test('tabletSpan (#148): widths scale to the tablet count (round, clamp 1..count); same count keeps them', () => {
+  assert.equal(G.tabletSpan(12, 12, 8), 8);
+  assert.equal(G.tabletSpan(6, 12, 8), 4);
+  assert.equal(G.tabletSpan(3, 12, 8), 2);
+  assert.equal(G.tabletSpan(1, 12, 4), 1); // never below one column
+  assert.equal(G.tabletSpan(1, 48, 4), 1);
+  assert.equal(G.tabletSpan(24, 48, 16), 8);
+  assert.equal(G.tabletSpan(20, 12, 12), 12); // wider than the grid: clamped
+  for (const w of [1, 4, 7, 12]) assert.equal(G.tabletSpan(w, 12, 12), w);
+});
+
+test('phoneSpan (#148): compact widgets take half the phone columns, the rest all; 4 columns = as before', () => {
+  const old = (w, h, cols, row, compact) => ((w * 12) / cols <= 3 && h * (row + 16) <= 120 && compact ? 2 : 4);
+  for (const cols of [12, 24])
+    for (const row of [32, 44, 80, 104, 110, 240])
+      for (const w of [1, 3, 4, 6, 12, 24])
+        for (const h of [1, 2, 3])
+          for (const compact of [true, false])
+            assert.equal(G.phoneSpan({ width: w, height: h }, cols, row, 4, compact), old(w, h, cols, row, compact));
+  assert.equal(G.phoneSpan({ width: 3, height: 1 }, 12, 104, 6, true), 3);
+  assert.equal(G.phoneSpan({ width: 3, height: 1 }, 12, 104, 2, true), 1);
+  assert.equal(G.phoneSpan({ width: 3, height: 1 }, 12, 104, 6, false), 6);
+  assert.equal(G.phoneSpan({ width: 12, height: 1 }, 12, 104, 6, true), 6);
+  // 48 columns: 4 rows of 20 + gaps of 8 are the 104 px of one Normal row
+  assert.equal(G.phoneSpan({ width: 12, height: 4 }, 48, 20, 4, true), 2);
+  assert.equal(G.phoneSpan({ width: 12, height: 5 }, 48, 20, 4, true), 4);
 });

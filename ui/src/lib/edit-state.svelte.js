@@ -86,10 +86,13 @@ export function appGeom(app) {
     theme: d?.theme ?? app?.theme ?? 'dark',
     accent: d?.accent ?? app?.accent ?? 'teal',
     ...gridOf({ gridCols: d?.gridCols ?? app?.gridCols, rowHeight: d?.rowHeight ?? app?.rowHeight }),
+    // per-device columns (#148), cleaned by the runtime and the builder: 0 = the tablet follows the desktop grid
+    tabletCols: d?.tabletCols ?? app?.tabletCols ?? 0,
+    phoneCols: d?.phoneCols ?? app?.phoneCols ?? 4,
   };
 }
 
-/** The dashboard grid (#74) as { gridCols, rowHeight }, cleaned. */
+/** The dashboard grid (#74, #148) as { gridCols, rowHeight }, cleaned. */
 export function gridOf(a) {
   const g = cleanGrid(a?.gridCols, a?.rowHeight);
   return { gridCols: g.cols, rowHeight: g.rowHeight };
