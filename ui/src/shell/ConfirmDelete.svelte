@@ -6,7 +6,9 @@
   const n = $derived(c?.ids.length ?? 0);
   // sections (#106): what they frame can stay or go with them
   const sections = $derived(c?.sections?.length ?? 0);
-  const kept = $derived(c?.members?.length ?? 0);
+  const kept = $derived(c?.members?.length ?? 0); // framed widgets that are not selected
+  const plain = $derived(n - sections); // widgets selected next to the section(s): deleted either way
+  const noun = $derived(sections === 1 ? 'section' : 'sections');
   const widgets = (k) => `${k} widget${k === 1 ? '' : 's'}`;
   let confirmBtn = $state();
 
@@ -30,21 +32,43 @@
     <p id="del-desc">
       {#if kept}
         {sections === 1 ? 'The section frames' : 'The sections frame'}
-        {widgets(kept)}. Keep {kept === 1 ? 'it' : 'them'} on the page or delete {kept === 1 ? 'it' : 'them'} too. You can
-        undo it with Ctrl+Z.
+        {kept}{plain ? ' other' : ''} widget{kept === 1 ? '' : 's'}. Keep {kept === 1 ? 'it' : 'them'} on the page or delete
+        {kept === 1 ? 'it' : 'them'} too.
+      {:else if plain}
+        {sections === 1 ? 'The section' : `The ${sections} sections`} and the {widgets(plain)} you selected will be deleted.
       {:else}
-        {sections === 1 ? 'The section frames' : 'The sections frame'} no widgets. You can undo it with Ctrl+Z.
+        {sections === 1 ? 'The section frames' : 'The sections frame'} no widgets.
       {/if}
+      {#if kept && plain}
+        You also selected {widgets(plain)}: {plain === 1 ? 'it is' : 'they are'} deleted either way.
+      {/if}
+      {#if c.wired}
+        Some of the nodes you are deleting are wired to other nodes in Node-RED; deleting removes their wires when you
+        apply.
+      {/if}
+      {#if c.wiredMembers}
+        {c.wiredMembers} of the framed widgets {c.wiredMembers === 1 ? 'is' : 'are'} wired to other nodes in Node-RED: deleting
+        them removes their wires too.
+      {/if}
+      You can undo it with Ctrl+Z.
     </p>
     <div class="actions">
       <button class="btn" onclick={() => (layout.confirm = null)}>Cancel</button>
       {#if kept}
         <button class="btn danger" onclick={() => deleteWidgets([...c.ids, ...c.members])}>
-          <Icon name="trash-2" size={15} /> Delete section{sections === 1 ? '' : 's'} and {widgets(kept)}
+          <Icon name="trash-2" size={15} />
+          {plain
+            ? `Delete selection and ${kept} framed widget${kept === 1 ? '' : 's'}`
+            : `Delete ${noun} and ${widgets(kept)}`}
         </button>
       {/if}
       <button class="btn danger" bind:this={confirmBtn} onclick={() => deleteWidgets(c.ids)}>
-        <Icon name="trash-2" size={15} /> Delete section{sections === 1 ? '' : 's'}{kept ? ' only' : ''}
+        <Icon name="trash-2" size={15} />
+        {plain
+          ? kept
+            ? 'Delete selection, keep framed widgets'
+            : 'Delete selection'
+          : `Delete ${noun}${kept ? ' only' : ''}`}
       </button>
     </div>
   {:else}

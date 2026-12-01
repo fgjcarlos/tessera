@@ -1,6 +1,6 @@
 <script>
   // Builder only: the move/resize layer over a widget in edit mode.
-  import { layout, discardCreated, startInline } from '../lib/layout.svelte.js';
+  import { layout, discardCreated, requestDelete, startInline } from '../lib/layout.svelte.js';
   import { REGIONS } from '../lib/regions.js';
   import InlineEditor from './InlineEditor.svelte';
   import { shown } from './preview.svelte.js';
@@ -46,7 +46,7 @@
     <button
       class="discard"
       onpointerdown={(e) => e.stopPropagation()}
-      onclick={() => discardCreated(w.id)}
+      onclick={() => (w.type === 'section' ? requestDelete([w.id], [ed.label(w)]) : discardCreated(w.id))}
       title="Discard this new widget"
       aria-label="Discard {ed.label(w)}"
     >

@@ -97,3 +97,28 @@ test('readingOrder, bottom and firstFree', () => {
   assert.deepEqual(P.firstFree(items, 6, 1, { row: 0, col: 6 }), { row: 1, col: 0 });
   assert.deepEqual(P.firstFree(items, 3, 1, { row: 2, col: 0 }), { row: 2, col: 3 });
 });
+
+test('plain items are laid out the same with or without `section: false` (sections change nothing for widgets)', () => {
+  const plain = [
+    { id: 'a', col: 0, row: 0, w: 6, h: 1 },
+    { id: 'b', col: 6, row: 0, w: 6, h: 2 },
+    { id: 'c', w: 8, h: 1 }, // no cell
+    { id: 'd', col: 0, row: 0, w: 4, h: 1 }, // overlaps a
+    { id: 'e', w: 3, h: 1 },
+  ];
+  const flagged = plain.map((it) => ({ ...it, section: false }));
+  const strip = (items) => items.map(({ section, ...it }) => it); // eslint-disable-line no-unused-vars
+  assert.deepEqual(strip(P.autoPlace(flagged)), P.autoPlace(plain));
+  const placed = P.autoPlace(plain);
+  assert.deepEqual(
+    strip(
+      P.resolve(
+        placed.map((it) => ({ ...it, section: false })),
+        ['d'],
+      ),
+    ),
+    P.resolve(placed, ['d']),
+  );
+  assert.deepEqual(strip(P.readingOrder(placed.map((it) => ({ ...it, section: false })))), P.readingOrder(placed));
+  assert.deepEqual(P.keepers(placed.map((it) => ({ ...it, section: false }))), P.keepers(placed));
+});

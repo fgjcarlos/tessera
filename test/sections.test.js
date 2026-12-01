@@ -64,8 +64,17 @@ test('resolve: a pushed section takes its members along', () => {
   assert.equal(o.far.row, 9);
 });
 
+// mulberry32: the same layouts on every run, so a failure can be reproduced from its message
+const seeded = (seed) => () => {
+  seed = (seed + 0x6d2b79f5) | 0;
+  let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+};
+
 test('resolve: random sections and widgets never overlap their own kind', () => {
-  const rnd = (n) => Math.floor(Math.random() * n);
+  const next = seeded(106);
+  const rnd = (n) => Math.floor(next() * n);
   const hit = (a, b) => a.col < b.col + b.w && b.col < a.col + a.w && a.row < b.row + b.h && b.row < a.row + a.h;
   for (let k = 0; k < 100; k++) {
     const items = Array.from({ length: 10 }, (_, i) => ({
@@ -78,7 +87,20 @@ test('resolve: random sections and widgets never overlap their own kind', () => 
     }));
     const out = P.resolve(items, ['i0', 'i5']);
     for (const a of out)
-      for (const b of out) if (a !== b && !!a.section === !!b.section) assert.ok(!hit(a, b), `${a.id} ${b.id}`);
+      for (const b of out)
+        if (a !== b && !!a.section === !!b.section)
+          assert.ok(
+            !hit(a, b),
+            `${a.id} overlaps ${b.id}\ninput:  ${JSON.stringify(items)}\noutput: ${JSON.stringify(out)}`,
+          );
+  }
+});
+
+test('every page template has `main`, a grid region: where a section sent to another page lands', async () => {
+  const R = await import('../ui/src/lib/regions.js');
+  for (const [id, t] of Object.entries(R.TEMPLATES)) {
+    assert.ok(t.stack.includes('main'), `${id} has main`);
+    assert.equal(R.REGIONS.main.kind, 'grid');
   }
 });
 

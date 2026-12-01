@@ -480,10 +480,9 @@ function arrange(name, ids, fn) {
   step(name, () => {
     settle(pageId); // cells for widgets without one (pages made before #73)
     const all = siblings(ids[0]);
-    const out = fn(
-      ids.map((id) => all.find((it) => it.id === id)),
-      grid().cols,
-    );
+    const picked = ids.map((id) => all.find((it) => it.id === id)).filter(Boolean); // ids of another region are not arranged
+    if (picked.length < 2) return;
+    const out = fn(picked, grid().cols);
     // the members of the sections that move follow them; a section that shrinks (match size) keeps them inside
     const follow = carry(all, Object.fromEntries(out.map((it) => [it.id, { col: it.col, row: it.row }])));
     const now = new Map([...out, ...follow].map((it) => [it.id, it]));
@@ -512,14 +511,17 @@ export const matchTo = (ids, dim) => arrange('match', ids, (items, cols) => matc
 export function sendToPage(ids, pageId) {
   const blocks = ids.filter(isSection).map((id) => ({ id, kids: membersIn(id) }));
   const inBlock = new Set(blocks.flatMap((b) => [b.id, ...b.kids]));
-  const to = (id, order) => set(id, { page: pageId, region: 'main', order, phoneOrder: null });
+  // every template has `main`, a grid region; the first grid region stands in should that ever change
+  const tplRegions = regionsOf(layoutOf(pageId));
+  const region = tplRegions.includes('main') && isGrid('main') ? 'main' : (tplRegions.find(isGrid) ?? 'main');
+  const to = (id, order) => set(id, { page: pageId, region, order, phoneOrder: null });
   let last = Math.max(-1, ...pageWidgets(pageId).map((w) => geom(w).order));
   const loose = ids.filter((id) => !inBlock.has(id));
   loose.forEach((id) => to(id, ++last));
   append(pageId, loose);
   for (const { id, kids } of blocks) {
     const sec = layout.draft[id];
-    const top = bottom(regionWidgets(pageId, 'main').map(itemOf));
+    const top = bottom(regionWidgets(pageId, region).map(itemOf));
     for (const k of kids) set(k, { row: top + layout.draft[k].row - sec.row });
     set(id, { row: top });
     for (const b of [id, ...kids]) to(b, ++last);
@@ -828,15 +830,12 @@ export function commitInline(w, key, raw) {
 export function requestDelete(ids, names) {
   if (!ids.length) return;
   const sections = ids.filter(isSection);
-  // a section always asks (#106): keep its widgets or delete them with it
-  if (sections.length)
-    layout.confirm = {
-      ids,
-      names,
-      sections,
-      members: [...new Set(sections.flatMap(membersIn))].filter((id) => !ids.includes(id)),
-    };
-  else if (ids.some((id) => layout.wired[id] && !layout.created[id])) layout.confirm = { ids, names };
+  const wired = (list) => list.filter((id) => layout.wired[id] && !layout.created[id]).length;
+  // a section always asks (#106): keep the widgets it frames (those not selected too) or delete them with it
+  if (sections.length) {
+    const members = [...new Set(sections.flatMap(membersIn))].filter((id) => !ids.includes(id));
+    layout.confirm = { ids, names, sections, members, wired: wired(ids), wiredMembers: wired(members) };
+  } else if (wired(ids)) layout.confirm = { ids, names };
   else deleteWidgets(ids);
 }
 
