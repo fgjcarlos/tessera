@@ -229,6 +229,9 @@
       grid-column: var(--cs) / span var(--wd) !important;
       grid-row: var(--rs) / span var(--h) !important;
     }
+    :global(.device-frame .cell.hide-tablet) {
+      display: none !important;
+    }
     :global(.device-frame .tflow .cell.placed) {
       grid-column: span var(--wd) !important;
       grid-row: span var(--h) !important;
@@ -255,8 +258,24 @@
     }
   }
 
+  /* per-device hiding (#105) on the live dashboard (the preview: the builder shows ghosts instead): what
+     the window's rules would hide or show follows the frame's width, not the window's */
+  @container device (min-width: 768px) {
+    :global(.device-frame .cell.hide-phone) {
+      display: block !important;
+    }
+  }
+  @container device (max-width: 767px) or (min-width: 1024px) {
+    :global(.device-frame .cell.hide-tablet) {
+      display: block !important;
+    }
+  }
+
   /* phone: its columns (4 by default), compact widgets take half (--w-sm), the phone order and height */
   @container device (max-width: 767px) {
+    :global(.device-frame .cell.hide-phone) {
+      display: none !important;
+    }
     :global(.device-frame .board) {
       gap: 12px !important;
     }

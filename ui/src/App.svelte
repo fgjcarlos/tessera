@@ -19,6 +19,11 @@
   }
   const editing = $derived(layout.active && !!builder);
 
+  // The author's device preview (?preview, #150) is another chunk, also on demand: operators never get it.
+  let preview = $state.raw(null);
+  const previewing = !layout.active && new URLSearchParams(location.search).has('preview');
+  if (previewing) import('./preview/index.js').then((m) => (preview = m));
+
   // In the builder, pages and widgets include unapplied/undeployed changes.
   const pages = $derived(editing ? builder.pageList() : ui.pages);
   const page = $derived(pages.find((p) => p.path === ui.route) ?? pages[0]);
@@ -171,14 +176,16 @@
   >
     {#if page}
       {#if showTitle}<h1 class="mb-4 text-xl font-semibold tracking-tight md:mb-5">{page.title}</h1>{/if}
-      {#if !layout.active}
-        <PageView {page} {widgets} />
-      {:else if builder}
-        <builder.DeviceFrame><PageView {page} {widgets} {builder} /></builder.DeviceFrame>
-      {:else}
+      {@const Frame = builder?.DeviceFrame ?? preview?.Frame}
+      {#snippet view()}<PageView {page} {widgets} {builder} />{/snippet}
+      {#if layout.active && !builder}
         <p class="py-24 text-center text-sm text-muted" role="status">
           {builderError ? `Could not load the builder: ${builderError}` : 'Loading the builder…'}
         </p>
+      {:else if Frame}
+        <Frame>{@render view()}</Frame>
+      {:else if !previewing}
+        {@render view()}
       {/if}
     {:else if ui.status === 'live'}
       <div class="grid place-items-center py-32 text-center">

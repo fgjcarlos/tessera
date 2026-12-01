@@ -842,13 +842,14 @@
   });
 
   // ------------------------------------------------------------ sidebar tab
-  function dashboardUrl(base, page, edit) {
+  // device: open the dashboard in the author's device preview (?preview&device=desktop|tablet|phone, #150)
+  function dashboardUrl(base, page, edit, device) {
     const root = ((RED.settings.httpNodeRoot || '/') + '/').replace(/\/+$/, '/');
-    return root + (base.path || 'tessera').replace(/^\/+|\/+$/g, '') + '/' + (edit ? '?edit=1' : '') + '#/' + encodeURIComponent(page.path || page.id);
+    return root + (base.path || 'tessera').replace(/^\/+|\/+$/g, '') + '/' + (edit ? '?edit=1' : device ? '?preview&device=' + device : '') + '#/' + encodeURIComponent(page.path || page.id);
   }
 
-  function open(base, page, edit) {
-    const w = window.open(dashboardUrl(base, page, edit), edit ? 'tessera-layout' : '_blank');
+  function open(base, page, edit, device) {
+    const w = window.open(dashboardUrl(base, page, edit, device), edit ? 'tessera-layout' : '_blank');
     if (w && edit) windows.add(w);
   }
 
@@ -1068,6 +1069,13 @@
           .on('click', () => open(base, page, true)).appendTo($actions);
         $('<button class="red-ui-button red-ui-button-small" title="Open dashboard"><i class="fa fa-external-link"></i></button>')
           .on('click', () => open(base, page, false)).appendTo($actions);
+        $('<button class="red-ui-button red-ui-button-small" title="Open dashboard as…"><i class="fa fa-caret-down"></i></button>')
+          .on('click', (e) => menu(e, [
+            { label: 'Desktop', onselect: () => open(base, page, false, 'desktop') },
+            { label: 'Tablet', onselect: () => open(base, page, false, 'tablet') },
+            { label: 'Phone', onselect: () => open(base, page, false, 'phone') },
+          ]))
+          .appendTo($actions);
         $('<button class="red-ui-button red-ui-button-small" title="Page actions"><i class="fa fa-ellipsis-h"></i></button>')
           .on('click', (e) => menu(e, [
             { label: 'Edit page…', onselect: () => RED.editor.editConfig('', 'tessera-page', page.id) },
@@ -1086,7 +1094,7 @@
         });
       }
     });
-    $content.append('<p class="tessera-hint"><b>Edit layout</b> opens the page in the builder: drag widgets from the <b>Components</b> palette, move and resize them, change the page layout. <b>Apply</b> turns it into normal edits here (undo with Ctrl+Z); new widgets go to the <b>Tessera UI</b> flow, one group per page, ready to wire. Deploy to publish. The <i class="fa fa-ellipsis-h"></i> menus add, edit, duplicate and delete pages; drag <i class="fa fa-bars"></i> to reorder them.</p>');
+    $content.append('<p class="tessera-hint"><b>Edit layout</b> opens the page in the builder: drag widgets from the <b>Components</b> palette, move and resize them, change the page layout. <b>Apply</b> turns it into normal edits here (undo with Ctrl+Z); new widgets go to the <b>Tessera UI</b> flow, one group per page, ready to wire. Deploy to publish. <i class="fa fa-caret-down"></i> next to <i class="fa fa-external-link"></i> opens the dashboard as a desktop, tablet or phone preview. The <i class="fa fa-ellipsis-h"></i> menus add, edit, duplicate and delete pages; drag <i class="fa fa-bars"></i> to reorder them.</p>');
   }
 
   $('<style>').text(

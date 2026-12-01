@@ -20,7 +20,7 @@ const WIDGETS = fs
   .filter((f) => /^[A-Z]\w*\.svelte$/.test(f) && f !== 'Widget.svelte')
   .map((f) => f.replace('.svelte', ''));
 // must never be in index.html (script, stylesheet or modulepreload)
-const LAZY = [/^builder-/, /^uPlot/, /^hls/, ...WIDGETS.map((n) => new RegExp(`^${n}-`))];
+const LAZY = [/^builder-/, /^preview-/, /^uPlot/, /^hls/, ...WIDGETS.map((n) => new RegExp(`^${n}-`))];
 
 const html = fs.readFileSync(path.join(DIST, 'index.html'), 'utf8');
 const refs = [...html.matchAll(/(?:src|href)="\.\/assets\/([^"]+)"/g)].map((m) => m[1]);

@@ -8,6 +8,7 @@
 // phoneOrder, phoneHeight and a stack region; the second one fits the screen. Per-device hiding is
 // compared by the set of widgets: the preview keeps hidden widgets as ghosts (they take their slot).
 const { test, expect } = require('@playwright/test');
+const { snapshot, sameLayout } = require('../helpers');
 
 const devices = [
   { name: 'Tablet', frame: 'tablet', width: 768, real: 800 },
@@ -23,43 +24,6 @@ const select = async (builder, d) => {
   await expect(builder.locator('[data-device-frame]')).toHaveCSS('width', `${d.width}px`);
 };
 const PAGES = ['parity', 'parity-fit'];
-
-// Every cell: id, and its box relative to its board (x and width as a fraction of the board).
-const REGIONS = ['main', 'band', 'col2', 'side', 'left', 'right'];
-const snapshot = (page) =>
-  page.locator('[data-cell]').evaluateAll(
-    (cells, REGIONS) =>
-      cells
-        .map((c) => {
-          const r = c.getBoundingClientRect();
-          const b = c.closest('.board').getBoundingClientRect();
-          return {
-            id: c.dataset.cell,
-            region: [...c.closest('.board').classList].find((n) => REGIONS.includes(n)),
-            x: (r.x - b.x) / b.width,
-            w: r.width / b.width,
-            y: r.y - b.y,
-            h: r.height,
-            shown: r.width > 0,
-          };
-        })
-        .filter((c) => c.shown),
-    REGIONS,
-  );
-
-const sameLayout = (frame, real) => {
-  const order = (l) => l.sort((a, b) => a.region.localeCompare(b.region) || a.y - b.y || a.x - b.x).map((c) => c.id);
-  expect(order([...frame])).toEqual(order([...real]));
-  const byId = Object.fromEntries(real.map((c) => [c.id, c]));
-  for (const c of frame) {
-    const o = byId[c.id];
-    // fractions differ a little (the gap is in px, the real window has its page padding): 3 %
-    expect(Math.abs(c.x - o.x), `${c.id} x`).toBeLessThan(0.03);
-    expect(Math.abs(c.w - o.w), `${c.id} width`).toBeLessThan(0.03);
-    expect(Math.abs(c.y - o.y), `${c.id} y`).toBeLessThan(2);
-    expect(Math.abs(c.h - o.h), `${c.id} height`).toBeLessThan(2);
-  }
-};
 
 async function load(page, url) {
   await page.goto(url);
