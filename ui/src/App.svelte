@@ -6,6 +6,8 @@
   import Icon from './lib/Icon.svelte';
   import StatusPill from './shell/StatusPill.svelte';
   import ThemeToggle from './shell/ThemeToggle.svelte';
+  import FullscreenToggle from './shell/FullscreenToggle.svelte';
+  import { enterFullscreen } from './lib/fullscreen.svelte.js';
   import PageView from './shell/PageView.svelte';
   import { preload, preloadAll } from './widgets/index.svelte.js';
 
@@ -97,45 +99,20 @@
   const href = (p) => `${layout.active ? '?edit=1' : ''}#/${p.path}`;
   const go = (p) => (location.hash = `#/${p.path}`);
 
-  // ------------------------------------------------------------ kiosk
-  let lastActivity = 0; // no interaction yet: rotation starts right away
-  let showKioskUi = $state(false);
-  let hideTimer;
-  function activity() {
-    lastActivity = Date.now();
-    showKioskUi = true;
-    clearTimeout(hideTimer);
-    hideTimer = setTimeout(() => (showKioskUi = false), 3000);
-  }
-
-  // Rotate pages; pause for 30 s after someone touches the screen.
-  $effect(() => {
-    if (nav !== 'kiosk' || layout.active || !app.kioskRotate || pages.length < 2) return;
-    const t = setInterval(() => {
-      if (Date.now() - lastActivity < 30000) return;
-      const i = pages.findIndex((p) => p.id === page?.id);
-      go(pages[(i + 1) % pages.length]);
-    }, app.kioskRotate * 1000);
-    return () => clearInterval(t);
-  });
-
-  function kioskKeys(e) {
-    if (nav !== 'kiosk' || layout.active || pages.length < 2) return;
-    if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
-    activity();
-    const i = pages.findIndex((p) => p.id === page?.id);
-    const n = pages.length;
-    go(pages[(i + (e.key === 'ArrowRight' ? 1 : n - 1)) % n]);
-  }
+  // ------------------------------------------------------------ kiosk (#151)
+  // Kiosk is the app in full screen: ?kiosk turns it on for this screen, ?kiosk=0 off, else the dashboard's
+  // "Kiosk by default". Browsers only allow full screen after a gesture, so the first click or key asks for it.
+  const flag = new URLSearchParams(location.search).get('kiosk');
+  const kiosk = $derived(!layout.active && (flag === null ? app.kioskDefault : flag !== '0'));
+  const gesture = (e) => kiosk && !e.target.closest?.('[data-fs]') && enterFullscreen(); // the button decides for itself
 </script>
 
 <svelte:window
   onkeydown={(e) => {
     if (e.key === 'Escape') drawer = false;
-    kioskKeys(e);
+    gesture(e);
   }}
-  onpointermove={() => nav === 'kiosk' && activity()}
-  onpointerdown={() => nav === 'kiosk' && activity()}
+  onpointerdown={gesture}
 />
 
 {#snippet brand(compact = false)}
@@ -218,30 +195,7 @@
   {/if}
 {/snippet}
 
-{#if nav === 'kiosk'}
-  <!-- ---------------------------------------------------------------- kiosk -->
-  <div class="chrome-kiosk min-h-dvh">
-    {@render content(true)}
-    {#if !layout.active}
-      <div class="kiosk-hud" class:visible={showKioskUi || ui.status !== 'live'}>
-        <StatusPill compact />
-        {#if pages.length > 1}
-          <span class="flex items-center gap-1.5">
-            {#each pages as p (p.id)}
-              <a
-                href={href(p)}
-                class="kiosk-dot"
-                class:current={p.id === page?.id}
-                aria-label={p.title}
-                aria-current={p.id === page?.id ? 'page' : undefined}
-              ></a>
-            {/each}
-          </span>
-        {/if}
-      </div>
-    {/if}
-  </div>
-{:else if sideNav}
+{#if sideNav}
   <!-- --------------------------------------------- sidebar (+ optional top bar) -->
   <div
     class="chrome-side min-h-dvh"
@@ -264,6 +218,7 @@
         {#if nav === 'sidebar'}
           <StatusPill compact={collapsed} />
           <ThemeToggle />
+          <FullscreenToggle />
         {/if}
         <button
           class="grid size-8 place-items-center rounded-lg text-muted transition-colors hover:bg-surface-2 hover:text-fg"
@@ -299,6 +254,7 @@
         {/if}
         <StatusPill compact />
         <ThemeToggle />
+        <FullscreenToggle />
       </header>
       {@render content(nav === 'sidebar')}
     </div>
@@ -332,6 +288,7 @@
         <div class="ml-auto flex shrink-0 items-center gap-2">
           <StatusPill />
           <ThemeToggle />
+          <FullscreenToggle />
           {#if pages.length > 1}
             <button
               class="-mr-1 grid size-9 place-items-center rounded-lg text-muted hover:bg-surface-2 hover:text-fg md:hidden"
@@ -369,9 +326,6 @@
   .chrome-side {
     --chrome: 56px;
   }
-  .chrome-kiosk {
-    --chrome: 0px;
-  }
   .side-nav {
     width: 16rem;
     transition: width 0.2s ease;
@@ -381,8 +335,7 @@
   }
   @media (min-width: 1024px) {
     /* --edit-left: room for the builder palette while editing */
-    .chrome-top,
-    .chrome-kiosk {
+    .chrome-top {
       padding-left: var(--edit-left, 0px);
       padding-right: var(--edit-right, 0px);
     }
@@ -459,45 +412,5 @@
     from {
       transform: translateX(-100%);
     }
-  }
-
-  /* kiosk: a discreet HUD that appears when someone moves the pointer */
-  .kiosk-hud {
-    position: fixed;
-    right: 16px;
-    bottom: 16px;
-    z-index: 20;
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    padding: 6px 10px 6px 6px;
-    border-radius: 999px;
-    background: color-mix(in srgb, var(--surface) 85%, transparent);
-    border: 1px solid var(--line);
-    backdrop-filter: blur(12px);
-    opacity: 0;
-    transform: translateY(6px);
-    pointer-events: none;
-    transition:
-      opacity 0.3s,
-      transform 0.3s;
-  }
-  .kiosk-hud.visible {
-    opacity: 1;
-    transform: none;
-    pointer-events: auto;
-  }
-  .kiosk-dot {
-    width: 8px;
-    height: 8px;
-    border-radius: 999px;
-    background: var(--line-strong);
-    transition:
-      width 0.2s,
-      background-color 0.2s;
-  }
-  .kiosk-dot.current {
-    width: 20px;
-    background: var(--accent);
   }
 </style>

@@ -18,7 +18,7 @@ export const layout = $state({
   draft: {}, // widget id -> geometry being edited
   pageBaseline: {}, // page id -> { layout, regions, fit, fullWidth, title, order }
   pageDraft: {},
-  appBaseline: {}, // app (tessera-base) id -> { nav, kioskRotate }
+  appBaseline: {}, // app (tessera-base) id -> { nav, kioskDefault }
   appDraft: {},
   cfgBaseline: {}, // widget id -> node config the editor has (inspector fields)
   cfgDraft: {}, // widget id -> { configKey: value } edited in the inspector
@@ -75,13 +75,13 @@ export function pageGeom(p) {
   };
 }
 
-/** App-level settings to render with (navigation style, kiosk rotation). */
+/** App-level settings to render with (navigation style, kiosk by default). */
 export function appGeom(app) {
   const d = layout.active && app?.id ? layout.appDraft[app.id] : null;
   const nav = d?.nav ?? app?.nav;
   return {
     nav: nav === 'tabs' || !nav ? 'topbar' : nav,
-    kioskRotate: d?.kioskRotate ?? app?.kioskRotate ?? 0,
+    kioskDefault: d?.kioskDefault ?? app?.kioskDefault ?? false,
     title: d?.title ?? app?.title ?? 'tessera',
     theme: d?.theme ?? app?.theme ?? 'dark',
     accent: d?.accent ?? app?.accent ?? 'teal',

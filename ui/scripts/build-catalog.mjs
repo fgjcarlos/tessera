@@ -145,6 +145,14 @@ export async function buildCatalog() {
       note: 'one per Node-RED instance: the dashboard app, served at /<path>/',
       config: configOf(defaults['tessera-base']),
       nav: NAV_STYLES.map((n) => ({ value: n.id, label: n.label })),
+      navDeprecated: [
+        {
+          value: 'kiosk',
+          use: "nav 'topbar' with kioskDefault: true (kiosk was a navigation style up to 0.4; it still works and the runtime cleans it so)",
+        },
+      ],
+      kiosk:
+        'Kiosk is the app in browser full screen, nothing else: the navigation stays visible. ?kiosk on the dashboard URL turns it on for that screen, ?kiosk=0 turns it off, otherwise kioskDefault (default false) decides. Browsers only allow full screen after a user gesture, so the first click or key press on a kiosk screen asks for it; a full-screen button in the navigation (any dashboard, hidden where the Fullscreen API is missing) enters and leaves it. For an unattended screen start the browser itself in kiosk mode (chromium --kiosk <url>)',
       themes: THEMES,
       accents: ACCENTS,
     },

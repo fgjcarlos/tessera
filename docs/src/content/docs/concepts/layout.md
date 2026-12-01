@@ -40,7 +40,7 @@ You don't have to type numbers: the [visual builder](/tessera/builder/) lets you
 
 ## Navigation
 
-Choose how people move between pages on the **app** config node, or visually from the layout editor (toolbar → layout picker → *Navigation*).
+Choose how people move between pages on the **app** config node, or visually from the layout editor (toolbar → layout picker → *Navigation*). Every style has a full-screen button next to the theme switch (see [Kiosk](#kiosk)).
 
 ### Top bar
 
@@ -62,18 +62,23 @@ The sidebar plus a header that shows the current page's icon and title, the conn
 
 ![Sidebar and top bar](/tessera/img/nav-sidebar-topbar.jpg)
 
-### Kiosk
-
-No navigation at all: the page fills the screen, ideal for wall displays and fixed panels. Moving the pointer shows a small HUD with the connection status and page dots.
-
-- **Rotate pages** every *N* seconds (0 = off). Rotation pauses for 30 s after someone touches the screen.
-- Arrow keys ← → switch pages.
-
-![Kiosk mode](/tessera/img/nav-kiosk.jpg)
-
 ### Page icons
 
 Give each page an **icon** (any [Lucide](https://lucide.dev/icons) name) on the **page** config node. Sidebars always show icons; the top bar shows them when set.
+
+## Kiosk
+
+Kiosk is the app in **browser full screen**, nothing else: the page gets the whole display and the dashboard's navigation (top bar or sidebar) stays where it is, so people can still go to any page. It works with every navigation style.
+
+- **Per screen**: open the dashboard with `?kiosk` (for example `/tessera/?kiosk`) to turn it on, or `?kiosk=0` to turn it off.
+- **Kiosk by default** on the **app** config node (off unless you turn it on): every screen starts in kiosk unless it is opened with `?kiosk=0`. Set it in the layout editor too (toolbar → layout picker).
+- **The first click, tap or key press** puts the browser in full screen. Browsers only allow full screen after a user gesture, so a page cannot do it by itself on load; it asks once, and if you leave full screen (Esc) it does not ask again.
+- **The full-screen button** (⛶) in the navigation enters and exits full screen on any dashboard, kiosk or not. It is hidden in browsers without the Fullscreen API (for example iPhone Safari).
+- **Unattended screens** (a wall display, a panel that restarts on its own) cannot wait for a click: start the browser itself in kiosk mode, for example `chromium --kiosk http://localhost:1880/tessera/`.
+
+:::note[Older dashboards]
+Up to 0.4 *Kiosk* was a navigation style (`nav: 'kiosk'`). Those dashboards keep working: they behave as **Top bar** with **Kiosk by default**, and the Node-RED dialog shows them that way. Tools that still write `nav: 'kiosk'` keep working, but the value is deprecated: write `nav: 'topbar'` and `kioskDefault: true`. That style hid the navigation and could rotate pages (*Rotate pages*, `kioskRotate`): both are gone, the navigation is always visible and the old rotation settings are ignored.
+:::
 
 ## Page layouts
 

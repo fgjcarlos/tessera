@@ -7,9 +7,10 @@ const tessera = require('./lib/hub');
 // The grid (#74, #148): 4–48 columns, rows of 16–240 px, tablet 4–16 (0 = follow the desktop grid), phone 2–8.
 // Generated from ui/src/lib/grid.js (ui/scripts/build-shared.mjs).
 const { cleanGridConfig } = require('./lib/shared/grid');
+const { cleanNav } = require('./lib/shared/rules');
 
 module.exports = function (RED) {
-  const { hub, registered, mountStatic, cleanRegions, num, pick, toBool, NAV_STYLES, PAGE_LAYOUTS } = tessera(RED);
+  const { hub, registered, mountStatic, cleanRegions, num, pick, toBool, PAGE_LAYOUTS } = tessera(RED);
 
   function NruiBase(config) {
     RED.nodes.createNode(this, config);
@@ -18,8 +19,8 @@ module.exports = function (RED) {
       title: config.title || 'tessera',
       theme: config.theme || 'dark',
       accent: config.accent || 'teal',
-      nav: NAV_STYLES.includes(config.nav) ? config.nav : 'topbar', // 'tabs' (≤0.1) → topbar
-      kioskRotate: Math.min(3600, Math.max(0, Math.round(Number(config.kioskRotate) || 0))),
+      // nav + kioskDefault; the old nav 'kiosk' is the top bar in kiosk (#151). Old keys (kioskRotate, a page's kiosk) are ignored
+      ...cleanNav(config),
       ...cleanGridConfig(config),
       id: this.id,
       path: p,

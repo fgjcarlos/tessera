@@ -162,13 +162,11 @@
         { x: 0, y: 0, w: 12, h: 32 },
         { ...page, x: 15, w: 33 },
       ];
-    if (id === 'sidebar-topbar')
-      return [
-        { x: 0, y: 0, w: 12, h: 32 },
-        { x: 15, y: 0, w: 33, h: 6 },
-        { ...page, x: 15, y: 9, w: 33, h: 23 },
-      ];
-    return [page];
+    return [
+      { x: 0, y: 0, w: 12, h: 32 },
+      { x: 15, y: 0, w: 33, h: 6 },
+      { ...page, x: 15, y: 9, w: 33, h: 23 },
+    ];
   }
   const setNav = (nav) => ui.app.id && app.nav !== nav && changeApp(ui.app.id, { nav });
   let picker = $state(false);
@@ -226,23 +224,17 @@
           </button>
         {/each}
       </div>
-      {#if app.nav === 'kiosk'}
-        <label class="toggle">
-          <span><b>Rotate pages</b> every</span>
-          <input
-            class="num-input"
-            type="number"
-            min="0"
-            max="3600"
-            value={app.kioskRotate}
-            onchange={(e) =>
-              changeApp(ui.app.id, {
-                kioskRotate: Math.max(0, Math.min(3600, Math.round(Number(e.currentTarget.value) || 0))),
-              })}
-          />
-          <span>seconds (0 = off)</span>
-        </label>
-      {/if}
+      <label class="toggle">
+        <input
+          type="checkbox"
+          checked={app.kioskDefault}
+          onchange={(e) => changeApp(ui.app.id, { kioskDefault: e.currentTarget.checked })}
+          disabled={!ui.app.id}
+        />
+        <span>
+          <b>Kiosk by default</b> · full screen on the first click; <code>?kiosk</code> / <code>?kiosk=0</code> per screen
+        </span>
+      </label>
       <p class="section">Grid</p>
       <div class="grid nav-grid">
         {#each Object.entries(GRIDS) as [id, g] (id)}

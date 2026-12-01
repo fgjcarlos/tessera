@@ -20,7 +20,7 @@
 ## Por qué Tessera
 
 - **Constructor visual.** Arrastra widgets y plantillas de página sobre el panel real, redimensiónalos y configúralos; se convierten en nodos de Node-RED listos para cablear.
-- **Layouts para pantallas reales.** Siete layouts de página con regiones redimensionables, ajuste a pantalla para HMI, y navegación con barra superior, sidebar o modo kiosco.
+- **Layouts para pantallas reales.** Siete layouts de página con regiones redimensionables, ajuste a pantalla para HMI, navegación con barra superior o sidebar y un modo kiosco a pantalla completa para pantallas fijas.
 - **Se ve bien desde el primer momento.** Temas claro y oscuro, tipografía limpia y espaciado cuidado. Sin escribir CSS.
 - **Un único contrato de mensajes.** `msg.payload` fija el valor y `msg.ui` cambia cualquier propiedad en tiempo de ejecución, igual en todos los widgets.
 - **El estado vive en el servidor.** Un navegador nuevo ve al instante los valores actuales y el histórico de las gráficas.

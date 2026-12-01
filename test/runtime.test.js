@@ -168,6 +168,7 @@ before(async () => {
     regions: { side: { size: 400 }, main: { minRows: 4 }, bogus: { size: 5 }, band: { size: 'x' } },
     fit: true,
     fullWidth: 'true',
+    kiosk: false,
   });
   bandStat = create('tessera-stat', { page: page2.id, label: 'KPI', region: 'band' });
   lost = create('tessera-stat', { page: page2.id, label: 'Lost', region: 'nowhere' });
@@ -277,13 +278,43 @@ test('region templates: layout, sanitized region sizes, fit and full width', asy
   ws.close();
 });
 
-test('app settings: navigation style, kiosk rotation and app id for the layout editor', async () => {
+test('app settings: navigation style and app id for the layout editor', async () => {
   const ws = await client();
   const { app } = ws.inbox[0];
   assert.equal(app.nav, 'sidebar');
-  assert.equal(app.kioskRotate, 15);
   assert.equal(app.id, base.id);
   ws.close();
+});
+
+test('kiosk (#151): "Kiosk by default" is the only kiosk setting; page rotation and "Include in kiosk" are gone', async () => {
+  const ws = await client();
+  const { app, pages } = ws.inbox[0];
+  assert.equal(app.kioskDefault, false);
+  // the test base and page2 still carry the old keys (kioskRotate, kiosk: false): read without error, never sent
+  assert.equal('kioskRotate' in app, false);
+  for (const p of pages) assert.equal('kiosk' in p, false, p.title);
+  ws.close();
+});
+
+test('kiosk (#151): Kiosk by default, and the old nav "kiosk" is the top bar in kiosk by default', async () => {
+  const keep = { ...require('../nodes/lib/hub')(fakeRED()).hub.app };
+  const nav = async (cfg) => {
+    create('tessera-base', { title: 'Test', path: 'tessera', ...cfg });
+    await sleep(300);
+    const ws = await client();
+    const { app } = ws.inbox[0];
+    ws.close();
+    assert.equal('kioskRotate' in app, false, JSON.stringify(cfg));
+    return [app.nav, app.kioskDefault];
+  };
+  assert.deepEqual(await nav({ nav: 'sidebar', kioskDefault: true, kioskRotate: '20' }), ['sidebar', true]);
+  assert.deepEqual(await nav({ nav: 'sidebar', kioskDefault: 'true' }), ['sidebar', true]);
+  assert.deepEqual(await nav({ nav: 'sidebar', kioskDefault: 'no' }), ['sidebar', false]);
+  assert.deepEqual(await nav({ nav: 'kiosk', kioskRotate: '15' }), ['topbar', true]);
+  assert.deepEqual(await nav({ nav: 'kiosk', kioskDefault: false }), ['topbar', true]);
+  assert.deepEqual(await nav({ nav: 'tabs' }), ['topbar', false]); // ≤0.1
+  assert.deepEqual(await nav({ nav: 'bogus' }), ['topbar', false]);
+  Object.assign(require('../nodes/lib/hub')(fakeRED()).hub.app, keep);
 });
 
 test('text: props are validated and any payload becomes its value', async () => {

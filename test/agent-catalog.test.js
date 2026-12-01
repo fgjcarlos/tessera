@@ -90,6 +90,23 @@ test('layouts, regions and navigation styles match the runtime', async () => {
   }
 });
 
+test('kiosk is full screen: one app key, no rotation or page key; nav "kiosk" is a deprecated alias (#151)', async () => {
+  const { buildCatalog } = await load();
+  const c = await buildCatalog();
+  assert.ok(!c.app.nav.some((n) => n.value === 'kiosk'));
+  assert.equal(c.app.config.kioskDefault.default, false);
+  assert.equal('kioskRotate' in c.app.config, false);
+  assert.equal('kiosk' in c.page.config, false);
+  assert.equal('kiosk' in c.page, false);
+  assert.equal(c.app.navDeprecated.length, 1);
+  assert.equal(c.app.navDeprecated[0].value, 'kiosk');
+  assert.match(c.app.navDeprecated[0].use, /topbar.*kioskDefault/);
+  assert.match(c.app.kiosk, /full screen/);
+  assert.match(c.app.kiosk, /\?kiosk=0/);
+  assert.doesNotMatch(JSON.stringify(c), /kioskRotate|Include in kiosk/);
+  assert.equal(c.schemaVersion, 1);
+});
+
 test('MDX → text: imports, data exports and demos removed, code blocks kept', async () => {
   const { stripMdx, buildLlmsFull } = await load();
   const out = stripMdx(

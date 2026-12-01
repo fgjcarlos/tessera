@@ -24,7 +24,7 @@
 ## Why Tessera
 
 - **Build visually.** Drag widgets and page templates onto the real page, resize and configure them; they become nodes in Node-RED, ready to wire.
-- **Layouts for real screens.** Seven page layouts with resizable regions, fit-to-screen for HMIs, and top bar, sidebar or kiosk navigation.
+- **Layouts for real screens.** Seven page layouts with resizable regions, fit-to-screen for HMIs, top bar or sidebar navigation, and a full-screen kiosk mode for wall displays.
 - **Looks great out of the box.** Dark and light themes, clean typography and careful spacing. No CSS needed.
 - **One message contract.** `msg.payload` sets the value and `msg.ui` changes any property at runtime, the same way in every widget.
 - **State lives on the server.** New browsers see the current values and chart history instantly.
