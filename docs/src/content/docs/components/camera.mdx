@@ -10,7 +10,7 @@ The browser connects to the camera **directly**: the camera must be reachable fr
 
 - **Reconnects by itself.** When the stream drops, the widget shows *No signal · retrying in N s* and tries again after 2, 4, 8, 16 and then every 30 seconds.
 - **Pauses while the tab is hidden**, so a dashboard left open in the background doesn't keep pulling video over a slow plant network.
-- An **on/off button** (power icon) in the tile stops the stream in that browser to save bandwidth or for privacy: the image or video is released, so nothing is requested from the camera, and the tile shows *Camera off*. Switching it on connects again. The choice is local: a reload connects again. Hide the button with the *On/off button* option.
+- An **on/off button** (power icon) in the title bar, next to the badge (the bar shows even without a title), stops the stream in that browser to save bandwidth or for privacy: the image or video is released, so nothing is requested from the camera, and the tile shows *Camera off*. Switching it on connects again. The choice is local: a reload connects again. Hide the button with the *On/off button* option.
 - A **Live** / **Offline** badge in the title bar shows the state at a glance.
 - HLS plays natively in Safari and on phones. Other browsers download a player (hls.js, about 115 KB) the first time a page with an HLS camera opens: never for MJPEG or video, and never for dashboards without cameras.
 
