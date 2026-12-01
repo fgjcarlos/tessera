@@ -257,3 +257,107 @@ test('Apply & deploy writes `locked` to the node (read from it too, also from a 
   await expect(live.getByRole('img', { name: /^Locked/ })).toHaveCount(0);
   await expect(live.getByRole('button', { name: /^Move / })).toHaveCount(0);
 });
+
+test('a locked widget made in this builder session stays locked after Apply (duplicate of a locked one)', async ({
+  page: editor,
+  context,
+}) => {
+  await openTesseraSidebar(editor);
+  const [builder] = await Promise.all([
+    context.waitForEvent('page'),
+    editor.locator('.tessera-page[data-id="e2e_lock_page"]').getByRole('button', { name: 'Edit layout' }).click(),
+  ]);
+  await expect(builder.locator('[data-cell]')).toHaveCount(6);
+  await expect(builder.getByText('No changes')).toBeVisible();
+  await menu(builder, 'Lock A', 'Lock');
+  await menu(builder, 'Lock A', 'Duplicate');
+  await expect(builder.locator('[data-cell]')).toHaveCount(7);
+  await expect(builder.getByRole('button', { name: 'Move Lock A (locked)' })).toHaveCount(2);
+  await builder
+    .getByRole('button', { name: /^Apply/ })
+    .first()
+    .click();
+  await expect(builder.getByText(/Applied/)).toBeVisible();
+  await expect(builder.getByRole('button', { name: 'Move Lock A (locked)' })).toHaveCount(2);
+});
+
+test('align with a locked reference: the locked widget stays, the others move to it, with a notice', async ({
+  page,
+}) => {
+  await open(page);
+  await menu(page, 'Lock B', 'Lock');
+  await pick(page, 'Lock B');
+  await mover(page, 'Lock C').click({ modifiers: ['Shift'] });
+  await page
+    .getByRole('group', { name: 'Align and distribute' })
+    .getByRole('button', { name: 'Align right edges' })
+    .click();
+  expect(await geo(page, 'b')).toEqual(START.b); // locked: stays
+  expect(await geo(page, 'c')).toEqual([4, 2, 3, 1]); // C's right edge is B's
+  await expect(hint(page)).toBeVisible();
+  await page.keyboard.press('Control+z'); // one undo step
+  expect(await geo(page, 'c')).toEqual(START.c);
+});
+
+test('Move to page with a mixed selection takes only the unlocked widgets', async ({ page }) => {
+  await open(page);
+  await menu(page, 'Lock A', 'Lock');
+  await pick(page, 'Lock A');
+  await mover(page, 'Lock C').click({ modifiers: ['Shift'] });
+  await page.getByLabel('Move selection to page').selectOption({ label: 'Lock target' });
+  await expect(cell(page, 'c')).toHaveCount(0);
+  await expect(cell(page, 'a')).toHaveCount(1);
+  expect(await geo(page, 'a')).toEqual(START.a);
+  await expect(hint(page)).toBeVisible();
+  await page.getByLabel('Page', { exact: true }).selectOption('lock-target');
+  await expect(cell(page, 'c')).toHaveCount(1);
+  await expect(cell(page, 'side')).toHaveCount(1);
+});
+
+test('the inspector: Region and the phone order and rows are disabled while the widget is locked', async ({ page }) => {
+  await page.goto('/tessera/?edit=1#/lock-target');
+  await expect(cell(page, 'side')).toBeVisible();
+  const region = page.locator('.field', { has: page.locator('.lbl', { hasText: 'Region' }) }).locator('select');
+  await pick(page, 'Lock Side');
+  await expect(region).toBeEnabled();
+  await expect(page.getByRole('spinbutton', { name: 'Phone order' })).toBeEnabled();
+  await lockToggle(page).check();
+  await expect(region).toBeDisabled();
+  await expect(page.getByRole('spinbutton', { name: 'Phone order' })).toBeDisabled();
+  await expect(page.getByRole('spinbutton', { name: 'Phone rows' })).toBeDisabled();
+  await expect(page.getByRole('spinbutton', { name: 'Column' })).toBeDisabled();
+  await lockToggle(page).uncheck();
+  await expect(region).toBeEnabled();
+  await expect(page.getByRole('spinbutton', { name: 'Phone rows' })).toBeEnabled();
+});
+
+test('the × of a new widget: a copy of a locked widget is locked and has none, unlocked it discards the copy', async ({
+  page,
+}) => {
+  await open(page);
+  await menu(page, 'Lock A', 'Lock');
+  await menu(page, 'Lock A', 'Duplicate');
+  await expect(page.locator('[data-cell]')).toHaveCount(7);
+  await expect(page.getByRole('button', { name: 'Move Lock A (locked)' })).toHaveCount(2);
+  await expect(page.getByRole('button', { name: /^Discard / })).toHaveCount(0);
+  await page.keyboard.press('Delete'); // the duplicate is the selection: locked, so it stays
+  await expect(page.locator('[data-cell]')).toHaveCount(7);
+  await lockToggle(page).uncheck();
+  await page.getByRole('button', { name: 'Discard Lock A' }).click();
+  await expect(page.locator('[data-cell]')).toHaveCount(6);
+  await expect(page.getByRole('button', { name: 'Move Lock A (locked)' })).toHaveCount(1);
+});
+
+test('a repeated notice lasts 3.5 s from the last one, not from the first', async ({ page }) => {
+  await open(page);
+  await menu(page, 'Lock A', 'Lock');
+  await pick(page, 'Lock A');
+  await page.evaluate(() => document.activeElement.blur());
+  await page.keyboard.press('ArrowRight');
+  await expect(hint(page)).toBeVisible();
+  await page.waitForTimeout(2500);
+  await page.keyboard.press('ArrowRight'); // renews it
+  await page.waitForTimeout(2000); // 4.5 s after the first, 2 s after the second
+  await expect(hint(page)).toBeVisible();
+  await expect(hint(page)).toBeHidden({ timeout: 5000 });
+});

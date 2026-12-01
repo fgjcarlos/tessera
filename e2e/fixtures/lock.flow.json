@@ -14,6 +14,15 @@
     "layout": "grid"
   },
   {
+    "id": "e2e_lock_page2",
+    "type": "tessera-page",
+    "base": "base",
+    "title": "Lock target",
+    "path": "lock-target",
+    "order": 41,
+    "layout": "sidebar-left"
+  },
+  {
     "id": "e2e_lock_a",
     "type": "tessera-gauge",
     "z": "e2e_lock_tab",
@@ -152,6 +161,30 @@
     "alarm": "",
     "x": 400,
     "y": 260,
+    "wires": []
+  },
+  {
+    "id": "e2e_lock_side",
+    "type": "tessera-gauge",
+    "z": "e2e_lock_tab",
+    "name": "",
+    "page": "e2e_lock_page2",
+    "order": 0,
+    "width": 3,
+    "height": 1,
+    "col": 0,
+    "row": 0,
+    "label": "Lock Side",
+    "topic": "",
+    "region": "main",
+    "min": 0,
+    "max": 100,
+    "unit": "kW",
+    "decimals": 1,
+    "warn": "",
+    "alarm": "",
+    "x": 400,
+    "y": 300,
     "wires": []
   }
 ]

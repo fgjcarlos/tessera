@@ -5,7 +5,16 @@
 // pages). The editor stays the source of truth.
 
 import { ui, seedSeries } from './store.svelte.js';
-import { CATALOG, registerExtensions, newWidget, propsFromConfig, configKey, propKey, seriesFor } from './catalog.js';
+import {
+  CATALOG,
+  registerExtensions,
+  newWidget,
+  propsFromConfig,
+  configFromProps,
+  configKey,
+  propKey,
+  seriesFor,
+} from './catalog.js';
 import { REGIONS, regionsOf, regionFor } from './regions.js';
 import {
   autoPlace,
@@ -326,11 +335,28 @@ export function ownLocked(id) {
   return v === true;
 }
 
+// Which widgets are locked by their section, and which sections hold a locked widget: resolved once per change of
+// the drafts (every tile asks), not once per call.
+const lockMap = $derived.by(() => {
+  const inFrame = new Set();
+  const holding = new Set();
+  for (const p of pageList())
+    for (const region of regionsOf(layoutOf(p.id))) {
+      if (!isGrid(region)) continue;
+      const items = withLocks(regionWidgets(p.id, region).map(itemOf));
+      for (const it of items) if (it.locked) inFrame.add(it.id);
+      for (const sec of items)
+        if (sec.section && !sec.locked && sec.col != null && sec.row != null)
+          if (membersOf(items, sec).some((m) => m.locked)) holding.add(sec.id);
+    }
+  return { inFrame, holding };
+});
+
 /** Locked on its own or by the section that frames it. */
-export const isLocked = (id) => ownLocked(id) || siblings(id).some((it) => it.id === id && it.locked);
+export const isLocked = (id) => ownLocked(id) || lockMap.inFrame.has(id);
 
 /** Can't be moved or resized: locked, or a section that holds a locked widget. */
-export const frozen = (id) => isLocked(id) || (isSection(id) && membersIn(id).some(ownLocked));
+export const frozen = (id) => isLocked(id) || lockMap.holding.has(id);
 
 /** Whether the node (or the type, for a widget the editor does not have yet) has the `locked` key: extension types may not. */
 export function lockable(id) {
@@ -351,9 +377,12 @@ export const setLocked = (ids, on) =>
   );
 
 /** A short word on what a gesture skipped, in the toolbar's notice. */
+let hintTimer;
 export function hint(text) {
+  clearTimeout(hintTimer); // a repeated hint lasts 3.5 s from the last one
   layout.notice = text;
-  setTimeout(() => layout.notice === text && (layout.notice = ''), 3500);
+  // only its own text: a notice set meanwhile by something else (Apply) is left alone
+  hintTimer = setTimeout(() => layout.notice === text && (layout.notice = ''), 3500);
 }
 export const LOCKED_HINT = 'Locked: unlock it to move, resize or delete it (right-click → Unlock)';
 
@@ -1293,6 +1322,11 @@ function onApplied(m) {
     const c = layout.created[temp];
     if (!c) continue;
     layout.created[real] = { ...c, id: real, applied: true, copyOf: null };
+    // the node exists now: from here on its config is read from the baseline (inspector fields, `locked`), as for any node
+    layout.cfgBaseline[real] = {
+      ...configFromProps(c.props),
+      ...(CATALOG[c.type]?.extension ? {} : { locked: c.props?.locked === true }),
+    };
     layout.draft[real] = layout.draft[temp];
     delete layout.created[temp];
     delete layout.draft[temp];

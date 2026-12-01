@@ -95,3 +95,22 @@ test('`locked` stays editor-only: not a bridge geometry key, always in the edito
   const hub = fs.readFileSync(path.join(ROOT, 'nodes/lib/hub.js'), 'utf8');
   assert.ok(!/locked/.test(hub), 'the runtime never sees it');
 });
+
+test('Phone preview (movePhone): a widget dropped in a locked section lands before or after its block, its members keep their phoneOrder', async () => {
+  const { movePhone } = await import('../ui/src/lib/device-edit.js');
+  const item = (id, col, row, w, h, extra) => ({ id, col, row, w, h, phoneOrder: null, ...extra });
+  const items = [
+    item('x', 0, 0, 3, 1),
+    item('s', 0, 2, 6, 2, { section: true, locked: true }),
+    item('m1', 0, 2, 3, 1, { locked: true }),
+    item('m2', 3, 3, 3, 1, { locked: true }),
+    item('y', 0, 5, 3, 1),
+  ];
+  // phone order: x, s, m1, m2, y. Dropping x after m1 (position 2 of the rest) or after the section: outside the block
+  for (const to of [1, 2, 3]) {
+    const out = movePhone(items, 'x', to);
+    assert.ok(!('m1' in out) && !('m2' in out), `to ${to}: members are not renumbered`);
+  }
+  const after = movePhone(items, 'x', 2); // between s's members: goes after the block
+  assert.deepEqual(after, { s: 0, y: null, x: 1 });
+});
