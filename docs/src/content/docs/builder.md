@@ -77,6 +77,23 @@ The panel on the right edits whatever is selected, with a live preview on the pa
 - **Double-click** a widget's title, or press **Enter** on the selected widget, to **edit it in place** instead of going to the inspector: the title (`label`) of every widget with a header, the text of a **Text** (its `format`, the part you see; double-click the text itself) and the caption of a **Button**. **Enter** or a click elsewhere saves, **Esc** cancels and restores it; the text is plain (pasted text loses its formatting and line breaks). It goes through the same path as the inspector, so it is one undo step (and redo) and Apply & deploy writes it to the node. An empty title is allowed (the header disappears); a button keeps its caption when you empty it. Enter edits the first thing the widget lists (its title; for a Text, the text), and a double-click edits the one under the pointer. The list is `inline` per widget in `catalog.json`.
 - **Delete** removes the selection. If a node is wired to other nodes, the builder asks first; its wires are removed too. Undo in the Node-RED editor brings back the node and its wires.
 
+## Context menu
+
+**Right-click** a widget, or select it and press **Shift + F10** (or the **Menu** key), to get its menu. Every entry is an action you already have, with the same shortcut and the same single undo step:
+
+| Entry | Does |
+|---|---|
+| **Duplicate** (Ctrl + D), **Copy** (Ctrl + C), **Paste** (Ctrl + V) | As the shortcuts. Paste is disabled until you copy something. |
+| **Copy style** (Ctrl + Alt + C), **Paste style** (Ctrl + Alt + V) | The style of the first selected widget onto the selection. Disabled for a widget with no style, or when nothing was copied or nothing applies. |
+| **Move to page ›** | Lists the other pages; the selection goes below everything on the one you pick. |
+| **Arrange ›** | Align, distribute and match size (see [Arrange](#arrange)) for two or more widgets of the same grid region; *Distribute* needs three. Disabled otherwise, and in the Tablet and Phone previews, which don't move cells. |
+| **Hide on phone**, **Hide on tablet** | Hide the selection on that device (the entry reads **Show on…** when every selected widget is already hidden there). |
+| **Delete** (Del) | Deletes the selection, asking first for wired nodes. |
+
+Right-clicking a widget that isn't selected selects it first; right-clicking inside a multi-selection keeps it, and the menu acts on all of it. **Right-click on the empty page** (or Shift + F10 with nothing selected) offers **Paste**, **Add widget…** (shows the Components palette and focuses its search; needs the Desktop preview, like dragging from the palette) and **Select all**.
+
+Entries that don't apply are shown dimmed, not hidden. Use **↑ ↓**, **Home** and **End** to move, **→** to open a submenu and **←** to leave it, **Enter** or **Space** to run an entry and **Esc** to close it (the selection stays and the focus goes back where it was). The menu also closes when you click elsewhere, scroll or resize the window, and always stays inside the window. Double-click editing, dragging and resizing work as before; inside a text field and over the palette, toolbar or inspector you still get the browser's own menu.
+
 ## Pages
 
 The **Pages** button in the toolbar opens the page list:

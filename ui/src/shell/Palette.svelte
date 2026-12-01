@@ -1,5 +1,7 @@
 <script>
+  import { tick } from 'svelte';
   import Icon from '../lib/Icon.svelte';
+  import { paletteRequest } from '../builder/palette-request.svelte.js';
   import { grouped, PAGE_TEMPLATES } from '../lib/catalog.js';
   import { thumbRects } from '../lib/regions.js';
   import {
@@ -18,6 +20,14 @@
   let { page } = $props();
   let open = $state(true);
   let query = $state('');
+  let search = $state(); // the search input
+
+  // "Add widget…" in the context menu: show the palette and focus its search
+  $effect(() => {
+    if (!paletteRequest.n) return;
+    open = true;
+    tick().then(() => search?.focus());
+  });
 
   const WIDTH = 280;
   // Widgets whose node set is disabled in Node-RED's Manage palette can't be created.
@@ -138,6 +148,7 @@
       <Icon name="search" size={15} />
       <input
         type="search"
+        bind:this={search}
         placeholder="Search components…"
         bind:value={query}
         onkeydown={(e) => e.key === 'Escape' && (query = '')}

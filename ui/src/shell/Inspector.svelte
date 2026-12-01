@@ -26,6 +26,7 @@
     changePage,
     appGeom,
     changeApp,
+    setHidden,
   } from '../lib/layout.svelte.js';
 
   let { page, widgets = [] } = $props();
@@ -79,13 +80,7 @@
     const vals = sel.map((w) => geom(w).hideOn.includes(device));
     return vals.every((v) => v === vals[0]) ? vals[0] : MIXED;
   }
-  function hide(device, on) {
-    oneStep(() =>
-      sel.forEach((w) =>
-        set(w.id, { hideOn: DEVICES.filter((d) => (d === device ? on : geom(w).hideOn.includes(d))) }),
-      ),
-    );
-  }
+  const hide = (device, on) => setHidden(ids, device, on);
   function phoneKey(key, raw, min, max) {
     const n = raw === '' ? null : Math.min(max, Math.max(min, Math.round(Number(raw))));
     if (n !== null && !Number.isFinite(n)) return;
