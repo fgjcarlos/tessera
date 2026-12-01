@@ -232,11 +232,11 @@ function init(RED) {
         state: spec.initial ? spec.initial(config) : null,
       };
 
-      w.setState = (state, msg, exceptId) => {
+      // msg._client.id → that browser only; otherwise everyone, the sender of an event included (#140):
+      // its echo comes after any `init` built before the event arrived, so it corrects a stale one.
+      w.setState = (state, msg) => {
         if (!(msg && msg._client && msg._client.id)) w.state = state; // per-client msgs aren't persisted
-        const out = { t: 'state', id: node.id, state };
-        if (exceptId) hub.broadcast(out, exceptId);
-        else hub.deliver(msg, out);
+        hub.deliver(msg, { t: 'state', id: node.id, state });
       };
       w.emit = (payload, clientId, extra) => {
         node.send({ payload, topic: config.topic || undefined, _client: { id: clientId }, ...extra });

@@ -1,14 +1,16 @@
 <script>
   import { emit } from '../lib/store.svelte.js';
   import Icon from '../lib/Icon.svelte';
+  import { echoGuard } from './echo.svelte.js';
 
   let { w } = $props();
-  const on = $derived(!!w.state?.value);
+  const echo = echoGuard(() => w.state?.value);
+  const on = $derived(!!echo.show(w.state?.value));
 
   function toggle() {
     if (w.props.disabled) return;
-    const next = !on; // read before the optimistic update re-derives `on`
-    w.state = { value: next };
+    const next = !on;
+    echo.sent(next);
     emit(w.id, 'change', next);
   }
 </script>

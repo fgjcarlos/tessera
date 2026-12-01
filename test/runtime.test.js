@@ -364,6 +364,53 @@ test('progress: numeric props and payload, non-numbers clear the value', async (
   ws.close();
 });
 
+// #140: a late `init` (built before the event reached the server) lands after the sender's local change
+// and shows the old value; the echo that follows on the same socket corrects it.
+test('event-driven state is echoed to the sender too, after a stale init', async () => {
+  const a = await client();
+  const b = await client();
+  const stale = a.inbox[0]; // what the server held before the change
+  const before = stale.widgets.find((w) => w.id === dd.id).state;
+  assert.notDeepEqual(before, { value: 2 }, 'precondition: the dropdown is not on 2 yet');
+
+  a.sendEvent(dd.id, 'change', 2);
+  const echo = await a.next((m) => m.t === 'state' && m.id === dd.id);
+  assert.deepEqual(echo.state, { value: 2 });
+  assert.deepEqual((await b.next((m) => m.t === 'state' && m.id === dd.id)).state, { value: 2 }, 'others still follow');
+
+  // the browser applies messages in arrival order: the stale init, then the echo → the new value wins
+  const shown = new Map(stale.widgets.map((w) => [w.id, w.state]));
+  shown.set(dd.id, before);
+  shown.set(echo.id, echo.state);
+  assert.deepEqual(shown.get(dd.id), { value: 2 });
+
+  // a message addressed to one browser (_client.id) is still delivered to that browser only
+  await input(dd, { payload: 'olive-1', _client: { id: b.clientId } });
+  await b.next((m) => m.t === 'state' && m.id === dd.id && m.state.value === 'olive-1');
+  await sleep(50);
+  assert.equal(
+    a.inbox.some((m) => m.t === 'state' && m.id === dd.id && m.state.value === 'olive-1'),
+    false,
+  );
+  a.close();
+  b.close();
+});
+
+test('event-driven state is echoed to the sender: switch, input and datetime', async () => {
+  const a = await client();
+  const echoed = (id, value) => a.next((m) => m.t === 'state' && m.id === id && m.state.value === value);
+  a.sendEvent(sw.id, 'change', false);
+  await echoed(sw.id, false);
+  const num = create('tessera-input', { page: page.id, mode: 'number' });
+  a.sendEvent(num.id, 'change', '33');
+  await echoed(num.id, 33);
+  const day = create('tessera-datetime', { page: page.id, mode: 'date' });
+  const ts = Date.UTC(2026, 11, 1);
+  a.sendEvent(day.id, 'change', { value: '2026-12-01', timestamp: ts });
+  await echoed(day.id, '2026-12-01');
+  a.close();
+});
+
 test('dropdown: typed options, selection emits only listed values', async () => {
   const ws = await client();
   const d = ws.inbox[0].widgets.find((w) => w.id === dd.id);
@@ -934,6 +981,11 @@ test('extension package: palette entry, client module, input → state, event �
   await input(knob, { payload: '35' });
   assert.deepEqual((await ws.next((m) => m.t === 'state' && m.id === knob.id)).state, { value: 35 });
   ws.sendEvent(knob.id, 'change', 20);
+  assert.deepEqual(
+    (await ws.next((m) => m.t === 'state' && m.id === knob.id && m.state.value === 20)).state,
+    { value: 20 },
+    'echoed to the sender',
+  );
   await sleep(100);
   assert.deepEqual(knob.sent.at(-1).payload, 20);
   assert.equal(knob.sent.at(-1)._client.id, ws.clientId);

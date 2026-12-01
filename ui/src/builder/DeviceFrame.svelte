@@ -7,31 +7,153 @@
   // 700 px window the phone ones) and must lose whatever their specificity, so every property those
   // rules set is set again here, per device. Keep this block in step with them: an e2e spec
   // (preview-parity) compares the preview with a real window of the same width.
-  import { DEVICES, preview, frameWidth } from './preview.svelte.js';
+  import { preview, frameWidth, setSize } from './preview.svelte.js';
 
   let { children } = $props();
-  const dev = $derived(DEVICES.find((d) => d.id === preview.device));
+  // The frame is centered: its edge follows the pointer, so the width changes by twice the move. The
+  // height hangs from the top.
+  let from = null;
+
+  function down(e, dx, dy) {
+    e.currentTarget.setPointerCapture(e.pointerId);
+    from = { x: e.clientX, y: e.clientY, w: preview.width, h: preview.height, dx, dy };
+  }
+  function move(e) {
+    if (!from) return;
+    const w = from.dx ? from.w + 2 * (e.clientX - from.x) : from.w;
+    setSize(w, from.dy ? from.h + (e.clientY - from.y) : from.h);
+  }
+  const up = () => (from = null);
+  function key(e, dx, dy) {
+    const [x, y] = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1] }[e.key] ?? [];
+    if (x === undefined || (x && !dx) || (y && !dy)) return;
+    e.preventDefault();
+    const step = e.shiftKey ? 50 : 10;
+    setSize(preview.width + x * step, preview.height + y * step);
+  }
 </script>
 
-{#if dev?.width}
-  <div class="device-frame" data-device-frame={dev.id} style:width="{frameWidth()}px">
-    {@render children()}
+{#if frameWidth()}
+  <div class="device-wrap">
+    <div
+      class="device-frame"
+      data-device-frame={preview.device}
+      style:width="{frameWidth()}px"
+      style:height="{preview.height}px"
+    >
+      {@render children()}
+    </div>
+    <button
+      class="grip e"
+      aria-label="Frame width"
+      title="Drag to resize"
+      onpointerdown={(e) => down(e, 1, 0)}
+      onpointermove={move}
+      onpointerup={up}
+      onpointercancel={up}
+      onkeydown={(e) => key(e, 1, 0)}
+    ></button>
+    <button
+      class="grip s"
+      aria-label="Frame height"
+      title="Drag to resize"
+      onpointerdown={(e) => down(e, 0, 1)}
+      onpointermove={move}
+      onpointerup={up}
+      onpointercancel={up}
+      onkeydown={(e) => key(e, 0, 1)}
+    ></button>
+    <button
+      class="grip se"
+      aria-label="Frame size"
+      title="Drag to resize"
+      onpointerdown={(e) => down(e, 1, 1)}
+      onpointermove={move}
+      onpointerup={up}
+      onpointercancel={up}
+      onkeydown={(e) => key(e, 1, 1)}
+    ></button>
   </div>
 {:else}
   {@render children()}
 {/if}
 
 <style>
+  .device-wrap {
+    position: relative;
+    width: fit-content;
+    margin-inline: auto;
+  }
   .device-frame {
-    /* the width is the content box: that is what the layout sees */
+    /* the width is the content box: that is what the layout sees; the page scrolls inside the height */
     box-sizing: content-box;
     container: device / inline-size;
-    margin-inline: auto;
+    overflow: auto;
     padding: 16px;
     border: 2px solid var(--line-strong);
     border-radius: 28px;
     background: var(--bg);
     box-shadow: var(--shadow);
+  }
+
+  /* the resize grips sit outside the scrolling frame, on its edges and corner */
+  .grip {
+    position: absolute;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    touch-action: none;
+  }
+  .grip::after {
+    content: '';
+    position: absolute;
+    border-radius: 3px;
+    background: var(--line-strong);
+    transition: background-color 0.15s;
+  }
+  .grip:hover::after,
+  .grip:focus-visible::after {
+    background: var(--accent);
+  }
+  .grip.e {
+    right: -12px;
+    top: 28px;
+    bottom: 28px;
+    width: 12px;
+    cursor: ew-resize;
+  }
+  .grip.e::after {
+    left: 4px;
+    top: calc(50% - 20px);
+    width: 4px;
+    height: 40px;
+  }
+  .grip.s {
+    bottom: -12px;
+    left: 28px;
+    right: 28px;
+    height: 12px;
+    cursor: ns-resize;
+  }
+  .grip.s::after {
+    top: 4px;
+    left: calc(50% - 20px);
+    width: 40px;
+    height: 4px;
+  }
+  .grip.se {
+    right: -12px;
+    bottom: -12px;
+    width: 20px;
+    height: 20px;
+    cursor: nwse-resize;
+  }
+  .grip.se::after {
+    left: 4px;
+    top: 4px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
   }
 
   /* tablet (768–1023 px) and phone (< 768 px): the page is one column of regions, no fit-to-screen,
