@@ -9,6 +9,8 @@
 // (their members, derived: `membersOf`). They take no room from widgets and widgets none from them; two
 // sections never overlap. Everything below treats the two kinds as separate layers.
 
+import { membersOf } from './members.js';
+
 export const COLS = 12;
 
 const fits = (occ, r, c, w, h) => {
@@ -82,12 +84,8 @@ function flow(items, cols) {
 const overlap = (a, b) =>
   !a.section === !b.section && a.col < b.col + b.w && b.col < a.col + a.w && a.row < b.row + b.h && b.row < a.row + a.h;
 
-/** Whether item `a` lies wholly inside the rectangle `s`. */
-const inside = (a, s) => a.col >= s.col && a.row >= s.row && a.col + a.w <= s.col + s.w && a.row + a.h <= s.row + s.h;
-
-/** The widgets (placed, not sections) whose whole rectangle is inside section `sec`. */
-export const membersOf = (items, sec) =>
-  items.filter((it) => !it.section && it.col != null && it.row != null && inside(it, sec));
+// `membersOf` (which widgets a section frames) is in members.js: the dashboard's core uses it too, without the rest of this file
+export { membersOf };
 
 /**
  * The members of the sections that move: `to` is { id: { col, row } } (the new cells of the items that

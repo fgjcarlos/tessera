@@ -11,7 +11,13 @@
   // phone its size is its phone rows, and the tablet preview has no resize.
   const ghost = $derived(shown() !== 'desktop' && g.hideOn.includes(shown()) ? shown() : null);
   const size = $derived(
-    shown() === 'phone' ? `↕${g.phoneHeight ?? g.height}` : stack ? `↕${g.height}` : `${g.width}×${g.height}`,
+    shown() === 'phone'
+      ? w.type === 'section'
+        ? 'header'
+        : `↕${g.phoneHeight ?? g.height}`
+      : stack
+        ? `↕${g.height}`
+        : `${g.width}×${g.height}`,
   );
 
   // Double-click edits in place the text under the pointer (marked `data-inline` by the widget), else its first one.
@@ -53,7 +59,8 @@
       ×
     </button>
   {/if}
-  {#if shown() !== 'tablet'}
+  <!-- a section's size is its frame: only on the desktop (on phones and in a tablet flow it is a header) -->
+  {#if w.type === 'section' ? shown() === 'desktop' : shown() !== 'tablet'}
     <span
       class="resize"
       onpointerdown={(e) => ed.startResize(e, w, region)}

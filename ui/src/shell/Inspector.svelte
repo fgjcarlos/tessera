@@ -48,6 +48,8 @@
   const pg = $derived(page ? pageGeom(page) : null);
   const app = $derived(appGeom(ui.app));
   const regions = $derived(pg ? regionsOf(pg.layout) : ['main']);
+  // a section is a frame on the grid: no stack regions (the drag says the same)
+  const hasSection = $derived(sel.some((w) => w.type === 'section'));
 
   const SWATCH = {
     accent: 'var(--accent)',
@@ -417,6 +419,7 @@
                   value={rv === MIXED ? '' : rv}
                   onchange={(e) => {
                     const region = e.currentTarget.value;
+                    if (hasSection && REGIONS[region].kind === 'stack') return;
                     oneStep(() => {
                       ids.forEach((id) => set(id, { region, phoneOrder: null })); // the phone position was in the old region
                       if (page) append(page.id, ids); // below everything in the new region
@@ -424,8 +427,11 @@
                   }}
                 >
                   {#if rv === MIXED}<option value="">Mixed</option>{/if}
-                  {#each regions as r (r)}<option value={r}>{REGIONS[r].label}</option>{/each}
+                  {#each regions as r (r)}
+                    <option value={r} disabled={hasSection && REGIONS[r].kind === 'stack'}>{REGIONS[r].label}</option>
+                  {/each}
                 </select>
+                {#if hasSection}<p class="note">Sections go in grid regions</p>{/if}
               </div>
             {/if}
           </section>

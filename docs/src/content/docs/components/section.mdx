@@ -41,7 +41,19 @@ Drop a **Section** (Layout category) on the page and size it over the widgets yo
 - **Overlaps**: a section shares cells with its widgets (they don't push it and it doesn't push them), but two sections never overlap: the one you drop or grow over another pushes it down, members included. **Align**, **Distribute** and **Match size** work on sections too.
 - **Delete** always asks what to do with the widgets inside: **Delete section only**, **Delete section and N widgets** or **Cancel**. One undo step.
 - A section only goes in grid regions; dragging it into a sidebar shows a hint and does nothing.
-- On the Tablet and Phone previews a section is still an ordinary tile (the phone grouping comes later).
+- On the Phone preview a section is its header and dragging it moves the whole block (see below); the Tablet preview shows what a tablet shows.
+
+## On phones and tablets
+
+A frame needs room, so below 768 px (and on a tablet with columns of its own, `tabletCols` above 0) a section becomes a **header**: a full-width line with its icon and title, no frame, followed right after by its members. The widgets of a section stay together, in one block, in reading order (row by row, left to right):
+
+- Inside the block the members follow their **`phoneOrder`**, then their reading order; a tablet with its own columns uses reading order only (it has no phone order).
+- The section's own position places the block: its **`phoneOrder`** (or its reading position) moves the whole block, members included. A widget that lies between the members in reading order but outside the frame goes after the block, not inside it.
+- **`hideOn`** on a section hides only its header; its members have their own.
+- A section with no title and no icon shows nothing on phones.
+- A tablet that follows the desktop grid (`tabletCols` 0, the default) keeps the frame and every cell where it is on the desktop.
+
+In the **Phone** preview, dragging a section header moves its block and writes only the section's `phoneOrder`; dragging a member reorders it inside its block, and a widget dropped on a member lands before or after the block. The header has no size handle (its height is fixed).
 
 ## Properties
 
