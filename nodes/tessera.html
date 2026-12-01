@@ -28,7 +28,7 @@
   // regenerates this block. The bridge script below reads them from TesseraEditor.rules.
   // shared:rules
   // Generated from ui/src/lib/rules.js by ui/scripts/build-shared.mjs: do not edit.
-  const { REGIONS, NAV_STYLES, DEVICES, cleanHideOn, LIMITS, clamp, cellIn } = (() => {
+  const { REGIONS, NAV_STYLES, cleanNav, DEVICES, cleanHideOn, LIMITS, clamp, cellIn } = (() => {
     const REGIONS = {
       main: { label: 'Main', kind: 'grid' },
       side: { label: 'Sidebar', kind: 'stack' },
@@ -41,7 +41,6 @@
       { id: 'topbar', label: 'Top bar' },
       { id: 'sidebar', label: 'Sidebar' },
       { id: 'sidebar-topbar', label: 'Sidebar + bar' },
-      { id: 'kiosk', label: 'Kiosk' },
     ];
     const PAGE_LAYOUTS = [
       'grid',
@@ -70,7 +69,11 @@
       return Number.isFinite(n) ? clamp(n, range) : null;
     };
     const toBool = (v) => v === true || v === 1 || v === 'true' || v === 'on' || v === '1';
-    return { REGIONS, NAV_STYLES, DEVICES, cleanHideOn, LIMITS, clamp, cellIn };
+    const cleanNav = (c) => ({
+      nav: NAV_STYLES.some((n) => n.id === c.nav) ? c.nav : 'topbar',
+      kioskDefault: c.nav === 'kiosk' || toBool(c.kioskDefault),
+    });
+    return { REGIONS, NAV_STYLES, cleanNav, DEVICES, cleanHideOn, LIMITS, clamp, cellIn };
   })();
   // /shared:rules
   // Region, Size, Phone and Name: the rows every widget dialog shares, rendered in place of the template's
@@ -95,7 +98,7 @@
     });
   }
   // Shared with the other node sets: they call it from oneditprepare only.
-  window.TesseraEditor = { iconField: iconField, commonRows: commonRows, rules: { REGIONS: REGIONS, NAV_STYLES: NAV_STYLES, DEVICES: DEVICES, cleanHideOn: cleanHideOn, LIMITS: LIMITS, clamp: clamp, cellIn: cellIn } };
+  window.TesseraEditor = { iconField: iconField, commonRows: commonRows, rules: { REGIONS: REGIONS, NAV_STYLES: NAV_STYLES, cleanNav: cleanNav, DEVICES: DEVICES, cleanHideOn: cleanHideOn, LIMITS: LIMITS, clamp: clamp, cellIn: cellIn } };
 
   RED.nodes.registerType('tessera-base', {
     category: 'config',
@@ -105,6 +108,7 @@
       theme: { value: 'dark' },
       accent: { value: 'teal' },
       nav: { value: 'topbar' },
+      kioskDefault: { value: false },
       kioskRotate: { value: 0 },
       gridCols: { value: 12 },
       rowHeight: { value: 104 },
@@ -113,7 +117,11 @@
     },
     label: function () { return this.title || 'tessera'; },
     oneditprepare: function () {
-      if (this.nav === 'tabs' || !this.nav) $('#node-config-input-nav').val('topbar'); // ≤0.1 value
+      // the values of before: 'tabs' (≤0.1) is the top bar, 'kiosk' (≤0.4) the top bar in kiosk by default (#151);
+      // shown as they are now, nothing is written unless the dialog is saved
+      const c = cleanNav(this);
+      $('#node-config-input-nav').val(c.nav);
+      $('#node-config-input-kioskDefault').prop('checked', c.kioskDefault);
       // a node saved before #148 has no per-device columns: show what applies (the tablet follows the
       // desktop grid, phones have 4); nothing is written unless the dialog is saved
       if (this.tabletCols === undefined) $('#node-config-input-tabletCols').val(0);
@@ -132,10 +140,14 @@
       regions: { value: {} },
       fit: { value: false },
       fullWidth: { value: false },
+      kiosk: { value: true },
       uiIcon: { value: '' },
     },
     label: function () { return this.title || 'Page'; },
-    oneditprepare: function () { iconField('node-config-input-uiIcon'); },
+    oneditprepare: function () {
+      iconField('node-config-input-uiIcon');
+      if (this.kiosk === undefined) $('#node-config-input-kiosk').prop('checked', true); // a page from before #151: included
+    },
   });
 
   RED.nodes.registerType('tessera-notification', {
@@ -178,7 +190,8 @@
   <div class="form-row"><label for="node-config-input-accent">Accent</label>
     <select id="node-config-input-accent"><option value="teal">Teal</option><option value="blue">Blue</option><option value="violet">Violet</option><option value="amber">Amber</option></select></div>
   <div class="form-row"><label for="node-config-input-nav">Navigation</label>
-    <select id="node-config-input-nav"><option value="topbar">Top bar</option><option value="sidebar">Sidebar</option><option value="sidebar-topbar">Sidebar + top bar</option><option value="kiosk">Kiosk (no navigation)</option></select></div>
+    <select id="node-config-input-nav"><option value="topbar">Top bar</option><option value="sidebar">Sidebar</option><option value="sidebar-topbar">Sidebar + top bar</option></select></div>
+  <div class="form-row"><label>&nbsp;</label><label for="node-config-input-kioskDefault" style="width:auto"><input type="checkbox" id="node-config-input-kioskDefault" style="width:auto"> Kiosk by default (<code>?kiosk=0</code> turns it off on a screen)</label></div>
   <div class="form-row"><label for="node-config-input-kioskRotate">Kiosk rotate</label><input type="number" id="node-config-input-kioskRotate" min="0" style="width:80px"> s per page (0 = off)</div>
   <div class="form-row"><label for="node-config-input-gridCols">Grid</label><input type="number" id="node-config-input-gridCols" min="4" max="48" style="width:70px"> columns (4–48) &nbsp; rows of <input type="number" id="node-config-input-rowHeight" min="16" max="240" style="width:70px"> px (16–240)</div>
   <div class="form-row"><label for="node-config-input-tabletCols">Tablet</label><input type="number" id="node-config-input-tabletCols" min="0" max="16" style="width:70px"> columns (4–16; 0 = the desktop grid) &nbsp; <label for="node-config-input-phoneCols" style="width:auto">Phone</label> <input type="number" id="node-config-input-phoneCols" min="2" max="8" style="width:70px"> columns (2–8)</div>
@@ -194,6 +207,7 @@
     <select id="node-config-input-layout"><option value="grid">Grid</option><option value="sidebar-left">Sidebar left</option><option value="sidebar-right">Sidebar right</option><option value="band">Top band + grid</option><option value="band-sidebar">Top band + sidebar</option><option value="three-columns">Three columns</option><option value="two-columns">Two columns</option></select></div>
   <div class="form-row"><label>&nbsp;</label><label for="node-config-input-fit" style="width:auto"><input type="checkbox" id="node-config-input-fit" style="width:auto"> Fit to screen (no scrolling)</label></div>
   <div class="form-row"><label>&nbsp;</label><label for="node-config-input-fullWidth" style="width:auto"><input type="checkbox" id="node-config-input-fullWidth" style="width:auto"> Full width</label></div>
+  <div class="form-row"><label>&nbsp;</label><label for="node-config-input-kiosk" style="width:auto"><input type="checkbox" id="node-config-input-kiosk" style="width:auto"> Include in kiosk (the rotation skips pages left out)</label></div>
   <div class="form-row"><label for="node-config-input-uiIcon">Icon</label><input type="text" id="node-config-input-uiIcon" style="width:200px"></div>
   <div class="form-tips">Region sizes are set by dragging in the layout editor (Tessera sidebar → Edit layout).</div>
 </script>
@@ -249,7 +263,7 @@
   // Bump BRIDGE whenever the messages below change. The builder compares it
   // with its own: an editor tab opened before an upgrade keeps running the old
   // code until it is reloaded, and would otherwise ignore new fields silently.
-  const BRIDGE = 20;
+  const BRIDGE = 21;
   const WIDGETS = ['button', 'switch', 'slider', 'stat', 'gauge', 'chart', 'text', 'status', 'progress', 'dropdown', 'input', 'notification', 'table', 'form', 'alarms', 'bar', 'pie', 'datetime', 'image', 'camera', 'embed', 'template'].map((t) => 'tessera-' + t);
   // Extension packages (#69) register their own widget types with `tessera: true`
   // in the node definition. Their widget type is the node type, unprefixed.
@@ -309,9 +323,9 @@
     if (deviceNum(c.phoneHeight, 'phoneHeight') !== '') o.phoneHeight = deviceNum(c.phoneHeight, 'phoneHeight');
     return o;
   }
-  const { REGIONS, NAV_STYLES, DEVICES, cleanHideOn, LIMITS, clamp, cellIn } = window.TesseraEditor.rules;
+  const { REGIONS, NAV_STYLES, cleanNav, DEVICES, cleanHideOn, LIMITS, clamp, cellIn } = window.TesseraEditor.rules;
   const REGION_IDS = Object.keys(REGIONS);
-  const PAGE_KEYS = ['layout', 'regions', 'fit', 'fullWidth', 'title', 'order', 'icon'];
+  const PAGE_KEYS = ['layout', 'regions', 'fit', 'fullWidth', 'kiosk', 'title', 'order', 'icon'];
   const NAV_IDS = NAV_STYLES.map((n) => n.id);
   const windows = new Set();
 
@@ -504,7 +518,7 @@
     RED.nodes.eachConfig((n) => {
       if (n.type !== 'tessera-base') return;
       out[n.id] = {
-        nav: NAV_IDS.includes(n.nav) ? n.nav : 'topbar',
+        ...cleanNav(n),
         kioskRotate: Number(n.kioskRotate) || 0,
         title: n.title || 'tessera',
         theme: n.theme || 'dark',
@@ -528,6 +542,7 @@
         regions: n.regions && typeof n.regions === 'object' ? n.regions : {},
         fit: n.fit === true,
         fullWidth: n.fullWidth === true,
+        kiosk: n.kiosk !== false,
       };
     });
     return out;
@@ -601,7 +616,7 @@
       PAGE_KEYS.forEach((k) => {
         if (!(k in pages[id])) return;
         let v = pages[id][k];
-        if (k === 'fit' || k === 'fullWidth') v = v === true;
+        if (k === 'fit' || k === 'fullWidth' || k === 'kiosk') v = v === true;
         if (k === 'layout') v = String(v);
         if (k === 'title') v = String(v).trim() || n.title;
         if (k === 'order') v = Math.max(0, Math.round(Number(v) || 0));
@@ -626,9 +641,21 @@
       const n = RED.nodes.node(id);
       if (!n || n.type !== 'tessera-base') return;
       const old = {};
-      if ('nav' in apps[id] && NAV_IDS.includes(apps[id].nav) && n.nav !== apps[id].nav) {
+      // the old nav 'kiosk' (≤0.4) is the top bar in kiosk by default: write that down with the first change
+      const legacy = n.nav === 'kiosk';
+      if (legacy) {
         old.nav = n.nav;
+        old.kioskDefault = n.kioskDefault;
+        n.nav = 'topbar';
+        n.kioskDefault = true;
+      }
+      if ('nav' in apps[id] && NAV_IDS.includes(apps[id].nav) && n.nav !== apps[id].nav) {
+        if (!legacy) old.nav = n.nav;
         n.nav = apps[id].nav;
+      }
+      if ('kioskDefault' in apps[id] && n.kioskDefault !== (apps[id].kioskDefault === true)) {
+        if (!('kioskDefault' in old)) old.kioskDefault = n.kioskDefault;
+        n.kioskDefault = apps[id].kioskDefault === true;
       }
       const APP_ENUMS = { theme: ['dark', 'light', 'system'], accent: ['teal', 'blue', 'violet', 'amber'] };
       Object.keys(APP_ENUMS).forEach((k) => {
@@ -712,7 +739,7 @@
         id: id, type: 'tessera-page', base: base.id,
         title: String(p.title || 'Page'), path: String(p.path || id), order: Math.round(Number(p.order) || 0),
         layout: p.layout || 'grid', regions: p.regions && typeof p.regions === 'object' ? JSON.parse(JSON.stringify(p.regions)) : {},
-        fit: p.fit === true, fullWidth: p.fullWidth === true, uiIcon: p.icon || '',
+        fit: p.fit === true, fullWidth: p.fullWidth === true, kiosk: p.kiosk !== false, uiIcon: p.icon || '',
       };
     });
     RED.nodes.import(pages, { generateIds: false, reimport: true, markChanged: true, applyNodeDefaults: true });
@@ -978,7 +1005,7 @@
       id: id, type: 'tessera-page', base: base.id,
       title: (page.title || 'Page') + ' (copy)', path: uniquePath(base, page.path),
       order: (Number(page.order) || 0) + 1, layout: page.layout || 'grid',
-      regions: JSON.parse(JSON.stringify(page.regions || {})), fit: !!page.fit, fullWidth: !!page.fullWidth, uiIcon: page.uiIcon || '',
+      regions: JSON.parse(JSON.stringify(page.regions || {})), fit: !!page.fit, fullWidth: !!page.fullWidth, kiosk: page.kiosk !== false, uiIcon: page.uiIcon || '',
     };
     RED.nodes.import([copy], { generateIds: false, reimport: true, markChanged: true, applyNodeDefaults: true });
     events.push({ t: 'add', nodes: [id], dirty: wasDirty });

@@ -97,7 +97,11 @@
   const href = (p) => `${layout.active ? '?edit=1' : ''}#/${p.path}`;
   const go = (p) => (location.hash = `#/${p.path}`);
 
-  // ------------------------------------------------------------ kiosk
+  // ------------------------------------------------------------ kiosk (#151)
+  // A display mode, whatever the navigation: ?kiosk turns it on for this screen, ?kiosk=0 off, else the
+  // dashboard's "Kiosk by default". No chrome until someone moves the pointer or touches the screen.
+  const flag = new URLSearchParams(location.search).get('kiosk');
+  const kiosk = $derived(!layout.active && (flag === null ? app.kioskDefault : flag !== '0'));
   let lastActivity = 0; // no interaction yet: rotation starts right away
   let showKioskUi = $state(false);
   let hideTimer;
@@ -107,25 +111,31 @@
     clearTimeout(hideTimer);
     hideTimer = setTimeout(() => (showKioskUi = false), 3000);
   }
+  // the next (1) or previous (-1) page included in kiosk ("Include in kiosk"), wrapping; none: stay
+  function step(dir) {
+    const n = pages.length;
+    for (let k = 1, at = pages.indexOf(page); k <= n; k++) {
+      const p = pages[(at + k * dir + n) % n];
+      if (p.kiosk !== false) return go(p);
+    }
+  }
 
   // Rotate pages; pause for 30 s after someone touches the screen.
   $effect(() => {
-    if (nav !== 'kiosk' || layout.active || !app.kioskRotate || pages.length < 2) return;
-    const t = setInterval(() => {
-      if (Date.now() - lastActivity < 30000) return;
-      const i = pages.findIndex((p) => p.id === page?.id);
-      go(pages[(i + 1) % pages.length]);
-    }, app.kioskRotate * 1000);
+    if (!kiosk || !app.kioskRotate || !pages.some((p) => p.kiosk !== false)) return;
+    const t = setInterval(() => Date.now() - lastActivity > 30000 && step(1), app.kioskRotate * 1000);
     return () => clearInterval(t);
   });
 
+  // the keys also belong to controls (a caret, a slider, a list): leave them alone there, and with a modifier
+  const OWN = 'input,textarea,select,[contenteditable],[role=slider],[role=spinbutton],[role=listbox],[role=menu]';
   function kioskKeys(e) {
-    if (nav !== 'kiosk' || layout.active || pages.length < 2) return;
-    if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+    if (!kiosk || (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft')) return;
+    if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    const t = e.composedPath()[0]; // inside a Shadow DOM too (template, extensions)
+    if (t.isContentEditable || t.closest?.(OWN)) return;
     activity();
-    const i = pages.findIndex((p) => p.id === page?.id);
-    const n = pages.length;
-    go(pages[(i + (e.key === 'ArrowRight' ? 1 : n - 1)) % n]);
+    step(e.key === 'ArrowRight' ? 1 : -1);
   }
 </script>
 
@@ -134,8 +144,8 @@
     if (e.key === 'Escape') drawer = false;
     kioskKeys(e);
   }}
-  onpointermove={() => nav === 'kiosk' && activity()}
-  onpointerdown={() => nav === 'kiosk' && activity()}
+  onpointermove={() => kiosk && activity()}
+  onpointerdown={() => kiosk && activity()}
 />
 
 {#snippet brand(compact = false)}
@@ -218,33 +228,12 @@
   {/if}
 {/snippet}
 
-{#if nav === 'kiosk'}
-  <!-- ---------------------------------------------------------------- kiosk -->
-  <div class="chrome-kiosk min-h-dvh">
-    {@render content(true)}
-    {#if !layout.active}
-      <div class="kiosk-hud" class:visible={showKioskUi || ui.status !== 'live'}>
-        <StatusPill compact />
-        {#if pages.length > 1}
-          <span class="flex items-center gap-1.5">
-            {#each pages as p (p.id)}
-              <a
-                href={href(p)}
-                class="kiosk-dot"
-                class:current={p.id === page?.id}
-                aria-label={p.title}
-                aria-current={p.id === page?.id ? 'page' : undefined}
-              ></a>
-            {/each}
-          </span>
-        {/if}
-      </div>
-    {/if}
-  </div>
-{:else if sideNav}
+{#if sideNav}
   <!-- --------------------------------------------- sidebar (+ optional top bar) -->
   <div
     class="chrome-side min-h-dvh"
+    class:kiosk
+    class:shown={showKioskUi || ui.status !== 'live'}
     class:with-topbar={nav === 'sidebar-topbar'}
     class:collapsed
     class:animate-nav={animateNav}
@@ -300,13 +289,13 @@
         <StatusPill compact />
         <ThemeToggle />
       </header>
-      {@render content(nav === 'sidebar')}
+      {@render content(kiosk || nav === 'sidebar')}
     </div>
     {@render drawerPanel()}
   </div>
 {:else}
   <!-- -------------------------------------------------------------- top bar -->
-  <div class="chrome-top min-h-dvh">
+  <div class="chrome-top min-h-dvh" class:kiosk class:shown={showKioskUi || ui.status !== 'live'}>
     <header class="sticky top-0 z-10 border-b border-line bg-bg/80 backdrop-blur-xl">
       <div class="mx-auto flex h-14 items-center gap-6 px-4 md:px-6 {pg?.fullWidth ? 'max-w-none' : 'max-w-[1600px]'}">
         {@render brand()}
@@ -369,9 +358,6 @@
   .chrome-side {
     --chrome: 56px;
   }
-  .chrome-kiosk {
-    --chrome: 0px;
-  }
   .side-nav {
     width: 16rem;
     transition: width 0.2s ease;
@@ -381,8 +367,7 @@
   }
   @media (min-width: 1024px) {
     /* --edit-left: room for the builder palette while editing */
-    .chrome-top,
-    .chrome-kiosk {
+    .chrome-top {
       padding-left: var(--edit-left, 0px);
       padding-right: var(--edit-right, 0px);
     }
@@ -461,43 +446,43 @@
     }
   }
 
-  /* kiosk: a discreet HUD that appears when someone moves the pointer */
-  .kiosk-hud {
+  /* kiosk: the page fills the screen; the navigation (and the connection status in it) slides over it while someone is around */
+  .kiosk {
+    --chrome: 0px;
+  }
+  .kiosk > header,
+  .kiosk .side-content > header {
     position: fixed;
-    right: 16px;
-    bottom: 16px;
-    z-index: 20;
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    padding: 6px 10px 6px 6px;
-    border-radius: 999px;
-    background: color-mix(in srgb, var(--surface) 85%, transparent);
-    border: 1px solid var(--line);
-    backdrop-filter: blur(12px);
-    opacity: 0;
-    transform: translateY(6px);
-    pointer-events: none;
+    inset: 0 0 auto;
+  }
+  .kiosk > header,
+  .kiosk .side-content > header,
+  .kiosk .side-nav {
     transition:
+      transform 0.3s,
       opacity 0.3s,
-      transform 0.3s;
+      visibility 0.3s;
   }
-  .kiosk-hud.visible {
-    opacity: 1;
-    transform: none;
-    pointer-events: auto;
+  .kiosk:not(.shown) > header,
+  .kiosk:not(.shown) .side-content > header {
+    transform: translateY(-100%);
+    opacity: 0;
+    visibility: hidden;
   }
-  .kiosk-dot {
-    width: 8px;
-    height: 8px;
-    border-radius: 999px;
-    background: var(--line-strong);
-    transition:
-      width 0.2s,
-      background-color 0.2s;
+  .kiosk:not(.shown) .side-nav {
+    transform: translateX(-100%);
+    opacity: 0;
+    visibility: hidden;
   }
-  .kiosk-dot.current {
-    width: 20px;
-    background: var(--accent);
+  .chrome-side.kiosk .side-content {
+    padding-left: 0;
+  }
+  @media (min-width: 1024px) {
+    .chrome-side.kiosk .side-content > header {
+      left: 16rem;
+    }
+    .chrome-side.kiosk.collapsed .side-content > header {
+      left: 72px;
+    }
   }
 </style>

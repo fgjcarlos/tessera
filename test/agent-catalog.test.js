@@ -90,6 +90,21 @@ test('layouts, regions and navigation styles match the runtime', async () => {
   }
 });
 
+test('kiosk is a display mode with its own keys; nav "kiosk" is documented as a deprecated alias (#151)', async () => {
+  const { buildCatalog } = await load();
+  const c = await buildCatalog();
+  assert.ok(!c.app.nav.some((n) => n.value === 'kiosk'));
+  assert.equal(c.app.config.kioskDefault.default, false);
+  assert.equal(c.app.config.kioskRotate.default, 0);
+  assert.equal(c.page.config.kiosk.default, true);
+  assert.equal(c.app.navDeprecated.length, 1);
+  assert.equal(c.app.navDeprecated[0].value, 'kiosk');
+  assert.match(c.app.navDeprecated[0].use, /topbar.*kioskDefault/);
+  assert.match(c.app.kiosk, /\?kiosk=0/);
+  assert.match(c.page.kiosk, /kiosk/);
+  assert.equal(c.schemaVersion, 1); // additive: nothing existing changed shape
+});
+
 test('MDX → text: imports, data exports and demos removed, code blocks kept', async () => {
   const { stripMdx, buildLlmsFull } = await load();
   const out = stripMdx(

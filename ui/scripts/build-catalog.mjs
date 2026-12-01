@@ -145,12 +145,22 @@ export async function buildCatalog() {
       note: 'one per Node-RED instance: the dashboard app, served at /<path>/',
       config: configOf(defaults['tessera-base']),
       nav: NAV_STYLES.map((n) => ({ value: n.id, label: n.label })),
+      navDeprecated: [
+        {
+          value: 'kiosk',
+          use: "nav 'topbar' with kioskDefault: true (kiosk was a navigation style up to 0.4; it still works and the runtime cleans it so)",
+        },
+      ],
+      kiosk:
+        'Kiosk is a display mode, whatever the nav: ?kiosk on the dashboard URL turns it on for that screen, ?kiosk=0 turns it off, otherwise kioskDefault (default false) decides. The page fills the screen with no chrome until the pointer moves or the screen is touched: then the dashboard navigation and the connection status show for a few seconds. kioskRotate (seconds, 0 = off, up to 3600) goes to the next page that is included in kiosk, pausing 30 s after any interaction; the arrow keys step the same way',
       themes: THEMES,
       accents: ACCENTS,
     },
     page: {
       node: 'tessera-page',
       note: 'config node: base = the tessera-base id; widgets reference it with `page`',
+      kiosk:
+        'kiosk: true (default) includes the page in the kiosk rotation and arrow keys; false leaves it out, reachable from the navigation only',
       config: configOf(defaults['tessera-page']),
       layouts: Object.entries(TEMPLATES).map(([id, t]) => ({
         id,

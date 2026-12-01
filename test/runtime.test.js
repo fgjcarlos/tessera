@@ -168,6 +168,7 @@ before(async () => {
     regions: { side: { size: 400 }, main: { minRows: 4 }, bogus: { size: 5 }, band: { size: 'x' } },
     fit: true,
     fullWidth: 'true',
+    kiosk: false,
   });
   bandStat = create('tessera-stat', { page: page2.id, label: 'KPI', region: 'band' });
   lost = create('tessera-stat', { page: page2.id, label: 'Lost', region: 'nowhere' });
@@ -284,6 +285,48 @@ test('app settings: navigation style, kiosk rotation and app id for the layout e
   assert.equal(app.kioskRotate, 15);
   assert.equal(app.id, base.id);
   ws.close();
+});
+
+test('kiosk (#151): per page, in kiosk unless switched off; per dashboard, off unless "Kiosk by default"', async () => {
+  const ws = await client();
+  const { app, pages } = ws.inbox[0];
+  assert.equal(app.kioskDefault, false);
+  assert.equal(pages.find((p) => p.id === page.id).kiosk, true); // not in the config: included
+  assert.equal(pages.find((p) => p.id === page2.id).kiosk, false);
+  ws.close();
+  const plain = create('tessera-page', { title: 'Plain', path: 'plain' });
+  const str = create('tessera-page', { title: 'Str', path: 'str', kiosk: 'false' });
+  const on = create('tessera-page', { title: 'On', path: 'on', kiosk: 'true' });
+  await sleep(300);
+  const got = (await client()).inbox[0].pages;
+  for (const [n, want] of [
+    [plain, true],
+    [str, false],
+    [on, true],
+  ])
+    assert.equal(got.find((p) => p.id === n.id).kiosk, want, n.id);
+  for (const n of [plain, str, on]) n.emit('close');
+  await sleep(300);
+});
+
+test('kiosk (#151): Kiosk by default, and the old nav "kiosk" is the top bar in kiosk by default', async () => {
+  const keep = { ...require('../nodes/lib/hub')(fakeRED()).hub.app };
+  const nav = async (cfg) => {
+    create('tessera-base', { title: 'Test', path: 'tessera', ...cfg });
+    await sleep(300);
+    const ws = await client();
+    const { app } = ws.inbox[0];
+    ws.close();
+    return [app.nav, app.kioskDefault, app.kioskRotate];
+  };
+  assert.deepEqual(await nav({ nav: 'sidebar', kioskDefault: true, kioskRotate: '20' }), ['sidebar', true, 20]);
+  assert.deepEqual(await nav({ nav: 'sidebar', kioskDefault: 'true' }), ['sidebar', true, 0]);
+  assert.deepEqual(await nav({ nav: 'sidebar', kioskDefault: 'no' }), ['sidebar', false, 0]);
+  assert.deepEqual(await nav({ nav: 'kiosk', kioskRotate: '15' }), ['topbar', true, 15]);
+  assert.deepEqual(await nav({ nav: 'kiosk', kioskDefault: false }), ['topbar', true, 0]);
+  assert.deepEqual(await nav({ nav: 'tabs' }), ['topbar', false, 0]); // ≤0.1
+  assert.deepEqual(await nav({ nav: 'bogus' }), ['topbar', false, 0]);
+  Object.assign(require('../nodes/lib/hub')(fakeRED()).hub.app, keep);
 });
 
 test('text: props are validated and any payload becomes its value', async () => {

@@ -22,7 +22,7 @@ export const SHARED = [
   {
     name: 'rules',
     from: 'ui/src/lib/rules.js',
-    editor: ['REGIONS', 'NAV_STYLES', 'DEVICES', 'cleanHideOn', 'LIMITS', 'clamp', 'cellIn'],
+    editor: ['REGIONS', 'NAV_STYLES', 'cleanNav', 'DEVICES', 'cleanHideOn', 'LIMITS', 'clamp', 'cellIn'],
   },
   { name: 'grid', from: 'ui/src/lib/grid.js', editor: ['cleanGridConfig'] },
   { name: 'status', from: 'ui/src/lib/status.js' },

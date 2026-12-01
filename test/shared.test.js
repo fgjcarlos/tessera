@@ -57,6 +57,17 @@ test('rules: the runtime copy is the ESM module and bounds clamp as the runtime 
   assert.deepEqual(cleanHideOn('phone'), []);
   assert.equal(cjs.toBool('on'), true);
   assert.equal(cjs.toBool('no'), false);
+  // kiosk is a display mode (#151): not a navigation style; the old nav value maps to top bar + kiosk by default
+  assert.deepEqual(
+    esm.NAV_STYLES.map((n) => n.id),
+    ['topbar', 'sidebar', 'sidebar-topbar'],
+  );
+  for (const m of [esm, cjs]) {
+    assert.deepEqual(m.cleanNav({ nav: 'kiosk' }), { nav: 'topbar', kioskDefault: true });
+    assert.deepEqual(m.cleanNav({ nav: 'sidebar', kioskDefault: true }), { nav: 'sidebar', kioskDefault: true });
+    assert.deepEqual(m.cleanNav({ nav: 'tabs', kioskDefault: 'false' }), { nav: 'topbar', kioskDefault: false });
+    assert.deepEqual(m.cleanNav({}), { nav: 'topbar', kioskDefault: false });
+  }
 });
 
 test('the page layouts are the templates of regions.js and its regions and navigation styles come from rules.js', async () => {

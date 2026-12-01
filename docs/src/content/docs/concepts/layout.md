@@ -62,18 +62,27 @@ The sidebar plus a header that shows the current page's icon and title, the conn
 
 ![Sidebar and top bar](/tessera/img/nav-sidebar-topbar.jpg)
 
-### Kiosk
-
-No navigation at all: the page fills the screen, ideal for wall displays and fixed panels. Moving the pointer shows a small HUD with the connection status and page dots.
-
-- **Rotate pages** every *N* seconds (0 = off). Rotation pauses for 30 s after someone touches the screen.
-- Arrow keys ← → switch pages.
-
-![Kiosk mode](/tessera/img/nav-kiosk.jpg)
-
 ### Page icons
 
 Give each page an **icon** (any [Lucide](https://lucide.dev/icons) name) on the **page** config node. Sidebars always show icons; the top bar shows them when set.
+
+## Kiosk
+
+Kiosk is a **display mode**, separate from the navigation: the same dashboard can serve operators with its pages and menu and, on another screen, a wall display. The page fills the screen with no chrome, ideal for wall displays and fixed panels.
+
+- **Per screen**: open the dashboard with `?kiosk` (for example `/tessera/?kiosk`) to turn it on, or `?kiosk=0` to turn it off.
+- **Kiosk by default** on the **app** config node (off unless you turn it on): every screen starts in kiosk unless it is opened with `?kiosk=0`. Set it in the layout editor too (toolbar → layout picker).
+- **Moving the pointer or touching the screen** shows the dashboard's own navigation (the top bar or the sidebar you chose, so you can go to *any* page) and the connection status, and hides them again after a few seconds. The navigation also shows while the connection is down.
+- **Rotate pages** every *N* seconds on the app config node (0 = off). Rotation pauses for 30 s after someone touches the screen.
+- **Include in kiosk** on each **page** config node (on by default; in the layout editor, page options): the rotation and the arrow keys ← → only visit included pages, in page order. If no page is included, nothing rotates. A page left out is still reachable from the navigation, and after 30 s of inactivity the rotation goes back to the included pages.
+
+![Kiosk mode: the page fills the screen with no navigation](/tessera/img/nav-kiosk.jpg)
+
+![Kiosk mode after moving the pointer: the dashboard's sidebar and the connection status slide over the page](/tessera/img/nav-kiosk-nav.jpg)
+
+:::note[Older dashboards]
+Up to 0.4 *Kiosk* was a navigation style (`nav: 'kiosk'`). Those dashboards keep working: they behave as **Top bar** with **Kiosk by default**, and the Node-RED dialog shows them that way. Tools that still write `nav: 'kiosk'` keep working, but the value is deprecated: write `nav: 'topbar'` and `kioskDefault: true`.
+:::
 
 ## Page layouts
 
@@ -103,6 +112,7 @@ In the layout editor every region is outlined with a dashed line:
 
 - **Fit to screen**: the page fills the window with no scrolling and the rows share the available height. Ideal for HMI screens and wall displays (desktop only; phones keep scrolling).
 - **Full width**: use the whole screen instead of a centered 1600 px column.
+- **Include in kiosk**: the [kiosk](#kiosk) rotation and arrow keys visit this page (on by default).
 
 ## Mobile
 

@@ -12,12 +12,11 @@ export const REGIONS = {
   col2: { label: 'Second column', kind: 'grid' },
 };
 
-/** App navigation styles (tessera-base `nav`). */
+/** App navigation styles (tessera-base `nav`). Kiosk is a display mode, not a style (#151): see cleanNav. */
 export const NAV_STYLES = [
   { id: 'topbar', label: 'Top bar' },
   { id: 'sidebar', label: 'Sidebar' },
   { id: 'sidebar-topbar', label: 'Sidebar + bar' },
-  { id: 'kiosk', label: 'Kiosk' },
 ];
 
 /** Page layout ids: the keys of TEMPLATES in regions.js (test/shared.test.js compares them). One per line: the generated copy keeps the shape. */
@@ -60,3 +59,9 @@ export const cellIn = (v, range) => {
 };
 
 export const toBool = (v) => v === true || v === 1 || v === 'true' || v === 'on' || v === '1';
+
+/** `nav` and `kioskDefault` from node config. The old `nav: 'kiosk'` (≤0.4) is the top bar, in kiosk by default; so is anything unknown (`'tabs'`, ≤0.1) without the kiosk. */
+export const cleanNav = (c) => ({
+  nav: NAV_STYLES.some((n) => n.id === c.nav) ? c.nav : 'topbar',
+  kioskDefault: c.nav === 'kiosk' || toBool(c.kioskDefault),
+});

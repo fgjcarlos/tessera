@@ -14,7 +14,6 @@ const serveStatic = require('serve-static');
 const rules = require('./shared/rules');
 
 const { REGIONS, PAGE_LAYOUTS, LIMITS, cleanHideOn, cellIn, clamp, toBool } = rules;
-const NAV_STYLES = rules.NAV_STYLES.map((n) => n.id);
 const REGION_IDS = Object.keys(REGIONS);
 
 const DIST = path.join(__dirname, '..', '..', 'dist');
@@ -291,7 +290,7 @@ function init(RED) {
     };
   }
 
-  return { hub, registered, mountStatic, cleanRegions, defineWidget, NAV_STYLES, PAGE_LAYOUTS, REGION_IDS };
+  return { hub, registered, mountStatic, cleanRegions, defineWidget, PAGE_LAYOUTS, REGION_IDS };
 }
 
 /** What the browser needs about each extension type: its module URL and palette entry. */
