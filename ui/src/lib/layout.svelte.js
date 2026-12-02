@@ -42,6 +42,7 @@ import { inlineKey, inlineValue } from './inline.js';
 import { DEVICES } from './rules.js';
 import * as hist from './history.js';
 import { BRAND_KEYS, DESIGN_KEYS, pickBrand, pickDesign, cleanAccent } from './brand-edit.js';
+import { validateLibrary } from './user-template-library.js';
 
 /** The dashboard grid being edited (#74): { cols, rowHeight }. */
 const grid = () => {
@@ -64,10 +65,11 @@ const APP_KEYS = [
   'phoneCols',
   ...BRAND_KEYS, // branding (#93)
   ...DESIGN_KEYS, // font, density, corner radius (#165)
+  'userTemplates',
 ];
 const hasWindow = typeof window !== 'undefined';
 // Must match BRIDGE in nodes/tessera.html (see the note there).
-export const BRIDGE = 25;
+export const BRIDGE = 26;
 const clone = (v) => JSON.parse(JSON.stringify(v));
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -274,6 +276,20 @@ export function changePage(id, patch) {
 /** One-shot app change (navigation picker): its own undo step. */
 export function changeApp(id, patch) {
   step(`app:${id}`, () => (layout.appDraft[id] = { ...layout.appDraft[id], ...patch }));
+}
+
+/** Read the selected dashboard's persisted library; validation precedes every consumer. */
+export function userTemplateLibrary() {
+  return validateLibrary(layout.appDraft[ui.app?.id]?.userTemplates);
+}
+
+/** Replace one dashboard's named library as a single undoable app-config edit. */
+export function setUserTemplateLibrary(entries) {
+  const userTemplates = validateLibrary(entries);
+  const id = ui.app?.id;
+  if (!id || !layout.appDraft[id]) return false;
+  changeApp(id, { userTemplates });
+  return true;
 }
 
 /** Set one region's size or minRows (undefined removes the key). */
@@ -1234,7 +1250,7 @@ export function changes() {
     const b = layout.appBaseline[id];
     if (!b) continue;
     const diff = {};
-    for (const k of APP_KEYS) if (!same(d[k], b[k])) diff[k] = d[k];
+    for (const k of APP_KEYS) if (!same(d[k], b[k])) diff[k] = k === 'userTemplates' ? clone(d[k]) : d[k];
     if (Object.keys(diff).length) apps[id] = diff;
   }
   const config = {};
@@ -1331,10 +1347,20 @@ export function apply(deploy = false) {
 /** Talk to the editor again (after it was reloaded) without losing unapplied edits. */
 export function relink() {
   layout.relinking = true;
-  post({ type: 'hello' });
+  post({ type: 'hello', appId: ui.app?.id });
 }
 
 function onState(m) {
+  let libraries;
+  try {
+    libraries = Object.fromEntries(
+      Object.entries(m.apps ?? {}).map(([id, app]) => [id, validateLibrary(app.userTemplates)]),
+    );
+  } catch {
+    layout.linked = false;
+    layout.notice = 'Node-RED sent an invalid template library. Reload the editor and try again.';
+    return;
+  }
   layout.linked = true;
   if (Array.isArray(m.types)) layout.types = m.types;
   layout.stale = m.bridge !== BRIDGE;
@@ -1347,7 +1373,8 @@ function onState(m) {
       layout.wired[id] = !!g.wired;
     }
     for (const [id, p] of Object.entries(m.pages ?? {})) layout.pageBaseline[id] = pickPage(p);
-    for (const [id, a] of Object.entries(m.apps ?? {})) layout.appBaseline[id] = pickApp(a);
+    for (const [id, a] of Object.entries(m.apps ?? {}))
+      layout.appBaseline[id] = { ...pickApp(a), userTemplates: libraries[id] };
     return;
   }
   // The editor may hold undeployed edits: start from those.
@@ -1380,8 +1407,8 @@ function onState(m) {
   }
   for (const p of ui.pages) if (!pagesInEditor.has(p.id)) layout.deletedPages[p.id] = 'applied';
   for (const [id, a] of Object.entries(m.apps ?? {})) {
-    layout.appBaseline[id] = pickApp(a);
-    layout.appDraft[id] = pickApp(a);
+    layout.appBaseline[id] = { ...pickApp(a), userTemplates: libraries[id] };
+    layout.appDraft[id] = { ...pickApp(a), userTemplates: libraries[id] };
   }
   hist.reset(layout);
 }
@@ -1441,5 +1468,5 @@ if (layout.active && hasWindow) {
     if (m.type === 'applied') onApplied(m);
     if (m.type === 'types' && Array.isArray(m.types)) layout.types = m.types;
   });
-  post({ type: 'hello' });
+  post({ type: 'hello', appId: ui.app?.id });
 }

@@ -14,6 +14,56 @@ test('BRIDGE version matches between the editor bridge and the builder', () => {
   assert.equal(editor[1], builder[1]);
 });
 
+test('the per-base template bridge is versioned, isolated from runtime config and structurally guarded', () => {
+  const read = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
+  const html = read('nodes/tessera.html');
+  const layout = read('ui/src/lib/layout.svelte.js');
+  const runtime = read('nodes/tessera.js');
+  assert.match(html, /const BRIDGE = 26;/);
+  assert.match(html, /userTemplates: \{ value: '\[\]' \}/);
+  assert.match(html, /function cleanUserTemplates\(raw\)/);
+  assert.match(html, /function validTemplateDocument\(doc\)/);
+  assert.match(html, /function exactShape\(value, allowed, required\)/);
+  assert.match(html, /function safeTemplateJson\(value, depth\)/);
+  assert.match(html, /cleanUserTemplates\(app\.userTemplates\) === null/);
+  assert.match(html, /function selectedAppState\(appId\)/);
+  assert.match(html, /id === m\.appId && Object\.prototype\.hasOwnProperty\.call\(apps\[id\], 'userTemplates'\)/);
+  assert.match(layout, /'userTemplates'/);
+  assert.match(layout, /k === 'userTemplates' \? clone\(d\[k\]\) : d\[k\]/);
+  assert.match(layout, /function userTemplateLibrary\(\)/);
+  assert.match(layout, /function setUserTemplateLibrary\(entries\)/);
+  assert.doesNotMatch(runtime, /userTemplates/);
+});
+
+test('editor nested-document structure matches the T1 model shape and page layouts', async () => {
+  const read = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
+  const html = read('nodes/tessera.html');
+  const model = read('ui/src/lib/user-templates.js');
+  const literal = (source, re) => new Function(`return (${source.match(re)[1]})`)();
+  const editorKeys = literal(html, /const TEMPLATE_ITEM_KEYS = (\[[\s\S]*?\n  \]);/);
+  const modelKeys = [...model.match(/const allowed = \[([\s\S]*?)\n    \];/)[1].matchAll(/'([^']+)'/g)].map(
+    (m) => m[1],
+  );
+  assert.deepEqual(editorKeys, modelKeys);
+  const required = editorKeys.filter((key) => key !== 'section');
+  assert.match(html, /TEMPLATE_ITEM_KEYS\.filter\(\(key\) => key !== 'section'\)/);
+  const modelRequired = [
+    ...model
+      .match(/!exactKeys\(item, allowed\) \|\|\s*!\[([\s\S]*?)\]\.every\(\(k\) => own\(item, k\)\)/)[1]
+      .matchAll(/'([^']+)'/g),
+  ].map((m) => m[1]);
+  assert.deepEqual(required, modelRequired);
+  const editorLayouts = literal(html, /const TEMPLATE_LAYOUTS = (\{[\s\S]*?\n  \});/);
+  const { TEMPLATES } = await import('../ui/src/lib/regions.js');
+  assert.deepEqual(
+    editorLayouts,
+    Object.fromEntries(Object.entries(TEMPLATES).map(([id, value]) => [id, value.stack])),
+  );
+  const editorSourceKeys = literal(html, /const TEMPLATE_SOURCE_KEYS = new Set\((\[[^\n]+\])\)/);
+  const modelSourceKeys = literal(model, /const EXTENSION_SOURCE_KEYS = new Set\((\[[^\n]+\])\)/);
+  assert.deepEqual(new Set(editorSourceKeys), new Set([...modelSourceKeys, 'topic', 'locked']));
+});
+
 test('every catalog widget is registered in the editor, the bridge and the runtime', async () => {
   const read = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
   // every node set: package.json `node-red.nodes`, each .js with its .html
