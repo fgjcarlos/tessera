@@ -71,7 +71,7 @@ const APP_KEYS = [
 ];
 const hasWindow = typeof window !== 'undefined';
 // Must match BRIDGE in nodes/tessera.html (see the note there).
-export const BRIDGE = 26;
+export const BRIDGE = 27;
 const clone = (v) => JSON.parse(JSON.stringify(v));
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -1498,7 +1498,16 @@ export function apply(deploy = false) {
 /** Talk to the editor again (after it was reloaded) without losing unapplied edits. */
 export function relink() {
   layout.relinking = true;
-  post({ type: 'hello', appId: ui.app?.id });
+  hello();
+}
+
+// `ui.app.id` arrives with the socket's `init`; without it the editor can't pin this window to a dashboard.
+let helloFor;
+function hello() {
+  const id = ui.app?.id;
+  helloFor = id;
+  if (!id) return;
+  post({ type: 'hello', appId: id });
 }
 
 function onState(m) {
@@ -1565,6 +1574,15 @@ function onState(m) {
 }
 
 function onApplied(m) {
+  // Nothing was applied (the editor refused the request, or had nothing to do): the drafts, baselines and undo
+  // history are still the user's work. Resetting them here would erase it.
+  if (m.rejected || !m.count) {
+    layout.notice = m.rejected
+      ? `Node-RED rejected the changes: ${String(m.rejected).slice(0, 200)}. Your changes are kept.`
+      : 'The Node-RED editor did not apply anything. Reload the editor (F5) and try again; your changes are kept.';
+    setTimeout(() => (layout.notice = ''), 8000);
+    return;
+  }
   // temp page ids → page config node ids
   for (const [temp, real] of Object.entries(m.createdPages ?? {})) {
     const p = layout.createdPages[temp];
@@ -1602,13 +1620,11 @@ function onApplied(m) {
   layout.cfgDraft = {};
   layout.selected = [];
   hist.reset(layout); // applied changes are undone from the Node-RED editor now
-  if (m.count) layout.undeployed = !m.deployed;
-  layout.notice = !m.count
-    ? 'The Node-RED editor did not apply anything. Reload the editor (F5) and try again.'
-    : m.deployed
-      ? 'Applied and deploying…'
-      : `Applied to Node-RED (${m.count} change${m.count === 1 ? '' : 's'}). Deploy to publish.`;
-  setTimeout(() => (layout.notice = ''), m.count ? 4000 : 8000);
+  layout.undeployed = !m.deployed;
+  layout.notice = m.deployed
+    ? 'Applied and deploying…'
+    : `Applied to Node-RED (${m.count} change${m.count === 1 ? '' : 's'}). Deploy to publish.`;
+  setTimeout(() => (layout.notice = ''), 4000);
 }
 
 if (layout.active && hasWindow) {
@@ -1619,5 +1635,10 @@ if (layout.active && hasWindow) {
     if (m.type === 'applied') onApplied(m);
     if (m.type === 'types' && Array.isArray(m.types)) layout.types = m.types;
   });
-  post({ type: 'hello', appId: ui.app?.id });
+  // the first hello waits for the app id (it comes with the socket's `init`); not re-sent for the same id
+  $effect.root(() => {
+    $effect(() => {
+      if (ui.app?.id && ui.app.id !== helloFor) hello();
+    });
+  });
 }

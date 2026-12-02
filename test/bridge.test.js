@@ -19,7 +19,7 @@ test('the per-base template bridge is versioned, isolated from runtime config an
   const html = read('nodes/tessera.html');
   const layout = read('ui/src/lib/layout.svelte.js');
   const runtime = read('nodes/tessera.js');
-  assert.match(html, /const BRIDGE = 26;/);
+  assert.match(html, /const BRIDGE = 27;/);
   assert.match(html, /userTemplates: \{ value: '\[\]' \}/);
   assert.match(html, /function cleanUserTemplates\(raw\)/);
   assert.match(html, /function validTemplateDocument\(doc\)/);
@@ -116,4 +116,31 @@ test('every inline script of the editor files is valid JavaScript (a bad merge w
     assert.ok(scripts.length, `${f}: has scripts`);
     for (const [i, m] of scripts.entries()) assert.doesNotThrow(() => new vm.Script(m[1]), `${f}: script ${i}`);
   }
+});
+
+test('a rejected or unpinned apply is refused with a reason, and the builder keeps its work', () => {
+  const read = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
+  const html = read('nodes/tessera.html');
+  const layout = read('ui/src/lib/layout.svelte.js');
+  // the pin guard needs a defined appId equal to the pinned one (undefined === undefined must not pass)
+  assert.match(html, /!m\.appId \|\| windowApps\.get\(e\.source\) !== m\.appId/);
+  assert.doesNotMatch(html, /if \(windowApps\.get\(e\.source\) !== m\.appId\)/);
+  // every refusal says why
+  assert.match(html, /count: 0, rejected: 'this builder window is not linked/);
+  assert.match(html, /res\.invalid \? \{ rejected: 'the template library is invalid' \}/);
+  // the builder returns before any baseline/history reset when nothing was applied
+  const applied = layout.slice(layout.indexOf('function onApplied(m)'));
+  assert.ok(
+    applied.indexOf('m.rejected') > -1 && applied.indexOf('m.rejected') < applied.indexOf('layout.baseline = clone'),
+    'rejection is handled before the baselines are reset',
+  );
+  assert.ok(applied.indexOf('!m.count') < applied.indexOf('hist.reset(layout)'));
+});
+
+test('the builder says hello only once the dashboard app id is known', () => {
+  const layout = fs.readFileSync(path.join(__dirname, '..', 'ui/src/lib/layout.svelte.js'), 'utf8');
+  assert.doesNotMatch(layout, /post\(\{ type: 'hello', appId: ui\.app\?\.id \}\)/);
+  assert.match(layout, /function hello\(\)/);
+  assert.match(layout, /if \(!id\) return;/);
+  assert.match(layout, /ui\.app\.id !== helloFor/);
 });

@@ -99,7 +99,7 @@ test('library persists with validation, undo and deploy', async ({ page: editor,
         }),
       message,
     );
-  expect(await exchange({ type: 'hello' })).toEqual({ source: 'tessera', type: 'state', bridge: 26 });
+  expect(await exchange({ type: 'hello' })).toEqual({ source: 'tessera', type: 'state', bridge: 27 });
   const baseTitle = await editor.evaluate((id) => RED.nodes.node(id).title, baseId);
   expect(
     await exchange({
@@ -111,7 +111,7 @@ test('library persists with validation, undo and deploy', async ({ page: editor,
   expect(await editor.evaluate((id) => RED.nodes.node(id).title, baseId)).toBe(baseTitle);
   expect(await editor.evaluate((id) => RED.nodes.node(id).width, widget.id)).toBe(widget.width);
   const currentHello = await exchange({ type: 'hello', appId: baseId });
-  expect(currentHello).toMatchObject({ type: 'state', bridge: 26 });
+  expect(currentHello).toMatchObject({ type: 'state', bridge: 27 });
   expect(currentHello.apps[baseId].userTemplates).toEqual(library);
   const sendApps = (apps, deploy = false, appId = baseId, changes = {}) =>
     exchange({ type: 'apply', appId, apps, changes, deploy });
@@ -423,4 +423,123 @@ test('saved template actions follow the editor enabled-types updates', async ({ 
   await pageInsert.click();
   await expect(builder.locator('[data-cell]')).toHaveCount(originalCells + 1);
   expect(JSON.parse(await editor.evaluate((id) => RED.nodes.node(id).userTemplates, baseId))).toEqual([marker]);
+});
+
+// S9: a rejected Apply is not an applied one; hello and the pin guard need a known dashboard.
+const baseIdOf = (editor) =>
+  editor.evaluate(() => {
+    let id;
+    RED.nodes.eachConfig((node) => {
+      if (!id && node.type === 'tessera-base') id = node.id;
+    });
+    return id;
+  });
+
+const openBuilder = async (editor, context) => {
+  const [builder] = await Promise.all([
+    context.waitForEvent('page'),
+    editor.locator('.tessera-page[data-id="p1"]').getByRole('button', { name: 'Edit layout' }).click(),
+  ]);
+  await expect(builder.getByRole('toolbar', { name: 'Layout editor' })).toBeVisible();
+  return builder;
+};
+
+const retitle = async (builder, title) => {
+  await builder.getByTitle('Dashboard settings').click();
+  const settings = builder.getByRole('dialog', { name: 'Dashboard settings' });
+  await settings.getByRole('tab', { name: 'Appearance' }).click();
+  await settings.getByLabel('Title', { exact: true }).fill(title);
+  await settings.getByLabel('Title', { exact: true }).press('Tab');
+};
+
+test('a rejected apply keeps pending changes and undo, and shows the reason', async ({ page: editor, context }) => {
+  await openTesseraSidebar(editor);
+  const baseId = await baseIdOf(editor);
+  const originalTitle = await editor.evaluate((id) => RED.nodes.node(id).title, baseId);
+  const builder = await openBuilder(editor, context);
+  await retitle(builder, 'REJECTED_TITLE_MARKER');
+  const undo = builder.getByTitle('Undo (Ctrl+Z)');
+  const apply = builder.getByRole('button', { name: 'Apply', exact: true });
+  await expect(undo).toBeEnabled();
+  await expect(apply).toBeEnabled();
+  // make the apply carry a library the editor refuses (the builder itself never sends one)
+  await builder.evaluate(() => {
+    const opener = window.opener;
+    const post = opener.postMessage.bind(opener);
+    window.__refuse = true;
+    opener.postMessage = (msg, origin) =>
+      post(
+        msg.type === 'apply' && window.__refuse
+          ? { ...msg, apps: { [msg.appId]: { userTemplates: [{ bad: true }] } } }
+          : msg,
+        origin,
+      );
+  });
+  await apply.click();
+  await expect(builder.getByText(/Node-RED rejected the changes: .*library.*Your changes are kept/)).toBeVisible();
+  expect(await editor.evaluate((id) => RED.nodes.node(id).title, baseId)).toBe(originalTitle);
+  await expect(undo).toBeEnabled();
+  await expect(apply).toBeEnabled();
+  await builder.evaluate(() => (window.__refuse = false));
+  // the same edit goes through once the request is valid: nothing was lost
+  await apply.click();
+  await expect(builder.getByText(/Applied to Node-RED/)).toBeVisible();
+  expect(await editor.evaluate((id) => RED.nodes.node(id).title, baseId)).toBe('REJECTED_TITLE_MARKER');
+});
+
+test('an apply without an app id is refused with a reason, also from an unpinned window', async ({
+  page: editor,
+  context,
+}) => {
+  await openTesseraSidebar(editor);
+  const baseId = await baseIdOf(editor);
+  const originalTitle = await editor.evaluate((id) => RED.nodes.node(id).title, baseId);
+  const builder = await openBuilder(editor, context);
+  const exchange = (message) =>
+    builder.evaluate(
+      (payload) =>
+        new Promise((resolve) => {
+          const receive = (event) => {
+            if (event.data?.source !== 'tessera' || !['state', 'applied'].includes(event.data.type)) return;
+            clearTimeout(timer);
+            window.removeEventListener('message', receive);
+            resolve(event.data);
+          };
+          const timer = setTimeout(() => resolve(null), 3000);
+          window.addEventListener('message', receive);
+          window.opener.postMessage({ source: 'tessera', ...payload }, location.origin);
+        }),
+      message,
+    );
+  const reply = await exchange({ type: 'apply', apps: { [baseId]: { title: 'NO_APP_ID_MARKER' } }, changes: {} });
+  expect(reply).toMatchObject({ type: 'applied', count: 0 });
+  expect(typeof reply.rejected).toBe('string');
+  expect(await editor.evaluate((id) => RED.nodes.node(id).title, baseId)).toBe(originalTitle);
+});
+
+test('hello is sent only once the dashboard app id is known', async ({ page: editor, context }) => {
+  await openTesseraSidebar(editor);
+  const baseId = await baseIdOf(editor);
+  // hold the dashboard's `init` (it carries app.id) back for a while
+  await context.routeWebSocket(/\/ws$/, (ws) => {
+    const server = ws.connectToServer();
+    ws.onMessage((m) => server.send(m));
+    server.onMessage((m) => setTimeout(() => ws.send(m), 1500));
+    ws.onClose(() => server.close());
+  });
+  await editor.evaluate(() => {
+    window.__hellos = [];
+    window.addEventListener('message', (e) => {
+      if (e.data?.source === 'tessera' && e.data.type === 'hello') window.__hellos.push(e.data.appId ?? null);
+    });
+  });
+  const builder = await openBuilder(editor, context);
+  await editor.waitForTimeout(700);
+  expect(await editor.evaluate(() => window.__hellos)).toEqual([]);
+  await expect.poll(() => editor.evaluate(() => window.__hellos), { timeout: 10_000 }).toEqual([baseId]);
+  // linked for real: the pin holds, so an apply goes through
+  await retitle(builder, 'HELLO_TITLE_MARKER');
+  await builder.getByRole('button', { name: 'Apply', exact: true }).click();
+  await expect(builder.getByText(/Applied to Node-RED/)).toBeVisible();
+  expect(await editor.evaluate((id) => RED.nodes.node(id).title, baseId)).toBe('HELLO_TITLE_MARKER');
 });

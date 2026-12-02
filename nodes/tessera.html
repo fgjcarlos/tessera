@@ -375,13 +375,14 @@
   //   editor → dashboard  { source: 'tessera', type: 'state', widgets, pages, apps, types }
   //   dashboard → editor  { source: 'tessera', type: 'apply', changes, deploy }
   //   apps[baseId].userTemplates carries that dashboard's inert, validated portable-template library.
-  //   editor → dashboard  { source: 'tessera', type: 'applied', count, deployed }
+  //   editor → dashboard  { source: 'tessera', type: 'applied', count, deployed, rejected? }
+  //   `rejected` (a reason) means the request was refused as a whole: nothing was applied and the builder keeps its edits.
   //   editor → dashboard  { source: 'tessera', type: 'types', types } when a node set is enabled/disabled
   // Changes become regular editor edits: undoable (Ctrl+Z) and applied on Deploy.
   // Bump BRIDGE whenever the messages below change. The builder compares it
   // with its own: an editor tab opened before an upgrade keeps running the old
   // code until it is reloaded, and would otherwise ignore new fields silently.
-  const BRIDGE = 26;
+  const BRIDGE = 27;
   const WIDGETS = ['button', 'switch', 'slider', 'stat', 'gauge', 'chart', 'text', 'status', 'progress', 'dropdown', 'input', 'notification', 'table', 'form', 'alarms', 'bar', 'pie', 'datetime', 'image', 'camera', 'embed', 'template', 'section'].map((t) => 'tessera-' + t);
   // Extension packages (#69) register their own widget types with `tessera: true`
   // in the node definition. Their widget type is the node type, unprefixed.
@@ -1140,8 +1141,9 @@
       reply({ type: 'state', bridge: BRIDGE, widgets: widgetState(), pages: pageState(), apps: selectedAppState(m.appId), types: enabledTypes() });
     }
     if (m.type === 'apply') {
-      if (windowApps.get(e.source) !== m.appId) {
-        reply({ type: 'applied', count: 0, deployed: false, created: {}, createdPages: {} });
+      // a defined appId equal to the one this window pinned with its hello (undefined must not match an unpinned window)
+      if (!m.appId || windowApps.get(e.source) !== m.appId) {
+        reply({ type: 'applied', count: 0, rejected: 'this builder window is not linked to the dashboard', deployed: false, created: {}, createdPages: {} });
         return;
       }
       const res = applyLayout(m);
@@ -1162,7 +1164,10 @@
         if (!parts.length) parts.push('layout updated');
         RED.notify('Tessera: ' + parts.join(', ') + (deployed ? '. Deploying…' : made ? '. Wire them to your logic and deploy.' : '. Deploy to publish.'), 'success');
       }
-      reply({ type: 'applied', count: count, deployed: deployed, created: res.created, createdPages: res.createdPages });
+      reply(Object.assign(
+        { type: 'applied', count: count, deployed: deployed, created: res.created, createdPages: res.createdPages },
+        res.invalid ? { rejected: 'the template library is invalid' } : {}
+      ));
     }
   });
 
