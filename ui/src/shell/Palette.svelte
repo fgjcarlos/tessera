@@ -17,7 +17,7 @@
     userTemplateLibrary,
     newPageFromUserTemplate,
     insertUserTemplate,
-    userTemplateAvailable,
+    userTemplateIssue,
   } from '../lib/layout.svelte.js';
   import { CATALOG } from '../lib/catalog.js';
   import { dispatch, ui } from '../lib/store.svelte.js';
@@ -113,6 +113,16 @@
     };
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
+  }
+
+  let savedError = $state(''); // why the last saved-template action failed, cleared on the next one
+  function saved(fn) {
+    savedError = '';
+    try {
+      fn();
+    } catch (error) {
+      savedError = error.message;
+    }
   }
 
   function newPage(tpl) {
@@ -323,38 +333,37 @@
                   </li>
                 {/each}
                 {#each savedTemplates as entry (entry.id)}
-                  {@const available = (ui.ext, userTemplateAvailable(entry))}
+                  {@const issue = (ui.ext, userTemplateIssue(entry))}
+                  {@const why = issue ? `pal-issue-${entry.id}` : undefined}
                   <li class="tpl">
                     <button
                       class="item tpl-item"
-                      onclick={() => insertUserTemplate(entry, page.id)}
-                      disabled={!page || !available}
+                      onclick={() => saved(() => insertUserTemplate(entry, page?.id))}
+                      disabled={!page || !!issue}
                       aria-label="Insert saved template {entry.name}"
-                      title={available
-                        ? `Insert this saved ${entry.template.kind}`
-                        : 'Widget type unavailable in this editor'}
+                      aria-describedby={why}
+                      title={issue ||
+                        (entry.template.kind === 'page'
+                          ? 'Insert this saved page. On an empty page it also replaces the page layout'
+                          : 'Insert this saved block')}
                     >
                       <span class="ico">
                         <Icon name={entry.template.kind === 'page' ? 'layout-template' : 'copy'} size={18} />
                       </span>
                       <span class="text">
-                        <span class="name">{entry.name}</span><span class="desc">
-                          {available
-                            ? `Saved ${entry.template.kind} template`
-                            : 'Widget type unavailable in this editor'}
+                        <span class="name">{entry.name}</span><span class="desc" id={why}>
+                          {issue || `Saved ${entry.template.kind} template`}
                         </span>
                       </span>
                     </button>
                     {#if entry.template.kind === 'page'}
                       <button
                         class="new-page"
-                        onclick={() => {
-                          const p = newPageFromUserTemplate(entry);
-                          location.hash = `#/${p.path}`;
-                        }}
-                        title={available ? 'New page from this template' : 'Widget type unavailable in this editor'}
+                        onclick={() => saved(() => (location.hash = `#/${newPageFromUserTemplate(entry).path}`))}
+                        title={issue || 'New page from this template'}
                         aria-label="New page from saved template {entry.name}"
-                        disabled={!available}
+                        aria-describedby={why}
+                        disabled={!!issue}
                       >
                         <Icon name="file-plus" size={14} /> page
                       </button>
@@ -363,6 +372,7 @@
                 {/each}
               </ul>
             {/if}
+            {#if savedError}<p class="saved-error" role="alert">{savedError}</p>{/if}
           </section>
         {/if}
         {#if !total}
@@ -692,6 +702,11 @@
     background: var(--accent);
     border-color: transparent;
     color: var(--accent-fg);
+  }
+  .saved-error {
+    margin: 6px 4px 0;
+    font-size: 11.5px;
+    color: var(--warn);
   }
   .empty {
     padding: 16px 4px;
