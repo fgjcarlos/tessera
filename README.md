@@ -60,7 +60,7 @@ Or lay out the dashboard in the [visual builder](#visual-builder) and only wire 
 
 In the Node-RED editor, open the **Tessera** tab in the sidebar and click **Edit layout**. Your dashboard opens with live data: drag widgets or whole page templates from the palette, arrange them, set their properties in the inspector, then **Apply** — new widgets land in a *Tessera UI* flow, one group per page, ready to wire. Everything is a normal, undoable Node-RED edit. [Read the guide →](https://fgjcarlos.github.io/tessera/builder/)
 
-<img alt="The Tessera visual builder: drag a widget from the palette, edit it in the inspector, change the page layout" src="https://raw.githubusercontent.com/fgjcarlos/tessera/main/.github/assets/builder.gif" width="860">
+<img alt="The Tessera visual builder: drag a Stat widget from the palette onto the page, rename it in the inspector, change the accent colour in Dashboard settings, then Apply" src="https://raw.githubusercontent.com/fgjcarlos/tessera/main/.github/assets/builder.gif" width="860">
 
 ## Components
 

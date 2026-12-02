@@ -54,7 +54,7 @@ O busca `@fgjcarlos/node-red-tessera` en **Manage palette → Install** de Node-
 
 En el editor de Node-RED, abre la pestaña **Tessera** de la barra lateral y pulsa **Edit layout**. Tu panel se abre con datos en vivo: arrastra widgets o plantillas de página completas desde la paleta, colócalos, ajusta sus propiedades en el inspector y pulsa **Apply**. Los widgets nuevos aparecen en un flow *Tessera UI*, con un grupo por página, listos para cablear. Todo son ediciones normales de Node-RED, que se pueden deshacer. [Leer la guía →](https://fgjcarlos.github.io/tessera/builder/) (en inglés)
 
-<img alt="El constructor visual de Tessera: arrastrar un widget desde la paleta, editarlo en el inspector, cambiar el layout de la página" src="../.github/assets/builder.gif" width="860">
+<img alt="El constructor visual de Tessera: arrastrar un widget Stat desde la paleta a la página, renombrarlo en el inspector, cambiar el color de acento en los ajustes del panel y aplicar" src="../.github/assets/builder.gif" width="860">
 
 ## Componentes
 

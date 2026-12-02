@@ -5,13 +5,13 @@ description: Build dashboards on the real page — add, arrange and configure wi
 
 The builder opens your real dashboard, with live data, in edit mode. You add widgets from a palette, arrange and resize them on the page, set their properties, and organise pages and layouts. Everything you do comes back to the Node-RED editor as normal edits: pending until you **Deploy**, undoable with **Ctrl+Z** (redo with **Ctrl+Shift+Z** or **Ctrl+Y**). The Node-RED editor stays the source of truth.
 
-![The builder: palette on the left, the page in the middle, the properties inspector on the right](/tessera/img/builder-overview.jpg)
+![The builder: the Components palette on the left, the page being edited in the middle with a widget selected, its properties in the inspector on the right, the toolbar floating at the bottom](/tessera/img/builder-overview.jpg)
 
 ## Open it
 
 In the Node-RED editor, open the **Tessera** tab in the right sidebar (▦) and click **Edit layout** next to a page. The builder opens in a new window.
 
-![The Tessera tab in the Node-RED editor sidebar](/tessera/img/editor-sidebar.jpg)
+![The Tessera tab in the Node-RED editor sidebar: the dashboard with its pages, each with an Edit layout button, an open-dashboard button and a menu](/tessera/img/editor-sidebar.jpg)
 
 The builder starts from what the Node-RED editor has, including changes you haven't deployed yet.
 
@@ -27,7 +27,7 @@ The **Components** palette on the left (its **Widgets** tab; the other tab is [L
 
 Templates build a whole page at once, with sample data so it looks right before you wire anything.
 
-![Page templates in the palette](/tessera/img/builder-templates.jpg)
+![The seven page templates in the palette, each with a thumbnail of its layout, a description, its widget count and a page button](/tessera/img/builder-templates.jpg)
 
 | Template | Layout | Widgets |
 |---|---|---|
@@ -42,7 +42,7 @@ Templates build a whole page at once, with sample data so it looks right before 
 - **Drag** a template onto the page to add its widgets. An empty page also takes the template's layout; otherwise the widgets go into the regions the page has.
 - **+ page** creates a new page from the template.
 
-![A page created from the Control panel template](/tessera/img/builder-template-page.jpg)
+![A page created from the Control panel template: a chart and two KPIs in the main grid, switches, sliders and buttons in the sidebar, every widget marked NEW](/tessera/img/builder-template-page.jpg)
 
 ## Arrange
 
@@ -91,6 +91,10 @@ The panel on the right edits whatever is selected, with a live preview on the pa
 
 The left column has two tabs, **Widgets** (the palette) and **Layers**. Layers lists the page you are editing as a tree: the **page**, its **regions**, the **sections** in them with the widgets they frame, then the loose widgets. Each row has the widget's icon and label (its type when it has none). The order is the page's reading order, the one the canvas has. Only regions that have widgets are listed. The tab you use is not remembered: the builder opens on **Widgets**.
 
+![The Layers tab: the Control page as a tree, with the Pump cycle section and the widgets it frames, a padlock on the locked Stop button, and a struck-through Output whose eye is off, so it is missing from the canvas](/tessera/img/builder-layers.jpg)
+
+*Layers with a section, a locked widget (padlock) and a widget hidden in the editor (struck through).*
+
 - **Click** a row to select the widget on the page (**Shift** or **Ctrl + click** adds or removes it, as on the canvas). The other way works too: what you select on the page is highlighted in the tree, scrolled into view and its groups opened. Clicking a region or the page opens and closes it.
 - **Search** filters by label or type (*gauge*, *section*…), in any case, every word has to match. The matches keep the groups they are in, and a search shows them even when a group is closed.
 - **Hide in editor** (the eye): the widget disappears from the page you edit, and can't be clicked, so you can reach what is underneath. The tile keeps its place, nothing moves. It is a view of **this builder session only**: it is not stored in the flow, not undoable, never part of **Apply**, never changes the live dashboard, and reloading the builder shows everything again. Hiding a **section** hides its frame; the widgets it frames stay (hide them too if you want them gone).
@@ -101,6 +105,8 @@ The left column has two tabs, **Widgets** (the palette) and **Layers**. Layers l
 ## Context menu
 
 **Right-click** a widget, or select it and press **Shift + F10** (or the **Menu** key), to get its menu. Every entry is an action you already have, with the same shortcut and the same single undo step:
+
+![The context menu of the Main pump switch: Duplicate, Copy, Paste, Copy style, Paste style, Move to page, Arrange, Hide on phone, Hide on tablet, Lock and Delete, with their shortcuts; the entries that do not apply are dimmed](/tessera/img/builder-context-menu.jpg)
 
 | Entry | Does |
 |---|---|
@@ -120,7 +126,7 @@ Entries that don't apply are shown dimmed, not hidden. Use **↑ ↓**, **Home**
 
 The **Pages** button in the toolbar opens the page list:
 
-![The pages panel](/tessera/img/builder-pages.jpg)
+![The pages panel: each page with its widget count and the move up, move down, duplicate and delete buttons, and a field to add a page](/tessera/img/builder-pages.jpg)
 
 - **Add** a page (it opens right away), **rename** it inline, **reorder** it with the arrows.
 - **Duplicate** a page (the copy icon): the page and all its widgets, deployed or not yet applied, go to a new page titled *… (copy)* with the path `<path>-copy` (`-copy-2`, `-copy-3`… when taken), right after the original in the navigation. Widgets are copied without wires, with their settings and positions; on Apply they become nodes in the *Tessera UI* flow, in a group for the new page. One undo step.
@@ -156,13 +162,17 @@ The **Settings** button in the toolbar (*Dashboard settings*) opens one dialog w
 
 A label next to each group says what it changes: *This page*, *All pages* or *Dashboard*. Details in [Layout](/tessera/concepts/layout/).
 
-![The dashboard settings](/tessera/img/builder-layout-picker.jpg)
+![The Dashboard settings dialog on its Layout tab: the page layouts, Fit to screen and Full width, and the grid presets, with the Navigation, Appearance and Advanced tabs beside it](/tessera/img/builder-settings.jpg)
 
 The tabs are the [WAI-ARIA tab pattern](https://www.w3.org/WAI/ARIA/apg/patterns/tabs/): Tab goes to the tab list once and into the panel next; **←**, **→**, **Home** and **End** move between tabs.
 
 **Changes since the last Apply** show twice, from the same draft that drives the toolbar's *N changes*: a number on each tab (how many of its settings differ from what the editor has) and a dot beside each changed setting. Putting a value back, **Undo** and **Revert** take them away.
 
 ### Branding
+
+![The Appearance tab of Dashboard settings with a custom accent, a short name and two logos typed in: each changed field has a dot, the tab shows a count of 4 and the accent field is outlined in the new colour](/tessera/img/builder-branding.jpg)
+
+*Drafts on the Appearance tab: the canvas already uses the new accent.*
 
 The *Appearance* tab has the **accent** (the four presets, a hex field and a colour picker), the **title**, the **short name**, the **logo** and the **logo for the dark theme** (a path such as `/logo.svg` or an `http(s)` address); the advanced, **unsupported** **custom CSS** is in *Advanced*. Each field takes its value when you leave it (Tab or Enter); one the runtime would drop (`javascript:`, `data:`, `//host`, a colour that is not a preset or `#rrggbb`, text over the limits) is refused with the reason and the draft keeps what it had.
 
@@ -173,6 +183,10 @@ Like any other change these are drafts: undo, redo and *Revert* work on them, an
 The three buttons next to the settings button (**Desktop**, **Tablet** 768 px, **Phone** 390 px) show the page being edited inside a frame of that width, centered, so you see the tablet or phone layout (columns, spans, stacked regions) while you edit, without resizing the browser window. **Desktop** is the full width, as always. Only the page is previewed: the navigation and the builder panels keep following the window.
 
 Beside the buttons, the **device list**, grouped under *Phones* (iPhone SE 375×667, iPhone 15 393×852, Pixel 8 412×915, Galaxy S24 360×780) and *Tablets* (iPad mini 744×1133, iPad Air 820×1180, Galaxy Tab S9 800×1280), picks a real device, like the browser's dev tools; its size shows in the **width** and **height** fields. Once a device is shown, the **width** and **height** fields next to the list set any size (240–3840 px; the list then reads *Custom*), and you can **drag the frame**: its right edge changes the width, its bottom edge the height and its corner both (the frame is centered, so the width moves by twice the drag). The edges are buttons too: focus one and use the arrow keys (10 px, Shift for 50). The **height** is honoured: the page scrolls inside the frame, so you see what is above the fold. A frame wider than the page column runs under the inspector: type its width instead of dragging. The region **width handles** of the page layouts (sidebars, columns) are desktop chrome: they show only while the frame shows the desktop layout (1024 px and wider), since tablet and phone lay the regions out in one column. The choice is remembered in this browser.
+
+![The builder in the Tablet preview: the page inside a 768 px frame, the sidebar region stacked under the main grid, and the device controls with their width and height fields in the toolbar](/tessera/img/builder-device-tablet.jpg)
+
+![The builder in the Phone preview: the page inside a 390 px frame, the KPIs in two columns and the gauge and the chart full width](/tessera/img/builder-device-phone.jpg)
 
 The **rotate** button turns the frame to landscape by swapping its width and height (Phone 844 × 390, Tablet 1024 × 768; click again to go back). The page reacts to the frame's width like on a real device: a landscape phone shows the tablet layout and a landscape tablet the desktop one. There is no rotate button, nor size fields, on **Desktop**.
 
@@ -194,6 +208,8 @@ Operators never see this: without `?preview` the dashboard has no such button an
 
 The **Live | Sample** toggle in the toolbar (right of the device buttons) makes every widget on the edit canvas show its **sample** state, the same one the palette previews use (an extension widget shows its `catalog.sample`), charts included. It works in the Desktop, Tablet and Phone previews, and helps to judge a layout before real data arrives, or to take a screenshot for your docs. A widget with no sample (a button, a section) keeps its live state.
 
+![The builder with Sample selected in the toolbar: every widget shows its sample state, so the KPIs, the gauge, the chart, the switches and the slider have the values of the catalog instead of the live ones](/tessera/img/builder-sample.jpg)
+
 Sample is only a view of your builder session: nothing is saved, applied or sent to the flow (*Apply* still says *No changes*), other browsers keep seeing the live dashboard, and a reload goes back to **Live**. While it is on, widgets don't send events: a switch or slider you move in the preview does nothing to the flow. Live data keeps arriving underneath, so **Live** shows the current state at once.
 
 ## Apply and deploy
@@ -206,7 +222,7 @@ The toolbar summarises your changes, e.g. *2 new · 1 deleted · 5 changed*.
 - **Ctrl + Z** in the Node-RED editor undoes a whole Apply, including created nodes, groups and the flow.
 - **View** opens the current page of the live dashboard in another tab, as viewers see it. It shows what is **deployed**: a dot on the button means there are changes it doesn't show yet. To see it on a phone or tablet, add `?preview` to its address (see [On the live dashboard](#on-the-live-dashboard)).
 
-![Widgets created by the builder, ready to wire in the Tessera UI flow](/tessera/img/editor-tessera-ui.jpg)
+![The Tessera UI flow after Apply: the new widgets of the Control panel page in a group named after the page, ready to wire, and the notice that says so](/tessera/img/editor-tessera-ui.jpg)
 
 ## Keyboard shortcuts
 

@@ -136,6 +136,10 @@
   }
   ul {
     display: grid;
+    grid-template-columns: minmax(
+      0,
+      1fr
+    ); /* rows shrink to the panel (the title gives way) instead of growing past it */
     gap: 4px;
     max-height: 300px;
     overflow-y: auto;
@@ -178,6 +182,7 @@
     color: var(--fg);
     font: inherit;
     font-size: 13.5px;
+    text-overflow: ellipsis;
   }
   .title:hover {
     border-color: var(--line);

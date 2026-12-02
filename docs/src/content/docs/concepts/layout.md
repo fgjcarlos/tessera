@@ -46,21 +46,23 @@ Choose how people move between pages on the **app** config node, or visually fro
 
 A classic website header: brand on the left, page links with an underline on the current page, status and theme on the right. With many pages the links scroll horizontally; on phones they fold into a menu.
 
-![Top bar navigation](/tessera/img/nav-topbar.jpg)
+![Top bar navigation: the brand and the page links on the left; the connection status, the theme switch and the full-screen button on the right](/tessera/img/nav-topbar.jpg)
+
+![The top bar on a phone: the page links folded into a menu under the header](/tessera/img/nav-topbar-mobile.jpg)
 
 ### Sidebar
 
 A vertical menu with page icons. The button at the bottom **collapses it to an icon rail**; each viewer's choice is remembered in their browser. On phones it becomes a drawer.
 
-![Sidebar navigation](/tessera/img/nav-sidebar.jpg)
+![Sidebar navigation: the page links with their icons, and at the bottom the connection status, the theme switch, the full-screen button and the collapse button](/tessera/img/nav-sidebar.jpg)
 
-![Collapsed sidebar](/tessera/img/nav-sidebar-collapsed.jpg)
+![The sidebar collapsed to an icon rail, with the status, theme, full-screen and expand buttons at the bottom](/tessera/img/nav-sidebar-collapsed.jpg)
 
 ### Sidebar + top bar
 
 The sidebar plus a header that shows the current page's icon and title, the connection status and the theme switch.
 
-![Sidebar and top bar](/tessera/img/nav-sidebar-topbar.jpg)
+![Sidebar and top bar: the sidebar with the page icons, and a header with the current page's icon and title, the status, the theme switch and the full-screen button](/tessera/img/nav-sidebar-topbar.jpg)
 
 ### Page icons
 
