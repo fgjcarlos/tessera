@@ -69,6 +69,18 @@ test('builder: duplicate a page with its widgets, undo/redo, Apply & deploy', as
   // --- Pages panel → Duplicate: opens the copy, with the 3 widgets, right after the original
   await builder.getByRole('button', { name: 'Pages', exact: true }).click();
   const titles = () => builder.getByRole('textbox', { name: 'Page title' }).evaluateAll((l) => l.map((i) => i.value));
+
+  // every row action sits fully inside the page list (the Delete button was clipped at its right edge)
+  const list = builder.getByRole('dialog', { name: 'Pages' }).locator('ul');
+  const inside = await list.evaluate((p) => {
+    const box = p.getBoundingClientRect();
+    return [...p.querySelectorAll('li button')].map((b) => {
+      const r = b.getBoundingClientRect();
+      return { name: b.getAttribute('aria-label'), ok: r.left >= box.left && r.right <= box.right };
+    });
+  });
+  expect(inside.filter((b) => !b.ok)).toEqual([]);
+  expect(inside.map((b) => b.name)).toContain('Delete Dup');
   await builder.getByRole('button', { name: 'Duplicate Dup', exact: true }).click();
   await expect(builder).toHaveURL(/#\/dup-copy$/);
   await expect(cells).toHaveCount(3);

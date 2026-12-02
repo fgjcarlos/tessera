@@ -20,12 +20,15 @@ const token = (page, name) =>
 const base = async (request) => (await flows(request)).find((n) => n.type === 'tessera-base');
 
 async function openBuilder(editor, context, theme = 'dark') {
-  await openTesseraSidebar(editor);
+  const edit = editor.locator('.tessera-page[data-id="p1"]').getByRole('button', { name: 'Edit layout' });
+  // Right after a redeploy over HTTP the editor (Node-RED 4 especially) may load the flows before
+  // it has the new ones, and the sidebar has no page row: load the editor again until it does.
+  await expect(async () => {
+    await openTesseraSidebar(editor);
+    await expect(edit).toBeVisible({ timeout: 5_000 });
+  }).toPass({ timeout: 60_000 });
   await editor.evaluate((t) => localStorage.setItem('tessera.theme', t), theme); // same origin: the builder reads it
-  const [builder] = await Promise.all([
-    context.waitForEvent('page'),
-    editor.locator('.tessera-page[data-id="p1"]').getByRole('button', { name: 'Edit layout' }).click(),
-  ]);
+  const [builder] = await Promise.all([context.waitForEvent('page'), edit.click()]);
   await expect(builder.getByText('No changes')).toBeVisible();
   await expect(builder.locator('[data-cell]').first()).toBeVisible();
   await builder.getByTitle('Dashboard settings').click();
