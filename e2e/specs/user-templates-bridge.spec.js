@@ -90,7 +90,7 @@ test('library persists with validation, undo and deploy', async ({ page: editor,
         }),
       message,
     );
-  expect(await exchange({ type: 'hello' })).toEqual({ source: 'tessera', type: 'state', bridge: 27 });
+  expect(await exchange({ type: 'hello' })).toEqual({ source: 'tessera', type: 'state', bridge: 28 });
   const baseTitle = await editor.evaluate((id) => RED.nodes.node(id).title, baseId);
   expect(
     await exchange({
@@ -102,7 +102,7 @@ test('library persists with validation, undo and deploy', async ({ page: editor,
   expect(await editor.evaluate((id) => RED.nodes.node(id).title, baseId)).toBe(baseTitle);
   expect(await editor.evaluate((id) => RED.nodes.node(id).width, widget.id)).toBe(widget.width);
   const currentHello = await exchange({ type: 'hello', appId: baseId });
-  expect(currentHello).toMatchObject({ type: 'state', bridge: 27 });
+  expect(currentHello).toMatchObject({ type: 'state', bridge: 28 });
   expect(currentHello.apps[baseId].userTemplates).toEqual(library);
   const sendApps = (apps, deploy = false, appId = baseId, changes = {}) =>
     exchange({ type: 'apply', appId, apps, changes, deploy });

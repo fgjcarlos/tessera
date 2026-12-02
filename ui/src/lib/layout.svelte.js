@@ -44,6 +44,7 @@ import { DEVICES } from './rules.js';
 import * as hist from './history.js';
 import { BRAND_KEYS, DESIGN_KEYS, pickBrand, pickDesign, cleanAccent } from './brand-edit.js';
 import { validateLibrary } from './user-template-library.js';
+import { onMediaReply } from './media-request.svelte.js';
 import {
   capturePage,
   captureBlock,
@@ -78,7 +79,7 @@ const APP_KEYS = [
 ];
 const hasWindow = typeof window !== 'undefined';
 // Must match BRIDGE in nodes/tessera.html (see the note there).
-export const BRIDGE = 27;
+export const BRIDGE = 28;
 const clone = (v) => JSON.parse(JSON.stringify(v));
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -1701,6 +1702,7 @@ if (layout.active && hasWindow) {
     if (!m || m.source !== 'tessera' || e.origin !== location.origin || e.source !== editor) return;
     if (m.type === 'state') onState(m);
     if (m.type === 'applied') onApplied(m);
+    if (m.type === 'media') onMediaReply(m);
     if (m.type === 'types' && Array.isArray(m.types)) layout.types = m.types;
   });
   // the first hello waits for the app id (it comes with the socket's `init`); not re-sent for the same id

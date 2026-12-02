@@ -99,6 +99,7 @@ test('inspector schema: every widget has fields, keys map to props or node confi
     'columns',
     'formfields',
     'code',
+    'image',
   ];
   for (const [type, c] of Object.entries(CATALOG)) {
     const fields = FIELDS[type];
@@ -115,6 +116,8 @@ test('inspector schema: every widget has fields, keys map to props or node confi
     }
   }
   assert.equal(configKey('icon'), 'uiIcon');
+  // #108: the image widget's source is picked in the media library, and the value stays editable as text
+  assert.equal(FIELDS.image.find((f) => f.key === 'src').type, 'image');
   assert.equal(sharedFields(['stat', 'stat']).length, FIELDS.stat.length);
   assert.deepEqual(sharedFields(['stat', 'gauge']), []);
 });

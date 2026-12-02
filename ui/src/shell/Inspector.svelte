@@ -5,11 +5,13 @@
   import OptionsField from './OptionsField.svelte';
   import ColumnsField from './ColumnsField.svelte';
   import FormFieldsField from './FormFieldsField.svelte';
+  import MediaDialog from './MediaDialog.svelte';
   import { ui } from '../lib/store.svelte.js';
   import { CATALOG, sharedFields, PAYLOAD_TYPES } from '../lib/catalog.js';
   import { REGIONS, TEMPLATES, regionsOf, regionFor } from '../lib/regions.js';
   import { DEVICES } from '../lib/device.js';
   import { shown as layoutShown } from '../builder/preview.svelte.js';
+  import { media, openMedia } from '../lib/media-request.svelte.js';
   import { openSettings } from '../builder/settings-request.svelte.js';
   import {
     layout,
@@ -162,6 +164,27 @@
         oninput={(e) => setField(ids, f.key, e.currentTarget.value)}
         onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
       />
+    {:else if f.type === 'image'}
+      <div class="row">
+        <input
+          type="text"
+          value={shown(v)}
+          placeholder={v === MIXED ? 'Mixed' : (f.placeholder ?? '')}
+          aria-label={f.label}
+          onfocus={startEdit}
+          onblur={stopEdit}
+          oninput={(e) => setField(ids, f.key, e.currentTarget.value)}
+          onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+        />
+        <button
+          class="library"
+          aria-label="Choose {f.label} from the media library"
+          title="Choose from the media library"
+          onclick={() => openMedia({ onpick: (url) => oneStep(() => setField(ids, f.key, url)) })}
+        >
+          <Icon name="image" size={15} />
+        </button>
+      </div>
     {:else if f.type === 'code'}
       <textarea
         class="code-input"
@@ -565,6 +588,7 @@
         {/if}
       {/if}
     </div>
+    {#if media.open}<MediaDialog />{/if}
   </aside>
 {:else}
   <button class="reopen" onclick={() => (open = true)} title="Show properties" aria-label="Show properties">
@@ -705,6 +729,20 @@
   .row .type {
     width: 96px;
     flex-shrink: 0;
+  }
+  .library {
+    display: grid;
+    place-items: center;
+    width: 32px;
+    flex-shrink: 0;
+    border-radius: 8px;
+    border: 1px solid var(--line-strong);
+    background: var(--surface-2);
+    color: var(--muted);
+  }
+  .library:hover {
+    border-color: color-mix(in srgb, var(--accent) 50%, var(--line-strong));
+    color: var(--accent);
   }
   .seg {
     display: flex;

@@ -19,7 +19,7 @@ test('the per-base template bridge is versioned, isolated from runtime config an
   const html = read('nodes/tessera.html');
   const layout = read('ui/src/lib/layout.svelte.js');
   const runtime = read('nodes/tessera.js');
-  assert.match(html, /const BRIDGE = 27;/);
+  assert.match(html, /const BRIDGE = 28;/);
   assert.match(html, /userTemplates: \{ value: '\[\]' \}/);
   assert.match(html, /function cleanUserTemplates\(raw\)/);
   assert.match(html, /function validTemplateDocument\(doc\)/);
@@ -167,4 +167,21 @@ test('an unreadable stored library is reported, never replaced, and kept out of 
   assert.match(layout, /if \(unreadableLibrary\[id\]\) \{/);
   // the base dialog does not round-trip the library: a stale form copy could overwrite a builder Apply
   assert.doesNotMatch(html, /node-config-input-userTemplates/);
+});
+
+test('the media handler sits behind the origin, known-window and app-pin gates (#108)', () => {
+  const read = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
+  const html = read('nodes/tessera.html');
+  const listener = html.match(/window\.addEventListener\('message',[\s\S]*?\n  \}\);/)[0];
+  const gate = listener.indexOf('e.origin !== location.origin');
+  const known = listener.indexOf('if (!known) return;');
+  const media = listener.indexOf("if (m.type === 'media')");
+  assert.ok(gate > -1 && gate < media, 'the origin is checked before the media handler');
+  assert.ok(known > -1 && known < media, 'only known windows reach the media handler');
+  // the window name is not a credential: media needs the dashboard a hello pinned to the window
+  const branch = listener.slice(media, listener.indexOf("if (m.type === 'hello'"));
+  assert.ok(branch.length > 0, 'the media branch is before the hello handling');
+  assert.ok(branch.indexOf('mediaGateOk(m, e.source, windowApps)') > -1, 'media requires the appId pinned by hello');
+  assert.ok(branch.indexOf('mediaGateOk') < branch.indexOf('mediaCall('), 'gated before the admin call');
+  assert.ok(branch.indexOf('if (!mediaMessageOk(m))') < branch.indexOf('mediaCall('), 'shapes checked before the call');
 });

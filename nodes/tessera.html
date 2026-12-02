@@ -378,11 +378,16 @@
   //   editor → dashboard  { source: 'tessera', type: 'applied', count, deployed, rejected? }
   //   `rejected` (a reason) means the request was refused as a whole: nothing was applied and the builder keeps its edits.
   //   editor → dashboard  { source: 'tessera', type: 'types', types } when a node set is enabled/disabled
+  //   dashboard → editor  { source: 'tessera', type: 'media', id, appId, op, name?, to?, body? } media library (#108):
+  //     op is 'list', 'upload' (body: the file as an ArrayBuffer, transferred), 'rename' (to) or 'delete'; this
+  //     tab makes the authenticated admin call and answers the same id. Only a window pinned by its hello to that
+  //     same dashboard (windowApps) is served.
+  //   editor → dashboard  { source: 'tessera', type: 'media', id, ok, status, data?, error? }
   // Changes become regular editor edits: undoable (Ctrl+Z) and applied on Deploy.
   // Bump BRIDGE whenever the messages below change. The builder compares it
   // with its own: an editor tab opened before an upgrade keeps running the old
   // code until it is reloaded, and would otherwise ignore new fields silently.
-  const BRIDGE = 27;
+  const BRIDGE = 28;
   const WIDGETS = ['button', 'switch', 'slider', 'stat', 'gauge', 'chart', 'text', 'status', 'progress', 'dropdown', 'input', 'notification', 'table', 'form', 'alarms', 'bar', 'pie', 'datetime', 'image', 'camera', 'embed', 'template', 'section'].map((t) => 'tessera-' + t);
   // Extension packages (#69) register their own widget types with `tessera: true`
   // in the node definition. Their widget type is the node type, unprefixed.
@@ -1124,6 +1129,71 @@
     return nodes.length;
   }
 
+  // ------------------------------------------------------- media library (#108)
+  // The builder runs on the dashboard's origin, without this editor's admin token, so it asks this tab for every
+  // media operation. The call is made the way the editor makes its own admin ones (red.js $.ajaxSetup): a URL
+  // relative to the editor page, so it lands under httpAdminRoot, with the auth token when there is one.
+  // media:names
+  const MEDIA_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}\.[A-Za-z0-9]{1,5}$/;
+  const MEDIA_MAX = 16 * 1024 * 1024; // a cap on what a message may carry; the store's own limit is configurable
+  function mediaMessageOk(m) {
+    if (!m || typeof m !== 'object') return false;
+    if (m.op === 'list') return true;
+    if (typeof m.name !== 'string' || !MEDIA_NAME_RE.test(m.name)) return false;
+    if (m.op === 'delete') return true;
+    if (m.op === 'rename') return typeof m.to === 'string' && m.to !== m.name && MEDIA_NAME_RE.test(m.to);
+    if (m.op === 'upload')
+      return (
+        typeof ArrayBuffer === 'function' &&
+        Object.prototype.toString.call(m.body) === '[object ArrayBuffer]' &&
+        m.body.byteLength > 0 &&
+        m.body.byteLength <= MEDIA_MAX
+      );
+    return false;
+  }
+  // A window may touch the library only after its hello pinned it to a dashboard of this editor: the same guard the
+  // apply message uses. The name `tessera-layout` alone is not a credential (any same-origin window can take it, and
+  // the name fallback above exists only to reopen a builder that outlived a reload of this tab).
+  function mediaGateOk(m, source, apps) {
+    return !!(m && typeof m.appId === 'string' && m.appId && apps.get(source) === m.appId);
+  }
+  function mediaHeaders() {
+    const headers = { 'Node-RED-API-Version': 'v2' };
+    const tokens = RED.settings.get('auth-tokens'); // what the editor's own admin calls send when tokens are on
+    if (tokens && tokens.access_token) headers.Authorization = 'Bearer ' + tokens.access_token;
+    return headers;
+  }
+  function mediaUrl(path) {
+    return new URL((RED.settings.apiRootUrl || '') + path, location.href);
+  }
+  // /media:names
+  async function mediaCall(m) {
+    const base = 'tessera/media';
+    const opts = { method: 'POST', headers: mediaHeaders(), credentials: 'same-origin' };
+    let path = base;
+    if (m.op === 'list') opts.method = 'GET';
+    else if (m.op === 'upload') {
+      path = base + '/' + encodeURIComponent(m.name);
+      opts.body = m.body;
+    } else if (m.op === 'rename')
+      path = base + '/' + encodeURIComponent(m.name) + '/rename?to=' + encodeURIComponent(m.to);
+    else path = base + '/' + encodeURIComponent(m.name) + '/delete';
+    const res = await fetch(mediaUrl(path), opts);
+    const text = res.status === 204 ? '' : await res.text();
+    let data = null;
+    try {
+      data = text ? JSON.parse(text) : null;
+    } catch (err) {
+      data = null;
+    }
+    if (res.ok) return { ok: true, status: res.status, data: data };
+    return {
+      ok: false,
+      status: res.status,
+      error: (data && data.error) || 'the media request failed (' + res.status + ')',
+    };
+  }
+
   window.addEventListener('message', (e) => {
     const m = e.data;
     if (!m || m.source !== 'tessera' || e.origin !== location.origin) return;
@@ -1138,6 +1208,24 @@
     if (!known) return;
     windows.add(e.source);
     const reply = (msg) => e.source.postMessage(Object.assign({ source: 'tessera' }, msg), e.origin);
+    if (m.type === 'media') {
+      // the trust boundary: only a builder this tab pinned to a dashboard, only the operations below, only names the
+      // store accepts. A window that merely has the name, or a builder of another dashboard, gets a refusal.
+      const id = typeof m.id === 'number' ? m.id : 0;
+      if (!mediaGateOk(m, e.source, windowApps)) {
+        reply({ type: 'media', id: id, ok: false, status: 403, error: 'this window is not the builder of this dashboard' });
+        return;
+      }
+      if (!mediaMessageOk(m)) {
+        reply({ type: 'media', id: id, ok: false, status: 400, error: 'invalid media request' });
+        return;
+      }
+      mediaCall(m).then(
+        (r) => reply(Object.assign({ type: 'media', id: id }, r)),
+        (err) => reply({ type: 'media', id: id, ok: false, status: 0, error: String((err && err.message) || err) }),
+      );
+      return;
+    }
     if (m.type === 'hello' && m.appId === undefined) {
       reply({ type: 'state', bridge: BRIDGE });
       return;
