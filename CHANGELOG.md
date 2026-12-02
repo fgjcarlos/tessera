@@ -24,6 +24,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 - **Discoverability**: more package keywords and a new package description, a home page title that reads "Dashboards for Node-RED" (the hero heading stays "Tessera"), and a social preview image (`og:image`, `twitter:image`) for the docs site.
 
+- **Core size budget: 50 KB gzipped** (was 45): the core is about 45 KB and the margin had shrunk to a few bytes that moved with the hashes of the lazy builder chunks, so CI could fail without touching the base. `npm run size` enforces the new limit; README, docs and `DESIGN.md` say the core is under 50 KB.
+
 ## [0.5.0] - 2026-12-01
 
 **The builder.** The visual builder gets the tools of an editor: redo, copy and paste across pages, duplicate page, align and distribute, copy style, inline editing and a context menu. Layouts can differ per device, with Tablet and Phone previews (landscape and a list of real device sizes) and `?preview` to see the live dashboard in a device frame. The grid takes any number of columns from 4 to 48, with its own columns for tablets and phones. Kiosk is now the app in full screen, which **removes page rotation**. End-to-end tests run on Node-RED 4 and 5.

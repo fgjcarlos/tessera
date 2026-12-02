@@ -53,7 +53,7 @@ Always finish with `npm run check` passing. CI runs `npm run e2e` as a separate 
 - **Colors only from tokens** (`ui/src/tokens.css`). Use Tailwind token utilities (`bg-surface`, `text-muted`, `border-line`) or `var(--token)`. Verify dark **and** light themes.
 - Svelte 5 runes (`$state`, `$derived`, `$effect`, `$props`). No legacy stores.
 - Formatting: Prettier (`npm run format`). Conventional Commits for messages.
-- Keep dependencies minimal. A dashboard downloads a fixed core of ~43 KB gzipped up front (entry JS + CSS) and each page loads only the widget components it uses. **`npm run size` enforces a 45 KB budget for the core and 8 KB per widget** (JS + CSS; part of `npm run check` and CI). Widgets, uPlot, hls.js (HLS cameras in browsers without native HLS) and the builder are separate chunks loaded with `import()`: never import them statically from the dashboard code (render widgets with `<Widget {w} />`). Icons are fetched lazily from `dist/icons/` (Lucide, copied at build time); never import icon sets into the bundle.
+- Keep dependencies minimal. A dashboard downloads a fixed core of ~45 KB gzipped up front (entry JS + CSS) and each page loads only the widget components it uses. **`npm run size` enforces a 50 KB budget for the core and 8 KB per widget** (JS + CSS; part of `npm run check` and CI). Widgets, uPlot, hls.js (HLS cameras in browsers without native HLS) and the builder are separate chunks loaded with `import()`: never import them statically from the dashboard code (render widgets with `<Widget {w} />`). Icons are fetched lazily from `dist/icons/` (Lucide, copied at build time); never import icon sets into the bundle.
 - Do not commit build output (`dist/`, `docs/dist/`, `**/public/icons`).
 
 ## Known pitfalls
