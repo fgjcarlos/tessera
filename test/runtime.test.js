@@ -1226,3 +1226,27 @@ test('extension package: type names and entries are checked', () => {
     ['X', 'puzzle', 'extensions', [12, 2], null, 1, false],
   );
 });
+
+// #184: the type-name rule (lowercase letters, digits and dashes, `tessera-` reserved) is
+// enforced by defineWidget when the extension loads, not later by the builder.
+test('extension package: defineWidget rejects widget types outside the name rule (#184)', async () => {
+  const api = require('../nodes/lib/api.js')(fakeRED());
+  const clientFile = require.resolve('../extensions/example-knob/client/knob.js');
+  for (const type of ['my_widget', 'MyWidget', 'my widget', 'my.widget', 'myWid-get']) {
+    assert.throws(
+      () => api.defineWidget(type, { client: clientFile }),
+      /use lowercase letters, digits and dashes/,
+      `"${type}" is outside the name rule`,
+    );
+  }
+  // the tessera- prefix stays reserved
+  assert.throws(() => api.defineWidget('tessera-knob', { client: clientFile }), /not the tessera- prefix/);
+
+  // a valid type still registers and reaches the browsers, as before
+  api.defineWidget('my-widget', { client: clientFile, catalog: { label: 'My widget' } });
+  const ws = await client();
+  const ext = ws.inbox[0].ext['my-widget'];
+  assert.equal(ext.catalog.label, 'My widget');
+  assert.match(ext.url, /^ext\/my-widget\/knob\.js\?v=\w+$/);
+  ws.close();
+});
