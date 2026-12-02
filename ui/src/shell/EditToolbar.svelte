@@ -30,6 +30,7 @@
   import PagesPanel from './PagesPanel.svelte';
   import SettingsDialog from './SettingsDialog.svelte';
   import { settings } from '../builder/settings-request.svelte.js';
+  import { media } from '../lib/media-request.svelte.js';
   import { previewBrand } from '../builder/brand-preview.svelte.js';
   import ContextMenu from '../builder/ContextMenu.svelte';
   import { ARRANGE } from '../builder/arrange.js';
@@ -78,6 +79,7 @@
   }
 
   function onKey(e) {
+    if (media.open) return; // the media library dialog owns the keyboard while it is open
     const t = e.target;
     const typing = t?.closest?.('input, textarea, select, [contenteditable="true"]');
     const mod = e.ctrlKey || e.metaKey;

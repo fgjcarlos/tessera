@@ -1,0 +1,39 @@
+[
+  {
+    "id": "e2e_media_tab",
+    "type": "tab",
+    "label": "e2e media"
+  },
+  {
+    "id": "e2e_media_page",
+    "type": "tessera-page",
+    "base": "base",
+    "title": "Media library",
+    "path": "media-library",
+    "order": 41,
+    "layout": "grid"
+  },
+  {
+    "id": "e2e_media_img",
+    "type": "tessera-image",
+    "z": "e2e_media_tab",
+    "name": "",
+    "page": "e2e_media_page",
+    "topic": "",
+    "region": "main",
+    "order": 0,
+    "col": 0,
+    "row": 0,
+    "width": 4,
+    "height": 3,
+    "label": "Plan",
+    "src": "",
+    "fit": "contain",
+    "refresh": 0,
+    "alt": "Floor plan",
+    "uiIcon": "",
+    "x": 500,
+    "y": 100,
+    "wires": []
+  }
+]

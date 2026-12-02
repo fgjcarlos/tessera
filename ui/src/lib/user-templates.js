@@ -12,6 +12,7 @@ const MAX_JSON_LENGTH = 1_000_000;
 const OMITTED_SOURCE = ['template'];
 const FIELD_TYPES = new Set([
   'text',
+  'image', // an image field is a text value (a URL): portable, and src is still dropped by portableProps below
   'number',
   'toggle',
   'icon',
@@ -369,6 +370,7 @@ function validFieldValue(field, value) {
   switch (field.type) {
     case 'text':
     case 'icon':
+    case 'image':
       return typeof value === 'string';
     case 'number': {
       if (value === '') return !!(field.optional || field.defaultValue === '');

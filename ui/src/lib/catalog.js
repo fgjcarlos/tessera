@@ -807,11 +807,11 @@ export const FIELDS = {
     icon,
     {
       key: 'src',
-      label: 'Image URL',
-      type: 'text',
+      label: 'Image',
+      type: 'image', // text (an https: URL still works) plus the media library (#108)
       group: 'Content',
       config: true,
-      placeholder: 'https://… or /images/plan.png',
+      placeholder: 'https://… or pick one from the media library',
     },
     { key: 'alt', label: 'Description (for screen readers)', type: 'text', group: 'Content' },
     {
