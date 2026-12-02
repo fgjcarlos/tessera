@@ -110,6 +110,12 @@
       logo: { value: '', validate: function (v) { return !v || /^https?:\/\/[^\s\\]+$/i.test(v) || !/^([a-z][a-z0-9+.-]*:|\/\/|.*[\s\\])/i.test(v); } },
       logoDark: { value: '', validate: function (v) { return !v || /^https?:\/\/[^\s\\]+$/i.test(v) || !/^([a-z][a-z0-9+.-]*:|\/\/|.*[\s\\])/i.test(v); } },
       shortName: { value: '' },
+      // style (#165): '' = today's look. The font file and name are checked only for font 'custom' (the dialog's value, else the saved one)
+      font: { value: '' },
+      fontFamily: { value: '', validate: function (v) { var f = typeof $ === 'function' && $('#node-config-input-font'); return (f && f.length ? f.val() : this.font) !== 'custom' || /^[A-Za-z0-9 _-]{1,60}$/.test(String(v || '').trim()); } },
+      fontUrl: { value: '', validate: function (v) { var f = typeof $ === 'function' && $('#node-config-input-font'); var u = String(v || '').trim(); return (f && f.length ? f.val() : this.font) !== 'custom' || (u.slice(0, 2) !== '//' && /^[A-Za-z0-9._~\/%+@-]*[A-Za-z0-9_~%+@-]\.woff2$/i.test(u)); } },
+      density: { value: '' },
+      radius: { value: '' },
       css: { value: '' },
       nav: { value: 'topbar' },
       kioskDefault: { value: false },
@@ -141,6 +147,13 @@
       $picker.on('input', function () { $accent.val(this.value).trigger('input'); });
       $('#node-config-accent-presets button').on('click', function () { $accent.val($(this).data('accent')).trigger('input'); });
       showAccent();
+      // style (#165): the family and the font file only matter for a custom font
+      const showFont = function () { $('#node-config-font-custom').toggle($('#node-config-input-font').val() === 'custom'); };
+      $('#node-config-input-font').on('change', function () {
+        showFont();
+        $('#node-config-input-fontFamily, #node-config-input-fontUrl').trigger('change'); // re-validate with the new font
+      });
+      showFont();
     },
   });
 
@@ -239,6 +252,17 @@
   <div class="form-row"><label for="node-config-input-logo">Logo</label><input type="text" id="node-config-input-logo" placeholder="/logo.svg or https://…"></div>
   <div class="form-row"><label for="node-config-input-logoDark">Dark logo</label><input type="text" id="node-config-input-logoDark" placeholder="optional: used in the dark theme"></div>
   <div class="form-row"><label for="node-config-input-shortName">Short name</label><input type="text" id="node-config-input-shortName" placeholder="optional: home screen / app name" style="width:200px"></div>
+  <div class="form-row"><label for="node-config-input-font">Font</label>
+    <select id="node-config-input-font" style="width:200px"><option value="">System</option><option value="humanist">Humanist</option><option value="geometric">Geometric</option><option value="serif">Serif</option><option value="mono">Monospace</option><option value="custom">Custom (woff2)</option></select></div>
+  <div id="node-config-font-custom">
+    <div class="form-row"><label for="node-config-input-fontFamily">Family name</label><input type="text" id="node-config-input-fontFamily" placeholder="Plant Sans" maxlength="60" style="width:200px"> <span style="opacity:.7">the name the dashboard uses for the font</span></div>
+    <div class="form-row"><label for="node-config-input-fontUrl">Font file</label><input type="text" id="node-config-input-fontUrl" placeholder="/fonts/plant.woff2"></div>
+  </div>
+  <div class="form-row"><label for="node-config-input-density">Density</label>
+    <select id="node-config-input-density" style="width:200px"><option value="">Normal</option><option value="compact">Compact</option></select></div>
+  <div class="form-row"><label for="node-config-input-radius">Corner radius</label>
+    <select id="node-config-input-radius" style="width:200px"><option value="none">None</option><option value="small">Small</option><option value="">Normal</option><option value="large">Large</option></select></div>
+  <div class="form-tips"><b>Style.</b> Font, density and corner radius change the dashboard only, not the builder. <b>Normal</b> (and <b>System</b>) is today's look and adds nothing to the stylesheet. A custom font is a <code>.woff2</code> file served by Node-RED (<code>/fonts/plant.woff2</code>, from <code>httpStatic</code>): same origin, never a third-party font service, so it works offline. Anything else is ignored and logged.</div>
   <div class="form-row"><label for="node-config-input-nav">Navigation</label>
     <select id="node-config-input-nav"><option value="topbar">Top bar</option><option value="sidebar">Sidebar</option><option value="sidebar-topbar">Sidebar + top bar</option></select></div>
   <div class="form-row"><label>&nbsp;</label><label for="node-config-input-kioskDefault" style="width:auto"><input type="checkbox" id="node-config-input-kioskDefault" style="width:auto"> Kiosk by default: full screen on the first click (<code>?kiosk=0</code> turns it off on a screen)</label></div>
@@ -247,6 +271,21 @@
   <div class="form-row"><label for="node-config-input-css" style="vertical-align:top">Custom CSS</label><textarea id="node-config-input-css" rows="4" spellcheck="false" style="width:70%;font-family:monospace" placeholder="advanced, unsupported"></textarea></div>
   <div class="form-tips"><b>Branding.</b> The accent is a preset or any colour: the dashboard derives the soft background and text-on-accent colours so they stay readable (WCAG AA) in dark and light, so a very light or very dark colour is shown adjusted. Logos are a path served by Node-RED (<code>/logo.svg</code>, <code>httpStatic</code>) or an <code>http(s)</code> URL; the title is its alt text. <b>Custom CSS</b> is served as a stylesheet after the theme: it can restyle anything, may break between versions and is not supported.</div>
   <div class="form-tips">Widget sizes and positions are in grid cells. Change the grid from the builder (<b>Edit layout</b> → layout picker → <i>Grid</i>) to convert them so pages keep their look; here they are kept as numbers. Above 24 columns the gap between cells is 8 px instead of 16. A tablet with its own column count lays widgets out in reading order, scaled to it; phones always do.</div>
+</script>
+
+<script type="text/html" data-help-name="tessera-base">
+  <p>The dashboard app: its title, path, theme, navigation, grid and look. One per Node-RED instance.</p>
+  <h3>Details</h3>
+  <p><b>Branding</b>: <code>accent</code> (a preset or a colour; readable in dark and light), <code>logo</code>,
+  <code>logoDark</code>, <code>shortName</code> and an advanced <code>css</code> that is served last.</p>
+  <p><b>Style</b>: <code>font</code> (System, Humanist, Geometric, Serif, Monospace: system fonts, nothing is downloaded;
+  or Custom), <code>density</code> (Normal or Compact) and <code>radius</code> (None, Small, Normal or Large) are applied as
+  tokens on <code>:root</code> in the brand stylesheet, before your custom CSS. They affect the dashboard, not the builder.
+  Normal is today's look and adds nothing.</p>
+  <p>A <b>custom font</b> needs a <code>.woff2</code> file served by Node-RED itself (set <code>httpStatic</code> in
+  <code>settings.js</code>), as a same-origin path such as <code>/fonts/plant.woff2</code>, and a family name (up to 60
+  letters, digits, spaces, <code>-</code> or <code>_</code>). Full URLs, queries and any other character are ignored and
+  logged, and the dashboard keeps its system font.</p>
 </script>
 
 <script type="text/html" data-template-name="tessera-page">
