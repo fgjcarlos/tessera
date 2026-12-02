@@ -12,6 +12,55 @@ const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
 const load = () => import('../ui/src/lib/media-name.js');
 const STORE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}\.[A-Za-z0-9]{1,5}$/;
 
+// One name pattern lives in three places: the client (ui/src/lib/media-name.js), the runtime store
+// (nodes/lib/media.js) and the editor bridge block of nodes/tessera.html. They must accept and refuse the same
+// names, or a name the dialog offers is refused by the store (#108 R2-MediaNamePatternTripled).
+test('the name pattern of the client, the store and the editor bridge agree', async () => {
+  const { NAME_RE } = await load();
+  const { NAME_RE: storeRe } = require('../nodes/lib/media.js');
+  const m = read('nodes/tessera.html').match(/\/\/ media:names\n([\s\S]*?)\/\/ \/media:names/);
+  assert.ok(m, 'nodes/tessera.html has a `// media:names` block');
+  const { MEDIA_NAME_RE } = new Function(`${m[1]}; return { MEDIA_NAME_RE };`)();
+
+  assert.equal(NAME_RE.source, STORE.source, 'the client pattern');
+  assert.equal(
+    storeRe.source.replace(/[()]/g, ''),
+    STORE.source,
+    'the store pattern (its groups make the match readable)',
+  );
+  assert.equal(MEDIA_NAME_RE.source, STORE.source, 'the editor bridge pattern');
+
+  const names = [
+    'logo.png',
+    'a.svg',
+    'My-logo-v2.png',
+    'x.jpeg',
+    'A_1-2.webp',
+    'a'.repeat(64) + '.png',
+    'a'.repeat(65) + '.png',
+    'a.b.png',
+    'a.png.bak',
+    '.hidden',
+    '.png',
+    '-a.png',
+    '_a.png',
+    'a b.png',
+    'a/b.png',
+    'a\\b.png',
+    '../x.png',
+    'a..png',
+    'a.verylong',
+    'a.pn',
+    'a.PNG',
+    'ñ.png',
+    '',
+  ];
+  for (const name of names) {
+    const verdict = [NAME_RE.test(name), storeRe.test(name), MEDIA_NAME_RE.test(name)];
+    assert.deepEqual(verdict, [verdict[0], verdict[0], verdict[0]], `the three patterns disagree on ${name}`);
+  }
+});
+
 test('mediaName turns a file name into one the store accepts', async () => {
   const { mediaName } = await load();
   assert.equal(mediaName('My logo.v2.PNG'), 'My-logo-v2.png', 'dots and spaces, extension lowercased');
@@ -65,6 +114,10 @@ test('the editor bridge checks the same names and only the four media operations
     'a body over the message cap',
   );
   assert.equal(mediaMessageOk({ op: 'rename', name: 'logo.png', to: 'logo.png' }), false, 'rename to itself');
+  // the store keeps the type: a new extension is refused before the call (the dialog keeps the old one)
+  assert.equal(mediaMessageOk({ op: 'rename', name: 'logo.png', to: 'brand.gif' }), false, 'a new extension');
+  assert.equal(mediaMessageOk({ op: 'rename', name: 'logo.png', to: 'brand' }), false, 'no extension at all');
+  assert.equal(mediaMessageOk({ op: 'rename', name: 'logo.png', to: 'brand.PNG' }), true, 'the same extension');
   for (const bad of ['', '../x.png', '/etc/passwd', 'a.b.png', '.png', 'x.png/../y', 'a'.repeat(70) + '.png'])
     assert.equal(mediaMessageOk({ op: 'delete', name: bad }), false, `delete ${bad}`);
   assert.equal(mediaMessageOk({ op: 'rename', name: 'logo.png', to: '../x.png' }), false);
@@ -95,4 +148,28 @@ test('media calls need a builder the editor pinned to a dashboard: the window na
   assert.equal(mediaGateOk({ op: 'list', appId: '' }, builder, pinned), false, 'empty appId');
   assert.equal(mediaGateOk({ op: 'delete', name: 'logo.png', appId: 'base' }, forged, pinned), false, 'the name alone');
   assert.equal(mediaGateOk(null, builder, pinned), false);
+});
+
+// A picked image is stored as `media/<name>`, relative to the dashboard page (S4: the logos of the app config node
+// and the image widget share the value). The dashboard is hash-routed and its base ends in `/`, so the browser
+// resolves it to /<path>/media/<name>; the editor's `logo` field must accept it and the runtime must keep it.
+test('a picked image is a logo the editor accepts and the runtime keeps', async () => {
+  const path = require('node:path');
+  const { editorDefaults } = await import('../ui/scripts/build-catalog.mjs');
+  const defaults = editorDefaults(read('nodes/tessera.html'))['tessera-base'];
+  const { cleanBrand } = require('../nodes/lib/brand.js');
+  const value = 'media/My-logo-v2.png';
+
+  for (const key of ['logo', 'logoDark']) {
+    assert.equal(defaults[key].validate(value), true, `${key} takes the library's value`);
+    assert.equal(defaults[key].validate('/logo.svg'), true, 'a path served by Node-RED still works');
+    assert.equal(defaults[key].validate('https://example.com/logo.png'), true, 'and a full URL');
+    for (const bad of ['javascript:alert(1)', '//evil.example/x.png', '/a b.png', 'data:image/png;base64,AA'])
+      assert.equal(defaults[key].validate(bad), false, `${key} refuses ${bad}`);
+    assert.equal(cleanBrand({ [key]: value }).app[key], value, `the runtime keeps ${key}`);
+  }
+
+  // how it resolves: the document the dashboard is served as (hash-routed, the path ending in `/`)
+  assert.equal(new URL(value, 'http://h/tessera/#/media-library').pathname, '/tessera/media/My-logo-v2.png');
+  assert.equal(new URL(value, 'http://h/tessera/?edit=1#/overview').pathname, '/tessera/media/My-logo-v2.png');
 });

@@ -1,8 +1,10 @@
 // #108 (S4, S5): the media library in the builder. From the editor, open the builder of the "Media" page
 // (e2e/fixtures/media.flow.json: one image widget with no source), open the library from the image field, upload a
 // PNG (file picker) and a malicious SVG (drag & drop), see the thumbnails, pick one, Apply & deploy and find the
-// picture on the dashboard. Then rename and delete in the dialog, and see a refused type reported. Both windows must
-// stay free of console errors: the admin calls cross the editor bridge.
+// picture on the dashboard. Then rename and delete in the dialog, and see a refused type reported. A same-origin
+// window that only took the builder's window name (never said hello) is refused, and the file it tried to delete is
+// still there. A second test picks the dashboard's logo from the library. Both windows must stay free of console
+// errors: the admin calls cross the editor bridge.
 const { test, expect } = require('@playwright/test');
 const { openTesseraSidebar, flows, useFlow, watchErrors } = require('../helpers');
 
@@ -10,6 +12,7 @@ const PAGE_ID = 'e2e_media_page';
 const WIDGET = 'e2e_media_img';
 const PNG_NAME = 'My-logo-v2.png'; // `My logo.v2.PNG` as a dropped file is called
 const SVG_NAME = 'evil.svg';
+const BRAND_NAME = 'E2e-brand.png';
 
 // A real 2×2 PNG (the store checks the content, not just the name).
 const PNG = Buffer.from(
@@ -185,8 +188,67 @@ test('media library: upload by picker and drop, pick, Apply & deploy, rename, de
   expect(problems.filter((p) => !/\b(409|415) \(/.test(p))).toEqual([]);
 });
 
+test('branding: the logo picked from the library is applied and shows in the header', async ({
+  page: editor,
+  context,
+  request,
+}) => {
+  test.setTimeout(180_000);
+  const problems = [];
+  const watch = watchErrors(problems);
+  watch(editor, 'editor');
+  // the library dialog itself is the test above: this one starts from a file already in it
+  expect((await request.post(`/tessera/media/${BRAND_NAME}`, { data: PNG })).status()).toBe(201);
+
+  await openTesseraSidebar(editor);
+  const row = editor.locator(`.tessera-page[data-id="${PAGE_ID}"]`);
+  await expect(row).toContainText('/media-library · 1 widget');
+  const [builder] = await Promise.all([
+    context.waitForEvent('page'),
+    row.getByRole('button', { name: 'Edit layout' }).click(),
+  ]);
+  watch(builder, 'builder');
+  await expect(builder.getByText('No changes')).toBeVisible();
+
+  // --- Dashboard settings ▸ Appearance: the logo is an image field with a library button
+  await builder.getByTitle('Dashboard settings').click();
+  const settings = builder.getByRole('dialog', { name: 'Dashboard settings' });
+  await settings.getByRole('tab', { name: 'Appearance' }).click();
+  const logo = settings.getByLabel('Logo', { exact: true });
+  await expect(logo).toHaveValue('');
+  await settings.getByRole('button', { name: 'Choose Logo from the media library' }).click();
+  const dialog = builder.getByRole('dialog', { name: 'Media library' });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('button', { name: `Use ${BRAND_NAME}` }).click();
+  await expect(dialog).toHaveCount(0);
+
+  // relative to the dashboard, as the image widget's source: one value for both
+  await expect(logo).toHaveValue(`media/${BRAND_NAME}`);
+  // the header previews it before Apply (the sidebar brand too), and the browser resolves it against the dashboard path
+  const preview = builder.locator(`img[src="media/${BRAND_NAME}"]`).first();
+  await expect(preview).toBeVisible();
+  expect(await preview.evaluate((el) => new URL(el.src).pathname)).toBe(`/tessera/media/${BRAND_NAME}`);
+  await expect.poll(() => preview.evaluate((el) => el.naturalWidth)).toBeGreaterThan(0);
+
+  // --- Apply & deploy: the logo is the app node's value, and the live dashboard wears it
+  await builder.getByRole('button', { name: 'Apply & deploy' }).click();
+  await expect
+    .poll(async () => (await flows(request)).find((n) => n.type === 'tessera-base')?.logo, { timeout: 15_000 })
+    .toBe(`media/${BRAND_NAME}`);
+  const dash = await context.newPage();
+  watch(dash, 'dashboard');
+  await dash.goto('/tessera/#/media-library');
+  const shown = dash.locator(`img[src="media/${BRAND_NAME}"]`).first();
+  await expect(shown).toBeVisible();
+  expect(await shown.evaluate((el) => new URL(el.src).pathname)).toBe(`/tessera/media/${BRAND_NAME}`);
+  await expect.poll(() => shown.evaluate((el) => el.naturalWidth)).toBeGreaterThan(0);
+  await dash.close();
+
+  expect(problems).toEqual([]);
+});
+
 test.afterAll(async ({ request }) => {
   // the shared Node-RED keeps the media folder: leave it as found
-  for (const name of [SVG_NAME, 'E2e-plan.svg', PNG_NAME, 'My-logo-v2-2.png'])
+  for (const name of [SVG_NAME, 'E2e-plan.svg', PNG_NAME, 'My-logo-v2-2.png', BRAND_NAME])
     await request.post(`/tessera/media/${name}/delete`);
 });

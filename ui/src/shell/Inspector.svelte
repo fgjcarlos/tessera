@@ -588,13 +588,15 @@
         {/if}
       {/if}
     </div>
-    {#if media.open}<MediaDialog />{/if}
   </aside>
 {:else}
   <button class="reopen" onclick={() => (open = true)} title="Show properties" aria-label="Show properties">
     <Icon name="sliders-vertical" size={18} />
   </button>
 {/if}
+<!-- outside the `aside`: the library dialog is opened from a widget field and from the settings dialog, and it is
+     modal at any width (the aside is hidden below 1024 px) -->
+{#if media.open}<MediaDialog />{/if}
 
 <style>
   .inspector {

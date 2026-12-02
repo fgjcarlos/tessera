@@ -167,7 +167,14 @@ async function move(settings, rawFrom, rawTo) {
     if (err.code === 'EEXIST') throw httpError(409, `"${to.name}" already exists`);
     throw err;
   }
-  await fs.promises.unlink(src);
+  try {
+    await fs.promises.unlink(src);
+  } catch (err) {
+    // The rename did not happen: drop the new link too, so no name is a copy of the other (a failed rollback
+    // leaves both, and the 500 says so).
+    await fs.promises.unlink(path.join(dir, to.name)).catch(() => {});
+    throw err;
+  }
   return entry(settings, to.name);
 }
 
@@ -281,4 +288,4 @@ const serve = (RED) => async (req, res) => {
     .send(file.body);
 };
 
-module.exports = { list, upload, rename, removeOne, serve };
+module.exports = { list, upload, rename, removeOne, serve, NAME_RE };
