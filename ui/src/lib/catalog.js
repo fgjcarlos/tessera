@@ -663,9 +663,11 @@ export function seriesFor(spec = {}) {
   const names = spec.series ?? ['value'];
   const bases = spec.bases ?? names.map(() => spec.base ?? 50);
   const now = Date.now();
-  return names.flatMap((name, i) =>
-    walk(120, bases[i], Math.max(Math.abs(bases[i]) * 0.02, 0.1)).map((y, k) => [now - (120 - k) * 1000, name, y]),
-  );
+  return names
+    .flatMap((name, i) =>
+      walk(120, bases[i], Math.max(Math.abs(bases[i]) * 0.02, 0.1)).map((y, k) => [now - (120 - k) * 1000, name, y]),
+    )
+    .sort((a, b) => a[0] - b[0]); // charts want points by timestamp, series interleaved
 }
 
 function isNumeric(v) {

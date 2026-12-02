@@ -76,8 +76,13 @@ module.exports = function (RED) {
       const p = [Number(msg.timestamp) || Date.now(), msg.topic || 'value', y];
       const { maxPoints } = w.def.props;
       if (!(msg._client && msg._client.id)) {
-        w.state.points.push(p);
-        if (w.state.points.length > maxPoints) w.state.points.splice(0, w.state.points.length - maxPoints);
+        // by timestamp, after equal ones (same rule as ui/src/lib/points.js); an old point is trimmed first
+        const pts = w.state.points;
+        let i = pts.length;
+        // shortcut: linear walk-back is O(n) per late point, so a fully reversed backfill is O(n²) in maxPoints (fine at the default 2000), upgrade to binary search or collect the batch and sort once if a very large maxPoints gets reversed history
+        while (i && pts[i - 1][0] > p[0]) i--;
+        pts.splice(i, 0, p);
+        if (pts.length > maxPoints) pts.splice(0, pts.length - maxPoints);
       }
       hub.deliver(msg, { t: 'append', id: w.node.id, points: [p] });
     },

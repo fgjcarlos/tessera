@@ -28,6 +28,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 - **Core size budget: 50 KB gzipped** (was 45): the core is about 45 KB and the margin had shrunk to a few bytes that moved with the hashes of the lazy builder chunks, so CI could fail without touching the base. `npm run size` enforces the new limit; README, docs and `DESIGN.md` say the core is under 50 KB.
 
+### Fixed
+
+- **Chart: points that arrive out of time order** (#169): the line chart kept its points in arrival order, so a message with an older `msg.timestamp` broke the lines (a series sent after another over the same range was not drawn, a late old point could push a newer one out at `maxPoints`). Points are now kept ordered by timestamp, on the server and in the browser (equal timestamps keep their arrival order; in-order points are still a plain append), and `maxPoints` trims the oldest timestamps. The builder's multi-series sample is ordered too. No change to the message contract or the protocol. Core +30 bytes gzipped.
+
 ## [0.5.0] - 2026-12-01
 
 **The builder.** The visual builder gets the tools of an editor: redo, copy and paste across pages, duplicate page, align and distribute, copy style, inline editing and a context menu. Layouts can differ per device, with Tablet and Phone previews (landscape and a list of real device sizes) and `?preview` to see the live dashboard in a device frame. The grid takes any number of columns from 4 to 48, with its own columns for tablets and phones. Kiosk is now the app in full screen, which **removes page rotation**. End-to-end tests run on Node-RED 4 and 5.

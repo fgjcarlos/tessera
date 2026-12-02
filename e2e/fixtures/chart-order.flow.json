@@ -1,0 +1,73 @@
+[
+  { "id": "e2e_co_tab", "type": "tab", "label": "e2e chart order" },
+  {
+    "id": "e2e_co_page",
+    "type": "tessera-page",
+    "base": "base",
+    "title": "Chart order",
+    "path": "chart-order",
+    "order": 31,
+    "layout": "grid"
+  },
+  {
+    "id": "e2e_co_chart",
+    "type": "tessera-chart",
+    "z": "e2e_co_tab",
+    "name": "",
+    "page": "e2e_co_page",
+    "order": 1,
+    "col": 0,
+    "row": 0,
+    "width": 12,
+    "height": 4,
+    "region": "main",
+    "label": "Two bursts",
+    "unit": "",
+    "window": 300,
+    "maxPoints": 2000,
+    "x": 520,
+    "y": 100,
+    "wires": []
+  },
+  {
+    "id": "e2e_co_send",
+    "type": "inject",
+    "z": "e2e_co_tab",
+    "name": "two series, one after the other",
+    "props": [{ "p": "payload" }],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "payload": "",
+    "payloadType": "date",
+    "x": 170,
+    "y": 100,
+    "wires": [["e2e_co_fn"]]
+  },
+  {
+    "id": "e2e_co_fn",
+    "type": "function",
+    "z": "e2e_co_tab",
+    "name": "60 points per series, same range",
+    "func": "const t0 = Date.now() - 60000;\nfor (const [topic, base] of [['Temperature', 20], ['Setpoint', 50]])\n    for (let i = 0; i < 60; i++) node.send({ topic, payload: base + i % 5, timestamp: t0 + i * 1000 });",
+    "outputs": 1,
+    "x": 370,
+    "y": 100,
+    "wires": [["e2e_co_chart"]]
+  },
+  {
+    "id": "e2e_co_reset",
+    "type": "inject",
+    "z": "e2e_co_tab",
+    "name": "clear",
+    "props": [{ "p": "payload" }],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "payload": "[]",
+    "payloadType": "json",
+    "x": 130,
+    "y": 160,
+    "wires": [["e2e_co_chart"]]
+  }
+]

@@ -254,6 +254,62 @@ test('messages with _client.id go only to that browser and are not stored', asyn
   for (const ws of [a, b, c]) ws.close();
 });
 
+// #169: chart points stay ordered by timestamp, whatever the arrival order
+test('chart: points are kept in timestamp order, equal timestamps in arrival order, trimmed from the oldest timestamp', async () => {
+  const chart = create('tessera-chart', { page: page.id, label: 'Order', maxPoints: '5' });
+  await sleep(300); // let the debounced init settle
+  const stored = async () => {
+    const ws = await client();
+    const pts = ws.inbox[0].widgets.find((w) => w.id === chart.id).state.points;
+    ws.close();
+    return pts;
+  };
+  const send = (ts, topic, payload = 1, extra = {}) => input(chart, { payload, topic, timestamp: ts, ...extra });
+  const reply = await client();
+
+  // 1) out of order: sorted by timestamp; the broadcast point is the one that arrived
+  for (const ts of [30, 10, 20]) await send(ts, 'a', ts);
+  assert.deepEqual(
+    (await stored()).map((p) => p[0]),
+    [10, 20, 30],
+  );
+  assert.deepEqual(await reply.next((m) => m.t === 'append' && m.points[0][0] === 20), {
+    t: 'append',
+    id: chart.id,
+    points: [[20, 'a', 20]],
+  });
+
+  // 2) equal timestamps keep their arrival order
+  await send(20, 'b', 2);
+  await send(20, 'c', 3);
+  assert.deepEqual(
+    (await stored()).map((p) => p[0] + p[1]),
+    ['10a', '20a', '20b', '20c', '30a'],
+  );
+
+  // 3) over maxPoints (5): the oldest timestamps go, not the oldest arrivals
+  await send(5, 'd'); // older than everything while full: dropped, nothing newer is evicted
+  assert.deepEqual(
+    (await stored()).map((p) => p[0]),
+    [10, 20, 20, 20, 30],
+  );
+  await send(25, 'e');
+  assert.deepEqual(
+    (await stored()).map((p) => p[0]),
+    [20, 20, 20, 25, 30],
+  );
+
+  // 4) _client.id is not stored; [] clears
+  await send(99, 'f', 1, { _client: { id: reply.clientId } });
+  assert.deepEqual(
+    (await stored()).map((p) => p[0]),
+    [20, 20, 20, 25, 30],
+  );
+  await input(chart, { payload: [] });
+  assert.deepEqual(await stored(), []);
+  reply.close();
+});
+
 test('layout settings reach the browser: nav, page layout and icon, widget region', async () => {
   const ws = await client();
   const init = ws.inbox[0];
