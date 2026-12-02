@@ -29,8 +29,10 @@
   } from '../lib/layout.svelte.js';
   import PagesPanel from './PagesPanel.svelte';
   import SettingsDialog from './SettingsDialog.svelte';
+  import VersionsDialog from './VersionsDialog.svelte';
   import { settings } from '../builder/settings-request.svelte.js';
   import { media } from '../lib/media-request.svelte.js';
+  import { versions, openVersions, closeVersions } from '../lib/versions-request.svelte.js';
   import { previewBrand } from '../builder/brand-preview.svelte.js';
   import ContextMenu from '../builder/ContextMenu.svelte';
   import { ARRANGE } from '../builder/arrange.js';
@@ -79,7 +81,7 @@
   }
 
   function onKey(e) {
-    if (media.open) return; // the media library dialog owns the keyboard while it is open
+    if (media.open || versions.open) return; // these dialogs own the keyboard while they are open
     const t = e.target;
     const typing = t?.closest?.('input, textarea, select, [contenteditable="true"]');
     const mod = e.ctrlKey || e.metaKey;
@@ -146,6 +148,9 @@
 <svelte:window onkeydown={onKey} />
 
 <ContextMenu {page} {pages} {widgets} />
+
+<!-- outside the toolbar: its transform would make this dialog's `fixed` relative to the toolbar -->
+{#if versions.open}<VersionsDialog />{/if}
 
 <div class="toolbar-wrap bui" role="toolbar" aria-label="Layout editor">
   {#if panel === 'pages'}
@@ -237,6 +242,18 @@
       <Icon name="settings" size={15} />
       <span class="hidden md:inline">Settings</span>
       <Icon name="chevron-up" size={14} class="chev" />
+    </button>
+
+    <button
+      class="tb"
+      class:open={versions.open}
+      onclick={() => (versions.open ? closeVersions() : openVersions())}
+      title="Version history"
+      aria-label="Version history"
+      aria-haspopup="dialog"
+      aria-expanded={versions.open}
+    >
+      <Icon name="history" size={16} />
     </button>
 
     <DeviceControls />
