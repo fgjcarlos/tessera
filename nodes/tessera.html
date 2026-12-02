@@ -711,8 +711,15 @@
       !['__proto__', 'prototype', 'constructor'].includes(key) && safeTemplateJson(item, depth + 1),
     );
   }
+  // Same bounds as the dashboard grid (cleanGridConfig): the values must survive cleaning unchanged.
+  function validTemplateGrid(g) {
+    if (!exactShape(g, ['cols', 'rowHeight'], ['cols', 'rowHeight'])) return false;
+    const c = cleanGridConfig({ gridCols: g.cols, rowHeight: g.rowHeight });
+    return c.gridCols === g.cols && c.rowHeight === g.rowHeight;
+  }
   function validTemplateDocument(doc) {
-    if (!exactShape(doc, ['schema', 'version', 'kind', 'layout', 'items'], ['schema', 'version', 'kind', 'layout', 'items']) ||
+    if (!exactShape(doc, ['schema', 'version', 'kind', 'layout', 'grid', 'items'], ['schema', 'version', 'kind', 'layout', 'grid', 'items']) ||
+      !validTemplateGrid(doc.grid) ||
       doc.schema !== 'tessera-user-template' || doc.version !== 1 || !['page', 'block'].includes(doc.kind) ||
       (doc.kind === 'page' ? !TEMPLATE_LAYOUTS[doc.layout] : doc.layout !== null) ||
       !Array.isArray(doc.items) || !doc.items.length || doc.items.length > 500 || !safeTemplateJson(doc, 0)) return false;
@@ -726,7 +733,7 @@
         !Number.isInteger(item.order) || item.order < 0 || item.order > 99 ||
         !TEMPLATE_REGIONS.includes(item.region) || (doc.kind === 'page' && !TEMPLATE_LAYOUTS[doc.layout].includes(item.region)) ||
         ![item.col, item.row].every((v) => v === null || Number.isInteger(v)) ||
-        (item.col !== null && (item.col < 0 || item.col > 47)) || (item.row !== null && (item.row < 0 || item.row > 999)) ||
+        (item.col !== null && (item.col < 0 || item.col > 47 || item.col + item.width > doc.grid.cols)) || (item.row !== null && (item.row < 0 || item.row > 999)) ||
         !Array.isArray(item.hideOn) || item.hideOn.some((device) => !['phone', 'tablet'].includes(device)) ||
         new Set(item.hideOn).size !== item.hideOn.length ||
         (item.phoneOrder !== null && (!Number.isInteger(item.phoneOrder) || item.phoneOrder < 0 || item.phoneOrder > 999)) ||

@@ -3,6 +3,8 @@ import { CATALOG, FIELDS } from './catalog.js';
 import { REGIONS, template } from './regions.js';
 import { PAGE_LAYOUTS, LIMITS, DEVICES, cleanHideOn } from './rules.js';
 import { membersOf } from './members.js';
+import { cleanGrid } from './grid.js';
+import { convert, rowsIn } from './grid-convert.js';
 
 export const USER_TEMPLATE_SCHEMA = 'tessera-user-template';
 export const USER_TEMPLATE_VERSION = 1;
@@ -29,14 +31,14 @@ const fail = (message) => {
   throw new TypeError(`Invalid Tessera template: ${message}`);
 };
 
-/** Capture all placeable widgets on a page. Input widgets use runtime/editor ids and the builder geometry shape. */
-export function capturePage({ layout, widgets }) {
+/** Capture all placeable widgets on a page, recording the dashboard `grid` ({ cols, rowHeight }) their geometry is in. */
+export function capturePage({ layout, widgets, grid }) {
   if (!PAGE_LAYOUTS.includes(layout)) fail('unknown page layout');
-  return capture('page', layout, widgets, null);
+  return capture('page', layout, widgets, null, grid);
 }
 
 /** Capture a selection; selecting a section also includes its geometrically-contained members (the shared placement rule). */
-export function captureBlock(widgets, selectedIds) {
+export function captureBlock(widgets, selectedIds, grid) {
   if (!Array.isArray(selectedIds) || !selectedIds.length) fail('a block needs a selection');
   const selected = new Set(selectedIds);
   const items = sourceItems(widgets);
@@ -46,17 +48,18 @@ export function captureBlock(widgets, selectedIds) {
   }
   const picked = items.filter((item) => selected.has(item.id));
   if (picked.length !== selected.size) fail('selection contains an unknown or unplaceable widget');
-  return capture('block', null, picked, null);
+  return capture('block', null, picked, null, grid);
 }
 
 /** Validate an untrusted JSON-compatible value and return a fresh, normalized portable object. */
 export function validateTemplate(value) {
-  if (!plain(value) || !exactKeys(value, ['schema', 'version', 'kind', 'layout', 'items']))
+  if (!plain(value) || !exactKeys(value, ['schema', 'version', 'kind', 'layout', 'grid', 'items']))
     fail('invalid document shape');
   if (value.schema !== USER_TEMPLATE_SCHEMA || value.version !== USER_TEMPLATE_VERSION)
     fail('unsupported schema version');
   if (!['page', 'block'].includes(value.kind)) fail('unknown template kind');
   if (value.kind === 'page' ? !PAGE_LAYOUTS.includes(value.layout) : value.layout !== null) fail('invalid layout');
+  const grid = checkedGrid(value.grid);
   if (!Array.isArray(value.items) || !value.items.length || value.items.length > 500) fail('invalid item list');
   assertSafeJson(value);
   const ids = new Set();
@@ -112,6 +115,7 @@ export function validateTemplate(value) {
       fail('region is not in page layout');
     for (const cell of ['col', 'row'])
       if (item[cell] !== null && !integerIn(item[cell], LIMITS[cell])) fail(`invalid ${cell}`);
+    if (item.col !== null && item.col + item.width > grid.cols) fail('placed widget exceeds the grid columns');
     if (REGIONS[item.region].kind === 'stack' && (item.col !== null || item.row !== null))
       fail('stack widgets cannot have grid cells');
     if (item.type === 'section' && REGIONS[item.region].kind !== 'grid') fail('sections require a grid region');
@@ -143,6 +147,7 @@ export function validateTemplate(value) {
     version: USER_TEMPLATE_VERSION,
     kind: value.kind,
     layout: value.layout,
+    grid,
     items,
   };
 }
@@ -166,14 +171,20 @@ export function parseTemplate(json) {
   return validateTemplate(value);
 }
 
-/** Instantiate with integration-owned ids; local membership references are remapped to those new ids. */
-export function instantiateTemplate(value, makeId) {
+/**
+ * Instantiate with integration-owned ids; local membership references are remapped to those new ids.
+ * Geometry is converted from the document's grid to `to` (default: kept as is), as the clipboard does.
+ */
+export function instantiateTemplate(value, makeId, to = null) {
   const doc = validateTemplate(value);
+  const target = to ? checkedGrid(to) : doc.grid;
+  const same = target.cols === doc.grid.cols && target.rowHeight === doc.grid.rowHeight;
   if (typeof makeId !== 'function') fail('an id generator is required');
   const ids = new Map(doc.items.map((item) => [item.id, makeId(item.id)]));
   if ([...ids.values()].some((id) => typeof id !== 'string' || !id) || new Set(ids.values()).size !== ids.size)
     fail('id generator returned invalid or duplicate ids');
-  return doc.items.map((item) => {
+  return doc.items.map((source) => {
+    const item = same ? source : convert(source, doc.grid, target);
     const placeholder = item.type === 'template';
     const out = {
       id: ids.get(item.id),
@@ -186,7 +197,7 @@ export function instantiateTemplate(value, makeId) {
       row: item.row,
       hideOn: [...item.hideOn],
       phoneOrder: item.phoneOrder,
-      phoneHeight: item.phoneHeight,
+      phoneHeight: same ? item.phoneHeight : rowsIn(item.phoneHeight, doc.grid, target),
       props: placeholder ? { label: 'Custom template code was not included' } : clone(item.props),
       ...(item.section ? { section: ids.get(item.section) } : {}),
       ...(placeholder ? { sourceType: 'template', placeholder: true, omittedProps: [...item.omittedProps] } : {}),
@@ -195,7 +206,7 @@ export function instantiateTemplate(value, makeId) {
   });
 }
 
-function capture(kind, layout, widgets, selected) {
+function capture(kind, layout, widgets, selected, grid) {
   const source = sourceItems(widgets).filter((item) => !selected || selected.has(item.id));
   if (!source.length) fail('no placeable widgets to capture');
   const local = new Map(source.map((item, index) => [item.id, `i${index}`]));
@@ -229,7 +240,16 @@ function capture(kind, layout, widgets, selected) {
       ...(item.type === 'template' ? { sourceOmitted: true, omittedProps: [...OMITTED_SOURCE] } : {}),
     };
   });
-  return validateTemplate({ schema: USER_TEMPLATE_SCHEMA, version: USER_TEMPLATE_VERSION, kind, layout, items });
+  return validateTemplate({ schema: USER_TEMPLATE_SCHEMA, version: USER_TEMPLATE_VERSION, kind, layout, grid, items });
+}
+
+/** The grid object as the dashboard config cleans it ({ cols, rowHeight }, same bounds); anything else is invalid. */
+function checkedGrid(value) {
+  if (!plain(value) || !exactKeys(value, ['cols', 'rowHeight']) || !own(value, 'cols') || !own(value, 'rowHeight'))
+    fail('invalid grid');
+  const clean = cleanGrid(value.cols, value.rowHeight);
+  if (clean.cols !== value.cols || clean.rowHeight !== value.rowHeight) fail('invalid grid');
+  return clean;
 }
 
 function sourceItems(widgets) {

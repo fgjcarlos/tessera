@@ -62,6 +62,11 @@ test('editor nested-document structure matches the T1 model shape and page layou
   const editorSourceKeys = literal(html, /const TEMPLATE_SOURCE_KEYS = new Set\((\[[^\n]+\])\)/);
   const modelSourceKeys = literal(model, /const EXTENSION_SOURCE_KEYS = new Set\((\[[^\n]+\])\)/);
   assert.deepEqual(new Set(editorSourceKeys), new Set([...modelSourceKeys, 'topic', 'locked']));
+  // top-level document keys, including the source grid and its column bound, stay in step with the model
+  const docKeys = (source, re) => [...source.match(re)[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
+  assert.deepEqual(docKeys(html, /exactShape\(doc, \[([^\]]*)\]/), docKeys(model, /!exactKeys\(value, \[([^\]]*)\]/));
+  assert.match(html, /!validTemplateGrid\(doc\.grid\)/);
+  assert.match(html, /item\.col \+ item\.width > doc\.grid\.cols/);
 });
 
 test('every catalog widget is registered in the editor, the bridge and the runtime', async () => {

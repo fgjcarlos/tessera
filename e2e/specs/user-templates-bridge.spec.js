@@ -23,6 +23,7 @@ test('library persists with validation, undo and deploy', async ({ page: editor,
         version: 1,
         kind: 'page',
         layout: 'grid',
+        grid: { cols: 12, rowHeight: 104 },
         items: [
           {
             id: 'i0',
@@ -212,6 +213,7 @@ test('unavailable saved widgets do not break linking or get instantiated or rewr
       version: 1,
       kind: 'page',
       layout: 'grid',
+      grid: { cols: 12, rowHeight: 104 },
       items: [
         {
           id: 'i0',
@@ -238,6 +240,7 @@ test('unavailable saved widgets do not break linking or get instantiated or rewr
       version: 1,
       kind: 'page',
       layout: 'grid',
+      grid: { cols: 12, rowHeight: 104 },
       items: [
         {
           id: 'i0',
@@ -340,6 +343,7 @@ test('saved template actions follow the editor enabled-types updates', async ({ 
       version: 1,
       kind: 'page',
       layout: 'grid',
+      grid: { cols: 12, rowHeight: 104 },
       items: [
         {
           id: 'i0',

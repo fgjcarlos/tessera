@@ -326,12 +326,14 @@ export function captureUserTemplate(pageId, selectedIds = null) {
     }
     return { ...w, ...geom(w), props };
   });
-  return selectedIds !== null ? captureBlock(widgets, selectedIds) : capturePage({ layout: layoutOf(pageId), widgets });
+  return selectedIds !== null
+    ? captureBlock(widgets, selectedIds, grid())
+    : capturePage({ layout: layoutOf(pageId), widgets, grid: grid() });
 }
 
 /** Insert an already validated portable document with fresh builder ids. */
 function insertPortable(doc, pageId, exact = false) {
-  const source = instantiateTemplate(doc, () => tempId());
+  const source = instantiateTemplate(doc, () => tempId(), grid()); // converted from the template's grid, as paste does
   const targetLayout = layoutOf(pageId);
   const allowed = regionsOf(targetLayout);
   const mapped = source.map((item) => ({

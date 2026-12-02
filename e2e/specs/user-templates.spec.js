@@ -37,6 +37,7 @@ test('user page templates and selected blocks save, insert, export and import', 
   expect(json).toContain('tessera-user-template');
   const pageTemplate = JSON.parse(json);
   expect(pageTemplate.kind).toBe('page');
+  expect(pageTemplate.grid).toEqual({ cols: 12, rowHeight: 104 });
   expect(
     pageTemplate.items.find((item) => item.type === 'button' && item.props.label === 'Reset alarms').props,
   ).toMatchObject({
@@ -73,6 +74,11 @@ test('user page templates and selected blocks save, insert, export and import', 
   await builder.getByRole('button', { name: 'Import template' }).click();
   await expect(builder.getByRole('alert')).toContainText('malformed JSON');
   await expect(builder.getByRole('button', { name: 'Add saved template Renamed page as a page' })).toHaveCount(1);
+  await builder
+    .getByLabel('Import template JSON')
+    .fill(JSON.stringify({ ...pageTemplate, grid: { cols: 3, rowHeight: 104 } }));
+  await builder.getByRole('button', { name: 'Import template' }).click();
+  await expect(builder.getByRole('alert')).toContainText('invalid grid');
   await builder.getByRole('toolbar', { name: 'Layout editor' }).getByRole('button', { name: 'Undo (Ctrl+Z)' }).click();
   await expect(builder.locator('[data-cell]')).toHaveCount(beforeInsert);
   await builder

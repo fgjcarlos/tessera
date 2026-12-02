@@ -12,6 +12,7 @@ test.before(async () => {
 const template = () =>
   templates.capturePage({
     layout: 'grid',
+    grid: { cols: 12, rowHeight: 104 },
     widgets: [
       {
         id: 'editor-id',
