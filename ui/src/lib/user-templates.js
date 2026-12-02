@@ -1,6 +1,6 @@
 // Portable page templates and reusable selection/section blocks. This module has no editor or persistence side effects.
 import { CATALOG, FIELDS } from './catalog.js';
-import { REGIONS, template } from './regions.js';
+import { REGIONS, template, regionFor } from './regions.js';
 import { PAGE_LAYOUTS, LIMITS, DEVICES, cleanHideOn } from './rules.js';
 import { membersOf } from './members.js';
 import { cleanGrid } from './grid.js';
@@ -26,7 +26,11 @@ const FIELD_TYPES = new Set([
 ]);
 const PAYLOAD_TYPES = new Set(['str', 'num', 'bool', 'json', 'date']);
 const EXTENSION_SOURCE_KEYS = new Set(['template', 'script', 'code', 'source', 'javascript', 'html']);
+const SOURCE_KEYS = new Set([...EXTENSION_SOURCE_KEYS, 'topic', 'locked']); // as the editor's TEMPLATE_SOURCE_KEYS
+// Media endpoints belong to the flow, not the template (S8): dropped, and the embed sandbox goes back to the catalog defaults.
+const MEDIA_TYPES = new Set(['image', 'camera', 'embed']);
 const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+const entryOf = (type) => (own(CATALOG, type) ? CATALOG[type] : undefined);
 const fail = (message) => {
   throw new TypeError(`Invalid Tessera template: ${message}`);
 };
@@ -41,7 +45,7 @@ export function capturePage({ layout, widgets, grid }) {
 export function captureBlock(widgets, selectedIds, grid) {
   if (!Array.isArray(selectedIds) || !selectedIds.length) fail('a block needs a selection');
   const selected = new Set(selectedIds);
-  const items = sourceItems(widgets);
+  const items = sourceItems(widgets, null, grid);
   for (const id of selectedIds) {
     const section = items.find((item) => item.id === id && item.type === 'section');
     if (section) for (const member of sectionMembers(items, section)) selected.add(member.id);
@@ -51,8 +55,12 @@ export function captureBlock(widgets, selectedIds, grid) {
   return capture('block', null, picked, null, grid);
 }
 
-/** Validate an untrusted JSON-compatible value and return a fresh, normalized portable object. */
-export function validateTemplate(value) {
+/**
+ * Validate an untrusted JSON-compatible value and return a fresh, normalized portable object.
+ * `structural` skips the checks that depend on this editor's catalog (known type, props); the document shape,
+ * safe-JSON guard, source-key ban and media sanitization (S8) still apply. Used to keep unavailable saved entries.
+ */
+export function validateTemplate(value, structural = false) {
   if (!plain(value) || !exactKeys(value, ['schema', 'version', 'kind', 'layout', 'grid', 'items']))
     fail('invalid document shape');
   if (value.schema !== USER_TEMPLATE_SCHEMA || value.version !== USER_TEMPLATE_VERSION)
@@ -62,6 +70,7 @@ export function validateTemplate(value) {
   const grid = checkedGrid(value.grid);
   if (!Array.isArray(value.items) || !value.items.length || value.items.length > 500) fail('invalid item list');
   assertSafeJson(value);
+  if (JSON.stringify(value).length > MAX_JSON_LENGTH) fail('document is too large');
   const ids = new Set();
   const items = value.items.map((item) => {
     if (!plain(item)) fail('item must be an object');
@@ -102,8 +111,12 @@ export function validateTemplate(value) {
     if (typeof item.id !== 'string' || !/^i\d+$/.test(item.id) || ids.has(item.id))
       fail('invalid or duplicate local id');
     ids.add(item.id);
-    const entry = CATALOG[item.type];
-    if (!entry || entry.placement === 'none') fail(`widget type cannot be placed: ${item.type}`);
+    if (structural) {
+      if (typeof item.type !== 'string' || !/^[a-z0-9-]+$/.test(item.type)) fail('invalid widget type');
+    } else {
+      const entry = entryOf(item.type);
+      if (!entry || entry.placement === 'none') fail(`widget type cannot be placed: ${item.type}`);
+    }
     if (
       !integerIn(item.width, LIMITS.width) ||
       !integerIn(item.height, LIMITS.height) ||
@@ -124,7 +137,9 @@ export function validateTemplate(value) {
     if (item.phoneOrder !== null && !integerIn(item.phoneOrder, LIMITS.phoneOrder)) fail('invalid phoneOrder');
     if (item.phoneHeight !== null && !integerIn(item.phoneHeight, LIMITS.phoneHeight)) fail('invalid phoneHeight');
     if (!plain(item.props)) fail('props must be an object');
-    validateProps(item.type, item.props);
+    if (structural) {
+      if (Object.keys(item.props).some((key) => SOURCE_KEYS.has(key))) fail('props contain executable source');
+    } else validateProps(item.type, item.props);
     if (item.type === 'template') {
       if (
         item.sourceOmitted !== true ||
@@ -134,7 +149,7 @@ export function validateTemplate(value) {
       )
         fail('custom-code placeholder must declare omitted source');
     }
-    return { ...clone(item), hideOn: cleanHideOn(item.hideOn) };
+    return { ...clone(item), props: portableProps(item.type, clone(item.props)), hideOn: cleanHideOn(item.hideOn) };
   });
   for (const item of items) {
     if (item.section === undefined) continue;
@@ -153,8 +168,8 @@ export function validateTemplate(value) {
 }
 
 /** JSON serialization always validates before bytes leave the model. */
-export function serializeTemplate(value) {
-  const json = JSON.stringify(validateTemplate(value));
+export function serializeTemplate(value, structural = false) {
+  const json = JSON.stringify(validateTemplate(value, structural));
   if (json.length > MAX_JSON_LENGTH) fail('document is too large');
   return json;
 }
@@ -207,7 +222,7 @@ export function instantiateTemplate(value, makeId, to = null) {
 }
 
 function capture(kind, layout, widgets, selected, grid) {
-  const source = sourceItems(widgets).filter((item) => !selected || selected.has(item.id));
+  const source = sourceItems(widgets, layout, grid).filter((item) => !selected || selected.has(item.id));
   if (!source.length) fail('no placeable widgets to capture');
   const local = new Map(source.map((item, index) => [item.id, `i${index}`]));
   const items = source.map((item) => {
@@ -235,7 +250,7 @@ function capture(kind, layout, widgets, selected, grid) {
       hideOn: item.hideOn,
       phoneOrder: item.phoneOrder,
       phoneHeight: item.phoneHeight,
-      props,
+      props: portableProps(item.type, props),
       ...(section ? { section: local.get(section.id) } : {}),
       ...(item.type === 'template' ? { sourceOmitted: true, omittedProps: [...OMITTED_SOURCE] } : {}),
     };
@@ -252,22 +267,25 @@ function checkedGrid(value) {
   return clean;
 }
 
-function sourceItems(widgets) {
+/** Widgets as the builder shows them: regions the layout lacks fall back (`regionFor`), stack regions keep no cells, placed widgets fit the grid. */
+function sourceItems(widgets, layout, grid) {
   if (!Array.isArray(widgets)) fail('widgets must be an array');
+  const { cols } = checkedGrid(grid);
   const ids = new Set();
   return widgets.map((widget) => {
     if (!plain(widget) || typeof widget.id !== 'string' || ids.has(widget.id))
       fail('invalid or duplicate source widget id');
     ids.add(widget.id);
-    const entry = CATALOG[widget.type];
+    const entry = entryOf(widget.type);
     if (!entry || entry.placement === 'none') fail(`widget type cannot be placed: ${widget.type}`);
+    const region = widget.region ?? 'main';
     const g = {
       id: widget.id,
       type: widget.type,
       width: widget.width,
       height: widget.height,
       order: widget.order ?? 0,
-      region: widget.region ?? 'main',
+      region: layout ? regionFor(region, layout) : own(REGIONS, region) ? region : 'main', // a block has no layout: only unknown regions fall back
       col: widget.col ?? null,
       row: widget.row ?? null,
       hideOn: cleanHideOn(widget.hideOn ?? []),
@@ -276,6 +294,11 @@ function sourceItems(widgets) {
       props: widget.props ?? {},
     };
     if (!plain(g.props)) fail('widget props must be a plain object');
+    if (REGIONS[g.region].kind === 'stack') g.col = g.row = null;
+    else if (integerIn(g.col, LIMITS.col) && integerIn(g.width, LIMITS.width)) {
+      g.width = Math.min(g.width, cols); // a width past the grid renders as the whole row (placement.js `width`)
+      g.col = Math.min(g.col, cols - g.width);
+    }
     if (
       !integerIn(g.width, LIMITS.width) ||
       !integerIn(g.height, LIMITS.height) ||
@@ -291,8 +314,8 @@ function sourceItems(widgets) {
 }
 
 function validateProps(type, props) {
-  const entry = CATALOG[type];
-  const fields = FIELDS[type] ?? [];
+  const entry = entryOf(type);
+  const fields = own(FIELDS, type) ? FIELDS[type] : [];
   if (entry.extension && !fields.length) fail(`extension has no supported field metadata: ${type}`);
   const metadata = new Map();
   for (const field of fields) {
@@ -326,6 +349,14 @@ function validateProps(type, props) {
     } else if (!validFieldValue(field, value)) fail(`invalid ${field.type} value for ${key}`);
   }
   if (own(props, 'payloadType') && !own(props, 'payload')) fail('payloadType requires payload');
+}
+
+function portableProps(type, props) {
+  if (!MEDIA_TYPES.has(type)) return props;
+  delete props.src;
+  if (type === 'embed')
+    for (const key of Object.keys(props)) if (/^allow[A-Z]/.test(key)) props[key] = CATALOG.embed.props[key];
+  return props;
 }
 
 function portableField(entry, field) {
