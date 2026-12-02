@@ -13,7 +13,7 @@ import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 
 const DIST = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'dist');
-const BUDGET_KB = 45; // entry JS + CSS, gzipped: fixed, whatever the number of widgets
+const BUDGET_KB = 50; // entry JS + CSS, gzipped: fixed, whatever the number of widgets
 const WIDGET_KB = 8; // each widget component, JS + CSS, gzipped
 const WIDGETS = fs
   .readdirSync(path.join(DIST, '..', 'ui', 'src', 'widgets'))

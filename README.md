@@ -28,7 +28,7 @@
 - **Looks great out of the box.** Dark and light themes, clean typography and careful spacing. No CSS needed.
 - **One message contract.** `msg.payload` sets the value and `msg.ui` changes any property at runtime, the same way in every widget.
 - **State lives on the server.** New browsers see the current values and chart history instantly.
-- **Light and fast.** A core under 45 KB gzipped (Svelte 5); each page downloads only the widgets it uses (1–4 KB each), and charts and the visual builder only when needed. Smooth on plant-floor tablets.
+- **Light and fast.** A core under 50 KB gzipped (Svelte 5); each page downloads only the widgets it uses (1–4 KB each), and charts and the visual builder only when needed. Smooth on plant-floor tablets.
 - **2,400+ icons** from [Lucide](https://lucide.dev/icons), loaded on demand.
 
 > [!NOTE]

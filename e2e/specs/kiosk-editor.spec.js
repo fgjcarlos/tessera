@@ -74,10 +74,11 @@ test('builder: Kiosk by default, no rotation or page option; Apply & deploy writ
   await expect(builder.getByText('No changes')).toBeVisible();
   await expect(builder.locator('[data-cell="e2e_ke_stat"]')).toBeVisible();
 
-  await builder.getByTitle('Page layout').click();
-  const picker = builder.getByRole('dialog', { name: 'Page layout and navigation' });
+  await builder.getByTitle('Dashboard settings').click();
+  const picker = builder.getByRole('dialog', { name: 'Dashboard settings' });
+  await picker.getByRole('tab', { name: 'Navigation' }).click();
   // Kiosk is not a navigation style; the dashboard is a top bar in kiosk by default
-  await expect(picker.locator('.nav-grid').first().getByRole('button')).toHaveText([
+  await expect(picker.getByRole('group', { name: 'Navigation style' }).getByRole('button')).toHaveText([
     /Top bar/,
     /^\s*Sidebar$/,
     /Sidebar \+ bar/,

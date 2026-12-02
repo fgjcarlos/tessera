@@ -110,5 +110,5 @@ tessera/
 - **Iconos**: `icon` en props; en la config del nodo se llama `uiIcon` porque `icon` está
   reservado por Node-RED (icono de la paleta).
 - **Un solo paquete**: todos los widgets en un paquete npm. El coste de los que no se usan es
-  mínimo (código compartido, núcleo de menos de 45 KB gzip; cada widget es un chunk de 1–4 KB que se descarga solo en las páginas que lo usan; uPlot y el editor visual se cargan bajo demanda). Fase futura: API para widgets de terceros
+  mínimo (código compartido, núcleo de menos de 50 KB gzip; cada widget es un chunk de 1–4 KB que se descarga solo en las páginas que lo usan; uPlot y el editor visual se cargan bajo demanda). Fase futura: API para widgets de terceros
   en paquetes aparte.

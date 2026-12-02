@@ -1,6 +1,5 @@
 <script>
   import Icon from '../lib/Icon.svelte';
-  import { ui } from '../lib/store.svelte.js';
   import { shown } from '../builder/preview.svelte.js';
   import { sample, setSample } from '../builder/sample.svelte.js';
   import DeviceControls from './DeviceControls.svelte';
@@ -14,8 +13,6 @@
     apply,
     pageGeom,
     changePage,
-    appGeom,
-    changeApp,
     select,
     clearSelection,
     duplicate,
@@ -28,31 +25,19 @@
     nudge,
     startInline,
     arrangeRegion,
-    changeGrid,
     relink,
   } from '../lib/layout.svelte.js';
-  import {
-    GRIDS,
-    COLS_MIN,
-    COLS_MAX,
-    ROW_MIN,
-    ROW_MAX,
-    TABLET_MIN,
-    TABLET_MAX,
-    PHONE_MIN,
-    PHONE_MAX,
-  } from '../lib/grid.js';
-  import { presetOf } from '../lib/grid-convert.js';
-  import { TEMPLATES, NAV_STYLES, thumbRects as thumb } from '../lib/regions.js';
   import PagesPanel from './PagesPanel.svelte';
-  import BrandingPanel from './BrandingPanel.svelte';
+  import SettingsDialog from './SettingsDialog.svelte';
+  import { settings } from '../builder/settings-request.svelte.js';
   import { previewBrand } from '../builder/brand-preview.svelte.js';
   import ContextMenu from '../builder/ContextMenu.svelte';
   import { ARRANGE } from '../builder/arrange.js';
 
   let { page, pages = [], widgets = [] } = $props();
   previewBrand();
-  let panel = $state(null); // 'pages' | 'help' | null (the layout picker uses `picker`)
+  let panel = $state(null); // 'pages' | 'help' | null (the dashboard settings dialog uses `settings.open`)
+  let settingsBtn = $state();
   const selected = $derived(layout.selected.filter((id) => widgets.some((w) => w.id === id)));
   const byId = $derived(Object.fromEntries(widgets.map((w) => [w.id, w])));
   const names = (ids) => ids.map((id) => byId[id]?.props?.label || byId[id]?.type || id);
@@ -84,7 +69,12 @@
 
   function open(name) {
     panel = panel === name ? null : name;
-    picker = false;
+    settings.open = false;
+  }
+  function closeSettings() {
+    const inside = document.activeElement?.closest?.('[role="dialog"]');
+    settings.open = false;
+    if (inside) settingsBtn?.focus(); // focus was in the dialog: back to its button
   }
 
   function onKey(e) {
@@ -92,8 +82,8 @@
     const typing = t?.closest?.('input, textarea, select, [contenteditable="true"]');
     const mod = e.ctrlKey || e.metaKey;
     if (e.key === 'Escape') {
-      if (picker || panel) {
-        picker = false;
+      if (settings.open || panel) {
+        if (settings.open) closeSettings();
         panel = null;
       } else clearSelection();
       return;
@@ -149,36 +139,6 @@
         : 'Open the live dashboard, as viewers see it',
   );
   const pg = $derived(page ? pageGeom(page) : null);
-  const app = $derived(appGeom(ui.app));
-  const preset = $derived(presetOf({ cols: app.gridCols, rowHeight: app.rowHeight }));
-
-  const NAVS = NAV_STYLES;
-  /** Schematic of a navigation style: chrome (nav) rects + the page area. */
-  function navThumb(id) {
-    const page = { x: 0, y: 0, w: 48, h: 32, main: true };
-    if (id === 'topbar')
-      return [
-        { x: 0, y: 0, w: 48, h: 6 },
-        { ...page, y: 9, h: 23 },
-      ];
-    if (id === 'sidebar')
-      return [
-        { x: 0, y: 0, w: 12, h: 32 },
-        { ...page, x: 15, w: 33 },
-      ];
-    return [
-      { x: 0, y: 0, w: 12, h: 32 },
-      { x: 15, y: 0, w: 33, h: 6 },
-      { ...page, x: 15, y: 9, w: 33, h: 23 },
-    ];
-  }
-  const setNav = (nav) => ui.app.id && app.nav !== nav && changeApp(ui.app.id, { nav });
-  let picker = $state(false);
-
-  function choose(id) {
-    if (page && pg.layout !== id) changePage(page.id, { layout: id });
-    picker = false;
-  }
 </script>
 
 <svelte:window onkeydown={onKey} />
@@ -200,163 +160,8 @@
     </div>
   {/if}
 
-  {#if picker && pg}
-    <div class="picker" role="dialog" aria-label="Page layout and navigation">
-      <p class="section">Page layout</p>
-      <div class="grid">
-        {#each Object.entries(TEMPLATES) as [id, t] (id)}
-          <button class="tpl" class:current={pg.layout === id} onclick={() => choose(id)}>
-            <svg viewBox="0 0 48 32" width="64" height="43" aria-hidden="true">
-              {#each thumb(id) as r, i (i)}
-                <rect x={r.x} y={r.y} width={r.w} height={r.h} rx="2.5" class:main={r.main} />
-              {/each}
-            </svg>
-            <span>{t.label}</span>
-          </button>
-        {/each}
-      </div>
-      <p class="section">Navigation</p>
-      <div class="grid nav-grid">
-        {#each NAVS as n (n.id)}
-          <button class="tpl" class:current={app.nav === n.id} onclick={() => setNav(n.id)} disabled={!ui.app.id}>
-            <svg viewBox="0 0 48 32" width="64" height="43" aria-hidden="true">
-              {#each navThumb(n.id) as r, i (i)}
-                <rect x={r.x} y={r.y} width={r.w} height={r.h} rx="2.5" class:main={r.main} />
-              {/each}
-            </svg>
-            <span>{n.label}</span>
-          </button>
-        {/each}
-      </div>
-      <label class="toggle">
-        <input
-          type="checkbox"
-          checked={app.kioskDefault}
-          onchange={(e) => changeApp(ui.app.id, { kioskDefault: e.currentTarget.checked })}
-          disabled={!ui.app.id}
-        />
-        <span>
-          <b>Kiosk by default</b> · full screen on the first click; <code>?kiosk</code> / <code>?kiosk=0</code> per screen
-        </span>
-      </label>
-      <p class="section">Grid</p>
-      <div class="grid nav-grid">
-        {#each Object.entries(GRIDS) as [id, g] (id)}
-          <button
-            class="tpl"
-            class:current={preset === id}
-            onclick={() => changeGrid(ui.app.id, { gridCols: g.cols, rowHeight: g.rowHeight })}
-            disabled={!ui.app.id}
-            title="{g.cols} columns, rows of {g.rowHeight} px"
-          >
-            <svg viewBox="0 0 48 32" width="64" height="43" aria-hidden="true">
-              {#each Array.from({ length: g.cols / 3 }) as _, c (c)}
-                {#each Array.from({ length: g.cols / 6 + 1 }) as __, r (r)}
-                  {@const n = g.cols / 3}
-                  {@const m = g.cols / 6 + 1}
-                  <rect
-                    x={c * (48 / n) + 0.6}
-                    y={r * (32 / m) + 0.6}
-                    width={48 / n - 1.2}
-                    height={32 / m - 1.2}
-                    rx="1.2"
-                  />
-                {/each}
-              {/each}
-            </svg>
-            <span>{g.label} · {g.cols} × {g.rowHeight} px</span>
-          </button>
-        {/each}
-      </div>
-      <label class="toggle">
-        <span>Columns</span>
-        <input
-          class="num-input"
-          type="number"
-          aria-label="Columns"
-          min={COLS_MIN}
-          max={COLS_MAX}
-          value={app.gridCols}
-          onchange={(e) => {
-            // an empty or non-numeric field changes nothing (Number('') is 0: it would convert to the default)
-            if (e.currentTarget.value.trim() !== '' && !isNaN(Number(e.currentTarget.value)))
-              changeGrid(ui.app.id, { gridCols: Number(e.currentTarget.value) });
-            e.currentTarget.value = app.gridCols; // out of range or empty: shows what was kept
-          }}
-          disabled={!ui.app.id}
-        />
-        <span>rows of</span>
-        <input
-          class="num-input"
-          type="number"
-          aria-label="Row height"
-          min={ROW_MIN}
-          max={ROW_MAX}
-          value={app.rowHeight}
-          onchange={(e) => {
-            if (e.currentTarget.value.trim() !== '' && !isNaN(Number(e.currentTarget.value)))
-              changeGrid(ui.app.id, { rowHeight: Number(e.currentTarget.value) });
-            e.currentTarget.value = app.rowHeight;
-          }}
-          disabled={!ui.app.id}
-        />
-        <span>px</span>
-      </label>
-      <label class="toggle">
-        <span>Tablet</span>
-        <select
-          class="num-input dev-select"
-          aria-label="Tablet columns"
-          value={app.tabletCols}
-          onchange={(e) => changeApp(ui.app.id, { tabletCols: Number(e.currentTarget.value) })}
-          disabled={!ui.app.id}
-        >
-          <option value={0}>Desktop grid</option>
-          {#each Array.from({ length: TABLET_MAX - TABLET_MIN + 1 }, (_, i) => TABLET_MIN + i) as c (c)}
-            <option value={c}>{c} columns</option>
-          {/each}
-        </select>
-      </label>
-      <label class="toggle">
-        <span>Phone</span>
-        <select
-          class="num-input dev-select"
-          aria-label="Phone columns"
-          value={app.phoneCols}
-          onchange={(e) => changeApp(ui.app.id, { phoneCols: Number(e.currentTarget.value) })}
-          disabled={!ui.app.id}
-        >
-          {#each Array.from({ length: PHONE_MAX - PHONE_MIN + 1 }, (_, i) => PHONE_MIN + i) as c (c)}
-            <option value={c}>{c} columns</option>
-          {/each}
-        </select>
-      </label>
-      <p class="hint">
-        Changing the desktop grid converts every widget so pages keep their look. A tablet or phone with its own columns
-        lays widgets out in reading order. Above 24 columns the gap is 8 px.
-      </p>
-      <p class="section">Branding</p>
-      <BrandingPanel />
-      <p class="section">Page</p>
-      <div class="toggles">
-        <label class="toggle">
-          <input
-            type="checkbox"
-            checked={pg.fit}
-            onchange={(e) => changePage(page.id, { fit: e.currentTarget.checked })}
-          />
-          <span><b>Fit to screen</b> · no scrolling, rows share the height</span>
-        </label>
-        <label class="toggle">
-          <input
-            type="checkbox"
-            checked={pg.fullWidth}
-            onchange={(e) => changePage(page.id, { fullWidth: e.currentTarget.checked })}
-          />
-          <span><b>Full width</b> · use the whole screen</span>
-        </label>
-      </div>
-    </div>
+  {#if settings.open && page}
+    <SettingsDialog {page} onclose={closeSettings} />
   {/if}
 
   {#if layout.stale}
@@ -416,22 +221,19 @@
 
     <button
       class="tb text"
-      class:open={picker}
+      class:open={settings.open}
+      bind:this={settingsBtn}
       onclick={() => {
-        picker = !picker;
+        settings.open = !settings.open;
         panel = null;
       }}
-      title="Page layout"
+      title="Dashboard settings"
+      aria-label="Dashboard settings"
+      aria-expanded={settings.open}
       disabled={!pg}
     >
-      {#if pg}
-        <svg viewBox="0 0 48 32" width="27" height="18" aria-hidden="true" class="mini">
-          {#each thumb(pg.layout) as r, i (i)}
-            <rect x={r.x} y={r.y} width={r.w} height={r.h} rx="3" class:main={r.main} />
-          {/each}
-        </svg>
-        <span class="hidden md:inline">{TEMPLATES[pg.layout]?.label ?? 'Layout'}</span>
-      {/if}
+      <Icon name="settings" size={15} />
+      <span class="hidden md:inline">Settings</span>
       <Icon name="chevron-up" size={14} class="chev" />
     </button>
 
@@ -524,8 +326,7 @@
     width: max-content;
     max-width: calc(100vw - 24px);
   }
-  .toolbar,
-  .picker {
+  .toolbar {
     border-radius: 14px;
     background: color-mix(in srgb, var(--surface) 92%, transparent);
     border: 1px solid var(--line-strong);
@@ -540,52 +341,6 @@
     gap: 4px;
     padding: 6px;
   }
-  .picker {
-    padding: 12px;
-    width: min(560px, calc(100vw - 24px));
-    max-height: calc(100dvh - 120px);
-    overflow-y: auto;
-  }
-  .grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
-    gap: 6px;
-  }
-  .tpl {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 6px;
-    padding: 10px 6px 8px;
-    border-radius: 10px;
-    border: 1px solid transparent;
-    font-size: 12px;
-    color: var(--muted);
-    transition:
-      background-color 0.15s,
-      border-color 0.15s;
-  }
-  .tpl:hover {
-    background: var(--surface-2);
-    color: var(--fg);
-  }
-  .tpl.current {
-    border-color: var(--accent);
-    background: var(--accent-soft);
-    color: var(--fg);
-  }
-  svg rect {
-    fill: var(--surface-3);
-    stroke: var(--line-strong);
-    stroke-width: 1;
-  }
-  svg rect.main {
-    fill: color-mix(in srgb, var(--accent) 22%, var(--surface-3));
-    stroke: color-mix(in srgb, var(--accent) 55%, transparent);
-  }
-  .tpl.current svg rect.main {
-    fill: color-mix(in srgb, var(--accent) 40%, var(--surface-3));
-  }
   .section {
     margin: 2px 4px 8px;
     font-size: 11px;
@@ -596,28 +351,6 @@
   }
   .section:not(:first-child) {
     margin-top: 14px;
-  }
-  .nav-grid {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-  .hint {
-    margin: 4px 4px 0;
-    font-size: 12px;
-    color: var(--faint);
-  }
-  .num-input {
-    width: 64px;
-    height: 28px;
-    padding: 0 8px;
-    border-radius: 7px;
-    border: 1px solid var(--line-strong);
-    background: var(--surface-2);
-    color: var(--fg);
-    font-variant-numeric: tabular-nums;
-  }
-  /* Tablet and Phone: text options ("Desktop grid", "16 columns") plus the arrow need more than a number */
-  .dev-select {
-    width: 132px;
   }
   .page-select {
     max-width: 160px;
@@ -646,35 +379,6 @@
   .page-select option {
     background: var(--surface);
     color: var(--fg);
-  }
-  .toggles {
-    display: grid;
-    gap: 6px;
-    margin-top: 10px;
-    padding-top: 10px;
-    border-top: 1px solid var(--line);
-  }
-  .toggle {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 6px 8px;
-    border-radius: 8px;
-    font-size: 12.5px;
-    color: var(--muted);
-    cursor: pointer;
-  }
-  .toggle:hover {
-    background: var(--surface-2);
-  }
-  .toggle b {
-    color: var(--fg);
-    font-weight: 600;
-  }
-  .toggle input[type='checkbox'] {
-    width: 16px;
-    height: 16px;
-    accent-color: var(--accent);
   }
   .title {
     display: flex;

@@ -1,4 +1,4 @@
-// #93 (T2): branding from the builder's dashboard settings (Page layout ▸ Branding). Drafts preview on the canvas, Apply writes them
+// #93 (T2): branding from the builder's dashboard settings (Dashboard settings ▸ Appearance, Advanced). Drafts preview on the canvas, Apply writes them
 // to tessera-base as an undoable editor edit, Apply & deploy restyles the dashboard. Runs on the shared demo flow
 // (tessera-base `base`, page `overview`); useFlow puts it back.
 const { test, expect } = require('@playwright/test');
@@ -28,11 +28,14 @@ async function openBuilder(editor, context, theme = 'dark') {
   ]);
   await expect(builder.getByText('No changes')).toBeVisible();
   await expect(builder.locator('[data-cell]').first()).toBeVisible();
-  await builder.getByTitle('Page layout').click();
-  const settings = builder.getByRole('dialog', { name: 'Page layout and navigation' });
-  await expect(settings.getByText('Branding', { exact: true })).toBeVisible();
+  await builder.getByTitle('Dashboard settings').click();
+  const settings = builder.getByRole('dialog', { name: 'Dashboard settings' });
+  await showTab(settings, 'Appearance');
+  await expect(settings.getByRole('heading', { name: /^Branding/ })).toBeVisible();
   return { builder, settings };
 }
+// the dialog shows one tab at a time (#166): accent, title and logos are in Appearance, the custom CSS in Advanced
+const showTab = (settings, name) => settings.getByRole('tab', { name }).click();
 const fields = (settings) => ({
   hex: settings.getByLabel('Accent colour', { exact: true }),
   picker: settings.getByLabel('Pick an accent colour'),
@@ -131,16 +134,18 @@ test('title, short name and logos: previewed, validated, and "No changes" once r
   await enter(f.shortName, 'x'.repeat(31));
   await expect(settings.getByRole('alert')).toContainText('30');
   await enter(f.shortName, 'P1');
+  await showTab(settings, 'Advanced');
   await enter(f.css, '.tile { border-radius: 3px; }');
   await expect(builder.getByText('1 changed')).toBeVisible(); // one app node, however many fields
 
   // put every field back by hand: what the node has again, so nothing to apply
+  await enter(f.css, '');
+  await showTab(settings, 'Appearance');
   for (const [field, value] of [
     [f.title, 'Tessera demo'],
     [f.logo, ''],
     [f.logoDark, ''],
     [f.shortName, ''],
-    [f.css, ''],
   ])
     await enter(field, value);
   await expect(builder.getByText('No changes')).toBeVisible();
@@ -161,6 +166,7 @@ test('Apply writes the branding to tessera-base as one undoable editor edit (a h
   await enter(f.logo, 'icons/house.svg');
   await enter(f.logoDark, 'https://example.com/dark.svg');
   await enter(f.shortName, 'P1');
+  await showTab(settings, 'Advanced');
   await enter(f.css, '.tile { border-radius: 3px; }');
   await builder.getByRole('button', { name: 'Apply', exact: true }).click();
   await expect(builder.getByText('Applied to Node-RED')).toBeVisible();
@@ -243,6 +249,7 @@ test('the fields are readable (AA) in the dark and the light theme, with the dra
     if (process.env.E2E_SHOTS)
       await settings.screenshot({ path: `${process.env.E2E_SHOTS}/branding-panel-${theme}.png` });
     for (const field of [f.title, f.hex, f.css]) {
+      if (field === f.css) await showTab(settings, 'Advanced'); // hidden panels are not in the accessibility tree
       const [fg, bg] = await field.evaluate((e) => [getComputedStyle(e).color, getComputedStyle(e).backgroundColor]);
       expect(ratio(fg, bg), `${theme} field text`).toBeGreaterThanOrEqual(4.5);
     }
