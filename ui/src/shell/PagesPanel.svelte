@@ -1,5 +1,7 @@
 <script>
+  import { tick } from 'svelte';
   import Icon from '../lib/Icon.svelte';
+  import { ui } from '../lib/store.svelte.js';
   import {
     layout,
     pageWidgets,
@@ -8,11 +10,30 @@
     duplicatePage,
     movePage,
     deletePage,
+    captureUserTemplate,
+    userTemplateLibrary,
+    addUserTemplate,
+    renameUserTemplate,
+    deleteUserTemplate,
+    importUserTemplate,
+    exportUserTemplate,
+    newPageFromUserTemplate,
+    insertUserTemplate,
+    userTemplateIssue,
   } from '../lib/layout.svelte.js';
 
   let { pages, page, onclose } = $props();
   let newTitle = $state('');
   let warn = $state('');
+  let templateName = $state('');
+  let importName = $state('');
+  let importJson = $state('');
+  let exported = $state('');
+  let exportedId = ''; // whose JSON is shown
+  let saveKind = $state('');
+  let tplError = $state(''); // the templates section's own error line, cleared on each action
+  let nameInput = $state();
+  const library = $derived(userTemplateLibrary());
 
   const go = (p) => (location.hash = `#/${p.path}`);
   const count = (p) => pageWidgets(p.id).length;
@@ -34,6 +55,52 @@
   function rename(p, value) {
     const title = value.trim();
     if (title && title !== p.title) changePage(p.id, { title });
+  }
+
+  /** Run one templates action: clear the error line first, show the reason when it throws. Returns whether it worked. */
+  function tpl(fn) {
+    tplError = '';
+    try {
+      fn();
+      return true;
+    } catch (error) {
+      tplError = error.message;
+      return false;
+    }
+  }
+
+  function openSave(kind) {
+    saveKind = kind;
+    tick().then(() => nameInput?.focus());
+  }
+
+  function saveTemplate(kind) {
+    const name = templateName.trim();
+    if (!name) return;
+    if (tpl(() => addUserTemplate(name, captureUserTemplate(page?.id, kind === 'block' ? layout.selected : null))))
+      templateName = '';
+  }
+
+  function importTemplate(e) {
+    e.preventDefault();
+    if (!tpl(() => importUserTemplate(importJson, importName))) return; // the typed JSON and name stay
+    importJson = '';
+    importName = '';
+  }
+
+  function renameSaved(entry, input) {
+    input.value = input.value.trim();
+    if (input.value === entry.name) return;
+    if (!tpl(() => renameUserTemplate(entry.id, input.value))) input.value = entry.name;
+  }
+
+  function exportSaved(entry) {
+    if (!tpl(() => (exported = exportUserTemplate(entry)))) return;
+    exportedId = entry.id;
+  }
+
+  function deleteSaved(entry) {
+    if (tpl(() => deleteUserTemplate(entry.id)) && exportedId === entry.id) exported = '';
   }
 
   function remove(p) {
@@ -101,7 +168,109 @@
     {/each}
   </ul>
 
-  {#if warn}<p class="warn">{warn}</p>{/if}
+  {#if warn}<p class="warn" role="alert">{warn}</p>{/if}
+
+  <section class="templates" aria-label="User templates">
+    <h2>Reusable templates</h2>
+    {#if tplError}<p class="warn tpl-error" role="alert">{tplError}</p>{/if}
+    <div class="actions">
+      <button onclick={() => openSave('page')} aria-label="Save page as template">Save page</button>
+      <button onclick={() => openSave('block')} disabled={!layout.selected.length} aria-label="Save selection as block">
+        Save selection
+      </button>
+    </div>
+    {#if saveKind}
+      <form
+        class="save"
+        onsubmit={(e) => {
+          e.preventDefault();
+          saveTemplate(saveKind);
+        }}
+      >
+        <label>
+          <span>Template name</span>
+          <input
+            bind:this={nameInput}
+            bind:value={templateName}
+            placeholder={saveKind === 'page' ? 'Name for this page template' : 'Name for this reusable block'}
+            maxlength="80"
+            required
+          />
+        </label>
+        <button class="add" type="submit" disabled={!templateName.trim()}>Save template</button>
+        <button type="button" onclick={() => (saveKind = '')}>Cancel</button>
+      </form>
+    {/if}
+    {#if library.length}
+      <ul class="saved">
+        {#each library as entry (entry.id)}
+          {@const issue = (ui.ext, userTemplateIssue(entry))}
+          {@const why = issue ? `issue-${entry.id}` : undefined}
+          <li>
+            <input
+              aria-label="Rename {entry.name}"
+              value={entry.name}
+              maxlength="80"
+              onchange={(e) => renameSaved(entry, e.currentTarget)}
+            />
+            {#if entry.template.kind === 'page'}
+              <button
+                aria-label="Add page from saved template {entry.name}"
+                aria-describedby={why}
+                title={issue || 'New page from this template'}
+                onclick={() => tpl(() => go(newPageFromUserTemplate(entry)))}
+                disabled={!!issue}
+              >
+                Add page
+              </button>
+            {/if}
+            <button
+              aria-label="Insert saved template {entry.name}"
+              aria-describedby={why}
+              title={issue ||
+                (entry.template.kind === 'page'
+                  ? 'Insert this saved page. On an empty page it also replaces the page layout'
+                  : 'Insert this saved block')}
+              onclick={() => tpl(() => insertUserTemplate(entry, page?.id))}
+              disabled={!page || !!issue}
+            >
+              Insert
+            </button>
+            {#if issue}<span class="unavailable" id={why} role="note">{issue}</span>{/if}
+            <button
+              aria-label="Export JSON for {entry.name}"
+              title="Show this template as JSON to copy"
+              onclick={() => exportSaved(entry)}
+            >
+              Export JSON
+            </button>
+            <button
+              class="icon-only"
+              aria-label="Delete template {entry.name}"
+              title="Delete template"
+              onclick={() => deleteSaved(entry)}
+            >
+              <Icon name="trash-2" size={14} />
+            </button>
+          </li>
+        {/each}
+      </ul>
+    {/if}
+    {#if exported}
+      <label class="json">
+        <span>Exported template JSON</span><textarea readonly value={exported}></textarea>
+      </label>
+    {/if}
+    <form class="import" onsubmit={importTemplate}>
+      <label>
+        <span>Import name (optional)</span><input bind:value={importName} maxlength="80" />
+      </label>
+      <label>
+        <span>Import template JSON</span><textarea bind:value={importJson}></textarea>
+      </label>
+      <button class="add" type="submit" disabled={!importJson.trim()}>Import template</button>
+    </form>
+  </section>
 
   <form onsubmit={add}>
     <input placeholder="New page title…" bind:value={newTitle} aria-label="New page title" />
@@ -116,6 +285,8 @@
 <style>
   .panel {
     width: min(420px, calc(100vw - 24px));
+    max-height: calc(100dvh - 60px);
+    overflow-y: auto;
     padding: 12px;
     border-radius: 14px;
     border: 1px solid var(--line-strong);
@@ -235,6 +406,107 @@
     margin: 8px 4px 0;
     font-size: 12px;
     color: var(--warn);
+  }
+  .tpl-error {
+    position: sticky; /* stays in view while the panel scrolls through the section */
+    top: 0;
+    z-index: 1;
+    margin: 0 0 6px;
+    padding: 4px;
+    border-radius: 7px;
+    background: var(--surface);
+  }
+  .unavailable {
+    flex-basis: 100%;
+    font-size: 10px;
+    color: var(--warn);
+  }
+  .templates {
+    margin-top: 12px;
+    padding-top: 10px;
+    border-top: 1px solid var(--line);
+  }
+  .templates h2 {
+    margin: 0 4px 6px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .actions,
+  .saved li {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .actions button,
+  .saved button,
+  .save button,
+  .import button {
+    min-height: 30px;
+    padding: 4px 8px;
+    border-radius: 7px;
+    background: var(--surface-2);
+    color: var(--fg);
+    font: inherit;
+    font-size: 12px;
+  }
+  .actions button:disabled,
+  button:disabled {
+    opacity: 0.4;
+  }
+  .save,
+  .import {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px;
+    margin: 8px 0;
+  }
+  .save label,
+  .import label,
+  .json {
+    display: grid;
+    gap: 4px;
+    min-width: 0;
+    font-size: 11px;
+    color: var(--muted);
+  }
+  .save input,
+  .import input,
+  .saved input,
+  textarea {
+    box-sizing: border-box;
+    min-width: 0;
+    width: 100%;
+    padding: 6px;
+    border: 1px solid var(--line-strong);
+    border-radius: 7px;
+    background: var(--surface-2);
+    color: var(--fg);
+    font: inherit;
+  }
+  .saved {
+    display: grid;
+    gap: 5px;
+    max-height: 180px;
+    overflow: auto;
+    margin: 8px 0;
+    padding: 0;
+    list-style: none;
+  }
+  .saved li {
+    min-width: 0;
+  }
+  .saved input {
+    flex: 1;
+  }
+  .json,
+  .import {
+    grid-column: 1 / -1;
+  }
+  textarea {
+    min-height: 76px;
+    resize: vertical;
+    font-family: ui-monospace, monospace;
+    font-size: 10px;
   }
   form {
     display: flex;
