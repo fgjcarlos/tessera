@@ -34,7 +34,13 @@ export function validateLibrary(value) {
     try {
       template = validateTemplate(entry.template);
     } catch {
-      fail(`invalid template for ${entry.id}`);
+      // Not usable in this editor (unknown type, stale props, extension changed) but structurally sound: keep it
+      // sanitized so it can be renamed, exported and deleted. Anything structurally broken still fails.
+      try {
+        template = validateTemplate(entry.template, true);
+      } catch {
+        fail(`invalid template for ${entry.id}`);
+      }
     }
     return { id: entry.id, name: entry.name, template };
   });
