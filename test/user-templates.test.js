@@ -195,7 +195,8 @@ test('every placeable built-in keeps its catalog default props through JSON roun
       props: structuredClone(entry.props),
     }));
   const portable = U.capturePage({ layout: 'grid', grid: G, widgets });
-  assert.equal(portable.items.length, 22);
+  assert.equal(portable.items.length, widgets.length);
+  assert.ok(widgets.length > 0);
   const parsed = U.parseTemplate(U.serializeTemplate(portable));
   for (const widget of widgets) {
     const item = parsed.items.find((candidate) => candidate.type === widget.type);
@@ -307,31 +308,219 @@ test('parse rejects extension template sources even when declared text', () =>
     assert.throws(() => U.parseTemplate(JSON.stringify(imported)));
   }));
 
-test('validation rejects unknown types, executable source, unsafe merge keys and invalid geometry', () => {
+test('validation rejects unknown types, executable source, unsafe merge keys and invalid geometry, each for its own reason', () => {
   const good = U.capturePage(source());
-  const invalid = [
-    { ...good, items: [{ ...good.items[0], type: 'inject' }] },
-    { ...good, items: [{ ...good.items[2], props: { ...good.items[2].props, template: '<script>x</script>' } }] },
-    { ...good, items: [{ ...good.items[1], props: JSON.parse('{"label":"x","__proto__":{"polluted":true}}') }] },
-    { ...good, items: [{ ...good.items[1], col: -1 }] },
-    { ...good, items: [{ ...good.items[1], region: 'unknown' }] },
+  const bad = (patch, base = good.items[1]) => ({ ...good, items: [{ ...base, ...patch }] });
+  const cases = [
+    [bad({ type: 'inject' }, good.items[0]), /widget type cannot be placed: inject/],
+    [
+      bad({ props: { ...good.items[2].props, template: '<script>x</script>' } }, good.items[2]),
+      /unsupported prop for template: template/,
+    ],
+    [bad({ props: JSON.parse('{"label":"x","__proto__":{"polluted":true}}') }), /unsafe key: __proto__/],
+    [bad({ col: -1 }), /invalid col/],
+    [bad({ region: 'unknown' }), /unknown region/],
+    [bad({ props: { label: 'x', html: '<b>unsafe</b>' } }), /unsupported prop for text: html/],
+    [bad({ hideOn: ['desktop'] }), /invalid hideOn/],
+    [bad({ phoneOrder: 1000 }), /invalid phoneOrder/],
+    [bad({ phoneHeight: 0 }), /invalid phoneHeight/],
   ];
-  const executableExtensionProp = {
-    ...good,
-    items: [{ ...good.items[1], props: { label: 'x', html: '<b>unsafe</b>' } }],
-  };
-  const invalidDeviceLayout = [
-    { ...good.items[1], hideOn: ['desktop'] },
-    { ...good.items[1], phoneOrder: 1000 },
-    { ...good.items[1], phoneHeight: 0 },
-  ].map((item) => ({ ...good, items: [item] }));
-  for (const value of [...invalid, executableExtensionProp, ...invalidDeviceLayout])
-    assert.throws(() => U.validateTemplate(value), JSON.stringify(value));
+  for (const [value, why] of cases) assert.throws(() => U.validateTemplate(value), why, String(why));
   const before = JSON.stringify(good);
-  assert.throws(() =>
-    U.parseTemplate('{"schema":"tessera-user-template","version":1,"kind":"page","layout":"grid","items":[]} trailing'),
+  assert.throws(
+    () =>
+      U.parseTemplate(
+        '{"schema":"tessera-user-template","version":1,"kind":"page","layout":"grid","items":[]} trailing',
+      ),
+    /Invalid Tessera template: malformed JSON/,
   );
   assert.equal(JSON.stringify(good), before);
+});
+
+test('executable-source keys are rejected on extension props, on capture and on import', async () => {
+  const { CATALOG, FIELDS, registerExtensions } = await import('../ui/src/lib/catalog.js');
+  const keys = ['template', 'script', 'code', 'source', 'javascript', 'html'];
+  registerExtensions({
+    'test-denylist': {
+      catalog: {
+        category: 'extensions',
+        label: 'Denylist',
+        props: { label: 'x' },
+        fields: [
+          { key: 'label', label: 'Label', type: 'text' },
+          ...keys.map((key) => ({ key, label: key, type: 'text' })),
+        ],
+      },
+    },
+  });
+  try {
+    const widget = (props) => ({ id: 'ext', type: 'test-denylist', width: 2, height: 1, region: 'main', props });
+    const ok = U.captureBlock([widget({ label: 'x' })], ['ext'], G);
+    for (const key of keys) {
+      const why = new RegExp(`unsupported prop for test-denylist: ${key}`);
+      assert.throws(() => U.captureBlock([widget({ label: 'x', [key]: 'v' })], ['ext'], G), why, key);
+      assert.throws(
+        () => U.validateTemplate({ ...ok, items: [{ ...ok.items[0], props: { label: 'x', [key]: 'v' } }] }),
+        why,
+        key,
+      );
+    }
+  } finally {
+    delete CATALOG['test-denylist'];
+    delete FIELDS['test-denylist'];
+  }
+});
+
+test('registry lookups are own-property checks: inherited names are rejected with the module error', () => {
+  const good = U.captureBlock(source().widgets, ['editor-member'], G);
+  for (const type of ['constructor', 'toString', '__proto__', 'hasOwnProperty', 'valueOf']) {
+    const why = new RegExp(`^TypeError: Invalid Tessera template: widget type cannot be placed: ${type}$`);
+    assert.throws(() => U.validateTemplate({ ...good, items: [{ ...good.items[0], type }] }), why, type);
+    assert.throws(() => U.captureBlock([{ ...source().widgets[1], type }], ['editor-member'], G), why, type);
+  }
+});
+
+test('the size cap applies inside validation, so instantiating an oversized object is rejected', () => {
+  const good = U.captureBlock(source().widgets, ['editor-member'], G);
+  const huge = { ...good, items: [{ ...good.items[0], props: { label: 'x'.repeat(1_000_001) } }] };
+  const before = JSON.stringify(good);
+  assert.throws(() => U.validateTemplate(huge), /Invalid Tessera template: document is too large/);
+  assert.throws(() => U.instantiateTemplate(huge, (id) => id), /Invalid Tessera template: document is too large/);
+  assert.equal(JSON.stringify(good), before);
+});
+
+test('capture normalizes widgets in regions the page layout lacks the way the builder renders them', () => {
+  const text = (id, region, cells) => ({
+    id,
+    type: 'text',
+    width: 3,
+    height: 1,
+    order: 0,
+    region,
+    col: cells ? 2 : null,
+    row: cells ? 3 : null,
+    props: { label: id },
+  });
+  const widgets = [text('orphan-stack', 'side', true), text('unknown', 'nope', true), text('kept', 'main', true)];
+  const page = U.capturePage({ layout: 'grid', grid: G, widgets });
+  assert.deepEqual(
+    page.items.map(({ region, col, row }) => [region, col, row]),
+    [
+      ['main', 2, 3],
+      ['main', 2, 3],
+      ['main', 2, 3],
+    ],
+  );
+  assert.deepEqual(U.parseTemplate(U.serializeTemplate(page)), page);
+  const block = U.captureBlock([widgets[1]], ['unknown'], G);
+  assert.equal(block.items[0].region, 'main');
+});
+
+test('stack-region widgets drop leftover cells on capture', () => {
+  const widget = {
+    id: 'w',
+    type: 'text',
+    width: 3,
+    height: 1,
+    order: 0,
+    region: 'side',
+    col: 2,
+    row: 3,
+    props: { label: 'w' },
+  };
+  for (const out of [
+    U.capturePage({ layout: 'sidebar-left', grid: G, widgets: [widget] }),
+    U.captureBlock([widget], ['w'], G),
+  ])
+    assert.deepEqual([out.items[0].region, out.items[0].col, out.items[0].row], ['side', null, null]);
+});
+
+test('capture clamps a widget that overflows its own grid the way the builder places it', () => {
+  const at = (id, col, width) => ({
+    id,
+    type: 'text',
+    width,
+    height: 1,
+    order: 0,
+    region: 'main',
+    col,
+    row: 1,
+    props: { label: id },
+  });
+  const out = U.capturePage({
+    layout: 'grid',
+    grid: G,
+    widgets: [at('late', 10, 6), at('wide', 5, 20), at('fine', 9, 3)],
+  });
+  assert.deepEqual(
+    out.items.map(({ width, col }) => [width, col]),
+    [
+      [6, 6],
+      [12, 0],
+      [3, 9],
+    ],
+  );
+  assert.deepEqual(
+    U.captureBlock([at('late', 10, 6)], ['late'], G).items.map(({ width, col }) => [width, col]),
+    [[6, 6]],
+  );
+});
+
+const MEDIA = {
+  image: { fit: 'cover', alt: 'Plan' },
+  camera: { kind: 'hls', fit: 'cover' },
+  embed: { label: 'Report' },
+};
+const media = (type, props) => ({ id: `m-${type}`, type, width: 4, height: 2, order: 0, region: 'main', props });
+
+test('media endpoints are not portable: src is dropped on capture, import and instantiate', () => {
+  for (const [type, extra] of Object.entries(MEDIA)) {
+    const widget = media(type, { ...extra, src: 'http://camera.local/stream' });
+    for (const out of [
+      U.captureBlock([widget], [widget.id], G),
+      U.capturePage({ layout: 'grid', grid: G, widgets: [widget] }),
+    ]) {
+      assert.deepEqual(out.items[0].props, extra, type);
+      assert.equal(JSON.stringify(out).includes('camera.local'), false, type);
+    }
+    const doc = U.captureBlock([media(type, extra)], [`m-${type}`], G);
+    const shared = { ...doc, items: [{ ...doc.items[0], props: { ...extra, src: 'https://shared.example/x' } }] };
+    assert.deepEqual(U.validateTemplate(shared).items[0].props, extra, type);
+    assert.deepEqual(U.parseTemplate(JSON.stringify(shared)).items[0].props, extra, type);
+    const [made] = U.instantiateTemplate(shared, () => 'fresh');
+    assert.deepEqual(made.props, extra, type);
+  }
+});
+
+test('src is still unsupported on widgets that do not declare it', () => {
+  const widget = { ...source().widgets[1], props: { label: 'x', src: 'http://x' } };
+  assert.throws(() => U.captureBlock([widget], ['editor-member'], G), /unsupported prop for text: src/);
+});
+
+test('embed sandbox flags reset to the catalog defaults on capture and import', async () => {
+  const { CATALOG } = await import('../ui/src/lib/catalog.js');
+  const defaults = CATALOG.embed.props;
+  const flipped = Object.fromEntries(
+    Object.entries(defaults)
+      .filter(([key]) => key.startsWith('allow'))
+      .map(([key, value]) => [key, !value]),
+  );
+  assert.ok(Object.keys(flipped).length >= 4);
+  const widget = media('embed', { label: 'Report', ...flipped });
+  const captured = U.captureBlock([widget], ['m-embed'], G);
+  assert.deepEqual(captured.items[0].props, { ...defaults, label: 'Report' });
+  const imported = { ...captured, items: [{ ...captured.items[0], props: { label: 'Report', ...flipped } }] };
+  assert.deepEqual(U.parseTemplate(JSON.stringify(imported)).items[0].props, { ...defaults, label: 'Report' });
+  assert.deepEqual(U.instantiateTemplate(imported, () => 'fresh')[0].props, { ...defaults, label: 'Report' });
+  const partial = { ...captured, items: [{ ...captured.items[0], props: { label: 'Report', allowScripts: false } }] };
+  assert.deepEqual(U.validateTemplate(partial).items[0].props, {
+    label: 'Report',
+    allowScripts: defaults.allowScripts,
+  });
+  assert.throws(
+    () => U.validateTemplate({ ...captured, items: [{ ...captured.items[0], props: { allowScripts: 'yes' } }] }),
+    /invalid toggle value for allowScripts/,
+  );
 });
 
 const G24 = { cols: 24, rowHeight: 44 };
