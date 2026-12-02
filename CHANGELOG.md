@@ -22,6 +22,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Changed
 
+- **Docs screenshots, regenerated and reproducible**: the twelve images of the docs (`docs/public/img/*.jpg`) are taken again from the current UI, with the current navigation (full-screen button), the *Dashboard settings* dialog and the seven page templates, and the alt texts say what they show. `npm run docs:shots` rebuilds the app and takes them all in a throwaway Node-RED with a fixed demo flow (`docs/shots/`), at fixed sizes, with fixed data and clock, so two runs write the same files. It is not part of `npm run check` or CI.
+
 - **Discoverability**: more package keywords and a new package description, a home page title that reads "Dashboards for Node-RED" (the hero heading stays "Tessera"), and a social preview image (`og:image`, `twitter:image`) for the docs site.
 
 - **Core size budget: 50 KB gzipped** (was 45): the core is about 45 KB and the margin had shrunk to a few bytes that moved with the hashes of the lazy builder chunks, so CI could fail without touching the base. `npm run size` enforces the new limit; README, docs and `DESIGN.md` say the core is under 50 KB.

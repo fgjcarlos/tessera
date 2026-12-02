@@ -5,13 +5,13 @@ description: Build dashboards on the real page — add, arrange and configure wi
 
 The builder opens your real dashboard, with live data, in edit mode. You add widgets from a palette, arrange and resize them on the page, set their properties, and organise pages and layouts. Everything you do comes back to the Node-RED editor as normal edits: pending until you **Deploy**, undoable with **Ctrl+Z** (redo with **Ctrl+Shift+Z** or **Ctrl+Y**). The Node-RED editor stays the source of truth.
 
-![The builder: palette on the left, the page in the middle, the properties inspector on the right](/tessera/img/builder-overview.jpg)
+![The builder: the Components palette on the left, the page being edited in the middle with a widget selected, its properties in the inspector on the right, the toolbar floating at the bottom](/tessera/img/builder-overview.jpg)
 
 ## Open it
 
 In the Node-RED editor, open the **Tessera** tab in the right sidebar (▦) and click **Edit layout** next to a page. The builder opens in a new window.
 
-![The Tessera tab in the Node-RED editor sidebar](/tessera/img/editor-sidebar.jpg)
+![The Tessera tab in the Node-RED editor sidebar: the dashboard with its pages, each with an Edit layout button, an open-dashboard button and a menu](/tessera/img/editor-sidebar.jpg)
 
 The builder starts from what the Node-RED editor has, including changes you haven't deployed yet.
 
@@ -27,7 +27,7 @@ The **Components** palette on the left (its **Widgets** tab; the other tab is [L
 
 Templates build a whole page at once, with sample data so it looks right before you wire anything.
 
-![Page templates in the palette](/tessera/img/builder-templates.jpg)
+![The seven page templates in the palette, each with a thumbnail of its layout, a description, its widget count and a page button](/tessera/img/builder-templates.jpg)
 
 | Template | Layout | Widgets |
 |---|---|---|
@@ -42,7 +42,7 @@ Templates build a whole page at once, with sample data so it looks right before 
 - **Drag** a template onto the page to add its widgets. An empty page also takes the template's layout; otherwise the widgets go into the regions the page has.
 - **+ page** creates a new page from the template.
 
-![A page created from the Control panel template](/tessera/img/builder-template-page.jpg)
+![A page created from the Control panel template: a chart and two KPIs in the main grid, switches, sliders and buttons in the sidebar, every widget marked NEW](/tessera/img/builder-template-page.jpg)
 
 ## Arrange
 
@@ -120,7 +120,7 @@ Entries that don't apply are shown dimmed, not hidden. Use **↑ ↓**, **Home**
 
 The **Pages** button in the toolbar opens the page list:
 
-![The pages panel](/tessera/img/builder-pages.jpg)
+![The pages panel: each page with its widget count and the move up, move down, duplicate and delete buttons, and a field to add a page](/tessera/img/builder-pages.jpg)
 
 - **Add** a page (it opens right away), **rename** it inline, **reorder** it with the arrows.
 - **Duplicate** a page (the copy icon): the page and all its widgets, deployed or not yet applied, go to a new page titled *… (copy)* with the path `<path>-copy` (`-copy-2`, `-copy-3`… when taken), right after the original in the navigation. Widgets are copied without wires, with their settings and positions; on Apply they become nodes in the *Tessera UI* flow, in a group for the new page. One undo step.
@@ -156,7 +156,7 @@ The **Settings** button in the toolbar (*Dashboard settings*) opens one dialog w
 
 A label next to each group says what it changes: *This page*, *All pages* or *Dashboard*. Details in [Layout](/tessera/concepts/layout/).
 
-![The dashboard settings](/tessera/img/builder-layout-picker.jpg)
+![The Dashboard settings dialog on its Layout tab: the page layouts, Fit to screen and Full width, and the grid presets, with the Navigation, Appearance and Advanced tabs beside it](/tessera/img/builder-layout-picker.jpg)
 
 The tabs are the [WAI-ARIA tab pattern](https://www.w3.org/WAI/ARIA/apg/patterns/tabs/): Tab goes to the tab list once and into the panel next; **←**, **→**, **Home** and **End** move between tabs.
 
@@ -206,7 +206,7 @@ The toolbar summarises your changes, e.g. *2 new · 1 deleted · 5 changed*.
 - **Ctrl + Z** in the Node-RED editor undoes a whole Apply, including created nodes, groups and the flow.
 - **View** opens the current page of the live dashboard in another tab, as viewers see it. It shows what is **deployed**: a dot on the button means there are changes it doesn't show yet. To see it on a phone or tablet, add `?preview` to its address (see [On the live dashboard](#on-the-live-dashboard)).
 
-![Widgets created by the builder, ready to wire in the Tessera UI flow](/tessera/img/editor-tessera-ui.jpg)
+![The Tessera UI flow after Apply: the new widgets of the Control panel page in a group named after the page, ready to wire, and the notice that says so](/tessera/img/editor-tessera-ui.jpg)
 
 ## Keyboard shortcuts
 

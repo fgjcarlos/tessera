@@ -15,6 +15,7 @@ npm test             # runtime tests only (node:test, ~2 s)
 npm run build        # build the SPA into dist/
 npm run e2e          # Playwright end-to-end tests (needs a prior `npm run build`; Chromium once via `npx playwright install chromium`)
 npm run format       # apply Prettier
+npm run docs:shots # rebuild + retake the docs screenshots (docs/public/img/*.jpg, script and demo flow in docs/shots/; needs Chromium like e2e). Run it when the UI they show changes; not part of check or CI
 npm run dev:nr       # Node-RED 5 (root devDependency) test instance on 127.0.0.1:1890, dashboard at /tessera (loads the repo as an installed package, examples included)
 ```
 

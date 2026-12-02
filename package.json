@@ -71,7 +71,8 @@
     "dev:ui": "npm -w ui run dev",
     "dev:nr": "node-red -u dev -s dev/settings.js",
     "docs:dev": "npm -w docs run dev",
-    "docs:build": "npm -w docs run build"
+    "docs:build": "npm -w docs run build",
+    "docs:shots": "npm run build && node docs/shots/run.cjs"
   },
   "dependencies": {
     "serve-static": "^2.2.0",
