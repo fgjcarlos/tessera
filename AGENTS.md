@@ -16,6 +16,7 @@ npm run build        # build the SPA into dist/
 npm run e2e          # Playwright end-to-end tests (needs a prior `npm run build`; Chromium once via `npx playwright install chromium`)
 npm run format       # apply Prettier
 npm run docs:shots # rebuild + retake the docs screenshots (docs/public/img/*.jpg, script and demo flow in docs/shots/; needs Chromium like e2e). Run it when the UI they show changes; not part of check or CI
+npm run docs:gif   # re-record the README animation (.github/assets/builder.gif, script in docs/shots/gif.cjs; needs ffmpeg on PATH, ~1 min). Run it when the builder's look changes enough to show in it; not part of check or CI
 npm run dev:nr       # Node-RED 5 (root devDependency) test instance on 127.0.0.1:1890, dashboard at /tessera (loads the repo as an installed package, examples included)
 ```
 
