@@ -128,8 +128,7 @@
     },
     label: function () { return this.title || 'tessera'; },
     oneditprepare: function () {
-      // The hidden editor field preserves the per-base library when the config node is saved; old nodes default empty.
-      if (typeof this.userTemplates !== 'string') $('#node-config-input-userTemplates').val('[]');
+      // userTemplates has no field here on purpose: a dialog copy would overwrite what the builder applied meanwhile.
       // the values of before: 'tabs' (≤0.1) is the top bar, 'kiosk' (≤0.4) the top bar in kiosk by default (#151);
       // shown as they are now, nothing is written unless the dialog is saved
       const c = cleanNav(this);
@@ -275,7 +274,6 @@
   <div class="form-row"><label for="node-config-input-css" style="vertical-align:top">Custom CSS</label><textarea id="node-config-input-css" rows="4" spellcheck="false" style="width:70%;font-family:monospace" placeholder="advanced, unsupported"></textarea></div>
   <div class="form-tips"><b>Branding.</b> The accent is a preset or any colour: the dashboard derives the soft background and text-on-accent colours so they stay readable (WCAG AA) in dark and light, so a very light or very dark colour is shown adjusted. Logos are a path served by Node-RED (<code>/logo.svg</code>, <code>httpStatic</code>) or an <code>http(s)</code> URL; the title is its alt text. <b>Custom CSS</b> is served as a stylesheet after the theme: it can restyle anything, may break between versions and is not supported.</div>
   <div class="form-tips">Widget sizes and positions are in grid cells. Change the grid from the builder (<b>Edit layout</b> → layout picker → <i>Grid</i>) to convert them so pages keep their look; here they are kept as numbers. Above 24 columns the gap between cells is 8 px instead of 16. A tablet with its own column count lays widgets out in reading order, scaled to it; phones always do.</div>
-  <textarea id="node-config-input-userTemplates" style="display:none" aria-hidden="true"></textarea>
 </script>
 
 <script type="text/html" data-help-name="tessera-base">
@@ -375,13 +373,16 @@
   //   editor → dashboard  { source: 'tessera', type: 'state', widgets, pages, apps, types }
   //   dashboard → editor  { source: 'tessera', type: 'apply', changes, deploy }
   //   apps[baseId].userTemplates carries that dashboard's inert, validated portable-template library.
-  //   editor → dashboard  { source: 'tessera', type: 'applied', count, deployed }
+  //   apps[baseId].userTemplatesUnreadable is true when the stored library does not validate (future version, edited by
+  //   hand, over the caps): userTemplates is then [] and must not be written back; the editor refuses an apply that would.
+  //   editor → dashboard  { source: 'tessera', type: 'applied', count, deployed, rejected? }
+  //   `rejected` (a reason) means the request was refused as a whole: nothing was applied and the builder keeps its edits.
   //   editor → dashboard  { source: 'tessera', type: 'types', types } when a node set is enabled/disabled
   // Changes become regular editor edits: undoable (Ctrl+Z) and applied on Deploy.
   // Bump BRIDGE whenever the messages below change. The builder compares it
   // with its own: an editor tab opened before an upgrade keeps running the old
   // code until it is reloaded, and would otherwise ignore new fields silently.
-  const BRIDGE = 26;
+  const BRIDGE = 27;
   const WIDGETS = ['button', 'switch', 'slider', 'stat', 'gauge', 'chart', 'text', 'status', 'progress', 'dropdown', 'input', 'notification', 'table', 'form', 'alarms', 'bar', 'pie', 'datetime', 'image', 'camera', 'embed', 'template', 'section'].map((t) => 'tessera-' + t);
   // Extension packages (#69) register their own widget types with `tessera: true`
   // in the node definition. Their widget type is the node type, unprefixed.
@@ -777,6 +778,7 @@
     const out = {};
     RED.nodes.eachConfig((n) => {
       if (n.type !== 'tessera-base') return;
+      const stored = n.userTemplates == null || n.userTemplates === '' ? [] : cleanUserTemplates(n.userTemplates); // null = unreadable
       out[n.id] = {
         ...cleanNav(n),
         title: n.title || 'tessera',
@@ -792,7 +794,8 @@
         density: n.density || '',
         radius: n.radius || '',
         ...cleanGridConfig(n),
-        userTemplates: cleanUserTemplates(n.userTemplates) || [],
+        userTemplates: stored || [],
+        userTemplatesUnreadable: stored === null,
       };
     });
     return out;
@@ -824,10 +827,17 @@
   function applyLayout(m) {
     // Reject the whole request before any node edits if any app library is malformed.
     const appUpdates = m.apps || {};
+    const refuse = (reason) => ({ invalid: true, reason: reason, count: 0, created: {}, createdPages: {}, deleted: 0, deletedPages: 0 });
     if (typeof appUpdates !== 'object' || Array.isArray(appUpdates) || Object.entries(appUpdates).some(([, app]) =>
       !app || typeof app !== 'object' || Array.isArray(app) ||
       (Object.prototype.hasOwnProperty.call(app, 'userTemplates') && cleanUserTemplates(app.userTemplates) === null)
-    )) return { invalid: true, count: 0, created: {}, createdPages: {}, deleted: 0, deletedPages: 0 };
+    )) return refuse('the template library is invalid');
+    // never replace a stored library this editor cannot read (a newer version's, or edited by hand)
+    if (Object.entries(appUpdates).some(([id, app]) => {
+      const base = RED.nodes.node(id);
+      return Object.prototype.hasOwnProperty.call(app, 'userTemplates') && base && base.type === 'tessera-base' &&
+        base.userTemplates != null && base.userTemplates !== '' && cleanUserTemplates(base.userTemplates) === null;
+    })) return refuse('the stored template library is unreadable and was left untouched');
     const wasDirty = RED.nodes.dirty();
     const events = [];
     // New pages first: widgets created or moved in the same apply may use them.
@@ -1140,8 +1150,9 @@
       reply({ type: 'state', bridge: BRIDGE, widgets: widgetState(), pages: pageState(), apps: selectedAppState(m.appId), types: enabledTypes() });
     }
     if (m.type === 'apply') {
-      if (windowApps.get(e.source) !== m.appId) {
-        reply({ type: 'applied', count: 0, deployed: false, created: {}, createdPages: {} });
+      // a defined appId equal to the one this window pinned with its hello (undefined must not match an unpinned window)
+      if (!m.appId || windowApps.get(e.source) !== m.appId) {
+        reply({ type: 'applied', count: 0, rejected: 'this builder window is not linked to the dashboard', deployed: false, created: {}, createdPages: {} });
         return;
       }
       const res = applyLayout(m);
@@ -1162,7 +1173,10 @@
         if (!parts.length) parts.push('layout updated');
         RED.notify('Tessera: ' + parts.join(', ') + (deployed ? '. Deploying…' : made ? '. Wire them to your logic and deploy.' : '. Deploy to publish.'), 'success');
       }
-      reply({ type: 'applied', count: count, deployed: deployed, created: res.created, createdPages: res.createdPages });
+      reply(Object.assign(
+        { type: 'applied', count: count, deployed: deployed, created: res.created, createdPages: res.createdPages },
+        res.invalid ? { rejected: res.reason || 'the template library is invalid' } : {}
+      ));
     }
   });
 
