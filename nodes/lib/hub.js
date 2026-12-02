@@ -13,6 +13,7 @@ const serveStatic = require('serve-static');
 // Generated from ui/src/lib/rules.js (ui/scripts/build-shared.mjs).
 const rules = require('./shared/rules');
 const { withBrandVersion } = require('./brand');
+const media = require('./media');
 
 const { REGIONS, PAGE_LAYOUTS, LIMITS, cleanHideOn, cellIn, clamp, toBool } = rules;
 const REGION_IDS = Object.keys(REGIONS);
@@ -154,6 +155,8 @@ function init(RED) {
       req.url = m[2];
       ext.serve(req, res, next);
     });
+    // Uploaded media (#108): the folder is per Node-RED, the route per dashboard path.
+    RED.httpNode.get(`/${p}/media/:name`, media.serve(RED));
     const files = serveStatic(DIST, { index: 'index.html' });
     RED.httpNode.use(`/${p}`, (req, res, next) => {
       // the app page carries the brand stylesheet's version (#93); a path without the slash is the static server's redirect
@@ -179,6 +182,15 @@ function init(RED) {
     if (!/^[a-z0-9-]+\.svg$/.test(f) && f !== 'index.json') return res.sendStatus(404);
     res.sendFile(path.join(ICONS, f), (err) => err && res.sendStatus(404));
   });
+
+  // Media manager (#108): the library the builder uploads images to. Write access needs flows.write, like
+  // every editor action; the files are served to dashboards by the route in mountStatic, unauthenticated.
+  // POST for everything that writes: the body is the raw file, so no body parser is needed.
+  const mediaWrite = RED.auth.needsPermission('flows.write');
+  RED.httpAdmin.get('/tessera/media', mediaWrite, media.list(RED));
+  RED.httpAdmin.post('/tessera/media/:name', mediaWrite, media.upload(RED));
+  RED.httpAdmin.post('/tessera/media/:name/rename', mediaWrite, media.rename(RED));
+  RED.httpAdmin.post('/tessera/media/:name/delete', mediaWrite, media.removeOne(RED));
 
   // --------------------------------------------------------- config nodes
 

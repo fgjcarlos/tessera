@@ -60,6 +60,13 @@ httpStatic: '/home/pi/static', // /home/pi/static/fonts/plant.woff2 is served as
 
 and set **Font file** to `/fonts/plant.woff2` and **Family name** to the name you want (1 to 60 letters, digits, spaces, `-` or `_`). The path **starts with `/`**: a relative one such as `fonts/plant.woff2` is read against the dashboard path (`/tessera/fonts/…`) and usually gives a 404. A full URL, a `//host` path, a query or any other character is ignored with a warning in the Node-RED log, and the dashboard keeps its own font. Until both fields are valid the dashboard also keeps its own font.
 
+**Uploaded images** need no `httpStatic` folder: the builder stores them in `tessera-media/` inside the Node-RED user directory and the dashboard serves them itself, at `/<path>/media/<file>` (so they work offline too). PNG, JPEG, WebP, GIF and sanitised SVG only; one setting caps the size of an upload:
+
+```js
+// settings.js
+tessera: { mediaMaxSize: 5 * 1024 * 1024 }, // bytes, 5 MB by default
+```
+
 **Dashboard only.** These settings change the dashboard, not the builder: while you edit, the palette, the inspector, the toolbar and the settings dialog keep their own look, and only the page shows the new font, density and corners.
 
 **The CSS hook still wins.** The settings are `:root` tokens in `brand.css`, written before your [custom CSS](#branding), so a rule of yours overrides them. Authors can also read or set the tokens:

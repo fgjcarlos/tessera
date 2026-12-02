@@ -296,7 +296,7 @@ test('node: a rejected style field is warned about by name, the dashboard still 
   const RED = {
     settings: { httpNodeRoot: '/' },
     httpNode: { use() {}, get() {} },
-    httpAdmin: { get() {} },
+    httpAdmin: { get() {}, post() {} },
     auth: { needsPermission: () => (_q, _s, n) => n() },
     log: { warn: (m) => warns.push(m) },
     nodes: {
