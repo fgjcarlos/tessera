@@ -318,9 +318,11 @@ test('node: a rejected style field is warned about by name, the dashboard still 
     radius: 'none',
     density: 'dense',
   });
-  assert.equal(warns.length, 2, warns.join('|'));
-  assert.ok(warns.some((w) => w.includes('fontUrl') && w.includes('woff2')));
-  assert.ok(warns.some((w) => w.includes('density')));
+  // the hub also warns when dist/ is not built (CI runs the tests before the build): not a style warning
+  const style = warns.filter((w) => !w.includes('dist/ not built'));
+  assert.equal(style.length, 2, warns.join('|'));
+  assert.ok(style.some((w) => w.includes('fontUrl') && w.includes('woff2')));
+  assert.ok(style.some((w) => w.includes('density')));
   assert.equal(hub.brand, ':root{--radius-k:0}');
   assert.match(hub.app.brand, /^[0-9a-f]{8}$/);
 });
