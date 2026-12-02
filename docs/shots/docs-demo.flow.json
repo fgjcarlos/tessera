@@ -430,11 +430,11 @@
     "type": "function",
     "z": "docs_tab",
     "name": "sample data",
-    "func": "// Fixed sample data for the docs screenshots: no random values, no clock. The chart gets 60 points\n// (3 s apart) from a fixed timestamp.\nconst T0 = Date.UTC(2026, 2, 10, 9, 38, 0);\nconst temp = [], setpoint = [];\nfor (let i = 0; i < 60; i++) {\n  const ts = T0 + i * 3000;\n  const y = i === 59 ? 24.3 : 24 + 0.3 * Math.sin(i / 4) + 0.12 * Math.sin(i * 1.9) + 0.04 * (i % 5);\n  temp.push({ topic: 'Temperature', payload: +y.toFixed(2), timestamp: ts });\n  setpoint.push({ topic: 'Setpoint', payload: 24, timestamp: ts });\n}\nreturn [temp, [{ payload: 2.1 }], [{ payload: 38 }], [{ payload: 8.2 }], setpoint];",
+    "func": "// Fixed sample data for the docs screenshots: no random values, no clock. The chart gets 60 points\n// per series (3 s apart) from a fixed timestamp, the two series interleaved so the time stays ascending\n// (the chart draws the points in the order they arrive).\nconst T0 = Date.UTC(2026, 2, 10, 9, 38, 0);\nconst temp = [], chart = [];\nfor (let i = 0; i < 60; i++) {\n  const ts = T0 + i * 3000;\n  const y = i === 59 ? 24.3 : 24 + 0.3 * Math.sin(i / 4) + 0.12 * Math.sin(i * 1.9) + 0.04 * (i % 5);\n  const t = { topic: 'Temperature', payload: +y.toFixed(2), timestamp: ts };\n  temp.push(t);\n  // the setpoint steps down from 24.5 to 24.0 half way\n  chart.push(t, { topic: 'Setpoint', payload: i < 30 ? 24.5 : 24, timestamp: ts });\n}\nreturn [temp, [{ payload: 2.1 }], [{ payload: 38 }], [{ payload: 8.2 }], chart];",
     "outputs": 5,
     "x": 330,
     "y": 140,
-    "wires": [["docs_s_t", "docs_g_t", "docs_chart"], ["docs_s_p"], ["docs_s_q"], ["docs_s_o"], ["docs_chart"]]
+    "wires": [["docs_s_t", "docs_g_t"], ["docs_s_p"], ["docs_s_q"], ["docs_s_o"], ["docs_chart"]]
   },
   {
     "id": "docs_controls",
