@@ -76,8 +76,12 @@ module.exports = function (RED) {
       const p = [Number(msg.timestamp) || Date.now(), msg.topic || 'value', y];
       const { maxPoints } = w.def.props;
       if (!(msg._client && msg._client.id)) {
-        w.state.points.push(p);
-        if (w.state.points.length > maxPoints) w.state.points.splice(0, w.state.points.length - maxPoints);
+        // by timestamp, after equal ones (same rule as ui/src/lib/points.js); an old point is trimmed first
+        const pts = w.state.points;
+        let i = pts.length;
+        while (i && pts[i - 1][0] > p[0]) i--;
+        pts.splice(i, 0, p);
+        if (pts.length > maxPoints) pts.splice(0, pts.length - maxPoints);
       }
       hub.deliver(msg, { t: 'append', id: w.node.id, points: [p] });
     },

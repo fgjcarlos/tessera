@@ -2,6 +2,8 @@
 // Chart points live outside the reactive tree (plain arrays + listeners):
 // thousands of proxied points would be slow and charts redraw imperatively.
 
+import { insertPoint } from './points.js';
+
 export const ui = $state({
   status: 'connecting', // 'connecting' | 'live' | 'offline'
   clientId: null,
@@ -104,7 +106,7 @@ export function dispatch(m) {
         return;
       }
       const pts = series.get(m.id) ?? [];
-      pts.push(...m.points);
+      for (const p of m.points) insertPoint(pts, p);
       const max = w.props.maxPoints ?? 2000;
       if (pts.length > max) pts.splice(0, pts.length - max);
       series.set(m.id, pts);
