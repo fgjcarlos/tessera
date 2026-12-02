@@ -594,3 +594,35 @@ test('documents without a valid grid, or whose placed items overflow it, are rej
   assert.deepEqual(U.validateTemplate({ ...good, grid: G24 }).grid, G24);
   assert.throws(() => U.instantiateTemplate(good, (id) => id, { cols: 99, rowHeight: 104 }), /invalid grid/);
 });
+
+test('source widths must be integers, not coercible values', () => {
+  for (const width of ['3', [3], true])
+    assert.throws(
+      () =>
+        U.captureBlock(
+          [{ id: 'a', type: 'text', width, height: 1, order: 0, region: 'main', col: 0, row: 0, props: {} }],
+          ['a'],
+          G,
+        ),
+      /invalid source widget geometry/,
+      JSON.stringify(width),
+    );
+});
+
+test('capture leaves the source widgets untouched (src and sandbox flags)', () => {
+  const widgets = [
+    {
+      id: 'a',
+      type: 'embed',
+      width: 3,
+      height: 2,
+      order: 0,
+      region: 'main',
+      props: { src: 'http://live', allowSameOrigin: true },
+    },
+  ];
+  const before = JSON.stringify(widgets);
+  U.capturePage({ layout: 'grid', grid: G, widgets });
+  U.captureBlock(widgets, ['a'], G);
+  assert.equal(JSON.stringify(widgets), before);
+});

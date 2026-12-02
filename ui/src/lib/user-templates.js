@@ -284,7 +284,7 @@ function sourceItems(widgets, layout, grid) {
     };
     if (!plain(g.props)) fail('widget props must be a plain object');
     if (REGIONS[g.region].kind === 'stack') g.col = g.row = null;
-    else if (integerIn(g.col, LIMITS.col)) {
+    else if (integerIn(g.col, LIMITS.col) && integerIn(g.width, LIMITS.width)) {
       g.width = Math.min(g.width, cols); // a width past the grid renders as the whole row (placement.js `width`)
       g.col = Math.min(g.col, cols - g.width);
     }
