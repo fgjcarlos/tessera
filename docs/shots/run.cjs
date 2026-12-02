@@ -13,12 +13,12 @@ const path = require('node:path');
 const { chromium, request } = require('@playwright/test');
 const startNodeRed = require('./setup.cjs');
 const { openTesseraSidebar, deployFlows } = require('../../e2e/helpers.js');
+const { FLOW, readmeFlow, FIXED_NOW, freezeInTessera, settle, CONTEXT, BROWSER_ARGS } = require('./lib.cjs');
 
 const VIEWPORT = { width: 1920, height: 1080 }; // the editor and the builder; each dashboard shot sets its own
 const OUT = path.join(__dirname, '..', 'public', 'img');
 const README_OUT = path.join(__dirname, '..', '..', '.github', 'assets');
 const MAX_BYTES = 190 * 1024; // D3: each image <= ~200 KB
-const FLOW = JSON.parse(fs.readFileSync(path.join(__dirname, 'docs-demo.flow.json'), 'utf8'));
 const withNav = (nav) => FLOW.map((n) => (n.type === 'tessera-base' ? { ...n, nav } : n));
 
 // The branding example: a custom accent and a logo (docs/shots/static/, served by Node-RED at /). `theme` is the one shown.
@@ -28,66 +28,6 @@ const withBrand = (theme) =>
       ? { ...n, nav: 'topbar', theme, accent: '#f76707', logo: '/demo-logo.svg', logoDark: '/demo-logo-dark.svg' }
       : n,
   );
-
-// The README's dashboard: one page (no navigation), a grid of KPIs, gauge, chart and controls.
-const README_CELLS = {
-  docs_s_t: [0, 0, 3, 1],
-  docs_s_p: [3, 0, 3, 1],
-  docs_s_q: [6, 0, 3, 1],
-  docs_s_o: [9, 0, 3, 1],
-  docs_g_t: [0, 1, 3, 3],
-  docs_chart: [3, 1, 9, 3],
-  docs_sw_pump: [0, 4, 3, 1],
-  docs_sw_air: [3, 4, 3, 1],
-  docs_sl_sp: [6, 4, 3, 1],
-  docs_bt_reset: [9, 4, 3, 1],
-};
-function readmeFlow(theme) {
-  const keep = FLOW.filter((n) => n.page !== 'docs_p2' && n.id !== 'docs_p2');
-  const ids = new Set(keep.map((n) => n.id));
-  return keep.map((n) => {
-    if (n.type === 'tessera-base') return { ...n, theme, nav: 'topbar' };
-    if (n.id === 'docs_p1') return { ...n, layout: 'grid' };
-    const out = n.wires ? { ...n, wires: n.wires.map((w) => w.filter((id) => ids.has(id))) } : n;
-    const c = README_CELLS[n.id];
-    return c ? { ...out, region: 'main', col: c[0], row: c[1], width: c[2], height: c[3] } : out;
-  });
-}
-
-// What the dashboard and the builder (/tessera, or a popup of the editor) see as "now" and as Math.random().
-// The Node-RED editor keeps the real ones.
-const FIXED_NOW = Date.UTC(2026, 2, 10, 9, 41, 0);
-function freezeInTessera(now) {
-  // the builder is a popup of the editor and its first document is about:blank: test the opener too
-  if (!location.pathname.startsWith('/tessera') && !window.opener) return;
-  const D = Date;
-  globalThis.Date = class extends D {
-    constructor(...a) {
-      super(...(a.length ? a : [now]));
-    }
-    static now() {
-      return now;
-    }
-  };
-  let s = 0;
-  // the sequence depends on how many calls came before, so the script reseeds before what it samples
-  globalThis.__seedRandom = (n) => (s = n);
-  Math.random = () => {
-    // mulberry32
-    s = (s + 0x6d2b79f5) | 0;
-    let t = Math.imul(s ^ (s >>> 15), 1 | s);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-// Waits for the fonts, the lazy icons and the widget chunks, and for a frame to be painted.
-async function settle(page) {
-  await page.evaluate(() => document.fonts.ready);
-  await page.waitForLoadState('networkidle');
-  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
-  await page.waitForTimeout(250);
-}
 
 // Writes `name`.jpg: the highest quality (from 88 down) that fits MAX_BYTES. A shot is taken until
 // three in a row are identical, so a transition or a late repaint cannot end up in the file.
@@ -432,26 +372,13 @@ async function builderShots(context, api, base) {
   await shot(editor, 'editor-tessera-ui', { clip: { x: 215, y: 0, width: 1080, height: 440 } });
 }
 
-const CONTEXT = {
-  colorScheme: 'light',
-  locale: 'en-GB',
-  timezoneId: 'UTC',
-  reducedMotion: 'reduce',
-};
-
 async function main() {
   fs.mkdirSync(OUT, { recursive: true });
   const stop = await startNodeRed();
   const base = process.env.E2E_BASE_URL;
   // flags that keep the rasterizer from varying between runs (colour profile, GPU, raster threads)
   const browser = await chromium.launch({
-    args: [
-      '--force-color-profile=srgb',
-      '--disable-gpu',
-      '--num-raster-threads=1',
-      '--font-render-hinting=none',
-      '--disable-partial-raster',
-    ],
+    args: BROWSER_ARGS,
   });
   const api = await request.newContext({ baseURL: base });
   try {
