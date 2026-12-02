@@ -272,12 +272,12 @@ test('unavailable saved widgets do not break linking or get instantiated or rewr
   const originalCells = await builder.locator('[data-cell]').count();
   const paletteUnavailable = builder.getByRole('button', { name: 'Insert saved template Unavailable widget' });
   await expect(paletteUnavailable).toBeDisabled();
-  await expect(builder.getByText('Widget type unavailable in this editor').first()).toBeVisible();
+  await expect(builder.getByText(/Widget types? unavailable in this editor/).first()).toBeVisible();
   await builder
     .getByRole('toolbar', { name: 'Layout editor' })
     .getByRole('button', { name: 'Pages', exact: true })
     .click();
-  await expect(builder.getByRole('button', { name: 'Add saved template Unavailable widget as a page' })).toBeDisabled();
+  await expect(builder.getByRole('button', { name: 'Add page from saved template Unavailable widget' })).toBeDisabled();
   await expect(builder.getByRole('button', { name: 'Insert saved template Unavailable widget' }).last()).toBeDisabled();
   await expect(builder.locator('[data-cell]')).toHaveCount(originalCells);
 
@@ -371,7 +371,7 @@ test('saved template actions follow the editor enabled-types updates', async ({ 
     .getByRole('toolbar', { name: 'Layout editor' })
     .getByRole('button', { name: 'Pages', exact: true })
     .click();
-  const addPage = builder.getByRole('button', { name: 'Add saved template Enabled type probe as a page' });
+  const addPage = builder.getByRole('button', { name: 'Add page from saved template Enabled type probe' });
   const pageInsert = builder.getByRole('button', { name: 'Insert saved template Enabled type probe' }).last();
   await expect(addPage).toBeEnabled();
   await expect(pageInsert).toBeEnabled();
@@ -398,12 +398,16 @@ test('saved template actions follow the editor enabled-types updates', async ({ 
     button.disabled = false;
     button.click();
   });
-  await expect(builder.getByRole('alert')).toContainText(/unavailable/i);
+  await expect(builder.getByRole('region', { name: 'User templates' }).getByRole('alert')).toContainText(
+    /unavailable/i,
+  );
   await pageInsert.evaluate((button) => {
     button.disabled = false;
     button.click();
   });
-  await expect(builder.getByRole('alert')).toContainText(/unavailable/i);
+  await expect(builder.getByRole('region', { name: 'User templates' }).getByRole('alert')).toContainText(
+    /unavailable/i,
+  );
   await expect(builder.locator('[data-cell]')).toHaveCount(originalCells);
   await expect(builder.locator('.tessera-page')).toHaveCount(originalPages);
 
@@ -695,8 +699,13 @@ test('an unreadable stored library is kept after other edits, refused for writes
   await openPages(builder);
   await builder.getByLabel('Import template JSON').fill(JSON.stringify(doc([item({ props: { label: 'x' } })])));
   await builder.getByRole('button', { name: 'Import template' }).click();
-  await expect(builder.getByText(/saved templates of this dashboard could not be read/)).toBeVisible();
+  await expect(builder.getByText(/saved templates of this dashboard could not be read/).first()).toBeVisible();
   await expect(builder.getByRole('button', { name: 'Apply', exact: true })).toBeDisabled();
+  // nothing was saved, so the import form keeps its input and says so next to it
+  await expect(builder.getByLabel('Import template JSON')).not.toHaveValue('');
+  await expect(builder.getByRole('region', { name: 'User templates' }).getByRole('alert')).toContainText(
+    'could not be read',
+  );
 
   // the editor itself refuses an apply that would replace it
   const reply = await builder.evaluate(
@@ -750,12 +759,12 @@ test('a bad entry keeps the builder linked and can be exported, renamed and dele
   const builder = await openBuilder(editor, context);
   await expect(builder.getByRole('button', { name: 'Insert saved template Stale props' })).toBeDisabled();
   await openPages(builder);
-  const json = builder.getByLabel('Template JSON', { exact: true });
+  const json = builder.getByLabel('Exported template JSON');
 
   // export works for both (no uncaught error), and the media endpoint is not in it
-  await builder.getByRole('button', { name: 'Export Stale props' }).click();
+  await builder.getByRole('button', { name: 'Export JSON for Stale props' }).click();
   await expect(json).toHaveValue(/removedLater/);
-  await builder.getByRole('button', { name: 'Export Missing widget' }).click();
+  await builder.getByRole('button', { name: 'Export JSON for Missing widget' }).click();
   await expect(json).toHaveValue(/tessera-missing-widget/);
   await expect(json).not.toHaveValue(/cam\.local/);
 

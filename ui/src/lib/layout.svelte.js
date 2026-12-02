@@ -216,8 +216,9 @@ export function syncFromWidgets() {
 // ------------------------------------------------------------ history
 /** Start a gesture: remember the drafts so it can be undone as one step. */
 export function begin(id) {
-  hist.begin(layout, snapshot());
+  const evicted = hist.begin(layout, snapshot());
   layout.dragging = id;
+  return evicted;
 }
 
 export function end() {
@@ -226,8 +227,14 @@ export function end() {
 }
 
 function step(id, fn) {
-  begin(id);
-  fn();
+  const evicted = begin(id);
+  try {
+    fn();
+  } catch (error) {
+    layout.dragging = null; // a failed gesture leaves no half step: put the drafts back, drop its snapshot, keep the oldest undo
+    restore(hist.abort(layout, evicted));
+    throw error;
+  }
   end();
 }
 
@@ -336,6 +343,19 @@ export function setUserTemplateLibrary(entries) {
   return true;
 }
 
+/** `setUserTemplateLibrary` that throws when nothing was saved, so callers keep the user's input and say why. */
+function saveLibrary(entries) {
+  if (!setUserTemplateLibrary(entries))
+    throw new Error(unreadableLibrary[ui.app?.id] ? UNREADABLE_TEXT : 'The dashboard is not ready: nothing was saved');
+}
+
+/** Add a named template to the library; returns its id. */
+export function addUserTemplate(name, template) {
+  const id = `template-${Math.random().toString(36).slice(2, 10)}`;
+  saveLibrary([...userTemplateLibrary(), { id, name, template }]);
+  return id;
+}
+
 /** Capture the current page or selection in the portable format used by imports. */
 export function captureUserTemplate(pageId, selectedIds = null) {
   const page = pageList().find((p) => p.id === pageId);
@@ -442,8 +462,9 @@ export function insertUserTemplate(entry, pageId) {
   if (!pageId) return [];
   let ids;
   step(`user-template:${entry.id}`, () => {
-    if (doc.kind === 'page' && !pageWidgets(pageId).length) setPage(pageId, { layout: doc.layout });
-    ids = insertPortable(doc, pageId, doc.kind === 'page' && !pageWidgets(pageId).length);
+    const takesLayout = doc.kind === 'page' && !pageWidgets(pageId).length; // an empty page also takes the layout (documented)
+    if (takesLayout) setPage(pageId, { layout: doc.layout });
+    ids = insertPortable(doc, pageId, takesLayout);
   });
   return ids ?? [];
 }
@@ -451,23 +472,19 @@ export function insertUserTemplate(entry, pageId) {
 export function renameUserTemplate(id, name) {
   const entries = userTemplateLibrary();
   const at = entries.findIndex((entry) => entry.id === id);
-  if (at < 0) return false;
-  entries[at].name = name;
-  return setUserTemplateLibrary(entries);
+  if (at < 0) throw new Error('Unknown template');
+  entries[at].name = String(name ?? '').trim();
+  saveLibrary(entries);
 }
 
 export function deleteUserTemplate(id) {
-  return setUserTemplateLibrary(userTemplateLibrary().filter((entry) => entry.id !== id));
+  saveLibrary(userTemplateLibrary().filter((entry) => entry.id !== id));
 }
 
 export function importUserTemplate(json, name) {
   const template = parseTemplate(json);
-  const entries = userTemplateLibrary();
-  const id = `template-${Math.random().toString(36).slice(2, 10)}`;
   const cleanName = String(name ?? '').trim() || (template.kind === 'page' ? 'Imported page' : 'Imported block');
-  entries.push({ id, name: cleanName, template });
-  setUserTemplateLibrary(entries);
-  return id;
+  return addUserTemplate(cleanName, template);
 }
 
 // Structural only: a saved entry is already validated and sanitized, and an unavailable one must still be exportable.
@@ -1541,11 +1558,12 @@ function hello() {
   post({ type: 'hello', appId: id });
 }
 
+const UNREADABLE_TEXT =
+  'The saved templates of this dashboard could not be read (a newer version, or edited by hand). They are left untouched in Node-RED and cannot be changed here.';
+
 function notifyUnreadableLibrary() {
-  const text =
-    'The saved templates of this dashboard could not be read (a newer version, or edited by hand). They are left untouched in Node-RED and cannot be changed here.';
-  layout.notice = text;
-  setTimeout(() => layout.notice === text && (layout.notice = ''), 8000);
+  layout.notice = UNREADABLE_TEXT;
+  setTimeout(() => layout.notice === UNREADABLE_TEXT && (layout.notice = ''), 8000);
 }
 
 function onState(m) {
