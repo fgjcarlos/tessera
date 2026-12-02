@@ -161,7 +161,9 @@ test('library persists with validation, undo and deploy', async ({ page: editor,
   expect(await editor.evaluate((id) => RED.nodes.node(id).title, baseId)).toBe(originalTitle);
 
   expect((await send(next, true, 'Updated title')).count).toBe(1);
-  const deployedLibrary = async () => (await flows(request)).find((node) => node.id === baseId)?.userTemplates;
+  // Node-RED restarts flows after a deploy and may reset the connection: undefined makes the poll retry.
+  const deployedLibrary = async () =>
+    (await flows(request).catch(() => [])).find((node) => node.id === baseId)?.userTemplates;
   await expect.poll(deployedLibrary, { timeout: 15_000 }).toBe(next);
   await expect(editor.locator('.red-ui-deploy-button-spinner')).toBeHidden();
   await expect.poll(() => editor.evaluate(() => RED.nodes.dirty())).toBe(false);
