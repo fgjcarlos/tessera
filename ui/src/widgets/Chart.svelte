@@ -10,7 +10,7 @@
 <script>
   import 'uplot/dist/uPlot.min.css'; // with the chart's chunk, not the core
   import { subscribe } from '../lib/store.svelte.js';
-  import { resolved } from '../lib/theme.svelte.js';
+  import { resolved, theme } from '../lib/theme.svelte.js';
   import { fmt } from '../lib/format.js';
 
   let { w } = $props();
@@ -42,6 +42,7 @@
 
   $effect(() => {
     const dark = resolved() === 'dark'; // re-create on theme change
+    void theme.font; // and when the builder previews another font
     if (!uPlot) return;
     const unit = w.props.unit;
     const windowS = w.props.window;
@@ -56,7 +57,7 @@
       stroke: css('--muted'),
       grid: { stroke: css('--line'), width: 1 },
       ticks: { show: false },
-      font: `11px ${css('--font-sans') || 'system-ui'}`, // the dashboard font (#165), read when the plot is built
+      font: `11px ${getComputedStyle(el).fontFamily || 'system-ui'}`, // the dashboard font (#165), read when the plot is built
       gap: 6,
     });
 

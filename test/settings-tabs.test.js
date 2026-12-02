@@ -32,6 +32,7 @@ test('every field the dialog edits belongs to exactly one known tab', () => {
   assert.equal(S.tabOf('theme'), 'appearance');
   assert.equal(S.tabOf('logoDark'), 'appearance');
   assert.equal(S.tabOf('css'), 'advanced');
+  for (const f of ['font', 'fontFamily', 'fontUrl', 'density', 'radius']) assert.equal(S.tabOf(f), 'appearance', f);
 });
 
 test('no draft: nothing is changed, every count is 0', () => {
@@ -45,6 +46,16 @@ test('app keys map to their field; the grid preset and its two numbers are one f
   const ch = S.settingsChanges(c, 'base', 'p1');
   assert.deepEqual([...ch].sort(), ['accent', 'css', 'grid', 'nav']);
   assert.deepEqual(S.tabCounts(ch), { layout: 1, navigation: 1, appearance: 1, advanced: 1 });
+});
+
+test('the style keys (#165) count in Appearance, one per control; undeclared keys stay out', () => {
+  const c = {
+    ...none,
+    apps: { base: { font: 'serif', density: 'compact', radius: 'none', fontUrl: '/a.woff2', bogus: 1 } },
+  };
+  const ch = S.settingsChanges(c, 'base', 'p1');
+  assert.deepEqual([...ch].sort(), ['density', 'font', 'fontUrl', 'radius']);
+  assert.deepEqual(S.tabCounts(ch), { layout: 0, navigation: 0, appearance: 4, advanced: 0 });
 });
 
 test('page keys count for the page being edited only, and only the ones the dialog shows', () => {

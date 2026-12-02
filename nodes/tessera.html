@@ -375,7 +375,7 @@
   // Bump BRIDGE whenever the messages below change. The builder compares it
   // with its own: an editor tab opened before an upgrade keeps running the old
   // code until it is reloaded, and would otherwise ignore new fields silently.
-  const BRIDGE = 24;
+  const BRIDGE = 25;
   const WIDGETS = ['button', 'switch', 'slider', 'stat', 'gauge', 'chart', 'text', 'status', 'progress', 'dropdown', 'input', 'notification', 'table', 'form', 'alarms', 'bar', 'pie', 'datetime', 'image', 'camera', 'embed', 'template', 'section'].map((t) => 'tessera-' + t);
   // Extension packages (#69) register their own widget types with `tessera: true`
   // in the node definition. Their widget type is the node type, unprefixed.
@@ -442,6 +442,10 @@
       if (/^https?:\/\//i.test(u)) return /^https?:\/\/[^/?#]+/i.test(u) && canParse(u) ? u : null;
       return /^([a-z][a-z0-9+.-]*:|\/\/)/i.test(u) ? null : u;
     };
+    // style (#165): the tables of nodes/lib/brand.js (STYLE); the font file is an allow-list, it ends up in a stylesheet
+    const FONTS = ['', 'humanist', 'geometric', 'serif', 'mono', 'custom'];
+    const ENUMS = { font: FONTS, density: ['', 'compact'], radius: ['', 'none', 'small', 'large'] };
+    const fontUrl = (u) => u.length <= 2000 && u.slice(0, 2) !== '//' && /^[A-Za-z0-9._~\/%+@-]*[A-Za-z0-9_~%+@-]\.woff2$/i.test(u);
     function check(key, raw) {
       if (typeof raw !== 'string') return null; // never a field cleared by a wrong type
       const v = raw;
@@ -451,6 +455,9 @@
       if (key === 'shortName') return t.length > 30 ? null : t;
       if (key === 'css') return v.length > 50000 ? null : v;
       if (key === 'title') return t || null;
+      if (ENUMS[key]) return ENUMS[key].indexOf(v) !== -1 ? v : null;
+      if (key === 'fontFamily') return !t || /^[A-Za-z0-9 _-]{1,60}$/.test(t) ? t : null;
+      if (key === 'fontUrl') return !t || fontUrl(t) ? t : null;
       return null;
     }
     return { check: check };
@@ -674,6 +681,11 @@
         logoDark: n.logoDark || '',
         shortName: n.shortName || '',
         css: n.css || '',
+        font: n.font || '',
+        fontFamily: n.fontFamily || '',
+        fontUrl: n.fontUrl || '',
+        density: n.density || '',
+        radius: n.radius || '',
         ...cleanGridConfig(n),
       };
     });
@@ -812,7 +824,7 @@
         n.theme = apps[id].theme;
       }
       // branding (#93): the same rules as the runtime; a value it would drop is not written
-      const BRAND_APPLY = ['accent', 'title', 'logo', 'logoDark', 'shortName', 'css'];
+      const BRAND_APPLY = ['accent', 'title', 'logo', 'logoDark', 'shortName', 'css', 'font', 'fontFamily', 'fontUrl', 'density', 'radius'];
       BRAND_APPLY.forEach((k) => {
         if (!(k in apps[id])) return;
         const v = BRAND.check(k, apps[id][k]);

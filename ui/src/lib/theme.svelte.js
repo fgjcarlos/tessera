@@ -10,8 +10,8 @@ function load() {
 }
 
 const media = typeof window !== 'undefined' ? window.matchMedia('(prefers-color-scheme: dark)') : null;
-// app: the builder's draft app theme (live preview), else the deployed one
-export const theme = $state({ pref: load(), system: media?.matches === false ? 'light' : 'dark', app: null });
+// app: the builder's draft app theme (live preview), else the deployed one; font: the draft font (charts redraw on it)
+export const theme = $state({ pref: load(), system: media?.matches === false ? 'light' : 'dark', app: null, font: '' });
 media?.addEventListener('change', (e) => (theme.system = e.matches ? 'dark' : 'light'));
 
 /** Effective theme: viewer choice > app default > system. */

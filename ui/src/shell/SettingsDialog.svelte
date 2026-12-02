@@ -23,6 +23,8 @@
   import { settings } from '../builder/settings-request.svelte.js';
   import ChangedDot from '../builder/ChangedDot.svelte';
   import BrandingPanel from './BrandingPanel.svelte';
+  import StylePanel from './StylePanel.svelte';
+  import StyleSample from './StyleSample.svelte';
 
   let { page, onclose } = $props();
 
@@ -331,6 +333,9 @@
     <BrandingPanel part="accent" {changed} />
     {@render sec('Branding', 'Dashboard')}
     <BrandingPanel part="branding" {changed} />
+    {@render sec('Style', 'Dashboard')}
+    <StylePanel {changed} />
+    <StyleSample />
   </div>
 
   <div

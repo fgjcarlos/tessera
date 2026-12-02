@@ -8,6 +8,8 @@ export const MAX_URL = 2000;
 export const MAX_SHORT = 30;
 /** The branding keys of tessera-base the builder edits (title and accent are app keys too). */
 export const BRAND_KEYS = ['logo', 'logoDark', 'shortName', 'css'];
+/** The style keys (#165) of tessera-base the builder edits: '' is the default look (nothing is served for it). */
+export const DESIGN_KEYS = ['font', 'fontFamily', 'fontUrl', 'density', 'radius'];
 
 /** Draft defaults for the branding fields of an app (`ui.app` or the editor's state). */
 export const pickBrand = (a) => ({
@@ -16,6 +18,9 @@ export const pickBrand = (a) => ({
   shortName: a.shortName ?? '',
   css: a.css ?? '',
 });
+
+/** Draft defaults for the style fields (#165) of an app. */
+export const pickDesign = (a) => Object.fromEntries(DESIGN_KEYS.map((k) => [k, typeof a[k] === 'string' ? a[k] : '']));
 
 /** A preset name or a #rrggbb colour (#rgb allowed); anything else is the default, teal. */
 export function cleanAccent(v) {
@@ -33,12 +38,147 @@ export function cleanLogo(v) {
   return /^([a-z][a-z0-9+.-]*:|\/\/)/i.test(u) ? '' : u;
 }
 
+// Dashboard style (#165): the table and the rules below mirror nodes/lib/brand.js (test/design-edit.test.js).
+export const STYLE = {
+  base: "'Inter Variable', ui-sans-serif, system-ui, sans-serif",
+  fonts: {
+    humanist: "Seravek, 'Gill Sans Nova', Ubuntu, Calibri, 'DejaVu Sans', source-sans-pro, sans-serif",
+    geometric: "Avenir, Montserrat, Corbel, 'URW Gothic', source-sans-pro, sans-serif",
+    serif: "Charter, 'Bitstream Charter', 'Sitka Text', Cambria, serif",
+    mono: "ui-monospace, 'Cascadia Code', 'Source Code Pro', Menlo, Consolas, 'DejaVu Sans Mono', monospace",
+  },
+  density: { compact: { '--pad-k': '.625', '--gap-k': '.67', '--ctl-k': '.82' } },
+  radius: { none: '0', small: '.45', large: '1.55' },
+};
+/** The font chips of the dialog: [draft value, label]. */
+export const FONT_CHIPS = [
+  ['', 'System'],
+  ['humanist', 'Humanist'],
+  ['geometric', 'Geometric'],
+  ['serif', 'Serif'],
+  ['mono', 'Monospace'],
+  ['custom', 'Custom (woff2)'],
+];
+const RADIUS_LABELS = { none: 'No', small: 'Small', large: 'Large' };
+
+/** A same-origin .woff2 path, '' for anything else (it goes into a stylesheet: an allow-list). */
+export function cleanFontUrl(v) {
+  const u = typeof v === 'string' ? v.trim() : '';
+  return u.length <= MAX_URL && !u.startsWith('//') && /^[A-Za-z0-9._~/%+@-]*[A-Za-z0-9_~%+@-]\.woff2$/i.test(u)
+    ? u
+    : '';
+}
+/** The custom font's family name: 1-60 letters, digits, spaces, - and _; '' otherwise. */
+export function cleanFontFamily(v) {
+  const f = typeof v === 'string' ? v.trim() : '';
+  return /^[A-Za-z0-9 _-]{1,60}$/.test(f) ? f : '';
+}
+
+/** The style rules a tessera-base config becomes: { css: [rule…], rejected: [key…] }, the same as the runtime's. */
+export function cleanStyle(config) {
+  const css = [];
+  const rejected = [];
+  const pick = (key, table) => {
+    const v = config[key];
+    if (v === undefined || v === null || v === '') return undefined;
+    if (typeof v === 'string' && Object.hasOwn(table, v)) return table[v];
+    rejected.push(key);
+  };
+  if (config.font === 'custom') {
+    const family = cleanFontFamily(config.fontFamily);
+    const url = cleanFontUrl(config.fontUrl);
+    if (!family) rejected.push('fontFamily');
+    if (!url) rejected.push('fontUrl');
+    if (family && url)
+      css.push(
+        `@font-face{font-family:"${family}";src:url("${url}") format("woff2");font-display:swap}`,
+        `:root{--font-sans:"${family}", ${STYLE.base}}`,
+      );
+  } else {
+    const stack = pick('font', STYLE.fonts);
+    if (stack) css.push(`:root{--font-sans:${stack}}`);
+  }
+  const density = pick('density', STYLE.density);
+  if (density)
+    css.push(
+      `:root{${Object.entries(density)
+        .map(([k, v]) => `${k}:${v}`)
+        .join(';')}}`,
+    );
+  const radius = pick('radius', STYLE.radius);
+  if (radius) css.push(`:root{--radius-k:${radius}}`);
+  return { css, rejected };
+}
+
+/** The dashboard's own wrappers in App.svelte (the builder's panels are outside them). */
+export const CANVAS = '.chrome-side,.chrome-top';
+const GROUPS = { font: ['font', 'fontFamily', 'fontUrl'], density: ['density'], radius: ['radius'] };
+const RESET = {
+  font: `${CANVAS}{font-family:var(--font-sans);--font-sans:${STYLE.base}}`,
+  density: ':root{--pad-k:1;--gap-k:1;--ctl-k:1}',
+  radius: ':root{--radius-k:1}',
+};
+
+/**
+ * The stylesheet that previews a draft style on the canvas: the rules the runtime serves, in a style element after
+ * the dashboard's own sheet. The font is scoped to the dashboard wrappers (the builder's panels keep theirs: they
+ * inherit it from <html>); density and radius are `:root` tokens that only the dashboard reads. A group that is the
+ * default and was not changed adds nothing (the deployed sheet, author CSS included, stays); one that went back to
+ * the default overrides what the baseline had.
+ */
+export function previewStyle(d, baseline) {
+  const out = [];
+  const rules = (c, keys) => cleanStyle(Object.fromEntries(keys.map((k) => [k, c?.[k]]))).css;
+  for (const [group, keys] of Object.entries(GROUPS)) {
+    const css = rules(d, keys);
+    if (css.length)
+      out.push(
+        ...css.map((r) =>
+          r.replace(/^:root\{--font-sans:(.*)\}$/, `${CANVAS}{font-family:var(--font-sans);--font-sans:$1}`),
+        ),
+      );
+    else if (rules(baseline, keys).length) out.push(RESET[group]); // back to the default: what was deployed is overridden
+  }
+  return out.join('\n');
+}
+
+/** The font stack of a draft as the runtime serves it (the default one when it would be rejected). */
+export function fontStack(d) {
+  const fonts = cleanStyle({ font: d?.font, fontFamily: d?.fontFamily, fontUrl: d?.fontUrl }).css;
+  return fonts.at(-1)?.match(/^:root\{--font-sans:(.*)\}$/)?.[1] ?? STYLE.base;
+}
+/** The size factors a draft's density and radius give (the sample's own variables). */
+export function factors(d) {
+  const dens =
+    typeof d?.density === 'string' && Object.hasOwn(STYLE.density, d.density) ? STYLE.density[d.density] : {};
+  const radius = typeof d?.radius === 'string' && Object.hasOwn(STYLE.radius, d.radius) ? STYLE.radius[d.radius] : '1';
+  return { radius, pad: dens['--pad-k'] ?? '1', gap: dens['--gap-k'] ?? '1', ctl: dens['--ctl-k'] ?? '1' };
+}
+/** One line for the sample: "Serif · Compact · Large corners". */
+export function styleCaption(d) {
+  const chip = FONT_CHIPS.find(([v]) => v === d?.font);
+  const font =
+    d?.font === 'custom'
+      ? fontStack(d) === STYLE.base
+        ? 'Custom (not applied)'
+        : `Custom (${cleanFontFamily(d.fontFamily)})`
+      : (chip && chip[1]) || 'System';
+  const radius =
+    typeof d?.radius === 'string' && Object.hasOwn(STYLE.radius, d.radius) ? RADIUS_LABELS[d.radius] : 'Normal';
+  return `${font} · ${factors(d).pad === '1' ? 'Normal' : 'Compact'} · ${radius} corners`;
+}
+
 const ERRORS = {
   accent: 'Use teal, blue, violet, amber or a colour like #1a73e8.',
   logo: 'Use a path such as /logo.svg or an http(s) address.',
   shortName: `At most ${MAX_SHORT} characters.`,
   css: `At most ${MAX_CSS} characters.`,
   title: 'The title cannot be empty.',
+  fontUrl: 'Use a path such as /fonts/plant.woff2 served by Node-RED',
+  fontFamily: 'Use 1 to 60 letters, digits, spaces, - or _',
+  font: 'Pick one of the fonts.',
+  density: 'Pick Compact or Normal.',
+  radius: 'Pick None, Small, Normal or Large.',
 };
 ERRORS.logoDark = ERRORS.logo;
 
@@ -55,6 +195,11 @@ export function checkBrand(key, raw) {
   else if (key === 'shortName') value = t.length > MAX_SHORT ? null : t;
   else if (key === 'css') value = v.length > MAX_CSS ? null : v;
   else if (key === 'title') value = t || null;
+  else if (key === 'fontUrl') value = t ? cleanFontUrl(t) || null : '';
+  else if (key === 'fontFamily') value = t ? cleanFontFamily(t) || null : '';
+  else if (key === 'font') value = v === '' || v === 'custom' || Object.hasOwn(STYLE.fonts, v) ? v : null;
+  else if (key === 'density') value = v === '' || Object.hasOwn(STYLE.density, v) ? v : null;
+  else if (key === 'radius') value = v === '' || Object.hasOwn(STYLE.radius, v) ? v : null;
   else throw new Error(`not a branding field: ${key}`);
   return value === null ? { error: ERRORS[key] } : { value };
 }
