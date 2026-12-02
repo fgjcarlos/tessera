@@ -1,0 +1,129 @@
+const { test, expect } = require('@playwright/test');
+const { openTesseraSidebar, useFlow } = require('../helpers');
+
+useFlow(test, { each: true });
+
+async function openBuilder(editor, context) {
+  await openTesseraSidebar(editor);
+  const row = editor.locator('.tessera-page[data-id="p1"]');
+  await expect(row).toBeVisible();
+  const [builder] = await Promise.all([
+    context.waitForEvent('page'),
+    row.getByRole('button', { name: 'Edit layout' }).click(),
+  ]);
+  await expect(builder).toHaveURL(/\?edit=1#\/overview$/);
+  await expect(builder.getByText('Preview only')).toBeHidden();
+  return builder;
+}
+
+test('user page templates and selected blocks save, insert, export and import', async ({ page: editor, context }) => {
+  const builder = await openBuilder(editor, context);
+
+  await builder
+    .getByRole('toolbar', { name: 'Layout editor' })
+    .getByRole('button', { name: 'Pages', exact: true })
+    .click();
+  await builder.getByRole('button', { name: 'Save page as template' }).click();
+  await builder.getByLabel('Template name', { exact: true }).fill('Overview copy');
+  await builder.getByRole('button', { name: 'Save template' }).click();
+  await expect(builder.getByRole('button', { name: 'Add saved template Overview copy as a page' })).toBeVisible();
+  await builder.getByLabel('Rename Overview copy').fill('Renamed page');
+  await builder.getByLabel('Rename Overview copy').press('Tab');
+  await expect(builder.getByRole('button', { name: 'Add saved template Renamed page as a page' })).toBeVisible();
+
+  await builder.getByRole('button', { name: 'Export Renamed page' }).click();
+  const exported = builder.getByLabel('Template JSON', { exact: true });
+  const json = await exported.inputValue();
+  expect(json).toContain('tessera-user-template');
+  const pageTemplate = JSON.parse(json);
+  expect(pageTemplate.kind).toBe('page');
+  expect(
+    pageTemplate.items.find((item) => item.type === 'button' && item.props.label === 'Reset alarms').props,
+  ).toMatchObject({
+    payload: 'reset',
+    payloadType: 'str',
+  });
+
+  await builder
+    .getByRole('toolbar', { name: 'Layout editor' })
+    .getByRole('button', { name: 'Pages', exact: true })
+    .click();
+  await expect(builder.getByRole('button', { name: 'New page from saved template Renamed page' })).toBeVisible();
+  await builder.getByRole('button', { name: 'New page from saved template Renamed page' }).click();
+  await expect(builder).toHaveURL(/#\/renamed-page$/);
+  await builder.evaluate(() => (location.hash = '#/overview'));
+  await expect(builder).toHaveURL(/#\/overview$/);
+
+  const beforeInsert = await builder.locator('[data-cell]').count();
+  await builder.locator('[data-cell]').first().click();
+  await builder
+    .getByRole('toolbar', { name: 'Layout editor' })
+    .getByRole('button', { name: 'Pages', exact: true })
+    .click();
+  await builder.getByRole('button', { name: 'Save selection as block' }).click();
+  await builder.getByLabel('Template name', { exact: true }).fill('Reusable block');
+  await builder.getByRole('button', { name: 'Save template' }).click();
+  await builder
+    .getByRole('dialog', { name: 'Pages' })
+    .getByRole('button', { name: 'Insert saved template Reusable block' })
+    .click();
+  await expect(builder.locator('[data-cell]')).toHaveCount(beforeInsert + 1);
+
+  await builder.getByLabel('Import template JSON').fill('{');
+  await builder.getByRole('button', { name: 'Import template' }).click();
+  await expect(builder.getByRole('alert')).toContainText('malformed JSON');
+  await expect(builder.getByRole('button', { name: 'Add saved template Renamed page as a page' })).toHaveCount(1);
+  await builder.getByRole('toolbar', { name: 'Layout editor' }).getByRole('button', { name: 'Undo (Ctrl+Z)' }).click();
+  await expect(builder.locator('[data-cell]')).toHaveCount(beforeInsert);
+  await builder
+    .getByRole('toolbar', { name: 'Layout editor' })
+    .getByRole('button', { name: 'Redo (Ctrl+Shift+Z)' })
+    .click();
+  await builder.getByLabel('Import template JSON').fill(json);
+  await builder.getByRole('button', { name: 'Import template' }).click();
+  await expect(builder.getByRole('button', { name: 'Add saved template Imported page as a page' })).toBeVisible();
+  await builder.getByRole('button', { name: 'Delete template Imported page' }).click();
+  await expect(builder.getByRole('button', { name: 'Add saved template Imported page as a page' })).toHaveCount(0);
+});
+
+test('capturing a selected deployed button keeps its typed payload', async ({ page: editor, context }) => {
+  const builder = await openBuilder(editor, context);
+  await builder.getByRole('button', { name: 'Move Reset alarms' }).click();
+  await builder.getByLabel('Payload type').selectOption('num');
+  await builder.locator('.field').filter({ hasText: 'Payload' }).locator('input').fill('42');
+  await builder
+    .getByRole('toolbar', { name: 'Layout editor' })
+    .getByRole('button', { name: 'Pages', exact: true })
+    .click();
+  await builder.getByRole('button', { name: 'Save selection as block' }).click();
+  await builder.getByLabel('Template name', { exact: true }).fill('Reset block');
+  await builder.getByRole('button', { name: 'Save template' }).click();
+  await builder.getByRole('button', { name: 'Export Reset block' }).click();
+  const block = JSON.parse(await builder.getByLabel('Template JSON', { exact: true }).inputValue());
+  expect(block.kind).toBe('block');
+  expect(block.items).toHaveLength(1);
+  expect(block.items[0].props).toMatchObject({ label: 'Reset alarms', payload: '42', payloadType: 'num' });
+  await builder.locator('.field').filter({ hasText: 'Payload' }).locator('input').fill('reset');
+  await builder.getByLabel('Payload type').selectOption('str');
+
+  await builder
+    .getByRole('dialog', { name: 'Pages' })
+    .getByRole('button', { name: 'Insert saved template Reset block' })
+    .click();
+  await builder
+    .getByRole('toolbar', { name: 'Layout editor' })
+    .getByRole('button', { name: 'Apply', exact: true })
+    .click();
+  await expect(builder.getByText(/Applied to Node-RED/)).toBeVisible();
+  const buttons = await editor.evaluate(() => {
+    const out = [];
+    RED.nodes.eachNode((node) => {
+      if (node.type === 'tessera-button' && node.label === 'Reset alarms')
+        out.push({ payload: node.payload, payloadType: node.payloadType });
+    });
+    return out;
+  });
+  expect(buttons).toHaveLength(2);
+  expect(buttons).toContainEqual({ payload: 'reset', payloadType: 'str' });
+  expect(buttons).toContainEqual({ payload: '42', payloadType: 'num' });
+});

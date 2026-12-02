@@ -8,11 +8,26 @@
     duplicatePage,
     movePage,
     deletePage,
+    captureUserTemplate,
+    userTemplateLibrary,
+    setUserTemplateLibrary,
+    renameUserTemplate,
+    deleteUserTemplate,
+    importUserTemplate,
+    exportUserTemplate,
+    newPageFromUserTemplate,
+    insertUserTemplate,
   } from '../lib/layout.svelte.js';
 
   let { pages, page, onclose } = $props();
   let newTitle = $state('');
   let warn = $state('');
+  let templateName = $state('');
+  let importName = $state('');
+  let importJson = $state('');
+  let exported = $state('');
+  let saveKind = $state('');
+  const library = $derived(userTemplateLibrary());
 
   const go = (p) => (location.hash = `#/${p.path}`);
   const count = (p) => pageWidgets(p.id).length;
@@ -34,6 +49,48 @@
   function rename(p, value) {
     const title = value.trim();
     if (title && title !== p.title) changePage(p.id, { title });
+  }
+
+  function saveTemplate(kind) {
+    const name = templateName.trim();
+    if (!name) return;
+    try {
+      const template = captureUserTemplate(page?.id, kind === 'block' ? layout.selected : null);
+      setUserTemplateLibrary([
+        ...library,
+        { id: `template-${Math.random().toString(36).slice(2, 10)}`, name, template },
+      ]);
+      templateName = '';
+      warn = '';
+    } catch (error) {
+      warn = error.message;
+    }
+  }
+
+  function importTemplate(e) {
+    e.preventDefault();
+    try {
+      importUserTemplate(importJson, importName);
+      importJson = '';
+      importName = '';
+      warn = '';
+    } catch (error) {
+      warn = error.message;
+    }
+  }
+
+  function addSavedPage(entry) {
+    const created = newPageFromUserTemplate(entry);
+    go(created);
+  }
+
+  function insertSaved(entry) {
+    try {
+      insertUserTemplate(entry, page?.id);
+      warn = '';
+    } catch (error) {
+      warn = error.message;
+    }
   }
 
   function remove(p) {
@@ -101,7 +158,92 @@
     {/each}
   </ul>
 
-  {#if warn}<p class="warn">{warn}</p>{/if}
+  {#if warn}<p class="warn" role="alert">{warn}</p>{/if}
+
+  <section class="templates" aria-label="User templates">
+    <h2>Reusable templates</h2>
+    <div class="actions">
+      <button onclick={() => (saveKind = 'page')} aria-label="Save page as template">Save page</button>
+      <button
+        onclick={() => (saveKind = 'block')}
+        disabled={!layout.selected.length}
+        aria-label="Save selection as block"
+      >
+        Save selection
+      </button>
+    </div>
+    {#if saveKind}
+      <form
+        class="save"
+        onsubmit={(e) => {
+          e.preventDefault();
+          saveTemplate(saveKind);
+        }}
+      >
+        <label>
+          <span>{saveKind === 'page' ? 'Save page as template' : 'Save selection as reusable block'}</span>
+          <input bind:value={templateName} aria-label="Template name" maxlength="80" required />
+        </label>
+        <button class="add" type="submit" disabled={!templateName.trim()}>Save template</button>
+        <button type="button" onclick={() => (saveKind = '')}>Cancel</button>
+      </form>
+    {/if}
+    {#if library.length}
+      <ul class="saved">
+        {#each library as entry (entry.id)}
+          <li>
+            <input
+              aria-label="Rename {entry.name}"
+              value={entry.name}
+              onchange={(e) => {
+                try {
+                  renameUserTemplate(entry.id, e.currentTarget.value);
+                  warn = '';
+                } catch (error) {
+                  warn = error.message;
+                }
+              }}
+            />
+            {#if entry.template.kind === 'page'}
+              <button aria-label="Add saved template {entry.name} as a page" onclick={() => addSavedPage(entry)}>
+                Page
+              </button>
+            {/if}
+            <button aria-label="Insert saved template {entry.name}" onclick={() => insertSaved(entry)} disabled={!page}>
+              Insert
+            </button>
+            <button
+              aria-label="Export {entry.name}"
+              onclick={() => {
+                exported = exportUserTemplate(entry);
+              }}
+            >
+              JSON
+            </button>
+            <button aria-label="Delete template {entry.name}" onclick={() => deleteUserTemplate(entry.id)}>×</button>
+          </li>
+        {/each}
+      </ul>
+    {/if}
+    {#if exported}
+      <label class="json">
+        <span>Exported template JSON</span><textarea aria-label="Template JSON" readonly value={exported}></textarea>
+      </label>
+    {/if}
+    <form class="import" onsubmit={importTemplate}>
+      <label>
+        <span>Import name (optional)</span><input
+          bind:value={importName}
+          aria-label="Import template name"
+          maxlength="80"
+        />
+      </label>
+      <label>
+        <span>Template JSON</span><textarea aria-label="Import template JSON" bind:value={importJson}></textarea>
+      </label>
+      <button class="add" type="submit" disabled={!importJson.trim()}>Import template</button>
+    </form>
+  </section>
 
   <form onsubmit={add}>
     <input placeholder="New page title…" bind:value={newTitle} aria-label="New page title" />
@@ -116,6 +258,8 @@
 <style>
   .panel {
     width: min(420px, calc(100vw - 24px));
+    max-height: calc(100dvh - 60px);
+    overflow-y: auto;
     padding: 12px;
     border-radius: 14px;
     border: 1px solid var(--line-strong);
@@ -235,6 +379,93 @@
     margin: 8px 4px 0;
     font-size: 12px;
     color: var(--warn);
+  }
+  .templates {
+    margin-top: 12px;
+    padding-top: 10px;
+    border-top: 1px solid var(--line);
+  }
+  .templates h2 {
+    margin: 0 4px 6px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .actions,
+  .saved li {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .actions button,
+  .saved button,
+  .save button,
+  .import button {
+    min-height: 30px;
+    padding: 4px 8px;
+    border-radius: 7px;
+    background: var(--surface-2);
+    color: var(--fg);
+    font: inherit;
+    font-size: 12px;
+  }
+  .actions button:disabled,
+  button:disabled {
+    opacity: 0.4;
+  }
+  .save,
+  .import {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px;
+    margin: 8px 0;
+  }
+  .save label,
+  .import label,
+  .json {
+    display: grid;
+    gap: 4px;
+    min-width: 0;
+    font-size: 11px;
+    color: var(--muted);
+  }
+  .save input,
+  .import input,
+  .saved input,
+  textarea {
+    box-sizing: border-box;
+    min-width: 0;
+    width: 100%;
+    padding: 6px;
+    border: 1px solid var(--line-strong);
+    border-radius: 7px;
+    background: var(--surface-2);
+    color: var(--fg);
+    font: inherit;
+  }
+  .saved {
+    display: grid;
+    gap: 5px;
+    max-height: 180px;
+    overflow: auto;
+    margin: 8px 0;
+    padding: 0;
+    list-style: none;
+  }
+  .saved li {
+    min-width: 0;
+  }
+  .saved input {
+    flex: 1;
+  }
+  .json,
+  .import {
+    grid-column: 1 / -1;
+  }
+  textarea {
+    min-height: 76px;
+    resize: vertical;
+    font-family: ui-monospace, monospace;
+    font-size: 10px;
   }
   form {
     display: flex;

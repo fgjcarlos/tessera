@@ -133,6 +133,12 @@ The **Pages** button in the toolbar opens the page list:
 - **Delete** empty pages. A page that still has widgets can't be deleted: move or delete them first.
 - **Move widgets to another page** by dragging one onto that page's link in the navigation, or select widgets and use **Move to…** in the toolbar.
 
+### Reusable templates
+
+In **Pages**, choose **Save page** or select widgets and choose **Save selection** to store a reusable page or block on this dashboard. A section includes the widgets it frames. Templates preserve supported properties, regions and desktop/phone geometry, but never copy wires or topics. Custom Template code is omitted; its position is kept as an inert text marker you can replace.
+
+Rename or delete saved templates in the same panel. A saved page is available alongside the built-in page templates in **Components**, and can also be inserted into the current page; saved blocks can be inserted there too. **JSON** shows the portable document to copy and share. Paste a document into **Import template JSON** to validate and add it; invalid JSON is rejected without changing the saved library or builder history. Template edits are drafts: undo, redo, *Revert*, **Apply** and **Apply & deploy** work like other dashboard settings.
+
 ### From the Node-RED editor
 
 The **Tessera** tab in the editor sidebar manages pages too, without opening the builder:

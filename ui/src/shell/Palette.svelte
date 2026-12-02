@@ -14,6 +14,9 @@
     requestDelete,
     applyTemplate,
     newPageFromTemplate,
+    userTemplateLibrary,
+    newPageFromUserTemplate,
+    insertUserTemplate,
   } from '../lib/layout.svelte.js';
   import { CATALOG } from '../lib/catalog.js';
   import { dispatch, ui } from '../lib/store.svelte.js';
@@ -54,7 +57,12 @@
         .every((w) => `${t.label} ${t.description} template page`.toLowerCase().includes(w)),
     ),
   );
-  const total = $derived(sections.reduce((n, s) => n + s.items.length, 0) + templates.length);
+  const savedTemplates = $derived(
+    userTemplateLibrary().filter((entry) =>
+      `${entry.name} ${entry.template.kind} template page block`.toLowerCase().includes(query.trim().toLowerCase()),
+    ),
+  );
+  const total = $derived(sections.reduce((n, s) => n + s.items.length, 0) + templates.length + savedTemplates.length);
 
   // Collapsed sections are a per-viewer preference.
   const KEY = 'tessera.palette.collapsed';
@@ -278,7 +286,7 @@
             {/if}
           </section>
         {/if}
-        {#if templates.length}
+        {#if templates.length || savedTemplates.length}
           {@const shut = collapsed.templates && !query}
           <section>
             <button class="section-head" onclick={() => toggle('templates')} aria-expanded={!shut}>
@@ -311,6 +319,39 @@
                     <button class="new-page" onclick={() => newPage(t)} title="New page from this template">
                       <Icon name="file-plus" size={14} /> page
                     </button>
+                  </li>
+                {/each}
+                {#each savedTemplates as entry (entry.id)}
+                  <li class="tpl">
+                    <button
+                      class="item tpl-item"
+                      onclick={() => insertUserTemplate(entry, page.id)}
+                      disabled={!page}
+                      aria-label="Insert saved template {entry.name}"
+                      title="Insert this saved {entry.template.kind}"
+                    >
+                      <span class="ico">
+                        <Icon name={entry.template.kind === 'page' ? 'layout-template' : 'copy'} size={18} />
+                      </span>
+                      <span class="text">
+                        <span class="name">{entry.name}</span><span class="desc">
+                          Saved {entry.template.kind} template
+                        </span>
+                      </span>
+                    </button>
+                    {#if entry.template.kind === 'page'}
+                      <button
+                        class="new-page"
+                        onclick={() => {
+                          const p = newPageFromUserTemplate(entry);
+                          location.hash = `#/${p.path}`;
+                        }}
+                        title="New page from this template"
+                        aria-label="New page from saved template {entry.name}"
+                      >
+                        <Icon name="file-plus" size={14} /> page
+                      </button>
+                    {/if}
                   </li>
                 {/each}
               </ul>

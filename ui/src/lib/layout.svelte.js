@@ -7,6 +7,7 @@
 import { ui, seedSeries } from './store.svelte.js';
 import {
   CATALOG,
+  FIELDS,
   registerExtensions,
   newWidget,
   propsFromConfig,
@@ -43,6 +44,7 @@ import { DEVICES } from './rules.js';
 import * as hist from './history.js';
 import { BRAND_KEYS, DESIGN_KEYS, pickBrand, pickDesign, cleanAccent } from './brand-edit.js';
 import { validateLibrary } from './user-template-library.js';
+import { capturePage, captureBlock, parseTemplate, serializeTemplate, instantiateTemplate } from './user-templates.js';
 
 /** The dashboard grid being edited (#74): { cols, rowHeight }. */
 const grid = () => {
@@ -291,6 +293,138 @@ export function setUserTemplateLibrary(entries) {
   changeApp(id, { userTemplates });
   return true;
 }
+
+/** Capture the current page or selection in the portable format used by imports. */
+export function captureUserTemplate(pageId, selectedIds = null) {
+  const page = pageList().find((p) => p.id === pageId);
+  if (!page) throw new TypeError('Unknown page');
+  const widgets = pageWidgets(pageId).map((w) => {
+    const { sparkline, ...current } = propsOf(w); // runtime samples are state, not portable static configuration
+    const props = Object.fromEntries(Object.entries(current).filter(([, value]) => value != null));
+    const config = { ...(layout.cfgBaseline[w.id] ?? {}), ...(layout.cfgDraft[w.id] ?? {}) };
+    const fields = FIELDS[w.type] ?? [];
+    for (const field of fields) {
+      if (!field.config || field.key === 'topic' || (w.type === 'template' && field.key === 'template')) continue;
+      const configKeyName = configKey(field.key);
+      if (Object.prototype.hasOwnProperty.call(config, configKeyName))
+        props[propKey(configKeyName)] = config[configKeyName];
+      if (field.key === 'payload' && Object.prototype.hasOwnProperty.call(config, 'payloadType'))
+        props.payloadType = config.payloadType;
+    }
+    return { ...w, ...geom(w), props };
+  });
+  return selectedIds?.length ? captureBlock(widgets, selectedIds) : capturePage({ layout: layoutOf(pageId), widgets });
+}
+
+/** Insert an already validated portable document with fresh builder ids. */
+function insertPortable(doc, pageId, exact = false) {
+  const source = instantiateTemplate(doc, () => tempId());
+  const targetLayout = layoutOf(pageId);
+  const allowed = regionsOf(targetLayout);
+  const mapped = source.map((item) => ({
+    ...item,
+    region: allowed.includes(item.region) ? item.region : (allowed.find(isGrid) ?? 'main'),
+    page: pageId,
+  }));
+  const order = Math.max(-1, ...pageWidgets(pageId).map((w) => geom(w).order)) + 1;
+  if (!exact) {
+    for (const region of new Set(mapped.map((item) => item.region))) {
+      const group = mapped.filter((item) => item.region === region);
+      if (!isGrid(region)) {
+        group.forEach((item) => {
+          item.col = null;
+          item.row = null;
+        });
+        continue;
+      }
+      const positions = pasteBlock(
+        regionWidgets(pageId, region).map(itemOf),
+        group.map((item) => ({ id: item.id, ...item, width: item.width, height: item.height })),
+        grid(),
+        grid(),
+      );
+      group.forEach((item) => Object.assign(item, positions[item.id]));
+    }
+  }
+  for (const [i, item] of mapped.entries()) {
+    const w = sized(newWidget(item.type, pageId, item.id, item.props));
+    layout.created[item.id] = {
+      id: item.id,
+      type: item.type,
+      page: pageId,
+      props: item.props,
+      state: w.state,
+      applied: false,
+      ...(item.placeholder ? { templatePlaceholder: true } : {}),
+    };
+    layout.draft[item.id] = {
+      width: item.width,
+      height: item.height,
+      order: order + i,
+      region: item.region,
+      page: pageId,
+      col: item.col,
+      row: item.row,
+      hideOn: [...item.hideOn],
+      phoneOrder: item.phoneOrder,
+      phoneHeight: item.phoneHeight,
+    };
+    seed(item.id, item.type);
+  }
+  const ids = mapped.map((item) => item.id);
+  settle(pageId, ids);
+  layout.selected = ids;
+  if (mapped.some((item) => item.placeholder))
+    hint('Custom template code was not included; replace the empty marker widget');
+  return ids;
+}
+
+/** Instantiate a saved page layout; block entries can also be inserted into the current page. */
+export function newPageFromUserTemplate(entry) {
+  const doc = parseTemplate(serializeTemplate(entry.template));
+  if (doc.kind !== 'page') throw new TypeError('Only page templates create pages');
+  let page;
+  step(`user-template:${entry.id}`, () => {
+    page = addPage(entry.name, '', doc.layout);
+    insertPortable(doc, page.id, true);
+  });
+  return page;
+}
+
+export function insertUserTemplate(entry, pageId) {
+  const doc = parseTemplate(serializeTemplate(entry.template));
+  if (!pageId) return [];
+  let ids;
+  step(`user-template:${entry.id}`, () => {
+    if (doc.kind === 'page' && !pageWidgets(pageId).length) setPage(pageId, { layout: doc.layout });
+    ids = insertPortable(doc, pageId, doc.kind === 'page' && !pageWidgets(pageId).length);
+  });
+  return ids ?? [];
+}
+
+export function renameUserTemplate(id, name) {
+  const entries = userTemplateLibrary();
+  const at = entries.findIndex((entry) => entry.id === id);
+  if (at < 0) return false;
+  entries[at].name = name;
+  return setUserTemplateLibrary(entries);
+}
+
+export function deleteUserTemplate(id) {
+  return setUserTemplateLibrary(userTemplateLibrary().filter((entry) => entry.id !== id));
+}
+
+export function importUserTemplate(json, name) {
+  const template = parseTemplate(json);
+  const entries = userTemplateLibrary();
+  const id = `template-${Math.random().toString(36).slice(2, 10)}`;
+  const cleanName = String(name ?? '').trim() || (template.kind === 'page' ? 'Imported page' : 'Imported block');
+  entries.push({ id, name: cleanName, template });
+  setUserTemplateLibrary(entries);
+  return id;
+}
+
+export const exportUserTemplate = (entry) => serializeTemplate(entry.template);
 
 /** Set one region's size or minRows (undefined removes the key). */
 export function setRegion(pageId, region, patch) {
