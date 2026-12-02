@@ -1121,6 +1121,10 @@
     if (!known) return;
     windows.add(e.source);
     const reply = (msg) => e.source.postMessage(Object.assign({ source: 'tessera' }, msg), e.origin);
+    if (m.type === 'hello' && m.appId === undefined) {
+      reply({ type: 'state', bridge: BRIDGE });
+      return;
+    }
     if (m.type === 'hello') {
       const app = RED.nodes.node(m.appId);
       const pinnedApp = windowApps.get(e.source);

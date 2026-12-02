@@ -79,24 +79,41 @@ test('library persists with validation, undo and deploy', async ({ page: editor,
     return found;
   });
   expect(widget).toBeTruthy();
-  const sendApps = (apps, deploy = false, appId = baseId, changes = {}) =>
+  const exchange = (message) =>
     builder.evaluate(
-      ([appId, updates, shouldDeploy, changes]) =>
+      (payload) =>
         new Promise((resolve) => {
           const receive = (event) => {
-            if (event.data?.source === 'tessera' && event.data.type === 'applied') {
-              window.removeEventListener('message', receive);
-              resolve(event.data);
-            }
+            if (event.data?.source !== 'tessera' || !['state', 'applied'].includes(event.data.type)) return;
+            clearTimeout(timer);
+            window.removeEventListener('message', receive);
+            resolve(event.data);
           };
+          const timer = setTimeout(() => {
+            window.removeEventListener('message', receive);
+            resolve(null);
+          }, 3000);
           window.addEventListener('message', receive);
-          window.opener.postMessage(
-            { source: 'tessera', type: 'apply', appId, apps: updates, changes, deploy: shouldDeploy },
-            location.origin,
-          );
+          window.opener.postMessage({ source: 'tessera', ...payload }, location.origin);
         }),
-      [appId, apps, deploy, changes],
+      message,
     );
+  expect(await exchange({ type: 'hello' })).toEqual({ source: 'tessera', type: 'state', bridge: 26 });
+  const baseTitle = await editor.evaluate((id) => RED.nodes.node(id).title, baseId);
+  expect(
+    await exchange({
+      type: 'apply',
+      apps: { [baseId]: { title: 'LEGACY_MUTATION_MARKER' } },
+      changes: { [widget.id]: { width: widget.width + 1 } },
+    }),
+  ).toMatchObject({ type: 'applied', count: 0 });
+  expect(await editor.evaluate((id) => RED.nodes.node(id).title, baseId)).toBe(baseTitle);
+  expect(await editor.evaluate((id) => RED.nodes.node(id).width, widget.id)).toBe(widget.width);
+  const currentHello = await exchange({ type: 'hello', appId: baseId });
+  expect(currentHello).toMatchObject({ type: 'state', bridge: 26 });
+  expect(currentHello.apps[baseId].userTemplates).toEqual(library);
+  const sendApps = (apps, deploy = false, appId = baseId, changes = {}) =>
+    exchange({ type: 'apply', appId, apps, changes, deploy });
   const send = (value, deploy = false, title = undefined, otherTemplates = undefined, changes = {}) =>
     sendApps(
       {
