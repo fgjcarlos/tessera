@@ -123,9 +123,12 @@
       rowHeight: { value: 104 },
       tabletCols: { value: 0 },
       phoneCols: { value: 4 },
+      // Builder-only portable templates. Stored in the flow, never sent to the runtime.
+      userTemplates: { value: '[]' },
     },
     label: function () { return this.title || 'tessera'; },
     oneditprepare: function () {
+      // userTemplates has no field here on purpose: a dialog copy would overwrite what the builder applied meanwhile.
       // the values of before: 'tabs' (≤0.1) is the top bar, 'kiosk' (≤0.4) the top bar in kiosk by default (#151);
       // shown as they are now, nothing is written unless the dialog is saved
       const c = cleanNav(this);
@@ -369,13 +372,17 @@
   //   dashboard → editor  { source: 'tessera', type: 'hello' }
   //   editor → dashboard  { source: 'tessera', type: 'state', widgets, pages, apps, types }
   //   dashboard → editor  { source: 'tessera', type: 'apply', changes, deploy }
-  //   editor → dashboard  { source: 'tessera', type: 'applied', count, deployed }
+  //   apps[baseId].userTemplates carries that dashboard's inert, validated portable-template library.
+  //   apps[baseId].userTemplatesUnreadable is true when the stored library does not validate (future version, edited by
+  //   hand, over the caps): userTemplates is then [] and must not be written back; the editor refuses an apply that would.
+  //   editor → dashboard  { source: 'tessera', type: 'applied', count, deployed, rejected? }
+  //   `rejected` (a reason) means the request was refused as a whole: nothing was applied and the builder keeps its edits.
   //   editor → dashboard  { source: 'tessera', type: 'types', types } when a node set is enabled/disabled
   // Changes become regular editor edits: undoable (Ctrl+Z) and applied on Deploy.
   // Bump BRIDGE whenever the messages below change. The builder compares it
   // with its own: an editor tab opened before an upgrade keeps running the old
   // code until it is reloaded, and would otherwise ignore new fields silently.
-  const BRIDGE = 25;
+  const BRIDGE = 27;
   const WIDGETS = ['button', 'switch', 'slider', 'stat', 'gauge', 'chart', 'text', 'status', 'progress', 'dropdown', 'input', 'notification', 'table', 'form', 'alarms', 'bar', 'pie', 'datetime', 'image', 'camera', 'embed', 'template', 'section'].map((t) => 'tessera-' + t);
   // Extension packages (#69) register their own widget types with `tessera: true`
   // in the node definition. Their widget type is the node type, unprefixed.
@@ -481,6 +488,7 @@
   const PAGE_KEYS = ['layout', 'regions', 'fit', 'fullWidth', 'title', 'order', 'icon'];
   const NAV_IDS = NAV_STYLES.map((n) => n.id);
   const windows = new Set();
+  const windowApps = new Map();
 
   // Widget types the editor can create: a type is missing when its node set is
   // disabled in Manage palette. The builder hides those from its palette.
@@ -495,7 +503,10 @@
     clearTimeout(typesTimer);
     typesTimer = setTimeout(() => {
       windows.forEach((w) => {
-        if (w.closed) return windows.delete(w);
+        if (w.closed) {
+          windowApps.delete(w);
+          return windows.delete(w);
+        }
         w.postMessage({ source: 'tessera', type: 'types', types: enabledTypes() }, location.origin);
       });
     }, 100);
@@ -668,10 +679,106 @@
     return mapping;
   }
 
+  // This bridge-only shape guard mirrors the portable document's public structure. The builder still runs the catalog-aware model validator before use.
+  const TEMPLATE_LAYOUTS = {
+    grid: ['main'],
+    'sidebar-left': ['side', 'main'],
+    'sidebar-right': ['main', 'side'],
+    band: ['band', 'main'],
+    'band-sidebar': ['band', 'main', 'side'],
+    'three-columns': ['left', 'main', 'right'],
+    'two-columns': ['main', 'col2'],
+  };
+  const TEMPLATE_REGIONS = ['main', 'side', 'band', 'left', 'right', 'col2'];
+  const TEMPLATE_ITEM_KEYS = [
+    'id', 'type', 'width', 'height', 'order', 'region', 'col', 'row', 'hideOn', 'phoneOrder', 'phoneHeight', 'props', 'section',
+  ];
+  const TEMPLATE_REQUIRED_ITEM_KEYS = TEMPLATE_ITEM_KEYS.filter((key) => key !== 'section');
+  const TEMPLATE_SOURCE_KEYS = new Set(['template', 'script', 'code', 'source', 'javascript', 'html', 'topic', 'locked']);
+  const ownKey = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+  function plainObject(value) {
+    return !!value && typeof value === 'object' && !Array.isArray(value) && Object.prototype.toString.call(value) === '[object Object]';
+  }
+  function exactShape(value, allowed, required) {
+    return plainObject(value) && Object.keys(value).every((key) => allowed.includes(key)) && required.every((key) => ownKey(value, key));
+  }
+  function safeTemplateJson(value, depth) {
+    if (depth > 20) return false;
+    if (value === null || typeof value === 'string' || typeof value === 'boolean') return true;
+    if (typeof value === 'number') return Number.isFinite(value);
+    if (Array.isArray(value)) return value.every((item) => safeTemplateJson(item, depth + 1));
+    if (!plainObject(value)) return false;
+    return Object.entries(value).every(([key, item]) =>
+      !['__proto__', 'prototype', 'constructor'].includes(key) && safeTemplateJson(item, depth + 1),
+    );
+  }
+  // Same bounds as the dashboard grid (cleanGridConfig): the values must survive cleaning unchanged.
+  function validTemplateGrid(g) {
+    if (!exactShape(g, ['cols', 'rowHeight'], ['cols', 'rowHeight'])) return false;
+    const c = cleanGridConfig({ gridCols: g.cols, rowHeight: g.rowHeight });
+    return c.gridCols === g.cols && c.rowHeight === g.rowHeight;
+  }
+  function validTemplateDocument(doc) {
+    if (!exactShape(doc, ['schema', 'version', 'kind', 'layout', 'grid', 'items'], ['schema', 'version', 'kind', 'layout', 'grid', 'items']) ||
+      !validTemplateGrid(doc.grid) ||
+      doc.schema !== 'tessera-user-template' || doc.version !== 1 || !['page', 'block'].includes(doc.kind) ||
+      (doc.kind === 'page' ? !TEMPLATE_LAYOUTS[doc.layout] : doc.layout !== null) ||
+      !Array.isArray(doc.items) || !doc.items.length || doc.items.length > 500 || !safeTemplateJson(doc, 0)) return false;
+    const ids = new Set();
+    for (const item of doc.items) {
+      const allowed = item?.type === 'template' ? TEMPLATE_ITEM_KEYS.concat(['sourceOmitted', 'omittedProps']) : TEMPLATE_ITEM_KEYS;
+      if (!exactShape(item, allowed, TEMPLATE_REQUIRED_ITEM_KEYS) || !/^i\d+$/.test(item.id) || ids.has(item.id) ||
+        typeof item.type !== 'string' || !/^[a-z0-9-]+$/.test(item.type) ||
+        !Number.isInteger(item.width) || item.width < 1 || item.width > 48 ||
+        !Number.isInteger(item.height) || item.height < 1 || item.height > 99 ||
+        !Number.isInteger(item.order) || item.order < 0 || item.order > 99 ||
+        !TEMPLATE_REGIONS.includes(item.region) || (doc.kind === 'page' && !TEMPLATE_LAYOUTS[doc.layout].includes(item.region)) ||
+        ![item.col, item.row].every((v) => v === null || Number.isInteger(v)) ||
+        (item.col !== null && (item.col < 0 || item.col > 47 || item.col + item.width > doc.grid.cols)) || (item.row !== null && (item.row < 0 || item.row > 999)) ||
+        !Array.isArray(item.hideOn) || item.hideOn.some((device) => !['phone', 'tablet'].includes(device)) ||
+        new Set(item.hideOn).size !== item.hideOn.length ||
+        (item.phoneOrder !== null && (!Number.isInteger(item.phoneOrder) || item.phoneOrder < 0 || item.phoneOrder > 999)) ||
+        (item.phoneHeight !== null && (!Number.isInteger(item.phoneHeight) || item.phoneHeight < 1 || item.phoneHeight > 99)) ||
+        !plainObject(item.props) || Object.keys(item.props).some((key) => TEMPLATE_SOURCE_KEYS.has(key)) ||
+        !safeTemplateJson(item.props, 0)) return false;
+      ids.add(item.id);
+      if ((TEMPLATE_LAYOUTS[doc.layout] && !TEMPLATE_LAYOUTS[doc.layout].includes(item.region)) ||
+        (['side', 'left', 'right'].includes(item.region) && (item.col !== null || item.row !== null)) ||
+        (item.type === 'section' && !['main', 'band', 'col2'].includes(item.region))) return false;
+      if (item.type === 'template' && (item.sourceOmitted !== true || !Array.isArray(item.omittedProps) ||
+        item.omittedProps.length !== 1 || item.omittedProps[0] !== 'template')) return false;
+    }
+    for (const item of doc.items) {
+      if (item.section === undefined) continue;
+      const section = doc.items.find((candidate) => candidate.id === item.section && candidate.type === 'section');
+      if (item.type === 'section' || !section || section.region !== item.region ||
+        section.col === null || section.row === null || item.col === null || item.row === null ||
+        item.col < section.col || item.row < section.row ||
+        item.col + item.width > section.col + section.width || item.row + item.height > section.row + section.height) return false;
+    }
+    return true;
+  }
+  function cleanUserTemplates(raw) {
+    try {
+      const value = typeof raw === 'string' ? JSON.parse(raw || '[]') : raw;
+      if (!Array.isArray(value) || value.length > 200) return null;
+      const ids = new Set();
+      for (const entry of value) {
+        if (!exactShape(entry, ['id', 'name', 'template'], ['id', 'name', 'template']) ||
+          typeof entry.id !== 'string' || !/^[\w-]{1,80}$/.test(entry.id) || ids.has(entry.id) ||
+          typeof entry.name !== 'string' || !entry.name.trim() || entry.name.length > 80 ||
+          !validTemplateDocument(entry.template)) return null;
+        ids.add(entry.id);
+      }
+      return JSON.stringify(value).length <= 1000000 ? value : null;
+    } catch (e) { return null; }
+  }
+
   function appState() {
     const out = {};
     RED.nodes.eachConfig((n) => {
       if (n.type !== 'tessera-base') return;
+      const stored = n.userTemplates == null || n.userTemplates === '' ? [] : cleanUserTemplates(n.userTemplates); // null = unreadable
       out[n.id] = {
         ...cleanNav(n),
         title: n.title || 'tessera',
@@ -687,9 +794,16 @@
         density: n.density || '',
         radius: n.radius || '',
         ...cleanGridConfig(n),
+        userTemplates: stored || [],
+        userTemplatesUnreadable: stored === null,
       };
     });
     return out;
+  }
+
+  function selectedAppState(appId) {
+    const apps = appState();
+    return appId ? (apps[appId] ? { [appId]: apps[appId] } : {}) : apps;
   }
 
   function pageState() {
@@ -711,6 +825,19 @@
   }
 
   function applyLayout(m) {
+    // Reject the whole request before any node edits if any app library is malformed.
+    const appUpdates = m.apps || {};
+    const refuse = (reason) => ({ invalid: true, reason: reason, count: 0, created: {}, createdPages: {}, deleted: 0, deletedPages: 0 });
+    if (typeof appUpdates !== 'object' || Array.isArray(appUpdates) || Object.entries(appUpdates).some(([, app]) =>
+      !app || typeof app !== 'object' || Array.isArray(app) ||
+      (Object.prototype.hasOwnProperty.call(app, 'userTemplates') && cleanUserTemplates(app.userTemplates) === null)
+    )) return refuse('the template library is invalid');
+    // never replace a stored library this editor cannot read (a newer version's, or edited by hand)
+    if (Object.entries(appUpdates).some(([id, app]) => {
+      const base = RED.nodes.node(id);
+      return Object.prototype.hasOwnProperty.call(app, 'userTemplates') && base && base.type === 'tessera-base' &&
+        base.userTemplates != null && base.userTemplates !== '' && cleanUserTemplates(base.userTemplates) === null;
+    })) return refuse('the stored template library is unreadable and was left untouched');
     const wasDirty = RED.nodes.dirty();
     const events = [];
     // New pages first: widgets created or moved in the same apply may use them.
@@ -800,6 +927,7 @@
       n.dirty = true;
     });
     Object.keys(apps || {}).forEach((id) => {
+      if (id !== m.appId) return;
       const n = RED.nodes.node(id);
       if (!n || n.type !== 'tessera-base') return;
       const old = {};
@@ -833,6 +961,17 @@
           n[k] = v;
         }
       });
+      // Per-base builder library: metadata is inert flow config, never part of the runtime protocol.
+      if (id === m.appId && Object.prototype.hasOwnProperty.call(apps[id], 'userTemplates')) {
+        const library = cleanUserTemplates(apps[id].userTemplates);
+        if (library !== null) {
+          const stored = JSON.stringify(library);
+          if (n.userTemplates !== stored) {
+            old.userTemplates = n.userTemplates;
+            n.userTemplates = stored;
+          }
+        }
+      }
       // the grid (#74, #148); the builder converts widget geometry in the same apply
       const grid = cleanGridConfig(apps[id]);
       const had = cleanGridConfig(n);
@@ -999,14 +1138,29 @@
     if (!known) return;
     windows.add(e.source);
     const reply = (msg) => e.source.postMessage(Object.assign({ source: 'tessera' }, msg), e.origin);
-    if (m.type === 'hello') reply({ type: 'state', bridge: BRIDGE, widgets: widgetState(), pages: pageState(), apps: appState(), types: enabledTypes() });
+    if (m.type === 'hello' && m.appId === undefined) {
+      reply({ type: 'state', bridge: BRIDGE });
+      return;
+    }
+    if (m.type === 'hello') {
+      const app = RED.nodes.node(m.appId);
+      const pinnedApp = windowApps.get(e.source);
+      if (!app || app.type !== 'tessera-base' || (pinnedApp && pinnedApp !== m.appId)) return;
+      windowApps.set(e.source, m.appId);
+      reply({ type: 'state', bridge: BRIDGE, widgets: widgetState(), pages: pageState(), apps: selectedAppState(m.appId), types: enabledTypes() });
+    }
     if (m.type === 'apply') {
+      // a defined appId equal to the one this window pinned with its hello (undefined must not match an unpinned window)
+      if (!m.appId || windowApps.get(e.source) !== m.appId) {
+        reply({ type: 'applied', count: 0, rejected: 'this builder window is not linked to the dashboard', deployed: false, created: {}, createdPages: {} });
+        return;
+      }
       const res = applyLayout(m);
       const count = res.count;
       const made = Object.keys(res.created).length;
       const pagesMade = Object.keys(res.createdPages).length;
       let deployed = false;
-      if (m.deploy && RED.nodes.dirty()) {
+      if (!res.invalid && m.deploy && RED.nodes.dirty()) {
         RED.actions.invoke('core:deploy-flows');
         deployed = true;
       }
@@ -1019,7 +1173,10 @@
         if (!parts.length) parts.push('layout updated');
         RED.notify('Tessera: ' + parts.join(', ') + (deployed ? '. Deploying…' : made ? '. Wire them to your logic and deploy.' : '. Deploy to publish.'), 'success');
       }
-      reply({ type: 'applied', count: count, deployed: deployed, created: res.created, createdPages: res.createdPages });
+      reply(Object.assign(
+        { type: 'applied', count: count, deployed: deployed, created: res.created, createdPages: res.createdPages },
+        res.invalid ? { rejected: res.reason || 'the template library is invalid' } : {}
+      ));
     }
   });
 
