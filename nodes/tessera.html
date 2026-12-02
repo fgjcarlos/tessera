@@ -378,9 +378,10 @@
   //   editor → dashboard  { source: 'tessera', type: 'applied', count, deployed, rejected? }
   //   `rejected` (a reason) means the request was refused as a whole: nothing was applied and the builder keeps its edits.
   //   editor → dashboard  { source: 'tessera', type: 'types', types } when a node set is enabled/disabled
-  //   dashboard → editor  { source: 'tessera', type: 'media', id, op, name?, to?, body? } media library (#108):
+  //   dashboard → editor  { source: 'tessera', type: 'media', id, appId, op, name?, to?, body? } media library (#108):
   //     op is 'list', 'upload' (body: the file as an ArrayBuffer, transferred), 'rename' (to) or 'delete'; this
-  //     tab makes the authenticated admin call and answers the same id.
+  //     tab makes the authenticated admin call and answers the same id. Only a window pinned by its hello to that
+  //     same dashboard (windowApps) is served.
   //   editor → dashboard  { source: 'tessera', type: 'media', id, ok, status, data?, error? }
   // Changes become regular editor edits: undoable (Ctrl+Z) and applied on Deploy.
   // Bump BRIDGE whenever the messages below change. The builder compares it
@@ -1150,6 +1151,12 @@
       );
     return false;
   }
+  // A window may touch the library only after its hello pinned it to a dashboard of this editor: the same guard the
+  // apply message uses. The name `tessera-layout` alone is not a credential (any same-origin window can take it, and
+  // the name fallback above exists only to reopen a builder that outlived a reload of this tab).
+  function mediaGateOk(m, source, apps) {
+    return !!(m && typeof m.appId === 'string' && m.appId && apps.get(source) === m.appId);
+  }
   function mediaHeaders() {
     const headers = { 'Node-RED-API-Version': 'v2' };
     const tokens = RED.settings.get('auth-tokens'); // what the editor's own admin calls send when tokens are on
@@ -1202,8 +1209,13 @@
     windows.add(e.source);
     const reply = (msg) => e.source.postMessage(Object.assign({ source: 'tessera' }, msg), e.origin);
     if (m.type === 'media') {
-      // the trust boundary: only the operations above, only names the store accepts, and only from a builder window
+      // the trust boundary: only a builder this tab pinned to a dashboard, only the operations below, only names the
+      // store accepts. A window that merely has the name, or a builder of another dashboard, gets a refusal.
       const id = typeof m.id === 'number' ? m.id : 0;
+      if (!mediaGateOk(m, e.source, windowApps)) {
+        reply({ type: 'media', id: id, ok: false, status: 403, error: 'this window is not the builder of this dashboard' });
+        return;
+      }
       if (!mediaMessageOk(m)) {
         reply({ type: 'media', id: id, ok: false, status: 400, error: 'invalid media request' });
         return;

@@ -3,6 +3,7 @@
 // nodes/tessera.html, which makes the authenticated call) and the answer arrives as a `media` message, handed to
 // onMediaReply by the builder's message listener (layout.svelte.js). Builder chunk only.
 
+import { ui } from './store.svelte.js';
 import { layout } from './edit-state.svelte.js';
 
 /** The open library dialog: what it shows and which inspector field it fills. */
@@ -45,7 +46,8 @@ function send(msg, transfer = []) {
       reject(new Error('The Node-RED editor did not answer. Reload it and try again.'));
     }, TIMEOUT);
     pending.set(id, { resolve, reject, timer });
-    editor.postMessage({ source: 'tessera', type: 'media', id, ...msg }, location.origin, transfer);
+    // appId: the editor serves media only to a window its own hello pinned to this dashboard (the guard `apply` uses)
+    editor.postMessage({ source: 'tessera', type: 'media', id, appId: ui.app?.id, ...msg }, location.origin, transfer);
   });
 }
 

@@ -77,3 +77,22 @@ test('the editor bridge checks the same names and only the four media operations
   assert.match(html, /type === 'media'/);
   assert.match(html, /source: 'tessera', type: 'media'/);
 });
+
+test('media calls need a builder the editor pinned to a dashboard: the window name is not a credential', () => {
+  const html = read('nodes/tessera.html');
+  const m = html.match(/\/\/ media:names\n([\s\S]*?)\/\/ \/media:names/);
+  assert.ok(m, 'nodes/tessera.html has a `// media:names` block');
+  const { mediaGateOk } = new Function(`${m[1]}; return { mediaGateOk };`)();
+  assert.equal(typeof mediaGateOk, 'function');
+  const pinned = new Map();
+  const builder = { name: 'tessera-layout' };
+  const forged = { name: 'tessera-layout' }; // a same-origin window that only took the name
+  assert.equal(mediaGateOk({ op: 'list', appId: 'base' }, builder, pinned), false, 'it never said hello');
+  pinned.set(builder, 'base');
+  assert.equal(mediaGateOk({ op: 'list', appId: 'base' }, builder, pinned), true);
+  assert.equal(mediaGateOk({ op: 'list', appId: 'other' }, builder, pinned), false, 'a builder of another dashboard');
+  assert.equal(mediaGateOk({ op: 'list' }, builder, pinned), false, 'no appId');
+  assert.equal(mediaGateOk({ op: 'list', appId: '' }, builder, pinned), false, 'empty appId');
+  assert.equal(mediaGateOk({ op: 'delete', name: 'logo.png', appId: 'base' }, forged, pinned), false, 'the name alone');
+  assert.equal(mediaGateOk(null, builder, pinned), false);
+});

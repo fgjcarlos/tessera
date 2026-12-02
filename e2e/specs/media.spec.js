@@ -83,6 +83,37 @@ test('media library: upload by picker and drop, pick, Apply & deploy, rename, de
   expect(stored).toContain('<rect');
   expect(stored).not.toMatch(/script|onload/i);
 
+  // --- a same-origin window that only took the builder's window name is not a builder: its media call is refused
+  // (the name fallback exists to reopen a builder after a reload, not to authenticate the admin API)
+  await editor.evaluate(() => {
+    const f = document.createElement('iframe');
+    f.id = 'e2e-forged-builder';
+    f.name = 'tessera-layout'; // the one thing the editor's name fallback looks at
+    f.src = '/tessera/icons/index.json'; // a document of this origin, like any window the editor serves
+    f.style.display = 'none';
+    document.body.appendChild(f);
+  });
+  let forged;
+  for (let i = 0; i < 40 && !forged; i++) {
+    forged = editor.frames().find((fr) => fr !== editor.mainFrame() && fr.name() === 'tessera-layout');
+    if (!forged) await editor.waitForTimeout(50);
+  }
+  expect(forged, 'the forged window').toBeTruthy();
+  await expect.poll(() => forged.url(), { timeout: 10_000 }).toContain('icons/index.json');
+  const refused = await forged.evaluate(
+    (name) =>
+      new Promise((resolve) => {
+        addEventListener('message', (e) => resolve(e.data));
+        parent.postMessage({ source: 'tessera', type: 'media', id: 7, op: 'delete', name }, location.origin);
+        setTimeout(() => resolve('no answer'), 5000);
+      }),
+    PNG_NAME,
+  );
+  await editor.evaluate(() => document.getElementById('e2e-forged-builder')?.remove());
+  expect(refused).toMatchObject({ type: 'media', ok: false, status: 403 });
+  expect((await request.get(`/tessera/media/${PNG_NAME}`)).status(), 'the file is still there').toBe(200);
+  await expect(png).toBeVisible();
+
   // --- pick the PNG: the field holds its URL relative to the dashboard, the dialog closes
   await png.click();
   await expect(dialog).toHaveCount(0);
