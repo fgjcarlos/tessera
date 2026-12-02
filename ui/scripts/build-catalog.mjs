@@ -143,7 +143,10 @@ export async function buildCatalog() {
     app: {
       node: 'tessera-base',
       note: 'one per Node-RED instance: the dashboard app, served at /<path>/',
-      config: configOf(defaults['tessera-base']),
+      // userTemplates is the builder's own storage (a JSON library), not config for tools to write
+      config: configOf(
+        Object.fromEntries(Object.entries(defaults['tessera-base']).filter(([k]) => k !== 'userTemplates')),
+      ),
       nav: NAV_STYLES.map((n) => ({ value: n.id, label: n.label })),
       navDeprecated: [
         {
