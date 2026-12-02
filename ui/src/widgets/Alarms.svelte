@@ -120,7 +120,7 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 8px 10px;
-    padding: 12px 14px 10px 16px;
+    padding: calc(12px * var(--pad-k)) calc(14px * var(--pad-k)) 10px calc(16px * var(--pad-k));
     border-bottom: 1px solid var(--line);
   }
   .title {
@@ -161,7 +161,7 @@
   .tabs {
     display: flex;
     padding: 2px;
-    border-radius: 8px;
+    border-radius: var(--r-8);
     background: var(--surface-2);
     border: 1px solid var(--line);
   }
@@ -171,7 +171,7 @@
     gap: 5px;
     height: 26px;
     padding: 0 10px;
-    border-radius: 6px;
+    border-radius: var(--r-6);
     font-size: 12.5px;
     font-weight: 500;
     color: var(--muted);
@@ -191,7 +191,7 @@
     place-items: center;
     width: 30px;
     height: 30px;
-    border-radius: 8px;
+    border-radius: var(--r-8);
     color: var(--muted);
   }
   .icon-btn:hover {
@@ -205,7 +205,7 @@
     gap: 5px;
     height: 30px;
     padding: 0 12px;
-    border-radius: 8px;
+    border-radius: var(--r-8);
     border: 1px solid color-mix(in srgb, var(--t, var(--accent)) 45%, transparent);
     background: color-mix(in srgb, var(--t, var(--accent)) 12%, transparent);
     color: var(--fg);
@@ -262,7 +262,7 @@
     place-items: center;
     width: 32px;
     height: 32px;
-    border-radius: 9px;
+    border-radius: var(--r-9);
     background: color-mix(in srgb, var(--t) 15%, transparent);
     color: var(--t);
   }

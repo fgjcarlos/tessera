@@ -10,6 +10,19 @@ const { cleanGridConfig } = require('./lib/shared/grid');
 const { cleanNav } = require('./lib/shared/rules');
 const { cleanBrand } = require('./lib/brand');
 
+// why a branding/style field was dropped (nodes/lib/brand.js), for the log
+const REJECTED_WHY = {
+  logo: 'logos: a relative path or http(s) URL',
+  css: 'up to 50000 characters',
+  font: 'one of humanist, geometric, serif, mono, custom or empty',
+  fontFamily: 'custom font: 1-60 letters, digits, spaces, - or _',
+  fontUrl:
+    'custom font: a path served by Node-RED ending in .woff2, e.g. /fonts/plant.woff2; no URL, query or special characters',
+  density: 'compact or empty',
+  radius: 'none, small, large or empty',
+};
+REJECTED_WHY.logoDark = REJECTED_WHY.logo;
+
 module.exports = function (RED) {
   const { hub, registered, mountStatic, cleanRegions, num, pick, toBool, PAGE_LAYOUTS, defineWidget } = tessera(RED);
 
@@ -18,8 +31,7 @@ module.exports = function (RED) {
     const p = (config.path || 'tessera').replace(/^\/+|\/+$/g, '') || 'tessera';
     // accent (a preset or a #hex), logo, logoDark, shortName and the `brand` version of the stylesheet (#93)
     const brand = cleanBrand(config);
-    for (const k of brand.rejected)
-      RED.log.warn(`[tessera] ${k} ignored (logos: a relative path or http(s) URL; css: up to 50000 characters)`);
+    for (const k of brand.rejected) RED.log.warn(`[tessera] ${k} ignored (${REJECTED_WHY[k]})`);
     hub.brand = brand.sheet;
     hub.app = {
       title: config.title || 'tessera',

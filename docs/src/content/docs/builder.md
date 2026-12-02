@@ -157,7 +157,7 @@ The **Settings** button in the toolbar (*Dashboard settings*) opens one dialog w
 | --- | --- | --- |
 | **Layout** | the page's template (seven: grid, sidebars, bands, columns), *Fit to screen* and *Full width*; the grid preset, columns and row height, and the columns of the Tablet and Phone previews | the page (*This page*); the grid and the devices (*All pages*) |
 | **Navigation** | the navigation style (top bar, sidebar, sidebar + top bar) and *Kiosk by default* (full screen) | *All pages* |
-| **Appearance** | the **theme**, the **accent** and the branding: **title**, **short name** and **logos** | *Dashboard* |
+| **Appearance** | the **theme**, the **accent**, the branding (**title**, **short name** and **logos**) and the **style**: **font**, **density** and **corner radius** | *Dashboard* |
 | **Advanced** | the **custom CSS** (unsupported) | *Dashboard* |
 
 A label next to each group says what it changes: *This page*, *All pages* or *Dashboard*. Details in [Layout](/tessera/concepts/layout/).
@@ -177,6 +177,20 @@ The tabs are the [WAI-ARIA tab pattern](https://www.w3.org/WAI/ARIA/apg/patterns
 The *Appearance* tab has the **accent** (the four presets, a hex field and a colour picker), the **title**, the **short name**, the **logo** and the **logo for the dark theme** (a path such as `/logo.svg` or an `http(s)` address); the advanced, **unsupported** **custom CSS** is in *Advanced*. Each field takes its value when you leave it (Tab or Enter); one the runtime would drop (`javascript:`, `data:`, `//host`, a colour that is not a preset or `#rrggbb`, text over the limits) is refused with the reason and the draft keeps what it had.
 
 Like any other change these are drafts: undo, redo and *Revert* work on them, and **Apply** writes them to the app node (`tessera-base`) as one undoable edit in the Node-RED editor, the same fields as its dialog. The canvas previews the accent (with the same text-on-accent and soft colours the dashboard gets, in both themes), the title and the logos before you apply. The **custom CSS** shows on the dashboard after **Apply & deploy**. See [Branding](/tessera/concepts/theming/#branding).
+
+### Style: font, density and corner radius
+
+![The Appearance tab of Dashboard settings scrolled to its Style group: Serif, Compact and a Large corner radius are chosen, each changed control has a dot, and a sample tile pinned at the bottom shows the result](/tessera/img/builder-style.jpg)
+
+*The Style group, with a non-default choice: the sample at the bottom follows it.*
+
+The *Style* group at the end of the *Appearance* tab has three controls, each a row of buttons:
+
+- **Font**: System, Humanist, Geometric, Serif, Monospace (each button is drawn in its own stack) or **Custom (woff2)**, which asks for a **Family name** and a **Font file** (a path that starts with `/`, such as `/fonts/plant.woff2`, served by Node-RED through `httpStatic`; one the runtime would drop is flagged *Not applied* with the reason and never previewed).
+- **Density**: Normal or Compact.
+- **Corner radius**: None, Small, Normal or Large.
+
+A sample tile pinned at the bottom of the tab shows the draft, and the canvas previews it too. The preview is **only the dashboard**: the palette, the inspector, the toolbar and the dialog keep their own look, also when a font is already deployed. **Normal** (and **System**) is today's look; picking it again takes the setting back to the default. They are drafts like the branding (undo, redo, *Revert*, a dot per changed control, and **Apply** writes them to `tessera-base` as one undoable edit). See [Font, density and corner radius](/tessera/concepts/theming/#font-density-and-corner-radius).
 
 ## Preview on tablet and phone
 

@@ -106,12 +106,82 @@ function cleanLogo(v) {
   return /^([a-z][a-z0-9+.-]*:|\/\/)/i.test(u) ? '' : u;
 }
 
+// Dashboard style (#165): the font stacks and token factors tessera-base can pick. `base` is --font-sans in
+// ui/src/tokens.css (the 'System' look, which emits nothing). The stacks are common system fonts (the CC0
+// "modern font stacks"): no web font is downloaded. The builder mirrors this table (a test keeps them equal).
+const STYLE = {
+  base: "'Inter Variable', ui-sans-serif, system-ui, sans-serif",
+  fonts: {
+    humanist: "Seravek, 'Gill Sans Nova', Ubuntu, Calibri, 'DejaVu Sans', source-sans-pro, sans-serif",
+    geometric: "Avenir, Montserrat, Corbel, 'URW Gothic', source-sans-pro, sans-serif",
+    serif: "Charter, 'Bitstream Charter', 'Sitka Text', Cambria, serif",
+    mono: "ui-monospace, 'Cascadia Code', 'Source Code Pro', Menlo, Consolas, 'DejaVu Sans Mono', monospace",
+  },
+  density: { compact: { '--pad-k': '.625', '--gap-k': '.67', '--ctl-k': '.82' } }, // '' = normal: all 1
+  radius: { none: '0', small: '.45', large: '1.55' }, // '' = normal: 1
+};
+
+/**
+ * A font file for @font-face: a same-origin path (served by Node-RED, e.g. httpStatic) ending in .woff2, '' when
+ * it is anything else. This text goes into a stylesheet, so it is an allow-list, not a block-list: no scheme,
+ * no //host, no query, no space, quote, parenthesis, backslash, brace or control character can get through.
+ */
+function cleanFontUrl(v) {
+  const u = typeof v === 'string' ? v.trim() : '';
+  return u.length <= MAX_URL && !u.startsWith('//') && /^[A-Za-z0-9._~/%+@-]*[A-Za-z0-9_~%+@-]\.woff2$/i.test(u)
+    ? u
+    : '';
+}
+
+/** The family name for the custom font: 1-60 letters, digits, spaces, - and _ ('' otherwise); safe inside a CSS string. */
+function cleanFontFamily(v) {
+  const f = typeof v === 'string' ? v.trim() : '';
+  return /^[A-Za-z0-9 _-]{1,60}$/.test(f) ? f : '';
+}
+
+/** The style rules (font, density, radius) of a tessera-base config: { css: [rule…], rejected: [field…] }. */
+function cleanStyle(config) {
+  const css = [];
+  const rejected = [];
+  const pick = (key, table) => {
+    const v = config[key];
+    if (v === undefined || v === null || v === '') return undefined;
+    if (typeof v === 'string' && Object.hasOwn(table, v)) return table[v];
+    rejected.push(key);
+  };
+  if (config.font === 'custom') {
+    const family = cleanFontFamily(config.fontFamily);
+    const url = cleanFontUrl(config.fontUrl);
+    if (!family) rejected.push('fontFamily');
+    if (!url) rejected.push('fontUrl');
+    if (family && url)
+      css.push(
+        `@font-face{font-family:"${family}";src:url("${url}") format("woff2");font-display:swap}`,
+        `:root{--font-sans:"${family}", ${STYLE.base}}`,
+      );
+  } else {
+    const stack = pick('font', STYLE.fonts);
+    if (stack) css.push(`:root{--font-sans:${stack}}`);
+  }
+  const density = pick('density', STYLE.density);
+  if (density)
+    css.push(
+      `:root{${Object.entries(density)
+        .map(([k, v]) => `${k}:${v}`)
+        .join(';')}}`,
+    );
+  const radius = pick('radius', STYLE.radius);
+  if (radius) css.push(`:root{--radius-k:${radius}}`);
+  return { css, rejected };
+}
+
 const rule = (theme, t) =>
   `[data-theme='${theme}'][data-accent^='#']{--accent:${t.accent};--accent-fg:${t.fg};--accent-soft:${t.soft};--series-1:${t.accent}}`;
 
 /**
  * What tessera-base's branding fields become: `app` (merged into the `init` app object, only what is set),
  * `sheet` (the stylesheet text, '' when there is none) and `rejected` (the fields that were dropped).
+ * Font, density and radius (#165) add their `:root` rules after the accent ramp and before the hook.
  * `app.brand` is a hash of the sheet ('' when there is none): the browser puts it in the stylesheet URL, so a deploy refreshes it.
  */
 function cleanBrand(config) {
@@ -130,7 +200,12 @@ function cleanBrand(config) {
 
   const hook = css.length > MAX_CSS ? '' : css;
   const ramp = accent.startsWith('#') ? accentRamp(accent) : null;
-  const sheet = [ramp && rule('dark', ramp.dark), ramp && rule('light', ramp.light), hook].filter(Boolean).join('\n');
+  const style = cleanStyle(config);
+  rejected.push(...style.rejected);
+  // the hook goes last, so the author can still override anything
+  const sheet = [ramp && rule('dark', ramp.dark), ramp && rule('light', ramp.light), ...style.css, hook]
+    .filter(Boolean)
+    .join('\n');
   app.brand = sheet ? crypto.createHash('sha1').update(sheet).digest('hex').slice(0, 8) : ''; // '': no stylesheet
   return { app, sheet, rejected };
 }
@@ -138,4 +213,13 @@ function cleanBrand(config) {
 /** index.html with the stylesheet version in the URL of its brand link (ui/index.html): the first paint is already branded. */
 const withBrandVersion = (html, version) => html.replace('href="brand.css"', `href="brand.css?v=${version}"`);
 
-module.exports = { withBrandVersion, accentRamp, cleanAccent, cleanLogo, cleanBrand };
+module.exports = {
+  withBrandVersion,
+  accentRamp,
+  cleanAccent,
+  cleanLogo,
+  cleanBrand,
+  cleanFontUrl,
+  cleanFontFamily,
+  STYLE,
+};

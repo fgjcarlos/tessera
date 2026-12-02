@@ -25,6 +25,11 @@ const TAB = {
   shortName: 'appearance',
   logo: 'appearance',
   logoDark: 'appearance',
+  font: 'appearance', // the dashboard style (#165)
+  fontFamily: 'appearance',
+  fontUrl: 'appearance',
+  density: 'appearance',
+  radius: 'appearance',
   css: 'advanced',
 };
 export const FIELDS = Object.keys(TAB);

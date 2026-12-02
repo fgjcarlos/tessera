@@ -20,7 +20,7 @@
 </script>
 
 <div
-  class="tile flex h-full flex-col justify-center gap-1 overflow-hidden px-5 py-3"
+  class="tile flex h-full flex-col justify-center gap-1 overflow-hidden px-(--pad-lg) py-(--pad-sm)"
   style:text-align={align}
   role="status"
   aria-live="polite"
@@ -95,7 +95,7 @@
   }
   .rich :global(code) {
     padding: 0.05em 0.35em;
-    border-radius: 5px;
+    border-radius: var(--r-5);
     background: var(--surface-3);
     font-size: 0.88em;
   }

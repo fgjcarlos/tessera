@@ -24,7 +24,7 @@
   }
 </script>
 
-<div class="tile flex h-full flex-col justify-center gap-3 px-5">
+<div class="tile flex h-full flex-col justify-center gap-(--gap-lg) px-(--pad-lg)">
   <div class="flex items-baseline justify-between gap-3">
     <span class="truncate text-[15px] font-medium" data-inline="label">{w.props.label}</span>
     <span class="num shrink-0 text-lg font-semibold tracking-tight">

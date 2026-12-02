@@ -20,11 +20,11 @@
   aria-checked={on}
   onclick={toggle}
   disabled={w.props.disabled}
-  class="tile flex h-full w-full items-center gap-4 px-5 text-left transition-colors hover:border-line-strong disabled:opacity-50"
+  class="tile flex h-full w-full items-center gap-4 px-(--pad-lg) text-left transition-colors hover:border-line-strong disabled:opacity-50"
 >
   {#if w.props.icon}
     <span
-      class="grid size-10 shrink-0 place-items-center rounded-xl transition-colors duration-200 {on
+      class="grid size-10 shrink-0 place-items-center rounded-(--r-12) transition-colors duration-200 {on
         ? 'bg-accent-soft text-accent'
         : 'bg-surface-3 text-muted'}"
     >

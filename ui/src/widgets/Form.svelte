@@ -178,7 +178,7 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    padding: 12px 16px 4px;
+    padding: calc(12px * var(--pad-k)) calc(16px * var(--pad-k)) 4px;
   }
   .title {
     flex: 1;
@@ -221,7 +221,7 @@
     align-content: start;
     gap: 10px 14px;
     min-height: 0;
-    padding: 8px 16px 12px;
+    padding: 8px calc(16px * var(--pad-k)) calc(12px * var(--pad-k));
     overflow: auto;
   }
   .empty {
@@ -254,8 +254,8 @@
     position: relative;
     display: flex;
     align-items: center;
-    height: 38px;
-    border-radius: 9px;
+    height: var(--ctl-h);
+    border-radius: var(--r-9);
     border: 1px solid var(--line-strong);
     background: var(--surface-2);
     transition:
@@ -330,9 +330,9 @@
     align-items: center;
     justify-content: space-between;
     gap: 10px;
-    height: 38px;
+    height: var(--ctl-h);
     padding: 0 10px 0 12px;
-    border-radius: 9px;
+    border-radius: var(--r-9);
     border: 1px solid var(--line-strong);
     background: var(--surface-2);
     text-align: left;
@@ -381,7 +381,7 @@
     display: flex;
     justify-content: flex-end;
     gap: 8px;
-    padding: 10px 16px 12px;
+    padding: 10px calc(16px * var(--pad-k)) calc(12px * var(--pad-k));
     border-top: 1px solid var(--line);
   }
   .btn {
@@ -389,9 +389,9 @@
     align-items: center;
     justify-content: center;
     min-width: 88px;
-    height: 36px;
+    height: calc(36px * var(--ctl-k));
     padding: 0 16px;
-    border-radius: 9px;
+    border-radius: var(--r-9);
     font-size: 13.5px;
     font-weight: 550;
     white-space: nowrap;

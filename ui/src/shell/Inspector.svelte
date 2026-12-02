@@ -309,7 +309,7 @@
 {/snippet}
 
 {#if open}
-  <aside class="inspector" style:width="{WIDTH}px" aria-label="Properties">
+  <aside class="inspector bui" style:width="{WIDTH}px" aria-label="Properties">
     <header>
       {#if sel.length === 1}
         {@const c = CATALOG[sel[0].type]}
@@ -558,7 +558,9 @@
             <button class="link" onclick={() => openSettings()}>
               <Icon name="settings" size={14} /> Dashboard settings…
             </button>
-            <p class="note">Grid, navigation, theme, accent, title, logos and custom CSS.</p>
+            <p class="note">
+              Grid, navigation, theme, accent, title, logos, font, density, corner radius and custom CSS.
+            </p>
           </section>
         {/if}
       {/if}

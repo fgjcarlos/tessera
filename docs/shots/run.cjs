@@ -29,6 +29,13 @@ const withBrand = (theme) =>
       : n,
   );
 
+// The style example (#165): a serif font (a system stack that renders distinctly on Linux), compact spacing and a large radius.
+const withStyle = FLOW.map((n) =>
+  n.type === 'tessera-base'
+    ? { ...n, nav: 'topbar', theme: 'dark', font: 'serif', density: 'compact', radius: 'large' }
+    : n,
+);
+
 // Writes `name`.jpg: the highest quality (from 88 down) that fits MAX_BYTES. A shot is taken until
 // three in a row are identical, so a transition or a late repaint cannot end up in the file.
 async function shot(page, name, { clip, locator } = {}) {
@@ -126,6 +133,18 @@ async function dashboardShots(context, api, base) {
     await shot(page, `theming-branding-${theme}`, { clip: { x: 0, y: 0, width: 1280, height: 620 } });
     await page.close();
   }
+
+  // style: serif + compact + large corners (dark theme)
+  await deployFlows(api, withStyle);
+  page = await context.newPage();
+  await page.setViewportSize(desktop);
+  await page.goto(`${base}/tessera/#/overview`);
+  await page.locator('[data-cell]').first().waitFor();
+  await page.getByText('24.3').first().waitFor();
+  await page.waitForFunction(() => document.querySelector('canvas, .u-over'));
+  await page.waitForFunction(() => getComputedStyle(document.body).fontFamily.startsWith('Charter'));
+  await shot(page, 'theming-style', { clip: { x: 0, y: 0, width: 1280, height: 620 } });
+  await page.close();
 }
 
 // The README screenshots: the dashboard in a window with a title bar, at 2x, as PNG.
@@ -339,6 +358,26 @@ async function builderShots(context, api, base) {
   await control.getByTitle('Revert unapplied changes').click();
   await control.getByText('No changes').waitFor();
   await control.getByRole('tab', { name: 'Widgets' }).click();
+
+  // Appearance → Style with a non-default choice (drafts: the sample at the bottom follows them)
+  await control.getByTitle('Dashboard settings').click();
+  await dialog.getByRole('tab', { name: 'Appearance' }).click();
+  for (const [group, option] of [
+    ['Font', 'Serif'],
+    ['Density', 'Compact'],
+    ['Corner radius', 'Large'],
+  ])
+    await dialog
+      .getByRole('radiogroup', { name: group, exact: true })
+      .getByRole('radio', { name: option, exact: true })
+      .click();
+  await dialog.getByRole('heading', { name: /^Style/ }).scrollIntoViewIfNeeded();
+  await dialog.getByRole('tab', { name: /Appearance/ }).focus();
+  await control.mouse.move(1000, 1070);
+  await shot(control, 'builder-style', { clip: await around(control, [dialog]) });
+  await control.keyboard.press('Escape');
+  await control.getByTitle('Revert unapplied changes').click();
+  await control.getByText('No changes').waitFor();
 
   // a page made from the Control panel template, then applied: the nodes land in the Tessera UI flow
   await builder.evaluate(() => globalThis.__seedRandom(0x2f6e2b1));

@@ -164,7 +164,7 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    padding: 12px 16px 4px;
+    padding: calc(12px * var(--pad-k)) calc(16px * var(--pad-k)) 4px;
   }
   .title {
     flex: 1;
@@ -184,7 +184,7 @@
     justify-content: center;
     gap: 10px;
     min-height: 0;
-    padding: 4px 16px 12px;
+    padding: 4px calc(16px * var(--pad-k)) calc(12px * var(--pad-k));
     overflow: hidden;
   }
   .body.side {
@@ -310,7 +310,7 @@
   .dot {
     width: 9px;
     height: 9px;
-    border-radius: 3px;
+    border-radius: var(--r-3);
   }
   .name {
     overflow: hidden;

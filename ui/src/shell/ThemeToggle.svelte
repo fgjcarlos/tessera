@@ -5,7 +5,7 @@
 
 <button
   onclick={toggle}
-  class="grid size-8 place-items-center rounded-lg text-muted transition-colors hover:bg-surface-2 hover:text-fg"
+  class="grid size-8 place-items-center rounded-(--r-8) text-muted transition-colors hover:bg-surface-2 hover:text-fg"
   aria-label="Toggle theme"
   title="Toggle theme"
 >

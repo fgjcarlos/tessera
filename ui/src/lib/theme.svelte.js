@@ -10,8 +10,8 @@ function load() {
 }
 
 const media = typeof window !== 'undefined' ? window.matchMedia('(prefers-color-scheme: dark)') : null;
-// app: the builder's draft app theme (live preview), else the deployed one
-export const theme = $state({ pref: load(), system: media?.matches === false ? 'light' : 'dark', app: null });
+// app: the builder's draft app theme (live preview), else the deployed one; font: the draft font (charts redraw on it)
+export const theme = $state({ pref: load(), system: media?.matches === false ? 'light' : 'dark', app: null, font: '' });
 media?.addEventListener('change', (e) => (theme.system = e.matches ? 'dark' : 'light'));
 
 /** Effective theme: viewer choice > app default > system. */
@@ -26,3 +26,8 @@ export function toggle() {
     localStorage.setItem(KEY, theme.pref);
   } catch {}
 }
+
+// A font that arrived after the charts drew (a deploy's brand.css, a web font finishing): they redraw their axes
+let fonts = 0;
+export const fontChanged = () => (theme.font = `live${++fonts}`);
+if (typeof document !== 'undefined') document.fonts?.addEventListener('loadingdone', fontChanged);

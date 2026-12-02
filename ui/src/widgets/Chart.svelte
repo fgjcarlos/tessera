@@ -10,7 +10,7 @@
 <script>
   import 'uplot/dist/uPlot.min.css'; // with the chart's chunk, not the core
   import { subscribe } from '../lib/store.svelte.js';
-  import { resolved } from '../lib/theme.svelte.js';
+  import { resolved, theme } from '../lib/theme.svelte.js';
   import { fmt } from '../lib/format.js';
 
   let { w } = $props();
@@ -42,6 +42,7 @@
 
   $effect(() => {
     const dark = resolved() === 'dark'; // re-create on theme change
+    void theme.font; // and when the builder previews another font
     if (!uPlot) return;
     const unit = w.props.unit;
     const windowS = w.props.window;
@@ -56,7 +57,7 @@
       stroke: css('--muted'),
       grid: { stroke: css('--line'), width: 1 },
       ticks: { show: false },
-      font: '11px "Inter Variable", system-ui',
+      font: `11px ${getComputedStyle(el).fontFamily || 'system-ui'}`, // the dashboard font (#165), read when the plot is built
       gap: 6,
     });
 
@@ -159,7 +160,7 @@
   });
 </script>
 
-<div class="tile flex h-full flex-col px-5 pt-4 pb-2">
+<div class="tile flex h-full flex-col px-(--pad-lg) pt-(--pad) pb-2">
   <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
     <span class="truncate text-[13px] font-medium text-muted" data-inline="label">{w.props.label}</span>
     <div class="flex flex-wrap items-center gap-x-4 gap-y-1">

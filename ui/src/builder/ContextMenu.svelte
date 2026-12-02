@@ -302,7 +302,7 @@
 
 {#key menu}
   {#if menu}
-    <div class="ctx-menu" role="menu" aria-label={menu.label} tabindex="-1" use:place={menu}>
+    <div class="ctx-menu bui" role="menu" aria-label={menu.label} tabindex="-1" use:place={menu}>
       {@render entries(menu.items, true)}
     </div>
   {/if}

@@ -1,0 +1,395 @@
+'use strict';
+// Dashboard style (#165): font, density and corner radius of tessera-base become `:root` tokens in the brand
+// stylesheet (nodes/lib/brand.js). Defaults emit nothing; the font file is user text that goes into a stylesheet,
+// so every hostile input must be rejected whole, never emitted.
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { EventEmitter } = require('node:events');
+
+const brand = require('../nodes/lib/brand');
+const { cleanBrand } = brand;
+const ROOT = path.join(__dirname, '..');
+const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
+
+const NEW_KEYS = ['font', 'fontFamily', 'fontUrl', 'density', 'radius'];
+const STACKS = {
+  humanist: "Seravek, 'Gill Sans Nova', Ubuntu, Calibri, 'DejaVu Sans', source-sans-pro, sans-serif",
+  geometric: "Avenir, Montserrat, Corbel, 'URW Gothic', source-sans-pro, sans-serif",
+  serif: "Charter, 'Bitstream Charter', 'Sitka Text', Cambria, serif",
+  mono: "ui-monospace, 'Cascadia Code', 'Source Code Pro', Menlo, Consolas, 'DejaVu Sans Mono', monospace",
+};
+const TODAY = "'Inter Variable', ui-sans-serif, system-ui, sans-serif";
+
+test('defaults emit nothing: the sheet and its hash are what they were before the style fields', () => {
+  for (const cfg of [{}, { accent: 'blue' }, { font: '', density: '', radius: '' }]) {
+    assert.equal(cleanBrand(cfg).sheet, '');
+    assert.equal(cleanBrand(cfg).app.brand, '');
+    assert.deepEqual(cleanBrand(cfg).rejected, []);
+  }
+  const before = cleanBrand({ accent: '#ff8800', css: '.tile { border-radius: 4px }' });
+  const same = cleanBrand({
+    accent: '#ff8800',
+    css: '.tile { border-radius: 4px }',
+    font: '',
+    fontFamily: 'ignored',
+    fontUrl: 'ignored',
+    density: '',
+    radius: '',
+  });
+  assert.equal(same.sheet, before.sheet);
+  assert.equal(same.app.brand, before.app.brand);
+  assert.deepEqual(same.rejected, []);
+  assert.deepEqual(same.app, before.app, 'no style key leaks into the init app object');
+});
+
+test('font: each system stack is one :root rule, nothing is downloaded', () => {
+  for (const [k, stack] of Object.entries(STACKS)) {
+    const b = cleanBrand({ font: k });
+    assert.equal(b.sheet, `:root{--font-sans:${stack}}`, k);
+    assert.deepEqual(b.rejected, []);
+    assert.doesNotMatch(b.sheet, /@font-face|url\(/);
+  }
+  assert.deepEqual(brand.STYLE.fonts, STACKS);
+});
+
+test("the fallback stack is today's --font-sans in tokens.css", () => {
+  assert.equal(brand.STYLE.base, TODAY);
+  assert.ok(read('ui/src/tokens.css').includes(`--font-sans: ${TODAY};`));
+});
+
+test('density and radius factors', () => {
+  assert.equal(cleanBrand({ density: 'compact' }).sheet, ':root{--pad-k:.625;--gap-k:.67;--ctl-k:.82}');
+  assert.equal(cleanBrand({ radius: 'none' }).sheet, ':root{--radius-k:0}');
+  assert.equal(cleanBrand({ radius: 'small' }).sheet, ':root{--radius-k:.45}');
+  assert.equal(cleanBrand({ radius: 'large' }).sheet, ':root{--radius-k:1.55}');
+  assert.deepEqual(brand.STYLE.radius, { none: '0', small: '.45', large: '1.55' });
+  assert.deepEqual(brand.STYLE.density, { compact: { '--pad-k': '.625', '--gap-k': '.67', '--ctl-k': '.82' } });
+});
+
+test('unknown values are the default and are listed in rejected', () => {
+  for (const [k, v] of [
+    ['font', 'comic'],
+    ['font', 'System'],
+    ['font', 5],
+    ['density', 'dense'],
+    ['density', 'normal'],
+    ['radius', 'round'],
+    ['radius', 'normal'],
+    ['radius', 0],
+  ]) {
+    const b = cleanBrand({ [k]: v });
+    assert.equal(b.sheet, '', `${k}=${v}`);
+    assert.deepEqual(b.rejected, [k], `${k}=${v}`);
+  }
+});
+
+test('custom font: @font-face + the family in front of today’s stack', () => {
+  const b = cleanBrand({ font: 'custom', fontFamily: 'Plant Sans', fontUrl: '/fonts/plant.woff2' });
+  assert.equal(
+    b.sheet,
+    '@font-face{font-family:"Plant Sans";src:url("/fonts/plant.woff2") format("woff2");font-display:swap}\n' +
+      `:root{--font-sans:"Plant Sans", ${TODAY}}`,
+  );
+  assert.deepEqual(b.rejected, []);
+  // relative path, upper-case extension, outer whitespace (even a pasted newline) trimmed, allowed name characters
+  const r = cleanBrand({ font: 'custom', fontFamily: ' Plant_Sans-2 ', fontUrl: ' fonts/Plant.WOFF2\n' });
+  assert.ok(r.sheet.includes('font-family:"Plant_Sans-2"') && r.sheet.includes('url("fonts/Plant.WOFF2")'));
+  assert.deepEqual(r.rejected, []);
+  // the family and the file are not even looked at when the font is not custom
+  const s = cleanBrand({ font: 'serif', fontFamily: 'x"', fontUrl: 'http://evil/x.woff2' });
+  assert.equal(s.sheet, `:root{--font-sans:${STACKS.serif}}`);
+  assert.deepEqual(s.rejected, []);
+});
+
+test('custom font without both valid fields is System, and the missing or invalid field is reported', () => {
+  let b = cleanBrand({ font: 'custom' });
+  assert.equal(b.sheet, '');
+  assert.deepEqual(b.rejected, ['fontFamily', 'fontUrl']);
+  b = cleanBrand({ font: 'custom', fontFamily: 'Plant Sans' });
+  assert.equal(b.sheet, '');
+  assert.deepEqual(b.rejected, ['fontUrl']);
+  b = cleanBrand({ font: 'custom', fontUrl: '/f.woff2' });
+  assert.equal(b.sheet, '');
+  assert.deepEqual(b.rejected, ['fontFamily']);
+  // an invalid field next to a valid one: no partial rule
+  b = cleanBrand({ font: 'custom', fontFamily: 'Plant Sans', fontUrl: 'https://cdn.example/x.woff2' });
+  assert.equal(b.sheet, '');
+  assert.deepEqual(b.rejected, ['fontUrl']);
+  b = cleanBrand({ font: 'custom', fontFamily: 'a"b', fontUrl: '/f.woff2' });
+  assert.equal(b.sheet, '');
+  assert.deepEqual(b.rejected, ['fontFamily']);
+  // an invalid font does not stop the other settings
+  b = cleanBrand({ font: 'custom', fontFamily: 'a"b', fontUrl: '/f.woff2', radius: 'none' });
+  assert.equal(b.sheet, ':root{--radius-k:0}');
+});
+
+const HOSTILE_URLS = [
+  'x");}body{display:none}/*',
+  '/f.woff2");}body{display:none}/*.woff2',
+  '/f.woff2"); background:url(//evil/x);.woff2',
+  'url(/f.woff2)',
+  '/f(1).woff2',
+  "/f'.woff2",
+  '/f\n.woff2',
+  '/f\r\n.woff2',
+  '/f .woff2',
+  '/f\t.woff2',
+  '/f\u2028.woff2',
+  '/f\u0000.woff2',
+  '/f\\.woff2',
+  '\\\\evil\\x.woff2',
+  '/f;.woff2',
+  '/f{.woff2',
+  '/f}.woff2',
+  '/f<.woff2',
+  '</style><script>alert(1)</script>.woff2',
+  '/f.woff2</style>',
+  '/*.woff2',
+  '/f.woff2?v=1',
+  '/f.woff2#x',
+  'https://cdn.example/f.woff2',
+  'HTTP://cdn.example/f.woff2',
+  'http://localhost/f.woff2',
+  'ftp://x/f.woff2',
+  'javascript:alert(1).woff2',
+  'JaVaScRiPt:alert(1)//.woff2',
+  'data:font/woff2;base64,AAAA.woff2',
+  'blob:x.woff2',
+  'file:///etc/f.woff2',
+  'c:/f.woff2',
+  '//evil.example/f.woff2',
+  '///f.woff2',
+  '/f.woff',
+  '/f.ttf',
+  '/f.woff2.exe',
+  '/f.woff2/',
+  '.woff2',
+  '/fonts/.woff2',
+  '',
+  '   ',
+  '/' + 'a'.repeat(2000) + '.woff2',
+  '/f\u202e.woff2',
+  '/é.woff2',
+  5,
+  null,
+  {},
+  ['/f.woff2'],
+];
+
+test('font file: hostile or non-local values are rejected whole, no rule is emitted', () => {
+  for (const u of HOSTILE_URLS) {
+    const b = cleanBrand({ font: 'custom', fontFamily: 'Plant Sans', fontUrl: u });
+    assert.equal(b.sheet, '', `fontUrl ${JSON.stringify(u)} emitted: ${b.sheet}`);
+    assert.deepEqual(b.rejected, ['fontUrl'], `fontUrl ${JSON.stringify(u)}`);
+  }
+});
+
+const HOSTILE_FAMILIES = [
+  'x");}body{display:none}/*',
+  'a"b',
+  "a'b",
+  'a\\b',
+  'a\nb',
+  'a\r\nb',
+  'a\tb',
+  'a;b',
+  'a{b',
+  'a}b',
+  'a(b',
+  'a)b',
+  'a<b',
+  '</style>',
+  'a/*b',
+  'a,b',
+  'a:b',
+  'a.b',
+  'é',
+  'a\u0000b',
+  'a\u2028b',
+  'a'.repeat(61),
+  '',
+  '   ',
+  5,
+  null,
+  {},
+  ['Plant'],
+];
+
+test('family name: 1–60 letters, digits, spaces, - and _; anything else is rejected whole', () => {
+  for (const f of HOSTILE_FAMILIES) {
+    const b = cleanBrand({ font: 'custom', fontFamily: f, fontUrl: '/f.woff2' });
+    assert.equal(b.sheet, '', `fontFamily ${JSON.stringify(f)} emitted: ${b.sheet}`);
+    assert.deepEqual(b.rejected, ['fontFamily'], `fontFamily ${JSON.stringify(f)}`);
+  }
+  for (const f of ['A', 'a'.repeat(60), 'Plant Sans 2', 'my_font-1']) {
+    const b = cleanBrand({ font: 'custom', fontFamily: f, fontUrl: '/f.woff2' });
+    assert.ok(b.sheet.includes(`font-family:"${f}"`), f);
+    assert.deepEqual(b.rejected, []);
+  }
+});
+
+test('whatever the input, the sheet keeps its shape: only our own two rules, no stray quote, brace or tag', () => {
+  const inputs = [...HOSTILE_URLS, ...HOSTILE_FAMILIES, '/fonts/plant.woff2', 'Plant Sans'];
+  let accepted = 0;
+  for (const u of inputs)
+    for (const f of inputs) {
+      const b = cleanBrand({ font: 'custom', fontFamily: f, fontUrl: u });
+      if (!b.sheet) continue;
+      accepted++;
+      assert.match(
+        b.sheet,
+        /^@font-face\{font-family:"[A-Za-z0-9 _-]{1,60}";src:url\("[A-Za-z0-9._~/%+@-]+\.woff2"\) format\("woff2"\);font-display:swap\}\n:root\{--font-sans:"[A-Za-z0-9 _-]{1,60}", [^"{};<>\\]+\}$/i,
+        `${JSON.stringify([f, u])} -> ${b.sheet}`,
+      );
+    }
+  assert.ok(accepted >= 1, 'the clean pair is accepted');
+});
+
+test('order: accent ramp, then the style rules, then the author’s CSS hook; the hash follows every part', () => {
+  const cfg = {
+    accent: '#ff8800',
+    font: 'custom',
+    fontFamily: 'Plant Sans',
+    fontUrl: '/fonts/plant.woff2',
+    density: 'compact',
+    radius: 'large',
+    css: '.tile{border-radius:3px}',
+  };
+  const b = cleanBrand(cfg);
+  const at = (s) => b.sheet.indexOf(s);
+  const ramp = at("[data-theme='light'][data-accent^='#']");
+  assert.ok(ramp >= 0);
+  const order = [
+    '@font-face',
+    ':root{--font-sans',
+    ':root{--pad-k',
+    ':root{--radius-k',
+    '.tile{border-radius:3px}',
+  ].map(at);
+  assert.ok(
+    order.every((i) => i > ramp),
+    'style after the ramp',
+  );
+  assert.deepEqual(
+    [...order].sort((x, y) => x - y),
+    order,
+    'font, density, radius, then the hook',
+  );
+  assert.ok(b.sheet.endsWith('.tile{border-radius:3px}'));
+  assert.match(b.app.brand, /^[0-9a-f]{8}$/);
+  for (const change of [{ density: '' }, { radius: 'small' }, { font: 'serif' }, { fontUrl: '/fonts/other.woff2' }])
+    assert.notEqual(cleanBrand({ ...cfg, ...change }).app.brand, b.app.brand, JSON.stringify(change));
+  assert.deepEqual(cleanBrand(cfg), b, 'pure');
+});
+
+test('a bad style value does not take the rest of the branding with it', () => {
+  const b = cleanBrand({ accent: '#336699', density: 'dense', radius: 'none', css: 'a{}' });
+  assert.deepEqual(b.rejected, ['density']);
+  assert.ok(b.sheet.includes(':root{--radius-k:0}') && b.sheet.endsWith('a{}'));
+});
+
+test('node: a rejected style field is warned about by name, the dashboard still starts', () => {
+  const types = {};
+  const warns = [];
+  const RED = {
+    settings: { httpNodeRoot: '/' },
+    httpNode: { use() {}, get() {} },
+    httpAdmin: { get() {} },
+    auth: { needsPermission: () => (_q, _s, n) => n() },
+    log: { warn: (m) => warns.push(m) },
+    nodes: {
+      registerType: (n, c) => (types[n] = c),
+      createNode(node, config) {
+        EventEmitter.call(node);
+        node.id = config.id;
+      },
+    },
+  };
+  require('../nodes/tessera.js')(RED);
+  const { hub } = require('../nodes/lib/hub')(RED);
+  new types['tessera-base']({
+    id: 'sb',
+    path: 'tessera',
+    font: 'custom',
+    fontFamily: 'Plant',
+    fontUrl: 'https://x/f.woff2',
+    radius: 'none',
+    density: 'dense',
+  });
+  // the hub also warns when dist/ is not built (CI runs the tests before the build): not a style warning
+  const style = warns.filter((w) => !w.includes('dist/ not built'));
+  assert.equal(style.length, 2, warns.join('|'));
+  assert.ok(style.some((w) => w.includes('fontUrl') && w.includes('woff2')));
+  assert.ok(style.some((w) => w.includes('density')));
+  assert.equal(hub.brand, ':root{--radius-k:0}');
+  assert.match(hub.app.brand, /^[0-9a-f]{8}$/);
+});
+
+test('editor: tessera-base defines the style fields, empty by default (today’s look), and says so', async () => {
+  const { editorDefaults } = await import('../ui/scripts/build-catalog.mjs');
+  const html = read('nodes/tessera.html');
+  const d = editorDefaults(html)['tessera-base'];
+  for (const k of NEW_KEYS) assert.equal(d[k]?.value, '', `${k} defaults to ''`);
+  const tpl = html.match(/data-template-name="tessera-base">([\s\S]*?)<\/script>/)[1];
+  for (const k of NEW_KEYS) assert.ok(tpl.includes(`id="node-config-input-${k}"`), `${k} has an input`);
+  for (const v of ['humanist', 'geometric', 'serif', 'mono', 'custom', 'compact', 'none', 'small', 'large'])
+    assert.ok(tpl.includes(`<option value="${v}"`), v);
+  assert.match(tpl, /Normal<\/b> .*today's look/);
+  assert.match(tpl, /httpStatic/);
+  assert.match(tpl, /not the builder/i);
+  assert.match(tpl, /path that starts with <code>\/<\/code>/); // a relative one resolves against /<path>/ and 404s
+  // the editor flags what the runtime would drop (validate runs with the node as `this`; no dialog open here)
+  globalThis.$ = () => ({ length: 0 });
+  const ok = (f, v, cfg = { font: 'custom' }) => d[f].validate.call(cfg, v);
+  assert.equal(ok('fontUrl', '/fonts/a.woff2'), true);
+  assert.equal(ok('fontUrl', 'https://x/a.woff2'), false);
+  assert.equal(ok('fontUrl', '/a.woff2?x'), false);
+  assert.equal(ok('fontUrl', '/' + 'a'.repeat(1990) + '.woff2'), true, 'up to 2000 characters');
+  assert.equal(ok('fontUrl', '/' + 'a'.repeat(2000) + '.woff2'), false, 'the runtime caps it at 2000');
+  assert.equal(ok('fontFamily', 'Plant Sans'), true);
+  assert.equal(ok('fontFamily', 'a"b'), false);
+  assert.equal(ok('fontUrl', 'https://x/a.woff2', { font: '' }), true, 'not validated unless custom');
+  assert.equal(ok('fontFamily', 'a"b', { font: 'serif' }), true, 'not validated unless custom');
+  delete globalThis.$;
+});
+
+test('the catalog describes the style fields; the shape is unchanged', async () => {
+  const { buildCatalog } = await import('../ui/scripts/build-catalog.mjs');
+  const c = JSON.parse(JSON.stringify(await buildCatalog()));
+  assert.equal(c.schemaVersion, 1);
+  for (const k of NEW_KEYS) assert.ok(k in c.app.config, k);
+  for (const w of ['humanist', 'woff2', 'compact', 'radius', 'httpStatic']) assert.ok(c.app.branding.includes(w), w);
+});
+
+test('fontUrl: hostile vectors rejected, accepted ones stay same-origin and inside url("")', () => {
+  const { cleanFontUrl, cleanBrand } = require('../nodes/lib/brand');
+  for (const bad of [
+    '//evil.com/f.woff2',
+    '///e/f.woff2',
+    'https://e/f.woff2',
+    'data:x.woff2',
+    '\\\\e/f.woff2',
+    '\\2f\\2f e.woff2',
+    '/a")}@import "x";.woff2',
+    '/a?x.woff2',
+    '/a b.woff2',
+    '/a\n.woff2',
+    '/a .woff2',
+    '/a.woff2/..',
+    '.woff2',
+    '/f.woff2;',
+  ])
+    assert.equal(cleanFontUrl(bad), '', JSON.stringify(bad));
+  for (const ok of ['/f.woff2', '%2F%2Fevil.com/f.woff2', '/%5Cevil.com/f.woff2']) {
+    assert.equal(cleanFontUrl(ok), ok);
+    assert.equal(new URL(ok, 'http://h:1/t/brand.css').origin, 'http://h:1');
+    assert.match(
+      cleanBrand({ font: 'custom', fontFamily: 'Pl', fontUrl: ok }).sheet,
+      new RegExp(
+        `^@font-face\\{font-family:"Pl";src:url\\("${ok.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"\\) format\\("woff2"\\);font-display:swap\\}\\n:root\\{--font-sans:"Pl", `,
+      ),
+    );
+  }
+});

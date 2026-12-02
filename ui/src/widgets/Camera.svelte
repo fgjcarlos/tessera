@@ -222,7 +222,7 @@
     width: 28px;
     height: 28px;
     margin: -4px -6px -4px 0;
-    border-radius: 8px;
+    border-radius: var(--r-8);
     color: var(--muted);
     cursor: pointer;
   }

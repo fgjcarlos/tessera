@@ -19,7 +19,7 @@
 
 <div class="backdrop" role="presentation" onclick={() => (layout.confirm = null)}></div>
 <div
-  class="dialog"
+  class="dialog bui"
   class:wide={sections > 0}
   role="alertdialog"
   aria-modal="true"

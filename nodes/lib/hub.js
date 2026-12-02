@@ -29,7 +29,7 @@ function init(RED) {
   // are closed/created; clients receive a fresh `init` after changes settle.
   const hub = {
     app: { title: 'tessera', theme: 'dark', path: 'tessera' },
-    brand: '', // the brand stylesheet (nodes/lib/brand.js): custom accent ramp + the CSS hook, served at /<path>/brand.css
+    brand: '', // the brand stylesheet (nodes/lib/brand.js): custom accent ramp + style rules (font, density, radius) + the CSS hook, served at /<path>/brand.css
     pages: new Map(), // id -> { id, title, path, order }
     widgets: new Map(), // id -> { node, def, state }
     notifiers: new Map(), // id -> notification node handler (no page, not in init)

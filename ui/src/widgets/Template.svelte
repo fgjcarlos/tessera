@@ -230,10 +230,10 @@
   .body {
     flex: 1;
     min-height: 0;
-    padding: var(--tile-pad, 14px 16px);
+    padding: var(--tile-pad, calc(14px * var(--pad-k)) calc(16px * var(--pad-k)));
   }
   .body.under {
-    padding: var(--tile-pad, 2px 16px 14px);
+    padding: var(--tile-pad, calc(2px * var(--pad-k)) calc(16px * var(--pad-k)) calc(14px * var(--pad-k)));
   }
   .body.bare {
     padding: var(--tile-pad, 0);
@@ -256,7 +256,7 @@
     max-height: calc(100% - 16px);
     overflow: auto;
     padding: 8px 10px;
-    border-radius: 8px;
+    border-radius: var(--r-8);
     border: 1px solid color-mix(in srgb, var(--alarm) 45%, transparent);
     background: color-mix(in srgb, var(--alarm) 12%, var(--surface));
     color: var(--fg);

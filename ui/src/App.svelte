@@ -1,7 +1,7 @@
 <script>
   import Notifications from './shell/Notifications.svelte';
   import { ui } from './lib/store.svelte.js';
-  import { resolved, theme } from './lib/theme.svelte.js';
+  import { resolved, theme, fontChanged } from './lib/theme.svelte.js';
   import { layout, pageGeom, appGeom } from './lib/edit-state.svelte.js';
   import Icon from './lib/Icon.svelte';
   import StatusPill from './shell/StatusPill.svelte';
@@ -87,7 +87,10 @@
     // a deploy changed the brand stylesheet (#93): its URL carries the version (the server wrote the current one in index.html)
     const css = document.getElementById('brand-css');
     const url = `brand.css?v=${ui.app.brand}`;
-    if (ui.app.id && css.getAttribute('href') !== url) css.href = url;
+    if (ui.app.id && css.getAttribute('href') !== url) {
+      css.onload = fontChanged; // charts read the font when they draw: redraw once the new one is there
+      css.href = url;
+    }
     document.title = `${layout.active ? 'Edit · ' : ''}${page ? `${page.title} · ` : ''}${app.title}`;
   });
 
@@ -126,7 +129,7 @@
     {#if logo}
       <img src={logo} alt={app.title} class="max-h-7 max-w-full shrink-0" />
     {:else}
-      <span class="size-2.5 shrink-0 rounded-[3px] bg-accent"></span>
+      <span class="size-2.5 shrink-0 rounded-(--r-3) bg-accent"></span>
     {/if}
     {#if !compact}<span class="truncate text-[15px] font-semibold tracking-tight">{app.title}</span>{/if}
   </div>
@@ -141,7 +144,7 @@
         data-page-drop={layout.active ? p.id : undefined}
         class:drop-target={layout.dropPage === p.id}
         title={compact ? p.title : undefined}
-        class="flex items-center gap-3 rounded-lg py-2 text-sm transition-colors
+        class="flex items-center gap-3 rounded-(--r-8) py-2 text-sm transition-colors
           {compact ? 'justify-center px-0' : 'px-3'}
           {current ? 'bg-surface-3 font-medium text-fg' : 'text-muted hover:bg-surface-2 hover:text-fg'}"
         aria-current={current ? 'page' : undefined}
@@ -192,7 +195,7 @@
         <div class="flex h-14 items-center justify-between px-4">
           {@render brand()}
           <button
-            class="grid size-9 place-items-center rounded-lg text-muted hover:bg-surface-2"
+            class="grid size-9 place-items-center rounded-(--r-8) text-muted hover:bg-surface-2"
             onclick={() => (drawer = false)}
             aria-label="Close navigation"
           >
@@ -231,7 +234,7 @@
           <FullscreenToggle />
         {/if}
         <button
-          class="grid size-8 place-items-center rounded-lg text-muted transition-colors hover:bg-surface-2 hover:text-fg"
+          class="grid size-8 place-items-center rounded-(--r-8) text-muted transition-colors hover:bg-surface-2 hover:text-fg"
           class:ml-auto={nav === 'sidebar-topbar' && !collapsed}
           onclick={toggleCollapsed}
           aria-label={collapsed ? 'Expand navigation' : 'Collapse navigation'}
@@ -248,7 +251,7 @@
           {nav === 'sidebar' ? 'lg:hidden' : ''}"
       >
         <button
-          class="-ml-1 grid size-9 place-items-center rounded-lg text-muted hover:bg-surface-2 hover:text-fg lg:hidden"
+          class="-ml-1 grid size-9 place-items-center rounded-(--r-8) text-muted hover:bg-surface-2 hover:text-fg lg:hidden"
           onclick={() => (drawer = true)}
           aria-label="Open navigation"
         >
@@ -301,7 +304,7 @@
           <FullscreenToggle />
           {#if pages.length > 1}
             <button
-              class="-mr-1 grid size-9 place-items-center rounded-lg text-muted hover:bg-surface-2 hover:text-fg md:hidden"
+              class="-mr-1 grid size-9 place-items-center rounded-(--r-8) text-muted hover:bg-surface-2 hover:text-fg md:hidden"
               onclick={() => (drawer = !drawer)}
               aria-label={drawer ? 'Close navigation' : 'Open navigation'}
               aria-expanded={drawer}
@@ -390,7 +393,7 @@
     right: 12px;
     bottom: -1px;
     height: 2px;
-    border-radius: 2px;
+    border-radius: var(--r-2);
     background: var(--accent);
     transform: scaleX(0);
     transition: transform 0.2s ease;

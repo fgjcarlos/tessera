@@ -108,7 +108,7 @@
   onscrollcapture={(e) => open && !list?.parentElement?.contains(e.target) && close(false)}
 />
 
-<div class="tile flex h-full flex-col justify-center gap-2 px-5" class:opacity-50={p.disabled}>
+<div class="tile flex h-full flex-col justify-center gap-(--gap) px-(--pad-lg)" class:opacity-50={p.disabled}>
   <div class="flex items-center gap-2">
     {#if p.icon}<Icon name={p.icon} size={15} class="-mr-0.5 shrink-0 text-muted" />{/if}
     <span class="truncate text-[13px] font-medium text-muted" id="{uid}-label" data-inline="label">{p.label}</span>
@@ -196,9 +196,9 @@
     align-items: center;
     gap: 8px;
     width: 100%;
-    height: 38px;
+    height: var(--ctl-h);
     padding: 0 10px 0 12px;
-    border-radius: 9px;
+    border-radius: var(--r-9);
     border: 1px solid var(--line-strong);
     background: var(--surface-2);
     color: var(--fg);
@@ -244,7 +244,7 @@
     position: fixed;
     z-index: 100;
     overflow: hidden;
-    border-radius: 11px;
+    border-radius: var(--r-11);
     border: 1px solid var(--line-strong);
     background: var(--surface);
     color: var(--fg);
@@ -272,7 +272,7 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    height: 44px;
+    height: calc(44px * var(--ctl-k));
     padding: 0 12px;
     border-bottom: 1px solid var(--line);
     color: var(--faint);
@@ -301,9 +301,9 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    min-height: 36px;
+    min-height: calc(36px * var(--ctl-k));
     padding: 6px 10px;
-    border-radius: 7px;
+    border-radius: var(--r-7);
     font-size: 14px;
     cursor: pointer;
   }
