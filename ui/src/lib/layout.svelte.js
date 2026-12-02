@@ -216,8 +216,9 @@ export function syncFromWidgets() {
 // ------------------------------------------------------------ history
 /** Start a gesture: remember the drafts so it can be undone as one step. */
 export function begin(id) {
-  hist.begin(layout, snapshot());
+  const evicted = hist.begin(layout, snapshot());
   layout.dragging = id;
+  return evicted;
 }
 
 export function end() {
@@ -226,12 +227,12 @@ export function end() {
 }
 
 function step(id, fn) {
-  begin(id);
+  const evicted = begin(id);
   try {
     fn();
   } catch (error) {
-    layout.dragging = null; // a failed gesture leaves no half step: put the drafts back and drop its snapshot
-    restore(layout.history.pop());
+    layout.dragging = null; // a failed gesture leaves no half step: put the drafts back, drop its snapshot, keep the oldest undo
+    restore(hist.abort(layout, evicted));
     throw error;
   }
   end();

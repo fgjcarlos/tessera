@@ -12,7 +12,6 @@
     deletePage,
     captureUserTemplate,
     userTemplateLibrary,
-    setUserTemplateLibrary,
     addUserTemplate,
     renameUserTemplate,
     deleteUserTemplate,

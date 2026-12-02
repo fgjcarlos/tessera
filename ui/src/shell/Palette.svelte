@@ -335,12 +335,13 @@
                 {#each savedTemplates as entry (entry.id)}
                   {@const issue = (ui.ext, userTemplateIssue(entry))}
                   {@const why = issue ? `pal-issue-${entry.id}` : undefined}
+                  {@const desc = issue || `Saved ${entry.template.kind} template`}
                   <li class="tpl">
                     <button
                       class="item tpl-item"
                       onclick={() => saved(() => insertUserTemplate(entry, page?.id))}
                       disabled={!page || !!issue}
-                      aria-label="Insert saved template {entry.name}"
+                      aria-label="Insert saved template {entry.name}. {desc}"
                       aria-describedby={why}
                       title={issue ||
                         (entry.template.kind === 'page'
@@ -352,7 +353,7 @@
                       </span>
                       <span class="text">
                         <span class="name">{entry.name}</span><span class="desc" id={why}>
-                          {issue || `Saved ${entry.template.kind} template`}
+                          {desc}
                         </span>
                       </span>
                     </button>

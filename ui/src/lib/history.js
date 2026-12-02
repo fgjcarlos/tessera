@@ -4,11 +4,18 @@ const MAX = 100;
 
 const push = (stack, snap) => {
   stack.push(snap);
-  if (stack.length > MAX) stack.shift();
+  if (stack.length > MAX) return stack.shift();
 };
 
-/** Start a gesture: remember the state to come back to. */
+/** Start a gesture: remember the state to come back to. Returns the oldest step shifted out at the cap, for `abort`. */
 export const begin = (h, snap) => push(h.history, snap);
+
+/** Cancel the open gesture: drop its snapshot (returned, to put the state back) and give back what `begin` evicted. */
+export function abort(h, evicted) {
+  const snap = h.history.pop();
+  if (evicted) h.history.unshift(evicted);
+  return snap;
+}
 
 /** End a gesture: a no-op leaves no step (and keeps redo); a real change clears redo. */
 export function end(h, snap, same) {
