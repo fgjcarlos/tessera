@@ -125,7 +125,7 @@
   <div class="form-row"><label for="node-input-page">Page</label><input type="text" id="node-input-page"></div>
   <div class="form-row"><label for="node-input-label">Label</label><input type="text" id="node-input-label" placeholder="optional: without it the media fills the tile"></div>
   <div class="form-row"><label for="node-input-uiIcon">Icon</label><input type="text" id="node-input-uiIcon" style="width:200px"></div>
-  <div class="form-row"><label for="node-input-src">Image URL</label><input type="text" id="node-input-src" placeholder="https://… or /images/plan.png (msg.payload replaces it)"></div>
+  <div class="form-row"><label for="node-input-src">Image URL</label><input type="text" id="node-input-src" placeholder="media/plan.png, /images/plan.png or https://… (msg.payload replaces it)"></div>
   <div class="form-row"><label for="node-input-alt">Description</label><input type="text" id="node-input-alt" placeholder="for screen readers"></div>
   <div class="form-row"><label for="node-input-fit">Fit</label><select id="node-input-fit" style="width:220px"><option value="contain">show the whole image</option><option value="cover">fill the tile (crops)</option></select></div>
   <div class="form-row"><label for="node-input-refresh">Reload every</label><input type="number" id="node-input-refresh" style="width:90px" min="0"> s <span style="opacity:.7">(0: never; URLs only, e.g. a snapshot)</span></div>
@@ -145,6 +145,11 @@
   <h3>Details</h3>
   <p>Images sent by the flow are stored like any widget value and shown to browsers that open the page later.
   With <i>Reload every</i>, a URL is fetched again every N seconds (the old image stays until the new one has loaded).</p>
+  <p><b>Media library</b> (#108): in the builder (<i>Edit layout</i>) the source is an image field with a button that
+  opens the dashboard's image library: upload, pick, rename or delete. A picked image is stored as
+  <code>media/&lt;name&gt;</code>, relative to the dashboard, so it survives a rename of the dashboard path. Files live in
+  <code>&lt;userDir&gt;/tessera-media/</code> and are served at <code>/&lt;path&gt;/media/&lt;name&gt;</code>; SVGs are
+  sanitised on upload.</p>
 </script>
 
 <script type="text/html" data-template-name="tessera-camera">

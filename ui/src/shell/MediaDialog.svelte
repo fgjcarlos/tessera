@@ -1,6 +1,7 @@
 <script>
   // The media library dialog (#108, T3): a grid of thumbnails, upload by drop or file picker, rename, delete and pick.
-  // Builder chunk only (the Inspector opens it). Thumbnails come from the dashboard's own /<path>/media/<name>: the
+  // Builder chunk only: the Inspector renders it, opened from a widget's image field and from the dashboard settings'
+  // logos. Thumbnails come from the dashboard's own /<path>/media/<name>: the
   // entry `url` is relative to the document, which is the dashboard page the builder runs in, so nothing leaves the
   // install (S5).
   import Icon from '../lib/Icon.svelte';

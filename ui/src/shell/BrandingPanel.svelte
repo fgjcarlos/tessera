@@ -5,7 +5,9 @@
   import { onMount } from 'svelte';
   import { ui } from '../lib/store.svelte.js';
   import { layout, changeApp } from '../lib/layout.svelte.js';
+  import { openMedia } from '../lib/media-request.svelte.js';
   import { PRESETS, checkBrand, cleanAccent, MAX_SHORT } from '../lib/brand-edit.js';
+  import Icon from '../lib/Icon.svelte';
   import ChangedDot from '../builder/ChangedDot.svelte';
   import { describedBy } from '../lib/settings-tabs.js';
 
@@ -39,9 +41,20 @@
   const FIELDS = [
     ['title', 'Title', 'text', 'Shown in the header and the browser tab; the logo’s alt text'],
     ['shortName', 'Short name', 'text', `For small spaces such as an app icon (up to ${MAX_SHORT} characters)`],
-    ['logo', 'Logo', 'url', '/logo.svg (served by Node-RED, httpStatic) or an http(s) address'],
-    ['logoDark', 'Logo for dark theme', 'url', 'Optional; the logo is used when it is empty'],
+    [
+      'logo',
+      'Logo',
+      'image',
+      'Pick one from the media library, or type a path served by Node-RED or an http(s) address',
+    ],
+    ['logoDark', 'Logo for dark theme', 'image', 'Optional; the logo is used when it is empty'],
   ];
+
+  /** The library fills the field: the image's URL, relative to the dashboard (`media/<name>`), as one draft edit. */
+  function pick(key, url) {
+    errors[key] = '';
+    changeApp(id, { [key]: url });
+  }
 </script>
 
 <div class="branding">
@@ -89,20 +102,46 @@
     {#if errors.accent}<p class="err" id="brand-err-accent" role="alert">{errors.accent}</p>{/if}
   {:else if part === 'branding'}
     {#each FIELDS as [key, label, type, hint] (key)}
-      <label class="row">
-        <span class="lab">{label}<ChangedDot on={changed.has(key)} field={key} /></span>
-        <input
-          class="text"
-          type="text"
-          inputmode={type === 'url' ? 'url' : undefined}
-          placeholder={type === 'url' ? '/logo.svg' : undefined}
-          aria-invalid={errors[key] ? 'true' : undefined}
-          aria-describedby={describedBy(changed, key, errors[key] ? `brand-err-${key}` : `brand-hint-${key}`)}
-          value={d[key] ?? ''}
-          disabled={!id}
-          onchange={(e) => commit(key, e.currentTarget)}
-        />
-      </label>
+      {#if type === 'image'}
+        <div class="row">
+          <span class="lab">{label}<ChangedDot on={changed.has(key)} field={key} /></span>
+          <input
+            class="text"
+            type="text"
+            inputmode="url"
+            aria-label={label}
+            placeholder="media/logo.png, /logo.svg or https://…"
+            aria-invalid={errors[key] ? 'true' : undefined}
+            aria-describedby={describedBy(changed, key, errors[key] ? `brand-err-${key}` : `brand-hint-${key}`)}
+            value={d[key] ?? ''}
+            disabled={!id}
+            onchange={(e) => commit(key, e.currentTarget)}
+          />
+          <button
+            type="button"
+            class="library"
+            aria-label="Choose {label} from the media library"
+            title="Choose from the media library"
+            disabled={!id}
+            onclick={() => openMedia({ onpick: (url) => pick(key, url) })}
+          >
+            <Icon name="image" size={15} />
+          </button>
+        </div>
+      {:else}
+        <label class="row">
+          <span class="lab">{label}<ChangedDot on={changed.has(key)} field={key} /></span>
+          <input
+            class="text"
+            type="text"
+            aria-invalid={errors[key] ? 'true' : undefined}
+            aria-describedby={describedBy(changed, key, errors[key] ? `brand-err-${key}` : `brand-hint-${key}`)}
+            value={d[key] ?? ''}
+            disabled={!id}
+            onchange={(e) => commit(key, e.currentTarget)}
+          />
+        </label>
+      {/if}
       {#if errors[key]}<p class="err" id="brand-err-{key}" role="alert">{errors[key]}</p>{/if}
       <p class="hint" id="brand-hint-{key}">{hint}</p>
     {/each}
@@ -183,6 +222,25 @@
     flex: 0 0 96px;
     width: 96px;
     font-variant-numeric: tabular-nums;
+  }
+  .library {
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    width: 32px;
+    height: 28px;
+    border-radius: 8px;
+    border: 1px solid var(--line-strong);
+    background: var(--surface-2);
+    color: var(--muted);
+  }
+  .library:hover {
+    border-color: color-mix(in srgb, var(--accent) 50%, var(--line-strong));
+    color: var(--accent);
+  }
+  .library:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
   }
   .css {
     height: auto;

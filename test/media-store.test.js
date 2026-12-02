@@ -245,12 +245,61 @@ test('rename: keeps the type, refuses a conflict or a new extension, 404 for the
   assert.equal(fs.existsSync(path.join(mediaDir, 'tank.jpg')), false);
 });
 
+test('rename: a failure after the new link is rolled back, so the library keeps one name (#108 R3)', async () => {
+  assert.equal((await upload('keep.png', PNG)).statusCode, 201);
+  const unlink = fsp.unlink;
+  fsp.unlink = async (file) => {
+    if (path.basename(file) === 'keep.png') {
+      const err = new Error('EACCES: simulated');
+      err.code = 'EACCES';
+      throw err;
+    }
+    return unlink(file);
+  };
+  try {
+    const res = await http('POST', '/tessera/media/keep.png/rename?to=kept.png');
+    assert.equal(res.statusCode, 500, JSON.stringify(res.body));
+  } finally {
+    fsp.unlink = unlink;
+  }
+  // the rename did not happen: the link to the new name is gone too, so no name is a copy of the other
+  assert.equal(fs.existsSync(path.join(mediaDir, 'keep.png')), true, 'the file is still there under its name');
+  assert.equal(fs.existsSync(path.join(mediaDir, 'kept.png')), false, 'the new name was rolled back');
+  assert.deepEqual(
+    names(await list()).filter((n) => n.startsWith('keep')),
+    ['keep.png'],
+  );
+  assert.equal((await http('GET', '/tessera/media/keep.png')).statusCode, 200, 'and it is still served, whole');
+  // the store still works after the failure
+  assert.equal((await http('POST', '/tessera/media/keep.png/rename?to=kept.png')).statusCode, 200);
+});
+
 test('delete: removes the file, 404 when it is not there', async () => {
   assert.equal((await upload('gone.png', PNG)).statusCode, 201);
   assert.equal((await remove('gone.png')).statusCode, 204);
   assert.equal(fs.existsSync(path.join(mediaDir, 'gone.png')), false);
   assert.equal((await remove('gone.png')).statusCode, 404);
   assert.equal((await remove('.htaccess')).statusCode, 404);
+});
+
+test('serving: a symlink planted in the folder is 404 and never listed (#108 R3)', async (t) => {
+  const secret = path.join(userDir, 'secret.png');
+  await fsp.writeFile(secret, PNG);
+  try {
+    await fsp.symlink(secret, path.join(mediaDir, 'planted.png'));
+  } catch (err) {
+    if (err.code === 'EPERM') return t.skip('symlinks need a privilege this platform does not grant');
+    throw err;
+  }
+  assert.equal((await http('GET', '/tessera/media/planted.png')).statusCode, 404, 'nothing outside is served');
+  assert.equal(
+    (await list()).body.some((e) => e.name === 'planted.png'),
+    false,
+    'and it is not offered in the library',
+  );
+  assert.equal((await remove('planted.png')).statusCode, 204, 'a delete removes the link');
+  assert.equal(fs.existsSync(secret), true, 'never the file it points at');
+  assert.equal(fs.existsSync(path.join(mediaDir, 'planted.png')), false);
 });
 
 test('serving: 404 outside the folder, for a dotfile or an unknown name', async () => {

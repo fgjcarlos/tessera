@@ -252,7 +252,7 @@
     <input type="text" id="node-config-input-accent" placeholder="teal or #rrggbb" style="width:110px">
     <input type="color" id="node-config-input-accentPicker" aria-label="Pick an accent colour" style="width:40px;padding:0 2px">
     <span id="node-config-accent-presets"><button type="button" class="red-ui-button red-ui-button-small" data-accent="teal">Teal</button> <button type="button" class="red-ui-button red-ui-button-small" data-accent="blue">Blue</button> <button type="button" class="red-ui-button red-ui-button-small" data-accent="violet">Violet</button> <button type="button" class="red-ui-button red-ui-button-small" data-accent="amber">Amber</button></span></div>
-  <div class="form-row"><label for="node-config-input-logo">Logo</label><input type="text" id="node-config-input-logo" placeholder="/logo.svg or https://…"></div>
+  <div class="form-row"><label for="node-config-input-logo">Logo</label><input type="text" id="node-config-input-logo" placeholder="media/logo.png, /logo.svg or https://…"></div>
   <div class="form-row"><label for="node-config-input-logoDark">Dark logo</label><input type="text" id="node-config-input-logoDark" placeholder="optional: used in the dark theme"></div>
   <div class="form-row"><label for="node-config-input-shortName">Short name</label><input type="text" id="node-config-input-shortName" placeholder="optional: home screen / app name" style="width:200px"></div>
   <div class="form-row"><label for="node-config-input-font">Font</label>
@@ -272,7 +272,7 @@
   <div class="form-row"><label for="node-config-input-gridCols">Grid</label><input type="number" id="node-config-input-gridCols" min="4" max="48" style="width:70px"> columns (4–48) &nbsp; rows of <input type="number" id="node-config-input-rowHeight" min="16" max="240" style="width:70px"> px (16–240)</div>
   <div class="form-row"><label for="node-config-input-tabletCols">Tablet</label><input type="number" id="node-config-input-tabletCols" min="0" max="16" style="width:70px"> columns (4–16; 0 = the desktop grid) &nbsp; <label for="node-config-input-phoneCols" style="width:auto">Phone</label> <input type="number" id="node-config-input-phoneCols" min="2" max="8" style="width:70px"> columns (2–8)</div>
   <div class="form-row"><label for="node-config-input-css" style="vertical-align:top">Custom CSS</label><textarea id="node-config-input-css" rows="4" spellcheck="false" style="width:70%;font-family:monospace" placeholder="advanced, unsupported"></textarea></div>
-  <div class="form-tips"><b>Branding.</b> The accent is a preset or any colour: the dashboard derives the soft background and text-on-accent colours so they stay readable (WCAG AA) in dark and light, so a very light or very dark colour is shown adjusted. Logos are a path served by Node-RED (<code>/logo.svg</code>, <code>httpStatic</code>) or an <code>http(s)</code> URL; the title is its alt text. <b>Custom CSS</b> is served as a stylesheet after the theme: it can restyle anything, may break between versions and is not supported.</div>
+  <div class="form-tips"><b>Branding.</b> The accent is a preset or any colour: the dashboard derives the soft background and text-on-accent colours so they stay readable (WCAG AA) in dark and light, so a very light or very dark colour is shown adjusted. Logos are picked from the dashboard's media library (<b>Edit layout</b> &rarr; <b>Dashboard settings</b> &rarr; <b>Appearance</b>, stored as <code>media/&lt;name&gt;</code>), a path served by Node-RED (<code>/logo.svg</code>, <code>httpStatic</code>) or an <code>http(s)</code> URL; the title is its alt text. <b>Custom CSS</b> is served as a stylesheet after the theme: it can restyle anything, may break between versions and is not supported.</div>
   <div class="form-tips">Widget sizes and positions are in grid cells. Change the grid from the builder (<b>Edit layout</b> → layout picker → <i>Grid</i>) to convert them so pages keep their look; here they are kept as numbers. Above 24 columns the gap between cells is 8 px instead of 16. A tablet with its own column count lays widgets out in reading order, scaled to it; phones always do.</div>
 </script>
 
@@ -281,6 +281,10 @@
   <h3>Details</h3>
   <p><b>Branding</b>: <code>accent</code> (a preset or a colour; readable in dark and light), <code>logo</code>,
   <code>logoDark</code>, <code>shortName</code> and an advanced <code>css</code> that is served last.</p>
+  <p>The <b>logos</b> come from the dashboard's media library (pick one in the builder: <b>Edit layout</b> &rarr;
+  <b>Dashboard settings</b> &rarr; <b>Appearance</b> &rarr; the image button next to the field, which stores
+  <code>media/&lt;name&gt;</code>), from a path served by Node-RED (<code>/logo.svg</code> with <code>httpStatic</code> in
+  <code>settings.js</code>) or from an <code>http(s)</code> URL. Anything else is ignored and logged.</p>
   <p><b>Style</b>: <code>font</code> (System, Humanist, Geometric, Serif, Monospace: system fonts, nothing is downloaded;
   or Custom), <code>density</code> (Normal or Compact) and <code>radius</code> (None, Small, Normal or Large) are applied as
   tokens on <code>:root</code> in the brand stylesheet, before your custom CSS. They affect the dashboard, not the builder.
@@ -1136,12 +1140,20 @@
   // media:names
   const MEDIA_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}\.[A-Za-z0-9]{1,5}$/;
   const MEDIA_MAX = 16 * 1024 * 1024; // a cap on what a message may carry; the store's own limit is configurable
+  const mediaExt = (name) => name.slice(name.lastIndexOf('.'));
   function mediaMessageOk(m) {
     if (!m || typeof m !== 'object') return false;
     if (m.op === 'list') return true;
     if (typeof m.name !== 'string' || !MEDIA_NAME_RE.test(m.name)) return false;
     if (m.op === 'delete') return true;
-    if (m.op === 'rename') return typeof m.to === 'string' && m.to !== m.name && MEDIA_NAME_RE.test(m.to);
+    // the store keeps the type: a rename never changes the extension (the dialog keeps it too)
+    if (m.op === 'rename')
+      return (
+        typeof m.to === 'string' &&
+        m.to !== m.name &&
+        MEDIA_NAME_RE.test(m.to) &&
+        mediaExt(m.to).toLowerCase() === mediaExt(m.name).toLowerCase()
+      );
     if (m.op === 'upload')
       return (
         typeof ArrayBuffer === 'function' &&
