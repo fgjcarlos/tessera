@@ -97,3 +97,28 @@ test('snapshots are stored as given (not copied or mutated)', () => {
   H.undo(h, cur);
   assert.equal(h.future[0], cur);
 });
+
+test('abort drops the open step and gives back the oldest entry begin evicted at the cap', () => {
+  const h = fresh();
+  for (let n = 0; n < 100; n++) gesture(h, { n }, { n: n + 1 });
+  assert.equal(h.history.length, 100);
+  const first = h.history[0];
+  const evicted = H.begin(h, { n: 100 });
+  assert.equal(h.history.length, 100); // the oldest step was shifted out
+  assert.notEqual(h.history[0], first);
+  assert.deepEqual(H.abort(h, evicted), { n: 100 });
+  assert.equal(h.history.length, 100);
+  assert.equal(h.history[0], first);
+  assert.deepEqual(h.history.at(-1), { n: 99 });
+});
+
+test('abort below the cap just drops the open step and keeps redo', () => {
+  const h = fresh();
+  gesture(h, { n: 0 }, { n: 1 });
+  H.undo(h, { n: 1 });
+  assert.deepEqual(h.future, [{ n: 1 }]);
+  const evicted = H.begin(h, { n: 0 });
+  assert.equal(evicted, undefined);
+  assert.deepEqual(H.abort(h, evicted), { n: 0 });
+  assert.deepEqual(h, { history: [], future: [{ n: 1 }] });
+});

@@ -44,7 +44,14 @@ import { DEVICES } from './rules.js';
 import * as hist from './history.js';
 import { BRAND_KEYS, DESIGN_KEYS, pickBrand, pickDesign, cleanAccent } from './brand-edit.js';
 import { validateLibrary } from './user-template-library.js';
-import { capturePage, captureBlock, parseTemplate, serializeTemplate, instantiateTemplate } from './user-templates.js';
+import {
+  capturePage,
+  captureBlock,
+  parseTemplate,
+  serializeTemplate,
+  validateTemplate,
+  instantiateTemplate,
+} from './user-templates.js';
 
 /** The dashboard grid being edited (#74): { cols, rowHeight }. */
 const grid = () => {
@@ -71,7 +78,7 @@ const APP_KEYS = [
 ];
 const hasWindow = typeof window !== 'undefined';
 // Must match BRIDGE in nodes/tessera.html (see the note there).
-export const BRIDGE = 26;
+export const BRIDGE = 27;
 const clone = (v) => JSON.parse(JSON.stringify(v));
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -209,8 +216,9 @@ export function syncFromWidgets() {
 // ------------------------------------------------------------ history
 /** Start a gesture: remember the drafts so it can be undone as one step. */
 export function begin(id) {
-  hist.begin(layout, snapshot());
+  const evicted = hist.begin(layout, snapshot());
   layout.dragging = id;
+  return evicted;
 }
 
 export function end() {
@@ -219,8 +227,14 @@ export function end() {
 }
 
 function step(id, fn) {
-  begin(id);
-  fn();
+  const evicted = begin(id);
+  try {
+    fn();
+  } catch (error) {
+    layout.dragging = null; // a failed gesture leaves no half step: put the drafts back, drop its snapshot, keep the oldest undo
+    restore(hist.abort(layout, evicted));
+    throw error;
+  }
   end();
 }
 
@@ -285,13 +299,31 @@ export function userTemplateLibrary() {
   return validateLibrary(layout.appDraft[ui.app?.id]?.userTemplates);
 }
 
-/** Whether every saved widget can be created; null means the editor has not sent its enabled types yet. */
-export function userTemplateAvailable(entry) {
-  return entry.template.items.every((item) => {
+// Dashboards whose stored library the editor could not read (S11): kept untouched, never written.
+const unreadableLibrary = $state({});
+
+let registeredExt;
+
+/** Why a saved entry cannot be used here ('' when it can): widget types this editor lacks or has disabled (`layout.types` null = not known yet), or content this version rejects. */
+export function userTemplateIssue(entry) {
+  // The panels' template effects run before App's $effect (syncFromWidgets), so an extension arriving late must be
+  // registered here, where `ui.ext` is read inside the reactive derivation. Once per `ui.ext` value: registering clones every entry.
+  if (registeredExt !== ui.ext) registerExtensions((registeredExt = ui.ext));
+  const missing = new Set();
+  for (const item of entry.template.items) {
     const type = item.type === 'template' ? 'text' : item.type; // inert Template source becomes a text marker
-    return !!CATALOG[type] && (layout.types == null || layout.types.includes(type));
-  });
+    if (!Object.hasOwn(CATALOG, type) || (layout.types != null && !layout.types.includes(type))) missing.add(type);
+  }
+  if (missing.size) return `Widget types unavailable in this editor: ${[...missing].join(', ')}`;
+  try {
+    validateTemplate(entry.template);
+    return '';
+  } catch (error) {
+    return error.message;
+  }
 }
+
+export const userTemplateAvailable = (entry) => !userTemplateIssue(entry);
 
 function requireAvailableTemplate(entry) {
   if (!userTemplateAvailable(entry))
@@ -303,8 +335,25 @@ export function setUserTemplateLibrary(entries) {
   const userTemplates = validateLibrary(entries);
   const id = ui.app?.id;
   if (!id || !layout.appDraft[id]) return false;
+  if (unreadableLibrary[id]) {
+    notifyUnreadableLibrary();
+    return false;
+  }
   changeApp(id, { userTemplates });
   return true;
+}
+
+/** `setUserTemplateLibrary` that throws when nothing was saved, so callers keep the user's input and say why. */
+function saveLibrary(entries) {
+  if (!setUserTemplateLibrary(entries))
+    throw new Error(unreadableLibrary[ui.app?.id] ? UNREADABLE_TEXT : 'The dashboard is not ready: nothing was saved');
+}
+
+/** Add a named template to the library; returns its id. */
+export function addUserTemplate(name, template) {
+  const id = `template-${Math.random().toString(36).slice(2, 10)}`;
+  saveLibrary([...userTemplateLibrary(), { id, name, template }]);
+  return id;
 }
 
 /** Capture the current page or selection in the portable format used by imports. */
@@ -326,12 +375,14 @@ export function captureUserTemplate(pageId, selectedIds = null) {
     }
     return { ...w, ...geom(w), props };
   });
-  return selectedIds !== null ? captureBlock(widgets, selectedIds) : capturePage({ layout: layoutOf(pageId), widgets });
+  return selectedIds !== null
+    ? captureBlock(widgets, selectedIds, grid())
+    : capturePage({ layout: layoutOf(pageId), widgets, grid: grid() });
 }
 
 /** Insert an already validated portable document with fresh builder ids. */
 function insertPortable(doc, pageId, exact = false) {
-  const source = instantiateTemplate(doc, () => tempId());
+  const source = instantiateTemplate(doc, () => tempId(), grid()); // converted from the template's grid, as paste does
   const targetLayout = layoutOf(pageId);
   const allowed = regionsOf(targetLayout);
   const mapped = source.map((item) => ({
@@ -411,8 +462,9 @@ export function insertUserTemplate(entry, pageId) {
   if (!pageId) return [];
   let ids;
   step(`user-template:${entry.id}`, () => {
-    if (doc.kind === 'page' && !pageWidgets(pageId).length) setPage(pageId, { layout: doc.layout });
-    ids = insertPortable(doc, pageId, doc.kind === 'page' && !pageWidgets(pageId).length);
+    const takesLayout = doc.kind === 'page' && !pageWidgets(pageId).length; // an empty page also takes the layout (documented)
+    if (takesLayout) setPage(pageId, { layout: doc.layout });
+    ids = insertPortable(doc, pageId, takesLayout);
   });
   return ids ?? [];
 }
@@ -420,26 +472,23 @@ export function insertUserTemplate(entry, pageId) {
 export function renameUserTemplate(id, name) {
   const entries = userTemplateLibrary();
   const at = entries.findIndex((entry) => entry.id === id);
-  if (at < 0) return false;
-  entries[at].name = name;
-  return setUserTemplateLibrary(entries);
+  if (at < 0) throw new Error('Unknown template');
+  entries[at].name = String(name ?? '').trim();
+  saveLibrary(entries);
 }
 
 export function deleteUserTemplate(id) {
-  return setUserTemplateLibrary(userTemplateLibrary().filter((entry) => entry.id !== id));
+  saveLibrary(userTemplateLibrary().filter((entry) => entry.id !== id));
 }
 
 export function importUserTemplate(json, name) {
   const template = parseTemplate(json);
-  const entries = userTemplateLibrary();
-  const id = `template-${Math.random().toString(36).slice(2, 10)}`;
   const cleanName = String(name ?? '').trim() || (template.kind === 'page' ? 'Imported page' : 'Imported block');
-  entries.push({ id, name: cleanName, template });
-  setUserTemplateLibrary(entries);
-  return id;
+  return addUserTemplate(cleanName, template);
 }
 
-export const exportUserTemplate = (entry) => serializeTemplate(entry.template);
+// Structural only: a saved entry is already validated and sanitized, and an unavailable one must still be exportable.
+export const exportUserTemplate = (entry) => serializeTemplate(entry.template, true);
 
 /** Set one region's size or minRows (undefined removes the key). */
 export function setRegion(pageId, region, patch) {
@@ -1399,7 +1448,8 @@ export function changes() {
     const b = layout.appBaseline[id];
     if (!b) continue;
     const diff = {};
-    for (const k of APP_KEYS) if (!same(d[k], b[k])) diff[k] = k === 'userTemplates' ? clone(d[k]) : d[k];
+    for (const k of APP_KEYS)
+      if (d[k] !== undefined && !same(d[k], b[k])) diff[k] = k === 'userTemplates' ? clone(d[k]) : d[k];
     if (Object.keys(diff).length) apps[id] = diff;
   }
   const config = {};
@@ -1496,7 +1546,24 @@ export function apply(deploy = false) {
 /** Talk to the editor again (after it was reloaded) without losing unapplied edits. */
 export function relink() {
   layout.relinking = true;
-  post({ type: 'hello', appId: ui.app?.id });
+  hello();
+}
+
+// `ui.app.id` arrives with the socket's `init`; without it the editor can't pin this window to a dashboard.
+let helloFor;
+function hello() {
+  const id = ui.app?.id;
+  helloFor = id;
+  if (!id) return;
+  post({ type: 'hello', appId: id });
+}
+
+const UNREADABLE_TEXT =
+  'The saved templates of this dashboard could not be read (a newer version, or edited by hand). They are left untouched in Node-RED and cannot be changed here.';
+
+function notifyUnreadableLibrary() {
+  layout.notice = UNREADABLE_TEXT;
+  setTimeout(() => layout.notice === UNREADABLE_TEXT && (layout.notice = ''), 8000);
 }
 
 function onState(m) {
@@ -1511,6 +1578,11 @@ function onState(m) {
     return;
   }
   layout.linked = true;
+  for (const [id, app] of Object.entries(m.apps ?? {})) {
+    if (app.userTemplatesUnreadable === true) unreadableLibrary[id] = true;
+    else delete unreadableLibrary[id];
+  }
+  if (unreadableLibrary[ui.app?.id]) notifyUnreadableLibrary();
   if (Array.isArray(m.types)) layout.types = m.types;
   layout.stale = m.bridge !== BRIDGE;
   if (layout.relinking) {
@@ -1522,8 +1594,11 @@ function onState(m) {
       layout.wired[id] = !!g.wired;
     }
     for (const [id, p] of Object.entries(m.pages ?? {})) layout.pageBaseline[id] = pickPage(p);
-    for (const [id, a] of Object.entries(m.apps ?? {}))
+    for (const [id, a] of Object.entries(m.apps ?? {})) {
       layout.appBaseline[id] = { ...pickApp(a), userTemplates: libraries[id] };
+      layout.appDraft[id] ??= clone(layout.appBaseline[id]); // changes() compares draft with baseline key by key
+      layout.appDraft[id].userTemplates ??= clone(libraries[id]);
+    }
     return;
   }
   // The editor may hold undeployed edits: start from those.
@@ -1563,6 +1638,19 @@ function onState(m) {
 }
 
 function onApplied(m) {
+  // Nothing was applied (the editor refused the request, or had nothing to do): the drafts, baselines and undo
+  // history are still the user's work. Resetting them here would erase it.
+  if (m.rejected || !m.count) {
+    // a no-op apply can still have deployed the editor's other pending edits
+    if (m.deployed) layout.undeployed = false;
+    layout.notice = m.rejected
+      ? `Node-RED rejected the changes: ${String(m.rejected).slice(0, 200)}. Your changes are kept.`
+      : m.deployed
+        ? 'Nothing to apply: the editor already had these changes. It deployed its pending edits. Your changes are kept.'
+        : 'The Node-RED editor did not apply anything. Reload the editor (F5) and try again; your changes are kept.';
+    setTimeout(() => (layout.notice = ''), 8000);
+    return;
+  }
   // temp page ids → page config node ids
   for (const [temp, real] of Object.entries(m.createdPages ?? {})) {
     const p = layout.createdPages[temp];
@@ -1600,13 +1688,11 @@ function onApplied(m) {
   layout.cfgDraft = {};
   layout.selected = [];
   hist.reset(layout); // applied changes are undone from the Node-RED editor now
-  if (m.count) layout.undeployed = !m.deployed;
-  layout.notice = !m.count
-    ? 'The Node-RED editor did not apply anything. Reload the editor (F5) and try again.'
-    : m.deployed
-      ? 'Applied and deploying…'
-      : `Applied to Node-RED (${m.count} change${m.count === 1 ? '' : 's'}). Deploy to publish.`;
-  setTimeout(() => (layout.notice = ''), m.count ? 4000 : 8000);
+  layout.undeployed = !m.deployed;
+  layout.notice = m.deployed
+    ? 'Applied and deploying…'
+    : `Applied to Node-RED (${m.count} change${m.count === 1 ? '' : 's'}). Deploy to publish.`;
+  setTimeout(() => (layout.notice = ''), 4000);
 }
 
 if (layout.active && hasWindow) {
@@ -1617,5 +1703,14 @@ if (layout.active && hasWindow) {
     if (m.type === 'applied') onApplied(m);
     if (m.type === 'types' && Array.isArray(m.types)) layout.types = m.types;
   });
-  post({ type: 'hello', appId: ui.app?.id });
+  // the first hello waits for the app id (it comes with the socket's `init`); not re-sent for the same id
+  $effect.root(() => {
+    $effect(() => {
+      if (ui.app?.id && ui.app.id !== helloFor) {
+        // a new app id mid-session: the reply must only refresh baselines, not overwrite the drafts
+        if (helloFor && changeCount()) layout.relinking = true;
+        hello();
+      }
+    });
+  });
 }
