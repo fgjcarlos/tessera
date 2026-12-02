@@ -1577,9 +1577,13 @@ function onApplied(m) {
   // Nothing was applied (the editor refused the request, or had nothing to do): the drafts, baselines and undo
   // history are still the user's work. Resetting them here would erase it.
   if (m.rejected || !m.count) {
+    // a no-op apply can still have deployed the editor's other pending edits
+    if (m.deployed) layout.undeployed = false;
     layout.notice = m.rejected
       ? `Node-RED rejected the changes: ${String(m.rejected).slice(0, 200)}. Your changes are kept.`
-      : 'The Node-RED editor did not apply anything. Reload the editor (F5) and try again; your changes are kept.';
+      : m.deployed
+        ? 'Nothing to apply: the editor already had these changes. It deployed its pending edits. Your changes are kept.'
+        : 'The Node-RED editor did not apply anything. Reload the editor (F5) and try again; your changes are kept.';
     setTimeout(() => (layout.notice = ''), 8000);
     return;
   }
@@ -1638,7 +1642,11 @@ if (layout.active && hasWindow) {
   // the first hello waits for the app id (it comes with the socket's `init`); not re-sent for the same id
   $effect.root(() => {
     $effect(() => {
-      if (ui.app?.id && ui.app.id !== helloFor) hello();
+      if (ui.app?.id && ui.app.id !== helloFor) {
+        // a new app id mid-session: the reply must only refresh baselines, not overwrite the drafts
+        if (helloFor && changeCount()) layout.relinking = true;
+        hello();
+      }
     });
   });
 }

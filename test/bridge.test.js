@@ -144,3 +144,10 @@ test('the builder says hello only once the dashboard app id is known', () => {
   assert.match(layout, /if \(!id\) return;/);
   assert.match(layout, /ui\.app\.id !== helloFor/);
 });
+
+test('a no-op apply honors a deploy, and a re-hello with pending edits only refreshes baselines', () => {
+  const layout = fs.readFileSync(path.join(__dirname, '..', 'ui/src/lib/layout.svelte.js'), 'utf8');
+  const early = layout.slice(layout.indexOf('function onApplied(m)'), layout.indexOf('// temp page ids'));
+  assert.match(early, /if \(m\.deployed\) layout\.undeployed = false;/);
+  assert.match(layout, /if \(helloFor && changeCount\(\)\) layout\.relinking = true;/);
+});
