@@ -14,6 +14,61 @@ test('BRIDGE version matches between the editor bridge and the builder', () => {
   assert.equal(editor[1], builder[1]);
 });
 
+test('the per-base template bridge is versioned, isolated from runtime config and structurally guarded', () => {
+  const read = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
+  const html = read('nodes/tessera.html');
+  const layout = read('ui/src/lib/layout.svelte.js');
+  const runtime = read('nodes/tessera.js');
+  assert.match(html, /const BRIDGE = 27;/);
+  assert.match(html, /userTemplates: \{ value: '\[\]' \}/);
+  assert.match(html, /function cleanUserTemplates\(raw\)/);
+  assert.match(html, /function validTemplateDocument\(doc\)/);
+  assert.match(html, /function exactShape\(value, allowed, required\)/);
+  assert.match(html, /function safeTemplateJson\(value, depth\)/);
+  assert.match(html, /cleanUserTemplates\(app\.userTemplates\) === null/);
+  assert.match(html, /function selectedAppState\(appId\)/);
+  assert.match(html, /id === m\.appId && Object\.prototype\.hasOwnProperty\.call\(apps\[id\], 'userTemplates'\)/);
+  assert.match(layout, /'userTemplates'/);
+  assert.match(layout, /k === 'userTemplates' \? clone\(d\[k\]\) : d\[k\]/);
+  assert.match(layout, /function userTemplateLibrary\(\)/);
+  assert.match(layout, /function setUserTemplateLibrary\(entries\)/);
+  assert.doesNotMatch(runtime, /userTemplates/);
+});
+
+test('editor nested-document structure matches the T1 model shape and page layouts', async () => {
+  const read = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
+  const html = read('nodes/tessera.html');
+  const model = read('ui/src/lib/user-templates.js');
+  const literal = (source, re) => new Function(`return (${source.match(re)[1]})`)();
+  const editorKeys = literal(html, /const TEMPLATE_ITEM_KEYS = (\[[\s\S]*?\n  \]);/);
+  const modelKeys = [...model.match(/const allowed = \[([\s\S]*?)\n    \];/)[1].matchAll(/'([^']+)'/g)].map(
+    (m) => m[1],
+  );
+  assert.deepEqual(editorKeys, modelKeys);
+  const required = editorKeys.filter((key) => key !== 'section');
+  assert.match(html, /TEMPLATE_ITEM_KEYS\.filter\(\(key\) => key !== 'section'\)/);
+  const modelRequired = [
+    ...model
+      .match(/!exactKeys\(item, allowed\) \|\|\s*!\[([\s\S]*?)\]\.every\(\(k\) => own\(item, k\)\)/)[1]
+      .matchAll(/'([^']+)'/g),
+  ].map((m) => m[1]);
+  assert.deepEqual(required, modelRequired);
+  const editorLayouts = literal(html, /const TEMPLATE_LAYOUTS = (\{[\s\S]*?\n  \});/);
+  const { TEMPLATES } = await import('../ui/src/lib/regions.js');
+  assert.deepEqual(
+    editorLayouts,
+    Object.fromEntries(Object.entries(TEMPLATES).map(([id, value]) => [id, value.stack])),
+  );
+  const editorSourceKeys = literal(html, /const TEMPLATE_SOURCE_KEYS = new Set\((\[[^\n]+\])\)/);
+  const modelSourceKeys = literal(model, /const EXTENSION_SOURCE_KEYS = new Set\((\[[^\n]+\])\)/);
+  assert.deepEqual(new Set(editorSourceKeys), new Set([...modelSourceKeys, 'topic', 'locked']));
+  // top-level document keys, including the source grid and its column bound, stay in step with the model
+  const docKeys = (source, re) => [...source.match(re)[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
+  assert.deepEqual(docKeys(html, /exactShape\(doc, \[([^\]]*)\]/), docKeys(model, /!exactKeys\(value, \[([^\]]*)\]/));
+  assert.match(html, /!validTemplateGrid\(doc\.grid\)/);
+  assert.match(html, /item\.col \+ item\.width > doc\.grid\.cols/);
+});
+
 test('every catalog widget is registered in the editor, the bridge and the runtime', async () => {
   const read = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
   // every node set: package.json `node-red.nodes`, each .js with its .html
@@ -61,4 +116,55 @@ test('every inline script of the editor files is valid JavaScript (a bad merge w
     assert.ok(scripts.length, `${f}: has scripts`);
     for (const [i, m] of scripts.entries()) assert.doesNotThrow(() => new vm.Script(m[1]), `${f}: script ${i}`);
   }
+});
+
+test('a rejected or unpinned apply is refused with a reason, and the builder keeps its work', () => {
+  const read = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
+  const html = read('nodes/tessera.html');
+  const layout = read('ui/src/lib/layout.svelte.js');
+  // the pin guard needs a defined appId equal to the pinned one (undefined === undefined must not pass)
+  assert.match(html, /!m\.appId \|\| windowApps\.get\(e\.source\) !== m\.appId/);
+  assert.doesNotMatch(html, /if \(windowApps\.get\(e\.source\) !== m\.appId\)/);
+  // every refusal says why
+  assert.match(html, /count: 0, rejected: 'this builder window is not linked/);
+  assert.match(html, /refuse\('the template library is invalid'\)/);
+  assert.match(html, /res\.invalid \? \{ rejected: res\.reason \|\| 'the template library is invalid' \}/);
+  // the builder returns before any baseline/history reset when nothing was applied
+  const applied = layout.slice(layout.indexOf('function onApplied(m)'));
+  assert.ok(
+    applied.indexOf('m.rejected') > -1 && applied.indexOf('m.rejected') < applied.indexOf('layout.baseline = clone'),
+    'rejection is handled before the baselines are reset',
+  );
+  assert.ok(applied.indexOf('!m.count') < applied.indexOf('hist.reset(layout)'));
+});
+
+test('the builder says hello only once the dashboard app id is known', () => {
+  const layout = fs.readFileSync(path.join(__dirname, '..', 'ui/src/lib/layout.svelte.js'), 'utf8');
+  assert.doesNotMatch(layout, /post\(\{ type: 'hello', appId: ui\.app\?\.id \}\)/);
+  assert.match(layout, /function hello\(\)/);
+  assert.match(layout, /if \(!id\) return;/);
+  assert.match(layout, /ui\.app\.id !== helloFor/);
+});
+
+test('a no-op apply honors a deploy, and a re-hello with pending edits only refreshes baselines', () => {
+  const layout = fs.readFileSync(path.join(__dirname, '..', 'ui/src/lib/layout.svelte.js'), 'utf8');
+  const early = layout.slice(layout.indexOf('function onApplied(m)'), layout.indexOf('// temp page ids'));
+  assert.match(early, /if \(m\.deployed\) layout\.undeployed = false;/);
+  assert.match(layout, /if \(helloFor && changeCount\(\)\) layout\.relinking = true;/);
+});
+
+test('an unreadable stored library is reported, never replaced, and kept out of the dialog (S11)', () => {
+  const read = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
+  const html = read('nodes/tessera.html');
+  const layout = read('ui/src/lib/layout.svelte.js');
+  // the editor flags it (instead of reporting [] silently) and documents the field in the protocol comment
+  assert.match(html, /userTemplatesUnreadable: /);
+  assert.match(html, /apps\[baseId\]\.userTemplatesUnreadable/);
+  // an apply that would replace an unreadable stored library is refused as a whole, with its own reason
+  assert.match(html, /refuse\('the stored template library is unreadable/);
+  // the builder refuses library writes for that dashboard
+  assert.match(layout, /userTemplatesUnreadable === true/);
+  assert.match(layout, /if \(unreadableLibrary\[id\]\) \{/);
+  // the base dialog does not round-trip the library: a stale form copy could overwrite a builder Apply
+  assert.doesNotMatch(html, /node-config-input-userTemplates/);
 });
