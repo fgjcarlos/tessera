@@ -26,3 +26,8 @@ export function toggle() {
     localStorage.setItem(KEY, theme.pref);
   } catch {}
 }
+
+// A font that arrived after the charts drew (a deploy's brand.css, a web font finishing): they redraw their axes
+let fonts = 0;
+export const fontChanged = () => (theme.font = `live${++fonts}`);
+if (typeof document !== 'undefined') document.fonts?.addEventListener('loadingdone', fontChanged);

@@ -32,6 +32,39 @@ const flow = (base) => [
     wires: [[]],
   },
   {
+    id: 'e2e_ds_chart',
+    type: 'tessera-chart',
+    z: 'e2e_ds_tab',
+    page: 'e2e_ds_page',
+    label: 'Trend',
+    window: 300,
+    maxPoints: 2000,
+    width: 6,
+    height: 3,
+    order: 2,
+    wires: [],
+  },
+  {
+    id: 'e2e_ds_inject',
+    type: 'inject',
+    z: 'e2e_ds_tab',
+    props: [{ p: 'payload' }],
+    repeat: '',
+    crontab: '',
+    once: false,
+    payload: '',
+    payloadType: 'date',
+    wires: [['e2e_ds_fn']],
+  },
+  {
+    id: 'e2e_ds_fn',
+    type: 'function',
+    z: 'e2e_ds_tab',
+    func: "const t0 = Date.now() - 60000;\nfor (let i = 0; i < 60; i++) node.send({ topic: 'T', payload: 20 + (i % 5), timestamp: t0 + i * 1000 });",
+    outputs: 1,
+    wires: [['e2e_ds_chart']],
+  },
+  {
     id: 'e2e_ds_stat',
     type: 'tessera-stat',
     z: 'e2e_ds_tab',
@@ -101,6 +134,37 @@ test.describe('dashboard style', () => {
       await page.close();
     });
   }
+
+  test('chart axes follow a font deployed to an open dashboard, no reload', async ({ browser, request }) => {
+    await deployFlows(request, flow({}));
+    const page = await open(browser, 'dark');
+    // the axes draw with the dashboard font: record what the canvas is given
+    await page.evaluate(() => {
+      window.__fonts = [];
+      const d = Object.getOwnPropertyDescriptor(CanvasRenderingContext2D.prototype, 'font');
+      Object.defineProperty(CanvasRenderingContext2D.prototype, 'font', {
+        ...d,
+        set(v) {
+          window.__fonts.push(v);
+          d.set.call(this, v);
+        },
+      });
+    });
+    const sent = await request.post('/inject/e2e_ds_inject');
+    expect(sent.status()).toBe(200);
+    await expect.poll(() => page.evaluate(() => window.__fonts.some((f) => /^11px "?Inter/.test(f)))).toBe(true);
+
+    await page.evaluate(() => (window.__fonts = []));
+    // the stylesheet arrives after the deploy's init (a slow plant network): the plot is rebuilt before it is there
+    await page.route('**/brand.css*', async (route) => {
+      await new Promise((r) => setTimeout(r, 600));
+      await route.continue();
+    });
+    await deployFlows(request, flow({ font: 'serif' }));
+    await expect.poll(async () => (await look(page)).font.startsWith('Charter')).toBe(true);
+    await expect.poll(() => page.evaluate(() => window.__fonts.some((f) => /^11px Charter/.test(f)))).toBe(true);
+    await page.close();
+  });
 
   test('a custom font is an @font-face of the local file; a hostile one is dropped and the page keeps its font', async ({
     browser,

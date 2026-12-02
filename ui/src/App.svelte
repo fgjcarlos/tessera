@@ -1,7 +1,7 @@
 <script>
   import Notifications from './shell/Notifications.svelte';
   import { ui } from './lib/store.svelte.js';
-  import { resolved, theme } from './lib/theme.svelte.js';
+  import { resolved, theme, fontChanged } from './lib/theme.svelte.js';
   import { layout, pageGeom, appGeom } from './lib/edit-state.svelte.js';
   import Icon from './lib/Icon.svelte';
   import StatusPill from './shell/StatusPill.svelte';
@@ -87,7 +87,10 @@
     // a deploy changed the brand stylesheet (#93): its URL carries the version (the server wrote the current one in index.html)
     const css = document.getElementById('brand-css');
     const url = `brand.css?v=${ui.app.brand}`;
-    if (ui.app.id && css.getAttribute('href') !== url) css.href = url;
+    if (ui.app.id && css.getAttribute('href') !== url) {
+      css.onload = fontChanged; // charts read the font when they draw: redraw once the new one is there
+      css.href = url;
+    }
     document.title = `${layout.active ? 'Edit · ' : ''}${page ? `${page.title} · ` : ''}${app.title}`;
   });
 
