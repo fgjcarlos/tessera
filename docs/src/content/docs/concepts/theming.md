@@ -67,6 +67,13 @@ and set **Font file** to `/fonts/plant.woff2` and **Family name** to the name yo
 tessera: { mediaMaxSize: 5 * 1024 * 1024 }, // bytes, 5 MB by default
 ```
 
+**Version history.** On every deploy that changes a dashboard, Node-RED saves a snapshot of it (the dashboard node, its pages and its widgets: configuration only, no wires and no credentials) in `tessera-versions/` inside the user directory, one folder per dashboard. A deploy that changes nothing in it saves nothing. One setting caps how many unnamed versions each dashboard keeps; named versions are never removed and do not count towards the limit:
+
+```js
+// settings.js
+tessera: { versionsMax: 50 }, // unnamed versions kept per dashboard, 50 by default
+```
+
 **Dashboard only.** These settings change the dashboard, not the builder: while you edit, the palette, the inspector, the toolbar and the settings dialog keep their own look, and only the page shows the new font, density and corners.
 
 **The CSS hook still wins.** The settings are `:root` tokens in `brand.css`, written before your [custom CSS](#branding), so a rule of yours overrides them. Authors can also read or set the tokens:
