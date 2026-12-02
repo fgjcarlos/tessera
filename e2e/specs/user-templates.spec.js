@@ -86,6 +86,35 @@ test('user page templates and selected blocks save, insert, export and import', 
   await expect(builder.getByRole('button', { name: 'Add saved template Imported page as a page' })).toHaveCount(0);
 });
 
+test('empty block capture rejects', async ({ page: editor, context }) => {
+  const builder = await openBuilder(editor, context);
+  await builder.getByRole('button', { name: 'Move Reset alarms' }).click();
+  await builder
+    .getByRole('toolbar', { name: 'Layout editor' })
+    .getByRole('button', { name: 'Pages', exact: true })
+    .click();
+  await builder.getByRole('button', { name: 'Save selection as block' }).click();
+  await builder.getByLabel('Template name', { exact: true }).fill('Must not become a page');
+  const undo = builder.getByRole('toolbar', { name: 'Layout editor' }).getByRole('button', { name: 'Undo (Ctrl+Z)' });
+  const undoDisabled = await undo.isDisabled();
+
+  const layersTab = builder.getByRole('tab', { name: 'Layers' });
+  await layersTab.focus();
+  await layersTab.press('Enter');
+  const row = builder.getByRole('treeitem', { name: 'Reset alarms' });
+  await row.focus();
+  await row.press('Shift+Enter');
+  await expect(row).toHaveAttribute('aria-selected', 'false');
+  await builder.getByRole('button', { name: 'Save template' }).click();
+
+  await expect(builder.getByRole('alert')).toHaveText('Invalid Tessera template: a block needs a selection');
+  await expect(builder.getByLabel('Rename Must not become a page')).toHaveCount(0);
+  await expect(
+    builder.getByRole('button', { name: 'Add saved template Must not become a page as a page' }),
+  ).toHaveCount(0);
+  expect(await undo.isDisabled()).toBe(undoDisabled);
+});
+
 test('capturing a selected deployed button keeps its typed payload', async ({ page: editor, context }) => {
   const builder = await openBuilder(editor, context);
   await builder.getByRole('button', { name: 'Move Reset alarms' }).click();

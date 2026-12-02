@@ -313,7 +313,7 @@ export function captureUserTemplate(pageId, selectedIds = null) {
     }
     return { ...w, ...geom(w), props };
   });
-  return selectedIds?.length ? captureBlock(widgets, selectedIds) : capturePage({ layout: layoutOf(pageId), widgets });
+  return selectedIds !== null ? captureBlock(widgets, selectedIds) : capturePage({ layout: layoutOf(pageId), widgets });
 }
 
 /** Insert an already validated portable document with fresh builder ids. */
