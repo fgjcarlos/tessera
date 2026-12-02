@@ -140,14 +140,14 @@
 </script>
 
 {#if tdrag}
-  <div class="tghost" class:over={tdrag.over} style:left="{tdrag.x + 14}px" style:top="{tdrag.y + 14}px">
+  <div class="tghost bui" class:over={tdrag.over} style:left="{tdrag.x + 14}px" style:top="{tdrag.y + 14}px">
     <Icon name={tdrag.over ? 'plus' : 'layout-template'} size={14} />
     {tdrag.over ? `Add “${tdrag.tpl.label}” to ${page?.title ?? 'this page'}` : tdrag.tpl.label}
   </div>
 {/if}
 
 {#if open}
-  <aside class="palette" style:width="{WIDTH}px" aria-label="Components">
+  <aside class="palette bui" style:width="{WIDTH}px" aria-label="Components">
     <header>
       <span>Components</span>
       <button class="icon-btn" onclick={() => (open = false)} title="Hide components" aria-label="Hide components">

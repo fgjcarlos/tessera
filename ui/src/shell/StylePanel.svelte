@@ -44,7 +44,12 @@
   const incomplete = $derived(d.font === 'custom' && !(cleanFontFamily(d.fontFamily) && cleanFontUrl(d.fontUrl)));
   const FIELDS = [
     ['fontFamily', 'Family name', 'Plant Sans', 'The name the dashboard uses for the font (letters, digits, spaces)'],
-    ['fontUrl', 'Font file', '/fonts/plant.woff2', '/fonts/plant.woff2 (a .woff2 served by Node-RED, httpStatic)'],
+    [
+      'fontUrl',
+      'Font file',
+      '/fonts/plant.woff2',
+      'Starts with /, as in /fonts/plant.woff2: a .woff2 served by Node-RED (httpStatic)',
+    ],
   ];
 </script>
 

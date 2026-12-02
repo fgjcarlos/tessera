@@ -147,7 +147,7 @@ test('a form value is kept only when the runtime would keep it as it is', () => 
   assert.deepEqual(B.checkBrand('fontUrl', ''), { value: '' }); // clears it
   assert.equal(
     B.checkBrand('fontUrl', 'https://evil.example/x.woff2').error,
-    'Use a path such as /fonts/plant.woff2 served by Node-RED',
+    'Use a path that starts with /, such as /fonts/plant.woff2 served by Node-RED',
   );
   assert.deepEqual(B.checkBrand('fontFamily', ' Plant Sans '), { value: 'Plant Sans' });
   assert.ok(B.checkBrand('fontFamily', 'a"b').error);

@@ -38,6 +38,43 @@ A deploy that changes any of this updates open dashboards without a reload (the 
 
 *A custom accent (`#f76707`), a logo and a dark logo, in both themes. The light theme gets a darker orange, as described above.*
 
+## Font, density and corner radius
+
+Three more settings on the **app** config node (and in the builder's *Dashboard settings → Appearance → Style*) change how the whole dashboard looks, with no per-widget work. Each one is optional: **Normal is today's look**, a dashboard without them renders exactly as before and the stylesheet gets nothing for it.
+
+| Field (`tessera-base`) | Values | What it does |
+|---|---|---|
+| **Font** (`font`) | System (empty), `humanist`, `geometric`, `serif`, `mono`, `custom` | The font of the dashboard, charts included. |
+| **Family name**, **Font file** (`fontFamily`, `fontUrl`) | text, a `.woff2` path | Only for `custom`: the name you give the font and the file. |
+| **Density** (`density`) | Normal (empty), `compact` | Compact tightens the paddings, gaps and control heights (to 62.5%, 67% and 82% of Normal). |
+| **Corner radius** (`radius`) | None, Small, Normal (empty), Large | Scales the corners of tiles, widgets, controls, dialogs and notifications (0, 45%, 100%, 155% of Normal). |
+
+**Fonts.** Humanist, geometric, serif and monospace are system font stacks: nothing is downloaded, each machine shows the first font of the stack it has (so the look differs a little between Windows, macOS and Linux, and a stack can fall back to the default sans on a machine that has none of its fonts). The *Custom* option takes a `.woff2` file of your own. There is no Google Fonts or any other third-party font service: dashboards often run offline, and the file always comes from the Node-RED that serves the dashboard.
+
+**A custom font** needs the file to be served by Node-RED, the same way as a logo: put it in the `httpStatic` folder of `settings.js`,
+
+```js
+// settings.js
+httpStatic: '/home/pi/static', // /home/pi/static/fonts/plant.woff2 is served as /fonts/plant.woff2
+```
+
+and set **Font file** to `/fonts/plant.woff2` and **Family name** to the name you want (1 to 60 letters, digits, spaces, `-` or `_`). The path **starts with `/`**: a relative one such as `fonts/plant.woff2` is read against the dashboard path (`/tessera/fonts/…`) and usually gives a 404. A full URL, a `//host` path, a query or any other character is ignored with a warning in the Node-RED log, and the dashboard keeps its own font. Until both fields are valid the dashboard also keeps its own font.
+
+**Dashboard only.** These settings change the dashboard, not the builder: while you edit, the palette, the inspector, the toolbar and the settings dialog keep their own look, and only the page shows the new font, density and corners.
+
+**The CSS hook still wins.** The settings are `:root` tokens in `brand.css`, written before your [custom CSS](#branding), so a rule of yours overrides them. Authors can also read or set the tokens:
+
+| Token | Meaning |
+|---|---|
+| `--font-sans` | the dashboard font stack |
+| `--radius-k` | factor of every corner radius (1 = Normal, `0` = none) |
+| `--pad-k`, `--gap-k` | factors of paddings and of gaps (1 = Normal) |
+| `--ctl-k` | factor of the height of buttons and fields (1 = Normal) |
+
+![A dashboard in the dark theme with a serif font, compact spacing and large rounded corners: the tiles sit close together and the labels and values are in a serif face](/tessera/img/theming-style.jpg)
+
+*The same dashboard with Serif, Compact and a Large corner radius.*
+
 ## Design tokens
 
 Everything visual derives from CSS variables. Components never hardcode colors.
@@ -50,3 +87,4 @@ Everything visual derives from CSS variables. Components never hardcode colors.
 | `--accent`, `--accent-fg`, `--accent-soft` | brand color |
 | `--ok`, `--warn`, `--alarm` | status |
 | `--series-1` … `--series-6` | chart series |
+| `--font-sans`, `--radius-k`, `--pad-k`, `--gap-k`, `--ctl-k` | font, corner radius, spacing and control height (see above) |

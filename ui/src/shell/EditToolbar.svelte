@@ -145,7 +145,7 @@
 
 <ContextMenu {page} {pages} {widgets} />
 
-<div class="toolbar-wrap" role="toolbar" aria-label="Layout editor">
+<div class="toolbar-wrap bui" role="toolbar" aria-label="Layout editor">
   {#if panel === 'pages'}
     <PagesPanel {pages} {page} onclose={() => (panel = null)} />
   {:else if panel === 'help'}
@@ -313,6 +313,11 @@
 </div>
 
 <style>
+  /* The builder keeps its own font when the dashboard's is changed (brand.css sets --font-sans on :root, #165):
+     every panel root of the builder carries `bui`. The stack is STYLE.base (lib/brand-edit.js). */
+  :global(.bui) {
+    font-family: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
+  }
   .toolbar-wrap {
     position: fixed;
     left: 50%;

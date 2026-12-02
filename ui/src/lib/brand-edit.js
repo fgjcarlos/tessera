@@ -174,7 +174,7 @@ const ERRORS = {
   shortName: `At most ${MAX_SHORT} characters.`,
   css: `At most ${MAX_CSS} characters.`,
   title: 'The title cannot be empty.',
-  fontUrl: 'Use a path such as /fonts/plant.woff2 served by Node-RED',
+  fontUrl: 'Use a path that starts with /, such as /fonts/plant.woff2 served by Node-RED',
   fontFamily: 'Use 1 to 60 letters, digits, spaces, - or _',
   font: 'Pick one of the fonts.',
   density: 'Pick Compact or Normal.',

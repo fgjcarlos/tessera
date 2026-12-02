@@ -5,10 +5,10 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { test, expect } = require('@playwright/test');
-const { openTesseraSidebar, useFlow } = require('../helpers');
+const { deployFlows, openTesseraSidebar, useFlow } = require('../helpers');
 
 test.use({ viewport: { width: 1600, height: 1000 } });
-useFlow(test, { each: true });
+const flow = useFlow(test, { each: true });
 
 const WOFF2 = path.join(
   __dirname,
@@ -176,7 +176,7 @@ test('a custom font: invalid files are "Not applied" and never previewed; a vali
   ]) {
     await enter(file, bad);
     await expect(settings.getByRole('alert')).toHaveText(
-      'Not applied. Use a path such as /fonts/plant.woff2 served by Node-RED',
+      'Not applied. Use a path that starts with /, such as /fonts/plant.woff2 served by Node-RED',
     );
     await expect(file).toHaveAttribute('aria-invalid', 'true');
     await expect(file).toHaveValue(bad); // the typed text stays, flagged
@@ -265,3 +265,30 @@ for (const theme of ['dark', 'light']) {
     }
   });
 }
+
+test('a deployed font changes the dashboard only: the builder panels keep the default stack', async ({
+  page: editor,
+  context,
+  request,
+}) => {
+  await deployFlows(
+    request,
+    flow.original().map((n) => (n.id === 'base' ? { ...n, font: 'serif' } : n)),
+  );
+  const { builder, settings } = await openBuilder(editor, context);
+  const fonts = await builder.evaluate(() => {
+    const f = (s) => getComputedStyle(document.querySelector(s)).fontFamily;
+    return {
+      token: getComputedStyle(document.documentElement).getPropertyValue('--font-sans').trim(),
+      canvas: f('main'),
+      palette: f('aside[aria-label="Components"]'),
+      inspector: f('aside[aria-label="Properties"]'),
+      toolbar: f('[role=toolbar]'),
+      dialog: f('[role=dialog]'),
+    };
+  });
+  expect(fonts.token).toMatch(/^Charter/); // brand.css reached the document
+  expect(fonts.canvas).toMatch(/^Charter/);
+  for (const k of ['palette', 'inspector', 'toolbar', 'dialog']) expect(fonts[k], k).toMatch(/^"?Inter Variable/);
+  await expect(group(settings, 'Font').getByRole('radio', { name: 'Serif' })).toHaveAttribute('aria-checked', 'true');
+});

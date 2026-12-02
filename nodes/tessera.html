@@ -113,7 +113,7 @@
       // style (#165): '' = today's look. The font file and name are checked only for font 'custom' (the dialog's value, else the saved one)
       font: { value: '' },
       fontFamily: { value: '', validate: function (v) { var f = typeof $ === 'function' && $('#node-config-input-font'); return (f && f.length ? f.val() : this.font) !== 'custom' || /^[A-Za-z0-9 _-]{1,60}$/.test(String(v || '').trim()); } },
-      fontUrl: { value: '', validate: function (v) { var f = typeof $ === 'function' && $('#node-config-input-font'); var u = String(v || '').trim(); return (f && f.length ? f.val() : this.font) !== 'custom' || (u.slice(0, 2) !== '//' && /^[A-Za-z0-9._~\/%+@-]*[A-Za-z0-9_~%+@-]\.woff2$/i.test(u)); } },
+      fontUrl: { value: '', validate: function (v) { var f = typeof $ === 'function' && $('#node-config-input-font'); var u = String(v || '').trim(); return (f && f.length ? f.val() : this.font) !== 'custom' || (u.length <= 2000 && u.slice(0, 2) !== '//' && /^[A-Za-z0-9._~\/%+@-]*[A-Za-z0-9_~%+@-]\.woff2$/i.test(u)); } },
       density: { value: '' },
       radius: { value: '' },
       css: { value: '' },
@@ -262,7 +262,7 @@
     <select id="node-config-input-density" style="width:200px"><option value="">Normal</option><option value="compact">Compact</option></select></div>
   <div class="form-row"><label for="node-config-input-radius">Corner radius</label>
     <select id="node-config-input-radius" style="width:200px"><option value="none">None</option><option value="small">Small</option><option value="">Normal</option><option value="large">Large</option></select></div>
-  <div class="form-tips"><b>Style.</b> Font, density and corner radius change the dashboard only, not the builder. <b>Normal</b> (and <b>System</b>) is today's look and adds nothing to the stylesheet. A custom font is a <code>.woff2</code> file served by Node-RED (<code>/fonts/plant.woff2</code>, from <code>httpStatic</code>): same origin, never a third-party font service, so it works offline. Anything else is ignored and logged.</div>
+  <div class="form-tips"><b>Style.</b> Font, density and corner radius change the dashboard only, not the builder. <b>Normal</b> (and <b>System</b>) is today's look and adds nothing to the stylesheet. A custom font is a <code>.woff2</code> file served by Node-RED, with a path that starts with <code>/</code> (<code>/fonts/plant.woff2</code>, from <code>httpStatic</code>): a relative path resolves against the dashboard path and usually 404s. Same origin, never a third-party font service, so it works offline. Anything else is ignored and logged.</div>
   <div class="form-row"><label for="node-config-input-nav">Navigation</label>
     <select id="node-config-input-nav"><option value="topbar">Top bar</option><option value="sidebar">Sidebar</option><option value="sidebar-topbar">Sidebar + top bar</option></select></div>
   <div class="form-row"><label>&nbsp;</label><label for="node-config-input-kioskDefault" style="width:auto"><input type="checkbox" id="node-config-input-kioskDefault" style="width:auto"> Kiosk by default: full screen on the first click (<code>?kiosk=0</code> turns it off on a screen)</label></div>
@@ -283,7 +283,7 @@
   tokens on <code>:root</code> in the brand stylesheet, before your custom CSS. They affect the dashboard, not the builder.
   Normal is today's look and adds nothing.</p>
   <p>A <b>custom font</b> needs a <code>.woff2</code> file served by Node-RED itself (set <code>httpStatic</code> in
-  <code>settings.js</code>), as a same-origin path such as <code>/fonts/plant.woff2</code>, and a family name (up to 60
+  <code>settings.js</code>), as a same-origin path that starts with <code>/</code>, such as <code>/fonts/plant.woff2</code> (a relative path resolves against the dashboard path and usually 404s), and a family name (up to 60
   letters, digits, spaces, <code>-</code> or <code>_</code>). Full URLs, queries and any other character are ignored and
   logged, and the dashboard keeps its system font.</p>
 </script>

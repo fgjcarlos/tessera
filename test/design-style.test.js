@@ -337,12 +337,15 @@ test('editor: tessera-base defines the style fields, empty by default (today’s
   assert.match(tpl, /Normal<\/b> .*today's look/);
   assert.match(tpl, /httpStatic/);
   assert.match(tpl, /not the builder/i);
+  assert.match(tpl, /path that starts with <code>\/<\/code>/); // a relative one resolves against /<path>/ and 404s
   // the editor flags what the runtime would drop (validate runs with the node as `this`; no dialog open here)
   globalThis.$ = () => ({ length: 0 });
   const ok = (f, v, cfg = { font: 'custom' }) => d[f].validate.call(cfg, v);
   assert.equal(ok('fontUrl', '/fonts/a.woff2'), true);
   assert.equal(ok('fontUrl', 'https://x/a.woff2'), false);
   assert.equal(ok('fontUrl', '/a.woff2?x'), false);
+  assert.equal(ok('fontUrl', '/' + 'a'.repeat(1990) + '.woff2'), true, 'up to 2000 characters');
+  assert.equal(ok('fontUrl', '/' + 'a'.repeat(2000) + '.woff2'), false, 'the runtime caps it at 2000');
   assert.equal(ok('fontFamily', 'Plant Sans'), true);
   assert.equal(ok('fontFamily', 'a"b'), false);
   assert.equal(ok('fontUrl', 'https://x/a.woff2', { font: '' }), true, 'not validated unless custom');
@@ -356,4 +359,35 @@ test('the catalog describes the style fields; the shape is unchanged', async () 
   assert.equal(c.schemaVersion, 1);
   for (const k of NEW_KEYS) assert.ok(k in c.app.config, k);
   for (const w of ['humanist', 'woff2', 'compact', 'radius', 'httpStatic']) assert.ok(c.app.branding.includes(w), w);
+});
+
+test('fontUrl: hostile vectors rejected, accepted ones stay same-origin and inside url("")', () => {
+  const { cleanFontUrl, cleanBrand } = require('../nodes/lib/brand');
+  for (const bad of [
+    '//evil.com/f.woff2',
+    '///e/f.woff2',
+    'https://e/f.woff2',
+    'data:x.woff2',
+    '\\\\e/f.woff2',
+    '\\2f\\2f e.woff2',
+    '/a")}@import "x";.woff2',
+    '/a?x.woff2',
+    '/a b.woff2',
+    '/a\n.woff2',
+    '/a .woff2',
+    '/a.woff2/..',
+    '.woff2',
+    '/f.woff2;',
+  ])
+    assert.equal(cleanFontUrl(bad), '', JSON.stringify(bad));
+  for (const ok of ['/f.woff2', '%2F%2Fevil.com/f.woff2', '/%5Cevil.com/f.woff2']) {
+    assert.equal(cleanFontUrl(ok), ok);
+    assert.equal(new URL(ok, 'http://h:1/t/brand.css').origin, 'http://h:1');
+    assert.match(
+      cleanBrand({ font: 'custom', fontFamily: 'Pl', fontUrl: ok }).sheet,
+      new RegExp(
+        `^@font-face\\{font-family:"Pl";src:url\\("${ok.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"\\) format\\("woff2"\\);font-display:swap\\}\\n:root\\{--font-sans:"Pl", `,
+      ),
+    );
+  }
 });
