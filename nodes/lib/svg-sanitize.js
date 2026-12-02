@@ -108,8 +108,10 @@ function decode(s) {
   });
 }
 
-const CTRL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g;
-const text = (s) => s.replace(CTRL, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+// The output must stay XML 1.0 well-formed: C0/C1 controls, U+FFFE/U+FFFF and lone surrogates make a parser
+// reject the file, so they are dropped (raw or decoded from a numeric reference) before escaping.
+const NOT_XML = /[^\t\n\r\u0020-\u007e\u00a0-\ud7ff\ue000-\ufffd\u{10000}-\u{10ffff}]/gu;
+const text = (s) => s.replace(NOT_XML, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const attr = (s) => text(s).replace(/"/g, '&quot;');
 
 function badScheme(v) {
@@ -132,6 +134,8 @@ function cleanStyle(v) {
     const d = decl.trim();
     if (!d || badScheme(d) || /@import|expression\(|behavior\s*:|-moz-binding/i.test(d)) continue;
     if (!/^[-a-z]+\s*:/i.test(d) || /[<>]/.test(d)) continue;
+    // Fail closed on CSS escapes (u\rl, \75rl) and comments (url/**/()): both decode to url( in the browser.
+    if (/\\|\/\*/.test(d)) continue;
     if (!urlTargets(d).every((t) => t.startsWith('#'))) continue;
     keep.push(d);
   }
@@ -155,7 +159,7 @@ function attrText(el) {
     } else if (name === 'href') {
       if (!okHref(value)) continue;
     } else if (PAINT.has(name)) {
-      if (!urlTargets(value).every((t) => t.startsWith('#'))) continue;
+      if (/\\|\/\*/.test(value) || !urlTargets(value).every((t) => t.startsWith('#'))) continue;
     }
     seen.add(name);
     parts.push(` ${name}="${attr(keep)}"`);

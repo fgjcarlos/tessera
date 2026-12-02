@@ -178,6 +178,33 @@ test('CSS: style attributes are filtered declaration by declaration', () => {
   noMatch(clean('<rect style="fill:#fff;"/>'), /;/, 'no trailing separator');
 });
 
+test('S3 regression: CSS escapes and comments cannot hide an external url() in style', () => {
+  // Chromium decodes u\rl -> url( and \75rl -> url( and ignores the /* */ comment.
+  const declarations = ['fill:u\\rl(//evil/x.svg#g)', 'fill:\\75rl(//evil/x.svg#g)', 'fill:url/**/(//evil/x.svg#g)'];
+  for (const decl of declarations) {
+    const out = clean(`<rect style="opacity:0.5;${decl};stroke:#000"/>`);
+    noMatch(out, /evil|url\(/i, decl);
+    assert.match(out, /style="opacity:0\.5; stroke:#000"/, 'benign declarations survive: ' + decl);
+  }
+  for (const value of ['u\\rl(//evil/x.svg#g)', '\\75rl(//evil/x.svg#g)', 'url/**/(//evil/x.svg#g)']) {
+    const out = clean(`<rect fill="${value}" stroke="#000"/>`);
+    noMatch(out, /evil|url\(|fill=/i, value);
+    assert.match(out, /stroke="#000"/, 'the other attribute survives: ' + value);
+  }
+});
+
+test('S3 regression: XML-invalid codepoints do not reach the output', () => {
+  const decoded = clean('<text>&#xFFFE;&#xFFFF;x</text>');
+  noMatch(decoded, /[\ufffe\uffff]/u);
+  assert.match(decoded, />x</, 'the text around them survives');
+  const raw = sanitizeSvg(doc('<text>a\u007Fb\u0001c</text>'));
+  noMatch(raw, /[\u0001\u007f]/);
+  assert.match(raw, />abc</);
+  const attrs = sanitizeSvg(doc('<rect id="a\u007Fb&#xFFFE;c" fill="#fff"/>'));
+  noMatch(attrs, /[\u007f\ufffe]/u);
+  assert.match(attrs, /id="abc" fill="#fff"/);
+});
+
 test('paint attributes may only reference same-document url(#id)', () => {
   const ok = clean('<rect fill="url(#g)" filter="url(#f)" clip-path="url(\'#c\')" stroke="currentColor"/>');
   assert.match(ok, /fill="url\(#g\)"/);
