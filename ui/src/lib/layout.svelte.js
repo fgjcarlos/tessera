@@ -295,8 +295,13 @@ export function userTemplateLibrary() {
 // Dashboards whose stored library the editor could not read (S11): kept untouched, never written.
 const unreadableLibrary = $state({});
 
+let registeredExt;
+
 /** Why a saved entry cannot be used here ('' when it can): widget types this editor lacks or has disabled (`layout.types` null = not known yet), or content this version rejects. */
 export function userTemplateIssue(entry) {
+  // The panels' template effects run before App's $effect (syncFromWidgets), so an extension arriving late must be
+  // registered here, where `ui.ext` is read inside the reactive derivation. Once per `ui.ext` value: registering clones every entry.
+  if (registeredExt !== ui.ext) registerExtensions((registeredExt = ui.ext));
   const missing = new Set();
   for (const item of entry.template.items) {
     const type = item.type === 'template' ? 'text' : item.type; // inert Template source becomes a text marker

@@ -785,3 +785,43 @@ test('saving the base dialog does not overwrite a library applied after it was o
   await expect(editor.locator('#node-config-dialog-ok')).toBeHidden();
   expect(await storedLibrary(editor, baseId)).toBe(applied);
 });
+
+test('an entry of an extension that registers after the builder opened becomes available by itself', async ({
+  page: editor,
+  context,
+}) => {
+  await openTesseraSidebar(editor);
+  const baseId = await baseIdOf(editor);
+  const entry = {
+    id: 'late-ext',
+    name: 'Late knob',
+    template: doc([item({ type: 'example-knob', props: { label: 'Knob' } })]),
+  };
+  await setLibrary(editor, baseId, JSON.stringify([entry]));
+  // the dashboard's first `init` arrives without its extensions; the real one is sent once the builder is open
+  let page;
+  let init;
+  await context.routeWebSocket(/\/ws$/, (ws) => {
+    page = ws;
+    const server = ws.connectToServer();
+    ws.onMessage((m) => server.send(m));
+    server.onMessage((m) => {
+      const msg = JSON.parse(m);
+      if (msg.t !== 'init' || init) return ws.send(m);
+      init = msg;
+      ws.send(JSON.stringify({ ...msg, ext: {} }));
+    });
+    ws.onClose(() => server.close());
+  });
+  const builder = await openBuilder(editor, context);
+  const insertInPalette = builder.getByRole('button', { name: 'Insert saved template Late knob' });
+  await expect(insertInPalette).toBeDisabled();
+  await openPages(builder);
+  const note = builder.getByRole('dialog', { name: 'Pages' }).getByRole('note');
+  await expect(note).toBeVisible();
+  expect(Object.keys(init.ext)).toContain('example-knob');
+  page.send(JSON.stringify(init)); // the extension registers; nothing else changes
+  await expect(note).toBeHidden();
+  await expect(insertInPalette.first()).toBeEnabled();
+  await expect(builder.getByRole('button', { name: 'Insert saved template Late knob' }).last()).toBeEnabled();
+});
