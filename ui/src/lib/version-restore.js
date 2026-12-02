@@ -2,23 +2,28 @@
 // Pure (no DOM, no RED): the editor (nodes/tessera.html, inline copy built by ui/scripts/build-shared.mjs) applies
 // the plan as one undoable edit; the tests run this same file.
 
-// Never copied back onto an existing node: identity, position (not dashboard content) and wires (restore never
-// rewires: nodes outside the dashboard stay as they are).
+// Editor-owned, never touched on an existing node (neither copied back nor unset): identity, position and Node-RED
+// group (not dashboard content) and wires (restore never rewires: nodes outside the dashboard stay as they are).
 const KEEP = ['id', 'type', 'x', 'y', 'z', 'g', 'wires'];
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const clone = (v) => JSON.parse(JSON.stringify(v));
 
 /**
  * The diff to go back to `snapshot` (the nodes of one dashboard as stored: base, pages, widgets) from `current`
- * (every node of the editor, config nodes included).
+ * (every node of the editor, config nodes included): what makes the dashboard's content the same as the snapshot's.
+ * Not exact for what the editor owns: x/y/z/g/wires of nodes that still exist stay as they are (see KEEP), and a
+ * recreated widget loses its wires and group.
+ * - `configKeys(type)`: the config keys of a node type (its editor `defaults`). Only those can be unset: a live
+ *   editor node also carries runtime fields (`_def`, `changed`, `dirty`, `valid`, `w`, `h`...) that are not config.
  * - `isWidget(type)`: is it a Tessera widget type; `installed(type)`: does the editor have that node type.
  * - `tabs`: ids of the flow tabs that exist; `fallbackTab`: where a widget whose tab is gone is recreated.
  * Returns { rejected: reason } when the restore must not start (nothing is half applied), else
- * { update: [{ id, set }], recreate: [node], remove: [id], moved }: `set` holds only the keys that differ,
+ * { update: [{ id, set }], recreate: [node], remove: [id], moved }: `set` holds only the keys that differ (a config key
+ * the node has now and the snapshot lacks is in `set` as `undefined`: unset it, so a second restore is empty),
  * `recreate` is in the order base, pages, widgets (unwired, with a tab that exists), `moved` counts the widgets
  * put on `fallbackTab`, `remove` lists the dashboard nodes that are not in the snapshot, widgets first.
  */
-export function planRestore({ appId, snapshot, current, isWidget, installed, tabs, fallbackTab }) {
+export function planRestore({ appId, snapshot, current, isWidget, installed, configKeys, tabs, fallbackTab }) {
   const refuse = (rejected) => ({ rejected });
   if (!Array.isArray(snapshot) || !snapshot.every((n) => n && typeof n.id === 'string' && typeof n.type === 'string'))
     return refuse('the version is damaged');
@@ -49,6 +54,8 @@ export function planRestore({ appId, snapshot, current, isWidget, installed, tab
     if (now) {
       const set = {};
       for (const k of Object.keys(s)) if (!KEEP.includes(k) && !same(now[k], s[k])) set[k] = clone(s[k]);
+      for (const k of configKeys(s.type))
+        if (!KEEP.includes(k) && !(k in s) && now[k] !== undefined) set[k] = undefined;
       if (Object.keys(set).length) update.push({ id: s.id, set });
       continue;
     }
