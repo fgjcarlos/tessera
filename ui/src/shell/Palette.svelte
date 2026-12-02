@@ -17,6 +17,7 @@
     userTemplateLibrary,
     newPageFromUserTemplate,
     insertUserTemplate,
+    userTemplateAvailable,
   } from '../lib/layout.svelte.js';
   import { CATALOG } from '../lib/catalog.js';
   import { dispatch, ui } from '../lib/store.svelte.js';
@@ -322,20 +323,25 @@
                   </li>
                 {/each}
                 {#each savedTemplates as entry (entry.id)}
+                  {@const available = userTemplateAvailable(entry)}
                   <li class="tpl">
                     <button
                       class="item tpl-item"
                       onclick={() => insertUserTemplate(entry, page.id)}
-                      disabled={!page}
+                      disabled={!page || !available}
                       aria-label="Insert saved template {entry.name}"
-                      title="Insert this saved {entry.template.kind}"
+                      title={available
+                        ? `Insert this saved ${entry.template.kind}`
+                        : 'Widget type unavailable in this editor'}
                     >
                       <span class="ico">
                         <Icon name={entry.template.kind === 'page' ? 'layout-template' : 'copy'} size={18} />
                       </span>
                       <span class="text">
                         <span class="name">{entry.name}</span><span class="desc">
-                          Saved {entry.template.kind} template
+                          {available
+                            ? `Saved ${entry.template.kind} template`
+                            : 'Widget type unavailable in this editor'}
                         </span>
                       </span>
                     </button>
@@ -346,8 +352,9 @@
                           const p = newPageFromUserTemplate(entry);
                           location.hash = `#/${p.path}`;
                         }}
-                        title="New page from this template"
+                        title={available ? 'New page from this template' : 'Widget type unavailable in this editor'}
                         aria-label="New page from saved template {entry.name}"
+                        disabled={!available}
                       >
                         <Icon name="file-plus" size={14} /> page
                       </button>

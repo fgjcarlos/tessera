@@ -285,6 +285,19 @@ export function userTemplateLibrary() {
   return validateLibrary(layout.appDraft[ui.app?.id]?.userTemplates);
 }
 
+/** Whether every saved widget can be created; null means the editor has not sent its enabled types yet. */
+export function userTemplateAvailable(entry) {
+  return entry.template.items.every((item) => {
+    const type = item.type === 'template' ? 'text' : item.type; // inert Template source becomes a text marker
+    return !!CATALOG[type] && (layout.types == null || layout.types.includes(type));
+  });
+}
+
+function requireAvailableTemplate(entry) {
+  if (!userTemplateAvailable(entry))
+    throw new TypeError('This template uses a widget unavailable in the current editor');
+}
+
 /** Replace one dashboard's named library as a single undoable app-config edit. */
 export function setUserTemplateLibrary(entries) {
   const userTemplates = validateLibrary(entries);
@@ -381,6 +394,7 @@ function insertPortable(doc, pageId, exact = false) {
 
 /** Instantiate a saved page layout; block entries can also be inserted into the current page. */
 export function newPageFromUserTemplate(entry) {
+  requireAvailableTemplate(entry);
   const doc = parseTemplate(serializeTemplate(entry.template));
   if (doc.kind !== 'page') throw new TypeError('Only page templates create pages');
   let page;
@@ -392,6 +406,7 @@ export function newPageFromUserTemplate(entry) {
 }
 
 export function insertUserTemplate(entry, pageId) {
+  requireAvailableTemplate(entry);
   const doc = parseTemplate(serializeTemplate(entry.template));
   if (!pageId) return [];
   let ids;

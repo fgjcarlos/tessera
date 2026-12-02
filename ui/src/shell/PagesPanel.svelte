@@ -17,6 +17,7 @@
     exportUserTemplate,
     newPageFromUserTemplate,
     insertUserTemplate,
+    userTemplateAvailable,
   } from '../lib/layout.svelte.js';
 
   let { pages, page, onclose } = $props();
@@ -80,8 +81,13 @@
   }
 
   function addSavedPage(entry) {
-    const created = newPageFromUserTemplate(entry);
-    go(created);
+    try {
+      const created = newPageFromUserTemplate(entry);
+      go(created);
+      warn = '';
+    } catch (error) {
+      warn = error.message;
+    }
   }
 
   function insertSaved(entry) {
@@ -191,6 +197,7 @@
     {#if library.length}
       <ul class="saved">
         {#each library as entry (entry.id)}
+          {@const available = userTemplateAvailable(entry)}
           <li>
             <input
               aria-label="Rename {entry.name}"
@@ -205,13 +212,24 @@
               }}
             />
             {#if entry.template.kind === 'page'}
-              <button aria-label="Add saved template {entry.name} as a page" onclick={() => addSavedPage(entry)}>
+              <button
+                aria-label="Add saved template {entry.name} as a page"
+                title={available ? 'New page from this template' : 'Widget type unavailable in this editor'}
+                onclick={() => addSavedPage(entry)}
+                disabled={!available}
+              >
                 Page
               </button>
             {/if}
-            <button aria-label="Insert saved template {entry.name}" onclick={() => insertSaved(entry)} disabled={!page}>
+            <button
+              aria-label="Insert saved template {entry.name}"
+              title={available ? 'Insert this saved template' : 'Widget type unavailable in this editor'}
+              onclick={() => insertSaved(entry)}
+              disabled={!page || !available}
+            >
               Insert
             </button>
+            {#if !available}<span class="unavailable" role="note"> Widget type unavailable in this editor </span>{/if}
             <button
               aria-label="Export {entry.name}"
               onclick={() => {
@@ -378,6 +396,11 @@
   .warn {
     margin: 8px 4px 0;
     font-size: 12px;
+    color: var(--warn);
+  }
+  .unavailable {
+    flex-basis: 100%;
+    font-size: 10px;
     color: var(--warn);
   }
   .templates {

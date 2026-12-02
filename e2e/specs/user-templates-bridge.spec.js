@@ -191,3 +191,232 @@ test('library persists with validation, undo and deploy', async ({ page: editor,
   expect(await editor.evaluate((id) => RED.nodes.node(id).userTemplates, baseId)).toBe(selectedAgain);
   expect(await editor.evaluate((id) => RED.nodes.node(id).userTemplates, otherId)).toBe(otherLibrary);
 });
+
+test('unavailable saved widgets do not break linking or get instantiated or rewritten', async ({
+  page: editor,
+  context,
+}) => {
+  await openTesseraSidebar(editor);
+  const baseId = await editor.evaluate(() => {
+    let id;
+    RED.nodes.eachConfig((node) => {
+      if (!id && node.type === 'tessera-base') id = node.id;
+    });
+    return id;
+  });
+  const unknown = {
+    id: 'template-unavailable',
+    name: 'Unavailable widget',
+    template: {
+      schema: 'tessera-user-template',
+      version: 1,
+      kind: 'page',
+      layout: 'grid',
+      items: [
+        {
+          id: 'i0',
+          type: 'tessera-missing-widget',
+          width: 3,
+          height: 1,
+          order: 0,
+          region: 'main',
+          col: null,
+          row: null,
+          hideOn: [],
+          phoneOrder: null,
+          phoneHeight: null,
+          props: {},
+        },
+      ],
+    },
+  };
+  const available = {
+    id: 'template-available',
+    name: 'Available text',
+    template: {
+      schema: 'tessera-user-template',
+      version: 1,
+      kind: 'page',
+      layout: 'grid',
+      items: [
+        {
+          id: 'i0',
+          type: 'text',
+          width: 3,
+          height: 1,
+          order: 0,
+          region: 'main',
+          col: null,
+          row: null,
+          hideOn: [],
+          phoneOrder: null,
+          phoneHeight: null,
+          props: { label: 'Available text' },
+        },
+      ],
+    },
+  };
+  const original = JSON.stringify([unknown, available]);
+  await editor.evaluate(
+    ([id, value]) => {
+      const node = RED.nodes.node(id);
+      node.userTemplates = value;
+      RED.nodes.dirty(true);
+    },
+    [baseId, original],
+  );
+  const row = editor.locator('.tessera-page[data-id="p1"]');
+  await expect(row).toBeVisible();
+  const [builder] = await Promise.all([
+    context.waitForEvent('page'),
+    row.getByRole('button', { name: 'Edit layout' }).click(),
+  ]);
+  await expect(builder).toHaveURL(/\?edit=1#\/overview$/);
+  await expect(builder.getByRole('toolbar', { name: 'Layout editor' })).toBeVisible();
+  await expect(builder.locator('[data-cell]').first()).toBeVisible();
+
+  const originalCells = await builder.locator('[data-cell]').count();
+  const paletteUnavailable = builder.getByRole('button', { name: 'Insert saved template Unavailable widget' });
+  await expect(paletteUnavailable).toBeDisabled();
+  await expect(builder.getByText('Widget type unavailable in this editor').first()).toBeVisible();
+  await builder
+    .getByRole('toolbar', { name: 'Layout editor' })
+    .getByRole('button', { name: 'Pages', exact: true })
+    .click();
+  await expect(builder.getByRole('button', { name: 'Add saved template Unavailable widget as a page' })).toBeDisabled();
+  await expect(builder.getByRole('button', { name: 'Insert saved template Unavailable widget' }).last()).toBeDisabled();
+  await expect(builder.locator('[data-cell]')).toHaveCount(originalCells);
+
+  await builder.getByRole('button', { name: 'Insert saved template Available text' }).last().click();
+  await expect(builder.locator('[data-cell]')).toHaveCount(originalCells + 1);
+  await builder.getByTitle('Dashboard settings').click();
+  const settings = builder.getByRole('dialog', { name: 'Dashboard settings' });
+  await settings.getByRole('tab', { name: 'Appearance' }).click();
+  await settings.getByLabel('Title', { exact: true }).fill('T4 availability smoke');
+  await settings.getByLabel('Title', { exact: true }).press('Tab');
+  await builder.getByRole('button', { name: 'Apply', exact: true }).click();
+  await expect(builder.getByText(/Applied to Node-RED/)).toBeVisible();
+  expect(await editor.evaluate((id) => RED.nodes.node(id).title, baseId)).toBe('T4 availability smoke');
+  let stored = JSON.parse(await editor.evaluate((id) => RED.nodes.node(id).userTemplates, baseId));
+  expect(stored[0]).toEqual(unknown);
+  expect(stored[1]).toEqual(available);
+  expect(
+    await editor.evaluate(() => {
+      let found = false;
+      RED.nodes.eachNode((node) => {
+        if (node.type === 'tessera-missing-widget') found = true;
+      });
+      return found;
+    }),
+  ).toBe(false);
+
+  await builder
+    .getByRole('toolbar', { name: 'Layout editor' })
+    .getByRole('button', { name: 'Pages', exact: true })
+    .click();
+  await builder.getByLabel('Rename Available text').fill('Renamed valid entry');
+  await builder.getByLabel('Rename Available text').press('Tab');
+  await builder.getByRole('button', { name: 'Apply', exact: true }).click();
+  await expect(builder.getByText(/Applied to Node-RED/)).toBeVisible();
+  stored = JSON.parse(await editor.evaluate((id) => RED.nodes.node(id).userTemplates, baseId));
+  expect(stored[0]).toEqual(unknown);
+  expect(stored[1].name).toBe('Renamed valid entry');
+});
+
+test('saved template actions follow the editor enabled-types updates', async ({ page: editor, context }) => {
+  await openTesseraSidebar(editor);
+  const baseId = await editor.evaluate(() => {
+    let id;
+    RED.nodes.eachConfig((node) => {
+      if (!id && node.type === 'tessera-base') id = node.id;
+    });
+    return id;
+  });
+  const marker = {
+    id: 'template-enabled-type-probe',
+    name: 'Enabled type probe',
+    template: {
+      schema: 'tessera-user-template',
+      version: 1,
+      kind: 'page',
+      layout: 'grid',
+      items: [
+        {
+          id: 'i0',
+          type: 'text',
+          width: 3,
+          height: 1,
+          order: 0,
+          region: 'main',
+          col: null,
+          row: null,
+          hideOn: [],
+          phoneOrder: null,
+          phoneHeight: null,
+          props: { label: 'Enabled type probe' },
+        },
+      ],
+    },
+  };
+  await editor.evaluate(
+    ([id, value]) => {
+      RED.nodes.node(id).userTemplates = JSON.stringify([value]);
+      RED.nodes.dirty(true);
+    },
+    [baseId, marker],
+  );
+  const row = editor.locator('.tessera-page[data-id="p1"]');
+  const [builder] = await Promise.all([
+    context.waitForEvent('page'),
+    row.getByRole('button', { name: 'Edit layout' }).click(),
+  ]);
+  const paletteInsert = builder.getByRole('button', { name: 'Insert saved template Enabled type probe' }).first();
+  await expect(paletteInsert).toBeEnabled();
+  await builder
+    .getByRole('toolbar', { name: 'Layout editor' })
+    .getByRole('button', { name: 'Pages', exact: true })
+    .click();
+  const addPage = builder.getByRole('button', { name: 'Add saved template Enabled type probe as a page' });
+  const pageInsert = builder.getByRole('button', { name: 'Insert saved template Enabled type probe' }).last();
+  await expect(addPage).toBeEnabled();
+  await expect(pageInsert).toBeEnabled();
+  const originalCells = await builder.locator('[data-cell]').count();
+  const originalPages = await builder.locator('.tessera-page').count();
+
+  const sendTypes = (types) =>
+    builder.evaluate((enabled) => {
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          data: { source: 'tessera', type: 'types', types: enabled },
+          origin: location.origin,
+          source: window.opener,
+        }),
+      );
+    }, types);
+  await sendTypes([]);
+  await expect(paletteInsert).toBeDisabled();
+  await expect(addPage).toBeDisabled();
+  await expect(pageInsert).toBeDisabled();
+
+  // Exercise both public actions past their disabled UI state: each routine must still refuse use.
+  await addPage.evaluate((button) => {
+    button.disabled = false;
+    button.click();
+  });
+  await expect(builder.getByRole('alert')).toContainText(/unavailable/i);
+  await pageInsert.evaluate((button) => {
+    button.disabled = false;
+    button.click();
+  });
+  await expect(builder.getByRole('alert')).toContainText(/unavailable/i);
+  await expect(builder.locator('[data-cell]')).toHaveCount(originalCells);
+  await expect(builder.locator('.tessera-page')).toHaveCount(originalPages);
+
+  await sendTypes(['text']);
+  await expect(paletteInsert).toBeEnabled();
+  await expect(addPage).toBeEnabled();
+  await expect(pageInsert).toBeEnabled();
+  await pageInsert.click();
+  await expect(builder.locator('[data-cell]')).toHaveCount(originalCells + 1);
+  expect(JSON.parse(await editor.evaluate((id) => RED.nodes.node(id).userTemplates, baseId))).toEqual([marker]);
+});

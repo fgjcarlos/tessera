@@ -32,6 +32,26 @@ test('validates inert named library metadata and round-trips its portable templa
   assert.deepEqual(library.parseLibrary(library.serializeLibrary(value)), value);
 });
 
+test('preserves structurally valid saved entries whose widget type is unavailable without loosening imports', () => {
+  const unavailable = template();
+  unavailable.items[0].type = 'tessera-missing-widget';
+  const value = [
+    { id: 'tpl-missing', name: 'Unavailable', template: unavailable },
+    { id: 'tpl-valid', name: 'Pump', template: template() },
+  ];
+  assert.deepEqual(library.parseLibrary(library.serializeLibrary(value)), value);
+  assert.throws(() => templates.parseTemplate(JSON.stringify(unavailable)), /widget type cannot be placed/);
+  assert.throws(() =>
+    library.validateLibrary([
+      {
+        id: 'tpl-bad',
+        name: 'Malformed',
+        template: { ...unavailable, items: [{ ...unavailable.items[0], props: [] }] },
+      },
+    ]),
+  );
+});
+
 test('rejects invalid metadata or model without mutating caller data', () => {
   const good = [{ id: 'tpl-1', name: 'Pump', template: template() }];
   const before = JSON.stringify(good);
