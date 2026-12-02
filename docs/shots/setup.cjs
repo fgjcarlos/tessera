@@ -52,6 +52,7 @@ module.exports = async function startNodeRed() {
     path.join(userDir, 'settings.js'),
     `module.exports = {
   uiHost: '127.0.0.1',
+  httpStatic: ${JSON.stringify(path.join(__dirname, 'static'))}, // the demo logos, at /demo-logo.svg
   uiPort: ${port},
   flowFile: 'flows.json',
   credentialSecret: false,

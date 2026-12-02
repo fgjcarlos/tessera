@@ -31,6 +31,7 @@ Open the editor at http://127.0.0.1:1890 and the dashboard at http://127.0.0.1:1
 | `npm run docs:dev` | Docs site with hot reload |
 | `npm test` | Runtime tests |
 | `npm run e2e` | End-to-end tests with Playwright (run `npm run build` first; install Chromium once with `npx playwright install chromium`). It runs on Node-RED 5; CI also runs it on 4, the declared minimum (locally: `npm i --no-save node-red@4 && npm run e2e`, then `npm ci` to restore 5) |
+| `npm run docs:shots` | Retake the screenshots of the docs and the README (`docs/public/img/*.jpg`, `.github/assets/screenshot-*.png`) from a throwaway Node-RED and a fixed demo flow (`docs/shots/`; needs Chromium like `e2e`). Run it when the UI they show changes and commit the images; it is not part of `check` or CI |
 | `npm run format` | Format the code with Prettier |
 | `npm run check` | Everything CI runs: format, tests, builds |
 

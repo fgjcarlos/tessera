@@ -1,4 +1,5 @@
-// `npm run docs:shots`: regenerates the screenshots of the docs (docs/public/img/*.jpg).
+// `npm run docs:shots`: regenerates the screenshots of the docs (docs/public/img/*.jpg) and of the README
+// (.github/assets/screenshot-dark.png and screenshot-light.png).
 // Starts a throwaway Node-RED like the e2e suite (setup.cjs) with the docs flow
 // (docs-demo.flow.json: fixed sample data), drives the editor, the dashboard and the builder in
 // Chromium and writes the JPEGs. Run it after `npm run build` (`npm run docs:shots` does it) whenever
@@ -15,9 +16,43 @@ const { openTesseraSidebar, deployFlows } = require('../../e2e/helpers.js');
 
 const VIEWPORT = { width: 1920, height: 1080 }; // the editor and the builder; each dashboard shot sets its own
 const OUT = path.join(__dirname, '..', 'public', 'img');
+const README_OUT = path.join(__dirname, '..', '..', '.github', 'assets');
 const MAX_BYTES = 190 * 1024; // D3: each image <= ~200 KB
 const FLOW = JSON.parse(fs.readFileSync(path.join(__dirname, 'docs-demo.flow.json'), 'utf8'));
 const withNav = (nav) => FLOW.map((n) => (n.type === 'tessera-base' ? { ...n, nav } : n));
+
+// The branding example: a custom accent and a logo (docs/shots/static/, served by Node-RED at /). `theme` is the one shown.
+const withBrand = (theme) =>
+  FLOW.map((n) =>
+    n.type === 'tessera-base'
+      ? { ...n, nav: 'topbar', theme, accent: '#f76707', logo: '/demo-logo.svg', logoDark: '/demo-logo-dark.svg' }
+      : n,
+  );
+
+// The README's dashboard: one page (no navigation), a grid of KPIs, gauge, chart and controls.
+const README_CELLS = {
+  docs_s_t: [0, 0, 3, 1],
+  docs_s_p: [3, 0, 3, 1],
+  docs_s_q: [6, 0, 3, 1],
+  docs_s_o: [9, 0, 3, 1],
+  docs_g_t: [0, 1, 3, 3],
+  docs_chart: [3, 1, 9, 3],
+  docs_sw_pump: [0, 4, 3, 1],
+  docs_sw_air: [3, 4, 3, 1],
+  docs_sl_sp: [6, 4, 3, 1],
+  docs_bt_reset: [9, 4, 3, 1],
+};
+function readmeFlow(theme) {
+  const keep = FLOW.filter((n) => n.page !== 'docs_p2' && n.id !== 'docs_p2');
+  const ids = new Set(keep.map((n) => n.id));
+  return keep.map((n) => {
+    if (n.type === 'tessera-base') return { ...n, theme, nav: 'topbar' };
+    if (n.id === 'docs_p1') return { ...n, layout: 'grid' };
+    const out = n.wires ? { ...n, wires: n.wires.map((w) => w.filter((id) => ids.has(id))) } : n;
+    const c = README_CELLS[n.id];
+    return c ? { ...out, region: 'main', col: c[0], row: c[1], width: c[2], height: c[3] } : out;
+  });
+}
 
 // What the dashboard and the builder (/tessera, or a popup of the editor) see as "now" and as Math.random().
 // The Node-RED editor keeps the real ones.
@@ -136,6 +171,76 @@ async function dashboardShots(context, api, base) {
   await page.getByText('24.3').first().waitFor();
   await shot(page, 'nav-topbar-mobile');
   await phone.close();
+
+  // branding: a custom accent and a logo, in both themes (the dark theme uses the dark logo)
+  for (const theme of ['dark', 'light']) {
+    await deployFlows(api, withBrand(theme));
+    page = await context.newPage();
+    await page.setViewportSize(desktop);
+    await page.goto(`${base}/tessera/#/overview`);
+    await page.locator('[data-cell]').first().waitFor();
+    await page.getByText('24.3').first().waitFor();
+    await page.waitForFunction(() => document.querySelector('canvas, .u-over'));
+    await page.locator('header img, nav img, img').first().waitFor();
+    await page.waitForFunction(() => [...document.images].every((i) => i.complete && i.naturalWidth));
+    await shot(page, `theming-branding-${theme}`, { clip: { x: 0, y: 0, width: 1280, height: 620 } });
+    await page.close();
+  }
+}
+
+// The README screenshots: the dashboard in a window with a title bar, at 2x, as PNG.
+async function readmeShots(browser, api, base) {
+  const chrome = {
+    dark: ['#0b0c0f', '#262a33', '#8b93a1', '#2a2e37'],
+    light: ['#f3f4f6', '#d9dce2', '#6b7280', '#cfd3da'],
+  };
+  const ctx = await browser.newContext({
+    baseURL: base,
+    viewport: { width: 1080, height: 657 },
+    deviceScaleFactor: 2,
+    ...CONTEXT,
+  });
+  await ctx.addInitScript(freezeInTessera, FIXED_NOW);
+  for (const theme of ['dark', 'light']) {
+    const [bg, line, text, dot] = chrome[theme];
+    await deployFlows(api, readmeFlow(theme));
+    const page = await ctx.newPage();
+    await page.route(`${base}/__window`, (route) =>
+      route.fulfill({
+        contentType: 'text/html',
+        body: `<!doctype html><meta charset="utf-8"><style>
+html,body{margin:0;background:transparent;font:13px/39px Inter,system-ui,sans-serif}
+.win{box-sizing:border-box;width:1080px;height:657px;border-radius:12px;border:1px solid ${line};overflow:hidden;background:${bg}}
+.bar{height:38px;border-bottom:1px solid ${line};color:${text};display:flex;align-items:center;gap:5px;padding-left:14px;line-height:38px}
+.bar i{width:11px;height:11px;border-radius:50%;background:${dot};display:block}
+.bar span{margin-left:14px}
+iframe{border:0;display:block;width:1078px;height:617px}</style>
+<div class="win"><div class="bar"><i></i><i></i><i></i><span>localhost:1880/tessera</span></div><iframe src="/tessera/"></iframe></div>`,
+      }),
+    );
+    await page.goto(`${base}/__window`);
+    const frame = page.frameLocator('iframe');
+    // the picture is the page itself: no header, no page title, the tiles' margin of the window
+    await page
+      .frame({ url: /\/tessera\// })
+      .addStyleTag({ content: 'header,main>h1{display:none!important}main{padding:16px!important}' });
+    await frame.locator('[data-cell]').first().waitFor();
+    await frame.getByText('24.3').first().waitFor();
+    await frame.locator('canvas, .u-over').first().waitFor();
+    await settle(page);
+    let buf = await page.screenshot({ type: 'png', omitBackground: true, animations: 'disabled' });
+    for (let i = 0, same = 0; i < 20 && same < 2; i++) {
+      await page.waitForTimeout(150);
+      const next = await page.screenshot({ type: 'png', omitBackground: true, animations: 'disabled' });
+      same = next.equals(buf) ? same + 1 : 0;
+      buf = next;
+    }
+    fs.mkdirSync(README_OUT, { recursive: true });
+    fs.writeFileSync(path.join(README_OUT, `screenshot-${theme}.png`), buf);
+    console.log(`screenshot-${theme}.png  ${(buf.length / 1024).toFixed(1)} KB`);
+    await page.close();
+  }
+  await ctx.close();
 }
 
 async function builderShots(context, api, base) {
@@ -184,6 +289,47 @@ async function builderShots(context, api, base) {
   await builder.getByText('Content', { exact: true }).first().waitFor();
   await shot(builder, 'builder-overview');
 
+  // the canvas, the toolbar and a window a bit lower than the toolbar's usual place
+  const canvas = { x: 272, width: 1378 };
+  await builder.keyboard.press('Escape');
+
+  // Sample: every widget shows its sample state (the sample series are seeded: no random walk)
+  await builder.setViewportSize({ width: 1920, height: 800 });
+  await builder.evaluate(() => globalThis.__seedRandom(0x51ca1e));
+  await builder.getByRole('button', { name: 'Sample', exact: true }).click();
+  await builder
+    .getByRole('button', { name: 'Sample', exact: true })
+    .and(builder.locator('[aria-pressed=true]'))
+    .waitFor();
+  await builder.mouse.move(1000, 790);
+  await shot(builder, 'builder-sample', { clip: { ...canvas, y: 0, height: 800 } });
+  await builder.getByRole('button', { name: 'Live', exact: true }).click();
+  await builder.setViewportSize(VIEWPORT);
+
+  // the device previews: the page inside a frame of that width
+  for (const [name, title] of [
+    ['tablet', 'Tablet (768 px)'],
+    ['phone', 'Phone (390 px)'],
+  ]) {
+    await builder.getByRole('button', { name: title }).click();
+    await builder.locator('[data-cell]').first().waitFor();
+    await builder.mouse.move(1000, 1070);
+    await shot(builder, `builder-device-${name}`, { clip: { ...canvas, y: 0, height: 1080 } });
+  }
+  await builder.getByRole('button', { name: 'Desktop', exact: true }).click();
+  await builder.locator('[data-cell="docs_sw_pump"]').waitFor();
+
+  // the context menu of a widget
+  const pump = builder.locator('[data-cell="docs_sw_pump"]');
+  await pump.click({ button: 'right', position: { x: 40, y: 20 } });
+  const menu = builder.getByRole('menu', { name: 'Widget menu' });
+  await menu.waitFor();
+  await builder.waitForTimeout(300);
+  await shot(builder, 'builder-context-menu', { clip: await around(builder, [menu, pump], 12) });
+  await builder.keyboard.press('Escape');
+  await menu.waitFor({ state: 'hidden' });
+  await builder.keyboard.press('Escape');
+
   // the pages panel
   await builder.getByTitle('Pages', { exact: true }).click();
   await builder.getByText('New page title…').or(builder.getByPlaceholder('New page title…')).first().waitFor();
@@ -196,7 +342,7 @@ async function builderShots(context, api, base) {
   // the Dashboard settings dialog (Layout tab)
   await builder.getByTitle('Dashboard settings').click();
   await builder.getByRole('dialog', { name: 'Dashboard settings' }).waitFor();
-  await shot(builder, 'builder-layout-picker', {
+  await shot(builder, 'builder-settings', {
     clip: await around(builder, [builder.getByRole('dialog', { name: 'Dashboard settings' })]),
   });
   await builder.keyboard.press('Escape');
@@ -218,6 +364,41 @@ async function builderShots(context, api, base) {
   await shot(builder, 'builder-templates', { locator: templates });
   await toolbar.evaluate((e) => (e.style.visibility = ''));
   await toggleSections(false);
+
+  // the Control page (the same window: Edit layout reuses it): a section, a locked widget, the Layers tab, the branding drafts
+  await builder.getByLabel('Page', { exact: true }).selectOption('control');
+  const control = builder;
+  await control.locator('[data-cell="docs_sec"]').waitFor();
+  await control.getByText('stop', { exact: true }).first().waitFor();
+  await control.mouse.move(1000, 900);
+  await shot(control, 'builder-section', { clip: { x: 352, y: 0, width: 1268, height: 450 } });
+
+  // Layers: the section with its widgets, the lock of Stop and the eye of Output (hidden in this session)
+  await control.getByRole('tab', { name: 'Layers' }).click();
+  await control.getByRole('button', { name: 'Hide Output' }).click();
+  await control.mouse.move(1000, 900);
+  await shot(control, 'builder-layers', { clip: { x: 0, y: 0, width: 1620, height: 450 } });
+  await control.getByRole('button', { name: 'Hide Output' }).click();
+
+  // Dashboard settings → Appearance with the branding typed in (drafts: the canvas previews the accent)
+  await control.getByTitle('Dashboard settings').click();
+  const dialog = control.getByRole('dialog', { name: 'Dashboard settings' });
+  await dialog.getByRole('tab', { name: 'Appearance' }).click();
+  const fill = async (locator, value) => {
+    await locator.fill(value);
+    await locator.press('Tab');
+  };
+  await fill(dialog.getByLabel('Accent colour', { exact: true }), '#f76707');
+  await fill(dialog.getByLabel('Short name'), 'Plant');
+  await fill(dialog.getByLabel('Logo', { exact: true }), '/demo-logo.svg');
+  await fill(dialog.getByLabel('Logo for dark theme', { exact: true }), '/demo-logo-dark.svg');
+  await dialog.getByRole('tab', { name: 'Appearance' }).focus();
+  await control.mouse.move(1000, 1070);
+  await shot(control, 'builder-branding', { clip: await around(control, [dialog]) });
+  await control.keyboard.press('Escape');
+  await control.getByTitle('Revert unapplied changes').click();
+  await control.getByText('No changes').waitFor();
+  await control.getByRole('tab', { name: 'Widgets' }).click();
 
   // a page made from the Control panel template, then applied: the nodes land in the Tessera UI flow
   await builder.evaluate(() => globalThis.__seedRandom(0x2f6e2b1));
@@ -285,6 +466,7 @@ async function main() {
     await dashboardShots(context, api, base);
     await builderShots(context, api, base);
     await context.close();
+    await readmeShots(browser, api, base);
   } finally {
     await api.dispose();
     await browser.close();

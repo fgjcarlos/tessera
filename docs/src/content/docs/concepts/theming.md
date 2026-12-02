@@ -32,6 +32,12 @@ Also on the **app** config node (the dialog has a colour picker with the four pr
 
 A deploy that changes any of this updates open dashboards without a reload (the stylesheet URL carries a version).
 
+![A dashboard in the dark theme with an orange accent and a logo of four tiles next to the title in the top bar; the switch, slider, chart line and gauge use the orange accent](/tessera/img/theming-branding-dark.jpg)
+
+![The same dashboard in the light theme: the orange accent is darkened so text and controls keep their contrast, and the logo is the one for light backgrounds](/tessera/img/theming-branding-light.jpg)
+
+*A custom accent (`#f76707`), a logo and a dark logo, in both themes. The light theme gets a darker orange, as described above.*
+
 ## Design tokens
 
 Everything visual derives from CSS variables. Components never hardcode colors.
