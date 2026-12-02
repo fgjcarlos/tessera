@@ -7,7 +7,7 @@
   <button
     data-fs
     onclick={toggleFullscreen}
-    class="grid size-8 place-items-center rounded-lg text-muted transition-colors hover:bg-surface-2 hover:text-fg"
+    class="grid size-8 place-items-center rounded-(--r-8) text-muted transition-colors hover:bg-surface-2 hover:text-fg"
     aria-label={fs.on ? 'Exit full screen' : 'Full screen'}
     aria-pressed={fs.on}
     title={fs.on ? 'Exit full screen' : 'Full screen'}

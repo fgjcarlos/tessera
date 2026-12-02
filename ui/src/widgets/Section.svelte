@@ -35,7 +35,7 @@
     min-inline-size: 0;
     margin: 0;
     padding: 0;
-    border-radius: 14px;
+    border-radius: var(--r-14);
   }
   .sec-head {
     display: var(--sh, none);

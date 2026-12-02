@@ -57,7 +57,7 @@
 </script>
 
 <div class="tile flex h-full flex-col overflow-hidden">
-  <header class="flex items-center gap-2 px-4 pt-3 pb-2.5">
+  <header class="flex items-center gap-2 px-(--pad) pt-(--pad-sm) pb-2.5">
     {#if p.icon}<Icon name={p.icon} size={15} class="shrink-0 text-muted" />{/if}
     <span class="truncate text-[13px] font-medium text-muted" data-inline="label">{p.label}</span>
     <span class="count">{shown.length === rows.length ? rows.length : `${shown.length} / ${rows.length}`}</span>
@@ -161,7 +161,7 @@
     width: min(220px, 45%);
     height: 30px;
     padding: 0 6px 0 9px;
-    border-radius: 8px;
+    border-radius: var(--r-8);
     border: 1px solid var(--line-strong);
     background: var(--surface-2);
     color: var(--faint);
@@ -187,7 +187,7 @@
     place-items: center;
     width: 20px;
     height: 20px;
-    border-radius: 5px;
+    border-radius: var(--r-5);
     color: var(--muted);
   }
   .scroll {

@@ -71,7 +71,10 @@
   const ICON = { date: 'calendar', time: 'clock', datetime: 'calendar-clock', range: 'calendar-range' };
 </script>
 
-<div class="tile flex h-full flex-col justify-center gap-2 overflow-hidden px-5" class:opacity-50={p.disabled}>
+<div
+  class="tile flex h-full flex-col justify-center gap-(--gap) overflow-hidden px-(--pad-lg)"
+  class:opacity-50={p.disabled}
+>
   <div class="flex items-center gap-2">
     <Icon name={p.icon || ICON[mode]} size={15} class="-mr-0.5 shrink-0 text-muted" />
     <label
@@ -173,8 +176,8 @@
   .field {
     display: flex;
     align-items: center;
-    height: 38px;
-    border-radius: 9px;
+    height: var(--ctl-h);
+    border-radius: var(--r-9);
     border: 1px solid var(--line-strong);
     background: var(--surface-2);
     transition:
@@ -231,7 +234,7 @@
     place-items: center;
     width: 30px;
     height: 100%;
-    border-radius: 0 8px 8px 0;
+    border-radius: 0 var(--r-8) var(--r-8) 0;
     color: var(--muted);
   }
   .clear:hover:not(:disabled) {

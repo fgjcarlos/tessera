@@ -38,12 +38,12 @@
   });
 </script>
 
-<div class="tile flex h-full flex-col px-5 pt-4 pb-3">
+<div class="tile flex h-full flex-col px-(--pad-lg) pt-(--pad) pb-(--pad-sm)">
   <div class="flex items-center justify-between gap-2">
     <span class="truncate text-[13px] font-medium text-muted" data-inline="label">{p.label}</span>
     {#if lvl !== 'ok'}
       <span
-        class="rounded px-1.5 py-px text-[10px] font-semibold tracking-wide uppercase"
+        class="rounded-(--r-4) px-1.5 py-px text-[10px] font-semibold tracking-wide uppercase"
         style:color={levelColor[lvl]}
         style:background="color-mix(in srgb, {levelColor[lvl]} 15%, transparent)"
       >

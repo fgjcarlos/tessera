@@ -20,7 +20,7 @@
 </script>
 
 <div
-  class="tile st k-{kind} flex h-full items-center gap-3 overflow-hidden px-5"
+  class="tile st k-{kind} flex h-full items-center gap-3 overflow-hidden px-(--pad-lg)"
   class:lit
   class:unknown={s.unknown}
   class:blink={s.blink}
@@ -153,7 +153,7 @@
     place-items: center;
     width: 42px;
     height: 42px;
-    border-radius: 12px;
+    border-radius: var(--r-12);
     background: color-mix(in srgb, var(--c) 18%, transparent);
     color: var(--c);
   }

@@ -37,7 +37,7 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    padding: 10px 14px 8px;
+    padding: calc(10px * var(--pad-k)) calc(14px * var(--pad-k)) 8px;
   }
   .title {
     flex: 1;
@@ -76,7 +76,7 @@
     min-height: 0;
     margin: 0 8px 8px;
     overflow: hidden;
-    border-radius: 9px;
+    border-radius: var(--r-9);
     background: var(--surface-2);
   }
   .media.bare {

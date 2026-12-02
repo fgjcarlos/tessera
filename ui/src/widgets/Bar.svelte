@@ -271,7 +271,7 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 6px 10px;
-    padding: 12px 16px 4px;
+    padding: calc(12px * var(--pad-k)) calc(16px * var(--pad-k)) 4px;
   }
   .title {
     flex: 1;
@@ -303,7 +303,7 @@
     flex-shrink: 0;
     width: 9px;
     height: 9px;
-    border-radius: 3px;
+    border-radius: var(--r-3);
   }
   .plot {
     position: relative;
@@ -377,7 +377,7 @@
     align-items: center;
     gap: 6px;
     padding: 5px 9px;
-    border-radius: 8px;
+    border-radius: var(--r-8);
     border: 1px solid var(--line-strong);
     background: var(--surface);
     box-shadow: var(--shadow);

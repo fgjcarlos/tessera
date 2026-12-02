@@ -96,6 +96,34 @@
   --series-1: #d97706;
 }
 
+/* Corner radius and density (#165). The dashboard's Style setting only overrides the four factors (brand.css) and every
+   token below scales with them; Normal (all 1) is the look of the components. Shapes (999px pills, 50% dots) stay literal. */
+:root {
+  --radius-k: 1;
+  --pad-k: 1;
+  --gap-k: 1;
+  --ctl-k: 1;
+  --r-2: calc(2px * var(--radius-k));
+  --r-3: calc(3px * var(--radius-k));
+  --r-4: calc(4px * var(--radius-k));
+  --r-5: calc(5px * var(--radius-k));
+  --r-6: calc(6px * var(--radius-k));
+  --r-7: calc(7px * var(--radius-k));
+  --r-8: calc(8px * var(--radius-k));
+  --r-9: calc(9px * var(--radius-k));
+  --r-10: calc(10px * var(--radius-k));
+  --r-11: calc(11px * var(--radius-k));
+  --r-12: calc(12px * var(--radius-k));
+  --r-14: calc(14px * var(--radius-k)); /* tiles */
+  --r-16: calc(16px * var(--radius-k));
+  --pad-lg: calc(1.25rem * var(--pad-k)); /* tile padding: inline of most widgets */
+  --pad: calc(1rem * var(--pad-k));
+  --pad-sm: calc(0.75rem * var(--pad-k));
+  --gap: calc(0.5rem * var(--gap-k)); /* between the controls of a widget */
+  --gap-lg: calc(0.75rem * var(--gap-k));
+  --ctl-h: calc(38px * var(--ctl-k)); /* fields: input, select, date, form */
+}
+
 @theme inline {
   --color-bg: var(--bg);
   --color-surface: var(--surface);
@@ -149,6 +177,6 @@
 .tile {
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 14px;
+  border-radius: var(--r-14);
   box-shadow: var(--shadow);
 }

@@ -41,9 +41,9 @@
 
 <div class="flex h-full items-center {p.fullWidth === false ? 'justify-center' : ''}">
   {#if confirming}
-    <div class="flex w-full flex-col gap-2">
+    <div class="flex w-full flex-col gap-(--gap)">
       <p class="truncate text-center text-[13px] text-muted">{p.confirm}</p>
-      <div class="grid grid-cols-2 gap-2">
+      <div class="grid grid-cols-2 gap-(--gap)">
         <button class="btn v-outline s-sm" style:--c="var(--fg)" onclick={() => (confirming = false)}>Cancel</button>
         <button
           class="btn v-solid s-sm"
@@ -131,29 +131,29 @@
 
   /* sizes */
   .s-sm {
-    height: 2rem;
+    height: calc(2rem * var(--ctl-k));
     padding: 0 0.75rem;
     font-size: 13px;
-    border-radius: 8px;
+    border-radius: var(--r-8);
     gap: 0.375rem;
   }
   .s-md {
-    height: 2.5rem;
+    height: calc(2.5rem * var(--ctl-k));
     padding: 0 1rem;
     font-size: 14px;
-    border-radius: 10px;
+    border-radius: var(--r-10);
   }
   .s-lg {
-    height: 3rem;
+    height: calc(3rem * var(--ctl-k));
     padding: 0 1.25rem;
     font-size: 15px;
-    border-radius: 12px;
+    border-radius: var(--r-12);
   }
   .s-xl {
-    height: 3.5rem;
+    height: calc(3.5rem * var(--ctl-k));
     padding: 0 1.5rem;
     font-size: 16px;
-    border-radius: 14px;
+    border-radius: var(--r-14);
     gap: 0.625rem;
   }
   .icon-only {

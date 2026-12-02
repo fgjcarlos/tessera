@@ -56,7 +56,7 @@
       stroke: css('--muted'),
       grid: { stroke: css('--line'), width: 1 },
       ticks: { show: false },
-      font: '11px "Inter Variable", system-ui',
+      font: `11px ${css('--font-sans') || 'system-ui'}`, // the dashboard font (#165), read when the plot is built
       gap: 6,
     });
 
@@ -159,7 +159,7 @@
   });
 </script>
 
-<div class="tile flex h-full flex-col px-5 pt-4 pb-2">
+<div class="tile flex h-full flex-col px-(--pad-lg) pt-(--pad) pb-2">
   <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
     <span class="truncate text-[13px] font-medium text-muted" data-inline="label">{w.props.label}</span>
     <div class="flex flex-wrap items-center gap-x-4 gap-y-1">

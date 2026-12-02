@@ -35,7 +35,7 @@
     <span class="truncate text-[13px] font-medium text-muted" data-inline="label">{p.label}</span>
     {#if lvl !== 'ok'}
       <span
-        class="rounded px-1.5 py-px text-[10px] font-semibold tracking-wide uppercase"
+        class="rounded-(--r-4) px-1.5 py-px text-[10px] font-semibold tracking-wide uppercase"
         style:color
         style:background="color-mix(in srgb, {color} 15%, transparent)"
       >
@@ -62,7 +62,7 @@
   aria-valuetext={has ? `${text} ${p.unit ?? ''}`.trim() : 'no data'}
 >
   {#if !vertical}
-    <div class="flex h-full flex-col justify-center gap-2.5 px-5">
+    <div class="flex h-full flex-col justify-center gap-2.5 px-(--pad-lg)">
       <div class="flex items-end justify-between gap-3">
         {@render head()}
         {#if !p.showValue}{@render value('text-[22px] @max-[180px]:text-[18px]')}{/if}
@@ -81,7 +81,7 @@
       </div>
     </div>
   {:else}
-    <div class="flex h-full flex-col gap-3 px-5 py-4">
+    <div class="flex h-full flex-col gap-3 px-(--pad-lg) py-(--pad)">
       {@render head()}
       <div class="flex min-h-0 flex-1 items-stretch gap-4">
         <div class="track v">
@@ -129,12 +129,12 @@
   }
   .track.h.thick {
     height: 24px;
-    border-radius: 8px;
+    border-radius: var(--r-8);
   }
   .track.v {
     flex-shrink: 0;
     width: clamp(36px, 30%, 64px);
-    border-radius: 12px;
+    border-radius: var(--r-12);
     box-shadow: inset 0 0 0 1px var(--line);
   }
   .bar {
@@ -149,7 +149,7 @@
   .v .bar {
     --dir: 0deg;
     inset: auto 0 0 0;
-    border-radius: 0 0 12px 12px;
+    border-radius: 0 0 var(--r-12) var(--r-12);
     box-shadow: inset 0 2px 0 color-mix(in srgb, white 35%, transparent);
   }
   .tick {

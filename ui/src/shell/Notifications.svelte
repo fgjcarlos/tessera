@@ -184,7 +184,7 @@
     gap: 12px;
     padding: 13px 12px 13px 13px;
     overflow: hidden;
-    border-radius: 12px;
+    border-radius: var(--r-12);
     border: 1px solid color-mix(in srgb, var(--c) 35%, var(--line-strong));
     background: color-mix(in srgb, var(--surface) 92%, var(--c));
     color: var(--fg);
@@ -240,7 +240,7 @@
     width: 26px;
     height: 26px;
     margin: -3px -2px 0 0;
-    border-radius: 7px;
+    border-radius: var(--r-7);
     color: var(--faint);
   }
   .nt-x:hover {
@@ -287,7 +287,7 @@
     z-index: 1002;
     width: min(440px, calc(100vw - 32px));
     padding: 24px;
-    border-radius: 16px;
+    border-radius: var(--r-16);
     border: 1px solid var(--line-strong);
     background: var(--surface);
     color: var(--fg);
@@ -306,7 +306,7 @@
     place-items: center;
     width: 42px;
     height: 42px;
-    border-radius: 12px;
+    border-radius: var(--r-12);
     background: color-mix(in srgb, var(--c) 15%, transparent);
     color: var(--c);
   }
@@ -338,7 +338,7 @@
   .nt-btn {
     height: 38px;
     padding: 0 16px;
-    border-radius: 10px;
+    border-radius: var(--r-10);
     border: 1px solid var(--line-strong);
     color: var(--fg);
     font-size: 14px;
