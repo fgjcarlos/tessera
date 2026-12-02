@@ -178,7 +178,7 @@ function load() {
   const RED = {
     settings: { httpNodeRoot: '/' },
     httpNode: { use: (p, h) => (uses[p] = h), get: (p, h) => (routes[p] = h) },
-    httpAdmin: { get() {} },
+    httpAdmin: { get() {}, post() {} },
     auth: { needsPermission: () => (_q, _s, n) => n() },
     log: { warn() {} },
     nodes: {

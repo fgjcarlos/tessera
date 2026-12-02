@@ -22,7 +22,7 @@ function fakeRED() {
     settings: { httpNodeRoot: '/' },
     server,
     httpNode: { use: (p, h) => (uses[p] = h), get: (p, h) => (routes[p] = h) },
-    httpAdmin: { get() {} },
+    httpAdmin: { get() {}, post() {} },
     auth: { needsPermission: () => (_req, _res, next) => next() },
     log: { warn() {} },
     util: {
