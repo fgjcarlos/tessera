@@ -46,22 +46,13 @@ test('library persists with validation, undo and deploy', async ({ page: editor,
   const json = JSON.stringify(library);
   const otherId = 'e2e_user_templates_other';
   const otherLibrary = JSON.stringify([{ ...library[0], id: 'other-template', name: 'Other' }]);
-  const openBase = () => editor.evaluate((id) => RED.editor.editConfig('', 'tessera-base', id), baseId);
-  await openBase();
-  const field = editor.locator('#node-config-input-userTemplates');
-  await expect(field).toHaveValue('[]');
-  await field.evaluate((element, value) => {
-    element.value = value;
-    element.dispatchEvent(new Event('input', { bubbles: true }));
-    element.dispatchEvent(new Event('change', { bubbles: true }));
-  }, json);
-  await editor.locator('#node-config-dialog-ok').click();
-  expect(await editor.evaluate((id) => RED.nodes.node(id).userTemplates, baseId)).toBe(json);
-  await expect(editor.locator('#node-config-dialog-ok')).toBeHidden();
-  await openBase();
-  await expect(editor.locator('#node-config-dialog-ok')).toBeVisible();
-  await expect(field).toHaveValue(json);
-  await editor.locator('#node-config-dialog-cancel').click();
+  await editor.evaluate(
+    ([id, value]) => {
+      RED.nodes.node(id).userTemplates = value;
+      RED.nodes.dirty(true);
+    },
+    [baseId, json],
+  );
 
   const pageRow = editor.locator('.tessera-page[data-id="p1"]');
   await expect(pageRow).toBeVisible();
@@ -635,4 +626,162 @@ test('a new app id re-sent to an unpinned editor refreshes baselines and keeps p
   await editor.waitForTimeout(500);
   await expect(undo).toBeEnabled();
   await expect(builder.getByRole('button', { name: 'Apply', exact: true })).toBeEnabled();
+  // the new dashboard's draft (made before this hello) has no library yet: editing it and applying must still work
+  const title = builder.getByRole('dialog', { name: 'Dashboard settings' }).getByLabel('Title', { exact: true }); // still open
+  await title.fill('RELINK_OTHER_TITLE');
+  await title.press('Tab');
+  await builder.getByRole('button', { name: 'Apply', exact: true }).click();
+  await expect(builder.getByText(/Applied to Node-RED/)).toBeVisible();
+  expect(await editor.evaluate((id) => RED.nodes.node(id).title, otherId)).toBe('RELINK_OTHER_TITLE');
+});
+
+// S10-S12: one bad or unreadable library never locks the builder or loses data.
+const doc = (items) => ({
+  schema: 'tessera-user-template',
+  version: 1,
+  kind: 'page',
+  layout: 'grid',
+  grid: { cols: 12, rowHeight: 104 },
+  items,
+});
+const item = (over) => ({
+  id: 'i0',
+  type: 'text',
+  width: 3,
+  height: 1,
+  order: 0,
+  region: 'main',
+  col: null,
+  row: null,
+  hideOn: [],
+  phoneOrder: null,
+  phoneHeight: null,
+  props: {},
+  ...over,
+});
+const setLibrary = (editor, baseId, value) =>
+  editor.evaluate(
+    ([id, v]) => {
+      RED.nodes.node(id).userTemplates = v;
+      RED.nodes.dirty(true);
+    },
+    [baseId, value],
+  );
+const storedLibrary = (editor, baseId) => editor.evaluate((id) => RED.nodes.node(id).userTemplates, baseId);
+const openPages = (builder) =>
+  builder.getByRole('toolbar', { name: 'Layout editor' }).getByRole('button', { name: 'Pages', exact: true }).click();
+
+test('an unreadable stored library is kept after other edits, refused for writes, and the builder says so', async ({
+  page: editor,
+  context,
+}) => {
+  await openTesseraSidebar(editor);
+  const baseId = await baseIdOf(editor);
+  const future = JSON.stringify([
+    { id: 'future', name: 'From the future', template: { ...doc([item()]), version: 2 } },
+  ]);
+  await setLibrary(editor, baseId, future);
+  const builder = await openBuilder(editor, context);
+  await expect(builder.getByText(/saved templates of this dashboard could not be read/)).toBeVisible();
+
+  // an unrelated edit applies, and the stored library is not replaced by the builder's empty view
+  await retitle(builder, 'UNREADABLE_TITLE');
+  await builder.getByRole('button', { name: 'Apply', exact: true }).click();
+  await expect(builder.getByText(/Applied to Node-RED/)).toBeVisible();
+  expect(await editor.evaluate((id) => RED.nodes.node(id).title, baseId)).toBe('UNREADABLE_TITLE');
+  expect(await storedLibrary(editor, baseId)).toBe(future);
+
+  // a library write from the builder is refused with a notice and leaves nothing to apply
+  await openPages(builder);
+  await builder.getByLabel('Import template JSON').fill(JSON.stringify(doc([item({ props: { label: 'x' } })])));
+  await builder.getByRole('button', { name: 'Import template' }).click();
+  await expect(builder.getByText(/saved templates of this dashboard could not be read/)).toBeVisible();
+  await expect(builder.getByRole('button', { name: 'Apply', exact: true })).toBeDisabled();
+
+  // the editor itself refuses an apply that would replace it
+  const reply = await builder.evaluate(
+    ([appId]) =>
+      new Promise((resolve) => {
+        const receive = (event) => {
+          if (event.data?.source !== 'tessera' || event.data.type !== 'applied') return;
+          window.removeEventListener('message', receive);
+          resolve(event.data);
+        };
+        window.addEventListener('message', receive);
+        window.opener.postMessage(
+          {
+            source: 'tessera',
+            type: 'apply',
+            appId,
+            apps: { [appId]: { userTemplates: [], title: 'NOPE' } },
+            changes: {},
+          },
+          location.origin,
+        );
+      }),
+    [baseId],
+  );
+  expect(reply).toMatchObject({ type: 'applied', count: 0 });
+  expect(reply.rejected).toMatch(/unreadable/);
+  expect(await storedLibrary(editor, baseId)).toBe(future);
+  expect(await editor.evaluate((id) => RED.nodes.node(id).title, baseId)).toBe('UNREADABLE_TITLE');
+});
+
+test('a bad entry keeps the builder linked and can be exported, renamed and deleted', async ({
+  page: editor,
+  context,
+}) => {
+  await openTesseraSidebar(editor);
+  const baseId = await baseIdOf(editor);
+  const stale = {
+    id: 'stale',
+    name: 'Stale props',
+    template: doc([item({ props: { label: 'Pump', removedLater: 1 } })]),
+  };
+  const media = {
+    id: 'media',
+    name: 'Missing widget',
+    template: doc([
+      item({ type: 'tessera-missing-widget' }),
+      item({ id: 'i1', type: 'image', props: { src: 'http://cam.local/secret.jpg' } }),
+    ]),
+  };
+  await setLibrary(editor, baseId, JSON.stringify([stale, media]));
+  const builder = await openBuilder(editor, context);
+  await expect(builder.getByRole('button', { name: 'Insert saved template Stale props' })).toBeDisabled();
+  await openPages(builder);
+  const json = builder.getByLabel('Template JSON', { exact: true });
+
+  // export works for both (no uncaught error), and the media endpoint is not in it
+  await builder.getByRole('button', { name: 'Export Stale props' }).click();
+  await expect(json).toHaveValue(/removedLater/);
+  await builder.getByRole('button', { name: 'Export Missing widget' }).click();
+  await expect(json).toHaveValue(/tessera-missing-widget/);
+  await expect(json).not.toHaveValue(/cam\.local/);
+
+  // rename + delete, then Apply: stored library has the rename, the deletion and the sanitized media entry
+  await builder.getByLabel('Rename Missing widget').fill('Renamed media');
+  await builder.getByLabel('Rename Missing widget').press('Tab');
+  await builder.getByRole('button', { name: 'Delete template Stale props' }).click();
+  await builder.getByRole('button', { name: 'Apply', exact: true }).click();
+  await expect(builder.getByText(/Applied to Node-RED/)).toBeVisible();
+  const stored = JSON.parse(await storedLibrary(editor, baseId));
+  expect(stored.map((e) => e.name)).toEqual(['Renamed media']);
+  expect(JSON.stringify(stored)).not.toContain('cam.local');
+  expect(stored[0].template.items[0].type).toBe('tessera-missing-widget');
+});
+
+test('saving the base dialog does not overwrite a library applied after it was opened', async ({ page: editor }) => {
+  await openTesseraSidebar(editor);
+  const baseId = await baseIdOf(editor);
+  const entry = (name) => [{ id: 'dlg', name, template: doc([item()]) }];
+  await setLibrary(editor, baseId, JSON.stringify(entry('Before')));
+  await editor.evaluate((id) => RED.editor.editConfig('', 'tessera-base', id), baseId);
+  await expect(editor.locator('#node-config-dialog-ok')).toBeVisible();
+  expect(await editor.locator('#node-config-input-userTemplates').count()).toBe(0); // not a dialog field
+  const applied = JSON.stringify(entry('Applied by the builder'));
+  await setLibrary(editor, baseId, applied); // what a builder Apply does while the dialog is open
+  await editor.locator('#node-config-dialog-ok').click();
+  await expect(editor.locator('#node-config-dialog-ok')).toBeHidden();
+  expect(await storedLibrary(editor, baseId)).toBe(applied);
 });

@@ -323,7 +323,7 @@
                   </li>
                 {/each}
                 {#each savedTemplates as entry (entry.id)}
-                  {@const available = userTemplateAvailable(entry)}
+                  {@const available = (ui.ext, userTemplateAvailable(entry))}
                   <li class="tpl">
                     <button
                       class="item tpl-item"

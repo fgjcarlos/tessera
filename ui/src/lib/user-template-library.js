@@ -1,5 +1,4 @@
 // Persistence envelope for portable templates. Template payload validation remains in user-templates.js.
-import { CATALOG } from './catalog.js';
 import { validateTemplate } from './user-templates.js';
 
 const MAX_LIBRARY_LENGTH = 1_000_000;
@@ -35,21 +34,10 @@ export function validateLibrary(value) {
     try {
       template = validateTemplate(entry.template);
     } catch {
-      const unavailable = entry.template?.items?.some((item) => typeof item?.type === 'string' && !CATALOG[item.type]);
-      if (!unavailable) fail(`invalid template for ${entry.id}`);
-      if (
-        entry.template.items.some((item) => {
-          if (CATALOG[item?.type]) return false;
-          const props = item?.props;
-          return !props || typeof props !== 'object' || Array.isArray(props);
-        })
-      )
-        fail(`invalid template for ${entry.id}`);
+      // Not usable in this editor (unknown type, stale props, extension changed) but structurally sound: keep it
+      // sanitized so it can be renamed, exported and deleted. Anything structurally broken still fails.
       try {
-        const check = JSON.parse(JSON.stringify(entry.template));
-        check.items = check.items.map((item) => (CATALOG[item.type] ? item : { ...item, type: 'text', props: {} }));
-        validateTemplate(check);
-        template = JSON.parse(JSON.stringify(entry.template));
+        template = validateTemplate(entry.template, true);
       } catch {
         fail(`invalid template for ${entry.id}`);
       }

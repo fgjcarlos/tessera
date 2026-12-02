@@ -1,5 +1,6 @@
 <script>
   import Icon from '../lib/Icon.svelte';
+  import { ui } from '../lib/store.svelte.js';
   import {
     layout,
     pageWidgets,
@@ -197,7 +198,7 @@
     {#if library.length}
       <ul class="saved">
         {#each library as entry (entry.id)}
-          {@const available = userTemplateAvailable(entry)}
+          {@const available = (ui.ext, userTemplateAvailable(entry))}
           <li>
             <input
               aria-label="Rename {entry.name}"
@@ -233,7 +234,12 @@
             <button
               aria-label="Export {entry.name}"
               onclick={() => {
-                exported = exportUserTemplate(entry);
+                try {
+                  exported = exportUserTemplate(entry);
+                  warn = '';
+                } catch (error) {
+                  warn = error.message;
+                }
               }}
             >
               JSON

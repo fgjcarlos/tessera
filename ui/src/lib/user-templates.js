@@ -26,6 +26,7 @@ const FIELD_TYPES = new Set([
 ]);
 const PAYLOAD_TYPES = new Set(['str', 'num', 'bool', 'json', 'date']);
 const EXTENSION_SOURCE_KEYS = new Set(['template', 'script', 'code', 'source', 'javascript', 'html']);
+const SOURCE_KEYS = new Set([...EXTENSION_SOURCE_KEYS, 'topic', 'locked']); // as the editor's TEMPLATE_SOURCE_KEYS
 // Media endpoints belong to the flow, not the template (S8): dropped, and the embed sandbox goes back to the catalog defaults.
 const MEDIA_TYPES = new Set(['image', 'camera', 'embed']);
 const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
@@ -54,8 +55,12 @@ export function captureBlock(widgets, selectedIds, grid) {
   return capture('block', null, picked, null, grid);
 }
 
-/** Validate an untrusted JSON-compatible value and return a fresh, normalized portable object. */
-export function validateTemplate(value) {
+/**
+ * Validate an untrusted JSON-compatible value and return a fresh, normalized portable object.
+ * `structural` skips the checks that depend on this editor's catalog (known type, props); the document shape,
+ * safe-JSON guard, source-key ban and media sanitization (S8) still apply. Used to keep unavailable saved entries.
+ */
+export function validateTemplate(value, structural = false) {
   if (!plain(value) || !exactKeys(value, ['schema', 'version', 'kind', 'layout', 'grid', 'items']))
     fail('invalid document shape');
   if (value.schema !== USER_TEMPLATE_SCHEMA || value.version !== USER_TEMPLATE_VERSION)
@@ -106,8 +111,12 @@ export function validateTemplate(value) {
     if (typeof item.id !== 'string' || !/^i\d+$/.test(item.id) || ids.has(item.id))
       fail('invalid or duplicate local id');
     ids.add(item.id);
-    const entry = entryOf(item.type);
-    if (!entry || entry.placement === 'none') fail(`widget type cannot be placed: ${item.type}`);
+    if (structural) {
+      if (typeof item.type !== 'string' || !/^[a-z0-9-]+$/.test(item.type)) fail('invalid widget type');
+    } else {
+      const entry = entryOf(item.type);
+      if (!entry || entry.placement === 'none') fail(`widget type cannot be placed: ${item.type}`);
+    }
     if (
       !integerIn(item.width, LIMITS.width) ||
       !integerIn(item.height, LIMITS.height) ||
@@ -128,7 +137,9 @@ export function validateTemplate(value) {
     if (item.phoneOrder !== null && !integerIn(item.phoneOrder, LIMITS.phoneOrder)) fail('invalid phoneOrder');
     if (item.phoneHeight !== null && !integerIn(item.phoneHeight, LIMITS.phoneHeight)) fail('invalid phoneHeight');
     if (!plain(item.props)) fail('props must be an object');
-    validateProps(item.type, item.props);
+    if (structural) {
+      if (Object.keys(item.props).some((key) => SOURCE_KEYS.has(key))) fail('props contain executable source');
+    } else validateProps(item.type, item.props);
     if (item.type === 'template') {
       if (
         item.sourceOmitted !== true ||
@@ -157,8 +168,8 @@ export function validateTemplate(value) {
 }
 
 /** JSON serialization always validates before bytes leave the model. */
-export function serializeTemplate(value) {
-  const json = JSON.stringify(validateTemplate(value));
+export function serializeTemplate(value, structural = false) {
+  const json = JSON.stringify(validateTemplate(value, structural));
   if (json.length > MAX_JSON_LENGTH) fail('document is too large');
   return json;
 }

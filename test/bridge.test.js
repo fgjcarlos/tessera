@@ -127,7 +127,8 @@ test('a rejected or unpinned apply is refused with a reason, and the builder kee
   assert.doesNotMatch(html, /if \(windowApps\.get\(e\.source\) !== m\.appId\)/);
   // every refusal says why
   assert.match(html, /count: 0, rejected: 'this builder window is not linked/);
-  assert.match(html, /res\.invalid \? \{ rejected: 'the template library is invalid' \}/);
+  assert.match(html, /refuse\('the template library is invalid'\)/);
+  assert.match(html, /res\.invalid \? \{ rejected: res\.reason \|\| 'the template library is invalid' \}/);
   // the builder returns before any baseline/history reset when nothing was applied
   const applied = layout.slice(layout.indexOf('function onApplied(m)'));
   assert.ok(
@@ -150,4 +151,20 @@ test('a no-op apply honors a deploy, and a re-hello with pending edits only refr
   const early = layout.slice(layout.indexOf('function onApplied(m)'), layout.indexOf('// temp page ids'));
   assert.match(early, /if \(m\.deployed\) layout\.undeployed = false;/);
   assert.match(layout, /if \(helloFor && changeCount\(\)\) layout\.relinking = true;/);
+});
+
+test('an unreadable stored library is reported, never replaced, and kept out of the dialog (S11)', () => {
+  const read = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
+  const html = read('nodes/tessera.html');
+  const layout = read('ui/src/lib/layout.svelte.js');
+  // the editor flags it (instead of reporting [] silently) and documents the field in the protocol comment
+  assert.match(html, /userTemplatesUnreadable: /);
+  assert.match(html, /apps\[baseId\]\.userTemplatesUnreadable/);
+  // an apply that would replace an unreadable stored library is refused as a whole, with its own reason
+  assert.match(html, /refuse\('the stored template library is unreadable/);
+  // the builder refuses library writes for that dashboard
+  assert.match(layout, /userTemplatesUnreadable === true/);
+  assert.match(layout, /if \(unreadableLibrary\[id\]\) \{/);
+  // the base dialog does not round-trip the library: a stale form copy could overwrite a builder Apply
+  assert.doesNotMatch(html, /node-config-input-userTemplates/);
 });

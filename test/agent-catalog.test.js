@@ -167,3 +167,10 @@ test('grid (#148): the app config has the grid and per-device columns, documente
   assert.match(c.grid.perDashboard, /4–48.*16–240.*8 px/s);
   assert.match(c.grid.deviceColumns, /tabletCols.*0.*4–16.*phoneCols.*2–8.*default 4/s);
 });
+
+test('the builder-managed template library is not editable app config (S11)', async () => {
+  const { buildCatalog } = await load();
+  const c = await buildCatalog();
+  assert.equal('userTemplates' in c.app.config, false);
+  assert.ok('gridCols' in c.app.config); // the rest of the app config is still there
+});
