@@ -254,6 +254,68 @@ test('messages with _client.id go only to that browser and are not stored', asyn
   for (const ws of [a, b, c]) ws.close();
 });
 
+// #202: with `gaps` on, a missing reading appends one gap point (y = null); off or unset keeps skipping it
+test('chart: gaps on, a missing reading is a gap point, consecutive gaps collapse; gaps off or unset ignores it', async () => {
+  const on = create('tessera-chart', { page: page.id, label: 'Gaps', gaps: true });
+  const off = create('tessera-chart', { page: page.id, label: 'No gaps', gaps: false });
+  const unset = create('tessera-chart', { page: page.id, label: 'Existing' });
+  await sleep(300); // let the debounced init settle
+  const stored = async (n) => {
+    const ws = await client();
+    const pts = ws.inbox[0].widgets.find((x) => x.id === n.id).state.points;
+    ws.close();
+    return pts;
+  };
+  const watch = await client();
+
+  // a gap is stored and sent like a point; every kind of missing reading makes one, then collapses
+  await input(on, { payload: 1, topic: 't', timestamp: 1 });
+  await input(on, { payload: null, topic: 't', timestamp: 2 });
+  assert.deepEqual(await watch.next((m) => m.t === 'append' && m.id === on.id && m.points[0][2] === null), {
+    t: 'append',
+    id: on.id,
+    points: [[2, 't', null]],
+  });
+  for (const [i, payload] of ['', 'abc', undefined, NaN, true].entries())
+    await input(on, { payload, topic: 't', timestamp: 3 + i });
+  assert.deepEqual(await stored(on), [
+    [1, 't', 1],
+    [2, 't', null],
+  ]);
+
+  // a real value after a gap appends normally, and the next missing reading is a new gap
+  await input(on, { payload: 0, topic: 't', timestamp: 10 });
+  await input(on, { payload: '', topic: 't', timestamp: 11 });
+  await input(on, { payload: 5, topic: 'u', timestamp: 12 }); // another series
+  await input(on, { payload: null, topic: 'u', timestamp: 13 });
+  await input(on, { payload: null, topic: 't', timestamp: 14 }); // 't' ends in a gap already
+  assert.deepEqual(await stored(on), [
+    [1, 't', 1],
+    [2, 't', null],
+    [10, 't', 0],
+    [11, 't', null],
+    [12, 'u', 5],
+    [13, 'u', null],
+  ]);
+
+  // a series that starts with a missing reading starts with a gap; each series collapses on its own
+  await input(on, { payload: null, topic: 'v', timestamp: 20 });
+  await input(on, { payload: null, topic: 'v', timestamp: 21 });
+  assert.equal((await stored(on)).filter((p) => p[1] === 'v').length, 1);
+
+  // [] still clears
+  await input(on, { payload: [] });
+  assert.deepEqual(await stored(on), []);
+
+  // off, and a node configured before the option existed (no `gaps`): nothing is stored
+  for (const n of [off, unset]) {
+    await input(n, { payload: 1, topic: 't', timestamp: 1 });
+    for (const payload of [null, '', 'abc']) await input(n, { payload, topic: 't', timestamp: 2 });
+    assert.deepEqual(await stored(n), [[1, 't', 1]]);
+  }
+  watch.close();
+});
+
 // #169: chart points stay ordered by timestamp, whatever the arrival order
 test('chart: points are kept in timestamp order, equal timestamps in arrival order, trimmed from the oldest timestamp', async () => {
   const chart = create('tessera-chart', { page: page.id, label: 'Order', maxPoints: '5' });

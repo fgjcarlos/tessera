@@ -64,6 +64,7 @@ module.exports = function (RED) {
       unit: c.unit || '',
       window: num(c.window, 300),
       maxPoints: num(c.maxPoints, 2000),
+      gaps: c.gaps === true, // off when missing: charts deployed before the option keep skipping a missing reading
     }),
     initial: () => ({ points: [] }),
     input(msg, w) {
@@ -72,10 +73,15 @@ module.exports = function (RED) {
         return w.setState({ points: [] }, msg);
       }
       const y = reading(msg.payload);
-      if (y === null) return; // a missing reading is no point (not a 0)
+      const { maxPoints, gaps } = w.def.props;
+      if (y === null && !gaps) return; // a missing reading is no point (not a 0)
       const p = [Number(msg.timestamp) || Date.now(), msg.topic || 'value', y];
-      const { maxPoints } = w.def.props;
       if (!(msg._client && msg._client.id)) {
+        // gaps: a series that already ends in a gap gets no second one (a dead sensor is not a point flood)
+        if (y === null) {
+          const last = w.state.points.findLast((q) => q[1] === p[1]);
+          if (last && last[2] === null) return;
+        }
         // by timestamp, after equal ones (same rule as ui/src/lib/points.js); an old point is trimmed first
         const pts = w.state.points;
         let i = pts.length;

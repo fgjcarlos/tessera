@@ -28,6 +28,7 @@
       unit: { value: '' },
       window: { value: 300 },
       maxPoints: { value: 2000 },
+      gaps: { value: true },
     },
     inputs: 1,
     outputs: 0,
@@ -127,12 +128,13 @@
   <div class="form-row"><label for="node-input-label">Label</label><input type="text" id="node-input-label"></div>
   <div class="form-row"><label for="node-input-unit">Unit</label><input type="text" id="node-input-unit"></div>
   <div class="form-row"><label>Window</label><input type="number" id="node-input-window" style="width:80px"> s, max <input type="number" id="node-input-maxPoints" style="width:80px"> points</div>
+  <div class="form-row"><label>&nbsp;</label><label for="node-input-gaps" style="width:auto"><input type="checkbox" id="node-input-gaps" style="width:auto"> Draw a gap for a missing reading</label></div>
   <div data-tessera-rows></div>
 </script>
 
 <script type="text/html" data-help-name="tessera-chart">
   <p>Line chart. Each <code>msg.payload</code> number is appended to the series named by <code>msg.topic</code>.
-  A reading is a finite number or a numeric string; anything else (<code>null</code>, <code>''</code>, <code>true</code>, <code>'abc'</code>, <code>Infinity</code>) is ignored, never drawn as 0. Send <code>[]</code> to clear. <code>msg.ui</code> overrides props.</p>
+  A reading is a finite number or a numeric string; anything else (<code>null</code>, <code>''</code>, <code>true</code>, <code>'abc'</code>, <code>Infinity</code>) is never drawn as 0: it is ignored, or, with <i>Draw a gap for a missing reading</i>, it appends a gap (the line breaks there; consecutive gaps count as one). Charts deployed before that option existed keep ignoring it. Send <code>[]</code> to clear. <code>msg.ui</code> overrides props.</p>
 </script>
 
 <script type="text/html" data-template-name="tessera-bar">
