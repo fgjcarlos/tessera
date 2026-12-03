@@ -1,6 +1,6 @@
 <script module>
   import '@fontsource-variable/inter';
-  import { ui, dispatch, devtools } from '../../../ui/src/lib/store.svelte.js';
+  import { ui, dispatch, devtools, dropSeries } from '../../../ui/src/lib/store.svelte.js';
   import { theme } from '../../../ui/src/lib/theme.svelte.js';
   import { iconConfig } from '../../../ui/src/lib/Icon.svelte';
 
@@ -166,6 +166,7 @@
     clearInterval(timer);
     handlers.delete(id);
     delete ui.widgets[id];
+    dropSeries(id);
   });
 
   const json = (v) => JSON.stringify(v);
