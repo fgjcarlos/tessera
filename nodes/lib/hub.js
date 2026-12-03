@@ -39,7 +39,7 @@ function init(RED) {
     extensions: new Map(), // type -> { type, dir, file, version, catalog, serve }: extension packages (#69)
     clients: new Map(), // clientId -> ws
     // Tags (#158): name -> { value, quality, ts, meta }. It outlives deploys: a widget created later still finds its value.
-    // `seen` (last message, for the stale timeout) and `stale` are set by setTag; `meta` ({ type, unit, description }) comes later (#158 T6).
+    // `meta` ({ type, unit, description }) is empty until #158 T6; the other fields are described at setTag.
     tags: new Map(),
     tagBindings: new Map(), // tag name -> Set of widgets bound to it (config `tag`)
     seq: 0,
@@ -70,27 +70,33 @@ function init(RED) {
     },
     // Set a tag. Only a changed value or quality is processed; a changed value goes to the bound widgets like a wire would.
     // Any message, even an unchanged one, refreshes `seen` (the stale timeout) and brings a stale tag back.
+    // Entry: value, quality (as the source sent it: good | bad | uncertain), ts (last change), seen (last message),
+    // stale (false here, true in expireTags), meta. What widgets show is `shown(tag)`: bad, stale or nothing.
     setTag(name, value, quality = 'good') {
-      JSON.stringify(value); // throws for a circular value or a BigInt, before the table is touched: browsers get JSON
-      const copy = structuredClone(value); // a copy (throws for a function, also before the table): a driver may mutate and resend
-      const old = hub.tags.get(name);
-      const sameValue = old && isDeepStrictEqual(old.value, copy); // exact: NaN, Infinity, null and undefined differ
-      const before = old ? hub.overlay(old) : null;
-      const t =
-        sameValue && old.quality === quality
-          ? old
-          : { value: copy, quality, ts: Date.now(), meta: old ? old.meta : {} };
-      t.seen = Date.now();
-      t.stale = false;
-      hub.tags.set(name, t);
+      // The JSON a browser would get; it throws for a circular value or a BigInt, and a function or symbol has none:
+      // all before the table is touched.
+      const json = JSON.stringify(value);
+      if (json === undefined && value !== undefined) throw new TypeError('not a JSON value');
+      // Primitives as they are (NaN, Infinity and -0 stay exact); objects as a private copy, so a driver that
+      // mutates one in place and sends it again is seen. A Buffer becomes { type: 'Buffer', data }, like on a wire.
+      const stored = value !== null && typeof value === 'object' ? JSON.parse(json) : value;
+      const known = hub.tags.get(name);
+      const tag = known || { value: undefined, quality, ts: 0, meta: {} };
+      const shownBefore = known ? hub.shown(known) : null;
+      const valueChanged = !known || !isDeepStrictEqual(known.value, stored); // exact: NaN, null and undefined differ
+      const now = Date.now();
+      if (valueChanged || tag.quality !== quality) Object.assign(tag, { value: stored, quality, ts: now });
+      tag.seen = now;
+      tag.stale = false;
+      hub.tags.set(name, tag);
       const bound = hub.tagBindings.get(name) || [];
-      if (!sameValue) for (const w of bound) hub.feedTag(w, name, copy);
-      const after = hub.overlay(t);
-      if (after !== before) for (const w of bound) hub.setOverlay(w, after);
+      if (valueChanged) for (const w of bound) hub.feedTag(w, name, stored);
+      const shownNow = hub.shown(tag);
+      if (shownNow !== shownBefore) for (const w of bound) hub.show(w, shownNow);
     },
-    // Quality overlay (#158 S13): what the widgets bound to a tag show instead of its value, null = nothing.
-    overlay: (t) => (t.quality === 'bad' ? 'bad' : t.stale ? 'stale' : null),
-    setOverlay(w, quality) {
+    // Quality overlay (#158 S13): what the widgets bound to a tag show instead of its value: 'bad', 'stale' or null (nothing).
+    shown: (tag) => (tag.quality === 'bad' ? 'bad' : tag.stale ? 'stale' : null),
+    show(w, quality) {
       w.def.props.quality = quality; // like msg.ui: a browser opened later gets it in init
       hub.broadcast({ t: 'props', id: w.node.id, props: { quality } });
     },
@@ -98,21 +104,22 @@ function init(RED) {
     expireTags(prefix, ms) {
       const now = Date.now();
       let next = null;
-      for (const [name, t] of hub.tags) {
-        if (t.stale || !name.startsWith(prefix)) continue;
-        const left = t.seen + ms - now;
+      for (const [name, tag] of hub.tags) {
+        if (tag.stale || !name.startsWith(prefix)) continue;
+        const left = tag.seen + ms - now;
         if (left > 0) {
           next = next === null ? left : Math.min(next, left);
           continue;
         }
-        const before = hub.overlay(t);
-        t.stale = true;
-        const after = hub.overlay(t);
-        if (after !== before) for (const w of hub.tagBindings.get(name) || []) hub.setOverlay(w, after);
+        const shownBefore = hub.shown(tag);
+        tag.stale = true;
+        const shownNow = hub.shown(tag);
+        if (shownNow !== shownBefore) for (const w of hub.tagBindings.get(name) || []) hub.show(w, shownNow);
       }
       return next;
     },
     // The same path as a wire: a msg with payload = value, topic = tag name, no _client (the state is stored).
+    // One clone per widget: an input() may keep the payload as its state or change it, and the table's copy must stay as is.
     feedTag(w, name, value) {
       try {
         w.receive({ payload: structuredClone(value), topic: name });
@@ -357,10 +364,11 @@ function init(RED) {
       if (tag) {
         if (!hub.tagBindings.has(tag)) hub.tagBindings.set(tag, new Set());
         hub.tagBindings.get(tag).add(w);
-        if (hub.tags.has(tag)) {
-          const t = hub.tags.get(tag);
-          hub.feedTag(w, tag, t.value);
-          if (hub.overlay(t)) w.def.props.quality = hub.overlay(t); // init follows: no props message needed
+        const known = hub.tags.get(tag);
+        if (known) {
+          hub.feedTag(w, tag, known.value);
+          // the broadcast is harmless: a browser that does not know this widget yet ignores a props message
+          if (hub.shown(known)) hub.show(w, hub.shown(known));
         }
       }
 

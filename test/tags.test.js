@@ -129,8 +129,8 @@ test('a Buffer payload is a scalar: it needs a topic and is never one tag per by
   assert.equal(hubRef.tags.has('PLC1/0'), false);
   assert.ok(hubRef.tags.has('PLC1/Raw'));
   const buf = Buffer.from('cd');
-  await input(tags, { payload: { Blob: buf } }); // a Buffer value inside the object is stored (as a copy)
-  assert.deepEqual([...hubRef.tags.get('PLC1/Blob').value], [...buf]);
+  await input(tags, { payload: { Blob: buf } }); // a Buffer value is stored the way a wire message reaches the browser
+  assert.deepEqual(hubRef.tags.get('PLC1/Blob').value, { type: 'Buffer', data: [99, 100] });
 });
 
 test('one bad key does not abort the rest: the others are set and the failing keys are reported once', async () => {
@@ -258,10 +258,17 @@ test('the table keeps a copy: an object mutated in place and sent again is a cha
   assert.equal(states(ws, o.id).length, 2);
 });
 
-test('a value that cannot be copied is reported by key and leaves the table alone', async () => {
-  await assert.rejects(input(tags, { payload: { Ok3: 3, Fn: () => 1 } }), /Fn/);
+test('a value that is not JSON is reported by key and leaves the table alone', async () => {
+  await assert.rejects(input(tags, { payload: { Ok3: 3, Fn: () => 1, Sym: Symbol('x') } }), /Fn, Sym/);
   assert.equal(hubRef.tags.get('PLC1/Ok3').value, 3);
   assert.equal(hubRef.tags.has('PLC1/Fn'), false);
+  assert.equal(hubRef.tags.has('PLC1/Sym'), false);
+});
+
+test('objects are stored as the browser would get them: toJSON honoured, function properties dropped', async () => {
+  const when = new Date('2026-01-02T03:04:05.000Z');
+  await input(tags, { payload: { Obj2: { at: when, run() {}, n: 1, custom: { toJSON: () => 'tj' } } } });
+  assert.deepEqual(hubRef.tags.get('PLC1/Obj2').value, { at: '2026-01-02T03:04:05.000Z', n: 1, custom: 'tj' });
 });
 
 // ------------------------------------------------------------------ stale data and the quality overlay (S4, S13)
@@ -363,4 +370,50 @@ test('a widget bound to a tag that is already bad or stale gets the quality at b
   assert.equal(ws.init.widgets.find((w) => w.id === old.id).props.quality, 'stale');
   assert.equal(propsOf(led(`${s.name}/Dead`).id).quality, 'bad');
   assert.equal('quality' in propsOf(led(`${s.name}/Never`).id), false);
+});
+
+test('stale: deadlines are per tag; a tag updated later does not go stale early', async () => {
+  const s = source(0.4);
+  const b = led(`${s.name}/B`);
+  const ws = await client();
+  await input(s.node, { payload: { Run: true } });
+  await sleep(250);
+  await input(s.node, { payload: { B: true } });
+  await sleep(270); // 520 ms: Run is 520 old (stale), B is 270 old
+  assert.deepEqual(quality(ws, s.led.id), ['stale']);
+  assert.deepEqual(quality(ws, b.id), []);
+  await sleep(280); // 800 ms: B is 550 old
+  assert.deepEqual(quality(ws, b.id), ['stale']);
+});
+
+test('stale: a node expires only the tags of its own name, not of a name it is a prefix of', async () => {
+  const a = create('tessera-tags', { name: 'Q1', staleTimeout: 0.15 });
+  const aLed = led('Q1/Run');
+  const a10 = create('tessera-tags', { name: 'Q10', staleTimeout: 0 });
+  const a10Led = led('Q10/Run');
+  const b = create('tessera-tags', { name: 'R1', staleTimeout: 0 });
+  const bLed = led('R1/Run');
+  const b10 = create('tessera-tags', { name: 'R10', staleTimeout: 0.15 });
+  const b10Led = led('R10/Run');
+  const ws = await client();
+  for (const n of [a, a10, b, b10]) await input(n, { payload: { Run: true } });
+  await sleep(400);
+  assert.deepEqual(quality(ws, aLed.id), ['stale']);
+  assert.deepEqual(quality(ws, a10Led.id), []);
+  assert.deepEqual(quality(ws, bLed.id), []);
+  assert.deepEqual(quality(ws, b10Led.id), ['stale']);
+});
+
+test('overlay transitions: stale to bad, a bad tag ageing stays bad, a good message clears both', async () => {
+  const s = source(0.15);
+  const ws = await client();
+  await input(s.node, { payload: { Run: true } });
+  await sleep(300);
+  await input(s.node, { payload: { Run: true }, quality: 'bad' }); // stale -> bad
+  await sleep(300); // the bad tag ages: it is stale too, and still shows bad: nothing to send
+  assert.deepEqual(quality(ws, s.led.id), ['stale', 'bad']);
+  assert.equal(propsOf(s.led.id).quality, 'bad');
+  await input(s.node, { payload: { Run: true } }); // good and fresh
+  await sleep(50);
+  assert.deepEqual(quality(ws, s.led.id), ['stale', 'bad', null]);
 });

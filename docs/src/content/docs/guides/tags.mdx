@@ -21,7 +21,7 @@ It has two settings, **Name** and **No data after** (the stale timeout, below), 
 | `msg.topic` and a **scalar** `msg.payload` | one tag, `PLC1/<topic>` |
 | `msg.quality` (optional) | `good`, `bad` or `uncertain` (any case), for every tag of the message. Missing means `good`; any other value means `uncertain`, so a bad reading never looks good |
 
-A `Buffer` payload is a scalar, not an object of tags: it needs a `msg.topic`. Anything else is an error in the Node-RED log and changes nothing. If one value of an object cannot be stored (a circular object, a BigInt), the other keys are still set and the error names the failing keys.
+A `Buffer` payload is a scalar, not an object of tags: it needs a `msg.topic`. Anything else is an error in the Node-RED log and changes nothing. If one value of an object cannot be stored (a circular object, a BigInt), the other keys are still set and the error names the failing keys. The table keeps an object value as the browser would get it (the JSON form): a `Buffer` is stored as `{ "type": "Buffer", "data": [99, 100] }`, `toJSON()` is honoured and function properties are dropped. A value that has no JSON form (a function, a circular object, a BigInt) cannot be stored.
 
 Use one node per source, with a different name each, so two PLCs can both have a `Run` tag. Two `tessera-tags` nodes with the same name share the prefix and write the same tags.
 

@@ -86,13 +86,15 @@ module.exports = function (RED) {
   // An entry point for many values at once: every key of an object payload is a tag `<name>/<key>`, or
   // msg.topic + a scalar payload is one. The hub keeps the table and feeds the widgets bound to a tag. No output.
   const QUALITIES = ['good', 'bad', 'uncertain'];
+  const MAX_TIMER_MS = 2 ** 31 - 1; // a longer setTimeout fires at once
   function TagsNode(config) {
     RED.nodes.createNode(this, config);
     const node = this;
     const prefix = String(config.name || '').trim();
     if (!prefix) return node.status({ fill: 'red', shape: 'ring', text: 'no name' });
     // Stale timeout (seconds, 0 or missing = off): one timer per node, set for the earliest deadline of its tags.
-    const staleMs = Math.min((Number(config.staleTimeout) > 0 ? Number(config.staleTimeout) : 0) * 1000, 2 ** 31 - 1);
+    const seconds = Number(config.staleTimeout);
+    const staleMs = seconds > 0 ? Math.min(seconds * 1000, MAX_TIMER_MS) : 0;
     let timer = null;
     const sweep = () => {
       const next = hub.expireTags(`${prefix}/`, staleMs);
