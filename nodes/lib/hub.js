@@ -37,6 +37,10 @@ function init(RED) {
     notifiers: new Map(), // id -> notification node handler (no page, not in init)
     extensions: new Map(), // type -> { type, dir, file, version, catalog, serve }: extension packages (#69)
     clients: new Map(), // clientId -> ws
+    // Tags (#158): name -> { value, quality, ts, meta }. It outlives deploys: a widget created later still finds its value.
+    // `meta` ({ type, unit, description }) and the stale timeout come later (#158 T2, T6).
+    tags: new Map(),
+    tagBindings: new Map(), // tag name -> Set of widgets bound to it (config `tag`)
     seq: 0,
     initTimer: null,
 
@@ -61,6 +65,23 @@ function init(RED) {
       const data = JSON.stringify(obj);
       for (const [id, ws] of hub.clients) {
         if (id !== exceptId && ws.readyState === 1) ws.send(data);
+      }
+    },
+    // Set a tag. Only a changed value or quality is processed; a changed value goes to the bound widgets like a wire would.
+    setTag(name, value, quality = 'good') {
+      const json = JSON.stringify(value); // throws for a circular value or a BigInt, before the table is touched
+      const old = hub.tags.get(name);
+      const sameValue = old && JSON.stringify(old.value) === json;
+      if (sameValue && old.quality === quality) return;
+      hub.tags.set(name, { value, quality, ts: Date.now(), meta: old ? old.meta : {} });
+      if (!sameValue) for (const w of hub.tagBindings.get(name) || []) hub.feedTag(w, name, value);
+    },
+    // The same path as a wire: a msg with payload = value, topic = tag name, no _client (the state is stored).
+    feedTag(w, name, value) {
+      try {
+        w.receive({ payload: structuredClone(value), topic: name });
+      } catch (err) {
+        w.node.error(err);
       }
     },
     // Deliver to one client when msg._client.id is set, else to everyone.
@@ -274,24 +295,42 @@ function init(RED) {
       hub.widgets.set(node.id, w);
       hub.scheduleInit();
 
+      // a message from a wire or from the tag table
+      w.receive = (msg) => {
+        if (msg.ui && typeof msg.ui === 'object') {
+          Object.assign(w.def.props, msg.ui);
+          hub.deliver(msg, { t: 'props', id: node.id, props: msg.ui });
+        }
+        if (spec.message) spec.message(msg, w); // widget-specific msg properties (msg.options…)
+        if (spec.input && Object.prototype.hasOwnProperty.call(msg, 'payload')) {
+          spec.input(msg, w);
+        }
+      };
+
       node.on('input', (msg, send, done) => {
         try {
-          if (msg.ui && typeof msg.ui === 'object') {
-            Object.assign(w.def.props, msg.ui);
-            hub.deliver(msg, { t: 'props', id: node.id, props: msg.ui });
-          }
-          if (spec.message) spec.message(msg, w); // widget-specific msg properties (msg.options…)
-          if (spec.input && Object.prototype.hasOwnProperty.call(msg, 'payload')) {
-            spec.input(msg, w);
-          }
+          w.receive(msg);
           done();
         } catch (err) {
           done(err);
         }
       });
 
+      // Optional tag (#158): the hub feeds the widget its value, now if the tag already has one (e.g. after a deploy).
+      const tag = typeof config.tag === 'string' ? config.tag.trim() : '';
+      if (tag) {
+        if (!hub.tagBindings.has(tag)) hub.tagBindings.set(tag, new Set());
+        hub.tagBindings.get(tag).add(w);
+        if (hub.tags.has(tag)) hub.feedTag(w, tag, hub.tags.get(tag).value);
+      }
+
       node.on('close', () => {
         hub.widgets.delete(node.id);
+        if (tag) {
+          const bound = hub.tagBindings.get(tag);
+          bound.delete(w);
+          if (!bound.size) hub.tagBindings.delete(tag);
+        }
         hub.scheduleInit();
       });
     }

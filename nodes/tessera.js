@@ -82,6 +82,38 @@ module.exports = function (RED) {
     }),
   });
 
+  // ------------------------------------------------------------------ tags (#158)
+  // An entry point for many values at once: every key of an object payload is a tag `<name>/<key>`, or
+  // msg.topic + a scalar payload is one. The hub keeps the table and feeds the widgets bound to a tag. No output.
+  const QUALITIES = ['good', 'bad', 'uncertain'];
+  function TagsNode(config) {
+    RED.nodes.createNode(this, config);
+    const node = this;
+    const prefix = String(config.name || '').trim();
+    if (!prefix) return node.status({ fill: 'red', shape: 'ring', text: 'no name' });
+    node.on('input', (msg, send, done) => {
+      // missing = good; anything else that is not a known quality is uncertain: a bad value must never look good
+      const quality = msg.quality == null ? 'good' : pick(String(msg.quality).toLowerCase(), QUALITIES, 'uncertain');
+      const p = msg.payload;
+      if (p && typeof p === 'object' && !Array.isArray(p) && !Buffer.isBuffer(p)) {
+        const failed = []; // one value that can't be stored must not stop the other keys
+        for (const [key, value] of Object.entries(p)) {
+          try {
+            hub.setTag(`${prefix}/${key}`, value, quality);
+          } catch {
+            failed.push(key);
+          }
+        }
+        if (failed.length) return done(new Error(`tessera-tags: cannot store a value for ${failed.join(', ')}`));
+      } else if (typeof msg.topic === 'string' && msg.topic && p !== undefined) {
+        hub.setTag(`${prefix}/${msg.topic}`, p, quality);
+      } else return done(new Error('tessera-tags: send an object payload, or msg.topic with a value'));
+      done();
+    });
+  }
+  RED.nodes.registerType('tessera-tags', TagsNode);
+  registered.add('tessera-tags');
+
   // ------------------------------------------------- notification (no page)
   // Toasts and dialogs for the whole dashboard. Not a grid widget: it isn't in
   // `init`, it pushes `notify` messages and, for dialogs, waits for an answer.

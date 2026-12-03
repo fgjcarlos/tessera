@@ -211,6 +211,21 @@
     },
   });
 
+  RED.nodes.registerType('tessera-tags', {
+    category: 'tessera',
+    color: '#2dd4bf',
+    defaults: {
+      name: { value: '', required: true },
+    },
+    inputs: 1,
+    outputs: 0,
+    icon: 'font-awesome/fa-tags',
+    paletteLabel: 'tags',
+    label: function () {
+      return this.name || 'tags';
+    },
+  });
+
   RED.nodes.registerType('tessera-notification', {
     category: 'tessera',
     color: '#2dd4bf',
@@ -329,6 +344,27 @@
   <p>The section has no value and no output: it only draws the frame, under the widgets that share its cells.
   Properties: <code>label</code> (the title), <code>icon</code>, <code>background</code> (none, surface, tint) and
   <code>border</code> (true or false).</p>
+</script>
+
+<script type="text/html" data-template-name="tessera-tags">
+  <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name" placeholder="PLC1"></div>
+  <div class="form-tips">The prefix of every tag this node sets: a key <code>P101_Run</code> becomes the tag <code>PLC1/P101_Run</code>. Use one node per source (PLC, gateway).</div>
+</script>
+
+<script type="text/html" data-help-name="tessera-tags">
+  <p>Puts many values under a name that widgets can refer to, so a dashboard of 40 status LEDs needs one driver node, not 40 wires.</p>
+  <h3>Inputs</h3>
+  <dl class="message-properties">
+    <dt>payload <span class="property-type">object | scalar</span></dt>
+    <dd>An object sets one tag per key: <code>{ "P101_Run": true, "Tank1_Level": 62.3 }</code>. A scalar needs <code>msg.topic</code> and sets that one tag.</dd>
+    <dt class="optional">topic <span class="property-type">string</span></dt>
+    <dd>With a scalar payload: the tag's key.</dd>
+    <dt class="optional">quality <span class="property-type">string</span></dt>
+    <dd><code>good</code> (default), <code>bad</code> or <code>uncertain</code>, for every tag of the message.</dd>
+  </dl>
+  <h3>Details</h3>
+  <p>The tag's full name is <code>&lt;node name&gt;/&lt;key&gt;</code>. Only a tag whose value or quality changed is processed, and a changed value goes to the widgets bound to it
+  (their <code>tag</code> setting) exactly as a wire would. A widget with both a wire and a tag shows the last value received. The node has no output.</p>
 </script>
 
 <script type="text/html" data-template-name="tessera-notification">

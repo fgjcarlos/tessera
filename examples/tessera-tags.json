@@ -1,0 +1,90 @@
+[
+  { "id": "tags_tab", "type": "tab", "label": "tessera tags" },
+  {
+    "id": "tags_base",
+    "type": "tessera-base",
+    "title": "Tags example",
+    "path": "tessera",
+    "theme": "dark",
+    "accent": "teal",
+    "nav": "topbar"
+  },
+  {
+    "id": "tags_page",
+    "type": "tessera-page",
+    "base": "tags_base",
+    "title": "Plant",
+    "path": "plant",
+    "order": 0,
+    "layout": "grid"
+  },
+  {
+    "id": "tags_tick",
+    "type": "inject",
+    "z": "tags_tab",
+    "name": "every 2 s",
+    "props": [],
+    "repeat": "2",
+    "once": true,
+    "onceDelay": "0.5",
+    "topic": "",
+    "x": 130,
+    "y": 100,
+    "wires": [["tags_plc"]]
+  },
+  {
+    "id": "tags_plc",
+    "type": "function",
+    "z": "tags_tab",
+    "name": "simulated PLC (replace with your driver)",
+    "func": "const n = (context.get('n') || 0) + 1;\ncontext.set('n', n);\nreturn { payload: {\n  P101_Run: n % 6 < 3,\n  P102_Run: n % 4 < 2,\n  Tank1_Level: +(50 + Math.sin(n / 3) * 20).toFixed(1)\n} };",
+    "outputs": 1,
+    "x": 360,
+    "y": 100,
+    "wires": [["tags_node"]]
+  },
+  { "id": "tags_node", "type": "tessera-tags", "z": "tags_tab", "name": "PLC1", "x": 640, "y": 100, "wires": [] },
+  {
+    "id": "tags_led1",
+    "type": "tessera-status",
+    "z": "tags_tab",
+    "page": "tags_page",
+    "label": "Pump P101",
+    "style": "led",
+    "tag": "PLC1/P101_Run",
+    "width": 3,
+    "height": 1,
+    "x": 640,
+    "y": 160,
+    "wires": []
+  },
+  {
+    "id": "tags_led2",
+    "type": "tessera-status",
+    "z": "tags_tab",
+    "page": "tags_page",
+    "label": "Pump P102",
+    "style": "led",
+    "tag": "PLC1/P102_Run",
+    "width": 3,
+    "height": 1,
+    "x": 640,
+    "y": 200,
+    "wires": []
+  },
+  {
+    "id": "tags_level",
+    "type": "tessera-progress",
+    "z": "tags_tab",
+    "page": "tags_page",
+    "label": "Tank 1",
+    "unit": "%",
+    "tag": "PLC1/Tank1_Level",
+    "showValue": true,
+    "width": 3,
+    "height": 2,
+    "x": 640,
+    "y": 240,
+    "wires": []
+  }
+]

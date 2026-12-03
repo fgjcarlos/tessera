@@ -21,7 +21,7 @@ test('the core set keeps the name `tessera` (upgrades from one set stay enabled)
 test('every catalog widget is in its category set, in the runtime and the editor', async () => {
   const { CATALOG, nodeSet } = await import('../ui/src/lib/catalog.js');
   const expected = Object.fromEntries(Object.keys(sets).map((s) => [s, []]));
-  expected.tessera.push('tessera-base', 'tessera-page');
+  expected.tessera.push('tessera-base', 'tessera-page', 'tessera-tags');
   for (const type of Object.keys(CATALOG)) {
     assert.ok(expected[nodeSet(type)], `${type}: set ${nodeSet(type)} is not in package.json`);
     expected[nodeSet(type)].push(`tessera-${type}`);

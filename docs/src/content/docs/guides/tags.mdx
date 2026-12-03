@@ -1,0 +1,63 @@
+---
+title: Tags
+description: "Give values a name once and bind widgets to it: the tessera-tags node, how tags are named, what the hub does with a change, and a status LED bound to a PLC tag."
+---
+
+Without tags, every value reaches a widget through its own wire: forty status LEDs fed by one PLC mean forty wires. With tags, **one** driver node feeds a **tag table** and a widget only says which tag it shows.
+
+Tessera does not talk to devices: use the Node-RED driver nodes for OPC UA, Modbus, MQTT or your PLC, and send what they read to a `tessera-tags` node.
+
+```
+[driver node: read all variables] ──► [tessera-tags  name: "PLC1"]
+```
+
+## The `tessera-tags` node
+
+It has one setting, **Name**, and no output. The full name of a tag is `<node name>/<key>`.
+
+| You send | Result |
+|---|---|
+| `msg.payload` is an **object** | every key is a tag: `{ "P101_Run": true, "Tank1_Level": 62.3 }` sets `PLC1/P101_Run` and `PLC1/Tank1_Level` |
+| `msg.topic` and a **scalar** `msg.payload` | one tag, `PLC1/<topic>` |
+| `msg.quality` (optional) | `good`, `bad` or `uncertain` (any case), for every tag of the message. Missing means `good`; any other value means `uncertain`, so a bad reading never looks good |
+
+A `Buffer` payload is a scalar, not an object of tags: it needs a `msg.topic`. Anything else is an error in the Node-RED log and changes nothing. If one value of an object cannot be stored (a circular object, a BigInt), the other keys are still set and the error names the failing keys.
+
+Use one node per source, with a different name each, so two PLCs can both have a `Run` tag. Two `tessera-tags` nodes with the same name share the prefix and write the same tags.
+
+## What the runtime does with a change
+
+The runtime keeps the table: for each tag its **value**, **quality** and the **time** of its last change. It survives a deploy, so a widget you add later finds the value already there.
+
+Only a tag whose **value or quality changed** is processed: a PLC that sends the same 300 values every 100 ms sends the dashboard nothing until one of them changes.
+
+## Binding a widget to a tag
+
+Set the widget's `tag` property to the full name, for example `PLC1/P101_Run`:
+
+```json
+{
+  "type": "tessera-status",
+  "label": "Pump P101",
+  "style": "led",
+  "tag": "PLC1/P101_Run"
+}
+```
+
+The widget needs no input wire. When the tag's value changes, the runtime calls the widget's `input()` with a message whose `payload` is the value and whose `topic` is the tag name, exactly what a wire would deliver, so every widget works as it already does and the state is stored for browsers that open the page later.
+
+1. A message reaches `PLC1` and only `P101_Run` changed (`false` → `true`).
+2. The runtime finds the widgets bound to `PLC1/P101_Run` and hands them the value.
+3. Browsers receive the usual `state` message and the LED turns to its *running* state. A browser opened later gets it in `init`.
+
+A widget bound before the tag's first value shows its empty state until the value arrives. Switching the driver (another protocol, another PLC) changes only the flow in front of `tessera-tags`: the dashboard stays the same.
+
+The package ships this flow as `examples/tessera-tags.json` (Import → Examples in the Node-RED editor): a simulated PLC feeds `tessera-tags` named `PLC1`, and two LEDs and a progress bar are bound to its tags without a single wire.
+
+:::note
+A widget with **both** a wire and a tag shows the **last value received**, from either. It is allowed, not recommended.
+:::
+
+:::note
+In this version the `tag` property is set in the flow JSON or the node's configuration; the editor field with autocomplete and the builder's *Tags* panel come next. Stale data, aliases and tag import are not available yet.
+:::

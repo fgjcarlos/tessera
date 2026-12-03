@@ -17,7 +17,7 @@ test('catalog covers every node type registered in the editor, as JSON', async (
   assert.equal(c.tesseraVersion, pkg.version);
   const { editorHtml } = await load();
   const registered = [...editorHtml(pkg).matchAll(/registerType\('(tessera-[\w-]+)'/g)].map((m) => m[1]);
-  const described = ['tessera-base', 'tessera-page', ...c.widgets.map((w) => w.node)];
+  const described = ['tessera-base', 'tessera-page', 'tessera-tags', ...c.widgets.map((w) => w.node)];
   assert.deepEqual([...described].sort(), [...new Set(registered)].sort());
   assert.equal(c.app.node, 'tessera-base');
   assert.equal(c.page.node, 'tessera-page');
