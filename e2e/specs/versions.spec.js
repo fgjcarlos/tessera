@@ -143,3 +143,91 @@ test('versions panel: preview, name, restore, dashboard back, one Ctrl+Z undoes 
     .toEqual({ text: 'Changed', added: true, sw: false });
   expect(problems).toEqual([]);
 });
+
+test('versions panel: exact restore clears added settings, a second restore is a no-op; preview and name are safe', async ({
+  page: editor,
+  context,
+  request,
+}) => {
+  test.setTimeout(180_000);
+  const original = await flows(request);
+  await deployFlows(request, original);
+  const latest = async () => (await versionsOf(request))[0];
+  await expect
+    .poll(async () => {
+      const v = await latest();
+      const got = v && (await (await request.get(`/tessera/versions/${APP}/${v.id}`)).json());
+      return node(got?.nodes ?? [], 'e2e_ver_text')?.label;
+    })
+    .toBe('Original');
+  const v1 = (await latest()).id;
+  // settings the version did not have: restore must clear them, not leave them behind
+  const extra = { label: 'Changed', locked: true, phoneHeight: 2, hideOn: ['phone'] };
+  await deployFlows(
+    request,
+    original.map((n) => (n.id === 'e2e_ver_text' ? { ...n, ...extra } : n)),
+  );
+  await expect.poll(async () => (await latest()).id).not.toBe(v1);
+
+  await openTesseraSidebar(editor);
+  const [builder] = await Promise.all([
+    context.waitForEvent('page'),
+    editor.locator(`.tessera-page[data-id="${PAGE_ID}"]`).getByRole('button', { name: 'Edit layout' }).click(),
+  ]);
+  const sent = [];
+  builder.on('websocket', (ws) => ws.on('framesent', (f) => sent.push(String(f.payload))));
+  await expect(builder.getByText('No changes')).toBeVisible();
+  await builder.getByRole('button', { name: 'Version history' }).click();
+  const dialog = builder.getByRole('dialog', { name: 'Version history' });
+  const items = dialog.locator('li');
+  await expect(items.first()).toContainText('Latest');
+  await expect(items.first().getByRole('button', { name: 'Preview' })).toBeFocused(); // focus lands on the list
+
+  // --- preview: the page select shows the page of the stage, a click sends no event
+  await items.nth(1).getByRole('button', { name: 'Preview' }).click();
+  const select = dialog.getByLabel('Page of the version');
+  await expect(select.locator('option:checked')).toHaveCount(1);
+  const shown = await dialog.locator('[inert] h3').innerText();
+  await expect(select.locator('option:checked')).toHaveText(shown);
+  await select.selectOption({ label: 'Versioned' });
+  const sw = dialog.locator('[inert] [data-cell="version:e2e_ver_switch"]');
+  await expect(sw).toBeVisible();
+  const before = sent.length;
+  const box = await sw.boundingBox();
+  await builder.mouse.click(box.x + 10, box.y + 10);
+  await builder.waitForTimeout(500);
+  expect(sent.slice(before).filter((s) => s.includes('event'))).toEqual([]);
+  await dialog.getByRole('button', { name: 'Back to the versions' }).click();
+
+  // --- the name field stops at 80 characters
+  await items.nth(1).getByRole('button', { name: 'Name' }).click();
+  const input = dialog.getByRole('textbox', { name: /^Name of the version of/ });
+  await input.pressSequentially('x'.repeat(85));
+  expect(await input.inputValue()).toHaveLength(80);
+  await input.fill('exact base');
+  await input.press('Enter');
+  const older = items.filter({ hasText: 'exact base' }); // the restore deploys a newer copy of it: find it by name
+
+  // --- exact restore: the label is back and the added settings are gone
+  const history = () => editor.evaluate(() => RED.history.list().length);
+  const restore = async () => {
+    await older.getByRole('button', { name: 'Restore' }).click();
+    await dialog.getByRole('button', { name: 'Restore and deploy' }).click();
+  };
+  await restore();
+  await expect(dialog.getByRole('status')).toContainText('changed');
+  await expect
+    .poll(async () => {
+      const n = node(await flows(request), 'e2e_ver_text');
+      return [n?.label, 'locked' in n, 'phoneHeight' in n, 'hideOn' in n];
+    })
+    .toEqual(['Original', false, false, false]);
+
+  // --- the same version again: already matching, nothing deployed, history untouched
+  await expect.poll(async () => (await versionsOf(request))[0].id).not.toBe(v1); // the deploy saved its version
+  await expect(older.getByRole('button', { name: 'Restore' })).toBeEnabled({ timeout: 10_000 });
+  const entries = await history();
+  await restore();
+  await expect(dialog.getByRole('status')).toContainText('nothing to restore');
+  expect(await history()).toBe(entries);
+});

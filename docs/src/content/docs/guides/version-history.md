@@ -51,7 +51,7 @@ Restore takes the dashboard **back to exactly that version**:
 
 - widgets and pages **added** since are **removed**;
 - ones **deleted** since are **recreated**, with the same id and position, **without wires** to other nodes (the version never held them): wire them again;
-- the widgets and pages that are still there get **the settings of that version** back, and **keep their wires** and their place on the flow canvas;
+- the widgets and pages that are still there get **the settings of that version** back, and **keep their wires** and their place on the flow canvas; a setting added since that the version did not have is cleared;
 - a widget whose flow tab is gone is recreated on the *Tessera UI* flow (or the first flow) and the result says how many were moved there;
 - other nodes of your flows are not touched.
 

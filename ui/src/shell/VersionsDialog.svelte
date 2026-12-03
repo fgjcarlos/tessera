@@ -62,7 +62,8 @@
   $effect(() => {
     // Keep the keyboard inside the dialog: a view change or a finished request removes the button that had the focus.
     void [loading, preview, naming, confirming];
-    if (!dialog || dialog.contains(document.activeElement)) return;
+    const active = document.activeElement;
+    if (!dialog || (dialog.contains(active) && active !== dialog)) return; // the container itself is not a control: move on once the list has one
     (dialog.querySelector('[data-first]') ?? dialog).focus();
   });
 
@@ -84,8 +85,9 @@
   async function show(v) {
     const got = await run(() => getVersion(v.id));
     if (!got) return;
-    pageId = '';
-    Object.assign(versions, { preview: { id: v.id, time: v.time, name: v.name, model: previewModel(got.nodes) } });
+    const model = previewModel(got.nodes);
+    pageId = model.pages[0]?.id ?? ''; // the select needs an option that matches what the stage shows
+    Object.assign(versions, { preview: { id: v.id, time: v.time, name: v.name, model } });
   }
 
   async function saveName(v) {
