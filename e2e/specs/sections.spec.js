@@ -156,7 +156,14 @@ test('duplicate and copy/paste take the members along and keep their arrangement
 test('move to page takes the members along, keeping their arrangement', async ({ page }) => {
   await open(page);
   await pickZone(page);
-  await page.getByLabel('Move selection to page').selectOption({ label: 'Sections target' });
+  // #196: with a selection the bar's Move-to select is in the More menu (R3 moves it there).
+  await page.getByRole('toolbar', { name: 'Layout editor' }).getByRole('button', { name: 'More' }).click();
+  const more = page.getByRole('menu', { name: 'More actions' });
+  await more.getByRole('menuitem', { name: 'Move to page' }).click();
+  await more
+    .getByRole('menu', { name: 'Move to page' })
+    .getByRole('menuitem', { name: 'Sections target', exact: true })
+    .click();
   await expect(page.locator('[data-cell]')).toHaveCount(1); // Sec C stays
   await page.evaluate(() => (location.hash = '#/sections-target'));
   await expect(page.locator('[data-cell]')).toHaveCount(3);

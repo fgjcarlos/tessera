@@ -5,6 +5,13 @@ useFlow(test, { each: true });
 
 const templates = (builder) => builder.getByRole('region', { name: 'User templates' });
 
+// #196: with a selection the bar's Pages button moves into the More menu (this spec runs at the
+// default 1280 px window), so the panel is opened from the menu everywhere — one path, no condition.
+const openPages = async (builder) => {
+  await builder.getByRole('toolbar', { name: 'Layout editor' }).getByRole('button', { name: 'More' }).click();
+  await builder.getByRole('menu', { name: 'More actions' }).getByRole('menuitem', { name: 'Manage pages…' }).click();
+};
+
 async function openBuilder(editor, context) {
   await openTesseraSidebar(editor);
   const row = editor.locator('.tessera-page[data-id="p1"]');
@@ -21,10 +28,7 @@ async function openBuilder(editor, context) {
 test('user page templates and selected blocks save, insert, export and import', async ({ page: editor, context }) => {
   const builder = await openBuilder(editor, context);
 
-  await builder
-    .getByRole('toolbar', { name: 'Layout editor' })
-    .getByRole('button', { name: 'Pages', exact: true })
-    .click();
+  await openPages(builder);
   await builder.getByRole('button', { name: 'Save page as template' }).click();
   await expect(builder.getByLabel('Template name', { exact: true })).toBeFocused();
   await builder.getByLabel('Template name', { exact: true }).fill('Overview copy');
@@ -48,10 +52,7 @@ test('user page templates and selected blocks save, insert, export and import', 
     payloadType: 'str',
   });
 
-  await builder
-    .getByRole('toolbar', { name: 'Layout editor' })
-    .getByRole('button', { name: 'Pages', exact: true })
-    .click();
+  await openPages(builder);
   await expect(builder.getByRole('button', { name: 'New page from saved template Renamed page' })).toBeVisible();
   await builder.getByRole('button', { name: 'New page from saved template Renamed page' }).click();
   await expect(builder).toHaveURL(/#\/renamed-page$/);
@@ -59,13 +60,12 @@ test('user page templates and selected blocks save, insert, export and import', 
   await expect(builder).toHaveURL(/#\/overview$/);
 
   const beforeInsert = await builder.locator('[data-cell]').count();
-  // #196: at 1280 a selection moves Pages into the More menu, so the panel is opened first; it stays
-  // open, and the selection made under it is what "Save selection as block" captures.
-  await builder
-    .getByRole('toolbar', { name: 'Layout editor' })
-    .getByRole('button', { name: 'Pages', exact: true })
-    .click();
+  // #196: at 1280 a selection moves Pages into the More menu, and the panel covers the canvas while it
+  // is open: close it, select, open it again from the menu.
+  await builder.getByRole('dialog', { name: 'Pages' }).getByRole('button', { name: 'Close pages' }).click();
+  await expect(builder.getByRole('dialog', { name: 'Pages' })).toHaveCount(0);
   await builder.locator('[data-cell]').first().click();
+  await openPages(builder);
   await expect(builder.getByRole('dialog', { name: 'Pages' })).toBeVisible();
   await builder.getByRole('button', { name: 'Save selection as block' }).click();
   await builder.getByLabel('Template name', { exact: true }).fill('Reusable block');
@@ -102,10 +102,7 @@ test('user page templates and selected blocks save, insert, export and import', 
 test('empty block capture rejects', async ({ page: editor, context }) => {
   const builder = await openBuilder(editor, context);
   await builder.getByRole('button', { name: 'Move Reset alarms' }).click();
-  await builder
-    .getByRole('toolbar', { name: 'Layout editor' })
-    .getByRole('button', { name: 'Pages', exact: true })
-    .click();
+  await openPages(builder);
   await builder.getByRole('button', { name: 'Save selection as block' }).click();
   await builder.getByLabel('Template name', { exact: true }).fill('Must not become a page');
   const undo = builder.getByRole('toolbar', { name: 'Layout editor' }).getByRole('button', { name: 'Undo (Ctrl+Z)' });
@@ -133,10 +130,7 @@ test('capturing a selected deployed button keeps its typed payload', async ({ pa
   await builder.getByRole('button', { name: 'Move Reset alarms' }).click();
   await builder.getByLabel('Payload type').selectOption('num');
   await builder.locator('.field').filter({ hasText: 'Payload' }).locator('input').fill('42');
-  await builder
-    .getByRole('toolbar', { name: 'Layout editor' })
-    .getByRole('button', { name: 'Pages', exact: true })
-    .click();
+  await openPages(builder);
   await builder.getByRole('button', { name: 'Save selection as block' }).click();
   await builder.getByLabel('Template name', { exact: true }).fill('Reset block');
   await builder.getByRole('button', { name: 'Save template' }).click();
@@ -175,12 +169,9 @@ test('saved templates: palette insert, rename trims and resets, delete clears th
   context,
 }) => {
   const builder = await openBuilder(editor, context);
-  const pagesButton = builder
-    .getByRole('toolbar', { name: 'Layout editor' })
-    .getByRole('button', { name: 'Pages', exact: true });
   const before = await builder.locator('[data-cell]').count();
   await builder.locator('[data-cell]').first().click();
-  await pagesButton.click();
+  await openPages(builder);
   await builder.getByRole('button', { name: 'Save selection as block' }).click();
   await builder.getByLabel('Template name', { exact: true }).fill('Block A');
   await builder.getByRole('button', { name: 'Save template' }).click();
@@ -204,7 +195,8 @@ test('saved templates: palette insert, rename trims and resets, delete clears th
   await builder.getByRole('button', { name: 'Save selection as block' }).click();
   await builder.getByLabel('Template name', { exact: true }).fill('Block C');
   await builder.getByRole('button', { name: 'Save template' }).click();
-  await pagesButton.click();
+  // close the panel (it is opened from the menu now, so it cannot be toggled from the bar)
+  await builder.getByRole('dialog', { name: 'Pages' }).getByRole('button', { name: 'Close pages' }).click();
   await expect(builder.getByRole('dialog', { name: 'Pages' })).toHaveCount(0);
   await builder.getByRole('button', { name: 'Insert saved template Block C' }).click();
   await expect(builder.locator('[data-cell]')).toHaveCount(before + 1);
