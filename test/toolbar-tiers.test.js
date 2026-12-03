@@ -17,6 +17,8 @@ const M = {
   pages: 34,
   settings: 117,
   'settings-icon': 59,
+  versions: 138,
+  'versions-icon': 34,
   device: 240,
   'device-compact': 240,
   data: 114,
@@ -56,6 +58,7 @@ test('R0 is the whole bar: page, panels, device, preview data, history, count, a
     'page',
     'pages',
     'settings',
+    'versions',
     'device',
     'data',
     'sep',
@@ -92,6 +95,9 @@ test('the rungs drop exactly the documented control: icons at R1, view/help/coun
   const state = { selection: 1, pages: 8 };
   assert.ok(chunksAt('R1', state).includes('settings-icon'));
   assert.ok(chunksAt('R0', state).includes('settings'));
+  assert.ok(chunksAt('R0', state).includes('versions'));
+  assert.ok(chunksAt('R1', state).includes('versions-icon'));
+  assert.ok(!chunksAt('R8', state).includes('versions-icon'));
   assert.ok(chunksAt('R1', state).includes('view-icon'));
   assert.ok(!chunksAt('R2', state).includes('view-icon'));
   assert.ok(!chunksAt('R2', state).includes('help'));
@@ -117,7 +123,7 @@ test('the rungs drop exactly the documented control: icons at R1, view/help/coun
 
 test('a bar with nothing on its left has no leading divider', () => {
   assert.deepEqual(chunksAt('R10', { selection: 0 }), ['undo', 'redo', 'andeploy', 'more']);
-  assert.equal(chunksAt('R0', { selection: 0 })[5], 'sep');
+  assert.equal(chunksAt('R0', { selection: 0 })[6], 'sep');
 });
 
 test('selection chunks appear only with a selection, and the divider is counted once', () => {
@@ -162,9 +168,9 @@ test('pickProfile: an unmeasured chunk is "does not fit" (never a false shallow 
 
 test('pickProfile at the anchors the browser shows (panels open: the bar gets vw - 604 px)', () => {
   const noSel = { selection: 0, pages: 8 };
-  assert.equal(T.pickProfile(1920 - 604, M, noSel), 'R0');
-  assert.equal(T.pickProfile(1600 - 604, M, noSel), 'R2');
-  assert.equal(T.pickProfile(1440 - 604, M, noSel), 'R6');
+  assert.equal(T.pickProfile(1920 - 604, M, noSel), 'R1');
+  assert.equal(T.pickProfile(1600 - 604, M, noSel), 'R5');
+  assert.equal(T.pickProfile(1440 - 604, M, noSel), 'R7');
   assert.equal(T.pickProfile(1280 - 604, M, noSel), 'R7');
   assert.equal(T.pickProfile(390 - 24, M, noSel), 'R10');
   assert.equal(T.pickProfile(360 - 24, M, { selection: 2, pages: 8 }), 'R10');

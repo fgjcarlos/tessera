@@ -25,6 +25,7 @@ export function barChunks(rung, state = {}) {
   if (r < 10) chunks.push(r >= 6 ? 'page-narrow' : 'page');
   if (r < 8) chunks.push('pages');
   if (r < 8) chunks.push(r >= 1 ? 'settings-icon' : 'settings');
+  if (r < 8) chunks.push(r >= 1 ? 'versions-icon' : 'versions');
   if (r < 4) chunks.push('device');
   else if (r < 7) chunks.push('device-compact');
   if (r < 5) chunks.push('data');
@@ -157,12 +158,15 @@ export function overflowSections(rung, state = {}) {
   }
   if (preview.length) sections.push({ id: 'preview', label: 'Preview', items: preview });
 
-  // Panels: Settings (and later Version history) demote at R8. Pages has its own section above.
+  // Panels: Settings and Version history demote at R8. Pages has its own section above.
   if (r >= 8) {
     sections.push({
       id: 'panels',
       label: 'Panels',
-      items: [{ id: 'open-settings', label: 'Dashboard settings…', disabled: !canSettings }],
+      items: [
+        { id: 'open-settings', label: 'Dashboard settings…', disabled: !canSettings },
+        { id: 'open-versions', label: 'Version history…' },
+      ],
     });
   }
 
