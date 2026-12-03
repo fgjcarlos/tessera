@@ -7,6 +7,7 @@
 // types that actually loaded, for the runtime catalog.json.
 
 const path = require('path');
+const { isDeepStrictEqual } = require('util');
 const fs = require('fs');
 const { WebSocketServer } = require('ws');
 const serveStatic = require('serve-static');
@@ -38,7 +39,7 @@ function init(RED) {
     extensions: new Map(), // type -> { type, dir, file, version, catalog, serve }: extension packages (#69)
     clients: new Map(), // clientId -> ws
     // Tags (#158): name -> { value, quality, ts, meta }. It outlives deploys: a widget created later still finds its value.
-    // `meta` ({ type, unit, description }) and the stale timeout come later (#158 T2, T6).
+    // `seen` (last message, for the stale timeout) and `stale` are set by setTag; `meta` ({ type, unit, description }) comes later (#158 T6).
     tags: new Map(),
     tagBindings: new Map(), // tag name -> Set of widgets bound to it (config `tag`)
     seq: 0,
@@ -68,13 +69,48 @@ function init(RED) {
       }
     },
     // Set a tag. Only a changed value or quality is processed; a changed value goes to the bound widgets like a wire would.
+    // Any message, even an unchanged one, refreshes `seen` (the stale timeout) and brings a stale tag back.
     setTag(name, value, quality = 'good') {
-      const json = JSON.stringify(value); // throws for a circular value or a BigInt, before the table is touched
+      JSON.stringify(value); // throws for a circular value or a BigInt, before the table is touched: browsers get JSON
+      const copy = structuredClone(value); // a copy (throws for a function, also before the table): a driver may mutate and resend
       const old = hub.tags.get(name);
-      const sameValue = old && JSON.stringify(old.value) === json;
-      if (sameValue && old.quality === quality) return;
-      hub.tags.set(name, { value, quality, ts: Date.now(), meta: old ? old.meta : {} });
-      if (!sameValue) for (const w of hub.tagBindings.get(name) || []) hub.feedTag(w, name, value);
+      const sameValue = old && isDeepStrictEqual(old.value, copy); // exact: NaN, Infinity, null and undefined differ
+      const before = old ? hub.overlay(old) : null;
+      const t =
+        sameValue && old.quality === quality
+          ? old
+          : { value: copy, quality, ts: Date.now(), meta: old ? old.meta : {} };
+      t.seen = Date.now();
+      t.stale = false;
+      hub.tags.set(name, t);
+      const bound = hub.tagBindings.get(name) || [];
+      if (!sameValue) for (const w of bound) hub.feedTag(w, name, copy);
+      const after = hub.overlay(t);
+      if (after !== before) for (const w of bound) hub.setOverlay(w, after);
+    },
+    // Quality overlay (#158 S13): what the widgets bound to a tag show instead of its value, null = nothing.
+    overlay: (t) => (t.quality === 'bad' ? 'bad' : t.stale ? 'stale' : null),
+    setOverlay(w, quality) {
+      w.def.props.quality = quality; // like msg.ui: a browser opened later gets it in init
+      hub.broadcast({ t: 'props', id: w.node.id, props: { quality } });
+    },
+    // Mark the tags named `prefix…` that were not seen for `ms` as stale. Returns the ms until the next one would be, or null.
+    expireTags(prefix, ms) {
+      const now = Date.now();
+      let next = null;
+      for (const [name, t] of hub.tags) {
+        if (t.stale || !name.startsWith(prefix)) continue;
+        const left = t.seen + ms - now;
+        if (left > 0) {
+          next = next === null ? left : Math.min(next, left);
+          continue;
+        }
+        const before = hub.overlay(t);
+        t.stale = true;
+        const after = hub.overlay(t);
+        if (after !== before) for (const w of hub.tagBindings.get(name) || []) hub.setOverlay(w, after);
+      }
+      return next;
     },
     // The same path as a wire: a msg with payload = value, topic = tag name, no _client (the state is stored).
     feedTag(w, name, value) {
@@ -321,7 +357,11 @@ function init(RED) {
       if (tag) {
         if (!hub.tagBindings.has(tag)) hub.tagBindings.set(tag, new Set());
         hub.tagBindings.get(tag).add(w);
-        if (hub.tags.has(tag)) hub.feedTag(w, tag, hub.tags.get(tag).value);
+        if (hub.tags.has(tag)) {
+          const t = hub.tags.get(tag);
+          hub.feedTag(w, tag, t.value);
+          if (hub.overlay(t)) w.def.props.quality = hub.overlay(t); // init follows: no props message needed
+        }
       }
 
       node.on('close', () => {

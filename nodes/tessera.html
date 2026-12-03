@@ -216,6 +216,7 @@
     color: '#2dd4bf',
     defaults: {
       name: { value: '', required: true },
+      staleTimeout: { value: 0 },
     },
     inputs: 1,
     outputs: 0,
@@ -349,6 +350,8 @@
 <script type="text/html" data-template-name="tessera-tags">
   <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name" placeholder="PLC1"></div>
   <div class="form-tips">The prefix of every tag this node sets: a key <code>P101_Run</code> becomes the tag <code>PLC1/P101_Run</code>. Use one node per source (PLC, gateway).</div>
+  <div class="form-row"><label for="node-input-staleTimeout">No data after</label><input type="number" id="node-input-staleTimeout" style="width:80px" min="0"> s <span style="opacity:.7">(0 = never)</span></div>
+  <div class="form-tips">A tag that gets no message for this long (even with the same value) shows <b>No data</b> on its widgets. <code>0</code> (default) is off: keep it for a source that only sends changes (MQTT, OPC UA subscriptions). For a driver that polls, use a bit more than its poll interval.</div>
 </script>
 
 <script type="text/html" data-help-name="tessera-tags">
@@ -365,6 +368,8 @@
   <h3>Details</h3>
   <p>The tag's full name is <code>&lt;node name&gt;/&lt;key&gt;</code>. Only a tag whose value or quality changed is processed, and a changed value goes to the widgets bound to it
   (their <code>tag</code> setting) exactly as a wire would. A widget with both a wire and a tag shows the last value received. The node has no output.</p>
+  <h3>No data</h3>
+  <p>A tag with no message (even an unchanged value) for <b>No data after</b> seconds, or with quality <code>bad</code>, is not shown as its last value: its widgets are dimmed and show a <b>No data</b> badge until a fresh value arrives. <code>0</code>, the default, turns the timeout off: set it only when the source sends periodically, to a bit more than its poll interval.</p>
 </script>
 
 <script type="text/html" data-template-name="tessera-notification">

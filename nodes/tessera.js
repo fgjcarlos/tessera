@@ -91,7 +91,21 @@ module.exports = function (RED) {
     const node = this;
     const prefix = String(config.name || '').trim();
     if (!prefix) return node.status({ fill: 'red', shape: 'ring', text: 'no name' });
+    // Stale timeout (seconds, 0 or missing = off): one timer per node, set for the earliest deadline of its tags.
+    const staleMs = Math.min((Number(config.staleTimeout) > 0 ? Number(config.staleTimeout) : 0) * 1000, 2 ** 31 - 1);
+    let timer = null;
+    const sweep = () => {
+      const next = hub.expireTags(`${prefix}/`, staleMs);
+      timer = next === null ? null : setTimeout(sweep, next);
+    };
+    // also at start: tags that outlived a deploy go stale if nobody updates them
+    const arm = () => {
+      if (staleMs && !timer) timer = setTimeout(sweep, staleMs);
+    };
+    arm();
+    node.on('close', () => clearTimeout(timer));
     node.on('input', (msg, send, done) => {
+      arm();
       // missing = good; anything else that is not a known quality is uncertain: a bad value must never look good
       const quality = msg.quality == null ? 'good' : pick(String(msg.quality).toLowerCase(), QUALITIES, 'uncertain');
       const p = msg.payload;

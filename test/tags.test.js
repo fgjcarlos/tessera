@@ -129,8 +129,8 @@ test('a Buffer payload is a scalar: it needs a topic and is never one tag per by
   assert.equal(hubRef.tags.has('PLC1/0'), false);
   assert.ok(hubRef.tags.has('PLC1/Raw'));
   const buf = Buffer.from('cd');
-  await input(tags, { payload: { Blob: buf } }); // a Buffer value inside the object is stored as is
-  assert.equal(hubRef.tags.get('PLC1/Blob').value, buf);
+  await input(tags, { payload: { Blob: buf } }); // a Buffer value inside the object is stored (as a copy)
+  assert.deepEqual([...hubRef.tags.get('PLC1/Blob').value], [...buf]);
 });
 
 test('one bad key does not abort the rest: the others are set and the failing keys are reported once', async () => {
@@ -143,15 +143,17 @@ test('one bad key does not abort the rest: the others are set and the failing ke
   assert.equal(hubRef.tags.has('PLC1/Bad2'), false);
 });
 
-test('a blank node name processes nothing', () => {
+test('a blank node name listens to nothing and creates no tag', () => {
   const blank = create('tessera-tags', { name: '  ' });
   const count = hubRef.tags.size;
+  assert.equal(blank.listeners('input').length, 0);
   blank.emit(
     'input',
     { topic: 'X', payload: 1 },
     () => {},
     () => {},
   );
+  assert.equal(hubRef.tags.has('/X'), false);
   assert.equal(hubRef.tags.size, count);
 });
 
@@ -223,4 +225,142 @@ test('PRESERVE: a widget with a wire and no tag works as before; with both, the 
   assert.equal(hubRef.widgets.get(both.id).state.value, 'tag');
   await input(both, { payload: 'wire' });
   assert.equal(hubRef.widgets.get(both.id).state.value, 'wire');
+});
+
+// ------------------------------------------------------------------ exact change detection and copies (T1 review)
+test('NaN, Infinity, -Infinity, null and undefined are different values: each change is processed', async () => {
+  const w = led('PLC1/Num');
+  const ws = await client();
+  const seq = [1, NaN, Infinity, -Infinity, null, undefined, 0, -0];
+  for (const v of seq) {
+    await input(tags, { payload: { Num: v } });
+    assert.ok(Object.is(hubRef.tags.get('PLC1/Num').value, v), `the table holds ${String(v)}`);
+  }
+  await sleep(50);
+  assert.equal(states(ws, w.id).length, seq.length);
+  await input(tags, { payload: { Num: -0 } }); // the same again: nothing
+  await input(tags, { payload: { Num: -0 } });
+  await sleep(50);
+  assert.equal(states(ws, w.id).length, seq.length);
+});
+
+test('the table keeps a copy: an object mutated in place and sent again is a change', async () => {
+  const o = led('PLC1/Obj');
+  const ws = await client();
+  const obj = { x: [1] };
+  await input(tags, { payload: { Obj: obj } });
+  assert.notEqual(hubRef.tags.get('PLC1/Obj').value, obj);
+  obj.x.push(2); // a driver that reuses its buffer
+  assert.deepEqual(hubRef.tags.get('PLC1/Obj').value, { x: [1] }, 'mutating the sent object does not touch the table');
+  await input(tags, { payload: { Obj: obj } });
+  await sleep(50);
+  assert.deepEqual(hubRef.tags.get('PLC1/Obj').value, { x: [1, 2] });
+  assert.equal(states(ws, o.id).length, 2);
+});
+
+test('a value that cannot be copied is reported by key and leaves the table alone', async () => {
+  await assert.rejects(input(tags, { payload: { Ok3: 3, Fn: () => 1 } }), /Fn/);
+  assert.equal(hubRef.tags.get('PLC1/Ok3').value, 3);
+  assert.equal(hubRef.tags.has('PLC1/Fn'), false);
+});
+
+// ------------------------------------------------------------------ stale data and the quality overlay (S4, S13)
+const quality = (ws, id) => ws.inbox.filter((m) => m.t === 'props' && m.id === id).map((m) => m.props.quality);
+const propsOf = (id) => hubRef.widgets.get(id).def.props;
+let nameSeq = 0;
+/** A tags node (stale timeout in seconds) with a bound LED. */
+const source = (staleTimeout) => {
+  const name = `S${++nameSeq}`;
+  return { name, node: create('tessera-tags', { name, staleTimeout }), led: led(`${name}/Run`) };
+};
+
+test('stale: a tag without updates for the timeout gets quality stale, once; a fresh value clears it', async () => {
+  const s = source(0.15);
+  const ws = await client();
+  await input(s.node, { payload: { Run: true } });
+  await sleep(80);
+  assert.deepEqual(quality(ws, s.led.id), []);
+  await sleep(300);
+  assert.deepEqual(quality(ws, s.led.id), ['stale']);
+  assert.equal(propsOf(s.led.id).quality, 'stale');
+  assert.equal(hubRef.tags.get(`${s.name}/Run`).value, true);
+  const late = await client(); // a browser opened now gets it in init
+  assert.equal(late.init.widgets.find((w) => w.id === s.led.id).props.quality, 'stale');
+  await input(s.node, { payload: { Run: false } });
+  await sleep(50);
+  assert.deepEqual(quality(ws, s.led.id), ['stale', null]);
+  assert.equal(propsOf(s.led.id).quality, null);
+  assert.deepEqual(
+    states(ws, s.led.id).map((m) => m.state.value),
+    [true, false],
+  );
+});
+
+test('stale: a message with an unchanged value refreshes last seen; and clears a stale tag', async () => {
+  const s = source(0.4);
+  const ws = await client();
+  for (let i = 0; i < 3; i++) {
+    await input(s.node, { payload: { Run: true } });
+    await sleep(250);
+  }
+  await sleep(50); // 800 ms after the first message, 300 after the last: still fresh
+  assert.deepEqual(quality(ws, s.led.id), []);
+  await sleep(500);
+  assert.deepEqual(quality(ws, s.led.id), ['stale']);
+  await input(s.node, { payload: { Run: true } }); // the same value, but alive again
+  await sleep(50);
+  assert.deepEqual(quality(ws, s.led.id), ['stale', null]);
+});
+
+test('stale: 0 and a node without the setting are off', async () => {
+  const off = source(0);
+  const none = source(undefined);
+  const ws = await client();
+  await input(off.node, { payload: { Run: true } });
+  await input(none.node, { payload: { Run: true } });
+  await sleep(300);
+  assert.deepEqual(quality(ws, off.led.id), []);
+  assert.deepEqual(quality(ws, none.led.id), []);
+});
+
+test('stale: closing the node clears its timer', async () => {
+  const s = source(0.1);
+  const ws = await client();
+  await input(s.node, { payload: { Run: true } });
+  s.node.emit('close');
+  await sleep(300);
+  assert.deepEqual(quality(ws, s.led.id), []);
+});
+
+test('quality bad: props bad on the transition only; good or uncertain clears it', async () => {
+  const s = source(0);
+  const ws = await client();
+  const run = (value, q) => input(s.node, { payload: { Run: value }, quality: q });
+  await run(true, 'bad');
+  await run(true, 'bad');
+  await run(false, 'bad'); // still bad, nothing new to say
+  await sleep(50);
+  assert.deepEqual(quality(ws, s.led.id), ['bad']);
+  assert.equal(propsOf(s.led.id).quality, 'bad');
+  await run(false, 'good');
+  await run(false, 'good');
+  await run(false, 'bad');
+  await run(false, 'uncertain');
+  await sleep(50);
+  assert.deepEqual(quality(ws, s.led.id), ['bad', null, 'bad', null]);
+});
+
+test('a widget bound to a tag that is already bad or stale gets the quality at bind time', async () => {
+  const s = source(0.1);
+  await input(s.node, { payload: { Run: 1, Dead: 1 }, quality: 'bad' });
+  await input(s.node, { payload: { Old: 1 } });
+  await sleep(300);
+  const bad = led(`${s.name}/Run`);
+  const old = led(`${s.name}/Old`);
+  assert.equal(propsOf(bad.id).quality, 'bad');
+  assert.equal(propsOf(old.id).quality, 'stale');
+  const ws = await client();
+  assert.equal(ws.init.widgets.find((w) => w.id === old.id).props.quality, 'stale');
+  assert.equal(propsOf(led(`${s.name}/Dead`).id).quality, 'bad');
+  assert.equal('quality' in propsOf(led(`${s.name}/Never`).id), false);
 });

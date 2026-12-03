@@ -13,7 +13,7 @@ Tessera does not talk to devices: use the Node-RED driver nodes for OPC UA, Modb
 
 ## The `tessera-tags` node
 
-It has one setting, **Name**, and no output. The full name of a tag is `<node name>/<key>`.
+It has two settings, **Name** and **No data after** (the stale timeout, below), and no output. The full name of a tag is `<node name>/<key>`.
 
 | You send | Result |
 |---|---|
@@ -54,10 +54,19 @@ A widget bound before the tag's first value shows its empty state until the valu
 
 The package ships this flow as `examples/tessera-tags.json` (Import → Examples in the Node-RED editor): a simulated PLC feeds `tessera-tags` named `PLC1`, and two LEDs and a progress bar are bound to its tags without a single wire.
 
+## Stale data and quality: "No data"
+
+A green LED on a dead PLC is worse than a grey one, so a tag is never shown as its last good value when it may be out of date. Two things make a tag **"no data"**:
+
+- **No message for too long.** Set **No data after** (seconds) on the `tessera-tags` node: a tag that gets no message for that long becomes *stale*. Any message for the tag counts as an update, **even with the same value**, so the source must send periodically. **It is off by default (0)**: many drivers (MQTT, OPC UA subscriptions) only report changes, and a steady value would wrongly show "No data". When your driver **polls** (a read-all every second or every few seconds), set it to **a bit more than the poll interval**, for example 5 s for a 2 s poll, so one late reply does not flash the overlay. Leave it at 0 for a source that only sends changes. The node keeps one timer for all its tags, and stops it when the node is removed or redeployed.
+- **Quality `bad`.** A message with `msg.quality = "bad"`.
+
+The runtime then sends every widget bound to the tag `props: { quality: "stale" }` or `{ quality: "bad" }` (the same `props` message as `msg.ui`; no new message type, so it works for every widget, extension widgets included). The dashboard **dims the tile and shows a "No data" badge**; the value underneath is still the last one received, but it is covered. When the tag is good again (a fresh message with quality `good` or `uncertain`) the runtime sends `props: { quality: null }` and the overlay goes away. It is sent only when it changes, a browser opened later gets it in `init`, and a widget created while its tag is already stale or bad starts with it. `quality` is therefore a reserved widget property.
+
 :::note
 A widget with **both** a wire and a tag shows the **last value received**, from either. It is allowed, not recommended.
 :::
 
 :::note
-In this version the `tag` property is set in the flow JSON or the node's configuration; the editor field with autocomplete and the builder's *Tags* panel come next. Stale data, aliases and tag import are not available yet.
+In this version the `tag` property is set in the flow JSON or the node's configuration; the editor field with autocomplete and the builder's *Tags* panel come next. Aliases and tag import are not available yet.
 :::

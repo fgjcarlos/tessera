@@ -11,6 +11,10 @@
 
 {#if C}
   <C {w} />
+  {#if w.props?.quality === 'stale' || w.props?.quality === 'bad'}
+    <!-- #158: a stale or bad tag is never shown as its last good value -->
+    <div class="nodata"><span>No data</span></div>
+  {/if}
 {:else if known(w.type)}
   <div class="tile skel" class:failed={failed[w.type]} aria-busy={!failed[w.type]} aria-label={w.props?.label}>
     {#if failed[w.type]}
@@ -21,6 +25,27 @@
 {/if}
 
 <style>
+  .nodata {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    justify-content: flex-end;
+    align-items: flex-start;
+    padding: 6px;
+    border-radius: var(--r-8);
+    background: color-mix(in srgb, var(--bg) 60%, transparent);
+    backdrop-filter: grayscale(1); /* the status colour goes: a dead tag never looks green */
+    pointer-events: none;
+  }
+  .nodata span {
+    padding: 1px 7px;
+    border-radius: var(--r-6);
+    border: 1px solid var(--warn);
+    background: var(--surface);
+    color: var(--fg);
+    font-size: 11px;
+    font-weight: 600;
+  }
   .skel {
     position: relative;
     height: 100%;
