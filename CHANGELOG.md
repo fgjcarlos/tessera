@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Fixed
+
+- **One rule for widget type names** (#192): the editor's template validator and the template library accepted types such as `2fa-knob` that `defineWidget` refuses at load time, and the two template validators disagreed with each other. The rule — a lowercase letter first, then lowercase letters, digits and dashes (`/^[a-z][a-z0-9-]*$/`), with `tessera-` reserved for Tessera's own widgets — now lives once in `ui/src/lib/rules.js`, generated into `nodes/lib/shared/rules.js` and inlined in `nodes/tessera.html`, and the widget package guide states it.
+
 ## [0.6.0] - 2026-12-03
 
 **Builder II.** The builder now keeps a **version history** of every deploy (named versions, read-only preview, one-step restore), has a **media library** for images and logos (SVGs sanitised on upload), saves **reusable page templates and blocks**, and brings **branding** (custom accent, logos, font, density, corner radius) with a tabbed **Dashboard settings** dialog. Layout gets **sections** (framed groups that become full-width headers on phones), a **Layers** panel with lock, hide and drag to reorder, a **Live | Sample** preview toggle and a responsive toolbar with a **More** menu. Charts, gauges and sliders no longer turn a missing reading into `0` (charts can optionally draw a gap, on for new charts only), chart points that arrive out of order are sorted, and the series of removed widgets are freed. **After upgrading, reload the Node-RED editor tab** (the builder bridge went from 22 to 29), and note that the core size budget is now 50 KB gzipped (was 45).
