@@ -304,7 +304,7 @@ function init(RED) {
   function extension(type, spec) {
     if (typeof type !== 'string' || !/^[a-z][a-z0-9-]*$/.test(type) || type.startsWith('tessera-'))
       throw new Error(
-        `[tessera] extension widget type "${type}": use lowercase letters, digits and dashes, not the tessera- prefix`,
+        `[tessera] extension widget type "${type}": start with a lowercase letter, then use lowercase letters, digits and dashes, not the tessera- prefix`,
       );
     const file = path.resolve(String(spec.client));
     let stat;

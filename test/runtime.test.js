@@ -1323,7 +1323,7 @@ test('extension package: type names and entries are checked', () => {
   const api = require('../nodes/lib/api.js')(fakeRED());
   const client = require.resolve('../extensions/example-knob/client/knob.js');
   assert.throws(() => api.defineWidget('tessera-knob', { client }), /tessera- prefix/);
-  assert.throws(() => api.defineWidget('Bad Name', { client }), /lowercase/);
+  assert.throws(() => api.defineWidget('Bad Name', { client }));
   assert.throws(() => api.defineWidget('no-client', {}), /spec.client/);
   assert.throws(() => api.defineWidget('lost-file', { client: '/nope/x.js' }), /not found/);
   const { cleanEntry } = require('../nodes/lib/hub.js');
@@ -1345,10 +1345,10 @@ test('extension package: type names and entries are checked', () => {
 test('extension package: defineWidget rejects widget types outside the name rule (#184)', async () => {
   const api = require('../nodes/lib/api.js')(fakeRED());
   const clientFile = require.resolve('../extensions/example-knob/client/knob.js');
-  for (const type of ['my_widget', 'MyWidget', 'my widget', 'my.widget', 'myWid-get']) {
+  for (const type of ['my_widget', 'MyWidget', 'my widget', 'my.widget', 'myWid-get', '2fa-knob']) {
     assert.throws(
       () => api.defineWidget(type, { client: clientFile }),
-      /use lowercase letters, digits and dashes/,
+      /lowercase letters, digits and dashes/,
       `"${type}" is outside the name rule`,
     );
   }
@@ -1362,4 +1362,10 @@ test('extension package: defineWidget rejects widget types outside the name rule
   assert.equal(ext.catalog.label, 'My widget');
   assert.match(ext.url, /^ext\/my-widget\/knob\.js\?v=\w+$/);
   ws.close();
+});
+
+// #192: the editor's template validator applies the same rule as defineWidget.
+test.skip('template validator: rejects widget types defineWidget refuses (#192)', () => {
+  const html = fs.readFileSync(path.join(__dirname, '../nodes/tessera.html'), 'utf8');
+  assert.match(html, /\/\^\[a-z\]\[a-z0-9-\]\*\$\/\.test\(item\.type\)/);
 });

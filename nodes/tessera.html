@@ -808,7 +808,7 @@
     for (const item of doc.items) {
       const allowed = item?.type === 'template' ? TEMPLATE_ITEM_KEYS.concat(['sourceOmitted', 'omittedProps']) : TEMPLATE_ITEM_KEYS;
       if (!exactShape(item, allowed, TEMPLATE_REQUIRED_ITEM_KEYS) || !/^i\d+$/.test(item.id) || ids.has(item.id) ||
-        typeof item.type !== 'string' || !/^[a-z0-9-]+$/.test(item.type) ||
+        typeof item.type !== 'string' || !/^[a-z][a-z0-9-]+$/.test(item.type) ||
         !Number.isInteger(item.width) || item.width < 1 || item.width > 48 ||
         !Number.isInteger(item.height) || item.height < 1 || item.height > 99 ||
         !Number.isInteger(item.order) || item.order < 0 || item.order > 99 ||
