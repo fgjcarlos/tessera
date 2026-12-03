@@ -13,7 +13,7 @@ Tessera does not talk to devices: use the Node-RED driver nodes for OPC UA, Modb
 
 ## The `tessera-tags` node
 
-It has two settings, **Name** and **No data after** (the stale timeout, below), and no output. The full name of a tag is `<node name>/<key>`.
+It has three settings, **Name**, **No data after** (the stale timeout, below) and **Deadband** (see *Many tags, fast sources*), and no output. The full name of a tag is `<node name>/<key>`.
 
 | You send | Result |
 |---|---|
@@ -53,6 +53,20 @@ The widget needs no input wire. When the tag's value changes, the runtime calls 
 A widget bound before the tag's first value shows its empty state until the value arrives. Switching the driver (another protocol, another PLC) changes only the flow in front of `tessera-tags`: the dashboard stays the same.
 
 The package ships this flow as `examples/tessera-tags.json` (Import → Examples in the Node-RED editor): a simulated PLC feeds `tessera-tags` named `PLC1`, and two LEDs and a progress bar are bound to its tags without a single wire.
+
+## Many tags, fast sources
+
+A driver that polls hundreds of tags every 100 ms must not flood the browsers, so the runtime reduces what it sends. The WebSocket protocol does not change.
+
+- **Coalescing, per widget.** A bound widget is fed every change (its stored state, and so what a browser opened later gets in `init`, is always the latest), but the `state` message it produces is sent **once per 100 ms window** with the latest value: a burst of 10 changes within the window is one message. The first value after a quiet period waits 100 ms at most. The window is fixed: the poll rate the feature is for, and short enough that an operator can't tell it from instant. The "No data" overlay is not delayed.
+- **Charts and tables keep every point.** A widget whose input *appends* (a chart's points, a table in append mode) is never coalesced: each value is its own `append`, as with a wire, so no point is lost.
+- **Deadband.** Set **Deadband** (absolute, `0` = off, the default) on the `tessera-tags` node and a number that moved **less than** the deadband from the stored value is ignored: the table and the widgets keep the old value and nothing is sent, but the message still counts as an update for **No data after**, so a steady sensor does not go stale. A move of exactly the deadband passes. The comparison is with the **stored** value, the last one that passed (never with the last one seen), so a slow drift of small steps still crosses the deadband instead of being held back forever. A **quality change** and a value that is not a number (text, booleans, `NaN`, objects) are never filtered.
+
+The node's deadband applies to every tag of the node; use another `tessera-tags` node (another name) for sources that need another one.
+
+:::note
+Sending only to the browsers that show the page is not part of this version: it needs a new message from the browser and affects every widget, so it is tracked on its own.
+:::
 
 ## Stale data and quality: "No data"
 

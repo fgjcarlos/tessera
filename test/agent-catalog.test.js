@@ -61,7 +61,11 @@ test('tag (#158): an optional config key of every grid widget, and the tessera-t
   assert.deepEqual(c.grid.widgetConfig.tag, { default: '' });
   assert.equal(c.schemaVersion, 1, 'additive: no schema bump');
   assert.equal(c.tags.node, 'tessera-tags');
-  assert.deepEqual(c.tags.config, { name: { default: '', required: true }, staleTimeout: { default: 0 } });
+  assert.deepEqual(c.tags.config, {
+    name: { default: '', required: true },
+    staleTimeout: { default: 0 },
+    deadband: { default: 0 },
+  });
   assert.match(c.tags.binding, /`tag`/);
   assert.ok(c.nodeSets.sets.find((s) => s.core).types.includes('tessera-tags'));
 });

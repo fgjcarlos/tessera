@@ -195,7 +195,7 @@ export async function buildCatalog() {
       config: configOf(defaults['tessera-tags']),
       messages: {
         input:
-          'msg.payload object: every key is a tag, named "<node name>/<key>". msg.topic + a scalar msg.payload: one tag, "<node name>/<topic>". msg.quality (good | bad | uncertain, default good) applies to every tag of the message',
+          'msg.payload object: every key is a tag, named "<node name>/<key>". msg.topic + a scalar msg.payload: one tag, "<node name>/<topic>". msg.quality (good | bad | uncertain, default good) applies to every tag of the message. Config `deadband` (absolute, 0 = off, default): a number that moved less than that from the stored value, with the same quality, is ignored (it still refreshes last seen); quality changes and non-numbers are never filtered. A widget gets at most one state per 100 ms from tags (the latest value); append (chart points, table rows) is not coalesced',
       },
       binding:
         'every grid widget except section has the config key `tag` (default empty, not required): the full tag name, e.g. "PLC1/P101_Run". The widget gets the value through its normal input, as msg.payload with msg.topic = the tag name, so a widget that takes a value on a wire takes it from a tag. The tag may be bound before it exists. Tags with bad quality, or not updated for the node staleTimeout seconds (0 = off, default), show the widget as "No data". The editor lists the known tags at GET <admin root>/tessera/tags?q= (flows.read, at most 100)',

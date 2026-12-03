@@ -64,6 +64,8 @@ function client() {
   });
 }
 
+/** Wait until a coalesced feed (T5) has been sent. */
+const settle = () => sleep(hubRef.coalesceMs + 60);
 const states = (ws, id) => ws.inbox.filter((m) => m.t === 'state' && m.id === id);
 const valueOf = (init, id) => init.widgets.find((w) => w.id === id).state.value;
 
@@ -107,7 +109,7 @@ test('a widget bound before the first value gets it; a browser sees the usual st
   const ws = await client();
   assert.equal(valueOf(ws.init, w.id), null);
   await input(tags, { payload: { P101_Run: true, Tank1_Level: 62.3 } });
-  await sleep(50);
+  await settle();
   assert.deepEqual(states(ws, w.id), [{ t: 'state', id: w.id, state: { value: true } }]);
 });
 
@@ -184,10 +186,10 @@ test('an unchanged tag sends nothing; a changed one sends only its widget', asyn
   const b = led('PLC1/B');
   const ws = await client();
   await input(tags, { payload: { A: 1, B: 1 } });
-  await sleep(50);
+  await settle();
   ws.inbox.length = 0;
   await input(tags, { payload: { A: 1, B: 2 } });
-  await sleep(50);
+  await settle();
   assert.equal(states(ws, a.id).length, 0);
   assert.deepEqual(
     states(ws, b.id).map((m) => m.state.value),
@@ -197,14 +199,14 @@ test('an unchanged tag sends nothing; a changed one sends only its widget', asyn
   const ts = hubRef.tags.get('PLC1/B').ts;
   await sleep(5);
   await input(tags, { payload: { B: 2 } });
-  await sleep(50);
+  await settle();
   assert.equal(states(ws, b.id).length, 1);
   assert.equal(hubRef.tags.get('PLC1/B').ts, ts);
   // an object value that is deep-equal is unchanged too
   const o = led('PLC1/O');
   await input(tags, { payload: { O: { x: [1] } } });
   await input(tags, { payload: { O: { x: [1] } } });
-  await sleep(50);
+  await settle();
   assert.equal(states(ws, o.id).length, 1);
 });
 
@@ -224,11 +226,11 @@ test('a closed widget unbinds', async () => {
   const w = led('PLC1/Gone');
   const ws = await client();
   await input(tags, { payload: { Gone: 1 } });
-  await sleep(50);
+  await settle();
   assert.equal(states(ws, w.id).length, 1);
   w.emit('close');
   await input(tags, { payload: { Gone: 2 } });
-  await sleep(50);
+  await settle();
   assert.equal(states(ws, w.id).length, 1);
 });
 
@@ -240,6 +242,7 @@ test('PRESERVE: a widget with a wire and no tag works as before; with both, the 
   await input(tags, { payload: { Both: 'tag' } });
   assert.equal(hubRef.widgets.get(both.id).state.value, 'tag');
   await input(both, { payload: 'wire' });
+  await sleep(30); // well inside the window
   assert.equal(hubRef.widgets.get(both.id).state.value, 'wire');
 });
 
@@ -251,12 +254,12 @@ test('NaN, Infinity, -Infinity, null and undefined are different values: each ch
   for (const v of seq) {
     await input(tags, { payload: { Num: v } });
     assert.ok(Object.is(hubRef.tags.get('PLC1/Num').value, v), `the table holds ${String(v)}`);
+    await settle(); // one window per change: they are not coalesced into one
   }
-  await sleep(50);
   assert.equal(states(ws, w.id).length, seq.length);
   await input(tags, { payload: { Num: -0 } }); // the same again: nothing
   await input(tags, { payload: { Num: -0 } });
-  await sleep(50);
+  await settle();
   assert.equal(states(ws, w.id).length, seq.length);
 });
 
@@ -265,11 +268,12 @@ test('the table keeps a copy: an object mutated in place and sent again is a cha
   const ws = await client();
   const obj = { x: [1] };
   await input(tags, { payload: { Obj: obj } });
+  await settle();
   assert.notEqual(hubRef.tags.get('PLC1/Obj').value, obj);
   obj.x.push(2); // a driver that reuses its buffer
   assert.deepEqual(hubRef.tags.get('PLC1/Obj').value, { x: [1] }, 'mutating the sent object does not touch the table');
   await input(tags, { payload: { Obj: obj } });
-  await sleep(50);
+  await settle();
   assert.deepEqual(hubRef.tags.get('PLC1/Obj').value, { x: [1, 2] });
   assert.equal(states(ws, o.id).length, 2);
 });
@@ -313,6 +317,7 @@ test('stale: a tag without updates for the timeout gets quality stale, once; a f
   await sleep(50);
   assert.deepEqual(quality(ws, s.led.id), ['stale', null]);
   assert.equal(propsOf(s.led.id).quality, null);
+  await settle();
   assert.deepEqual(
     states(ws, s.led.id).map((m) => m.state.value),
     [true, false],
@@ -485,4 +490,202 @@ test('editor endpoint: at most 100 tags come back, with the real total', async (
   const { body } = listTags({ q: 'many/' });
   assert.equal(body.total, 150);
   assert.equal(body.tags.length, 100);
+});
+
+// ------------------------------------------------------------------ throughput: coalescing and deadband (S5, S14)
+/** Resolves with how long (ms) it took for `n` state messages of widget `id` to reach `ws`. */
+const waitStates = async (ws, id, n) => {
+  const t0 = Date.now();
+  while (states(ws, id).length < n && Date.now() - t0 < 2000) await sleep(2);
+  return Date.now() - t0;
+};
+
+test('coalescing: a burst of changes within the window is one state message with the latest value', async () => {
+  const w = led('PLC1/Burst');
+  const ws = await client();
+  for (let i = 0; i < 20; i++) await input(tags, { payload: { Burst: i } });
+  assert.equal(hubRef.widgets.get(w.id).state.value, 19, 'the stored state is already the latest');
+  const late = await client(); // a browser that connects while the feed is pending gets the latest in init
+  assert.equal(valueOf(late.init, w.id), 19);
+  await settle();
+  assert.deepEqual(states(ws, w.id), [{ t: 'state', id: w.id, state: { value: 19 } }]);
+  assert.deepEqual(states(late, w.id), [{ t: 'state', id: w.id, state: { value: 19 } }], 'the repeat is harmless');
+  assert.equal(hubRef.tags.get('PLC1/Burst').value, 19);
+});
+
+test('coalescing: the first value after a quiet period is sent within about one window', async () => {
+  const w = led('PLC1/Quiet');
+  const ws = await client();
+  for (const v of [1, 2]) {
+    await sleep(hubRef.coalesceMs * 3); // quiet
+    await input(tags, { payload: { Quiet: v } });
+    const waited = await waitStates(ws, w.id, v);
+    assert.ok(waited <= hubRef.coalesceMs + 80, `value ${v} took ${waited} ms`);
+  }
+  assert.equal(states(ws, w.id).length, 2);
+});
+
+test('coalescing: changes in separate windows are separate messages', async () => {
+  const w = led('PLC1/Sep');
+  const ws = await client();
+  await input(tags, { payload: { Sep: 1 } });
+  await settle();
+  await input(tags, { payload: { Sep: 2 } });
+  await settle();
+  assert.deepEqual(
+    states(ws, w.id).map((m) => m.state.value),
+    [1, 2],
+  );
+});
+
+test('coalescing: a wire message to a widget with a tag is sent at once and is not overwritten by an older feed', async () => {
+  const both = led('PLC1/Mixed');
+  const ws = await client();
+  await input(tags, { payload: { Mixed: 'tag' } });
+  await input(both, { payload: 'wire' });
+  await sleep(30); // well inside the window
+  assert.deepEqual(
+    states(ws, both.id).map((m) => m.state.value),
+    ['wire'],
+    'the wire is not held back',
+  );
+  await settle();
+  assert.equal(states(ws, both.id).at(-1).state.value, 'wire', 'the flush sends the current state');
+});
+
+test('coalescing: a chart bound to a tag keeps every point (append is never coalesced)', async () => {
+  const chart = create('tessera-chart', { page: page.id, tag: 'PLC1/Trend' });
+  const ws = await client();
+  for (let i = 0; i < 10; i++) await input(tags, { payload: { Trend: i } });
+  await settle();
+  const points = ws.inbox.filter((m) => m.t === 'append' && m.id === chart.id).flatMap((m) => m.points);
+  assert.deepEqual(
+    points.map((p) => p[2]),
+    [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
+  );
+  assert.equal(hubRef.widgets.get(chart.id).state.points.length, 10);
+});
+
+test('coalescing: a widget closed while its feed is pending is not fed, and nothing throws', async () => {
+  const w = led('PLC1/Closing');
+  const ws = await client();
+  await input(tags, { payload: { Closing: 1 } });
+  w.emit('close');
+  await settle();
+  assert.equal(states(ws, w.id).length, 0);
+  assert.equal(hubRef.widgets.has(w.id), false);
+});
+
+test('coalescing: the stale and bad overlay is not held back by a pending feed', async () => {
+  const s = source(0);
+  const ws = await client();
+  await input(s.node, { payload: { Run: true }, quality: 'bad' });
+  assert.deepEqual(quality(ws, s.led.id), [], 'broadcast is async: nothing yet in the client');
+  await sleep(30); // well inside the window
+  assert.deepEqual(quality(ws, s.led.id), ['bad']);
+  assert.equal(states(ws, s.led.id).length, 0, 'while the value is still pending');
+  await settle();
+  assert.equal(states(ws, s.led.id).length, 1);
+});
+
+const deadbanded = (deadband) => {
+  const name = `DB${++nameSeq}`;
+  return { name, node: create('tessera-tags', { name, deadband }), led: led(`${name}/V`) };
+};
+const tag = (s) => hubRef.tags.get(`${s.name}/V`);
+
+test('deadband: a small numeric move is ignored, a larger one (or exactly the deadband) passes', async () => {
+  const s = deadbanded(0.5);
+  const ws = await client();
+  const set = async (v, q) => {
+    await input(s.node, { payload: { V: v }, quality: q });
+    await settle();
+  };
+  await set(10);
+  const { ts } = tag(s);
+  await sleep(5);
+  await set(10.2); // 0.2 < 0.5
+  assert.equal(tag(s).value, 10);
+  assert.equal(tag(s).ts, ts, 'not a change');
+  assert.ok(tag(s).seen > ts, 'but alive: last seen is refreshed');
+  await set(9.6);
+  assert.equal(tag(s).value, 10);
+  await set(10.5); // exactly the deadband passes
+  assert.equal(tag(s).value, 10.5);
+  await set(-3);
+  assert.deepEqual(
+    states(ws, s.led.id).map((m) => m.state.value),
+    [10, 10.5, -3],
+  );
+});
+
+test('deadband compares with the last stored value, so a slow ramp cannot drift under it', async () => {
+  const s = deadbanded(1);
+  const ws = await client();
+  for (const v of [0, 0.4, 0.8, 1.2, 1.6, 2.0, 2.4]) {
+    await input(s.node, { payload: { V: v } });
+    await settle();
+  }
+  assert.deepEqual(
+    states(ws, s.led.id).map((m) => m.state.value),
+    [0, 1.2, 2.4],
+  );
+});
+
+test('deadband never filters a quality change or a non-numeric value, and 0 or none is off', async () => {
+  const s = deadbanded(5);
+  const ws = await client();
+  await input(s.node, { payload: { V: 1 } });
+  await input(s.node, { payload: { V: 2 }, quality: 'bad' }); // small move, new quality
+  assert.equal(tag(s).value, 2);
+  assert.equal(tag(s).quality, 'bad');
+  await input(s.node, { payload: { V: 3 }, quality: 'good' });
+  assert.equal(tag(s).value, 3);
+  assert.equal(tag(s).quality, 'good');
+  await input(s.node, { payload: { V: 'a' } });
+  await input(s.node, { payload: { V: 'b' } });
+  assert.equal(tag(s).value, 'b');
+  await input(s.node, { payload: { V: 1 } });
+  await input(s.node, { payload: { V: NaN } });
+  assert.ok(Number.isNaN(tag(s).value));
+  await settle();
+  assert.deepEqual(quality(ws, s.led.id), ['bad', null]);
+  for (const off of [0, undefined, -1, 'x']) {
+    const o = deadbanded(off);
+    await input(o.node, { payload: { V: 1 } });
+    await input(o.node, { payload: { V: 1.0001 } });
+    assert.equal(tag(o).value, 1.0001, `deadband ${String(off)} is off`);
+  }
+});
+
+test('deadband applies to numbers only: booleans, numeric strings, null and number <-> non-number are always processed', async () => {
+  const s = deadbanded(2);
+  const seen = async (...values) => {
+    for (const v of values) {
+      await input(s.node, { payload: { V: v } });
+      assert.deepEqual(tag(s).value, v, `${JSON.stringify(v)} is stored`); // an object is a copy
+    }
+  };
+  await seen(true, false, true); // run/stop: |1 - 0| < 2 must not hide it
+  await seen('10', '10.5', '10', 10, '10', 0, null, 1, [1], [2], 0, true);
+  await seen(Infinity, 1, -Infinity, 1);
+});
+
+test('throughput: 500 tags updated 10 times in a burst reach a browser in a bounded number of messages', async () => {
+  const names = Array.from({ length: 500 }, (_, i) => `K${i}`);
+  const widgets = names.map((n) => led(`PLC1/${n}`));
+  const ws = await client();
+  const t0 = Date.now();
+  for (let round = 0; round < 10; round++) {
+    await input(tags, { payload: Object.fromEntries(names.map((n) => [n, round])) });
+  }
+  await settle();
+  await sleep(hubRef.coalesceMs); // a slow machine may split the burst: the bound follows the elapsed windows
+  const windows = Math.ceil((Date.now() - t0) / hubRef.coalesceMs);
+  const total = ws.inbox.filter((m) => m.t === 'state' && widgets.some((w) => w.id === m.id)).length;
+  assert.ok(total >= 500, `every widget is fed (${total})`);
+  assert.ok(total <= 500 * windows, `${total} messages in ${windows} windows`);
+  assert.ok(total < 5000, `${total} messages: less than one per change`);
+  for (const w of widgets) assert.equal(states(ws, w.id).at(-1).state.value, 9);
+  for (const w of widgets) w.emit('close');
 });

@@ -42,6 +42,10 @@ function init(RED) {
     // `meta` ({ type, unit, description }) is empty until #158 T6; the other fields are described at setTag.
     tags: new Map(),
     tagBindings: new Map(), // tag name -> Set of widgets bound to it (config `tag`)
+    // Coalescing window for the `state` a tag feed produces (#158 S5), per widget. A state change is a few hundred
+    // bytes to every browser, so a PLC that polls at 100 ms for hundreds of tags floods them. 100 ms is the poll
+    // rate the issue names: an operator can't tell it from instant, and a burst in one window costs one message.
+    coalesceMs: 100,
     seq: 0,
     initTimer: null,
 
@@ -70,9 +74,12 @@ function init(RED) {
     },
     // Set a tag. Only a changed value or quality is processed; a changed value goes to the bound widgets like a wire would.
     // Any message, even an unchanged one, refreshes `seen` (the stale timeout) and brings a stale tag back.
+    // deadband (absolute, 0 = off): a number that moved less than that from the stored one, with the same quality, is not
+    // a change. It is compared with the STORED value (the one widgets show), never with the last one seen: a slow ramp
+    // of small steps then still crosses the deadband, where comparing with the last seen one would hold it back forever.
     // Entry: value, quality (as the source sent it: good | bad | uncertain), ts (last change), seen (last message),
     // stale (false here, true in expireTags), meta. What widgets show is `shown(tag)`: bad, stale or nothing.
-    setTag(name, value, quality = 'good') {
+    setTag(name, value, quality = 'good', deadband = 0) {
       // The JSON a browser would get; it throws for a circular value or a BigInt, and a function or symbol has none:
       // all before the table is touched.
       const json = JSON.stringify(value);
@@ -83,7 +90,16 @@ function init(RED) {
       const known = hub.tags.get(name);
       const tag = known || { value: undefined, quality, ts: 0, meta: {} };
       const shownBefore = known ? hub.shown(known) : null;
-      const valueChanged = !known || !isDeepStrictEqual(known.value, stored); // exact: NaN, null and undefined differ
+      // exact: NaN, null and undefined differ. Only finite numbers on both sides are subject to a deadband (Number.isFinite does not coerce)
+      // (true -> false, "10" -> "10.5" and null are not small moves).
+      const small =
+        known &&
+        deadband > 0 &&
+        known.quality === quality &&
+        Number.isFinite(stored) &&
+        Number.isFinite(known.value) &&
+        Math.abs(stored - known.value) < deadband;
+      const valueChanged = !known || (!small && !isDeepStrictEqual(known.value, stored));
       const now = Date.now();
       if (valueChanged || tag.quality !== quality) Object.assign(tag, { value: stored, quality, ts: now });
       tag.seen = now;
@@ -120,12 +136,28 @@ function init(RED) {
     },
     // The same path as a wire: a msg with payload = value, topic = tag name, no _client (the state is stored).
     // One clone per widget: an input() may keep the payload as its state or change it, and the table's copy must stay as is.
+    // The widget is fed every change (its stored state, and so a late `init`, is always the latest), but the `state` message
+    // it produces is coalesced: see setState in defineWidget. An `append` (chart points, table rows) is never coalesced,
+    // so no point is lost; that costs one message per point, as with a wire.
     feedTag(w, name, value) {
+      w.fromTag = true;
       try {
         w.receive({ payload: structuredClone(value), topic: name });
       } catch (err) {
         w.node.error(err);
+      } finally {
+        w.fromTag = false;
       }
+    },
+    // Send w.state once, coalesceMs after the first change of a burst (so a first value waits one window at most).
+    // It sends the current state, not the one that scheduled it: a wire message meanwhile is not overwritten.
+    coalesce(w) {
+      if (w.flushTimer) return;
+      w.flushTimer = setTimeout(() => {
+        w.flushTimer = null;
+        hub.broadcast({ t: 'state', id: w.node.id, state: w.state });
+      }, hub.coalesceMs);
+      w.flushTimer.unref();
     },
     // Deliver to one client when msg._client.id is set, else to everyone.
     deliver(msg, obj) {
@@ -345,7 +377,9 @@ function init(RED) {
       // msg._client.id → that browser only; otherwise everyone, the sender of an event included (#140):
       // its echo comes after any `init` built before the event arrived, so it corrects a stale one.
       w.setState = (state, msg) => {
-        if (!(msg && msg._client && msg._client.id)) w.state = state; // per-client msgs aren't persisted
+        const perClient = !!(msg && msg._client && msg._client.id);
+        if (!perClient) w.state = state; // per-client msgs aren't persisted
+        if (w.fromTag) return hub.coalesce(w); // fed from the tag table (never per client)
         hub.deliver(msg, { t: 'state', id: node.id, state });
       };
       w.emit = (payload, clientId, extra) => {
@@ -391,6 +425,7 @@ function init(RED) {
       }
 
       node.on('close', () => {
+        clearTimeout(w.flushTimer); // a pending coalesced feed must not fire for a closed widget
         hub.widgets.delete(node.id);
         if (tag) {
           const bound = hub.tagBindings.get(tag);

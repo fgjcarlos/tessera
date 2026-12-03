@@ -95,6 +95,7 @@ module.exports = function (RED) {
     // Stale timeout (seconds, 0 or missing = off): one timer per node, set for the earliest deadline of its tags.
     const seconds = Number(config.staleTimeout);
     const staleMs = seconds > 0 ? Math.min(seconds * 1000, MAX_TIMER_MS) : 0;
+    const deadband = Number(config.deadband) > 0 ? Number(config.deadband) : 0; // absolute; missing, 0 or invalid = off
     let timer = null;
     const sweep = () => {
       const next = hub.expireTags(`${prefix}/`, staleMs);
@@ -115,14 +116,14 @@ module.exports = function (RED) {
         const failed = []; // one value that can't be stored must not stop the other keys
         for (const [key, value] of Object.entries(p)) {
           try {
-            hub.setTag(`${prefix}/${key}`, value, quality);
+            hub.setTag(`${prefix}/${key}`, value, quality, deadband);
           } catch {
             failed.push(key);
           }
         }
         if (failed.length) return done(new Error(`tessera-tags: cannot store a value for ${failed.join(', ')}`));
       } else if (typeof msg.topic === 'string' && msg.topic && p !== undefined) {
-        hub.setTag(`${prefix}/${msg.topic}`, p, quality);
+        hub.setTag(`${prefix}/${msg.topic}`, p, quality, deadband);
       } else return done(new Error('tessera-tags: send an object payload, or msg.topic with a value'));
       done();
     });
