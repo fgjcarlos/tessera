@@ -117,3 +117,20 @@ test('tags node dialog: add an alias, import a CSV (bad rows reported), OK keeps
     names: ['P101_Run', 'Tank1_Level'],
   });
 });
+
+test('tags node dialog: "+ alias" keeps the existing alias in view and in the saved node', async ({ page }) => {
+  await openTesseraSidebar(page);
+  await edit(page, 'e2e_tg_alias');
+  const list = page.locator('#node-input-aliases-list');
+  await expect(list.locator('.alias-topic')).toHaveValue('ns=2;s=Tank1.Level');
+  await page.getByRole('button', { name: 'alias' }).click();
+  await expect(list.locator('.alias-topic')).toHaveCount(2);
+  // in view (not scrolled out of a fixed-height list): both rows, and the list does not scroll inside
+  await expect(list.locator('.alias-topic').first()).toBeInViewport({ ratio: 1 });
+  await expect(list.locator('.alias-topic').last()).toBeInViewport({ ratio: 1 });
+  expect(await list.evaluate((el) => el.scrollHeight <= el.clientHeight + 1 && el.scrollTop === 0)).toBe(true);
+  await page.locator('#node-dialog-ok').click();
+  expect(await page.evaluate(() => RED.nodes.node('e2e_tg_alias').aliases)).toEqual([
+    { topic: 'ns=2;s=Tank1.Level', name: 'Tank1_Level' },
+  ]); // the blank new row is dropped
+});

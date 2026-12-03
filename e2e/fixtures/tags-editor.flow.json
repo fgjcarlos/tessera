@@ -20,6 +20,17 @@
     "wires": []
   },
   {
+    "id": "e2e_tg_alias",
+    "type": "tessera-tags",
+    "z": "e2e_tg_tab",
+    "name": "AL",
+    "staleTimeout": 0,
+    "aliases": [{ "topic": "ns=2;s=Tank1.Level", "name": "Tank1_Level" }],
+    "x": 420,
+    "y": 220,
+    "wires": []
+  },
+  {
     "id": "e2e_tg_led",
     "type": "tessera-status",
     "z": "e2e_tg_tab",

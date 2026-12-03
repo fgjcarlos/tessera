@@ -255,8 +255,10 @@
       return this.name || 'tags';
     },
     oneditprepare: function () {
-      // Aliases: topic → name rows (blank rows are dropped on save).
+      // Aliases: topic → name rows (blank rows are dropped on save). height 'auto': the list grows with its rows
+      // (a fixed height scrolled the existing row out of view when "+ alias" added one).
       $('#node-input-aliases-list').css('min-height', '60px').editableList({
+        height: 'auto',
         sortable: true,
         removable: true,
         addButton: 'alias',
