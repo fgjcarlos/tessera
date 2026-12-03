@@ -44,6 +44,10 @@
   previewBrand();
   let panel = $state(null); // 'pages' | 'help' | null (the dashboard settings dialog uses `settings.open`)
   let settingsBtn = $state();
+  let pagesBtn = $state();
+  let helpBtn = $state();
+  let restoreTo = null; // the control a surface opened from the More menu gives the focus back to
+  const SURFACES = new Set(['open-pages', 'open-settings', 'open-versions', 'help']);
   const selected = $derived(layout.selected.filter((id) => widgets.some((w) => w.id === id)));
   const byId = $derived(Object.fromEntries(widgets.map((w) => [w.id, w])));
   const names = (ids) => ids.map((id) => byId[id]?.props?.label || byId[id]?.type || id);
@@ -94,15 +98,18 @@
   const arrange = $derived(!!arrangeRegion(selected));
   // The align row above the bar (2+ selected): shown only while it fits, else its items go to the menu.
   const alignInBar = $derived(arrange && (measured.align ?? 0) > 0 && measured.align <= avail);
+  // The menu's copy of the row enforces the two conditions the row itself does (see alignRow below):
+  // an align action needs a selection (two, or three for the distribute/match-size ones) and the
+  // desktop preview — on a phone or tablet preview it would edit desktop cells nobody can see.
   const alignMenu = $derived(
-    alignInBar
+    !arrange || alignInBar
       ? []
       : ARRANGE.flatMap((group, group_) =>
           group.map(([, label, , three], index) => ({
             group: group_,
             index,
             label,
-            disabled: !!three && selected.length < 3,
+            disabled: (!!three && selected.length < 3) || shown() !== 'desktop',
           })),
         ),
   );
@@ -145,6 +152,7 @@
   $effect(() => {
     void selected.length;
     void pages.length;
+    void pages.map((p) => p.title).join('\u0000'); // a rename narrows or widens the page select
     void page?.id;
     void count;
     void preview.device;
@@ -239,8 +247,12 @@
   }
 
   function rowFocus(e) {
-    const at = rowItems().indexOf(e.target);
-    if (at >= 0) active = at;
+    const items = rowItems();
+    const at = items.indexOf(e.target);
+    if (at < 0) return;
+    active = at;
+    // A click focuses a control too: move the single Tab stop with it, or Tab would leave from a stale one.
+    items.forEach((el, i) => (el.tabIndex = i === at ? 0 : -1));
   }
 
   // ---------------------------------------------------------------- the More menu (#196)
@@ -280,11 +292,17 @@
     'open-settings': () => showSettings(),
     'open-versions': () => showVersions(),
     view: () => window.open(liveHref, 'tessera-live'),
-    help: () => open('help'),
+    help: () => showPanel('help'),
     arrange: (it) => ARRANGE[it.group]?.[it.index]?.[2]?.(selected),
   };
 
   function pick(item) {
+    // The menu entry disappears with the menu in the same update, so hand the focus to the More
+    // button (which outlives both) before opening a surface: it is what the surface gives it back to.
+    if (SURFACES.has(item.id)) {
+      restoreTo = moreBtn;
+      moreBtn?.focus({ preventScroll: true });
+    }
     overflow = false; // one surface owns the focus: a panel or a dialog opened here closes the menu
     RUN[item.id]?.(item);
   }
@@ -302,6 +320,12 @@
     settings.open = false;
     closeVersions();
     overflow = false;
+  }
+  function closePanel(name) {
+    panel = null;
+    const back = restoreTo ?? (name === 'pages' ? pagesBtn : helpBtn);
+    restoreTo = null;
+    back?.focus({ preventScroll: true });
   }
   function showSettings() {
     settings.open = true;
@@ -324,7 +348,12 @@
   function closeSettings() {
     const inside = document.activeElement?.closest?.('[role="dialog"]');
     settings.open = false;
-    if (inside) settingsBtn?.focus(); // focus was in the dialog: back to its button
+    if (!inside) return; // focus was elsewhere (a shortcut): leave it there
+    // Back to the bar's button — or, when the dialog was opened at a rung that no longer has one
+    // (R8+), to the More button that opened it.
+    const back = settingsBtn?.isConnected ? settingsBtn : restoreTo;
+    restoreTo = null;
+    back?.focus({ preventScroll: true });
   }
 
   function onKey(e) {
@@ -335,7 +364,7 @@
     if (e.key === 'Escape') {
       if (settings.open || panel) {
         if (settings.open) closeSettings();
-        panel = null;
+        else closePanel(panel);
       } else if (overflow) {
         closeOverflow(true);
       } else clearSelection();
@@ -409,7 +438,7 @@
 
 <div class="toolbar-wrap bui" style:max-width={avail ? `${avail}px` : null}>
   {#if panel === 'pages'}
-    <PagesPanel {pages} {page} onclose={() => (panel = null)} />
+    <PagesPanel {pages} {page} onclose={() => closePanel('pages')} />
   {:else if panel === 'help'}
     <div class="help" role="dialog" aria-label="Keyboard shortcuts">
       <p class="section">Shortcuts</p>
@@ -541,7 +570,13 @@
       {/if}
 
       {#if r < 8}
-        <button class="tb" class:open={panel === 'pages'} onclick={() => open('pages')} title="Pages">
+        <button
+          class="tb"
+          class:open={panel === 'pages'}
+          bind:this={pagesBtn}
+          onclick={() => open('pages')}
+          title="Pages"
+        >
           <Icon name="files" size={16} />
         </button>
       {/if}
@@ -682,7 +717,13 @@
           {#if r < 1}<span>View</span>{/if}
           {#if count || layout.undeployed}<span class="pending-dot" aria-hidden="true"></span>{/if}
         </a>
-        <button class="tb" class:open={panel === 'help'} onclick={() => open('help')} title="Keyboard shortcuts">
+        <button
+          class="tb"
+          class:open={panel === 'help'}
+          bind:this={helpBtn}
+          onclick={() => open('help')}
+          title="Keyboard shortcuts"
+        >
           <Icon name="circle-help" size={16} />
         </button>
       {/if}

@@ -36,14 +36,14 @@ A **named** version is never removed and does not count towards the limit: name 
 
 ## The Versions panel
 
-In the builder, the **Version history** button of the toolbar (the clock) opens the panel. It needs the Node-RED editor that opened the builder, like the [media library](/tessera/guides/media-library/): the editor makes the authenticated calls.
+In the builder, the **Version history** button of the toolbar (the clock) opens the panel — at a narrow width the toolbar drops that button into its menu, under **More** → *Panels* → **Version history…**. It needs the Node-RED editor that opened the builder, like the [media library](/tessera/guides/media-library/): the editor makes the authenticated calls.
 
 - The list shows the newest version first, with its local date and time, its name if it has one and how many pages and widgets it holds.
 - **Name** / **Rename**: up to 80 characters; saving it empty clears the name.
 - **Preview** draws the version's pages and widgets with the same renderer as the dashboard. It is **read-only**: clearly labelled, nothing in it can be clicked or edited, and your draft in the builder is not touched. Widgets show sample data (a version holds configuration, not values), and a widget of a type this builder does not have (an extension that is not loaded) is not drawn. Pick the page to look at, **Back to the versions** or **Esc** returns, and **Restore this version** is there too.
 - **Restore** asks first and says what it does, see below.
 
-The panel is a dialog: Tab stays inside it, Esc goes back one step (cancel a confirmation, leave a preview, close it) and the focus returns to the toolbar button.
+The panel is a dialog: Tab stays inside it, Esc goes back one step (cancel a confirmation, leave a preview, close it) and the focus returns to the button that opened it — the clock in the toolbar, or the **More** button when the panel was reached from the menu.
 
 ## Restore
 

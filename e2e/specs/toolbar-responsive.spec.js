@@ -96,6 +96,11 @@ test('phone: the More menu reaches the actions the bar dropped, and shields the 
   await expect(moreMenu(page).getByRole('menuitem', { name: 'Keyboard shortcuts…' })).toBeVisible();
   await expect(moreMenu(page).getByRole('menuitem', { name: 'Revert unapplied changes' })).toBeDisabled();
 
+  // Nothing is selected: the menu offers no align actions at all, exactly like the bar's align row,
+  // which is not rendered without a selection.
+  await expect(moreMenu(page).locator('.label', { hasText: 'Align and distribute' })).toHaveCount(0);
+  await expect(moreMenu(page).getByRole('menuitem', { name: 'Align left edges' })).toHaveCount(0);
+
   // Escape closes the menu and gives the focus back to its button.
   await page.keyboard.press('Escape');
   await expect(moreMenu(page)).toHaveCount(0);
@@ -114,6 +119,23 @@ test('phone: the More menu reaches the actions the bar dropped, and shields the 
   await expect(page.getByRole('dialog', { name: 'Pages' })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog', { name: 'Pages' })).toHaveCount(0);
+  await expect(moreButton(page)).toBeFocused(); // the menu entry is gone: the focus goes back to More
+
+  // "Version history…" opens the panel the same way, and its button is not in the bar at R10 either.
+  await moreButton(page).click();
+  await moreMenu(page).getByRole('menuitem', { name: 'Version history…' }).click();
+  await expect(page.getByRole('dialog', { name: 'Version history' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog', { name: 'Version history' })).toHaveCount(0);
+  await expect(moreButton(page)).toBeFocused();
+
+  // Dashboard settings too: at R10 its bar button does not exist, so More is what the focus returns to.
+  await moreButton(page).click();
+  await moreMenu(page).getByRole('menuitem', { name: 'Dashboard settings…' }).click();
+  await expect(page.getByRole('dialog', { name: /Dashboard settings/ })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog', { name: /Dashboard settings/ })).toHaveCount(0);
+  await expect(moreButton(page)).toBeFocused();
 
   // Ctrl+Z while the menu is open must not undo behind it: the shortcut is shielded.
   await cellOf(page, 0).click();
@@ -215,6 +237,45 @@ test('phone with two selected: the align row goes into the menu and its actions 
   await expect.poll(async () => near(await boxes(), before)).toBe(true);
 });
 
+test('phone preview with the align row collapsed: the menu align items are disabled, not silent edits', async ({
+  page,
+}) => {
+  await openBuilder(page, { width: 390, height: 844 });
+  await cellOf(page, 0).click();
+  await cellOf(page, 1).click({ modifiers: ['Shift'] });
+  await expect(selected(page)).toHaveCount(2);
+  await expect(alignRow(page)).toHaveCount(0); // it does not fit: its items live in the menu
+
+  const ids = await selected(page).evaluateAll((o) => o.map((el) => el.closest('[data-cell]').dataset.cell));
+  const boxes = () => Promise.all(ids.map((id) => page.locator(`[data-cell="${id}"]`).boundingBox()));
+  const before = await boxes(); // the desktop geometry, which the phone preview does not show
+
+  // Show the phone layout: an align action edits the desktop cells, so the menu keeps the actions
+  // (same names) but disables them, like the bar's align row does.
+  await moreButton(page).click();
+  await moreMenu(page).getByRole('menuitemradio', { name: 'Phone', exact: true }).click();
+  await expect(moreMenu(page)).toHaveCount(0);
+
+  await moreButton(page).click();
+  const alignLeft = moreMenu(page).getByRole('menuitem', { name: 'Align left edges' });
+  await expect(alignLeft).toBeVisible();
+  await expect(alignLeft).toHaveAttribute('aria-disabled', 'true');
+  // Playwright refuses to click a disabled control (which is the point); force the event so the
+  // test proves the handler itself rejects it, not just the attribute.
+  await alignLeft.click({ force: true });
+  await expect(moreMenu(page)).toBeVisible(); // a disabled entry does nothing, not even close the menu
+  await page.keyboard.press('Escape');
+
+  // Back on the desktop layout the cells are exactly where they were: no edit landed behind the preview.
+  await moreButton(page).click();
+  await moreMenu(page).getByRole('menuitemradio', { name: 'Desktop', exact: true }).click();
+  const same = async () => {
+    const now = await boxes();
+    return now.every((b, k) => Math.abs(b.x - before[k].x) <= 1 && Math.abs(b.y - before[k].y) <= 1);
+  };
+  await expect.poll(same).toBe(true);
+});
+
 test('the ladder picks a rung that fits at every anchor width', async ({ page }) => {
   // Each rung is the shallowest that fits the bar's own room (the panels shift it at ≥1024):
   // 1920 R1, 1600 R5, 1440 R7, 1280 R7, 1024 R10, 768 R7, 640 R7, 390/360 R10.
@@ -255,6 +316,17 @@ test('keyboard: one Tab stop, arrows walk the toolbar across both rows, and they
   await page.keyboard.press('Tab');
   const inside = await page.evaluate(() => !!document.activeElement?.closest?.('[role="toolbar"]'));
   expect(inside).toBe(false);
+
+  // Focusing a control (a click focuses it too) moves that one Tab stop with it: Tab must leave from
+  // the control the user is on, not from a stale one.
+  const pageSelect = bar(page).getByLabel('Page');
+  await pageSelect.focus();
+  await expect(pageSelect).toHaveAttribute('tabindex', '0');
+  const stopsNow = await toolbar(page).evaluate(
+    (el) =>
+      [...el.querySelectorAll('a[href], button, select, input')].filter((c) => !c.disabled && c.tabIndex === 0).length,
+  );
+  expect(stopsNow).toBe(1);
 
   // Arrows walk the toolbar in DOM order and cross into the align row above the bar.
   await undo.focus();

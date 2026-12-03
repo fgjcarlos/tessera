@@ -16,6 +16,9 @@
   const itemsOf = (list) => [...list.querySelectorAll(ITEM)];
   const focusAt = (list, i) => itemsOf(list).at(i)?.focus({ preventScroll: true });
   const key = (s, i) => `${s}-${i}`;
+  // Submenu entries come from data (pages, devices, Live/Sample): two pages may share a title, so the
+  // identity is the entry's own id, never its label.
+  const subKey = (c) => `${c.id}:${c.pageId ?? c.device ?? String(c.on ?? '')}`;
 
   const shown = (k) => k.replace('Control', 'Ctrl').replace('Delete', 'Del');
 
@@ -139,7 +142,7 @@
     </button>
     {#if item.sub && sub === key(si, ii)}
       <div class="more-menu more-sub bui" role="menu" aria-label={item.label} tabindex="-1" use:placeSub>
-        {#each item.sub as child (child.label)}
+        {#each item.sub as child (subKey(child))}
           <button
             type="button"
             role={child.checked === undefined ? 'menuitem' : 'menuitemradio'}
