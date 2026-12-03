@@ -19,7 +19,7 @@ test('the per-base template bridge is versioned, isolated from runtime config an
   const html = read('nodes/tessera.html');
   const layout = read('ui/src/lib/layout.svelte.js');
   const runtime = read('nodes/tessera.js');
-  assert.match(html, /const BRIDGE = 28;/);
+  assert.match(html, /const BRIDGE = 29;/);
   assert.match(html, /userTemplates: \{ value: '\[\]' \}/);
   assert.match(html, /function cleanUserTemplates\(raw\)/);
   assert.match(html, /function validTemplateDocument\(doc\)/);
@@ -184,4 +184,35 @@ test('the media handler sits behind the origin, known-window and app-pin gates (
   assert.ok(branch.indexOf('mediaGateOk(m, e.source, windowApps)') > -1, 'media requires the appId pinned by hello');
   assert.ok(branch.indexOf('mediaGateOk') < branch.indexOf('mediaCall('), 'gated before the admin call');
   assert.ok(branch.indexOf('if (!mediaMessageOk(m))') < branch.indexOf('mediaCall('), 'shapes checked before the call');
+});
+
+test('the versions handler sits behind the same origin, known-window and app-pin gates as media (#109)', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'nodes/tessera.html'), 'utf8');
+  const listener = html.match(/window\.addEventListener\('message',[\s\S]*?\n  \}\);/)[0];
+  const gate = listener.indexOf('e.origin !== location.origin');
+  const known = listener.indexOf('if (!known) return;');
+  const at = listener.indexOf("if (m.type === 'versions')");
+  assert.ok(gate > -1 && gate < at, 'the origin is checked before the versions handler');
+  assert.ok(known > -1 && known < at, 'only known windows reach the versions handler');
+  const branch = listener.slice(at, listener.indexOf("if (m.type === 'hello' && m.appId === undefined)"));
+  assert.ok(branch.length > 0, 'the versions branch is before the hello handling');
+  const gated = branch.indexOf('mediaGateOk(m, e.source, windowApps)');
+  const shaped = branch.indexOf('!versionsMessageOk(m)');
+  assert.ok(gated > -1 && gated < shaped, 'the window must be pinned to the appId before anything else');
+  assert.ok(
+    shaped < branch.indexOf('versionsRestore(m)') && shaped < branch.indexOf('versionsCall(m)'),
+    'shape checked first',
+  );
+  // a refused restore says why, and the replies carry the request id
+  assert.match(branch, /refuse\(403, 'this window is not the builder of this dashboard'\)/);
+  assert.match(branch, /rejected: error/);
+  // the restore fetches the snapshot itself with the pinned appId and the validated versionId, never the message body
+  const restore = html.slice(html.indexOf('async function versionsRestore(m)'));
+  assert.match(restore.slice(0, 600), /op: 'get', appId: m\.appId, versionId: m\.versionId/);
+  // the admin call is relative to httpAdminRoot with the token, like media
+  assert.match(
+    html,
+    /async function versionsCall\(m\)[\s\S]*?headers: mediaHeaders\(\)[\s\S]*?adminFetch\(path, opts, 'versions'\)/,
+  );
+  assert.match(html, /const BRIDGE = 29;/);
 });

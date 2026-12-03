@@ -387,11 +387,22 @@
   //     tab makes the authenticated admin call and answers the same id. Only a window pinned by its hello to that
   //     same dashboard (windowApps) is served.
   //   editor → dashboard  { source: 'tessera', type: 'media', id, ok, status, data?, error? }
+  //   dashboard → editor  { source: 'tessera', type: 'versions', id, appId, op, versionId?, name? } version history
+  //     (#109): op is 'list', 'get' (versionId), 'name' (versionId, name up to 80 characters) or 'restore'
+  //     (versionId). Gated like media: only a window pinned by its hello to that dashboard is served, and the
+  //     versionId is 15 digits. list/get/name are proxied to /tessera/versions/<appId>[/<versionId>[/name]];
+  //     restore fetches that snapshot here and applies the exact diff for the dashboard (nodes that exist get their
+  //     config set back, wires kept; nodes that are gone are recreated unwired with their id and position, on an
+  //     existing flow tab if theirs is gone; dashboard nodes not in the snapshot are removed) as ONE undoable edit,
+  //     then deploys like Apply & deploy.
+  //   editor → dashboard  { source: 'tessera', type: 'versions', id, ok, status, data?, error?, rejected? }
+  //     data of a restore: { changed, recreated, removed, moved, deployed }; `rejected` (a reason) means nothing
+  //     was changed: unknown version, window not linked, node types of the snapshot not installed.
   // Changes become regular editor edits: undoable (Ctrl+Z) and applied on Deploy.
   // Bump BRIDGE whenever the messages below change. The builder compares it
   // with its own: an editor tab opened before an upgrade keeps running the old
   // code until it is reloaded, and would otherwise ignore new fields silently.
-  const BRIDGE = 28;
+  const BRIDGE = 29;
   const WIDGETS = ['button', 'switch', 'slider', 'stat', 'gauge', 'chart', 'text', 'status', 'progress', 'dropdown', 'input', 'notification', 'table', 'form', 'alarms', 'bar', 'pie', 'datetime', 'image', 'camera', 'embed', 'template', 'section'].map((t) => 'tessera-' + t);
   // Extension packages (#69) register their own widget types with `tessera: true`
   // in the node definition. Their widget type is the node type, unprefixed.
@@ -438,6 +449,64 @@
     return { cleanGridConfig };
   })();
   // /shared:grid
+  // The restore diff (#109) comes from ui/src/lib/version-restore.js: node ui/scripts/build-shared.mjs regenerates this block.
+  // shared:versionRestore
+  // Generated from ui/src/lib/version-restore.js by ui/scripts/build-shared.mjs: do not edit.
+  const { planRestore } = (() => {
+    const KEEP = ['id', 'type', 'x', 'y', 'z', 'g', 'wires'];
+    const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+    const clone = (v) => JSON.parse(JSON.stringify(v));
+    function planRestore({ appId, snapshot, current, isWidget, installed, tabs, fallbackTab }) {
+      const refuse = (rejected) => ({ rejected });
+      if (!Array.isArray(snapshot) || !snapshot.every((n) => n && typeof n.id === 'string' && typeof n.type === 'string'))
+        return refuse('the version is damaged');
+      const ids = new Set(snapshot.map((n) => n.id));
+      if (ids.size !== snapshot.length) return refuse('the version is damaged');
+      const missing = [...new Set(snapshot.map((n) => n.type).filter((t) => !installed(t)))];
+      if (missing.length)
+        return refuse(`this version uses node types that are not installed (${missing.join(', ')}): nothing was restored`);
+      const bases = snapshot.filter((n) => n.type === 'tessera-base');
+      if (bases.length !== 1 || bases[0].id !== appId) return refuse('this version is not of this dashboard');
+      const pages = snapshot.filter((n) => n.type === 'tessera-page');
+      const widgets = snapshot.filter((n) => n.type !== 'tessera-base' && n.type !== 'tessera-page');
+      const pageIds = new Set(pages.map((p) => p.id));
+      if (pages.some((p) => p.base !== appId) || widgets.some((w) => !isWidget(w.type) || !pageIds.has(w.page)))
+        return refuse('the version is damaged');
+      const byId = new Map(current.map((n) => [n.id, n]));
+      const clash = snapshot.find((n) => byId.has(n.id) && byId.get(n.id).type !== n.type);
+      if (clash) return refuse(`node ${clash.id} is now a ${byId.get(clash.id).type}, not a ${clash.type}`);
+      const update = [];
+      const recreate = [];
+      let moved = 0;
+      for (const s of [...bases, ...pages, ...widgets]) {
+        const now = byId.get(s.id);
+        if (now) {
+          const set = {};
+          for (const k of Object.keys(s)) if (!KEEP.includes(k) && !same(now[k], s[k])) set[k] = clone(s[k]);
+          if (Object.keys(set).length) update.push({ id: s.id, set });
+          continue;
+        }
+        const node = clone(s);
+        delete node.wires;
+        delete node.g; // shortcut: a recreated widget is not put back in its Node-RED group, upgrade if that bites
+        if (widgets.includes(s) && !tabs.includes(s.z)) {
+          if (!fallbackTab) return refuse('there is no flow tab to put the recreated widgets on: add one and try again');
+          node.z = fallbackTab;
+          moved++;
+        }
+        recreate.push(node);
+      }
+      const nowPages = current.filter((n) => n.type === 'tessera-page' && n.base === appId);
+      const nowPageIds = new Set(nowPages.map((p) => p.id));
+      const nowWidgets = current.filter(
+        (n) => n.type !== 'tessera-base' && n.type !== 'tessera-page' && isWidget(n.type) && nowPageIds.has(n.page),
+      );
+      const remove = [...nowWidgets, ...nowPages].map((n) => n.id).filter((id) => !ids.has(id));
+      return { update, recreate, remove, moved };
+    }
+    return { planRestore };
+  })();
+  // /shared:versionRestore
   // brand:edit
   // Branding applied from the builder (#93): the rules of nodes/lib/brand.js and ui/src/lib/brand-edit.js
   // (test/brand-edit.test.js checks that the three agree). check(key, raw) is the value to write, or null to refuse it.
@@ -1190,6 +1259,9 @@
     } else if (m.op === 'rename')
       path = base + '/' + encodeURIComponent(m.name) + '/rename?to=' + encodeURIComponent(m.to);
     else path = base + '/' + encodeURIComponent(m.name) + '/delete';
+    return adminFetch(path, opts, 'media');
+  }
+  async function adminFetch(path, opts, what) {
     const res = await fetch(mediaUrl(path), opts);
     const text = res.status === 204 ? '' : await res.text();
     let data = null;
@@ -1202,8 +1274,109 @@
     return {
       ok: false,
       status: res.status,
-      error: (data && data.error) || 'the media request failed (' + res.status + ')',
+      error: (data && data.error) || 'the ' + what + ' request failed (' + res.status + ')',
     };
+  }
+  // ------------------------------------------------------- version history (#109)
+  // Same trust boundary as the media library (mediaGateOk): the builder asks, this tab makes the admin call.
+  // versions:messages
+  const VERSION_ID_RE = /^\d{15}$/;
+  function versionsMessageOk(m) {
+    if (!m || typeof m !== 'object') return false;
+    if (m.op === 'list') return true;
+    if (typeof m.versionId !== 'string' || !VERSION_ID_RE.test(m.versionId)) return false;
+    if (m.op === 'get' || m.op === 'restore') return true;
+    return m.op === 'name' && typeof m.name === 'string' && m.name.length <= 80; // the store checks the rest
+  }
+  // /versions:messages
+  async function versionsCall(m) {
+    let path = 'tessera/versions/' + encodeURIComponent(m.appId);
+    const opts = { method: 'GET', headers: mediaHeaders(), credentials: 'same-origin' };
+    if (m.op !== 'list') path += '/' + m.versionId;
+    if (m.op === 'name') {
+      path += '/name';
+      opts.method = 'POST';
+      opts.headers['Content-Type'] = 'application/json';
+      opts.body = JSON.stringify({ name: m.name });
+    }
+    return adminFetch(path, opts, 'versions');
+  }
+  // versions:restore
+  // Plans the exact diff with the snapshot's nodes (ui/src/lib/version-restore.js) and applies it as ONE history
+  // event, so Ctrl+Z undoes the whole restore, then deploys like Apply & deploy. A refused plan changes nothing.
+  function restoreSnapshot(appId, snapshot) {
+    const current = [];
+    RED.nodes.eachConfig((n) => current.push(n));
+    RED.nodes.eachNode((n) => current.push(n));
+    const tabs = [];
+    RED.nodes.eachWorkspace((ws) => tabs.push(ws));
+    const home = tabs.find((ws) => ws.label === UI_TAB) || tabs[0];
+    const plan = planRestore({
+      appId: appId,
+      snapshot: snapshot,
+      current: current,
+      isWidget: isWidget,
+      installed: (t) => !!RED.nodes.getType(t),
+      tabs: tabs.map((ws) => ws.id),
+      fallbackTab: home && home.id,
+    });
+    if (plan.rejected) return { rejected: plan.rejected };
+    const wasDirty = RED.nodes.dirty();
+    const events = [];
+    if (plan.recreate.length) {
+      const list = plan.recreate.map((c) => {
+        if (c.z !== undefined) {
+          const outputs = c.outputs !== undefined ? c.outputs : RED.nodes.getType(c.type).outputs || 0;
+          c.wires = Array.from({ length: outputs }, () => []);
+        }
+        return c;
+      });
+      RED.nodes.import(list, { generateIds: false, reimport: true, markChanged: true, applyNodeDefaults: true });
+      list.forEach((c) => {
+        const n = RED.nodes.node(c.id);
+        if (!n || c.z === undefined) return;
+        n.w = nodeWidth(n._def && n._def.label ? n._def.label.call(n) : n.type);
+        n.h = 30;
+        n.dirty = true;
+      });
+      events.push({ t: 'add', nodes: list.map((c) => c.id), dirty: wasDirty });
+    }
+    plan.update.forEach((u) => {
+      const n = RED.nodes.node(u.id);
+      const old = {};
+      Object.keys(u.set).forEach((k) => {
+        old[k] = n[k];
+        n[k] = u.set[k];
+      });
+      events.push({ t: 'edit', node: n, changes: old, changed: n.changed, dirty: wasDirty });
+      n.changed = true;
+      n.dirty = true;
+      RED.editor.validateNode(n);
+    });
+    const gone = plan.remove.map((id) => RED.nodes.node(id)).filter(Boolean);
+    if (gone.length) events.push(removeNodes(gone, wasDirty));
+    const res = { changed: plan.update.length, recreated: plan.recreate.length, removed: gone.length, moved: plan.moved, deployed: false };
+    if (!events.length) return res;
+    RED.history.push({ t: 'multi', events: events, dirty: wasDirty });
+    RED.nodes.dirty(true);
+    RED.view.redraw(true);
+    RED.actions.invoke('core:deploy-flows');
+    res.deployed = true;
+    const parts = [res.changed + ' changed', res.recreated + ' recreated', res.removed + ' removed'];
+    RED.notify(
+      'Tessera: restored an earlier version (' + parts.join(', ') + '). Deploying…' +
+        (res.moved ? ' ' + res.moved + ' widget' + (res.moved > 1 ? 's' : '') + ' went to the "' + home.label + '" flow because their own flow is gone.' : ''),
+      'success'
+    );
+    return res;
+  }
+  // /versions:restore
+  async function versionsRestore(m) {
+    const fail = (status, error) => ({ ok: false, status: status, error: error, rejected: error });
+    const got = await versionsCall({ op: 'get', appId: m.appId, versionId: m.versionId });
+    if (!got.ok) return fail(got.status, got.status === 404 ? 'unknown version' : got.error);
+    const res = restoreSnapshot(m.appId, got.data && got.data.nodes);
+    return res.rejected ? fail(409, res.rejected) : { ok: true, status: 200, data: res };
   }
 
   window.addEventListener('message', (e) => {
@@ -1235,6 +1408,18 @@
       mediaCall(m).then(
         (r) => reply(Object.assign({ type: 'media', id: id }, r)),
         (err) => reply({ type: 'media', id: id, ok: false, status: 0, error: String((err && err.message) || err) }),
+      );
+      return;
+    }
+    if (m.type === 'versions') {
+      // same gates as media: a window pinned to this dashboard by its hello, a valid shape, then the call
+      const id = typeof m.id === 'number' ? m.id : 0;
+      const refuse = (status, error) => reply({ type: 'versions', id: id, ok: false, status: status, error: error, rejected: error });
+      if (!mediaGateOk(m, e.source, windowApps)) return refuse(403, 'this window is not the builder of this dashboard');
+      if (!versionsMessageOk(m)) return refuse(400, 'invalid versions request');
+      (m.op === 'restore' ? versionsRestore(m) : versionsCall(m)).then(
+        (r) => reply(Object.assign({ type: 'versions', id: id }, r)),
+        (err) => reply({ type: 'versions', id: id, ok: false, status: 0, error: String((err && err.message) || err) }),
       );
       return;
     }

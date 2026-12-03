@@ -9,6 +9,7 @@
 //   - when `editor` lists names, an inline copy between `// shared:<name>` markers in nodes/tessera.html (the
 //     editor script can't require anything, and a static file keeps the Flow Library parser happy). The module
 //     goes into an IIFE that exposes only those names, so nothing else lands in the editor's scope.
+// `cjs: false` skips the CommonJS copy (a module only the editor and the tests use, #109).
 // To share another module: add it to SHARED (and the markers to the editor file if the editor needs it).
 // shortcut: handles `export const|let|function` and single-line `import { a, b } from './other.js'` between shared
 // modules (not the editor copy); extend the transform when a module needs more.
@@ -25,6 +26,7 @@ export const SHARED = [
     editor: ['REGIONS', 'NAV_STYLES', 'cleanNav', 'DEVICES', 'cleanHideOn', 'LIMITS', 'clamp', 'cellIn'],
   },
   { name: 'grid', from: 'ui/src/lib/grid.js', editor: ['cleanGridConfig'] },
+  { name: 'versionRestore', from: 'ui/src/lib/version-restore.js', editor: ['planRestore'], cjs: false },
   { name: 'status', from: 'ui/src/lib/status.js' },
   { name: 'options', from: 'ui/src/lib/options.js' },
   { name: 'form', from: 'ui/src/lib/form.js' },
@@ -62,9 +64,10 @@ export function generate() {
     const { names, requires, body } = parse(mod);
     if (mod.editor && requires) throw new Error(`${mod.from}: the editor copy can't have imports`);
     const exports = names.map((n) => `  ${n},\n`).join('');
-    out[`nodes/lib/shared/${mod.name}.js`] =
-      `'use strict';\n// Generated from ${mod.from} by ui/scripts/build-shared.mjs: do not edit.\n\n${requires ? requires + '\n' : ''}${body}\n\n` +
-      `module.exports = {\n${exports}};\n`;
+    if (mod.cjs !== false)
+      out[`nodes/lib/shared/${mod.name}.js`] =
+        `'use strict';\n// Generated from ${mod.from} by ui/scripts/build-shared.mjs: do not edit.\n\n${requires ? requires + '\n' : ''}${body}\n\n` +
+        `module.exports = {\n${exports}};\n`;
     if (!mod.editor) continue;
     const block = new RegExp(`( *)// shared:${mod.name}\\n[\\s\\S]*?\\1// /shared:${mod.name}\\n`);
     const at = html.match(block);
