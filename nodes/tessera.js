@@ -87,6 +87,17 @@ module.exports = function (RED) {
   // msg.topic + a scalar payload is one. The hub keeps the table and feeds the widgets bound to a tag. No output.
   const QUALITIES = ['good', 'bad', 'uncertain'];
   const MAX_TIMER_MS = 2 ** 31 - 1; // a longer setTimeout fires at once
+  const tagNodes = new Map(); // live tessera-tags node -> { prefix, dup }: for the same-name warning and the removed lifecycle
+  const liveCount = (prefix) => [...tagNodes.values()].filter((e) => e.prefix === prefix).length;
+  // Two nodes with one name share their tags (documented): flag both, and clear the flag when one goes.
+  function flagDuplicates() {
+    for (const [n, e] of tagNodes) {
+      const dup = liveCount(e.prefix) > 1;
+      if (dup === e.dup) continue;
+      e.dup = dup;
+      n.status(dup ? { fill: 'yellow', shape: 'ring', text: `"${e.prefix}" also used by another tags node` } : {});
+    }
+  }
   function TagsNode(config) {
     RED.nodes.createNode(this, config);
     const node = this;
@@ -96,6 +107,35 @@ module.exports = function (RED) {
     const seconds = Number(config.staleTimeout);
     const staleMs = seconds > 0 ? Math.min(seconds * 1000, MAX_TIMER_MS) : 0;
     const deadband = Number(config.deadband) > 0 ? Number(config.deadband) : 0; // absolute; missing, 0 or invalid = off
+    // Aliases (`topic → name`): an aliased msg.topic or payload key is the tag `<node name>/<alias>`. Rows that are not
+    // two non-empty strings are skipped (one warning); for a repeated topic the last row wins.
+    const aliases = new Map();
+    let badAliases = 0;
+    for (const a of Array.isArray(config.aliases) ? config.aliases : []) {
+      const [topic, alias] = [a?.topic, a?.name].map((v) => (typeof v === 'string' ? v.trim() : ''));
+      if (topic && alias) aliases.set(topic, alias);
+      else badAliases++;
+    }
+    if (badAliases)
+      node.warn(`tessera-tags: ${badAliases} aliases ignored (a topic and a name, both text, are needed)`);
+    const tagName = (key) => `${prefix}/${aliases.get(key) ?? key}`;
+    // Known tags: they exist, with no value yet, from the deploy on. Their names are keys after the alias; a full
+    // name (`<node name>/key`) is accepted too, the prefix is removed.
+    const known = hub.cleanTagList(config.tagList);
+    const ignored = known.rejected.length + known.dropped;
+    if (ignored)
+      node.warn(
+        `tessera-tags: ${ignored} tags ignored in the list (${known.dropped ? 'rows beyond the cap' : known.rejected[0].reason})`,
+      );
+    const own = `${prefix}/`;
+    hub.declareTags(
+      own,
+      known.tags
+        .map((t) => ({ ...t, name: t.name.startsWith(own) ? t.name.slice(own.length) : t.name }))
+        .filter((t) => t.name),
+    );
+    tagNodes.set(node, { prefix, dup: false });
+    flagDuplicates();
     let timer = null;
     const sweep = () => {
       const next = hub.expireTags(`${prefix}/`, staleMs);
@@ -106,7 +146,18 @@ module.exports = function (RED) {
       if (staleMs && !timer) timer = setTimeout(sweep, staleMs);
     };
     arm();
-    node.on('close', () => clearTimeout(timer));
+    // removed (deleted or disabled, not a redeploy): the tags can no longer be updated by this node, so they must not
+    // keep showing their last value. Not if another node of that name is still alive.
+    node.on('close', (removed, done) => {
+      try {
+        clearTimeout(timer);
+        tagNodes.delete(node);
+        flagDuplicates();
+        if (removed && !liveCount(prefix)) hub.staleAll(`${prefix}/`);
+      } finally {
+        done();
+      }
+    });
     node.on('input', (msg, send, done) => {
       arm();
       // missing = good; anything else that is not a known quality is uncertain: a bad value must never look good
@@ -116,14 +167,14 @@ module.exports = function (RED) {
         const failed = []; // one value that can't be stored must not stop the other keys
         for (const [key, value] of Object.entries(p)) {
           try {
-            hub.setTag(`${prefix}/${key}`, value, quality, deadband);
+            hub.setTag(tagName(key), value, quality, deadband);
           } catch {
             failed.push(key);
           }
         }
         if (failed.length) return done(new Error(`tessera-tags: cannot store a value for ${failed.join(', ')}`));
       } else if (typeof msg.topic === 'string' && msg.topic && p !== undefined) {
-        hub.setTag(`${prefix}/${msg.topic}`, p, quality, deadband);
+        hub.setTag(tagName(msg.topic), p, quality, deadband);
       } else return done(new Error('tessera-tags: send an object payload, or msg.topic with a value'));
       done();
     });

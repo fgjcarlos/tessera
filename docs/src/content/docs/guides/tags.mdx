@@ -13,7 +13,7 @@ Tessera does not talk to devices: use the Node-RED driver nodes for OPC UA, Modb
 
 ## The `tessera-tags` node
 
-It has three settings, **Name**, **No data after** (the stale timeout, below) and **Deadband** (see *Many tags, fast sources*), and no output. The full name of a tag is `<node name>/<key>`.
+It has the settings **Name**, **No data after** (the stale timeout, below), **Deadband** (see *Many tags, fast sources*), **Aliases** and **Known tags** (both below), and no output. The full name of a tag is `<node name>/<key>`.
 
 | You send | Result |
 |---|---|
@@ -23,11 +23,48 @@ It has three settings, **Name**, **No data after** (the stale timeout, below) an
 
 A `Buffer` payload is a scalar, not an object of tags: it needs a `msg.topic`. Anything else is an error in the Node-RED log and changes nothing. If one value of an object cannot be stored (a circular object, a BigInt), the other keys are still set and the error names the failing keys. The table keeps an object value as the browser would get it (the JSON form): a `Buffer` is stored as `{ "type": "Buffer", "data": [99, 100] }`, `toJSON()` is honoured and function properties are dropped. A value that has no JSON form (a function, a circular object, a BigInt) cannot be stored.
 
-Use one node per source, with a different name each, so two PLCs can both have a `Run` tag. Two `tessera-tags` nodes with the same name share the prefix and write the same tags.
+Use one node per source, with a different name each, so two PLCs can both have a `Run` tag. Two `tessera-tags` nodes with the same name share the prefix and write the same tags (the last message wins); both show a yellow status, *"name" also used by another tags node*, until one is renamed or removed.
+
+### Aliases
+
+OPC UA node ids and MQTT topics make poor names. The **Aliases** table maps a `topic → name`: a `msg.topic` or an object key that has a row becomes `<node name>/<name>`, and every other key keeps its own name.
+
+| Alias row | You send | Tag |
+|---|---|---|
+| `ns=2;s=Pump1.Run` → `P101_Run` | `msg.topic = "ns=2;s=Pump1.Run"`, `msg.payload = true` | `PLC1/P101_Run` |
+| `plant/tank1/level` → `Tank1_Level` | `msg.payload = { "plant/tank1/level": 62.3, "Mode": "auto" }` | `PLC1/Tank1_Level` and `PLC1/Mode` |
+
+Both topic and name must be non-empty text. A row that is not (only possible when editing the flow JSON by hand) is skipped with one warning in the Node-RED log, and **for a repeated topic the last row wins**. The match is exact and case-sensitive.
+
+### Known tags
+
+The table lists every tag it has seen. To have tags before their first value (drivers that cannot browse, such as register-based protocols), import a list in the node's dialog: choose a file or paste text, then **Import**. The dialog shows how many tags are known; **Clear** empties the list, **OK** keeps it in the node (it is saved with the flow, in the `tagList` property).
+
+```csv
+name,type,unit,description
+P101_Run,boolean,,"Pump 101, running"
+Tank1_Level,number,%,"Main tank level"
+```
+
+```json
+[
+  { "name": "P101_Run", "type": "boolean", "description": "Pump 101, running" },
+  { "name": "Tank1_Level", "type": "number", "unit": "%" }
+]
+```
+
+- CSV needs a header row with a `name` column; `type`, `unit` and `description` are optional, the order is free and empty header columns (trailing commas from a spreadsheet) are ignored. Fields are separated by commas; a field with a comma, a quote or a line break is quoted and a quote inside is doubled (`""`). A malformed quote rejects the whole file, and so does a file separated by semicolons or tabs (a spreadsheet export in some locales): the error says columns must be separated by commas. JSON is an array of objects; a row that is not an object is rejected.
+- **A `name` is a key after the node name** (and after the alias), like the keys you send: `P101_Run` on the node `PLC1` is the tag `PLC1/P101_Run`. A leading `<node name>/` is accepted and removed, so `PLC1/P101_Run` and `P101_Run` are the same tag on the node `PLC1`, and a list can be moved to another source by renaming the node.
+- Rows are read defensively: at most 5000 tags and 1 MB of text (the node applies the same limits to the list in the flow JSON, and logs a warning with the number of rows ignored); fields must be text (name up to 200 characters, description 500); a row with an empty name, a bad field, the wrong number of columns or a name that is already listed is **rejected and reported** (with its row number) while the others are imported. Importing replaces the previous list.
+- A listed tag exists from the deploy on with **no value yet**: its quality is `uncertain` and widgets bound to it show the **"No data"** overlay until the first value arrives, then it goes away. A redeploy keeps the values the tags already have. Its `type`, `unit` and `description` (the ones that are not empty) are the tag's `meta`, returned by the editor endpoint below (a listed tag without a type has no `type` there); the builder uses the type to pick a widget before there is a value.
+
+### When a tags node is removed
+
+When a `tessera-tags` node is **deleted or disabled** (not on a plain redeploy), nothing can update its tags any more, so they become *stale*: widgets bound to them show **"No data"** instead of the last value. The tags stay in the table (and in the lists of the editor and the builder) until Node-RED restarts; a new node with that name brings them back with its first value. If another node with the same name is still running, nothing changes.
 
 ## What the runtime does with a change
 
-The runtime keeps the table: for each tag its **value**, **quality** and the **time** of its last change. It survives a deploy, so a widget you add later finds the value already there.
+The runtime keeps the table: for each tag its **value**, **quality**, the **time** of its last change and optional **meta** (type, unit, description) from the known-tags list. It survives a deploy, so a widget you add later finds the value already there.
 
 Only a tag whose **value or quality changed** is processed: a PLC that sends the same 300 values every 100 ms sends the dashboard nothing until one of them changes.
 
@@ -60,7 +97,7 @@ A driver that polls hundreds of tags every 100 ms must not flood the browsers, s
 
 - **Coalescing, per widget.** A bound widget is fed every change (its stored state, and so what a browser opened later gets in `init`, is always the latest), but the `state` message it produces is sent **once per 100 ms window** with the latest value: a burst of 10 changes within the window is one message. The first value after a quiet period waits 100 ms at most. The window is fixed: the poll rate the feature is for, and short enough that an operator can't tell it from instant. The "No data" overlay is not delayed.
 - **Charts and tables keep every point.** A widget whose input *appends* (a chart's points, a table in append mode) is never coalesced: each value is its own `append`, as with a wire, so no point is lost.
-- **Deadband.** Set **Deadband** (absolute, `0` = off, the default) on the `tessera-tags` node and a number that moved **less than** the deadband from the stored value is ignored: the table and the widgets keep the old value and nothing is sent, but the message still counts as an update for **No data after**, so a steady sensor does not go stale. A move of exactly the deadband passes. The comparison is with the **stored** value, the last one that passed (never with the last one seen), so a slow drift of small steps still crosses the deadband instead of being held back forever. A **quality change** and a value that is not a number (text, booleans, `NaN`, objects) are never filtered.
+- **Deadband.** Set **Deadband** (absolute, `0` = off, the default; a non-finite value such as `Infinity` also means off) on the `tessera-tags` node and a number that moved **less than** the deadband from the stored value is ignored: the table and the widgets keep the old value and nothing is sent, but the message still counts as an update for **No data after**, so a steady sensor does not go stale. A move of exactly the deadband passes. The comparison is with the **stored** value, the last one that passed (never with the last one seen), so a slow drift of small steps still crosses the deadband instead of being held back forever. A **quality change** and a value that is not a number (text, booleans, `NaN`, objects) are never filtered.
 
 The node's deadband applies to every tag of the node; use another `tessera-tags` node (another name) for sources that need another one.
 
@@ -79,10 +116,6 @@ The runtime then sends every widget bound to the tag `props: { quality: "stale" 
 
 :::note
 A widget with **both** a wire and a tag shows the **last value received**, from either. It is allowed, not recommended.
-:::
-
-:::note
-In this version aliases and tag import are not available yet.
 :::
 
 ## In the builder

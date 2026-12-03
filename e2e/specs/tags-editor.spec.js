@@ -87,3 +87,31 @@ test('an extension widget (example-knob) has the Tag field too, and keeps `tag` 
   await page.locator('#node-dialog-ok').click();
   expect(await page.evaluate(() => RED.nodes.node('e2e_knob').tag)).toBe('ED/Run');
 });
+
+test('tags node dialog: add an alias, import a CSV (bad rows reported), OK keeps both in the node', async ({
+  page,
+}) => {
+  await openTesseraSidebar(page);
+  await edit(page, 'e2e_tg_node');
+  await page.getByRole('button', { name: 'alias' }).click();
+  await page.locator('#node-input-aliases-list .alias-topic').fill('ns=2;s=Pump1.Run');
+  await page.locator('#node-input-aliases-list .alias-name').fill('P101_Run');
+  await expect(page.locator('#tessera-tags-count')).toHaveText('0 tags known');
+  await page.locator('#tessera-tags-text').fill('name,type\nP101_Run,boolean\n,number\nTank1_Level,number');
+  await page.locator('#tessera-tags-import').click();
+  await expect(page.locator('#tessera-tags-count')).toHaveText('2 tags known');
+  await expect(page.locator('#tessera-tags-msg')).toContainText('row 2: name is empty');
+  await page.locator('#tessera-tags-text').fill('name\n"open');
+  await page.locator('#tessera-tags-import').click();
+  await expect(page.locator('#tessera-tags-msg')).toContainText('Not imported');
+  await expect(page.locator('#tessera-tags-count')).toHaveText('2 tags known'); // a failed import keeps the list
+  await page.locator('#node-dialog-ok').click();
+  const saved = await page.evaluate(() => {
+    const n = RED.nodes.node('e2e_tg_node');
+    return { aliases: n.aliases, names: n.tagList.map((t) => t.name) };
+  });
+  expect(saved).toEqual({
+    aliases: [{ topic: 'ns=2;s=Pump1.Run', name: 'P101_Run' }],
+    names: ['P101_Run', 'Tank1_Level'],
+  });
+});

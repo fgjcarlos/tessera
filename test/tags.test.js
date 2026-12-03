@@ -15,13 +15,17 @@ let server;
 let port;
 let hubRef;
 const adminGets = {}; // path -> handlers of the admin GET routes
+const adminPosts = {}; // and of the POST routes
 
 function fakeRED() {
   return {
     settings: { httpNodeRoot: '/' },
     server,
     httpNode: { use() {}, get() {} },
-    httpAdmin: { get: (path, ...handlers) => (adminGets[path] ||= handlers), post() {} },
+    httpAdmin: {
+      get: (path, ...handlers) => (adminGets[path] ||= handlers),
+      post: (path, ...handlers) => (adminPosts[path] ||= handlers),
+    },
     auth: { needsPermission: (perm) => Object.assign((_req, _res, next) => next(), { perm }) },
     log: { warn() {} },
     util: { cloneMessage: (m) => structuredClone(m) },
@@ -33,7 +37,10 @@ function fakeRED() {
         for (const k of ['on', 'emit', 'once', 'removeAllListeners', 'listeners']) node[k] = EventEmitter.prototype[k];
         node.id = config.id;
         node.send = () => {};
-        node.status = () => {};
+        node.status = (s) => {
+          node.lastStatus = s;
+        };
+        node.warn = (w) => (node.warnings ||= []).push(String(w));
         node.error = (e) => {
           throw e;
         };
@@ -355,7 +362,7 @@ test('stale: closing the node clears its timer', async () => {
   const s = source(0.1);
   const ws = await client();
   await input(s.node, { payload: { Run: true } });
-  s.node.emit('close');
+  s.node.emit('close', false, () => {});
   await sleep(300);
   assert.deepEqual(quality(ws, s.led.id), []);
 });
@@ -688,4 +695,422 @@ test('throughput: 500 tags updated 10 times in a burst reach a browser in a boun
   assert.ok(total < 5000, `${total} messages: less than one per change`);
   for (const w of widgets) assert.equal(states(ws, w.id).at(-1).state.value, 9);
   for (const w of widgets) w.emit('close');
+});
+
+// ------------------------------------------------------------------ aliases, known tags, lifecycle (T6)
+const importList = (text) => {
+  const [guard, handler] = adminPosts['/tessera/tags/import'];
+  let body;
+  handler({ body: { text } }, { json: (b) => (body = b) });
+  return { guard, body };
+};
+const parse = (text) => importList(text).body;
+const close = (node, removed) => node.emit('close', removed, () => {});
+
+test('aliases: an aliased msg.topic and an aliased object key become <node name>/<alias>; others are unchanged', async () => {
+  const n = create('tessera-tags', {
+    name: 'AL',
+    aliases: [
+      { topic: 'ns=2;s=Pump1.Run', name: 'P101_Run' },
+      { topic: 'plant/tank1/level', name: 'Tank1_Level' },
+    ],
+  });
+  const a = led('AL/P101_Run');
+  const ws = await client();
+  await input(n, { topic: 'ns=2;s=Pump1.Run', payload: true });
+  await input(n, { payload: { 'plant/tank1/level': 62.3, Plain: 1 } });
+  await settle();
+  assert.equal(hubRef.tags.get('AL/P101_Run').value, true);
+  assert.equal(hubRef.tags.get('AL/Tank1_Level').value, 62.3);
+  assert.equal(hubRef.tags.get('AL/Plain').value, 1);
+  assert.equal(hubRef.tags.has('AL/ns=2;s=Pump1.Run'), false);
+  assert.equal(hubRef.tags.has('AL/plant/tank1/level'), false);
+  assert.deepEqual(states(ws, a.id), [{ t: 'state', id: a.id, state: { value: true } }]);
+});
+
+test('aliases: a duplicate topic is last-wins; rows with a non-string or empty topic or name are skipped with one warning', async () => {
+  const n = create('tessera-tags', {
+    name: 'AD',
+    aliases: [
+      { topic: 'x', name: 'First' },
+      { topic: 'x', name: 'Second' },
+      { topic: '', name: 'Empty' },
+      { topic: 'y', name: '  ' },
+      { topic: 5, name: 'Num' },
+      { topic: 'z' },
+      null,
+      'text',
+      { topic: '__proto__', name: 'Proto' },
+    ],
+  });
+  await input(n, { payload: { x: 1, y: 2, z: 3, 5: 4 } });
+  assert.equal(hubRef.tags.get('AD/Second').value, 1);
+  assert.equal(hubRef.tags.has('AD/First'), false);
+  for (const k of ['y', 'z', '5']) assert.ok(hubRef.tags.has(`AD/${k}`), `${k} is not aliased`);
+  assert.equal(n.warnings.length, 1);
+  assert.match(n.warnings[0], /6 aliases/);
+  await input(n, { topic: '__proto__', payload: 7 });
+  assert.equal(hubRef.tags.get('AD/Proto').value, 7);
+  const bad = create('tessera-tags', { name: 'AB', aliases: 'nope' }); // not a list: no aliases, no crash
+  await input(bad, { topic: 'x', payload: 1 });
+  assert.ok(hubRef.tags.has('AB/x'));
+});
+
+test('import CSV: header in any order and case, quoted fields (comma, escaped quote, newline), CRLF, BOM', () => {
+  const csv =
+    '\uFEFFType,NAME,Unit,Description\r\n' +
+    'boolean,P101_Run,,"Pump 101, running"\r\n' +
+    'number,Tank1_Level,%,"The ""main"" tank\nlevel"\r\n' +
+    '\r\n' +
+    ',Mode,,\r\n';
+  const r = parse(csv);
+  assert.equal(r.error, null);
+  assert.deepEqual(r.rejected, []);
+  assert.deepEqual(r.tags, [
+    { name: 'P101_Run', type: 'boolean', unit: '', description: 'Pump 101, running' },
+    { name: 'Tank1_Level', type: 'number', unit: '%', description: 'The "main" tank\nlevel' },
+    { name: 'Mode', type: '', unit: '', description: '' },
+  ]);
+  assert.equal(importList(csv).guard.perm, 'flows.write');
+});
+
+test('import CSV: only name is required; extra columns are ignored', () => {
+  assert.deepEqual(
+    parse('name,extra\nA,1\nB,2').tags.map((t) => t.name),
+    ['A', 'B'],
+  );
+});
+
+test('import JSON: an array of objects; missing fields are empty', () => {
+  const r = parse('[{"name":"A","type":"number","unit":"bar"},{"name":"B","description":"d"}]');
+  assert.equal(r.error, null);
+  assert.deepEqual(r.tags, [
+    { name: 'A', type: 'number', unit: 'bar', description: '' },
+    { name: 'B', type: '', unit: '', description: 'd' },
+  ]);
+});
+
+test('import: bad rows are rejected with their row number and the good ones are kept', () => {
+  const r = parse(
+    [
+      'name,type',
+      'Good,number',
+      ',number', // empty name
+      'Good,boolean', // duplicate
+      'TooMany,number,extra', // wrong number of columns
+      `${'x'.repeat(201)},number`, // name too long
+      'Last,boolean',
+    ].join('\n'),
+  );
+  assert.deepEqual(
+    r.tags.map((t) => t.name),
+    ['Good', 'Last'],
+  );
+  assert.deepEqual(
+    r.rejected.map((x) => x.row),
+    [2, 3, 4, 5],
+  );
+  assert.match(r.rejected[0].reason, /name is empty/);
+  assert.match(r.rejected[1].reason, /duplicate/);
+  assert.match(r.rejected[2].reason, /columns/);
+  assert.match(r.rejected[3].reason, /longer/);
+  const j = parse('[{"name":"A"},{"name":5},{"type":"x"},[1],null,"s",{"name":"B","unit":3}]');
+  assert.deepEqual(
+    j.tags.map((t) => t.name),
+    ['A'],
+  );
+  assert.deepEqual(
+    j.rejected.map((x) => x.row),
+    [2, 3, 4, 5, 6, 7],
+  );
+});
+
+test('import: input that cannot be read is an error and no tags, never a throw', () => {
+  const fail = (text, re) => {
+    const r = parse(text);
+    assert.match(r.error, re, String(text).slice(0, 30));
+    assert.deepEqual(r.tags, []);
+  };
+  fail(undefined, /text/);
+  fail(42, /text/);
+  fail('   ', /empty/);
+  fail('[{"name":', /JSON/);
+  fail('type,unit\nnumber,%', /name/); // no name column
+  fail('name,name\nA,B', /name/); // twice
+  fail('name\n"open', /quote/);
+  fail('name\nA"b', /quote/);
+  fail('name\n"a"b', /quote/);
+  fail('x'.repeat(1_000_001), /larger/);
+  fail(`[${'{"name":"a"},'.repeat(5000)}{"name":"b"}]`, /5000/);
+  fail('name\n' + 'a\n'.repeat(5001), /5000/);
+  let body;
+  adminPosts['/tessera/tags/import'][1]({}, { json: (b) => (body = b) }); // no body at all
+  assert.match(body.error, /text/);
+});
+
+test('known tags: listed tags exist before the first value with no value, meta and the No data overlay', async () => {
+  const n = create('tessera-tags', {
+    name: 'KN',
+    tagList: [
+      { name: 'Run', type: 'boolean', unit: '', description: 'Pump running' },
+      { name: 'Level', type: 'number', unit: '%', description: '' },
+      { name: 'Run', type: 'string' }, // duplicate in the config: ignored
+      { name: '' },
+      { name: 7 },
+    ],
+  });
+  assert.equal(n.warnings.length, 1);
+  assert.match(n.warnings[0], /3 tags/);
+  assert.equal(hubRef.tags.get('KN/Run').value, undefined);
+  assert.equal(hubRef.tags.get('KN/Run').quality, 'uncertain');
+  assert.deepEqual(hubRef.tags.get('KN/Run').meta, { type: 'boolean', description: 'Pump running' });
+  assert.deepEqual(hubRef.tags.get('KN/Level').meta, { type: 'number', unit: '%' });
+  // listed by the endpoint, with meta, and the type from meta while there is no value
+  const { body } = listTags({ q: 'kn/' });
+  assert.deepEqual(
+    body.tags.map((t) => [t.name, t.type, t.quality]),
+    [
+      ['KN/Level', 'number', 'stale'],
+      ['KN/Run', 'boolean', 'stale'],
+    ],
+  );
+  assert.deepEqual(body.tags[1].meta, { type: 'boolean', description: 'Pump running' });
+  // a widget bound before the first value: No data, no value, until it arrives
+  const early = led('KN/Run');
+  assert.equal(propsOf(early.id).quality, 'stale');
+  const ws = await client();
+  assert.equal(ws.init.widgets.find((w) => w.id === early.id).props.quality, 'stale');
+  assert.equal(valueOf(ws.init, early.id), null);
+  assert.deepEqual(states(ws, early.id), []);
+  await input(n, { payload: { Run: true } });
+  await settle();
+  assert.deepEqual(quality(ws, early.id), [null]);
+  assert.equal(propsOf(early.id).quality, null);
+  assert.deepEqual(states(ws, early.id), [{ t: 'state', id: early.id, state: { value: true } }]);
+  // a redeploy keeps the value and takes the new meta
+  const again = create('tessera-tags', { name: 'KN', tagList: [{ name: 'Run', type: 'boolean', unit: 'x' }] });
+  assert.equal(hubRef.tags.get('KN/Run').value, true);
+  assert.equal(hubRef.tags.get('KN/Run').quality, 'good');
+  assert.deepEqual(hubRef.tags.get('KN/Run').meta, { type: 'boolean', unit: 'x' });
+  close(again, false);
+});
+
+test('known tags: a first value with quality uncertain also clears the overlay; the stale timeout applies afterwards', async () => {
+  const n = create('tessera-tags', { name: 'KU', staleTimeout: 0.15, tagList: [{ name: 'V' }] });
+  const w = led('KU/V');
+  const ws = await client();
+  await input(n, { topic: 'V', payload: 1, quality: 'uncertain' });
+  await sleep(50);
+  assert.deepEqual(quality(ws, w.id), [null]);
+  await sleep(350);
+  assert.deepEqual(quality(ws, w.id), [null, 'stale']);
+  close(n, false);
+});
+
+test('known tags: a name in the list is the key after the alias', async () => {
+  const n = create('tessera-tags', {
+    name: 'KA',
+    aliases: [{ topic: 'ns=2;s=A', name: 'Pump' }],
+    tagList: [{ name: 'Pump', type: 'boolean' }],
+  });
+  await input(n, { topic: 'ns=2;s=A', payload: true });
+  assert.equal(hubRef.tags.get('KA/Pump').value, true);
+  assert.equal(hubRef.tags.get('KA/Pump').meta.type, 'boolean');
+  assert.equal(hubRef.tags.has('KA/ns=2;s=A'), false);
+});
+
+test('removed node: its tags (its prefix only) go stale and stay in the table; a redeploy does not', async () => {
+  const a = create('tessera-tags', { name: 'RM' });
+  const b = create('tessera-tags', { name: 'RM2' });
+  const wa = led('RM/Run');
+  const wb = led('RM2/Run');
+  const ws = await client();
+  await input(a, { payload: { Run: true, Other: 1 } });
+  await input(b, { payload: { Run: true } });
+  close(a, false); // redeploy
+  await sleep(50);
+  assert.deepEqual(quality(ws, wa.id), []);
+  assert.equal(hubRef.tags.get('RM/Run').stale, false);
+  const a2 = create('tessera-tags', { name: 'RM' }); // the redeployed node
+  close(a2, true); // deleted
+  await sleep(50);
+  assert.deepEqual(quality(ws, wa.id), ['stale']);
+  assert.equal(propsOf(wa.id).quality, 'stale');
+  assert.equal(hubRef.tags.get('RM/Run').value, true, 'kept in the table, not shown');
+  assert.equal(hubRef.tags.get('RM/Other').stale, true);
+  assert.deepEqual(quality(ws, wb.id), [], 'RM2 is not RM');
+  const a3 = create('tessera-tags', { name: 'RM' }); // a new node with that name brings them back
+  await input(a3, { payload: { Run: true } });
+  await sleep(50);
+  assert.deepEqual(quality(ws, wa.id), ['stale', null]);
+});
+
+test('removed node: not while another node with the same name is alive', async () => {
+  const a = create('tessera-tags', { name: 'RS' });
+  const b = create('tessera-tags', { name: 'RS' });
+  await input(a, { payload: { Run: true } });
+  close(b, true);
+  assert.equal(hubRef.tags.get('RS/Run').stale, false);
+  close(a, true);
+  assert.equal(hubRef.tags.get('RS/Run').stale, true);
+});
+
+test('two nodes with the same name: a yellow status on both, cleared when one goes; the tags are shared', async () => {
+  const a = create('tessera-tags', { name: 'DUP' });
+  assert.equal(a.lastStatus, undefined);
+  const b = create('tessera-tags', { name: 'DUP' });
+  for (const n of [a, b]) {
+    assert.equal(n.lastStatus.fill, 'yellow');
+    assert.equal(n.lastStatus.shape, 'ring');
+    assert.match(n.lastStatus.text, /DUP.*another tags node/);
+  }
+  await input(a, { payload: { Run: 1 } });
+  await input(b, { payload: { Run: 2 } });
+  assert.equal(hubRef.tags.get('DUP/Run').value, 2);
+  assert.equal(create('tessera-tags', { name: 'DUP2' }).lastStatus, undefined, 'a longer name is another name');
+  close(b, false);
+  assert.deepEqual(a.lastStatus, {});
+  const c = create('tessera-tags', { name: 'DUP' }); // the redeploy of b
+  assert.equal(a.lastStatus.fill, 'yellow');
+  close(c, false);
+  close(a, false);
+});
+
+test('deadband: Infinity is off, not "everything is small"', async () => {
+  for (const [i, deadband] of [Infinity, '1e999'].entries()) {
+    const n = create('tessera-tags', { name: `DI${i}`, deadband });
+    await input(n, { payload: { V: 1 } });
+    await input(n, { payload: { V: 1000 } });
+    assert.equal(hubRef.tags.get(`DI${i}/V`).value, 1000, String(deadband));
+  }
+  hubRef.setTag('DIX/V', 1);
+  hubRef.setTag('DIX/V', NaN, 'good', NaN);
+  hubRef.setTag('DIX/V', 5, 'good', Infinity); // the hub too
+  assert.equal(hubRef.tags.get('DIX/V').value, 5);
+});
+
+// ------------------------------------------------------------------ T6 verifier follow-up
+const tagsOf = (prefix) => [...hubRef.tags.keys()].filter((k) => k.startsWith(prefix));
+
+test('config tagList: the same caps as an import: 5000 rows, one warning for the rest, field caps', () => {
+  const rows = Array.from({ length: 6000 }, (_, i) => ({ name: `T${i}` }));
+  const n = create('tessera-tags', { name: 'CAP', tagList: rows });
+  assert.equal(tagsOf('CAP/').length, 5000);
+  assert.equal(hubRef.tags.has('CAP/T5000'), false);
+  assert.equal(n.warnings.length, 1);
+  assert.match(n.warnings[0], /1000 tags ignored.*cap/);
+  const f = create('tessera-tags', {
+    name: 'CAPF',
+    tagList: [
+      { name: 'ok' },
+      { name: 'x'.repeat(201) },
+      { name: 'a', type: 'x'.repeat(33) },
+      { name: 'b', unit: 'x'.repeat(33) },
+      { name: 'c', description: 'x'.repeat(501) },
+    ],
+  });
+  assert.deepEqual(tagsOf('CAPF/'), ['CAPF/ok']);
+  assert.match(f.warnings[0], /4 tags ignored/);
+  close(n, false);
+  close(f, false);
+});
+
+test('hostile import text never throws or pollutes: prototype names, deep JSON, huge rows', () => {
+  const texts = [
+    '[{"__proto__":{"name":"x"}},{"name":"__proto__"},{"name":"constructor","type":"prototype"}]',
+    '__proto__,name\n{"polluted":1},a\nb,__proto__',
+    'name,__proto__\nconstructor,{}',
+    '['.repeat(200000),
+    `[${'['.repeat(100000)}${']'.repeat(100000)}]`,
+    `name\n${',,,,'.repeat(100000)}`,
+    'name,type\n' + '"'.repeat(999),
+    '\u0000\u0001,\n"\n"',
+  ];
+  for (const text of texts) {
+    const r = parse(text);
+    assert.ok(Array.isArray(r.tags) && Array.isArray(r.rejected), text.slice(0, 20));
+  }
+  assert.equal({}.polluted, undefined);
+  assert.equal(Object.prototype.name, undefined);
+  assert.deepEqual(
+    parse(texts[0]).tags.map((t) => t.name),
+    ['__proto__', 'constructor'],
+  );
+});
+
+test('hostile config neither throws nor pollutes: not a list, rows of every shape, prototype names', () => {
+  for (const tagList of ['x', 5, null, {}, { length: 3 }, [null, 5, 'x', [], [1], true, { name: { toString: 1 } }]]) {
+    const n = create('tessera-tags', { name: 'HC', tagList });
+    close(n, false);
+  }
+  const n = create('tessera-tags', {
+    name: 'HP',
+    tagList: [{ name: '__proto__' }, { name: 'constructor', type: '__proto__' }],
+  });
+  assert.deepEqual(tagsOf('HP/'), ['HP/__proto__', 'HP/constructor']);
+  assert.equal(Object.prototype.type, undefined);
+  close(n, false);
+});
+
+test('import CSV: empty header columns are ignored (trailing commas from a spreadsheet)', () => {
+  const r = parse('name,type,,\nA,number,,\nB,,x,y');
+  assert.equal(r.error, null);
+  assert.deepEqual(
+    r.tags.map((t) => [t.name, t.type]),
+    [
+      ['A', 'number'],
+      ['B', ''],
+    ],
+  );
+});
+
+test('import CSV: a semicolon or tab separated file is a clear error that names the comma', () => {
+  for (const text of ['name;type;unit\nA;number;%', 'name\ttype\nA\tnumber']) {
+    const r = parse(text);
+    assert.match(r.error, /separated by commas/);
+    assert.deepEqual(r.tags, []);
+  }
+});
+
+test('import JSON: a row that is text is rejected as "not an object" and never echoed', () => {
+  const r = parse('["secret-text",{"name":"A"}]');
+  assert.deepEqual(r.rejected, [{ row: 1, reason: 'not an object' }]);
+  assert.deepEqual(
+    r.tags.map((t) => t.name),
+    ['A'],
+  );
+});
+
+test('editor endpoint: a listed tag without a type has no type (never the text "undefined")', () => {
+  create('tessera-tags', { name: 'UT', tagList: [{ name: 'Plain' }, { name: 'Typed', type: 'number' }] });
+  const body = JSON.parse(JSON.stringify(listTags({ q: 'ut/' }).body)); // what the editor receives
+  const plain = body.tags.find((t) => t.name === 'UT/Plain');
+  assert.equal('type' in plain, false);
+  assert.equal(body.tags.find((t) => t.name === 'UT/Typed').type, 'number');
+  assert.equal(JSON.stringify(body).includes('undefined'), false);
+});
+
+test('known tags: a leading <node name>/ in a listed name is removed, so a full name is the same tag', () => {
+  const n = create('tessera-tags', {
+    name: 'FN',
+    tagList: [{ name: 'FN/Run', type: 'boolean' }, { name: 'Level' }, { name: 'FN/' }, { name: 'FN/Level' }],
+  });
+  assert.deepEqual(tagsOf('FN/').sort(), ['FN/Level', 'FN/Run']);
+  assert.equal(hubRef.tags.get('FN/Run').meta.type, 'boolean');
+  close(n, false);
+});
+
+test('close: done is called even when the removed-node sweep throws', () => {
+  const n = create('tessera-tags', { name: 'CD' });
+  const real = hubRef.staleAll;
+  hubRef.staleAll = () => {
+    throw new Error('boom');
+  };
+  let done = 0;
+  try {
+    assert.throws(() => n.emit('close', true, () => done++), /boom/);
+  } finally {
+    hubRef.staleAll = real;
+  }
+  assert.equal(done, 1);
 });

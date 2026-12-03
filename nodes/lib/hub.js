@@ -22,6 +22,118 @@ const REGION_IDS = Object.keys(REGIONS);
 
 const DIST = path.join(__dirname, '..', '..', 'dist');
 
+// ---------------------------------------------------------------- tag lists (#158 S6)
+// A list of known tags (name, type, unit, description), from the editor's CSV/JSON import or from a node's config.
+// Everything here is a trust boundary: it never throws, caps its input and says why a row was rejected.
+const LIST_MAX_CHARS = 1_000_000;
+const LIST_MAX_ROWS = 5000;
+const LIST_FIELDS = { name: 200, type: 32, unit: 32, description: 500 }; // field -> max length
+const LIST_COLUMNS = Object.keys(LIST_FIELDS);
+
+// Strict RFC 4180 CSV with commas: a quote opens a field only at its start and is escaped by doubling.
+// -> { rows: string[][] } or { error }. A broken quote cannot be resynchronised, so it fails the whole import.
+function parseCsv(text) {
+  const rows = [];
+  let row = [];
+  let field = '';
+  let quoted = false;
+  let closed = false; // a quoted field just ended: only , or a line break may follow
+  const endField = () => {
+    row.push(field);
+    field = '';
+    closed = false;
+  };
+  const endRow = () => {
+    endField();
+    rows.push(row);
+    row = [];
+  };
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (quoted) {
+      if (c !== '"') field += c;
+      else if (text[i + 1] === '"') ((field += '"'), i++);
+      else ((quoted = false), (closed = true));
+    } else if (c === ',') endField();
+    else if (c === '\n' || c === '\r') {
+      if (c === '\r' && text[i + 1] === '\n') i++;
+      endRow();
+    } else if (closed) return { error: 'invalid CSV: text after a closing quote' };
+    else if (c === '"') {
+      if (field) return { error: 'invalid CSV: a quote inside an unquoted field' };
+      quoted = true;
+    } else field += c;
+  }
+  if (quoted) return { error: 'invalid CSV: a quote is never closed' };
+  if (field || row.length || closed) endRow();
+  return { rows };
+}
+
+// One raw row (an object, or an Error for a CSV row that was already bad) -> { tag } or { error }.
+function listRow(o) {
+  if (o instanceof Error) return { error: o.message };
+  if (!o || typeof o !== 'object' || Array.isArray(o)) return { error: 'not an object' };
+  const tag = {};
+  for (const [k, max] of Object.entries(LIST_FIELDS)) {
+    const v = o[k] ?? '';
+    if (typeof v !== 'string') return { error: `${k} must be text` };
+    tag[k] = v.trim();
+    if (tag[k].length > max) return { error: `${k} is longer than ${max} characters` };
+  }
+  return tag.name ? { tag } : { error: 'name is empty' };
+}
+
+// Raw rows -> { tags, rejected: [{ row (1-based), reason }], dropped }. Every path (import, node config) gets the same
+// caps: rows beyond LIST_MAX_ROWS are not read (`dropped` counts them). The first of a duplicate name wins.
+function cleanTagList(rows) {
+  const tags = [];
+  const rejected = [];
+  const names = new Set();
+  const all = Array.isArray(rows) ? rows : [];
+  all.slice(0, LIST_MAX_ROWS).forEach((raw, i) => {
+    const { tag, error } = listRow(raw);
+    const reason = error || (names.has(tag.name) && `duplicate name ${tag.name}`);
+    if (reason) rejected.push({ row: i + 1, reason });
+    else (names.add(tag.name), tags.push(tag));
+  });
+  return { tags, rejected, dropped: Math.max(0, all.length - LIST_MAX_ROWS) };
+}
+
+// Text (a JSON array of objects, or CSV with a header that has a `name` column) -> { tags, rejected, error }.
+function parseTagList(text) {
+  const fail = (error) => ({ tags: [], rejected: [], error });
+  if (typeof text !== 'string') return fail('the list is not text');
+  if (text.length > LIST_MAX_CHARS) return fail(`the list is larger than ${LIST_MAX_CHARS} characters`);
+  const src = text.trim(); // trim also drops a BOM;
+  if (!src) return fail('the list is empty');
+  let rows;
+  if (src[0] === '[') {
+    try {
+      rows = JSON.parse(src);
+    } catch {
+      return fail('invalid JSON');
+    }
+  } else {
+    const csv = parseCsv(src);
+    if (csv.error) return fail(csv.error);
+    const head = csv.rows[0].map((h) => h.trim().toLowerCase());
+    if (head.length === 1 && /[;\t]/.test(head[0]))
+      return fail('columns must be separated by commas, not semicolons or tabs');
+    const named = head.filter(Boolean); // empty header columns (trailing commas) are ignored
+    if (!named.includes('name') || new Set(named).size < named.length) return fail('the header needs one name column');
+    rows = csv.rows
+      .slice(1)
+      .filter((r) => r.length > 1 || r[0] !== '') // blank lines
+      .map((r) =>
+        r.length === head.length
+          ? Object.fromEntries(head.map((h, i) => [h, r[i]]).filter(([h]) => h))
+          : new Error('wrong number of columns'),
+      );
+  }
+  if (rows.length > LIST_MAX_ROWS) return fail(`more than ${LIST_MAX_ROWS} tags`);
+  return { ...cleanTagList(rows), error: null };
+}
+
 // One hub per Node-RED runtime, even when an extension package (#69) brings
 // its own copy of this module (e.g. a nested node_modules): the copies find it here.
 const SHARED = Symbol.for('@fgjcarlos/node-red-tessera/hub');
@@ -39,7 +151,7 @@ function init(RED) {
     extensions: new Map(), // type -> { type, dir, file, version, catalog, serve }: extension packages (#69)
     clients: new Map(), // clientId -> ws
     // Tags (#158): name -> { value, quality, ts, meta }. It outlives deploys: a widget created later still finds its value.
-    // `meta` ({ type, unit, description }) is empty until #158 T6; the other fields are described at setTag.
+    // `meta` is { type, unit, description } (only the non-empty ones) for a listed tag, else {}; the fields are described at setTag.
     tags: new Map(),
     tagBindings: new Map(), // tag name -> Set of widgets bound to it (config `tag`)
     // Coalescing window for the `state` a tag feed produces (#158 S5), per widget. A state change is a few hundred
@@ -95,6 +207,7 @@ function init(RED) {
       const small =
         known &&
         deadband > 0 &&
+        deadband < Infinity && // an infinite deadband is off, not "everything is small"
         known.quality === quality &&
         Number.isFinite(stored) &&
         Number.isFinite(known.value) &&
@@ -127,13 +240,32 @@ function init(RED) {
           next = next === null ? left : Math.min(next, left);
           continue;
         }
-        const shownBefore = hub.shown(tag);
-        tag.stale = true;
-        const shownNow = hub.shown(tag);
-        if (shownNow !== shownBefore) for (const w of hub.tagBindings.get(name) || []) hub.show(w, shownNow);
+        hub.markStale(name, tag);
       }
       return next;
     },
+    markStale(name, tag) {
+      const shownBefore = hub.shown(tag);
+      tag.stale = true;
+      const shownNow = hub.shown(tag);
+      if (shownNow !== shownBefore) for (const w of hub.tagBindings.get(name) || []) hub.show(w, shownNow);
+    },
+    // A removed tags node (#158 T6): every tag named `prefix…` goes stale at once. They stay in the table.
+    staleAll(prefix) {
+      for (const [name, tag] of hub.tags) if (name.startsWith(prefix) && !tag.stale) hub.markStale(name, tag);
+    },
+    // Known tags (#158 S6, `list` from cleanTagList): a new one has no value yet and is stale, so the "No data" overlay
+    // shows until the first value (setTag clears it). A tag that exists keeps its value and takes the meta.
+    declareTags(prefix, list) {
+      for (const { name, type, unit, description } of list) {
+        const meta = Object.fromEntries(Object.entries({ type, unit, description }).filter(([, v]) => v));
+        const known = hub.tags.get(prefix + name);
+        if (known) known.meta = meta;
+        else hub.tags.set(prefix + name, { value: undefined, quality: 'uncertain', ts: 0, seen: 0, stale: true, meta });
+      }
+    },
+    parseTagList,
+    cleanTagList,
     // The same path as a wire: a msg with payload = value, topic = tag name, no _client (the state is stored).
     // One clone per widget: an input() may keep the payload as its state or change it, and the table's copy must stay as is.
     // The widget is fed every change (its stored state, and so a late `init`, is always the latest), but the `state` message
@@ -283,6 +415,12 @@ function init(RED) {
   // Known tags for the editor's Tag field (#158 S7): read-only, flows.read like the icons. At most 100 come back
   // (names containing ?q in any case, sorted); `total` says how many matched. ?value=1 adds each tag's current value
   // (the builder's Tags panel, through the editor: admin-only like the rest); the Tag field does not ask for it.
+  // The editor's import of a tag list (the dialog reads the file and sends its text here, so the parser is the
+  // runtime's one): { text } -> { tags, rejected, error }. Nothing is stored; the dialog keeps the list in the node.
+  RED.httpAdmin.post('/tessera/tags/import', RED.auth.needsPermission('flows.write'), (req, res) =>
+    res.json(parseTagList(req.body?.text)),
+  );
+
   RED.httpAdmin.get('/tessera/tags', RED.auth.needsPermission('flows.read'), (req, res) => {
     const q = String(req.query.q ?? '').toLowerCase();
     const found = [...hub.tags]
@@ -291,7 +429,8 @@ function init(RED) {
     const tags = found.slice(0, 100).map(([name, t]) => ({
       name,
       quality: t.stale ? 'stale' : t.quality,
-      type: Array.isArray(t.value) ? 'array' : t.value === null ? 'null' : typeof t.value,
+      // a listed tag with no value yet has the type it was listed with, or none (JSON drops the key)
+      type: t.ts === 0 ? t.meta.type : Array.isArray(t.value) ? 'array' : t.value === null ? 'null' : typeof t.value,
       ...(req.query.value === '1' ? { value: t.value } : {}),
       ...(Object.keys(t.meta).length ? { meta: t.meta } : {}),
     }));
@@ -418,7 +557,7 @@ function init(RED) {
         hub.tagBindings.get(tag).add(w);
         const known = hub.tags.get(tag);
         if (known) {
-          hub.feedTag(w, tag, known.value);
+          if (known.ts) hub.feedTag(w, tag, known.value); // a listed tag has no value yet (ts 0)
           // the broadcast is harmless: a browser that does not know this widget yet ignores a props message
           if (hub.shown(known)) hub.show(w, hub.shown(known));
         }

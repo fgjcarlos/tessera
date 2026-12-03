@@ -87,7 +87,7 @@
         $.getJSON('tessera/tags', { q: q }).done(function (r) {
           if (q !== last) return; // an answer to an older query
           done(r.tags.map(function (t) {
-            return { value: t.name, label: $('<div style="display:flex;justify-content:space-between;gap:12px">').append($('<span>').text(t.name), $('<span style="opacity:.6">').text(t.type + ' · ' + t.quality)) };
+            return { value: t.name, label: $('<div style="display:flex;justify-content:space-between;gap:12px">').append($('<span>').text(t.name), $('<span style="opacity:.6">').text((t.type ? t.type + ' · ' : '') + t.quality)) };
           }));
         }).fail(function () { done([]); });
       },
@@ -238,6 +238,8 @@
       name: { value: '', required: true },
       staleTimeout: { value: 0 },
       deadband: { value: 0 },
+      aliases: { value: [] },
+      tagList: { value: [] },
     },
     inputs: 1,
     outputs: 0,
@@ -245,6 +247,62 @@
     paletteLabel: 'tags',
     label: function () {
       return this.name || 'tags';
+    },
+    oneditprepare: function () {
+      // Aliases: topic → name rows (blank rows are dropped on save).
+      $('#node-input-aliases-list').css('min-height', '60px').editableList({
+        sortable: true,
+        removable: true,
+        addButton: 'alias',
+        header: $('<div style="display:flex; gap:6px; padding:4px 8px 4px 28px; font-size:11px; opacity:.7">').append('<span style="width:50%">topic or payload key</span><span>tag name (after the node name)</span>'),
+        addItem: function (row, i, a) {
+          a = a || {};
+          const wrap = $('<div style="display:flex; gap:6px; align-items:center">').appendTo(row);
+          $('<input type="text" class="alias-topic" placeholder="ns=2;s=Pump1.Run" style="width:50%">').val(a.topic || '').appendTo(wrap);
+          $('<input type="text" class="alias-name" placeholder="P101_Run" style="flex:1">').val(a.name || '').appendTo(wrap);
+        },
+      });
+      (this.aliases || []).forEach(function (a) { $('#node-input-aliases-list').editableList('addItem', a); });
+      // Known tags: the file or the pasted text goes to the runtime's parser (admin endpoint); the list is kept in this
+      // dialog and written to the node on OK. Importing replaces the list.
+      let list = (this.tagList || []).slice();
+      const show = function (msg) {
+        $('#tessera-tags-count').data('list', list).text(list.length + (list.length === 1 ? ' tag known' : ' tags known'));
+        $('#tessera-tags-msg').text(msg || '');
+      };
+      show();
+      const load = function (text) {
+        $.ajax({ url: 'tessera/tags/import', method: 'POST', contentType: 'application/json', data: JSON.stringify({ text: text }) })
+          .done(function (r) {
+            if (r.error) return show('Not imported: ' + r.error);
+            list = r.tags;
+            const bad = r.rejected.slice(0, 5).map(function (x) { return 'row ' + x.row + ': ' + x.reason; });
+            show(r.rejected.length ? r.rejected.length + ' rows rejected (' + bad.join('; ') + (r.rejected.length > 5 ? '; …' : '') + ')' : '');
+          })
+          .fail(function () { show('Not imported: the request failed'); });
+      };
+      $('#tessera-tags-import').on('click', function () { load($('#tessera-tags-text').val()); });
+      $('#tessera-tags-file').on('change', function () {
+        const file = this.files[0];
+        if (!file) return;
+        if (file.size > 1000000) return show('Not imported: the file is larger than 1 MB');
+        const reader = new FileReader();
+        reader.onload = function () { load(String(reader.result)); };
+        reader.readAsText(file);
+        this.value = '';
+      });
+      $('#tessera-tags-clear').on('click', function () { list = []; show(); });
+    },
+    oneditsave: function () {
+      const aliases = [];
+      $('#node-input-aliases-list').editableList('items').each(function () {
+        const r = $(this);
+        const topic = r.find('.alias-topic').val().trim();
+        const name = r.find('.alias-name').val().trim();
+        if (topic || name) aliases.push({ topic: topic, name: name });
+      });
+      this.aliases = aliases;
+      this.tagList = $('#tessera-tags-count').data('list'); // set by the import in oneditprepare
     },
   });
 
@@ -375,6 +433,13 @@
   <div class="form-tips">A tag that gets no message for this long (even with the same value) shows <b>No data</b> on its widgets. <code>0</code> (default) is off: keep it for a source that only sends changes (MQTT, OPC UA subscriptions). For a driver that polls, use a bit more than its poll interval.</div>
   <div class="form-row"><label for="node-input-deadband">Deadband</label><input type="number" id="node-input-deadband" style="width:80px" min="0" step="any"> <span style="opacity:.7">(0 = off)</span></div>
   <div class="form-tips">A number that moves less than this from the value the widgets show is ignored (it still counts as a message for <b>No data after</b>). Compared with the last value that was <i>accepted</i>, so a slow drift still gets through. Quality changes and values that are not numbers are never filtered.</div>
+  <div class="form-row"><label>Aliases</label><span style="opacity:.7">long ids → short tag names</span></div>
+  <div class="form-row node-input-aliases-row"><ol id="node-input-aliases-list"></ol></div>
+  <div class="form-tips">An aliased <code>msg.topic</code> or payload key becomes the tag <code>&lt;node name&gt;/&lt;name&gt;</code>, e.g. <code>ns=2;s=Pump1.Run</code> → <code>PLC1/P101_Run</code>. Other keys keep their own name. For a repeated topic the last row wins.</div>
+  <div class="form-row"><label>Known tags</label><b id="tessera-tags-count"></b> <button type="button" class="red-ui-button red-ui-button-small" id="tessera-tags-clear">Clear</button></div>
+  <div class="form-row"><label>Import</label><input type="file" id="tessera-tags-file" accept=".csv,.json,.txt,text/csv,application/json" style="width:70%"></div>
+  <div class="form-row"><label>&nbsp;</label><textarea id="tessera-tags-text" rows="4" style="width:70%" placeholder="or paste CSV (header: name,type,unit,description) or a JSON array of { name, type, unit, description }"></textarea> <button type="button" class="red-ui-button red-ui-button-small" id="tessera-tags-import">Import</button></div>
+  <div class="form-tips"><span id="tessera-tags-msg"></span> Listed tags exist before their first value and show <b>No data</b> until it arrives. Names are keys after the node name (<code>P101_Run</code> is <code>PLC1/P101_Run</code>). Importing replaces the list; <b>OK</b> keeps it in the node.</div>
 </script>
 
 <script type="text/html" data-help-name="tessera-tags">
@@ -393,6 +458,12 @@
   (their <code>tag</code> setting) exactly as a wire would. A widget with both a wire and a tag shows the last value received. The node has no output.</p>
   <h3>Many tags, fast sources</h3>
   <p>For each widget, a burst of changes within 100 ms reaches the browsers as <b>one</b> <code>state</code> with the latest value, so a source that polls hundreds of tags every 100 ms does not flood them. The first value after a quiet period is delayed by 100 ms at most. A chart or a table in append mode bound to a tag still gets every point. The optional <b>Deadband</b> (absolute, <code>0</code> = off) ignores a number that moved less than that from the value the widgets show; it is not a change, but the tag stays alive for <b>No data after</b>. Quality changes and values that are not numbers are never filtered.</p>
+  <h3>Aliases</h3>
+  <p>For ids too long to use as a name (OPC UA node ids, MQTT topics): a row <code>topic → name</code> turns that <code>msg.topic</code> or payload key into <code>&lt;node name&gt;/&lt;name&gt;</code>. Keys without a row keep their own name. Rows need a non-empty topic and name (others are skipped with a warning); for a repeated topic the last row wins.</p>
+  <h3>Known tags</h3>
+  <p>Import a list (CSV with a header row that has a <code>name</code> column and optionally <code>type</code>, <code>unit</code>, <code>description</code>, or a JSON array of objects with those fields) so the tags exist before their first value, for drivers that cannot browse. The list is kept in the node, up to 5000 tags and 1 MB; bad rows are rejected and reported, the rest is imported, and importing replaces the previous list. A name is a key after the node name and after the alias. A listed tag has no value and shows <b>No data</b> on its widgets until the first value arrives; its type, unit and description are available to the editor and the builder.</p>
+  <h3>Removed and duplicate nodes</h3>
+  <p>When the node is deleted or disabled (not on a redeploy), its tags show <b>No data</b> on their widgets and stay in the table. Two nodes with the same name share their tags: both show a yellow warning.</p>
   <h3>No data</h3>
   <p>A tag with no message (even an unchanged value) for <b>No data after</b> seconds, or with quality <code>bad</code>, is not shown as its last value: its widgets are dimmed and show a <b>No data</b> badge until a fresh value arrives. <code>0</code>, the default, turns the timeout off: set it only when the source sends periodically, to a bit more than its poll interval.</p>
 </script>

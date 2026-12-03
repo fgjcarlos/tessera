@@ -65,7 +65,11 @@ test('tag (#158): an optional config key of every grid widget, and the tessera-t
     name: { default: '', required: true },
     staleTimeout: { default: 0 },
     deadband: { default: 0 },
+    aliases: { default: [] },
+    tagList: { default: [] },
   });
+  assert.match(c.tags.aliases, /`aliases`/);
+  assert.match(c.tags.knownTags, /`tagList`/);
   assert.match(c.tags.binding, /`tag`/);
   assert.ok(c.nodeSets.sets.find((s) => s.core).types.includes('tessera-tags'));
 });
