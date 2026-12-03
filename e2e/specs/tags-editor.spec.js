@@ -149,3 +149,136 @@ test('tags node dialog: "+ alias" grows the list box, the rows stay inside it ab
     { topic: 'ns=2;s=Tank1.Level', name: 'Tank1_Level' },
   ]); // the blank new rows are dropped
 });
+
+// S16: the dropdown of the Tag field lists every tag, 50 at a time. `e2e_tg_big` writes 120 tags BIG/T001…BIG/T120 on
+// top of the other specs' tags, so the unfiltered list always has more than 100.
+const dropdown = (page) => page.locator('.red-ui-autoComplete-container');
+
+test('Tag field: opens on focus with 50 tags, loads 50 more at the bottom, typing filters, a pick is kept', async ({
+  page,
+  request,
+}) => {
+  await inject(request, 'e2e_tg_big');
+  await openTesseraSidebar(page);
+  await edit(page, 'e2e_tg_led');
+  const tag = page.locator('#dialog-form #node-input-tag');
+  await tag.focus(); // no typing needed
+  const items = dropdown(page).getByRole('option');
+  await expect(items).toHaveCount(50);
+  await expect(items.first()).toContainText(/(good|bad|stale|uncertain)$/); // name, then "type · quality" as before
+  await dropdown(page).evaluate((el) => el.scrollTo(0, el.scrollHeight));
+  await expect(items).toHaveCount(100);
+  await tag.fill('big/t04'); // T040…T049: typing filters and starts again from the top
+  await expect(items).toHaveCount(10);
+  await expect(items.first()).toContainText('BIG/T040');
+  await expect(items.first()).toContainText('number · good');
+  await items.filter({ hasText: 'BIG/T042' }).click();
+  await expect(tag).toHaveValue('BIG/T042');
+  await expect(dropdown(page)).toHaveCount(0);
+  await page.locator('#node-dialog-ok').click();
+  expect(await page.evaluate(() => RED.nodes.node('e2e_tg_led').tag)).toBe('BIG/T042');
+});
+
+test('Tag field by keyboard: arrows move, Enter picks, Escape closes the list and not the dialog', async ({
+  page,
+  request,
+}) => {
+  await inject(request, 'e2e_tg_big');
+  await openTesseraSidebar(page);
+  await edit(page, 'e2e_tg_led');
+  const tag = page.locator('#dialog-form #node-input-tag');
+  const items = dropdown(page).getByRole('option');
+  const filtered = page.waitForResponse((r) => r.url().includes('q=big%2Ft0')); // T001…T099, after the 200 ms debounce
+  await tag.fill('big/t0');
+  await filtered;
+  await expect(items).toHaveCount(50);
+  await tag.press('ArrowDown');
+  await tag.press('ArrowDown');
+  await tag.press('ArrowUp'); // the first one
+  await tag.press('Enter');
+  await expect(tag).toHaveValue('BIG/T001');
+  await expect(dropdown(page)).toHaveCount(0);
+  await expect(page.locator('#node-dialog-ok')).toBeVisible(); // Enter picked, it did not submit
+  await tag.fill('Free/Text'); // free text is allowed
+  await expect(dropdown(page)).toBeVisible();
+  await tag.press('Escape');
+  await expect(dropdown(page)).toHaveCount(0);
+  await expect(tag).toHaveValue('Free/Text');
+  await expect(page.locator('#node-dialog-ok')).toBeVisible();
+  await tag.click(); // a click opens it again
+  await expect(dropdown(page)).toBeVisible();
+  await page.locator('#node-dialog-cancel').click();
+  await expect(dropdown(page)).toHaveCount(0);
+});
+
+test('Tag field: the answer to an older filter never replaces the newest one', async ({ page, request }) => {
+  await inject(request, 'e2e_tg_big');
+  await openTesseraSidebar(page);
+  await edit(page, 'e2e_tg_led');
+  await page.route(/tessera\/tags\?.*q=big%2Ft01/, async (route) => {
+    await new Promise((r) => setTimeout(r, 1500)); // the first filter answers last
+    await route.continue();
+  });
+  const tag = page.locator('#dialog-form #node-input-tag');
+  const items = dropdown(page).getByRole('option');
+  await tag.fill('big/t01');
+  await expect(dropdown(page)).toBeVisible();
+  await tag.fill('big/t02'); // 200 ms later its request goes out, and is answered at once
+  await expect(items).toHaveCount(10);
+  await expect(items.first()).toContainText('BIG/T020');
+  await page.waitForTimeout(2000); // the slow answer for T01x has arrived by now and was dropped
+  await expect(items).toHaveCount(10);
+  await expect(items.first()).toContainText('BIG/T020');
+  await page.locator('#node-dialog-cancel').click();
+});
+
+test('Tag field: no list is left behind when the dialog closes, however it closes', async ({ page, request }) => {
+  await inject(request, 'e2e_tg_big');
+  await openTesseraSidebar(page);
+  const tag = page.locator('#dialog-form #node-input-tag');
+  await edit(page, 'e2e_tg_led');
+  await tag.focus();
+  await expect(dropdown(page).getByRole('option')).toHaveCount(50);
+  await page.locator('#node-dialog-cancel').click();
+  await expect(page.locator('#dialog-form')).toHaveCount(0);
+  await expect(dropdown(page)).toHaveCount(0);
+
+  // closed from code, with no blur: the field leaves the page and the list goes with it
+  await edit(page, 'e2e_tg_led');
+  await tag.focus();
+  await expect(dropdown(page).getByRole('option')).toHaveCount(50);
+  await page.evaluate(() => RED.tray.close());
+  await expect(page.locator('#dialog-form')).toHaveCount(0);
+  await expect(dropdown(page)).toHaveCount(0);
+});
+
+test('Tag field: scrolling the dialog or resizing the window closes the list; scrolling the list does not', async ({
+  page,
+  request,
+}) => {
+  await inject(request, 'e2e_tg_big');
+  await openTesseraSidebar(page);
+  await edit(page, 'e2e_tg_led');
+  const tag = page.locator('#dialog-form #node-input-tag');
+  const items = dropdown(page).getByRole('option');
+  await tag.focus();
+  await expect(items).toHaveCount(50);
+  await dropdown(page).evaluate((el) => el.scrollTo(0, 100)); // its own scrolling is fine
+  await expect(dropdown(page)).toBeVisible();
+  // make the dialog scroll (its form grows past the tray), then scroll it
+  await tag.evaluate((input) => {
+    const form = document.querySelector('#dialog-form');
+    form.style.paddingBottom = '2000px';
+    let el = form;
+    while (el && el.scrollHeight <= el.clientHeight) el = el.parentElement;
+    el.scrollTop = 80;
+  });
+  await expect(dropdown(page)).toHaveCount(0);
+  await tag.click(); // it opens again
+  await expect(items).toHaveCount(50);
+  const size = page.viewportSize();
+  await page.setViewportSize({ width: size.width - 40, height: size.height });
+  await expect(dropdown(page)).toHaveCount(0);
+  await page.setViewportSize(size);
+  await page.locator('#node-dialog-cancel').click();
+});

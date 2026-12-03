@@ -13,7 +13,7 @@
   import { DEVICES } from '../lib/device.js';
   import { shown as layoutShown } from '../builder/preview.svelte.js';
   import { media, openMedia } from '../lib/media-request.svelte.js';
-  import { fetchTags } from '../builder/tags-request.js';
+  import TagPicker from './TagPicker.svelte';
   import { openSettings } from '../builder/settings-request.svelte.js';
   import {
     layout,
@@ -122,23 +122,6 @@
     return Number.isFinite(n) ? n : undefined;
   }
 
-  // Tag picker (#158): the known tags matching what is typed (the editor caps the list at 100, so it is asked again as
-  // the text changes) as the options of a datalist; the field stays free text, a tag may be bound before it exists.
-  let knownTags = $state([]);
-  let tagTimer;
-  onDestroy(() => clearTimeout(tagTimer));
-  function suggestTags(q) {
-    clearTimeout(tagTimer);
-    tagTimer = setTimeout(
-      () =>
-        fetchTags(q.trim()).then(
-          (r) => (knownTags = r.tags.map((t) => t.name)),
-          () => {},
-        ),
-      200,
-    );
-  }
-
   /** Fields with `when: { key: [values] }` show only while every selected widget matches. */
   function visible(f) {
     if (!f.when) return true;
@@ -184,21 +167,15 @@
         onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
       />
     {:else if f.type === 'tag'}
-      <input
-        type="text"
-        list="tessera-known-tags"
-        autocomplete="off"
+      <TagPicker
         value={shown(v)}
         placeholder={v === MIXED ? 'Mixed' : (f.placeholder ?? '')}
-        aria-label={f.label}
-        onfocus={() => (startEdit(), suggestTags(shown(v)))}
+        label={f.label}
+        scope={ids.join()}
+        onfocus={startEdit}
         onblur={stopEdit}
-        oninput={(e) => (setField(ids, f.key, e.currentTarget.value), suggestTags(e.currentTarget.value))}
-        onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+        oninput={(value) => setField(ids, f.key, value)}
       />
-      <datalist id="tessera-known-tags">
-        {#each knownTags as name (name)}<option value={name}></option>{/each}
-      </datalist>
     {:else if f.type === 'image'}
       <div class="row">
         <input

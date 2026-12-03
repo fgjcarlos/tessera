@@ -100,8 +100,10 @@ const led = (tag) => create('tessera-status', { page: page.id, label: 'Pump', ta
 const listTags = (query = {}) => {
   const [guard, handler] = adminGets['/tessera/tags'];
   let body;
-  handler({ query }, { json: (b) => (body = b) });
-  return { guard, body };
+  let status = 200;
+  const res = { json: (b) => (body = b), status: (c) => ((status = c), res) };
+  handler({ query }, res);
+  return { guard, body, status };
 };
 
 test('editor endpoint: read-only, behind flows.read, and an empty table lists nothing', () => {
@@ -1248,4 +1250,55 @@ test('a widget without input() ignores `tag`: exactly the button and the section
   assert.equal(hubRef.tagBindings.has('PLC1/Btn'), false);
   assert.equal(propsOf(button.id).quality, undefined, 'no overlay on a button');
   button.emit('close'); // closing a never-bound widget must not throw
+});
+
+test('editor endpoint: ?offset pages the sorted list, 50 at a time, with a stable order and the same total', () => {
+  const all = listTags({ q: 'many/' }).body.tags.map((t) => t.name); // no offset: the first 100, as before
+  const sorted = [...hubRef.tags.keys()].filter((n) => n.startsWith('MANY/')).sort((a, b) => a.localeCompare(b));
+  assert.deepEqual(all, sorted.slice(0, 100));
+  const names = (query) => listTags({ q: 'many/', ...query }).body.tags.map((t) => t.name);
+  assert.deepEqual(names({ offset: '0' }), sorted.slice(0, 50), 'with an offset the page is 50');
+  assert.deepEqual(names({ offset: '50' }), sorted.slice(50, 100));
+  assert.deepEqual(names({ offset: '100' }), sorted.slice(100, 150), 'the last page is shorter');
+  assert.deepEqual(names({ offset: '140' }), sorted.slice(140));
+  assert.deepEqual(names({ offset: '150' }), [], 'past the end: nothing');
+  assert.equal(listTags({ q: 'many/', offset: '900' }).body.total, 150, 'the total is the matches, not the page');
+  assert.deepEqual(names({ offset: '5', limit: '10' }), sorted.slice(5, 15));
+  assert.deepEqual(names({ limit: '3' }), sorted.slice(0, 3));
+  assert.deepEqual(names({ limit: '0' }), [], 'limit 0 only counts');
+  assert.deepEqual(names({ limit: '5000' }), sorted.slice(0, 100), 'a limit is capped at 100');
+  assert.deepEqual(names({ offset: '10', limit: '5000' }), sorted.slice(10, 110));
+  const paged = [0, 50, 100].flatMap((offset) => names({ offset: String(offset) }));
+  assert.deepEqual(paged, sorted, 'the pages add up to the list, nothing repeated or lost');
+  assert.equal(
+    listTags({ q: 'many/', offset: '50', value: '1' }).body.tags[0].value,
+    hubRef.tags.get(sorted[50]).value,
+  );
+});
+
+test('editor endpoint: offset and limit are non-negative integers, or the request is refused and nothing is listed', () => {
+  for (const query of [
+    { offset: '-1' },
+    { offset: '1.5' },
+    { offset: 'abc' },
+    { offset: '' },
+    { offset: '1e2' },
+    { offset: ['1', '2'] },
+    { limit: '-5' },
+    { limit: '2.5' },
+    { limit: 'x' },
+    { limit: '' },
+    { offset: '0', limit: 'NaN' },
+  ]) {
+    const { body, status } = listTags({ q: 'many/', ...query });
+    assert.equal(status, 400, JSON.stringify(query));
+    assert.equal(typeof body.error, 'string', JSON.stringify(query));
+    assert.equal('tags' in body, false, JSON.stringify(query));
+  }
+  assert.equal(listTags({ q: 'many/', offset: '0', limit: '50' }).status, 200);
+});
+
+test('editor endpoint: a one-element array is not an integer (S16)', () => {
+  assert.equal(listTags({ q: 'many/', offset: ['1'] }).status, 400);
+  assert.equal(listTags({ q: 'many/', limit: ['1'] }).status, 400);
 });

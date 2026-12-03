@@ -431,7 +431,8 @@ function init(RED) {
   });
 
   // Known tags for the editor's Tag field (#158 S7): read-only, flows.read like the icons. At most 100 come back
-  // (names containing ?q in any case, sorted); `total` says how many matched. ?value=1 adds each tag's current value
+  // (names containing ?q in any case, sorted); `total` says how many matched. ?offset=N&limit=M pages through them
+  // (#158 S16): a page is 50 unless ?limit says otherwise (capped at 100); a request with neither returns the first 100. ?value=1 adds each tag's current value
   // (the builder's Tags panel, through the editor: admin-only like the rest); the Tag field does not ask for it.
   // The editor's import of a tag list (the dialog reads the file and sends its text here, so the parser is the
   // runtime's one): { text } -> { tags, rejected, error }. Nothing is stored; the dialog keeps the list in the node.
@@ -442,12 +443,20 @@ function init(RED) {
   // The type a tag's current value has for the editor and the builder (JSON names, plus `array` and `null`).
   const valueType = (v) => (Array.isArray(v) ? 'array' : v === null ? 'null' : typeof v);
 
+  // A query value that must be a non-negative integer: `fallback` when absent, null when it is anything else.
+  const count = (v, fallback) =>
+    v === undefined ? fallback : typeof v === 'string' && /^\d{1,9}$/.test(v) ? Number(v) : null;
+
   RED.httpAdmin.get('/tessera/tags', RED.auth.needsPermission('flows.read'), (req, res) => {
+    const offset = count(req.query.offset, 0);
+    const limit = count(req.query.limit, req.query.offset === undefined ? 100 : 50);
+    if (offset === null || limit === null)
+      return res.status(400).json({ error: 'offset and limit must be non-negative integers' });
     const q = String(req.query.q ?? '').toLowerCase();
     const found = [...hub.tags]
       .filter(([name]) => name.toLowerCase().includes(q))
       .sort(([a], [b]) => a.localeCompare(b));
-    const tags = found.slice(0, 100).map(([name, t]) => ({
+    const tags = found.slice(offset, offset + Math.min(limit, 100)).map(([name, t]) => ({
       name,
       // stale wins over a stored `bad` here (the list shows what is wrong now); the widget overlay (hub.shown) names `bad` first
       quality: t.stale ? 'stale' : t.quality,

@@ -46,7 +46,7 @@ Switching the driver (another protocol, another PLC) changes only the flow in fr
 
 A tag can be bound **before it exists**. Until its first value the widget shows its empty state, or the **No data** overlay if the tag is already in the node's known-tags list. A widget with **both** a wire and a tag shows the **last value received**, from either: allowed, not recommended.
 
-In the editor, every widget that shows a value has a **Tag** field in its dialog (a button, a section and a notification have none: they ignore `msg.payload`, so a tag would do nothing, and a `tag` added by hand to a flow is ignored): type part of a name and pick it from the list, which shows each known tag with its value type and quality, or type any name. Only known tags (seen, or listed on a `tessera-tags` node) are suggested, at most 100 at a time. The [visual builder](/tessera/builder/#tags) has the same field in the inspector and a **Tags** tab to drag tags onto the page.
+In the editor, every widget that shows a value has a **Tag** field in its dialog (a button, a section and a notification have none: they ignore `msg.payload`, so a tag would do nothing, and a `tag` added by hand to a flow is ignored): click the field and the list opens by itself with **every known tag** (seen, or listed on a `tessera-tags` node), **50 at a time**: scroll to the bottom for the next 50. Each row shows the name with its value type and quality. Type part of a name to filter the list (it starts again from the top), move with the arrow keys and press Enter, or click a row to pick it, or type any name; Escape closes the list. The [visual builder](/tessera/builder/#tags) has the same field in the inspector and a **Tags** tab to drag tags onto the page.
 
 ## The `tessera-tags` node
 
@@ -132,14 +132,14 @@ The [visual builder](/tessera/builder/#tags) has a **Tags** tab beside *Widgets*
 
 The builder runs on the dashboard's origin, without the editor's admin token, so it asks the Node-RED editor that opened it for the list (a message on the editor bridge); the dashboard's WebSocket carries nothing new. A tag that is neither seen nor listed is not in the list: type it in the inspector.
 
-Both read the known tags from `GET /tessera/tags?q=<text>` on the Node-RED admin API (behind the same `flows.read` permission as the other Tessera editor endpoints). It is read-only and bounded: it returns `{ "total": <matches>, "tags": [...] }` with at most 100 tags whose name contains `q` (any case), sorted by name. Each is `{ "name", "quality", "type" }`, where `quality` is `good`, `bad`, `uncertain` or `stale` (a stale tag reports `stale` even if its last quality was `bad`), `type` is the type of the current value (`boolean`, `number`, `string`, `object`, `array` or `null`; for a listed tag with no value yet, the type it was listed with), and `meta` appears when the tag has any. With `?value=1` each tag also carries its current `value` (what the builder's *Tags* tab shows; the editor's Tag field does not ask for it). Values are not truncated, so a very large object value makes the answer large.
+Both read the known tags from `GET /tessera/tags?q=<text>` on the Node-RED admin API (behind the same `flows.read` permission as the other Tessera editor endpoints). It is read-only and bounded: it returns `{ "total": <matches>, "tags": [...] }` with at most 100 tags whose name contains `q` (any case), sorted by name. To page through them add `offset` (default 0) and, optionally, `limit` (default 50 when `offset` is given, at most 100): `?q=PLC1/&offset=50` is the second page of 50, and `total` stays the number of matches. Both must be non-negative integers, or the answer is `400`. A request with neither returns the first 100, as before. Each is `{ "name", "quality", "type" }`, where `quality` is `good`, `bad`, `uncertain` or `stale` (a stale tag reports `stale` even if its last quality was `bad`), `type` is the type of the current value (`boolean`, `number`, `string`, `object`, `array` or `null`; for a listed tag with no value yet, the type it was listed with), and `meta` appears when the tag has any. With `?value=1` each tag also carries its current `value` (what the builder's *Tags* tab shows; the editor's Tag field does not ask for it). Values are not truncated, so a very large object value makes the answer large.
 
 ## Limits
 
 | What | Limit |
 |---|---|
 | Known-tags list | at most 5000 tags and 1 MB of text; name up to 200 characters, description 500 |
-| Editor list | at most 100 tags per answer (`total` says how many matched) |
+| Editor list | pages of 50 tags, at most 100 per answer (`total` says how many matched) |
 | Coalescing window | 100 ms, fixed |
 | Tag values | stored as JSON: no function, circular object or BigInt |
 | Output | none: Tessera reads tags, it does not write to devices |

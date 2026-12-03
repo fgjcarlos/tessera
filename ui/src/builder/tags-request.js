@@ -10,8 +10,9 @@ let seq = 0;
 const pending = new Map();
 const TIMEOUT = 8000;
 
-/** Tags whose name contains `q`: a promise of { total, tags: [{ name, quality, type, value, meta? }] } (at most 100). */
-export function fetchTags(q = '') {
+/** Tags whose name contains `q`: a promise of { total, tags: [{ name, quality, type, value, meta? }] }. Without `offset`
+ * the first 100 (the Tags panel); with it a page of 50 from that position (the inspector's Tag picker, #158 S16). */
+export function fetchTags(q = '', offset) {
   const editor = window.opener;
   if (!editor || !layout.linked)
     return Promise.reject(
@@ -28,7 +29,9 @@ export function fetchTags(q = '') {
       reject(new Error('The Node-RED editor did not answer.'));
     }, TIMEOUT);
     pending.set(id, { resolve, reject, timer });
-    editor.postMessage({ source: 'tessera', type: 'tags', id, appId: ui.app?.id, q: q.slice(0, 200) }, location.origin);
+    const msg = { source: 'tessera', type: 'tags', id, appId: ui.app?.id, q: q.slice(0, 200) };
+    if (offset !== undefined) msg.offset = offset;
+    editor.postMessage(msg, location.origin);
   });
 }
 

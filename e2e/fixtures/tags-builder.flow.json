@@ -66,5 +66,46 @@
     "x": 140,
     "y": 140,
     "wires": [["e2e_tb_node"]]
+  },
+  {
+    "id": "e2e_tb_big_gen",
+    "type": "function",
+    "z": "e2e_tb_tab",
+    "name": "120 tags",
+    "func": "const o = {};\nfor (let i = 1; i <= 120; i++) o['T' + String(i).padStart(3, '0')] = i;\nreturn { payload: o };",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 260,
+    "y": 300,
+    "wires": [["e2e_tb_big_node"]]
+  },
+  {
+    "id": "e2e_tb_big_node",
+    "type": "tessera-tags",
+    "name": "BG",
+    "staleTimeout": 0,
+    "x": 420,
+    "y": 300,
+    "wires": [],
+    "z": "e2e_tb_tab"
+  },
+  {
+    "id": "e2e_tb_big",
+    "type": "inject",
+    "name": "120 tags",
+    "props": [{ "p": "payload" }],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "payload": "",
+    "payloadType": "date",
+    "x": 100,
+    "y": 300,
+    "wires": [["e2e_tb_big_gen"]],
+    "z": "e2e_tb_tab"
   }
 ]

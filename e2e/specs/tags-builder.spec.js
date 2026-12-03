@@ -136,10 +136,11 @@ test('the inspector has a Tag picker over the known tags, and free text stays al
   const inspector = builder.getByRole('complementary', { name: 'Properties' });
   const tag = inspector.getByLabel('Tag', { exact: true });
   await expect(tag).toHaveValue('');
-  await tag.focus();
-  const option = (name) => builder.locator(`#tessera-known-tags option[value="${name}"]`);
+  await tag.focus(); // the list opens without typing
+  const list = builder.getByRole('listbox', { name: 'Tag suggestions' });
+  const option = (name) => list.getByRole('option', { name, exact: false });
   await expect(option('TB/Level')).toHaveCount(1);
-  await tag.fill('tb/lev'); // narrowing asks again: the picker is not limited to the first 100 tags
+  await tag.fill('tb/lev'); // narrowing asks again: the picker is not limited to the first page
   await expect(option('TB/Run')).toHaveCount(0);
   await expect(option('TB/Level')).toHaveCount(1);
 
@@ -159,6 +160,104 @@ test('the inspector has a Tag picker over the known tags, and free text stays al
   expect(problems).toEqual([]);
 });
 
+async function openPicker(builder) {
+  await builder.getByRole('button', { name: /^Move Existing/ }).click();
+  const tag = builder.getByRole('complementary', { name: 'Properties' }).getByLabel('Tag', { exact: true });
+  await tag.focus();
+  return { tag, list: builder.getByRole('listbox', { name: 'Tag suggestions' }) };
+}
+
+test('the Tag picker opens on focus with 50 tags, loads 50 more at the bottom, filters on typing and a pick is saved', async ({
+  page: editor,
+  context,
+  request,
+}) => {
+  const problems = [];
+  await inject(request, 'e2e_tb_big'); // 120 tags BG/T001…BG/T120, on top of the other specs' tags
+  const builder = await openBuilder(editor, context, problems);
+  const { tag, list } = await openPicker(builder);
+  const items = list.getByRole('option');
+  await expect(items).toHaveCount(50);
+  await list.evaluate((el) => el.scrollTo(0, el.scrollHeight));
+  await expect(items).toHaveCount(100);
+  await tag.fill('bg/t07'); // T070…T079: typing filters and starts again from the top
+  await expect(items).toHaveCount(10);
+  await expect(items.first()).toContainText('BG/T070');
+  await expect(items.first()).toContainText('number · good');
+  await items.filter({ hasText: 'BG/T073' }).click();
+  await expect(tag).toHaveValue('BG/T073');
+  await expect(list).toHaveCount(0);
+  await expect(builder.getByText('1 changed')).toBeVisible();
+  await tag.blur();
+  await builder.getByRole('button', { name: 'Apply & deploy' }).click();
+  await expect(builder.getByText('Applied and deploying…')).toBeVisible();
+  await expect
+    .poll(async () => (await flows(request)).find((n) => n.id === 'e2e_tb_stat').tag, { timeout: 15_000 })
+    .toBe('BG/T073');
+  expect(problems).toEqual([]);
+});
+
+test('the Tag picker by keyboard: arrows move, Enter picks, Escape closes the list and keeps the text', async ({
+  page: editor,
+  context,
+  request,
+}) => {
+  await inject(request, 'e2e_tb_big');
+  const builder = await openBuilder(editor, context, []);
+  const { tag, list } = await openPicker(builder);
+  const items = list.getByRole('option');
+  await expect(items).toHaveCount(50);
+  await tag.press('ArrowDown');
+  await tag.press('ArrowDown');
+  await expect(items.nth(1)).toHaveAttribute('aria-selected', 'true');
+  const second = (await items.nth(1).locator('.n').textContent()).trim();
+  await tag.press('Enter');
+  await expect(tag).toHaveValue(second);
+  await expect(list).toHaveCount(0);
+  await tag.fill('Free/Text');
+  await tag.press('Escape');
+  await expect(list).toHaveCount(0);
+  await expect(tag).toHaveValue('Free/Text');
+  await expect(builder.getByRole('complementary', { name: 'Properties' })).toBeVisible(); // Escape did not close anything else
+  await tag.click(); // a click opens it again, from the first page
+  await expect(items).toHaveCount(50);
+  // the last row is reachable by keys and loads the next page
+  for (let i = 0; i < 50; i++) await tag.press('ArrowDown');
+  await expect(items).toHaveCount(100);
+});
+
+test('the Tag picker leaves no list behind: not on a new selection, not on scrolling or resizing', async ({
+  page: editor,
+  context,
+  request,
+}) => {
+  await inject(request, 'e2e_tb_big');
+  const builder = await openBuilder(editor, context, []);
+  const { tag, list } = await openPicker(builder);
+  await expect(list.getByRole('option')).toHaveCount(50);
+  await list.evaluate((el) => el.scrollTo(0, 100)); // its own scrolling is fine
+  await expect(list).toBeVisible();
+  // the inspector scrolls: the list does not follow the field, it closes
+  await tag.evaluate((el) => {
+    let p = el.parentElement;
+    while (p && p.scrollHeight <= p.clientHeight) p = p.parentElement;
+    p.scrollTop = p.scrollHeight;
+  });
+  await expect(list).toHaveCount(0);
+  await tag.click(); // it opens again
+  await expect(list.getByRole('option')).toHaveCount(50);
+  const size = builder.viewportSize();
+  await builder.setViewportSize({ width: size.width - 40, height: size.height });
+  await expect(list).toHaveCount(0);
+  await builder.setViewportSize(size);
+  // another selection (here: nothing, clicking the empty page): no list in the DOM
+  await tag.click();
+  await expect(list.getByRole('option')).toHaveCount(50);
+  await builder.mouse.click(700, 600); // empty canvas below the board
+  await expect(list).toHaveCount(0);
+  await expect(builder.getByRole('listbox')).toHaveCount(0);
+});
+
 for (const theme of ['dark', 'light']) {
   test(`${theme}: the Tags tab reads well`, async ({ page: editor, context, request }, testInfo) => {
     await inject(request, 'e2e_tb_on');
@@ -172,5 +271,18 @@ for (const theme of ['dark', 'light']) {
     });
     expect(fg).not.toBe(bg);
     await testInfo.attach(`tags-${theme}.png`, { body: await palette.screenshot(), contentType: 'image/png' });
+  });
+
+  test(`${theme}: the Tag picker list reads well`, async ({ page: editor, context, request }) => {
+    await inject(request, 'e2e_tb_on');
+    const builder = await openBuilder(editor, context, [], theme);
+    const { list } = await openPicker(builder);
+    const row = list.getByRole('option').first();
+    await expect(row).toBeVisible();
+    const [fg, bg] = await row.evaluate((el) => [
+      getComputedStyle(el).color,
+      getComputedStyle(el.parentElement).backgroundColor,
+    ]);
+    expect(fg).not.toBe(bg); // tokens: text and panel differ in both themes
   });
 }

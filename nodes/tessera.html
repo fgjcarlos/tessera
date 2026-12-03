@@ -84,19 +84,113 @@
       $('<span style="opacity:.6">').text(info),
     );
   }
-  // Tag field (#158): free text (a tag may be bound before it exists) with Node-RED's own autocomplete (the jQuery
-  // widget of the typed inputs, in 4 and 5) over the known tags: GET tessera/tags?q=… is bounded and read-only.
+  // Tag field (#158, S16): free text (a tag may be bound before it exists) with a dropdown over the known tags. Node-RED's
+  // autoComplete cannot page nor open without typing, so this is a small own one: it opens on focus or click with the
+  // first 50 tags, loads the next 50 when scrolled to the bottom, and typing (debounced) filters and starts again.
+  // GET tessera/tags?q=&offset=&limit= is bounded and read-only. Keys: up/down move, Enter picks, Escape closes.
   function tagField(id) {
-    let latestQuery; // the text of the newest request: an answer to an older one is dropped
-    $('#' + id).attr('placeholder', 'e.g. PLC1/P101_Run').autoComplete({
-      minLength: 0,
-      search: function (val, done) {
-        const q = (latestQuery = val.trim());
-        $.getJSON('tessera/tags', { q: q }).done(function (r) {
-          if (q !== latestQuery) return;
-          done(r.tags.map(function (t) { return { value: t.name, label: tagRow(t) }; }));
-        }).fail(function () { done([]); });
-      },
+    const PAGE = 50;
+    const $in = $('#' + id).attr({ placeholder: 'e.g. PLC1/P101_Run', autocomplete: 'off', role: 'combobox', 'aria-autocomplete': 'list' });
+    let $menu = null; // the open dropdown (in the body, so no dialog clips it)
+    let items = [], next = 0, total = 0, hot = -1, busy = false, note = '';
+    let query = '', seq = 0, timer; // seq: the newest request wins, an answer to an older one is dropped
+    const rows = () => $menu.children('[role=option]');
+    function paint() {
+      rows().each(function (i) {
+        $(this).css({ background: i === hot ? 'var(--red-ui-menuActiveBackground)' : '', color: i === hot ? 'var(--red-ui-menuActiveColor)' : 'var(--red-ui-primary-text-color)' });
+      });
+    }
+    function status() {
+      $menu.children('[data-note]').remove();
+      const text = busy ? 'Loading…' : items.length ? '' : note || 'No tags';
+      if (text) $menu.append($('<div data-note style="padding:4px 12px;opacity:.6">').text(text));
+    }
+    function load(offset) {
+      const mine = ++seq;
+      busy = true;
+      if (offset === 0) { items = []; next = total = 0; hot = -1; $menu.scrollTop(0); $menu.children('[role=option]').remove(); }
+      note = '';
+      status();
+      $.getJSON('tessera/tags', { q: query, offset: offset, limit: PAGE }).done(function (r) {
+        if (mine !== seq || !$menu) return;
+        const have = {};
+        items.forEach(function (t) { have[t.name] = true; });
+        const add = r.tags.filter(function (t) { return !have[t.name]; }); // a tag that arrived meanwhile shifts the pages
+        items = items.concat(add);
+        next = offset + r.tags.length;
+        total = r.total;
+        busy = false;
+        add.forEach(function (t) {
+          $menu.append($('<div role="option" style="padding:4px 12px;cursor:pointer">').append(tagRow(t)).data('name', t.name));
+        });
+        paint();
+        status();
+      }).fail(function () {
+        if (mine !== seq || !$menu) return;
+        busy = false;
+        note = 'Could not load tags';
+        status();
+      });
+    }
+    const more = () => { if ($menu && !busy && next < total) load(next); };
+    // While the list is open it is anchored where the field was: anything that scrolls (but the list itself) or resizes
+    // closes it, and so does the field leaving the page (the tray closed without a blur: nothing is left in the body).
+    const away = (e) => { if ($menu && !$menu[0].contains(e.target)) close(); };
+    let watch;
+    function close() {
+      clearTimeout(timer);
+      clearInterval(watch);
+      window.removeEventListener('scroll', away, true);
+      window.removeEventListener('resize', close);
+      seq++; // an answer still on its way has nothing to fill
+      if ($menu) $menu.remove();
+      $menu = null;
+      $in.attr('aria-expanded', 'false');
+    }
+    function open() {
+      if ($menu) return;
+      window.addEventListener('scroll', away, true);
+      window.addEventListener('resize', close);
+      watch = setInterval(function () { if (!document.contains($in[0])) close(); }, 200);
+      query = '';
+      const at = $in.offset();
+      $menu = $('<div class="red-ui-popover-panel red-ui-autoComplete-container" role="listbox" style="overflow-y:auto;max-height:220px;border-top:1px solid var(--red-ui-primary-border-color)">')
+        .css({ top: at.top + $in.outerHeight(), left: at.left, width: Math.max(300, $in.outerWidth()) })
+        .on('mousedown', function (e) { e.preventDefault(); }) // the field keeps the focus
+        .on('click', '[role=option]', function () { pick($(this).data('name')); })
+        .on('mousemove', '[role=option]', function () { hot = $(this).index(); paint(); })
+        .on('scroll', function () { if (this.scrollTop + this.clientHeight >= this.scrollHeight - 8) more(); })
+        .appendTo('body');
+      $in.attr('aria-expanded', 'true');
+      load(0);
+    }
+    function pick(name) {
+      $in.val(name).trigger('change');
+      close();
+    }
+    $in.on('focus click', open).on('blur', close).on('input', function () {
+      open();
+      clearTimeout(timer);
+      timer = setTimeout(function () { query = $in.val().trim(); load(0); }, 200);
+    }).on('keydown', function (e) {
+      const k = e.key;
+      if (k === 'ArrowDown' || k === 'ArrowUp') {
+        e.preventDefault();
+        if (!$menu) return open();
+        hot = k === 'ArrowDown' ? Math.min(hot + 1, items.length - 1) : Math.max(hot - 1, 0);
+        paint();
+        const row = rows()[hot];
+        if (row) row.scrollIntoView({ block: 'nearest' });
+        if (hot === items.length - 1) more();
+      } else if (k === 'Enter' && $menu && hot >= 0) {
+        e.preventDefault();
+        e.stopPropagation();
+        pick(items[hot].name);
+      } else if (k === 'Escape' && $menu) {
+        e.preventDefault();
+        e.stopPropagation(); // closes the list, not the dialog
+        close();
+      } else if (k === 'Tab') close();
     });
   }
   // Tag, Region, Size, Phone and Name: the rows every widget dialog shares, rendered in place of the template's
@@ -551,7 +645,7 @@
   // Bump BRIDGE whenever the messages below change. The builder compares it
   // with its own: an editor tab opened before an upgrade keeps running the old
   // code until it is reloaded, and would otherwise ignore new fields silently.
-  const BRIDGE = 30;
+  const BRIDGE = 31;
   const WIDGETS = ['button', 'switch', 'slider', 'stat', 'gauge', 'chart', 'text', 'status', 'progress', 'dropdown', 'input', 'notification', 'table', 'form', 'alarms', 'bar', 'pie', 'datetime', 'image', 'camera', 'embed', 'template', 'section'].map((t) => 'tessera-' + t);
   // Extension packages (#69) register their own widget types with `tessera: true`
   // in the node definition. Their widget type is the node type, unprefixed.
@@ -1432,11 +1526,14 @@
   // The builder's Tags panel and Tag picker: the same gate as media; the call is the admin endpoint the Tag field uses,
   // with ?value=1 for the live values. A search is a short string (the endpoint caps the answer at 100 tags).
   function tagsMessageOk(m) {
-    return typeof m.q === 'string' && m.q.length <= 200;
+    // `offset` (the picker's pages of 50) is optional: the Tags panel asks for the first 100 without it
+    const paged = m.offset === undefined || (Number.isInteger(m.offset) && m.offset >= 0 && m.offset < 1e9); // the endpoint takes at most 9 digits
+    return typeof m.q === 'string' && m.q.length <= 200 && paged;
   }
   function tagsCall(m) {
     const opts = { method: 'GET', headers: mediaHeaders(), credentials: 'same-origin' };
-    return adminFetch('tessera/tags?value=1&q=' + encodeURIComponent(m.q), opts, 'tags');
+    const page = m.offset === undefined ? '' : '&offset=' + m.offset + '&limit=50';
+    return adminFetch('tessera/tags?value=1&q=' + encodeURIComponent(m.q) + page, opts, 'tags');
   }
   // ------------------------------------------------------- version history (#109)
   // Same trust boundary as the media library (mediaGateOk): the builder asks, this tab makes the admin call.

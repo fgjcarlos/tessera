@@ -20,3 +20,21 @@ export function showValue(v) {
   const s = typeof v === 'object' && v !== null ? JSON.stringify(v) : String(v);
   return s.length > 40 ? `${s.slice(0, 40)}…` : s;
 }
+
+/** What the Tag picker shows: the tags loaded so far, the offset of the next page and the server's total. */
+export const noTags = { tags: [], next: 0, total: 0 };
+
+/** The list after the answer for `offset`: offset 0 starts again (a new filter), the next page is appended, any other is
+ * ignored (out of order). A tag already listed is skipped: one added meanwhile shifts the pages. */
+export function addPage(cur, offset, r) {
+  if (offset !== 0 && offset !== cur.next) return cur;
+  const base = offset === 0 ? [] : cur.tags;
+  const seen = new Set(base.map((t) => t.name));
+  return {
+    tags: [...base, ...r.tags.filter((t) => !seen.has(t.name))],
+    next: offset + r.tags.length, // by what the server sent, so a skipped duplicate does not repeat the page
+    total: r.total,
+  };
+}
+
+export const hasMore = (cur) => cur.next < cur.total;
