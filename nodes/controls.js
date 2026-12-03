@@ -5,7 +5,7 @@
 const tessera = require('./lib/hub');
 
 module.exports = function (RED) {
-  const { defineWidget, num, toBool } = tessera(RED);
+  const { defineWidget, num, toBool, reading } = tessera(RED);
 
   defineWidget('tessera-button', {
     props: (c) => ({
@@ -53,7 +53,9 @@ module.exports = function (RED) {
     }),
     initial: (c) => ({ value: num(c.min, 0) }),
     input(msg, w) {
-      w.setState({ value: Number(msg.payload) }, msg);
+      const v = reading(msg.payload);
+      if (v === null) return; // a missing reading changes nothing and is not passed through
+      w.setState({ value: v }, msg);
       if (w.config.passthru) w.node.send(msg);
     },
     event(ev, value, w, clientId) {

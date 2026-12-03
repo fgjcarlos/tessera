@@ -38,6 +38,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Fixed
 
+- **Chart, gauge and slider: a missing reading is no longer a 0** (#199): `null`, `''`, whitespace, `true`, `'abc'` and `Infinity` were turned into `0` by `Number()`, so a lost sensor value looked like a real drop. One shared rule (a finite number or a numeric string) now decides: the chart draws no point, the gauge clears its value (no value shown) and the slider ignores the message (value kept, not passed through). `0`, `"0"` and `"12.5"` still count, and `[]` still clears the chart. Drawing a gap instead of skipping is #202.
+
 - **Chart: points that arrive out of time order** (#169): the line chart kept its points in arrival order, so a message with an older `msg.timestamp` broke the lines (a series sent after another over the same range was not drawn, a late old point could push a newer one out at `maxPoints`). Points are now kept ordered by timestamp, on the server and in the browser (equal timestamps keep their arrival order; in-order points are still a plain append), and `maxPoints` trims the oldest timestamps. The builder's multi-series sample is ordered too. No change to the message contract or the protocol. Core +30 bytes gzipped.
 
 ## [0.5.0] - 2026-12-01

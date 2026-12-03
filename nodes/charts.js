@@ -56,7 +56,7 @@ function applyData(state, payload, { topic, single = false } = {}) {
 }
 
 module.exports = function (RED) {
-  const { hub, defineWidget, num, pick } = tessera(RED);
+  const { hub, defineWidget, num, pick, reading } = tessera(RED);
 
   defineWidget('tessera-chart', {
     props: (c) => ({
@@ -71,8 +71,8 @@ module.exports = function (RED) {
       if (Array.isArray(msg.payload) && msg.payload.length === 0) {
         return w.setState({ points: [] }, msg);
       }
-      const y = Number(msg.payload);
-      if (isNaN(y)) return;
+      const y = reading(msg.payload);
+      if (y === null) return; // a missing reading is no point (not a 0)
       const p = [Number(msg.timestamp) || Date.now(), msg.topic || 'value', y];
       const { maxPoints } = w.def.props;
       if (!(msg._client && msg._client.id)) {

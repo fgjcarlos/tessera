@@ -451,6 +451,57 @@ test('progress: numeric props and payload, non-numbers clear the value', async (
   ws.close();
 });
 
+// #199: a missing reading must not become a real 0
+test('chart, gauge, slider: null, empty and non-numeric readings are not turned into 0', async () => {
+  const chart = create('tessera-chart', { page: page.id, label: 'Missing' });
+  const gauge = create('tessera-gauge', { page: page.id, label: 'Missing' });
+  const slider = create('tessera-slider', { page: page.id, label: 'Missing', min: '5', passthru: true });
+  await sleep(300); // let the debounced init settle
+  const widget = async (n) => {
+    const ws = await client();
+    const w = ws.inbox[0].widgets.find((x) => x.id === n.id);
+    ws.close();
+    return w.state;
+  };
+  const missing = [null, undefined, '', '  ', true, false, 'abc', Infinity, NaN, {}];
+
+  for (const payload of missing) await input(chart, { payload, topic: 't' });
+  assert.deepEqual((await widget(chart)).points, []);
+  await input(chart, { payload: 0, topic: 't', timestamp: 1 });
+  await input(chart, { payload: ' 12.5 ', topic: 't', timestamp: 2 });
+  await input(chart, { payload: '0', topic: 't', timestamp: 3 });
+  assert.deepEqual((await widget(chart)).points, [
+    [1, 't', 0],
+    [2, 't', 12.5],
+    [3, 't', 0],
+  ]);
+  await input(chart, { payload: [] });
+  assert.deepEqual((await widget(chart)).points, []);
+
+  await input(gauge, { payload: '12.5' });
+  assert.equal((await widget(gauge)).value, 12.5);
+  for (const payload of missing) {
+    await input(gauge, { payload: 7 });
+    await input(gauge, { payload });
+    assert.equal((await widget(gauge)).value, null, `gauge ${String(payload)}`);
+  }
+  await input(gauge, { payload: 0 });
+  assert.equal((await widget(gauge)).value, 0);
+  await input(gauge, { payload: '0' });
+  assert.equal((await widget(gauge)).value, 0);
+
+  // slider: a missing reading is ignored (value kept, nothing passed through)
+  assert.equal((await widget(slider)).value, 5);
+  await input(slider, { payload: '30' });
+  assert.equal((await widget(slider)).value, 30);
+  assert.equal(slider.sent.length, 1);
+  for (const payload of missing) await input(slider, { payload });
+  assert.equal((await widget(slider)).value, 30);
+  assert.equal(slider.sent.length, 1);
+  await input(slider, { payload: 0 });
+  assert.equal((await widget(slider)).value, 0);
+});
+
 // #140: a late `init` (built before the event reached the server) lands after the sender's local change
 // and shows the old value; the echo that follows on the same socket corrects it.
 test('event-driven state is echoed to the sender too, after a stale init', async () => {

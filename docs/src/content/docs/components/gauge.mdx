@@ -29,4 +29,6 @@ Recommended size: **3 × 3**.
 msg.payload = 27.5;
 ```
 
+The payload is a finite number or a numeric string. Anything else (`null`, `""`, `true`, `"abc"`, `Infinity`) clears the value, so the gauge shows no value instead of `0`.
+
 Values outside the range are clamped on the arc but displayed as they are.

@@ -132,7 +132,7 @@
 
 <script type="text/html" data-help-name="tessera-chart">
   <p>Line chart. Each <code>msg.payload</code> number is appended to the series named by <code>msg.topic</code>.
-  Send <code>[]</code> to clear. <code>msg.ui</code> overrides props.</p>
+  A reading is a finite number or a numeric string; anything else (<code>null</code>, <code>''</code>, <code>true</code>, <code>'abc'</code>, <code>Infinity</code>) is ignored, never drawn as 0. Send <code>[]</code> to clear. <code>msg.ui</code> overrides props.</p>
 </script>
 
 <script type="text/html" data-template-name="tessera-bar">

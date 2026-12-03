@@ -418,6 +418,15 @@ function filterCatalog(catalog, registered) {
 }
 
 const num = (v, d) => (v === '' || v === undefined || isNaN(Number(v)) ? d : Number(v));
+// A reading: a finite number or a numeric string, else null (Number() would turn null, '' and true into 0 and 1).
+const reading = (v) =>
+  typeof v === 'number'
+    ? Number.isFinite(v)
+      ? v
+      : null
+    : typeof v === 'string' && v.trim() !== '' && Number.isFinite(Number(v))
+      ? Number(v)
+      : null;
 const pick = (v, list, dflt) => (list.includes(v) ? v : dflt);
 
 /**
@@ -430,6 +439,7 @@ module.exports = function tessera(RED) {
     ...shared,
     defineWidget: (type, spec) => shared.defineWidget(RED, type, spec),
     num,
+    reading,
     toBool,
     pick,
   };
