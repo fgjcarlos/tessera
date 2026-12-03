@@ -23,11 +23,11 @@ const REGION_IDS = Object.keys(REGIONS);
 const DIST = path.join(__dirname, '..', '..', 'dist');
 
 // ---------------------------------------------------------------- tag lists (#158 S6)
-// A list of known tags (name, type, unit, description), from the editor's CSV/JSON import or from a node's config.
+// A list of known tags (name, source, type, unit, description), from the editor's CSV/JSON import or from a node's config.
 // Everything here is a trust boundary: it never throws, caps its input and says why a row was rejected.
 const LIST_MAX_CHARS = 1_000_000;
 const LIST_MAX_ROWS = 5000;
-const LIST_FIELDS = { name: 200, type: 32, unit: 32, description: 500 }; // field -> max length
+const LIST_FIELDS = { name: 200, source: 500, type: 32, unit: 32, description: 500 }; // field -> max length
 const LIST_COLUMNS = Object.keys(LIST_FIELDS);
 
 // Strict RFC 4180 CSV with commas: a quote opens a field only at its start and is escaped by doubling.
@@ -80,16 +80,20 @@ function listRow(o) {
     tag[k] = v.trim();
     if (tag[k].length > max) return { error: `${k} is longer than ${max} characters` };
   }
+  // `source` is the topic or key a message uses for this tag (#158 S18): a control character can never match one
+  if (/[\x00-\x1f\x7f]/.test(tag.source)) return { error: 'source has control characters' };
+  if (!tag.source) delete tag.source; // a row without one keeps the old shape
   return tag.name ? { tag } : { error: 'name is empty' };
 }
 
 // Raw rows -> { tags, rejected: [{ row (1-based), reason }], dropped }. Every path (import, node config) gets the same
-// caps: rows beyond LIST_MAX_ROWS are not read (`dropped` counts them). The first of a duplicate name wins.
+// caps: rows beyond LIST_MAX_ROWS are not read (`dropped` counts them). The first of a duplicate name, or of a duplicate source, wins.
 // With the name of the tags node, a leading `<node name>/` is removed first, so `Level` and `PLC1/Level` are the same tag.
 function cleanTagList(rows, nodeName = '') {
   const tags = [];
   const rejected = [];
   const names = new Set();
+  const sources = new Set();
   const all = Array.isArray(rows) ? rows : [];
   all.slice(0, LIST_MAX_ROWS).forEach((raw, i) => {
     const row = listRow(raw);
@@ -99,9 +103,12 @@ function cleanTagList(rows, nodeName = '') {
       tag.name = tag.name.slice(nodeName.length + 1);
       if (!tag.name) error = `name is only the node name (${nodeName}/)`;
     }
-    const reason = error || (names.has(tag.name) && `duplicate name ${tag.name}`);
+    const reason =
+      error ||
+      (names.has(tag.name) && `duplicate name ${tag.name}`) ||
+      (tag.source && sources.has(tag.source) && `duplicate source ${tag.source}`);
     if (reason) rejected.push({ row: i + 1, reason });
-    else (names.add(tag.name), tags.push(tag));
+    else (names.add(tag.name), tag.source && sources.add(tag.source), tags.push(tag));
   });
   return { tags, rejected, dropped: Math.max(0, all.length - LIST_MAX_ROWS) };
 }
@@ -158,7 +165,7 @@ function init(RED) {
     extensions: new Map(), // type -> { type, dir, file, version, catalog, serve }: extension packages (#69)
     clients: new Map(), // clientId -> ws
     // Tags (#158): name -> { value, quality, ts, meta }. It outlives deploys: a widget created later still finds its value.
-    // `meta` is { type, unit, description } (only the non-empty ones) for a listed tag, else {}; the fields are described at setTag.
+    // `meta` is { source, type, unit, description } (only the non-empty ones) for a listed tag, else {}; the fields are described at setTag.
     tags: new Map(),
     tagBindings: new Map(), // tag name -> Set of widgets bound to it (config `tag`)
     // Coalescing window for the `state` a tag feed produces (#158 S5), per widget. A state change is a few hundred
@@ -271,8 +278,8 @@ function init(RED) {
     // keeps its value and takes the meta. `owner` is the node name, `prefix` is `<owner>/`.
     declareTags(owner, list) {
       const prefix = `${owner}/`;
-      for (const { name, type, unit, description } of list) {
-        const meta = Object.fromEntries(Object.entries({ type, unit, description }).filter(([, v]) => v));
+      for (const { name, source, type, unit, description } of list) {
+        const meta = Object.fromEntries(Object.entries({ source, type, unit, description }).filter(([, v]) => v));
         const known = hub.tags.get(prefix + name);
         if (known) known.meta = meta;
         else {

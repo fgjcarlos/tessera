@@ -98,10 +98,28 @@ Tank1_Level,number,%,"Main tank level"
 ]
 ```
 
-- CSV needs a header row with a `name` column; `type`, `unit` and `description` are optional, the order is free and empty header columns (trailing commas from a spreadsheet) are ignored. Fields are separated by commas; a field with a comma, a quote or a line break is quoted and a quote inside is doubled (`""`). A malformed quote rejects the whole file, and so does a file separated by semicolons or tabs (a spreadsheet export in some locales): the error says columns must be separated by commas. JSON is an array of objects; a row that is not an object is rejected.
+- CSV needs a header row with a `name` column; `source`, `type`, `unit` and `description` are optional, the order is free and empty header columns (trailing commas from a spreadsheet) are ignored. Fields are separated by commas; a field with a comma, a quote or a line break is quoted and a quote inside is doubled (`""`). A malformed quote rejects the whole file, and so does a file separated by semicolons or tabs (a spreadsheet export in some locales): the error says columns must be separated by commas. JSON is an array of objects; a row that is not an object is rejected.
 - **A `name` is a key after the node name** (and after the alias), like the keys you send: `P101_Run` on the node `PLC1` is the tag `PLC1/P101_Run`. A leading `<node name>/` is accepted and removed, so `PLC1/P101_Run` and `P101_Run` are the same tag on the node `PLC1`, and a list can be moved to another source by renaming the node. The prefix is removed before duplicates are looked for, so `Level` and `PLC1/Level` are one tag: **the first row wins** (its type, unit and description) and the other is reported; a row that is only `PLC1/` is rejected.
 - Rows are read defensively: at most 5000 tags and 1 MB of text (the node applies the same limits to the list in the flow JSON, and logs a warning with the number of rows ignored); fields must be text (name up to 200 characters, description 500); a row with an empty name, a bad field, the wrong number of columns or a name that is already listed is **rejected and reported** (with its row number) while the others are imported. Importing replaces the previous list.
 - A listed tag exists from the deploy on with **no value yet**: its quality is `uncertain` and widgets bound to it show the **"No data"** overlay until the first value arrives, then it goes away (also for a widget that was bound before the list reached the runtime). A redeploy keeps the values the tags already have. Its `type`, `unit` and `description` (the ones that are not empty) are the tag's `meta`, returned by the editor endpoint below (a listed tag without a type has no `type` there); the builder uses the type to pick a widget before there is a value.
+
+### Map a whole device from one file
+
+Add a **`source`** column and the list also does the work of the Aliases table: a message whose `msg.topic`, or a payload key, is equal to `source` sets the tag `<node name>/<name>`, exactly like an alias. One file then holds the name, the mapping and the metadata of every tag, and one driver output (or one `mqtt in` with a wildcard) can feed a single `tessera-tags` node, with no `switch` and no wires per tag:
+
+```csv
+name,source,type,unit,description
+Furnace1_Temp,planta/horno1/temp,number,°C,Furnace 1 temperature
+Tank1_Level,ns=2;s=Tank1.Level,number,%,Main tank level
+Line1_Pressure,40001,number,bar,Air line 1 pressure
+P101_Run,,boolean,,Pump 101 (arrives already named)
+```
+
+An MQTT topic, an OPC UA node id and a Modbus register key (`{ "40001": 6.2 }`) all work, in `msg.topic` with a scalar payload or as keys of an object payload. A key that is not a `source` keeps its own name, so the same node can also take keys that are already tag names.
+
+- **The Aliases table wins** over a list `source` when both map the same topic: the table is the explicit, per-row edit made in this node, while the list may be a file shared between nodes, so a local alias can always override it.
+- A `source` is text with at most 500 characters and no control characters. **A repeated source is rejected and reported** (the first row wins, as with a repeated name). The dialog shows how many known tags have a source, and the editor endpoint returns it in each tag's `meta`.
+- `examples/tags-sample.csv` is a ready-to-import list of 20 plant tags (temperatures, pressures, flows, motors, valves, alarms) with MQTT, OPC UA and Modbus sources. It includes the three tags of the example flow: open the node `PLC1`, choose the file under **Import** and press **OK**.
 
 ## Stale data and quality: "No data"
 

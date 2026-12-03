@@ -122,10 +122,13 @@ module.exports = function (RED) {
     }
     if (badAliases)
       node.warn(`tessera-tags: ${badAliases} aliases ignored (a topic and a name, both text, are needed)`);
-    const tagName = (key) => `${prefix}/${aliases.get(key) ?? key}`;
     // Known tags: they exist, with no value yet, from the deploy on. Their names are keys after the alias; a full
     // name (`<node name>/key`) is accepted too: the prefix is removed before looking for duplicates (the first wins).
     const known = hub.cleanTagList(config.tagList, prefix);
+    // A listed `source` is an alias too (#158 S18). When both name one topic, the Aliases table wins: it is the explicit,
+    // per-row edit in this node, and the list may come from a file shared between nodes.
+    const sources = new Map(known.tags.filter((t) => t.source).map((t) => [t.source, t.name]));
+    const tagName = (key) => `${prefix}/${aliases.get(key) ?? sources.get(key) ?? key}`;
     const ignored = known.rejected.length + known.dropped;
     if (ignored)
       node.warn(

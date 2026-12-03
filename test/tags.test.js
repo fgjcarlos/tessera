@@ -1302,3 +1302,154 @@ test('editor endpoint: a one-element array is not an integer (S16)', () => {
   assert.equal(listTags({ q: 'many/', offset: ['1'] }).status, 400);
   assert.equal(listTags({ q: 'many/', limit: ['1'] }).status, 400);
 });
+
+// ------------------------------------------------------------------ source column (T10, #158 S18)
+test('source: a CSV row with a source acts as an alias for msg.topic and for payload keys; other keys are unchanged', async () => {
+  const csv = [
+    'name,source,type,unit,description',
+    'Tank1_Level,ns=2;s=Tank1.Level,number,%,Main tank',
+    'Furnace_Temp,planta/horno1/temp,number,C,',
+    'Reg1,40001,number,,',
+    'P101_Run,,boolean,,', // no source: not mapped
+  ].join('\n');
+  const r = parse(csv);
+  assert.equal(r.error, null);
+  assert.deepEqual(r.rejected, []);
+  assert.deepEqual(
+    r.tags.map((t) => [t.name, t.source ?? null]),
+    [
+      ['Tank1_Level', 'ns=2;s=Tank1.Level'],
+      ['Furnace_Temp', 'planta/horno1/temp'],
+      ['Reg1', '40001'],
+      ['P101_Run', null],
+    ],
+  );
+  const n = create('tessera-tags', { name: 'SRC', tagList: r.tags });
+  await input(n, { topic: 'ns=2;s=Tank1.Level', payload: 62.3 });
+  await input(n, { payload: { 'planta/horno1/temp': 810, 40001: 7, Plain: 1, P101_Run: true } });
+  assert.equal(hubRef.tags.get('SRC/Tank1_Level').value, 62.3);
+  assert.equal(hubRef.tags.get('SRC/Furnace_Temp').value, 810);
+  assert.equal(hubRef.tags.get('SRC/Reg1').value, 7);
+  assert.equal(hubRef.tags.get('SRC/Plain').value, 1); // unmapped keys keep their own name
+  assert.equal(hubRef.tags.get('SRC/P101_Run').value, true);
+  for (const k of ['ns=2;s=Tank1.Level', 'planta/horno1/temp', '40001'])
+    assert.equal(hubRef.tags.has(`SRC/${k}`), false);
+  assert.equal(n.warnings, undefined); // nothing was rejected
+  close(n, false);
+});
+
+test('source: the endpoint returns it in meta; a tag without one has none', () => {
+  const n = create('tessera-tags', {
+    name: 'SM',
+    tagList: [{ name: 'A', source: 'ns=2;s=A', type: 'number' }, { name: 'B' }],
+  });
+  const { body } = listTags({ q: 'sm/' });
+  assert.deepEqual(body.tags[0].meta, { source: 'ns=2;s=A', type: 'number' });
+  assert.equal('meta' in body.tags[1], false);
+  close(n, false);
+});
+
+test('source: JSON array with source; a row without one has no source key (the old shape is unchanged)', () => {
+  const r = parse('[{"name":"A","source":" plant/a "},{"name":"B","type":"number"}]');
+  assert.equal(r.error, null);
+  assert.deepEqual(r.tags, [
+    { name: 'A', source: 'plant/a', type: '', unit: '', description: '' },
+    { name: 'B', type: 'number', unit: '', description: '' },
+  ]);
+});
+
+test('source: the Aliases table wins over a list source for the same topic, for topics and for object keys', async () => {
+  const n = create('tessera-tags', {
+    name: 'SP',
+    aliases: [{ topic: 'ns=2;s=X', name: 'ByAlias' }],
+    tagList: [
+      { name: 'ByList', source: 'ns=2;s=X' },
+      { name: 'Other', source: 'ns=2;s=Y' },
+    ],
+  });
+  await input(n, { topic: 'ns=2;s=X', payload: 1 });
+  await input(n, { payload: { 'ns=2;s=X': 2, 'ns=2;s=Y': 3 } });
+  assert.equal(hubRef.tags.get('SP/ByAlias').value, 2);
+  assert.equal(hubRef.tags.get('SP/ByList').value, undefined); // still only listed
+  assert.equal(hubRef.tags.get('SP/Other').value, 3);
+  close(n, false);
+});
+
+test('source: two rows with one source: the first wins and the other is reported; names stay unique too', async () => {
+  const r = parse('name,source\nA,s1\nB,s1\nC,s2\nA,s3');
+  assert.deepEqual(
+    r.tags.map((t) => [t.name, t.source]),
+    [
+      ['A', 's1'],
+      ['C', 's2'],
+    ],
+  );
+  assert.deepEqual(
+    r.rejected.map((x) => x.row),
+    [2, 4],
+  );
+  assert.match(r.rejected[0].reason, /duplicate source s1/);
+  assert.match(r.rejected[1].reason, /duplicate name/);
+  const n = create('tessera-tags', {
+    name: 'SD',
+    tagList: [
+      { name: 'A', source: 's1' },
+      { name: 'B', source: 's1' },
+    ],
+  });
+  assert.equal(n.warnings.length, 1);
+  assert.match(n.warnings[0], /duplicate source s1/);
+  await input(n, { topic: 's1', payload: 1 });
+  assert.equal(hubRef.tags.get('SD/A').value, 1);
+  assert.equal(hubRef.tags.has('SD/B'), false);
+  close(n, false);
+});
+
+test('source: validated like the other fields; control characters and 501 characters are rejected', () => {
+  const r = parse(
+    [
+      'name,source',
+      `A,${'x'.repeat(500)}`, // the cap is 500
+      `B,${'x'.repeat(501)}`,
+      'C,"line\nbreak"',
+      'D,tab\there',
+      'E,ok',
+    ].join('\n'),
+  );
+  assert.deepEqual(
+    r.tags.map((t) => t.name),
+    ['A', 'E'],
+  );
+  assert.deepEqual(
+    r.rejected.map((x) => x.row),
+    [2, 3, 4],
+  );
+  assert.match(r.rejected[0].reason, /source is longer than 500/);
+  assert.match(r.rejected[1].reason, /source has control characters/);
+  assert.match(r.rejected[2].reason, /source has control characters/);
+  const j = parse('[{"name":"A","source":5},{"name":"B","source":"\\u0000"}]');
+  assert.deepEqual(
+    j.rejected.map((x) => x.row),
+    [1, 2],
+  );
+  assert.match(j.rejected[0].reason, /source must be text/);
+});
+
+test('source: a hand-edited tagList in the flow goes through the same validation, with one warning', async () => {
+  const n = create('tessera-tags', {
+    name: 'SH',
+    tagList: [
+      { name: 'Ok', source: 'good/topic' },
+      { name: 'Long', source: 'x'.repeat(501) },
+      { name: 'Ctl', source: 'a\nb' },
+      { name: 'Num', source: 7 },
+    ],
+  });
+  assert.equal(n.warnings.length, 1);
+  assert.match(n.warnings[0], /3 tags ignored/);
+  await input(n, { payload: { 'good/topic': 1, 7: 2 } });
+  assert.equal(hubRef.tags.get('SH/Ok').value, 1);
+  assert.equal(hubRef.tags.get('SH/7').value, 2); // the rejected row mapped nothing
+  assert.equal(hubRef.tags.has('SH/Num'), false);
+  close(n, false);
+});

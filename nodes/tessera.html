@@ -370,7 +370,8 @@
       // dialog and written to the node on OK. Importing replaces the list.
       let list = (this.tagList || []).slice();
       const show = function (msg) {
-        $('#tessera-tags-count').data('list', list).text(list.length + (list.length === 1 ? ' tag known' : ' tags known'));
+        const mapped = list.filter(function (t) { return t.source; }).length;
+        $('#tessera-tags-count').data('list', list).text(list.length + (list.length === 1 ? ' tag known' : ' tags known') + (mapped ? ', ' + mapped + ' with a source' : ''));
         $('#tessera-tags-msg').text(msg || '');
       };
       show();
@@ -541,7 +542,7 @@
   <div class="form-tips">An aliased <code>msg.topic</code> or payload key becomes the tag <code>&lt;node name&gt;/&lt;name&gt;</code>, e.g. <code>ns=2;s=Pump1.Run</code> → <code>PLC1/P101_Run</code>. Other keys keep their own name. For a repeated topic the last row wins.</div>
   <div class="form-row"><label>Known tags</label><b id="tessera-tags-count"></b> <button type="button" class="red-ui-button red-ui-button-small" id="tessera-tags-clear">Clear</button></div>
   <div class="form-row"><label>Import</label><input type="file" id="tessera-tags-file" accept=".csv,.json,.txt,text/csv,application/json" style="width:70%"></div>
-  <div class="form-row"><label>&nbsp;</label><textarea id="tessera-tags-text" rows="4" style="width:70%" placeholder="or paste CSV (header: name,type,unit,description) or a JSON array of { name, type, unit, description }"></textarea> <button type="button" class="red-ui-button red-ui-button-small" id="tessera-tags-import">Import</button></div>
+  <div class="form-row"><label>&nbsp;</label><textarea id="tessera-tags-text" rows="4" style="width:70%" placeholder="or paste CSV (header: name,source,type,unit,description) or a JSON array of { name, source, type, unit, description }"></textarea> <button type="button" class="red-ui-button red-ui-button-small" id="tessera-tags-import">Import</button></div>
   <div class="form-tips"><span id="tessera-tags-msg"></span> Listed tags exist before their first value and show <b>No data</b> until it arrives. Names are keys after the node name (<code>P101_Run</code> is <code>PLC1/P101_Run</code>). Importing replaces the list; <b>OK</b> keeps it in the node.</div>
 </script>
 
@@ -564,7 +565,8 @@
   <h3>Aliases</h3>
   <p>For ids too long to use as a name (OPC UA node ids, MQTT topics): a row <code>topic → name</code> turns that <code>msg.topic</code> or payload key into <code>&lt;node name&gt;/&lt;name&gt;</code>. Keys without a row keep their own name. Rows need a non-empty topic and name (others are skipped with a warning); for a repeated topic the last row wins.</p>
   <h3>Known tags</h3>
-  <p>Import a list (CSV with a header row that has a <code>name</code> column and optionally <code>type</code>, <code>unit</code>, <code>description</code>, or a JSON array of objects with those fields) so the tags exist before their first value, for drivers that cannot browse. The list is kept in the node, up to 5000 tags and 1 MB; bad rows are rejected and reported, the rest is imported, and importing replaces the previous list. A name is a key after the node name and after the alias. A listed tag has no value and shows <b>No data</b> on its widgets until the first value arrives; its type, unit and description are available to the editor and the builder.</p>
+  <p>Import a list (CSV with a header row that has a <code>name</code> column and optionally <code>source</code>, <code>type</code>, <code>unit</code>, <code>description</code>, or a JSON array of objects with those fields) so the tags exist before their first value, for drivers that cannot browse. The list is kept in the node, up to 5000 tags and 1 MB; bad rows are rejected and reported, the rest is imported, and importing replaces the previous list. A name is a key after the node name and after the alias. A listed tag has no value and shows <b>No data</b> on its widgets until the first value arrives; its type, unit and description are available to the editor and the builder.</p>
+  <p>A <code>source</code> maps a whole device from one file: a <code>msg.topic</code> or payload key equal to the source (an MQTT topic, an OPC UA node id, a Modbus register) sets the tag <code>&lt;node name&gt;/&lt;name&gt;</code>, exactly like an alias. If the Aliases table has the same topic, the alias wins. A repeated source is rejected (the first row wins); a source has at most 500 characters and no control characters.</p>
   <h3>Removed and duplicate nodes</h3>
   <p>When the node is deleted or disabled (not on a redeploy), its tags show <b>No data</b> on their widgets and stay in the table. Two nodes with the same name share their tags: both show a yellow warning.</p>
   <h3>No data</h3>

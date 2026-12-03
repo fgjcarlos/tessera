@@ -1,0 +1,21 @@
+name,source,type,unit,description
+P101_Run,,boolean,,Pump 101 running
+P102_Run,,boolean,,Pump 102 running
+Tank1_Level,ns=2;s=Tank1.Level,number,%,Main tank level
+Tank2_Level,ns=2;s=Tank2.Level,number,%,Buffer tank level
+Furnace1_Temp,planta/horno1/temp,number,°C,Furnace 1 temperature
+Furnace2_Temp,planta/horno2/temp,number,°C,Furnace 2 temperature
+Furnace1_Door,planta/horno1/puerta,boolean,,Furnace 1 door closed
+Boiler_Pressure,ns=2;s=Boiler.Pressure,number,bar,Boiler steam pressure
+Line1_Pressure,40001,number,bar,Air line 1 pressure
+Line2_Pressure,40002,number,bar,Air line 2 pressure
+Cooling_Flow,ns=2;s=Cooling.Flow,number,m3/h,Cooling water flow
+Feed_Flow,40003,number,L/min,Feed flow
+Motor1_Running,planta/motor1/run,boolean,,Conveyor motor 1 running
+Motor2_Running,planta/motor2/run,boolean,,Conveyor motor 2 running
+Motor1_Current,40004,number,A,Conveyor motor 1 current
+Valve1_Position,ns=2;s=Valve1.Position,number,%,Inlet valve 1 position
+Valve2_Position,40005,number,%,Outlet valve 2 position
+Alarm_HighLevel,planta/alarmas/nivel_alto,boolean,,High level alarm
+Alarm_Overtemp,planta/alarmas/sobretemp,boolean,,Furnace overtemperature alarm
+Alarm_EStop,40006,boolean,,Emergency stop pressed

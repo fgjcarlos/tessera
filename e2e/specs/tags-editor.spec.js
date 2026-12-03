@@ -123,14 +123,18 @@ test('tags node dialog: add an alias, import a CSV (bad rows reported), OK keeps
   await page.locator('#tessera-tags-import').click();
   await expect(page.locator('#tessera-tags-msg')).toContainText('Not imported');
   await expect(page.locator('#tessera-tags-count')).toHaveText('2 tags known'); // a failed import keeps the list
+  await page.locator('#tessera-tags-text').fill('name,source\nA,ns=2;s=A\nB,\nC,plant/c');
+  await page.locator('#tessera-tags-import').click();
+  await expect(page.locator('#tessera-tags-count')).toHaveText('3 tags known, 2 with a source');
   await page.locator('#node-dialog-ok').click();
   const saved = await page.evaluate(() => {
     const n = RED.nodes.node('e2e_tg_node');
-    return { aliases: n.aliases, names: n.tagList.map((t) => t.name) };
+    return { aliases: n.aliases, names: n.tagList.map((t) => t.name), sources: n.tagList.map((t) => t.source) };
   });
   expect(saved).toEqual({
     aliases: [{ topic: 'ns=2;s=Pump1.Run', name: 'P101_Run' }],
-    names: ['P101_Run', 'Tank1_Level'],
+    names: ['A', 'B', 'C'],
+    sources: ['ns=2;s=A', undefined, 'plant/c'],
   });
 });
 
