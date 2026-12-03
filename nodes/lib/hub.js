@@ -249,7 +249,8 @@ function init(RED) {
   });
 
   // Known tags for the editor's Tag field (#158 S7): read-only, flows.read like the icons. At most 100 come back
-  // (names containing ?q in any case, sorted); `total` says how many matched.
+  // (names containing ?q in any case, sorted); `total` says how many matched. ?value=1 adds each tag's current value
+  // (the builder's Tags panel, through the editor: admin-only like the rest); the Tag field does not ask for it.
   RED.httpAdmin.get('/tessera/tags', RED.auth.needsPermission('flows.read'), (req, res) => {
     const q = String(req.query.q ?? '').toLowerCase();
     const found = [...hub.tags]
@@ -259,6 +260,7 @@ function init(RED) {
       name,
       quality: t.stale ? 'stale' : t.quality,
       type: Array.isArray(t.value) ? 'array' : t.value === null ? 'null' : typeof t.value,
+      ...(req.query.value === '1' ? { value: t.value } : {}),
       ...(Object.keys(t.meta).length ? { meta: t.meta } : {}),
     }));
     res.json({ total: found.length, tags });

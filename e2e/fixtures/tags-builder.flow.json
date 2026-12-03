@@ -1,0 +1,70 @@
+[
+  { "id": "e2e_tb_tab", "type": "tab", "label": "e2e tags builder" },
+  {
+    "id": "e2e_tb_page",
+    "type": "tessera-page",
+    "base": "base",
+    "title": "Tags builder",
+    "path": "tags-builder",
+    "order": 11,
+    "layout": "grid"
+  },
+  {
+    "id": "e2e_tb_node",
+    "type": "tessera-tags",
+    "z": "e2e_tb_tab",
+    "name": "TB",
+    "staleTimeout": 0,
+    "x": 420,
+    "y": 100,
+    "wires": []
+  },
+  {
+    "id": "e2e_tb_stat",
+    "type": "tessera-stat",
+    "z": "e2e_tb_tab",
+    "page": "e2e_tb_page",
+    "label": "Existing",
+    "unit": "",
+    "decimals": 1,
+    "tag": "",
+    "order": 0,
+    "width": 3,
+    "height": 1,
+    "col": 0,
+    "row": 0,
+    "x": 420,
+    "y": 160,
+    "wires": []
+  },
+  {
+    "id": "e2e_tb_on",
+    "type": "inject",
+    "z": "e2e_tb_tab",
+    "name": "Run true",
+    "props": [{ "p": "payload" }],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "payload": "{\"Run\":true,\"Level\":62.5,\"Mode\":\"auto\"}",
+    "payloadType": "json",
+    "x": 140,
+    "y": 100,
+    "wires": [["e2e_tb_node"]]
+  },
+  {
+    "id": "e2e_tb_off",
+    "type": "inject",
+    "z": "e2e_tb_tab",
+    "name": "Run false",
+    "props": [{ "p": "payload" }],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "payload": "{\"Run\":false}",
+    "payloadType": "json",
+    "x": 140,
+    "y": 140,
+    "wires": [["e2e_tb_node"]]
+  }
+]

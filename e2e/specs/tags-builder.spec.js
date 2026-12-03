@@ -1,0 +1,167 @@
+// #158 S7 (builder): the Tags tab of the palette (search, live value, quality, type), a tag dragged onto the page
+// becomes a widget already bound to it (boolean → Status LED, number → Stat), and the inspector's Tag picker. Flow:
+// e2e/fixtures/tags-builder.flow.json (page "Tags builder" with one unbound Stat, and a tessera-tags node "TB").
+// The builder asks the editor window for the tags (postMessage), so every test opens it from the sidebar. The tag
+// table of the shared Node-RED outlives a test: each one begins by writing a known value. useFlow puts the flow
+// back after the Apply & deploy of the tests.
+const { test, expect } = require('@playwright/test');
+const { openTesseraSidebar, settledBox, flows, useFlow, watchErrors } = require('../helpers');
+
+const PAGE_ID = 'e2e_tb_page';
+test.use({ viewport: { width: 1600, height: 900 } });
+useFlow(test, { each: true });
+
+const inject = async (request, id) => expect((await request.post(`/inject/${id}`)).ok()).toBe(true);
+const added = async (request, type) =>
+  (await flows(request)).filter((n) => n.type === type && n.page === PAGE_ID && n.id !== 'e2e_tb_stat');
+
+async function openBuilder(editor, context, problems) {
+  const watch = watchErrors(problems);
+  watch(editor, 'editor');
+  await openTesseraSidebar(editor);
+  const [builder] = await Promise.all([
+    context.waitForEvent('page'),
+    editor.locator(`.tessera-page[data-id="${PAGE_ID}"]`).getByRole('button', { name: 'Edit layout' }).click(),
+  ]);
+  watch(builder, 'builder');
+  await expect(builder.getByText('No changes')).toBeVisible(); // the editor answered `hello`
+  await builder.getByRole('tab', { name: 'Tags' }).click();
+  await builder.getByLabel('Search tags').fill('tb/'); // the shared table holds the tags of other specs too
+  return builder;
+}
+
+async function drag(builder, name, dx, dy) {
+  const board = await settledBox(builder.locator('[data-region="main"]'), { expect });
+  const from = await settledBox(builder.getByRole('button', { name: `Add tag ${name}` }), { expect });
+  await builder.mouse.move(from.x + 30, from.y + 15);
+  await builder.mouse.down();
+  await builder.mouse.move(board.x + dx, board.y + dy, { steps: 8 });
+  await builder.mouse.up();
+}
+
+test('the Tags tab lists the known tags with their live value, quality and type', async ({
+  page: editor,
+  context,
+  request,
+}) => {
+  const problems = [];
+  await inject(request, 'e2e_tb_on');
+  const builder = await openBuilder(editor, context, problems);
+  const row = (name) => builder.getByRole('button', { name: `Add tag ${name}` });
+  await expect(builder.getByRole('tab', { name: 'Tags' })).toHaveAttribute('aria-selected', 'true');
+  await expect(builder.getByRole('list', { name: 'Known tags' }).getByRole('listitem')).toHaveCount(3);
+  await expect(row('TB/Run')).toContainText('true');
+  await expect(row('TB/Run')).toContainText('good · boolean → Status');
+  await expect(row('TB/Level')).toContainText('62.5');
+  await expect(row('TB/Level')).toContainText('good · number → Stat');
+  await expect(row('TB/Mode')).toContainText('auto');
+  await expect(row('TB/Mode')).toContainText('good · string → Text');
+
+  // the search narrows it down, in any case
+  await builder.getByLabel('Search tags').fill('LEV');
+  await expect(builder.getByRole('list', { name: 'Known tags' }).getByRole('listitem')).toHaveCount(1);
+  await builder.getByLabel('Search tags').fill('no-such-tag');
+  await expect(builder.getByText('No tags match “no-such-tag”.')).toBeVisible();
+  await builder.getByLabel('Search tags').fill('tb/run');
+
+  // the value is live: a new value in the flow reaches the open panel within a poll or two
+  await inject(request, 'e2e_tb_off');
+  await expect(row('TB/Run')).toContainText('false', { timeout: 10_000 });
+  await inject(request, 'e2e_tb_on');
+  await expect(row('TB/Run')).toContainText('true', { timeout: 10_000 });
+
+  // nothing was changed by looking
+  await expect(builder.getByText('No changes')).toBeVisible();
+  expect(problems).toEqual([]);
+});
+
+test('drag a boolean and a number onto the page: a bound LED and a bound Stat, applied as editor nodes', async ({
+  page: editor,
+  context,
+  request,
+}) => {
+  const problems = [];
+  await inject(request, 'e2e_tb_on');
+  const builder = await openBuilder(editor, context, problems);
+  await expect(builder.locator('[data-cell]')).toHaveCount(1);
+
+  await drag(builder, 'TB/Run', 520, 40);
+  await expect(builder.locator('[data-cell]')).toHaveCount(2);
+  await drag(builder, 'TB/Level', 520, 220);
+  await expect(builder.locator('[data-cell]')).toHaveCount(3);
+  await expect(builder.getByText('2 new', { exact: true })).toBeVisible();
+
+  await builder.getByRole('button', { name: 'Apply & deploy' }).click();
+  await expect(builder.getByText('Applied and deploying…')).toBeVisible();
+  await expect.poll(async () => (await added(request, 'tessera-status')).length, { timeout: 15_000 }).toBe(1);
+  await expect.poll(async () => (await added(request, 'tessera-stat')).length).toBe(1);
+  const [led] = await added(request, 'tessera-status');
+  const [stat] = await added(request, 'tessera-stat');
+  expect([led.tag, led.label, led.style]).toEqual(['TB/Run', 'Run', 'led']);
+  expect([stat.tag, stat.label]).toEqual(['TB/Level', 'Level']);
+
+  // on the dashboard they show the tag, and the LED follows it (no wire)
+  const dash = await context.newPage();
+  await dash.goto('/tessera/#/tags-builder');
+  const ledCell = dash.locator(`[data-cell="${led.id}"]`);
+  await expect(ledCell.getByText('On', { exact: true })).toBeVisible();
+  await expect(dash.locator(`[data-cell="${stat.id}"]`)).toContainText('62.5');
+  await inject(request, 'e2e_tb_off');
+  await expect(ledCell.getByText('Off', { exact: true })).toBeVisible();
+  await inject(request, 'e2e_tb_on');
+  await expect(ledCell.getByText('On', { exact: true })).toBeVisible();
+  expect(problems).toEqual([]);
+});
+
+test('the inspector has a Tag picker over the known tags, and free text stays allowed', async ({
+  page: editor,
+  context,
+  request,
+}) => {
+  const problems = [];
+  await inject(request, 'e2e_tb_on');
+  const builder = await openBuilder(editor, context, problems);
+  await builder.getByRole('button', { name: /^Move Existing/ }).click();
+  const inspector = builder.getByRole('complementary', { name: 'Properties' });
+  const tag = inspector.getByLabel('Tag', { exact: true });
+  await expect(tag).toHaveValue('');
+  await tag.focus();
+  const option = (name) => builder.locator(`#tessera-known-tags option[value="${name}"]`);
+  await expect(option('TB/Level')).toHaveCount(1);
+  await tag.fill('tb/lev'); // narrowing asks again: the picker is not limited to the first 100 tags
+  await expect(option('TB/Run')).toHaveCount(0);
+  await expect(option('TB/Level')).toHaveCount(1);
+
+  await tag.fill('Later/Free'); // not a known tag: allowed
+  await expect(builder.getByText('1 changed')).toBeVisible();
+  await tag.fill('TB/Level');
+  await tag.blur();
+  await builder.getByRole('button', { name: 'Apply & deploy' }).click();
+  await expect(builder.getByText('Applied and deploying…')).toBeVisible();
+  await expect
+    .poll(async () => (await flows(request)).find((n) => n.id === 'e2e_tb_stat').tag, { timeout: 15_000 })
+    .toBe('TB/Level');
+
+  const dash = await context.newPage();
+  await dash.goto('/tessera/#/tags-builder');
+  await expect(dash.locator('[data-cell="e2e_tb_stat"]')).toContainText('62.5');
+  expect(problems).toEqual([]);
+});
+
+for (const theme of ['dark', 'light']) {
+  test(`${theme}: the Tags tab reads well`, async ({ page: editor, context, request }, testInfo) => {
+    await inject(request, 'e2e_tb_on');
+    await editor.goto('/');
+    await editor.evaluate((t) => localStorage.setItem('tessera.theme', t), theme);
+    const builder = await openBuilder(editor, context, []);
+    const palette = builder.getByRole('complementary', { name: 'Components' });
+    await expect(palette.getByRole('button', { name: 'Add tag TB/Run' })).toContainText('true');
+    // text and background are different colours in the panel: tokens, not fixed values
+    const [fg, bg] = await palette.getByRole('button', { name: 'Add tag TB/Run' }).evaluate((el) => {
+      const s = getComputedStyle(el);
+      return [getComputedStyle(el.querySelector('.tag')).color, s.backgroundColor];
+    });
+    expect(fg).not.toBe(bg);
+    await testInfo.attach(`tags-${theme}.png`, { body: await palette.screenshot(), contentType: 'image/png' });
+  });
+}

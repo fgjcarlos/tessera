@@ -1166,6 +1166,19 @@ export const FIELDS = {
   ],
 };
 
+// The Tag picker (#158): free text with the known tags to pick from, on every widget that binds (sections and
+// notifications have no `tag` in the node). Config only: a binding is not a prop, and not part of a saved template.
+const tagField = {
+  key: 'tag',
+  label: 'Tag',
+  type: 'tag',
+  group: 'Behaviour',
+  config: true,
+  placeholder: 'e.g. PLC1/P101_Run',
+};
+for (const [type, fields] of Object.entries(FIELDS))
+  if (!['section', 'notification'].includes(type)) fields.push(tagField);
+
 export const PAYLOAD_TYPES = [
   { value: 'str', label: 'text' },
   { value: 'num', label: 'number' },

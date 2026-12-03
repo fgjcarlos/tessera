@@ -467,6 +467,18 @@ test('editor endpoint: name, quality and value type, filtered by ?q (any case), 
   assert.equal(hubRef.tags.get('EP/Run').value, true);
 });
 
+test('editor endpoint: ?value=1 adds the current value (the builder panel); without it no value leaves', async () => {
+  const [guard] = adminGets['/tessera/tags'];
+  assert.equal(guard.perm, 'flows.read', 'admin only');
+  assert.equal('value' in listTags({ q: 'ep/run' }).body.tags[0], false);
+  const { body } = listTags({ q: 'ep/', value: '1' });
+  const byName = Object.fromEntries(body.tags.map((t) => [t.name, t]));
+  assert.equal(byName['EP/Run'].value, true);
+  assert.equal(byName['EP/Level'].value, hubRef.tags.get('EP/Level').value);
+  assert.equal(byName['EP/Nothing'].value, null);
+  assert.equal(listTags({ q: 'ep/run', value: 'yes' }).body.tags[0].value, undefined, 'only value=1');
+});
+
 test('editor endpoint: at most 100 tags come back, with the real total', async () => {
   const many = create('tessera-tags', { name: 'MANY' });
   await input(many, { payload: Object.fromEntries(Array.from({ length: 150 }, (_, i) => [`T${i}`, i])) });

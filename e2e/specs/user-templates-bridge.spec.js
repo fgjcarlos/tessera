@@ -2,6 +2,13 @@
 const { test, expect } = require('@playwright/test');
 const { openTesseraSidebar, flows, useFlow } = require('../helpers');
 
+// the bridge version of the code under test, so a bump does not break this spec
+const BRIDGE = Number(
+  require('node:fs')
+    .readFileSync(require('node:path').join(__dirname, '../../ui/src/lib/layout.svelte.js'), 'utf8')
+    .match(/export const BRIDGE = (\d+);/)[1],
+);
+
 useFlow(test, { each: true });
 
 test('library persists with validation, undo and deploy', async ({ page: editor, context, request }) => {
@@ -90,7 +97,7 @@ test('library persists with validation, undo and deploy', async ({ page: editor,
         }),
       message,
     );
-  expect(await exchange({ type: 'hello' })).toEqual({ source: 'tessera', type: 'state', bridge: 29 });
+  expect(await exchange({ type: 'hello' })).toEqual({ source: 'tessera', type: 'state', bridge: BRIDGE });
   const baseTitle = await editor.evaluate((id) => RED.nodes.node(id).title, baseId);
   expect(
     await exchange({
@@ -102,7 +109,7 @@ test('library persists with validation, undo and deploy', async ({ page: editor,
   expect(await editor.evaluate((id) => RED.nodes.node(id).title, baseId)).toBe(baseTitle);
   expect(await editor.evaluate((id) => RED.nodes.node(id).width, widget.id)).toBe(widget.width);
   const currentHello = await exchange({ type: 'hello', appId: baseId });
-  expect(currentHello).toMatchObject({ type: 'state', bridge: 29 });
+  expect(currentHello).toMatchObject({ type: 'state', bridge: BRIDGE });
   expect(currentHello.apps[baseId].userTemplates).toEqual(library);
   const sendApps = (apps, deploy = false, appId = baseId, changes = {}) =>
     exchange({ type: 'apply', appId, apps, changes, deploy });

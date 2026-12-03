@@ -45,6 +45,7 @@ import * as hist from './history.js';
 import { BRAND_KEYS, DESIGN_KEYS, pickBrand, pickDesign, cleanAccent } from './brand-edit.js';
 import { validateLibrary } from './user-template-library.js';
 import { onMediaReply } from './media-request.svelte.js';
+import { onTagsReply } from '../builder/tags-request.js';
 import {
   capturePage,
   captureBlock,
@@ -79,7 +80,7 @@ const APP_KEYS = [
 ];
 const hasWindow = typeof window !== 'undefined';
 // Must match BRIDGE in nodes/tessera.html (see the note there).
-export const BRIDGE = 29;
+export const BRIDGE = 30;
 const clone = (v) => JSON.parse(JSON.stringify(v));
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -363,11 +364,17 @@ export function captureUserTemplate(pageId, selectedIds = null) {
   if (!page) throw new TypeError('Unknown page');
   const widgets = pageWidgets(pageId).map((w) => {
     const { sparkline, ...current } = propsOf(w); // runtime samples are state, not portable static configuration
-    const props = Object.fromEntries(Object.entries(current).filter(([, value]) => value != null));
+    const props = Object.fromEntries(Object.entries(current).filter(([key, value]) => value != null && key !== 'tag')); // a tag binding is not portable, like `topic`
     const config = { ...(layout.cfgBaseline[w.id] ?? {}), ...(layout.cfgDraft[w.id] ?? {}) };
     const fields = FIELDS[w.type] ?? [];
     for (const field of fields) {
-      if (!field.config || field.key === 'topic' || (w.type === 'template' && field.key === 'template')) continue;
+      if (
+        !field.config ||
+        field.key === 'topic' ||
+        field.key === 'tag' ||
+        (w.type === 'template' && field.key === 'template')
+      )
+        continue;
       const configKeyName = configKey(field.key);
       if (Object.prototype.hasOwnProperty.call(config, configKeyName))
         props[propKey(configKeyName)] = config[configKeyName];
@@ -964,11 +971,12 @@ function sized(w) {
   return { ...w, width, height };
 }
 
-/** Palette drop: add a preview widget to a page (one undo step, started here). */
-export function createWidget(type, pageId) {
+/** Palette drop: add a preview widget to a page (one undo step, started here). `props` override its defaults
+ * (the Tags panel binds the widget to its tag this way). */
+export function createWidget(type, pageId, props = {}) {
   const id = tempId();
   begin(id);
-  const w = sized(newWidget(type, pageId, id));
+  const w = sized(newWidget(type, pageId, id, { props }));
   layout.created[id] = { id, type, page: pageId, props: w.props, state: w.state, applied: false };
   // no cell yet: the palette drag places it under the pointer
   layout.draft[id] = {
@@ -1703,6 +1711,7 @@ if (layout.active && hasWindow) {
     if (m.type === 'state') onState(m);
     if (m.type === 'applied') onApplied(m);
     if (m.type === 'media') onMediaReply(m);
+    if (m.type === 'tags') onTagsReply(m);
     if (m.type === 'types' && Array.isArray(m.types)) layout.types = m.types;
   });
   // the first hello waits for the app id (it comes with the socket's `init`); not re-sent for the same id

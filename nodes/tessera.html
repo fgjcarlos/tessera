@@ -448,6 +448,9 @@
   //     tab makes the authenticated admin call and answers the same id. Only a window pinned by its hello to that
   //     same dashboard (windowApps) is served.
   //   editor → dashboard  { source: 'tessera', type: 'media', id, ok, status, data?, error? }
+  //   dashboard → editor  { source: 'tessera', type: 'tags', id, appId, q } known tags for the builder's Tags panel and
+  //     Tag picker (#158): q is a search string (up to 200 characters). Gated like media; this tab calls
+  //     tessera/tags?value=1&q= and answers { type: 'tags', id, ok, status, data: { total, tags }, error? }.
   //   dashboard → editor  { source: 'tessera', type: 'versions', id, appId, op, versionId?, name? } version history
   //     (#109): op is 'list', 'get' (versionId), 'name' (versionId, name up to 80 characters) or 'restore'
   //     (versionId). Gated like media: only a window pinned by its hello to that dashboard is served, and the
@@ -463,7 +466,7 @@
   // Bump BRIDGE whenever the messages below change. The builder compares it
   // with its own: an editor tab opened before an upgrade keeps running the old
   // code until it is reloaded, and would otherwise ignore new fields silently.
-  const BRIDGE = 29;
+  const BRIDGE = 30;
   const WIDGETS = ['button', 'switch', 'slider', 'stat', 'gauge', 'chart', 'text', 'status', 'progress', 'dropdown', 'input', 'notification', 'table', 'form', 'alarms', 'bar', 'pie', 'datetime', 'image', 'camera', 'embed', 'template', 'section'].map((t) => 'tessera-' + t);
   // Extension packages (#69) register their own widget types with `tessera: true`
   // in the node definition. Their widget type is the node type, unprefixed.
@@ -1340,6 +1343,15 @@
       error: (data && data.error) || 'the ' + what + ' request failed (' + res.status + ')',
     };
   }
+  // ------------------------------------------------------- tags (#158)
+  // The builder's Tags panel and Tag picker: the same gate as media; the call is the admin endpoint the Tag field uses,
+  // with ?value=1 for the live values. A search is a short string (the endpoint caps the answer at 100 tags).
+  function tagsMessageOk(m) {
+    return typeof m.q === 'string' && m.q.length <= 200;
+  }
+  function tagsCall(m) {
+    return adminFetch('tessera/tags?value=1&q=' + encodeURIComponent(m.q), { method: 'GET', headers: mediaHeaders(), credentials: 'same-origin' }, 'tags');
+  }
   // ------------------------------------------------------- version history (#109)
   // Same trust boundary as the media library (mediaGateOk): the builder asks, this tab makes the admin call.
   // versions:messages
@@ -1472,6 +1484,17 @@
       mediaCall(m).then(
         (r) => reply(Object.assign({ type: 'media', id: id }, r)),
         (err) => reply({ type: 'media', id: id, ok: false, status: 0, error: String((err && err.message) || err) }),
+      );
+      return;
+    }
+    if (m.type === 'tags') {
+      const id = typeof m.id === 'number' ? m.id : 0;
+      const fail = (status, error) => reply({ type: 'tags', id: id, ok: false, status: status, error: error });
+      if (!mediaGateOk(m, e.source, windowApps)) return fail(403, 'this window is not the builder of this dashboard');
+      if (!tagsMessageOk(m)) return fail(400, 'invalid tags request');
+      tagsCall(m).then(
+        (r) => reply(Object.assign({ type: 'tags', id: id }, r)),
+        (err) => fail(0, String((err && err.message) || err)),
       );
       return;
     }

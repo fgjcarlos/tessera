@@ -68,12 +68,18 @@ A widget with **both** a wire and a tag shows the **last value received**, from 
 :::
 
 :::note
-In this version the builder's *Tags* panel, aliases and tag import are not available yet.
+In this version aliases and tag import are not available yet.
 :::
+
+## In the builder
+
+The [visual builder](/tessera/builder/#tags) has a **Tags** tab beside *Widgets* and *Layers*: search the known tags, see each one's **live value**, **quality** and **type**, and **drag a tag onto the page** to create a widget already bound to it. The widget depends on the tag's type: a **Status** LED for a boolean, a **Stat** (the *Value* widget) for a number, **Text** for the rest. A **Gauge** would need a min and max that a tag does not carry, so it stays a choice you make in the palette. The widget is labelled with the tag's key (`P101_Run` for `PLC1/P101_Run`) and, on **Apply**, becomes a normal undoable node edit. The inspector's **Tag** field suggests the known tags too and still accepts any name.
+
+The builder runs on the dashboard's origin, without the editor's admin token, so it asks the Node-RED editor that opened it for the list (a message on the editor bridge); the dashboard's WebSocket carries nothing new. A tag that has not been seen yet is not listed: type it in the inspector.
 
 ## The list behind the Tag field
 
-The editor reads the known tags from `GET /tessera/tags?q=<text>` on the Node-RED admin API (behind the same `flows.read` permission as the other Tessera editor endpoints). It is read-only and bounded: it returns `{ "total": <matches>, "tags": [...] }` with at most 100 tags whose name contains `q` (any case), sorted by name. Each is `{ "name", "quality", "type" }`, where `quality` is `good`, `bad`, `uncertain` or `stale`, `type` is the type of the current value (`boolean`, `number`, `string`, `object`, `array` or `null`), and `meta` appears when the tag has any.
+The editor reads the known tags from `GET /tessera/tags?q=<text>` on the Node-RED admin API (behind the same `flows.read` permission as the other Tessera editor endpoints). It is read-only and bounded: it returns `{ "total": <matches>, "tags": [...] }` with at most 100 tags whose name contains `q` (any case), sorted by name. Each is `{ "name", "quality", "type" }`, where `quality` is `good`, `bad`, `uncertain` or `stale`, `type` is the type of the current value (`boolean`, `number`, `string`, `object`, `array` or `null`), and `meta` appears when the tag has any. With `?value=1` each tag also carries its current `value` (what the builder's *Tags* tab shows; the editor's Tag field does not ask for it). Values are not truncated, so a very large object value makes the answer large.
 
 ## Extension widgets
 

@@ -2,6 +2,7 @@
   import { tick } from 'svelte';
   import Icon from '../lib/Icon.svelte';
   import Layers from './Layers.svelte';
+  import Tags from './Tags.svelte';
   import { paletteRequest } from '../builder/palette-request.svelte.js';
   import { grouped, PAGE_TEMPLATES } from '../lib/catalog.js';
   import { thumbRects } from '../lib/regions.js';
@@ -26,7 +27,12 @@
   let open = $state(true);
   let query = $state('');
   let search = $state(); // the search input
-  let tab = $state('widgets'); // 'widgets' | 'layers' (#107): builder-local, not remembered
+  const TABS = [
+    ['widgets', 'Widgets'],
+    ['layers', 'Layers'],
+    ['tags', 'Tags'],
+  ];
+  let tab = $state('widgets'); // 'widgets' | 'layers' (#107) | 'tags' (#158): builder-local, not remembered
 
   // "Add widget…" in the context menu: show the palette and focus its search
   $effect(() => {
@@ -40,7 +46,8 @@
   function tabKey(e) {
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
     e.preventDefault();
-    tab = tab === 'widgets' ? 'layers' : 'widgets';
+    const i = TABS.findIndex(([id]) => id === tab) + (e.key === 'ArrowRight' ? 1 : -1);
+    tab = TABS[(i + TABS.length) % TABS.length][0];
     tick().then(() => e.currentTarget.querySelector('[aria-selected="true"]')?.focus());
   }
 
@@ -175,7 +182,7 @@
     </header>
 
     <div class="tabs" role="tablist" aria-label="Palette" tabindex="-1" onkeydown={tabKey}>
-      {#each [['widgets', 'Widgets'], ['layers', 'Layers']] as [id, text] (id)}
+      {#each TABS as [id, text] (id)}
         <button
           role="tab"
           id="palette-tab-{id}"
@@ -197,6 +204,10 @@
       hidden={tab !== 'layers'}
     >
       <Layers {page} visible={tab === 'layers'} />
+    </div>
+
+    <div class="pane" id="palette-pane-tags" role="tabpanel" aria-labelledby="palette-tab-tags" hidden={tab !== 'tags'}>
+      <Tags {page} visible={tab === 'tags'} />
     </div>
 
     {#if tab === 'widgets'}
@@ -425,7 +436,7 @@
   }
   .tabs {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(3, 1fr);
     gap: 2px;
     margin-top: 10px;
     padding: 2px;
