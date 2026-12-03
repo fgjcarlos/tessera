@@ -27,6 +27,8 @@ Selects a number in a range. The value is shown live while dragging and **sent o
 msg.payload = 22.5;
 ```
 
+The payload is a finite number or a numeric string. Anything else (`null`, `""`, `true`, `"abc"`, `Infinity`) is ignored: the value stays and nothing is passed through, never a `0`.
+
 ## Output
 
 ```json

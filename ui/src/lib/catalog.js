@@ -106,7 +106,7 @@ export const CATALOG = {
     description: 'Radial gauge with alarm zones',
     size: [3, 3],
     outputs: 0,
-    messages: { input: 'number within min..max', output: null },
+    messages: { input: 'number within min..max (null, empty or non-numeric clears the value)', output: null },
     props: { label: 'Gauge', unit: '%', min: 0, max: 100, decimals: 0 },
     sample: () => ({ value: 64 }),
   },
@@ -121,7 +121,8 @@ export const CATALOG = {
     size: [6, 3],
     outputs: 0,
     messages: {
-      input: 'number → appended to the series named by msg.topic (msg.timestamp optional); [] clears',
+      input:
+        'number → appended to the series named by msg.topic (msg.timestamp optional); [] clears; anything else is ignored, never a 0',
       output: null,
     },
     props: { label: 'Chart', unit: '', window: 120, maxPoints: 500 },
@@ -227,7 +228,10 @@ export const CATALOG = {
     description: 'Pick a number in a range',
     size: [3, 1],
     outputs: 1,
-    messages: { input: 'number → sets the value (no output unless passthru)', output: 'number on release' },
+    messages: {
+      input: 'number → sets the value (no output unless passthru); null, empty or non-numeric is ignored',
+      output: 'number on release',
+    },
     props: { label: 'Slider', min: 0, max: 100, step: 1, unit: '' },
     sample: () => ({ value: 40 }),
   },

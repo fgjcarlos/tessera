@@ -8,7 +8,7 @@ const tessera = require('./lib/hub');
 const { STATUS_COLORS, cleanStates } = require('./lib/shared/status');
 
 module.exports = function (RED) {
-  const { defineWidget, num, pick } = tessera(RED);
+  const { defineWidget, num, pick, reading } = tessera(RED);
 
   const HIST = 40;
   defineWidget('tessera-stat', {
@@ -96,7 +96,7 @@ module.exports = function (RED) {
     }),
     initial: () => ({ value: null }),
     input(msg, w) {
-      w.setState({ value: Number(msg.payload) }, msg);
+      w.setState({ value: reading(msg.payload) }, msg);
     },
   });
 };

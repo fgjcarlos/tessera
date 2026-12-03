@@ -31,4 +31,6 @@ msg.timestamp = Date.now(); // optional, defaults to arrival time
 msg.payload = [];
 ```
 
+A reading is a finite number or a numeric string (`0`, `"12.5"`). Anything else (`null`, `""`, `true`, `"abc"`, `Infinity`) is ignored: no point is drawn, never a `0`.
+
 The server keeps the history, so the chart is full as soon as a browser opens it. Points are kept in timestamp order (equal timestamps in arrival order), so you can backfill history in any order, one series after the other; when `maxPoints` is exceeded the oldest timestamps are dropped.
