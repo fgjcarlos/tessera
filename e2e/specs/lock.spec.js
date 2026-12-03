@@ -5,7 +5,7 @@
 // Apply writes `locked` to the node (never to the widget's props).
 const WebSocket = require('ws');
 const { test, expect } = require('@playwright/test');
-const { openTesseraSidebar, settledBox, flows, useFlow } = require('../helpers');
+const { openTesseraSidebar, settledBox, flows, useFlow, pickDevice } = require('../helpers');
 
 test.use({ viewport: { width: 1600, height: 1300 } });
 
@@ -182,7 +182,7 @@ test('a widget dragged, nudged or grown onto a locked one stops short of it: the
 test('Phone preview: a locked widget has no size handle and a drag does not reorder it', async ({ page }) => {
   await open(page);
   await menu(page, 'Lock A', 'Lock');
-  await page.getByRole('group', { name: 'Device preview' }).getByRole('button', { name: 'Phone' }).click();
+  await pickDevice(page, 'Phone');
   await expect(page.locator('[data-device-frame="phone"]')).toBeVisible();
   await expect(page.getByRole('button', { name: /^Resize Lock A/ })).toHaveCount(0);
   await expect(page.getByRole('button', { name: /^Resize Lock B/ })).toHaveCount(1);

@@ -5,7 +5,7 @@
 // runs without the Node-RED editor ("preview only"): the drafts and the toolbar summary show every effect, nothing
 // is applied, so the shared instance is left alone.
 const { test, expect } = require('@playwright/test');
-const { settledBox } = require('../helpers');
+const { settledBox, pickDevice } = require('../helpers');
 
 test.use({ viewport: { width: 1600, height: 900 } });
 
@@ -345,7 +345,7 @@ test('Arrange: align the selection from the menu (one undo step), disabled in th
   await page.keyboard.press('Control+z');
 
   // the phone preview doesn't move cells: Arrange (and Add widget…) are disabled there
-  await page.getByRole('button', { name: 'Phone (390 px)' }).click();
+  await pickDevice(page, 'Phone');
   await page.keyboard.press('Control+a');
   await cell(page, 'a').click({ button: 'right' });
   await expect(item(page, 'Arrange')).toHaveAttribute('aria-disabled', 'true');

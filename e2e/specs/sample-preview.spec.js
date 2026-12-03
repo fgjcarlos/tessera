@@ -12,7 +12,10 @@ const liveBtn = (page) => toggle(page).getByRole('button', { name: 'Live' });
 const outputs = async (request) => (await (await request.get('/e2e/sample')).json()).count;
 // #196: with both panels open at 1600 the bar's rung moves Live | Sample into the More menu. Nothing
 // here uses the palette, and it takes 280 px, so it is closed to keep the toggle in the bar.
-const closePalette = (page) => page.getByRole('button', { name: 'Hide components' }).click();
+const closePalette = async (page) => {
+  await page.getByRole('button', { name: 'Hide components' }).click();
+  await expect(page.getByRole('group', { name: 'Preview data' })).toBeVisible(); // the bar re-measured
+};
 
 test.use({ viewport: { width: 1600, height: 1000 } });
 
@@ -92,6 +95,8 @@ for (const theme of ['dark', 'light']) {
     await sampleBtn(page).click();
     await expect(gauge).toContainText('64.0');
     await page.reload();
+    await expect(page.locator('.skel')).toHaveCount(0);
+    await closePalette(page);
     await expect(liveBtn(page)).toHaveAttribute('aria-pressed', 'true');
     await expect(cell(page, 'gauge')).toContainText('10.0');
     await expect(cell(live, 'gauge')).toContainText('10.0');

@@ -97,7 +97,8 @@ test('the rungs drop exactly the documented control: icons at R1, view/help/coun
   assert.ok(chunksAt('R0', state).includes('settings'));
   assert.ok(chunksAt('R0', state).includes('versions'));
   assert.ok(chunksAt('R1', state).includes('versions-icon'));
-  assert.ok(!chunksAt('R8', state).includes('versions-icon'));
+  assert.ok(chunksAt('R9', state).includes('versions-icon'));
+  assert.ok(!chunksAt('R10', state).includes('versions-icon'));
   assert.ok(chunksAt('R1', state).includes('view-icon'));
   assert.ok(!chunksAt('R2', state).includes('view-icon'));
   assert.ok(!chunksAt('R2', state).includes('help'));

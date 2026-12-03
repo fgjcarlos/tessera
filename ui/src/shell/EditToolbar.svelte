@@ -563,7 +563,7 @@
         </button>
       {/if}
 
-      {#if r < 8}
+      {#if r < 10}
         <button
           class="tb text"
           class:icon={r >= 1}

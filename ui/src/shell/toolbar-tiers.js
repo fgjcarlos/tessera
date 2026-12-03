@@ -25,7 +25,9 @@ export function barChunks(rung, state = {}) {
   if (r < 10) chunks.push(r >= 6 ? 'page-narrow' : 'page');
   if (r < 8) chunks.push('pages');
   if (r < 8) chunks.push(r >= 1 ? 'settings-icon' : 'settings');
-  if (r < 8) chunks.push(r >= 1 ? 'versions-icon' : 'versions');
+  // Version history is one icon wide and a spec of its own drives it from the bar, so it demotes with
+  // the phone bar (R10) instead of with Pages and Settings.
+  if (r < 10) chunks.push(r >= 1 ? 'versions-icon' : 'versions');
   if (r < 4) chunks.push('device');
   else if (r < 7) chunks.push('device-compact');
   if (r < 5) chunks.push('data');
@@ -163,16 +165,12 @@ export function overflowSections(rung, state = {}) {
   );
   sections.push({ id: 'preview', label: 'Preview', items: preview });
 
-  // Panels: Settings and Version history demote at R8. Pages has its own section above.
+  // Panels: Settings demotes at R8, Version history at R10 (it is a single icon and stays reachable in
+  // the bar longer). Pages has its own section above.
   if (r >= 8) {
-    sections.push({
-      id: 'panels',
-      label: 'Panels',
-      items: [
-        { id: 'open-settings', label: 'Dashboard settings…', disabled: !canSettings },
-        { id: 'open-versions', label: 'Version history…' },
-      ],
-    });
+    const items = [{ id: 'open-settings', label: 'Dashboard settings…', disabled: !canSettings }];
+    if (r >= 10) items.push({ id: 'open-versions', label: 'Version history…' });
+    sections.push({ id: 'panels', label: 'Panels', items });
   }
 
   // Help: the live link and the shortcut list demote at R2.
