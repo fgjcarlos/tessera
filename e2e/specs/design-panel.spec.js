@@ -5,7 +5,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { test, expect } = require('@playwright/test');
-const { deployFlows, openTesseraSidebar, useFlow } = require('../helpers');
+const { deployFlows, openTesseraSidebar, useFlow, revert } = require('../helpers');
 
 test.use({ viewport: { width: 1600, height: 1000 } });
 const flow = useFlow(test, { each: true });
@@ -219,7 +219,7 @@ test('a custom font: invalid files are "Not applied" and never previewed; a vali
   // another choice hides the fields and drops their messages; the typed values stay in the draft
   await choose(settings, 'Font', 'Monospace');
   await expect(file).toHaveCount(0);
-  await builder.getByTitle('Revert unapplied changes').click();
+  await revert(builder);
   await expect(builder.getByText('No changes')).toBeVisible();
   await expect(file).toHaveValue('/fonts/plant.woff2');
 });

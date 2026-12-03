@@ -71,7 +71,7 @@ export function pickProfile(available, measured, state = {}) {
  * from the bar. Items carry ids the toolbar maps to actions; nothing here touches the layout state,
  * so the composition is unit-tested without a browser.
  *
- * state: { count, summary, canApply, selection, pages, page, device, devices, sample, canSettings, align }
+ * state: { count, summary, canApply, selection, pages, page, device, landscape, devices, sample, canSettings, align }
  *   align: [{ group, index, label, disabled }] — sent by the toolbar only when the align row is collapsed.
  */
 export function overflowSections(rung, state = {}) {
@@ -84,6 +84,7 @@ export function overflowSections(rung, state = {}) {
     pages = [],
     page = null,
     device = 'desktop',
+    landscape = false,
     devices = [],
     sample = false,
     canSettings = true,
@@ -99,22 +100,26 @@ export function overflowSections(rung, state = {}) {
   if (r >= 10) changes.push({ id: 'apply', label: 'Apply', disabled: !count || !canApply });
   sections.push({ id: 'changes', label: 'Changes', items: changes });
 
-  // Selection: in the bar up to R8, here from R9.
-  if (selection && r >= 9) {
-    const items = [
-      { type: 'info', id: 'selection', text: `${selection} selected` },
-      { id: 'duplicate', label: 'Duplicate', keys: 'Control+D' },
-    ];
-    const others = pages.filter((p) => p.id !== page?.id);
-    if (others.length) {
-      items.push({
-        id: 'move',
-        label: 'Move to page',
-        sub: others.map((p) => ({ id: 'move-page', pageId: p.id, label: p.title })),
-      });
+  // Selection: the group is in the bar up to R8, but Move-to leaves it at R3 — so the section appears
+  // from R3 with whatever the bar no longer shows.
+  if (selection) {
+    const items = [];
+    if (r >= 9) {
+      items.push({ type: 'info', id: 'selection', text: `${selection} selected` });
+      items.push({ id: 'duplicate', label: 'Duplicate', keys: 'Control+D' });
     }
-    items.push({ id: 'delete', label: 'Delete', keys: 'Delete', danger: true });
-    sections.push({ id: 'selection', label: 'Selection', items });
+    if (r >= 3) {
+      const others = pages.filter((p) => p.id !== page?.id);
+      if (others.length) {
+        items.push({
+          id: 'move',
+          label: 'Move to page',
+          sub: others.map((p) => ({ id: 'move-page', pageId: p.id, label: p.title })),
+        });
+      }
+    }
+    if (r >= 9) items.push({ id: 'delete', label: 'Delete', keys: 'Delete', danger: true });
+    if (items.length) sections.push({ id: 'selection', label: 'Selection', items });
   }
 
   // Pages: the page select demotes at R10; managing pages (the Pages panel) is always here.
@@ -133,30 +138,30 @@ export function overflowSections(rung, state = {}) {
   }
   sections.push({ id: 'pages', label: 'Pages', items: [{ id: 'open-pages', label: 'Manage pages…' }] });
 
-  // Preview: the device group demotes at R7 (size inputs alone at R4, still in the bar), Live/Sample at R5.
-  const preview = [];
-  if (r >= 7) {
-    preview.push(
-      ...devices
-        .filter((d) => d.quick)
-        .map((d) => ({ id: 'set-device', device: d.id, label: d.label, radio: true, checked: device === d.id })),
-    );
-    const listed = devices.filter((d) => !d.quick);
-    if (listed.length) {
-      preview.push({
-        id: 'devices',
-        label: 'Devices',
-        sub: listed.map((d) => ({ id: 'set-device', device: d.id, label: d.label, checked: device === d.id })),
-      });
-    }
+  // Preview: a resident section. The bar keeps the device picker while it fits (R0–R6) and Live/Sample
+  // until R5, but the rung also depends on the selection and the device, so the menu is the stable way
+  // to reach the previews: the quick radios, the device list, rotate and Live/Sample are always here.
+  const preview = devices
+    .filter((d) => d.quick)
+    .map((d) => ({ id: 'set-device', device: d.id, label: d.label, radio: true, checked: device === d.id }));
+  const listed = devices.filter((d) => !d.quick);
+  if (listed.length) {
+    preview.push({
+      id: 'devices',
+      label: 'Devices',
+      sub: listed.map((d) => ({ id: 'set-device', device: d.id, label: d.label, checked: device === d.id })),
+    });
   }
-  if (r >= 5) {
-    preview.push(
-      { id: 'set-sample', on: false, label: 'Live', radio: true, checked: !sample },
-      { id: 'set-sample', on: true, label: 'Sample', radio: true, checked: sample },
-    );
-  }
-  if (preview.length) sections.push({ id: 'preview', label: 'Preview', items: preview });
+  preview.push({
+    id: 'rotate',
+    label: landscape ? 'Rotate to portrait' : 'Rotate to landscape',
+    disabled: device === 'desktop',
+  });
+  preview.push(
+    { id: 'set-sample', on: false, label: 'Live', radio: true, checked: !sample },
+    { id: 'set-sample', on: true, label: 'Sample', radio: true, checked: sample },
+  );
+  sections.push({ id: 'preview', label: 'Preview', items: preview });
 
   // Panels: Settings and Version history demote at R8. Pages has its own section above.
   if (r >= 8) {

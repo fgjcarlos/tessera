@@ -5,6 +5,7 @@
 // rows fields keep working; Desktop is unchanged. The builder runs without the Node-RED editor ("preview only"),
 // so the shared instance is left alone.
 const { test, expect } = require('@playwright/test');
+const { pickDevice, rotatePreview } = require('../helpers');
 
 test.use({ viewport: { width: 1600, height: 900 } });
 
@@ -61,22 +62,22 @@ test('Phone and Tablet previews: desktop geometry fields and the align bar are r
   const count = await page.locator('.count').innerText(); // whatever selecting already drafted
 
   for (const [device, rotated] of [
-    ['Phone (390 px)', 'Rotate to landscape'], // landscape phone = the tablet layout
-    ['Tablet (768 px)', null],
+    ['Phone', true], // landscape phone = the tablet layout
+    ['Tablet', false],
   ]) {
-    await page.getByRole('button', { name: device }).click();
+    await pickDevice(page, device);
     await editable(page, false);
     expect(await geo(page, 'a')).toEqual([0, 0, 3, 1]);
     expect(await geo(page, 'b')).toEqual([6, 1, 3, 1]);
     await expect(page.locator('.count')).toHaveText(count); // nothing was drafted
     if (rotated) {
-      await page.getByRole('button', { name: rotated }).click();
+      await rotatePreview(page);
       await editable(page, false);
     }
   }
 
   // the phone fields stay editable and don't touch the desktop cells
-  await page.getByRole('button', { name: 'Phone (390 px)' }).click();
+  await pickDevice(page, 'Phone');
   await cell(page, 'b').click();
   const order = inspector(page).getByRole('spinbutton', { name: 'Phone order' });
   await expect(order).toBeEnabled();
@@ -88,12 +89,12 @@ test('Phone and Tablet previews: desktop geometry fields and the align bar are r
   expect(await geo(page, 'b')).toEqual([6, 1, 3, 1]);
 
   // a landscape tablet shows the desktop layout: editable again
-  await page.getByRole('button', { name: 'Tablet (768 px)' }).click();
-  await page.getByRole('button', { name: 'Rotate to landscape' }).click();
+  await pickDevice(page, 'Tablet');
+  await rotatePreview(page);
   await editable(page, true);
 
   // Desktop: the fields write the cells
-  await page.getByRole('button', { name: 'Desktop' }).click();
+  await pickDevice(page, 'Desktop');
   await cell(page, 'b').click();
   await inspector(page).getByRole('spinbutton', { name: 'Width', exact: true }).fill('4');
   await inspector(page).getByRole('spinbutton', { name: 'Width', exact: true }).press('Tab');

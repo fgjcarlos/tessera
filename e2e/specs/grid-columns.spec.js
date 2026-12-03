@@ -5,7 +5,7 @@
 // Real windows and the builder's previews must agree, and a dashboard without the new keys is unchanged.
 const { test, expect } = require('@playwright/test');
 const WebSocket = require('ws');
-const { openTesseraSidebar, deployFlows, flows, useFlow } = require('../helpers');
+const { openTesseraSidebar, deployFlows, flows, useFlow, pickDevice } = require('../helpers');
 
 test.use({ viewport: { width: 1600, height: 1000 } });
 
@@ -97,7 +97,7 @@ async function openAt(browser, width) {
 async function preview(browser, name, win) {
   const builder = await browser.newPage({ viewport: { width: win, height: 1000 } });
   await load(builder, `/tessera/?edit=1#/${PAGE}`);
-  await builder.getByRole('group', { name: 'Device preview' }).getByRole('button', { name }).click();
+  await pickDevice(builder, name);
   await expect(builder.locator('[data-device-frame]')).toBeVisible();
   await builder.waitForTimeout(400);
   return builder;

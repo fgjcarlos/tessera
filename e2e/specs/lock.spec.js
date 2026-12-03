@@ -304,7 +304,14 @@ test('Move to page with a mixed selection takes only the unlocked widgets', asyn
   await menu(page, 'Lock A', 'Lock');
   await pick(page, 'Lock A');
   await mover(page, 'Lock C').click({ modifiers: ['Shift'] });
-  await page.getByLabel('Move selection to page').selectOption({ label: 'Lock target' });
+  // #196: with a selection the bar's Move-to select is in the More menu (R3 moves it there).
+  await page.getByRole('toolbar', { name: 'Layout editor' }).getByRole('button', { name: 'More' }).click();
+  const more = page.getByRole('menu', { name: 'More actions' });
+  await more.getByRole('menuitem', { name: 'Move to page' }).click();
+  await more
+    .getByRole('menu', { name: 'Move to page' })
+    .getByRole('menuitem', { name: 'Lock target', exact: true })
+    .click();
   await expect(cell(page, 'c')).toHaveCount(0);
   await expect(cell(page, 'a')).toHaveCount(1);
   expect(await geo(page, 'a')).toEqual(START.a);

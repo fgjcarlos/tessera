@@ -200,32 +200,50 @@ test('the menu is composed from the rung: residents first, then what the bar dro
   const ids = (sections) => sections.map((s) => s.id);
   const items = (sections, id) => sections.find((s) => s.id === id).items;
 
-  // R0: residents only. Nothing that is still in the bar is duplicated here.
+  // The menu is a superset of the bar: its residents (Revert, pages, previews) are always there, so a
+  // spec or a user has one stable place for them whatever the rung ends up being.
   const r0 = T.overflowSections('R0', state);
-  assert.deepEqual(ids(r0), ['changes', 'pages']);
+  assert.deepEqual(ids(r0), ['changes', 'pages', 'preview']);
   assert.equal(items(r0, 'changes')[0].id, 'revert');
   assert.equal(items(r0, 'changes')[0].label, 'Revert unapplied changes');
 
   // R2: the count, the live link and the shortcut list join it.
   const r2 = T.overflowSections('R2', state);
-  assert.deepEqual(ids(r2), ['changes', 'pages', 'dashboard', 'help']);
+  assert.deepEqual(ids(r2), ['changes', 'pages', 'preview', 'dashboard', 'help']);
   assert.equal(items(r2, 'changes')[0].type, 'info');
   assert.equal(items(r2, 'changes')[0].text, '2 changes');
 
-  // R5: Live / Sample; R7: the whole device group (quick radios + the device list).
-  assert.ok(ids(T.overflowSections('R5', state)).includes('preview'));
-  const r7 = T.overflowSections('R7', state);
+  // Preview: quick radios, the device list, rotate, Live / Sample — at every rung.
+  for (const rung of ['R0', 'R5', 'R7', 'R10']) {
+    assert.deepEqual(
+      items(T.overflowSections(rung, state), 'preview').map((it) => it.id),
+      ['set-device', 'set-device', 'devices', 'rotate', 'set-sample', 'set-sample'],
+      rung,
+    );
+  }
+  assert.equal(items(r0, 'preview')[1].checked, true); // the active device is a radio, not a command
   assert.deepEqual(
-    items(r7, 'preview').map((it) => it.id),
-    ['set-device', 'set-device', 'devices', 'set-sample', 'set-sample'],
-  );
-  assert.equal(items(r7, 'preview')[1].checked, true); // the active device is a radio, not a command
-  assert.deepEqual(
-    items(r7, 'preview')[2].sub.map((it) => it.label),
+    items(r0, 'preview')[2].sub.map((it) => it.label),
     ['iPhone SE'],
   );
+  assert.equal(items(r0, 'preview')[3].label, 'Rotate to landscape');
+  assert.deepEqual(
+    items(T.overflowSections('R3', { ...state, landscape: true }), 'preview')[3].label,
+    'Rotate to portrait',
+  );
+  assert.equal(items(T.overflowSections('R3', { ...state, device: 'desktop' }), 'preview')[3].disabled, true);
 
-  // R8: the settings entry; R9: the selection group; R10: the page radios and Apply.
+  // R3 moves Move-to into the menu before the rest of the selection group leaves the bar (R9).
+  assert.deepEqual(
+    items(T.overflowSections('R3', state), 'selection').map((it) => it.id),
+    ['move'],
+  );
+  assert.equal(
+    T.overflowSections('R2', state).find((s) => s.id === 'selection'),
+    undefined, // still in the bar at R2
+  );
+
+  // R8: the settings entry; R9: the whole selection group; R10: the page radios and Apply.
   assert.deepEqual(items(T.overflowSections('R8', state), 'panels')[0].label, 'Dashboard settings…');
   const r9 = T.overflowSections('R9', state);
   assert.deepEqual(

@@ -59,11 +59,14 @@ test('user page templates and selected blocks save, insert, export and import', 
   await expect(builder).toHaveURL(/#\/overview$/);
 
   const beforeInsert = await builder.locator('[data-cell]').count();
-  await builder.locator('[data-cell]').first().click();
+  // #196: at 1280 a selection moves Pages into the More menu, so the panel is opened first; it stays
+  // open, and the selection made under it is what "Save selection as block" captures.
   await builder
     .getByRole('toolbar', { name: 'Layout editor' })
     .getByRole('button', { name: 'Pages', exact: true })
     .click();
+  await builder.locator('[data-cell]').first().click();
+  await expect(builder.getByRole('dialog', { name: 'Pages' })).toBeVisible();
   await builder.getByRole('button', { name: 'Save selection as block' }).click();
   await builder.getByLabel('Template name', { exact: true }).fill('Reusable block');
   await builder.getByRole('button', { name: 'Save template' }).click();

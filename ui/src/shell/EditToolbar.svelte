@@ -1,7 +1,7 @@
 <script>
   import { tick } from 'svelte';
   import Icon from '../lib/Icon.svelte';
-  import { shown, preview, setDevice, DEVICES } from '../builder/preview.svelte.js';
+  import { shown, preview, setDevice, rotate, landscape, DEVICES } from '../builder/preview.svelte.js';
   import { sample, setSample } from '../builder/sample.svelte.js';
   import DeviceControls from './DeviceControls.svelte';
   import {
@@ -254,6 +254,7 @@
       page,
       device: preview.device,
       devices: DEVICES,
+      landscape: landscape(),
       sample: sample.on,
       canSettings: !!pg,
       align: alignMenu,
@@ -274,6 +275,7 @@
     'move-page': (it) => moveToPage(selected, it.pageId),
     'set-device': (it) => setDevice(it.device),
     'set-sample': (it) => setSample(it.on),
+    rotate: () => rotate(),
     'open-pages': () => showPanel('pages'),
     'open-settings': () => showSettings(),
     'open-versions': () => showVersions(),
