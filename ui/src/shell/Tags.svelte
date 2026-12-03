@@ -93,7 +93,9 @@
               <span class="value">{showValue(t.value)}</span>
             </span>
             <span class="meta">
-              <span class="dot {t.quality}" aria-hidden="true"></span>{t.quality} · {t.type} → {CATALOG[kind].label}
+              <span class="dot {t.quality}" aria-hidden="true"></span>{t.quality}{t.type ? ` · ${t.type}` : ''} → {CATALOG[
+                kind
+              ].label}
             </span>
           </button>
         </li>

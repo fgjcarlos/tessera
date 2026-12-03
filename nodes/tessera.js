@@ -102,6 +102,10 @@ module.exports = function (RED) {
     RED.nodes.createNode(this, config);
     const node = this;
     const prefix = String(config.name || '').trim();
+    // A rename arrives as a restart with another name: the old name's tags lose their source, unless a live node has that name.
+    const before = hub.tagNodeNames.get(node.id);
+    hub.tagNodeNames.set(node.id, prefix);
+    if (before && before !== prefix && !liveCount(before)) hub.staleAll(before);
     if (!prefix) return node.status({ fill: 'red', shape: 'ring', text: 'no name' });
     // Stale timeout (seconds, 0 or missing = off): one timer per node, set for the earliest deadline of its tags.
     const seconds = Number(config.staleTimeout);
@@ -120,25 +124,19 @@ module.exports = function (RED) {
       node.warn(`tessera-tags: ${badAliases} aliases ignored (a topic and a name, both text, are needed)`);
     const tagName = (key) => `${prefix}/${aliases.get(key) ?? key}`;
     // Known tags: they exist, with no value yet, from the deploy on. Their names are keys after the alias; a full
-    // name (`<node name>/key`) is accepted too, the prefix is removed.
-    const known = hub.cleanTagList(config.tagList);
+    // name (`<node name>/key`) is accepted too: the prefix is removed before looking for duplicates (the first wins).
+    const known = hub.cleanTagList(config.tagList, prefix);
     const ignored = known.rejected.length + known.dropped;
     if (ignored)
       node.warn(
         `tessera-tags: ${ignored} tags ignored in the list (${known.dropped ? 'rows beyond the cap' : known.rejected[0].reason})`,
       );
-    const own = `${prefix}/`;
-    hub.declareTags(
-      own,
-      known.tags
-        .map((t) => ({ ...t, name: t.name.startsWith(own) ? t.name.slice(own.length) : t.name }))
-        .filter((t) => t.name),
-    );
+    hub.declareTags(prefix, known.tags);
     tagNodes.set(node, { prefix, dup: false });
     flagDuplicates();
     let timer = null;
     const sweep = () => {
-      const next = hub.expireTags(`${prefix}/`, staleMs);
+      const next = hub.expireTags(prefix, staleMs);
       timer = next === null ? null : setTimeout(sweep, next);
     };
     // also at start: tags that outlived a deploy go stale if nobody updates them
@@ -153,7 +151,8 @@ module.exports = function (RED) {
         clearTimeout(timer);
         tagNodes.delete(node);
         flagDuplicates();
-        if (removed && !liveCount(prefix)) hub.staleAll(`${prefix}/`);
+        if (removed) hub.tagNodeNames.delete(node.id);
+        if (removed && !liveCount(prefix)) hub.staleAll(prefix);
       } finally {
         done();
       }
@@ -167,14 +166,14 @@ module.exports = function (RED) {
         const failed = []; // one value that can't be stored must not stop the other keys
         for (const [key, value] of Object.entries(p)) {
           try {
-            hub.setTag(tagName(key), value, quality, deadband);
+            hub.setTag(tagName(key), value, quality, deadband, prefix);
           } catch {
             failed.push(key);
           }
         }
         if (failed.length) return done(new Error(`tessera-tags: cannot store a value for ${failed.join(', ')}`));
       } else if (typeof msg.topic === 'string' && msg.topic && p !== undefined) {
-        hub.setTag(tagName(msg.topic), p, quality, deadband);
+        hub.setTag(tagName(msg.topic), p, quality, deadband, prefix);
       } else return done(new Error('tessera-tags: send an object payload, or msg.topic with a value'));
       done();
     });

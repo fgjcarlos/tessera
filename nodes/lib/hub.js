@@ -85,13 +85,20 @@ function listRow(o) {
 
 // Raw rows -> { tags, rejected: [{ row (1-based), reason }], dropped }. Every path (import, node config) gets the same
 // caps: rows beyond LIST_MAX_ROWS are not read (`dropped` counts them). The first of a duplicate name wins.
-function cleanTagList(rows) {
+// With the name of the tags node, a leading `<node name>/` is removed first, so `Level` and `PLC1/Level` are the same tag.
+function cleanTagList(rows, nodeName = '') {
   const tags = [];
   const rejected = [];
   const names = new Set();
   const all = Array.isArray(rows) ? rows : [];
   all.slice(0, LIST_MAX_ROWS).forEach((raw, i) => {
-    const { tag, error } = listRow(raw);
+    const row = listRow(raw);
+    const { tag } = row;
+    let { error } = row;
+    if (tag && nodeName && tag.name.startsWith(`${nodeName}/`)) {
+      tag.name = tag.name.slice(nodeName.length + 1);
+      if (!tag.name) error = `name is only the node name (${nodeName}/)`;
+    }
     const reason = error || (names.has(tag.name) && `duplicate name ${tag.name}`);
     if (reason) rejected.push({ row: i + 1, reason });
     else (names.add(tag.name), tags.push(tag));
@@ -189,9 +196,10 @@ function init(RED) {
     // deadband (absolute, 0 = off): a number that moved less than that from the stored one, with the same quality, is not
     // a change. It is compared with the STORED value (the one widgets show), never with the last one seen: a slow ramp
     // of small steps then still crosses the deadband, where comparing with the last seen one would hold it back forever.
-    // Entry: value, quality (as the source sent it: good | bad | uncertain), ts (last change), seen (last message),
+    // Entry: value, quality (as the source sent it: good | bad | uncertain), ts (last change), seen (last message), owner (the
+    // name of the tags node that last set or listed it: the stale sweeps and the removed lifecycle touch only their own),
     // stale (false here, true in expireTags), meta. What widgets show is `shown(tag)`: bad, stale or nothing.
-    setTag(name, value, quality = 'good', deadband = 0) {
+    setTag(name, value, quality = 'good', deadband = 0, owner) {
       // The JSON a browser would get; it throws for a circular value or a BigInt, and a function or symbol has none:
       // all before the table is touched.
       const json = JSON.stringify(value);
@@ -217,6 +225,7 @@ function init(RED) {
       if (valueChanged || tag.quality !== quality) Object.assign(tag, { value: stored, quality, ts: now });
       tag.seen = now;
       tag.stale = false;
+      if (owner !== undefined) tag.owner = owner;
       hub.tags.set(name, tag);
       const bound = hub.tagBindings.get(name) || [];
       if (valueChanged) for (const w of bound) hub.feedTag(w, name, stored);
@@ -229,12 +238,13 @@ function init(RED) {
       w.def.props.quality = quality; // like msg.ui: a browser opened later gets it in init
       hub.broadcast({ t: 'props', id: w.node.id, props: { quality } });
     },
-    // Mark the tags named `prefix…` that were not seen for `ms` as stale. Returns the ms until the next one would be, or null.
-    expireTags(prefix, ms) {
+    // Mark the tags owned by the node named `owner` that were not seen for `ms` as stale. Returns the ms until the next one would be, or null.
+    // Ownership, not a name prefix: the node `plant` must not touch the tags of the node `plant/PLC1`.
+    expireTags(owner, ms) {
       const now = Date.now();
       let next = null;
       for (const [name, tag] of hub.tags) {
-        if (tag.stale || !name.startsWith(prefix)) continue;
+        if (tag.stale || tag.owner !== owner) continue;
         const left = tag.seen + ms - now;
         if (left > 0) {
           next = next === null ? left : Math.min(next, left);
@@ -250,18 +260,26 @@ function init(RED) {
       const shownNow = hub.shown(tag);
       if (shownNow !== shownBefore) for (const w of hub.tagBindings.get(name) || []) hub.show(w, shownNow);
     },
-    // A removed tags node (#158 T6): every tag named `prefix…` goes stale at once. They stay in the table.
-    staleAll(prefix) {
-      for (const [name, tag] of hub.tags) if (name.startsWith(prefix) && !tag.stale) hub.markStale(name, tag);
+    // A tags node that is gone or renamed (#158 T6): every tag it owns goes stale at once. They stay in the table.
+    staleAll(owner) {
+      for (const [name, tag] of hub.tags) if (tag.owner === owner && !tag.stale) hub.markStale(name, tag);
     },
+    tagNodeNames: new Map(), // tags node id -> its last name: a rename shows as a start with another name
+
     // Known tags (#158 S6, `list` from cleanTagList): a new one has no value yet and is stale, so the "No data" overlay
-    // shows until the first value (setTag clears it). A tag that exists keeps its value and takes the meta.
-    declareTags(prefix, list) {
+    // shows until the first value (setTag clears it), also for a widget that is bound to it already. A tag that exists
+    // keeps its value and takes the meta. `owner` is the node name, `prefix` is `<owner>/`.
+    declareTags(owner, list) {
+      const prefix = `${owner}/`;
       for (const { name, type, unit, description } of list) {
         const meta = Object.fromEntries(Object.entries({ type, unit, description }).filter(([, v]) => v));
         const known = hub.tags.get(prefix + name);
         if (known) known.meta = meta;
-        else hub.tags.set(prefix + name, { value: undefined, quality: 'uncertain', ts: 0, seen: 0, stale: true, meta });
+        else {
+          const tag = { value: undefined, quality: 'uncertain', ts: 0, seen: 0, stale: false, owner, meta };
+          hub.tags.set(prefix + name, tag);
+          hub.markStale(prefix + name, tag); // tells the widgets bound to it
+        }
       }
     },
     parseTagList,

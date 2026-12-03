@@ -1114,3 +1114,120 @@ test('close: done is called even when the removed-node sweep throws', () => {
   }
   assert.equal(done, 1);
 });
+
+// ------------------------------------------------------------------ T6 review follow-up
+test('a widget bound before its tag is listed gets the No data overlay when the list arrives', async () => {
+  const w = led('DL/Run'); // the widget starts before the tags node (a full deploy, or a list imported into a running node)
+  const ws = await client();
+  const n = create('tessera-tags', { name: 'DL', tagList: [{ name: 'Run' }] });
+  await sleep(50);
+  assert.equal(propsOf(w.id).quality, 'stale');
+  assert.deepEqual(quality(ws, w.id), ['stale']);
+  await input(n, { payload: { Run: true } });
+  await sleep(50);
+  assert.deepEqual(quality(ws, w.id), ['stale', null]);
+  const again = create('tessera-tags', { name: 'DL', tagList: [{ name: 'Run' }] }); // a redeploy: a tag that has its value stays good
+  assert.equal(propsOf(w.id).quality, null);
+  close(again, false);
+  close(n, false);
+});
+
+test('removed node: a node whose name is the prefix of another one ("plant" and "plant/PLC1") only stales its own tags', async () => {
+  const outer = create('tessera-tags', { name: 'plant' });
+  const inner = create('tessera-tags', { name: 'plant/PLC1' });
+  const wOuter = led('plant/x');
+  const wInner = led('plant/PLC1/Run');
+  const ws = await client();
+  await input(outer, { payload: { x: 1 } });
+  await input(inner, { payload: { Run: true } });
+  close(outer, true);
+  await sleep(50);
+  assert.deepEqual(quality(ws, wOuter.id), ['stale']);
+  assert.deepEqual(quality(ws, wInner.id), []);
+  assert.equal(hubRef.tags.get('plant/PLC1/Run').stale, false);
+  close(inner, true);
+  await sleep(50);
+  assert.deepEqual(quality(ws, wInner.id), ['stale']);
+});
+
+test('stale timeout: a node only expires its own tags, not those of a node whose name starts with its own plus a slash', async () => {
+  const outer = create('tessera-tags', { name: 'pl2', staleTimeout: 0.1 });
+  const inner = create('tessera-tags', { name: 'pl2/PLC1', staleTimeout: 0 });
+  const wOuter = led('pl2/x');
+  const wInner = led('pl2/PLC1/Run');
+  const ws = await client();
+  await input(outer, { payload: { x: 1 } });
+  await input(inner, { payload: { Run: true } });
+  await sleep(350);
+  assert.deepEqual(quality(ws, wOuter.id), ['stale']);
+  assert.deepEqual(quality(ws, wInner.id), []);
+  close(outer, false);
+  close(inner, false);
+});
+
+test('rename: the old name no longer has a live node, so its tags go stale (a rename is a close without removed)', async () => {
+  const old = create('tessera-tags', { id: 'ren1', name: 'OLDN' });
+  const w = led('OLDN/Run');
+  const ws = await client();
+  await input(old, { payload: { Run: true } });
+  close(old, false);
+  await sleep(50);
+  assert.deepEqual(quality(ws, w.id), [], 'a plain redeploy keeps it');
+  const same = create('tessera-tags', { id: 'ren1', name: 'OLDN' });
+  close(same, false);
+  const renamed = create('tessera-tags', { id: 'ren1', name: 'NEWN' });
+  await sleep(50);
+  assert.deepEqual(quality(ws, w.id), ['stale']);
+  assert.equal(hubRef.tags.get('OLDN/Run').stale, true);
+  await input(renamed, { payload: { Run: 1 } });
+  assert.equal(hubRef.tags.get('NEWN/Run').stale, false);
+  close(renamed, false);
+});
+
+test('rename: not stale while another live node still uses the old name; a blank new name stales it too', async () => {
+  const keep = create('tessera-tags', { name: 'KEEPN' });
+  const a = create('tessera-tags', { id: 'ren2', name: 'KEEPN' });
+  await input(keep, { payload: { Run: true } });
+  close(a, false);
+  create('tessera-tags', { id: 'ren2', name: 'OTHERN' });
+  assert.equal(hubRef.tags.get('KEEPN/Run').stale, false);
+  const b = create('tessera-tags', { id: 'ren3', name: 'BLANKN' });
+  await input(b, { payload: { Run: true } });
+  close(b, false);
+  create('tessera-tags', { id: 'ren3', name: ' ' });
+  assert.equal(hubRef.tags.get('BLANKN/Run').stale, true);
+  close(keep, false);
+});
+
+test('known tags: a listed name and the same name with the node prefix are duplicates; the first wins; a bare prefix is rejected', () => {
+  const rows = [
+    { name: 'Level', type: 'number' },
+    { name: 'FN2/Level', type: 'string' },
+    { name: 'FN2/' },
+    { name: 'FN2/Run' },
+  ];
+  const r = hubRef.cleanTagList(rows, 'FN2');
+  assert.deepEqual(
+    r.tags.map((t) => [t.name, t.type]),
+    [
+      ['Level', 'number'],
+      ['Run', ''],
+    ],
+  );
+  assert.deepEqual(
+    r.rejected.map((x) => x.row),
+    [2, 3],
+  );
+  assert.match(r.rejected[0].reason, /duplicate/);
+  assert.match(r.rejected[1].reason, /only the node name/);
+  const n = create('tessera-tags', {
+    name: 'FN2',
+    tagList: [
+      { name: 'FN2/Level', type: 'string' },
+      { name: 'Level', type: 'number' },
+    ],
+  });
+  assert.equal(hubRef.tags.get('FN2/Level').meta.type, 'string');
+  assert.match(n.warnings[0], /1 tags ignored.*duplicate/);
+  close(n, false);
+});
