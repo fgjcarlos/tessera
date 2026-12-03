@@ -61,6 +61,8 @@ export function dispatch(m) {
         }
         widgets[w.id] = w;
       }
+      // free the series of charts that are gone, except previews still mounted (`sample:<id>`, `new-*`)
+      for (const id of series.keys()) if (!widgets[id] && !listeners.get(id)?.size) dropSeries(id);
       ui.widgets = widgets;
       if (!ui.pages.some((p) => p.path === ui.route)) ui.route = ui.pages[0]?.path ?? '';
       break;
@@ -126,12 +128,24 @@ export function seedSeries(id, points) {
   notify(id, true);
 }
 
+/** Free a series and its listener set. */
+export function dropSeries(id) {
+  series.delete(id);
+  listeners.delete(id);
+}
+
 /** Subscribe to a chart's points. Returns an unsubscribe function. */
 export function subscribe(id, fn) {
   if (!listeners.has(id)) listeners.set(id, new Set());
   listeners.get(id).add(fn);
   fn(series.get(id) ?? [], true);
-  return () => listeners.get(id)?.delete(fn);
+  return () => {
+    const set = listeners.get(id);
+    if (!set?.delete(fn) || set.size) return;
+    // last one out: a preview id (not a widget) goes away with its points
+    if (ui.widgets[id]) listeners.delete(id);
+    else dropSeries(id);
+  };
 }
 
 export function emit(id, event, value) {
