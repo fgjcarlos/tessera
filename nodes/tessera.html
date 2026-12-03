@@ -76,19 +76,25 @@
     return { REGIONS, NAV_STYLES, cleanNav, DEVICES, cleanHideOn, LIMITS, clamp, cellIn };
   })();
   // /shared:rules
+  // Tag field (#158) helper. One suggestion row: the tag name on the left, "type · quality" on the right.
+  function tagRow(t) {
+    const info = (t.type ? t.type + ' \u00b7 ' : '') + t.quality;
+    return $('<div style="display:flex;justify-content:space-between;gap:12px">').append(
+      $('<span>').text(t.name),
+      $('<span style="opacity:.6">').text(info),
+    );
+  }
   // Tag field (#158): free text (a tag may be bound before it exists) with Node-RED's own autocomplete (the jQuery
   // widget of the typed inputs, in 4 and 5) over the known tags: GET tessera/tags?q=… is bounded and read-only.
   function tagField(id) {
-    let last;
+    let latestQuery; // the text of the newest request: an answer to an older one is dropped
     $('#' + id).attr('placeholder', 'e.g. PLC1/P101_Run').autoComplete({
       minLength: 0,
       search: function (val, done) {
-        const q = (last = val.trim());
+        const q = (latestQuery = val.trim());
         $.getJSON('tessera/tags', { q: q }).done(function (r) {
-          if (q !== last) return; // an answer to an older query
-          done(r.tags.map(function (t) {
-            return { value: t.name, label: $('<div style="display:flex;justify-content:space-between;gap:12px">').append($('<span>').text(t.name), $('<span style="opacity:.6">').text((t.type ? t.type + ' · ' : '') + t.quality)) };
-          }));
+          if (q !== latestQuery) return;
+          done(r.tags.map(function (t) { return { value: t.name, label: tagRow(t) }; }));
         }).fail(function () { done([]); });
       },
     });
@@ -1426,7 +1432,8 @@
     return typeof m.q === 'string' && m.q.length <= 200;
   }
   function tagsCall(m) {
-    return adminFetch('tessera/tags?value=1&q=' + encodeURIComponent(m.q), { method: 'GET', headers: mediaHeaders(), credentials: 'same-origin' }, 'tags');
+    const opts = { method: 'GET', headers: mediaHeaders(), credentials: 'same-origin' };
+    return adminFetch('tessera/tags?value=1&q=' + encodeURIComponent(m.q), opts, 'tags');
   }
   // ------------------------------------------------------- version history (#109)
   // Same trust boundary as the media library (mediaGateOk): the builder asks, this tab makes the admin call.

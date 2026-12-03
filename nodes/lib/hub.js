@@ -439,6 +439,9 @@ function init(RED) {
     res.json(parseTagList(req.body?.text)),
   );
 
+  // The type a tag's current value has for the editor and the builder (JSON names, plus `array` and `null`).
+  const valueType = (v) => (Array.isArray(v) ? 'array' : v === null ? 'null' : typeof v);
+
   RED.httpAdmin.get('/tessera/tags', RED.auth.needsPermission('flows.read'), (req, res) => {
     const q = String(req.query.q ?? '').toLowerCase();
     const found = [...hub.tags]
@@ -446,9 +449,10 @@ function init(RED) {
       .sort(([a], [b]) => a.localeCompare(b));
     const tags = found.slice(0, 100).map(([name, t]) => ({
       name,
+      // stale wins over a stored `bad` here (the list shows what is wrong now); the widget overlay (hub.shown) names `bad` first
       quality: t.stale ? 'stale' : t.quality,
       // a listed tag with no value yet has the type it was listed with, or none (JSON drops the key)
-      type: t.ts === 0 ? t.meta.type : Array.isArray(t.value) ? 'array' : t.value === null ? 'null' : typeof t.value,
+      type: t.ts === 0 ? t.meta.type : valueType(t.value),
       ...(req.query.value === '1' ? { value: t.value } : {}),
       ...(Object.keys(t.meta).length ? { meta: t.meta } : {}),
     }));

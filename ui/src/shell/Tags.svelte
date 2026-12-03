@@ -26,7 +26,11 @@
       busy = true;
       try {
         const r = await fetchTags(q);
-        if (alive) ((found = r), (error = ''), (loaded = true));
+        if (alive) {
+          found = r;
+          error = '';
+          loaded = true;
+        }
       } catch (err) {
         if (alive) error = err.message;
       } finally {

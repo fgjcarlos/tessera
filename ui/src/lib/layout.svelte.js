@@ -364,7 +364,9 @@ export function captureUserTemplate(pageId, selectedIds = null) {
   if (!page) throw new TypeError('Unknown page');
   const widgets = pageWidgets(pageId).map((w) => {
     const { sparkline, ...current } = propsOf(w); // runtime samples are state, not portable static configuration
-    const props = Object.fromEntries(Object.entries(current).filter(([key, value]) => value != null && key !== 'tag')); // a tag binding is not portable, like `topic`
+    // A tag binding is not portable, like `topic`. It is dropped twice because it has two sources: here (the widget's props,
+    // which hold it when the builder created the widget or the inspector edited it) and in the loop below (the config copy).
+    const props = Object.fromEntries(Object.entries(current).filter(([key, value]) => value != null && key !== 'tag'));
     const config = { ...(layout.cfgBaseline[w.id] ?? {}), ...(layout.cfgDraft[w.id] ?? {}) };
     const fields = FIELDS[w.type] ?? [];
     for (const field of fields) {

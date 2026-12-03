@@ -1,5 +1,9 @@
 [
-  { "id": "tags_tab", "type": "tab", "label": "tessera tags" },
+  {
+    "id": "tags_tab",
+    "type": "tab",
+    "label": "tessera tags"
+  },
   {
     "id": "tags_base",
     "type": "tessera-base",
@@ -37,13 +41,47 @@
     "type": "function",
     "z": "tags_tab",
     "name": "simulated PLC (replace with your driver)",
-    "func": "const n = (context.get('n') || 0) + 1;\ncontext.set('n', n);\nreturn { payload: {\n  P101_Run: n % 6 < 3,\n  P102_Run: n % 4 < 2,\n  Tank1_Level: +(50 + Math.sin(n / 3) * 20).toFixed(1)\n} };",
+    "func": "// buttons send topic 'plc' with payload 'stop' or 'start': a stopped PLC sends nothing, so its tags go stale\nif (msg.topic === 'plc') { context.set('on', msg.payload === 'start'); return null; }\nif (context.get('on') === false) return null;\nconst n = (context.get('n') || 0) + 1;\ncontext.set('n', n);\n// the level comes under a long OPC UA node id; the Aliases table of PLC1 renames it to Tank1_Level\nreturn { payload: {\n  P101_Run: n % 6 < 3,\n  P102_Run: n % 4 < 2,\n  'ns=2;s=Tank1.Level': +(50 + Math.sin(n / 3) * 20).toFixed(1)\n} };",
     "outputs": 1,
     "x": 360,
     "y": 100,
     "wires": [["tags_node"]]
   },
-  { "id": "tags_node", "type": "tessera-tags", "z": "tags_tab", "name": "PLC1", "x": 640, "y": 100, "wires": [] },
+  {
+    "id": "tags_node",
+    "type": "tessera-tags",
+    "z": "tags_tab",
+    "name": "PLC1",
+    "x": 640,
+    "y": 100,
+    "wires": [],
+    "staleTimeout": 5,
+    "deadband": 0,
+    "aliases": [
+      {
+        "topic": "ns=2;s=Tank1.Level",
+        "name": "Tank1_Level"
+      }
+    ],
+    "tagList": [
+      {
+        "name": "P101_Run",
+        "type": "boolean",
+        "description": "Pump 101, running"
+      },
+      {
+        "name": "P102_Run",
+        "type": "boolean",
+        "description": "Pump 102, running"
+      },
+      {
+        "name": "Tank1_Level",
+        "type": "number",
+        "unit": "%",
+        "description": "Main tank level"
+      }
+    ]
+  },
   {
     "id": "tags_led1",
     "type": "tessera-status",
@@ -56,7 +94,9 @@
     "height": 1,
     "x": 640,
     "y": 160,
-    "wires": []
+    "wires": [],
+    "col": 0,
+    "row": 0
   },
   {
     "id": "tags_led2",
@@ -70,7 +110,9 @@
     "height": 1,
     "x": 640,
     "y": 200,
-    "wires": []
+    "wires": [],
+    "col": 3,
+    "row": 0
   },
   {
     "id": "tags_level",
@@ -82,9 +124,66 @@
     "tag": "PLC1/Tank1_Level",
     "showValue": true,
     "width": 3,
-    "height": 2,
+    "height": 1,
     "x": 640,
-    "y": 240,
-    "wires": []
+    "y": 280,
+    "wires": [],
+    "col": 6,
+    "row": 0
+  },
+  {
+    "id": "tags_stat",
+    "type": "tessera-stat",
+    "z": "tags_tab",
+    "page": "tags_page",
+    "label": "Tank 1 level",
+    "unit": "%",
+    "decimals": 1,
+    "tag": "PLC1/Tank1_Level",
+    "x": 640,
+    "wires": [],
+    "col": 9,
+    "row": 0,
+    "width": 3,
+    "height": 1,
+    "y": 240
+  },
+  {
+    "id": "tags_stop",
+    "type": "tessera-button",
+    "z": "tags_tab",
+    "page": "tags_page",
+    "label": "Stop PLC (tags go stale)",
+    "topic": "plc",
+    "payload": "stop",
+    "payloadType": "str",
+    "variant": "outline",
+    "color": "danger",
+    "x": 130,
+    "wires": [["tags_plc"]],
+    "col": 0,
+    "row": 1,
+    "width": 3,
+    "height": 1,
+    "y": 160
+  },
+  {
+    "id": "tags_start",
+    "type": "tessera-button",
+    "z": "tags_tab",
+    "page": "tags_page",
+    "label": "Start PLC",
+    "topic": "plc",
+    "payload": "start",
+    "payloadType": "str",
+    "variant": "outline",
+    "color": "success",
+    "x": 130,
+    "wires": [["tags_plc"]],
+    "col": 3,
+    "row": 1,
+    "width": 3,
+    "height": 1,
+    "y": 200
   }
 ]

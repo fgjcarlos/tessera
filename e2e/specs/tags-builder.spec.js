@@ -30,12 +30,18 @@ async function openBuilder(editor, context, problems) {
   return builder;
 }
 
-async function drag(builder, name, dx, dy) {
+// Where a tag row is grabbed (inside its button) and where it is dropped, from the top-left of the main region: two
+// spots to the right of the fixture's Stat, far enough apart (a Stat is one row high) that the new widgets do not overlap.
+const GRAB = { x: 30, y: 15 };
+const DROP_LED = { x: 520, y: 40 };
+const DROP_STAT = { x: 520, y: 220 };
+
+async function drag(builder, name, drop) {
   const board = await settledBox(builder.locator('[data-region="main"]'), { expect });
   const from = await settledBox(builder.getByRole('button', { name: `Add tag ${name}` }), { expect });
-  await builder.mouse.move(from.x + 30, from.y + 15);
+  await builder.mouse.move(from.x + GRAB.x, from.y + GRAB.y);
   await builder.mouse.down();
-  await builder.mouse.move(board.x + dx, board.y + dy, { steps: 8 });
+  await builder.mouse.move(board.x + drop.x, board.y + drop.y, { steps: 8 });
   await builder.mouse.up();
 }
 
@@ -85,9 +91,9 @@ test('drag a boolean and a number onto the page: a bound LED and a bound Stat, a
   const builder = await openBuilder(editor, context, problems);
   await expect(builder.locator('[data-cell]')).toHaveCount(1);
 
-  await drag(builder, 'TB/Run', 520, 40);
+  await drag(builder, 'TB/Run', DROP_LED);
   await expect(builder.locator('[data-cell]')).toHaveCount(2);
-  await drag(builder, 'TB/Level', 520, 220);
+  await drag(builder, 'TB/Level', DROP_STAT);
   await expect(builder.locator('[data-cell]')).toHaveCount(3);
   await expect(builder.getByText('2 new', { exact: true })).toBeVisible();
 

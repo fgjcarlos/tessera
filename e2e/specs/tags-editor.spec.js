@@ -1,7 +1,9 @@
 // #158 S7: the Tag field of a widget's dialog. It autocompletes over the known tags (the admin endpoint
 // tessera/tags), keeps free text, and `tag` survives deploy and import (the editor keeps only the keys in a
 // node's defaults). Flow: e2e/fixtures/tags-editor.flow.json. The specs deploy from the editor: useFlow puts the
-// shared flow back.
+// shared flow back. The other nodes it opens come from other fixtures that are always loaded: the `e2e_ed_*`
+// widgets (one of each kind) from editor-dialogs.flow.json and `e2e_knob` (the example-knob extension widget) from
+// knob.flow.json.
 const { test, expect } = require('@playwright/test');
 const { openTesseraSidebar, useFlow, flows } = require('../helpers');
 

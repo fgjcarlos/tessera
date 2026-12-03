@@ -1176,6 +1176,7 @@ const tagField = {
   config: true,
   placeholder: 'e.g. PLC1/P101_Run',
 };
+// Added to FIELDS here, after every widget's own list is built, rather than repeated in each of them.
 for (const [type, fields] of Object.entries(FIELDS))
   if (!['section', 'notification'].includes(type)) fields.push(tagField);
 

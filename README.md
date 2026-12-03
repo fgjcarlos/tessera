@@ -27,6 +27,7 @@ Lay out an operator panel with live data, then wire its widgets as ordinary Node
 - **Layouts for real screens.** Seven page layouts with resizable regions, fit-to-screen for HMIs, top bar or sidebar navigation, and a full-screen kiosk mode for wall displays.
 - **Looks great out of the box.** Dark and light themes, clean typography and careful spacing. No CSS needed.
 - **One message contract.** `msg.payload` sets the value and `msg.ui` changes any property at runtime, the same way in every widget.
+- **Values by name.** One `tessera-tags` node holds many PLC values; widgets bind to a tag instead of a wire and show “No data” when a source goes quiet.
 - **Reconnect a screen.** A browser joining a running dashboard receives the current widget values and chart history held in memory.
 - **Small initial download.** The entry JavaScript and CSS stay under a 50 KiB gzip budget. The browser loads the visible widget types first and prefetches other pages’ types when idle. The visual builder loads in edit mode.
 - **2,400+ icons** from [Lucide](https://lucide.dev/icons), loaded on demand.
