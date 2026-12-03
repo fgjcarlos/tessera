@@ -1,46 +1,43 @@
 ---
-title: Dashboards for Node-RED
-description: "Visual dashboard builder and HMI for Node-RED: drag-and-drop pages, gauges, charts, tables and forms, dark and light themes, phone layouts, tiny bundle."
+title: Machine dashboards for Node-RED
+description: Build an operator panel in Node-RED, try the live aquaculture demo, and install the example flow on your own runtime.
 template: splash
 hero:
-  title: Tessera
-  tagline: Beautiful, fast dashboards for Node-RED. Build them visually on the real page, wire them in Node-RED. Polished components, one simple message contract, a core under 50 KB on the wire.
+  title: Build machine dashboards in Node-RED
+  tagline: With Tessera, you can lay out an operator panel on the live page. Each gauge, switch and chart becomes a Node-RED node you can wire to your machine.
   actions:
-    - text: Get started
-      link: /tessera/getting-started/
+    - text: Try the live panel
+      link: '#try-the-panel'
       icon: right-arrow
-    - text: Visual builder
-      link: /tessera/builder/
-      variant: minimal
-    - text: Browse components
-      link: /tessera/components/stat/
-      variant: minimal
+    - text: Install Tessera
+      link: /tessera/getting-started/
+      variant: secondary
 ---
 
 import Showcase from '../../components/Showcase.svelte';
 import { CardGrid, Card } from '@astrojs/starlight/components';
 
+## Try the panel
+
+This fish-farm panel runs in your browser with simulated readings. Watch the water temperature trend, check the feed silo level, then try the **Main pump** switch.
+
 <Showcase client:only="svelte" />
 
-<p style="text-align:center;opacity:.7;margin-top:-1rem">Live: every widget above is the real component, fed by a simulated runtime.</p>
+[Run the example flow in your own Node-RED instance →](/tessera/getting-started/#try-the-demo)
+
+## Build a panel for your machine
 
 <CardGrid>
-  <Card title="Visual builder" icon="pencil">
-    Drag widgets and page templates onto the real page, resize them, set their properties. They become nodes in Node-RED, ready to wire.
+  <Card title="Lay it out with live data" icon="pencil">
+    Drag a gauge onto the page, give it a unit, then apply the layout. A gauge node appears in the editor, ready for your sensor's output. [See the visual builder →](/tessera/builder/)
   </Card>
-  <Card title="Layouts and navigation" icon="seti:pipeline">
-    Seven page layouts with resizable regions, fit-to-screen for HMIs, and top bar or sidebar navigation, and a full-screen kiosk mode for wall displays.
+  <Card title="Take it onto the plant floor" icon="seti:pipeline">
+    Put the operator's panel in full-screen kiosk mode and adjust the layout for a maintenance tablet. Node-RED serves the dashboard on the local network. [Explore layouts →](/tessera/concepts/layout/)
   </Card>
-  <Card title="Good-looking by default" icon="star">
-    Typography, spacing, dark and light themes are designed in. No CSS required to ship something you are proud of.
+  <Card title="Connect a reading or a control" icon="random">
+    Send a value in `msg.payload`. Change a label or colour with `msg.ui`. Wire a switch's output back to the flow to act on an operator's input. [Try a switch →](/tessera/components/switch/)
   </Card>
-  <Card title="One message contract" icon="random">
-    `msg.payload` sets the value, `msg.ui` changes any property at runtime. Every widget, no exceptions.
-  </Card>
-  <Card title="State lives on the server" icon="seti:db">
-    New or reconnecting browsers see the current values and chart history instantly.
-  </Card>
-  <Card title="Light and fast" icon="rocket">
-    Svelte 5 + uPlot. A core under 50 KB gzipped; each page downloads only the widgets it uses (1–4 KB each), and charts and the builder only when needed. Smooth on plant-floor tablets and slow links.
+  <Card title="Keep the operator view small" icon="rocket">
+    The entry JavaScript and CSS have a 50 KiB gzip budget. Visible widget types load first, followed by other pages' types when the browser is idle. The builder loads when you edit. [Browse the widgets →](/tessera/components/stat/)
   </Card>
 </CardGrid>

@@ -2,11 +2,11 @@
 
 # Tessera
 
-**Beautiful, fast dashboards for Node-RED.**
+**Build machine dashboards visually in Node-RED.**
 
-[Documentation & live components](https://fgjcarlos.github.io/tessera) ·
-[Report a bug](https://github.com/fgjcarlos/tessera/issues/new?template=bug_report.yml) ·
-[Request a feature](https://github.com/fgjcarlos/tessera/issues/new?template=feature_request.yml)
+Lay out an operator panel with live data, then wire its widgets as ordinary Node-RED nodes. The same flow can serve a machine touchscreen and a maintenance tablet on the local network.
+
+[Try the live panel](https://fgjcarlos.github.io/tessera/#try-the-panel) · [Install Tessera](https://fgjcarlos.github.io/tessera/getting-started/) · [Watch the visual builder](https://fgjcarlos.github.io/tessera/builder/)
 
 **English** · [Español](https://github.com/fgjcarlos/tessera/blob/main/i18n/README.es.md) · [Português](https://github.com/fgjcarlos/tessera/blob/main/i18n/README.pt.md)
 
@@ -27,8 +27,8 @@
 - **Layouts for real screens.** Seven page layouts with resizable regions, fit-to-screen for HMIs, top bar or sidebar navigation, and a full-screen kiosk mode for wall displays.
 - **Looks great out of the box.** Dark and light themes, clean typography and careful spacing. No CSS needed.
 - **One message contract.** `msg.payload` sets the value and `msg.ui` changes any property at runtime, the same way in every widget.
-- **State lives on the server.** New browsers see the current values and chart history instantly.
-- **Light and fast.** A core under 50 KB gzipped (Svelte 5); each page downloads only the widgets it uses (1–4 KB each), and charts and the visual builder only when needed. Smooth on plant-floor tablets.
+- **Reconnect a screen.** A browser joining a running dashboard receives the current widget values and chart history held in memory.
+- **Small initial download.** The entry JavaScript and CSS stay under a 50 KiB gzip budget. The browser loads the visible widget types first and prefetches other pages’ types when idle. The visual builder loads in edit mode.
 - **2,400+ icons** from [Lucide](https://lucide.dev/icons), loaded on demand.
 
 > [!NOTE]
@@ -98,6 +98,8 @@ Agents can build Tessera dashboards through any Node-RED MCP server: they are re
 ## Contributing
 
 Contributions are welcome, from bug reports to new widgets. Read [CONTRIBUTING.md](https://github.com/fgjcarlos/tessera/blob/main/CONTRIBUTING.md) to get started. If you use an AI coding agent, point it to [AGENTS.md](https://github.com/fgjcarlos/tessera/blob/main/AGENTS.md).
+
+[Report a bug](https://github.com/fgjcarlos/tessera/issues/new?template=bug_report.yml) · [Request a feature](https://github.com/fgjcarlos/tessera/issues/new?template=feature_request.yml)
 
 ## License
 
