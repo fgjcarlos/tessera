@@ -15,14 +15,19 @@ const inject = async (request, id) => expect((await request.post(`/inject/${id}`
 const added = async (request, type) =>
   (await flows(request)).filter((n) => n.type === type && n.page === PAGE_ID && n.id !== 'e2e_tb_stat');
 
-async function openBuilder(editor, context, problems) {
+// `theme`: what the builder window starts with (the editor and the builder share a localStorage).
+async function openBuilder(editor, context, problems, theme) {
   const watch = watchErrors(problems);
   watch(editor, 'editor');
-  await openTesseraSidebar(editor);
-  const [builder] = await Promise.all([
-    context.waitForEvent('page'),
-    editor.locator(`.tessera-page[data-id="${PAGE_ID}"]`).getByRole('button', { name: 'Edit layout' }).click(),
-  ]);
+  // Node-RED can switch the sidebar back to Info after the Tessera tab was shown (seen on Node-RED 4 in CI, with the
+  // page's row not there to click): show it again until the page's button is there, as design-panel.spec.js does.
+  const edit = editor.locator(`.tessera-page[data-id="${PAGE_ID}"]`).getByRole('button', { name: 'Edit layout' });
+  await expect(async () => {
+    await openTesseraSidebar(editor);
+    await expect(edit).toBeVisible({ timeout: 5_000 });
+  }).toPass({ timeout: 60_000 });
+  if (theme) await editor.evaluate((t) => localStorage.setItem('tessera.theme', t), theme);
+  const [builder] = await Promise.all([context.waitForEvent('page'), edit.click()]);
   watch(builder, 'builder');
   await expect(builder.getByText('No changes')).toBeVisible(); // the editor answered `hello`
   await builder.getByRole('tab', { name: 'Tags' }).click();
@@ -157,9 +162,7 @@ test('the inspector has a Tag picker over the known tags, and free text stays al
 for (const theme of ['dark', 'light']) {
   test(`${theme}: the Tags tab reads well`, async ({ page: editor, context, request }, testInfo) => {
     await inject(request, 'e2e_tb_on');
-    await editor.goto('/');
-    await editor.evaluate((t) => localStorage.setItem('tessera.theme', t), theme);
-    const builder = await openBuilder(editor, context, []);
+    const builder = await openBuilder(editor, context, [], theme);
     const palette = builder.getByRole('complementary', { name: 'Components' });
     await expect(palette.getByRole('button', { name: 'Add tag TB/Run' })).toContainText('true');
     // text and background are different colours in the panel: tokens, not fixed values
