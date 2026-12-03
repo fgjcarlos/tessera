@@ -264,3 +264,93 @@ test('a dashboard whose id is not a safe folder name is skipped, others still sa
     [],
   );
 });
+
+test('exclusions: a pageless tessera-notification and an unregistered extension type are not stored', async () => {
+  const flows = dashboard('x1');
+  flows.push(
+    { id: 'note', type: 'tessera-notification', z: 'tab', wires: [] }, // no page: not part of any dashboard
+    { id: 'note2', type: 'tessera-notification', z: 'tab', page: 'nowhere' }, // a page that is not of this dashboard
+    { id: 'ghost', type: 'unloaded-knob', z: 'tab', page: 'x1-p' }, // extension whose package is not loaded
+  );
+  deploy(flows);
+  const [v] = await list('x1');
+  assert.deepEqual(v.counts, { pages: 1, widgets: 1 });
+  assert.deepEqual(
+    (await get('x1', v.id)).body.nodes.map((n) => n.id),
+    ['x1', 'x1-p', 'x1-g'],
+  );
+  // a deploy with only such nodes (no dashboard) stores nothing
+  deploy([{ id: 'note', type: 'tessera-notification', z: 'tab' }]);
+  await list('x1');
+  assert.ok(!(await fsp.readdir(path.join(userDir, 'tessera-versions'))).includes('note'));
+});
+
+test('a snapshot write error is logged, leaves no temp file, and a later deploy still snapshots', async () => {
+  const warn = RED.log.warn;
+  const writeFile = fsp.writeFile;
+  const warnings = [];
+  RED.log.warn = (m) => warnings.push(m);
+  // a write that leaves a partial temp file behind and then fails (disk full)
+  fsp.writeFile = async (file, _text, opts) => {
+    await writeFile(file, 'partial', opts);
+    throw Object.assign(new Error('ENOSPC: no space left'), { code: 'ENOSPC' });
+  };
+  try {
+    deploy(dashboard('w1'));
+    assert.deepEqual(await list('w1'), []);
+  } finally {
+    fsp.writeFile = writeFile;
+    RED.log.warn = warn;
+  }
+  assert.equal(warnings.length, 1);
+  assert.match(warnings[0], /could not save a version of dashboard w1: ENOSPC/);
+  assert.deepEqual(await fsp.readdir(path.join(userDir, 'tessera-versions', 'w1')), [], 'no .tmp file left');
+
+  // the queue is not stuck: the same dashboard, deployed again, is saved
+  deploy(dashboard('w1'));
+  assert.equal((await list('w1')).length, 1);
+});
+
+test('a corrupt version file is skipped in the list, not counted for retention and not pruned', async () => {
+  RED.settings.tessera.versionsMax = 2;
+  const dir = path.join(userDir, 'tessera-versions', 'c1');
+  try {
+    await fsp.mkdir(dir, { recursive: true });
+    await fsp.writeFile(path.join(dir, '000000000000005.json'), '{ not json');
+    for (let w = 1; w <= 5; w++) deploy(dashboard('c1', { width: w }));
+    const versions = await list('c1');
+    assert.equal(versions.length, 2, 'the corrupt file is not listed and does not take a retention slot');
+    assert.deepEqual(
+      (await fsp.readdir(dir)).filter((f) => f.startsWith('0000000000000')),
+      ['000000000000005.json'],
+      'corrupt file kept, not pruned',
+    );
+    assert.equal((await fsp.readdir(dir)).length, 3);
+    assert.equal((await get('c1', '000000000000005')).statusCode, 500);
+  } finally {
+    delete RED.settings.tessera.versionsMax;
+  }
+});
+
+test('R4: a prune that cannot delete a file logs a warning and the snapshot still succeeds', async () => {
+  RED.settings.tessera.versionsMax = 1;
+  const warn = RED.log.warn;
+  const unlink = fsp.unlink;
+  const warnings = [];
+  RED.log.warn = (m) => warnings.push(m);
+  fsp.unlink = async (file) => {
+    if (/\/p1\/\d{15}\.json$/.test(file)) throw Object.assign(new Error('EPERM: nope'), { code: 'EPERM' });
+    return unlink(file);
+  };
+  try {
+    deploy(dashboard('p1', { width: 1 }));
+    deploy(dashboard('p1', { width: 2 }));
+    assert.equal((await list('p1')).length, 2, 'the old one could not be deleted, the new one is saved');
+  } finally {
+    fsp.unlink = unlink;
+    RED.log.warn = warn;
+    delete RED.settings.tessera.versionsMax;
+  }
+  assert.equal(warnings.length, 1);
+  assert.match(warnings[0], /could not prune .*EPERM/);
+});

@@ -2,7 +2,7 @@
 // Version restore (#109, T2/S2/S3/S4/D3): the pure diff (ui/src/lib/version-restore.js), its application in the
 // editor script (nodes/tessera.html, over a fake RED), the bridge message validation and a snapshot → change →
 // restore round trip through the T1 store.
-const { test } = require('node:test');
+const { test, before } = require('node:test');
 const assert = require('node:assert/strict');
 const { EventEmitter } = require('node:events');
 const fs = require('node:fs');
@@ -35,20 +35,39 @@ const editor = () => [
   { id: 'p2', type: 'tessera-page', base: 'b2', title: 'Elsewhere', path: 'e' },
   { id: 'w2', type: 'tessera-text', z: 't1', page: 'p2', width: 1, wires: [] },
 ];
+// The config keys the editor knows for a type (RED.nodes.getType(t).defaults): the only ones restore may unset.
+// Includes keys the editor owns (x, z, g, wires) to prove they are never unset.
+const configKeys = () => [
+  'name',
+  'page',
+  'width',
+  'height',
+  'title',
+  'path',
+  'order',
+  'base',
+  'extra',
+  'x',
+  'z',
+  'g',
+  'wires',
+];
 let planRestore;
-const plan = async (over = {}) => {
+before(async () => {
   ({ planRestore } = await import('../ui/src/lib/version-restore.js'));
-  return planRestore({
+});
+const plan = async (over = {}) =>
+  planRestore({
     appId: 'b',
     snapshot: saved(),
     current: editor(),
     isWidget,
     installed,
+    configKeys,
     tabs: ['t1'],
     fallbackTab: 't1',
     ...over,
   });
-};
 
 test('S3: nothing changed since the version: an empty plan', async () => {
   assert.deepEqual(await plan(), { update: [], recreate: [], remove: [], moved: 0 });
@@ -129,6 +148,23 @@ test('S3: snapshot values are copied, not shared', async () => {
   assert.deepEqual(snapshot[2].regions, { a: [1] });
 });
 
+test('S3 exact: a key a node gained after the version is unset, so a second restore is an empty plan', async () => {
+  const current = editor().map((n) => (n.id === 'g' ? { ...n, extra: 'later', width: 6 } : n));
+  const p = await plan({ current });
+  assert.deepEqual(p.update, [{ id: 'g', set: { width: 3, extra: undefined } }]);
+  assert.ok('extra' in p.update[0].set, 'unset is an explicit undefined, not a missing key');
+  // apply it the way the editor does (n[k] = set[k]) and restore again
+  const after = current.map((n) => (n.id === 'g' ? { ...n, ...p.update[0].set } : n));
+  assert.deepEqual(await plan({ current: after }), { update: [], recreate: [], remove: [], moved: 0 });
+});
+
+test('S3 exact: editor-owned and runtime keys are never unset (x, y, z, g, wires, and keys that are not config)', async () => {
+  const current = editor().map((n) =>
+    n.id === 'g' ? { ...n, g: 'group1', x: 1, wires: [['a']], _def: {}, changed: true, dirty: true, valid: true } : n,
+  );
+  assert.deepEqual(await plan({ current }), { update: [], recreate: [], remove: [], moved: 0 });
+});
+
 test('S3: a version with a node type that is not installed is refused as a whole', async () => {
   const snapshot = [...saved(), { id: 'k', type: 'example-knob', z: 't1', page: 'p' }];
   const p = await plan({ snapshot });
@@ -168,7 +204,7 @@ function fakeRED(nodes, tabs = [{ id: 't1', label: 'Flow 1' }]) {
       eachNode: (cb) => [...byId.values()].filter((n) => !isConfig(n)).forEach(cb),
       eachWorkspace: (cb) => tabs.forEach(cb),
       node: (id) => byId.get(id),
-      getType: (t) => (types.has(t) ? { outputs: t === 'debug' ? 0 : 1, defaults: {} } : undefined),
+      getType: (t) => (types.has(t) ? { outputs: t === 'debug' ? 0 : 1, defaults: { extra: {} } } : undefined),
       import(list) {
         log.imported.push(list.map((n) => n.id));
         list.forEach((n) => byId.set(n.id, { ...n }));
@@ -212,7 +248,6 @@ function editorRestore(RED) {
 }
 
 test('D3: the editor applies the whole diff as ONE history event, then deploys once', async () => {
-  await plan();
   const nodes = editor()
     .filter((n) => n.id !== 'g') // deleted after the version
     .map((n) => (n.id === 's' ? { ...n, width: 7 } : n)) // edited
@@ -241,8 +276,17 @@ test('D3: the editor applies the whole diff as ONE history event, then deploys o
   assert.equal(byId.get('s').width, 2);
 });
 
+test('S3 exact: the editor unsets a key added later, and undo puts it back', () => {
+  const nodes = editor().map((n) => (n.id === 'g' ? { ...n, extra: 'later' } : n));
+  const { RED, log, byId } = fakeRED(nodes);
+  const res = editorRestore(RED)('b', saved());
+  assert.equal(res.changed, 1);
+  assert.equal(byId.get('g').extra, undefined);
+  const edit = log.history[0].events.find((e) => e.t === 'edit');
+  assert.deepEqual(edit.changes, { extra: 'later' });
+});
+
 test('S3: a recreated widget on a missing tab is placed on an existing one and the notice says so', async () => {
-  await plan();
   const nodes = editor().filter((n) => n.id !== 'g');
   const { RED, log, byId } = fakeRED(nodes, [{ id: 't9', label: 'Tessera UI' }]);
   const res = editorRestore(RED)('b', saved());
@@ -252,7 +296,6 @@ test('S3: a recreated widget on a missing tab is placed on an existing one and t
 });
 
 test('S3: nothing to restore: no history entry, no deploy', async () => {
-  await plan();
   const { RED, log } = fakeRED(editor());
   const res = editorRestore(RED)('b', saved());
   assert.deepEqual([res.changed, res.recreated, res.removed, res.deployed], [0, 0, 0, false]);
@@ -260,7 +303,6 @@ test('S3: nothing to restore: no history entry, no deploy', async () => {
 });
 
 test('S3: a refused restore changes nothing (not installed types, wrong dashboard)', async () => {
-  await plan();
   for (const snapshot of [[...saved(), { id: 'k', type: 'example-knob', z: 't1', page: 'p' }], saved().slice(1)]) {
     const nodes = editor().filter((n) => n.id !== 'g');
     const before = clone(nodes);

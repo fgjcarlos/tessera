@@ -11,7 +11,9 @@
   import { REGIONS, template, gridStyle, regionFor } from '../lib/regions.js';
 
   // builder: the builder module in edit mode (null for plain dashboards).
-  let { page, widgets, builder = null } = $props();
+  // appCfg: the settings (grid, theme…) of the dashboard being shown when it is not the live one: the builder's
+  // read-only preview of a saved version (#109). Without an id, so no builder draft applies to it.
+  let { page, widgets, builder = null, appCfg = null } = $props();
 
   const pg = $derived(pageGeom(page));
   const tpl = $derived(template(pg.layout));
@@ -52,7 +54,7 @@
   });
 
   // The dashboard grid (#74, #148): columns, row height and gap; the tablet's columns (its own, or the desktop's).
-  const app = $derived(appGeom(ui.app));
+  const app = $derived(appGeom(appCfg ?? ui.app));
   const ROW = $derived(app.rowHeight);
   const tc = $derived(app.tabletCols || app.gridCols);
   const flowRanks = $derived(tc === app.gridCols ? {} : rank(true));

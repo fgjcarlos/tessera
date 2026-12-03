@@ -456,7 +456,7 @@
     const KEEP = ['id', 'type', 'x', 'y', 'z', 'g', 'wires'];
     const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
     const clone = (v) => JSON.parse(JSON.stringify(v));
-    function planRestore({ appId, snapshot, current, isWidget, installed, tabs, fallbackTab }) {
+    function planRestore({ appId, snapshot, current, isWidget, installed, configKeys, tabs, fallbackTab }) {
       const refuse = (rejected) => ({ rejected });
       if (!Array.isArray(snapshot) || !snapshot.every((n) => n && typeof n.id === 'string' && typeof n.type === 'string'))
         return refuse('the version is damaged');
@@ -483,6 +483,8 @@
         if (now) {
           const set = {};
           for (const k of Object.keys(s)) if (!KEEP.includes(k) && !same(now[k], s[k])) set[k] = clone(s[k]);
+          for (const k of configKeys(s.type))
+            if (!KEEP.includes(k) && !(k in s) && now[k] !== undefined) set[k] = undefined;
           if (Object.keys(set).length) update.push({ id: s.id, set });
           continue;
         }
@@ -1317,6 +1319,7 @@
       current: current,
       isWidget: isWidget,
       installed: (t) => !!RED.nodes.getType(t),
+      configKeys: (t) => Object.keys((RED.nodes.getType(t) || {}).defaults || {}),
       tabs: tabs.map((ws) => ws.id),
       fallbackTab: home && home.id,
     });

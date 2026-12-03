@@ -246,6 +246,10 @@ The toolbar summarises your changes, e.g. *2 new · 1 deleted · 5 changed*.
 
 ![The Tessera UI flow after Apply: the new widgets of the Control panel page in a group named after the page, ready to wire, and the notice that says so](/tessera/img/editor-tessera-ui.jpg)
 
+## Version history
+
+The **clock** button of the toolbar opens the **Version history** panel: every deploy that changes the dashboard saved a version, and you can name one, preview it read-only and **restore** it (one **Ctrl + Z** in the Node-RED editor undoes the restore). See [Version history](/tessera/guides/version-history/).
+
 ## Keyboard shortcuts
 
 The **?** button in the toolbar lists them too.

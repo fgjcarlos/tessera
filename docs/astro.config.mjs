@@ -47,6 +47,7 @@ export default defineConfig({
           label: 'Guides',
           items: [
             { label: 'Media library', slug: 'guides/media-library' },
+            { label: 'Version history', slug: 'guides/version-history' },
             { label: 'Write a widget package', slug: 'guides/widget-package' },
           ],
         },

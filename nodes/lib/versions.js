@@ -62,8 +62,8 @@ const readVersion = async (dir, id) => JSON.parse(await fs.promises.readFile(pat
 
 async function writeAtomic(file, text) {
   const tmp = path.join(path.dirname(file), `.tmp-${process.pid}-${crypto.randomBytes(6).toString('hex')}`);
-  await fs.promises.writeFile(tmp, text, { flag: 'wx' });
   try {
+    await fs.promises.writeFile(tmp, text, { flag: 'wx' });
     await fs.promises.rename(tmp, file);
   } catch (err) {
     await fs.promises.unlink(tmp).catch(() => {});
@@ -117,7 +117,7 @@ const countsOf = (nodes) => ({
 const summary = (v) => ({ id: v.id, time: v.time, name: v.name || '', counts: v.counts });
 
 /** Save `nodes` as a new version of the dashboard unless its latest one has the same content; then prune. */
-async function snapshot(settings, appId, nodes) {
+async function snapshot(settings, appId, nodes, warn = () => {}) {
   const dir = path.join(root(settings), checkApp(appId));
   await fs.promises.mkdir(dir, { recursive: true });
   const all = await ids(dir);
@@ -137,12 +137,17 @@ async function snapshot(settings, appId, nodes) {
   // it is never pruned and does not count towards the limit.
   const max = maxVersions(settings);
   if (all.length + 1 > max) {
+    // shortcut: reads every file to see its name (a version is a few KB and this runs only once the limit is
+    // reached); the name lives only inside the file, so an index would be new state, upgrade if dashboards get huge.
     const unnamed = [];
     for (const old of [id, ...all]) {
       const v = await readVersion(dir, old).catch(() => null);
       if (v && !v.name) unnamed.push(old);
     }
-    for (const old of unnamed.slice(max)) await fs.promises.unlink(path.join(dir, `${old}.json`)).catch(() => {});
+    for (const old of unnamed.slice(max))
+      await fs.promises
+        .unlink(path.join(dir, `${old}.json`))
+        .catch((err) => warn(`[tessera] could not prune version ${old} of dashboard ${appId}: ${err.message}`));
   }
   return id;
 }
@@ -185,7 +190,7 @@ function init(RED, hub) {
           RED.log.warn(`[tessera] no versions for dashboard "${appId}": its id is not a safe folder name`);
           continue;
         }
-        enqueue(() => snapshot(RED.settings, appId, nodes)).catch((err) =>
+        enqueue(() => snapshot(RED.settings, appId, nodes, (m) => RED.log.warn(m))).catch((err) =>
           RED.log.warn(`[tessera] could not save a version of dashboard ${appId}: ${err.message}`),
         );
       }
