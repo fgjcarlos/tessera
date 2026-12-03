@@ -248,6 +248,22 @@ function init(RED) {
     res.sendFile(path.join(ICONS, f), (err) => err && res.sendStatus(404));
   });
 
+  // Known tags for the editor's Tag field (#158 S7): read-only, flows.read like the icons. At most 100 come back
+  // (names containing ?q in any case, sorted); `total` says how many matched.
+  RED.httpAdmin.get('/tessera/tags', RED.auth.needsPermission('flows.read'), (req, res) => {
+    const q = String(req.query.q ?? '').toLowerCase();
+    const found = [...hub.tags]
+      .filter(([name]) => name.toLowerCase().includes(q))
+      .sort(([a], [b]) => a.localeCompare(b));
+    const tags = found.slice(0, 100).map(([name, t]) => ({
+      name,
+      quality: t.stale ? 'stale' : t.quality,
+      type: Array.isArray(t.value) ? 'array' : t.value === null ? 'null' : typeof t.value,
+      ...(Object.keys(t.meta).length ? { meta: t.meta } : {}),
+    }));
+    res.json({ total: found.length, tags });
+  });
+
   // Media manager (#108): the library the builder uploads images to. Write access needs flows.write, like
   // every editor action; the files are served to dashboards by the route in mountStatic, unauthenticated.
   // POST for everything that writes: the body is the raw file, so no body parser is needed.

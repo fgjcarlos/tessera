@@ -55,6 +55,7 @@ const RESERVED = [
   'phoneHeight',
   'region',
   'topic',
+  'tag',
 ];
 const configOf = (defs) =>
   Object.fromEntries(
@@ -188,6 +189,17 @@ export async function buildCatalog() {
         RESERVED.map((k) => [k, configOf(defaults['tessera-stat'])[k]]).filter(([, v]) => v),
       ),
     },
+    tags: {
+      node: 'tessera-tags',
+      note: 'optional, core set, no output: a shared read-only table of named values (#158). Widgets bind to a tag with the config key `tag` instead of a wire',
+      config: configOf(defaults['tessera-tags']),
+      messages: {
+        input:
+          'msg.payload object: every key is a tag, named "<node name>/<key>". msg.topic + a scalar msg.payload: one tag, "<node name>/<topic>". msg.quality (good | bad | uncertain, default good) applies to every tag of the message',
+      },
+      binding:
+        'every grid widget except section has the config key `tag` (default empty, not required): the full tag name, e.g. "PLC1/P101_Run". The widget gets the value through its normal input, as msg.payload with msg.topic = the tag name, so a widget that takes a value on a wire takes it from a tag. The tag may be bound before it exists. Tags with bad quality, or not updated for the node staleTimeout seconds (0 = off, default), show the widget as "No data". The editor lists the known tags at GET <admin root>/tessera/tags?q= (flows.read, at most 100)',
+    },
     categories: CATEGORIES.map((c) => ({ id: c.id, label: c.label })),
     nodeSets: {
       note: 'Node-RED node sets: each can be disabled in Manage palette (except tessera, the core). A flow that uses a type from a disabled set stops every flow of the instance until the set is enabled again. A running dashboard serves /<path>/catalog.json without the disabled ones (listed in `disabled`).',
@@ -195,7 +207,7 @@ export async function buildCatalog() {
         name,
         core: name === 'tessera',
         types: [
-          ...(name === 'tessera' ? ['tessera-base', 'tessera-page'] : []),
+          ...(name === 'tessera' ? ['tessera-base', 'tessera-page', 'tessera-tags'] : []),
           ...Object.keys(CATALOG)
             .filter((t) => nodeSet(t) === name)
             .map((t) => `tessera-${t}`),

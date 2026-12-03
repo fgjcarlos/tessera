@@ -14,14 +14,15 @@ let nodeSeq = 0;
 let server;
 let port;
 let hubRef;
+const adminGets = {}; // path -> handlers of the admin GET routes
 
 function fakeRED() {
   return {
     settings: { httpNodeRoot: '/' },
     server,
     httpNode: { use() {}, get() {} },
-    httpAdmin: { get() {}, post() {} },
-    auth: { needsPermission: () => (_req, _res, next) => next() },
+    httpAdmin: { get: (path, ...handlers) => (adminGets[path] ||= handlers), post() {} },
+    auth: { needsPermission: (perm) => Object.assign((_req, _res, next) => next(), { perm }) },
     log: { warn() {} },
     util: { cloneMessage: (m) => structuredClone(m) },
     nodes: {
@@ -85,6 +86,21 @@ after(async () => {
 });
 
 const led = (tag) => create('tessera-status', { page: page.id, label: 'Pump', tag });
+
+// the editor's Tag field (#158 S7): GET /tessera/tags?q=
+const listTags = (query = {}) => {
+  const [guard, handler] = adminGets['/tessera/tags'];
+  let body;
+  handler({ query }, { json: (b) => (body = b) });
+  return { guard, body };
+};
+
+test('editor endpoint: read-only, behind flows.read, and an empty table lists nothing', () => {
+  assert.equal(hubRef.tags.size, 0);
+  const { guard, body } = listTags();
+  assert.equal(guard.perm, 'flows.read');
+  assert.deepEqual(body, { total: 0, tags: [] });
+});
 
 test('a widget bound before the first value gets it; a browser sees the usual state', async () => {
   const w = led('PLC1/P101_Run');
@@ -416,4 +432,45 @@ test('overlay transitions: stale to bad, a bad tag ageing stays bad, a good mess
   await input(s.node, { payload: { Run: true } }); // good and fresh
   await sleep(50);
   assert.deepEqual(quality(ws, s.led.id), ['stale', 'bad', null]);
+});
+
+test('editor endpoint: name, quality and value type, filtered by ?q (any case), sorted and bounded', async () => {
+  const ep = create('tessera-tags', { name: 'EP' });
+  await input(ep, { payload: { Run: true, Level: 62.3, Mode: 'auto', Cfg: { a: 1 }, List: [1], Nothing: null } });
+  await input(ep, { topic: 'Bad', payload: 1, quality: 'bad' });
+  hubRef.tags.get('EP/Mode').stale = true;
+  hubRef.tags.get('EP/Cfg').meta = { type: 'object', unit: 'x' };
+  const { body } = listTags({ q: 'ep/' });
+  assert.equal(body.total, 7);
+  assert.deepEqual(
+    body.tags.map((t) => [t.name, t.type, t.quality]),
+    [
+      ['EP/Bad', 'number', 'bad'],
+      ['EP/Cfg', 'object', 'good'],
+      ['EP/Level', 'number', 'good'],
+      ['EP/List', 'array', 'good'],
+      ['EP/Mode', 'string', 'stale'],
+      ['EP/Nothing', 'null', 'good'],
+      ['EP/Run', 'boolean', 'good'],
+    ],
+  );
+  assert.deepEqual(body.tags[1].meta, { type: 'object', unit: 'x' });
+  assert.equal('meta' in body.tags[0], false, 'no meta, no key');
+  assert.deepEqual(
+    listTags({ q: 'EP/LEVEL' }).body.tags.map((t) => t.name),
+    ['EP/Level'],
+  );
+  assert.deepEqual(listTags({ q: 'no-such-tag' }).body, { total: 0, tags: [] });
+  assert.equal(listTags({ q: ['ep/', 'x'] }).body.total, 0, 'a repeated ?q is one string, not a crash');
+  assert.equal(listTags().body.total, hubRef.tags.size, 'no q lists everything');
+  // the endpoint changes nothing
+  assert.equal(hubRef.tags.get('EP/Run').value, true);
+});
+
+test('editor endpoint: at most 100 tags come back, with the real total', async () => {
+  const many = create('tessera-tags', { name: 'MANY' });
+  await input(many, { payload: Object.fromEntries(Array.from({ length: 150 }, (_, i) => [`T${i}`, i])) });
+  const { body } = listTags({ q: 'many/' });
+  assert.equal(body.total, 150);
+  assert.equal(body.tags.length, 100);
 });

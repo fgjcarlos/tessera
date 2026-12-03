@@ -33,7 +33,7 @@ Only a tag whose **value or quality changed** is processed: a PLC that sends the
 
 ## Binding a widget to a tag
 
-Set the widget's `tag` property to the full name, for example `PLC1/P101_Run`:
+In the editor, every widget's dialog has a **Tag** field (a section only draws a frame and has none). Type part of a name and pick it from the list, which shows each known tag with its value type and quality, or type any name: **a tag can be bound before it exists**. Only tags the runtime has already seen are suggested, at most 100 at a time. Or set the widget's `tag` property in the flow JSON to the full name, for example `PLC1/P101_Run`:
 
 ```json
 {
@@ -68,5 +68,13 @@ A widget with **both** a wire and a tag shows the **last value received**, from 
 :::
 
 :::note
-In this version the `tag` property is set in the flow JSON or the node's configuration; the editor field with autocomplete and the builder's *Tags* panel come next. Aliases and tag import are not available yet.
+In this version the builder's *Tags* panel, aliases and tag import are not available yet.
 :::
+
+## The list behind the Tag field
+
+The editor reads the known tags from `GET /tessera/tags?q=<text>` on the Node-RED admin API (behind the same `flows.read` permission as the other Tessera editor endpoints). It is read-only and bounded: it returns `{ "total": <matches>, "tags": [...] }` with at most 100 tags whose name contains `q` (any case), sorted by name. Each is `{ "name", "quality", "type" }`, where `quality` is `good`, `bad`, `uncertain` or `stale`, `type` is the type of the current value (`boolean`, `number`, `string`, `object`, `array` or `null`), and `meta` appears when the tag has any.
+
+## Extension widgets
+
+A widget from an [extension package](/tessera/guides/widget-package/) is fed from a tag by the runtime like any other, but the editor keeps **only the properties listed in the node's `defaults`** when you save, deploy or import. Add `tag: { value: '' }` to the defaults of your node, or the tag is lost. To get the same Tag field with autocomplete: if your dialog calls `TesseraEditor.commonRows`, the Tag row appears by itself once `tag` is in the defaults. A dialog that does not use `commonRows` adds `<input type="text" id="node-input-tag">` and calls `window.TesseraEditor.tagField('node-input-tag')` in `oneditprepare`, as `example-knob` does. Never both: the id would be duplicated.

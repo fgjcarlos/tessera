@@ -17,7 +17,7 @@ test('catalog covers every node type registered in the editor, as JSON', async (
   assert.equal(c.tesseraVersion, pkg.version);
   const { editorHtml } = await load();
   const registered = [...editorHtml(pkg).matchAll(/registerType\('(tessera-[\w-]+)'/g)].map((m) => m[1]);
-  const described = ['tessera-base', 'tessera-page', 'tessera-tags', ...c.widgets.map((w) => w.node)];
+  const described = ['tessera-base', 'tessera-page', c.tags.node, ...c.widgets.map((w) => w.node)];
   assert.deepEqual([...described].sort(), [...new Set(registered)].sort());
   assert.equal(c.app.node, 'tessera-base');
   assert.equal(c.page.node, 'tessera-page');
@@ -48,6 +48,22 @@ test('widget fields and props map to config keys the editor defines', async () =
   }
   const icon = c.widgets.find((w) => w.type === 'stat').fields.find((f) => f.prop === 'icon');
   assert.equal(icon.config, 'uiIcon');
+});
+
+test('tag (#158): an optional config key of every grid widget, and the tessera-tags node is described', async () => {
+  const { buildCatalog } = await load();
+  const c = JSON.parse(JSON.stringify(await buildCatalog()));
+  for (const w of c.widgets) {
+    // a section only draws a frame and a notification is no grid widget: neither has a value to bind
+    if (['section', 'notification'].includes(w.type)) assert.equal('tag' in w.config, false, `${w.type}: no tag`);
+    else assert.deepEqual(w.config.tag, { default: '' }, `${w.type}: optional tag, empty by default`);
+  }
+  assert.deepEqual(c.grid.widgetConfig.tag, { default: '' });
+  assert.equal(c.schemaVersion, 1, 'additive: no schema bump');
+  assert.equal(c.tags.node, 'tessera-tags');
+  assert.deepEqual(c.tags.config, { name: { default: '', required: true }, staleTimeout: { default: 0 } });
+  assert.match(c.tags.binding, /`tag`/);
+  assert.ok(c.nodeSets.sets.find((s) => s.core).types.includes('tessera-tags'));
 });
 
 test('camera: the on/off button is a documented config key, default shown (#141)', async () => {

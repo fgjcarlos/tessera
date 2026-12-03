@@ -1,0 +1,71 @@
+[
+  { "id": "e2e_tg_tab", "type": "tab", "label": "e2e tags editor" },
+  {
+    "id": "e2e_tg_page",
+    "type": "tessera-page",
+    "base": "base",
+    "title": "Tags editor",
+    "path": "tags-editor",
+    "order": 10,
+    "layout": "grid"
+  },
+  {
+    "id": "e2e_tg_node",
+    "type": "tessera-tags",
+    "z": "e2e_tg_tab",
+    "name": "ED",
+    "staleTimeout": 0,
+    "x": 420,
+    "y": 100,
+    "wires": []
+  },
+  {
+    "id": "e2e_tg_led",
+    "type": "tessera-status",
+    "z": "e2e_tg_tab",
+    "page": "e2e_tg_page",
+    "label": "Pump",
+    "style": "led",
+    "states": [
+      { "value": "true", "label": "On", "color": "success", "icon": "", "blink": false },
+      { "value": "false", "label": "Off", "color": "neutral", "icon": "", "blink": false }
+    ],
+    "tag": "",
+    "order": 0,
+    "width": 4,
+    "height": 1,
+    "x": 420,
+    "y": 160,
+    "wires": []
+  },
+  {
+    "id": "e2e_tg_off",
+    "type": "inject",
+    "z": "e2e_tg_tab",
+    "name": "Run false",
+    "props": [{ "p": "payload" }],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "payload": "{\"Run\":false}",
+    "payloadType": "json",
+    "x": 140,
+    "y": 100,
+    "wires": [["e2e_tg_node"]]
+  },
+  {
+    "id": "e2e_tg_on",
+    "type": "inject",
+    "z": "e2e_tg_tab",
+    "name": "Run true",
+    "props": [{ "p": "payload" }],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "payload": "{\"Run\":true}",
+    "payloadType": "json",
+    "x": 140,
+    "y": 140,
+    "wires": [["e2e_tg_node"]]
+  }
+]

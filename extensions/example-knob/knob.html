@@ -20,6 +20,7 @@
       label: { value: 'Knob' },
       uiIcon: { value: '' },
       topic: { value: '' },
+      tag: { value: '' },
       unit: { value: '' },
       min: { value: 0 },
       max: { value: 100 },
@@ -32,11 +33,18 @@
     label: function () {
       return this.name || this.label || 'knob';
     },
+    oneditprepare: function () {
+      // the dialog has its own rows (no commonRows), so the Tag field is wired by hand
+      window.TesseraEditor.tagField('node-input-tag');
+    },
   });
 </script>
 
 <script type="text/html" data-template-name="example-knob">
   <div class="form-row"><label for="node-input-page">Page</label><input type="text" id="node-input-page" /></div>
+  <div class="form-row">
+    <label for="node-input-tag">Tag</label><input type="text" id="node-input-tag" style="width:70%" />
+  </div>
   <div class="form-row"><label for="node-input-label">Label</label><input type="text" id="node-input-label" /></div>
   <div class="form-row">
     <label for="node-input-unit">Unit</label><input type="text" id="node-input-unit" style="width:100px" />
