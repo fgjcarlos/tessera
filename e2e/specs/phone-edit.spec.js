@@ -4,7 +4,7 @@
 // writes those three keys and leaves the desktop geometry alone, and the plain dashboard at 390 px
 // shows the result. The Tablet preview selects but does not move or resize.
 const { test, expect } = require('@playwright/test');
-const { openTesseraSidebar, settledBox, flows, useFlow } = require('../helpers');
+const { openTesseraSidebar, settledBox, flows, useFlow, pickDevice, rotatePreview } = require('../helpers');
 
 const PAGE_ID = 'e2e_pe_page';
 const IDS = ['a', 'b', 'c', 'd'];
@@ -43,8 +43,7 @@ async function openBuilder(editor, context) {
   await expect(builder.locator('.skel')).toHaveCount(0);
   return builder;
 }
-const device = (builder, name) =>
-  builder.getByRole('group', { name: 'Device preview' }).getByRole('button', { name }).click();
+const device = (builder, name) => pickDevice(builder, name);
 
 test('phone preview: reorder, resize, hide, undo, Apply & deploy, then the dashboard at 390 px', async ({
   page: editor,
@@ -195,9 +194,8 @@ test('landscape phone edits like the tablet preview; landscape tablet like deskt
   context,
 }) => {
   const builder = await openBuilder(editor, context);
-  const group = builder.getByRole('group', { name: 'Device preview' });
   await device(builder, 'Phone');
-  await group.getByRole('button', { name: 'Rotate to landscape' }).click();
+  await rotatePreview(builder);
   await expect(builder.locator('[data-device-frame="phone"]')).toHaveCSS('width', '844px');
   const alpha = cell(builder, 'a');
   const box = await settledBox(alpha, { expect });
@@ -225,7 +223,7 @@ test('landscape phone edits like the tablet preview; landscape tablet like deskt
 
   // the landscape tablet shows the desktop layout: its drag moves cells, never phoneOrder
   await device(builder, 'Tablet');
-  await group.getByRole('button', { name: 'Rotate to landscape' }).click();
+  await rotatePreview(builder);
   await expect(builder.locator('[data-device-frame="tablet"]')).toHaveCSS('width', '1024px');
   await expect(alpha.getByRole('button', { name: /^Resize / })).toBeVisible();
   await alpha.getByRole('button', { name: /^Move / }).click();

@@ -5,7 +5,7 @@
 // On a phone, and on a tablet with columns of its own, a section is a header followed by its members; a tablet that
 // follows the desktop grid keeps the frame. The builder's previews must lay out like real windows of that width.
 const { test, expect } = require('@playwright/test');
-const { deployFlows, flows, useFlow, snapshot, sameLayout } = require('../helpers');
+const { deployFlows, flows, useFlow, snapshot, sameLayout, pickDevice } = require('../helpers');
 
 const id = (n) => `e2e_sp_${n}`;
 const cell = (page, n) => page.locator(`[data-cell="${id(n)}"]`);
@@ -164,8 +164,7 @@ for (const d of devices) {
     for (const win of [1600, 700]) {
       const builder = await browser.newPage({ viewport: { width: win, height: 1100 } });
       await load(builder, '/tessera/?edit=1#/sections-phone', 7);
-      const group = builder.getByRole('group', { name: 'Device preview' });
-      await group.getByRole('button', { name: d.name }).click();
+      await pickDevice(builder, d.name);
       await expect(builder.locator('[data-device-frame]')).toHaveAttribute('data-device-frame', d.frame);
       await expect(builder.locator('[data-device-frame]')).toHaveCSS('width', `${d.width}px`);
       await builder.waitForTimeout(400);
@@ -182,7 +181,7 @@ async function phonePreview(browser) {
   const builder = await browser.newPage({ viewport: { width: 1600, height: 1100 } });
   await load(builder, '/tessera/?edit=1#/sections-phone', 7);
   await expect(builder.getByText('No changes')).toBeVisible();
-  await builder.getByRole('group', { name: 'Device preview' }).getByRole('button', { name: 'Phone' }).click();
+  await pickDevice(builder, 'Phone');
   await expect(builder.locator('[data-device-frame="phone"]')).toBeVisible();
   await builder.waitForTimeout(400);
   return builder;
@@ -244,8 +243,7 @@ test('Phone and Tablet previews: a section header has no resize handle, the desk
   await load(builder, '/tessera/?edit=1#/sections-phone', 7);
   const handle = (n) => cell(builder, n).locator('.resize');
   await expect(handle('z')).toHaveCount(1);
-  const group = builder.getByRole('group', { name: 'Device preview' });
-  await group.getByRole('button', { name: 'Phone' }).click();
+  await pickDevice(builder, 'Phone');
   await expect(handle('z')).toHaveCount(0);
   await expect(handle('m1')).toHaveCount(1); // widgets keep their phone rows handle
   await expect(cell(builder, 'z').locator('.chip-size')).toHaveText('header');

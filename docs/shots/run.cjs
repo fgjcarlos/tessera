@@ -58,6 +58,15 @@ async function shot(page, name, { clip, locator } = {}) {
   }
 }
 
+// The builder toolbar's Revert lives in its More menu at every width (#196).
+async function revert(page) {
+  await page.getByRole('toolbar', { name: 'Layout editor' }).getByRole('button', { name: 'More' }).click();
+  await page
+    .getByRole('menu', { name: 'More actions' })
+    .getByRole('menuitem', { name: 'Revert unapplied changes' })
+    .click();
+}
+
 // The box that holds all of `locators`, grown by `pad` px and kept inside the viewport.
 async function around(page, locators, pad = 6) {
   const boxes = await Promise.all(locators.map((l) => l.boundingBox()));
@@ -355,7 +364,7 @@ async function builderShots(context, api, base) {
   await control.mouse.move(1000, 1070);
   await shot(control, 'builder-branding', { clip: await around(control, [dialog]) });
   await control.keyboard.press('Escape');
-  await control.getByTitle('Revert unapplied changes').click();
+  await revert(control);
   await control.getByText('No changes').waitFor();
   await control.getByRole('tab', { name: 'Widgets' }).click();
 
@@ -376,7 +385,7 @@ async function builderShots(context, api, base) {
   await control.mouse.move(1000, 1070);
   await shot(control, 'builder-style', { clip: await around(control, [dialog]) });
   await control.keyboard.press('Escape');
-  await control.getByTitle('Revert unapplied changes').click();
+  await revert(control);
   await control.getByText('No changes').waitFor();
 
   // a page made from the Control panel template, then applied: the nodes land in the Tessera UI flow

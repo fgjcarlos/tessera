@@ -2,7 +2,7 @@
 // to tessera-base as an undoable editor edit, Apply & deploy restyles the dashboard. Runs on the shared demo flow
 // (tessera-base `base`, page `overview`); useFlow puts it back.
 const { test, expect } = require('@playwright/test');
-const { openTesseraSidebar, deployFlows, flows, useFlow } = require('../helpers');
+const { openTesseraSidebar, deployFlows, flows, useFlow, revert } = require('../helpers');
 const brand = require('../../nodes/lib/brand');
 
 test.use({ viewport: { width: 1600, height: 1000 } });
@@ -105,7 +105,7 @@ test('accent: presets and any hex are drafts that preview on the canvas, undo an
   await expect(html).toHaveAttribute('data-accent', HEX);
   await builder.getByTitle('Redo (Ctrl+Shift+Z)').click();
   await expect(html).toHaveAttribute('data-accent', 'violet');
-  await builder.getByTitle('Revert unapplied changes').click();
+  await revert(builder);
   await expect(html).toHaveAttribute('data-accent', 'teal');
   await expect(builder.getByText('No changes')).toBeVisible();
   await expect(f.hex).toHaveValue('teal');
@@ -290,7 +290,7 @@ test('a logo draft is previewed, and Revert shows the node’s logo again (or no
   let f = fields(settings);
   await enter(f.logo, 'icons/house.svg');
   await expect(builder.locator('aside img').first()).toHaveAttribute('src', 'icons/house.svg');
-  await builder.getByTitle('Revert unapplied changes').click();
+  await revert(builder);
   await expect(builder.getByText('No changes')).toBeVisible();
   await expect(builder.locator('aside img')).toHaveCount(0);
   await expect(f.logo).toHaveValue('');
@@ -304,7 +304,7 @@ test('a logo draft is previewed, and Revert shows the node’s logo again (or no
   await expect(img).toHaveAttribute('src', 'icons/house.svg');
   await enter(f.logo, 'icons/moon.svg');
   await expect(img).toHaveAttribute('src', 'icons/moon.svg');
-  await builder.getByTitle('Revert unapplied changes').click();
+  await revert(builder);
   await expect(img).toHaveAttribute('src', 'icons/house.svg');
   await expect(builder.getByText('No changes')).toBeVisible();
   await enter(f.logo, 'icons/moon.svg');

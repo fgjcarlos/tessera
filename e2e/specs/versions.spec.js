@@ -4,7 +4,7 @@
 // read-only, names it, sees Restore blocked while the builder holds an unapplied change, restores it and finds the
 // dashboard back as it was, the switch recreated without its wire. One Ctrl+Z in the editor undoes the restore.
 const { test, expect } = require('@playwright/test');
-const { openTesseraSidebar, flows, useFlow, deployFlows, watchErrors } = require('../helpers');
+const { openTesseraSidebar, flows, useFlow, deployFlows, watchErrors, revert } = require('../helpers');
 
 const PAGE_ID = 'e2e_ver_page';
 const APP = 'base';
@@ -70,7 +70,7 @@ test('versions panel: preview, name, restore, dashboard back, one Ctrl+Z undoes 
   await expect(items.nth(1).getByRole('button', { name: 'Restore' })).toBeDisabled();
   await builder.keyboard.press('Escape'); // the dialog owns Escape: it closes, the selection stays
   await expect(dialog).toBeHidden();
-  await builder.getByRole('button', { name: 'Revert unapplied changes' }).click();
+  await revert(builder);
   await expect(builder.getByText('No changes')).toBeVisible();
 
   // --- preview version 1, read-only

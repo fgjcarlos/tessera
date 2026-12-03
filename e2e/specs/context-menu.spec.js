@@ -5,7 +5,7 @@
 // runs without the Node-RED editor ("preview only"): the drafts and the toolbar summary show every effect, nothing
 // is applied, so the shared instance is left alone.
 const { test, expect } = require('@playwright/test');
-const { settledBox } = require('../helpers');
+const { settledBox, pickDevice } = require('../helpers');
 
 test.use({ viewport: { width: 1600, height: 900 } });
 
@@ -31,6 +31,10 @@ async function open(page, hash = 'menu', widgets = 5) {
 }
 const cell = (page, id) => page.locator(`[data-cell="e2e_menu_${id}"]`);
 const menu = (page, name = 'Widget menu') => page.getByRole('menu', { name });
+// #196: at 1600 with both panels open, a selection plus an active preview device takes the bar to the
+// rung that moves the device group into the More menu. These two tests drive those buttons and read
+// nothing from the inspector, so they give the bar its 300 px.
+const widenBar = (page) => page.getByRole('button', { name: 'Hide properties' }).click();
 const item = (page, name, within = menu(page)) => within.getByRole('menuitem', { name, exact: true });
 // a point of the page's grid with no widget: row 1, left of Menu B
 const emptySpot = async (page) => {
@@ -257,6 +261,7 @@ test('the empty page menu: Paste is disabled until something is copied, Add widg
 
 test('Copy style + Paste style, Move to page, Hide on phone / tablet', async ({ page }) => {
   await open(page);
+  await widenBar(page);
   const cells = page.locator('[data-cell]');
 
   // style of the styled button onto the plain one: one change
@@ -340,7 +345,7 @@ test('Arrange: align the selection from the menu (one undo step), disabled in th
   await page.keyboard.press('Control+z');
 
   // the phone preview doesn't move cells: Arrange (and Add widget…) are disabled there
-  await page.getByRole('button', { name: 'Phone (390 px)' }).click();
+  await pickDevice(page, 'Phone');
   await page.keyboard.press('Control+a');
   await cell(page, 'a').click({ button: 'right' });
   await expect(item(page, 'Arrange')).toHaveAttribute('aria-disabled', 'true');
@@ -431,6 +436,7 @@ test('rotating a preview: a landscape tablet shows the desktop layout (Arrange a
   page,
 }) => {
   await open(page);
+  await widenBar(page);
   const rotate = page.getByRole('button', { name: 'Rotate to landscape' });
   const enabled = async (on) => {
     await page.keyboard.press('Control+a');

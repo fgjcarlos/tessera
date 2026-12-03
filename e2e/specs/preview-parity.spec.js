@@ -8,7 +8,7 @@
 // phoneOrder, phoneHeight and a stack region; the second one fits the screen. Per-device hiding is
 // compared by the set of widgets: the preview keeps hidden widgets as ghosts (they take their slot).
 const { test, expect } = require('@playwright/test');
-const { snapshot, sameLayout } = require('../helpers');
+const { snapshot, sameLayout, pickDevice, rotatePreview } = require('../helpers');
 
 const devices = [
   { name: 'Tablet', frame: 'tablet', width: 768, real: 800 },
@@ -18,9 +18,8 @@ const devices = [
 ];
 const title = (d) => `${d.name}${d.landscape ? ' landscape' : ''}`;
 const select = async (builder, d) => {
-  const group = builder.getByRole('group', { name: 'Device preview' });
-  await group.getByRole('button', { name: d.name }).click();
-  if (d.landscape) await group.getByRole('button', { name: 'Rotate to landscape' }).click();
+  await pickDevice(builder, d.name);
+  if (d.landscape) await rotatePreview(builder);
   await expect(builder.locator('[data-device-frame]')).toHaveCSS('width', `${d.width}px`);
 };
 const PAGES = ['parity', 'parity-fit'];

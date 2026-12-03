@@ -19,6 +19,10 @@ async function open(page) {
   await page.goto('/tessera/?edit=1#/preview');
   await expect(cell(page, 's')).toBeVisible();
   await expect(page.locator('.skel')).toHaveCount(0);
+  // #196: the toolbar collapses to a narrower rung while the side panels take its room, and one of
+  // them drops the frame's width × height fields. With the palette closed the full device group is
+  // in the bar. The inspector stays open: two tests below drive the page's Layout select there.
+  await page.getByRole('button', { name: 'Hide components' }).click();
 }
 // the layout the cells show: phone = stacked, tablet = Alpha and Bravo in a row, Side below, desktop = Side beside
 async function layout(page) {

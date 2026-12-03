@@ -3,7 +3,7 @@
 // scope labels, and the Inspector's link to it. Runs on the shared demo flow (tessera-base `base`: sidebar, dark,
 // teal; page `overview`, `sidebar-right`); useFlow puts it back.
 const { test, expect } = require('@playwright/test');
-const { openTesseraSidebar, useFlow } = require('../helpers');
+const { openTesseraSidebar, useFlow, revert } = require('../helpers');
 
 test.use({ viewport: { width: 1600, height: 1000 } });
 useFlow(test, { each: true });
@@ -203,7 +203,7 @@ test('a draft shows a count on its tab and a dot on its field; undo and Revert t
   await builder.getByTitle('Redo (Ctrl+Shift+Z)').click();
   await expect(badge('Layout')).toHaveText('3');
 
-  await builder.getByTitle('Revert unapplied changes').click();
+  await revert(builder);
   await expect(builder.getByText('No changes')).toBeVisible();
   for (const name of ['Layout', 'Navigation', 'Appearance', 'Advanced']) await expect(badge(name)).toHaveCount(0);
   await expect(dialog(builder).locator('[data-changed]')).toHaveCount(0);
@@ -431,7 +431,7 @@ test('a changed field says so to assistive tech (accessible description), and st
   await expect(css).toHaveAccessibleDescription(changed);
 
   // Revert: none of them says it any more
-  await builder.getByTitle('Revert unapplied changes').click();
+  await revert(builder);
   await expect(builder.getByText('No changes')).toBeVisible();
   await expect(css).not.toHaveAccessibleDescription(changed);
   await tab(builder, 'Appearance').click();

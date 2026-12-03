@@ -59,6 +59,12 @@ Templates build a whole page at once, with sample data so it looks right before 
 - For finer steps, switch the dashboard to the **Fine** (24 × 44 px) or **Extra fine** (48 × 20 px) grid, or type any number of columns from 4 to 48 and a row height of 16–240 px, in **Dashboard settings** → *Layout* → *Grid*. Every widget is converted, so pages keep their look. The same section sets the columns of the Tablet and Phone previews. See [Grid size](/tessera/concepts/layout/#grid-size).
 - **Resize regions** from the handles on the dashed outlines: the bar between the grid and a sidebar sets its width, the handle on a region's bottom edge sets a minimum height. See [Layout](/tessera/concepts/layout/#resizing-regions).
 
+### The toolbar
+
+The toolbar at the bottom groups its actions: the page and the panels (Pages, Dashboard settings, Version history) on the left, the preview controls, the selection actions, then Undo / Redo, the pending-changes summary and Apply / Apply & deploy on the right. When the window — or the two side panels — leave it too little room, it drops the least used actions first and keeps Undo, Redo, Apply & deploy and **More** at the narrowest width; everything it drops is in the **More** menu, under a heading of its group, with the same name and the same shortcut. **Revert unapplied changes** lives only in that menu (it is rare and irreversible).
+
+The toolbar is one Tab stop: **←** / **→** (and **Home** / **End**) walk its controls across both rows and **Enter** / **Space** runs one. The menu is a proper menu: **↑** / **↓** move, **→** opens a submenu, **←** leaves it, **Esc** or **Tab** closes it and puts the focus back on the button. Align-and-distribute actions need a selection and the Desktop preview; while the bar cannot show their row, the menu keeps them but dims them, exactly as the row does.
+
 ## Configure: the properties inspector
 
 The panel on the right edits whatever is selected, with a live preview on the page:
@@ -131,7 +137,7 @@ The **Pages** button in the toolbar opens the page list:
 - **Add** a page (it opens right away), **rename** it inline, **reorder** it with the arrows.
 - **Duplicate** a page (the copy icon): the page and all its widgets, deployed or not yet applied, go to a new page titled *… (copy)* with the path `<path>-copy` (`-copy-2`, `-copy-3`… when taken), right after the original in the navigation. Widgets are copied without wires, with their settings and positions; on Apply they become nodes in the *Tessera UI* flow, in a group for the new page. One undo step.
 - **Delete** empty pages. A page that still has widgets can't be deleted: move or delete them first.
-- **Move widgets to another page** by dragging one onto that page's link in the navigation, or select widgets and use **Move to…** in the toolbar.
+- **Move widgets to another page** by dragging one onto that page's link in the navigation, or select widgets and use **Move to…** in the toolbar. On a narrow window the toolbar drops it: **More** → *Selection* → **Move to page**.
 
 ### Reusable templates
 
@@ -228,7 +234,7 @@ Operators never see this: without `?preview` the dashboard has no such button an
 
 ## Sample data
 
-The **Live | Sample** toggle in the toolbar (right of the device buttons) makes every widget on the edit canvas show its **sample** state, the same one the palette previews use (an extension widget shows its `catalog.sample`), charts included. It works in the Desktop, Tablet and Phone previews, and helps to judge a layout before real data arrives, or to take a screenshot for your docs. A widget with no sample (a button, a section) keeps its live state.
+The **Live | Sample** toggle in the toolbar (right of the device buttons — or in the **More** menu's *Preview* section when the toolbar is narrow) makes every widget on the edit canvas show its **sample** state, the same one the palette previews use (an extension widget shows its `catalog.sample`), charts included. It works in the Desktop, Tablet and Phone previews, and helps to judge a layout before real data arrives, or to take a screenshot for your docs. A widget with no sample (a button, a section) keeps its live state.
 
 ![The builder with Sample selected in the toolbar: every widget shows its sample state, so the KPIs, the gauge, the chart, the switches and the slider have the values of the catalog instead of the live ones](/tessera/img/builder-sample.jpg)
 

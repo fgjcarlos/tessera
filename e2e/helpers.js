@@ -83,6 +83,35 @@ async function deployFlows(request, flows) {
 
 const flows = async (request) => (await request.get('/flows')).json();
 
+// #196: the toolbar's rung depends on the window width and on the selection, so a spec cannot know
+// whether the device picker is in the bar or in the More menu at a given moment. The menu's Preview
+// section is a resident: these reach it there at every width, with the same names and no retries.
+const moreMenu = (page) => page.getByRole('menu', { name: 'More actions' });
+async function pickDevice(page, name) {
+  await page.getByRole('toolbar', { name: 'Layout editor' }).getByRole('button', { name: 'More' }).click();
+  await moreMenu(page).getByRole('menuitemradio', { name, exact: true }).click();
+}
+async function rotatePreview(page) {
+  await page.getByRole('toolbar', { name: 'Layout editor' }).getByRole('button', { name: 'More' }).click();
+  await moreMenu(page)
+    .getByRole('menuitem', { name: /^Rotate to / })
+    .click();
+}
+async function pickPreviewData(page, name) {
+  await page.getByRole('toolbar', { name: 'Layout editor' }).getByRole('button', { name: 'More' }).click();
+  await moreMenu(page).getByRole('menuitemradio', { name, exact: true }).click();
+}
+
+// The builder toolbar's Revert lives in the More menu (#196): it is rare and destructive with no
+// confirmation, so it is never one misclick away from Undo, and the bar drops it at every width.
+async function revert(builder) {
+  await builder.getByRole('toolbar', { name: 'Layout editor' }).getByRole('button', { name: 'More' }).click();
+  await builder
+    .getByRole('menu', { name: 'More actions' })
+    .getByRole('menuitem', { name: 'Revert unapplied changes' })
+    .click();
+}
+
 // For a spec that deploys or edits the flow of the shared Node-RED instance: remembers the flow as
 // found and puts it back after the spec's tests (and before each one with `each`). With `fixture`
 // (a flow array), deploys it first. Call it at the top level of the spec. Returns `original()`.
@@ -143,4 +172,17 @@ const sameLayout = (frame, real) => {
   }
 };
 
-module.exports = { openTesseraSidebar, settledBox, deployFlows, flows, useFlow, watchErrors, snapshot, sameLayout };
+module.exports = {
+  openTesseraSidebar,
+  settledBox,
+  deployFlows,
+  flows,
+  useFlow,
+  watchErrors,
+  snapshot,
+  sameLayout,
+  revert,
+  pickDevice,
+  rotatePreview,
+  pickPreviewData,
+};

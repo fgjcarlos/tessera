@@ -285,7 +285,12 @@ test('unavailable saved widgets do not break linking or get instantiated or rewr
 
   await builder.getByRole('button', { name: 'Insert saved template Available text' }).last().click();
   await expect(builder.locator('[data-cell]')).toHaveCount(originalCells + 1);
-  await builder.getByTitle('Dashboard settings').click();
+  // #196: the insert selects the new widget, which at 1280 moves Settings into the More menu.
+  await builder.getByRole('toolbar', { name: 'Layout editor' }).getByRole('button', { name: 'More' }).click();
+  await builder
+    .getByRole('menu', { name: 'More actions' })
+    .getByRole('menuitem', { name: 'Dashboard settings…' })
+    .click();
   const settings = builder.getByRole('dialog', { name: 'Dashboard settings' });
   await settings.getByRole('tab', { name: 'Appearance' }).click();
   await settings.getByLabel('Title', { exact: true }).fill('T4 availability smoke');
