@@ -10,7 +10,15 @@ const { openTesseraSidebar, useFlow, flows } = require('../helpers');
 useFlow(test);
 
 const inject = async (request, id) => expect((await request.post(`/inject/${id}`)).ok()).toBe(true);
-const edit = (page, id) => page.evaluate((nid) => RED.editor.edit(RED.nodes.node(nid)), id);
+// Opens the dialog and waits until its tray has finished sliding in: 150 ms after it starts, Node-RED focuses the first
+// field of a tray, taking the focus from any other (a Tag list opened by then would close on that blur, as a user's would).
+const edit = async (page, id) => {
+  await page.evaluate((nid) => RED.editor.edit(RED.nodes.node(nid)), id);
+  const tray = page.locator('.red-ui-tray').last();
+  await expect
+    .poll(() => tray.evaluate((el) => getComputedStyle(el).right === '0px' && el.getAnimations().length === 0))
+    .toBe(true);
+};
 const savedTag = (request) => async () => (await flows(request)).find((n) => n.id === 'e2e_tg_led').tag;
 
 test('pick a known tag from the autocomplete, deploy: the LED follows it', async ({ page, request }) => {
@@ -237,7 +245,7 @@ test('Tag field: no list is left behind when the dialog closes, however it close
   await openTesseraSidebar(page);
   const tag = page.locator('#dialog-form #node-input-tag');
   await edit(page, 'e2e_tg_led');
-  await tag.focus();
+  await tag.click(); // as a user does
   await expect(dropdown(page).getByRole('option')).toHaveCount(50);
   await page.locator('#node-dialog-cancel').click();
   await expect(page.locator('#dialog-form')).toHaveCount(0);
@@ -245,7 +253,7 @@ test('Tag field: no list is left behind when the dialog closes, however it close
 
   // closed from code, with no blur: the field leaves the page and the list goes with it
   await edit(page, 'e2e_tg_led');
-  await tag.focus();
+  await tag.click(); // as a user does
   await expect(dropdown(page).getByRole('option')).toHaveCount(50);
   await page.evaluate(() => RED.tray.close());
   await expect(page.locator('#dialog-form')).toHaveCount(0);
