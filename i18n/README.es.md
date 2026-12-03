@@ -2,11 +2,11 @@
 
 # Tessera
 
-**Dashboards bonitos y rápidos para Node-RED.**
+**Diseña pantallas de máquina directamente en Node-RED.**
 
-[Documentación y componentes en vivo](https://fgjcarlos.github.io/tessera) ·
-[Reportar un fallo](https://github.com/fgjcarlos/tessera/issues/new?template=bug_report.yml) ·
-[Proponer una mejora](https://github.com/fgjcarlos/tessera/issues/new?template=feature_request.yml)
+Monta un panel de operador con datos en vivo y conecta sus widgets como nodos normales de Node-RED. El mismo flow puede servir la pantalla de la máquina y la tablet de mantenimiento en la red local.
+
+[Probar el panel en vivo](https://fgjcarlos.github.io/tessera/#try-the-panel) · [Instalar Tessera](https://fgjcarlos.github.io/tessera/getting-started/) · [Ver el constructor visual](https://fgjcarlos.github.io/tessera/builder/)
 
 [English](../README.md) · **Español** · [Português](README.pt.md)
 
@@ -23,8 +23,8 @@
 - **Layouts para pantallas reales.** Siete layouts de página con regiones redimensionables, ajuste a pantalla para HMI, navegación con barra superior o sidebar y un modo kiosco a pantalla completa para pantallas fijas.
 - **Se ve bien desde el primer momento.** Temas claro y oscuro, tipografía limpia y espaciado cuidado. Sin escribir CSS.
 - **Un único contrato de mensajes.** `msg.payload` fija el valor y `msg.ui` cambia cualquier propiedad en tiempo de ejecución, igual en todos los widgets.
-- **El estado vive en el servidor.** Un navegador nuevo ve al instante los valores actuales y el histórico de las gráficas.
-- **Ligero y rápido.** Un núcleo de menos de 50 KB comprimidos (Svelte 5); cada página descarga solo los widgets que usa (1–4 KB cada uno), y las gráficas y el constructor visual solo cuando hacen falta. Fluido en tablets de planta.
+- **Reconexión de pantallas.** Al conectarse al servidor en marcha, el navegador recibe los valores y el histórico de gráficas que conserva en memoria.
+- **Descarga inicial pequeña.** El JavaScript y el CSS iniciales tienen un límite de 50 KiB con gzip. El navegador prioriza los tipos de widget visibles y precarga los de otras páginas cuando queda libre. El constructor se carga al editar.
 - **Más de 2.400 iconos** de [Lucide](https://lucide.dev/icons), cargados bajo demanda.
 
 > [!NOTE]
@@ -92,6 +92,8 @@ Los agentes pueden crear dashboards de Tessera con cualquier servidor MCP de Nod
 ## Contribuir
 
 Toda ayuda es bienvenida, desde reportar un fallo hasta crear un widget nuevo. Empieza por [CONTRIBUTING.md](../CONTRIBUTING.md). Si usas un agente de IA para programar, indícale que lea [AGENTS.md](../AGENTS.md). Puedes escribir issues y PRs en español.
+
+[Reportar un fallo](https://github.com/fgjcarlos/tessera/issues/new?template=bug_report.yml) · [Proponer una mejora](https://github.com/fgjcarlos/tessera/issues/new?template=feature_request.yml)
 
 ## Licencia
 
