@@ -43,11 +43,14 @@ test('live values read short: booleans, numbers, text, null and objects', async 
   assert.ok(long.length <= 41 && long.endsWith('…'), 'long values are cut');
 });
 
-test('the Tag field of the inspector: every widget with a `tag` in its node, a picker over free text', async () => {
+// no value to bind: a frame, a toast, a button (it ignores msg.payload, #158 S17)
+const NO_TAG = ['button', 'notification', 'section'];
+
+test('the Tag field of the inspector: every widget with a `tag` in its node (not button, section, notification), a picker over free text', async () => {
   const { FIELDS, CATALOG } = await import('../ui/src/lib/catalog.js');
   for (const type of Object.keys(CATALOG)) {
     const f = FIELDS[type].find((x) => x.key === 'tag');
-    if (['section', 'notification'].includes(type)) assert.equal(f, undefined, `${type}: no tag`);
+    if (NO_TAG.includes(type)) assert.equal(f, undefined, `${type}: no tag`);
     else assert.deepEqual([f?.type, f?.config, f?.group], ['tag', true, 'Behaviour'], `${type}: tag picker`);
   }
 });

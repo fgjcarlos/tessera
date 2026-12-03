@@ -1231,3 +1231,21 @@ test('known tags: a listed name and the same name with the node prefix are dupli
   assert.match(n.warnings[0], /1 tags ignored.*duplicate/);
   close(n, false);
 });
+
+// #158 S17: a widget that ignores msg.payload (no spec.input) has nothing to show a tag with: the hub does not bind it
+// (a hand-edited flow with `tag` on a button still loads, and the button never gets the "No data" overlay).
+test('a widget without input() ignores `tag`: exactly the button and the section', async () => {
+  const unbound = [];
+  for (const type of Object.keys(types).filter((t) => /^tessera-/.test(t))) {
+    const w = create(type, { page: page.id, label: 'x', tag: 'Probe/X' });
+    if (hubRef.widgets.has(w.id) && !hubRef.tagBindings.get('Probe/X')?.has(hubRef.widgets.get(w.id)))
+      unbound.push(type);
+    w.emit('close');
+  }
+  assert.deepEqual(unbound.sort(), ['tessera-button', 'tessera-section']);
+  const button = create('tessera-button', { page: page.id, tag: 'PLC1/Btn' });
+  await input(tags, { payload: { Btn: 1 }, quality: 'bad' });
+  assert.equal(hubRef.tagBindings.has('PLC1/Btn'), false);
+  assert.equal(propsOf(button.id).quality, undefined, 'no overlay on a button');
+  button.emit('close'); // closing a never-bound widget must not throw
+});

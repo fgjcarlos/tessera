@@ -50,14 +50,28 @@ test('widget fields and props map to config keys the editor defines', async () =
   assert.equal(icon.config, 'uiIcon');
 });
 
+const NO_TAG = ['button', 'notification', 'section'];
+
 test('tag (#158): an optional config key of every grid widget, and the tessera-tags node is described', async () => {
   const { buildCatalog } = await load();
   const c = JSON.parse(JSON.stringify(await buildCatalog()));
   for (const w of c.widgets) {
-    // a section only draws a frame and a notification is no grid widget: neither has a value to bind
-    if (['section', 'notification'].includes(w.type)) assert.equal('tag' in w.config, false, `${w.type}: no tag`);
+    // no value to bind: a section only draws a frame, a notification is no grid widget, a button ignores msg.payload (S17)
+    if (NO_TAG.includes(w.type)) assert.equal('tag' in w.config, false, `${w.type}: no tag`);
     else assert.deepEqual(w.config.tag, { default: '' }, `${w.type}: optional tag, empty by default`);
   }
+  assert.deepEqual(
+    c.widgets
+      .filter((w) => !('tag' in w.config))
+      .map((w) => w.type)
+      .sort(),
+    NO_TAG,
+    'exactly these widgets have no tag',
+  );
+  assert.equal(
+    c.widgets.find((w) => w.type === 'button').fields.some((f) => f.prop === 'tag'),
+    false,
+  );
   assert.deepEqual(c.grid.widgetConfig.tag, { default: '' });
   assert.equal(c.schemaVersion, 1, 'additive: no schema bump');
   assert.equal(c.tags.node, 'tessera-tags');

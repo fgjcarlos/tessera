@@ -48,22 +48,30 @@ test('free text stays allowed: a tag can be bound before it exists', async ({ pa
   expect(await page.evaluate(() => RED.nodes.node('e2e_tg_led').tag)).toBe('Later/Tag');
 });
 
-test('every widget type has `tag` in its defaults and a Tag field in its dialog', async ({ page }) => {
+test('every widget type has `tag` in its defaults and a Tag field, except the button (it ignores the value)', async ({
+  page,
+}) => {
   await openTesseraSidebar(page);
   // not widgets with a value: the app, the page, the tags node, notifications and sections (a frame)
-  const types = await page.evaluate(() =>
-    RED.nodes.registry
+  const types = await page.evaluate(() => {
+    const widgets = RED.nodes.registry
       .getNodeTypes()
-      .filter((t) => /^tessera-/.test(t) && !/^tessera-(base|page|tags|notification|section)$/.test(t))
-      .filter((t) => !('tag' in RED.nodes.getType(t).defaults)),
-  );
-  expect(types).toEqual([]);
+      .filter((t) => /^tessera-/.test(t) && !/^tessera-(base|page|tags|notification|section)$/.test(t));
+    const has = (t) => 'tag' in RED.nodes.getType(t).defaults;
+    return { without: widgets.filter((t) => !has(t)), withTag: widgets.filter(has).length };
+  });
+  expect(types.without).toEqual(['tessera-button']); // S17: no payload in, nothing to show
+  expect(types.withTag).toBe(20);
   for (const id of ['stat', 'chart', 'table', 'slider', 'input', 'image', 'template']) {
     await edit(page, `e2e_ed_${id}`);
     await expect(page.locator('#dialog-form #node-input-tag')).toBeVisible();
     await page.locator('#node-dialog-cancel').click();
     await expect(page.locator('#dialog-form')).toHaveCount(0);
   }
+  await edit(page, 'e2e_ed_button');
+  await expect(page.locator('#dialog-form #node-input-label')).toBeVisible(); // the dialog is open
+  await expect(page.locator('#dialog-form #node-input-tag')).toHaveCount(0);
+  await page.locator('#node-dialog-cancel').click();
 });
 
 test('importing the example in the editor keeps `tag` (and so does the export that deploy sends)', async ({ page }) => {

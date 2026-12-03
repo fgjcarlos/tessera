@@ -35,7 +35,7 @@ Set the widget's `tag` property to the full name, for example the LED of an oper
 }
 ```
 
-The widget needs no input wire. When the tag's value changes, the runtime calls the widget's `input()` with a message whose `payload` is the value and whose `topic` is the tag name, exactly what a wire would deliver, so every widget works as it already does and the state is stored for browsers that open the page later.
+The widget needs no input wire. When the tag's value changes, the runtime calls the widget's `input()` with a message whose `payload` is the value and whose `topic` is the tag name, exactly what a wire would deliver, so every widget that takes a value works as it already does and the state is stored for browsers that open the page later.
 
 1. A message reaches `PLC1` and only `P101_Run` changed (`false` → `true`).
 2. The runtime finds the widgets bound to `PLC1/P101_Run` and hands them the value.
@@ -46,7 +46,7 @@ Switching the driver (another protocol, another PLC) changes only the flow in fr
 
 A tag can be bound **before it exists**. Until its first value the widget shows its empty state, or the **No data** overlay if the tag is already in the node's known-tags list. A widget with **both** a wire and a tag shows the **last value received**, from either: allowed, not recommended.
 
-In the editor, every widget's dialog has a **Tag** field (a section or a notification has none, they show no value): type part of a name and pick it from the list, which shows each known tag with its value type and quality, or type any name. Only known tags (seen, or listed on a `tessera-tags` node) are suggested, at most 100 at a time. The [visual builder](/tessera/builder/#tags) has the same field in the inspector and a **Tags** tab to drag tags onto the page.
+In the editor, every widget that shows a value has a **Tag** field in its dialog (a button, a section and a notification have none: they ignore `msg.payload`, so a tag would do nothing, and a `tag` added by hand to a flow is ignored): type part of a name and pick it from the list, which shows each known tag with its value type and quality, or type any name. Only known tags (seen, or listed on a `tessera-tags` node) are suggested, at most 100 at a time. The [visual builder](/tessera/builder/#tags) has the same field in the inspector and a **Tags** tab to drag tags onto the page.
 
 ## The `tessera-tags` node
 

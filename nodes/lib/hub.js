@@ -573,7 +573,8 @@ function init(RED) {
       });
 
       // Optional tag (#158): the hub feeds the widget its value, now if the tag already has one (e.g. after a deploy).
-      const tag = typeof config.tag === 'string' ? config.tag.trim() : '';
+      // A widget without input() (button, section) ignores payload, so a `tag` there (hand-edited flow) is ignored too.
+      const tag = spec.input && typeof config.tag === 'string' ? config.tag.trim() : '';
       if (tag) {
         if (!hub.tagBindings.has(tag)) hub.tagBindings.set(tag, new Set());
         hub.tagBindings.get(tag).add(w);

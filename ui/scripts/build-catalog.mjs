@@ -204,7 +204,7 @@ export async function buildCatalog() {
       lifecycle:
         'a tags node that is deleted or disabled (not a redeploy) makes its tags stale ("No data") and keeps them in the table; two nodes with one name share their tags and both show a status warning',
       binding:
-        'every grid widget except section has the config key `tag` (default empty, not required): the full tag name, e.g. "PLC1/P101_Run". The widget gets the value through its normal input, as msg.payload with msg.topic = the tag name, so a widget that takes a value on a wire takes it from a tag. The tag may be bound before it exists. Tags with bad quality, or not updated for the node staleTimeout seconds (0 = off, default), show the widget as "No data". The editor lists the known tags at GET <admin root>/tessera/tags?q= (flows.read, at most 100)',
+        'every grid widget that takes a value (not section, notification or button) has the config key `tag` (default empty, not required): the full tag name, e.g. "PLC1/P101_Run". The widget gets the value through its normal input, as msg.payload with msg.topic = the tag name, so a widget that takes a value on a wire takes it from a tag. The tag may be bound before it exists. Tags with bad quality, or not updated for the node staleTimeout seconds (0 = off, default), show the widget as "No data". The editor lists the known tags at GET <admin root>/tessera/tags?q= (flows.read, at most 100)',
     },
     categories: CATEGORIES.map((c) => ({ id: c.id, label: c.label })),
     nodeSets: {
