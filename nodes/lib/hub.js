@@ -14,6 +14,7 @@ const serveStatic = require('serve-static');
 const rules = require('./shared/rules');
 const { withBrandVersion } = require('./brand');
 const media = require('./media');
+const versions = require('./versions');
 
 const { REGIONS, PAGE_LAYOUTS, LIMITS, cleanHideOn, cellIn, clamp, toBool } = rules;
 const REGION_IDS = Object.keys(REGIONS);
@@ -191,6 +192,9 @@ function init(RED) {
   RED.httpAdmin.post('/tessera/media/:name', mediaWrite, media.upload(RED));
   RED.httpAdmin.post('/tessera/media/:name/rename', mediaWrite, media.rename(RED));
   RED.httpAdmin.post('/tessera/media/:name/delete', mediaWrite, media.removeOne(RED));
+
+  // Version history (#109): a snapshot of every dashboard on each deploy, and its admin endpoints.
+  versions.init(RED, hub);
 
   // --------------------------------------------------------- config nodes
 
