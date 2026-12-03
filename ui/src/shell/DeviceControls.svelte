@@ -1,8 +1,11 @@
 <script>
   // The device picker of the preview: Desktop / Tablet / Phone, the list of devices, the width × height and
-  // rotate. Shared by the builder's toolbar and the dashboard's `?preview` (#150).
+  // rotate. Shared by the builder's toolbar and the dashboard's `?preview` (#150). `compact` (#196) drops the
+  // size inputs (the widest part) so the toolbar can keep the picker in its bar one rung longer.
   import Icon from '../lib/Icon.svelte';
   import { DEVICES, preview, setDevice, setSize, rotate, landscape } from '../builder/preview.svelte.js';
+
+  let { compact = false } = $props();
 </script>
 
 <div class="devices" role="group" aria-label="Device preview">
@@ -37,35 +40,37 @@
     <option value="custom" hidden disabled>Custom</option>
   </select>
   {#if preview.device !== 'desktop'}
-    <input
-      class="dev-num"
-      type="number"
-      min="240"
-      max="3840"
-      aria-label="Frame width"
-      title="Width (px)"
-      value={preview.width}
-      oninput={(e) => e.currentTarget.value >= 240 && setSize(+e.currentTarget.value)}
-      onchange={(e) => {
-        setSize(+e.currentTarget.value || preview.width);
-        e.currentTarget.value = preview.width;
-      }}
-    />
-    <span class="times" aria-hidden="true">×</span>
-    <input
-      class="dev-num"
-      type="number"
-      min="240"
-      max="3840"
-      aria-label="Frame height"
-      title="Height (px)"
-      value={preview.height}
-      oninput={(e) => e.currentTarget.value >= 240 && setSize(undefined, +e.currentTarget.value)}
-      onchange={(e) => {
-        setSize(undefined, +e.currentTarget.value || preview.height);
-        e.currentTarget.value = preview.height;
-      }}
-    />
+    {#if !compact}
+      <input
+        class="dev-num"
+        type="number"
+        min="240"
+        max="3840"
+        aria-label="Frame width"
+        title="Width (px)"
+        value={preview.width}
+        oninput={(e) => e.currentTarget.value >= 240 && setSize(+e.currentTarget.value)}
+        onchange={(e) => {
+          setSize(+e.currentTarget.value || preview.width);
+          e.currentTarget.value = preview.width;
+        }}
+      />
+      <span class="times" aria-hidden="true">×</span>
+      <input
+        class="dev-num"
+        type="number"
+        min="240"
+        max="3840"
+        aria-label="Frame height"
+        title="Height (px)"
+        value={preview.height}
+        oninput={(e) => e.currentTarget.value >= 240 && setSize(undefined, +e.currentTarget.value)}
+        onchange={(e) => {
+          setSize(undefined, +e.currentTarget.value || preview.height);
+          e.currentTarget.value = preview.height;
+        }}
+      />
+    {/if}
     <button
       class="dev-btn"
       class:open={landscape()}
