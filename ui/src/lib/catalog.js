@@ -122,10 +122,10 @@ export const CATALOG = {
     outputs: 0,
     messages: {
       input:
-        'number → appended to the series named by msg.topic (msg.timestamp optional); [] clears; anything else is ignored, never a 0',
+        "number → appended to the series named by msg.topic (msg.timestamp optional); [] clears; anything else (null, '', non-numeric) is never a 0: it is ignored, or with gaps on it appends a gap point (y = null, the line breaks; consecutive gaps collapse)",
       output: null,
     },
-    props: { label: 'Chart', unit: '', window: 120, maxPoints: 500 },
+    props: { label: 'Chart', unit: '', window: 120, maxPoints: 500, gaps: true },
     sample: () => null,
     series: () => {
       const now = Date.now();
@@ -1129,6 +1129,7 @@ export const FIELDS = {
     unit,
     { key: 'window', label: 'Time window (s)', type: 'number', group: 'Appearance', min: 10, step: 10 },
     { key: 'maxPoints', label: 'Max points', type: 'number', group: 'Behaviour', min: 10, step: 100 },
+    { key: 'gaps', label: 'Draw a gap for a missing reading', type: 'toggle', group: 'Behaviour' },
   ],
   button: [
     { ...label, placeholder: 'empty = icon only' },

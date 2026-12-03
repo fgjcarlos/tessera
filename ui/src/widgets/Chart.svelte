@@ -23,12 +23,12 @@
   const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
   const color = (i) => `var(--series-${(i % 6) + 1})`;
 
-  // [[ts, name, y]...] -> uPlot aligned data. Gaps are bridged with spanGaps.
+  // [[ts, name, y]...] -> uPlot aligned data. A null y is a real gap (uPlot breaks the line there); undefined is the hole where another series has a point (bridged).
   function build(points) {
     const idx = new Map();
     for (const [, s] of points) if (!idx.has(s)) idx.set(s, idx.size);
     const xs = new Array(points.length);
-    const ys = [...idx.keys()].map(() => new Array(points.length).fill(null));
+    const ys = [...idx.keys()].map(() => new Array(points.length).fill(undefined));
     points.forEach(([t, s, y], i) => {
       xs[i] = t / 1000;
       ys[idx.get(s)][i] = y;
@@ -71,7 +71,7 @@
           label: name,
           stroke: css(`--series-${(i % 6) + 1}`),
           width: 2,
-          spanGaps: true,
+          spanGaps: false,
           points: { show: false },
           fill: k.length === 1 ? css('--accent-soft') : undefined,
         })),
@@ -105,8 +105,7 @@
                 if (i == null) return refreshLatest();
                 const o = {};
                 keys.forEach((k, j) => {
-                  const y = nearest(u.data[j + 1], i);
-                  if (y != null) o[k] = y;
+                  o[k] = u.data[j + 1][i] === null ? null : nearest(u.data[j + 1], i); // a gap under the cursor reads —
                 });
                 latest = o;
               },
