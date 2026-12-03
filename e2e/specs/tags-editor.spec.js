@@ -118,19 +118,26 @@ test('tags node dialog: add an alias, import a CSV (bad rows reported), OK keeps
   });
 });
 
-test('tags node dialog: "+ alias" keeps the existing alias in view and in the saved node', async ({ page }) => {
+test('tags node dialog: "+ alias" grows the list box, the rows stay inside it above the button', async ({ page }) => {
   await openTesseraSidebar(page);
   await edit(page, 'e2e_tg_alias');
   const list = page.locator('#node-input-aliases-list');
+  const box = list.locator('xpath=ancestor::*[contains(@class,"red-ui-editableList-container")]');
+  const add = page.getByRole('button', { name: 'alias' });
   await expect(list.locator('.alias-topic')).toHaveValue('ns=2;s=Tank1.Level');
-  await page.getByRole('button', { name: 'alias' }).click();
-  await expect(list.locator('.alias-topic')).toHaveCount(2);
-  // in view (not scrolled out of a fixed-height list): both rows, and the list does not scroll inside
-  await expect(list.locator('.alias-topic').first()).toBeInViewport({ ratio: 1 });
-  await expect(list.locator('.alias-topic').last()).toBeInViewport({ ratio: 1 });
-  expect(await list.evaluate((el) => el.scrollHeight <= el.clientHeight + 1 && el.scrollTop === 0)).toBe(true);
+  await add.click();
+  await add.click();
+  await expect(list.locator('.alias-topic')).toHaveCount(3);
+  // the first row is still there, and the box holds every row (nothing spills out or scrolls inside)
+  await expect(list.locator('.alias-topic').first()).toHaveValue('ns=2;s=Tank1.Level');
+  expect(await box.evaluate((el) => el.scrollHeight <= el.clientHeight && el.scrollTop === 0)).toBe(true);
+  const b = await box.boundingBox();
+  const last = await list.locator('.alias-topic').last().boundingBox();
+  const btn = await add.boundingBox();
+  expect(last.y + last.height).toBeLessThanOrEqual(b.y + b.height);
+  expect(btn.y).toBeGreaterThanOrEqual(b.y + b.height); // the button and the help below stay under the last row
   await page.locator('#node-dialog-ok').click();
   expect(await page.evaluate(() => RED.nodes.node('e2e_tg_alias').aliases)).toEqual([
     { topic: 'ns=2;s=Tank1.Level', name: 'Tank1_Level' },
-  ]); // the blank new row is dropped
+  ]); // the blank new rows are dropped
 });

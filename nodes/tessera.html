@@ -255,10 +255,9 @@
       return this.name || 'tags';
     },
     oneditprepare: function () {
-      // Aliases: topic → name rows (blank rows are dropped on save). height 'auto': the list grows with its rows
-      // (a fixed height scrolled the existing row out of view when "+ alias" added one).
+      // Aliases: topic → name rows (blank rows are dropped on save). The list box grows with its rows
+      // (editableList pins the box to the 60 px min-height it starts with, so a new row spilled out of it).
       $('#node-input-aliases-list').css('min-height', '60px').editableList({
-        height: 'auto',
         sortable: true,
         removable: true,
         addButton: 'alias',
@@ -270,6 +269,8 @@
           $('<input type="text" class="alias-name" placeholder="P101_Run" style="flex:1">').val(a.name || '').appendTo(wrap);
         },
       });
+      // height 0: no fixed height on the box (editableList sets one at init and only skips it for 0)
+      $('#node-input-aliases-list').editableList('height', 0).closest('.red-ui-editableList-container').css('height', 'auto');
       (this.aliases || []).forEach(function (a) { $('#node-input-aliases-list').editableList('addItem', a); });
       // Known tags: the file or the pasted text goes to the runtime's parser (admin endpoint); the list is kept in this
       // dialog and written to the node on OK. Importing replaces the list.

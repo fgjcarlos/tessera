@@ -18,7 +18,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   - **Editor**: every widget's dialog has a **Tag** field with autocomplete over the known tags (free text allowed), fed by the read-only `GET /tessera/tags?q=` (`flows.read`; at most 100 tags with `name`, `quality`, `type`, `meta`, and the `total`). Every widget declares `tag` in its editor `defaults`, which also fixes **Import** (the editor drops properties that are not in `defaults`). Extension widgets must add `tag: { value: '' }` to theirs.
   - **Builder**: a third **Tags** tab (search, live value, quality, type; `?value=1` adds the value) and a Tag field in the inspector. Drag a tag onto the page to create a widget bound to it and labelled with its key: Status LED for a boolean, Stat for a number, Text for the rest. The list reaches the builder through the editor bridge (new `tags` message, `BRIDGE` 30: reload the Node-RED editor tab after upgrading).
   - **`catalog.json`** documents `tag` as an additive config key of every widget and describes `tessera-tags` in a new `tags` block (no schema bump).
-  - **Aliases list**: the `tessera-tags` dialog's list grows with its rows, so **+ alias** no longer scrolls the existing alias out of view.
+  - **Aliases list**: the `tessera-tags` dialog's list box grows with its rows, so **+ alias** no longer pushes the rows out of the box (over the button and the help text).
 
 ## [0.6.0] - 2026-12-03
 
