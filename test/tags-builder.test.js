@@ -58,8 +58,8 @@ test('the Tag field of the inspector: every widget with a `tag` in its node (not
 test('the bridge answers `tags` for a builder pinned to a dashboard, and BRIDGE moved with it', () => {
   const html = read('nodes/tessera.html');
   const builder = read('ui/src/lib/layout.svelte.js');
-  assert.match(html, /const BRIDGE = 31;/);
-  assert.match(builder, /export const BRIDGE = 31;/);
+  assert.match(html, /const BRIDGE = 32;/);
+  assert.match(builder, /export const BRIDGE = 32;/);
   assert.match(html, /m\.type === 'tags'/);
   assert.match(html, /function tagsMessageOk\(m\)/);
   assert.match(html, /tessera\/tags\?value=1&q=/);

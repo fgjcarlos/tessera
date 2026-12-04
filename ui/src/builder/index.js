@@ -9,6 +9,7 @@ export { default as CellOverlay } from './CellOverlay.svelte';
 export { default as RegionChrome } from './RegionChrome.svelte';
 export { default as DragGhost } from './DragGhost.svelte';
 export { default as DeviceFrame } from './DeviceFrame.svelte';
+export { default as SynopticHost } from './synoptic/Host.svelte'; // loads the editor chunk on the first "Edit synoptic"
 export { preview, shown } from './preview.svelte.js';
 export { view } from './sample.svelte.js';
 export { createPageEditor } from './page-editor.svelte.js';

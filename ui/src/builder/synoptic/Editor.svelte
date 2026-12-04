@@ -1,0 +1,409 @@
+<script>
+  // The synoptic editor (#114), full screen over the builder: layout of design/synoptic-editor/01-workbench (Symbols /
+  // Tags / Layers on the left, the canvas, the inspector on the right, a header with undo/redo, Cancel and Apply).
+  // U1 is the skeleton: the panes are placeholders and Canvas.svelte is read-only; the draft, undo/redo, Cancel and
+  // Apply (validated by the shared schema, saved as one `diagram` config edit) are real. Chunk: synoptic-editor-*.
+  import { onMount } from 'svelte';
+  import Icon from '../../lib/Icon.svelte';
+  import { ui } from '../../lib/store.svelte.js';
+  import { LIMITS } from '../../lib/synoptic-schema.js';
+  import { begin, end, setField, fieldValue } from '../../lib/layout.svelte.js';
+  import { closeSynoptic } from './request.svelte.js';
+  import { createDraft, edit, undo, redo, canUndo, canRedo, isDirty, apply } from './draft.js';
+  import Canvas from './Canvas.svelte';
+
+  let { id } = $props();
+
+  // What the node holds now: the editor's (undeployed edits included, it comes in the bridge's state), else the
+  // deployed one, which the runtime serves by URL (a builder without the editor window).
+  const stored = fieldValue({ id, props: ui.widgets[id]?.props }, 'diagram');
+  let d = $state(stored && typeof stored === 'object' ? createDraft(stored) : stored ? null : createDraft({}));
+  let loadError = $state('');
+  if (!d)
+    fetch(stored)
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
+      .then((json) => (d = createDraft(json)))
+      .catch((e) => (loadError = `Couldn't load the diagram (${e.message}).`));
+
+  let error = $state(''); // why Apply was refused: the rule or limit, as the schema words it
+  let asking = $state(false); // Cancel on a changed draft asks first
+  let root = $state();
+  const count = $derived(Array.isArray(d?.diagram.items) ? d.diagram.items.length : 0);
+  const dirty = $derived(!!d && isDirty(d));
+  const canvas = $derived(d?.diagram.canvas ?? {});
+  const title = $derived(ui.widgets[id]?.props?.label || 'Synoptic');
+
+  // the opener gets the focus back; the editor takes it while open
+  onMount(() => {
+    const opener = document.activeElement;
+    root.focus();
+    return () => opener?.isConnected && opener.focus?.({ preventScroll: true });
+  });
+
+  const change = (fn) => ((error = ''), edit(d, fn));
+  const setCanvas = (key, raw) => {
+    const n = Number(raw);
+    if (raw !== '' && Number.isFinite(n)) change((x) => ((x.v = 1), (x.canvas = { ...x.canvas, [key]: n })));
+  };
+  const step = (fn) => d && (fn(d), (error = ''));
+
+  function save() {
+    if (!dirty) return;
+    const r = apply(d);
+    if (r.error) return (error = r.error);
+    // one undoable step of the builder's drafts; the toolbar's Apply sends it to the editor as one node edit
+    begin('synoptic');
+    setField([id], 'diagram', r.diagram);
+    end();
+    closeSynoptic();
+  }
+  const cancel = () => (dirty ? (asking = true) : closeSynoptic());
+
+  function onkeydown(e) {
+    e.stopPropagation(); // the builder's shortcuts (Delete, Ctrl+Z, Esc…) never act on the page behind
+    const typing = e.target.closest?.('input, textarea, select');
+    const k = e.key.toLowerCase();
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      if (asking) asking = false;
+      else cancel();
+    } else if (e.key === 'Tab') {
+      // focus trap: Tab cycles inside the editor and never reaches the builder behind it
+      const list = [...root.querySelectorAll('button:not([disabled]), input:not([disabled]), summary')].filter(
+        (el) => el.offsetParent,
+      );
+      const i = list.indexOf(document.activeElement);
+      if (list.length && e.shiftKey && i <= 0) (e.preventDefault(), list.at(-1).focus());
+      else if (list.length && !e.shiftKey && i === list.length - 1) (e.preventDefault(), list[0].focus());
+    } else if ((e.ctrlKey || e.metaKey) && !typing && (k === 'z' || k === 'y')) {
+      e.preventDefault();
+      step(k === 'z' && !e.shiftKey ? undo : redo);
+    }
+  }
+</script>
+
+<div
+  class="syn bui"
+  role="dialog"
+  aria-modal="true"
+  aria-label="Synoptic editor"
+  tabindex="-1"
+  bind:this={root}
+  {onkeydown}
+>
+  <header>
+    <span class="kind"><Icon name="pencil-ruler" size={15} /></span>
+    <b class="name">{title}</b>
+    {#if dirty}<small class="draft">· draft</small>{/if}
+    <span class="sep"></span>
+    <button
+      class="icon-btn"
+      title="Undo (Ctrl+Z)"
+      aria-label="Undo"
+      disabled={!d || !canUndo(d)}
+      onclick={() => step(undo)}
+    >
+      <Icon name="undo-2" size={16} />
+    </button>
+    <button
+      class="icon-btn"
+      title="Redo (Ctrl+Shift+Z)"
+      aria-label="Redo"
+      disabled={!d || !canRedo(d)}
+      onclick={() => step(redo)}
+    >
+      <Icon name="redo-2" size={16} />
+    </button>
+    <span class="grow"></span>
+    <span class="count" class:over={count > LIMITS.items}>
+      {count}
+      {count === 1 ? 'item' : 'items'} · limit {LIMITS.items}
+    </span>
+    <button class="btn" onclick={cancel}>Cancel</button>
+    <button class="btn primary" disabled={!dirty} onclick={save}>Apply</button>
+  </header>
+
+  {#if error}
+    <div class="msg err" role="alert"><Icon name="triangle-alert" size={15} /> Can't apply: {error}</div>
+  {/if}
+  {#if asking}
+    <div class="msg ask" role="alertdialog" aria-label="Discard changes">
+      <span>Discard your changes to this diagram?</span>
+      <button class="btn" onclick={() => (asking = false)}>Keep editing</button>
+      <button class="btn danger" onclick={closeSynoptic}>Discard</button>
+    </div>
+  {/if}
+
+  <div class="panes">
+    <aside class="left" aria-label="Library">
+      <details open>
+        <summary>Symbols</summary>
+        <p class="note">The symbol palette goes here.</p>
+      </details>
+      <details open>
+        <summary>Tags</summary>
+        <p class="note">The live tag list goes here.</p>
+      </details>
+      <details>
+        <summary>Layers</summary>
+        <p class="note">The items of the diagram go here.</p>
+      </details>
+    </aside>
+
+    <main class="centre" aria-label="Canvas">
+      {#if d}
+        <Canvas diagram={d.diagram} {id} />
+      {:else if loadError}
+        <p class="note pad" role="alert">{loadError}</p>
+      {:else}
+        <p class="note pad" role="status">Loading the diagram…</p>
+      {/if}
+    </main>
+
+    <aside class="right" aria-label="Inspector">
+      <section>
+        <h3>Canvas</h3>
+        <div class="grid2">
+          <label class="field">
+            <span class="lbl">Width</span>
+            <input
+              type="number"
+              value={canvas.w ?? 1200}
+              disabled={!d}
+              onchange={(e) => setCanvas('w', e.currentTarget.value)}
+            />
+          </label>
+          <label class="field">
+            <span class="lbl">Height</span>
+            <input
+              type="number"
+              value={canvas.h ?? 700}
+              disabled={!d}
+              onchange={(e) => setCanvas('h', e.currentTarget.value)}
+            />
+          </label>
+        </div>
+        <p class="note">Up to {LIMITS.canvas} × {LIMITS.canvas}. Select an item to edit its properties.</p>
+      </section>
+    </aside>
+  </div>
+</div>
+
+<style>
+  .syn {
+    position: fixed;
+    inset: 0;
+    z-index: 50; /* over the builder's panels (35) and toolbar (40), under its dialogs (60+) and notices */
+    display: flex;
+    flex-direction: column;
+    background: var(--bg);
+    color: var(--fg);
+    font-size: 13px;
+  }
+  .syn:focus {
+    outline: none;
+  }
+  header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 52px;
+    padding: 0 12px;
+    border-bottom: 1px solid var(--line-strong);
+    background: var(--surface);
+  }
+  .kind {
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+  .name {
+    font-size: 13.5px;
+  }
+  .draft {
+    color: var(--muted);
+  }
+  .sep {
+    width: 1px;
+    height: 22px;
+    margin: 0 6px;
+    background: var(--line-strong);
+  }
+  .grow {
+    flex: 1;
+  }
+  .count {
+    padding: 0 6px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .count.over {
+    color: var(--alarm);
+    font-weight: 600;
+  }
+  .icon-btn {
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+    color: var(--muted);
+  }
+  .icon-btn:hover:not(:disabled) {
+    background: var(--surface-3);
+    color: var(--fg);
+  }
+  .icon-btn:disabled,
+  .btn:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 32px;
+    padding: 0 14px;
+    border-radius: 9px;
+    border: 1px solid var(--line-strong);
+    font-size: 13px;
+    font-weight: 550;
+    color: var(--fg);
+  }
+  .btn:hover:not(:disabled) {
+    background: var(--surface-2);
+  }
+  .btn.primary {
+    border-color: transparent;
+    background: var(--accent);
+    color: var(--accent-fg);
+  }
+  .btn.primary:hover:not(:disabled) {
+    background: var(--accent);
+    filter: brightness(1.08);
+  }
+  .btn.danger {
+    border-color: transparent;
+    background: var(--alarm);
+    color: var(--alarm-fg);
+  }
+  .msg {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 14px;
+    border-bottom: 1px solid var(--line);
+  }
+  .msg.err {
+    background: color-mix(in srgb, var(--alarm) 14%, var(--surface));
+    color: var(--fg);
+  }
+  .msg.err :global(svg) {
+    color: var(--alarm);
+  }
+  .msg.ask {
+    background: var(--surface-2);
+  }
+  .msg.ask span {
+    flex: 1;
+  }
+  .panes {
+    display: grid;
+    flex: 1;
+    min-height: 0;
+    grid-template-columns: 280px minmax(0, 1fr) 300px;
+  }
+  .left,
+  .right {
+    overflow-y: auto;
+    background: var(--surface);
+  }
+  .left {
+    border-right: 1px solid var(--line-strong);
+  }
+  .right {
+    border-left: 1px solid var(--line-strong);
+  }
+  .centre {
+    min-width: 0;
+    min-height: 0;
+    background: var(--bg);
+  }
+  summary {
+    padding: 11px 14px;
+    border-bottom: 1px solid var(--line);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--faint);
+    cursor: pointer;
+  }
+  summary:hover {
+    color: var(--muted);
+  }
+  .note {
+    margin: 0;
+    padding: 12px 14px;
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--faint);
+  }
+  .note.pad {
+    padding: 24px;
+  }
+  section {
+    padding: 14px;
+  }
+  section .note {
+    padding: 0;
+    margin-top: 4px;
+  }
+  h3 {
+    margin: 0 0 10px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--faint);
+  }
+  .grid2 {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .field {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    margin-bottom: 8px;
+  }
+  .lbl {
+    font-size: 12px;
+    color: var(--muted);
+  }
+  input {
+    width: 100%;
+    height: 32px;
+    padding: 0 9px;
+    border-radius: 8px;
+    border: 1px solid var(--line-strong);
+    background: var(--surface-2);
+    color: var(--fg);
+    font: inherit;
+    font-size: 12.5px;
+  }
+  input:focus {
+    outline: none;
+    border-color: var(--accent);
+  }
+  button:focus-visible,
+  summary:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+</style>
