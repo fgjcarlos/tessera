@@ -119,6 +119,18 @@ test('synoptic (#112): in the hmi set, no `tag`, a diagram object in its config,
   assert.equal(c.schemaVersion, 1, 'additive: no schema bump');
 });
 
+test('equipment (S1): a config key `tags` (signal → tag, {} by default) and its inspector field are in the catalog', async () => {
+  const { buildCatalog } = await load();
+  const w = (await buildCatalog()).widgets.find((x) => x.type === 'equipment');
+  assert.deepEqual(w.config.tags, { default: {} });
+  assert.deepEqual(
+    w.fields.find((f) => f.prop === 'tags'),
+    { prop: 'tags', config: 'tags', label: 'Signal tags', type: 'signal-tags', group: 'Content', configOnly: true },
+  );
+  assert.match(w.messages.input, /config `tags`.*<prefix>\/<Signal>.*not bound/s);
+  assert.match(w.messages.output, /Run tag/);
+});
+
 test('camera: the on/off button is a documented config key, default shown (#141)', async () => {
   const { buildCatalog } = await load();
   const cam = (await buildCatalog()).widgets.find((w) => w.type === 'camera');

@@ -337,3 +337,22 @@ test('colour: the equipment components and the classic CSS hardcode no colour', 
   const classic = css.slice(css.indexOf('/* Equipment card and faceplate'), css.indexOf("[data-accent='blue']"));
   assert.ok(classic.length > 100 && !/#[0-9a-f]{3,8}\b|rgb\(/i.test(classic.replace(/\/\*[\s\S]*?\*\//g, '')));
 });
+
+test("tagFor (S1): the signal's own tag, else <prefix>/<Signal>, else none", async () => {
+  const { tagFor } = await load();
+  const p = { prefix: 'RAS1/T101', tags: { Temp: 'PLC1/temp_t101' } };
+  assert.equal(tagFor(p, 'Temp'), 'PLC1/temp_t101', 'explicit wins');
+  assert.equal(tagFor(p, 'O2'), 'RAS1/T101/O2', 'the prefix fills the empty ones');
+  assert.equal(tagFor({ prefix: 'RAS1/T101' }, 'Temp'), 'RAS1/T101/Temp', 'a node saved without tags');
+  assert.equal(tagFor({ prefix: '', tags: {} }, 'Temp'), '', 'no prefix, no tag: not bound');
+  assert.equal(tagFor({ prefix: '', tags: { Temp: 'a/b' } }, 'Level'), '');
+});
+
+test('the Node-RED dialog (nodes/hmi.html) has the signals of each kind, as the table', async () => {
+  const { KINDS } = await load();
+  const html = require('node:fs').readFileSync(require('node:path').join(__dirname, '../nodes/hmi.html'), 'utf8');
+  const editor = new Function(`return ${/const EQUIPMENT_SIGNALS = (\{[\s\S]*?\n  \});/.exec(html)[1]}`)();
+  assert.deepEqual(Object.keys(editor).sort(), Object.keys(KINDS).sort());
+  for (const [kind, def] of Object.entries(KINDS))
+    assert.deepEqual(editor[kind].map((s) => s[0]).sort(), Object.keys(def.signals).sort(), kind);
+});

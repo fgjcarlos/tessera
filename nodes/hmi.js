@@ -120,7 +120,8 @@ module.exports = function (RED) {
   });
 
   // ------------------------------------------------------------------ equipment (HMI spike #118)
-  // One widget per piece of equipment: the tags are `<prefix>/<Signal>` for the signals of its kind (the same table is
+  // One widget per piece of equipment. Each signal of its kind has its own tag (`tags` { Temp: 'PLC1/temp_t101' }); the
+  // prefix fills the empty ones (`<prefix>/<Signal>`, S1). The same table is
   // in ui/src/lib/equipment.js, with the scales and limits; test/runtime.test.js checks both agree). No WebSocket or
   // message-contract change: the tags reach it through the hub like the synoptic's, and a pump command leaves as
   // { item, action, value } on the node's output, like a synoptic command.
@@ -133,6 +134,17 @@ module.exports = function (RED) {
     String(c.prefix ?? '')
       .trim()
       .replace(/^\/+|\/+$/g, '');
+  // `tags` { Temp: 'PLC1/temp_t101' }: only non-empty strings (trimmed) of the signals of the kind
+  const cleanTags = (kind, raw) => {
+    const out = {};
+    for (const sig of [...SIGNALS[kind].num, ...SIGNALS[kind].bool]) {
+      const t = typeof raw?.[sig] === 'string' ? raw[sig].trim() : '';
+      if (t) out[sig] = t;
+    }
+    return out;
+  };
+  // the tag a signal follows: its own, else <prefix>/<Signal>, else none
+  const tagOf = (c, sig) => cleanTags(kindOf(c), c.tags)[sig] || (prefixOf(c) ? `${prefixOf(c)}/${sig}` : '');
   // `limits` { O2: { lo: 7, hi: null, band: [7.5, 10] } }: only numbers (null switches a limit off) of the known numeric signals
   const num = (x) => typeof x === 'number' && Number.isFinite(x);
   function cleanLimits(kind, raw) {
@@ -154,17 +166,15 @@ module.exports = function (RED) {
       label: c.label || '',
       kind: kindOf(c),
       prefix: prefixOf(c),
+      tags: cleanTags(kindOf(c), c.tags),
       limits: cleanLimits(kindOf(c), c.limits),
       theme: c.theme === 'isa101' ? 'isa101' : 'classic', // as the synoptic's canvas.theme; saved before it = classic
     }),
     initial: () => ({ tags: {} }),
-    tags: (c) => {
-      const prefix = prefixOf(c);
-      const s = SIGNALS[kindOf(c)];
-      return prefix ? [...s.num, ...s.bool].map((sig) => `${prefix}/${sig}`) : [];
-    },
+    tags: (c) => [...SIGNALS[kindOf(c)].num, ...SIGNALS[kindOf(c)].bool].map((sig) => tagOf(c, sig)),
     setup(w) {
-      if (!prefixOf(w.config)) w.node.status({ fill: 'red', shape: 'ring', text: 'no prefix' });
+      if (!prefixOf(w.config) && !Object.keys(cleanTags(kindOf(w.config), w.config.tags)).length)
+        w.node.status({ fill: 'red', shape: 'ring', text: 'no tags' });
     },
     input: tagInput,
     quality: tagQuality,
@@ -174,10 +184,11 @@ module.exports = function (RED) {
       const action = value && typeof value === 'object' ? value.action : undefined;
       const prefix = prefixOf(w.config);
       const pump = kindOf(w.config) === 'pump';
-      if (!pump || !prefix || (action !== 'start' && action !== 'stop'))
+      const run = tagOf(w.config, 'Run'); // its own tag, else <prefix>/Run
+      if (!pump || !run || (action !== 'start' && action !== 'stop'))
         return w.node.warn(`tessera equipment: command refused (${pump ? 'not start or stop' : 'not a pump'})`);
-      w.emit({ item: prefix, action, value: action === 'start' }, clientId, {
-        topic: w.config.topic || `${prefix}/Run`,
+      w.emit({ item: prefix || run, action, value: action === 'start' }, clientId, {
+        topic: w.config.topic || run,
       });
     },
   });

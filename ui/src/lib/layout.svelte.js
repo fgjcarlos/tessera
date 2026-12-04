@@ -366,7 +366,9 @@ export function captureUserTemplate(pageId, selectedIds = null) {
     const { sparkline, ...current } = propsOf(w); // runtime samples are state, not portable static configuration
     // A tag binding is not portable, like `topic`. It is dropped twice because it has two sources: here (the widget's props,
     // which hold it when the builder created the widget or the inspector edited it) and in the loop below (the config copy).
-    const props = Object.fromEntries(Object.entries(current).filter(([key, value]) => value != null && key !== 'tag'));
+    const props = Object.fromEntries(
+      Object.entries(current).filter(([key, value]) => value != null && key !== 'tag' && key !== 'tags'),
+    );
     const config = { ...(layout.cfgBaseline[w.id] ?? {}), ...(layout.cfgDraft[w.id] ?? {}) };
     const fields = FIELDS[w.type] ?? [];
     for (const field of fields) {
@@ -374,6 +376,7 @@ export function captureUserTemplate(pageId, selectedIds = null) {
         !field.config ||
         field.key === 'topic' ||
         field.key === 'tag' ||
+        field.key === 'tags' || // an equipment's signal tags are bindings too
         (w.type === 'template' && field.key === 'template')
       )
         continue;

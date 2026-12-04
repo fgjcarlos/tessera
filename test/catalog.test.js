@@ -69,7 +69,7 @@ test('equipment (#118 spike): the hmi category and set, a prefix and kind to edi
   assert.ok(e.messages.input && e.messages.output);
   assert.deepEqual(
     FIELDS.equipment.map((f) => f.key),
-    ['label', 'kind', 'prefix', 'theme', 'topic'],
+    ['label', 'kind', 'prefix', 'tags', 'theme', 'topic'],
   );
   assert.deepEqual(newWidget('equipment', 'p1', 'new-1').props, {
     label: 'T101',
@@ -168,6 +168,7 @@ test('inspector schema: every widget has fields, keys map to props or node confi
     'code',
     'image',
     'tag',
+    'signal-tags',
   ];
   for (const [type, c] of Object.entries(CATALOG)) {
     const fields = FIELDS[type];

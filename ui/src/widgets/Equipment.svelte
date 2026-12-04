@@ -17,6 +17,7 @@
     priFg,
     themeOf,
     stateTone,
+    tagFor,
   } from '../lib/equipment.js';
   import EquipmentGlyph from '../lib/EquipmentGlyph.svelte';
   import EquipmentBar from '../lib/EquipmentBar.svelte';
@@ -30,7 +31,7 @@
   const prefix = $derived(p.prefix || '');
   const title = $derived(p.label || prefix.split('/').pop() || table.label);
   // the tags by signal name
-  const tags = $derived(Object.fromEntries(Object.keys(sigs).map((k) => [k, w.state?.tags?.[`${prefix}/${k}`]])));
+  const tags = $derived(Object.fromEntries(Object.keys(sigs).map((k) => [k, w.state?.tags?.[tagFor(p, k)]])));
   const sum = $derived(summarize(kind, sigs, tags));
   const prim = $derived(sigs[table.primary]);
   const pev = $derived(sum.evals[table.primary]);

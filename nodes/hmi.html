@@ -5,6 +5,11 @@
   // the Node-RED Flow Library parses this file statically to list the nodes.
   // Shared helpers live in the core set's file (tessera.html).
   const commonRows = (node, opts) => window.TesseraEditor.commonRows(node, opts);
+  // The signals of each kind of equipment, as in ui/src/lib/equipment.js (test/runtime.test.js keeps them agreeing)
+  const EQUIPMENT_SIGNALS = {
+    tank: [['O2', 'Dissolved O₂'], ['Temp', 'Temp'], ['Level', 'Level'], ['Feed', 'Feeder']],
+    pump: [['Run', 'Run'], ['Fault', 'Fault'], ['Speed', 'Speed'], ['Current', 'Current']],
+  };
 
   RED.nodes.registerType('tessera-synoptic', {
     category: 'tessera',
@@ -121,6 +126,7 @@
       kind: { value: 'tank' },
       prefix: { value: '' },
       theme: { value: 'classic' },
+      tags: { value: {} },
       limits: { value: {} },
     },
     inputs: 1,
@@ -133,8 +139,42 @@
     oneditprepare: function () {
       commonRows(this, { name: false }); // its Name row sits after Topic
       $('#node-input-limits-text').val(JSON.stringify(this.limits || {}, null, 2));
+      // One tag per signal of the kind (S1): empty ones follow <prefix>/<Signal>. `typed` keeps what was written when the kind changes.
+      const typed = $.extend({}, this.tags);
+      const prefix = () => String($('#node-input-prefix').val() || '').trim().replace(/^\/+|\/+$/g, '');
+      const sigs = () => EQUIPMENT_SIGNALS[$('#node-input-kind').val()] || EQUIPMENT_SIGNALS.tank;
+      const mark = () => {
+        sigs().forEach(function (s) {
+          const own = String($('#node-input-sigtag-' + s[0]).val() || '').trim();
+          const derived = prefix() ? prefix() + '/' + s[0] : '';
+          $('#node-input-sigtag-' + s[0]).attr('placeholder', derived || 'not bound');
+          $('#node-input-sighint-' + s[0]).text(own || derived ? '' : 'not bound');
+        });
+      };
+      const draw = () => {
+        $('#node-input-sigtags').empty();
+        sigs().forEach(function (s) {
+          $('#node-input-sigtags').append($('<div class="form-row">').append(
+            $('<label>').attr({ for: 'node-input-sigtag-' + s[0], title: s[0] }).text(s[1]),
+            $('<input type="text" style="width:55%">').attr('id', 'node-input-sigtag-' + s[0]).val(typed[s[0]] || '').on('input change', function () { typed[s[0]] = $(this).val(); mark(); }),
+            $('<span style="margin-left:8px;color:var(--red-ui-text-color-error,#c00)">').attr('id', 'node-input-sighint-' + s[0])
+          ));
+          window.TesseraEditor.tagField('node-input-sigtag-' + s[0]);
+        });
+        mark();
+      };
+      $('#node-input-kind').on('change', draw);
+      $('#node-input-prefix').on('input change', mark);
+      draw();
     },
     oneditsave: function () {
+      const sigs = EQUIPMENT_SIGNALS[$('#node-input-kind').val()] || EQUIPMENT_SIGNALS.tank;
+      const tags = {};
+      sigs.forEach(function (s) {
+        const t = String($('#node-input-sigtag-' + s[0]).val() || '').trim();
+        if (t) tags[s[0]] = t;
+      });
+      this.tags = tags;
       const text = $('#node-input-limits-text').val().trim();
       try {
         const limits = text ? JSON.parse(text) : {};
@@ -191,19 +231,22 @@
     <select id="node-input-kind" style="width:180px"><option value="tank">Culture tank</option><option value="pump">Pump</option></select>
   </div>
   <div class="form-row"><label for="node-input-prefix">Tag prefix</label><input type="text" id="node-input-prefix" placeholder="RAS1/T101"></div>
+  <div id="node-input-sigtags"></div>
   <div class="form-row">
     <label for="node-input-theme">Theme</label>
     <select id="node-input-theme" style="width:180px"><option value="classic">Classic (colour)</option><option value="isa101">ISA-101 (grey)</option></select>
   </div>
   <div data-tessera-rows></div>
-  <div class="form-row"><label for="node-input-topic">Topic</label><input type="text" id="node-input-topic" placeholder="msg.topic of the pump commands (default: prefix/Run)"></div>
+  <div class="form-row"><label for="node-input-topic">Topic</label><input type="text" id="node-input-topic" placeholder="msg.topic of the pump commands (default: the Run tag)"></div>
   <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
   <div class="form-row" style="margin-bottom:4px"><label for="node-input-limits-text" style="width:auto">Scales and limits (JSON, optional)</label></div>
   <div class="form-row"><textarea id="node-input-limits-text" rows="7" spellcheck="false" style="width:100%;font-family:monospace;font-size:12px" placeholder='{ "O2": { "lo": 7, "lolo": 6, "band": [7.5, 10] } }'></textarea></div>
 </script>
 
 <script type="text/html" data-help-name="tessera-equipment">
-  <p>A card for one piece of equipment, built from a <b>tag prefix</b>: analog bars with limit ticks, inline trends and a faceplate that opens when the card is clicked. The tags are <code>&lt;prefix&gt;/&lt;Signal&gt;</code> of a <i>tessera-tags</i> node, e.g. <code>RAS1/T101/O2</code>; the prefix identifies the equipment.</p>
+  <p>A card for one piece of equipment: analog bars with limit ticks, inline trends and a faceplate that opens when the card is clicked.</p>
+  <h3>Tags</h3>
+  <p>Each signal has its <b>own tag</b>, picked from the known tags of a <i>tessera-tags</i> node (or typed: a tag may be bound before it exists), e.g. <code>Temp</code> → <code>PLC1/temp_t101</code>. The <b>tag prefix</b> fills the empty ones: with <code>RAS1/T101</code>, an empty <code>Temp</code> follows <code>RAS1/T101/Temp</code> (the placeholder of each field shows it), and the prefix still names the equipment in the commands. A signal with neither its own tag nor a prefix shows <i>not bound</i> and <code>—</code> on the card: nothing fails. Saved as <code>tags</code>, e.g. <code>{ "Temp": "PLC1/temp_t101" }</code>; a node without it follows the prefix alone, as before.</p>
   <h3>Theme</h3>
   <p><b>Classic</b> (the default, also for nodes saved before this option) uses colour: the state of the equipment (running green, stopped grey), the water in the tank, one ink per quantity on the bars and trends and a soft green normal band, with the limit ticks always visible (amber, red). It only uses the dashboard's own colours: the chart series for the quantities (O₂, temperature, level, speed, current), the status colours for the state (running and normal green, stopped grey) and for the alarms (priority 1 red, 2 and 3 amber), so it follows the theme and the accent. <b>ISA-101</b> keeps everything grey and uses colour only for what is abnormal. In both, an alarm, stale data or no data stand out from a normal card: the alarm keeps its colour, border, tint and priority badge, and stale or no data are grey and dashed. It is the same <code>theme</code> name as the synoptic's <code>canvas.theme</code>.</p>
   <h3>Kinds and signals</h3>
@@ -220,7 +263,7 @@
   <h3>Outputs</h3>
   <dl class="message-properties">
     <dt>payload <span class="property-type">object</span></dt>
-    <dd>Pump only: <code>{ item, action, value }</code> when an operator confirms Start or Stop: <code>item</code> is the prefix, <code>action</code> is <code>start</code> or <code>stop</code> and <code>value</code> is <code>true</code> or <code>false</code>. <code>topic</code> is the node's topic, or <code>&lt;prefix&gt;/Run</code>; <code>_client.id</code> is the browser. Wire it to whatever writes to the PLC.</dd>
+    <dd>Pump only: <code>{ item, action, value }</code> when an operator confirms Start or Stop: <code>action</code> is <code>start</code> or <code>stop</code> and <code>value</code> is <code>true</code> or <code>false</code>. <code>topic</code> is the node's topic, or the tag of <code>Run</code> (its own, else <code>&lt;prefix&gt;/Run</code>); <code>item</code> is the prefix, or that tag when there is none; <code>_client.id</code> is the browser. Wire it to whatever writes to the PLC.</dd>
   </dl>
   <h3>Scales and limits</h3>
   <p>Each numeric signal has built-in defaults. Override them per signal with <code>min</code>, <code>max</code> (the bar's scale), <code>lolo</code>, <code>lo</code>, <code>hi</code>, <code>hihi</code> (a value beyond <code>lo</code>/<code>hi</code> is a priority 3 alarm, beyond <code>lolo</code>/<code>hihi</code> priority 2; <code>null</code> switches a limit off) and <code>band</code> (the normal range, <code>[from, to]</code>).</p>

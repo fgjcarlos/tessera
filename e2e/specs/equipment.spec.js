@@ -6,6 +6,7 @@
 // Page and flow: e2e/fixtures/equipment.flow.json. The spec changes no flow; the tags it writes (the node EQE) have no
 // Level, so the searches of tags-builder.spec.js ("lev") do not find them.
 const { test, expect } = require('@playwright/test');
+const { openTesseraSidebar } = require('../helpers');
 
 const inject = async (request, id) => expect((await request.post(`/inject/${id}`)).ok()).toBe(true);
 const outputs = async (request) => (await request.get('/e2e/equipment-out')).json();
@@ -174,4 +175,39 @@ test('a pump faceplate asks to confirm Start, Esc cancels the question first, an
   expect(out.payload).toEqual({ item: 'EQE/P1', action: 'start', value: true });
   expect(out.topic).toBe('eqp');
   expect(out.client).toBeTruthy();
+});
+
+// S1: each signal has its own tag, the prefix fills the empty ones. T-3 has the prefix EQE/T1 and its own tag for Temp
+// (EQE/plc_t3_temp = 12.6, the prefix's EQE/T1/Temp is 14.2).
+test("a signal with its own tag shows that tag's value; the others follow the prefix", async ({ page }) => {
+  const c = page.locator('[data-cell="e2e_eq_mapped"] .eq');
+  await expect(c.locator('.big')).toContainText('9.1'); // O2: EQE/T1/O2, from the prefix
+  await expect(c.locator('.row')).toContainText('12.6'); // Temp: its own tag
+  await expect(c.locator('.row')).not.toContainText('14.2');
+  await expect(tank(page).locator('.row')).toContainText('14.2'); // T-1 has no own tags: unchanged
+});
+
+test('the dialog has a tag field per signal: the prefix is the placeholder, "not bound" without it, the kind changes the rows', async ({
+  page,
+}) => {
+  await openTesseraSidebar(page);
+  await page.evaluate(() => RED.editor.edit(RED.nodes.node('e2e_eq_mapped')));
+  const f = (sig) => page.locator(`#dialog-form #node-input-sigtag-${sig}`);
+  await expect(f('Temp')).toHaveValue('EQE/plc_t3_temp');
+  await expect(f('O2')).toHaveValue('');
+  await expect(f('O2')).toHaveAttribute('placeholder', 'EQE/T1/O2'); // the empty ones follow the prefix
+  await expect(page.locator('#dialog-form #node-input-sighint-O2')).toHaveText('');
+  await page.locator('#dialog-form #node-input-prefix').fill('');
+  await expect(f('O2')).toHaveAttribute('placeholder', 'not bound');
+  await expect(page.locator('#dialog-form #node-input-sighint-O2')).toHaveText('not bound');
+  await expect(page.locator('#dialog-form #node-input-sighint-Temp')).toHaveText(''); // it has its own tag
+  await page.locator('#dialog-form #node-input-kind').selectOption('pump');
+  await expect(f('Run')).toBeVisible();
+  await expect(f('O2')).toHaveCount(0);
+  await f('Run').fill(' PLC/p1_run ');
+  await page.locator('#dialog-form #node-input-kind').selectOption('tank');
+  await expect(f('Temp')).toHaveValue('EQE/plc_t3_temp'); // what was typed is kept while the dialog is open
+  await page.locator('#node-dialog-ok').click();
+  await expect(page.locator('#node-dialog-ok')).toHaveCount(0);
+  expect(await page.evaluate(() => RED.nodes.node('e2e_eq_mapped').tags)).toEqual({ Temp: 'EQE/plc_t3_temp' });
 });

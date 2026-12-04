@@ -874,7 +874,7 @@
     Object.keys(n._def.defaults || {}).forEach((k) => {
       if (['page', 'width', 'height', 'order', 'region', 'col', 'row', 'hideOn', 'phoneOrder', 'phoneHeight'].includes(k)) return;
       const v = n[k];
-      if (v === undefined || v === null || (typeof v === 'object' && !Array.isArray(v) && k !== 'diagram')) return; // the synoptic editor (#114) needs the diagram whole
+      if (v === undefined || v === null || (typeof v === 'object' && !Array.isArray(v) && k !== 'diagram' && k !== 'tags')) return; // the synoptic editor (#114) needs the diagram whole, the inspector an equipment's signal tags
       cfg[k] = v;
     });
     // editor-only lock (#107): always told, so flows made before it (no value) are lockable

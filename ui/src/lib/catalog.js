@@ -461,7 +461,7 @@ export const CATALOG = {
       tags: { 'PLC1/Tank1_Level': { v: 68 }, 'PLC1/P101_Run': { v: true }, 'PLC1/V101_Open': { v: false } },
     }),
   },
-  // Spike (#118, direction D/E): one widget per piece of equipment; its signals are the tags `<prefix>/<Signal>`.
+  // Spike (#118, direction D/E): one widget per piece of equipment; each signal has its own tag (config `tags`), else `<prefix>/<Signal>`.
   // The per-kind signal table, scales and limits are in ./equipment.js; `limits` (per-signal overrides) is edited as
   // JSON in the Node-RED dialog and is not a catalog prop, like the synoptic's diagram.
   equipment: {
@@ -476,9 +476,9 @@ export const CATALOG = {
     outputs: 1,
     messages: {
       input:
-        'no data on msg.payload: values come only from the tags <prefix>/<Signal> (tessera-tags). tank: O2, Temp, Level, Feed; pump: Run, Fault, Speed, Current. A missing tag shows —; bad or stale quality is shown per signal. msg.ui overrides widget props',
+        'no data on msg.payload: values come only from tags (tessera-tags). tank signals: O2, Temp, Level, Feed; pump: Run, Fault, Speed, Current. Each signal follows its own tag from the config `tags` ({ "Temp": "PLC1/temp_t101" }, strings, unknown signals ignored); an empty one follows <prefix>/<Signal>; with neither it is not bound. A missing tag shows —; bad or stale quality is shown per signal. msg.ui overrides widget props',
       output:
-        'pump only: when an operator confirms Start or Stop in the faceplate: { item: prefix, action: "start" | "stop", value: true | false }, topic = the node topic or <prefix>/Run, _client.id = that browser. A tank has no commands',
+        'pump only: when an operator confirms Start or Stop in the faceplate: { item: prefix (the Run tag when there is no prefix), action: "start" | "stop", value: true | false }, topic = the node topic or the Run tag (its own, else <prefix>/Run), _client.id = that browser. A tank has no commands',
     },
     props: { label: 'T101', kind: 'tank', prefix: 'RAS1/T101', theme: 'classic' }, // a node saved without `theme` is classic
     sample: () => ({
@@ -895,6 +895,8 @@ export const FIELDS = {
       group: 'Content',
       placeholder: 'RAS1/T101',
     },
+    // one tag per signal of the kind, from the known tags; an empty one follows <prefix>/<Signal>. Config only: a binding, not portable.
+    { key: 'tags', label: 'Signal tags', type: 'signal-tags', group: 'Content', config: true },
     {
       key: 'theme',
       label: 'Theme',
@@ -1353,7 +1355,7 @@ const tagField = {
   placeholder: 'e.g. PLC1/P101_Run',
 };
 // No `tag` for what shows no value (S17): a section (frame), a notification and a button ignore msg.payload, so the
-// hub does not bind them either; a synoptic takes its tags from its diagram (several, #112), an equipment widget from its prefix. Mirrors the `tag` default missing from their registerType in nodes/*.html.
+// hub does not bind them either; a synoptic takes its tags from its diagram (several, #112), an equipment widget one per signal (`tags`, else its prefix). Mirrors the `tag` default missing from their registerType in nodes/*.html.
 const NO_TAG = ['section', 'notification', 'button', 'synoptic', 'equipment'];
 // Added to FIELDS here, after every widget's own list is built, rather than repeated in each of them.
 for (const [type, fields] of Object.entries(FIELDS)) if (!NO_TAG.includes(type)) fields.push(tagField);

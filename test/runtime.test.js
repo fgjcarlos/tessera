@@ -1392,6 +1392,7 @@ test('equipment: a tank follows the tags <prefix>/<Signal> (no other), with per-
     label: 'T101',
     kind: 'tank',
     prefix: 'EQ1/T101',
+    tags: {},
     limits: { O2: { lo: 7, band: [8, 9] } },
     theme: 'classic',
   });
@@ -1425,6 +1426,95 @@ test('equipment: an unknown kind is a tank, a missing tag is simply absent, no p
   assert.deepEqual(eqState(ws, none.id).state, { tags: {} });
   ws.close();
   drop(a, none, tg);
+});
+
+test('equipment (S1): a signal follows its own tag; the prefix fills the empty ones; no prefix and no tag is unbound', async () => {
+  const tg = create('tessera-tags', { name: 'EQ6' });
+  const plc = create('tessera-tags', { name: 'PLC9' });
+  const eq = create('tessera-equipment', {
+    page: page.id,
+    kind: 'tank',
+    prefix: 'EQ6/T1',
+    // explicit wins (trimmed); '', a number, an unknown signal (Run is a pump's) and a non-string are dropped
+    tags: { Temp: ' PLC9/temp_t101 ', O2: 'EQ6/other', Level: '  ', Feed: 5, Run: 'PLC9/run', Bogus: ['x'] },
+  });
+  const loose = create('tessera-equipment', {
+    page: page.id,
+    kind: 'tank',
+    prefix: '',
+    tags: { Temp: 'PLC9/temp_t102' },
+  });
+  const bad = [null, 'PLC9/x', ['PLC9/x'], 7].map((tags) =>
+    create('tessera-equipment', { page: page.id, kind: 'tank', prefix: 'EQ6/T2', tags }),
+  );
+  await input(tg, {
+    payload: { 'T1/Temp': 1, 'T1/O2': 2, 'T1/Level': 71, 'T1/Feed': true, 'T1/Run': true, other: 9 },
+  });
+  await input(plc, { payload: { temp_t101: 13.5, temp_t102: 14.5, run: true } });
+  const ws = await client();
+  const w = eqState(ws, eq.id);
+  assert.deepEqual(w.props.tags, { Temp: 'PLC9/temp_t101', O2: 'EQ6/other' });
+  assert.deepEqual(w.state, {
+    tags: {
+      'PLC9/temp_t101': { v: 13.5 },
+      'EQ6/other': { v: 9 },
+      'EQ6/T1/Level': { v: 71 },
+      'EQ6/T1/Feed': { v: true },
+    },
+  });
+  assert.deepEqual(eqState(ws, loose.id).props.tags, { Temp: 'PLC9/temp_t102' });
+  assert.deepEqual(
+    eqState(ws, loose.id).state,
+    { tags: { 'PLC9/temp_t102': { v: 14.5 } } },
+    'no prefix: only that one',
+  );
+  for (const b of bad) assert.deepEqual(eqState(ws, b.id).props.tags, {}, 'not an object: no explicit tags');
+  // a new value on an explicit tag reaches the card under that tag
+  await input(plc, { payload: { temp_t101: 14 } });
+  const next = await ws.next((m) => m.t === 'state' && m.id === eq.id && m.state.tags['PLC9/temp_t101']?.v === 14);
+  assert.equal(next.state.tags['EQ6/T1/Temp'], undefined);
+  ws.close();
+  drop(eq, loose, ...bad, tg, plc);
+});
+
+test('equipment (S1): a pump command uses the Run tag when it is set, else <prefix>/Run; a pump with neither refuses', async () => {
+  const mapped = create('tessera-equipment', {
+    page: page.id,
+    kind: 'pump',
+    prefix: 'EQ8/P1',
+    tags: { Run: 'PLC1/P101_Run' },
+  });
+  const noPrefix = create('tessera-equipment', {
+    page: page.id,
+    kind: 'pump',
+    prefix: '',
+    tags: { Run: 'PLC1/P102_Run' },
+  });
+  const named = create('tessera-equipment', {
+    page: page.id,
+    kind: 'pump',
+    prefix: 'EQ8/P3',
+    topic: 'pump3',
+    tags: { Run: 'PLC1/P103_Run' },
+  });
+  const speedOnly = create('tessera-equipment', { page: page.id, kind: 'pump', prefix: '', tags: { Speed: 'PLC1/S' } });
+  const ws = await client();
+  for (const n of [mapped, noPrefix, named, speedOnly]) ws.sendEvent(n.id, 'command', { action: 'start' });
+  await sleep(250);
+  const c = ws.clientId;
+  assert.deepEqual(mapped.sent, [
+    { payload: { item: 'EQ8/P1', action: 'start', value: true }, topic: 'PLC1/P101_Run', _client: { id: c } },
+  ]);
+  assert.deepEqual(noPrefix.sent, [
+    { payload: { item: 'PLC1/P102_Run', action: 'start', value: true }, topic: 'PLC1/P102_Run', _client: { id: c } },
+  ]);
+  assert.deepEqual(named.sent, [
+    { payload: { item: 'EQ8/P3', action: 'start', value: true }, topic: 'pump3', _client: { id: c } },
+  ]);
+  assert.deepEqual(speedOnly.sent, []);
+  assert.match(speedOnly.warnings[0], /command refused/);
+  ws.close();
+  drop(mapped, noPrefix, named, speedOnly);
 });
 
 test('equipment: theme is classic (colour) unless it is isa101, so nodes saved without it render classic', async () => {

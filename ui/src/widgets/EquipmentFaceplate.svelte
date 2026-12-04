@@ -5,7 +5,7 @@
   import { emit } from '../lib/store.svelte.js';
   import { portal } from '../lib/portal.js';
   import Icon from '../lib/Icon.svelte';
-  import { KINDS, HISTORY_SPAN, fmtVal, fraction, limitText, priVar, priFg } from '../lib/equipment.js';
+  import { KINDS, HISTORY_SPAN, fmtVal, fraction, limitText, priVar, priFg, tagFor } from '../lib/equipment.js';
   import EquipmentGlyph from '../lib/EquipmentGlyph.svelte';
   import EquipmentBar from '../lib/EquipmentBar.svelte';
   import EquipmentTrend from '../lib/EquipmentTrend.svelte';
@@ -183,7 +183,7 @@
         <div class="s" class:flat={d.bool} style:--ink={th && d.ink}>
           <div class="sn">
             <b>{d.label}</b>
-            <small class="num">{d.bool ? `${prefix}/${k}` : limits(d)}</small>
+            <small class="num">{d.bool ? tagFor(w.props, k) || 'not bound' : limits(d)}</small>
           </div>
           {#if !d.bool}
             <div class="st">

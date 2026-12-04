@@ -1,5 +1,5 @@
 // Equipment widget (HMI spike #118): the signal table of each kind, limit evaluation and the in-browser history.
-// Pure functions: the card and the faceplate only draw what these return. Signals are the tags `<prefix>/<Signal>`;
+// Pure functions: the card and the faceplate only draw what these return. Each signal has its own tag, else `<prefix>/<Signal>` (`tagFor`);
 // nodes/hmi.js keeps the same names (test/runtime.test.js checks both lists agree).
 import { fmt } from './format.js';
 
@@ -79,6 +79,9 @@ export const KINDS = {
     },
   },
 };
+
+/** The tag a signal follows: its own (`props.tags`), else `<prefix>/<Signal>`, else '' (not bound). nodes/hmi.js applies the same rule. */
+export const tagFor = (p, sig) => p.tags?.[sig] || (p.prefix ? `${p.prefix}/${sig}` : '');
 
 const LIMITS = ['min', 'max', 'lolo', 'lo', 'hi', 'hihi'];
 const isNum = (x) => typeof x === 'number' && Number.isFinite(x);

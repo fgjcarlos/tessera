@@ -9,6 +9,7 @@
   import { onDestroy } from 'svelte';
   import { ui } from '../lib/store.svelte.js';
   import { CATALOG, sharedFields, PAYLOAD_TYPES } from '../lib/catalog.js';
+  import { KINDS } from '../lib/equipment.js';
   import { REGIONS, TEMPLATES, regionsOf, regionFor } from '../lib/regions.js';
   import { DEVICES } from '../lib/device.js';
   import { shown as layoutShown } from '../builder/preview.svelte.js';
@@ -177,6 +178,33 @@
         onblur={stopEdit}
         oninput={(value) => setField(ids, f.key, value)}
       />
+    {:else if f.type === 'signal-tags'}
+      <!-- an equipment widget: one tag per signal of its kind; an empty one follows <prefix>/<Signal> -->
+      {@const kind = valueOf('kind')}
+      {@const prefix = valueOf('prefix')}
+      {#if kind === MIXED}
+        <p class="note">Select widgets of one kind to bind their signals.</p>
+      {:else}
+        {#each Object.entries((KINDS[kind] ?? KINDS.tank).signals) as [sig, d] (sig)}
+          <div class="sig">
+            <span class="lbl">{d.label}</span>
+            <TagPicker
+              value={shown(v)?.[sig] ?? ''}
+              placeholder={prefix === MIXED ? 'Mixed' : prefix ? `${prefix}/${sig}` : 'not bound'}
+              label="{f.label}: {d.label}"
+              scope="{ids.join()}:{sig}"
+              onfocus={startEdit}
+              onblur={stopEdit}
+              oninput={(value) =>
+                setField(
+                  ids,
+                  f.key,
+                  Object.fromEntries(Object.entries({ ...shown(v), [sig]: value }).filter(([, t]) => t)),
+                )}
+            />
+          </div>
+        {/each}
+      {/if}
     {:else if f.type === 'image'}
       <div class="row">
         <input
@@ -703,6 +731,16 @@
     margin-bottom: 11px;
   }
   .lbl {
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .sig {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+  .note {
+    margin: 0;
     font-size: 12px;
     color: var(--muted);
   }
