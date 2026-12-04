@@ -340,8 +340,8 @@ test.describe('needle, slide and shapes (T4b)', () => {
     const knob = parts(page).locator('[data-part="needle"]').nth(1);
     const hub = parts(page).locator('circle[r="3"]').first();
     const cx = async (l) => (({ x, width }) => x + width / 2)(await box(l));
-    expect(await rot(needle)).toBe(-75);
-    expect(await rot(knob)).toBe(-45);
+    await expect.poll(() => rot(needle)).toBeCloseTo(-75, 0); // eased from the first render, so wait for rest
+    await expect.poll(() => rot(knob)).toBeCloseTo(-45, 0);
     expect(await cx(needle)).toBeLessThan(await cx(hub)); // value 0: pointing left of up
 
     await inject(request, 'e2e_prt_hi');
@@ -354,7 +354,7 @@ test.describe('needle, slide and shapes (T4b)', () => {
   test('the cylinder piston and rod slide up with the level', async ({ page, request }) => {
     const slide = parts(page).locator('[data-part="slide"]');
     const top = async () => (await box(slide)).y;
-    expect(await dy(slide)).toBe(0);
+    await expect.poll(() => dy(slide)).toBeCloseTo(0, 0);
     const rest = await top();
     await inject(request, 'e2e_prt_hi');
     await expect.poll(() => dy(slide)).toBeCloseTo(-30, 0);
@@ -387,7 +387,7 @@ test.describe('needle, slide and shapes (T4b)', () => {
       const slide = parts(page).locator('[data-part="slide"]');
       await expect(needle).toHaveCSS('transition-duration', '0s');
       await expect.poll(() => rot(needle)).toBe(75);
-      expect(await dy(slide)).toBe(-30);
+      await expect.poll(() => dy(slide)).toBe(-30);
       await expect(slide).toHaveCSS('transition-duration', '0s');
     });
   });
