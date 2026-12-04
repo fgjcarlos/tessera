@@ -235,3 +235,72 @@ test('comments and processing instructions are dropped', () => {
   assert.equal(out, '<svg xmlns="http://www.w3.org/2000/svg"><rect></rect></svg>');
   noMatch(out, /evil|<!--|<\?/);
 });
+
+test('S8: data-part is kept when its value is [a-z-]+, every other data-* attribute is dropped', () => {
+  assert.equal(
+    clean('<g data-part="body"/><rect data-part="level"/><path data-part="flow-dash"/>'),
+    '<svg xmlns="http://www.w3.org/2000/svg"><g data-part="body"></g><rect data-part="level"></rect><path data-part="flow-dash"></path></svg>',
+  );
+  assert.equal(
+    clean('<rect data-foo="x" data-part="rotor" data-parts="y" data-Part="z"/>').match(/<rect[^>]*>/)[0],
+    '<rect data-part="rotor">',
+  );
+  assert.equal(
+    sanitizeSvg(`<svg ${NS} data-part="body" data-id="1"/>`),
+    '<svg xmlns="http://www.w3.org/2000/svg" data-part="body"></svg>',
+  );
+  assert.equal(
+    clean('<rect data-foo="body" data-x-y="1"/>'),
+    '<svg xmlns="http://www.w3.org/2000/svg"><rect></rect></svg>',
+  );
+  assert.equal(sanitizeSvg(sanitizeSvg(doc('<g data-part="value"/>'))), sanitizeSvg(doc('<g data-part="value"/>')));
+});
+
+test('S8: data-part values outside [a-z-]+ are dropped', () => {
+  const bad = [
+    '',
+    ' ',
+    'bo dy',
+    ' body',
+    'body ',
+    'body\n',
+    'Body',
+    'BODY',
+    'body1',
+    'bo_dy',
+    'x"onload="alert(1)',
+    "x'y",
+    'javascript:alert(1)',
+    '&#x6a;avascript:alert(1)',
+    'a&#32;b',
+    '&quot;',
+    '&lt;b&gt;',
+    '<b>',
+    'a/b',
+    'a;b',
+    'bödy',
+  ];
+  for (const v of bad) {
+    const out = clean(`<rect data-part="${v.replace(/"/g, '&quot;')}" fill="#fff"/>`);
+    assert.equal(out, '<svg xmlns="http://www.w3.org/2000/svg"><rect fill="#fff"></rect></svg>', JSON.stringify(v));
+  }
+});
+
+test('S8 preserve: data-part does not loosen anything else on the same element', () => {
+  const out = clean(
+    '<rect data-part="body" onload="alert(1)" onclick="alert(2)" href="javascript:alert(1)" fill="url(http://evil/x.svg#a)" ' +
+      'style="fill:#fff;background:url(javascript:alert(1))" data-evil="1" width="1"/>' +
+      '<use data-part="flow" xlink:href="http://evil/x.svg#a"/>' +
+      '<image data-part="value" href="data:text/html,<b>x</b>"/>' +
+      '<script data-part="body">alert(1)</script>' +
+      '<foreignObject data-part="body"><iframe src="//evil"/></foreignObject>' +
+      '<animate data-part="body" attributeName="href" to="javascript:alert(1)"/>',
+  );
+  assert.equal(
+    out,
+    '<svg xmlns="http://www.w3.org/2000/svg"><rect data-part="body" style="fill:#fff" width="1"></rect><use data-part="flow"></use><image data-part="value"></image></svg>',
+  );
+  noMatch(out, /script|alert|evil|on[a-z]+=|data-evil|foreignObject|animate/i);
+  const root = sanitizeSvg(`<svg ${NS} data-part="body" onload="alert(1)"><g/></svg>`);
+  assert.equal(root, '<svg xmlns="http://www.w3.org/2000/svg" data-part="body"><g></g></svg>');
+});
