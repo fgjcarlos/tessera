@@ -11,6 +11,8 @@
   import { closeSynoptic } from './request.svelte.js';
   import { createDraft, edit, undo, redo, canUndo, canRedo, isDirty, apply } from './draft.js';
   import Canvas from './Canvas.svelte';
+  import Palette from './Palette.svelte';
+  import { MIME, newItem, freeSpot, isFull } from './palette.js';
 
   let { id } = $props();
 
@@ -29,6 +31,7 @@
   let asking = $state(false); // Cancel on a changed draft asks first
   let root = $state();
   let selected = $state([]); // item ids chosen on the canvas; the inspector (U6) reads it
+  let entries = $state(null); // the symbols of the index, loaded by the palette
   const count = $derived(Array.isArray(d?.diagram.items) ? d.diagram.items.length : 0);
   const dirty = $derived(!!d && isDirty(d));
   const canvas = $derived(d?.diagram.canvas ?? {});
@@ -46,6 +49,37 @@
     const n = Number(raw);
     if (raw !== '' && Number.isFinite(n)) change((x) => ((x.v = 1), (x.canvas = { ...x.canvas, [key]: n })));
   };
+  // Adds a symbol of the palette as one undo step and selects it. (x, y): its centre in canvas units, else the middle of
+  // what the canvas shows now.
+  function place(entry, x, y) {
+    if (!d || !entry || isFull(d.diagram.items ?? [])) return;
+    const at = x === undefined ? visibleCentre() : [x, y];
+    let item;
+    change((g) => {
+      g.v = 1;
+      g.items = g.items ?? [];
+      item = newItem(entry, g.items, ...at, g.canvas);
+      if (x === undefined) [item.x, item.y] = freeSpot(g.items, item.x, item.y, g.canvas?.grid || 10);
+      g.items.push(item);
+    });
+    selected = [item.id];
+  }
+  function visibleCentre() {
+    const [area, page] = ['.area', '.page'].map((q) => root.querySelector(q)?.getBoundingClientRect());
+    const [w, h] = [canvas.w ?? 1200, canvas.h ?? 700];
+    if (!area || !page?.width) return [w / 2, h / 2];
+    const at = (c, p, len, max) => Math.min(max, Math.max(0, ((c - p) / len) * max));
+    return [
+      at(area.left + area.width / 2, page.left, page.width, w),
+      at(area.top + area.height / 2, page.top, page.height, h),
+    ];
+  }
+  const drop = ({ x, y, data }) =>
+    place(
+      entries?.find((e) => e.id === data.getData(MIME)),
+      x,
+      y,
+    );
   const step = (fn) => d && (fn(d), (error = ''));
 
   function save() {
@@ -139,7 +173,7 @@
     <aside class="left" aria-label="Library">
       <details open>
         <summary>Symbols</summary>
-        <p class="note">The symbol palette goes here.</p>
+        <Palette bind:entries full={count >= LIMITS.items} onadd={place} />
       </details>
       <details open>
         <summary>Tags</summary>
@@ -153,7 +187,7 @@
 
     <main class="centre" aria-label="Canvas">
       {#if d}
-        <Canvas diagram={d.diagram} {id} onedit={change} bind:selected />
+        <Canvas diagram={d.diagram} {id} onedit={change} ondrop={drop} bind:selected />
       {:else if loadError}
         <p class="note pad" role="alert">{loadError}</p>
       {:else}

@@ -285,3 +285,100 @@ test('marquee, shift-click, arrow keys, Delete and Escape on the canvas; each is
   await expect(ed.getByText('2 items · limit 500')).toBeVisible();
   expect(problems).toEqual([]);
 });
+
+test('the Symbols pane: search, drag a symbol onto the canvas (selected, unique id, one undo), click and Enter add; Apply stores them', async ({
+  page: editor,
+  context,
+  request,
+}) => {
+  const problems = [];
+  const { builder } = await open(editor, context, problems);
+  await builder.getByRole('button', { name: 'Edit synoptic' }).click();
+  const ed = dialog(builder);
+  const items = ed.locator('[data-item]');
+  await expect(items).toHaveCount(2);
+  const undo = ed.getByRole('button', { name: 'Undo' });
+
+  // the index loads, thumbnails come from the real SVGs, categories group them
+  const cards = ed.locator('.sc');
+  await expect(cards.first()).toBeVisible();
+  await expect(ed.locator('.sc .th svg').first()).toBeVisible();
+  await expect(ed.getByRole('heading', { name: /^Equipment/ })).toBeVisible();
+  const all = await cards.count();
+  expect(all).toBeGreaterThan(20);
+
+  // search by label, id or tag; case and accents do not matter
+  const search = ed.getByLabel('Search symbols');
+  await search.fill('PÚMP');
+  await expect(cards).toHaveCount(1);
+  await expect(cards.first()).toHaveAccessibleName(/Centrifugal pump/);
+  await search.fill('zzzz');
+  await expect(ed.getByText('No symbol matches “zzzz”.')).toBeVisible();
+  await search.press('Escape'); // clears the search, the editor stays
+  await expect(search).toHaveValue('');
+  await expect(ed).toBeVisible();
+  await expect(cards).toHaveCount(all);
+  await search.fill('pump');
+
+  // drag it onto the canvas: unique id (the diagram has a `pump`), selected, snapped, the manifest size, one undo step
+  const { k, at } = await stage(ed);
+  const [px, py] = at(300, 60);
+  await cards.first().dragTo(ed.locator('.area'), { targetPosition: await target(ed, px, py) });
+  await expect(items).toHaveCount(3);
+  await expect(ed.locator('[data-sel="pump-2"]')).toHaveCount(1);
+  await expect(ed.getByText('1 selected.')).toBeVisible();
+  const placed = await geom(ed, 'pump-2');
+  expect(placed).toMatchObject({ w: 80, h: 90 });
+  expect(placed.x % 10).toBe(0);
+  expect(placed.y % 10).toBe(0);
+  expect(Math.abs(placed.x + 40 - 300)).toBeLessThanOrEqual(10 + 1 / k); // centred on the drop point
+  expect(Math.abs(placed.y + 45 - 60)).toBeLessThanOrEqual(10 + 1 / k);
+  await expect(ed.getByText('3 items · limit 500')).toBeVisible();
+  await expect(ed.locator('[data-item="pump"]')).toHaveCount(1); // the existing ids are untouched
+  await expect(ed.locator('[data-item="tank"]')).toHaveCount(1);
+
+  // undo takes it out, redo brings it back
+  await undo.click();
+  await expect(items).toHaveCount(2);
+  await expect(ed.locator('[data-sel]')).toHaveCount(0);
+  await expect(undo).toBeDisabled();
+  await expect(ed.getByRole('button', { name: 'Apply' })).toBeDisabled();
+  await ed.getByRole('button', { name: 'Redo' }).click();
+  await expect(items).toHaveCount(3);
+
+  // click adds at the middle of the canvas, Enter on the focused thumbnail too; the ids go on from the existing ones
+  await search.fill('tank');
+  await ed.locator('.sc').first().click();
+  await expect(ed.locator('[data-sel="tank-2"]')).toHaveCount(1);
+  await ed.locator('.sc').first().focus();
+  await builder.keyboard.press('Enter');
+  await expect(ed.locator('[data-sel="tank-3"]')).toHaveCount(1);
+  await expect(items).toHaveCount(5);
+  const [a, b] = [await geom(ed, 'tank-2'), await geom(ed, 'tank-3')];
+  expect([a.x, a.y]).not.toEqual([b.x, b.y]); // not stacked on each other
+  expect(a).toMatchObject({ w: 80, h: 120 });
+
+  if (process.env.SHOTS_DIR) {
+    await search.fill('');
+    for (const theme of ['dark', 'light']) {
+      await builder.evaluate((t) => (document.documentElement.dataset.theme = t), theme);
+      await ed.screenshot({ path: `${process.env.SHOTS_DIR}/palette-${theme}.png` });
+    }
+  }
+
+  // Apply and deploy: the node holds all three new symbols
+  await ed.getByRole('button', { name: 'Apply' }).click();
+  await expect(ed).toHaveCount(0);
+  await builder.getByRole('button', { name: 'Apply & deploy' }).click();
+  await expect.poll(async () => (await diagram(request)).items.length).toBe(5);
+  const stored = (await diagram(request)).items;
+  expect(stored.map((i) => i.id).sort()).toEqual(['pump', 'pump-2', 'tank', 'tank-2', 'tank-3']);
+  expect(stored.find((i) => i.id === 'pump-2')).toMatchObject({ type: 'symbol', sym: 'core/pump', w: 80, h: 90 });
+  expect(problems).toEqual([]);
+});
+
+// a screen point → a position inside the canvas area element (what dragTo wants)
+async function target(ed, sx, sy) {
+  const area = await ed.locator('.area').boundingBox();
+  return { x: sx - area.x, y: sy - area.y };
+}
