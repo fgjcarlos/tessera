@@ -902,7 +902,7 @@ const passthru = {
 };
 
 export const FIELDS = {
-  // the diagram is edited as JSON in the Node-RED dialog until the visual editor (#114)
+  // the diagram is drawn in the builder's synoptic editor (#114) or edited as JSON in the Node-RED dialog
   synoptic: [
     { ...label, placeholder: 'optional' },
     topic,

@@ -1,7 +1,7 @@
 'use strict';
 // Generated from ui/src/lib/equipment-kinds.js by ui/scripts/build-shared.mjs: do not edit.
 
-// The equipment templates (S2): the one table the runtime (nodes/lib/shared/equipment-kinds.js), the Node-RED dialog
+// The equipment templates (S2): the one table the runtime (nodes/lib/shared/equipmentKinds.js), the Node-RED dialog
 // (inlined in nodes/tessera.html, `TesseraEditor.equipment`) and the card use. `node ui/scripts/build-shared.mjs`
 // regenerates both copies. A template is a library symbol plus signals; the node can edit them (config `signals`).
 // Pure and free of imports and DOM: the editor copy can't have any.

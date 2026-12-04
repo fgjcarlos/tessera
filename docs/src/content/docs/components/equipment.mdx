@@ -1,0 +1,148 @@
+---
+title: Equipment
+description: One card per piece of equipment — a tank, pump, silo, blower, feeder, valve, motor or your own signals — with a library symbol, one tag per signal, limits, trends and a faceplate with Start and Stop.
+sidebar: { order: 24 }
+---
+
+import Demo from '../../../components/Demo.svelte';
+
+export const t = (id, pairs) => Object.fromEntries(Object.entries(pairs).map(([k, v]) => [`RAS1/${id}/${k}`, { v }]));
+export const tank = { tags: t('T101', { O2: 9.1, Temp: 13.8, Level: 74, Feed: true }) };
+export const tankLow = { tags: t('T102', { O2: 5.8, Temp: 14.2, Level: 76, Feed: false }) };
+export const pump = { tags: t('P101', { Run: true, Fault: false, Speed: 62, Current: 21.5 }) };
+export const silo = { tags: t('S1', { Level: 61, Weight: 18.3, LowLevel: false }) };
+export const tripped = { tags: t('P102', { Run: false, Fault: true, Speed: 0, Current: 0 }) };
+export const own = {
+  tags: { 'PLC1/temp_t101': { v: 13.8 }, 'PLC1/level_t101': { v: 74 }, 'PLC1/feeder_t101': { v: true } },
+};
+export const signals = [
+  { key: 'Temp', label: 'Temperature', unit: '°C', min: 4, max: 24, hi: 17, hihi: 20, role: 'main' },
+  { key: 'Level', label: 'Level', unit: '%', hi: 90, lo: 20 },
+  { key: 'Feed', label: 'Feeder', type: 'bool', texts: ['Off', 'On'] },
+];
+
+One card for one piece of equipment: a **library symbol** that follows the state (a level fills it, a running signal turns the rotor), the main reading with its limits drawn on a bar, a few secondary signals and a short trend. Click the card to open its **faceplate**: every signal with its limits and a larger trend, the active alarms and, when the equipment has a command signal, **Start** and **Stop**. Like the [Synoptic](/tessera/components/synoptic/), it gets its data **only from the [tag table](/tessera/guides/tags/)** (a `msg.payload` on its input is ignored) and lives in the `tessera-hmi` node set.
+
+Equipment is **generic**: a *template* (`kind`) only fills in a symbol and a table of signals, and you can edit both. Add a card in the [builder](/tessera/builder/) (the *HMI* category) or the Node-RED dialog, pick a template and give it a tag prefix, or a tag per signal.
+
+### Culture tank
+
+<Demo client:only="svelte" type="equipment" width={340} height={2} props={{ label: 'T101', kind: 'tank', prefix: 'RAS1/T101' }} state={tank} />
+
+### Low oxygen: a priority 2 alarm
+
+Oxygen at 5.8 mg/L is under the template's `lolo` limit (6 mg/L): priority 2. Between 6 and 6.5 (`lo`) it would be priority 3. What is abnormal keeps the alarm colors in both themes.
+
+<Demo client:only="svelte" type="equipment" width={340} height={2} props={{ label: 'T102', kind: 'tank', prefix: 'RAS1/T102' }} state={tankLow} />
+
+### Pump with Start and Stop
+
+<Demo client:only="svelte" type="equipment" width={340} height={2} props={{ label: 'P101', kind: 'pump', prefix: 'RAS1/P101' }} state={pump} />
+
+The pump has a `Run` signal with the `command` role, so its faceplate offers **Start** and **Stop** (each asks for confirmation; the demo sends nothing).
+
+### Feed silo and a tripped pump
+
+<Demo client:only="svelte" type="equipment" width={340} height={2} props={{ label: 'Silo 1', kind: 'silo', prefix: 'RAS1/S1' }} state={silo} />
+
+<Demo client:only="svelte" type="equipment" width={340} height={2} props={{ label: 'P102', kind: 'pump', prefix: 'RAS1/P102' }} state={tripped} />
+
+A `Fault` signal that is true is a priority 1 alarm.
+
+### Your own signals, one tag each
+
+`signals` replaces the template's table, `symbol` picks the drawing and every signal names its own tag, so nothing has to follow a naming scheme:
+
+<Demo client:only="svelte" type="equipment" width={340} height={2} props={{ label: 'T101', kind: 'custom', symbol: 'tank', signals, tags: { Temp: 'PLC1/temp_t101', Level: 'PLC1/level_t101', Feed: 'PLC1/feeder_t101' } }} state={own} />
+
+### ISA-101 theme
+
+`theme: 'isa101'` is grey when everything is normal and uses color only for what needs attention, like the synoptic's `isa101` canvas. The default, `classic`, also colors the state and one ink per quantity, using only Tessera's tokens, so it follows the dashboard's theme and accent.
+
+<Demo client:only="svelte" type="equipment" width={340} height={2} props={{ label: 'T101', kind: 'tank', prefix: 'RAS1/T101', theme: 'isa101' }} state={tank} />
+
+## Properties
+
+| Property | Type | Default | Description |
+|---|---|---|---|
+| `label` | string | | Title of the card (empty: the last part of the prefix, else the template's name) |
+| `kind` | string | `tank` | The template: `tank`, `pump`, `silo`, `blower`, `feeder`, `valve`, `motor` or `custom`. An unknown one is a tank |
+| `symbol` | string | the template's | A symbol of the synoptic library's *equipment* category: `tank`, `silo`, `pump`, `motor`, `fan`, `valve`, `valve-onoff`, `valve-manual`, `compressor`, `heat-exchanger`, `conveyor`, `cylinder`. Empty follows the template |
+| `prefix` | string | | Tag prefix, e.g. `RAS1/T101`: fills the tag of every signal that has none (see below) |
+| `tags` | object | `{}` | One tag per signal: `{ "Temp": "PLC1/temp_t101" }`. Unknown signal names are ignored |
+| `signals` | array | none | The node's own signal table (up to 16), replacing the template's. See below. Edited in the Node-RED dialog |
+| `limits` | object | `{}` | Per-signal overrides of a **template's** limits: `{ "O2": { "lo": 7, "hi": null, "band": [7.5, 10] } }`. A number sets, `null` switches a limit off, `min` and `max` need numbers. Ignored when the node has its own `signals` |
+| `theme` | string | `classic` | `classic` or `isa101`. Nodes saved before the option are `classic` |
+| `topic` | string | | Sent as `msg.topic` by the commands (default: the command signal's tag) |
+
+There is no single `tag` property. Size: 3×2 by default. `msg.ui` changes any property.
+
+### Tag resolution
+
+Each signal follows **one tag**, found in this order:
+
+1. its **explicit tag** in `tags` (`tags.Temp = "PLC1/temp_t101"`);
+2. else **`<prefix>/<Signal>`** (prefix `RAS1/T101` and signal `Temp` give `RAS1/T101/Temp`);
+3. else it is **not bound**: the card shows `—` for it, and a node with neither prefix nor tags turns its status red (*no tags*).
+
+So a node saved with only a prefix works as it always did, and you can mix: give the prefix and override the one signal whose tag does not fit. A tag with *bad* quality shows `—` and never raises an alarm, a *stale* one keeps its last value, dimmed, and is still judged against the limits; each signal is judged on its own.
+
+## Templates and their signals
+
+A signal is a number (with a unit, scale and limits) or an on/off value. *Main* is the big reading; the card also shows the signals in *Row*.
+
+| `kind` | Symbol | Signals (key: what, unit) | Main | Row | Commands |
+|---|---|---|---|---|---|
+| `tank` | `tank` | `O2` dissolved oxygen (mg/L), `Temp` (°C), `Level` (%), `Feed` feeder on/off | `O2` | `Temp`, `Level`, `Feed` | none |
+| `pump` | `pump` | `Run`, `Fault`, `Speed` (%), `Current` (A) | `Speed` | `Current`, `Fault` | `Run` |
+| `silo` | `silo` | `Level` (%), `Weight` (t), `LowLevel` | `Level` | `Weight`, `LowLevel` | none |
+| `blower` | `fan` | `Run`, `Fault`, `Speed` (%), `Pressure` (mbar), `Current` (A) | `Pressure` | `Speed`, `Current`, `Fault` | `Run` |
+| `feeder` | `conveyor` | `Run`, `Fault`, `Rate` (kg/h), `Total` (kg) | `Rate` | `Total`, `Fault` | `Run` |
+| `valve` | `valve-onoff` | `Open`, `Fault`, `Position` (%) | `Position` | `Open`, `Fault` | none |
+| `motor` | `motor` | `Run`, `Fault`, `Speed` (%), `Current` (A) | `Speed` | `Current`, `Fault` | `Run` |
+| `custom` | `tank` | `Value` | `Value` | none | none |
+
+`Run`, `Open`, `Feed` and `LowLevel` are on/off; `Fault` and `LowLevel` are faults (a true value is a priority 1 alarm). The templates carry sensible scales and limits (for example the tank's `O2` has `lolo` 6, `lo` 6.5 and a normal band of 7.5–10 mg/L). The `limits` property overrides them signal by signal. The table is one source (`ui/src/lib/equipment-kinds.js`) for the runtime, the dialog and the card.
+
+### Your own signals
+
+`signals` is a list of up to 16 objects. Invalid ones are dropped one by one and logged on the node.
+
+| Field | Description |
+|---|---|
+| `key` | The signal's name: the last part of `<prefix>/<key>` and the key in `tags` |
+| `label`, `unit` | Shown next to the value |
+| `type` | `number` (default) or `bool` |
+| `min`, `max`, `dec` | Scale of the bar (default 0–100) and decimals |
+| `lolo`, `lo`, `hi`, `hihi` | Limits: `lo` and `hi` are priority 3, `lolo` and `hihi` priority 2 |
+| `band` | `[from, to]`, the normal range drawn behind the bar |
+| `texts` | `[off, on]` text of an on/off signal |
+| `fault` | On/off only: a true value is a priority 1 alarm |
+| `role` | `main` (the big reading; default: the first number) or `command` (on/off only: Start and Stop act on it) |
+
+## Commands
+
+Only equipment with a signal whose `role` is `command` (`Run` in a pump, blower, feeder or motor) has them. The faceplate shows **Start** and **Stop**; each asks for confirmation. The browser sends only the action: the runtime takes the tag from its own config. Confirmation is convenience, not security (Tessera has no users yet). Nothing is written to a device: wire the output to the driver node you trust. A tank, a silo and a valve have no command, and a command the runtime does not accept (no command signal, an action other than `start` or `stop`) emits nothing and logs a warning on the node.
+
+## Input
+
+```js
+msg.payload = 42;                       // ignored: values come from the tags
+msg.ui = { label: 'T101 north', theme: 'isa101' };  // change a property
+```
+
+The values come from a [`tessera-tags`](/tessera/guides/tags/) node named `RAS1`: `{ "T101/O2": 9.1, "T101/Level": 74 }` on its input sets `RAS1/T101/O2` and `RAS1/T101/Level`. The example `examples/equipment-demo.json` has a simulated hall with tanks, a pump and Start and Stop.
+
+## Output
+
+Pressing Start or Stop and confirming emits one message, with the browser that sent it in `_client`:
+
+```js
+{
+  payload: { item: 'RAS1/P101', action: 'start', value: true },  // stop: action 'stop', value false
+  topic: 'RAS1/P101/Run',               // the node's topic, else the command signal's tag
+  _client: { id: 'c8f2…' }
+}
+```
+
+`item` is the prefix (the command tag when the node has none). The trends are kept in the browser for the last five minutes and are lost on reload (no history on the server).

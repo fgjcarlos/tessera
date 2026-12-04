@@ -139,7 +139,7 @@ test('the inspector has a Tag picker over the known tags, and free text stays al
   await tag.focus(); // the list opens without typing
   const list = builder.getByRole('listbox', { name: 'Tag suggestions' });
   const option = (name) => list.getByRole('option', { name, exact: false });
-  await expect(option('TB/Level')).toHaveCount(1);
+  await expect(list).toBeVisible(); // which 50 come first depends on the tags other specs left in the shared table
   await tag.fill('tb/lev'); // narrowing asks again: the picker is not limited to the first page
   await expect(option('TB/Run')).toHaveCount(0);
   await expect(option('TB/Level')).toHaveCount(1);
