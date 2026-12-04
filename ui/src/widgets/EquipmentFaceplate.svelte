@@ -5,7 +5,7 @@
   import { emit } from '../lib/store.svelte.js';
   import { portal } from '../lib/portal.js';
   import Icon from '../lib/Icon.svelte';
-  import { KINDS, HISTORY_SPAN, fmtVal, fraction, limitText, priVar } from '../lib/equipment.js';
+  import { KINDS, HISTORY_SPAN, fmtVal, fraction, limitText, priVar, priFg } from '../lib/equipment.js';
   import EquipmentGlyph from '../lib/EquipmentGlyph.svelte';
   import EquipmentBar from '../lib/EquipmentBar.svelte';
   import EquipmentTrend from '../lib/EquipmentTrend.svelte';
@@ -135,7 +135,7 @@
       <section class="al" role="status">
         {#each alarms as a (a.k)}
           <div class="a" style:--c={priVar(a.e.pri)}>
-            <span class="pri">P{a.e.pri}</span>
+            <span class="pri" style:color={priFg(a.e.pri)}>P{a.e.pri}</span>
             <div>
               <b>{a.e.limit === 'fault' ? a.d.label : `${a.d.label} ${limitText(a.e.limit)}`}</b>
               <small class="num">{detail(a)}</small>
@@ -340,12 +340,8 @@
     height: 22px;
     border-radius: var(--r-6);
     background: var(--c);
-    color: #1a1204;
     font-size: 11px;
     font-weight: 700;
-  }
-  :global([data-theme='light']) .pri {
-    color: #fff;
   }
   .lab {
     font-size: 10.5px;
@@ -369,7 +365,7 @@
     font-size: 14px;
     font-weight: 550;
     letter-spacing: 0;
-    color: var(--ink, var(--muted));
+    color: var(--muted);
   }
   .dir {
     align-self: center;
@@ -444,7 +440,7 @@
     margin-left: 3px;
     font-size: 11px;
     font-weight: 500;
-    color: var(--ink, var(--muted));
+    color: var(--muted);
   }
   footer {
     margin-top: 2px;

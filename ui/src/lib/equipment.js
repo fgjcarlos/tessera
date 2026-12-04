@@ -19,7 +19,7 @@ export const KINDS = {
       O2: {
         ...none,
         label: 'Dissolved O₂',
-        ink: 'var(--eq-o2)',
+        ink: 'var(--series-1)',
         short: 'O₂',
         unit: 'mg/L',
         dec: 1,
@@ -31,7 +31,7 @@ export const KINDS = {
       },
       Temp: {
         ...none,
-        ink: 'var(--eq-temp)',
+        ink: 'var(--series-4)',
         label: 'Temp',
         unit: '°C',
         dec: 1,
@@ -44,7 +44,7 @@ export const KINDS = {
       },
       Level: {
         ...none,
-        ink: 'var(--eq-level)',
+        ink: 'var(--series-5)',
         label: 'Level',
         unit: '%',
         dec: 0,
@@ -64,10 +64,10 @@ export const KINDS = {
     signals: {
       Run: { label: 'Run', bool: true, texts: ['Stopped', 'Running'] },
       Fault: { label: 'Fault', bool: true, texts: ['OK', 'Tripped'], fault: true },
-      Speed: { ...none, ink: 'var(--eq-speed)', label: 'Speed', unit: '%', dec: 0 },
+      Speed: { ...none, ink: 'var(--series-2)', label: 'Speed', unit: '%', dec: 0 },
       Current: {
         ...none,
-        ink: 'var(--eq-current)',
+        ink: 'var(--series-1)',
         label: 'Current',
         unit: 'A',
         dec: 1,
@@ -218,6 +218,9 @@ export function trendGeometry(samples, def, { now, span = HISTORY_SPAN, w, h, pa
 /** The colour of a priority (1 is the most urgent); grey (the ISA-101 normal) for none. */
 export const priVar = (pri) => (pri ? `var(--hmi-alarm-${pri})` : 'var(--hmi-normal)');
 
+/** The text colour on a priority's badge: the status foreground (alarm for 1, warn for the rest). */
+export const priFg = (pri) => (pri === 1 ? 'var(--alarm-fg)' : 'var(--warn-fg)');
+
 // ------------------------------------------------------------------------------------------ colour style
 /** The look of a card: `classic` (colour, the default, also for nodes saved before the option) or `isa101` (greys). */
 export const themeOf = (t) => (t === 'isa101' ? 'isa101' : 'classic');
@@ -230,5 +233,5 @@ export const stateTone = (theme, kind, sum) =>
   theme !== 'classic' || sum.kind !== 'normal'
     ? priVar(sum.pri)
     : kind === 'pump' && !sum.evals.Run?.v
-      ? 'var(--eq-stop)'
-      : 'var(--eq-run)';
+      ? 'var(--muted)'
+      : 'var(--ok)';

@@ -14,6 +14,7 @@
     fraction,
     pushSample,
     priVar,
+    priFg,
     themeOf,
     stateTone,
   } from '../lib/equipment.js';
@@ -114,7 +115,7 @@
     <b class="name" data-inline="label">{title}</b>
     <span class="state">{sum.text}{sum.count > 1 ? ` +${sum.count - 1}` : ''}</span>
     {#if alarm}
-      <span class="pri" aria-label="Priority {sum.pri}">P{sum.pri}</span>
+      <span class="pri" aria-label="Priority {sum.pri}" style:color={priFg(sum.pri)}>P{sum.pri}</span>
     {/if}
   </header>
   <div class="body">
@@ -222,12 +223,8 @@
     padding: 0 8px;
     border-radius: var(--r-6);
     background: var(--c);
-    color: #1a1204;
     font-size: 10.5px;
     font-weight: 700;
-  }
-  :global([data-theme='light']) .pri {
-    color: #fff;
   }
   .body {
     display: flex;
@@ -265,7 +262,7 @@
     font-size: 12px;
     font-weight: 550;
     letter-spacing: 0;
-    color: var(--ink, var(--muted));
+    color: var(--muted);
   }
   .dir {
     align-self: center;
@@ -309,7 +306,7 @@
     margin-left: 3px;
     font-size: 11px;
     font-weight: 500;
-    color: var(--ink, var(--muted));
+    color: var(--muted);
   }
   .trend {
     align-self: end;

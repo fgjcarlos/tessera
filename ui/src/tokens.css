@@ -37,17 +37,6 @@
   --hmi-alarm-2: #f79009;
   --hmi-alarm-3: #fdb022;
   --hmi-alarm-4: #53b1fd;
-  /* equipment card, theme classic (#118): the state, the water and one ink per quantity. Text uses are AA on --surface;
-     red and orange stay with the alarms (--hmi-alarm-*), so a normal card never looks like one. */
-  --eq-run: #34d399;
-  --eq-stop: #8a929d;
-  --eq-water: #3b9cf6;
-  --eq-band: #34d399;
-  --eq-o2: #60a5fa;
-  --eq-temp: #ff9a6c;
-  --eq-level: #22d3ee;
-  --eq-speed: #a78bfa;
-  --eq-current: #2dd4bf;
 }
 
 [data-theme='light'] {
@@ -82,15 +71,6 @@
   --hmi-alarm-2: #dc6803;
   --hmi-alarm-3: #ca8504;
   --hmi-alarm-4: #1570ef;
-  --eq-run: #047857;
-  --eq-stop: #5f6b7c;
-  --eq-water: #2b86e0;
-  --eq-band: #059669;
-  --eq-o2: #1d4ed8;
-  --eq-temp: #b83d0b;
-  --eq-level: #0e7490;
-  --eq-speed: #6d28d9;
-  --eq-current: #0f766e;
 }
 
 /* canvas.theme classic: the traditional process colors, from the status tokens of each theme */
@@ -103,9 +83,17 @@
 }
 
 /* Equipment card and faceplate, theme classic (#118): `data-eq="classic"` is on both (only while the state is normal or an
-   alarm: no data and stale stay grey). `--c` is the colour of the state, `--ink` that of the quantity. Here, not in the
-   components, to keep the card's chunk under its budget; the extra weight is core CSS. The alarm keeps its border, tint
-   and badge (Equipment.svelte), here it also gets a full stripe and a ring, so it speaks louder than a normal card. */
+   alarm: no data and stale stay grey). Only Tessera tokens: `--c` is the colour of the state (--ok, --muted or the
+   priority's), `--ink` that of the quantity (a chart series, used for marks only: bars, trends, swatches; text stays in
+   --fg / --muted, which are AA in both themes). Alarms use the status tokens. Here, not in the components, to keep the
+   card's chunk under its budget; the extra weight is core CSS. The alarm keeps its border, tint and badge
+   (Equipment.svelte), here it also gets a full stripe and a ring, so it speaks louder than a normal card. */
+[data-eq] {
+  --hmi-alarm-1: var(--alarm);
+  --hmi-alarm-2: var(--warn);
+  --hmi-alarm-3: var(--warn);
+  --hmi-alarm-4: var(--muted);
+}
 .tile.eq[data-eq] {
   border-color: color-mix(in srgb, var(--c) 30%, var(--line));
   box-shadow:
@@ -118,15 +106,21 @@
     inset 0 0 0 1px color-mix(in srgb, var(--c) 50%, transparent),
     var(--shadow);
 }
-.eq[data-eq] .state {
-  color: var(--c);
+[data-eq] .row .rl::before {
+  content: '';
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 5px;
+  border-radius: 50%;
+  background: var(--ink, transparent);
 }
 [data-eq] .gl .lvl {
-  fill: var(--eq-water);
+  fill: var(--series-5);
   fill-opacity: 0.6;
 }
 [data-eq] .eb .band {
-  background: color-mix(in srgb, var(--eq-band) 30%, transparent);
+  background: color-mix(in srgb, var(--ok) 30%, transparent);
 }
 [data-eq] .eb .tick,
 [data-eq] .tr .lim {
@@ -140,7 +134,7 @@
   stroke: var(--hmi-alarm-1);
 }
 [data-eq] .tr .band {
-  fill: var(--eq-band);
+  fill: var(--ok);
   opacity: 0.09;
 }
 

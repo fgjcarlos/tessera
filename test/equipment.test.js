@@ -200,7 +200,7 @@ test('trendGeometry: a short history fills the width (the window shrinks to the 
 // ------------------------------------------------------------------------------------------ colour style (T2)
 const tokens = () =>
   require('node:fs').readFileSync(require('node:path').join(__dirname, '../ui/src/tokens.css'), 'utf8');
-// the declarations of one theme block of tokens.css: { '--eq-run': '#34d399', … }
+// the declarations of one block of tokens.css: { '--ok': '#34d399', … }
 const block = (css, selector) => {
   const body = css.slice(css.indexOf(selector)).match(/\{([^}]*)\}/)[1];
   return Object.fromEntries([...body.matchAll(/(--[\w-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]));
@@ -221,16 +221,16 @@ test('themeOf: classic (colour) is the default, only isa101 is the grey look; an
   for (const t of ['classic', undefined, null, '', 'ISA101', 42, {}]) assert.equal(themeOf(t), 'classic');
 });
 
-test('ink: one ink per quantity, a token of the classic theme; none for booleans, and no two quantities share one', async () => {
+test('ink: one ink per quantity, from the chart series; none for booleans, and no two quantities share one (Level and the tank water do)', async () => {
   const { KINDS, signalsFor } = await load();
   const ink = (kind, k) => signalsFor(kind, {})[k].ink;
   assert.deepEqual(
     ['O2', 'Temp', 'Level'].map((k) => ink('tank', k)),
-    ['var(--eq-o2)', 'var(--eq-temp)', 'var(--eq-level)'],
+    ['var(--series-1)', 'var(--series-4)', 'var(--series-5)'],
   );
   assert.deepEqual(
     ['Speed', 'Current'].map((k) => ink('pump', k)),
-    ['var(--eq-speed)', 'var(--eq-current)'],
+    ['var(--series-2)', 'var(--series-1)'],
   );
   for (const [kind, k] of [
     ['tank', 'Feed'],
@@ -238,23 +238,24 @@ test('ink: one ink per quantity, a token of the classic theme; none for booleans
     ['pump', 'Fault'],
   ])
     assert.equal(ink(kind, k), undefined);
-  assert.equal(signalsFor('tank', { O2: { lo: 7 } }).O2.ink, 'var(--eq-o2)', 'the node limits do not drop it');
-  const inks = Object.values(KINDS).flatMap((k) =>
-    Object.values(k.signals)
+  assert.equal(signalsFor('tank', { O2: { lo: 7 } }).O2.ink, 'var(--series-1)', 'the node limits do not drop it');
+  for (const k of Object.values(KINDS)) {
+    const inks = Object.values(k.signals)
       .map((d) => d.ink)
-      .filter(Boolean),
-  );
-  assert.equal(new Set(inks).size, inks.length);
+      .filter(Boolean);
+    assert.equal(new Set(inks).size, inks.length, 'within one equipment each quantity has its own ink');
+    assert.ok(!inks.includes('var(--series-3)'), 'amber is for limits and alarms, not for a quantity');
+  }
 });
 
-test('stateTone: classic colours a normal state (running green, stopped grey, a tank in service green); abnormal and no data keep the alarm / grey colours; isa101 is today', async () => {
+test('stateTone: classic colours a normal state (running and a tank in service --ok, stopped --muted); abnormal and no data keep the alarm / grey colours; isa101 is today', async () => {
   const { signalsFor, summarize, stateTone, priVar } = await load();
   const tone = (theme, kind, tags) => stateTone(theme, kind, summarize(kind, signalsFor(kind, {}), tags));
   const ok = { O2: { v: 9 }, Temp: { v: 14 }, Level: { v: 70 } };
-  assert.equal(tone('classic', 'tank', ok), 'var(--eq-run)');
-  assert.equal(tone('classic', 'pump', { Run: { v: true }, Speed: { v: 60 } }), 'var(--eq-run)');
-  assert.equal(tone('classic', 'pump', { Run: { v: false }, Speed: { v: 0 } }), 'var(--eq-stop)');
-  assert.equal(tone('classic', 'pump', { Speed: { v: 0 } }), 'var(--eq-stop)', 'no Run tag: not running');
+  assert.equal(tone('classic', 'tank', ok), 'var(--ok)');
+  assert.equal(tone('classic', 'pump', { Run: { v: true }, Speed: { v: 60 } }), 'var(--ok)');
+  assert.equal(tone('classic', 'pump', { Run: { v: false }, Speed: { v: 0 } }), 'var(--muted)');
+  assert.equal(tone('classic', 'pump', { Speed: { v: 0 } }), 'var(--muted)', 'no Run tag: not running');
   // abnormal always wins over the normal colour, in both looks
   for (const theme of ['classic', 'isa101']) {
     assert.equal(tone(theme, 'pump', { Run: { v: true }, Fault: { v: true }, Speed: { v: 60 } }), priVar(1));
@@ -266,24 +267,73 @@ test('stateTone: classic colours a normal state (running green, stopped grey, a 
   // isa101: the grey of today whatever the state
   assert.equal(tone('isa101', 'tank', ok), 'var(--hmi-normal)');
   assert.equal(tone('isa101', 'pump', { Run: { v: true }, Speed: { v: 60 } }), 'var(--hmi-normal)');
-  // a normal card never wears an alarm colour
-  const alarms = [1, 2, 3, 4].map(priVar);
-  for (const t of [tone('classic', 'tank', ok), tone('classic', 'pump', { Run: { v: false } })])
-    assert.ok(!alarms.includes(t));
 });
 
-test('tokens: every --eq-* the colour style uses exists in the dark and the light theme, and the ones used as text pass AA on the card', async () => {
-  const { KINDS } = await load();
+test('priFg: the text of a priority badge is the foreground token of its status colour (alarm on 1, warn on the rest)', async () => {
+  const { priFg } = await load();
+  assert.equal(priFg(1), 'var(--alarm-fg)');
+  for (const p of [2, 3, 4]) assert.equal(priFg(p), 'var(--warn-fg)');
+});
+
+test('tokens: no --eq-* palette, the classic look maps onto Tessera tokens and everything it uses is legible in both themes', async () => {
+  const { KINDS, stateTone, summarize, signalsFor } = await load();
   const css = tokens();
+  assert.ok(!/--eq-/.test(css.replace(/@keyframes[^{]*/g, '')), 'no --eq-* custom property is left in tokens.css');
+  const classic = block(css, '\n[data-eq] {');
+  assert.deepEqual(
+    [1, 2, 3, 4].map((p) => classic[`--hmi-alarm-${p}`]),
+    ['var(--alarm)', 'var(--warn)', 'var(--warn)', 'var(--muted)'],
+    'classic alarms use the status tokens; isa101 keeps the --hmi-* ones',
+  );
   const themes = { dark: block(css, ':root,'), light: block(css, "[data-theme='light'] {") };
-  const used = new Set(['run', 'stop', 'water', 'band']);
-  for (const k of Object.values(KINDS))
-    for (const d of Object.values(k.signals)) if (d.ink) used.add(d.ink.match(/--eq-([\w-]+)/)[1]);
+  const tokenOf = (v) => v.match(/^var\((--[\w-]+)\)$/)[1];
+  const tone = (kind, tags) => tokenOf(stateTone('classic', kind, summarize(kind, signalsFor(kind, {}), tags)));
+  const marks = new Set([
+    tone('tank', { O2: { v: 9 } }),
+    tone('pump', { Run: { v: true } }),
+    '--warn',
+    '--alarm',
+    '--ok', // the normal band
+    '--series-5', // the water
+  ]);
+  for (const k of Object.values(KINDS)) for (const d of Object.values(k.signals)) if (d.ink) marks.add(tokenOf(d.ink));
   for (const [name, t] of Object.entries(themes)) {
-    for (const u of used) assert.ok(t[`--eq-${u}`], `--eq-${u} is missing in ${name}`);
-    for (const u of [...used].filter((x) => x !== 'water' && x !== 'band')) {
-      const r = contrast(t[`--eq-${u}`], t['--surface']);
-      assert.ok(r >= 4.5, `--eq-${u} is ${r.toFixed(2)}:1 on the ${name} card, AA text needs 4.5`);
+    for (const m of marks) {
+      assert.ok(t[m], `${m} is missing in ${name}`);
+      const r = contrast(t[m], t['--surface']);
+      assert.ok(r >= 3, `${m} is ${r.toFixed(2)}:1 on the ${name} card, a graphic mark needs 3`);
     }
+    // quantity values and units are text: they stay in --fg / --muted, which are AA
+    for (const m of ['--fg', '--muted']) assert.ok(contrast(t[m], t['--surface']) >= 4.5, `${m} text on ${name}`);
+    // the badge text on its status colour
+    for (const [bg, fg] of [
+      ['--alarm', '--alarm-fg'],
+      ['--warn', '--warn-fg'],
+    ])
+      assert.ok(contrast(t[fg], t[bg]) >= 3, `${fg} on ${bg} in ${name}`);
   }
+});
+
+test('colour: the equipment components and the classic CSS hardcode no colour', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const src = (f) => fs.readFileSync(path.join(__dirname, '../ui/src', f), 'utf8');
+  const files = [
+    'lib/equipment.js',
+    'lib/EquipmentBar.svelte',
+    'lib/EquipmentGlyph.svelte',
+    'lib/EquipmentTrend.svelte',
+    'widgets/Equipment.svelte',
+    'widgets/EquipmentFaceplate.svelte',
+  ];
+  const hex = /(color|fill|stroke|background|shadow)[^;\n]*(#[0-9a-f]{3,8}\b|rgb\()/i;
+  for (const f of files) {
+    const bad = src(f)
+      .split('\n')
+      .filter((l) => hex.test(l) && !l.includes('0 24px 60px -16px rgb(0 0 0')); // the dialogs' shadow
+    assert.deepEqual(bad, [], `${f} hardcodes a colour`);
+  }
+  const css = src('tokens.css');
+  const classic = css.slice(css.indexOf('/* Equipment card and faceplate'), css.indexOf("[data-accent='blue']"));
+  assert.ok(classic.length > 100 && !/#[0-9a-f]{3,8}\b|rgb\(/i.test(classic.replace(/\/\*[\s\S]*?\*\//g, '')));
 });

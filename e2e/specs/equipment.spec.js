@@ -37,15 +37,16 @@ test('the card shows the values of its tags, "—" for the one that does not exi
   await expect(pump(page).locator('.state')).toHaveText('Stopped');
 });
 
-// dark theme (the demo's), tokens.css: --eq-run, --eq-stop, --eq-water, --eq-o2, --hmi-normal, --hmi-alarm-3, --hmi-alarm-2
+// dark theme (the demo's), tokens.css: --ok, --muted, --series-5 (water, level), --series-1 (O₂), --warn, --alarm and
+// --hmi-normal (isa101)
 const RUN = 'rgb(52, 211, 153)';
-const STOP = 'rgb(138, 146, 157)';
-const WATER = 'rgb(59, 156, 246)';
-const O2 = 'rgb(96, 165, 250)';
+const STOP = 'rgb(138, 146, 157)'; // --muted: a stopped pump, and the state text of a normal card
+const WATER = 'rgb(56, 189, 248)';
+const O2 = 'rgb(45, 212, 191)';
 const GREY = 'rgb(142, 152, 164)';
-const AMBER = 'rgb(253, 176, 34)';
-const RED = 'rgb(240, 68, 56)';
-const P2 = 'rgb(247, 144, 9)';
+const AMBER = 'rgb(251, 191, 36)';
+const RED = 'rgb(248, 113, 113)';
+const P2 = AMBER; // priority 2 and 3 are --warn in classic
 
 test('classic is the default: the state in colour (running green, stopped grey), blue water and the ink of each quantity', async ({
   page,
@@ -53,16 +54,16 @@ test('classic is the default: the state in colour (running green, stopped grey),
 }) => {
   const c = tank(page);
   await expect(c).toHaveAttribute('data-eq', 'classic'); // the node has no `theme`
-  await expect(c.locator('.state')).toHaveCSS('color', RUN);
+  await expect(c.locator('.gl svg .line').first()).toHaveCSS('stroke', RUN); // the state colour is in the glyph
   await expect(c.locator('.lvl')).toHaveCSS('fill', WATER);
   await expect(c.locator('.eb .mk')).toHaveCSS('background-color', O2);
   await expect(c.locator('.eb .tick:not(.x)').first()).toHaveCSS('background-color', AMBER); // limit ticks always visible
   await expect(c.locator('.eb .tick.x').first()).toHaveCSS('background-color', RED);
-  await expect(c.locator('.big span')).toHaveCSS('color', O2); // the unit takes the ink
-  await expect(pump(page).locator('.state')).toHaveCSS('color', STOP);
+  await expect(c.locator('.big span')).toHaveCSS('color', STOP); // text stays --muted: the ink is for marks only
+  await expect(pump(page).locator('.gl svg .line').first()).toHaveCSS('stroke', STOP);
   await inject(request, 'e2e_eq_run');
   await expect(pump(page).locator('.state')).toHaveText('Running');
-  await expect(pump(page).locator('.state')).toHaveCSS('color', RUN);
+  await expect(pump(page).locator('.gl svg .line').first()).toHaveCSS('stroke', RUN);
   await expect(pump(page).locator('svg.run')).toHaveCount(1);
 });
 
@@ -87,6 +88,7 @@ test('an alarm stays the loudest thing in classic: its own colour, badge and ful
   await expect(c).toHaveAttribute('data-eq', 'classic');
   await expect(c.locator('.state')).toHaveCSS('color', P2);
   await expect(c.locator('.pri')).toHaveText('P2');
+  await expect(c.locator('.pri')).toHaveCSS('color', 'rgb(43, 29, 2)'); // --warn-fg on --warn
   await expect(c).toHaveCSS('background-color', 'rgb(18, 21, 25)'); // the plain card surface: colour is in the border only
   await expect(grey(page)).not.toHaveCSS('background-color', 'rgb(18, 21, 25)'); // isa101 still tints its alarm
   await expect(c.locator('.lvl')).toHaveCSS('fill', WATER); // the water stays; the alarm is not in the water
@@ -109,7 +111,7 @@ test('a limit violation turns the card abnormal (priority and words), and bad qu
   await expect(c.locator('.pri')).toHaveText('P2');
   await expect(c.locator('.state')).toHaveText('O₂ low low');
   await expect(c.locator('.big')).toContainText('5.8');
-  await expect(c.locator('.big')).toHaveCSS('color', 'rgb(247, 144, 9)'); // --hmi-alarm-2 (dark theme, the demo's)
+  await expect(c.locator('.big')).toHaveCSS('color', P2); // --warn through --hmi-alarm-2 (classic, dark theme, the demo's)
   await expect(c.locator('.rail i.on')).toHaveCount(3);
   await inject(request, 'e2e_eq_ok'); // back to normal
   await expect(c).not.toHaveClass(/alarm/);
