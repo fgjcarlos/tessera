@@ -80,6 +80,13 @@ The **type** is the Node-RED node type: it starts with a lowercase letter, then 
 
 Without `event`, the module's `send(payload)` is sent from the output as is.
 
+For a widget that follows **several** [tags](/tessera/guides/tags/) instead of the single `tag` field, add two optional members:
+
+| Member | |
+| --- | --- |
+| `tags(config)` | Returns the full tag names (`<node name>/<key>`) the widget follows. Each one is bound like `config.tag`: every change reaches `input()` as `{ payload, topic: name }`, and values already in the table are fed when the node starts. Duplicates and blank names are ignored. If it is defined, it wins over `config.tag`. |
+| `quality(w, name, quality)` | Called when the quality of one of those tags changes: `quality` is `'bad'`, `'stale'` or `null` (back to normal). Keep it in your state: with `tags()` the runtime never sets the whole-tile `props.quality` veil, so one tag that falls does not dim the rest. Without `quality()`, quality changes are ignored. |
+
 ### Palette entry
 
 | `catalog` | Default | |

@@ -237,11 +237,13 @@ function init(RED) {
       const bound = hub.tagBindings.get(name) || [];
       if (valueChanged) for (const w of bound) hub.feedTag(w, name, stored);
       const shownNow = hub.shown(tag);
-      if (shownNow !== shownBefore) for (const w of bound) hub.show(w, shownNow);
+      if (shownNow !== shownBefore) for (const w of bound) hub.show(w, shownNow, name);
     },
     // Quality overlay (#158 S13): what the widgets bound to a tag show instead of its value: 'bad', 'stale' or null (nothing).
     shown: (tag) => (tag.quality === 'bad' ? 'bad' : tag.stale ? 'stale' : null),
-    show(w, quality) {
+    // With `tags()` (several tags per widget) the widget gets it per tag through spec.quality, and the tile keeps no veil.
+    show(w, quality, name) {
+      if (w.multiTag) return w.onQuality(w, name, quality);
       w.def.props.quality = quality; // like msg.ui: a browser opened later gets it in init
       hub.broadcast({ t: 'props', id: w.node.id, props: { quality } });
     },
@@ -265,7 +267,7 @@ function init(RED) {
       const shownBefore = hub.shown(tag);
       tag.stale = true;
       const shownNow = hub.shown(tag);
-      if (shownNow !== shownBefore) for (const w of hub.tagBindings.get(name) || []) hub.show(w, shownNow);
+      if (shownNow !== shownBefore) for (const w of hub.tagBindings.get(name) || []) hub.show(w, shownNow, name);
     },
     // A tags node that is gone or renamed (#158 T6): every tag it owns goes stale at once. They stay in the table.
     staleAll(owner) {
@@ -515,7 +517,9 @@ function init(RED) {
 
   // -------------------------------------------------------- widget factory
   // spec: { props(config) -> props, initial(config) -> state,
-  //         input(msg, w) -> {state?} | {append?}, event(ev, value, w, clientId) }
+  //         input(msg, w) -> {state?} | {append?}, event(ev, value, w, clientId),
+  //         tags(config) -> full tag names (several tags per widget, instead of config.tag),
+  //         quality(w, name, 'bad' | 'stale' | null) -> per-tag quality (only with tags(); no props.quality) }
   // Extension packages (#69) add `client` (the path of the browser module) and
   // `catalog` (the builder palette entry): see nodes/lib/api.js.
   function defineWidget(RED, type, spec) {
@@ -588,24 +592,34 @@ function init(RED) {
         }
       });
 
-      // Optional tag (#158): the hub feeds the widget its value, now if the tag already has one (e.g. after a deploy).
+      // Optional tags (#158): the hub feeds the widget their values, now if a tag already has one (e.g. after a deploy).
+      // `tags(config)` (a list, deduplicated) replaces the single `config.tag` and moves the quality to spec.quality per tag.
       // A widget without input() (button, section) ignores payload, so a `tag` there (hand-edited flow) is ignored too.
-      const tag = spec.input && typeof config.tag === 'string' ? config.tag.trim() : '';
-      if (tag) {
+      let names = [];
+      if (spec.input && typeof spec.tags === 'function') {
+        const list = spec.tags(config);
+        names = [
+          ...new Set((Array.isArray(list) ? list : []).filter((n) => typeof n === 'string').map((n) => n.trim())),
+        ];
+        w.multiTag = true;
+        w.onQuality = spec.quality || (() => {});
+      } else if (spec.input && typeof config.tag === 'string') names = [config.tag.trim()];
+      names = names.filter(Boolean);
+      for (const tag of names) {
         if (!hub.tagBindings.has(tag)) hub.tagBindings.set(tag, new Set());
         hub.tagBindings.get(tag).add(w);
         const known = hub.tags.get(tag);
         if (known) {
           if (known.ts) hub.feedTag(w, tag, known.value); // a listed tag has no value yet (ts 0)
           // the broadcast is harmless: a browser that does not know this widget yet ignores a props message
-          if (hub.shown(known)) hub.show(w, hub.shown(known));
+          if (hub.shown(known)) hub.show(w, hub.shown(known), tag);
         }
       }
 
       node.on('close', () => {
         clearTimeout(w.flushTimer); // a pending coalesced feed must not fire for a closed widget
         hub.widgets.delete(node.id);
-        if (tag) {
+        for (const tag of names) {
           const bound = hub.tagBindings.get(tag);
           bound.delete(w);
           if (!bound.size) hub.tagBindings.delete(tag);
