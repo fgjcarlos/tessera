@@ -1,7 +1,7 @@
 // Portable page templates and reusable selection/section blocks. This module has no editor or persistence side effects.
 import { CATALOG, FIELDS } from './catalog.js';
 import { REGIONS, template, regionFor } from './regions.js';
-import { PAGE_LAYOUTS, LIMITS, DEVICES, cleanHideOn } from './rules.js';
+import { WIDGET_TYPE, PAGE_LAYOUTS, LIMITS, DEVICES, cleanHideOn } from './rules.js';
 import { membersOf } from './members.js';
 import { cleanGrid } from './grid.js';
 import { convert, rowsIn } from './grid-convert.js';
@@ -113,7 +113,7 @@ export function validateTemplate(value, structural = false) {
       fail('invalid or duplicate local id');
     ids.add(item.id);
     if (structural) {
-      if (typeof item.type !== 'string' || !/^[a-z0-9-]+$/.test(item.type)) fail('invalid widget type');
+      if (typeof item.type !== 'string' || !WIDGET_TYPE.test(item.type)) fail('invalid widget type');
     } else {
       const entry = entryOf(item.type);
       if (!entry || entry.placement === 'none') fail(`widget type cannot be placed: ${item.type}`);

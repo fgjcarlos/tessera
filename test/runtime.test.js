@@ -1345,7 +1345,7 @@ test('extension package: type names and entries are checked', () => {
 test('extension package: defineWidget rejects widget types outside the name rule (#184)', async () => {
   const api = require('../nodes/lib/api.js')(fakeRED());
   const clientFile = require.resolve('../extensions/example-knob/client/knob.js');
-  for (const type of ['my_widget', 'MyWidget', 'my widget', 'my.widget', 'myWid-get']) {
+  for (const type of ['my_widget', 'MyWidget', 'my widget', 'my.widget', 'myWid-get', '2fa-knob']) {
     assert.throws(
       () => api.defineWidget(type, { client: clientFile }),
       /use lowercase letters, digits and dashes/,

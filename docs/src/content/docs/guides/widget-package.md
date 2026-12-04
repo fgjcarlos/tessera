@@ -67,7 +67,7 @@ module.exports = function (RED) {
 };
 ```
 
-The **type** is the Node-RED node type: lowercase letters, digits and dashes, unique among all installed nodes. Prefix it with your package's name; `tessera-` is reserved for Tessera's own widgets.
+The **type** is the Node-RED node type: it starts with a lowercase letter, then lowercase letters, digits and dashes, unique among all installed nodes. Prefix it with your package's name; `tessera-` is reserved for Tessera's own widgets.
 
 | Spec | |
 |---|---|
