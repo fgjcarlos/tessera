@@ -211,3 +211,115 @@ test('the dialog has a tag field per signal: the prefix is the placeholder, "not
   await expect(page.locator('#node-dialog-ok')).toHaveCount(0);
   expect(await page.evaluate(() => RED.nodes.node('e2e_eq_mapped').tags)).toEqual({ Temp: 'EQE/plc_t3_temp' });
 });
+
+// S2: a template card (blower, library symbol `fan`) and a card with the node's own signals (W-1). B-1 has the prefix
+// EQE/B1; W-1 has no prefix and a tag per signal. Neither flow node is changed by the spec.
+const blower = (page) => page.locator('[data-cell="e2e_eq_blower"] .eq');
+const custom = (page) => page.locator('[data-cell="e2e_eq_custom"] .eq');
+
+test('a blower template card shows its values, a spinning library symbol and the command of its Run signal', async ({
+  page,
+  request,
+}) => {
+  const c = blower(page);
+  await expect(c.locator('.big')).toContainText('380'); // Pressure, the main reading
+  await expect(c.locator('.big')).toContainText('mbar');
+  await expect(c.locator('.state')).toHaveText('Running');
+  await expect(c.locator('.row')).toContainText('55'); // Speed
+  await expect(c.locator('.row')).toContainText('18'); // Current
+  await expect(c).toHaveAccessibleName(/B-1, blower\. Running\. Pressure 380 mbar/);
+  await expect(c.locator('.gl svg [data-part="rotor"]')).toHaveCount(1); // the fan of the library, fetched on demand
+  await expect(c.locator('.gl svg.run')).toHaveCount(1);
+  await c.click();
+  const d = dialog(page);
+  await expect(d.getByRole('button', { name: 'Start…' })).toBeDisabled(); // it is running
+  await d.getByRole('button', { name: 'Stop…' }).click();
+  await d.getByRole('button', { name: 'Stop', exact: true }).click();
+  await expect.poll(() => outputs(request)).toHaveLength(1);
+  const [out] = await outputs(request);
+  expect(out.payload).toEqual({ item: 'EQE/B1', action: 'stop', value: false });
+  expect(out.topic).toBe('eqb');
+});
+
+test('a card with its own signals shows them, each on its own tag; the faceplate names them as per-signal tags', async ({
+  page,
+}) => {
+  const c = custom(page);
+  await expect(c.locator('.big')).toContainText('31.5');
+  await expect(c.locator('.big')).toContainText('ppt');
+  await expect(c.locator('.row')).toContainText('Aerator');
+  await expect(c.locator('.row')).toContainText('On');
+  await expect(c.locator('.state')).toHaveText('Normal');
+  await c.click();
+  await expect(dialog(page)).toContainText('per-signal tags'); // no prefix, but tags: not "no tag prefix"
+  await expect(dialog(page)).toContainText('Read-only');
+});
+
+test('the dialog: the template fills the symbol and the signals table, and asks before it replaces an edit', async ({
+  page,
+}) => {
+  await openTesseraSidebar(page);
+  await page.evaluate(() => RED.editor.edit(RED.nodes.node('e2e_eq_blower')));
+  const form = page.locator('#dialog-form');
+  await expect(form.locator('#node-input-kind')).toHaveValue('blower');
+  await expect(form.locator('#node-input-symbol-pick')).toHaveValue('fan');
+  await expect(form.locator('#node-input-signal-rows tr')).toHaveCount(6); // the header and Run, Fault, Speed, Pressure, Current
+  await expect(form.locator('#node-input-sigtag-Pressure')).toHaveAttribute('placeholder', 'EQE/B1/Pressure');
+  await form.locator('#node-input-kind').selectOption('silo'); // nothing edited: no question
+  await expect(form.locator('#node-input-symbol-pick')).toHaveValue('silo');
+  await expect(form.locator('#node-input-signal-rows tr')).toHaveCount(4);
+  await expect(form.locator('#node-input-sigtag-Weight')).toHaveAttribute('placeholder', 'EQE/B1/Weight');
+  await form.locator('#node-input-signal-add').click();
+  await expect(form.locator('#node-input-signal-rows tr')).toHaveCount(5);
+  const asked = [];
+  page.once('dialog', (d) => (asked.push(d.message()), d.dismiss()));
+  await form.locator('#node-input-kind').selectOption('feeder'); // edited: it asks, and "no" keeps everything
+  expect(asked).toHaveLength(1);
+  await expect(form.locator('#node-input-kind')).toHaveValue('silo');
+  await expect(form.locator('#node-input-signal-rows tr')).toHaveCount(5);
+  page.once('dialog', (d) => d.accept());
+  await form.locator('#node-input-kind').selectOption('feeder');
+  await expect(form.locator('#node-input-symbol-pick')).toHaveValue('conveyor');
+  await expect(form.locator('#node-input-signal-rows tr')).toHaveCount(5); // header + Run, Fault, Rate, Total
+});
+
+test('the dialog saves the signals of a card as its own, with their tags, and nothing for an untouched template', async ({
+  page,
+}) => {
+  await openTesseraSidebar(page);
+  await page.evaluate(() => RED.editor.edit(RED.nodes.node('e2e_eq_custom')));
+  const form = page.locator('#dialog-form');
+  await expect(form.locator('#node-input-signal-rows tr')).toHaveCount(3);
+  await expect(form.locator('#node-input-sigtag-Salinity')).toHaveValue('EQE/plc_sal');
+  await form.locator('#node-input-signal-add').click();
+  const row = form.locator('#node-input-signal-rows tr').last();
+  await row.locator('input').nth(0).fill('Temp');
+  await row.locator('input').nth(1).fill('Temperature');
+  await row.locator('input').nth(2).fill('°C');
+  await form.locator('#node-input-sigtag-Temp').fill('EQE/plc_temp');
+  await page.locator('#node-dialog-ok').click();
+  await expect(page.locator('#node-dialog-ok')).toHaveCount(0);
+  const node = await page.evaluate(() => {
+    const n = RED.nodes.node('e2e_eq_custom');
+    return { signals: n.signals, tags: n.tags, symbol: n.symbol };
+  });
+  expect(node.signals.map((s) => [s.key, s.type, s.label, s.unit])).toEqual([
+    ['Salinity', 'number', 'Salinity', 'ppt'],
+    ['Aerator', 'bool', 'Aerator', undefined],
+    ['Temp', 'number', 'Temperature', '°C'],
+  ]);
+  expect(node.signals[0]).toMatchObject({ min: 0, max: 40, hi: 35, hihi: 38, dec: 1 });
+  expect(node.signals[1].texts).toEqual(['Off', 'On']);
+  expect(node.tags).toEqual({ Salinity: 'EQE/plc_sal', Aerator: 'EQE/plc_aer', Temp: 'EQE/plc_temp' });
+  expect(node.symbol).toBe('');
+
+  await page.evaluate(() => RED.editor.edit(RED.nodes.node('e2e_eq_blower')));
+  await page.locator('#node-dialog-ok').click(); // opened and saved untouched
+  await expect(page.locator('#node-dialog-ok')).toHaveCount(0);
+  expect(
+    await page.evaluate(() => {
+      const n = RED.nodes.node('e2e_eq_blower');
+      return [n.kind, n.symbol, n.signals, n.limits];
+    }),
+  ).toEqual(['blower', '', undefined, {}]);
+});

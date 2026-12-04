@@ -128,7 +128,19 @@ test('equipment (S1): a config key `tags` (signal → tag, {} by default) and it
     { prop: 'tags', config: 'tags', label: 'Signal tags', type: 'signal-tags', group: 'Content', configOnly: true },
   );
   assert.match(w.messages.input, /config `tags`.*<prefix>\/<Signal>.*not bound/s);
-  assert.match(w.messages.output, /Run tag/);
+  assert.match(w.messages.output, /command signal tag/);
+});
+
+test('equipment (S2): templates, `signals` and `symbol` are documented and the config keys are in the editor defaults', async () => {
+  const { buildCatalog } = await load();
+  const w = (await buildCatalog()).widgets.find((x) => x.type === 'equipment');
+  assert.deepEqual([w.config.symbol, w.config.signals], [{ default: '' }, { default: [] }]);
+  assert.match(w.messages.input, /silo.*blower.*feeder.*valve.*custom/s);
+  assert.match(w.messages.input, /signals.*key, label, unit, type.*role/s);
+  assert.deepEqual(
+    w.fields.find((f) => f.prop === 'kind').options.map((o) => o.value),
+    ['tank', 'pump', 'silo', 'blower', 'feeder', 'valve', 'motor', 'custom'],
+  );
 });
 
 test('camera: the on/off button is a documented config key, default shown (#141)', async () => {

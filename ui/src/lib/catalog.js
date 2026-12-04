@@ -5,6 +5,7 @@
 // properties inspector and page templates.
 
 import { DEFAULT_TEMPLATE, DEFAULT_SVELTE } from './template.js';
+import { KINDS, SYMBOLS } from './equipment-kinds.js';
 
 /** Palette sections, in display order. New widget kinds add their own. */
 export const CATEGORIES = [
@@ -462,25 +463,43 @@ export const CATALOG = {
     }),
   },
   // Spike (#118, direction D/E): one widget per piece of equipment; each signal has its own tag (config `tags`), else `<prefix>/<Signal>`.
-  // The per-kind signal table, scales and limits are in ./equipment.js; `limits` (per-signal overrides) is edited as
-  // JSON in the Node-RED dialog and is not a catalog prop, like the synoptic's diagram.
+  // The templates (symbol, signals, scales, limits) are in ./equipment-kinds.js (S2). `signals` (the node's own signal
+  // table) and `limits` (per-signal overrides of a template) are edited in the Node-RED dialog and are not catalog props,
+  // like the synoptic's diagram; the inspector has the template, the symbol and one tag per signal.
   equipment: {
     category: 'hmi',
     style: [],
     inline: ['label'],
-    tags: ['equipment', 'hmi', 'scada', 'isa-101', 'faceplate', 'module', 'tank', 'pump', 'process', 'aquaculture'],
+    tags: [
+      'equipment',
+      'hmi',
+      'scada',
+      'isa-101',
+      'faceplate',
+      'module',
+      'tank',
+      'pump',
+      'silo',
+      'blower',
+      'feeder',
+      'valve',
+      'motor',
+      'process',
+      'aquaculture',
+    ],
     label: 'Equipment',
     icon: 'cylinder',
-    description: 'A tank or pump card from a tag prefix, with a faceplate',
+    description:
+      'A tank, pump, silo, blower, feeder, valve or motor card (or your own signals) with a library symbol and a faceplate',
     size: [3, 2],
     outputs: 1,
     messages: {
       input:
-        'no data on msg.payload: values come only from tags (tessera-tags). tank signals: O2, Temp, Level, Feed; pump: Run, Fault, Speed, Current. Each signal follows its own tag from the config `tags` ({ "Temp": "PLC1/temp_t101" }, strings, unknown signals ignored); an empty one follows <prefix>/<Signal>; with neither it is not bound. A missing tag shows —; bad or stale quality is shown per signal. msg.ui overrides widget props',
+        'no data on msg.payload: values come only from tags (tessera-tags). kind is a template: tank (O2, Temp, Level, Feed), pump and motor (Run, Fault, Speed, Current), silo (Level, Weight, LowLevel), blower (Run, Fault, Speed, Pressure, Current), feeder (Run, Fault, Rate, Total), valve (Open, Fault, Position) or custom (one Value); the config `signals` (up to 16 of { key, label, unit, type: "number" | "bool", min, max, dec, lolo, lo, hi, hihi, band, texts, fault, role: "main" | "command" }) replace the template, and `symbol` is an equipment symbol id of the synoptic library (default: the template\'s). Each signal follows its own tag from the config `tags` ({ "Temp": "PLC1/temp_t101" }, strings, unknown signals ignored); an empty one follows <prefix>/<Signal>; with neither it is not bound. A missing tag shows —; bad or stale quality is shown per signal. msg.ui overrides widget props',
       output:
-        'pump only: when an operator confirms Start or Stop in the faceplate: { item: prefix (the Run tag when there is no prefix), action: "start" | "stop", value: true | false }, topic = the node topic or the Run tag (its own, else <prefix>/Run), _client.id = that browser. A tank has no commands',
+        'only with a command signal (pump, blower, feeder, motor, or a bool signal with role command): when an operator confirms Start or Stop in the faceplate: { item: prefix (the command tag when there is no prefix), action: "start" | "stop", value: true | false }, topic = the node topic or the command signal tag (its own, else <prefix>/<Signal>), _client.id = that browser. Tank, silo and valve have no commands',
     },
-    props: { label: 'T101', kind: 'tank', prefix: 'RAS1/T101', theme: 'classic' }, // a node saved without `theme` is classic
+    props: { label: 'T101', kind: 'tank', symbol: '', prefix: 'RAS1/T101', theme: 'classic' }, // saved without `theme` is classic; `symbol` empty follows the template
     sample: () => ({
       tags: {
         'RAS1/T101/O2': { v: 9.1 },
@@ -490,6 +509,15 @@ export const CATALOG = {
         'RAS1/T101/Run': { v: true },
         'RAS1/T101/Speed': { v: 62 },
         'RAS1/T101/Current': { v: 21.5 },
+        'RAS1/T101/Weight': { v: 12.4 },
+        'RAS1/T101/Pressure': { v: 380 },
+        'RAS1/T101/Rate': { v: 62 },
+        'RAS1/T101/Total': { v: 410 },
+        'RAS1/T101/Position': { v: 80 },
+        'RAS1/T101/Open': { v: true },
+        'RAS1/T101/Fault': { v: false },
+        'RAS1/T101/LowLevel': { v: false },
+        'RAS1/T101/Value': { v: 42 },
       },
     }),
   },
@@ -880,12 +908,19 @@ export const FIELDS = {
     label,
     {
       key: 'kind',
-      label: 'Kind',
-      type: 'segmented',
+      label: 'Template',
+      type: 'select',
+      group: 'Content',
+      options: Object.entries(KINDS).map(([value, k]) => ({ value, label: k.label })),
+    },
+    {
+      key: 'symbol',
+      label: 'Symbol',
+      type: 'select',
       group: 'Content',
       options: [
-        { value: 'tank', label: 'Culture tank' },
-        { value: 'pump', label: 'Pump' },
+        { value: '', label: 'Template default' },
+        ...Object.entries(SYMBOLS).map(([value, label]) => ({ value, label })),
       ],
     },
     {
@@ -895,7 +930,7 @@ export const FIELDS = {
       group: 'Content',
       placeholder: 'RAS1/T101',
     },
-    // one tag per signal of the kind, from the known tags; an empty one follows <prefix>/<Signal>. Config only: a binding, not portable.
+    // one tag per signal (of the template or the node's own `signals`), from the known tags; an empty one follows <prefix>/<Signal>. Config only: a binding, not portable.
     { key: 'tags', label: 'Signal tags', type: 'signal-tags', group: 'Content', config: true },
     {
       key: 'theme',

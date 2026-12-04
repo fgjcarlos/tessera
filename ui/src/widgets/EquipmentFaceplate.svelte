@@ -1,18 +1,17 @@
 <script>
   // The faceplate of an equipment card (HMI spike #118): a modal dialog with the values, limits and larger trends of
-  // every signal and, for a pump, Start and Stop (each confirmed). A tank has no commands. Loaded on the first click.
+  // every signal and, with a command signal (a pump's Run), Start and Stop (each confirmed). The rest has no commands. Loaded on the first click.
   import { onMount, tick } from 'svelte';
   import { emit } from '../lib/store.svelte.js';
   import { portal } from '../lib/portal.js';
   import Icon from '../lib/Icon.svelte';
-  import { KINDS, HISTORY_SPAN, fmtVal, fraction, limitText, priVar, priFg, tagFor } from '../lib/equipment.js';
+  import { HISTORY_SPAN, fmtVal, fraction, limitText, priVar, priFg, tagFor, headerTag } from '../lib/equipment.js';
   import EquipmentGlyph from '../lib/EquipmentGlyph.svelte';
   import EquipmentBar from '../lib/EquipmentBar.svelte';
   import EquipmentTrend from '../lib/EquipmentTrend.svelte';
 
   /** The card passes what it already worked out; `hist` and `since` are its plain objects, `now` says they changed. */
-  let { w, kind, prefix, title, sigs, sum, hist, since, now, th, tone, onclose } = $props();
-  const table = $derived(KINDS[kind]);
+  let { w, view: table, title, sigs, sum, hist, since, now, th, tone, onclose } = $props();
   const prim = $derived(sigs[table.primary]);
   const pev = $derived(sum.evals[table.primary]);
   const others = $derived(Object.keys(sigs).filter((k) => k !== table.primary));
@@ -22,9 +21,9 @@
       .sort((a, b) => a[1].pri - b[1].pri)
       .map(([k, e]) => ({ k, e, d: sigs[k] })),
   );
-  const pump = $derived(kind === 'pump');
-  const running = $derived(sum.evals.Run?.v);
-  const level = $derived(sum.evals.Level?.v === undefined ? undefined : fraction(sigs.Level, sum.evals.Level.v));
+  const running = $derived(sum.evals[table.command]?.v);
+  const lk = $derived(sigs.Level ? 'Level' : sigs.Position ? 'Position' : undefined);
+  const level = $derived(lk && sum.evals[lk].v !== undefined ? fraction(sigs[lk], sum.evals[lk].v) : undefined);
   const series = (k) => {
     void now; // the arrays are plain: a new `now` says they changed
     return hist[k] ?? [];
@@ -114,8 +113,8 @@
   >
     <header>
       <EquipmentGlyph
-        {kind}
-        width={pump ? 40 : 30}
+        symbol={table.symbol}
+        width={table.command ? 40 : 30}
         {level}
         running={!!running}
         pri={sum.pri}
@@ -124,7 +123,7 @@
       />
       <div class="ti">
         <h2 id="fp-t-{w.id}">{title}</h2>
-        <p>{table.label} · <span class="mono">{prefix || 'no tag prefix'}</span></p>
+        <p>{table.label} · <span class="mono">{headerTag(w.props)}</span></p>
       </div>
       <button class="x" type="button" aria-label="Close faceplate" onclick={onclose}>
         <Icon name="x" size={16} />
@@ -205,8 +204,8 @@
     </section>
 
     <footer>
-      {#if !pump}
-        <p class="ro">Read-only: a tank has no commands.</p>
+      {#if !table.command}
+        <p class="ro">Read-only: no commands for this equipment.</p>
       {:else if confirming}
         <div class="cf" role="group" aria-label="Confirm {confirming}">
           <p>{confirming === 'start' ? 'Start' : 'Stop'} {title}?</p>
@@ -216,7 +215,7 @@
           </button>
         </div>
       {:else}
-        <div class="cmd" role="group" aria-label="Pump commands">
+        <div class="cmd" role="group" aria-label="Commands">
           <button type="button" class="go" disabled={running === true} onclick={() => ask('start')}>Start…</button>
           <button type="button" class="ghost" disabled={running === false} onclick={() => ask('stop')}>Stop…</button>
         </div>

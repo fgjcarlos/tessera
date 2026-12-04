@@ -3,105 +3,27 @@
 // nodes/hmi.js keeps the same names (test/runtime.test.js checks both lists agree).
 import { fmt } from './format.js';
 
-const none = { min: 0, max: 100, lolo: null, lo: null, hi: null, hihi: null, band: null };
+import { KINDS, resolve } from './equipment-kinds.js';
 
-/**
- * Kinds of equipment. A signal has a scale (`min`–`max`), up to four limits (`lolo` < `lo` < normal band < `hi` < `hihi`:
- * the inner ones are priority 3, the outer ones priority 2) and a `band` (the normal range, drawn behind the bar).
- * `ink` is the quantity's colour in the classic theme (a token). Booleans (`bool`) have the texts for off and on; `fault` makes a true value priority 1.
- */
-export const KINDS = {
-  tank: {
-    label: 'Culture tank',
-    primary: 'O2',
-    row: ['Temp', 'Level', 'Feed'],
-    signals: {
-      O2: {
-        ...none,
-        label: 'Dissolved O₂',
-        ink: 'var(--series-1)',
-        short: 'O₂',
-        unit: 'mg/L',
-        dec: 1,
-        min: 4,
-        max: 12,
-        lolo: 6,
-        lo: 6.5,
-        band: [7.5, 10],
-      },
-      Temp: {
-        ...none,
-        ink: 'var(--series-4)',
-        label: 'Temp',
-        unit: '°C',
-        dec: 1,
-        min: 4,
-        max: 24,
-        lo: 8,
-        hi: 17,
-        hihi: 20,
-        band: [11, 15],
-      },
-      Level: {
-        ...none,
-        ink: 'var(--series-5)',
-        label: 'Level',
-        unit: '%',
-        dec: 0,
-        lolo: 10,
-        lo: 20,
-        hi: 90,
-        hihi: 95,
-        band: [40, 85],
-      },
-      Feed: { label: 'Feeder', bool: true, texts: ['Off', 'On'] },
-    },
-  },
-  pump: {
-    label: 'Pump',
-    primary: 'Speed',
-    row: ['Current', 'Fault'],
-    signals: {
-      Run: { label: 'Run', bool: true, texts: ['Stopped', 'Running'] },
-      Fault: { label: 'Fault', bool: true, texts: ['OK', 'Tripped'], fault: true },
-      Speed: { ...none, ink: 'var(--series-2)', label: 'Speed', unit: '%', dec: 0 },
-      Current: {
-        ...none,
-        ink: 'var(--series-1)',
-        label: 'Current',
-        unit: 'A',
-        dec: 1,
-        max: 60,
-        hi: 45,
-        hihi: 52,
-        band: [8, 40],
-      },
-    },
-  },
-};
+// The templates (KINDS: signals, scales, limits, symbol) are in ./equipment-kinds.js, shared with the runtime and the Node-RED dialog.
+export { KINDS };
 
 /** The tag a signal follows: its own (`props.tags`), else `<prefix>/<Signal>`, else '' (not bound). nodes/hmi.js applies the same rule. */
 export const tagFor = (p, sig) => p.tags?.[sig] || (p.prefix ? `${p.prefix}/${sig}` : '');
 
-const LIMITS = ['min', 'max', 'lolo', 'lo', 'hi', 'hihi'];
+/** What the faceplate header says about the tags: the prefix, else that each signal has its own, else none. */
+export const headerTag = (p) => p.prefix || (Object.keys(p.tags ?? {}).length ? 'per-signal tags' : 'no tags');
+
+/** The signal definitions (`key` in each) of a kind, with the node's `limits` over a template's, or of the node's own `signals`. */
+export const signalsFor = (kind, limits, signals) => resolve(kind, limits, signals).defs;
+
+/** The view of a node from its props: `defs`, `primary`, `row`, `command`, `label` and `symbol` (the node's, else the template's). */
+export const viewOf = (p) => {
+  const v = resolve(p.kind, p.limits, p.signals);
+  return { ...v, symbol: p.symbol || v.symbol };
+};
+
 const isNum = (x) => typeof x === 'number' && Number.isFinite(x);
-const kindOf = (kind) => KINDS[kind] ?? KINDS.tank;
-
-/** The signal definitions of a kind with the node's `limits` ({ O2: { lo: 7, hi: null } }) over the defaults. */
-export function signalsFor(kind, limits) {
-  const out = {};
-  for (const [key, def] of Object.entries(kindOf(kind).signals)) {
-    const o = limits?.[key];
-    out[key] = { key, ...def };
-    if (!o || typeof o !== 'object' || def.bool) continue;
-    // null switches a limit off; the scale (min, max) always needs a number
-    for (const k of LIMITS) if (isNum(o[k]) || (o[k] === null && k !== 'min' && k !== 'max')) out[key][k] = o[k];
-    if (o.band === null || (Array.isArray(o.band) && o.band.length === 2 && o.band.every(isNum)))
-      out[key].band = o.band;
-  }
-  return out;
-}
-
 const WORDS = { lolo: 'low low', lo: 'low', hi: 'high', hihi: 'high high' };
 export const limitText = (limit) => WORDS[limit] ?? '';
 const PRI = { lolo: 2, lo: 3, hi: 3, hihi: 2 };
@@ -137,10 +59,10 @@ export function evalSignal(def, tag) {
 
 /**
  * The whole equipment from its tags by signal name: `kind` alarm (worst priority, the first in table order among
- * equals), bad (the primary has no good data, or nothing has), stale, or normal; `text` is the state in words.
+ * equals), bad (the primary has no good data, or nothing has), stale, or normal; `text` is the state in words
+ * (Running or Stopped when it has a `Run` signal). `primary` defaults to the template's.
  */
-export function summarize(kind, defs, tags) {
-  const k = kindOf(kind);
+export function summarize(kind, defs, tags, primary = resolve(kind).primary) {
   const evals = Object.fromEntries(Object.entries(defs).map(([key, d]) => [key, evalSignal(d, tags?.[key])]));
   let worst = null;
   let count = 0;
@@ -154,11 +76,11 @@ export function summarize(kind, defs, tags) {
     const text = worst.limit === 'fault' ? d.label : `${d.short ?? d.label} ${limitText(worst.limit)}`;
     return { ...base, kind: 'alarm', text };
   }
-  const prim = evals[k.primary];
+  const prim = evals[primary];
   if (prim.status === 'bad' || Object.values(evals).every((e) => e.status === 'none' || e.status === 'bad'))
     return { ...base, kind: 'bad', text: 'No data' };
   if (prim.status === 'stale') return { ...base, kind: 'stale', text: 'Stale' };
-  return { ...base, kind: 'normal', text: kind === 'pump' ? (evals.Run?.v ? 'Running' : 'Stopped') : 'Normal' };
+  return { ...base, kind: 'normal', text: evals.Run ? (evals.Run.v ? 'Running' : 'Stopped') : 'Normal' };
 }
 
 /** A value for display: its decimals, `—` for no value, the on/off text of a boolean. */
@@ -232,9 +154,9 @@ export const themeOf = (t) => (t === 'isa101' ? 'isa101' : 'classic');
  * The colour of the whole equipment (icon, state text, border): the priority's while there is an alarm and grey
  * for no data or stale in both looks; in classic a normal state is green (a stopped pump grey).
  */
-export const stateTone = (theme, kind, sum) =>
+export const stateTone = (theme, _kind, sum) =>
   theme !== 'classic' || sum.kind !== 'normal'
     ? priVar(sum.pri)
-    : kind === 'pump' && !sum.evals.Run?.v
+    : sum.evals.Run && !sum.evals.Run.v
       ? 'var(--muted)'
       : 'var(--ok)';

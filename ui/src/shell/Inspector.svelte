@@ -9,7 +9,7 @@
   import { onDestroy } from 'svelte';
   import { ui } from '../lib/store.svelte.js';
   import { CATALOG, sharedFields, PAYLOAD_TYPES } from '../lib/catalog.js';
-  import { KINDS } from '../lib/equipment.js';
+  import { signalsFor } from '../lib/equipment.js';
   import { REGIONS, TEMPLATES, regionsOf, regionFor } from '../lib/regions.js';
   import { DEVICES } from '../lib/device.js';
   import { shown as layoutShown } from '../builder/preview.svelte.js';
@@ -179,13 +179,13 @@
         oninput={(value) => setField(ids, f.key, value)}
       />
     {:else if f.type === 'signal-tags'}
-      <!-- an equipment widget: one tag per signal of its kind; an empty one follows <prefix>/<Signal> -->
+      <!-- an equipment widget: one tag per signal (its template's or its own); an empty one follows <prefix>/<Signal> -->
       {@const kind = valueOf('kind')}
       {@const prefix = valueOf('prefix')}
       {#if kind === MIXED}
         <p class="note">Select widgets of one kind to bind their signals.</p>
       {:else}
-        {#each Object.entries((KINDS[kind] ?? KINDS.tank).signals) as [sig, d] (sig)}
+        {#each Object.entries(signalsFor(kind, undefined, valueOf('signals'))) as [sig, d] (sig)}
           <div class="sig">
             <span class="lbl">{d.label}</span>
             <TagPicker

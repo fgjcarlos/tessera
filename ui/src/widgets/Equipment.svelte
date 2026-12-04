@@ -6,9 +6,8 @@
   // The trends come from a short history kept here, in the browser (nothing is stored on the server).
   import { untrack } from 'svelte';
   import {
-    KINDS,
     HISTORY_SPAN,
-    signalsFor,
+    viewOf,
     summarize,
     fmtVal,
     fraction,
@@ -25,22 +24,22 @@
 
   let { w } = $props();
   const p = $derived(w.props);
-  const kind = $derived(KINDS[p.kind] ? p.kind : 'tank');
-  const table = $derived(KINDS[kind]);
-  const sigs = $derived(signalsFor(kind, p.limits));
+  const table = $derived(viewOf(p)); // the template or the node's own signals: defs, primary, row, command, label, symbol
+  const sigs = $derived(table.defs);
   const prefix = $derived(p.prefix || '');
   const title = $derived(p.label || prefix.split('/').pop() || table.label);
   // the tags by signal name
   const tags = $derived(Object.fromEntries(Object.keys(sigs).map((k) => [k, w.state?.tags?.[tagFor(p, k)]])));
-  const sum = $derived(summarize(kind, sigs, tags));
+  const sum = $derived(summarize(p.kind, sigs, tags, table.primary));
   const prim = $derived(sigs[table.primary]);
   const pev = $derived(sum.evals[table.primary]);
   const alarm = $derived(sum.kind === 'alarm');
   const noData = $derived(sum.kind === 'bad');
   // the colour style only in a normal or alarm state: no data and stale are grey in both themes
   const th = $derived(themeOf(p.theme) === 'classic' && (sum.kind === 'normal' || alarm) ? 'classic' : undefined);
-  const color = $derived(stateTone(th, kind, sum));
-  const level = $derived(sum.evals.Level?.v === undefined ? undefined : fraction(sigs.Level, sum.evals.Level.v));
+  const color = $derived(stateTone(th, p.kind, sum));
+  const lk = $derived(sigs.Level ? 'Level' : sigs.Position ? 'Position' : undefined); // what fills the symbol
+  const level = $derived(lk && sum.evals[lk].v !== undefined ? fraction(sigs[lk], sum.evals[lk].v) : undefined);
 
   // History in the browser: a sample per change, 5 minutes on screen (equipment.js). `since` is when each limit was
   // crossed, for the faceplate. Neither is reactive state: `now` tells the drawings to look again.
@@ -120,7 +119,14 @@
     {/if}
   </header>
   <div class="body">
-    <EquipmentGlyph {kind} {level} running={!!sum.evals.Run?.v} pri={sum.pri} tone={color} quiet={noData} />
+    <EquipmentGlyph
+      symbol={table.symbol}
+      {level}
+      running={!!(sum.evals.Run?.v ?? sum.evals.Open?.v)}
+      pri={sum.pri}
+      tone={color}
+      quiet={noData}
+    />
     <div class="main">
       <div class="lab">{prim.label}</div>
       <div class="big num" class:dim={pev.status !== 'good'} style:color={pev.pri ? priVar(pev.pri) : undefined}>
@@ -154,7 +160,7 @@
 </div>
 
 {#if open && Faceplate}
-  <Faceplate {w} {kind} {prefix} {title} {sigs} {sum} {hist} {since} {now} {th} tone={color} onclose={close} />
+  <Faceplate {w} view={table} {title} {sigs} {sum} {hist} {since} {now} {th} tone={color} onclose={close} />
 {/if}
 
 <style>

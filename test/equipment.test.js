@@ -348,11 +348,110 @@ test("tagFor (S1): the signal's own tag, else <prefix>/<Signal>, else none", asy
   assert.equal(tagFor({ prefix: '', tags: { Temp: 'a/b' } }, 'Level'), '');
 });
 
-test('the Node-RED dialog (nodes/hmi.html) has the signals of each kind, as the table', async () => {
-  const { KINDS } = await load();
-  const html = require('node:fs').readFileSync(require('node:path').join(__dirname, '../nodes/hmi.html'), 'utf8');
-  const editor = new Function(`return ${/const EQUIPMENT_SIGNALS = (\{[\s\S]*?\n  \});/.exec(html)[1]}`)();
-  assert.deepEqual(Object.keys(editor).sort(), Object.keys(KINDS).sort());
-  for (const [kind, def] of Object.entries(KINDS))
-    assert.deepEqual(editor[kind].map((s) => s[0]).sort(), Object.keys(def.signals).sort(), kind);
+test('the Node-RED dialog (nodes/hmi.html) takes the templates from the shared module, not from a copy of its own', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const html = fs.readFileSync(path.join(__dirname, '../nodes/hmi.html'), 'utf8');
+  assert.ok(!html.includes('EQUIPMENT_SIGNALS'), 'the literal copy of the signal table is gone');
+  assert.match(html, /TesseraEditor\.equipment/);
+  const core = fs.readFileSync(path.join(__dirname, '../nodes/tessera.html'), 'utf8');
+  assert.match(core, /\/\/ shared:equipmentKinds/, 'the editor copy is generated (ui/scripts/build-shared.mjs)');
+  assert.ok(!/const SIGNALS = \{/.test(fs.readFileSync(path.join(__dirname, '../nodes/hmi.js'), 'utf8')));
+});
+
+test('templates (S2): tank, pump, silo, blower, feeder, valve, motor and custom, each with a library equipment symbol', async () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const { KINDS, SYMBOLS } = await import('../ui/src/lib/equipment-kinds.js');
+  assert.deepEqual(Object.keys(KINDS), ['tank', 'pump', 'silo', 'blower', 'feeder', 'valve', 'motor', 'custom']);
+  const dir = path.join(__dirname, '../ui/symbols/core');
+  const library = fs
+    .readdirSync(dir)
+    .filter((f) => f.endsWith('.json'))
+    .map((f) => JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')))
+    .filter((m) => m.category === 'equipment')
+    .map((m) => m.id);
+  assert.deepEqual(Object.keys(SYMBOLS).sort(), library.sort(), 'every equipment symbol of the library is offered');
+  for (const [id, k] of Object.entries(KINDS)) {
+    assert.ok(k.symbol in SYMBOLS, `${id}: its symbol is in the library`);
+    assert.ok(k.primary in k.signals && k.row.every((s) => s in k.signals), id);
+    const inks = Object.values(k.signals)
+      .map((d) => d.ink)
+      .filter(Boolean);
+    assert.equal(new Set(inks).size, inks.length, `${id}: one ink per quantity`);
+  }
+  assert.deepEqual(Object.keys(KINDS.silo.signals), ['Level', 'Weight', 'LowLevel']);
+  assert.deepEqual(Object.keys(KINDS.blower.signals), ['Run', 'Fault', 'Speed', 'Pressure', 'Current']);
+  assert.deepEqual(Object.keys(KINDS.feeder.signals), ['Run', 'Fault', 'Rate', 'Total']);
+  assert.deepEqual(Object.keys(KINDS.valve.signals), ['Open', 'Fault', 'Position']);
+  assert.deepEqual(Object.keys(KINDS.motor.signals), ['Run', 'Fault', 'Speed', 'Current']);
+  assert.deepEqual(
+    Object.keys(KINDS).filter((k) => Object.values(KINDS[k].signals).some((d) => d.role === 'command')),
+    ['pump', 'blower', 'feeder', 'motor'],
+  );
+});
+
+test('resolve (S2): the template, or the node signals when it has any (limits override a template only)', async () => {
+  const { resolve } = await import('../ui/src/lib/equipment-kinds.js');
+  const t = resolve('blower', { Speed: { hi: 80 } });
+  assert.deepEqual(
+    [t.primary, t.row, t.command, t.symbol, t.label],
+    ['Pressure', ['Speed', 'Current', 'Fault'], 'Run', 'fan', 'Blower'],
+  );
+  assert.equal(t.defs.Speed.hi, 80);
+  const mine = [
+    { key: 'Open', bool: true, texts: ['Shut', 'Open'] },
+    { key: 'Flow', unit: 'L/s', min: 0, max: 5 },
+    { key: 'Temp', type: 'number', role: 'main' },
+    { key: 'Go', type: 'bool', texts: ['Off', 'On'], role: 'command' },
+    { key: 'Extra' },
+    { key: 'More' },
+  ];
+  const c = resolve('custom', { Flow: { hi: 1 } }, mine);
+  assert.deepEqual(Object.keys(c.defs), ['Open', 'Flow', 'Temp', 'Go', 'Extra', 'More']);
+  assert.deepEqual([c.primary, c.row, c.command], ['Temp', ['Open', 'Flow', 'Go'], 'Go'], 'role main, three more');
+  assert.equal(c.defs.Open.bool, true);
+  assert.equal(c.defs.Go.bool, true, 'type bool');
+  assert.equal(c.defs.Flow.hi, null, 'the limits of a node with signals are the signals own');
+  assert.deepEqual([c.defs.Flow.min, c.defs.Flow.max, c.defs.Flow.lo], [0, 5, null]);
+  assert.equal(c.defs.Flow.ink, 'var(--series-2)', 'a quantity without an ink gets one by position');
+  const first = resolve('custom', {}, [{ key: 'A', bool: true }, { key: 'B' }, { key: 'C' }]);
+  assert.equal(first.primary, 'B', 'else the first number');
+  assert.deepEqual(first.row, ['A', 'C']);
+  assert.deepEqual(Object.keys(resolve('custom', {}).defs), ['Value'], 'custom without signals starts with one');
+  assert.equal(resolve('nope', {}).label, 'Culture tank', 'an unknown kind is a tank');
+});
+
+test('headerTag (S2): the prefix, else a note that the tags are per signal, else none', async () => {
+  const { headerTag } = await load();
+  assert.equal(headerTag({ prefix: 'RAS1/T101', tags: {} }), 'RAS1/T101');
+  assert.equal(headerTag({ prefix: '', tags: { Temp: 'a/b' } }), 'per-signal tags');
+  assert.equal(headerTag({ prefix: '', tags: {} }), 'no tags');
+  assert.equal(headerTag({}), 'no tags');
+});
+
+test('equipment with custom signals: summarize, tone and the text follow the signals, not the kind name', async () => {
+  const { signalsFor, summarize, stateTone } = await load();
+  const defs = signalsFor('custom', {}, [
+    { key: 'Go', bool: true, texts: ['Off', 'On'], role: 'command' },
+    { key: 'Salt', unit: 'ppt', max: 40, hi: 30 },
+  ]);
+  const run = (tags) => summarize('custom', defs, tags, 'Salt');
+  assert.equal(run({ Go: { v: true }, Salt: { v: 10 } }).text, 'Normal');
+  assert.equal(run({ Salt: { v: 31 } }).text, 'Salt high');
+  const blower = signalsFor('blower', {});
+  assert.equal(summarize('blower', blower, { Run: { v: true }, Pressure: { v: 300 } }).text, 'Running');
+  assert.equal(summarize('blower', blower, { Run: { v: false }, Pressure: { v: 300 } }).text, 'Stopped');
+  assert.equal(
+    stateTone('classic', 'blower', summarize('blower', blower, { Run: { v: false }, Pressure: { v: 1 } })),
+    'var(--muted)',
+  );
+  assert.equal(
+    stateTone('classic', 'blower', summarize('blower', blower, { Run: { v: true }, Pressure: { v: 300 } })),
+    'var(--ok)',
+  );
+  assert.equal(
+    stateTone('classic', 'silo', summarize('silo', signalsFor('silo', {}), { Level: { v: 50 } })),
+    'var(--ok)',
+  );
 });

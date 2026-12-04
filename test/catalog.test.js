@@ -69,18 +69,25 @@ test('equipment (#118 spike): the hmi category and set, a prefix and kind to edi
   assert.ok(e.messages.input && e.messages.output);
   assert.deepEqual(
     FIELDS.equipment.map((f) => f.key),
-    ['label', 'kind', 'prefix', 'tags', 'theme', 'topic'],
+    ['label', 'kind', 'symbol', 'prefix', 'tags', 'theme', 'topic'],
   );
   assert.deepEqual(newWidget('equipment', 'p1', 'new-1').props, {
     label: 'T101',
     kind: 'tank',
+    symbol: '',
     prefix: 'RAS1/T101',
     theme: 'classic',
   });
-  const { KINDS } = await import('../ui/src/lib/equipment.js');
+  const { KINDS, SYMBOLS } = await import('../ui/src/lib/equipment-kinds.js');
   assert.deepEqual(
     FIELDS.equipment.find((f) => f.key === 'kind').options.map((o) => o.value),
     Object.keys(KINDS),
+    'every template is a choice',
+  );
+  assert.deepEqual(
+    FIELDS.equipment.find((f) => f.key === 'symbol').options.map((o) => o.value),
+    ['', ...Object.keys(SYMBOLS)],
+    'the template default, then every equipment symbol',
   );
 });
 

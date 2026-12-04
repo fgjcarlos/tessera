@@ -218,8 +218,220 @@
       if ($f[0].nodeName === 'INPUT') RED.text.bidi.prepareInput($f); // as the editor does for the fields it binds
     });
   }
+  // The equipment templates (S2) come from ui/src/lib/equipment-kinds.js: node ui/scripts/build-shared.mjs regenerates this block.
+  // shared:equipmentKinds
+  // Generated from ui/src/lib/equipment-kinds.js by ui/scripts/build-shared.mjs: do not edit.
+  const { KINDS, SYMBOLS, resolve } = (() => {
+    const SYMBOLS = {
+      tank: 'Tank',
+      silo: 'Silo',
+      pump: 'Pump',
+      motor: 'Motor',
+      fan: 'Fan',
+      valve: 'Control valve',
+      'valve-onoff': 'On/off valve',
+      'valve-manual': 'Manual valve',
+      compressor: 'Compressor',
+      'heat-exchanger': 'Heat exchanger',
+      conveyor: 'Belt conveyor',
+      cylinder: 'Cylinder',
+    };
+    const run = { label: 'Run', bool: true, texts: ['Stopped', 'Running'], role: 'command' };
+    const fault = { label: 'Fault', bool: true, texts: ['OK', 'Tripped'], fault: true };
+    const KINDS = {
+      tank: {
+        label: 'Culture tank',
+        symbol: 'tank',
+        primary: 'O2',
+        row: ['Temp', 'Level', 'Feed'],
+        signals: {
+          O2: {
+            label: 'Dissolved O₂',
+            ink: 'var(--series-1)',
+            short: 'O₂',
+            unit: 'mg/L',
+            dec: 1,
+            min: 4,
+            max: 12,
+            lolo: 6,
+            lo: 6.5,
+            band: [7.5, 10],
+          },
+          Temp: {
+            ink: 'var(--series-4)',
+            label: 'Temp',
+            unit: '°C',
+            dec: 1,
+            min: 4,
+            max: 24,
+            lo: 8,
+            hi: 17,
+            hihi: 20,
+            band: [11, 15],
+          },
+          Level: {
+            ink: 'var(--series-5)',
+            label: 'Level',
+            unit: '%',
+            dec: 0,
+            lolo: 10,
+            lo: 20,
+            hi: 90,
+            hihi: 95,
+            band: [40, 85],
+          },
+          Feed: { label: 'Feeder', bool: true, texts: ['Off', 'On'] },
+        },
+      },
+      pump: {
+        label: 'Pump',
+        symbol: 'pump',
+        primary: 'Speed',
+        row: ['Current', 'Fault'],
+        signals: {
+          Run: run,
+          Fault: fault,
+          Speed: { ink: 'var(--series-2)', label: 'Speed', unit: '%', dec: 0 },
+          Current: {
+            ink: 'var(--series-1)',
+            label: 'Current',
+            unit: 'A',
+            dec: 1,
+            max: 60,
+            hi: 45,
+            hihi: 52,
+            band: [8, 40],
+          },
+        },
+      },
+      silo: {
+        label: 'Feed silo',
+        symbol: 'silo',
+        primary: 'Level',
+        row: ['Weight', 'LowLevel'],
+        signals: {
+          Level: { ink: 'var(--series-5)', label: 'Level', unit: '%', dec: 0, lolo: 5, lo: 15, hi: 95, band: [25, 90] },
+          Weight: { ink: 'var(--series-1)', label: 'Weight', unit: 't', dec: 1, max: 30 },
+          LowLevel: { label: 'Low level', bool: true, texts: ['OK', 'Low'], fault: true },
+        },
+      },
+      blower: {
+        label: 'Blower',
+        symbol: 'fan',
+        primary: 'Pressure',
+        row: ['Speed', 'Current', 'Fault'],
+        signals: {
+          Run: run,
+          Fault: fault,
+          Speed: { ink: 'var(--series-2)', label: 'Speed', unit: '%', dec: 0 },
+          Pressure: {
+            ink: 'var(--series-1)',
+            label: 'Pressure',
+            unit: 'mbar',
+            dec: 0,
+            max: 600,
+            hi: 450,
+            hihi: 520,
+            band: [200, 400],
+          },
+          Current: {
+            ink: 'var(--series-4)',
+            label: 'Current',
+            unit: 'A',
+            dec: 1,
+            max: 40,
+            hi: 30,
+            hihi: 36,
+            band: [5, 26],
+          },
+        },
+      },
+      feeder: {
+        label: 'Feeder',
+        symbol: 'conveyor',
+        primary: 'Rate',
+        row: ['Total', 'Fault'],
+        signals: {
+          Run: run,
+          Fault: fault,
+          Rate: { ink: 'var(--series-2)', label: 'Feed rate', unit: 'kg/h', dec: 1, max: 120, hi: 100 },
+          Total: { ink: 'var(--series-5)', label: 'Fed today', unit: 'kg', dec: 0, max: 1000 },
+        },
+      },
+      valve: {
+        label: 'Valve',
+        symbol: 'valve-onoff',
+        primary: 'Position',
+        row: ['Open', 'Fault'],
+        signals: {
+          Open: { label: 'Open', bool: true, texts: ['Closed', 'Open'] },
+          Fault: fault,
+          Position: { ink: 'var(--series-2)', label: 'Position', unit: '%', dec: 0 },
+        },
+      },
+      motor: {
+        label: 'Motor',
+        symbol: 'motor',
+        primary: 'Speed',
+        row: ['Current', 'Fault'],
+        signals: {
+          Run: run,
+          Fault: fault,
+          Speed: { ink: 'var(--series-2)', label: 'Speed', unit: '%', dec: 0 },
+          Current: {
+            ink: 'var(--series-1)',
+            label: 'Current',
+            unit: 'A',
+            dec: 1,
+            max: 40,
+            hi: 32,
+            hihi: 38,
+            band: [4, 28],
+          },
+        },
+      },
+      custom: {
+        label: 'Custom',
+        symbol: 'tank',
+        primary: 'Value',
+        row: [],
+        signals: { Value: { ink: 'var(--series-1)', label: 'Value', dec: 1 } },
+      },
+    };
+    const NONE = { min: 0, max: 100, lolo: null, lo: null, hi: null, hihi: null, band: null };
+    const LIMITS = ['min', 'max', 'lolo', 'lo', 'hi', 'hihi'];
+    const isNum = (x) => typeof x === 'number' && Number.isFinite(x);
+    function resolve(kind, limits, signals) {
+      const t = KINDS[kind] ?? KINDS.tank;
+      const own = Array.isArray(signals) && signals.length > 0;
+      const list = own ? signals : Object.entries(t.signals).map(([key, d]) => ({ key, ...d }));
+      const defs = {};
+      list.forEach((s, i) => {
+        const d = (defs[s.key] = { ...s, key: s.key, label: s.label ?? s.key });
+        if (s.bool || s.type === 'bool') {
+          d.bool = true;
+          d.texts ??= ['Off', 'On'];
+          return;
+        }
+        Object.assign(d, { ...NONE, ink: `var(--series-${[1, 2, 4, 5][i % 4]})`, ...s });
+        const o = !own && limits?.[s.key];
+        if (!o || typeof o !== 'object') return;
+        for (const k of LIMITS) if (isNum(o[k]) || (o[k] === null && k !== 'min' && k !== 'max')) d[k] = o[k];
+        if (o.band === null || (Array.isArray(o.band) && o.band.length === 2 && o.band.every(isNum))) d.band = o.band;
+      });
+      const keys = Object.keys(defs);
+      const primary = own
+        ? (list.find((s) => s.role === 'main')?.key ?? keys.find((k) => !defs[k].bool) ?? keys[0])
+        : t.primary;
+      const row = own ? keys.filter((k) => k !== primary).slice(0, 3) : t.row;
+      const command = keys.find((k) => defs[k].bool && defs[k].role === 'command');
+      return { defs, primary, row, command, label: t.label, symbol: t.symbol };
+    }
+    return { KINDS, SYMBOLS, resolve };
+  })();
+  // /shared:equipmentKinds
   // Shared with the other node sets: they call it from oneditprepare only.
-  window.TesseraEditor = { iconField: iconField, tagField: tagField, commonRows: commonRows, rules: { WIDGET_TYPE: WIDGET_TYPE, REGIONS: REGIONS, NAV_STYLES: NAV_STYLES, cleanNav: cleanNav, DEVICES: DEVICES, cleanHideOn: cleanHideOn, LIMITS: LIMITS, clamp: clamp, cellIn: cellIn } };
+  window.TesseraEditor = { iconField: iconField, tagField: tagField, commonRows: commonRows, rules: { WIDGET_TYPE: WIDGET_TYPE, REGIONS: REGIONS, NAV_STYLES: NAV_STYLES, cleanNav: cleanNav, DEVICES: DEVICES, cleanHideOn: cleanHideOn, LIMITS: LIMITS, clamp: clamp, cellIn: cellIn }, equipment: { KINDS: KINDS, SYMBOLS: SYMBOLS, resolve: resolve } };
 
   RED.nodes.registerType('tessera-base', {
     category: 'config',

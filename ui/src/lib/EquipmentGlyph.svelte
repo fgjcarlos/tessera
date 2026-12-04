@@ -1,14 +1,20 @@
 <script>
-  // The symbol of an equipment card (the core tank and pump drawings, inline so the card needs no fetch): in the
+  // The symbol of an equipment card (the core tank and pump drawings, inline so the card needs no fetch; any other
+  // library symbol comes from its own lazy chunk, EquipmentSymbol): in the
   // colour of its state (`tone`: grey, green for classic, the priority's when abnormal; the water is blue in the
   // classic theme, see `[data-eq]` in tokens.css), plus a rail of four segments that says how urgent it is without
   // colour (DESIGN.md "Firma de estado": P1 four … P4 one). A tank shows its level; a running pump turns its rotor.
   import { priVar } from './equipment.js';
 
-  /** kind: 'tank' | 'pump'; level 0–1 (tank); running (pump); pri 0–3; tone: a CSS colour; width in px */
-  let { kind = 'tank', level, running = false, pri = 0, tone, width = 44, quiet = false } = $props();
+  /** symbol: a library id ('tank' and 'pump' are drawn here); level 0–1; running; pri 0–3; tone: a CSS colour; width in px */
+  let { symbol = 'tank', level, running = false, pri = 0, tone, width = 44, quiet = false } = $props();
   const color = $derived(tone ?? priVar(pri));
-  const tank = $derived(kind !== 'pump');
+  const tank = $derived(symbol === 'tank');
+  const pump = $derived(symbol === 'pump');
+  let Sym = $state(null);
+  $effect(() => {
+    if (!tank && !pump && !Sym) import('./EquipmentSymbol.svelte').then((m) => (Sym = m.default));
+  });
   const lit = $derived(pri ? 5 - pri : 0);
 </script>
 
@@ -24,7 +30,7 @@
       <path class="soft" d="M10 28H70M10 92H70" />
       <path class="ticks" d="M60 44H69M64 64H69M60 84H69" />
     </svg>
-  {:else}
+  {:else if pump}
     <svg viewBox="0 0 80 90" aria-hidden="true" class:run={running}>
       <g class="fill">
         <circle cx="40" cy="50" r="30" />
@@ -49,6 +55,10 @@
       </g>
       <circle cx="40" cy="50" r="3" fill="currentColor" stroke="none" />
     </svg>
+  {:else if Sym}
+    <Sym {symbol} {level} {running} />
+  {:else}
+    <svg viewBox="0 0 80 90" aria-hidden="true"></svg>
   {/if}
   <span class="rail" aria-hidden="true">
     {#each [0, 1, 2, 3] as i (i)}<i class:on={i < lit}></i>{/each}

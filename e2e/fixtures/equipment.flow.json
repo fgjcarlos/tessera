@@ -92,7 +92,9 @@
     "label": "T-3",
     "kind": "tank",
     "prefix": "EQE/T1",
-    "tags": { "Temp": "EQE/plc_t3_temp" },
+    "tags": {
+      "Temp": "EQE/plc_t3_temp"
+    },
     "limits": {},
     "topic": "",
     "order": 3,
@@ -104,6 +106,69 @@
     "x": 520,
     "y": 220,
     "wires": [[]]
+  },
+  {
+    "id": "e2e_eq_blower",
+    "type": "tessera-equipment",
+    "label": "B-1",
+    "kind": "blower",
+    "prefix": "EQE/B1",
+    "order": 4,
+    "col": 0,
+    "row": 2,
+    "z": "e2e_eq_tab",
+    "page": "e2e_eq_page",
+    "limits": {},
+    "topic": "eqb",
+    "region": "main",
+    "x": 520,
+    "y": 220,
+    "wires": [["e2e_eq_store"]],
+    "width": 3,
+    "height": 2
+  },
+  {
+    "id": "e2e_eq_custom",
+    "type": "tessera-equipment",
+    "label": "W-1",
+    "kind": "custom",
+    "prefix": "",
+    "signals": [
+      {
+        "key": "Salinity",
+        "label": "Salinity",
+        "unit": "ppt",
+        "type": "number",
+        "min": 0,
+        "max": 40,
+        "hi": 35,
+        "hihi": 38,
+        "dec": 1
+      },
+      {
+        "key": "Aerator",
+        "label": "Aerator",
+        "type": "bool",
+        "texts": ["Off", "On"]
+      }
+    ],
+    "tags": {
+      "Salinity": "EQE/plc_sal",
+      "Aerator": "EQE/plc_aer"
+    },
+    "order": 5,
+    "col": 3,
+    "row": 2,
+    "z": "e2e_eq_tab",
+    "page": "e2e_eq_page",
+    "limits": {},
+    "topic": "",
+    "region": "main",
+    "x": 520,
+    "y": 220,
+    "wires": [[]],
+    "width": 3,
+    "height": 2
   },
   {
     "id": "e2e_eq_ok",
@@ -118,7 +183,7 @@
     "repeat": "",
     "crontab": "",
     "once": false,
-    "payload": "{\"T1/O2\":9.1,\"T1/Temp\":14.2,\"plc_t3_temp\":12.6,\"T1/Feed\":true,\"P1/Run\":false,\"P1/Fault\":false,\"P1/Speed\":0,\"P1/Current\":0}",
+    "payload": "{\"T1/O2\":9.1,\"T1/Temp\":14.2,\"plc_t3_temp\":12.6,\"T1/Feed\":true,\"P1/Run\":false,\"P1/Fault\":false,\"P1/Speed\":0,\"P1/Current\":0,\"B1/Run\":true,\"B1/Fault\":false,\"B1/Speed\":55,\"B1/Pressure\":380,\"B1/Current\":18,\"plc_sal\":31.5,\"plc_aer\":true}",
     "payloadType": "json",
     "x": 160,
     "y": 100,

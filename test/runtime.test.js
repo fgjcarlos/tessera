@@ -1417,7 +1417,7 @@ test('equipment: a tank follows the tags <prefix>/<Signal> (no other), with per-
 
 test('equipment: an unknown kind is a tank, a missing tag is simply absent, no prefix follows nothing', async () => {
   const tg = create('tessera-tags', { name: 'EQ2' });
-  const a = create('tessera-equipment', { page: page.id, kind: 'blower', prefix: 'EQ2/B1' });
+  const a = create('tessera-equipment', { page: page.id, kind: 'nope', prefix: 'EQ2/B1' });
   const none = create('tessera-equipment', { page: page.id, kind: 'tank', prefix: '' });
   await input(tg, { payload: { 'B1/O2': 8, 'B1/Run': true } });
   const ws = await client();
@@ -1585,4 +1585,130 @@ test('equipment: a pump command goes out as { item, action, value } from the act
   assert.equal(pump.warnings.length, 6, 'each refused command is logged');
   ws.close();
   drop(pump, named, tank, bare);
+});
+
+// ------------------------------------------------------------------ equipment (S2): templates, symbol, user signals
+test('equipment (S2): a template expands to its signals, symbol and commands; saved nodes keep their props', async () => {
+  const tg = create('tessera-tags', { name: 'EQ10' });
+  const blower = create('tessera-equipment', { page: page.id, kind: 'blower', prefix: 'EQ10/B1', topic: 'blower1' });
+  const pump = create('tessera-equipment', {
+    page: page.id,
+    kind: 'pump',
+    prefix: 'EQ10/P1',
+    limits: { Speed: { hi: 90 } },
+  });
+  const valve = create('tessera-equipment', { page: page.id, kind: 'valve', prefix: 'EQ10/V1', symbol: 'valve' });
+  const bogus = create('tessera-equipment', { page: page.id, kind: 'valve', prefix: 'EQ10/V2', symbol: 'nope' });
+  await input(tg, {
+    payload: { 'B1/Run': true, 'B1/Pressure': 410, 'B1/Speed': 60, 'B1/Current': 22, 'B1/O2': 1, 'V1/Open': true },
+  });
+  const ws = await client();
+  assert.deepEqual(Object.keys(eqState(ws, blower.id).state.tags).sort(), [
+    'EQ10/B1/Current',
+    'EQ10/B1/Pressure',
+    'EQ10/B1/Run',
+    'EQ10/B1/Speed',
+  ]);
+  assert.equal(eqState(ws, blower.id).props.kind, 'blower');
+  // a saved node (tank or pump, with limits) has the props it always had: nothing is added when nothing is customised
+  assert.deepEqual(eqState(ws, pump.id).props, {
+    label: '',
+    kind: 'pump',
+    prefix: 'EQ10/P1',
+    tags: {},
+    limits: { Speed: { hi: 90 } },
+    theme: 'classic',
+  });
+  assert.equal(eqState(ws, valve.id).props.symbol, 'valve', 'a library equipment symbol replaces the default');
+  assert.equal('symbol' in eqState(ws, bogus.id).props, false, 'an unknown symbol is the template default');
+  assert.deepEqual(Object.keys(eqState(ws, valve.id).state.tags), ['EQ10/V1/Open']);
+  // Start and Stop belong to the signal with the command role: pump and blower have one, a valve has none
+  ws.sendEvent(blower.id, 'command', { action: 'start' });
+  ws.sendEvent(valve.id, 'command', { action: 'start' });
+  await sleep(250);
+  assert.deepEqual(blower.sent, [
+    { payload: { item: 'EQ10/B1', action: 'start', value: true }, topic: 'blower1', _client: { id: ws.clientId } },
+  ]);
+  assert.deepEqual(valve.sent, []);
+  assert.match(valve.warnings[0], /command refused/);
+  ws.close();
+  drop(blower, pump, valve, bogus, tg);
+});
+
+test('equipment (S2): user signals replace the template; each has its tag, the prefix fills the rest', async () => {
+  const tg = create('tessera-tags', { name: 'EQ11' });
+  const plc = create('tessera-tags', { name: 'PLC11' });
+  const signals = [
+    { key: 'Salinity', label: 'Salinity', unit: 'ppt', type: 'number', min: 0, max: 40, hi: 35, hihi: 38, dec: 1 },
+    { key: 'Pump', label: 'Pump', type: 'bool', texts: ['Off', 'On'], role: 'command' },
+    { key: 'Trip', label: 'Trip', type: 'bool', texts: ['OK', 'Tripped'], fault: true },
+  ];
+  const eq = create('tessera-equipment', {
+    page: page.id,
+    kind: 'custom',
+    prefix: 'EQ11/X1',
+    signals,
+    tags: { Salinity: 'PLC11/sal', Level: 'PLC11/level' }, // Level is not one of the signals
+  });
+  await input(tg, { payload: { 'X1/Salinity': 1, 'X1/Pump': true, 'X1/Trip': false, 'X1/O2': 5 } });
+  await input(plc, { payload: { sal: 31.5, level: 4 } });
+  const ws = await client();
+  const w = eqState(ws, eq.id);
+  assert.deepEqual(w.props.signals, [
+    { key: 'Salinity', label: 'Salinity', unit: 'ppt', dec: 1, min: 0, max: 40, hi: 35, hihi: 38 },
+    { key: 'Pump', label: 'Pump', bool: true, texts: ['Off', 'On'], role: 'command' },
+    { key: 'Trip', label: 'Trip', bool: true, texts: ['OK', 'Tripped'], fault: true },
+  ]);
+  assert.deepEqual(w.props.tags, { Salinity: 'PLC11/sal' });
+  assert.deepEqual(w.state, {
+    tags: { 'PLC11/sal': { v: 31.5 }, 'EQ11/X1/Pump': { v: true }, 'EQ11/X1/Trip': { v: false } },
+  });
+  ws.sendEvent(eq.id, 'command', { action: 'stop' });
+  await sleep(250);
+  assert.deepEqual(eq.sent, [
+    { payload: { item: 'EQ11/X1', action: 'stop', value: false }, topic: 'EQ11/X1/Pump', _client: { id: ws.clientId } },
+  ]);
+  ws.close();
+  drop(eq, tg, plc);
+});
+
+test('equipment (S2): invalid user signals are dropped one by one, never crash and never reach the card', async () => {
+  const good = { key: 'Temp', label: 'Temp', unit: '°C', min: 0, max: 30, lo: 5, hi: 25 };
+  const bad = [
+    { ...good, key: 'Temp' }, // duplicate of the first
+    { ...good, key: 'Inv', lo: 20, hi: 10 }, // limits out of order
+    { ...good, key: 'Rng', min: 10, max: 10 }, // empty scale
+    { ...good, key: 'Num', max: '30' }, // not a number
+    { ...good, key: 'Band', band: [9, 3] },
+    { ...good, key: 'bad key' },
+    { ...good, key: '__proto__' },
+    { ...good, key: 'Lab', label: 5 },
+    { ...good, key: 'Txt', type: 'bool', texts: ['x'] },
+    { ...good, key: 'Typ', type: 'float' },
+    { ...good, key: 'Run', type: 'bool', texts: ['Off', 'On'], role: 'boss' }, // unknown role: only the role is dropped
+    null,
+    'x',
+    7,
+  ];
+  const eq = create('tessera-equipment', { page: page.id, kind: 'custom', prefix: 'EQ12/X', signals: [good, ...bad] });
+  const many = create('tessera-equipment', {
+    page: page.id,
+    kind: 'custom',
+    prefix: 'EQ12/Y',
+    signals: Array.from({ length: 40 }, (_, i) => ({ key: `S${i}`, label: `S${i}` })),
+  });
+  const none = [null, 'x', {}, 5, [{ nope: 1 }]].map((signals) =>
+    create('tessera-equipment', { page: page.id, kind: 'tank', prefix: 'EQ12/Z', signals }),
+  );
+  const ws = await client();
+  assert.deepEqual(
+    eqState(ws, eq.id).props.signals.map((s) => s.key),
+    ['Temp', 'Run'],
+  );
+  assert.equal('role' in eqState(ws, eq.id).props.signals[1], false);
+  assert.equal(eqState(ws, many.id).props.signals.length, 16, 'at most 16 signals');
+  for (const n of none)
+    assert.equal('signals' in eqState(ws, n.id).props, false, 'nothing valid: the template applies');
+  ws.close();
+  drop(eq, many, ...none);
 });
