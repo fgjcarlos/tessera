@@ -39,6 +39,7 @@ function fakeRED() {
         node.sent = [];
         node.send = (m) => node.sent.push(m);
         node.status = () => {};
+        node.warn = (w) => (node.warnings ||= []).push(String(w));
         node.error = (e) => {
           throw e;
         };
@@ -178,7 +179,7 @@ before(async () => {
 after(() => {
   // A failed assertion can leave a client open: never let that hang the run.
   for (const ws of sockets) ws.terminate();
-  for (const n of nodes.values()) n.emit('close');
+  for (const n of nodes.values()) n.emit('close', false, () => {}); // a tags node's close handler wants its done()
   server.closeAllConnections();
   server.close();
 });
@@ -1362,4 +1363,123 @@ test('extension package: defineWidget rejects widget types outside the name rule
   assert.equal(ext.catalog.label, 'My widget');
   assert.match(ext.url, /^ext\/my-widget\/knob\.js\?v=\w+$/);
   ws.close();
+});
+
+// ------------------------------------------------------------------ equipment (HMI spike #118)
+// close what a test made and forget it, so after() does not close it twice
+const drop = (...ns) =>
+  ns.forEach((n) => {
+    n.emit('close', false, () => {});
+    nodes.delete(n.id);
+  });
+const eqState = (ws, id) => ws.inbox.find((m) => m.t === 'init').widgets.find((x) => x.id === id);
+
+test('equipment: a tank follows the tags <prefix>/<Signal> (no other), with per-tag quality; props carry the clean limits', async () => {
+  const tg = create('tessera-tags', { name: 'EQ1' });
+  const eq = create('tessera-equipment', {
+    page: page.id,
+    label: 'T101',
+    kind: 'tank',
+    prefix: ' EQ1/T101/ ',
+    limits: { O2: { lo: 7, hi: 'x', min: null, bogus: 1, band: [8, 9] }, Nope: { lo: 1 }, Temp: 'x', Feed: { hi: 1 } },
+  });
+  await input(tg, { payload: { 'T101/O2': 5.8, 'T101/Level': 71, 'T101/Other': 1, 'T102/O2': 3 } });
+  const ws = await client();
+  const w = eqState(ws, eq.id);
+  assert.equal(w.type, 'equipment');
+  assert.deepEqual(w.state, { tags: { 'EQ1/T101/O2': { v: 5.8 }, 'EQ1/T101/Level': { v: 71 } } });
+  assert.deepEqual(w.props, {
+    label: 'T101',
+    kind: 'tank',
+    prefix: 'EQ1/T101',
+    limits: { O2: { lo: 7, band: [8, 9] } },
+  });
+  // msg.payload on a wire is not data: values come from the tag table only
+  await input(eq, { payload: 99, topic: 'EQ1/T101/O2' });
+  await input(eq, { payload: { tags: { evil: { v: 1 } } } });
+  await input(tg, { payload: { 'T101/O2': 6.1, 'T101/Feed': true } });
+  await ws.next((m) => m.t === 'state' && m.id === eq.id && m.state.tags['EQ1/T101/O2']?.v === 6.1);
+  await input(tg, { payload: { 'T101/O2': 6.2 }, quality: 'bad' });
+  const bad = await ws.next((m) => m.t === 'state' && m.id === eq.id && m.state.tags['EQ1/T101/O2']?.q === 'bad');
+  assert.deepEqual(bad.state.tags, {
+    'EQ1/T101/O2': { v: 6.2, q: 'bad' },
+    'EQ1/T101/Level': { v: 71 },
+    'EQ1/T101/Feed': { v: true },
+  });
+  await input(tg, { payload: { 'T101/O2': 6.3 } });
+  const good = await ws.next((m) => m.t === 'state' && m.id === eq.id && m.state.tags['EQ1/T101/O2']?.v === 6.3);
+  assert.deepEqual(good.state.tags['EQ1/T101/O2'], { v: 6.3 }, 'a good value clears q');
+  ws.close();
+  drop(eq, tg);
+});
+
+test('equipment: an unknown kind is a tank, a missing tag is simply absent, no prefix follows nothing', async () => {
+  const tg = create('tessera-tags', { name: 'EQ2' });
+  const a = create('tessera-equipment', { page: page.id, kind: 'blower', prefix: 'EQ2/B1' });
+  const none = create('tessera-equipment', { page: page.id, kind: 'tank', prefix: '' });
+  await input(tg, { payload: { 'B1/O2': 8, 'B1/Run': true } });
+  const ws = await client();
+  assert.deepEqual(eqState(ws, a.id).state, { tags: { 'EQ2/B1/O2': { v: 8 } } }, 'Run is not a tank signal');
+  assert.equal(eqState(ws, a.id).props.kind, 'tank');
+  assert.deepEqual(eqState(ws, none.id).state, { tags: {} });
+  ws.close();
+  drop(a, none, tg);
+});
+
+test('equipment: the tags it follows are the signals of the UI table, for each kind', async () => {
+  const { KINDS } = await import('../ui/src/lib/equipment.js');
+  const tg = create('tessera-tags', { name: 'EQ3' });
+  for (const [kind, def] of Object.entries(KINDS)) {
+    const eq = create('tessera-equipment', { page: page.id, kind, prefix: `EQ3/${kind}` });
+    const all = { ...Object.fromEntries(Object.keys(def.signals).map((k) => [`${kind}/${k}`, 1])), [`${kind}/Zzz`]: 1 };
+    await input(tg, { payload: all });
+    const ws = await client();
+    assert.deepEqual(
+      Object.keys(eqState(ws, eq.id).state.tags)
+        .map((t) => t.split('/')[2])
+        .sort(),
+      Object.keys(def.signals).sort(),
+      kind,
+    );
+    ws.close();
+    drop(eq);
+  }
+  drop(tg);
+});
+
+test('equipment: a pump command goes out as { item, action, value } from the action alone; a tank has none', async () => {
+  const pump = create('tessera-equipment', { page: page.id, kind: 'pump', prefix: 'EQ4/P101' });
+  const named = create('tessera-equipment', { page: page.id, kind: 'pump', prefix: 'EQ4/P102', topic: 'pump2' });
+  const tank = create('tessera-equipment', { page: page.id, kind: 'tank', prefix: 'EQ4/T101' });
+  const bare = create('tessera-equipment', { page: page.id, kind: 'pump', prefix: '' });
+  const ws = await client();
+  ws.sendEvent(pump.id, 'command', { action: 'start', value: false }); // the browser's value is not used
+  ws.sendEvent(pump.id, 'command', { action: 'stop' });
+  ws.sendEvent(named.id, 'command', { action: 'start' });
+  for (const bad of [{ action: 'toggle' }, { action: '' }, {}, { action: { x: 1 } }, null, 'start'])
+    ws.sendEvent(pump.id, 'command', bad);
+  ws.sendEvent(pump.id, 'click', { action: 'start' });
+  ws.sendEvent(tank.id, 'command', { action: 'start' });
+  ws.sendEvent(bare.id, 'command', { action: 'start' });
+  await sleep(250);
+  assert.deepEqual(pump.sent, [
+    {
+      payload: { item: 'EQ4/P101', action: 'start', value: true },
+      topic: 'EQ4/P101/Run',
+      _client: { id: ws.clientId },
+    },
+    {
+      payload: { item: 'EQ4/P101', action: 'stop', value: false },
+      topic: 'EQ4/P101/Run',
+      _client: { id: ws.clientId },
+    },
+  ]);
+  assert.deepEqual(named.sent, [
+    { payload: { item: 'EQ4/P102', action: 'start', value: true }, topic: 'pump2', _client: { id: ws.clientId } },
+  ]);
+  assert.deepEqual([tank.sent, bare.sent], [[], []]);
+  assert.match(tank.warnings[0], /command refused/);
+  assert.equal(pump.warnings.length, 6, 'each refused command is logged');
+  ws.close();
+  drop(pump, named, tank, bare);
 });

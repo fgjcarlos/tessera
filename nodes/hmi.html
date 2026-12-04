@@ -1,4 +1,4 @@
-<!-- ============ node set `tessera-hmi`: synoptic -->
+<!-- ============ node set `tessera-hmi`: synoptic, equipment -->
 <script type="text/javascript">
 (function () {
   // Each type is registered with a literal name and an inline definition:
@@ -100,6 +100,50 @@
       this.editor.resize();
     },
   });
+  RED.nodes.registerType('tessera-equipment', {
+    category: 'tessera',
+    color: '#2dd4bf',
+    defaults: {
+      name: { value: '' },
+      page: { value: '', type: 'tessera-page', required: true },
+      order: { value: 0 },
+      col: { value: '' },
+      row: { value: '' },
+      hideOn: { value: [] },
+      locked: { value: false },
+      phoneOrder: { value: '' },
+      phoneHeight: { value: '' },
+      width: { value: 3 },
+      height: { value: 2 },
+      label: { value: '' },
+      topic: { value: '' },
+      region: { value: 'main' },
+      kind: { value: 'tank' },
+      prefix: { value: '' },
+      limits: { value: {} },
+    },
+    inputs: 1,
+    outputs: 1,
+    icon: 'font-awesome/fa-tint',
+    paletteLabel: 'equipment',
+    label: function () {
+      return this.name || this.label || this.prefix || 'equipment';
+    },
+    oneditprepare: function () {
+      commonRows(this, { name: false }); // its Name row sits after Topic
+      $('#node-input-limits-text').val(JSON.stringify(this.limits || {}, null, 2));
+    },
+    oneditsave: function () {
+      const text = $('#node-input-limits-text').val().trim();
+      try {
+        const limits = text ? JSON.parse(text) : {};
+        if (!limits || typeof limits !== 'object' || Array.isArray(limits)) throw new Error('an object, like { "O2": { "lo": 7 } }');
+        this.limits = limits;
+      } catch (err) {
+        RED.notify('Equipment: the limits are not valid JSON (' + err.message + '), the previous ones were kept', 'error');
+      }
+    },
+  });
 })();
 </script>
 
@@ -136,4 +180,43 @@
   </ul>
   <h3>Diagram</h3>
   <p>Until the visual editor arrives the diagram is JSON (schema <code>v: 1</code>: <code>canvas</code> and <code>items</code> of type symbol, pipe, text, value, command or image). The dialog checks it as you type. Limits, fixed: 256 KB, 500 items, 8 bindings per item, 16 rules per binding, 64 points per pipe, 500 distinct tags, a canvas of 10000 × 10000, texts of 200 characters. A diagram over a limit or invalid is <b>rejected whole</b>: the node turns red with the reason, the tile shows it, and the rest of the dashboard keeps working.</p>
+</script>
+
+<script type="text/html" data-template-name="tessera-equipment">
+  <div class="form-row"><label for="node-input-page">Page</label><input type="text" id="node-input-page"></div>
+  <div class="form-row"><label for="node-input-label">Label</label><input type="text" id="node-input-label" placeholder="T101"></div>
+  <div class="form-row">
+    <label for="node-input-kind">Kind</label>
+    <select id="node-input-kind" style="width:180px"><option value="tank">Culture tank</option><option value="pump">Pump</option></select>
+  </div>
+  <div class="form-row"><label for="node-input-prefix">Tag prefix</label><input type="text" id="node-input-prefix" placeholder="RAS1/T101"></div>
+  <div data-tessera-rows></div>
+  <div class="form-row"><label for="node-input-topic">Topic</label><input type="text" id="node-input-topic" placeholder="msg.topic of the pump commands (default: prefix/Run)"></div>
+  <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
+  <div class="form-row" style="margin-bottom:4px"><label for="node-input-limits-text" style="width:auto">Scales and limits (JSON, optional)</label></div>
+  <div class="form-row"><textarea id="node-input-limits-text" rows="7" spellcheck="false" style="width:100%;font-family:monospace;font-size:12px" placeholder='{ "O2": { "lo": 7, "lolo": 6, "band": [7.5, 10] } }'></textarea></div>
+</script>
+
+<script type="text/html" data-help-name="tessera-equipment">
+  <p>A card for one piece of equipment, built from a <b>tag prefix</b>: ISA-101 greys, colour only for what is abnormal, analog bars with limit ticks, inline trends and a faceplate that opens when the card is clicked. The tags are <code>&lt;prefix&gt;/&lt;Signal&gt;</code> of a <i>tessera-tags</i> node, e.g. <code>RAS1/T101/O2</code>; the prefix identifies the equipment.</p>
+  <h3>Kinds and signals</h3>
+  <ul>
+    <li><b>Culture tank</b>: <code>O2</code> (mg/L, the main reading), <code>Temp</code> (°C), <code>Level</code> (%), <code>Feed</code> (true when the feeder runs). Read-only.</li>
+    <li><b>Pump</b>: <code>Run</code> (boolean), <code>Fault</code> (boolean, a true value is a priority 1 alarm), <code>Speed</code> (%), <code>Current</code> (A). The faceplate has Start and Stop (with a confirmation).</li>
+  </ul>
+  <p>A tag that does not exist shows as <code>—</code>; a tag with bad quality shows no value and one that went stale shows its last value marked as stale. Neither is an alarm.</p>
+  <h3>Inputs</h3>
+  <dl class="message-properties">
+    <dt class="optional">ui <span class="property-type">object</span></dt>
+    <dd>Overrides a widget property (e.g. <code>{ label }</code>). <code>msg.payload</code> on the wire is <b>not</b> data: values come only from the tags.</dd>
+  </dl>
+  <h3>Outputs</h3>
+  <dl class="message-properties">
+    <dt>payload <span class="property-type">object</span></dt>
+    <dd>Pump only: <code>{ item, action, value }</code> when an operator confirms Start or Stop: <code>item</code> is the prefix, <code>action</code> is <code>start</code> or <code>stop</code> and <code>value</code> is <code>true</code> or <code>false</code>. <code>topic</code> is the node's topic, or <code>&lt;prefix&gt;/Run</code>; <code>_client.id</code> is the browser. Wire it to whatever writes to the PLC.</dd>
+  </dl>
+  <h3>Scales and limits</h3>
+  <p>Each numeric signal has built-in defaults. Override them per signal with <code>min</code>, <code>max</code> (the bar's scale), <code>lolo</code>, <code>lo</code>, <code>hi</code>, <code>hihi</code> (a value beyond <code>lo</code>/<code>hi</code> is a priority 3 alarm, beyond <code>lolo</code>/<code>hihi</code> priority 2; <code>null</code> switches a limit off) and <code>band</code> (the normal range, <code>[from, to]</code>).</p>
+  <h3>Trends</h3>
+  <p>The trends show the last 5 minutes and are kept <b>in the browser only</b>: nothing is stored on the server, and a reload starts them again.</p>
 </script>

@@ -60,12 +60,14 @@ test('every widget type has `tag` in its defaults and a Tag field, except the bu
   page,
 }) => {
   await openTesseraSidebar(page);
-  // not widgets with a value: the app, the page, the tags node, notifications and sections (a frame), and the synoptic
-  // (its tags come from its diagram, it has no `tag`)
+  // not widgets with a value: the app, the page, the tags node, notifications and sections (a frame), the synoptic and the
+  // equipment widget (their tags come from the diagram and the prefix, they have no `tag`)
   const types = await page.evaluate(() => {
     const widgets = RED.nodes.registry
       .getNodeTypes()
-      .filter((t) => /^tessera-/.test(t) && !/^tessera-(base|page|tags|notification|section|synoptic)$/.test(t));
+      .filter(
+        (t) => /^tessera-/.test(t) && !/^tessera-(base|page|tags|notification|section|synoptic|equipment)$/.test(t),
+      );
     const has = (t) => 'tag' in RED.nodes.getType(t).defaults;
     return { without: widgets.filter((t) => !has(t)), withTag: widgets.filter(has).length };
   });

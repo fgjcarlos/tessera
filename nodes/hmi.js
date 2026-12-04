@@ -46,6 +46,22 @@ module.exports = function (RED) {
       `tessera synoptic: command refused (${why})${typeof item === 'string' ? `: ${item.slice(0, 40)}` : ''}`,
     );
 
+  // msg.payload on a wire is not data for the widgets of this set (only msg.ui is): values come from the tag table,
+  // topic = tag name. Both fill `state.tags` as { name: { v, q } } (q only while it is bad or stale).
+  function tagInput(msg, w) {
+    if (!w.fromTag) return;
+    w.setState({ tags: { ...w.state.tags, [msg.topic]: { ...w.state.tags[msg.topic], v: msg.payload } } }, msg);
+  }
+  function tagQuality(w, name, q) {
+    const { q: _, ...rest } = w.state.tags[name] || {};
+    const next = q ? { ...rest, q } : rest;
+    const all = { ...w.state.tags };
+    if (Object.keys(next).length) all[name] = next;
+    else delete all[name];
+    w.state = { tags: all };
+    hub.coalesce(w);
+  }
+
   // The only data path is the tag table: tags come from the diagram (bind and cmd), no `tag` of its own.
   defineWidget('tessera-synoptic', {
     props: (c) => {
@@ -66,20 +82,8 @@ module.exports = function (RED) {
       if (r.error) w.node.status({ fill: 'red', shape: 'dot', text: r.error });
       w.node.on('close', () => w.timers.forEach(clearTimeout));
     },
-    input(msg, w) {
-      // msg.payload on a wire is not data here (only msg.ui is): values come from the tag table, topic = tag name
-      if (!w.fromTag) return;
-      w.setState({ tags: { ...w.state.tags, [msg.topic]: { ...w.state.tags[msg.topic], v: msg.payload } } }, msg);
-    },
-    quality(w, name, q) {
-      const { q: _, ...rest } = w.state.tags[name] || {};
-      const next = q ? { ...rest, q } : rest;
-      const all = { ...w.state.tags };
-      if (Object.keys(next).length) all[name] = next;
-      else delete all[name];
-      w.state = { tags: all };
-      hub.coalesce(w);
-    },
+    input: tagInput,
+    quality: tagQuality,
     // A command (DESIGN.md §4): the browser names the item and (to ask for a number) a value; the action, the fixed
     // value and the tag come from the stored diagram, never from the browser. `cmd.roles` is reserved for #84.
     event(ev, value, w, clientId) {
@@ -112,6 +116,68 @@ module.exports = function (RED) {
         timer.unref();
         w.timers.add(timer);
       } // goto: the browser navigates, nothing is sent
+    },
+  });
+
+  // ------------------------------------------------------------------ equipment (HMI spike #118)
+  // One widget per piece of equipment: the tags are `<prefix>/<Signal>` for the signals of its kind (the same table is
+  // in ui/src/lib/equipment.js, with the scales and limits; test/runtime.test.js checks both agree). No WebSocket or
+  // message-contract change: the tags reach it through the hub like the synoptic's, and a pump command leaves as
+  // { item, action, value } on the node's output, like a synoptic command.
+  const SIGNALS = {
+    tank: { num: ['O2', 'Temp', 'Level'], bool: ['Feed'] },
+    pump: { num: ['Speed', 'Current'], bool: ['Run', 'Fault'] },
+  };
+  const kindOf = (c) => (SIGNALS[c.kind] ? c.kind : 'tank');
+  const prefixOf = (c) =>
+    String(c.prefix ?? '')
+      .trim()
+      .replace(/^\/+|\/+$/g, '');
+  // `limits` { O2: { lo: 7, hi: null, band: [7.5, 10] } }: only numbers (null switches a limit off) of the known numeric signals
+  const num = (x) => typeof x === 'number' && Number.isFinite(x);
+  function cleanLimits(kind, raw) {
+    const out = {};
+    for (const sig of SIGNALS[kind].num) {
+      const o = raw?.[sig];
+      if (!o || typeof o !== 'object') continue;
+      const l = {};
+      for (const k of ['min', 'max']) if (num(o[k])) l[k] = o[k];
+      for (const k of ['lolo', 'lo', 'hi', 'hihi']) if (num(o[k]) || o[k] === null) l[k] = o[k];
+      if (o.band === null || (Array.isArray(o.band) && o.band.length === 2 && o.band.every(num))) l.band = o.band;
+      if (Object.keys(l).length) out[sig] = l;
+    }
+    return out;
+  }
+
+  defineWidget('tessera-equipment', {
+    props: (c) => ({
+      label: c.label || '',
+      kind: kindOf(c),
+      prefix: prefixOf(c),
+      limits: cleanLimits(kindOf(c), c.limits),
+    }),
+    initial: () => ({ tags: {} }),
+    tags: (c) => {
+      const prefix = prefixOf(c);
+      const s = SIGNALS[kindOf(c)];
+      return prefix ? [...s.num, ...s.bool].map((sig) => `${prefix}/${sig}`) : [];
+    },
+    setup(w) {
+      if (!prefixOf(w.config)) w.node.status({ fill: 'red', shape: 'ring', text: 'no prefix' });
+    },
+    input: tagInput,
+    quality: tagQuality,
+    // The browser only names the action (start or stop, a pump only); the item and the value are ours.
+    event(ev, value, w, clientId) {
+      if (ev !== 'command') return;
+      const action = value && typeof value === 'object' ? value.action : undefined;
+      const prefix = prefixOf(w.config);
+      const pump = kindOf(w.config) === 'pump';
+      if (!pump || !prefix || (action !== 'start' && action !== 'stop'))
+        return w.node.warn(`tessera equipment: command refused (${pump ? 'not start or stop' : 'not a pump'})`);
+      w.emit({ item: prefix, action, value: action === 'start' }, clientId, {
+        topic: w.config.topic || `${prefix}/Run`,
+      });
     },
   });
 };

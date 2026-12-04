@@ -461,6 +461,38 @@ export const CATALOG = {
       tags: { 'PLC1/Tank1_Level': { v: 68 }, 'PLC1/P101_Run': { v: true }, 'PLC1/V101_Open': { v: false } },
     }),
   },
+  // Spike (#118, direction D/E): one widget per piece of equipment; its signals are the tags `<prefix>/<Signal>`.
+  // The per-kind signal table, scales and limits are in ./equipment.js; `limits` (per-signal overrides) is edited as
+  // JSON in the Node-RED dialog and is not a catalog prop, like the synoptic's diagram.
+  equipment: {
+    category: 'hmi',
+    style: [],
+    inline: ['label'],
+    tags: ['equipment', 'hmi', 'scada', 'isa-101', 'faceplate', 'module', 'tank', 'pump', 'process', 'aquaculture'],
+    label: 'Equipment',
+    icon: 'cylinder',
+    description: 'A tank or pump card from a tag prefix, with a faceplate',
+    size: [3, 2],
+    outputs: 1,
+    messages: {
+      input:
+        'no data on msg.payload: values come only from the tags <prefix>/<Signal> (tessera-tags). tank: O2, Temp, Level, Feed; pump: Run, Fault, Speed, Current. A missing tag shows —; bad or stale quality is shown per signal. msg.ui overrides widget props',
+      output:
+        'pump only: when an operator confirms Start or Stop in the faceplate: { item: prefix, action: "start" | "stop", value: true | false }, topic = the node topic or <prefix>/Run, _client.id = that browser. A tank has no commands',
+    },
+    props: { label: 'T101', kind: 'tank', prefix: 'RAS1/T101' },
+    sample: () => ({
+      tags: {
+        'RAS1/T101/O2': { v: 9.1 },
+        'RAS1/T101/Temp': { v: 13.8 },
+        'RAS1/T101/Level': { v: 74 },
+        'RAS1/T101/Feed': { v: true },
+        'RAS1/T101/Run': { v: true },
+        'RAS1/T101/Speed': { v: 62 },
+        'RAS1/T101/Current': { v: 21.5 },
+      },
+    }),
+  },
   template: {
     category: 'advanced',
     style: ['frame'],
@@ -844,6 +876,27 @@ const passthru = {
 export const FIELDS = {
   // the diagram is edited as JSON in the Node-RED dialog until the visual editor (#114)
   synoptic: [{ ...label, placeholder: 'optional' }, topic],
+  equipment: [
+    label,
+    {
+      key: 'kind',
+      label: 'Kind',
+      type: 'segmented',
+      group: 'Content',
+      options: [
+        { value: 'tank', label: 'Culture tank' },
+        { value: 'pump', label: 'Pump' },
+      ],
+    },
+    {
+      key: 'prefix',
+      label: 'Tag prefix',
+      type: 'text',
+      group: 'Content',
+      placeholder: 'RAS1/T101',
+    },
+    topic,
+  ],
   stat: [label, icon, unit, decimals, ...thresholds],
   text: [
     { ...label, placeholder: 'optional' },
@@ -1290,8 +1343,8 @@ const tagField = {
   placeholder: 'e.g. PLC1/P101_Run',
 };
 // No `tag` for what shows no value (S17): a section (frame), a notification and a button ignore msg.payload, so the
-// hub does not bind them either; a synoptic takes its tags from its diagram (several, #112). Mirrors the `tag` default missing from their registerType in nodes/*.html.
-const NO_TAG = ['section', 'notification', 'button', 'synoptic'];
+// hub does not bind them either; a synoptic takes its tags from its diagram (several, #112), an equipment widget from its prefix. Mirrors the `tag` default missing from their registerType in nodes/*.html.
+const NO_TAG = ['section', 'notification', 'button', 'synoptic', 'equipment'];
 // Added to FIELDS here, after every widget's own list is built, rather than repeated in each of them.
 for (const [type, fields] of Object.entries(FIELDS)) if (!NO_TAG.includes(type)) fields.push(tagField);
 

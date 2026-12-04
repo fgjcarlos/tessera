@@ -60,6 +60,25 @@ test('synoptic (#112): the hmi category, set tessera-hmi, minimal fields, and a 
   assert.deepEqual(Object.keys(s.sample().tags).sort(), r.tags.sort());
 });
 
+test('equipment (#118 spike): the hmi category and set, a prefix and kind to edit, no `tag`, messages for input and output', async () => {
+  const { CATALOG, FIELDS, nodeSet, newWidget } = await load();
+  const e = CATALOG.equipment;
+  assert.equal(e.category, 'hmi');
+  assert.equal(nodeSet('equipment'), 'tessera-hmi');
+  assert.equal(e.outputs, 1);
+  assert.ok(e.messages.input && e.messages.output);
+  assert.deepEqual(
+    FIELDS.equipment.map((f) => f.key),
+    ['label', 'kind', 'prefix', 'topic'],
+  );
+  assert.deepEqual(newWidget('equipment', 'p1', 'new-1').props, { label: 'T101', kind: 'tank', prefix: 'RAS1/T101' });
+  const { KINDS } = await import('../ui/src/lib/equipment.js');
+  assert.deepEqual(
+    FIELDS.equipment.find((f) => f.key === 'kind').options.map((o) => o.value),
+    Object.keys(KINDS),
+  );
+});
+
 test('synoptic sample: every pipe end touches a port of a core symbol', async () => {
   const { SAMPLE_DIAGRAM } = await load();
   const fs = require('node:fs');

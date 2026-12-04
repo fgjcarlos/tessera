@@ -51,7 +51,7 @@ test('widget fields and props map to config keys the editor defines', async () =
 });
 
 // no `tag` of their own: no value to bind (button, notification, section) or the tags come from the diagram (synoptic, #112)
-const NO_TAG = ['button', 'notification', 'section', 'synoptic'];
+const NO_TAG = ['button', 'equipment', 'notification', 'section', 'synoptic'];
 
 test('tag (#158): an optional config key of every grid widget, and the tessera-tags node is described', async () => {
   const { buildCatalog } = await load();
@@ -113,7 +113,7 @@ test('synoptic (#112): in the hmi set, no `tag`, a diagram object in its config,
     {
       name: 'tessera-hmi',
       core: false,
-      types: ['tessera-synoptic'],
+      types: ['tessera-synoptic', 'tessera-equipment'],
     },
   );
   assert.equal(c.schemaVersion, 1, 'additive: no schema bump');
