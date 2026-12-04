@@ -1,0 +1,51 @@
+---
+// The table of one category of core symbols, read from the manifests (`ui/symbols/core/*.json`) at build time.
+const { category } = Astro.props;
+const all = Object.values(import.meta.glob('../../../ui/symbols/core/*.json', { eager: true, import: 'default' }));
+const symbols = all.filter((m) => m.category === category);
+---
+
+<table>
+  <thead>
+    <tr>
+      <th>Symbol</th>
+      <th>Size</th>
+      <th>Props</th>
+      <th>Ports</th>
+    </tr>
+  </thead>
+  <tbody>
+    {symbols.map((m) => (
+      <tr>
+        <td>
+          <code>core/{m.id}</code>
+          <br />
+          {m.label}
+        </td>
+        <td>
+          {m.size[0]} × {m.size[1]}
+        </td>
+        <td>
+          {m.props.length
+            ? m.props.map((p, i) => (
+                <>
+                  {i > 0 && ', '}
+                  <code>{p.name}</code> ({p.type})
+                </>
+              ))
+            : '—'}
+        </td>
+        <td>
+          {m.ports.length
+            ? m.ports.map((p, i) => (
+                <>
+                  {i > 0 && ', '}
+                  <code>{p.id}</code> ({p.dir})
+                </>
+              ))
+            : '—'}
+        </td>
+      </tr>
+    ))}
+  </tbody>
+</table>
