@@ -86,7 +86,22 @@ function problems(id, svg, manifestJson) {
   return out;
 }
 
-const CORE_IDS = ['fan', 'heat-exchanger', 'isa-bubble', 'motor', 'pump', 'stack-light', 'tank', 'valve'];
+const CORE_IDS = [
+  'compressor',
+  'conveyor',
+  'cylinder',
+  'fan',
+  'heat-exchanger',
+  'isa-bubble',
+  'motor',
+  'pump',
+  'silo',
+  'stack-light',
+  'tank',
+  'valve',
+  'valve-manual',
+  'valve-onoff',
+];
 const coreIds = () =>
   fs
     .readdirSync(CORE)
@@ -94,7 +109,7 @@ const coreIds = () =>
     .map((f) => f.slice(0, -4))
     .sort();
 
-test('core symbols: the 8 of #113, every one conforming to the format and the style rules', () => {
+test('core symbols: the 14 of #113 so far, every one conforming to the format and the style rules', () => {
   assert.deepEqual(coreIds(), CORE_IDS);
   for (const id of CORE_IDS) assert.deepEqual(problems(id, read(id, 'svg'), read(id, 'json')), []);
   // the props the #112 viewer, the example and the docs rely on
@@ -103,6 +118,36 @@ test('core symbols: the 8 of #113, every one conforming to the format and the st
   assert.deepEqual(names('pump'), ['running', 'fault']);
   assert.deepEqual(names('valve'), ['open', 'level', 'fault']);
   assert.deepEqual(names('stack-light'), ['red', 'amber', 'green']);
+});
+
+test('equipment (T2): each new symbol animates with the parts and props the viewer supports', () => {
+  // [parts it must have, props it must declare, in manifest order]
+  const spec = {
+    silo: [
+      ['level', 'value'],
+      ['level', 'value', 'fault'],
+    ],
+    'valve-manual': [['flow'], ['open', 'fault']],
+    'valve-onoff': [
+      ['flow', 'level'],
+      ['open', 'level', 'fault'],
+    ],
+    compressor: [['rotor'], ['running', 'fault']],
+    conveyor: [
+      ['rotor', 'flow'],
+      ['running', 'fault'],
+    ],
+    cylinder: [['level'], ['level', 'fault']],
+  };
+  for (const [id, [parts, props]] of Object.entries(spec)) {
+    const svg = read(id, 'svg');
+    for (const p of parts) assert.match(svg, new RegExp(`data-part="${p}"`), `${id}: ${p}`);
+    assert.deepEqual(
+      JSON.parse(read(id, 'json')).props.map((p) => p.name),
+      props,
+      id,
+    );
+  }
 });
 
 test("lamp (S9): the stack light's three lamps are lamp parts, lit by their number prop, and the sanitiser keeps the part", () => {

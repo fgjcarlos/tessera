@@ -1,0 +1,16 @@
+{
+  "id": "valve-onoff",
+  "label": "On/off valve",
+  "category": "equipment",
+  "tags": ["actuated", "pneumatic", "line", "shutoff", "isolation"],
+  "size": [60, 70],
+  "ports": [
+    { "id": "in", "x": 0, "y": 0.714, "dir": "w" },
+    { "id": "out", "x": 1, "y": 0.714, "dir": "e" }
+  ],
+  "props": [
+    { "name": "open", "type": "boolean" },
+    { "name": "level", "type": "number" },
+    { "name": "fault", "type": "boolean" }
+  ]
+}
