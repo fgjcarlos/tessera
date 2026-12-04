@@ -15,6 +15,9 @@ alarm lights the whole drawing. All symbols are original drawings (no third-part
 - **Process axis `y = 50`**: inlets and outlets of in-line equipment (pump inlet, fan, valve, heat-exchanger tubes) sit on
   it, so symbols line up when placed side by side. **Base `y = 90`**: rotating equipment stands on a 44 × 6 base plate
   from `y = 84` to 90. Vertical vessels and instruments use their own box (tank 80 × 120, bubble 60 × 60).
+- **Nozzles** are **8 units wide** (two walls 8 apart, centred on the port) and end in a **16-unit flange**, the width the
+  viewer's pipes (wall 8) meet without a reducer: tank, pump (inlet and outlet). A port sits on the flange line, at the
+  nozzle's axis.
 - Boxes in use: pump, motor, fan 80 × 90; control valve 60 × 70; tank 80 × 120; heat exchanger 100 × 100; ISA bubble
   60 × 60; stack light 40 × 100.
 - A new symbol of a known kind reuses its box; ports go to the edge of the box, as normalised `x`/`y` in the manifest
@@ -45,7 +48,8 @@ alarm lights the whole drawing. All symbols are original drawings (no third-part
 
 ## Parts
 
-`data-part` is the only hook the viewer has (all CSS lives in the widget): `body`, `fill`, `level`, `rotor`, `flow`, `value`.
+`data-part` is the only hook the viewer has (all CSS lives in the widget): `body`, `fill`, `level`, `rotor`, `flow`, `value`,
+`lamp`. The viewer animates them (one shared loop, off under `prefers-reduced-motion`); a symbol never carries motion.
 
 - `body`: contour and detail strokes, state colour.
 - `fill`: tint and highlights, `stroke="none"`.
@@ -53,16 +57,20 @@ alarm lights the whole drawing. All symbols are original drawings (no third-part
   stroke (a meniscus line) would be squashed. Needs a `number` prop `level`. The control valve's diaphragm uses it for the
   stem position.
 - `rotor`: spins around its **bounding-box centre**: circles, or shapes with 4- or 6-fold symmetry. No 3-blade impellers
-  (they wobble). Needs a `boolean` prop `running`.
+  (they wobble). Needs a `boolean` prop `running`. It spins up and coasts down with inertia; a diagram may also bind a
+  numeric `speed` (0 to 1, by `span`: a drive) without the manifest declaring it.
 - `flow`: dashed lines animated while `is-running` or `is-open`. **The dash period must divide 16** (the keyframe shifts
   16): `4 4`, `3 5`, `6 10`, `8 8`, `10 6`. Needs a `boolean` prop `running` or `open`.
 - `value`: a `<text>` the viewer fills with the formatted value; **one per symbol** (the same text goes in every value
   node), empty in the file. Static labels (the `M` of a motor, the `101` of the bubble) are plain `<text>` without a part.
   Needs a `text` prop `value`.
-- **Lamps** (stack light): one state colour is not enough for three lamps, so a lamp is a `fill` part whose colour is a
-  token (`--hmi-alarm-1`, `--hmi-alarm-2`, `--hmi-normal`) and whose `fill-opacity` follows a numeric prop:
-  `calc(.14 + .86 * var(--sym-red, 0))`. Declare the props as `number` (a `boolean` only sets a class). A boolean tag also
-  lights them (`true` → 1).
+- **Lamps** (`data-part="lamp"`): one state colour is not enough for three lamps, so a lamp has its own colour from a
+  token (`--hmi-alarm-1`, `--hmi-alarm-2`, `--hmi-normal`) and its `fill-opacity` follows a numeric prop. Markup:
+  `<rect data-part="lamp" stroke="none" style="color: var(--hmi-alarm-1); fill: currentColor; fill-opacity: calc(0.14 + 0.86 * var(--sym-red, 0))">`.
+  It must be **fill-only** and set the token through `color` with `fill: currentColor`: the viewer's glow (a two-layer
+  `drop-shadow`) follows `currentColor` and the lamp's own alpha, so an unlit lamp barely glows. Declare the props as
+  `number` (a `boolean` only sets a class). A boolean tag also lights them (`true` → 1). The tint of the housing around a
+  lamp stays a `fill` part.
 
 ## Format limits
 

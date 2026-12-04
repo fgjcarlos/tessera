@@ -23,7 +23,7 @@ test('a tag change moves the tank level and text and the pump; bad quality is pe
   request,
 }) => {
   const tank = item(page, 'value'); // the valve has a level part too (its stem)
-  const lamp = cell(page).locator('.sy-item:has(rect[data-part="fill"])'); // only the stack light has a rect fill
+  const lamp = item(page, 'lamp'); // only the stack light has lamp parts
   const pump = item(page, 'rotor');
   const valve = item(page, 'flow');
   await expect(tank.locator('[data-part="value"]')).toHaveText('62%');
@@ -31,7 +31,8 @@ test('a tag change moves the tank level and text and the pump; bad quality is pe
   await expect(pump).toHaveClass(/is-running/);
   await expect(valve).toHaveClass(/is-open/);
   await expect(lamp).toHaveAttribute('style', /--sym-green:\s*1;/); // a boolean tag lights a numeric lamp
-  await expect(cell(page).locator('.sy-pipe.flow')).toHaveCount(1); // p1 flows while Run is on
+  const dots = cell(page).locator('.sy-dots'); // the flow dots of p1: faded in by the motion loop while Run is on
+  await expect(dots).toHaveCSS('opacity', '1');
   await expect(cell(page).locator('.is-bad')).toHaveCount(0);
 
   await inject(request, 'e2e_syn_off');
@@ -39,7 +40,7 @@ test('a tag change moves the tank level and text and the pump; bad quality is pe
   await expect(tank).toHaveAttribute('style', /--sym-level:\s*0\.2;/);
   await expect(pump).not.toHaveClass(/is-running/);
   await expect(lamp).toHaveAttribute('style', /--sym-green:\s*0;/);
-  await expect(cell(page).locator('.sy-pipe.flow')).toHaveCount(0);
+  await expect(dots).toHaveCSS('opacity', '0');
 
   // bad quality on Fill only: the tank shows no data, the pump and the valve keep their state
   await inject(request, 'e2e_syn_bad');
@@ -52,6 +53,69 @@ test('a tag change moves the tank level and text and the pump; bad quality is pe
   await inject(request, 'e2e_syn_on');
   await expect(tank).not.toHaveClass(/is-bad/);
   await expect(tank.locator('[data-part="value"]')).toHaveText('62%');
+});
+
+// #113 (S9): the loop spins a running rotor up and coasts it down, and the level eases (a registered --lv). With the user's
+// reduced-motion setting nothing moves and the end state is drawn at once.
+const rotor = (page) => item(page, 'rotor').locator('[data-part="rotor"]');
+const angle = (page) => rotor(page).evaluate((el) => parseFloat(el.style.rotate) || 0);
+
+test('motion: a running pump spins with inertia and coasts to a stop; the level settles on its value', async ({
+  page,
+  request,
+}) => {
+  const level = item(page, 'value').locator('[data-part="level"]');
+  await expect(level).toHaveCSS('scale', '1 0.62');
+  await expect
+    .poll(
+      async () =>
+        new Set([
+          await angle(page),
+          await page.waitForTimeout(120).then(() => angle(page)),
+          await page.waitForTimeout(120).then(() => angle(page)),
+        ]).size,
+    )
+    .toBeGreaterThan(1); // the rotor transform changes over time
+
+  await inject(request, 'e2e_syn_off');
+  await expect(level).toHaveCSS('scale', '1 0.2');
+  await expect(item(page, 'rotor')).not.toHaveClass(/is-running/);
+  const still = async () => (await angle(page)) === (await page.waitForTimeout(400).then(() => angle(page)));
+  await expect.poll(still, { timeout: 15000 }).toBe(true); // coasted down, it holds its angle
+});
+
+test.describe('reduced motion', () => {
+  test.use({ reducedMotion: 'reduce' });
+
+  test('nothing moves: no rotor transform over time, the dots and the level are drawn in their end state', async ({
+    page,
+  }) => {
+    await expect(item(page, 'rotor')).toHaveClass(/is-running/);
+    await expect(cell(page).locator('.sy-dots')).toHaveCSS('opacity', '1'); // flowing, shown, not moving
+    await expect(item(page, 'value').locator('[data-part="level"]')).toHaveCSS('scale', '1 0.62');
+    await page.waitForTimeout(600);
+    expect(await angle(page)).toBe(0);
+    expect(
+      await cell(page)
+        .locator('.sy-dots')
+        .evaluate((el) => el.style.strokeDashoffset),
+    ).toMatch(/^-?0(px)?$/);
+  });
+});
+
+// #113 (S11): the node SYS of the fixture goes stale 1.5 s after its last message
+test('a stale tag keeps its last value, dimmed; only bad shows "—"', async ({ page, request }) => {
+  const age = cell(page).locator('.sy-item:has(.sy-val)');
+  await expect(age).toContainText('21.5');
+  await expect(age).toHaveClass(/is-stale/);
+  await expect(age).toContainText('21.5');
+  await expect(age).not.toHaveClass(/is-bad/);
+  await expect(age).toHaveCSS('opacity', '0.6');
+
+  await inject(request, 'e2e_syn_temp_bad');
+  await expect(age).toHaveClass(/is-bad/);
+  await expect(age).not.toHaveClass(/is-stale/);
+  await expect(age).toContainText('—');
 });
 
 test('a browser opened later gets the tag state, including the quality, in init', async ({ page, request }) => {

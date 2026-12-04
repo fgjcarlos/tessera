@@ -86,8 +86,8 @@ export const SAMPLE_DIAGRAM = {
       type: 'pipe',
       kind: 'pipe',
       pts: [
-        [212, 151],
-        [212, 106],
+        [216, 151],
+        [216, 106],
         [270, 106],
       ],
       bind: { flow: { tag: 'PLC1/V101_Open' } },

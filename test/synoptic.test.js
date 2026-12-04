@@ -233,6 +233,53 @@ test('cleanDiagram: the limits themselves are accepted (500 items, 8 bindings, 1
   assert.equal(cleanDiagram(one).error, undefined);
 });
 
+test('cleanDiagram (S9): a pipe `flow` is a boolean or a number scaled by k, off and span; kinds pipe, belt and signal keep it', () => {
+  const raw = ex();
+  const flow = { tag: 'PLC1/FT101', k: 0.1, off: 2, span: [0, 160], fmt: { dec: 0, unit: 'm³/h' } };
+  raw.items[2].bind = { flow };
+  raw.items.push({
+    id: 'l2',
+    type: 'pipe',
+    kind: 'belt',
+    pts: [
+      [0, 0],
+      [10, 0],
+    ],
+    bind: { flow: { tag: 'PLC1/B1' } },
+  });
+  raw.items.push({
+    id: 'l3',
+    type: 'pipe',
+    kind: 'signal',
+    pts: [
+      [0, 0],
+      [10, 0],
+    ],
+    bind: { flow: { tag: 'PLC1/B2' } },
+  });
+  const r = cleanDiagram(raw);
+  assert.equal(r.error, undefined);
+  assert.deepEqual(r.diagram.items[2].bind, { flow });
+  assert.deepEqual(
+    r.diagram.items.slice(-2).map((i) => [i.kind, Object.keys(i.bind)]),
+    [
+      ['belt', ['flow']],
+      ['signal', ['flow']],
+    ],
+  );
+  assert.ok(r.tags.includes('PLC1/FT101') && r.tags.includes('PLC1/B1'), "its tags are the diagram's tags");
+  bad((d) => (d.items[2].bind.flow.span = [160, 0]), /item l1 bind\.flow\.span needs min below max/);
+  bad((d) => (d.items[2].bind.flow.span = [0]), /item l1 bind\.flow\.span must be \[min, max\]/);
+  bad((d) => (d.items[2].bind.flow.k = '0.1'), /item l1 bind\.flow\.k must be a number/);
+  bad((d) => (d.items[2].bind.flow.tag = ' '), /item l1 bind\.flow\.tag must not be empty/);
+  bad((d) => (d.items[2].bind = { flow: 'PLC1/X' }), /item l1 bind\.flow must be an object/);
+  bad((d) => (d.items[2].bind.speed = { tag: 'A/B' }), /item l1: a pipe binds only flow/);
+  bad(
+    (d) => (d.items[2].bind.flow.rules = Array.from({ length: 17 }, () => ({ set: { hide: true } }))),
+    /too many rules in item l1 bind\.flow: 17, limit 16/,
+  );
+});
+
 test('cleanDiagram: schema errors reject the diagram (version, ids, types, bindings, rules, commands)', () => {
   bad((d) => (d.v = 2), /diagram\.v must be 1/);
   bad((d) => (d.items = {}), /items must be a list/);

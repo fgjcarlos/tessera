@@ -13,7 +13,7 @@ const { sanitizeSvg } = require('../nodes/lib/svg-sanitize');
 const { validateManifest } = require('../nodes/lib/symbols');
 
 const CORE = path.join(__dirname, '..', 'ui', 'symbols', 'core');
-const PARTS = ['body', 'fill', 'level', 'rotor', 'flow', 'value'];
+const PARTS = ['body', 'fill', 'level', 'rotor', 'flow', 'value', 'lamp'];
 const read = (name, ext) => fs.readFileSync(path.join(CORE, `${name}.${ext}`), 'utf8');
 
 // The style rules of ui/symbols/README.md and the format of DESIGN.md §1, as a list of problems (empty = conforming).
@@ -70,6 +70,13 @@ function problems(id, svg, manifestJson) {
   for (const t of tags) {
     if (t[1] === 'level' && !/\sstroke="none"/.test(t[0]))
       bad('level must be fill-only (stroke="none"): it is scaled with scaleY');
+    if (
+      t[1] === 'lamp' &&
+      !(/\sstroke="none"/.test(t[0]) && /fill: currentColor/.test(t[0]) && /[\s"]color: var\(--hmi-/.test(t[0]))
+    )
+      bad(
+        'lamp must be fill-only and take its colour from a token (color: var(--hmi-…); fill: currentColor): the glow follows currentColor',
+      );
     if (t[1] === 'flow') {
       const d = t[0].match(/stroke-dasharray="([^"]+)"/)?.[1];
       const period = d?.split(/[ ,]+/).reduce((a, n) => a + Number(n), 0);
@@ -96,6 +103,52 @@ test('core symbols: the 8 of #113, every one conforming to the format and the st
   assert.deepEqual(names('pump'), ['running', 'fault']);
   assert.deepEqual(names('valve'), ['open', 'level', 'fault']);
   assert.deepEqual(names('stack-light'), ['red', 'amber', 'green']);
+});
+
+test("lamp (S9): the stack light's three lamps are lamp parts, lit by their number prop, and the sanitiser keeps the part", () => {
+  const svg = read('stack-light', 'svg');
+  const lamps = [...svg.matchAll(/<rect data-part="lamp"[^>]*>/g)].map((m) => m[0]);
+  assert.equal(lamps.length, 3);
+  for (const [i, prop] of ['red', 'amber', 'green'].entries()) {
+    assert.match(lamps[i], new RegExp(`fill-opacity: calc\\(0?\\.14 \\+ 0?\\.86 \\* var\\(--sym-${prop}, 0\\)\\)`));
+    assert.match(lamps[i], /color: var\(--hmi-(alarm-1|alarm-2|normal)\); fill: currentColor/);
+  }
+  assert.doesNotMatch(svg, /data-part="fill"[^>]*fill-opacity: calc\(0?\.14/, 'no lamp is left as a fill part');
+  assert.equal(sanitizeSvg(svg), svg.trim());
+  assert.match(
+    sanitizeSvg('<svg viewBox="0 0 1 1"><rect data-part="lamp" width="1" height="1"></rect></svg>'),
+    /data-part="lamp"/,
+  );
+});
+
+test('the lamp rule: a lamp that is not fill-only or does not take a token colour is refused', () => {
+  const svg = read('stack-light', 'svg');
+  const json = read('stack-light', 'json');
+  const lamp = svg.match(/<rect data-part="lamp"[^>]*>/)[0];
+  assert.deepEqual(problems('stack-light', svg, json), []);
+  assert.match(
+    problems('stack-light', svg.replace(lamp, lamp.replace(' stroke="none"', '')), json).join(),
+    /lamp must be/,
+  );
+  assert.match(
+    problems('stack-light', svg.replace(lamp, lamp.replace('color: var(--hmi-alarm-1); ', '')), json).join(),
+    /lamp must be/,
+  );
+});
+
+test('pump (S9): 8-wide nozzles centred on their ports, each with a 16-unit flange, like the tank', () => {
+  const m = JSON.parse(read('pump', 'json'));
+  const svg = read('pump', 'svg');
+  const at = (id) => m.ports.find((p) => p.id === id);
+  const [inlet, outlet] = [at('in'), at('out')];
+  // the inlet runs along the process axis y = 50 and the outlet leaves upwards at x = port.x × 80
+  assert.deepEqual([inlet.x, Math.round(inlet.y * 90)], [0, 50]);
+  const ox = outlet.x * 80;
+  assert.equal(ox, 66);
+  for (const d of ['M0 46H', 'M0 54H', 'M3 42V58']) assert.ok(svg.includes(d), `inlet: ${d}`);
+  for (const d of [`M${ox + 4} 50V6`, `M${ox - 4} `, `M${ox - 8} 5H${ox + 8}`])
+    assert.ok(svg.includes(d), `outlet: ${d}`);
+  assert.doesNotMatch(svg, /M0 42H|M0 58H|M48 5H76/, 'the old 16-wide nozzles are gone');
 });
 
 test('the symbol checks refuse non-conforming symbols', () => {

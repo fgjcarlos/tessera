@@ -6,7 +6,7 @@
   "size": [80, 90],
   "ports": [
     { "id": "in", "x": 0, "y": 0.556, "dir": "w" },
-    { "id": "out", "x": 0.775, "y": 0.056, "dir": "n" }
+    { "id": "out", "x": 0.825, "y": 0.056, "dir": "n" }
   ],
   "props": [
     { "name": "running", "type": "boolean" },

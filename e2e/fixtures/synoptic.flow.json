@@ -24,6 +24,16 @@
     "wires": []
   },
   {
+    "id": "e2e_syn_tags2",
+    "type": "tessera-tags",
+    "z": "e2e_syn_tab",
+    "name": "SYS",
+    "staleTimeout": 1.5,
+    "x": 420,
+    "y": 60,
+    "wires": []
+  },
+  {
     "id": "e2e_syn",
     "type": "tessera-synoptic",
     "z": "e2e_syn_tab",
@@ -120,6 +130,21 @@
           }
         },
         {
+          "id": "age",
+          "type": "value",
+          "x": 120,
+          "y": 12,
+          "bind": {
+            "value": {
+              "tag": "SYS/Temp",
+              "fmt": {
+                "dec": 1,
+                "unit": "°C"
+              }
+            }
+          }
+        },
+        {
           "id": "lamp",
           "type": "symbol",
           "sym": "core/stack-light",
@@ -158,11 +183,11 @@
     "repeat": "",
     "crontab": "",
     "once": false,
-    "payload": "{\"Run\":true,\"Open\":true,\"Fill\":62}",
+    "payload": "{\"Run\":true,\"Open\":true,\"Fill\":62,\"Temp\":21.5}",
     "payloadType": "json",
     "x": 160,
     "y": 100,
-    "wires": [["e2e_syn_tags"]]
+    "wires": [["e2e_syn_tags", "e2e_syn_tags2"]]
   },
   {
     "id": "e2e_syn_off",
@@ -230,6 +255,30 @@
     "x": 160,
     "y": 200,
     "wires": [["e2e_syn_tags"]]
+  },
+  {
+    "id": "e2e_syn_temp_bad",
+    "type": "inject",
+    "z": "e2e_syn_tab",
+    "name": "Temp, bad quality",
+    "props": [
+      {
+        "p": "payload"
+      },
+      {
+        "p": "quality",
+        "v": "bad",
+        "vt": "str"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "payload": "{\"Temp\":21.5}",
+    "payloadType": "json",
+    "x": 160,
+    "y": 240,
+    "wires": [["e2e_syn_tags2"]]
   },
   {
     "id": "e2e_syn_reset",

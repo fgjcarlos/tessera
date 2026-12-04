@@ -6,17 +6,13 @@ const assert = require('node:assert/strict');
 const load = () => import('../ui/src/lib/synoptic.js');
 const tags = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, typeof v === 'object' ? v : { v }]));
 
-test('no data, bad or stale: is-bad, text "—", no rules, no scale', async () => {
+test('no data or bad: is-bad, text "—", no rules, no scale', async () => {
   const { resolve } = await load();
   const b = { tag: 'A', k: 2, rules: [{ set: { color: 'alarm-1', blink: true, hide: true, text: 'x' } }] };
-  for (const state of [
-    {},
-    tags({ A: { q: 'bad' } }),
-    tags({ A: { v: 5, q: 'bad' } }),
-    tags({ A: { v: 5, q: 'stale' } }),
-  ]) {
+  for (const state of [{}, tags({ A: { q: 'bad' } }), tags({ A: { v: 5, q: 'bad' } })]) {
     const r = resolve(b, state);
     assert.equal(r.bad, true);
+    assert.equal(r.stale, undefined);
     assert.equal(r.text, '—');
     assert.equal(r.color, undefined);
     assert.equal(r.blink, undefined);
@@ -25,6 +21,26 @@ test('no data, bad or stale: is-bad, text "—", no rules, no scale', async () =
   }
   assert.equal(resolve(b, undefined).bad, true);
   assert.equal(resolve(b, tags({ A: { v: null } })).bad, true);
+});
+
+test('stale (S11): keeps its last value, scaled, formatted and ruled, flagged stale; it is not bad', async () => {
+  const { resolve } = await load();
+  const b = {
+    tag: 'A',
+    k: 2,
+    span: [0, 100],
+    fmt: { dec: 0, unit: '%' },
+    rules: [{ op: 'ge', v: 50, set: { color: 'alarm-3' } }],
+  };
+  const r = resolve(b, tags({ A: { v: 31, q: 'stale' } }));
+  assert.deepEqual([r.bad, r.stale, r.x, r.n, r.on, r.color], [false, true, 62, 0.62, true, 'alarm-3']);
+  assert.match(r.text, /^62/);
+  assert.equal(r.text.endsWith('%'), true);
+  assert.equal(resolve(b, tags({ A: 31 })).stale, false, 'a good tag is not stale');
+  // no value at all is still no data, whatever the quality says
+  assert.equal(resolve(b, tags({ A: { q: 'stale' } })).bad, true);
+  const t = resolve({ tag: 'A' }, tags({ A: { v: 'RUN', q: 'stale' } }));
+  assert.deepEqual([t.bad, t.stale, t.text], [false, true, 'RUN']);
 });
 
 test('scale: x = raw × k + off, numbers only, defaults 1 and 0', async () => {
@@ -147,7 +163,7 @@ test('evalItem: any bad binding makes the item is-bad; a rule text beats the val
   assert.equal(r.bad, true);
   assert.equal(r.props.running.on, false);
   assert.equal(r.props.level.bad, false);
-  const v = evalItem({ id: 'v', type: 'value', bind: { value: { tag: 'L' } } }, tags({ L: { v: 1, q: 'stale' } }));
+  const v = evalItem({ id: 'v', type: 'value', bind: { value: { tag: 'L' } } }, tags({ L: { v: 1, q: 'bad' } }));
   assert.deepEqual([v.bad, v.text], [true, '—']);
   const set = evalItem(
     { id: 's', type: 'symbol', bind: { level: { tag: 'L', rules: [{ set: { text: 'HI' } }] }, value: { tag: 'L' } } },
@@ -161,4 +177,40 @@ test('evalItem: any bad binding makes the item is-bad; a rule text beats the val
   assert.equal(t.text, '7');
   const quiet = evalItem({ id: 'q', type: 'symbol' }, tags({}));
   assert.deepEqual([quiet.bad, quiet.text, quiet.color, quiet.props], [false, undefined, undefined, {}]);
+});
+
+test('evalItem: a stale binding makes the item is-stale with its last text; bad wins over stale', async () => {
+  const { evalItem } = await load();
+  const item = {
+    id: 'a',
+    type: 'symbol',
+    bind: { level: { tag: 'L' }, value: { tag: 'L', fmt: { dec: 0 } }, running: { tag: 'R' } },
+  };
+  const r = evalItem(item, tags({ L: { v: 41.6, q: 'stale' }, R: true }));
+  assert.deepEqual([r.bad, r.stale, r.text], [false, true, '42']);
+  assert.equal(evalItem(item, tags({ L: 1, R: true })).stale, false);
+  const both = evalItem(item, tags({ L: { v: 4, q: 'stale' } })); // R unknown: no data
+  assert.deepEqual([both.bad, both.stale], [true, false]);
+});
+
+test('evalItem speed (S9): a bound number by span, else 1 while running/open/flowing; still when off, bad or stale', async () => {
+  const { evalItem } = await load();
+  const sym = (bind) => ({ id: 'p', type: 'symbol', bind });
+  const sp = (item, t) => evalItem(item, tags(t)).speed;
+  assert.equal(sp(sym({ running: { tag: 'R' } }), { R: true }), 1);
+  assert.equal(sp(sym({ running: { tag: 'R' } }), { R: false }), 0);
+  assert.equal(sp(sym({ open: { tag: 'O' } }), { O: true }), 1);
+  assert.equal(sp(sym({}), {}), 0);
+  // a bound number wins over the booleans: the VFD of a pump, the flow of a pipe
+  const vfd = sym({ running: { tag: 'R' }, speed: { tag: 'S', span: [0, 50] } });
+  assert.equal(sp(vfd, { R: true, S: 20 }), 0.4);
+  assert.equal(sp(vfd, { R: true, S: 0 }), 0);
+  const pipe = (b) => ({ id: 'l', type: 'pipe', bind: { flow: b } });
+  assert.equal(sp(pipe({ tag: 'F' }), { F: true }), 1);
+  assert.equal(sp(pipe({ tag: 'F' }), { F: false }), 0);
+  assert.equal(sp(pipe({ tag: 'F', span: [0, 160] }), { F: 40 }), 0.25);
+  assert.equal(sp(pipe({ tag: 'F', span: [0, 160] }), { F: 400 }), 1);
+  assert.equal(sp({ id: 'l', type: 'pipe' }, {}), 0);
+  assert.equal(sp(pipe({ tag: 'F' }), {}), 0, 'no data: still');
+  assert.equal(sp(pipe({ tag: 'F' }), { F: { v: true, q: 'stale' } }), 0, 'stale: the picture freezes');
 });

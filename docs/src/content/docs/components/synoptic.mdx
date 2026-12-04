@@ -33,7 +33,7 @@ export const diagram = {
     },
     { id: 'valve', type: 'symbol', sym: 'core/valve', x: 270, y: 56, w: 60, h: 70, bind: { open: { tag: 'PLC1/V101_Open' } } },
     { id: 'p1', type: 'pipe', pts: [[60, 166], [60, 196], [150, 196]], bind: { flow: { tag: 'PLC1/P101_Run' } } },
-    { id: 'p2', type: 'pipe', pts: [[212, 151], [212, 106], [270, 106]], bind: { flow: { tag: 'PLC1/V101_Open' } } },
+    { id: 'p2', type: 'pipe', pts: [[216, 151], [216, 106], [270, 106]], bind: { flow: { tag: 'PLC1/V101_Open' } } },
     { id: 'start', type: 'command', x: 20, y: 212, label: 'Start P-101', cmd: { action: 'pulse', value: true, ms: 500, confirm: 'Start pump P-101?' } },
   ],
 };
@@ -45,7 +45,8 @@ export const plc = (level, run, open) => ({
 });
 export const filling = [plc(40, false, false), plc(55, true, true), plc(62, true, true), plc(70, true, true), plc(62, true, true), plc(48, true, false)];
 export const overflow = [plc(70, true, true), plc(80, true, true), plc(88, true, true), plc(93, true, true), plc(96, false, false), plc(60, false, false)];
-export const noData = { tags: { 'PLC1/Tank1_Level': { v: 62, q: 'stale' }, 'PLC1/P101_Run': { v: true }, 'PLC1/V101_Open': { v: true } } };
+export const stale = { tags: { 'PLC1/Tank1_Level': { v: 62, q: 'stale' }, 'PLC1/P101_Run': { v: true }, 'PLC1/V101_Open': { v: true } } };
+export const noData = { tags: { 'PLC1/Tank1_Level': { v: 62, q: 'bad' }, 'PLC1/P101_Run': { v: true }, 'PLC1/V101_Open': { v: true } } };
 export const classic = { ...diagram, canvas: { ...diagram.canvas, theme: 'classic' } };
 
 ### Normal: the tank fills while the pump runs
@@ -58,9 +59,15 @@ The demo changes the tags every couple of seconds, as a `tessera-tags` node woul
 
 <Demo client:only="svelte" type="synoptic" width={440} height={2.3} props={{ label: 'Plant', diagram }} sim={{ tags: overflow, every: 2200 }} />
 
+### One tag gone stale
+
+The tank's tag is `stale` (no message for the table's *No data after*): the tank keeps its **last value**, dimmed and hatched, and stops blinking; the rest of the plant keeps running.
+
+<Demo client:only="svelte" type="synoptic" width={440} height={2.3} props={{ label: 'Plant', diagram }} state={stale} />
+
 ### One tag without data
 
-The tank's tag is `stale`: only the elements that use it show as *no data*, the rest of the plant keeps running.
+The same tag with `bad` quality (or no value at all): only the elements that use it show as *no data*, with `—`.
 
 <Demo client:only="svelte" type="synoptic" width={440} height={2.3} props={{ label: 'Plant', diagram }} state={noData} />
 
@@ -68,7 +75,7 @@ The tank's tag is `stale`: only the elements that use it show as *no data*, the 
 
 <Demo client:only="svelte" type="synoptic" width={440} height={2.3} props={{ label: 'Plant', diagram: classic }} state={normal} />
 
-Wheel, pinch and the buttons at the bottom right zoom; drag pans; **double-click** the background to fit the diagram to the tile again. With *reduced motion* set in the system, nothing animates (a blinking element keeps its steady color).
+Wheel, pinch and the buttons at the bottom right zoom; drag pans; **double-click** the background to fit the diagram to the tile again. The motion is part of the widget: rotors spin up and coast down with inertia, levels settle with a slight overshoot, flow dots follow the value (faster with more flow), valves ease to their position, and colors cross-fade between states. With *reduced motion* set in the system, nothing animates: every part is drawn in its final state (a blinking element keeps its steady color).
 
 ## Properties
 
@@ -94,8 +101,8 @@ There is no `tag` property: the tags come from the diagram. Size: 6×4 by defaul
 
 | Item `type` | What | Fields |
 |---|---|---|
-| `symbol` | A symbol: `core/tank`, `core/pump`, `core/motor`, `core/fan`, `core/valve` (control valve), `core/heat-exchanger`, `core/isa-bubble`, `core/stack-light` or one from a symbol pack | `sym` (`<pack>/<name>`), `x`, `y`, `w`, `h`, `rot`; binds the properties of the symbol (tank: `level`, `value`, `fault`; pump, motor, fan, heat exchanger: `running`, `fault`; valve: `open`, `level` (stem position, 0–1), `fault`; ISA bubble: `value`; stack light: `red`, `amber`, `green`, 0–1 or a boolean tag) |
-| `pipe` | A line of stored points | `pts` `[[x, y], …]`, `kind` (`pipe`, `belt`, `signal`); binds `flow`: the flow animates while the tag is on |
+| `symbol` | A symbol: `core/tank`, `core/pump`, `core/motor`, `core/fan`, `core/valve` (control valve), `core/heat-exchanger`, `core/isa-bubble`, `core/stack-light` or one from a symbol pack | `sym` (`<pack>/<name>`), `x`, `y`, `w`, `h`, `rot`; binds the properties of the symbol (tank: `level`, `value`, `fault`; pump, motor, fan, heat exchanger: `running`, `fault`; valve: `open`, `level` (stem position, 0–1), `fault`; ISA bubble: `value`; stack light: `red`, `amber`, `green`, 0–1 or a boolean tag; a pump, motor or fan can also bind a number `speed` (0–1 by `span`) instead of `running`) |
+| `pipe` | A line of stored points, drawn as a hollow tube with rounded elbows below the other items | `pts` `[[x, y], …]`, `kind` (`pipe`, `belt`, `signal`); binds `flow`: a boolean tag moves the flow dots, a number sets their speed (give it a `span`, so `[0, 160]` makes 80 half speed). Without `flow` the pipe is still |
 | `text` | Fixed text | `x`, `y`, `text`; may bind `text` |
 | `value` | A formatted number or text | `x`, `y`; binds `value` |
 | `command` | A button | `x`, `y`, `label`, `cmd` |
@@ -116,7 +123,7 @@ Every item has an `id` (`[a-z][a-z0-9_-]{0,31}`, unique).
 | `set` | What a rule does to the whole item: `color` (`normal ok warn alarm alarm-1`…`alarm-4 muted accent`), `blink`, `hide`, `text` (`{v}` is the formatted value) |
 | `fmt` | `{ dec, unit }`: decimals and unit |
 
-A boolean property switches a state (`running`, `open`), a number moves a level, text fills the symbol's value. **A tag with no value, `bad` quality or stale shows the element as *no data*** (greyed, `—`, no rules applied) and only that element: the veil of other widgets is not used here.
+A boolean property switches a state (`running`, `open`), a number moves a level, text fills the symbol's value. **A tag with no value or `bad` quality shows the element as *no data*** (greyed, `—`, no rules applied) and only that element: the veil of other widgets is not used here. A **stale** tag keeps its last value: the element is dimmed and hatched, does not blink or move, and its rules still apply.
 
 ### Commands
 
