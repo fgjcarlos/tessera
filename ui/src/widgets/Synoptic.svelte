@@ -177,6 +177,14 @@
     return { x: it.x + (it.w - bw) / 2, y: it.y + (it.h - bh) / 2, w: bw, h: bh };
   }
 
+  // a symbol turns about its center after it is mirrored (`flip`: h, v or hv, #114); the editor draws the same string
+  function xf(it) {
+    const f = it.flip ?? '';
+    const [cx, cy] = [it.x + it.w / 2, it.y + it.h / 2];
+    if (it.rot || f)
+      return `translate(${cx} ${cy}) rotate(${it.rot || 0}) scale(${f.includes('h') ? -1 : 1} ${f.includes('v') ? -1 : 1}) translate(${-cx} ${-cy})`;
+  }
+
   // Symbols load on use; `undefined` = loading, `null` = unknown
   let syms = $state({});
   $effect(() => {
@@ -374,7 +382,7 @@
               class={cls(it, r)}
               style={style(r)}
               data-pri={g === 'alarm' ? r.pri : undefined}
-              transform={it.rot ? `rotate(${it.rot} ${it.x + it.w / 2} ${it.y + it.h / 2})` : undefined}
+              transform={xf(it)}
               role={c ? 'button' : undefined}
               tabindex={c ? 0 : undefined}
               aria-label={c ? name(it) : undefined}

@@ -331,6 +331,7 @@
   <builder.EditToolbar {page} {pages} {widgets} />
   <builder.Inspector {page} widgets={[...widgets, ...builder.feedbackWidgets()]} />
   {#if layout.confirm}<builder.ConfirmDelete />{/if}
+  <builder.SynopticHost />
 {/if}
 
 <style>

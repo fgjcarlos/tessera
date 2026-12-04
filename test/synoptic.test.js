@@ -804,3 +804,35 @@ test('cleanDiagram: a symbol may bind manual and locked; a pipe, value, text or 
   const cmd = { id: 'b', type: 'command', x: 0, y: 0, bind: { locked: { tag: 'PLC/Lock' } } };
   assert.match(cleanDiagram({ v: 1, items: [cmd] }).error, /a command has no bindings/);
 });
+
+test('cleanDiagram (#114): a symbol may carry flip "h", "v" or "hv"; anything else rejects the diagram, other items drop it', () => {
+  const sym = { id: 'p', type: 'symbol', sym: 'core/pump', x: 0, y: 0, w: 80, h: 90 };
+  assert.equal('flip' in cleanDiagram({ v: 1, items: [sym] }).diagram.items[0], false, 'optional: absent stays absent');
+  for (const flip of ['h', 'v', 'hv']) {
+    const r = cleanDiagram({ v: 1, items: [{ ...sym, flip }] });
+    assert.equal(r.error, undefined);
+    assert.equal(r.diagram.items[0].flip, flip);
+  }
+  for (const flip of ['', 'vh', 'H', 'x', true, 1, null, ['h'], {}])
+    assert.match(cleanDiagram({ v: 1, items: [{ ...sym, flip }] }).error, /item p: flip must be one of h, v, hv/);
+  const text = { id: 't', type: 'text', x: 0, y: 0, text: 'a', flip: 'h' };
+  assert.equal('flip' in cleanDiagram({ v: 1, items: [text] }).diagram.items[0], false);
+});
+
+test('cleanDiagram (#114): a pipe may carry pin true or false; anything else rejects the diagram, other items drop it', () => {
+  const pts = [
+    [0, 0],
+    [10, 0],
+  ];
+  const pipe = { id: 'l', type: 'pipe', pts };
+  assert.equal('pin' in cleanDiagram({ v: 1, items: [pipe] }).diagram.items[0], false, 'optional: absent stays absent');
+  for (const pin of [true, false]) {
+    const r = cleanDiagram({ v: 1, items: [{ ...pipe, pin }] });
+    assert.equal(r.error, undefined);
+    assert.deepEqual(r.diagram.items[0], { id: 'l', type: 'pipe', kind: 'pipe', pts, pin });
+  }
+  for (const pin of ['true', 1, 0, null, [], {}])
+    assert.match(cleanDiagram({ v: 1, items: [{ ...pipe, pin }] }).error, /item l: pin must be true or false/);
+  const sym = { id: 'p', type: 'symbol', sym: 'core/pump', x: 0, y: 0, w: 8, h: 9, pin: true };
+  assert.equal('pin' in cleanDiagram({ v: 1, items: [sym] }).diagram.items[0], false);
+});
