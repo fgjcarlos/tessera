@@ -37,6 +37,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 ### Fixed
 
 - **One rule for widget type names** (#192): the editor's template validator and the template library accepted types such as `2fa-knob` that `defineWidget` refuses at load time, and the two template validators disagreed with each other. The rule — a lowercase letter first, then lowercase letters, digits and dashes (`/^[a-z][a-z0-9-]*$/`), with `tessera-` reserved for Tessera's own widgets — now lives once in `ui/src/lib/rules.js`, generated into `nodes/lib/shared/rules.js` and inlined in `nodes/tessera.html`, and the widget package guide states it.
+- **Apply & deploy from the builder no longer looks deployed when it was not** (HMI-16): a node that is not properly configured (for example a page with an empty Dashboard) makes Node-RED stop the deploy with a confirmation in the *editor* tab, which the builder window never saw, so changes seemed lost until you deployed again there. The editor bridge now checks first with Node-RED's own rule: if a node is invalid it does not deploy and the builder lists them (type and name, up to five). The builder also says *Deployed to Node-RED* only when Node-RED confirms (or *did not confirm* after 15 s) instead of right after asking. `examples/equipment-demo.json` now ships its own Dashboard instead of a page with an empty one. Bridge version 32: reload an editor tab opened before the upgrade.
 
 ## [0.6.0] - 2026-12-03
 

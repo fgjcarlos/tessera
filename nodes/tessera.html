@@ -622,8 +622,13 @@
   //   apps[baseId].userTemplates carries that dashboard's inert, validated portable-template library.
   //   apps[baseId].userTemplatesUnreadable is true when the stored library does not validate (future version, edited by
   //   hand, over the caps): userTemplates is then [] and must not be written back; the editor refuses an apply that would.
-  //   editor → dashboard  { source: 'tessera', type: 'applied', count, deployed, rejected? }
+  //   editor → dashboard  { source: 'tessera', type: 'applied', count, deploying, blocked?, blockedTotal?, rejected? }
   //   `rejected` (a reason) means the request was refused as a whole: nothing was applied and the builder keeps its edits.
+  //   `deploying` is true when the editor invoked Deploy: it is NOT a deploy yet. The result follows in
+  //     editor → dashboard  { source: 'tessera', type: 'deployed', ok, reason? }  once Node-RED emits `deploy`, or ok: false
+  //     (reason) when it did not within DEPLOY_WAIT (a failed POST, a conflict dialog, a disabled Deploy button).
+  //   `blocked` (up to 5 of { id, type, label }, `blockedTotal` is the count) means nodes are not properly configured: Node-RED's
+  //     Deploy would stop with a modal in this tab, so nothing was deployed. The changes stay applied here (undoable).
   //   editor → dashboard  { source: 'tessera', type: 'types', types } when a node set is enabled/disabled
   //   dashboard → editor  { source: 'tessera', type: 'media', id, appId, op, name?, to?, body? } media library (#108):
   //     op is 'list', 'upload' (body: the file as an ArrayBuffer, transferred), 'rename' (to) or 'delete'; this
@@ -642,13 +647,14 @@
   //     existing flow tab if theirs is gone; dashboard nodes not in the snapshot are removed) as ONE undoable edit,
   //     then deploys like Apply & deploy.
   //   editor → dashboard  { source: 'tessera', type: 'versions', id, ok, status, data?, error?, rejected? }
-  //     data of a restore: { changed, recreated, removed, moved, deployed }; `rejected` (a reason) means nothing
-  //     was changed: unknown version, window not linked, node types of the snapshot not installed.
+  //     data of a restore: { changed, recreated, removed, moved, deploying?, blocked?, blockedTotal? } (as in `applied`; the
+  //     `deployed` message follows); `rejected` (a reason) means nothing was changed: unknown version, window not
+  //     linked, node types of the snapshot not installed.
   // Changes become regular editor edits: undoable (Ctrl+Z) and applied on Deploy.
   // Bump BRIDGE whenever the messages below change. The builder compares it
   // with its own: an editor tab opened before an upgrade keeps running the old
   // code until it is reloaded, and would otherwise ignore new fields silently.
-  const BRIDGE = 31;
+  const BRIDGE = 32;
   const WIDGETS = ['button', 'switch', 'slider', 'stat', 'gauge', 'chart', 'text', 'status', 'progress', 'dropdown', 'input', 'notification', 'table', 'form', 'alarms', 'bar', 'pie', 'datetime', 'image', 'camera', 'embed', 'template', 'section', 'synoptic', 'equipment'].map((t) => 'tessera-' + t);
   // Extension packages (#69) register their own widget types with `tessera: true`
   // in the node definition. Their widget type is the node type, unprefixed.
@@ -1562,10 +1568,48 @@
     }
     return adminFetch(path, opts, 'versions');
   }
+  // deploy:guard
+  // Node-RED's Deploy (save() in the editor client's red.js) stops with a modal in THIS tab when a node is not
+  // properly configured, and the builder window never sees it. So check first, with the same rule: `valid` false and
+  // not disabled (its own `d` or its flow's), over config nodes (validated first when they have no verdict yet) and
+  // nodes, plus unknown types (always). The ignoreDeployWarnings of save() are constant false, nothing to mirror.
+  const DEPLOY_WAIT = 15000;
+  function invalidNodes() {
+    const out = [];
+    const disabled = (n) => n.d || (RED.nodes.workspace(n.z) || {}).disabled;
+    const check = (n) => {
+      if ((!n.valid && !disabled(n)) || n.type === 'unknown') out.push({ id: n.id, type: n.type, label: String(RED.utils.getNodeLabel(n, n.id)).slice(0, 80) });
+    };
+    RED.nodes.eachConfig((n) => {
+      if (n.valid === undefined) RED.editor.validateNode(n);
+      check(n);
+    });
+    RED.nodes.eachNode(check);
+    return out;
+  }
+  // Deploys unless nodes are invalid. Returns { blocked, blockedTotal } (nothing deployed) or { deploying: true }; the
+  // result of the deploy goes to sendDeployed({ ok, reason? }) once: when Node-RED emits `deploy`, or after
+  // DEPLOY_WAIT without it (a late deploy then only refreshes the builder's state, which clears its "not deployed" dot).
+  function deployGuarded(sendDeployed) {
+    const bad = invalidNodes();
+    if (bad.length) return { blocked: bad.slice(0, 5), blockedTotal: bad.length };
+    let timer;
+    const finish = (r) => {
+      clearTimeout(timer);
+      RED.events.off('deploy', onDeploy);
+      sendDeployed(r);
+    };
+    const onDeploy = () => finish({ ok: true });
+    RED.events.on('deploy', onDeploy);
+    timer = setTimeout(() => finish({ ok: false, reason: 'Node-RED did not confirm the deploy in ' + DEPLOY_WAIT / 1000 + ' s' }), DEPLOY_WAIT);
+    RED.actions.invoke('core:deploy-flows');
+    return { deploying: true };
+  }
+  // /deploy:guard
   // versions:restore
   // Plans the exact diff with the snapshot's nodes (ui/src/lib/version-restore.js) and applies it as ONE history
   // event, so Ctrl+Z undoes the whole restore, then deploys like Apply & deploy. A refused plan changes nothing.
-  function restoreSnapshot(appId, snapshot) {
+  function restoreSnapshot(appId, snapshot, sendDeployed) {
     const current = [];
     RED.nodes.eachConfig((n) => current.push(n));
     RED.nodes.eachNode((n) => current.push(n));
@@ -1617,27 +1661,26 @@
     });
     const gone = plan.remove.map((id) => RED.nodes.node(id)).filter(Boolean);
     if (gone.length) events.push(removeNodes(gone, wasDirty));
-    const res = { changed: plan.update.length, recreated: plan.recreate.length, removed: gone.length, moved: plan.moved, deployed: false };
+    const res = { changed: plan.update.length, recreated: plan.recreate.length, removed: gone.length, moved: plan.moved };
     if (!events.length) return res;
     RED.history.push({ t: 'multi', events: events, dirty: wasDirty });
     RED.nodes.dirty(true);
     RED.view.redraw(true);
-    RED.actions.invoke('core:deploy-flows');
-    res.deployed = true;
+    Object.assign(res, deployGuarded(sendDeployed));
     const parts = [res.changed + ' changed', res.recreated + ' recreated', res.removed + ' removed'];
     RED.notify(
-      'Tessera: restored an earlier version (' + parts.join(', ') + '). Deploying…' +
+      'Tessera: restored an earlier version (' + parts.join(', ') + ')' + (res.blocked ? '. Not deployed: some nodes are not properly configured (Search for invalid nodes). Fix them and deploy.' : '. Deploying…') +
         (res.moved ? ' ' + res.moved + ' widget' + (res.moved > 1 ? 's' : '') + ' went to the "' + home.label + '" flow because their own flow is gone.' : ''),
-      'success'
+      res.blocked ? 'warning' : 'success'
     );
     return res;
   }
   // /versions:restore
-  async function versionsRestore(m) {
+  async function versionsRestore(m, sendDeployed) {
     const fail = (status, error) => ({ ok: false, status: status, error: error, rejected: error });
     const got = await versionsCall({ op: 'get', appId: m.appId, versionId: m.versionId });
     if (!got.ok) return fail(got.status, got.status === 404 ? 'unknown version' : got.error);
-    const res = restoreSnapshot(m.appId, got.data && got.data.nodes);
+    const res = restoreSnapshot(m.appId, got.data && got.data.nodes, sendDeployed);
     return res.rejected ? fail(409, res.rejected) : { ok: true, status: 200, data: res };
   }
 
@@ -1690,7 +1733,7 @@
       const refuse = (status, error) => reply({ type: 'versions', id: id, ok: false, status: status, error: error, rejected: error });
       if (!mediaGateOk(m, e.source, windowApps)) return refuse(403, 'this window is not the builder of this dashboard');
       if (!versionsMessageOk(m)) return refuse(400, 'invalid versions request');
-      (m.op === 'restore' ? versionsRestore(m) : versionsCall(m)).then(
+      (m.op === 'restore' ? versionsRestore(m, (r) => reply(Object.assign({ type: 'deployed' }, r))) : versionsCall(m)).then(
         (r) => reply(Object.assign({ type: 'versions', id: id }, r)),
         (err) => reply({ type: 'versions', id: id, ok: false, status: 0, error: String((err && err.message) || err) }),
       );
@@ -1710,18 +1753,14 @@
     if (m.type === 'apply') {
       // a defined appId equal to the one this window pinned with its hello (undefined must not match an unpinned window)
       if (!m.appId || windowApps.get(e.source) !== m.appId) {
-        reply({ type: 'applied', count: 0, rejected: 'this builder window is not linked to the dashboard', deployed: false, created: {}, createdPages: {} });
+        reply({ type: 'applied', count: 0, rejected: 'this builder window is not linked to the dashboard', deploying: false, created: {}, createdPages: {} });
         return;
       }
       const res = applyLayout(m);
       const count = res.count;
       const made = Object.keys(res.created).length;
       const pagesMade = Object.keys(res.createdPages).length;
-      let deployed = false;
-      if (!res.invalid && m.deploy && RED.nodes.dirty()) {
-        RED.actions.invoke('core:deploy-flows');
-        deployed = true;
-      }
+      const sent = !res.invalid && m.deploy && RED.nodes.dirty() ? deployGuarded((r) => reply(Object.assign({ type: 'deployed' }, r))) : {};
       if (count) {
         const parts = [];
         if (made) parts.push('created ' + made + ' widget' + (made > 1 ? 's' : '') + ' in the "' + UI_TAB + '" flow');
@@ -1729,10 +1768,11 @@
         if (pagesMade) parts.push('added ' + pagesMade + ' page' + (pagesMade > 1 ? 's' : ''));
         if (res.deletedPages) parts.push('removed ' + res.deletedPages + ' page' + (res.deletedPages > 1 ? 's' : ''));
         if (!parts.length) parts.push('layout updated');
-        RED.notify('Tessera: ' + parts.join(', ') + (deployed ? '. Deploying…' : made ? '. Wire them to your logic and deploy.' : '. Deploy to publish.'), 'success');
+        RED.notify('Tessera: ' + parts.join(', ') + (sent.deploying ? '. Deploying…' : sent.blocked ? '. Not deployed: some nodes are not properly configured (Search for invalid nodes). Fix them and deploy.' : made ? '. Wire them to your logic and deploy.' : '. Deploy to publish.'), sent.blocked ? 'warning' : 'success');
       }
       reply(Object.assign(
-        { type: 'applied', count: count, deployed: deployed, created: res.created, createdPages: res.createdPages },
+        { type: 'applied', count: count, deploying: !!sent.deploying, created: res.created, createdPages: res.createdPages },
+        sent.blocked ? { blocked: sent.blocked, blockedTotal: sent.blockedTotal } : {},
         res.invalid ? { rejected: res.reason || 'the template library is invalid' } : {}
       ));
     }

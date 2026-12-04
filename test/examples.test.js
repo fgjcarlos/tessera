@@ -51,6 +51,15 @@ test('example files are valid flows: unique ids, wires and pages that exist', ()
   }
 });
 
+test('every page of an example belongs to a dashboard of the same file (an empty one makes every deploy ask to confirm)', () => {
+  for (const f of files) {
+    const nodes = JSON.parse(fs.readFileSync(path.join(ROOT, 'examples', f), 'utf8'));
+    const bases = new Set(nodes.filter((n) => n.type === 'tessera-base').map((n) => n.id));
+    for (const n of nodes.filter((n) => n.type === 'tessera-page'))
+      assert.ok(bases.has(n.base), `${f}: page ${n.id} has base "${n.base}", not a tessera-base of the file`);
+  }
+});
+
 test('widget tags in the examples name a tessera-tags node and a tag it lists (#158)', () => {
   const all = files.flatMap((f) => JSON.parse(fs.readFileSync(path.join(ROOT, 'examples', f), 'utf8')));
   const known = new Set(

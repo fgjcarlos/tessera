@@ -524,7 +524,7 @@ test('a no-op apply keeps the edits but reports the deploy it triggered', async 
   });
   await editor.evaluate(() => RED.nodes.dirty(true));
   await builder.getByRole('button', { name: 'Apply & deploy' }).click();
-  await expect(builder.getByText(/nothing to apply.*deployed.*Your changes are kept/i)).toBeVisible();
+  await expect(builder.getByText(/nothing to apply.*deploying.*Your changes are kept/i)).toBeVisible();
   await expect.poll(() => editor.evaluate(() => RED.nodes.dirty())).toBe(false);
   await expect(builder.getByRole('button', { name: 'Apply', exact: true })).toBeEnabled();
   await expect(builder.getByTitle('Undo (Ctrl+Z)')).toBeEnabled();

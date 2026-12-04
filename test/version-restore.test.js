@@ -227,7 +227,9 @@ function fakeRED(nodes, tabs = [{ id: 't1', label: 'Flow 1' }]) {
   };
   return { RED, log, byId };
 }
-function editorRestore(RED) {
+// `deployGuarded` is the bridge's deploy (tested in deploy-guard.test.js): by default it deploys and says so.
+function editorRestore(RED, deployGuarded) {
+  deployGuarded ??= () => (RED.actions.invoke('core:deploy-flows'), { deploying: true });
   const removeNodes = (nodes, dirty) => ({
     t: 'delete',
     nodes: nodes.map((n) => RED.nodes.remove(n.id) && n),
@@ -242,9 +244,10 @@ function editorRestore(RED) {
     'removeNodes',
     'nodeWidth',
     'UI_TAB',
+    'deployGuarded',
     `${block('versions:restore')}\nreturn restoreSnapshot;`,
   );
-  return make(RED, planRestore, isWidget, removeNodes, () => 100, 'Tessera UI');
+  return make(RED, planRestore, isWidget, removeNodes, () => 100, 'Tessera UI', deployGuarded);
 }
 
 test('D3: the editor applies the whole diff as ONE history event, then deploys once', async () => {
@@ -256,8 +259,14 @@ test('D3: the editor applies the whole diff as ONE history event, then deploys o
   const res = editorRestore(RED)('b', saved());
 
   assert.deepEqual(
-    { changed: res.changed, recreated: res.recreated, removed: res.removed, moved: res.moved, deployed: res.deployed },
-    { changed: 1, recreated: 1, removed: 1, moved: 0, deployed: true },
+    {
+      changed: res.changed,
+      recreated: res.recreated,
+      removed: res.removed,
+      moved: res.moved,
+      deploying: res.deploying,
+    },
+    { changed: 1, recreated: 1, removed: 1, moved: 0, deploying: true },
   );
   assert.equal(log.history.length, 1, 'one history entry: Ctrl+Z undoes the whole restore');
   assert.equal(log.history[0].t, 'multi');
@@ -274,6 +283,17 @@ test('D3: the editor applies the whole diff as ONE history event, then deploys o
   assert.deepEqual(byId.get('dbg'), { id: 'dbg', type: 'debug', z: 't1', wires: [] });
   assert.deepEqual(byId.get('s').wires, [['dbg']], 'the wires of a node that still exists are kept');
   assert.equal(byId.get('s').width, 2);
+});
+
+test('HMI-16: a restore the guard blocks stays applied in the editor and reports the nodes, with no deploy', async () => {
+  const nodes = editor().map((n) => (n.id === 's' ? { ...n, width: 7 } : n));
+  const { RED, log } = fakeRED(nodes);
+  const blocked = [{ id: 'p', type: 'tessera-page', label: 'Home' }];
+  const res = editorRestore(RED, () => ({ blocked, blockedTotal: 1 }))('b', saved());
+  assert.equal(res.changed, 1);
+  assert.deepEqual([res.blocked, res.blockedTotal, res.deploying], [blocked, 1, undefined]);
+  assert.deepEqual([log.history.length, log.deploys, log.dirty], [1, 0, true]);
+  assert.match(log.notified.join(' '), /Not deployed/);
 });
 
 test('S3 exact: the editor unsets a key added later, and undo puts it back', () => {
@@ -298,7 +318,7 @@ test('S3: a recreated widget on a missing tab is placed on an existing one and t
 test('S3: nothing to restore: no history entry, no deploy', async () => {
   const { RED, log } = fakeRED(editor());
   const res = editorRestore(RED)('b', saved());
-  assert.deepEqual([res.changed, res.recreated, res.removed, res.deployed], [0, 0, 0, false]);
+  assert.deepEqual([res.changed, res.recreated, res.removed, res.deploying], [0, 0, 0, undefined]);
   assert.deepEqual([log.history.length, log.deploys], [0, 0]);
 });
 

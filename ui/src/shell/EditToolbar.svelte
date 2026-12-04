@@ -27,6 +27,7 @@
     startInline,
     arrangeRegion,
     relink,
+    noticeAlert,
   } from '../lib/layout.svelte.js';
   import PagesPanel from './PagesPanel.svelte';
   import SettingsDialog from './SettingsDialog.svelte';
@@ -464,6 +465,8 @@
       </span>
       <button class="reconnect" onclick={relink}>Reconnect</button>
     </div>
+  {:else if layout.notice && layout.notice === noticeAlert.text}
+    <div class="notice stale" role="alert"><Icon name="triangle-alert" size={15} /> <span>{layout.notice}</span></div>
   {:else if layout.notice}
     <div class="notice"><Icon name="check" size={15} /> {layout.notice}</div>
   {:else if !layout.linked}

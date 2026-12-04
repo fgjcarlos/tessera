@@ -4,12 +4,21 @@
     "type": "tab",
     "label": "HMI equipment demo",
     "disabled": false,
-    "info": "HMI equipment spike. Simulated RAS1 tanks T101-T104 and pump P101 through tessera-tags. Import it next to your own dashboard: the page needs its Dashboard (tessera-base) set to the one you already have."
+    "info": "HMI equipment spike. Simulated RAS1 tanks T101-T104 and pump P101 through tessera-tags. It brings its own Dashboard (tessera-base), like the other examples. Only one Dashboard is supported: if you already have one, set this page's Dashboard to yours and delete the HMI equipment demo Dashboard."
+  },
+  {
+    "id": "eqd_base",
+    "type": "tessera-base",
+    "title": "HMI equipment demo",
+    "path": "tessera",
+    "theme": "dark",
+    "accent": "teal",
+    "nav": "topbar"
   },
   {
     "id": "eqd_page",
     "type": "tessera-page",
-    "base": "",
+    "base": "eqd_base",
     "title": "HMI equipment",
     "path": "hmi-demo",
     "order": 90,

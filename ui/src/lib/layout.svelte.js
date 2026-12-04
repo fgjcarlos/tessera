@@ -80,7 +80,7 @@ const APP_KEYS = [
 ];
 const hasWindow = typeof window !== 'undefined';
 // Must match BRIDGE in nodes/tessera.html (see the note there).
-export const BRIDGE = 31;
+export const BRIDGE = 32;
 const clone = (v) => JSON.parse(JSON.stringify(v));
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -1648,18 +1648,61 @@ function onState(m) {
   hist.reset(layout);
 }
 
+/** The notice that is a warning, not a confirmation: the toolbar shows it as an alert while `layout.notice` is it. */
+export const noticeAlert = $state({ text: '' });
+
+/** A notice that clears itself, unless something else replaced it meanwhile. */
+function flash(text, ms = 4000, alert = false) {
+  layout.notice = text;
+  noticeAlert.text = alert ? text : '';
+  setTimeout(() => layout.notice === text && (layout.notice = ''), ms);
+}
+
+/** What `blocked` nodes (from an `applied` or restore reply) mean: the editor did not deploy and says which nodes. */
+export function blockedText(m) {
+  const n = m.blockedTotal ?? m.blocked.length;
+  const list = m.blocked.map((b) => `${String(b.label).slice(0, 60)} (${String(b.type).slice(0, 40)})`).join(', ');
+  const more = n > m.blocked.length ? ` and ${n - m.blocked.length} more` : '';
+  return `Not deployed: ${n} node${n === 1 ? ' in the Node-RED editor is' : 's in the Node-RED editor are'} not properly configured: ${list}${more}. Fix ${n === 1 ? 'it' : 'them'} in the editor (Search for invalid nodes) and deploy.`;
+}
+
+// When the editor started a deploy: a confirmation right behind "deploying…" would flash by unread.
+let deployingSince = 0;
+const hasBlocked = (m) => Array.isArray(m.blocked) && m.blocked.length > 0;
+
+/** The editor's answer to a deploy it started: the builder says "Deployed" only here (or says it was not confirmed). */
+function onDeployed(m) {
+  if (m.ok) {
+    layout.undeployed = false;
+    const wait = Math.max(0, 1000 - (Date.now() - deployingSince));
+    setTimeout(() => flash('Deployed to Node-RED.'), wait);
+    return;
+  }
+  layout.undeployed = true;
+  flash(
+    `Applied, but ${String(m.reason ?? 'Node-RED did not confirm the deploy').slice(0, 120)}. Check the Node-RED editor tab (an error or a conflict dialog may be waiting) and deploy there.`,
+    20000,
+    true,
+  );
+}
+
 function onApplied(m) {
   // Nothing was applied (the editor refused the request, or had nothing to do): the drafts, baselines and undo
   // history are still the user's work. Resetting them here would erase it.
   if (m.rejected || !m.count) {
-    // a no-op apply can still have deployed the editor's other pending edits
-    if (m.deployed) layout.undeployed = false;
-    layout.notice = m.rejected
-      ? `Node-RED rejected the changes: ${String(m.rejected).slice(0, 200)}. Your changes are kept.`
-      : m.deployed
-        ? 'Nothing to apply: the editor already had these changes. It deployed its pending edits. Your changes are kept.'
-        : 'The Node-RED editor did not apply anything. Reload the editor (F5) and try again; your changes are kept.';
-    setTimeout(() => (layout.notice = ''), 8000);
+    // a no-op apply can still deploy the editor's other pending edits (onDeployed says when it did)
+    if (m.deploying) deployingSince = Date.now();
+    flash(
+      m.rejected
+        ? `Node-RED rejected the changes: ${String(m.rejected).slice(0, 200)}. Your changes are kept.`
+        : hasBlocked(m)
+          ? blockedText(m)
+          : m.deploying
+            ? 'Nothing to apply: the editor already had these changes. It is deploying its pending edits. Your changes are kept.'
+            : 'The Node-RED editor did not apply anything. Reload the editor (F5) and try again; your changes are kept.',
+      hasBlocked(m) ? 20000 : 8000,
+      hasBlocked(m) && !m.rejected,
+    );
     return;
   }
   // temp page ids → page config node ids
@@ -1699,11 +1742,15 @@ function onApplied(m) {
   layout.cfgDraft = {};
   layout.selected = [];
   hist.reset(layout); // applied changes are undone from the Node-RED editor now
-  layout.undeployed = !m.deployed;
-  layout.notice = m.deployed
-    ? 'Applied and deploying…'
-    : `Applied to Node-RED (${m.count} change${m.count === 1 ? '' : 's'}). Deploy to publish.`;
-  setTimeout(() => (layout.notice = ''), 4000);
+  layout.undeployed = true; // until the editor reports the deploy (onDeployed) or a snapshot of the live dashboard arrives
+  if (m.deploying) deployingSince = Date.now();
+  if (hasBlocked(m)) flash(blockedText(m), 20000, true);
+  else
+    flash(
+      m.deploying
+        ? 'Applied and deploying…'
+        : `Applied to Node-RED (${m.count} change${m.count === 1 ? '' : 's'}). Deploy to publish.`,
+    );
 }
 
 if (layout.active && hasWindow) {
@@ -1712,6 +1759,7 @@ if (layout.active && hasWindow) {
     if (!m || m.source !== 'tessera' || e.origin !== location.origin || e.source !== editor) return;
     if (m.type === 'state') onState(m);
     if (m.type === 'applied') onApplied(m);
+    if (m.type === 'deployed') onDeployed(m);
     if (m.type === 'media') onMediaReply(m);
     if (m.type === 'tags') onTagsReply(m);
     if (m.type === 'types' && Array.isArray(m.types)) layout.types = m.types;
