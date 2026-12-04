@@ -282,3 +282,14 @@ test('S12: the signature is a separate chunk, imported on demand and never stati
   assert.doesNotMatch(src, /^\s*import\s[^(]*SynopticSignature/m);
   assert.doesNotMatch(src, /^\s*import\s[^(]*synoptic-signature/m);
 });
+
+test('T4b: the viewer stretches shapes without a non-uniform stroke, and eases needle and slide', () => {
+  const fs = require('node:fs');
+  const src = fs.readFileSync(require.resolve('../ui/src/widgets/Synoptic.svelte'), 'utf8');
+  // a symbol whose root asks for preserveAspectRatio="none" (the shapes) is stretched with strokes that do not scale
+  assert.match(src, /preserveAspectRatio/);
+  assert.match(src, /vector-effect:\s*non-scaling-stroke/);
+  // needle and slide transition their own transform property, like the other parts ease colour
+  assert.match(src, /data-part='needle'[\s\S]{0,400}rotate\s+0?\.\d+s/);
+  assert.match(src, /data-part='slide'[\s\S]{0,400}translate\s+0?\.\d+s/);
+});

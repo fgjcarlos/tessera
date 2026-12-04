@@ -49,7 +49,8 @@ alarm lights the whole drawing. All symbols are original drawings (no third-part
 ## Parts
 
 `data-part` is the only hook the viewer has (all CSS lives in the widget): `body`, `fill`, `level`, `rotor`, `flow`, `value`,
-`lamp`. The viewer animates them (one shared loop, off under `prefers-reduced-motion`); a symbol never carries motion.
+`lamp`, `needle`, `slide`. The viewer animates them (one shared loop, easing, all off under `prefers-reduced-motion`); a symbol
+never carries motion code, it only declares where a part pivots or how far it travels.
 
 - `body`: contour and detail strokes, state colour.
 - `fill`: tint and highlights, `stroke="none"`.
@@ -64,6 +65,14 @@ alarm lights the whole drawing. All symbols are original drawings (no third-part
 - `value`: a `<text>` the viewer fills with the formatted value; **one per symbol** (the same text goes in every value
   node), empty in the file. Static labels (the `M` of a motor, the `101` of the bubble) are plain `<text>` without a part.
   Needs a `text` prop `value`.
+- `needle`: **rotates** by a bound number around a **pivot the SVG declares**, in its own units. A group with the stroke
+  and `style="transform-origin: 40px 50px; rotate: calc(var(--sym-level, 0) * 150deg - 75deg)"`: draw it pointing up and give
+  the angle in the `calc` (the gauge sweeps ±75deg from pointing up, so it never lies on the dial's base line; the selector knob points at the lit position with
+  `calc((var(--sym-pos3, 0) - var(--sym-pos1, 0)) * 45deg)`). Needs a `number` prop; the viewer eases it with a slight
+  overshoot. Stroke only (a hub that does not turn is a plain circle next to it).
+- `slide`: **translates** by a bound number over a **travel the SVG declares**: a group with the stroke and
+  `style="translate: 0 calc(var(--sym-level, 0) * -30px)"` (x then y, in symbol units; the cylinder's piston and rod
+  stroke 30 up). Everything that moves goes inside it (fills too); the viewer eases it like the needle.
 - **Lamps** (`data-part="lamp"`): one state colour is not enough for three lamps, so a lamp has its own colour from a
   token (`--hmi-alarm-1`, `--hmi-alarm-2`, `--hmi-normal`) and its `fill-opacity` follows a numeric prop. Markup:
   `<rect data-part="lamp" stroke="none" style="color: var(--hmi-alarm-1); fill: currentColor; fill-opacity: calc(0.14 + 0.86 * var(--sym-red, 0))">`.
@@ -73,6 +82,14 @@ alarm lights the whole drawing. All symbols are original drawings (no third-part
   `color: var(--sym-state, var(--hmi-normal))` instead of an alarm token, so a rule can turn it red; a symbol with several
   lamps (stack light, mode indicator, selector) uses tokens, one per meaning. The tint of the housing around a lamp stays
   a `fill` part.
+
+## Shapes
+
+Symbols of `category: shapes` (rectangle, circle, line, arrow) **stretch to the item's width and height** without
+letterboxing: their root carries `preserveAspectRatio="none"` (the viewer reads it from the file, and the test requires it
+exactly for the shapes). The viewer then draws their strokes non-scaling (`vector-effect`) at 2 units (details 1), so the
+contour keeps its weight whatever the box. A circle in a wide box is an ellipse. Never set `preserveAspectRatio` on any other
+symbol: a drawing with proportions (a pump) must not be distorted.
 
 ## Format limits
 

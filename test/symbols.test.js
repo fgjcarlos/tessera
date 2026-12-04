@@ -13,7 +13,7 @@ const { sanitizeSvg } = require('../nodes/lib/svg-sanitize');
 const { validateManifest } = require('../nodes/lib/symbols');
 
 const CORE = path.join(__dirname, '..', 'ui', 'symbols', 'core');
-const PARTS = ['body', 'fill', 'level', 'rotor', 'flow', 'value', 'lamp'];
+const PARTS = ['body', 'fill', 'level', 'rotor', 'flow', 'value', 'lamp', 'needle', 'slide'];
 const read = (name, ext) => fs.readFileSync(path.join(CORE, `${name}.${ext}`), 'utf8');
 
 // The style rules of ui/symbols/README.md and the format of DESIGN.md §1, as a list of problems (empty = conforming).
@@ -39,6 +39,10 @@ function problems(id, svg, manifestJson) {
     ['stroke-width', ROOT_STROKE],
   ])
     if (!root.includes(` ${k}="${v}"`)) bad(`root needs ${k}="${v}"`);
+  // shapes stretch to the item's box (T4b); everything else keeps its aspect ratio
+  if (m.category === 'shapes' && !root.includes(' preserveAspectRatio="none"'))
+    bad('a shape needs preserveAspectRatio="none" on the root: it stretches to the item without letterboxing');
+  if (m.category !== 'shapes' && root.includes('preserveAspectRatio')) bad('only shapes stretch (preserveAspectRatio)');
   if (/stroke-line(cap|join)/.test(root))
     bad('linecap/linejoin on the root (the viewer does not copy it): set them on the part');
   if (
@@ -82,6 +86,13 @@ function problems(id, svg, manifestJson) {
       bad(
         'lamp must be fill-only, take its colour from a token (color: var(--hmi-…) or the state colour; fill: currentColor: the glow follows currentColor) and its fill-opacity from a number prop',
       );
+    if (
+      t[1] === 'needle' &&
+      !(/transform-origin: [\d.]+px [\d.]+px/.test(t[0]) && /[\s"]rotate: calc\([^"]*var\(--sym-/.test(t[0]))
+    )
+      bad('needle must declare its pivot (transform-origin: <x>px <y>px) and rotate: calc(… var(--sym-<prop>) …)');
+    if (t[1] === 'slide' && !/[\s"]translate: [^"]*calc\([^"]*var\(--sym-[^"]*px\)/.test(t[0]))
+      bad('slide must declare its travel: translate: <x> <y> with calc(var(--sym-<prop>) * <n>px)');
     if (t[1] === 'flow') {
       const d = t[0].match(/stroke-dasharray="([^"]+)"/)?.[1];
       const period = d?.split(/[ ,]+/).reduce((a, n) => a + Number(n), 0);
@@ -157,7 +168,10 @@ test('equipment (T2): each new symbol animates with the parts and props the view
       ['rotor', 'flow'],
       ['running', 'fault'],
     ],
-    cylinder: [['level'], ['level', 'fault']],
+    cylinder: [
+      ['slide', 'fill'],
+      ['level', 'fault'],
+    ],
   };
   for (const [id, [parts, props]] of Object.entries(spec)) {
     const svg = read(id, 'svg');
@@ -220,9 +234,9 @@ test('shapes, values and commands (T4): each new symbol has the parts, props, ca
     arrow: ['shapes', ['body', 'fill'], [], ['in', 'out']],
     'value-tag': ['values', ['value'], ['value'], []],
     'vertical-bar': ['values', ['level', 'value'], ['level', 'value'], []],
-    'mini-gauge': ['values', ['level', 'value'], ['level', 'value'], []],
+    'mini-gauge': ['values', ['needle', 'value'], ['level', 'value'], []],
     button: ['commands', ['lamp', 'value'], ['on', 'value'], []],
-    selector: ['commands', ['lamp'], ['pos1', 'pos2', 'pos3'], []],
+    selector: ['commands', ['lamp', 'needle'], ['pos1', 'pos2', 'pos3'], []],
     setpoint: ['commands', ['value'], ['value'], []],
   };
   for (const [id, [category, parts, props, ports]] of Object.entries(spec)) {
@@ -249,6 +263,57 @@ test('shapes, values and commands (T4): each new symbol has the parts, props, ca
   assert.equal(pos.length, 3);
   for (const [i, prop] of ['pos1', 'pos2', 'pos3'].entries())
     assert.match(pos[i], new RegExp(`var\\(--sym-${prop}, 0\\)`), prop);
+});
+
+test('T4b (S1, S5): needle and slide parts, shapes that stretch, and the docs that name them', () => {
+  const part = (id, name) => read(id, 'svg').match(new RegExp(`<g data-part="${name}"[^>]*>`))[0];
+  // the gauge needle sweeps ±75° about its hub, so it never hides in the base line, the selector knob points at the lit position
+  assert.match(
+    part('mini-gauge', 'needle'),
+    /transform-origin: 40px 50px; rotate: calc\(var\(--sym-level, 0\) \* 150deg - 75deg\)/,
+  );
+  assert.match(part('selector', 'needle'), /rotate: calc\(\(var\(--sym-pos3, 0\) - var\(--sym-pos1, 0\)\) \* 45deg\)/);
+  assert.doesNotMatch(read('mini-gauge', 'svg'), /data-part="level"/, 'the bowl is replaced by the needle');
+  // the cylinder piston and rod stroke together: one slide, a vertical travel by the level
+  assert.equal(read('cylinder', 'svg').match(/data-part="slide"/g).length, 1);
+  assert.match(part('cylinder', 'slide'), /translate: 0 calc\(var\(--sym-level, 0\) \* -\d+px\)/);
+  assert.doesNotMatch(read('cylinder', 'svg'), /data-part="level"/);
+  // shapes: the root asks for the stretch, the others do not
+  for (const id of CORE_IDS) {
+    const root = read(id, 'svg').match(/^<svg [^>]*>/)[0];
+    const shape = JSON.parse(read(id, 'json')).category === 'shapes';
+    assert.equal(root.includes('preserveAspectRatio="none"'), shape, id);
+  }
+  for (const f of [path.join(CORE, '..', 'README.md'), path.join(__dirname, '..', 'DESIGN.md')]) {
+    const doc = fs.readFileSync(f, 'utf8');
+    assert.match(doc, /`needle`/, f);
+    assert.match(doc, /`slide`/, f);
+  }
+  // the rules refuse a needle without a pivot, a slide without a travel, a shape that letterboxes and a non-shape that stretches
+  const [gauge, gj] = [read('mini-gauge', 'svg'), read('mini-gauge', 'json')];
+  assert.deepEqual(problems('mini-gauge', gauge, gj), []);
+  assert.match(problems('mini-gauge', gauge.replace('transform-origin: 40px 50px; ', ''), gj).join(), /needle must/);
+  assert.match(
+    problems(
+      'mini-gauge',
+      gauge.replace(/rotate: calc\(var\(--sym-level, 0\)/, 'rotate: calc(var(--sym-x, 0)'),
+      gj,
+    ).join(),
+    /unknown variable|needle must/,
+  );
+  const [cyl, cj] = [read('cylinder', 'svg'), read('cylinder', 'json')];
+  assert.deepEqual(problems('cylinder', cyl, cj), []);
+  assert.match(problems('cylinder', cyl.replace(/translate: [^;"]*/, ''), cj).join(), /slide must/);
+  const [rect, rj] = [read('rectangle', 'svg'), read('rectangle', 'json')];
+  assert.deepEqual(problems('rectangle', rect, rj), []);
+  assert.match(
+    problems('rectangle', rect.replace(' preserveAspectRatio="none"', ''), rj).join(),
+    /needs preserveAspectRatio/,
+  );
+  assert.match(
+    problems('mini-gauge', gauge.replace('<svg ', '<svg preserveAspectRatio="none" '), gj).join(),
+    /only shapes stretch/,
+  );
 });
 
 test('T3 follow-ups: the manual lamp is a priority-4 colour, and the README allows the single-LED state colour', () => {

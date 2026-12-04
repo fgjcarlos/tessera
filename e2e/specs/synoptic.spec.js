@@ -316,3 +316,79 @@ test.describe('state signature', () => {
     });
   });
 });
+
+// #113 T4b (S1, S5): `needle` turns and `slide` travels by the bound value (pivot and travel are declared in the SVG), and the
+// shapes stretch to the item's box. Page "Parts" of the fixture: gauge, cylinder, selector and a 160 × 30 rectangle.
+const parts = (page) => page.locator('[data-cell="e2e_prt"]');
+const sym = (page, name) => parts(page).locator(`.sy-item:has([data-part="${name}"])`);
+const rot = (loc) => loc.evaluate((el) => parseFloat(getComputedStyle(el).rotate) || 0);
+const dy = (loc) => loc.evaluate((el) => parseFloat(getComputedStyle(el).translate.split(' ')[1]) || 0);
+const box = (loc) => loc.evaluate((el) => el.getBoundingClientRect().toJSON());
+
+test.describe('needle, slide and shapes (T4b)', () => {
+  test.beforeEach(async ({ page, request }) => {
+    await inject(request, 'e2e_prt_lo');
+    await page.goto('/tessera/#/parts');
+    await expect(sym(page, 'needle').first()).toBeVisible();
+  });
+
+  test('the gauge needle turns about its hub with the value; the selector knob points at the lit position', async ({
+    page,
+    request,
+  }) => {
+    const needle = parts(page).locator('[data-part="needle"]').first(); // the gauge (the selector comes later)
+    const knob = parts(page).locator('[data-part="needle"]').nth(1);
+    const hub = parts(page).locator('circle[r="3"]').first();
+    const cx = async (l) => (({ x, width }) => x + width / 2)(await box(l));
+    expect(await rot(needle)).toBe(-75);
+    expect(await rot(knob)).toBe(-45);
+    expect(await cx(needle)).toBeLessThan(await cx(hub)); // value 0: pointing left of up
+
+    await inject(request, 'e2e_prt_hi');
+    await expect.poll(() => rot(needle)).toBeCloseTo(75, 0); // eased, then at rest
+    await expect.poll(() => rot(knob)).toBeCloseTo(45, 0);
+    expect(await cx(needle)).toBeGreaterThan(await cx(hub)); // value 1: pointing right of up, still about the hub
+    await expect(needle).toHaveCSS('transition-property', /rotate/);
+  });
+
+  test('the cylinder piston and rod slide up with the level', async ({ page, request }) => {
+    const slide = parts(page).locator('[data-part="slide"]');
+    const top = async () => (await box(slide)).y;
+    expect(await dy(slide)).toBe(0);
+    const rest = await top();
+    await inject(request, 'e2e_prt_hi');
+    await expect.poll(() => dy(slide)).toBeCloseTo(-30, 0);
+    const out = await top();
+    expect(rest - out).toBeGreaterThan(20); // the drawn rod end rose
+    await inject(request, 'e2e_prt_lo');
+    await expect.poll(() => dy(slide)).toBeCloseTo(0, 0);
+  });
+
+  test('a rectangle stretches to its box without letterboxing, its contour at a constant weight', async ({ page }) => {
+    const rect = sym(page, 'fill').filter({ has: page.locator('svg[preserveAspectRatio="none"]') });
+    await expect(rect).toHaveCount(1);
+    const body = rect.locator('[data-part="body"] rect').first(); // 70 × 40 of an 80 × 50 drawing, in a 160 × 30 box
+    const b = await box(body);
+    expect(b.width / b.height).toBeCloseTo(140 / 24, 0); // letterboxed it would be 70 / 40
+    await expect(body).toHaveCSS('vector-effect', 'non-scaling-stroke');
+    const sw = parseFloat(await rect.locator('svg').evaluate((el) => getComputedStyle(el).strokeWidth));
+    const scale = (await box(parts(page).locator('.sy > svg'))).width / 400;
+    expect(sw).toBeCloseTo(2 * scale, 0);
+    // the other symbols keep their proportions
+    await expect(parts(page).locator('svg[preserveAspectRatio]')).toHaveCount(1);
+  });
+
+  test.describe('reduced motion', () => {
+    test.use({ reducedMotion: 'reduce' });
+
+    test('needle and slide jump to their end position, with no transition', async ({ page, request }) => {
+      await inject(request, 'e2e_prt_hi');
+      const needle = parts(page).locator('[data-part="needle"]').first();
+      const slide = parts(page).locator('[data-part="slide"]');
+      await expect(needle).toHaveCSS('transition-duration', '0s');
+      await expect.poll(() => rot(needle)).toBe(75);
+      expect(await dy(slide)).toBe(-30);
+      await expect(slide).toHaveCSS('transition-duration', '0s');
+    });
+  });
+});

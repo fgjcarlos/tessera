@@ -32,7 +32,16 @@
             const m = svg.match(/<svg[^>]*viewBox="([^"]+)"[^>]*>([\s\S]*)<\/svg>/);
             // the root's paint (fill, stroke, width) is the symbol's: it moves to the nested svg
             const at = (n) => svg.match(new RegExp(`<svg[^>]*\\s${n}="([^"]*)"`))?.[1];
-            return m ? { vb: m[1], inner: m[2], fill: at('fill'), stroke: at('stroke'), sw: at('stroke-width') } : null;
+            return m
+              ? {
+                  vb: m[1],
+                  inner: m[2],
+                  fill: at('fill'),
+                  stroke: at('stroke'),
+                  sw: at('stroke-width'),
+                  par: at('preserveAspectRatio'),
+                }
+              : null;
           })
           .catch(() => null),
       );
@@ -209,7 +218,11 @@
 
   // --------------------------------------------------------- zoom and pan
   let svg = $state();
+  let bw = $state(0);
+  let bh = $state(0);
   let view = $state({ k: 1, x: 0, y: 0 }); // the stage is translate(x y) scale(k) in canvas units
+  // screen pixels per canvas unit: a stretched shape (non-scaling stroke) keeps its contour at 2 units by it
+  const px = $derived(Math.min(bw / cw, bh / ch) * view.k || 1);
   const fit = () => (view = { k: 1, x: 0, y: 0 });
   function zoomAt(cx, cy, f) {
     const k = Math.min(12, Math.max(0.5, view.k * f));
@@ -317,6 +330,8 @@
       <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
       <svg
         bind:this={svg}
+        bind:clientWidth={bw}
+        bind:clientHeight={bh}
         viewBox="0 0 {cw} {ch}"
         role="presentation"
         use:wheel
@@ -331,7 +346,7 @@
             <path d="M0 0V7" stroke-width="1" style="stroke: var(--faint)" />
           </pattern>
         </defs>
-        <g transform="translate({view.x} {view.y}) scale({view.k})">
+        <g transform="translate({view.x} {view.y}) scale({view.k})" style="--px:{px}">
           {#if cv.bg}<image href={mediaUrl(cv.bg)} x="0" y="0" width={cw} height={ch} />{/if}
           {#snippet lay(list, cl, part)}
             {#each list as it (it.id)}
@@ -379,6 +394,8 @@
                     fill={s.fill}
                     stroke={s.stroke}
                     stroke-width={s.sw}
+                    preserveAspectRatio={s.par}
+                    class:sy-shape={s.par === 'none'}
                     use:partText={[r.text, s.inner]}
                     use:motion={r.speed}
                   >
@@ -628,13 +645,31 @@
     transform-box: fill-box;
     transform-origin: 50% 50%;
   }
-  .sy-item :global([data-part]:not([data-part='flow'])) {
+  .sy-item :global([data-part]:not([data-part='flow'], [data-part='needle'], [data-part='slide'])) {
     transition:
       stroke 0.45s,
       fill 0.45s,
       fill-opacity 0.45s,
       stroke-opacity 0.45s,
       opacity 0.45s;
+  }
+  /* needle and slide (#113): the SVG sets `rotate` / `translate` from the bound number; the viewer eases it with a slight overshoot */
+  .sy-item :global([data-part='needle']),
+  .sy-item :global([data-part='slide']) {
+    transition:
+      rotate 0.7s cubic-bezier(0.3, 1.3, 0.5, 1),
+      translate 0.7s cubic-bezier(0.3, 1.3, 0.5, 1),
+      stroke 0.45s;
+  }
+  /* shapes stretch to their box (a non-uniform scale): the strokes do not scale, so the contour stays 2 units (details 1) */
+  .sy-shape {
+    stroke-width: calc(2px * var(--px, 1));
+  }
+  .sy-shape :global(*) {
+    vector-effect: non-scaling-stroke;
+  }
+  .sy-shape :global([stroke-width='1']) {
+    stroke-width: calc(1px * var(--px, 1));
   }
   .sy-item :global([data-part='lamp']) {
     filter: drop-shadow(0 0 1px currentColor) drop-shadow(0 0 4px currentColor);

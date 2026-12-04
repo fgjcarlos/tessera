@@ -860,5 +860,146 @@
     "x": 160,
     "y": 460,
     "wires": [["e2e_sig_tags", "e2e_sig_tags2"]]
+  },
+  {
+    "id": "e2e_prt_page",
+    "type": "tessera-page",
+    "base": "base",
+    "title": "Parts",
+    "path": "parts",
+    "order": 12,
+    "layout": "grid",
+    "uiIcon": "gauge"
+  },
+  {
+    "id": "e2e_prt_tags",
+    "type": "tessera-tags",
+    "z": "e2e_syn_tab",
+    "name": "PRT",
+    "x": 420,
+    "y": 500,
+    "wires": []
+  },
+  {
+    "id": "e2e_prt",
+    "type": "tessera-synoptic",
+    "z": "e2e_syn_tab",
+    "page": "e2e_prt_page",
+    "label": "Parts",
+    "topic": "prt",
+    "order": 0,
+    "width": 6,
+    "height": 4,
+    "diagram": {
+      "v": 1,
+      "canvas": {
+        "w": 400,
+        "h": 160,
+        "grid": 10,
+        "theme": "isa101"
+      },
+      "items": [
+        {
+          "id": "gauge",
+          "type": "symbol",
+          "sym": "core/mini-gauge",
+          "x": 20,
+          "y": 20,
+          "w": 80,
+          "h": 70,
+          "bind": {
+            "level": {
+              "tag": "PRT/G",
+              "span": [0, 100]
+            }
+          }
+        },
+        {
+          "id": "cyl",
+          "type": "symbol",
+          "sym": "core/cylinder",
+          "x": 130,
+          "y": 20,
+          "w": 60,
+          "h": 120,
+          "bind": {
+            "level": {
+              "tag": "PRT/C",
+              "span": [0, 100]
+            }
+          }
+        },
+        {
+          "id": "sel",
+          "type": "symbol",
+          "sym": "core/selector",
+          "x": 220,
+          "y": 20,
+          "w": 80,
+          "h": 70,
+          "bind": {
+            "pos1": {
+              "tag": "PRT/P1"
+            },
+            "pos2": {
+              "tag": "PRT/P2"
+            },
+            "pos3": {
+              "tag": "PRT/P3"
+            }
+          }
+        },
+        {
+          "id": "box",
+          "type": "symbol",
+          "sym": "core/rectangle",
+          "x": 220,
+          "y": 100,
+          "w": 160,
+          "h": 30
+        }
+      ]
+    },
+    "x": 640,
+    "y": 500,
+    "wires": [[]]
+  },
+  {
+    "id": "e2e_prt_lo",
+    "type": "inject",
+    "z": "e2e_syn_tab",
+    "name": "Parts low",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "payload": "{\"G\":0,\"C\":0,\"P1\":true,\"P2\":false,\"P3\":false}",
+    "payloadType": "json",
+    "x": 160,
+    "y": 500,
+    "wires": [["e2e_prt_tags"]]
+  },
+  {
+    "id": "e2e_prt_hi",
+    "type": "inject",
+    "z": "e2e_syn_tab",
+    "name": "Parts high",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "payload": "{\"G\":100,\"C\":100,\"P1\":false,\"P2\":false,\"P3\":true}",
+    "payloadType": "json",
+    "x": 160,
+    "y": 540,
+    "wires": [["e2e_prt_tags"]]
   }
 ]

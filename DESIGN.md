@@ -132,7 +132,15 @@ Un símbolo son dos ficheros, `<id>.svg` y `<id>.json`. Las fuentes viven en `ui
 - **Partes** (`data-part`): `body` (contorno, toma `--sym-state`), `fill` (relleno), `level` (se escala con
   `--sym-level`), `rotor` (gira mientras el elemento está en marcha), `flow` (guiones que avanzan con el caudal), `value`
   (el `<text>` que muestra el valor formateado) y `lamp` (una luz: relleno `currentColor` con el color del token en
-  `color` y `fill-opacity` según una propiedad numérica; el visor le añade un resplandor que sigue su propia opacidad).
+  `color` y `fill-opacity` según una propiedad numérica; el visor le añade un resplandor que sigue su propia opacidad),
+  `needle` (gira según una propiedad numérica alrededor de un pivote que declara el SVG:
+  `style="transform-origin: 40px 50px; rotate: calc(var(--sym-level, 0) * 150deg - 75deg)"`, dibujada apuntando hacia arriba) y
+  `slide` (se desplaza según una propiedad numérica a lo largo de un recorrido que declara el SVG:
+  `translate: 0 calc(var(--sym-level, 0) * -30px)`; todo lo que se mueve va dentro de él). El visor solo las suaviza
+  (transición de `rotate`/`translate` con un ligero rebote, nada con `prefers-reduced-motion`); el SVG sigue sin llevar
+  movimiento. **Formas** (`category: shapes`): su raíz lleva `preserveAspectRatio="none"` y se estiran al ancho y alto del
+  elemento sin bandas; el visor les pone trazo no escalable (`vector-effect`) a 2 unidades (detalles 1) para que el
+  contorno no cambie con la caja. Ningún otro símbolo declara `preserveAspectRatio`.
 - **Estado**: el visor pone en la raíz del elemento `--sym-state` (color resuelto), `--sym-level` (0–1) y las clases
   `is-<propiedad booleana>` (`is-running`, `is-open`, `is-fault`…), `is-blink`, `is-bad` (sin dato) e `is-stale`
   (último valor, ver §3).
