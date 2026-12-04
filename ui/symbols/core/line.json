@@ -1,0 +1,22 @@
+{
+  "id": "line",
+  "label": "Line",
+  "category": "shapes",
+  "tags": ["stroke", "divider", "rule"],
+  "size": [80, 10],
+  "ports": [
+    {
+      "id": "a",
+      "x": 0.063,
+      "y": 0.5,
+      "dir": "w"
+    },
+    {
+      "id": "b",
+      "x": 0.938,
+      "y": 0.5,
+      "dir": "e"
+    }
+  ],
+  "props": []
+}

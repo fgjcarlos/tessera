@@ -1,0 +1,34 @@
+{
+  "id": "rectangle",
+  "label": "Rectangle",
+  "category": "shapes",
+  "tags": ["box", "frame", "area", "group"],
+  "size": [80, 50],
+  "ports": [
+    {
+      "id": "n",
+      "x": 0.5,
+      "y": 0.1,
+      "dir": "n"
+    },
+    {
+      "id": "e",
+      "x": 0.938,
+      "y": 0.5,
+      "dir": "e"
+    },
+    {
+      "id": "s",
+      "x": 0.5,
+      "y": 0.9,
+      "dir": "s"
+    },
+    {
+      "id": "w",
+      "x": 0.063,
+      "y": 0.5,
+      "dir": "w"
+    }
+  ],
+  "props": []
+}

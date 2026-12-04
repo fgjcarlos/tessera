@@ -1,0 +1,14 @@
+{
+  "id": "value-tag",
+  "label": "Value tag",
+  "category": "values",
+  "tags": ["value", "readout", "tag", "number"],
+  "size": [100, 30],
+  "ports": [],
+  "props": [
+    {
+      "name": "value",
+      "type": "text"
+    }
+  ]
+}

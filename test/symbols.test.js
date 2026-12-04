@@ -93,6 +93,9 @@ function problems(id, svg, manifestJson) {
 
 const CORE_IDS = [
   'alarm',
+  'arrow',
+  'button',
+  'circle',
   'compressor',
   'conveyor',
   'cylinder',
@@ -101,16 +104,23 @@ const CORE_IDS = [
   'heat-exchanger',
   'isa-bubble',
   'led',
+  'line',
+  'mini-gauge',
   'mode-indicator',
   'motor',
   'pump',
+  'rectangle',
+  'selector',
   'sensor',
+  'setpoint',
   'silo',
   'stack-light',
   'tank',
+  'value-tag',
   'valve',
   'valve-manual',
   'valve-onoff',
+  'vertical-bar',
 ];
 const coreIds = () =>
   fs
@@ -119,7 +129,7 @@ const coreIds = () =>
     .map((f) => f.slice(0, -4))
     .sort();
 
-test('core symbols: the 19 of #113 so far, every one conforming to the format and the style rules', () => {
+test('core symbols: the 29 of #113, every one conforming to the format and the style rules', () => {
   assert.deepEqual(coreIds(), CORE_IDS);
   for (const id of CORE_IDS) assert.deepEqual(problems(id, read(id, 'svg'), read(id, 'json')), []);
   // the props the #112 viewer, the example and the docs rely on
@@ -199,6 +209,55 @@ test('instruments and states (T3): each new symbol has the parts and props the v
   // a single LED takes the state colour (a rule can turn it red); the annunciator is always an alarm colour
   assert.match(lamps('led')[0], /color: var\(--sym-state, var\(--hmi-normal\)\)/);
   assert.match(lamps('alarm')[0], /color: var\(--hmi-alarm-1\)/);
+});
+
+test('shapes, values and commands (T4): each new symbol has the parts, props, category and ports the viewer supports', () => {
+  // [category, parts it must have, props it must declare in manifest order, port ids]
+  const spec = {
+    rectangle: ['shapes', ['body', 'fill'], [], ['n', 'e', 's', 'w']],
+    circle: ['shapes', ['body', 'fill'], [], ['n', 'e', 's', 'w']],
+    line: ['shapes', ['body'], [], ['a', 'b']],
+    arrow: ['shapes', ['body', 'fill'], [], ['in', 'out']],
+    'value-tag': ['values', ['value'], ['value'], []],
+    'vertical-bar': ['values', ['level', 'value'], ['level', 'value'], []],
+    'mini-gauge': ['values', ['level', 'value'], ['level', 'value'], []],
+    button: ['commands', ['lamp', 'value'], ['on', 'value'], []],
+    selector: ['commands', ['lamp'], ['pos1', 'pos2', 'pos3'], []],
+    setpoint: ['commands', ['value'], ['value'], []],
+  };
+  for (const [id, [category, parts, props, ports]] of Object.entries(spec)) {
+    const svg = read(id, 'svg');
+    const m = JSON.parse(read(id, 'json'));
+    for (const p of parts) assert.match(svg, new RegExp(`data-part="${p}"`), `${id}: ${p}`);
+    assert.equal(m.category, category, id);
+    assert.deepEqual(
+      m.props.map((p) => p.name),
+      props,
+      id,
+    );
+    assert.deepEqual(
+      m.ports.map((p) => p.id),
+      ports,
+      id,
+    );
+    assert.equal(sanitizeSvg(svg), svg.trim(), `${id}: the sanitiser keeps every part`);
+  }
+  // one value part per symbol (the same text goes in every value node), and a lamp per position of the selector
+  for (const id of ['value-tag', 'vertical-bar', 'mini-gauge', 'button', 'setpoint'])
+    assert.equal(read(id, 'svg').match(/data-part="value"/g).length, 1, id);
+  const pos = [...read('selector', 'svg').matchAll(/<\w+ data-part="lamp"[^>]*>/g)].map((m) => m[0]);
+  assert.equal(pos.length, 3);
+  for (const [i, prop] of ['pos1', 'pos2', 'pos3'].entries())
+    assert.match(pos[i], new RegExp(`var\\(--sym-${prop}, 0\\)`), prop);
+});
+
+test('T3 follow-ups: the manual lamp is a priority-4 colour, and the README allows the single-LED state colour', () => {
+  assert.match(read('mode-indicator', 'svg'), /color: var\(--hmi-alarm-4\)[^>]*var\(--sym-manual, 0\)/);
+  assert.doesNotMatch(read('mode-indicator', 'svg'), /--hmi-alarm-3/);
+  assert.match(
+    fs.readFileSync(path.join(CORE, '..', 'README.md'), 'utf8'),
+    /single lamp \(LED\)[\s\S]{0,40}color: var\(--sym-state, var\(--hmi-normal\)\)/,
+  );
 });
 
 test("lamp (S9): the stack light's three lamps are lamp parts, lit by their number prop, and the sanitiser keeps the part", () => {

@@ -69,8 +69,10 @@ alarm lights the whole drawing. All symbols are original drawings (no third-part
   `<rect data-part="lamp" stroke="none" style="color: var(--hmi-alarm-1); fill: currentColor; fill-opacity: calc(0.14 + 0.86 * var(--sym-red, 0))">`.
   It must be **fill-only** and set the token through `color` with `fill: currentColor`: the viewer's glow (a two-layer
   `drop-shadow`) follows `currentColor` and the lamp's own alpha, so an unlit lamp barely glows. Declare the props as
-  `number` (a `boolean` only sets a class). A boolean tag also lights them (`true` → 1). The tint of the housing around a
-  lamp stays a `fill` part.
+  `number` (a `boolean` only sets a class). A boolean tag also lights them (`true` → 1). A single lamp (LED) may take
+  `color: var(--sym-state, var(--hmi-normal))` instead of an alarm token, so a rule can turn it red; a symbol with several
+  lamps (stack light, mode indicator, selector) uses tokens, one per meaning. The tint of the housing around a lamp stays
+  a `fill` part.
 
 ## Format limits
 

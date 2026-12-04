@@ -1,0 +1,18 @@
+{
+  "id": "button",
+  "label": "Button",
+  "category": "commands",
+  "tags": ["push", "command", "start", "stop", "pulse"],
+  "size": [80, 40],
+  "ports": [],
+  "props": [
+    {
+      "name": "on",
+      "type": "number"
+    },
+    {
+      "name": "value",
+      "type": "text"
+    }
+  ]
+}

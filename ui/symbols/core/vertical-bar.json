@@ -1,0 +1,18 @@
+{
+  "id": "vertical-bar",
+  "label": "Vertical bar",
+  "category": "values",
+  "tags": ["bar", "level", "indicator", "gauge"],
+  "size": [60, 140],
+  "ports": [],
+  "props": [
+    {
+      "name": "level",
+      "type": "number"
+    },
+    {
+      "name": "value",
+      "type": "text"
+    }
+  ]
+}

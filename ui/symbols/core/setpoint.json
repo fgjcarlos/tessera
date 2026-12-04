@@ -1,0 +1,14 @@
+{
+  "id": "setpoint",
+  "label": "Setpoint",
+  "category": "commands",
+  "tags": ["input", "entry", "number", "command", "sp"],
+  "size": [120, 40],
+  "ports": [],
+  "props": [
+    {
+      "name": "value",
+      "type": "text"
+    }
+  ]
+}

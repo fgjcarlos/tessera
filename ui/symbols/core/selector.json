@@ -1,0 +1,22 @@
+{
+  "id": "selector",
+  "label": "Selector",
+  "category": "commands",
+  "tags": ["switch", "mode", "rotary", "command", "position"],
+  "size": [80, 70],
+  "ports": [],
+  "props": [
+    {
+      "name": "pos1",
+      "type": "number"
+    },
+    {
+      "name": "pos2",
+      "type": "number"
+    },
+    {
+      "name": "pos3",
+      "type": "number"
+    }
+  ]
+}
