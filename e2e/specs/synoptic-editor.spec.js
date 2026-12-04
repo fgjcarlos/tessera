@@ -578,3 +578,336 @@ test('copy, paste and duplicate: new id, one grid step off; paste works after th
   }
   expect(problems).toEqual([]);
 });
+
+// ---------------------------------------------------------------------------------------------------- U5b: pipes
+// The vertices of a drawn pipe, read back from its SVG path (move, each curve's control point, last line): the canvas
+// is the only place the editor shows them. `n` picks the pipe (draw order).
+async function pipePts(ed, n = 0) {
+  const d = await ed.locator('.ed-wall').nth(n).getAttribute('d');
+  const pt = (s) => s.trim().split(/[ ,]+/).slice(0, 2).map(Number);
+  const cmds = d.match(/[MLQ][^MLQ]*/g);
+  return [
+    pt(cmds[0].slice(1)),
+    ...cmds.filter((c) => c[0] === 'Q').map((c) => pt(c.slice(1))),
+    pt(cmds.at(-1).slice(1)),
+  ];
+}
+const isOrtho = (p) => p.every((q, i) => !i || q[0] === p[i - 1][0] || q[1] === p[i - 1][1]);
+// does the polyline cross the inside of the box (touching its edge is fine)?
+const crossesBox = (pts, b) =>
+  pts.some((q, i) => {
+    if (!i) return false;
+    const a = pts[i - 1];
+    const [x2, y2] = [b.x + b.w, b.y + b.h];
+    if (!(
+      Math.min(a[0], q[0]) < x2 &&
+      Math.max(a[0], q[0]) > b.x &&
+      Math.min(a[1], q[1]) < y2 &&
+      Math.max(a[1], q[1]) > b.y
+    ))
+      return false;
+    return a[1] === q[1] ? a[1] > b.y && a[1] < y2 : a[0] > b.x && a[0] < x2;
+  });
+const centre = async (loc) => {
+  const b = await loc.boundingBox();
+  return [b.x + b.width / 2, b.y + b.height / 2];
+};
+const PORTS = { 'tank.out': [60, 150], 'pump.in': [180, 123.36] };
+
+// drag from one port to another with the pipe tool on; `hold` runs while the button is still down
+async function connect(builder, ed, from, to, hold) {
+  const [x0, y0] = await centre(ed.locator(`[data-port="${from}"]`));
+  const [x1, y1] = await centre(ed.locator(`[data-port="${to}"]`));
+  await builder.mouse.move(x0, y0);
+  await builder.mouse.down();
+  await builder.mouse.move(x1, y1, { steps: 8 });
+  await hold?.();
+  await builder.mouse.up();
+}
+const tool = (ed) => ed.getByRole('button', { name: 'Pipe tool' });
+const canvasKeys = (ed) => ed.getByRole('application', { name: 'Diagram canvas' });
+async function shots(builder, ed, name) {
+  if (!process.env.SHOTS_DIR) return;
+  for (const theme of ['dark', 'light']) {
+    await builder.evaluate((t) => (document.documentElement.dataset.theme = t), theme);
+    await ed.screenshot({ path: `${process.env.SHOTS_DIR}/${name}-${theme}.png` });
+  }
+}
+
+test('pipe tool (P): ports show with the tool; drag port to port draws an orthogonal pipe around a third item; Esc and a release off a port cancel; one undo', async ({
+  page: editor,
+  context,
+}) => {
+  const problems = [];
+  const { builder, ed } = await openEditor(editor, context, problems);
+  const undo = ed.getByRole('button', { name: 'Undo' });
+  const { at } = await stage(ed);
+  const items = ed.locator('[data-item]');
+
+  // a valve below the straight route (drop centre 120, 185 → box 90,150 60×70)
+  await ed.getByLabel('Search symbols').fill('valve');
+  await ed
+    .locator('.sc[title$="core/valve"]')
+    .dragTo(ed.locator('.area'), { targetPosition: await target(ed, ...at(120, 185)) });
+  await expect(items).toHaveCount(3);
+  const valve = await geom(ed, 'valve');
+  expect(valve).toMatchObject({ x: 90, y: 150, w: 60, h: 70 });
+  await expect(ed.locator('[data-port]')).toHaveCount(0); // ports show only with the tool
+
+  // P turns the tool on (the canvas has the keys) and off; the button says so
+  await canvasKeys(ed).focus();
+  await builder.keyboard.press('p');
+  await expect(tool(ed)).toHaveAttribute('aria-pressed', 'true');
+  await expect(ed.locator('[data-port]')).toHaveCount(6); // tank, pump and valve: two ports each
+  await expect(ed.getByText('Pipe tool · drag from a port to another port')).toBeVisible();
+  await builder.keyboard.press('p');
+  await expect(tool(ed)).toHaveAttribute('aria-pressed', 'false');
+  await expect(ed.locator('[data-port]')).toHaveCount(0);
+  await tool(ed).click(); // the toolbar button too
+  await expect(ed.locator('[data-port]')).toHaveCount(6);
+  await canvasKeys(ed).focus();
+
+  // the rubber band follows the pointer; Esc cancels the drag and keeps the tool; nothing was added
+  const [x0, y0] = await centre(ed.locator('[data-port="tank.out"]'));
+  await builder.mouse.move(x0, y0);
+  await builder.mouse.down();
+  await builder.mouse.move(...at(300, 200), { steps: 6 });
+  await expect(ed.locator('[data-preview="pipe"]')).toHaveCount(1);
+  await builder.keyboard.press('Escape');
+  await expect(ed.locator('[data-preview="pipe"]')).toHaveCount(0);
+  await builder.mouse.up();
+  await expect(ed).toBeVisible(); // Esc did not close the editor
+  await expect(tool(ed)).toHaveAttribute('aria-pressed', 'true');
+  await expect(items).toHaveCount(3);
+
+  // released on empty canvas, or on a port of the same item: no pipe (no dangling ends)
+  await builder.mouse.move(x0, y0);
+  await builder.mouse.down();
+  await builder.mouse.move(...at(300, 200), { steps: 6 });
+  await builder.mouse.up();
+  await expect(items).toHaveCount(3);
+  await connect(builder, ed, 'tank.out', 'tank.in');
+  await expect(items).toHaveCount(3);
+  await expect(ed.locator('[data-preview="pipe"]')).toHaveCount(0);
+
+  // tank outlet → pump inlet: the preview is live and snaps to the target port; the release creates the pipe
+  await connect(builder, ed, 'tank.out', 'pump.in', async () => {
+    await expect(ed.locator('.pt-ghost.ok')).toHaveCount(1);
+    await shots(builder, ed, 'pipe-draw');
+  });
+  await expect(items).toHaveCount(3); // the pipe is not a [data-item] (pipes are drawn apart)
+  await expect(ed.getByText('4 items · limit 500')).toBeVisible();
+  await expect(ed.locator('[data-sel="pipe"]')).toHaveCount(1); // selected
+  await expect(ed.getByText('tank.out → pump.in')).toBeVisible();
+  await expect(ed.getByRole('group', { name: 'Flow suggestion' })).toHaveCount(0); // the pump is downstream: nothing to suggest
+  const pts = await pipePts(ed);
+  expect(isOrtho(pts)).toBe(true);
+  expect(pts[0]).toEqual(PORTS['tank.out']);
+  expect(pts.at(-1)).toEqual(PORTS['pump.in']);
+  expect(pts.length).toBeGreaterThan(3); // elbows: it goes round the valve
+  expect(crossesBox(pts, { x: valve.x, y: valve.y, w: valve.w, h: valve.h })).toBe(false);
+  expect(crossesBox(pts, { x: 20, y: 30, w: 80, h: 120 })).toBe(false);
+
+  // one undo step takes it out, redo brings it back
+  await undo.click();
+  await expect(ed.getByText('3 items · limit 500')).toBeVisible();
+  await expect(ed.locator('.ed-wall')).toHaveCount(0);
+  await ed.getByRole('button', { name: 'Redo' }).click();
+  await expect(ed.locator('.ed-wall')).toHaveCount(1);
+  expect(await pipePts(ed)).toEqual(pts);
+
+  // Esc with nothing being drawn leaves the tool (the editor stays); another Esc is the editor's again
+  await canvasKeys(ed).focus();
+  await builder.keyboard.press('Escape');
+  await expect(tool(ed)).toHaveAttribute('aria-pressed', 'false');
+  await expect(ed).toBeVisible();
+  expect(problems).toEqual([]);
+});
+
+// opens the editor, draws tank.out → pump.in with the tool and leaves it (the pipe is selected)
+async function withPipe(editor, context, problems) {
+  const r = await openEditor(editor, context, problems);
+  await tool(r.ed).click();
+  await connect(r.builder, r.ed, 'tank.out', 'pump.in');
+  await expect(r.ed.locator('.ed-wall')).toHaveCount(1);
+  await tool(r.ed).click();
+  return r;
+}
+
+test('moving or resizing equipment re-routes its pipes in the same undo step; a dragged segment pins the pipe, which keeps its interior', async ({
+  page: editor,
+  context,
+  request,
+}) => {
+  const problems = [];
+  const { builder, ed } = await withPipe(editor, context, problems);
+  const { k, at } = await stage(ed);
+  const undo = ed.getByRole('button', { name: 'Undo' });
+  const first = await pipePts(ed);
+  expect(first.at(-1)).toEqual(PORTS['pump.in']);
+
+  // the pump 10 down (select it, arrow): the pipe's end follows in the same step
+  await builder.mouse.click(...at(215, 140));
+  await expect(ed.locator('[data-sel="pump"]')).toHaveCount(1);
+  await builder.keyboard.press('ArrowDown');
+  expect(await geom(ed, 'pump')).toMatchObject({ y: 100 });
+  const moved = await pipePts(ed);
+  expect(isOrtho(moved)).toBe(true);
+  expect(moved[0]).toEqual(PORTS['tank.out']);
+  expect(moved.at(-1)).toEqual([180, 133.36]);
+  await undo.click(); // ONE undo: the pump and the pipe go back together
+  expect(await geom(ed, 'pump')).toMatchObject({ y: 90 });
+  expect(await pipePts(ed)).toEqual(first);
+
+  // a resize re-routes too (the tank's outlet moves with its bottom edge)
+  await builder.mouse.click(...at(60, 90));
+  const sh = await centre(ed.locator('[data-h="s"]'));
+  await builder.mouse.move(...sh);
+  await builder.mouse.down();
+  await builder.mouse.move(sh[0], sh[1] + 20 * k, { steps: 6 });
+  await builder.mouse.up();
+  expect((await pipePts(ed))[0]).toEqual([60, 170]);
+  await undo.click();
+  expect(await pipePts(ed)).toEqual(first);
+
+  // drag an interior segment (press and drag, the pipe was not selected): it moves across its direction and pins the pipe
+  await expect(ed.locator('[data-pin]')).toHaveCount(0);
+  const [a, b] = [first[1], first[2]];
+  expect(a[1]).toBe(b[1]); // the second segment is horizontal
+  await builder.mouse.move(...at((a[0] + b[0]) / 2, a[1]));
+  await builder.mouse.down();
+  await builder.mouse.move(...at((a[0] + b[0]) / 2 + 30, a[1] + 40), { steps: 8 });
+  await expect(ed.locator('[data-preview="segment"]')).toHaveCount(1);
+  await builder.mouse.up();
+  const pinned = await pipePts(ed);
+  expect(isOrtho(pinned)).toBe(true);
+  expect(pinned[1][1]).toBe(a[1] + 40); // only across: y, to the grid
+  expect(pinned[1][0]).toBe(a[0]); // x stays
+  expect(pinned[0]).toEqual(first[0]);
+  expect(pinned.at(-1)).toEqual(first.at(-1));
+  await expect(ed.locator('[data-pin="pipe"]')).toHaveCount(1); // the marker
+  await expect(ed.locator('[data-sel="pipe"]')).toHaveCount(1);
+  await expect(ed.getByText('Pinned: it keeps the path you drew.')).toBeVisible();
+  await shots(builder, ed, 'pipe-pinned');
+
+  // the pump moves: the pinned pipe keeps its interior, only the end stub follows
+  await builder.mouse.click(...at(215, 140));
+  await builder.keyboard.press('ArrowDown');
+  const follow = await pipePts(ed);
+  expect(follow[1]).toEqual(pinned[1]);
+  expect(follow[2]).toEqual(pinned[2]);
+  expect(follow.at(-1)).toEqual([180, 133.36]);
+  expect(isOrtho(follow)).toBe(true);
+  await expect(ed.locator('[data-pin="pipe"]')).toHaveCount(1);
+  await undo.click();
+  expect(await pipePts(ed)).toEqual(pinned);
+
+  // Unpin (re-route) is one step: auto-routed again, marker gone; undo pins it again
+  await builder.mouse.click(...at((a[0] + b[0]) / 2, a[1] + 40)); // the pipe's dragged segment selects it
+  await ed.getByRole('button', { name: 'Unpin (re-route)' }).click();
+  await expect(ed.locator('[data-pin]')).toHaveCount(0);
+  expect(await pipePts(ed)).toEqual(first);
+  await undo.click();
+  await expect(ed.locator('[data-pin="pipe"]')).toHaveCount(1);
+  expect(await pipePts(ed)).toEqual(pinned);
+
+  // undo the pin itself: the pipe is as it was drawn; redo it and Apply: the node holds from, to, pts and pin
+  await undo.click();
+  await expect(ed.locator('[data-pin]')).toHaveCount(0);
+  expect(await pipePts(ed)).toEqual(first);
+  await ed.getByRole('button', { name: 'Redo' }).click();
+  expect(await pipePts(ed)).toEqual(pinned);
+  await ed.getByRole('button', { name: 'Apply' }).click();
+  await expect(ed).toHaveCount(0);
+  await builder.getByRole('button', { name: 'Apply & deploy' }).click();
+  await expect.poll(async () => (await diagram(request)).items.some((i) => i.id === 'pipe')).toBe(true);
+  const stored = (await diagram(request)).items.find((i) => i.id === 'pipe');
+  expect(stored).toMatchObject({ type: 'pipe', kind: 'pipe', from: ['tank', 'out'], to: ['pump', 'in'], pin: true });
+  expect(stored.pts).toEqual(pinned);
+  expect(problems).toEqual([]);
+});
+
+// draws pump.out → tank.in (the pump is upstream)
+async function drawFromPump(builder, ed) {
+  await tool(ed).click();
+  await connect(builder, ed, 'pump.out', 'tank.in');
+  await tool(ed).click();
+}
+const chip = (ed) => ed.getByRole('group', { name: 'Flow suggestion' });
+
+test('flow suggestion: a pipe leaving a pump with a run tag offers "Flow follows <tag>"; dismiss or undo drop it; nothing is bound silently', async ({
+  page: editor,
+  context,
+}) => {
+  const problems = [];
+  const { builder, ed } = await openEditor(editor, context, problems);
+  await drawFromPump(builder, ed);
+  await expect(ed.locator('.ed-wall')).toHaveCount(1);
+  await expect(chip(ed).getByRole('button', { name: /Flow follows e2e_pump_run/ })).toBeVisible();
+  await shots(builder, ed, 'pipe-suggest');
+  await chip(ed).getByRole('button', { name: 'Dismiss suggestion' }).click();
+  await expect(chip(ed)).toHaveCount(0);
+  await expect(ed.locator('.ed-wall')).toHaveCount(1); // the pipe stays
+
+  // undo takes the pipe and the chip with it
+  await ed.getByRole('button', { name: 'Undo' }).click();
+  await expect(ed.locator('.ed-wall')).toHaveCount(0);
+  await drawFromPump(builder, ed);
+  await expect(chip(ed)).toBeVisible();
+  await ed.getByRole('button', { name: 'Undo' }).click();
+  await expect(ed.locator('.ed-wall')).toHaveCount(0);
+  await expect(chip(ed)).toHaveCount(0);
+  expect(problems).toEqual([]);
+});
+
+test("accepting the flow suggestion binds the pipe's flow to the pump's run tag in one undo step; Apply stores it", async ({
+  page: editor,
+  context,
+  request,
+}) => {
+  const problems = [];
+  const { builder, ed } = await openEditor(editor, context, problems);
+  const undo = ed.getByRole('button', { name: 'Undo' });
+  await drawFromPump(builder, ed);
+  await chip(ed)
+    .getByRole('button', { name: /Flow follows e2e_pump_run/ })
+    .click();
+  await expect(chip(ed)).toHaveCount(0);
+  const pts = await pipePts(ed);
+
+  // the accept is its own step: undoing it keeps the pipe, unbound
+  await undo.click();
+  await expect(ed.locator('.ed-wall')).toHaveCount(1);
+  await expect(chip(ed)).toHaveCount(0); // and does not offer it again
+  await ed.getByRole('button', { name: 'Redo' }).click();
+  await ed.getByRole('button', { name: 'Apply' }).click();
+  await expect(ed).toHaveCount(0);
+  await builder.getByRole('button', { name: 'Apply & deploy' }).click();
+  await expect.poll(async () => (await diagram(request)).items.some((i) => i.id === 'pipe')).toBe(true);
+  const stored = (await diagram(request)).items.find((i) => i.id === 'pipe');
+  expect(stored).toMatchObject({
+    kind: 'pipe',
+    from: ['pump', 'out'],
+    to: ['tank', 'in'],
+    bind: { flow: { tag: 'e2e_pump_run' } },
+  });
+  expect(stored.pin).toBeUndefined();
+  expect(stored.pts).toEqual(pts);
+  expect(problems).toEqual([]);
+});
+
+test('without accepting, nothing is bound: the stored pipe has no flow binding', async ({
+  page: editor,
+  context,
+  request,
+}) => {
+  const problems = [];
+  const { builder, ed } = await openEditor(editor, context, problems);
+  await drawFromPump(builder, ed);
+  await expect(chip(ed)).toBeVisible();
+  await ed.getByRole('button', { name: 'Apply' }).click();
+  await builder.getByRole('button', { name: 'Apply & deploy' }).click();
+  await expect.poll(async () => (await diagram(request)).items.some((i) => i.id === 'pipe')).toBe(true);
+  expect((await diagram(request)).items.find((i) => i.id === 'pipe').bind).toBeUndefined();
+  expect(problems).toEqual([]);
+});

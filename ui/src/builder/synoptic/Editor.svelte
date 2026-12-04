@@ -4,13 +4,14 @@
   // U1 is the skeleton: the panes are placeholders and Canvas.svelte is read-only; the draft, undo/redo, Cancel and
   // Apply (validated by the shared schema, saved as one `diagram` config edit) are real. Chunk: synoptic-editor-*.
   import { onMount } from 'svelte';
-  import Icon from '../../lib/Icon.svelte';
+  import Icon, { iconConfig } from '../../lib/Icon.svelte';
   import { ui } from '../../lib/store.svelte.js';
   import { LIMITS } from '../../lib/synoptic-schema.js';
   import { begin, end, setField, fieldValue } from '../../lib/layout.svelte.js';
   import { closeSynoptic } from './request.svelte.js';
   import { createDraft, edit, undo, redo, canUndo, canRedo, isDirty, apply } from './draft.js';
   import Canvas from './Canvas.svelte';
+  import PipeTool from './PipeTool.svelte';
   import Palette from './Palette.svelte';
   import Layers from './Layers.svelte';
   import Arrange from './Arrange.svelte';
@@ -18,6 +19,7 @@
   import { reorder, place as placeRows, checkId, renameItem } from './layers.js';
   import { align, distribute } from './align.js';
   import { MIME as CLIP, serialize, parse, paste, remember, recall } from './clipboard.js';
+  import { manifestMap, geometry, followMoves, createPipe, unpin, flowSuggestion } from './pipe-tool.js';
 
   let { id } = $props();
 
@@ -38,6 +40,9 @@
   let root = $state();
   let selected = $state([]); // item ids chosen on the canvas; the inspector (U6) reads it
   let entries = $state(null); // the symbols of the index, loaded by the palette
+  let manifests = $state({}); // `<pack>/<name>` → manifest (ports), for the pipe tool and for re-routing
+  let piping = $state(false); // the pipe tool is on (P)
+  let suggest = $state(null); // { id, tag }: a new pipe's flow could follow the upstream pump's run tag
   const count = $derived(Array.isArray(d?.diagram.items) ? d.diagram.items.length : 0);
   const dirty = $derived(!!d && isDirty(d));
   const canvas = $derived(d?.diagram.canvas ?? {});
@@ -50,7 +55,16 @@
     return () => opener?.isConnected && opener.focus?.({ preventScroll: true });
   });
 
-  const change = (fn) => ((error = notice = ''), edit(d, fn));
+  // Every edit is one undo step; pipes that touch a symbol it moved, resized, turned or flipped follow it inside the same step
+  function change(fn) {
+    error = notice = '';
+    edit(d, (g) => {
+      const was = geometry(g.items ?? []);
+      fn(g);
+      const items = g.items && followMoves(g, was, manifests);
+      if (items !== g.items) g.items = items;
+    });
+  }
   const setCanvas = (key, raw) => {
     const n = Number(raw);
     if (raw !== '' && Number.isFinite(n)) change((x) => ((x.v = 1), (x.canvas = { ...x.canvas, [key]: n })));
@@ -88,8 +102,51 @@
     );
   const step = (fn) => d && (fn(d), (error = notice = ''));
 
+  // --------------------------------------------------------- pipes: draw (port to port), pin (drag a segment), unpin, flow
+  onMount(() => {
+    fetch(`${iconConfig.base.replace(/icons\/$/, '')}symbols/index.json`)
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
+      .then((json) => (manifests = manifestMap(json)))
+      .catch((e) => (notice = `Couldn't load the symbol ports (${e.message}): the pipe tool needs them.`));
+  });
+  function makePipe(from, to) {
+    if (!d) return;
+    if (isFull(d.diagram.items ?? [])) return (notice = `The diagram holds the most items it may (${LIMITS.items}).`);
+    let pipe = null;
+    change((g) => {
+      pipe = createPipe(g, manifests, from, to);
+      if (pipe) g.items = [...(g.items ?? []), pipe];
+    });
+    if (!pipe) return;
+    selected = [pipe.id];
+    const tag = flowSuggestion(d.diagram.items, pipe);
+    suggest = tag ? { id: pipe.id, tag } : null;
+  }
+  const pinPipe = (pipeId, pts) =>
+    change((g) => {
+      const p = g.items.find((it) => it.id === pipeId);
+      if (p) ((p.pts = pts), (p.pin = true));
+    });
+  const unpinPipe = (pipeId) => change((g) => (g.items = unpin(g, manifests, pipeId)));
+  function acceptFlow() {
+    const { id: pipeId, tag } = suggest;
+    suggest = null;
+    change((g) => {
+      const p = g.items.find((it) => it.id === pipeId);
+      if (p) p.bind = { ...p.bind, flow: { tag } };
+    });
+  }
+  // the chip goes when its pipe goes (undo) or gets a flow binding some other way
+  $effect(() => {
+    const p = suggest && d?.diagram.items?.find((it) => it.id === suggest.id);
+    if (suggest && (!p || p.bind?.flow)) suggest = null;
+  });
+
   // --------------------------------------------------------- layers, arrange and the clipboard: each is one undo step
   const items = $derived(Array.isArray(d?.diagram.items) ? d.diagram.items : []);
+  const selPipe = $derived(
+    selected.length === 1 ? items.find((it) => it.id === selected[0] && it.type === 'pipe') : null,
+  );
   const order = (mode) => selected.length && change((g) => (g.items = reorder(g.items, selected, mode)));
   const moveRows = (ids, target, above) => change((g) => (g.items = placeRows(g.items, ids, target, above)));
   const arrange = (fn, how) => change((g) => (g.items = fn(g.items, selected, how)));
@@ -164,6 +221,9 @@
       const i = list.indexOf(document.activeElement);
       if (list.length && e.shiftKey && i <= 0) (e.preventDefault(), list.at(-1).focus());
       else if (list.length && !e.shiftKey && i === list.length - 1) (e.preventDefault(), list[0].focus());
+    } else if (k === 'p' && !e.ctrlKey && !e.metaKey && !e.altKey && !typing(e)) {
+      e.preventDefault();
+      piping = !piping;
     } else if ((e.ctrlKey || e.metaKey) && !typing(e)) {
       // e.code for the brackets: Shift turns the key into } and { on some layouts
       const cmd = {
@@ -220,6 +280,18 @@
       onalign={(mode) => arrange(align, mode)}
       ondistribute={(axis) => arrange(distribute, axis)}
     />
+    <span class="sep"></span>
+    <button
+      class="icon-btn"
+      class:on={piping}
+      aria-pressed={piping}
+      title="Pipe tool (P): drag from a port to another"
+      aria-label="Pipe tool"
+      disabled={!d}
+      onclick={() => (piping = !piping)}
+    >
+      <Icon name="cable" size={16} />
+    </button>
     <span class="grow"></span>
     <span class="count" class:over={count > LIMITS.items}>
       {count}
@@ -260,8 +332,36 @@
     </aside>
 
     <main class="centre" aria-label="Canvas">
+      {#snippet overlay(o)}
+        <PipeTool
+          k={o.k}
+          toCanvas={o.toCanvas}
+          items={o.items}
+          selected={o.selected}
+          {manifests}
+          active={piping}
+          grid={canvas.grid || 10}
+          oncreate={makePipe}
+          onpin={pinPipe}
+          onselect={(ids) => (selected = ids)}
+          onexit={() => (piping = false)}
+        />
+      {/snippet}
+      {#if piping}
+        <p class="hint" role="status">Pipe tool · drag from a port to another port · Esc to leave</p>
+      {/if}
+      {#if suggest}
+        <div class="suggest" role="group" aria-label="Flow suggestion">
+          <button class="accept" onclick={acceptFlow}>
+            <Icon name="sparkles" size={14} /> Flow follows <b>{suggest.tag}</b>
+          </button>
+          <button class="dismiss" aria-label="Dismiss suggestion" title="Dismiss" onclick={() => (suggest = null)}>
+            <Icon name="x" size={14} />
+          </button>
+        </div>
+      {/if}
       {#if d}
-        <Canvas diagram={d.diagram} {id} onedit={change} ondrop={drop} bind:selected />
+        <Canvas diagram={d.diagram} {id} onedit={change} ondrop={drop} {overlay} bind:selected />
       {:else if loadError}
         <p class="note pad" role="alert">{loadError}</p>
       {:else}
@@ -270,6 +370,24 @@
     </main>
 
     <aside class="right" aria-label="Inspector">
+      {#if selPipe}
+        <section aria-label="Pipe">
+          <h3>Pipe</h3>
+          <p class="note">
+            {selPipe.from && selPipe.to
+              ? `${selPipe.from.join('.')} → ${selPipe.to.join('.')}`
+              : 'Not attached to ports.'}
+          </p>
+          {#if selPipe.pin}
+            <p class="note pinned"><Icon name="pin" size={13} /> Pinned: it keeps the path you drew.</p>
+            <button class="btn" onclick={() => unpinPipe(selPipe.id)}>
+              <Icon name="pin-off" size={14} /> Unpin (re-route)
+            </button>
+          {:else}
+            <p class="note">Routed around the equipment. Drag a segment to pin it.</p>
+          {/if}
+        </section>
+      {/if}
       <section>
         <h3>Canvas</h3>
         <div class="grid2">
@@ -441,9 +559,66 @@
     border-left: 1px solid var(--line-strong);
   }
   .centre {
+    position: relative;
     min-width: 0;
     min-height: 0;
     background: var(--bg);
+  }
+  .hint,
+  .suggest {
+    position: absolute;
+    z-index: 3; /* over the canvas toolbar's row */
+    top: 8px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    margin: 0;
+    height: 30px;
+    border-radius: 9px;
+    font-size: 12px;
+    box-shadow: 0 6px 16px -6px rgb(0 0 0 / 0.45);
+  }
+  .hint {
+    padding: 0 12px;
+    background: var(--surface);
+    border: 1px solid var(--line-strong);
+    color: var(--muted);
+    pointer-events: none;
+  }
+  .suggest {
+    top: 70px; /* under the canvas toolbar and the ruler */
+    background: var(--accent);
+    color: var(--accent-fg);
+  }
+  .suggest button {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 100%;
+    padding: 0 10px;
+    color: inherit;
+    font-weight: 600;
+  }
+  .suggest .dismiss {
+    padding: 0 8px;
+    border-left: 1px solid color-mix(in srgb, var(--accent-fg) 30%, transparent);
+    opacity: 0.85;
+  }
+  .suggest button:focus-visible {
+    outline: 2px solid var(--accent-fg);
+    outline-offset: -3px;
+  }
+  .pinned {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 8px;
+    color: var(--muted);
+  }
+  .icon-btn.on {
+    background: var(--accent-soft);
+    color: var(--accent);
   }
   summary {
     padding: 11px 14px;
