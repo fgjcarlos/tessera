@@ -12,7 +12,12 @@
   import { createDraft, edit, undo, redo, canUndo, canRedo, isDirty, apply } from './draft.js';
   import Canvas from './Canvas.svelte';
   import Palette from './Palette.svelte';
+  import Layers from './Layers.svelte';
+  import Arrange from './Arrange.svelte';
   import { MIME, newItem, freeSpot, isFull } from './palette.js';
+  import { reorder, place as placeRows, checkId, renameItem } from './layers.js';
+  import { align, distribute } from './align.js';
+  import { MIME as CLIP, serialize, parse, paste, remember, recall } from './clipboard.js';
 
   let { id } = $props();
 
@@ -28,6 +33,7 @@
       .catch((e) => (loadError = `Couldn't load the diagram (${e.message}).`));
 
   let error = $state(''); // why Apply was refused: the rule or limit, as the schema words it
+  let notice = $state(''); // why a paste was refused; cleared by the next edit
   let asking = $state(false); // Cancel on a changed draft asks first
   let root = $state();
   let selected = $state([]); // item ids chosen on the canvas; the inspector (U6) reads it
@@ -44,7 +50,7 @@
     return () => opener?.isConnected && opener.focus?.({ preventScroll: true });
   });
 
-  const change = (fn) => ((error = ''), edit(d, fn));
+  const change = (fn) => ((error = notice = ''), edit(d, fn));
   const setCanvas = (key, raw) => {
     const n = Number(raw);
     if (raw !== '' && Number.isFinite(n)) change((x) => ((x.v = 1), (x.canvas = { ...x.canvas, [key]: n })));
@@ -80,7 +86,56 @@
       x,
       y,
     );
-  const step = (fn) => d && (fn(d), (error = ''));
+  const step = (fn) => d && (fn(d), (error = notice = ''));
+
+  // --------------------------------------------------------- layers, arrange and the clipboard: each is one undo step
+  const items = $derived(Array.isArray(d?.diagram.items) ? d.diagram.items : []);
+  const order = (mode) => selected.length && change((g) => (g.items = reorder(g.items, selected, mode)));
+  const moveRows = (ids, target, above) => change((g) => (g.items = placeRows(g.items, ids, target, above)));
+  const arrange = (fn, how) => change((g) => (g.items = fn(g.items, selected, how)));
+  function rename(from, to) {
+    const why = checkId(items, from, to);
+    if (why) return why;
+    change((g) => (g.items = renameItem(g.items, from, to)));
+    selected = selected.map((x) => (x === from ? to : x));
+    return '';
+  }
+  // `list` (clean items) added to the diagram `n` grid steps from where they were, selected
+  function put(list, n) {
+    const r = paste(items, list, n * (canvas.grid || 10));
+    if (r.error) return (notice = r.error);
+    change((g) => ((g.v = 1), (g.items = r.items)));
+    selected = r.ids;
+  }
+  const copied = () => serialize(items, selected);
+  let pasted = { text: null, n: 0 }; // pasting the same copy again goes one more step, not on top of the last paste
+  const typing = (ev) => ev.target.closest?.('input, textarea, select');
+  function oncopy(ev) {
+    if (!d || !selected.length || typing(ev)) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    const text = copied();
+    remember(text);
+    pasted = { text: null, n: 0 };
+    ev.clipboardData?.setData(CLIP, text);
+    ev.clipboardData?.setData('text/plain', text);
+  }
+  function onpaste(ev) {
+    if (!d || typing(ev)) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    const text = ev.clipboardData?.getData(CLIP) || ev.clipboardData?.getData('text/plain') || '';
+    const own = parse(text) ? text : recall(); // what the system clipboard holds if it is ours, else the last copy
+    const got = parse(own);
+    if (!got) return;
+    if (got.error) return (notice = `Can't paste: ${got.error}`);
+    pasted = { text: own, n: pasted.text === own ? pasted.n + 1 : 1 };
+    put(got.items, pasted.n);
+  }
+  function duplicate() {
+    const got = selected.length && parse(copied());
+    if (got?.items) put(got.items, 1);
+  }
 
   function save() {
     if (!dirty) return;
@@ -96,7 +151,6 @@
 
   function onkeydown(e) {
     e.stopPropagation(); // the builder's shortcuts (Delete, Ctrl+Z, Esc…) never act on the page behind
-    const typing = e.target.closest?.('input, textarea, select');
     const k = e.key.toLowerCase();
     if (e.key === 'Escape') {
       e.preventDefault();
@@ -110,9 +164,17 @@
       const i = list.indexOf(document.activeElement);
       if (list.length && e.shiftKey && i <= 0) (e.preventDefault(), list.at(-1).focus());
       else if (list.length && !e.shiftKey && i === list.length - 1) (e.preventDefault(), list[0].focus());
-    } else if ((e.ctrlKey || e.metaKey) && !typing && (k === 'z' || k === 'y')) {
+    } else if ((e.ctrlKey || e.metaKey) && !typing(e)) {
+      // e.code for the brackets: Shift turns the key into } and { on some layouts
+      const cmd = {
+        BracketRight: () => order(e.shiftKey ? 'front' : 'forward'),
+        BracketLeft: () => order(e.shiftKey ? 'back' : 'backward'),
+      }[e.code];
+      if (k === 'z' || k === 'y') step(k === 'z' && !e.shiftKey ? undo : redo);
+      else if (k === 'd') duplicate();
+      else if (cmd) cmd();
+      else return;
       e.preventDefault();
-      step(k === 'z' && !e.shiftKey ? undo : redo);
     }
   }
 </script>
@@ -125,6 +187,8 @@
   tabindex="-1"
   bind:this={root}
   {onkeydown}
+  {oncopy}
+  {onpaste}
 >
   <header>
     <span class="kind"><Icon name="pencil-ruler" size={15} /></span>
@@ -149,6 +213,13 @@
     >
       <Icon name="redo-2" size={16} />
     </button>
+    <span class="sep"></span>
+    <Arrange
+      {items}
+      {selected}
+      onalign={(mode) => arrange(align, mode)}
+      ondistribute={(axis) => arrange(distribute, axis)}
+    />
     <span class="grow"></span>
     <span class="count" class:over={count > LIMITS.items}>
       {count}
@@ -160,6 +231,9 @@
 
   {#if error}
     <div class="msg err" role="alert"><Icon name="triangle-alert" size={15} /> Can't apply: {error}</div>
+  {/if}
+  {#if notice}
+    <div class="msg err" role="alert"><Icon name="triangle-alert" size={15} /> {notice}</div>
   {/if}
   {#if asking}
     <div class="msg ask" role="alertdialog" aria-label="Discard changes">
@@ -181,7 +255,7 @@
       </details>
       <details>
         <summary>Layers</summary>
-        <p class="note">The items of the diagram go here.</p>
+        <Layers {items} bind:selected onmove={moveRows} onrename={rename} />
       </details>
     </aside>
 

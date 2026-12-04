@@ -382,3 +382,199 @@ async function target(ed, sx, sy) {
   const area = await ed.locator('.area').boundingBox();
   return { x: sx - area.x, y: sy - area.y };
 }
+
+// ---------------------------------------------------------------------------------------------------- U4: layers, arrange, clipboard
+const layerIds = (ed) => ed.locator('[data-layer]').evaluateAll((els) => els.map((e) => e.dataset.layer));
+const drawn = (ed) => ed.locator('[data-item]').evaluateAll((els) => els.map((e) => e.dataset.item));
+async function openEditor(editor, context, problems) {
+  const { builder } = await open(editor, context, problems);
+  await builder.getByRole('button', { name: 'Edit synoptic' }).click();
+  const ed = dialog(builder);
+  await expect(ed.locator('.ed-sym')).toHaveCount(2);
+  return { builder, ed };
+}
+
+test('Layers: top first, selection synced with the canvas, reorder by drag and by keys, rename; each is one undo step', async ({
+  page: editor,
+  context,
+  request,
+}) => {
+  const problems = [];
+  const { builder, ed } = await openEditor(editor, context, problems);
+  await ed.locator('summary', { hasText: 'Layers' }).click();
+  const undo = ed.getByRole('button', { name: 'Undo' });
+  expect(await layerIds(ed)).toEqual(['pump', 'tank']); // the pump is drawn last = on top
+  expect(await drawn(ed)).toEqual(['tank', 'pump']);
+
+  // selection goes both ways: a row selects on the canvas, Shift adds, a click on the canvas shows in the list
+  await ed.locator('[data-layer="tank"]').click();
+  await expect(ed.locator('[data-sel="tank"]')).toHaveCount(1);
+  await expect(ed.getByText('1 selected.')).toBeVisible();
+  await ed.locator('[data-layer="pump"]').click({ modifiers: ['Shift'] });
+  await expect(ed.locator('[data-sel]')).toHaveCount(2);
+  await ed.locator('[data-layer="pump"]').click({ modifiers: ['Shift'] });
+  await expect(ed.locator('[data-sel]')).toHaveCount(1);
+  const { at } = await stage(ed);
+  await builder.mouse.click(...at(220, 120)); // the pump
+  await expect(ed.locator('[data-layer="pump"]')).toHaveAttribute('aria-selected', 'true');
+  await expect(ed.locator('[data-layer="tank"]')).toHaveAttribute('aria-selected', 'false');
+  await expect(undo).toBeDisabled(); // selecting is not an edit
+
+  // Ctrl+[ sends the pump backward, Ctrl+] brings it forward; Ctrl+Shift+[ / ] go to the back and the front
+  await builder.keyboard.press('Control+[');
+  expect(await layerIds(ed)).toEqual(['tank', 'pump']);
+  expect(await drawn(ed)).toEqual(['pump', 'tank']);
+  await builder.keyboard.press('Control+]');
+  expect(await layerIds(ed)).toEqual(['pump', 'tank']);
+  await builder.keyboard.press('Control+Shift+[');
+  expect(await layerIds(ed)).toEqual(['tank', 'pump']);
+  await builder.keyboard.press('Control+Shift+]');
+  expect(await layerIds(ed)).toEqual(['pump', 'tank']);
+  await undo.click(); // each was one step: four undos back to the start
+  await undo.click();
+  await undo.click();
+  await undo.click();
+  await expect(undo).toBeDisabled();
+  expect(await layerIds(ed)).toEqual(['pump', 'tank']);
+
+  // drag a row above another: the tank goes on top; one undo puts it back
+  await ed
+    .locator('[data-layer="tank"]')
+    .dragTo(ed.locator('[data-layer="pump"]'), { targetPosition: { x: 40, y: 4 } });
+  expect(await layerIds(ed)).toEqual(['tank', 'pump']);
+  expect(await drawn(ed)).toEqual(['pump', 'tank']); // array order = z-order = the canvas
+  if (process.env.SHOTS_DIR) {
+    await ed.locator('summary', { hasText: 'Symbols' }).click(); // folded, so the Layers rows are in the picture
+    for (const theme of ['dark', 'light']) {
+      await builder.evaluate((t) => (document.documentElement.dataset.theme = t), theme);
+      await ed.screenshot({ path: `${process.env.SHOTS_DIR}/layers-${theme}.png` });
+    }
+  }
+  await undo.click();
+  expect(await layerIds(ed)).toEqual(['pump', 'tank']);
+  await expect(undo).toBeDisabled();
+
+  // rename: validated (schema rule, unique), Esc cancels without closing the editor, Enter renames in one step
+  await ed.locator('[data-layer="pump"]').dblclick();
+  const field = ed.getByLabel('Rename pump');
+  await field.fill('tank');
+  await field.press('Enter');
+  await expect(ed.getByRole('alert')).toHaveText(/Can't rename: the id tank is already used/);
+  await field.fill('Pump 1');
+  await field.press('Enter');
+  await expect(ed.getByRole('alert')).toHaveText(/must match \[a-z\]\[a-z0-9_-\]\{0,31\}/);
+  await field.press('Escape');
+  await expect(ed).toBeVisible();
+  expect(await layerIds(ed)).toEqual(['pump', 'tank']);
+  await expect(undo).toBeDisabled(); // refused renames change nothing
+  await ed.locator('[data-layer="pump"]').focus();
+  await builder.keyboard.press('F2');
+  await ed.getByLabel('Rename pump').fill('pump-1');
+  await builder.keyboard.press('Enter');
+  expect(await layerIds(ed)).toEqual(['pump-1', 'tank']);
+  await expect(ed.locator('[data-item="pump-1"]')).toHaveCount(1);
+  await undo.click();
+  expect(await layerIds(ed)).toEqual(['pump', 'tank']);
+  await expect(undo).toBeDisabled();
+
+  // the order is saved: Apply and deploy
+  await ed.locator('[data-layer="pump"]').click();
+  await builder.keyboard.press('Control+[');
+  await ed.getByRole('button', { name: 'Apply' }).click();
+  await builder.getByRole('button', { name: 'Apply & deploy' }).click();
+  await expect.poll(async () => (await diagram(request)).items.map((i) => i.id)).toEqual(['pump', 'tank']);
+  expect(problems).toEqual([]);
+});
+
+test('align left two items in one step; distribute needs three; undo puts them back', async ({
+  page: editor,
+  context,
+}) => {
+  const problems = [];
+  const { builder, ed } = await openEditor(editor, context, problems);
+  const undo = ed.getByRole('button', { name: 'Undo' });
+  const left = ed.getByRole('button', { name: 'Align left' });
+  await expect(left).toBeDisabled(); // nothing selected
+  const { at } = await stage(ed);
+  await builder.mouse.click(...at(60, 90)); // the tank
+  await expect(left).toBeDisabled(); // one is not enough
+  await ed.getByRole('application', { name: 'Diagram canvas' }).focus();
+  await builder.keyboard.press('Control+a');
+  await expect(ed.locator('[data-sel]')).toHaveCount(2);
+  await expect(left).toBeEnabled();
+  await expect(ed.getByRole('button', { name: 'Distribute horizontally' })).toBeDisabled(); // two are not enough
+
+  expect(await geom(ed, 'pump')).toMatchObject({ x: 180, y: 90 });
+  await left.click();
+  expect(await geom(ed, 'pump')).toMatchObject({ x: 20, y: 90 }); // to the tank's left edge; y untouched
+  expect(await geom(ed, 'tank')).toMatchObject({ x: 20, y: 30 });
+  await ed.getByRole('button', { name: 'Align bottom' }).click();
+  expect((await geom(ed, 'pump')).y).toBe(90); // the tank's bottom is 150, the pump's is 150 already
+  await ed.getByRole('button', { name: 'Align top' }).click();
+  expect(await geom(ed, 'pump')).toMatchObject({ x: 20, y: 30 });
+  await undo.click(); // the last align only
+  expect(await geom(ed, 'pump')).toMatchObject({ x: 20, y: 90 });
+  await undo.click(); // the first align (bottom was a no-op: no step of its own)
+  expect(await geom(ed, 'pump')).toMatchObject({ x: 180, y: 90 });
+  await expect(undo).toBeDisabled();
+  expect(problems).toEqual([]);
+});
+
+test('copy, paste and duplicate: new id, one grid step off; paste works after the editor is reopened', async ({
+  page: editor,
+  context,
+}) => {
+  const problems = [];
+  const { builder, ed } = await openEditor(editor, context, problems);
+  const undo = ed.getByRole('button', { name: 'Undo' });
+  const items = ed.locator('[data-item]');
+  const { at } = await stage(ed);
+
+  await builder.mouse.click(...at(60, 90)); // the tank, 20,30 80×120
+  await builder.keyboard.press('Control+c');
+  await expect(undo).toBeDisabled(); // copying is not an edit
+  await builder.keyboard.press('Control+v');
+  await expect(items).toHaveCount(3);
+  await expect(ed.locator('[data-sel="tank-2"]')).toHaveCount(1); // the copy is what is selected now
+  expect(await geom(ed, 'tank-2')).toMatchObject({ x: 30, y: 40, w: 80, h: 120 });
+  expect(await geom(ed, 'tank')).toMatchObject({ x: 20, y: 30 }); // the original stays
+  await undo.click(); // one undo step
+  await expect(items).toHaveCount(2);
+  await expect(undo).toBeDisabled();
+
+  // Ctrl+D duplicates the selection and leaves the clipboard alone; the copy can be duplicated again
+  await builder.mouse.click(...at(60, 90));
+  await builder.keyboard.press('Control+d');
+  await expect(ed.locator('[data-sel="tank-2"]')).toHaveCount(1);
+  expect(await geom(ed, 'tank-2')).toMatchObject({ x: 30, y: 40 });
+  await builder.keyboard.press('Control+d');
+  await expect(ed.locator('[data-sel="tank-3"]')).toHaveCount(1);
+  expect(await geom(ed, 'tank-3')).toMatchObject({ x: 40, y: 50 });
+  await expect(items).toHaveCount(4);
+  await undo.click();
+  await undo.click();
+  await expect(items).toHaveCount(2);
+
+  // the clipboard outlives the editor: the pump copied here is pasted after Cancel and reopening, with a fresh id
+  await builder.mouse.click(...at(220, 120));
+  await builder.keyboard.press('Control+c');
+  await ed.getByRole('button', { name: 'Cancel' }).click();
+  await expect(ed).toHaveCount(0);
+  await builder.getByRole('button', { name: 'Edit synoptic' }).click();
+  await expect(ed.locator('.ed-sym')).toHaveCount(2);
+  await ed.getByRole('application', { name: 'Diagram canvas' }).focus();
+  await builder.keyboard.press('Control+v');
+  await expect(ed.locator('[data-sel="pump-2"]')).toHaveCount(1);
+  expect(await geom(ed, 'pump-2')).toMatchObject({ x: 190, y: 100, w: 60, h: 60 });
+  if (process.env.SHOTS_DIR) {
+    await ed.locator('summary', { hasText: 'Symbols' }).click();
+    await ed.locator('summary', { hasText: 'Layers' }).click();
+    await ed.getByRole('application', { name: 'Diagram canvas' }).focus();
+    await builder.keyboard.press('Control+a');
+    for (const theme of ['dark', 'light']) {
+      await builder.evaluate((t) => (document.documentElement.dataset.theme = t), theme);
+      await ed.screenshot({ path: `${process.env.SHOTS_DIR}/arrange-${theme}.png` });
+    }
+  }
+  expect(problems).toEqual([]);
+});
