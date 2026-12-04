@@ -10,7 +10,7 @@ Draws a diagram (a P&ID, a mimic, a floor plan with live markers) as an SVG that
 
 export const diagram = {
   v: 1,
-  canvas: { w: 360, h: 220, grid: 10, theme: 'isa101' },
+  canvas: { w: 360, h: 250, grid: 10, theme: 'isa101' },
   items: [
     { id: 'title', type: 'text', x: 20, y: 18, text: 'Tank 1' },
     {
@@ -27,14 +27,14 @@ export const diagram = {
       },
     },
     {
-      id: 'pump', type: 'symbol', sym: 'core/pump', x: 160, y: 86, w: 60, h: 60,
+      id: 'pump', type: 'symbol', sym: 'core/pump', x: 150, y: 146, w: 80, h: 90,
       bind: { running: { tag: 'PLC1/P101_Run' } },
       cmd: { action: 'toggle', tag: 'PLC1/P101_Run', confirm: 'Switch pump P-101?' },
     },
-    { id: 'valve', type: 'symbol', sym: 'core/valve', x: 270, y: 96, w: 60, h: 40, bind: { open: { tag: 'PLC1/V101_Open' } } },
-    { id: 'p1', type: 'pipe', pts: [[100, 116], [160, 116]], bind: { flow: { tag: 'PLC1/P101_Run' } } },
-    { id: 'p2', type: 'pipe', pts: [[220, 116], [270, 116]], bind: { flow: { tag: 'PLC1/V101_Open' } } },
-    { id: 'start', type: 'command', x: 20, y: 184, label: 'Start P-101', cmd: { action: 'pulse', value: true, ms: 500, confirm: 'Start pump P-101?' } },
+    { id: 'valve', type: 'symbol', sym: 'core/valve', x: 270, y: 56, w: 60, h: 70, bind: { open: { tag: 'PLC1/V101_Open' } } },
+    { id: 'p1', type: 'pipe', pts: [[60, 166], [60, 196], [150, 196]], bind: { flow: { tag: 'PLC1/P101_Run' } } },
+    { id: 'p2', type: 'pipe', pts: [[212, 151], [212, 106], [270, 106]], bind: { flow: { tag: 'PLC1/V101_Open' } } },
+    { id: 'start', type: 'command', x: 20, y: 212, label: 'Start P-101', cmd: { action: 'pulse', value: true, ms: 500, confirm: 'Start pump P-101?' } },
   ],
 };
 export const normal = { tags: { 'PLC1/Tank1_Level': { v: 62 }, 'PLC1/P101_Run': { v: true }, 'PLC1/V101_Open': { v: true } } };
@@ -94,7 +94,7 @@ There is no `tag` property: the tags come from the diagram. Size: 6×4 by defaul
 
 | Item `type` | What | Fields |
 |---|---|---|
-| `symbol` | A symbol: `core/tank`, `core/pump`, `core/valve` or one from a symbol pack | `sym` (`<pack>/<name>`), `x`, `y`, `w`, `h`, `rot`; binds the properties of the symbol (tank: `level`, `value`, `fault`; pump: `running`, `fault`; valve: `open`, `fault`) |
+| `symbol` | A symbol: `core/tank`, `core/pump`, `core/motor`, `core/fan`, `core/valve` (control valve), `core/heat-exchanger`, `core/isa-bubble`, `core/stack-light` or one from a symbol pack | `sym` (`<pack>/<name>`), `x`, `y`, `w`, `h`, `rot`; binds the properties of the symbol (tank: `level`, `value`, `fault`; pump, motor, fan, heat exchanger: `running`, `fault`; valve: `open`, `level` (stem position, 0–1), `fault`; ISA bubble: `value`; stack light: `red`, `amber`, `green`, 0–1 or a boolean tag) |
 | `pipe` | A line of stored points | `pts` `[[x, y], …]`, `kind` (`pipe`, `belt`, `signal`); binds `flow`: the flow animates while the tag is on |
 | `text` | Fixed text | `x`, `y`, `text`; may bind `text` |
 | `value` | A formatted number or text | `x`, `y`; binds `value` |

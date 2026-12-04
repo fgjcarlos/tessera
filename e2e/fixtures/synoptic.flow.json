@@ -66,9 +66,9 @@
           "type": "symbol",
           "sym": "core/pump",
           "x": 180,
-          "y": 60,
-          "w": 60,
-          "h": 60,
+          "y": 130,
+          "w": 80,
+          "h": 90,
           "bind": {
             "running": {
               "tag": "SYN/Run"
@@ -84,9 +84,9 @@
           "type": "symbol",
           "sym": "core/valve",
           "x": 300,
-          "y": 70,
+          "y": 40,
           "w": 60,
-          "h": 40,
+          "h": 70,
           "bind": {
             "open": {
               "tag": "SYN/Open"
@@ -97,8 +97,9 @@
           "id": "p1",
           "type": "pipe",
           "pts": [
-            [100, 90],
-            [180, 90]
+            [60, 150],
+            [60, 180],
+            [180, 180]
           ],
           "bind": {
             "flow": {
@@ -110,12 +111,29 @@
           "id": "send",
           "type": "command",
           "x": 20,
-          "y": 180,
+          "y": 200,
           "label": "Send 42",
           "cmd": {
             "action": "set",
             "value": 42,
             "confirm": "Send 42 to the plant?"
+          }
+        },
+        {
+          "id": "lamp",
+          "type": "symbol",
+          "sym": "core/stack-light",
+          "x": 330,
+          "y": 130,
+          "w": 40,
+          "h": 100,
+          "bind": {
+            "green": {
+              "tag": "SYN/Run"
+            },
+            "amber": {
+              "tag": "SYN/Open"
+            }
           }
         }
       ]

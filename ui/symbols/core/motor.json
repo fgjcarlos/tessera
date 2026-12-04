@@ -1,0 +1,15 @@
+{
+  "id": "motor",
+  "label": "Motor",
+  "category": "equipment",
+  "tags": ["drive", "rotating", "electric"],
+  "size": [80, 90],
+  "ports": [
+    { "id": "power", "x": 0.5, "y": 0.156, "dir": "n" },
+    { "id": "shaft", "x": 1, "y": 0.556, "dir": "e" }
+  ],
+  "props": [
+    { "name": "running", "type": "boolean" },
+    { "name": "fault", "type": "boolean" }
+  ]
+}

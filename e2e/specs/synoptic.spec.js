@@ -22,13 +22,15 @@ test('a tag change moves the tank level and text and the pump; bad quality is pe
   page,
   request,
 }) => {
-  const tank = item(page, 'level');
+  const tank = item(page, 'value'); // the valve has a level part too (its stem)
+  const lamp = cell(page).locator('.sy-item:has(rect[data-part="fill"])'); // only the stack light has a rect fill
   const pump = item(page, 'rotor');
   const valve = item(page, 'flow');
   await expect(tank.locator('[data-part="value"]')).toHaveText('62%');
   await expect(tank).toHaveAttribute('style', /--sym-level:\s*0\.62;/);
   await expect(pump).toHaveClass(/is-running/);
   await expect(valve).toHaveClass(/is-open/);
+  await expect(lamp).toHaveAttribute('style', /--sym-green:\s*1;/); // a boolean tag lights a numeric lamp
   await expect(cell(page).locator('.sy-pipe.flow')).toHaveCount(1); // p1 flows while Run is on
   await expect(cell(page).locator('.is-bad')).toHaveCount(0);
 
@@ -36,6 +38,7 @@ test('a tag change moves the tank level and text and the pump; bad quality is pe
   await expect(tank.locator('[data-part="value"]')).toHaveText('20%');
   await expect(tank).toHaveAttribute('style', /--sym-level:\s*0\.2;/);
   await expect(pump).not.toHaveClass(/is-running/);
+  await expect(lamp).toHaveAttribute('style', /--sym-green:\s*0;/);
   await expect(cell(page).locator('.sy-pipe.flow')).toHaveCount(0);
 
   // bad quality on Fill only: the tank shows no data, the pump and the valve keep their state
@@ -54,7 +57,7 @@ test('a tag change moves the tank level and text and the pump; bad quality is pe
 test('a browser opened later gets the tag state, including the quality, in init', async ({ page, request }) => {
   await inject(request, 'e2e_syn_bad');
   await page.reload();
-  await expect(item(page, 'level')).toHaveClass(/is-bad/);
+  await expect(item(page, 'value')).toHaveClass(/is-bad/);
   await expect(item(page, 'rotor')).toHaveClass(/is-running/);
 });
 

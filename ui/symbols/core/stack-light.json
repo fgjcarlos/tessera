@@ -1,0 +1,13 @@
+{
+  "id": "stack-light",
+  "label": "Stack light",
+  "category": "states",
+  "tags": ["lamp", "tower", "beacon"],
+  "size": [40, 100],
+  "ports": [],
+  "props": [
+    { "name": "red", "type": "number" },
+    { "name": "amber", "type": "number" },
+    { "name": "green", "type": "number" }
+  ]
+}

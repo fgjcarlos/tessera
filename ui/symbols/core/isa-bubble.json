@@ -1,0 +1,9 @@
+{
+  "id": "isa-bubble",
+  "label": "ISA instrument bubble",
+  "category": "instruments",
+  "tags": ["tag", "loop", "isa"],
+  "size": [60, 60],
+  "ports": [{ "id": "process", "x": 0.5, "y": 1, "dir": "s" }],
+  "props": [{ "name": "value", "type": "text" }]
+}

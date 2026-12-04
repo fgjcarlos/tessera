@@ -89,7 +89,10 @@
   // Per item root: --sym-state (resolved color), --sym-<prop> (0–1) and is-<prop>, is-blink, is-bad (DESIGN.md §1)
   function style(r) {
     let s = r.color && !r.bad ? `--sym-state:${colorVar(r.color)};` : '';
-    for (const [k, v] of Object.entries(r.props)) if (v.n !== undefined && k !== 'value') s += `--sym-${k}:${v.n};`;
+    for (const [k, v] of Object.entries(r.props)) {
+      const n = v.n ?? (typeof v.x === 'boolean' ? +v.x : undefined); // a boolean tag lights a numeric lamp (stack-light)
+      if (n !== undefined && k !== 'value') s += `--sym-${k}:${n};`;
+    }
     return s;
   }
   function cls(it, r) {

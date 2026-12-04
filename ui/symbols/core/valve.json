@@ -1,15 +1,16 @@
 {
   "id": "valve",
-  "label": "Valve",
+  "label": "Control valve",
   "category": "equipment",
-  "tags": ["isolation", "line"],
-  "size": [60, 40],
+  "tags": ["actuated", "modulating", "line"],
+  "size": [60, 70],
   "ports": [
-    { "id": "in", "x": 0, "y": 0.5, "dir": "w" },
-    { "id": "out", "x": 1, "y": 0.5, "dir": "e" }
+    { "id": "in", "x": 0, "y": 0.714, "dir": "w" },
+    { "id": "out", "x": 1, "y": 0.714, "dir": "e" }
   ],
   "props": [
     { "name": "open", "type": "boolean" },
+    { "name": "level", "type": "number" },
     { "name": "fault", "type": "boolean" }
   ]
 }

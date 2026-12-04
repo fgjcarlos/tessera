@@ -60,6 +60,25 @@ test('synoptic (#112): the hmi category, set tessera-hmi, minimal fields, and a 
   assert.deepEqual(Object.keys(s.sample().tags).sort(), r.tags.sort());
 });
 
+test('synoptic sample: every pipe end touches a port of a core symbol', async () => {
+  const { SAMPLE_DIAGRAM } = await load();
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const ports = SAMPLE_DIAGRAM.items
+    .filter((i) => i.type === 'symbol')
+    .flatMap((i) => {
+      const m = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'ui', 'symbols', i.sym + '.json'), 'utf8'));
+      assert.deepEqual([i.w, i.h], m.size, `${i.id} is drawn at the size of its symbol`);
+      return m.ports.map((p) => [i.x + p.x * i.w, i.y + p.y * i.h]);
+    });
+  for (const pipe of SAMPLE_DIAGRAM.items.filter((i) => i.type === 'pipe'))
+    for (const end of [pipe.pts[0], pipe.pts.at(-1)])
+      assert.ok(
+        ports.some(([x, y]) => Math.hypot(x - end[0], y - end[1]) <= 1),
+        `${pipe.id} ends at ${end}, no port there`,
+      );
+});
+
 test('icons map to uiIcon in node config and back', async () => {
   const { configFromProps, propsFromConfig } = await load();
   assert.deepEqual(configFromProps({ label: 'Go', icon: 'play', iconRight: 'arrow-right' }), {

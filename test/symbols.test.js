@@ -16,35 +16,111 @@ const CORE = path.join(__dirname, '..', 'ui', 'symbols', 'core');
 const PARTS = ['body', 'fill', 'level', 'rotor', 'flow', 'value'];
 const read = (name, ext) => fs.readFileSync(path.join(CORE, `${name}.${ext}`), 'utf8');
 
-test('core symbols: manifest valid, ≤ 4 KB, unchanged by the sanitiser, only the part vocabulary and token colours', () => {
-  const ids = fs
+// The style rules of ui/symbols/README.md and the format of DESIGN.md §1, as a list of problems (empty = conforming).
+const ROOT_STROKE = '2'; // the contour; details are 1 (at 50 %), moving parts 1.2
+const WIDTHS = ['1', '1.2', '2'];
+const TOKENS = ['--sym-state', '--hmi-normal', '--hmi-alarm-1', '--hmi-alarm-2', '--hmi-alarm-3', '--hmi-alarm-4'];
+function problems(id, svg, manifestJson) {
+  const out = [];
+  const bad = (msg) => out.push(`${id}: ${msg}`);
+  let m;
+  try {
+    m = validateManifest(JSON.parse(manifestJson), id);
+  } catch (e) {
+    return [`${id}: manifest: ${e.message}`];
+  }
+  if (Buffer.byteLength(svg) > 4096) bad(`${Buffer.byteLength(svg)} bytes, limit 4096`);
+  if (sanitizeSvg(svg) !== svg.trim()) bad('the sanitiser changes it');
+  const root = svg.match(/^<svg [^>]*>/)?.[0] ?? '';
+  if (!root.includes(`viewBox="0 0 ${m.size[0]} ${m.size[1]}"`)) bad('viewBox is not 0 0 <size>');
+  for (const [k, v] of [
+    ['fill', 'none'],
+    ['stroke', 'currentColor'],
+    ['stroke-width', ROOT_STROKE],
+  ])
+    if (!root.includes(` ${k}="${v}"`)) bad(`root needs ${k}="${v}"`);
+  if (/stroke-line(cap|join)/.test(root))
+    bad('linecap/linejoin on the root (the viewer does not copy it): set them on the part');
+  if (
+    /<(style|script|animate\w*|set|linearGradient|radialGradient|pattern|filter|mask|clipPath|foreignObject|image|use)\b/i.test(
+      svg,
+    )
+  )
+    bad('forbidden element (style, script, SMIL, gradient, filter, …)');
+  if (/#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(|url\(/i.test(svg)) bad('hex/rgb/hsl colour or url()');
+  if (/\sid="/.test(svg)) bad('ids collide when a symbol is inlined twice');
+  for (const [, v] of svg.matchAll(/\s(?:fill|stroke)="([^"]*)"/g))
+    if (!['none', 'currentColor'].includes(v)) bad(`paint attribute "${v}": colour only through tokens`);
+  for (const [, v] of svg.matchAll(/stroke-width="([^"]*)"/g)) if (!WIDTHS.includes(v)) bad(`stroke-width ${v}`);
+  const numeric = m.props.filter((p) => p.type === 'number').map((p) => p.name);
+  for (const [, v] of svg.matchAll(/var\((--[\w-]+)/g)) {
+    const prop = v.replace(/^--sym-/, '');
+    if (!TOKENS.includes(v) && !(v.startsWith('--sym-') && numeric.includes(prop))) bad(`unknown variable ${v}`);
+  }
+  const tags = [...svg.matchAll(/<\w+\b[^>]*\sdata-part="([^"]+)"[^>]*>/g)];
+  const parts = new Set(tags.map((t) => t[1]));
+  for (const p of parts) if (!PARTS.includes(p)) bad(`data-part "${p}" is not in the vocabulary`);
+  const has = (name, type) => m.props.some((p) => p.name === name && p.type === type);
+  if (!parts.has('body')) bad('no body part');
+  if (parts.has('level') && !has('level', 'number')) bad('level part needs a number prop "level"');
+  if (parts.has('value') && !has('value', 'text')) bad('value part needs a text prop "value"');
+  if (parts.has('rotor') && !has('running', 'boolean')) bad('rotor part needs a boolean prop "running"');
+  if (parts.has('flow') && !has('running', 'boolean') && !has('open', 'boolean'))
+    bad('flow part needs a boolean prop "running" or "open"');
+  for (const t of tags) {
+    if (t[1] === 'level' && !/\sstroke="none"/.test(t[0]))
+      bad('level must be fill-only (stroke="none"): it is scaled with scaleY');
+    if (t[1] === 'flow') {
+      const d = t[0].match(/stroke-dasharray="([^"]+)"/)?.[1];
+      const period = d?.split(/[ ,]+/).reduce((a, n) => a + Number(n), 0);
+      if (!period || 16 % period) bad(`flow dash period ${period} does not divide 16`);
+    }
+  }
+  return out;
+}
+
+const CORE_IDS = ['fan', 'heat-exchanger', 'isa-bubble', 'motor', 'pump', 'stack-light', 'tank', 'valve'];
+const coreIds = () =>
+  fs
     .readdirSync(CORE)
     .filter((f) => f.endsWith('.svg'))
     .map((f) => f.slice(0, -4))
     .sort();
-  assert.deepEqual(ids, ['pump', 'tank', 'valve']);
-  const props = { tank: ['level', 'value', 'fault'], pump: ['running', 'fault'], valve: ['open', 'fault'] };
-  const part = { tank: ['body', 'level', 'value'], pump: ['body', 'rotor'], valve: ['body', 'flow'] };
-  for (const id of ids) {
-    const m = validateManifest(JSON.parse(read(id, 'json')), id);
-    assert.equal(m.id, id);
-    assert.deepEqual(
-      m.props.map((p) => p.name),
-      props[id],
-      id,
-    );
-    const svg = read(id, 'svg');
-    assert.ok(Buffer.byteLength(svg) <= 4096, `${id}: ${Buffer.byteLength(svg)} bytes`);
-    assert.equal(sanitizeSvg(svg), svg.trim(), `${id}: the sanitiser changes it`);
-    assert.match(svg, /^<svg [^>]*viewBox="/);
-    assert.doesNotMatch(svg, /<style|<script|<animate|<set\b|#[0-9a-f]{3,8}\b|rgb\(|hsl\(/i, id);
-    const used = [...svg.matchAll(/data-part="([^"]+)"/g)].map((x) => x[1]);
-    assert.deepEqual([...new Set(used)].sort(), part[id].sort(), id);
-    assert.ok(used.every((p) => PARTS.includes(p)));
-    // the state colour only through the token chain, strokes in currentColor
-    assert.ok(svg.includes('var(--sym-state, var(--hmi-normal))'), id);
-    assert.match(svg, /stroke="currentColor"/);
-  }
+
+test('core symbols: the 8 of #113, every one conforming to the format and the style rules', () => {
+  assert.deepEqual(coreIds(), CORE_IDS);
+  for (const id of CORE_IDS) assert.deepEqual(problems(id, read(id, 'svg'), read(id, 'json')), []);
+  // the props the #112 viewer, the example and the docs rely on
+  const names = (id) => JSON.parse(read(id, 'json')).props.map((p) => p.name);
+  assert.deepEqual(names('tank'), ['level', 'value', 'fault']);
+  assert.deepEqual(names('pump'), ['running', 'fault']);
+  assert.deepEqual(names('valve'), ['open', 'level', 'fault']);
+  assert.deepEqual(names('stack-light'), ['red', 'amber', 'green']);
+});
+
+test('the symbol checks refuse non-conforming symbols', () => {
+  const tank = read('tank', 'svg');
+  const json = read('tank', 'json');
+  const rejects = (svg, re, j = json) => assert.match(problems('tank', svg, j).join('\n'), re);
+  assert.deepEqual(problems('tank', tank, json), []);
+  rejects(tank.replace('stroke-width="2"', 'stroke-width="1.5"'), /root needs stroke-width="2"|stroke-width 1\.5/);
+  rejects(tank.replace('<g data-part="body"', '<g data-part="bodi"'), /vocabulary/);
+  rejects(tank.replace('</svg>', '<path stroke="#f00" d="M0 0"></path></svg>'), /hex/);
+  rejects(tank.replace('</svg>', '<style>a{}</style></svg>'), /forbidden/);
+  rejects(tank.replace('</svg>', '<linearGradient></linearGradient></svg>'), /forbidden/);
+  rejects(tank.replace('</svg>', '<animate attributeName="x"></animate></svg>'), /forbidden/);
+  rejects(tank.replace('</svg>', '<path id="a" d="M0 0"></path></svg>'), /ids collide/);
+  rejects(tank.replace('var(--sym-state', 'var(--sym-nope'), /unknown variable/);
+  rejects(tank.replace('stroke="currentColor"', 'stroke="gray"'), /root needs stroke|paint attribute/);
+  rejects(tank.replace('<svg ', '<svg stroke-linejoin="round" '), /linecap\/linejoin/);
+  rejects(tank.replace(/(<g data-part="level"[^>]*?) stroke="none"/, '$1'), /fill-only/);
+  rejects(tank.replace('viewBox="0 0 80 120"', 'viewBox="0 0 80 100"'), /viewBox/);
+  rejects(tank.replace('</svg>', `<text>${'x'.repeat(4096)}</text></svg>`), /limit 4096/);
+  rejects(tank.replace('</svg>', '<path onclick="x()" d="M0 0"></path></svg>'), /sanitiser/);
+  rejects(tank, /level part needs a number prop/, json.replace('"level"', '"depth"'));
+  rejects(tank, /manifest/, json.replace('"equipment"', '"misc"'));
+  const flow = read('valve', 'svg');
+  assert.match(problems('valve', flow.replace('6 10', '5 10'), read('valve', 'json')).join(), /does not divide 16/);
 });
 
 test('validateManifest: the format of §1, and why a manifest is refused', () => {
@@ -235,7 +311,10 @@ test('symbols/index.json lists the core symbols and the registered packs with qu
   assert.equal(res.status, 200);
   assert.match(res.type, /^application\/json/);
   const ids = JSON.parse(res.body).symbols.map((s) => s.id);
-  assert.deepEqual(ids.filter((i) => i.startsWith('core/')).sort(), ['core/pump', 'core/tank', 'core/valve']);
+  assert.deepEqual(
+    ids.filter((i) => i.startsWith('core/')).sort(),
+    CORE_IDS.map((i) => `core/${i}`),
+  );
   assert.ok(ids.includes('plant-x/gauge') && ids.includes('acme/good'));
   assert.deepEqual(
     ids.filter((i) => i.startsWith('acme/')).sort(),
