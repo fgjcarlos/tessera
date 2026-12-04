@@ -781,3 +781,26 @@ test('command over the WebSocket: init carries the props and state, an event pro
   ws.close();
   n.emit('close');
 });
+
+// #113 T1c (S10): `manual` and `locked` are bindings any symbol may have (they set `is-manual` / `is-locked`, which the
+// signature chunk draws); nothing else changes in the schema, and other item types still bind only their fixed property.
+test('cleanDiagram: a symbol may bind manual and locked; a pipe, value, text or command may not', () => {
+  const sym = { id: 'p', type: 'symbol', sym: 'core/pump', x: 0, y: 0, w: 80, h: 90 };
+  const bind = { manual: { tag: 'PLC/Man' }, locked: { tag: 'PLC/Lock' } };
+  const ok = cleanDiagram({ v: 1, items: [{ ...sym, bind }] });
+  assert.equal(ok.error, undefined);
+  assert.deepEqual(ok.diagram.items[0].bind, bind);
+  assert.deepEqual(ok.tags.sort(), ['PLC/Lock', 'PLC/Man']);
+  const pipe = {
+    id: 'l',
+    type: 'pipe',
+    pts: [
+      [0, 0],
+      [10, 0],
+    ],
+    bind: { manual: { tag: 'PLC/Man' } },
+  };
+  assert.match(cleanDiagram({ v: 1, items: [pipe] }).error, /a pipe binds only flow/);
+  const cmd = { id: 'b', type: 'command', x: 0, y: 0, bind: { locked: { tag: 'PLC/Lock' } } };
+  assert.match(cleanDiagram({ v: 1, items: [cmd] }).error, /a command has no bindings/);
+});

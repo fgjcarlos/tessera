@@ -39,6 +39,10 @@
     return symbols.get(sym);
   }
 
+  // State signature B · Rail (#113, S10): its own chunk (code and CSS), requested by the first item that needs it
+  let sigChunk;
+  const loadSig = () => (sigChunk ??= import('./SynopticSignature.svelte').then((m) => m.default));
+
   const mediaUrl = (src) => `${base()}media/${encodeURIComponent(src.slice(6))}`;
 
   // Pipe points → a path with smoothed elbows (radius r, never more than half a segment)
@@ -112,7 +116,7 @@
 <script>
   import { untrack } from 'svelte';
   import { emit, ui } from '../lib/store.svelte.js';
-  import { evalItem, colorVar } from '../lib/synoptic.js';
+  import { evalItem, colorVar, signature } from '../lib/synoptic.js';
   import MediaFrame from '../lib/MediaFrame.svelte';
   import Icon from '../lib/Icon.svelte';
 
@@ -148,6 +152,22 @@
   const rest = $derived(items.filter((it) => it.type !== 'pipe'));
   const paths = $derived(Object.fromEntries([...pipes, ...lines].map((it) => [it.id, round(it.pts)])));
 
+  // The signature a symbol needs (alarm, locked, manual, stale, bad), and its chunk, loaded on the first one
+  const sg = $derived(
+    Object.fromEntries(items.filter((it) => it.type === 'symbol').map((it) => [it.id, signature(ev[it.id])])),
+  );
+  let Sig = $state();
+  $effect(() => {
+    if (!Sig && Object.values(sg).some(Boolean)) loadSig().then((c) => (Sig = c));
+  });
+  // the box of a symbol as drawn: rotated about its center, the rail goes under what the eye sees
+  function box(it) {
+    const a = ((it.rot || 0) * Math.PI) / 180;
+    const [c, s] = [Math.abs(Math.cos(a)), Math.abs(Math.sin(a))];
+    const [bw, bh] = [it.w * c + it.h * s, it.w * s + it.h * c];
+    return { x: it.x + (it.w - bw) / 2, y: it.y + (it.h - bh) / 2, w: bw, h: bh };
+  }
+
   // Symbols load on use; `undefined` = loading, `null` = unknown
   let syms = $state({});
   $effect(() => {
@@ -173,6 +193,7 @@
     let c = it.cmd ? 'sy-item sy-cmd' : 'sy-item';
     for (const [k, v] of Object.entries(r.props)) if (v.on && k !== 'value') c += ` is-${k}`; // `value` is text
     if (r.blink && !r.bad && !r.stale) c += ' is-blink'; // a stale value does not blink: it is not live
+    if (r.off) c += ' is-off';
     if (r.bad) c += ' is-bad';
     if (r.stale) c += ' is-stale';
     if (r.hide) c += ' is-hide';
@@ -331,10 +352,13 @@
           {#each rest as it (it.id)}
             {@const r = ev[it.id]}
             {@const c = it.cmd}
+            {@const g = sg[it.id]}
+            {@const b = g && box(it)}
             <!-- svelte-ignore a11y_no_static_element_interactions, a11y_no_noninteractive_tabindex -->
             <g
               class={cls(it, r)}
               style={style(r)}
+              data-pri={g === 'alarm' ? r.pri : undefined}
               transform={it.rot ? `rotate(${it.rot} ${it.x + it.w / 2} ${it.y + it.h / 2})` : undefined}
               role={c ? 'button' : undefined}
               tabindex={c ? 0 : undefined}
@@ -395,6 +419,19 @@
                 {/if}
               {/if}
             </g>
+            {#if Sig && g && !r.hide}
+              <Sig
+                kind={g}
+                pri={r.pri}
+                unack={!!r.blink}
+                stale={r.stale}
+                x={b.x}
+                y={b.y}
+                w={b.w}
+                h={b.h}
+                style={style(r)}
+              />
+            {/if}
           {/each}
         </g>
       </svg>
@@ -468,6 +505,18 @@
   .sy-item.is-stale :global([data-part='level']) {
     fill: var(--hatch) !important;
     fill-opacity: 1 !important;
+  }
+  /* state language (#113): running tints the body, stopped is hollow and recedes (an alarm keeps its strength) */
+  .is-running :global([data-part='fill']),
+  .is-open :global([data-part='fill']) {
+    fill-opacity: 0.2 !important;
+  }
+  .is-off :global([data-part='fill']) {
+    fill-opacity: 0 !important;
+  }
+  .is-off:not([data-pri]) :global([data-part='body']),
+  .is-off:not([data-pri]) :global([data-part='rotor']) {
+    opacity: 0.55;
   }
   .sy-cmd {
     cursor: pointer;
@@ -601,9 +650,10 @@
     }
   }
 
-  /* blinking only when the user has not asked for less motion (blink then stays the steady color) */
+  /* blinking only when the user has not asked for less motion (blink then stays the steady color). A prioritised alarm does
+     not flash the drawing: its rail chases (SynopticSignature) */
   @media (prefers-reduced-motion: no-preference) {
-    .is-blink {
+    .is-blink:not([data-pri]) {
       animation: sy-blink 1s steps(1) infinite;
     }
     @keyframes sy-blink {

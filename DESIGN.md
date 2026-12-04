@@ -144,6 +144,23 @@ Un símbolo son dos ficheros, `<id>.svg` y `<id>.json`. Las fuentes viven en `ui
   poco mientras se asienta), las partes funden el color al cambiar de estado y las lámparas brillan. Con
   `prefers-reduced-motion` no hay bucle ni transiciones: las partes se dibujan en su estado final y el parpadeo queda en
   color fijo.
+- **Firma de estado** (#113, «B · Rail»; chunk propio, solo `symbol`): el color solo significa alarma y la prioridad y el
+  reconocimiento tienen además una señal que no es color. Bajo el símbolo (5 unidades) va un **raíl** de cuatro segmentos:
+  alarma = segmentos encendidos según la urgencia (P1 cuatro … P4 uno); sin reconocer = sólidos y en persecución,
+  reconocida = contorno y quietos; `bad` = raíl vacío a trazos (y contorno a trazos con relleno rayado en el dibujo);
+  `stale` = puntos que se apagan; `manual` = raíl sólido con una `M`; interbloqueado = raíl sólido con topes en los
+  extremos. El dibujo solo cambia de color: no hay halo ni insignia. Una sola señal por elemento, por precedencia:
+  alarma > interbloqueado > manual > `stale` > `bad` (`signature()` en `ui/src/lib/synoptic.js`). **Sin campos nuevos de
+  enlace para la alarma**: la prioridad es la N del color `alarm-N` que las reglas ya resuelven (`pri`, también en
+  `data-pri` de la raíz del elemento) y sin reconocer es `blink` (una regla sin `blink` es la alarma reconocida; con
+  prioridad el dibujo no parpadea, parpadea el raíl). Una alarma `stale` conserva su prioridad y no persigue (el dato no
+  está vivo). **Manual e interbloqueado** son dos enlaces booleanos opcionales de cualquier `symbol`, `manual` y `locked`
+  (ponen `is-manual` / `is-locked`); `cleanDiagram` ya los admite como cualquier propiedad de un símbolo y no los
+  admite en `pipe`, `value`, `text` ni `command`. El estado de marcha va en el chunk del widget (no necesita raíl): un
+  `running`/`open` verdadero tiñe el cuerpo (`fill-opacity` .2) y uno **falso** (`is-off`, solo booleano: sin enlace no es
+  «parado») lo deja hueco y atenuado, salvo con prioridad. La firma se pide con `import()` al primer elemento que la
+  necesita (alarma, `bad`, `stale`, manual, interbloqueado); un sinóptico con todo normal no la descarga. Con
+  `prefers-reduced-motion` el raíl no se mueve y sin reconocer sigue siendo sólido frente a contorno.
 - **Manifiesto** (ejemplo):
 
 ```json

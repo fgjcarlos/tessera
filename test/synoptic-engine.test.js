@@ -214,3 +214,71 @@ test('evalItem speed (S9): a bound number by span, else 1 while running/open/flo
   assert.equal(sp(pipe({ tag: 'F' }), {}), 0, 'no data: still');
   assert.equal(sp(pipe({ tag: 'F' }), { F: { v: true, q: 'stale' } }), 0, 'stale: the picture freezes');
 });
+
+// #113 T1c (S10): the state signature. Priority is the N of the `alarm-N` color the rules already resolve, unacknowledged
+// is `blink`; manual and interlocked are the optional boolean bindings `manual` and `locked` of a symbol.
+const alarmItem = (rule, extra = {}) => ({
+  id: 'p',
+  type: 'symbol',
+  bind: { alarm: { tag: 'A', rules: [{ op: 'ge', v: 1, set: rule }] }, ...extra },
+});
+
+test('evalItem pri (S10): the N of the alarm-N color; other colors, no rule match and bad have none', async () => {
+  const { evalItem } = await load();
+  for (const n of [1, 2, 3, 4]) assert.equal(evalItem(alarmItem({ color: `alarm-${n}` }), tags({ A: 1 })).pri, n);
+  for (const color of ['alarm', 'warn', 'ok', 'normal', 'muted', 'accent', undefined])
+    assert.equal(evalItem(alarmItem({ color }), tags({ A: 1 })).pri, undefined, `color ${color}`);
+  assert.equal(evalItem(alarmItem({ color: 'alarm-2' }), tags({ A: 0 })).pri, undefined, 'rule not met');
+  assert.equal(evalItem({ id: 'q', type: 'symbol' }, tags({})).pri, undefined);
+  // no data: no rules, so no priority, even if another binding is fine
+  assert.equal(evalItem(alarmItem({ color: 'alarm-2' }, { running: { tag: 'R' } }), tags({ A: 1 })).pri, undefined);
+  // a stale alarm keeps its priority (it does not vanish in silence) and its blink flag
+  const r = evalItem(alarmItem({ color: 'alarm-3', blink: true }), tags({ A: { v: 1, q: 'stale' } }));
+  assert.deepEqual([r.pri, r.stale, r.blink], [3, true, true]);
+});
+
+test('evalItem off (S10): a bound running/open boolean that is false; absent, true, bad or other types are not off', async () => {
+  const { evalItem } = await load();
+  const off = (bind, t) => evalItem({ id: 'p', type: 'symbol', bind }, tags(t)).off;
+  assert.equal(off({ running: { tag: 'R' } }, { R: false }), true);
+  assert.equal(off({ open: { tag: 'O' } }, { O: false }), true);
+  assert.equal(off({ running: { tag: 'R' } }, { R: true }), false);
+  assert.equal(off({ open: { tag: 'O' } }, { O: true }), false);
+  assert.equal(off({}, {}), false, 'nothing bound: normal, not stopped');
+  assert.equal(off({ level: { tag: 'L' } }, { L: 0 }), false);
+  assert.equal(off({ running: { tag: 'R' } }, {}), false, 'no data is bad, not stopped');
+  assert.equal(off({ running: { tag: 'R' } }, { R: 0 }), false, 'only a boolean false');
+});
+
+test('signature (S10): alarm > interlocked > manual > stale > bad; a quiet item has none', async () => {
+  const { evalItem, signature } = await load();
+  const sig = (bind, t) => signature(evalItem({ id: 'p', type: 'symbol', bind }, tags(t)));
+  const alarm = { alarm: { tag: 'A', rules: [{ op: 'ge', v: 1, set: { color: 'alarm-2' } }] } };
+  const man = { manual: { tag: 'M' } };
+  const lock = { locked: { tag: 'K' } };
+  assert.equal(sig({}, {}), undefined);
+  assert.equal(sig({ running: { tag: 'R' } }, { R: true }), undefined);
+  assert.equal(sig({ running: { tag: 'R' } }, { R: false }), undefined, 'stopped is the drawing, not a marker');
+  assert.equal(sig({ ...alarm, ...man, ...lock }, { A: 1, M: true, K: true }), 'alarm');
+  assert.equal(sig({ ...man, ...lock }, { M: true, K: true }), 'locked');
+  assert.equal(sig(man, { M: true }), 'manual');
+  assert.equal(sig({ ...man, ...lock }, { M: false, K: false }), undefined, 'bound but off: nothing');
+  assert.equal(sig({ ...man, running: { tag: 'R' } }, { M: true, R: { v: true, q: 'stale' } }), 'manual');
+  assert.equal(sig({ running: { tag: 'R' } }, { R: { v: true, q: 'stale' } }), 'stale');
+  assert.equal(sig({ running: { tag: 'R' } }, {}), 'bad');
+  assert.equal(
+    sig({ running: { tag: 'R' }, level: { tag: 'L' } }, { R: { v: true, q: 'stale' } }),
+    'bad',
+    'bad beats stale',
+  );
+  // an alarm priority on a stale tag still shows the alarm
+  assert.equal(sig(alarm, { A: { v: 1, q: 'stale' } }), 'alarm');
+});
+
+test('S12: the signature is a separate chunk, imported on demand and never statically', () => {
+  const fs = require('node:fs');
+  const src = fs.readFileSync(require.resolve('../ui/src/widgets/Synoptic.svelte'), 'utf8');
+  assert.match(src, /import\(\s*'\.\/SynopticSignature\.svelte'\s*\)/);
+  assert.doesNotMatch(src, /^\s*import\s[^(]*SynopticSignature/m);
+  assert.doesNotMatch(src, /^\s*import\s[^(]*synoptic-signature/m);
+});

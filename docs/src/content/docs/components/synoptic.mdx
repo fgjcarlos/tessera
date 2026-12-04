@@ -47,6 +47,20 @@ export const filling = [plc(40, false, false), plc(55, true, true), plc(62, true
 export const overflow = [plc(70, true, true), plc(80, true, true), plc(88, true, true), plc(93, true, true), plc(96, false, false), plc(60, false, false)];
 export const stale = { tags: { 'PLC1/Tank1_Level': { v: 62, q: 'stale' }, 'PLC1/P101_Run': { v: true }, 'PLC1/V101_Open': { v: true } } };
 export const noData = { tags: { 'PLC1/Tank1_Level': { v: 62, q: 'bad' }, 'PLC1/P101_Run': { v: true }, 'PLC1/V101_Open': { v: true } } };
+export const priority = (tag, n) => ({ tag, rules: [{ op: 'eq', v: 2, set: { color: `alarm-${n}`, blink: true } }, { op: 'eq', v: 1, set: { color: `alarm-${n}` } }] });
+export const marks = [
+  ['P1 unacknowledged', { alarm: priority('A1', 1) }], ['P2 unacknowledged', { alarm: priority('A2', 2) }], ['P3 unacknowledged', { alarm: priority('A3', 3) }], ['P4 unacknowledged', { alarm: priority('A4', 4) }],
+  ['P1 acknowledged', { alarm: priority('K1', 1) }], ['Manual', { manual: { tag: 'Man' } }], ['Interlocked', { locked: { tag: 'Lock' } }], ['No data', { running: { tag: 'Gone' } }], ['Stale', { running: { tag: 'Old' } }],
+];
+export const signature = {
+  v: 1,
+  canvas: { w: 540, h: 230, grid: 10, theme: 'isa101' },
+  items: marks.flatMap(([label, bind], i) => [
+    { id: `s${i}`, type: 'symbol', sym: 'core/pump', x: 20 + (i % 5) * 100, y: 15 + Math.floor(i / 5) * 105, w: 56, h: 63, bind },
+    { id: `t${i}`, type: 'text', x: 20 + (i % 5) * 100, y: 88 + Math.floor(i / 5) * 105, text: label },
+  ]),
+};
+export const signed = { tags: { A1: { v: 2 }, A2: { v: 2 }, A3: { v: 2 }, A4: { v: 2 }, K1: { v: 1 }, Man: { v: true }, Lock: { v: true }, Old: { v: true, q: 'stale' } } };
 export const classic = { ...diagram, canvas: { ...diagram.canvas, theme: 'classic' } };
 
 ### Normal: the tank fills while the pump runs
@@ -55,7 +69,7 @@ The demo changes the tags every couple of seconds, as a `tessera-tags` node woul
 
 <Demo client:only="svelte" type="synoptic" width={440} height={2.3} props={{ label: 'Plant', diagram }} sim={{ tags: filling, every: 2200 }} />
 
-### Level above 90 %: blinking alarm color
+### Level above 90 %: a priority 1 alarm
 
 <Demo client:only="svelte" type="synoptic" width={440} height={2.3} props={{ label: 'Plant', diagram }} sim={{ tags: overflow, every: 2200 }} />
 
@@ -70,6 +84,14 @@ The tank's tag is `stale` (no message for the table's *No data after*): the tank
 The same tag with `bad` quality (or no value at all): only the elements that use it show as *no data*, with `—`.
 
 <Demo client:only="svelte" type="synoptic" width={440} height={2.3} props={{ label: 'Plant', diagram }} state={noData} />
+
+### State signature: priority, acknowledged, manual, interlocked
+
+Color only means alarm, and attention is never *only* color. A **rail** under the symbol says the rest: the number of lit segments is the priority (P1 four … P4 one), **unacknowledged** segments are solid and chase, **acknowledged** ones are outlined and still. *No data* is a dashed empty rail (and a dashed, hatched drawing), *stale* a row of fading dots, *manual* a solid rail with an **M**, *interlocked* a rail with end stops. The drawing itself only changes color, so a crowded screen stays calm.
+
+<Demo client:only="svelte" type="synoptic" width={540} height={2.3} props={{ label: 'Signature', diagram: signature }} state={signed} />
+
+Nothing here needs a new field. The **priority** is the `N` of the `alarm-N` color a rule sets, and **unacknowledged** is `blink` (a rule without `blink` is the acknowledged alarm). **Manual** and **interlocked** are two optional boolean bindings, `manual` and `locked`, that any `symbol` may have (the rail of the first one that is on is shown). Only symbols get a rail (the other items have no box). When several apply the rail shows one: alarm, then interlocked, manual, stale and no data. The rail code lives in its own chunk, downloaded when the first symbol needs it: a diagram of normal items never loads it. Running and stopped need no rail: a running symbol is tinted, a stopped one is hollow and recedes.
 
 ### Classic theme
 
@@ -123,7 +145,7 @@ Every item has an `id` (`[a-z][a-z0-9_-]{0,31}`, unique).
 | `set` | What a rule does to the whole item: `color` (`normal ok warn alarm alarm-1`…`alarm-4 muted accent`), `blink`, `hide`, `text` (`{v}` is the formatted value) |
 | `fmt` | `{ dec, unit }`: decimals and unit |
 
-A boolean property switches a state (`running`, `open`), a number moves a level, text fills the symbol's value. **A tag with no value or `bad` quality shows the element as *no data*** (greyed, `—`, no rules applied) and only that element: the veil of other widgets is not used here. A **stale** tag keeps its last value: the element is dimmed and hatched, does not blink or move, and its rules still apply.
+A boolean property switches a state (`running`, `open`), a number moves a level, text fills the symbol's value. **A tag with no value or `bad` quality shows the element as *no data*** (greyed, `—`, no rules applied) and only that element: the veil of other widgets is not used here. A **stale** tag keeps its last value: the element is dimmed and hatched, does not blink or move, and its rules still apply. `manual` and `locked` are two more boolean properties a symbol may bind, drawn by the [state signature](#state-signature-priority-acknowledged-manual-interlocked).
 
 ### Commands
 

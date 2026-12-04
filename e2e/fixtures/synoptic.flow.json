@@ -355,5 +355,510 @@
     "x": 610,
     "y": 280,
     "wires": []
+  },
+  {
+    "id": "e2e_sig_page",
+    "type": "tessera-page",
+    "base": "base",
+    "title": "Signature",
+    "path": "signature",
+    "order": 11,
+    "layout": "grid",
+    "uiIcon": "siren"
+  },
+  {
+    "id": "e2e_sig_tags",
+    "type": "tessera-tags",
+    "z": "e2e_syn_tab",
+    "name": "SIG",
+    "x": 420,
+    "y": 340,
+    "wires": []
+  },
+  {
+    "id": "e2e_sig_tags2",
+    "type": "tessera-tags",
+    "z": "e2e_syn_tab",
+    "name": "SIGS",
+    "staleTimeout": 1.5,
+    "x": 420,
+    "y": 380,
+    "wires": []
+  },
+  {
+    "id": "e2e_sig",
+    "type": "tessera-synoptic",
+    "z": "e2e_syn_tab",
+    "page": "e2e_sig_page",
+    "label": "Signature",
+    "topic": "sig",
+    "diagram": {
+      "v": 1,
+      "canvas": {
+        "w": 700,
+        "h": 250,
+        "grid": 10,
+        "theme": "isa101"
+      },
+      "items": [
+        {
+          "id": "n",
+          "type": "symbol",
+          "sym": "core/pump",
+          "x": 20,
+          "y": 20,
+          "w": 64,
+          "h": 72
+        },
+        {
+          "id": "t_n",
+          "type": "text",
+          "x": 20,
+          "y": 120,
+          "text": "Normal"
+        },
+        {
+          "id": "run",
+          "type": "symbol",
+          "sym": "core/pump",
+          "x": 120,
+          "y": 20,
+          "w": 64,
+          "h": 72,
+          "bind": {
+            "running": {
+              "tag": "SIG/Run"
+            }
+          }
+        },
+        {
+          "id": "t_run",
+          "type": "text",
+          "x": 120,
+          "y": 120,
+          "text": "Running"
+        },
+        {
+          "id": "stop",
+          "type": "symbol",
+          "sym": "core/pump",
+          "x": 220,
+          "y": 20,
+          "w": 64,
+          "h": 72,
+          "bind": {
+            "running": {
+              "tag": "SIG/Stop"
+            }
+          }
+        },
+        {
+          "id": "t_stop",
+          "type": "text",
+          "x": 220,
+          "y": 120,
+          "text": "Stopped"
+        },
+        {
+          "id": "p1",
+          "type": "symbol",
+          "sym": "core/pump",
+          "x": 320,
+          "y": 20,
+          "w": 64,
+          "h": 72,
+          "bind": {
+            "alarm": {
+              "tag": "SIG/P1",
+              "rules": [
+                {
+                  "op": "eq",
+                  "v": 2,
+                  "set": {
+                    "color": "alarm-1",
+                    "blink": true
+                  }
+                },
+                {
+                  "op": "eq",
+                  "v": 1,
+                  "set": {
+                    "color": "alarm-1"
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "t_p1",
+          "type": "text",
+          "x": 320,
+          "y": 120,
+          "text": "P1 unack"
+        },
+        {
+          "id": "p2",
+          "type": "symbol",
+          "sym": "core/pump",
+          "x": 420,
+          "y": 20,
+          "w": 64,
+          "h": 72,
+          "bind": {
+            "alarm": {
+              "tag": "SIG/P2",
+              "rules": [
+                {
+                  "op": "eq",
+                  "v": 2,
+                  "set": {
+                    "color": "alarm-2",
+                    "blink": true
+                  }
+                },
+                {
+                  "op": "eq",
+                  "v": 1,
+                  "set": {
+                    "color": "alarm-2"
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "t_p2",
+          "type": "text",
+          "x": 420,
+          "y": 120,
+          "text": "P2 unack"
+        },
+        {
+          "id": "p3",
+          "type": "symbol",
+          "sym": "core/pump",
+          "x": 520,
+          "y": 20,
+          "w": 64,
+          "h": 72,
+          "bind": {
+            "alarm": {
+              "tag": "SIG/P3",
+              "rules": [
+                {
+                  "op": "eq",
+                  "v": 2,
+                  "set": {
+                    "color": "alarm-3",
+                    "blink": true
+                  }
+                },
+                {
+                  "op": "eq",
+                  "v": 1,
+                  "set": {
+                    "color": "alarm-3"
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "t_p3",
+          "type": "text",
+          "x": 520,
+          "y": 120,
+          "text": "P3 unack"
+        },
+        {
+          "id": "p4",
+          "type": "symbol",
+          "sym": "core/pump",
+          "x": 620,
+          "y": 20,
+          "w": 64,
+          "h": 72,
+          "bind": {
+            "alarm": {
+              "tag": "SIG/P4",
+              "rules": [
+                {
+                  "op": "eq",
+                  "v": 2,
+                  "set": {
+                    "color": "alarm-4",
+                    "blink": true
+                  }
+                },
+                {
+                  "op": "eq",
+                  "v": 1,
+                  "set": {
+                    "color": "alarm-4"
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "t_p4",
+          "type": "text",
+          "x": 620,
+          "y": 120,
+          "text": "P4 unack"
+        },
+        {
+          "id": "k1",
+          "type": "symbol",
+          "sym": "core/pump",
+          "x": 20,
+          "y": 140,
+          "w": 64,
+          "h": 72,
+          "bind": {
+            "alarm": {
+              "tag": "SIG/K1",
+              "rules": [
+                {
+                  "op": "eq",
+                  "v": 2,
+                  "set": {
+                    "color": "alarm-1",
+                    "blink": true
+                  }
+                },
+                {
+                  "op": "eq",
+                  "v": 1,
+                  "set": {
+                    "color": "alarm-1"
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "t_k1",
+          "type": "text",
+          "x": 20,
+          "y": 240,
+          "text": "P1 ack"
+        },
+        {
+          "id": "k3",
+          "type": "symbol",
+          "sym": "core/pump",
+          "x": 120,
+          "y": 140,
+          "w": 64,
+          "h": 72,
+          "bind": {
+            "alarm": {
+              "tag": "SIG/K3",
+              "rules": [
+                {
+                  "op": "eq",
+                  "v": 2,
+                  "set": {
+                    "color": "alarm-3",
+                    "blink": true
+                  }
+                },
+                {
+                  "op": "eq",
+                  "v": 1,
+                  "set": {
+                    "color": "alarm-3"
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "t_k3",
+          "type": "text",
+          "x": 120,
+          "y": 240,
+          "text": "P3 ack"
+        },
+        {
+          "id": "bad",
+          "type": "symbol",
+          "sym": "core/pump",
+          "x": 220,
+          "y": 140,
+          "w": 64,
+          "h": 72,
+          "bind": {
+            "running": {
+              "tag": "SIG/Bad"
+            }
+          }
+        },
+        {
+          "id": "t_bad",
+          "type": "text",
+          "x": 220,
+          "y": 240,
+          "text": "Bad"
+        },
+        {
+          "id": "old",
+          "type": "symbol",
+          "sym": "core/pump",
+          "x": 320,
+          "y": 140,
+          "w": 64,
+          "h": 72,
+          "bind": {
+            "running": {
+              "tag": "SIGS/Old"
+            }
+          }
+        },
+        {
+          "id": "t_old",
+          "type": "text",
+          "x": 320,
+          "y": 240,
+          "text": "Stale"
+        },
+        {
+          "id": "man",
+          "type": "symbol",
+          "sym": "core/pump",
+          "x": 420,
+          "y": 140,
+          "w": 64,
+          "h": 72,
+          "bind": {
+            "manual": {
+              "tag": "SIG/Man"
+            }
+          }
+        },
+        {
+          "id": "t_man",
+          "type": "text",
+          "x": 420,
+          "y": 240,
+          "text": "Manual"
+        },
+        {
+          "id": "lock",
+          "type": "symbol",
+          "sym": "core/pump",
+          "x": 520,
+          "y": 140,
+          "w": 64,
+          "h": 72,
+          "bind": {
+            "locked": {
+              "tag": "SIG/Lock"
+            }
+          }
+        },
+        {
+          "id": "t_lock",
+          "type": "text",
+          "x": 520,
+          "y": 240,
+          "text": "Locked"
+        }
+      ]
+    },
+    "order": 0,
+    "width": 12,
+    "height": 5,
+    "x": 640,
+    "y": 340,
+    "wires": [[]]
+  },
+  {
+    "id": "e2e_sig_on",
+    "type": "inject",
+    "z": "e2e_syn_tab",
+    "name": "Signature states",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "payload": "{\"Run\":true,\"Stop\":false,\"P1\":2,\"P2\":2,\"P3\":2,\"P4\":2,\"K1\":1,\"K3\":1,\"Man\":true,\"Lock\":true,\"Bad\":true,\"Old\":true}",
+    "payloadType": "json",
+    "x": 160,
+    "y": 340,
+    "wires": [["e2e_sig_tags", "e2e_sig_tags2"]]
+  },
+  {
+    "id": "e2e_sig_bad",
+    "type": "inject",
+    "z": "e2e_syn_tab",
+    "name": "Bad: no data",
+    "props": [
+      {
+        "p": "payload"
+      },
+      {
+        "p": "quality",
+        "v": "bad",
+        "vt": "str"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "payload": "{\"Bad\":true}",
+    "payloadType": "json",
+    "x": 160,
+    "y": 380,
+    "wires": [["e2e_sig_tags"]]
+  },
+  {
+    "id": "e2e_sig_ack",
+    "type": "inject",
+    "z": "e2e_syn_tab",
+    "name": "P1 acknowledged",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "payload": "{\"P1\":1}",
+    "payloadType": "json",
+    "x": 160,
+    "y": 420,
+    "wires": [["e2e_sig_tags"]]
+  },
+  {
+    "id": "e2e_sig_clear",
+    "type": "inject",
+    "z": "e2e_syn_tab",
+    "name": "Clear all",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "payload": "{\"Run\":false,\"Stop\":false,\"P1\":0,\"P2\":0,\"P3\":0,\"P4\":0,\"K1\":0,\"K3\":0,\"Man\":false,\"Lock\":false,\"Bad\":false,\"Old\":false}",
+    "payloadType": "json",
+    "x": 160,
+    "y": 460,
+    "wires": [["e2e_sig_tags", "e2e_sig_tags2"]]
   }
 ]

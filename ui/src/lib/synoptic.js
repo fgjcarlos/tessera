@@ -47,10 +47,12 @@ export function resolve(b, tags) {
 }
 
 /**
- * An item's bindings → `{ bad, stale, speed, color, blink, hide, text, props }`. `props` is each bound property's result;
+ * An item's bindings → `{ bad, stale, speed, pri, off, color, blink, hide, text, props }`. `props` is each bound property's result;
  * the item is bad if any binding is, else stale if any is; color and blink come from the first binding that sets one,
  * `hide` from any; `text` is the first rule text, else the one of the `value` (or `text`) binding. `speed` (0–1) drives
  * the motion: a bound number (`speed`, else `flow`) by its span, else 1 while running, open or flowing; 0 when stale.
+ * State signature (#113): `pri` is the N of an `alarm-N` color (1–4, never on a bad item), `off` is a bound `running` or
+ * `open` that is `false` (stopped: a boolean, not just absent).
  */
 export function evalItem(item, tags) {
   const props = {};
@@ -67,6 +69,26 @@ export function evalItem(item, tags) {
   out.text = (own ?? props.value ?? props.text)?.text;
   if (out.bad) out.stale = false;
   const { speed, flow, running, open } = props;
+  const pri = /^alarm-([1-4])$/.exec(out.color);
+  if (pri && !out.bad) out.pri = +pri[1];
+  out.off = [running, open].some((r) => r && !r.bad && r.x === false);
   out.speed = out.stale ? 0 : ((speed ?? flow)?.n ?? +!!(running?.on || open?.on || flow?.on));
   return out;
 }
+
+/**
+ * What an item needs from the state signature (rail under the symbol, drawn by the lazy chunk): the first of `alarm`
+ * (a priority), `locked`, `manual` (the optional bindings of that name), `stale`, `bad`; `undefined` when there is none.
+ */
+export const signature = (r) =>
+  r.pri
+    ? 'alarm'
+    : r.props.locked?.on
+      ? 'locked'
+      : r.props.manual?.on
+        ? 'manual'
+        : r.stale
+          ? 'stale'
+          : r.bad
+            ? 'bad'
+            : undefined;
