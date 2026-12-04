@@ -1,12 +1,12 @@
 {
   "id": "pump",
-  "label": "Pump",
+  "label": "Centrifugal pump",
   "category": "equipment",
-  "tags": ["motor", "rotating"],
-  "size": [60, 60],
+  "tags": ["motor", "rotating", "centrifugal"],
+  "size": [80, 90],
   "ports": [
-    { "id": "in", "x": 0, "y": 0.5, "dir": "w" },
-    { "id": "out", "x": 0.5, "y": 0, "dir": "n" }
+    { "id": "in", "x": 0, "y": 0.556, "dir": "w" },
+    { "id": "out", "x": 0.825, "y": 0.056, "dir": "n" }
   ],
   "props": [
     { "name": "running", "type": "boolean" },

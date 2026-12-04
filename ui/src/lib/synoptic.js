@@ -20,16 +20,16 @@ export const colorVar = (token) =>
 
 /**
  * One binding `{ tag, k, off, span, rules, fmt }` against `tags` (`{ name: { v, q? } }`) →
- * `{ bad, x, on, n, text, color, blink, hide }`: bad (no data, `bad` or `stale`: no rules, text "—"); the scaled value x;
- * `on` (boolean property), `n` (0–1 of a number, by span), `text` (formatted, or the rule's); and the rule's effects.
+ * `{ bad, stale, x, on, n, text, color, blink, hide }`: bad (no data or `bad` quality: no rules, text "—"); a `stale` tag
+ * keeps its last value and rules and is only flagged; the scaled value x; `on` (boolean property), `n` (0–1 of a number,
+ * by span), `text` (formatted, or the rule's); and the rule's effects.
  */
 export function resolve(b, tags) {
   const t = tags?.[b.tag];
-  if (!t || t.v === undefined || t.v === null || t.q === 'bad' || t.q === 'stale')
-    return { bad: true, on: false, text: '—' };
+  if (!t || t.v === undefined || t.v === null || t.q === 'bad') return { bad: true, on: false, text: '—' };
   let x = t.v;
   if (typeof x === 'number') x = x * (b.k ?? 1) + (b.off ?? 0);
-  const out = { bad: false, x, on: typeof x !== 'string' && !!x };
+  const out = { bad: false, stale: t.q === 'stale', x, on: typeof x !== 'string' && !!x };
   if (typeof x === 'number') {
     const [min, max] = b.span ?? [0, 1];
     out.n = Math.min(1, Math.max(0, (x - min) / (max - min)));
@@ -47,21 +47,48 @@ export function resolve(b, tags) {
 }
 
 /**
- * An item's bindings → `{ bad, color, blink, hide, text, props }`. `props` is each bound property's result; the item is
- * bad if any binding is; color and blink come from the first binding that sets one, `hide` from any; `text` is the
- * first rule text, else the one of the `value` (or `text`) binding.
+ * An item's bindings → `{ bad, stale, speed, pri, off, color, blink, hide, text, props }`. `props` is each bound property's result;
+ * the item is bad if any binding is, else stale if any is; color and blink come from the first binding that sets one,
+ * `hide` from any; `text` is the first rule text, else the one of the `value` (or `text`) binding. `speed` (0–1) drives
+ * the motion: a bound number (`speed`, else `flow`) by its span, else 1 while running, open or flowing; 0 when stale.
+ * State signature (#113): `pri` is the N of an `alarm-N` color (1–4, never on a bad item), `off` is a bound `running` or
+ * `open` that is `false` (stopped: a boolean, not just absent).
  */
 export function evalItem(item, tags) {
   const props = {};
-  const out = { bad: false, props };
+  const out = { bad: false, stale: false, props };
   for (const [name, b] of Object.entries(item.bind ?? {})) {
     const r = (props[name] = resolve(b, tags));
     if (r.bad) out.bad = true;
+    else if (r.stale) out.stale = true;
     out.color ??= r.color;
     out.blink ??= r.blink;
     out.hide ||= r.hide;
   }
   const own = Object.values(props).find((r) => r.ruleText);
   out.text = (own ?? props.value ?? props.text)?.text;
+  if (out.bad) out.stale = false;
+  const { speed, flow, running, open } = props;
+  const pri = /^alarm-([1-4])$/.exec(out.color);
+  if (pri && !out.bad) out.pri = +pri[1];
+  out.off = [running, open].some((r) => r && !r.bad && r.x === false);
+  out.speed = out.stale ? 0 : ((speed ?? flow)?.n ?? +!!(running?.on || open?.on || flow?.on));
   return out;
 }
+
+/**
+ * What an item needs from the state signature (rail under the symbol, drawn by the lazy chunk): the first of `alarm`
+ * (a priority), `locked`, `manual` (the optional bindings of that name), `stale`, `bad`; `undefined` when there is none.
+ */
+export const signature = (r) =>
+  r.pri
+    ? 'alarm'
+    : r.props.locked?.on
+      ? 'locked'
+      : r.props.manual?.on
+        ? 'manual'
+        : r.stale
+          ? 'stale'
+          : r.bad
+            ? 'bad'
+            : undefined;

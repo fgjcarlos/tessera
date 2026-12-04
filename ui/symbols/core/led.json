@@ -1,0 +1,9 @@
+{
+  "id": "led",
+  "label": "LED",
+  "category": "states",
+  "tags": ["lamp", "light", "indicator", "pilot"],
+  "size": [40, 40],
+  "ports": [],
+  "props": [{ "name": "on", "type": "number" }]
+}

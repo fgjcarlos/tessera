@@ -1,0 +1,9 @@
+{
+  "id": "sensor",
+  "label": "Sensor / transmitter",
+  "category": "instruments",
+  "tags": ["transmitter", "probe", "measurement", "field"],
+  "size": [60, 80],
+  "ports": [{ "id": "process", "x": 0.5, "y": 1, "dir": "s" }],
+  "props": [{ "name": "value", "type": "text" }]
+}

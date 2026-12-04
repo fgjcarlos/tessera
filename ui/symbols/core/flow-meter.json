@@ -1,0 +1,16 @@
+{
+  "id": "flow-meter",
+  "label": "Flow meter",
+  "category": "instruments",
+  "tags": ["flow", "transmitter", "inline", "magnetic"],
+  "size": [80, 70],
+  "ports": [
+    { "id": "in", "x": 0, "y": 0.714, "dir": "w" },
+    { "id": "out", "x": 1, "y": 0.714, "dir": "e" }
+  ],
+  "props": [
+    { "name": "running", "type": "boolean" },
+    { "name": "value", "type": "text" },
+    { "name": "fault", "type": "boolean" }
+  ]
+}

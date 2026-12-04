@@ -1,0 +1,22 @@
+{
+  "id": "arrow",
+  "label": "Arrow",
+  "category": "shapes",
+  "tags": ["direction", "flow", "pointer"],
+  "size": [80, 40],
+  "ports": [
+    {
+      "id": "in",
+      "x": 0.063,
+      "y": 0.5,
+      "dir": "w"
+    },
+    {
+      "id": "out",
+      "x": 0.938,
+      "y": 0.5,
+      "dir": "e"
+    }
+  ],
+  "props": []
+}

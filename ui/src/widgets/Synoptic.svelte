@@ -32,20 +32,100 @@
             const m = svg.match(/<svg[^>]*viewBox="([^"]+)"[^>]*>([\s\S]*)<\/svg>/);
             // the root's paint (fill, stroke, width) is the symbol's: it moves to the nested svg
             const at = (n) => svg.match(new RegExp(`<svg[^>]*\\s${n}="([^"]*)"`))?.[1];
-            return m ? { vb: m[1], inner: m[2], fill: at('fill'), stroke: at('stroke'), sw: at('stroke-width') } : null;
+            return m
+              ? {
+                  vb: m[1],
+                  inner: m[2],
+                  fill: at('fill'),
+                  stroke: at('stroke'),
+                  sw: at('stroke-width'),
+                  par: at('preserveAspectRatio'),
+                }
+              : null;
           })
           .catch(() => null),
       );
     return symbols.get(sym);
   }
 
+  // State signature B · Rail (#113, S10): its own chunk (code and CSS), requested by the first item that needs it
+  let sigChunk;
+  const loadSig = () => (sigChunk ??= import('./SynopticSignature.svelte').then((m) => m.default));
+
   const mediaUrl = (src) => `${base()}media/${encodeURIComponent(src.slice(6))}`;
+
+  // Pipe points → a path with smoothed elbows (radius r, never more than half a segment)
+  function round(pts, r = 16) {
+    let d = 'M' + pts[0];
+    for (let i = 1; i < pts.length - 1; i++) {
+      const [p, c, n] = [pts[i - 1], pts[i], pts[i + 1]];
+      const a = Math.hypot(c[0] - p[0], c[1] - p[1]) || 1;
+      const b = Math.hypot(n[0] - c[0], n[1] - c[1]) || 1;
+      const s = Math.min(r, a / 2, b / 2);
+      d += `L${c[0] + ((p[0] - c[0]) * s) / a},${c[1] + ((p[1] - c[1]) * s) / a}Q${c} ${c[0] + ((n[0] - c[0]) * s) / b},${c[1] + ((n[1] - c[1]) * s) / b}`;
+    }
+    return d + 'L' + pts.at(-1);
+  }
+
+  // Motion (#113, S9): one rAF loop for every rotor (rotate) and flow part (dash offset). Each follows its target speed
+  // like a flywheel (critically damped: soft start, long coast) and integrates its own phase; the loop sleeps when
+  // nothing moves. With prefers-reduced-motion nothing runs: the parts just show their end state.
+  const live = new Set();
+  let raf = 0;
+  let last = 0;
+  const show = (p) => {
+    if (p.spin) p.el.style.rotate = (p.ph % 360) + 'deg';
+    else {
+      p.el.style.strokeDashoffset = -p.ph;
+      if (p.fade) p.el.style.opacity = Math.min(1, p.v * 4);
+    }
+  };
+  function tick(now) {
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    for (const p of live) {
+      const k = p.to > p.v ? 3.2 : 2;
+      p.a += (k * k * (p.to - p.v) - 2 * k * p.a) * dt;
+      p.v += p.a * dt;
+      if (Math.abs(p.to - p.v) < 0.002 && Math.abs(p.a) < 0.01) ((p.v = p.to), (p.a = 0));
+      p.ph += p.v * p.rate * dt;
+      show(p);
+      if (!p.v && !p.to) live.delete(p);
+    }
+    raf = live.size ? requestAnimationFrame(tick) : 0;
+  }
+  // `use:motion={speed 0–1}` on a part with data-part (flow dots, belts) or on a symbol (its rotors and flows)
+  function motion(node, to) {
+    const parts = node.dataset.part ? [node] : node.querySelectorAll('[data-part=rotor],[data-part=flow]');
+    const ps = [...parts].map((el) => {
+      const part = el.dataset.part;
+      return {
+        el,
+        spin: part === 'rotor',
+        fade: part === 'flow',
+        rate: part === 'rotor' ? 300 : 30,
+        to: 0,
+        v: 0,
+        a: 0,
+        ph: 0,
+      };
+    });
+    const set = (to = 0) => {
+      for (const p of ps) {
+        p.to = to;
+        if (matchMedia('(prefers-reduced-motion: reduce)').matches) ((p.v = to), show(p));
+        else if (!live.has(p)) (live.add(p), raf || (raf = requestAnimationFrame((t) => ((last = t), tick(t)))));
+      }
+    };
+    set(to);
+    return { update: set, destroy: () => ps.forEach((p) => live.delete(p)) };
+  }
 </script>
 
 <script>
   import { untrack } from 'svelte';
   import { emit, ui } from '../lib/store.svelte.js';
-  import { evalItem, colorVar } from '../lib/synoptic.js';
+  import { evalItem, colorVar, signature } from '../lib/synoptic.js';
   import MediaFrame from '../lib/MediaFrame.svelte';
   import Icon from '../lib/Icon.svelte';
 
@@ -73,6 +153,29 @@
   const items = $derived(d?.items ?? []);
   const tags = $derived(w.state?.tags ?? {});
   const ev = $derived(Object.fromEntries(items.map((it) => [it.id, evalItem(it, tags)])));
+  // Pipes are drawn in their own layers under everything else: all the walls, then all the bores (tees and crossings join
+  // without a wall line through the bore), then the flow dots. Belts and signal lines go below.
+  const pipes = $derived(items.filter((it) => it.type === 'pipe' && (it.kind ?? 'pipe') === 'pipe'));
+  const lines = $derived(items.filter((it) => it.type === 'pipe' && (it.kind ?? 'pipe') !== 'pipe'));
+  const dotted = $derived(pipes.filter((it) => it.bind?.flow));
+  const rest = $derived(items.filter((it) => it.type !== 'pipe'));
+  const paths = $derived(Object.fromEntries([...pipes, ...lines].map((it) => [it.id, round(it.pts)])));
+
+  // The signature a symbol needs (alarm, locked, manual, stale, bad), and its chunk, loaded on the first one
+  const sg = $derived(
+    Object.fromEntries(items.filter((it) => it.type === 'symbol').map((it) => [it.id, signature(ev[it.id])])),
+  );
+  let Sig = $state();
+  $effect(() => {
+    if (!Sig && Object.values(sg).some(Boolean)) loadSig().then((c) => (Sig = c));
+  });
+  // the box of a symbol as drawn: rotated about its center, the rail goes under what the eye sees
+  function box(it) {
+    const a = ((it.rot || 0) * Math.PI) / 180;
+    const [c, s] = [Math.abs(Math.cos(a)), Math.abs(Math.sin(a))];
+    const [bw, bh] = [it.w * c + it.h * s, it.w * s + it.h * c];
+    return { x: it.x + (it.w - bw) / 2, y: it.y + (it.h - bh) / 2, w: bw, h: bh };
+  }
 
   // Symbols load on use; `undefined` = loading, `null` = unknown
   let syms = $state({});
@@ -89,14 +192,19 @@
   // Per item root: --sym-state (resolved color), --sym-<prop> (0–1) and is-<prop>, is-blink, is-bad (DESIGN.md §1)
   function style(r) {
     let s = r.color && !r.bad ? `--sym-state:${colorVar(r.color)};` : '';
-    for (const [k, v] of Object.entries(r.props)) if (v.n !== undefined && k !== 'value') s += `--sym-${k}:${v.n};`;
+    for (const [k, v] of Object.entries(r.props)) {
+      const n = v.n ?? (typeof v.x === 'boolean' ? +v.x : undefined); // a boolean tag lights a numeric lamp (stack-light)
+      if (n !== undefined && k !== 'value') s += `--sym-${k}:${n};`;
+    }
     return s;
   }
   function cls(it, r) {
     let c = it.cmd ? 'sy-item sy-cmd' : 'sy-item';
     for (const [k, v] of Object.entries(r.props)) if (v.on && k !== 'value') c += ` is-${k}`; // `value` is text
-    if (r.blink && !r.bad) c += ' is-blink';
+    if (r.blink && !r.bad && !r.stale) c += ' is-blink'; // a stale value does not blink: it is not live
+    if (r.off) c += ' is-off';
     if (r.bad) c += ' is-bad';
+    if (r.stale) c += ' is-stale';
     if (r.hide) c += ' is-hide';
     return c;
   }
@@ -110,7 +218,11 @@
 
   // --------------------------------------------------------- zoom and pan
   let svg = $state();
+  let bw = $state(0);
+  let bh = $state(0);
   let view = $state({ k: 1, x: 0, y: 0 }); // the stage is translate(x y) scale(k) in canvas units
+  // screen pixels per canvas unit: a stretched shape (non-scaling stroke) keeps its contour at 2 units by it
+  const px = $derived(Math.min(bw / cw, bh / ch) * view.k || 1);
   const fit = () => (view = { k: 1, x: 0, y: 0 });
   function zoomAt(cx, cy, f) {
     const k = Math.min(12, Math.max(0.5, view.k * f));
@@ -208,6 +320,7 @@
   <div
     class="sy"
     data-hmi={cv.theme === 'classic' ? 'classic' : 'isa101'}
+    style="--hatch: url(#sy-h-{w.id})"
     role="group"
     aria-label={p.label || 'Synoptic'}
   >
@@ -217,6 +330,8 @@
       <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
       <svg
         bind:this={svg}
+        bind:clientWidth={bw}
+        bind:clientHeight={bh}
         viewBox="0 0 {cw} {ch}"
         role="presentation"
         use:wheel
@@ -226,15 +341,39 @@
         onpointercancel={up}
         ondblclick={(e) => e.target.closest('[role=button]') || fit()}
       >
-        <g transform="translate({view.x} {view.y}) scale({view.k})">
+        <defs>
+          <pattern id="sy-h-{w.id}" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+            <path d="M0 0V7" stroke-width="1" style="stroke: var(--faint)" />
+          </pattern>
+        </defs>
+        <g transform="translate({view.x} {view.y}) scale({view.k})" style="--px:{px}">
           {#if cv.bg}<image href={mediaUrl(cv.bg)} x="0" y="0" width={cw} height={ch} />{/if}
-          {#each items as it (it.id)}
+          {#snippet lay(list, cl, part)}
+            {#each list as it (it.id)}
+              {@const r = ev[it.id]}
+              <path
+                class="{cls(it, r)} {cl}"
+                style={style(r)}
+                d={paths[it.id]}
+                data-part={part}
+                use:motion={part && r.speed}
+              />
+            {/each}
+          {/snippet}
+          {@render lay(lines, 'sy-line', 'belt')}
+          {@render lay(pipes, 'sy-wall')}
+          {@render lay(pipes, 'sy-bore')}
+          {@render lay(dotted, 'sy-dots', 'flow')}
+          {#each rest as it (it.id)}
             {@const r = ev[it.id]}
             {@const c = it.cmd}
+            {@const g = sg[it.id]}
+            {@const b = g && box(it)}
             <!-- svelte-ignore a11y_no_static_element_interactions, a11y_no_noninteractive_tabindex -->
             <g
               class={cls(it, r)}
               style={style(r)}
+              data-pri={g === 'alarm' ? r.pri : undefined}
               transform={it.rot ? `rotate(${it.rot} ${it.x + it.w / 2} ${it.y + it.h / 2})` : undefined}
               role={c ? 'button' : undefined}
               tabindex={c ? 0 : undefined}
@@ -255,7 +394,10 @@
                     fill={s.fill}
                     stroke={s.stroke}
                     stroke-width={s.sw}
+                    preserveAspectRatio={s.par}
+                    class:sy-shape={s.par === 'none'}
                     use:partText={[r.text, s.inner]}
+                    use:motion={r.speed}
                   >
                     {@html s.inner}
                   </svg>
@@ -263,13 +405,6 @@
                   <rect class="sy-box" x={it.x} y={it.y} width={it.w} height={it.h} />
                   <text class="sy-t sy-id" x={it.x + it.w / 2} y={it.y + it.h / 2} text-anchor="middle">{it.sym}</text>
                 {/if}
-              {:else if it.type === 'pipe'}
-                {@const pts = it.pts.map((q) => q.join(',')).join(' ')}
-                <polyline class="sy-pipe {it.kind ?? 'pipe'}" class:flow={r.props.flow?.on} points={pts} />
-                {#if (it.kind ?? 'pipe') === 'pipe' && r.props.flow?.on}<polyline
-                    class="sy-pipe sy-flow"
-                    points={pts}
-                  />{/if}
               {:else if it.type === 'text' || it.type === 'value'}
                 <text class="sy-t" class:sy-val={it.type === 'value'} x={it.x} y={it.y} dominant-baseline="hanging">
                   {r.text ?? it.text ?? ''}
@@ -301,6 +436,19 @@
                 {/if}
               {/if}
             </g>
+            {#if Sig && g && !r.hide}
+              <Sig
+                kind={g}
+                pri={r.pri}
+                unack={!!r.blink}
+                stale={r.stale}
+                x={b.x}
+                y={b.y}
+                w={b.w}
+                h={b.h}
+                style={style(r)}
+              />
+            {/if}
           {/each}
         </g>
       </svg>
@@ -366,6 +514,27 @@
     --sym-state: var(--faint);
     opacity: 0.55;
   }
+  .sy-item.is-stale {
+    opacity: 0.6;
+  }
+  /* stale: the last value, dimmed and hatched (tints and fills show the hatch, the line work stays) */
+  .sy-item.is-stale :global([data-part='fill']),
+  .sy-item.is-stale :global([data-part='level']) {
+    fill: var(--hatch) !important;
+    fill-opacity: 1 !important;
+  }
+  /* state language (#113): running tints the body, stopped is hollow and recedes (an alarm keeps its strength) */
+  .is-running :global([data-part='fill']),
+  .is-open :global([data-part='fill']) {
+    fill-opacity: 0.2 !important;
+  }
+  .is-off :global([data-part='fill']) {
+    fill-opacity: 0 !important;
+  }
+  .is-off:not([data-pri]) :global([data-part='body']),
+  .is-off:not([data-pri]) :global([data-part='rotor']) {
+    opacity: 0.55;
+  }
   .sy-cmd {
     cursor: pointer;
   }
@@ -402,61 +571,125 @@
     stroke: var(--accent);
   }
 
-  .sy-pipe {
+  /* pipes: a hollow tube, wall then bore (the bore keeps full opacity so a dimmed wall does not show through it) */
+  .sy-wall,
+  .sy-bore,
+  .sy-dots,
+  .sy-line {
     fill: none;
-    stroke: var(--sym-state, var(--hmi-normal));
-    stroke-width: 4;
     stroke-linejoin: round;
   }
-  .sy-pipe.belt {
+  .sy-wall,
+  .sy-line {
+    stroke: var(--sym-state, var(--hmi-normal));
     stroke-width: 8;
-    stroke-dasharray: 12 4; /* every dash pattern repeats every 16 (or half): one flow keyframe fits all */
   }
-  .sy-pipe.signal {
+  .sy-bore {
+    stroke: color-mix(in srgb, var(--sym-state, var(--hmi-normal)) 12%, var(--surface));
+    stroke-width: 4;
+  }
+  .sy-bore.is-bad,
+  .sy-bore.is-stale {
+    opacity: 1;
+  }
+  .sy-dots {
+    stroke: var(--sym-state, var(--hmi-normal));
+    stroke-width: 2.2;
+    stroke-linecap: round;
+    stroke-dasharray: 0 12;
+  }
+  .sy-line {
+    stroke-dasharray: 12 4;
+  }
+  .signal {
     stroke-width: 1.5;
     stroke-dasharray: 8 8;
   }
-  .sy-flow {
-    stroke: var(--surface-2);
-    stroke-width: 1.5;
-    stroke-dasharray: 4 12;
-  }
 
-  /* symbol parts (DESIGN.md §1): the symbol's SVG is inlined, so its parts are global to this component */
+  /* symbol parts (DESIGN.md §1): the symbol's SVG is inlined, so its parts are global to this component. Motion: the level
+     eases to --sym-level with a little overshoot (registered number --lv; the surface tilts with the spring's remaining
+     error), parts cross-fade colors, a lamp glows with its own alpha. Rotors, flow lines and dots are the JS loop. */
+  @property --lv {
+    syntax: '<number>';
+    inherits: true;
+    initial-value: 0;
+  }
+  .sy-item {
+    --lv: var(--sym-level, 0);
+    transition:
+      --lv 1.1s
+        linear(
+          0,
+          0.026 3%,
+          0.092 6%,
+          0.217 10%,
+          0.361 14%,
+          0.54 19%,
+          0.726 25%,
+          0.884 32%,
+          0.991 40%,
+          1.042 50%,
+          1.04 62%,
+          1.015 78%,
+          1
+        ),
+      opacity 0.45s;
+  }
   .sy-item :global([data-part='level']) {
-    transform: scaleY(var(--sym-level, 0));
+    scale: 1 var(--lv);
+    rotate: clamp(-2.5deg, calc((var(--sym-level, 0) - var(--lv)) * 6deg), 2.5deg);
     transform-box: fill-box;
     transform-origin: 50% 100%;
-    transition: transform 0.4s;
   }
   .sy-item :global([data-part='rotor']) {
     transform-box: fill-box;
     transform-origin: 50% 50%;
   }
+  .sy-item :global([data-part]:not([data-part='flow'], [data-part='needle'], [data-part='slide'])) {
+    transition:
+      stroke 0.45s,
+      fill 0.45s,
+      fill-opacity 0.45s,
+      stroke-opacity 0.45s,
+      opacity 0.45s;
+  }
+  /* needle and slide (#113): the SVG sets `rotate` / `translate` from the bound number; the viewer eases it with a slight overshoot */
+  .sy-item :global([data-part='needle']),
+  .sy-item :global([data-part='slide']) {
+    transition:
+      rotate 0.7s cubic-bezier(0.3, 1.3, 0.5, 1),
+      translate 0.7s cubic-bezier(0.3, 1.3, 0.5, 1),
+      stroke 0.45s;
+  }
+  /* shapes stretch to their box (a non-uniform scale): the strokes do not scale, so the contour stays 2 units (details 1) */
+  .sy-shape {
+    stroke-width: calc(2px * var(--px, 1));
+  }
+  .sy-shape :global(*) {
+    vector-effect: non-scaling-stroke;
+  }
+  .sy-shape :global([stroke-width='1']) {
+    stroke-width: calc(1px * var(--px, 1));
+  }
+  .sy-item :global([data-part='lamp']) {
+    filter: drop-shadow(0 0 1px currentColor) drop-shadow(0 0 4px currentColor);
+  }
+  .sy-dots,
+  .sy-item :global([data-part='flow']) {
+    opacity: 0; /* the loop fades it in with the speed */
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .sy-item,
+    .sy-item :global([data-part]) {
+      transition: none;
+    }
+  }
 
-  /* animations only when the user has not asked for less motion (blink then stays the steady color) */
+  /* blinking only when the user has not asked for less motion (blink then stays the steady color). A prioritised alarm does
+     not flash the drawing: its rail chases (SynopticSignature) */
   @media (prefers-reduced-motion: no-preference) {
-    .is-running :global([data-part='rotor']) {
-      animation: sy-spin 1.2s linear infinite;
-    }
-    .is-running :global([data-part='flow']),
-    .is-open :global([data-part='flow']),
-    .flow,
-    .sy-flow {
-      animation: sy-dash 0.8s linear infinite;
-    }
-    .is-blink {
+    .is-blink:not([data-pri]) {
       animation: sy-blink 1s steps(1) infinite;
-    }
-    @keyframes sy-spin {
-      to {
-        transform: rotate(360deg);
-      }
-    }
-    @keyframes sy-dash {
-      to {
-        stroke-dashoffset: -16;
-      }
     }
     @keyframes sy-blink {
       50% {

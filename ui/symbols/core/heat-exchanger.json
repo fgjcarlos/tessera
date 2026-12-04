@@ -1,0 +1,17 @@
+{
+  "id": "heat-exchanger",
+  "label": "Shell and tube heat exchanger",
+  "category": "equipment",
+  "tags": ["cooler", "heater", "exchanger"],
+  "size": [100, 100],
+  "ports": [
+    { "id": "tube-in", "x": 0, "y": 0.5, "dir": "w" },
+    { "id": "tube-out", "x": 1, "y": 0.5, "dir": "e" },
+    { "id": "shell-in", "x": 0.4, "y": 0.1, "dir": "n" },
+    { "id": "shell-out", "x": 0.6, "y": 0.9, "dir": "s" }
+  ],
+  "props": [
+    { "name": "running", "type": "boolean" },
+    { "name": "fault", "type": "boolean" }
+  ]
+}

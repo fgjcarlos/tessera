@@ -1,0 +1,15 @@
+{
+  "id": "cylinder",
+  "label": "Pneumatic cylinder",
+  "category": "equipment",
+  "tags": ["actuator", "piston", "pneumatic", "linear", "stroke"],
+  "size": [60, 120],
+  "ports": [
+    { "id": "rod-end", "x": 0, "y": 0.483, "dir": "w" },
+    { "id": "cap-end", "x": 0, "y": 0.767, "dir": "w" }
+  ],
+  "props": [
+    { "name": "level", "type": "number" },
+    { "name": "fault", "type": "boolean" }
+  ]
+}

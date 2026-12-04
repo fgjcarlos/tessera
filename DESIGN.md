@@ -130,11 +130,45 @@ Un símbolo son dos ficheros, `<id>.svg` y `<id>.json`. Las fuentes viven en `ui
   Sin `<style>`, `<script>` ni animaciones SMIL (el saneador de #108 los quita): todo el CSS vive en el widget y se
   engancha a `data-part`.
 - **Partes** (`data-part`): `body` (contorno, toma `--sym-state`), `fill` (relleno), `level` (se escala con
-  `--sym-level`), `rotor` (gira con `.is-running`), `flow` (guiones animados con `.is-running` o `.is-open`) y `value`
-  (el `<text>` que muestra el valor formateado).
+  `--sym-level`), `rotor` (gira mientras el elemento está en marcha), `flow` (guiones que avanzan con el caudal), `value`
+  (el `<text>` que muestra el valor formateado) y `lamp` (una luz: relleno `currentColor` con el color del token en
+  `color` y `fill-opacity` según una propiedad numérica; el visor le añade un resplandor que sigue su propia opacidad),
+  `needle` (gira según una propiedad numérica alrededor de un pivote que declara el SVG:
+  `style="transform-origin: 40px 50px; rotate: calc(var(--sym-level, 0) * 150deg - 75deg)"`, dibujada apuntando hacia arriba) y
+  `slide` (se desplaza según una propiedad numérica a lo largo de un recorrido que declara el SVG:
+  `translate: 0 calc(var(--sym-level, 0) * -30px)`; todo lo que se mueve va dentro de él). El visor solo las suaviza
+  (transición de `rotate`/`translate` con un ligero rebote, nada con `prefers-reduced-motion`); el SVG sigue sin llevar
+  movimiento. **Formas** (`category: shapes`): su raíz lleva `preserveAspectRatio="none"` y se estiran al ancho y alto del
+  elemento sin bandas; el visor les pone trazo no escalable (`vector-effect`) a 2 unidades (detalles 1) para que el
+  contorno no cambie con la caja. Ningún otro símbolo declara `preserveAspectRatio`.
 - **Estado**: el visor pone en la raíz del elemento `--sym-state` (color resuelto), `--sym-level` (0–1) y las clases
-  `is-<propiedad booleana>` (`is-running`, `is-open`, `is-fault`…), `is-blink` e `is-bad` (sin dato). Con
-  `prefers-reduced-motion` no hay animaciones (el parpadeo queda en color fijo).
+  `is-<propiedad booleana>` (`is-running`, `is-open`, `is-fault`…), `is-blink`, `is-bad` (sin dato) e `is-stale`
+  (último valor, ver §3).
+- **Movimiento** (#113, siempre en el chunk del widget): un solo bucle `requestAnimationFrame` compartido que duerme
+  cuando todo está quieto. Cada `rotor` y cada `flow` sigue una velocidad objetivo (0–1) como un volante (arranque suave,
+  inercia al parar) e integra su fase; el objetivo es 1 con `running`/`open` (o el caudal de una tubería encendida), o el
+  valor numérico enlazado `speed` (equipos) / `flow` (tuberías) por su `span`, y 0 con el dato `stale` o sin dato. El
+  nivel llega a `--sym-level` con un resorte (`--lv`, un número registrado con `@property`; la superficie se inclina un
+  poco mientras se asienta), las partes funden el color al cambiar de estado y las lámparas brillan. Con
+  `prefers-reduced-motion` no hay bucle ni transiciones: las partes se dibujan en su estado final y el parpadeo queda en
+  color fijo.
+- **Firma de estado** (#113, «B · Rail»; chunk propio, solo `symbol`): el color solo significa alarma y la prioridad y el
+  reconocimiento tienen además una señal que no es color. Bajo el símbolo (5 unidades) va un **raíl** de cuatro segmentos:
+  alarma = segmentos encendidos según la urgencia (P1 cuatro … P4 uno); sin reconocer = sólidos y en persecución,
+  reconocida = contorno y quietos; `bad` = raíl vacío a trazos (y contorno a trazos con relleno rayado en el dibujo);
+  `stale` = puntos que se apagan; `manual` = raíl sólido con una `M`; interbloqueado = raíl sólido con topes en los
+  extremos. El dibujo solo cambia de color: no hay halo ni insignia. Una sola señal por elemento, por precedencia:
+  alarma > interbloqueado > manual > `stale` > `bad` (`signature()` en `ui/src/lib/synoptic.js`). **Sin campos nuevos de
+  enlace para la alarma**: la prioridad es la N del color `alarm-N` que las reglas ya resuelven (`pri`, también en
+  `data-pri` de la raíz del elemento) y sin reconocer es `blink` (una regla sin `blink` es la alarma reconocida; con
+  prioridad el dibujo no parpadea, parpadea el raíl). Una alarma `stale` conserva su prioridad y no persigue (el dato no
+  está vivo). **Manual e interbloqueado** son dos enlaces booleanos opcionales de cualquier `symbol`, `manual` y `locked`
+  (ponen `is-manual` / `is-locked`); `cleanDiagram` ya los admite como cualquier propiedad de un símbolo y no los
+  admite en `pipe`, `value`, `text` ni `command`. El estado de marcha va en el chunk del widget (no necesita raíl): un
+  `running`/`open` verdadero tiñe el cuerpo (`fill-opacity` .2) y uno **falso** (`is-off`, solo booleano: sin enlace no es
+  «parado») lo deja hueco y atenuado, salvo con prioridad. La firma se pide con `import()` al primer elemento que la
+  necesita (alarma, `bad`, `stale`, manual, interbloqueado); un sinóptico con todo normal no la descarga. Con
+  `prefers-reduced-motion` el raíl no se mueve y sin reconocer sigue siendo sólido frente a contorno.
 - **Manifiesto** (ejemplo):
 
 ```json
@@ -204,9 +238,15 @@ calcula nada por cliente y las alarmas con estado (#159) son otra cosa. Cada pro
 | `set` | efectos: `color` (token: `normal ok warn alarm alarm-1..4 muted accent`), `blink`, `hide`, `text` (`{v}` = valor formateado) |
 | `fmt` | `{ dec, unit }`: decimales (`fmt()` de `ui/src/lib/format.js`) y unidad |
 
-Orden: (1) sin dato, `bad` o `stale` → `is-bad`, sin reglas, texto `—`; (2) escala; (3) reglas sobre `x` (los umbrales
+Orden: (1) sin dato o calidad `bad` → `is-bad`, sin reglas, texto `—`; (2) escala; (3) reglas sobre `x` (los umbrales
 se escriben en unidades de ingeniería); (4) la propiedad: booleana → clase, numérica → `(x − min) / (max − min)`
 acotado a 0–1, texto → `fmt(x)`. Los efectos de `set` actúan sobre el elemento entero.
+
+**`stale` no es `bad`** (#113): un tag `stale` **conserva su último valor** y pasa por los pasos 2–4 como uno bueno (las
+reglas siguen aplicándose: una alarma antigua no desaparece en silencio). El elemento recibe `is-stale`: atenuado y con
+las partes `fill` y `level` rayadas, sin parpadeo ni movimiento (un dato viejo no parece vivo). Solo `bad` o la falta de
+dato muestran `—`. Si un elemento tiene un tag `bad` (o sin dato) y otro `stale`, gana `bad`. Los mandos no cambian: un
+`toggle` sobre un tag `stale` se sigue rechazando (§4).
 
 ### 4. Mandos
 
@@ -286,6 +326,14 @@ un SVG, #115 le añade `parts: { "<id del SVG>": { …enlaces } }`, el mismo mot
 dibujo. Una `pipe` guarda siempre sus puntos (`pts`): el visor no calcula rutas, `from`/`to` son solo del editor, que
 las recoloca al mover equipos. `kind`: `pipe`, `belt` o `signal`. Propiedades enlazables fijas: `pipe` → `flow`,
 `value` → `value`, `text` → `text`; las de un `symbol` salen de su manifiesto.
+
+`pipe.bind.flow` (opcional) es un enlace como los demás (§3, `k`, `off`, `span`, `rules`, `fmt`) y se valida igual: un
+booleano mueve los puntos de caudal a velocidad 1; un número, normalizado a 0–1 por su `span` (por defecto `[0, 1]`),
+fija su velocidad. Una `pipe` sin `flow` no anima. El visor dibuja las tuberías (`kind: "pipe"`) como un tubo hueco, con
+los codos redondeados (radio 16): pared (8) y luz (4) en capas propias **bajo** el resto de elementos (todas las paredes,
+luego todas las luces, luego los puntos; así las te y los cruces se unen sin una línea de pared dentro de la luz). El
+orden del array sigue ordenando los demás elementos. `belt` y `signal` son una línea con guiones que avanza con el mismo
+`flow`.
 
 ### 6. Extensión (#69)
 

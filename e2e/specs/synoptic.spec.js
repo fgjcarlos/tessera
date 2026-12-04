@@ -22,21 +22,25 @@ test('a tag change moves the tank level and text and the pump; bad quality is pe
   page,
   request,
 }) => {
-  const tank = item(page, 'level');
+  const tank = item(page, 'value'); // the valve has a level part too (its stem)
+  const lamp = item(page, 'lamp'); // only the stack light has lamp parts
   const pump = item(page, 'rotor');
   const valve = item(page, 'flow');
   await expect(tank.locator('[data-part="value"]')).toHaveText('62%');
   await expect(tank).toHaveAttribute('style', /--sym-level:\s*0\.62;/);
   await expect(pump).toHaveClass(/is-running/);
   await expect(valve).toHaveClass(/is-open/);
-  await expect(cell(page).locator('.sy-pipe.flow')).toHaveCount(1); // p1 flows while Run is on
+  await expect(lamp).toHaveAttribute('style', /--sym-green:\s*1;/); // a boolean tag lights a numeric lamp
+  const dots = cell(page).locator('.sy-dots'); // the flow dots of p1: faded in by the motion loop while Run is on
+  await expect(dots).toHaveCSS('opacity', '1');
   await expect(cell(page).locator('.is-bad')).toHaveCount(0);
 
   await inject(request, 'e2e_syn_off');
   await expect(tank.locator('[data-part="value"]')).toHaveText('20%');
   await expect(tank).toHaveAttribute('style', /--sym-level:\s*0\.2;/);
   await expect(pump).not.toHaveClass(/is-running/);
-  await expect(cell(page).locator('.sy-pipe.flow')).toHaveCount(0);
+  await expect(lamp).toHaveAttribute('style', /--sym-green:\s*0;/);
+  await expect(dots).toHaveCSS('opacity', '0');
 
   // bad quality on Fill only: the tank shows no data, the pump and the valve keep their state
   await inject(request, 'e2e_syn_bad');
@@ -51,10 +55,73 @@ test('a tag change moves the tank level and text and the pump; bad quality is pe
   await expect(tank.locator('[data-part="value"]')).toHaveText('62%');
 });
 
+// #113 (S9): the loop spins a running rotor up and coasts it down, and the level eases (a registered --lv). With the user's
+// reduced-motion setting nothing moves and the end state is drawn at once.
+const rotor = (page) => item(page, 'rotor').locator('[data-part="rotor"]');
+const angle = (page) => rotor(page).evaluate((el) => parseFloat(el.style.rotate) || 0);
+
+test('motion: a running pump spins with inertia and coasts to a stop; the level settles on its value', async ({
+  page,
+  request,
+}) => {
+  const level = item(page, 'value').locator('[data-part="level"]');
+  await expect(level).toHaveCSS('scale', '1 0.62');
+  await expect
+    .poll(
+      async () =>
+        new Set([
+          await angle(page),
+          await page.waitForTimeout(120).then(() => angle(page)),
+          await page.waitForTimeout(120).then(() => angle(page)),
+        ]).size,
+    )
+    .toBeGreaterThan(1); // the rotor transform changes over time
+
+  await inject(request, 'e2e_syn_off');
+  await expect(level).toHaveCSS('scale', '1 0.2');
+  await expect(item(page, 'rotor')).not.toHaveClass(/is-running/);
+  const still = async () => (await angle(page)) === (await page.waitForTimeout(400).then(() => angle(page)));
+  await expect.poll(still, { timeout: 15000 }).toBe(true); // coasted down, it holds its angle
+});
+
+test.describe('reduced motion', () => {
+  test.use({ reducedMotion: 'reduce' });
+
+  test('nothing moves: no rotor transform over time, the dots and the level are drawn in their end state', async ({
+    page,
+  }) => {
+    await expect(item(page, 'rotor')).toHaveClass(/is-running/);
+    await expect(cell(page).locator('.sy-dots')).toHaveCSS('opacity', '1'); // flowing, shown, not moving
+    await expect(item(page, 'value').locator('[data-part="level"]')).toHaveCSS('scale', '1 0.62');
+    await page.waitForTimeout(600);
+    expect(await angle(page)).toBe(0);
+    expect(
+      await cell(page)
+        .locator('.sy-dots')
+        .evaluate((el) => el.style.strokeDashoffset),
+    ).toMatch(/^-?0(px)?$/);
+  });
+});
+
+// #113 (S11): the node SYS of the fixture goes stale 1.5 s after its last message
+test('a stale tag keeps its last value, dimmed; only bad shows "—"', async ({ page, request }) => {
+  const age = cell(page).locator('.sy-item:has(.sy-val)');
+  await expect(age).toContainText('21.5');
+  await expect(age).toHaveClass(/is-stale/);
+  await expect(age).toContainText('21.5');
+  await expect(age).not.toHaveClass(/is-bad/);
+  await expect(age).toHaveCSS('opacity', '0.6');
+
+  await inject(request, 'e2e_syn_temp_bad');
+  await expect(age).toHaveClass(/is-bad/);
+  await expect(age).not.toHaveClass(/is-stale/);
+  await expect(age).toContainText('—');
+});
+
 test('a browser opened later gets the tag state, including the quality, in init', async ({ page, request }) => {
   await inject(request, 'e2e_syn_bad');
   await page.reload();
-  await expect(item(page, 'level')).toHaveClass(/is-bad/);
+  await expect(item(page, 'value')).toHaveClass(/is-bad/);
   await expect(item(page, 'rotor')).toHaveClass(/is-running/);
 });
 
@@ -111,4 +178,217 @@ test('double-click on the background fits the diagram after zooming', async ({ p
   await expect(stage(page)).not.toHaveAttribute('transform', fit);
   await cell(page).getByRole('button', { name: 'Fit to tile' }).click();
   await expect(stage(page)).toHaveAttribute('transform', fit);
+});
+
+// #113 T1c (S10, S12): the state signature "B · Rail" is its own chunk (SynopticSignature-*.js and .css), requested by
+// the first symbol in alarm, bad, stale, manual or interlocked state, never by a diagram of normal items.
+const signatureChunk = /SynopticSignature-[\w-]+\.(js|css)$/;
+const chunkRequests = (page) => {
+  const seen = [];
+  page.on('request', (r) => signatureChunk.test(new URL(r.url()).pathname) && seen.push(r.url()));
+  return seen;
+};
+
+test('the signature chunk is requested only when an item needs it', async ({ page, request }) => {
+  const seen = chunkRequests(page);
+  await page.reload(); // from here on the page is counted; the diagram has a running pump and a good tank
+  await expect(item(page, 'rotor')).toHaveClass(/is-running/);
+  await expect(cell(page).locator('.sy-item.is-stale')).toHaveCount(1); // a stale value text needs no signature: it has no box
+  await page.waitForTimeout(800);
+  expect(seen).toEqual([]);
+  await expect(cell(page).locator('g[role="img"]')).toHaveCount(0);
+
+  await inject(request, 'e2e_syn_bad'); // the tank loses its data: the first item that needs the rail
+  await expect(cell(page).getByRole('img', { name: 'No data' })).toBeVisible();
+  expect(seen.filter((u) => u.endsWith('.js'))).toHaveLength(1);
+  expect(seen.filter((u) => u.endsWith('.css'))).toHaveLength(1);
+});
+
+const sig = (page) => page.locator('[data-cell="e2e_sig"]');
+const pump = (page, i) => sig(page).locator('.sy-item:has([data-part="rotor"])').nth(i); // the pumps of the fixture, in order
+const NORMAL = 0;
+const RUNNING = 1;
+const STOPPED = 2;
+const [P1, P2, P3, P4, K1, K3, BAD, OLD, MAN, LOCK] = [3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+const rail = (page, name) => sig(page).getByRole('img', { name });
+const css = (loc, prop) => loc.evaluate((el, p) => getComputedStyle(el)[p], prop);
+
+test.describe('state signature', () => {
+  test.beforeEach(async ({ page, request }) => {
+    await inject(request, 'e2e_sig_clear');
+    await inject(request, 'e2e_sig_on');
+    await inject(request, 'e2e_sig_bad'); // Bad: no data; Old goes stale 1.5 s after the last message
+    await page.goto('/tessera/#/signature');
+    await expect(rail(page, 'Stale value')).toBeVisible();
+  });
+  test.afterEach(({ request }) => inject(request, 'e2e_sig_clear'));
+
+  test('normal, running and stopped are the drawing only: no rail; colour is the grey of normal', async ({ page }) => {
+    for (const i of [NORMAL, RUNNING, STOPPED]) await expect(pump(page, i)).not.toHaveAttribute('data-pri');
+    await expect(pump(page, RUNNING)).toHaveClass(/is-running/);
+    await expect(pump(page, STOPPED)).toHaveClass(/is-off/);
+    await expect(pump(page, NORMAL)).not.toHaveClass(/is-(running|off)/);
+    const tint = (i) => css(pump(page, i).locator('[data-part="fill"]').first(), 'fillOpacity');
+    expect(await tint(RUNNING)).toBe('0.2'); // filled = on
+    expect(await tint(STOPPED)).toBe('0'); // hollow = off
+    expect(await tint(NORMAL)).toBe('0.09');
+    expect(await css(pump(page, STOPPED).locator('[data-part="body"]').first(), 'opacity')).toBe('0.55'); // it recedes
+    for (const i of [NORMAL, RUNNING, STOPPED]) await expect(pump(page, i)).not.toHaveAttribute('style', /--sym-state/);
+  });
+
+  test('alarm priority 1–4: the color is the token, the lit segments count the urgency, the drawing does not flash', async ({
+    page,
+  }) => {
+    for (const [i, n] of [
+      [P1, 1],
+      [P2, 2],
+      [P3, 3],
+      [P4, 4],
+    ]) {
+      await expect(pump(page, i)).toHaveAttribute('data-pri', String(n));
+      await expect(pump(page, i)).toHaveAttribute('style', new RegExp(`--sym-state:\\s*var\\(--hmi-alarm-${n}\\)`));
+      const r = rail(page, `Alarm priority ${n}, unacknowledged`);
+      await expect(r.locator('rect')).toHaveCount(4);
+      await expect(r.locator('rect.on')).toHaveCount(5 - n); // P1 = 4 … P4 = 1
+      await expect(r.locator('rect.off')).toHaveCount(n - 1);
+      expect(await css(pump(page, i), 'animationName')).toBe('none'); // the rail chases, the machine stays calm
+    }
+  });
+
+  test('unacknowledged is solid and chases; acknowledged is outlined and still; acknowledging a live alarm switches it', async ({
+    page,
+    request,
+  }) => {
+    const first = (name) => rail(page, name).locator('rect.on').first();
+    const un = first('Alarm priority 1, unacknowledged');
+    const ack = first('Alarm priority 1, acknowledged'); // K1 is already acknowledged
+    expect(await css(un, 'animationName')).toMatch(/chase/);
+    expect(await css(un, 'stroke')).toBe('none');
+    expect(await css(ack, 'animationName')).toBe('none');
+    expect(await css(ack, 'strokeWidth')).toBe('1px');
+    expect(await css(ack, 'fill')).not.toBe(await css(un, 'fill'));
+    await expect(rail(page, 'Alarm priority 3, acknowledged').locator('rect.on')).toHaveCount(2);
+
+    await inject(request, 'e2e_sig_ack'); // P1 acknowledged: same priority, same color, other look
+    await expect(rail(page, 'Alarm priority 1, unacknowledged')).toHaveCount(0);
+    await expect(rail(page, 'Alarm priority 1, acknowledged')).toHaveCount(2);
+    await expect(pump(page, P1)).toHaveAttribute('data-pri', '1');
+    expect(await css(pump(page, P1), 'animationName')).toBe('none');
+  });
+
+  test('bad, stale, manual and interlocked have each their own cue, and none of them is an alarm', async ({ page }) => {
+    await expect(pump(page, BAD)).toHaveClass(/is-bad/);
+    await expect(rail(page, 'No data').locator('rect.bad')).toHaveCount(4); // dashed, empty
+    expect(await css(rail(page, 'No data').locator('rect').first(), 'strokeDasharray')).toBe('2px, 2px');
+    expect(await css(pump(page, BAD).locator('[data-part="body"]').first(), 'strokeDasharray')).toBe('4px, 3px');
+
+    await expect(pump(page, OLD)).toHaveClass(/is-stale/);
+    await expect(rail(page, 'Stale value').locator('rect.stale')).toHaveCount(4); // fading dots
+
+    const manual = rail(page, 'Manual mode');
+    await expect(manual.locator('rect.solid')).toHaveCount(1);
+    await expect(manual.locator('text')).toHaveText('M');
+    const locked = rail(page, 'Interlocked');
+    await expect(locked.locator('rect.solid')).toHaveCount(1);
+    await expect(locked.locator('path.tick')).toHaveCount(1); // end stops
+    await expect(locked.locator('text')).toHaveCount(0);
+
+    for (const i of [BAD, OLD, MAN, LOCK]) await expect(pump(page, i)).not.toHaveAttribute('data-pri');
+    await expect(sig(page).locator('.sy-item.is-blink:not([data-pri])')).toHaveCount(0);
+  });
+
+  test('the rail follows the data: alarm clear, mode off', async ({ page, request }) => {
+    await inject(request, 'e2e_sig_clear');
+    await expect(sig(page).getByRole('img', { name: /Alarm|Manual|Interlocked/ })).toHaveCount(0);
+    await expect(pump(page, P1)).not.toHaveAttribute('data-pri');
+  });
+
+  test.describe('reduced motion', () => {
+    test.use({ reducedMotion: 'reduce' });
+
+    test('unacknowledged is still solid against outlined, with nothing moving', async ({ page }) => {
+      const un = rail(page, 'Alarm priority 1, unacknowledged').locator('rect.on').first();
+      const ack = rail(page, 'Alarm priority 1, acknowledged').locator('rect.on').first();
+      expect(await css(un, 'animationName')).toBe('none');
+      expect(await css(un, 'stroke')).toBe('none');
+      expect(await css(ack, 'strokeWidth')).toBe('1px');
+      expect(await css(un, 'fill')).not.toBe(await css(ack, 'fill'));
+    });
+  });
+});
+
+// #113 T4b (S1, S5): `needle` turns and `slide` travels by the bound value (pivot and travel are declared in the SVG), and the
+// shapes stretch to the item's box. Page "Parts" of the fixture: gauge, cylinder, selector and a 160 × 30 rectangle.
+const parts = (page) => page.locator('[data-cell="e2e_prt"]');
+const sym = (page, name) => parts(page).locator(`.sy-item:has([data-part="${name}"])`);
+const rot = (loc) => loc.evaluate((el) => parseFloat(getComputedStyle(el).rotate) || 0);
+const dy = (loc) => loc.evaluate((el) => parseFloat(getComputedStyle(el).translate.split(' ')[1]) || 0);
+const box = (loc) => loc.evaluate((el) => el.getBoundingClientRect().toJSON());
+
+test.describe('needle, slide and shapes (T4b)', () => {
+  test.beforeEach(async ({ page, request }) => {
+    await inject(request, 'e2e_prt_lo');
+    await page.goto('/tessera/#/parts');
+    await expect(sym(page, 'needle').first()).toBeVisible();
+  });
+
+  test('the gauge needle turns about its hub with the value; the selector knob points at the lit position', async ({
+    page,
+    request,
+  }) => {
+    const needle = parts(page).locator('[data-part="needle"]').first(); // the gauge (the selector comes later)
+    const knob = parts(page).locator('[data-part="needle"]').nth(1);
+    const hub = parts(page).locator('circle[r="3"]').first();
+    const cx = async (l) => (({ x, width }) => x + width / 2)(await box(l));
+    await expect.poll(() => rot(needle)).toBeCloseTo(-75, 0); // eased from the first render, so wait for rest
+    await expect.poll(() => rot(knob)).toBeCloseTo(-45, 0);
+    expect(await cx(needle)).toBeLessThan(await cx(hub)); // value 0: pointing left of up
+
+    await inject(request, 'e2e_prt_hi');
+    await expect.poll(() => rot(needle)).toBeCloseTo(75, 0); // eased, then at rest
+    await expect.poll(() => rot(knob)).toBeCloseTo(45, 0);
+    expect(await cx(needle)).toBeGreaterThan(await cx(hub)); // value 1: pointing right of up, still about the hub
+    await expect(needle).toHaveCSS('transition-property', /rotate/);
+  });
+
+  test('the cylinder piston and rod slide up with the level', async ({ page, request }) => {
+    const slide = parts(page).locator('[data-part="slide"]');
+    const top = async () => (await box(slide)).y;
+    await expect.poll(() => dy(slide)).toBeCloseTo(0, 0);
+    const rest = await top();
+    await inject(request, 'e2e_prt_hi');
+    await expect.poll(() => dy(slide)).toBeCloseTo(-30, 0);
+    const out = await top();
+    expect(rest - out).toBeGreaterThan(20); // the drawn rod end rose
+    await inject(request, 'e2e_prt_lo');
+    await expect.poll(() => dy(slide)).toBeCloseTo(0, 0);
+  });
+
+  test('a rectangle stretches to its box without letterboxing, its contour at a constant weight', async ({ page }) => {
+    const rect = sym(page, 'fill').filter({ has: page.locator('svg[preserveAspectRatio="none"]') });
+    await expect(rect).toHaveCount(1);
+    const body = rect.locator('[data-part="body"] rect').first(); // 70 × 40 of an 80 × 50 drawing, in a 160 × 30 box
+    const b = await box(body);
+    expect(b.width / b.height).toBeCloseTo(140 / 24, 0); // letterboxed it would be 70 / 40
+    await expect(body).toHaveCSS('vector-effect', 'non-scaling-stroke');
+    const sw = parseFloat(await rect.locator('svg').evaluate((el) => getComputedStyle(el).strokeWidth));
+    const scale = (await box(parts(page).locator('.sy > svg'))).width / 400;
+    expect(sw).toBeCloseTo(2 * scale, 0);
+    // the other symbols keep their proportions
+    await expect(parts(page).locator('svg[preserveAspectRatio]')).toHaveCount(1);
+  });
+
+  test.describe('reduced motion', () => {
+    test.use({ reducedMotion: 'reduce' });
+
+    test('needle and slide jump to their end position, with no transition', async ({ page, request }) => {
+      await inject(request, 'e2e_prt_hi');
+      const needle = parts(page).locator('[data-part="needle"]').first();
+      const slide = parts(page).locator('[data-part="slide"]');
+      await expect(needle).toHaveCSS('transition-duration', '0s');
+      await expect.poll(() => rot(needle)).toBe(75);
+      await expect.poll(() => dy(slide)).toBe(-30);
+      await expect(slide).toHaveCSS('transition-duration', '0s');
+    });
+  });
 });

@@ -1,0 +1,18 @@
+{
+  "id": "mini-gauge",
+  "label": "Mini gauge",
+  "category": "values",
+  "tags": ["gauge", "dial", "meter", "level"],
+  "size": [80, 70],
+  "ports": [],
+  "props": [
+    {
+      "name": "level",
+      "type": "number"
+    },
+    {
+      "name": "value",
+      "type": "text"
+    }
+  ]
+}

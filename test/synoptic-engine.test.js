@@ -6,17 +6,13 @@ const assert = require('node:assert/strict');
 const load = () => import('../ui/src/lib/synoptic.js');
 const tags = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, typeof v === 'object' ? v : { v }]));
 
-test('no data, bad or stale: is-bad, text "—", no rules, no scale', async () => {
+test('no data or bad: is-bad, text "—", no rules, no scale', async () => {
   const { resolve } = await load();
   const b = { tag: 'A', k: 2, rules: [{ set: { color: 'alarm-1', blink: true, hide: true, text: 'x' } }] };
-  for (const state of [
-    {},
-    tags({ A: { q: 'bad' } }),
-    tags({ A: { v: 5, q: 'bad' } }),
-    tags({ A: { v: 5, q: 'stale' } }),
-  ]) {
+  for (const state of [{}, tags({ A: { q: 'bad' } }), tags({ A: { v: 5, q: 'bad' } })]) {
     const r = resolve(b, state);
     assert.equal(r.bad, true);
+    assert.equal(r.stale, undefined);
     assert.equal(r.text, '—');
     assert.equal(r.color, undefined);
     assert.equal(r.blink, undefined);
@@ -25,6 +21,26 @@ test('no data, bad or stale: is-bad, text "—", no rules, no scale', async () =
   }
   assert.equal(resolve(b, undefined).bad, true);
   assert.equal(resolve(b, tags({ A: { v: null } })).bad, true);
+});
+
+test('stale (S11): keeps its last value, scaled, formatted and ruled, flagged stale; it is not bad', async () => {
+  const { resolve } = await load();
+  const b = {
+    tag: 'A',
+    k: 2,
+    span: [0, 100],
+    fmt: { dec: 0, unit: '%' },
+    rules: [{ op: 'ge', v: 50, set: { color: 'alarm-3' } }],
+  };
+  const r = resolve(b, tags({ A: { v: 31, q: 'stale' } }));
+  assert.deepEqual([r.bad, r.stale, r.x, r.n, r.on, r.color], [false, true, 62, 0.62, true, 'alarm-3']);
+  assert.match(r.text, /^62/);
+  assert.equal(r.text.endsWith('%'), true);
+  assert.equal(resolve(b, tags({ A: 31 })).stale, false, 'a good tag is not stale');
+  // no value at all is still no data, whatever the quality says
+  assert.equal(resolve(b, tags({ A: { q: 'stale' } })).bad, true);
+  const t = resolve({ tag: 'A' }, tags({ A: { v: 'RUN', q: 'stale' } }));
+  assert.deepEqual([t.bad, t.stale, t.text], [false, true, 'RUN']);
 });
 
 test('scale: x = raw × k + off, numbers only, defaults 1 and 0', async () => {
@@ -147,7 +163,7 @@ test('evalItem: any bad binding makes the item is-bad; a rule text beats the val
   assert.equal(r.bad, true);
   assert.equal(r.props.running.on, false);
   assert.equal(r.props.level.bad, false);
-  const v = evalItem({ id: 'v', type: 'value', bind: { value: { tag: 'L' } } }, tags({ L: { v: 1, q: 'stale' } }));
+  const v = evalItem({ id: 'v', type: 'value', bind: { value: { tag: 'L' } } }, tags({ L: { v: 1, q: 'bad' } }));
   assert.deepEqual([v.bad, v.text], [true, '—']);
   const set = evalItem(
     { id: 's', type: 'symbol', bind: { level: { tag: 'L', rules: [{ set: { text: 'HI' } }] }, value: { tag: 'L' } } },
@@ -161,4 +177,119 @@ test('evalItem: any bad binding makes the item is-bad; a rule text beats the val
   assert.equal(t.text, '7');
   const quiet = evalItem({ id: 'q', type: 'symbol' }, tags({}));
   assert.deepEqual([quiet.bad, quiet.text, quiet.color, quiet.props], [false, undefined, undefined, {}]);
+});
+
+test('evalItem: a stale binding makes the item is-stale with its last text; bad wins over stale', async () => {
+  const { evalItem } = await load();
+  const item = {
+    id: 'a',
+    type: 'symbol',
+    bind: { level: { tag: 'L' }, value: { tag: 'L', fmt: { dec: 0 } }, running: { tag: 'R' } },
+  };
+  const r = evalItem(item, tags({ L: { v: 41.6, q: 'stale' }, R: true }));
+  assert.deepEqual([r.bad, r.stale, r.text], [false, true, '42']);
+  assert.equal(evalItem(item, tags({ L: 1, R: true })).stale, false);
+  const both = evalItem(item, tags({ L: { v: 4, q: 'stale' } })); // R unknown: no data
+  assert.deepEqual([both.bad, both.stale], [true, false]);
+});
+
+test('evalItem speed (S9): a bound number by span, else 1 while running/open/flowing; still when off, bad or stale', async () => {
+  const { evalItem } = await load();
+  const sym = (bind) => ({ id: 'p', type: 'symbol', bind });
+  const sp = (item, t) => evalItem(item, tags(t)).speed;
+  assert.equal(sp(sym({ running: { tag: 'R' } }), { R: true }), 1);
+  assert.equal(sp(sym({ running: { tag: 'R' } }), { R: false }), 0);
+  assert.equal(sp(sym({ open: { tag: 'O' } }), { O: true }), 1);
+  assert.equal(sp(sym({}), {}), 0);
+  // a bound number wins over the booleans: the VFD of a pump, the flow of a pipe
+  const vfd = sym({ running: { tag: 'R' }, speed: { tag: 'S', span: [0, 50] } });
+  assert.equal(sp(vfd, { R: true, S: 20 }), 0.4);
+  assert.equal(sp(vfd, { R: true, S: 0 }), 0);
+  const pipe = (b) => ({ id: 'l', type: 'pipe', bind: { flow: b } });
+  assert.equal(sp(pipe({ tag: 'F' }), { F: true }), 1);
+  assert.equal(sp(pipe({ tag: 'F' }), { F: false }), 0);
+  assert.equal(sp(pipe({ tag: 'F', span: [0, 160] }), { F: 40 }), 0.25);
+  assert.equal(sp(pipe({ tag: 'F', span: [0, 160] }), { F: 400 }), 1);
+  assert.equal(sp({ id: 'l', type: 'pipe' }, {}), 0);
+  assert.equal(sp(pipe({ tag: 'F' }), {}), 0, 'no data: still');
+  assert.equal(sp(pipe({ tag: 'F' }), { F: { v: true, q: 'stale' } }), 0, 'stale: the picture freezes');
+});
+
+// #113 T1c (S10): the state signature. Priority is the N of the `alarm-N` color the rules already resolve, unacknowledged
+// is `blink`; manual and interlocked are the optional boolean bindings `manual` and `locked` of a symbol.
+const alarmItem = (rule, extra = {}) => ({
+  id: 'p',
+  type: 'symbol',
+  bind: { alarm: { tag: 'A', rules: [{ op: 'ge', v: 1, set: rule }] }, ...extra },
+});
+
+test('evalItem pri (S10): the N of the alarm-N color; other colors, no rule match and bad have none', async () => {
+  const { evalItem } = await load();
+  for (const n of [1, 2, 3, 4]) assert.equal(evalItem(alarmItem({ color: `alarm-${n}` }), tags({ A: 1 })).pri, n);
+  for (const color of ['alarm', 'warn', 'ok', 'normal', 'muted', 'accent', undefined])
+    assert.equal(evalItem(alarmItem({ color }), tags({ A: 1 })).pri, undefined, `color ${color}`);
+  assert.equal(evalItem(alarmItem({ color: 'alarm-2' }), tags({ A: 0 })).pri, undefined, 'rule not met');
+  assert.equal(evalItem({ id: 'q', type: 'symbol' }, tags({})).pri, undefined);
+  // no data: no rules, so no priority, even if another binding is fine
+  assert.equal(evalItem(alarmItem({ color: 'alarm-2' }, { running: { tag: 'R' } }), tags({ A: 1 })).pri, undefined);
+  // a stale alarm keeps its priority (it does not vanish in silence) and its blink flag
+  const r = evalItem(alarmItem({ color: 'alarm-3', blink: true }), tags({ A: { v: 1, q: 'stale' } }));
+  assert.deepEqual([r.pri, r.stale, r.blink], [3, true, true]);
+});
+
+test('evalItem off (S10): a bound running/open boolean that is false; absent, true, bad or other types are not off', async () => {
+  const { evalItem } = await load();
+  const off = (bind, t) => evalItem({ id: 'p', type: 'symbol', bind }, tags(t)).off;
+  assert.equal(off({ running: { tag: 'R' } }, { R: false }), true);
+  assert.equal(off({ open: { tag: 'O' } }, { O: false }), true);
+  assert.equal(off({ running: { tag: 'R' } }, { R: true }), false);
+  assert.equal(off({ open: { tag: 'O' } }, { O: true }), false);
+  assert.equal(off({}, {}), false, 'nothing bound: normal, not stopped');
+  assert.equal(off({ level: { tag: 'L' } }, { L: 0 }), false);
+  assert.equal(off({ running: { tag: 'R' } }, {}), false, 'no data is bad, not stopped');
+  assert.equal(off({ running: { tag: 'R' } }, { R: 0 }), false, 'only a boolean false');
+});
+
+test('signature (S10): alarm > interlocked > manual > stale > bad; a quiet item has none', async () => {
+  const { evalItem, signature } = await load();
+  const sig = (bind, t) => signature(evalItem({ id: 'p', type: 'symbol', bind }, tags(t)));
+  const alarm = { alarm: { tag: 'A', rules: [{ op: 'ge', v: 1, set: { color: 'alarm-2' } }] } };
+  const man = { manual: { tag: 'M' } };
+  const lock = { locked: { tag: 'K' } };
+  assert.equal(sig({}, {}), undefined);
+  assert.equal(sig({ running: { tag: 'R' } }, { R: true }), undefined);
+  assert.equal(sig({ running: { tag: 'R' } }, { R: false }), undefined, 'stopped is the drawing, not a marker');
+  assert.equal(sig({ ...alarm, ...man, ...lock }, { A: 1, M: true, K: true }), 'alarm');
+  assert.equal(sig({ ...man, ...lock }, { M: true, K: true }), 'locked');
+  assert.equal(sig(man, { M: true }), 'manual');
+  assert.equal(sig({ ...man, ...lock }, { M: false, K: false }), undefined, 'bound but off: nothing');
+  assert.equal(sig({ ...man, running: { tag: 'R' } }, { M: true, R: { v: true, q: 'stale' } }), 'manual');
+  assert.equal(sig({ running: { tag: 'R' } }, { R: { v: true, q: 'stale' } }), 'stale');
+  assert.equal(sig({ running: { tag: 'R' } }, {}), 'bad');
+  assert.equal(
+    sig({ running: { tag: 'R' }, level: { tag: 'L' } }, { R: { v: true, q: 'stale' } }),
+    'bad',
+    'bad beats stale',
+  );
+  // an alarm priority on a stale tag still shows the alarm
+  assert.equal(sig(alarm, { A: { v: 1, q: 'stale' } }), 'alarm');
+});
+
+test('S12: the signature is a separate chunk, imported on demand and never statically', () => {
+  const fs = require('node:fs');
+  const src = fs.readFileSync(require.resolve('../ui/src/widgets/Synoptic.svelte'), 'utf8');
+  assert.match(src, /import\(\s*'\.\/SynopticSignature\.svelte'\s*\)/);
+  assert.doesNotMatch(src, /^\s*import\s[^(]*SynopticSignature/m);
+  assert.doesNotMatch(src, /^\s*import\s[^(]*synoptic-signature/m);
+});
+
+test('T4b: the viewer stretches shapes without a non-uniform stroke, and eases needle and slide', () => {
+  const fs = require('node:fs');
+  const src = fs.readFileSync(require.resolve('../ui/src/widgets/Synoptic.svelte'), 'utf8');
+  // a symbol whose root asks for preserveAspectRatio="none" (the shapes) is stretched with strokes that do not scale
+  assert.match(src, /preserveAspectRatio/);
+  assert.match(src, /vector-effect:\s*non-scaling-stroke/);
+  // needle and slide transition their own transform property, like the other parts ease colour
+  assert.match(src, /data-part='needle'[\s\S]{0,400}rotate\s+0?\.\d+s/);
+  assert.match(src, /data-part='slide'[\s\S]{0,400}translate\s+0?\.\d+s/);
 });

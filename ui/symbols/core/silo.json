@@ -1,0 +1,16 @@
+{
+  "id": "silo",
+  "label": "Silo with level",
+  "category": "equipment",
+  "tags": ["bulk", "hopper", "storage", "vessel"],
+  "size": [80, 140],
+  "ports": [
+    { "id": "in", "x": 0.5, "y": 0, "dir": "n" },
+    { "id": "out", "x": 0.5, "y": 1, "dir": "s" }
+  ],
+  "props": [
+    { "name": "level", "type": "number" },
+    { "name": "value", "type": "text" },
+    { "name": "fault", "type": "boolean" }
+  ]
+}

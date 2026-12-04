@@ -1,0 +1,169 @@
+---
+title: Symbols
+description: The core symbol library of the Synoptic widget — tanks, pumps, valves, instruments, lamps, values and commands — drawn live in the ISA-101 and Classic themes.
+sidebar: { order: 26 }
+---
+
+import Demo from '../../../components/Demo.svelte';
+import SymbolTable from '../../../components/SymbolTable.astro';
+
+The [Synoptic](/tessera/components/synoptic/) widget draws a process diagram from **symbols**: small SVG drawings with a manifest that says which properties you can bind and where pipes connect. Tessera ships {manifests.length} of them as `core/<id>` (and a `text`, `pipe` and `image` item for the rest), all drawn in one **Duotone** style: a 2-unit contour, quiet details, and a tint made of one state color in three strengths, so grey stays grey and an alarm lights the whole drawing. Everything on this page is the real widget fed by a simulated tag table, and the tables are generated from the manifests, so a new symbol shows up here by itself.
+
+A symbol goes in a diagram as `{ "type": "symbol", "sym": "core/pump", "x": 20, "y": 40, "w": 80, "h": 90, "bind": { "running": { "tag": "PLC1/P101_Run" } } }`. The **size** below is the natural box, and `w` / `h` stretch it. The demos change the tags every couple of seconds, so you see each prop at work: rotors spin up and coast down, levels settle, valves ease, lamps glow.
+
+export const manifests = Object.values(import.meta.glob('../../../../../ui/symbols/core/*.json', { eager: true, import: 'default' }));
+export const STEPS = 4;
+export const WIDTH = 640;
+export const tagOf = (m, p) => `G/${m.id}_${p}`.replace(/-/g, '_');
+// What every prop shows at step `s`: a boolean switches, `level` sweeps, other numbers are lamps (one lit at a time), text is a number.
+export const level = [0.15, 0.5, 0.85, 0.5];
+export const reading = [20, 50, 80, 50];
+export const valueAt = (m, p, s) => {
+  if (p.type === 'text') return reading[s];
+  if (p.type === 'boolean') return p.name !== 'fault' && s > 0;
+  if (p.name === 'level') return level[s];
+  const lamps = m.props.filter((q) => q.type === 'number' && q.name !== 'level');
+  const n = lamps.length;
+  return (n === 1 ? s % 2 === 1 : s % n === lamps.indexOf(p)) ? 1 : 0;
+};
+// One diagram per category: the symbols in rows with their id below, and the tag table of each step.
+export const view = (category, theme = 'isa101') => {
+  const list = manifests.filter((m) => m.category === category);
+  const rows = [[]];
+  let x = 20;
+  for (const m of list) {
+    const cell = Math.max(m.size[0], m.id.length * 7) + 28;
+    if (x > 20 && x + m.size[0] > WIDTH - 20) { rows.push([]); x = 20; }
+    rows.at(-1).push({ m, x });
+    x += cell;
+  }
+  const items = [];
+  let y = 15;
+  for (const row of rows) {
+    const h = Math.max(...row.map(({ m }) => m.size[1]));
+    for (const { m, x } of row) {
+      const bind = {};
+      for (const p of m.props) {
+        const tag = tagOf(m, p.type === 'text' ? 'value' : p.name);
+        bind[p.name] = p.type === 'text' ? { tag, fmt: { dec: 0, unit: '%' } } : { tag };
+      }
+      items.push({ id: `s-${m.id}`, type: 'symbol', sym: `core/${m.id}`, x, y, w: m.size[0], h: m.size[1], bind });
+      items.push({ id: `t-${m.id}`, type: 'text', x, y: y + h + 18, text: m.id });
+    }
+    y += h + 50;
+  }
+  const tags = Array.from({ length: STEPS }, (_, s) =>
+    Object.fromEntries(list.flatMap((m) => m.props.map((p) => [tagOf(m, p.type === 'text' ? 'value' : p.name), { v: valueAt(m, p, s) }]))));
+  return { diagram: { v: 1, canvas: { w: WIDTH, h: y, grid: 10, theme }, items }, tags, height: Math.ceil((y * 0.94 + 60) / 104 * 10) / 10 };
+};
+export const shapes = view('shapes');
+export const equipment = view('equipment');
+export const instruments = view('instruments');
+export const states = view('states');
+export const values = view('values');
+export const commands = view('commands');
+export const classic = view('equipment', 'classic');
+export const classicStates = view('states', 'classic');
+
+## Shapes
+
+Plain geometry for frames, areas, arrows and dividers. They have no bindable properties: use a rule's `color` and `hide` to make them react.
+
+<Demo client:only="svelte" type="synoptic" width={640} height={shapes.height} props={{ label: 'Shapes', diagram: shapes.diagram }} sim={{ tags: shapes.tags, every: 2200 }} />
+
+<SymbolTable category="shapes" />
+
+## Lines
+
+Lines are **items**, not symbols: a `pipe` is a list of points drawn as a hollow tube with rounded elbows, and its `kind` makes it a conveyor `belt` or a thin `signal` line. A pipe may bind `flow` to a boolean tag (the flow dots move) or to a number (their speed). Without `flow` it is still.
+
+export const lines = {
+  v: 1,
+  canvas: { w: 560, h: 190, grid: 10, theme: 'isa101' },
+  items: [
+    { id: 'p', type: 'pipe', pts: [[20, 30], [200, 30], [200, 70], [260, 70]], bind: { flow: { tag: 'L/flow' } } },
+    { id: 'b', type: 'pipe', kind: 'belt', pts: [[20, 110], [260, 110]], bind: { flow: { tag: 'L/flow' } } },
+    { id: 's', type: 'pipe', kind: 'signal', pts: [[20, 160], [260, 160]], bind: { flow: { tag: 'L/flow' } } },
+    { id: 'tp', type: 'text', x: 290, y: 38, text: "pipe: kind 'pipe' (default)" },
+    { id: 'tb', type: 'text', x: 290, y: 118, text: "belt: kind 'belt'" },
+    { id: 'ts', type: 'text', x: 290, y: 168, text: "signal: kind 'signal'" },
+  ],
+};
+export const flowing = [{ 'L/flow': { v: false } }, { 'L/flow': { v: true } }, { 'L/flow': { v: true } }];
+
+<Demo client:only="svelte" type="synoptic" width={640} height={2.2} props={{ label: 'Lines', diagram: lines }} sim={{ tags: flowing, every: 2600 }} />
+
+## Equipment
+
+Rotating equipment stands on a base at `y = 90` and its inlets and outlets sit on the **process axis** `y = 50`, so a row of pumps, fans and valves lines up. Nozzles are 8 units wide and end in a 16-unit flange, the width a pipe meets without a reducer.
+
+<Demo client:only="svelte" type="synoptic" width={640} height={equipment.height} props={{ label: 'Equipment', diagram: equipment.diagram }} sim={{ tags: equipment.tags, every: 2200 }} />
+
+<SymbolTable category="equipment" />
+
+## Instruments
+
+<Demo client:only="svelte" type="synoptic" width={640} height={instruments.height} props={{ label: 'Instruments', diagram: instruments.diagram }} sim={{ tags: instruments.tags, every: 2200 }} />
+
+<SymbolTable category="instruments" />
+
+## States
+
+Lamps have their own colors (`--hmi-alarm-1`…, `--hmi-normal`) and glow with the number they bind: a boolean tag lights them too (`true` is 1).
+
+<Demo client:only="svelte" type="synoptic" width={640} height={states.height} props={{ label: 'States', diagram: states.diagram }} sim={{ tags: states.tags, every: 2200 }} />
+
+<SymbolTable category="states" />
+
+## Values
+
+<Demo client:only="svelte" type="synoptic" width={640} height={values.height} props={{ label: 'Values', diagram: values.diagram }} sim={{ tags: values.tags, every: 2200 }} />
+
+<SymbolTable category="values" />
+
+## Commands
+
+A symbol (or a `command` item) with a `cmd` is clickable: see [Commands](/tessera/components/synoptic/#commands). The demo sends nothing.
+
+<Demo client:only="svelte" type="synoptic" width={640} height={commands.height} props={{ label: 'Commands', diagram: commands.diagram }} sim={{ tags: commands.tags, every: 2200 }} />
+
+<SymbolTable category="commands" />
+
+## Themes
+
+**ISA-101** (the default, used above) is grey when everything is normal and colors only what needs attention. **Classic** colors the equipment. Set it with `canvas.theme`; the drawings are the same, only the tokens (`--hmi-normal`, `--hmi-alarm-1…4`…) change. Both follow the dark and light themes: switch the page's theme to check.
+
+<Demo client:only="svelte" type="synoptic" width={640} height={classic.height} props={{ label: 'Classic', diagram: classic.diagram }} sim={{ tags: classic.tags, every: 2200 }} />
+
+<Demo client:only="svelte" type="synoptic" width={640} height={classicStates.height} props={{ label: 'Classic', diagram: classicStates.diagram }} sim={{ tags: classicStates.tags, every: 2200 }} />
+
+## State signature
+
+Color only means alarm, and attention is never *only* color: a **rail** under the symbol says the priority (one to four lit segments) and whether the alarm is acknowledged. The four pumps below share a tag that goes normal → unacknowledged (solid segments that chase, the drawing blinks) → acknowledged (outlined and still) → normal. The rail code is a separate chunk, downloaded when the first symbol needs it. More about it, with manual, interlocked, stale and no-data rails, in [Synoptic](/tessera/components/synoptic/#state-signature-priority-acknowledged-manual-interlocked).
+
+export const priority = (n) => ({ tag: 'A/alarm', rules: [{ op: 'eq', v: 2, set: { color: `alarm-${n}`, blink: true } }, { op: 'eq', v: 1, set: { color: `alarm-${n}` } }] });
+export const rail = {
+  v: 1,
+  canvas: { w: 480, h: 140, grid: 10, theme: 'isa101' },
+  items: [1, 2, 3, 4].flatMap((n) => [
+    { id: `p${n}`, type: 'symbol', sym: 'core/pump', x: 20 + (n - 1) * 105, y: 10, w: 64, h: 72, bind: { running: { tag: 'A/run' }, alarm: priority(n) } },
+    { id: `t${n}`, type: 'text', x: 20 + (n - 1) * 105, y: 114, text: `Priority ${n}` },
+  ]),
+};
+export const cycle = [0, 2, 2, 1, 1, 0].map((a) => ({ 'A/run': { v: true }, 'A/alarm': { v: a } }));
+
+<Demo client:only="svelte" type="synoptic" width={560} height={1.9} props={{ label: 'Alarm cycle', diagram: rail }} sim={{ tags: cycle, every: 2000 }} />
+
+A tag with **stale** quality keeps its last value, dimmed and hatched; only **bad** (or no value) shows `—`.
+
+## Write your own symbols
+
+A [widget package](/tessera/guides/widget-package/#symbol-packs) adds symbols with `defineSymbolPack(id, { dir })`: a folder of `<name>.svg` + `<name>.json` pairs, cited in diagrams as `<id>/<name>`. Draw them to match the core ones:
+
+- **Grid**: coordinates snap to 5 units, the box is a multiple of 10 and `viewBox` equals the manifest `size`. Inlets and outlets of in-line equipment sit on `y = 50`, rotating equipment on a base at `y = 90`, nozzles 8 wide with a 16-unit flange. Ports go in the manifest, never in the SVG.
+- **Stroke**: a 2-unit contour set on the root `<svg>`; details at 1 unit and 50 % opacity; moving parts 1 to 1.2. Allowed widths: 1, 1.2 and 2.
+- **Color**: only through tokens, never hex or `url()`: `style="stroke: var(--sym-state, var(--hmi-normal))"`. Depth comes from stacked fill opacities (`.09` plus a `.07` highlight band), with no gradients, filters, masks or `<defs>`.
+- **Parts**: mark what moves with `data-part`: `body`, `fill`, `level` (fill only, scaled from its bottom edge), `rotor` (spins around its centre), `flow` (dashed, the dash period divides 16), `value` (one `<text>`, filled by the viewer) and `lamp` (its own token color and a numeric glow). A symbol never carries motion: the viewer animates the parts and stops when the system asks for reduced motion.
+- **Limits**: one `<svg viewBox>`, at most 4 KB, no `<style>`, scripts, SMIL, `<image>` or `<use>`; it must pass the sanitiser unchanged. Declare every prop the symbol reacts to in the manifest.
+
+The sources are in `ui/symbols/core/` (with a README of the full rules) and `test/symbols.test.js` checks every rule on every file.

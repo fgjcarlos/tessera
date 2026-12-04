@@ -1,0 +1,34 @@
+{
+  "id": "circle",
+  "label": "Circle",
+  "category": "shapes",
+  "tags": ["round", "dot", "area"],
+  "size": [60, 60],
+  "ports": [
+    {
+      "id": "n",
+      "x": 0.5,
+      "y": 0.083,
+      "dir": "n"
+    },
+    {
+      "id": "e",
+      "x": 0.917,
+      "y": 0.5,
+      "dir": "e"
+    },
+    {
+      "id": "s",
+      "x": 0.5,
+      "y": 0.917,
+      "dir": "s"
+    },
+    {
+      "id": "w",
+      "x": 0.083,
+      "y": 0.5,
+      "dir": "w"
+    }
+  ],
+  "props": []
+}
