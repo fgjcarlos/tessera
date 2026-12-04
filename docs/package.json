@@ -3,9 +3,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "predev": "node ../ui/scripts/build-svelte.mjs public && node ../ui/scripts/copy-icons.mjs public/icons && node ../ui/scripts/build-catalog.mjs public --llms",
+    "predev": "node ../ui/scripts/build-svelte.mjs public && node ../ui/scripts/copy-icons.mjs public/icons && node ../ui/scripts/copy-symbols.mjs public/symbols && node ../ui/scripts/build-catalog.mjs public --llms",
     "dev": "astro dev",
-    "prebuild": "node ../ui/scripts/build-svelte.mjs public && node ../ui/scripts/copy-icons.mjs public/icons && node ../ui/scripts/build-catalog.mjs public --llms",
+    "prebuild": "node ../ui/scripts/build-svelte.mjs public && node ../ui/scripts/copy-icons.mjs public/icons && node ../ui/scripts/copy-symbols.mjs public/symbols && node ../ui/scripts/build-catalog.mjs public --llms",
     "build": "astro build",
     "preview": "astro preview"
   },

@@ -1,0 +1,172 @@
+---
+title: Synoptic
+description: A live process diagram — tanks, pumps, valves, pipes, values and buttons on a zoomable SVG canvas, bound to the tag table.
+sidebar: { order: 25 }
+---
+
+import Demo from '../../../components/Demo.svelte';
+
+Draws a diagram (a P&ID, a mimic, a floor plan with live markers) as an SVG that scales to its tile, with zoom and pan. Every element is **bound to a tag** of the [tag table](/tessera/guides/tags/): a tank fills, a pump spins, a pipe flows, a value changes color, all in the browser. Style follows ISA-101: grey when everything is normal, color only when something needs attention. The widget lives in its own node set, `tessera-hmi`, which can be disabled in *Manage palette*.
+
+export const diagram = {
+  v: 1,
+  canvas: { w: 360, h: 220, grid: 10, theme: 'isa101' },
+  items: [
+    { id: 'title', type: 'text', x: 20, y: 18, text: 'Tank 1' },
+    {
+      id: 'tank', type: 'symbol', sym: 'core/tank', x: 20, y: 46, w: 80, h: 120,
+      bind: {
+        level: {
+          tag: 'PLC1/Tank1_Level', span: [0, 100],
+          rules: [
+            { op: 'ge', v: 90, set: { color: 'alarm-1', blink: true } },
+            { op: 'ge', v: 75, set: { color: 'alarm-3' } },
+          ],
+        },
+        value: { tag: 'PLC1/Tank1_Level', fmt: { dec: 0, unit: '%' } },
+      },
+    },
+    {
+      id: 'pump', type: 'symbol', sym: 'core/pump', x: 160, y: 86, w: 60, h: 60,
+      bind: { running: { tag: 'PLC1/P101_Run' } },
+      cmd: { action: 'toggle', tag: 'PLC1/P101_Run', confirm: 'Switch pump P-101?' },
+    },
+    { id: 'valve', type: 'symbol', sym: 'core/valve', x: 270, y: 96, w: 60, h: 40, bind: { open: { tag: 'PLC1/V101_Open' } } },
+    { id: 'p1', type: 'pipe', pts: [[100, 116], [160, 116]], bind: { flow: { tag: 'PLC1/P101_Run' } } },
+    { id: 'p2', type: 'pipe', pts: [[220, 116], [270, 116]], bind: { flow: { tag: 'PLC1/V101_Open' } } },
+    { id: 'start', type: 'command', x: 20, y: 184, label: 'Start P-101', cmd: { action: 'pulse', value: true, ms: 500, confirm: 'Start pump P-101?' } },
+  ],
+};
+export const normal = { tags: { 'PLC1/Tank1_Level': { v: 62 }, 'PLC1/P101_Run': { v: true }, 'PLC1/V101_Open': { v: true } } };
+export const plc = (level, run, open) => ({
+  'PLC1/Tank1_Level': { v: level },
+  'PLC1/P101_Run': { v: run },
+  'PLC1/V101_Open': { v: open },
+});
+export const filling = [plc(40, false, false), plc(55, true, true), plc(62, true, true), plc(70, true, true), plc(62, true, true), plc(48, true, false)];
+export const overflow = [plc(70, true, true), plc(80, true, true), plc(88, true, true), plc(93, true, true), plc(96, false, false), plc(60, false, false)];
+export const noData = { tags: { 'PLC1/Tank1_Level': { v: 62, q: 'stale' }, 'PLC1/P101_Run': { v: true }, 'PLC1/V101_Open': { v: true } } };
+export const classic = { ...diagram, canvas: { ...diagram.canvas, theme: 'classic' } };
+
+### Normal: the tank fills while the pump runs
+
+The demo changes the tags every couple of seconds, as a `tessera-tags` node would. Click the pump or the buttons to see the confirmation (the demo sends nothing).
+
+<Demo client:only="svelte" type="synoptic" width={440} height={2.3} props={{ label: 'Plant', diagram }} sim={{ tags: filling, every: 2200 }} />
+
+### Level above 90 %: blinking alarm color
+
+<Demo client:only="svelte" type="synoptic" width={440} height={2.3} props={{ label: 'Plant', diagram }} sim={{ tags: overflow, every: 2200 }} />
+
+### One tag without data
+
+The tank's tag is `stale`: only the elements that use it show as *no data*, the rest of the plant keeps running.
+
+<Demo client:only="svelte" type="synoptic" width={440} height={2.3} props={{ label: 'Plant', diagram }} state={noData} />
+
+### Classic theme
+
+<Demo client:only="svelte" type="synoptic" width={440} height={2.3} props={{ label: 'Plant', diagram: classic }} state={normal} />
+
+Wheel, pinch and the buttons at the bottom right zoom; drag pans; **double-click** the background to fit the diagram to the tile again. With *reduced motion* set in the system, nothing animates (a blinking element keeps its steady color).
+
+## Properties
+
+| Property | Type | Default | Description |
+|---|---|---|---|
+| `label` | string | `Synoptic` | Title of the tile |
+| `topic` | string | | Sent as `msg.topic` by the commands |
+| `diagram` | object | empty | The diagram, see below. It is a JSON **object** in the node's config (not a string) |
+
+There is no `tag` property: the tags come from the diagram. Size: 6×4 by default.
+
+## The diagram
+
+```json
+{
+  "v": 1,
+  "canvas": { "w": 1200, "h": 700, "grid": 10, "bg": "media/plant.png", "theme": "isa101" },
+  "items": [ … ]
+}
+```
+
+`canvas.bg` is a picture of the [media library](/tessera/guides/media-library/) behind everything (a floor plan with live markers); `theme` is `isa101` (default) or `classic`. The order of `items` is the drawing order.
+
+| Item `type` | What | Fields |
+|---|---|---|
+| `symbol` | A symbol: `core/tank`, `core/pump`, `core/valve` or one from a symbol pack | `sym` (`<pack>/<name>`), `x`, `y`, `w`, `h`, `rot`; binds the properties of the symbol (tank: `level`, `value`, `fault`; pump: `running`, `fault`; valve: `open`, `fault`) |
+| `pipe` | A line of stored points | `pts` `[[x, y], …]`, `kind` (`pipe`, `belt`, `signal`); binds `flow`: the flow animates while the tag is on |
+| `text` | Fixed text | `x`, `y`, `text`; may bind `text` |
+| `value` | A formatted number or text | `x`, `y`; binds `value` |
+| `command` | A button | `x`, `y`, `label`, `cmd` |
+| `image` | A picture of the media library | `src` (`media/<name>`), `x`, `y`, `w`, `h` |
+
+Every item has an `id` (`[a-z][a-z0-9_-]{0,31}`, unique).
+
+### Bindings
+
+`bind.<property>` links a property to a tag:
+
+| Field | Description |
+|---|---|
+| `tag` | Full tag name, `<tessera-tags node>/<key>` |
+| `k`, `off` | Scale a number: `x = raw × k + off` (default 1 and 0) |
+| `span` | `[min, max]` (in units of `x`) that maps a numeric property to 0–1, like the tank level (default `[0, 1]`) |
+| `rules` | Ordered list, the first that matches wins: `{ op, v, set }` with `op` in `eq ne gt ge lt le` (no `op` is the "otherwise") |
+| `set` | What a rule does to the whole item: `color` (`normal ok warn alarm alarm-1`…`alarm-4 muted accent`), `blink`, `hide`, `text` (`{v}` is the formatted value) |
+| `fmt` | `{ dec, unit }`: decimals and unit |
+
+A boolean property switches a state (`running`, `open`), a number moves a level, text fills the symbol's value. **A tag with no value, `bad` quality or stale shows the element as *no data*** (greyed, `—`, no rules applied) and only that element: the veil of other widgets is not used here.
+
+### Commands
+
+A `symbol` or `command` item with a `cmd` is clickable. The browser sends only the item's id: the runtime looks the item up in the stored diagram and takes the action and the value from there.
+
+| `action` | Sends | Notes |
+|---|---|---|
+| `set` | `cmd.value`, or a number the operator types (`"ask": "number"`, with `min` and `max`, validated by the runtime) | |
+| `toggle` | The opposite of the current value of `cmd.tag` | Refused when the tag has no value, is `bad` or stale |
+| `pulse` | `cmd.value` (default `true`), then its opposite after `cmd.ms` (default 500, up to 10 000) | Two messages; if Node-RED stops between them the first one stays |
+| `goto` | Nothing: opens the page in `cmd.page` | Browser only |
+
+`cmd.confirm` (text up to 200 characters) asks for confirmation before sending. It is convenience, not security: Tessera has no users yet and `cmd.roles` is reserved. Nothing is written to a device: wire the output to the driver node you trust.
+
+## Tags
+
+A synoptic gets data **only** from the tag table: a `msg.payload` on its input is ignored. Send the values of your PLC to a [`tessera-tags`](/tessera/guides/tags/) node named `PLC1` and the diagram binds `PLC1/Tank1_Level`, `PLC1/P101_Run`… The example `examples/tessera-tags.json` has a working synoptic.
+
+## Input
+
+```js
+msg.payload = 42;                       // ignored: values come from the tags
+msg.ui = { label: 'Line 2' };           // change a property
+```
+
+## Output
+
+An operator command emits one message on the node's output, with the browser that sent it in `_client`:
+
+```js
+{
+  payload: { item: 'pump', action: 'toggle', value: false },
+  topic: 'synoptic',                    // the node's topic
+  _client: { id: 'c8f2…' }
+}
+```
+
+`pulse` emits two (`value: true`, then `false` after `ms`); `goto` emits none. A command the runtime does not accept (an unknown item, a number out of range, a `toggle` without good data) emits nothing and logs a warning on the node.
+
+## Limits
+
+A diagram over a limit is **rejected whole** (a half-drawn plant looks like a normal one): the node turns red with the reason (`diagram too large: 310 KB, limit 256 KB`), the tile shows it and the rest of the dashboard keeps working.
+
+| Limit | Value |
+|---|---|
+| Serialized JSON | 256 KB |
+| Items (pipes count) | 500 |
+| Bindings per item / rules per binding | 8 / 16 |
+| Points per pipe | 64 |
+| Distinct tags | 500 |
+| Canvas | 10 000 × 10 000 units, texts up to 200 characters |
+
+The diagram does not travel with the dashboard's `init`: the tile downloads it (cached by content) when it shows up, and each symbol is a separate SVG file downloaded only when a diagram uses it.

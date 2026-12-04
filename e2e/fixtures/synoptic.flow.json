@@ -1,0 +1,292 @@
+[
+  {
+    "id": "e2e_syn_tab",
+    "type": "tab",
+    "label": "e2e synoptic"
+  },
+  {
+    "id": "e2e_syn_page",
+    "type": "tessera-page",
+    "base": "base",
+    "title": "Synoptic",
+    "path": "synoptic",
+    "order": 10,
+    "layout": "grid",
+    "uiIcon": "factory"
+  },
+  {
+    "id": "e2e_syn_tags",
+    "type": "tessera-tags",
+    "z": "e2e_syn_tab",
+    "name": "SYN",
+    "x": 420,
+    "y": 100,
+    "wires": []
+  },
+  {
+    "id": "e2e_syn",
+    "type": "tessera-synoptic",
+    "z": "e2e_syn_tab",
+    "page": "e2e_syn_page",
+    "label": "Plant",
+    "topic": "syn",
+    "diagram": {
+      "v": 1,
+      "canvas": {
+        "w": 400,
+        "h": 240,
+        "grid": 10,
+        "theme": "isa101"
+      },
+      "items": [
+        {
+          "id": "tank",
+          "type": "symbol",
+          "sym": "core/tank",
+          "x": 20,
+          "y": 30,
+          "w": 80,
+          "h": 120,
+          "bind": {
+            "level": {
+              "tag": "SYN/Fill",
+              "span": [0, 100]
+            },
+            "value": {
+              "tag": "SYN/Fill",
+              "fmt": {
+                "dec": 0,
+                "unit": "%"
+              }
+            }
+          }
+        },
+        {
+          "id": "pump",
+          "type": "symbol",
+          "sym": "core/pump",
+          "x": 180,
+          "y": 60,
+          "w": 60,
+          "h": 60,
+          "bind": {
+            "running": {
+              "tag": "SYN/Run"
+            }
+          },
+          "cmd": {
+            "action": "toggle",
+            "tag": "SYN/Run"
+          }
+        },
+        {
+          "id": "valve",
+          "type": "symbol",
+          "sym": "core/valve",
+          "x": 300,
+          "y": 70,
+          "w": 60,
+          "h": 40,
+          "bind": {
+            "open": {
+              "tag": "SYN/Open"
+            }
+          }
+        },
+        {
+          "id": "p1",
+          "type": "pipe",
+          "pts": [
+            [100, 90],
+            [180, 90]
+          ],
+          "bind": {
+            "flow": {
+              "tag": "SYN/Run"
+            }
+          }
+        },
+        {
+          "id": "send",
+          "type": "command",
+          "x": 20,
+          "y": 180,
+          "label": "Send 42",
+          "cmd": {
+            "action": "set",
+            "value": 42,
+            "confirm": "Send 42 to the plant?"
+          }
+        }
+      ]
+    },
+    "order": 0,
+    "width": 8,
+    "height": 4,
+    "x": 420,
+    "y": 180,
+    "wires": [["e2e_syn_store"]]
+  },
+  {
+    "id": "e2e_syn_on",
+    "type": "inject",
+    "z": "e2e_syn_tab",
+    "name": "Run, level 62",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "payload": "{\"Run\":true,\"Open\":true,\"Fill\":62}",
+    "payloadType": "json",
+    "x": 160,
+    "y": 100,
+    "wires": [["e2e_syn_tags"]]
+  },
+  {
+    "id": "e2e_syn_off",
+    "type": "inject",
+    "z": "e2e_syn_tab",
+    "name": "Run false, level 20",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "payload": "{\"Run\":false,\"Open\":false,\"Fill\":20}",
+    "payloadType": "json",
+    "x": 160,
+    "y": 140,
+    "wires": [["e2e_syn_tags"]]
+  },
+  {
+    "id": "e2e_syn_bad",
+    "type": "inject",
+    "z": "e2e_syn_tab",
+    "name": "Fill, bad quality",
+    "props": [
+      {
+        "p": "payload"
+      },
+      {
+        "p": "quality",
+        "v": "bad",
+        "vt": "str"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "payload": "{\"Fill\":20}",
+    "payloadType": "json",
+    "x": 160,
+    "y": 180,
+    "wires": [["e2e_syn_tags"]]
+  },
+  {
+    "id": "e2e_syn_run_bad",
+    "type": "inject",
+    "z": "e2e_syn_tab",
+    "name": "Run, bad quality",
+    "props": [
+      {
+        "p": "payload"
+      },
+      {
+        "p": "quality",
+        "v": "bad",
+        "vt": "str"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "payload": "{\"Run\":true}",
+    "payloadType": "json",
+    "x": 160,
+    "y": 200,
+    "wires": [["e2e_syn_tags"]]
+  },
+  {
+    "id": "e2e_syn_reset",
+    "type": "inject",
+    "z": "e2e_syn_tab",
+    "name": "forget outputs",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "payload": "",
+    "payloadType": "date",
+    "x": 160,
+    "y": 220,
+    "wires": [["e2e_syn_forget"]]
+  },
+  {
+    "id": "e2e_syn_store",
+    "type": "function",
+    "z": "e2e_syn_tab",
+    "name": "remember outputs",
+    "func": "const all = flow.get('synOut') || [];\nall.push({ payload: msg.payload, topic: msg.topic, client: msg._client && msg._client.id });\nflow.set('synOut', all.slice(-20));\nreturn null;",
+    "outputs": 1,
+    "x": 660,
+    "y": 180,
+    "wires": [[]]
+  },
+  {
+    "id": "e2e_syn_forget",
+    "type": "function",
+    "z": "e2e_syn_tab",
+    "name": "forget outputs",
+    "func": "flow.set('synOut', []);\nreturn null;",
+    "outputs": 1,
+    "x": 400,
+    "y": 220,
+    "wires": [[]]
+  },
+  {
+    "id": "e2e_syn_http_in",
+    "type": "http in",
+    "z": "e2e_syn_tab",
+    "name": "",
+    "url": "/e2e/synoptic-out",
+    "method": "get",
+    "upload": false,
+    "swaggerDoc": "",
+    "x": 130,
+    "y": 280,
+    "wires": [["e2e_syn_read"]]
+  },
+  {
+    "id": "e2e_syn_read",
+    "type": "function",
+    "z": "e2e_syn_tab",
+    "name": "outputs",
+    "func": "msg.payload = flow.get('synOut') || [];\nreturn msg;",
+    "outputs": 1,
+    "x": 380,
+    "y": 280,
+    "wires": [["e2e_syn_http_out"]]
+  },
+  {
+    "id": "e2e_syn_http_out",
+    "type": "http response",
+    "z": "e2e_syn_tab",
+    "name": "",
+    "statusCode": "",
+    "headers": {},
+    "x": 610,
+    "y": 280,
+    "wires": []
+  }
+]
