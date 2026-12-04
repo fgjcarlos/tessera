@@ -69,6 +69,12 @@
     "z": "e2e_sye_tab",
     "name": "SYE",
     "staleTimeout": 0,
+    "tagList": [
+      { "name": "Level", "type": "number", "unit": "%" },
+      { "name": "Run", "type": "boolean" },
+      { "name": "Temp", "type": "number", "unit": "°C" },
+      { "name": "Rate", "type": "number" }
+    ],
     "x": 420,
     "y": 160,
     "wires": []

@@ -20,6 +20,9 @@
   import { boundTags, evalLive, fromList, merge, missing, status, valuesOf } from './live.js';
   import Palette from './Palette.svelte';
   import Layers from './Layers.svelte';
+  import TagList from './TagList.svelte';
+  import { MIME as TAG, parseDrag, plan, bindProps, valueFromTag, usage } from './tag-drop.js';
+  import { check, itemError } from './bind.js';
   import Arrange from './Arrange.svelte';
   import { MIME, newItem, freeSpot, isFull } from './palette.js';
   import { reorder, place as placeRows, checkId, renameItem } from './layers.js';
@@ -105,12 +108,75 @@
       at(area.top + area.height / 2, page.top, page.height, h),
     ];
   }
-  const drop = ({ x, y, data }) =>
-    place(
-      entries?.find((e) => e.id === data.getData(MIME)),
-      x,
-      y,
-    );
+  const drop = ({ x, y, cx, cy, over, data }) =>
+    data.types.includes(TAG)
+      ? dropTag(parseDrag(data.getData(TAG)), x, y, over, cx, cy)
+      : place(
+          entries?.find((e) => e.id === data.getData(MIME)),
+          x,
+          y,
+        );
+
+  // --------------------------------------------------------- tags: drop on a symbol, a pipe or the canvas; Enter on a listed tag
+  let chooser = $state(null); // { tag, id, props, x, y }: several properties fit; (x, y) in the canvas pane's pixels
+  const used = $derived(usage(items));
+  function dropTag(tag, x, y, over, cx, cy) {
+    if (!d || !tag) return;
+    const it = over && items.find((i) => i.id === over);
+    if (it) return bindTo(it, tag, cx, cy);
+    if (isFull(items)) return (notice = `The diagram holds the most items it may (${LIMITS.items}).`);
+    const item = valueFromTag(items, tag, x, y, canvas);
+    const why = itemError(item);
+    if (why) return (notice = `Can't add ${tag.name}: ${why}`);
+    change((g) => {
+      g.v = 1;
+      g.items = [...(g.items ?? []), item];
+    });
+    selected = [item.id];
+  }
+  // binds `tag` to the property that fits `it` (one undo step), or asks which when several do
+  function bindTo(it, tag, cx, cy) {
+    const r = plan(it, manifestOf(it), tag);
+    if (r.bind.length) return commitTag(it, tag, r.bind);
+    if (!r.ask.length) return (notice = `${it.id} has no property that fits ${tag.name}.`);
+    const box = root.querySelector('.centre').getBoundingClientRect();
+    const x = Math.max(0, Math.min(cx - box.left, box.width - 200));
+    const y = Math.max(0, Math.min(cy - box.top, box.height - 52 - 30 * r.ask.length));
+    chooser = { tag, id: it.id, props: r.ask, x, y };
+  }
+  function commitTag(it, tag, props) {
+    chooser = null;
+    const why = check(it, (probe) => bindProps(probe, props, tag));
+    if (why) return (notice = `Can't bind ${tag.name}: ${why}`);
+    change((g) => {
+      const target = g.items.find((i) => i.id === it.id);
+      if (target) bindProps(target, props, tag);
+    });
+    selected = [it.id];
+  }
+  // Enter on a listed tag: binds it to the selected item; with no single item selected, a used tag highlights its items
+  function bindListed(tag, el) {
+    if (selItem) {
+      const r = el.getBoundingClientRect();
+      return bindTo(selItem, tag, r.right + 4, r.top);
+    }
+    if (used[tag.name]) return markUsers(tag);
+    notice = `Select an item on the canvas first, then press Enter on ${tag.name}.`;
+  }
+  const markUsers = (tag) => (selected = used[tag.name] ?? []);
+  function chooserKey(e) {
+    const btns = [...e.currentTarget.querySelectorAll('button')];
+    const i = btns.indexOf(document.activeElement);
+    if (e.key === 'Escape') {
+      e.stopPropagation();
+      chooser = null;
+      root.focus();
+    } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      btns.at((i + (e.key === 'ArrowDown' ? 1 : -1)) % btns.length)?.focus();
+    }
+  }
+  const focusFirst = (node) => node.querySelector('button')?.focus();
   const step = (fn) => d && (fn(d), (error = notice = ''));
 
   // --------------------------------------------------------- pipes: draw (port to port), pin (drag a segment), unpin, flow
@@ -409,7 +475,7 @@
       </details>
       <details open>
         <summary>Tags</summary>
-        <p class="note">The live tag list goes here.</p>
+        <TagList rows={known} {real} {used} onbind={bindListed} onmark={markUsers} />
       </details>
       <details>
         <summary>Layers</summary>
@@ -444,6 +510,33 @@
           <button class="dismiss" aria-label="Dismiss suggestion" title="Dismiss" onclick={() => (suggest = null)}>
             <Icon name="x" size={14} />
           </button>
+        </div>
+      {/if}
+      {#if chooser}
+        <div
+          class="chooser"
+          role="menu"
+          tabindex="-1"
+          aria-label="Bind {chooser.tag.name} to"
+          style="left:{chooser.x}px;top:{chooser.y}px"
+          use:focusFirst
+          onkeydown={chooserKey}
+          onfocusout={(e) => e.currentTarget.contains(e.relatedTarget) || (chooser = null)}
+        >
+          <p>Bind <b>{chooser.tag.name}</b> to</p>
+          {#each chooser.props as p (p.name)}
+            <button
+              role="menuitem"
+              onclick={() =>
+                commitTag(
+                  items.find((i) => i.id === chooser.id),
+                  chooser.tag,
+                  [p],
+                )}
+            >
+              {p.name} <small>{p.type}</small>
+            </button>
+          {/each}
         </div>
       {/if}
       {#if d}
@@ -728,6 +821,42 @@
   .suggest button:focus-visible {
     outline: 2px solid var(--accent-fg);
     outline-offset: -3px;
+  }
+  .chooser {
+    position: absolute;
+    z-index: 4;
+    width: 190px;
+    padding: 6px;
+    border-radius: 12px;
+    border: 1px solid var(--line-strong);
+    background: var(--surface);
+    box-shadow: 0 12px 28px -8px rgb(0 0 0 / 0.55);
+  }
+  .chooser p {
+    margin: 0;
+    padding: 4px 6px 6px;
+    font-size: 11.5px;
+    color: var(--muted);
+    overflow-wrap: anywhere;
+  }
+  .chooser button {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    height: 30px;
+    padding: 0 8px;
+    border-radius: 8px;
+    font-size: 12.5px;
+    font-weight: 550;
+    color: var(--fg);
+  }
+  .chooser button:hover {
+    background: var(--surface-2);
+  }
+  .chooser small {
+    color: var(--faint);
+    font-weight: 500;
   }
   .pinned {
     display: flex;

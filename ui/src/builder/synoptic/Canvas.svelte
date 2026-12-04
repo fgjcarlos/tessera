@@ -57,7 +57,8 @@
   //              it is one undo step). While a gesture runs the canvas only previews; nothing reaches the draft.
   //   selected   $bindable list of the selected item ids (the inspector reads it with `bind:selected`)
   //   ondrop     `({ x, y, over, data })` for an HTML5 drop on the canvas: the point in canvas units (snapped to the grid when
-  //              snap is on), `over` the id of the item under it (or null) and `data` the DataTransfer. Without it nothing drops.
+  //              snap is on), `cx`/`cy` the pointer in screen pixels, `over` the id of the item under it (or null) and `data`
+  //              the DataTransfer. Without it nothing drops.
   //   overlay    a snippet drawn in canvas units over the items (pipe tool, live values…): `{ k, toCanvas, items, selected }`
   //              (k = screen pixels per canvas unit). What it draws gets its own pointer events: the canvas ignores them.
   //   live       `{ id: evalItem result }` (live.js `evalLive`) for the items with data: drawn like the viewer does (state
@@ -329,7 +330,14 @@
     const [x, y] = toCanvas(e.clientX, e.clientY);
     const g = snap ? grid : 0;
     const s = (v) => (g ? Math.round(v / g) * g : Math.round(v));
-    ondrop({ x: s(x), y: s(y), over: hit(items, x, y, 6 / view.k), data: e.dataTransfer });
+    ondrop({
+      x: s(x),
+      y: s(y),
+      cx: e.clientX,
+      cy: e.clientY,
+      over: hit(items, x, y, 6 / view.k),
+      data: e.dataTransfer,
+    });
   }
 
   // --------------------------------------------------------- chrome

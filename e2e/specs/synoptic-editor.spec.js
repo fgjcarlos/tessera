@@ -983,7 +983,7 @@ test('live editing: bind a tag, see the value; edit a rule and the colour follow
   await pin.press('Tab');
   await expect(tank).toHaveAttribute('style', /--sym-state:\s*var\(--hmi-alarm-3\);\s*--sym-level:\s*0\.95;/);
   await expect(ed.getByText('1 pinned · not saved')).toBeVisible();
-  await expect(ed.locator('[data-prop="level"] .live')).toHaveText('95.0');
+  await expect(ed.locator('[data-prop="level"] .live')).toHaveText('95.0%'); // SYE/Level is listed with unit % (U8)
   await inject(request, 'e2e_sye_lvl_62'); // the plant moves; the pin holds
   await builder.waitForTimeout(2500);
   await expect(tank).toHaveAttribute('style', /--sym-level:\s*0\.95;/);
@@ -1096,5 +1096,143 @@ test('commands are read-only while editing: a click selects the command and noth
   await builder.mouse.dblclick(box.x + box.width / 2, box.y + box.height / 2);
   await builder.waitForTimeout(800); // nothing to wait for: a command would reach the flow within a few ms
   expect((await outputs(request)).length).toBe(before + 1);
+  expect(problems).toEqual([]);
+});
+
+// ---------------------------------------------------------------------------------------------------- U8: tag-first
+const tagRow = (ed, name) => ed.locator(`[data-tag="${name}"]`);
+const tagField = (ed, prop) => ed.getByLabel(`Tag of ${prop}`);
+const chooser = (ed, name) => ed.getByRole('menu', { name: `Bind ${name} to` });
+const dropOn = async (ed, builder, name, x, y) => {
+  const { at } = await stage(ed);
+  await tagRow(ed, name).dragTo(ed.locator('.area'), { targetPosition: await target(ed, ...at(x, y)) });
+};
+
+test('the Tags pane: drag a tag onto a symbol (% binds level AND value), onto empty canvas (value item), ambiguous asks; Enter binds; each is one undo; Apply stores', async ({
+  page: editor,
+  context,
+  request,
+}) => {
+  const problems = [];
+  await inject(request, 'e2e_sye_lvl_62');
+  await inject(request, 'e2e_sye_run_on');
+  const { builder, ed } = await openEditor(editor, context, problems);
+  const undo = ed.getByRole('button', { name: 'Undo' });
+  const items = ed.locator('[data-item]');
+  const chip = (name) => ed.getByRole('group', { name: 'Tag filter' }).getByRole('button', { name: name });
+
+  // the list: listed and live tags with type, live value and unit; Bound / Unbound counts of the draft
+  await ed.getByLabel('Search tags').fill('SYE/');
+  await expect(ed.locator('[data-tag]')).toHaveCount(4);
+  await expect(tagRow(ed, 'SYE/Level')).toContainText('62');
+  await expect(tagRow(ed, 'SYE/Level')).toContainText('%');
+  await expect(tagRow(ed, 'SYE/Run')).toContainText('true');
+  await expect(chip(/^Unbound/)).toContainText('4');
+  await expect(chip(/^Bound/)).toContainText('0');
+
+  // % on the tank: level AND value, the unit copied, selected so the panel shows it, the canvas shows the live value
+  await dropOn(ed, builder, 'SYE/Level', 60, 90);
+  await expect(ed.getByText('1 selected.')).toBeVisible();
+  await expect(tagField(ed, 'level')).toHaveValue('SYE/Level');
+  await expect(tagField(ed, 'value')).toHaveValue('SYE/Level');
+  await expect(tank(ed)).toHaveAttribute('style', /--sym-level:\s*0\.62;/, { timeout: 10_000 });
+  await expect(tank(ed).locator('[data-part="value"]')).toContainText('62');
+  await expect(chip(/^Bound/)).toContainText('1');
+  await expect(chip(/^Unbound/)).toContainText('3');
+  await expect(tagRow(ed, 'SYE/Level').locator('.us')).toHaveText('1');
+  await shots(builder, ed, 'tags-bound');
+
+  // one undo takes both bindings off, redo puts both back
+  await undo.click();
+  await expect(tagField(ed, 'level')).toHaveValue('');
+  await expect(tagField(ed, 'value')).toHaveValue('');
+  await expect(undo).toBeDisabled();
+  expect(await styleOf(ed, 'tank')).toBeNull();
+  await ed.getByRole('button', { name: 'Redo' }).click();
+  await expect(tagField(ed, 'level')).toHaveValue('SYE/Level');
+  await expect(tagField(ed, 'value')).toHaveValue('SYE/Level');
+
+  // a boolean on the pump: running (it held another tag), the pump runs from the plant
+  await dropOn(ed, builder, 'SYE/Run', 210, 120);
+  await expect(tagField(ed, 'running')).toHaveValue('SYE/Run');
+  await expect(ed.locator('[data-item="pump"]')).toHaveClass(/is-running/, { timeout: 10_000 });
+  await undo.click();
+  await expect(tagField(ed, 'running')).toHaveValue('e2e_pump_run');
+  await ed.getByRole('button', { name: 'Redo' }).click();
+  await expect(tagField(ed, 'running')).toHaveValue('SYE/Run');
+
+  // clicking a bound tag highlights (selects) the items that use it
+  await tagRow(ed, 'SYE/Level').click();
+  await expect(ed.locator('[data-sel]')).toHaveCount(1);
+  await expect(ed.locator('[data-sel="tank"]')).toHaveCount(1);
+  await tagRow(ed, 'SYE/Run').click();
+  await expect(ed.locator('[data-sel="pump"]')).toHaveCount(1);
+  await expect(ed.locator('[data-sel="tank"]')).toHaveCount(0);
+
+  // empty canvas: a value item bound to the tag with its unit, on the drop point (snapped), selected; one undo
+  await expect(items).toHaveCount(2);
+  await dropOn(ed, builder, 'SYE/Temp', 300, 40);
+  await expect(items).toHaveCount(3);
+  await expect(ed.locator('[data-sel="value"]')).toHaveCount(1);
+  await expect(tagField(ed, 'value')).toHaveValue('SYE/Temp');
+  await expect(ed.getByLabel('Unit of value')).toHaveValue('°C');
+  const g = await ed.locator('[data-item="value"]').boundingBox();
+  const { k, at } = await stage(ed);
+  const [vx, vy] = at(300, 40);
+  expect(Math.abs(g.x - vx)).toBeLessThan(12 * k);
+  expect(Math.abs(g.y - vy)).toBeLessThan(12 * k);
+  await undo.click();
+  await expect(items).toHaveCount(2);
+  await ed.getByRole('button', { name: 'Redo' }).click();
+  await expect(items).toHaveCount(3);
+
+  // ambiguous (a number with no unit on a tank): a chooser at the drop point, nothing bound until a pick; Esc closes it
+  await dropOn(ed, builder, 'SYE/Rate', 60, 90);
+  const ask = chooser(ed, 'SYE/Rate');
+  await expect(ask).toBeVisible();
+  await expect(ask.getByRole('menuitem')).toHaveText([/^level/, /^value/]);
+  await shots(builder, ed, 'tags-chooser');
+  await ask.press('Escape');
+  await expect(ask).toHaveCount(0);
+  await expect(ed).toBeVisible(); // Esc did not close the editor
+  await dropOn(ed, builder, 'SYE/Rate', 60, 90);
+  await chooser(ed, 'SYE/Rate')
+    .getByRole('menuitem', { name: /^value/ })
+    .click();
+  await expect(chooser(ed, 'SYE/Rate')).toHaveCount(0);
+  await expect(tagField(ed, 'value')).toHaveValue('SYE/Rate');
+  await expect(tagField(ed, 'level')).toHaveValue('SYE/Level'); // only the one that was picked
+  await undo.click(); // the pick is one step; the cancelled drop left none
+  await expect(tagField(ed, 'value')).toHaveValue('SYE/Level');
+  await expect(items).toHaveCount(3);
+
+  // keyboard: with the tank selected, Enter on a tag binds it; several fits ask, Enter on the first one picks it
+  await builder.mouse.click(...at(60, 90));
+  await expect(ed.locator('[data-sel="tank"]')).toHaveCount(1);
+  await tagRow(ed, 'SYE/Temp').focus();
+  await builder.keyboard.press('Enter');
+  await expect(tagField(ed, 'value')).toHaveValue('SYE/Temp');
+  await expect(ed.getByLabel('Unit of value')).toHaveValue('°C'); // the new tag's unit replaced %
+  await tagRow(ed, 'SYE/Rate').focus();
+  await builder.keyboard.press('Enter');
+  await expect(chooser(ed, 'SYE/Rate')).toBeVisible();
+  await expect(chooser(ed, 'SYE/Rate').getByRole('menuitem').first()).toBeFocused();
+  await builder.keyboard.press('Enter');
+  await expect(tagField(ed, 'level')).toHaveValue('SYE/Rate');
+  await expect(tagField(ed, 'value')).toHaveValue('SYE/Temp');
+
+  // Apply and deploy: the node holds the bindings (the tank's, the pump's and the value item's)
+  await ed.getByRole('button', { name: 'Apply' }).click();
+  await expect(ed).toHaveCount(0);
+  await builder.getByRole('button', { name: 'Apply & deploy' }).click();
+  await expect.poll(async () => (await diagram(request)).items.length).toBe(3);
+  const stored = (await diagram(request)).items;
+  const by = (id) => stored.find((i) => i.id === id);
+  expect(by('tank').bind).toEqual({
+    level: { tag: 'SYE/Rate', span: [0, 100], fmt: { unit: '%' } }, // the unit stays: Rate has none
+    value: { tag: 'SYE/Temp', fmt: { unit: '°C' } },
+  });
+  expect(by('pump').bind).toEqual({ running: { tag: 'SYE/Run' } });
+  expect(by('value')).toMatchObject({ type: 'value', bind: { value: { tag: 'SYE/Temp', fmt: { unit: '°C' } } } });
   expect(problems).toEqual([]);
 });
