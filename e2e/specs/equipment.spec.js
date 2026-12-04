@@ -87,6 +87,8 @@ test('an alarm stays the loudest thing in classic: its own colour, badge and ful
   await expect(c).toHaveAttribute('data-eq', 'classic');
   await expect(c.locator('.state')).toHaveCSS('color', P2);
   await expect(c.locator('.pri')).toHaveText('P2');
+  await expect(c).toHaveCSS('background-color', 'rgb(18, 21, 25)'); // the plain card surface: colour is in the border only
+  await expect(grey(page)).not.toHaveCSS('background-color', 'rgb(18, 21, 25)'); // isa101 still tints its alarm
   await expect(c.locator('.lvl')).toHaveCSS('fill', WATER); // the water stays; the alarm is not in the water
   expect(await c.evaluate((el) => getComputedStyle(el).boxShadow)).not.toBe(normalShadow); // the stripe and the ring
   expect(await c.evaluate((el) => getComputedStyle(el).boxShadow)).toMatch(/0px 0px 0px 1px inset/); // the ring

@@ -177,7 +177,9 @@
   }
   .eq.alarm {
     border-color: color-mix(in srgb, var(--c) 60%, var(--line));
-    background: color-mix(in srgb, var(--c) 6%, var(--surface));
+  }
+  .eq.alarm:not([data-eq]) {
+    background: color-mix(in srgb, var(--c) 6%, var(--surface)); /* isa101 tints; classic keeps the plain surface */
   }
   .eq.nodata,
   .eq.stale {

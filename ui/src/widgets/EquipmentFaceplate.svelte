@@ -305,7 +305,10 @@
     padding: 10px 12px;
     border: 1px solid color-mix(in srgb, var(--c) 55%, var(--line));
     border-radius: var(--r-10);
-    background: color-mix(in srgb, var(--c) 7%, var(--surface-2));
+    background: var(--surface-2);
+  }
+  .fp:not([data-eq]) .al {
+    background: color-mix(in srgb, var(--c) 7%, var(--surface-2)); /* isa101 tints; classic keeps the plain surface */
   }
   .a {
     display: flex;
