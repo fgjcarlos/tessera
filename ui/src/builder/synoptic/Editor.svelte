@@ -28,6 +28,7 @@
   let error = $state(''); // why Apply was refused: the rule or limit, as the schema words it
   let asking = $state(false); // Cancel on a changed draft asks first
   let root = $state();
+  let selected = $state([]); // item ids chosen on the canvas; the inspector (U6) reads it
   const count = $derived(Array.isArray(d?.diagram.items) ? d.diagram.items.length : 0);
   const dirty = $derived(!!d && isDirty(d));
   const canvas = $derived(d?.diagram.canvas ?? {});
@@ -69,9 +70,9 @@
       else cancel();
     } else if (e.key === 'Tab') {
       // focus trap: Tab cycles inside the editor and never reaches the builder behind it
-      const list = [...root.querySelectorAll('button:not([disabled]), input:not([disabled]), summary')].filter(
-        (el) => el.offsetParent,
-      );
+      const list = [
+        ...root.querySelectorAll('button:not([disabled]), input:not([disabled]), summary, [tabindex="0"]'),
+      ].filter((el) => el.offsetParent);
       const i = list.indexOf(document.activeElement);
       if (list.length && e.shiftKey && i <= 0) (e.preventDefault(), list.at(-1).focus());
       else if (list.length && !e.shiftKey && i === list.length - 1) (e.preventDefault(), list[0].focus());
@@ -152,7 +153,7 @@
 
     <main class="centre" aria-label="Canvas">
       {#if d}
-        <Canvas diagram={d.diagram} {id} />
+        <Canvas diagram={d.diagram} {id} onedit={change} bind:selected />
       {:else if loadError}
         <p class="note pad" role="alert">{loadError}</p>
       {:else}
@@ -183,7 +184,10 @@
             />
           </label>
         </div>
-        <p class="note">Up to {LIMITS.canvas} × {LIMITS.canvas}. Select an item to edit its properties.</p>
+        <p class="note">
+          Up to {LIMITS.canvas} × {LIMITS.canvas}.
+          {selected.length ? `${selected.length} selected.` : 'Select an item to edit its properties.'}
+        </p>
       </section>
     </aside>
   </div>

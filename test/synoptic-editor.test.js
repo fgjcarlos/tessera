@@ -128,3 +128,14 @@ test('the editor gets the node diagram from the bridge, so the builder and the e
   // previewConfig skips objects: the diagram is the one the builder needs whole (the editor holds undeployed edits)
   assert.match(html, /k !== 'diagram'/);
 });
+
+test('U2: the canvas draws on its own (copied pan/zoom): it imports neither the viewer nor the widget loader; the viewer honours flip', () => {
+  const canvas = read('ui/src/builder/synoptic/Canvas.svelte');
+  assert.doesNotMatch(canvas, /widgets\//, 'the widget chunk does not know the editor');
+  assert.match(canvas, /from '\.\/geometry\.js'/);
+  assert.match(read('ui/src/widgets/Synoptic.svelte'), /it\.flip/);
+  // the hooks the later units use
+  for (const hook of ['onedit', 'ondrop', 'overlay', 'selected = $bindable'])
+    assert.ok(canvas.includes(hook), `Canvas exposes ${hook}`);
+  assert.match(read('ui/src/builder/synoptic/Editor.svelte'), /<Canvas [^>]*onedit=\{change\}[^>]*bind:selected/);
+});
