@@ -11,7 +11,7 @@
   import EquipmentTrend from '../lib/EquipmentTrend.svelte';
 
   /** The card passes what it already worked out; `hist` and `since` are its plain objects, `now` says they changed. */
-  let { w, kind, prefix, title, sigs, sum, hist, since, now, onclose } = $props();
+  let { w, kind, prefix, title, sigs, sum, hist, since, now, th, tone, onclose } = $props();
   const table = $derived(KINDS[kind]);
   const prim = $derived(sigs[table.primary]);
   const pev = $derived(sum.evals[table.primary]);
@@ -44,6 +44,11 @@
     ['hi', 'H'],
     ['hihi', 'HH'],
   ];
+  // the limits that fall on the bar's scale, under it
+  const scaleLimits = (d) =>
+    LIM.filter(([k]) => Number.isFinite(d[k]) && d[k] >= d.min && d[k] <= d.max)
+      .map(([k, n]) => `${n} ${fmtVal(d, d[k])}`)
+      .join(' · ');
   const limits = (d) =>
     [
       ...LIM.filter(([k]) => Number.isFinite(d[k])).map(([k, n]) => `${n} ${fmtVal(d, d[k])}`),
@@ -104,7 +109,8 @@
     role="dialog"
     aria-modal="true"
     aria-labelledby="fp-t-{w.id}"
-    style:--c={priVar(sum.pri)}
+    data-eq={th}
+    style:--c={tone}
   >
     <header>
       <EquipmentGlyph
@@ -113,6 +119,7 @@
         {level}
         running={!!running}
         pri={sum.pri}
+        {tone}
         quiet={sum.kind === 'bad'}
       />
       <div class="ti">
@@ -147,21 +154,24 @@
       </section>
     {/if}
 
-    <section class="pv">
+    <section class="pv" style:--ink={th && prim.ink}>
       <div class="lab">{prim.label}</div>
       <div class="bigv num" class:dim={pev.status !== 'good'} style:color={pev.pri ? priVar(pev.pri) : undefined}>
         {#if pev.dir}<i class="dir" class:up={pev.dir === 'high'}></i>{/if}{fmtVal(prim, pev.v)}<small>
           {prim.unit ?? ''}
         </small>
       </div>
-      <EquipmentBar def={prim} ev={pev} scale />
+      <EquipmentBar def={prim} ev={pev} />
+      <div class="scale num">
+        <span>{fmtVal(prim, prim.min)}</span><span>{scaleLimits(prim)}</span><span>{fmtVal(prim, prim.max)}</span>
+      </div>
       <EquipmentTrend
         samples={series(table.primary)}
         def={prim}
         {now}
         span={HISTORY_SPAN}
         height={92}
-        color={pev.pri ? priVar(pev.pri) : 'var(--muted)'}
+        color={pev.pri ? priVar(pev.pri) : 'var(--ink, var(--muted))'}
       />
       <p class="cap">Last {held} · kept in this browser, a reload starts them again</p>
     </section>
@@ -170,7 +180,7 @@
       {#each others as k (k)}
         {@const d = sigs[k]}
         {@const e = sum.evals[k]}
-        <div class="s" class:flat={d.bool}>
+        <div class="s" class:flat={d.bool} style:--ink={th && d.ink}>
           <div class="sn">
             <b>{d.label}</b>
             <small class="num">{d.bool ? `${prefix}/${k}` : limits(d)}</small>
@@ -183,7 +193,7 @@
                 {now}
                 span={HISTORY_SPAN}
                 height={30}
-                color={e.pri ? priVar(e.pri) : 'var(--muted)'}
+                color={e.pri ? priVar(e.pri) : 'var(--ink, var(--muted))'}
               />
             </div>
           {/if}
@@ -238,6 +248,11 @@
     border-color: var(--line-strong);
     box-shadow: 0 24px 60px -16px rgb(0 0 0 / 0.55);
     animation: fp-in 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .fp[data-eq] {
+    box-shadow:
+      inset 3px 0 0 var(--c),
+      0 24px 60px -16px rgb(0 0 0 / 0.55);
   }
   header {
     display: flex;
@@ -351,7 +366,7 @@
     font-size: 14px;
     font-weight: 550;
     letter-spacing: 0;
-    color: var(--muted);
+    color: var(--ink, var(--muted));
   }
   .dir {
     align-self: center;
@@ -372,6 +387,13 @@
   }
   .pv :global(.tr) {
     margin-top: 12px;
+  }
+  .scale {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 10.5px;
+    color: var(--muted);
   }
   .cap {
     margin: 6px 0 0;
@@ -419,7 +441,7 @@
     margin-left: 3px;
     font-size: 11px;
     font-weight: 500;
-    color: var(--muted);
+    color: var(--ink, var(--muted));
   }
   footer {
     margin-top: 2px;

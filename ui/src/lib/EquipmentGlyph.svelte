@@ -1,12 +1,13 @@
 <script>
-  // The symbol of an equipment card (the core tank and pump drawings, inline so the card needs no fetch): grey when
-  // normal, the colour of the priority when abnormal, plus a rail of four segments that says how urgent it is without
+  // The symbol of an equipment card (the core tank and pump drawings, inline so the card needs no fetch): in the
+  // colour of its state (`tone`: grey, green for classic, the priority's when abnormal; the water is blue in the
+  // classic theme, see `[data-eq]` in tokens.css), plus a rail of four segments that says how urgent it is without
   // colour (DESIGN.md "Firma de estado": P1 four … P4 one). A tank shows its level; a running pump turns its rotor.
   import { priVar } from './equipment.js';
 
-  /** kind: 'tank' | 'pump'; level 0–1 (tank); running (pump); pri 0–3; width in px */
-  let { kind = 'tank', level, running = false, pri = 0, width = 44, quiet = false } = $props();
-  const color = $derived(priVar(pri));
+  /** kind: 'tank' | 'pump'; level 0–1 (tank); running (pump); pri 0–3; tone: a CSS colour; width in px */
+  let { kind = 'tank', level, running = false, pri = 0, tone, width = 44, quiet = false } = $props();
+  const color = $derived(tone ?? priVar(pri));
   const tank = $derived(kind !== 'pump');
   const lit = $derived(pri ? 5 - pri : 0);
 </script>
@@ -15,7 +16,7 @@
   {#if tank}
     <svg viewBox="0 0 80 120" aria-hidden="true">
       <path class="fill" d="M10 28A30 18 0 0 1 70 28V92A30 18 0 0 1 10 92Z" />
-      <path class="lvl fill" style:--lv={level ?? 0} d="M11 28H69V92A29 17 0 0 1 11 92Z" style="fill-opacity: .38" />
+      <path class="lvl fill" style:--lv={level ?? 0} d="M11 28H69V92A29 17 0 0 1 11 92Z" />
       <g class="line">
         <path d="M10 28A30 18 0 0 1 70 28V92A30 18 0 0 1 10 92Z" />
         <path d="M36 10.2V3M44 10.2V3M32 1.5H48M36 109.8V117M44 109.8V117M32 118.5H48" />

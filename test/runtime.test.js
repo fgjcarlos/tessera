@@ -1393,6 +1393,7 @@ test('equipment: a tank follows the tags <prefix>/<Signal> (no other), with per-
     kind: 'tank',
     prefix: 'EQ1/T101',
     limits: { O2: { lo: 7, band: [8, 9] } },
+    theme: 'classic',
   });
   // msg.payload on a wire is not data: values come from the tag table only
   await input(eq, { payload: 99, topic: 'EQ1/T101/O2' });
@@ -1424,6 +1425,18 @@ test('equipment: an unknown kind is a tank, a missing tag is simply absent, no p
   assert.deepEqual(eqState(ws, none.id).state, { tags: {} });
   ws.close();
   drop(a, none, tg);
+});
+
+test('equipment: theme is classic (colour) unless it is isa101, so nodes saved without it render classic', async () => {
+  const mk = (c) => create('tessera-equipment', { page: page.id, kind: 'tank', prefix: 'EQ5/T1', ...c });
+  const nodes5 = [mk({}), mk({ theme: 'classic' }), mk({ theme: 'isa101' }), mk({ theme: 'neon' }), mk({ theme: 7 })];
+  const ws = await client();
+  assert.deepEqual(
+    nodes5.map((n) => eqState(ws, n.id).props.theme),
+    ['classic', 'classic', 'isa101', 'classic', 'classic'],
+  );
+  ws.close();
+  drop(...nodes5);
 });
 
 test('equipment: the tags it follows are the signals of the UI table, for each kind', async () => {

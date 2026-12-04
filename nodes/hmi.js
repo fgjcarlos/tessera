@@ -155,6 +155,7 @@ module.exports = function (RED) {
       kind: kindOf(c),
       prefix: prefixOf(c),
       limits: cleanLimits(kindOf(c), c.limits),
+      theme: c.theme === 'isa101' ? 'isa101' : 'classic', // as the synoptic's canvas.theme; saved before it = classic
     }),
     initial: () => ({ tags: {} }),
     tags: (c) => {

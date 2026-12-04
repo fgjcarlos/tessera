@@ -8,7 +8,7 @@ const none = { min: 0, max: 100, lolo: null, lo: null, hi: null, hihi: null, ban
 /**
  * Kinds of equipment. A signal has a scale (`min`–`max`), up to four limits (`lolo` < `lo` < normal band < `hi` < `hihi`:
  * the inner ones are priority 3, the outer ones priority 2) and a `band` (the normal range, drawn behind the bar).
- * Booleans (`bool`) have the texts for off and on; `fault` makes a true value priority 1.
+ * `ink` is the quantity's colour in the classic theme (a token). Booleans (`bool`) have the texts for off and on; `fault` makes a true value priority 1.
  */
 export const KINDS = {
   tank: {
@@ -19,6 +19,7 @@ export const KINDS = {
       O2: {
         ...none,
         label: 'Dissolved O₂',
+        ink: 'var(--eq-o2)',
         short: 'O₂',
         unit: 'mg/L',
         dec: 1,
@@ -28,8 +29,31 @@ export const KINDS = {
         lo: 6.5,
         band: [7.5, 10],
       },
-      Temp: { ...none, label: 'Temp', unit: '°C', dec: 1, min: 4, max: 24, lo: 8, hi: 17, hihi: 20, band: [11, 15] },
-      Level: { ...none, label: 'Level', unit: '%', dec: 0, lolo: 10, lo: 20, hi: 90, hihi: 95, band: [40, 85] },
+      Temp: {
+        ...none,
+        ink: 'var(--eq-temp)',
+        label: 'Temp',
+        unit: '°C',
+        dec: 1,
+        min: 4,
+        max: 24,
+        lo: 8,
+        hi: 17,
+        hihi: 20,
+        band: [11, 15],
+      },
+      Level: {
+        ...none,
+        ink: 'var(--eq-level)',
+        label: 'Level',
+        unit: '%',
+        dec: 0,
+        lolo: 10,
+        lo: 20,
+        hi: 90,
+        hihi: 95,
+        band: [40, 85],
+      },
       Feed: { label: 'Feeder', bool: true, texts: ['Off', 'On'] },
     },
   },
@@ -40,8 +64,18 @@ export const KINDS = {
     signals: {
       Run: { label: 'Run', bool: true, texts: ['Stopped', 'Running'] },
       Fault: { label: 'Fault', bool: true, texts: ['OK', 'Tripped'], fault: true },
-      Speed: { ...none, label: 'Speed', unit: '%', dec: 0 },
-      Current: { ...none, label: 'Current', unit: 'A', dec: 1, max: 60, hi: 45, hihi: 52, band: [8, 40] },
+      Speed: { ...none, ink: 'var(--eq-speed)', label: 'Speed', unit: '%', dec: 0 },
+      Current: {
+        ...none,
+        ink: 'var(--eq-current)',
+        label: 'Current',
+        unit: 'A',
+        dec: 1,
+        max: 60,
+        hi: 45,
+        hihi: 52,
+        band: [8, 40],
+      },
     },
   },
 };
@@ -183,3 +217,18 @@ export function trendGeometry(samples, def, { now, span = HISTORY_SPAN, w, h, pa
 
 /** The colour of a priority (1 is the most urgent); grey (the ISA-101 normal) for none. */
 export const priVar = (pri) => (pri ? `var(--hmi-alarm-${pri})` : 'var(--hmi-normal)');
+
+// ------------------------------------------------------------------------------------------ colour style
+/** The look of a card: `classic` (colour, the default, also for nodes saved before the option) or `isa101` (greys). */
+export const themeOf = (t) => (t === 'isa101' ? 'isa101' : 'classic');
+
+/**
+ * The colour of the whole equipment (icon, state text, border): the priority's while there is an alarm and grey
+ * for no data or stale in both looks; in classic a normal state is green (a stopped pump grey).
+ */
+export const stateTone = (theme, kind, sum) =>
+  theme !== 'classic' || sum.kind !== 'normal'
+    ? priVar(sum.pri)
+    : kind === 'pump' && !sum.evals.Run?.v
+      ? 'var(--eq-stop)'
+      : 'var(--eq-run)';

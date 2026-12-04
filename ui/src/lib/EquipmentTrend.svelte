@@ -15,7 +15,7 @@
     <svg width={w} {height} viewBox="0 0 {w} {height}" aria-hidden="true">
       {#if g.band}<rect x="0" y={g.band.y} width={w} height={g.band.h} class="band" />{/if}
       {#each g.lines as l (l.key)}
-        <line x1="0" x2={w} y1={l.y} y2={l.y} class="lim" />
+        <line x1="0" x2={w} y1={l.y} y2={l.y} class="lim" class:x={l.key.length === 4} />
       {/each}
       {#if g.path}
         <defs>

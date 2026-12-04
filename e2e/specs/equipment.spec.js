@@ -1,6 +1,8 @@
 // HMI spike (#118): the equipment card follows the tags <prefix>/<Signal> (a missing one is "—"), a limit violation turns it
 // abnormal, bad quality is no data, the faceplate opens on a click and closes with Esc (focus back on the card), a tank's
-// faceplate is read-only and a pump's Start sends a command to the flow after a confirmation.
+// faceplate is read-only and a pump's Start sends a command to the flow after a confirmation. The colour style (T2):
+// `classic` is the default (state colours, blue water, one ink per quantity), `isa101` (the node T-2) is grey, and an
+// alarm or no data never looks like a normal coloured card.
 // Page and flow: e2e/fixtures/equipment.flow.json. The spec changes no flow; the tags it writes (the node EQE) have no
 // Level, so the searches of tags-builder.spec.js ("lev") do not find them.
 const { test, expect } = require('@playwright/test');
@@ -16,6 +18,7 @@ test.beforeEach(async ({ page, request }) => {
 
 const tank = (page) => page.locator('[data-cell="e2e_eq_tank"] .eq');
 const pump = (page) => page.locator('[data-cell="e2e_eq_pump"] .eq');
+const grey = (page) => page.locator('[data-cell="e2e_eq_grey"] .eq');
 const dialog = (page) => page.getByRole('dialog');
 
 test('the card shows the values of its tags, "—" for the one that does not exist, and a normal state in grey', async ({
@@ -32,6 +35,66 @@ test('the card shows the values of its tags, "—" for the one that does not exi
   await expect(c.locator('.pri')).toHaveCount(0);
   await expect(c).toHaveAccessibleName(/T-1, culture tank\. Normal\. Dissolved O₂ 9\.1 mg\/L/);
   await expect(pump(page).locator('.state')).toHaveText('Stopped');
+});
+
+// dark theme (the demo's), tokens.css: --eq-run, --eq-stop, --eq-water, --eq-o2, --hmi-normal, --hmi-alarm-3, --hmi-alarm-2
+const RUN = 'rgb(52, 211, 153)';
+const STOP = 'rgb(138, 146, 157)';
+const WATER = 'rgb(59, 156, 246)';
+const O2 = 'rgb(96, 165, 250)';
+const GREY = 'rgb(142, 152, 164)';
+const AMBER = 'rgb(253, 176, 34)';
+const RED = 'rgb(240, 68, 56)';
+const P2 = 'rgb(247, 144, 9)';
+
+test('classic is the default: the state in colour (running green, stopped grey), blue water and the ink of each quantity', async ({
+  page,
+  request,
+}) => {
+  const c = tank(page);
+  await expect(c).toHaveAttribute('data-eq', 'classic'); // the node has no `theme`
+  await expect(c.locator('.state')).toHaveCSS('color', RUN);
+  await expect(c.locator('.lvl')).toHaveCSS('fill', WATER);
+  await expect(c.locator('.eb .mk')).toHaveCSS('background-color', O2);
+  await expect(c.locator('.eb .tick:not(.x)').first()).toHaveCSS('background-color', AMBER); // limit ticks always visible
+  await expect(c.locator('.eb .tick.x').first()).toHaveCSS('background-color', RED);
+  await expect(c.locator('.big span')).toHaveCSS('color', O2); // the unit takes the ink
+  await expect(pump(page).locator('.state')).toHaveCSS('color', STOP);
+  await inject(request, 'e2e_eq_run');
+  await expect(pump(page).locator('.state')).toHaveText('Running');
+  await expect(pump(page).locator('.state')).toHaveCSS('color', RUN);
+  await expect(pump(page).locator('svg.run')).toHaveCount(1);
+});
+
+test('theme isa101 is grey: no state colour, the water and the marker are not coloured', async ({ page }) => {
+  const c = grey(page);
+  await expect(c).not.toHaveAttribute('data-eq', /.*/);
+  await expect(c.locator('.state')).toHaveText('Normal');
+  await expect(c.locator('.state')).toHaveCSS('color', 'rgb(138, 146, 157)'); // --muted, as before the colour style
+  await expect(c.locator('.lvl')).toHaveCSS('fill', GREY); // --hmi-normal
+  await expect(c.locator('.eb .mk')).not.toHaveCSS('background-color', O2);
+  await expect(c.locator('.big span')).toHaveCSS('color', 'rgb(138, 146, 157)');
+});
+
+test('an alarm stays the loudest thing in classic: its own colour, badge and full stripe, and no data is grey', async ({
+  page,
+  request,
+}) => {
+  const c = tank(page);
+  const normalShadow = await c.evaluate((el) => getComputedStyle(el).boxShadow);
+  await inject(request, 'e2e_eq_low');
+  await expect(c).toHaveClass(/alarm/);
+  await expect(c).toHaveAttribute('data-eq', 'classic');
+  await expect(c.locator('.state')).toHaveCSS('color', P2);
+  await expect(c.locator('.pri')).toHaveText('P2');
+  await expect(c.locator('.lvl')).toHaveCSS('fill', WATER); // the water stays; the alarm is not in the water
+  expect(await c.evaluate((el) => getComputedStyle(el).boxShadow)).not.toBe(normalShadow); // the stripe and the ring
+  expect(await c.evaluate((el) => getComputedStyle(el).boxShadow)).toMatch(/0px 0px 0px 1px inset/); // the ring
+  await inject(request, 'e2e_eq_bad');
+  await expect(c).not.toHaveAttribute('data-eq', /.*/); // no data is grey, not green
+  await expect(c.locator('.state')).toHaveCSS('color', 'rgb(138, 146, 157)');
+  await expect(c).toHaveCSS('border-style', 'dashed');
+  await expect(c.locator('.lvl')).not.toHaveCSS('fill', WATER);
 });
 
 test('a limit violation turns the card abnormal (priority and words), and bad quality is no data, not an alarm', async ({

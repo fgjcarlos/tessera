@@ -1,11 +1,12 @@
 <script>
   // An analog bar (ISA-101): the scale of a signal with its normal band and limit ticks, and the value as a marker.
   // The ticks are grey until the value is beyond them: colour only asks for attention (priority 2 beyond a lolo/hihi
-  // limit, 3 beyond a lo/hi one). `scale` adds the numbers under the bar (faceplate).
+  // limit, 3 beyond a lo/hi one). In the classic theme (`[data-eq]`, tokens.css) the normal band is green, the ticks are
+  // always amber (lo, hi) or red (lolo, hihi) and the marker has the `--ink` of its quantity (set by the card).
   import { fraction, fmtVal, priVar } from './equipment.js';
 
   /** def: a signal definition (equipment.js); ev: its evaluation */
-  let { def, ev, scale = false } = $props();
+  let { def, ev } = $props();
   const pct = (v) => `${(fraction(def, v) * 100).toFixed(2)}%`;
   const keys = ['lolo', 'lo', 'hi', 'hihi'];
   const ticks = $derived(
@@ -23,15 +24,13 @@
       : null,
   );
   const shown = $derived(ev.status === 'good' || ev.status === 'stale');
-  const name = { lolo: 'LL', lo: 'L', hi: 'H', hihi: 'HH' };
-  const limits = $derived(ticks.map((t) => `${name[t.k]} ${fmtVal(def, def[t.k])}`).join(' · '));
 </script>
 
 <div class="eb">
   <div class="track" class:none={!shown} role="img" aria-label="{def.label} {fmtVal(def, ev.v)} {def.unit ?? ''}">
     {#if band}<i class="band" style:left={band.left} style:right={band.right}></i>{/if}
     {#each ticks as t (t.k)}
-      <i class="tick" class:hot={t.color} style:--tc={t.color}></i>
+      <i class="tick" class:hot={t.color} class:x={t.k.length === 4} style:left={t.at} style:--tc={t.color}></i>
     {/each}
     {#if shown}
       <i
@@ -42,11 +41,6 @@
       ></i>
     {/if}
   </div>
-  {#if scale}
-    <div class="scale num">
-      <span>{fmtVal(def, def.min)}</span><span>{limits}</span><span>{fmtVal(def, def.max)}</span>
-    </div>
-  {/if}
 </div>
 
 <style>
@@ -89,7 +83,7 @@
     width: 2px;
     height: 18px;
     margin-left: -1px;
-    background: var(--mc, var(--fg));
+    background: var(--mc, var(--ink, var(--fg)));
     transition: left 0.6s cubic-bezier(0.16, 1, 0.3, 1);
   }
   .mk::after {
@@ -100,19 +94,11 @@
     width: 9px;
     height: 6px;
     margin-left: -4.5px;
-    background: var(--mc, var(--fg));
+    background: var(--mc, var(--ink, var(--fg)));
     clip-path: polygon(50% 0, 100% 100%, 0 100%);
   }
   .mk.stale {
     opacity: 0.45;
-  }
-  .scale {
-    display: flex;
-    justify-content: space-between;
-    gap: 8px;
-    margin-top: 10px;
-    font-size: 10.5px;
-    color: var(--muted);
   }
   @media (prefers-reduced-motion: reduce) {
     .mk {

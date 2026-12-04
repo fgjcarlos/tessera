@@ -196,3 +196,94 @@ test('trendGeometry: a short history fills the width (the window shrinks to the 
   // steady values inside the band: the band is more than the line, so the range was widened to show it whole
   assert.ok(g.band.h > 20);
 });
+
+// ------------------------------------------------------------------------------------------ colour style (T2)
+const tokens = () =>
+  require('node:fs').readFileSync(require('node:path').join(__dirname, '../ui/src/tokens.css'), 'utf8');
+// the declarations of one theme block of tokens.css: { '--eq-run': '#34d399', … }
+const block = (css, selector) => {
+  const body = css.slice(css.indexOf(selector)).match(/\{([^}]*)\}/)[1];
+  return Object.fromEntries([...body.matchAll(/(--[\w-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]));
+};
+const lum = (hex) => {
+  const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+  const [r, g, b] = c.map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+const contrast = (a, b) => {
+  const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+};
+
+test('themeOf: classic (colour) is the default, only isa101 is the grey look; anything else is classic', async () => {
+  const { themeOf } = await load();
+  assert.equal(themeOf('isa101'), 'isa101');
+  for (const t of ['classic', undefined, null, '', 'ISA101', 42, {}]) assert.equal(themeOf(t), 'classic');
+});
+
+test('ink: one ink per quantity, a token of the classic theme; none for booleans, and no two quantities share one', async () => {
+  const { KINDS, signalsFor } = await load();
+  const ink = (kind, k) => signalsFor(kind, {})[k].ink;
+  assert.deepEqual(
+    ['O2', 'Temp', 'Level'].map((k) => ink('tank', k)),
+    ['var(--eq-o2)', 'var(--eq-temp)', 'var(--eq-level)'],
+  );
+  assert.deepEqual(
+    ['Speed', 'Current'].map((k) => ink('pump', k)),
+    ['var(--eq-speed)', 'var(--eq-current)'],
+  );
+  for (const [kind, k] of [
+    ['tank', 'Feed'],
+    ['pump', 'Run'],
+    ['pump', 'Fault'],
+  ])
+    assert.equal(ink(kind, k), undefined);
+  assert.equal(signalsFor('tank', { O2: { lo: 7 } }).O2.ink, 'var(--eq-o2)', 'the node limits do not drop it');
+  const inks = Object.values(KINDS).flatMap((k) =>
+    Object.values(k.signals)
+      .map((d) => d.ink)
+      .filter(Boolean),
+  );
+  assert.equal(new Set(inks).size, inks.length);
+});
+
+test('stateTone: classic colours a normal state (running green, stopped grey, a tank in service green); abnormal and no data keep the alarm / grey colours; isa101 is today', async () => {
+  const { signalsFor, summarize, stateTone, priVar } = await load();
+  const tone = (theme, kind, tags) => stateTone(theme, kind, summarize(kind, signalsFor(kind, {}), tags));
+  const ok = { O2: { v: 9 }, Temp: { v: 14 }, Level: { v: 70 } };
+  assert.equal(tone('classic', 'tank', ok), 'var(--eq-run)');
+  assert.equal(tone('classic', 'pump', { Run: { v: true }, Speed: { v: 60 } }), 'var(--eq-run)');
+  assert.equal(tone('classic', 'pump', { Run: { v: false }, Speed: { v: 0 } }), 'var(--eq-stop)');
+  assert.equal(tone('classic', 'pump', { Speed: { v: 0 } }), 'var(--eq-stop)', 'no Run tag: not running');
+  // abnormal always wins over the normal colour, in both looks
+  for (const theme of ['classic', 'isa101']) {
+    assert.equal(tone(theme, 'pump', { Run: { v: true }, Fault: { v: true }, Speed: { v: 60 } }), priVar(1));
+    assert.equal(tone(theme, 'tank', { ...ok, O2: { v: 6.2 } }), priVar(3));
+    assert.equal(tone(theme, 'tank', { ...ok, Level: { v: 96 } }), priVar(2));
+    assert.equal(tone(theme, 'tank', {}), 'var(--hmi-normal)', 'no data is grey');
+    assert.equal(tone(theme, 'tank', { O2: { v: 9, q: 'stale' } }), 'var(--hmi-normal)', 'stale is grey');
+  }
+  // isa101: the grey of today whatever the state
+  assert.equal(tone('isa101', 'tank', ok), 'var(--hmi-normal)');
+  assert.equal(tone('isa101', 'pump', { Run: { v: true }, Speed: { v: 60 } }), 'var(--hmi-normal)');
+  // a normal card never wears an alarm colour
+  const alarms = [1, 2, 3, 4].map(priVar);
+  for (const t of [tone('classic', 'tank', ok), tone('classic', 'pump', { Run: { v: false } })])
+    assert.ok(!alarms.includes(t));
+});
+
+test('tokens: every --eq-* the colour style uses exists in the dark and the light theme, and the ones used as text pass AA on the card', async () => {
+  const { KINDS } = await load();
+  const css = tokens();
+  const themes = { dark: block(css, ':root,'), light: block(css, "[data-theme='light'] {") };
+  const used = new Set(['run', 'stop', 'water', 'band']);
+  for (const k of Object.values(KINDS))
+    for (const d of Object.values(k.signals)) if (d.ink) used.add(d.ink.match(/--eq-([\w-]+)/)[1]);
+  for (const [name, t] of Object.entries(themes)) {
+    for (const u of used) assert.ok(t[`--eq-${u}`], `--eq-${u} is missing in ${name}`);
+    for (const u of [...used].filter((x) => x !== 'water' && x !== 'band')) {
+      const r = contrast(t[`--eq-${u}`], t['--surface']);
+      assert.ok(r >= 4.5, `--eq-${u} is ${r.toFixed(2)}:1 on the ${name} card, AA text needs 4.5`);
+    }
+  }
+});

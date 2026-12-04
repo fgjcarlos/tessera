@@ -480,7 +480,7 @@ export const CATALOG = {
       output:
         'pump only: when an operator confirms Start or Stop in the faceplate: { item: prefix, action: "start" | "stop", value: true | false }, topic = the node topic or <prefix>/Run, _client.id = that browser. A tank has no commands',
     },
-    props: { label: 'T101', kind: 'tank', prefix: 'RAS1/T101' },
+    props: { label: 'T101', kind: 'tank', prefix: 'RAS1/T101', theme: 'classic' }, // a node saved without `theme` is classic
     sample: () => ({
       tags: {
         'RAS1/T101/O2': { v: 9.1 },
@@ -894,6 +894,16 @@ export const FIELDS = {
       type: 'text',
       group: 'Content',
       placeholder: 'RAS1/T101',
+    },
+    {
+      key: 'theme',
+      label: 'Theme',
+      type: 'segmented',
+      group: 'Appearance',
+      options: [
+        { value: 'classic', label: 'Classic' },
+        { value: 'isa101', label: 'ISA-101' },
+      ],
     },
     topic,
   ],

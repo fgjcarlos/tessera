@@ -64,6 +64,27 @@
     "wires": [["e2e_eq_store"]]
   },
   {
+    "id": "e2e_eq_grey",
+    "type": "tessera-equipment",
+    "z": "e2e_eq_tab",
+    "page": "e2e_eq_page",
+    "label": "T-2",
+    "kind": "tank",
+    "prefix": "EQE/T1",
+    "theme": "isa101",
+    "limits": {},
+    "topic": "",
+    "order": 2,
+    "col": 6,
+    "row": 0,
+    "width": 3,
+    "height": 2,
+    "region": "main",
+    "x": 520,
+    "y": 260,
+    "wires": [[]]
+  },
+  {
     "id": "e2e_eq_ok",
     "type": "inject",
     "z": "e2e_eq_tab",
@@ -80,6 +101,25 @@
     "payloadType": "json",
     "x": 160,
     "y": 100,
+    "wires": [["e2e_eq_tags"]]
+  },
+  {
+    "id": "e2e_eq_run",
+    "type": "inject",
+    "z": "e2e_eq_tab",
+    "name": "pump running",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "payload": "{\"P1/Run\":true,\"P1/Speed\":60,\"P1/Current\":21}",
+    "payloadType": "json",
+    "x": 160,
+    "y": 220,
     "wires": [["e2e_eq_tags"]]
   },
   {

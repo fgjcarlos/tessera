@@ -1,6 +1,8 @@
 <script>
-  // Equipment card (HMI spike #118, ISA-101): one piece of equipment from a tag prefix. Grey when normal; colour only for
-  // what is abnormal (a limit, a fault, no data). Clicking it opens the faceplate, its own chunk (EquipmentFaceplate).
+  // Equipment card (HMI spike #118, ISA-101): one piece of equipment from a tag prefix. Theme `classic` (the default)
+  // colours the state, the water and one ink per quantity; `isa101` is grey when normal. Either way what is abnormal
+  // (a limit, a fault) keeps its alarm colours and no data or stale is grey and dashed, so it stands out from a normal
+  // card. Clicking it opens the faceplate, its own chunk (EquipmentFaceplate).
   // The trends come from a short history kept here, in the browser (nothing is stored on the server).
   import { untrack } from 'svelte';
   import {
@@ -12,6 +14,8 @@
     fraction,
     pushSample,
     priVar,
+    themeOf,
+    stateTone,
   } from '../lib/equipment.js';
   import EquipmentGlyph from '../lib/EquipmentGlyph.svelte';
   import EquipmentBar from '../lib/EquipmentBar.svelte';
@@ -30,9 +34,11 @@
   const prim = $derived(sigs[table.primary]);
   const pev = $derived(sum.evals[table.primary]);
   const alarm = $derived(sum.kind === 'alarm');
-  const color = $derived(priVar(sum.pri));
-  const level = $derived(sum.evals.Level?.v === undefined ? undefined : fraction(sigs.Level, sum.evals.Level.v));
   const noData = $derived(sum.kind === 'bad');
+  // the colour style only in a normal or alarm state: no data and stale are grey in both themes
+  const th = $derived(themeOf(p.theme) === 'classic' && (sum.kind === 'normal' || alarm) ? 'classic' : undefined);
+  const color = $derived(stateTone(th, kind, sum));
+  const level = $derived(sum.evals.Level?.v === undefined ? undefined : fraction(sigs.Level, sum.evals.Level.v));
 
   // History in the browser: a sample per change, 5 minutes on screen (equipment.js). `since` is when each limit was
   // crossed, for the faceplate. Neither is reactive state: `now` tells the drawings to look again.
@@ -92,7 +98,9 @@
   class:alarm
   class:nodata={noData}
   class:stale={sum.kind === 'stale'}
+  data-eq={th}
   style:--c={color}
+  style:--ink={th && prim.ink}
   role="button"
   tabindex="0"
   aria-haspopup="dialog"
@@ -110,7 +118,7 @@
     {/if}
   </header>
   <div class="body">
-    <EquipmentGlyph {kind} {level} running={!!sum.evals.Run?.v} pri={sum.pri} quiet={noData} />
+    <EquipmentGlyph {kind} {level} running={!!sum.evals.Run?.v} pri={sum.pri} tone={color} quiet={noData} />
     <div class="main">
       <div class="lab">{prim.label}</div>
       <div class="big num" class:dim={pev.status !== 'good'} style:color={pev.pri ? priVar(pev.pri) : undefined}>
@@ -124,7 +132,7 @@
   <div class="row">
     {#each table.row as k (k)}
       {@const e = sum.evals[k]}
-      <span>
+      <span style:--ink={th && sigs[k].ink}>
         <i class="rl">{sigs[k].label}</i>
         <b class="num" class:dim={e.status !== 'good'} style:color={e.pri ? priVar(e.pri) : undefined}>
           {fmtVal(sigs[k], e.v)}{#if !sigs[k].bool && e.v !== undefined}<small>{sigs[k].unit}</small>{/if}
@@ -133,12 +141,18 @@
     {/each}
   </div>
   <div class="trend" class:dim={noData}>
-    <EquipmentTrend samples={series} def={prim} {now} span={HISTORY_SPAN} color={alarm ? color : 'var(--muted)'} />
+    <EquipmentTrend
+      samples={series}
+      def={prim}
+      {now}
+      span={HISTORY_SPAN}
+      color={alarm ? color : 'var(--ink, var(--muted))'}
+    />
   </div>
 </div>
 
 {#if open && Faceplate}
-  <Faceplate {w} {kind} {prefix} {title} {sigs} {sum} {hist} {since} {now} onclose={close} />
+  <Faceplate {w} {kind} {prefix} {title} {sigs} {sum} {hist} {since} {now} {th} tone={color} onclose={close} />
 {/if}
 
 <style>
@@ -249,7 +263,7 @@
     font-size: 12px;
     font-weight: 550;
     letter-spacing: 0;
-    color: var(--muted);
+    color: var(--ink, var(--muted));
   }
   .dir {
     align-self: center;
@@ -293,7 +307,7 @@
     margin-left: 3px;
     font-size: 11px;
     font-weight: 500;
-    color: var(--muted);
+    color: var(--ink, var(--muted));
   }
   .trend {
     align-self: end;
