@@ -246,7 +246,13 @@ function init(RED) {
     shown: (tag) => (tag.quality === 'bad' ? 'bad' : tag.stale ? 'stale' : null),
     // With `tags()` (several tags per widget) the widget gets it per tag through spec.quality, and the tile keeps no veil.
     show(w, quality, name) {
-      if (w.multiTag) return w.onQuality(w, name, quality);
+      if (w.multiTag) {
+        try {
+          return w.onQuality(w, name, quality);
+        } catch (err) {
+          return w.node.error(err); // a buggy quality() must not stop the update of the other widgets bound to the tag
+        }
+      }
       w.def.props.quality = quality; // like msg.ui: a browser opened later gets it in init
       hub.broadcast({ t: 'props', id: w.node.id, props: { quality } });
     },
@@ -595,6 +601,17 @@ function init(RED) {
       };
       if (spec.event) w.onEvent = (ev, value, clientId) => spec.event(ev, value, w, clientId);
 
+      // tags() runs before the widget is registered: if it throws, nothing is left behind
+      let names = [];
+      if (spec.input && typeof spec.tags === 'function') {
+        const list = spec.tags(config);
+        names = [
+          ...new Set((Array.isArray(list) ? list : []).filter((n) => typeof n === 'string').map((n) => n.trim())),
+        ];
+        w.multiTag = true;
+        w.onQuality = spec.quality || (() => {});
+      } else if (spec.input && typeof config.tag === 'string') names = [config.tag.trim()];
+      names = names.filter(Boolean);
       hub.widgets.set(node.id, w);
       hub.scheduleInit();
 
@@ -622,16 +639,6 @@ function init(RED) {
       // Optional tags (#158): the hub feeds the widget their values, now if a tag already has one (e.g. after a deploy).
       // `tags(config)` (a list, deduplicated) replaces the single `config.tag` and moves the quality to spec.quality per tag.
       // A widget without input() (button, section) ignores payload, so a `tag` there (hand-edited flow) is ignored too.
-      let names = [];
-      if (spec.input && typeof spec.tags === 'function') {
-        const list = spec.tags(config);
-        names = [
-          ...new Set((Array.isArray(list) ? list : []).filter((n) => typeof n === 'string').map((n) => n.trim())),
-        ];
-        w.multiTag = true;
-        w.onQuality = spec.quality || (() => {});
-      } else if (spec.input && typeof config.tag === 'string') names = [config.tag.trim()];
-      names = names.filter(Boolean);
       for (const tag of names) {
         if (!hub.tagBindings.has(tag)) hub.tagBindings.set(tag, new Set());
         hub.tagBindings.get(tag).add(w);

@@ -73,6 +73,23 @@ before(async () => {
     },
     quality: (w, name, q) => rec(w).quality.push([name, q]),
   });
+  defineWidget('tessera-multi-throwq', {
+    props: () => ({}),
+    initial: () => null,
+    tags: (config) => config.names,
+    input: () => {},
+    quality() {
+      throw new Error('bad quality()');
+    },
+  });
+  defineWidget('tessera-multi-throwtags', {
+    props: () => ({}),
+    initial: () => null,
+    tags() {
+      throw new Error('bad tags()');
+    },
+    input: () => {},
+  });
   defineWidget('tessera-multi-nq', {
     props: () => ({}),
     initial: () => ({ tags: {} }),
@@ -178,6 +195,26 @@ test('multi-tag: close unbinds every name and stops the feed', async () => {
   assert.equal(bound('PLC1/U2'), undefined);
   await input(tags, { payload: { U1: 1, U2: 1 }, quality: 'bad' });
   assert.deepEqual(calls[w.id], undefined);
+});
+
+test('multi-tag: a throwing quality() is reported on its node and does not stop the update for the other widgets', async () => {
+  const bad = multi(['PLC1/TQ'], 'tessera-multi-throwq');
+  const errors = [];
+  bad.error = (e) => errors.push(e.message); // the fake node.error rethrows; a real one logs
+  const ok = multi(['PLC1/TQ']);
+  await input(tags, { payload: { TQ: 1 } });
+  await input(tags, { payload: { TQ: 1 }, quality: 'bad' }); // must not reject
+  assert.deepEqual(calls[ok.id].quality, [['PLC1/TQ', 'bad']]);
+  assert.deepEqual(errors, ['bad quality()']);
+  await input(tags, { payload: { TQ: 1 }, quality: 'good' });
+  assert.deepEqual(calls[ok.id].quality.pop(), ['PLC1/TQ', null]);
+});
+
+test('multi-tag: a throwing tags() fails the creation and leaves nothing registered', () => {
+  const before = hubRef.widgets.size;
+  assert.throws(() => multi(['PLC1/TT'], 'tessera-multi-throwtags'), /bad tags\(\)/);
+  assert.equal(hubRef.widgets.size, before);
+  assert.equal(bound('PLC1/TT'), undefined);
 });
 
 test('PRESERVE: a widget with the single config.tag keeps the state and the whole-tile props.quality', async () => {
