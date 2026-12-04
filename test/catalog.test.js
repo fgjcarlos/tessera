@@ -47,7 +47,7 @@ test('synoptic (#112): the hmi category, set tessera-hmi, minimal fields, and a 
   assert.ok(s.messages.input && s.messages.output);
   assert.deepEqual(
     FIELDS.synoptic.map((f) => f.key),
-    ['label', 'topic'],
+    ['label', 'topic', 'zoom'],
   );
   assert.equal(newWidget('synoptic', 'p1', 'new-1').props.diagram, undefined, 'the diagram is not a catalog prop');
   const r = cleanDiagram(SAMPLE_DIAGRAM);

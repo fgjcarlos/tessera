@@ -457,7 +457,7 @@ export const CATALOG = {
       output:
         'when an operator uses a command: { item, action, value } with action set (the fixed value, or a number typed by the operator within min/max), toggle (the opposite of the tag value; refused without good data), pulse (value, then the opposite after ms, default 500, max 10000) or goto (no message); _client.id is that browser',
     },
-    props: { label: 'Synoptic' },
+    props: { label: 'Synoptic', zoom: false },
     sample: () => ({
       tags: { 'PLC1/Tank1_Level': { v: 68 }, 'PLC1/P101_Run': { v: true }, 'PLC1/V101_Open': { v: false } },
     }),
@@ -903,7 +903,11 @@ const passthru = {
 
 export const FIELDS = {
   // the diagram is edited as JSON in the Node-RED dialog until the visual editor (#114)
-  synoptic: [{ ...label, placeholder: 'optional' }, topic],
+  synoptic: [
+    { ...label, placeholder: 'optional' },
+    topic,
+    { key: 'zoom', label: 'Zoom and pan controls', type: 'toggle', group: 'Behaviour' },
+  ],
   equipment: [
     label,
     {

@@ -1,23 +1,10 @@
 <script module>
   // A symbol of the synoptic library (ui/symbols/core, S2) as the picture of an equipment card. Its own chunk: a tank
-  // or pump card draws its glyph inline (EquipmentGlyph) and never loads this. The SVGs are fetched once per id.
-  import { iconConfig } from './Icon.svelte';
+  // or pump card draws its glyph inline (EquipmentGlyph) and never loads this. The SVGs are fetched once per id (lib/symbol-load.js).
+  import { loadSymbol } from './symbol-load.js';
 
-  const cache = new Map();
-  const load = (name) => {
-    if (!cache.has(name))
-      cache.set(
-        name,
-        /^[a-z][a-z0-9-]*$/.test(name)
-          ? fetch(`${iconConfig.base.replace(/icons\/$/, '')}symbols/core/${name}.svg`)
-              .then((r) => (r.ok ? r.text() : ''))
-              .then((t) => t.match(/<svg[^>]*viewBox="([^"]+)"[^>]*>([\s\S]*)<\/svg>/))
-              .then((m) => (m ? { vb: m[1], inner: m[2] } : null))
-              .catch(() => null)
-          : Promise.resolve(null),
-      );
-    return cache.get(name);
-  };
+  // the id is checked: it comes from the node's config
+  const load = (name) => (/^[a-z][a-z0-9-]*$/.test(name) ? loadSymbol(`core/${name}`) : Promise.resolve(null));
 </script>
 
 <script>

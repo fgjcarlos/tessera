@@ -158,6 +158,27 @@ test('a toggle command sends the opposite of the tag, and is refused without goo
   expect(await outputs(request)).toEqual([]);
 });
 
+// S4 (HMI alignment): the zoom and pan controls are a per-node option, off by default (e2e_sig); e2e_syn has `zoom: true`.
+test('a synoptic without the zoom option has no buttons and the wheel and drag leave the diagram fitted', async ({
+  page,
+}) => {
+  await page.goto('/tessera/#/signature');
+  const fit = 'translate(0 0) scale(1)';
+  const cellSig = page.locator('[data-cell="e2e_sig"]');
+  const stageSig = cellSig.locator('.sy > svg > g');
+  await expect(stageSig).toHaveAttribute('transform', fit);
+  await expect(cellSig.getByRole('button', { name: /Zoom|Fit to tile/ })).toHaveCount(0);
+  await expect(cellSig.locator('.sy-zoom')).toHaveCount(0);
+  const svg = cellSig.locator('.sy > svg');
+  await svg.hover({ position: { x: 150, y: 60 } });
+  await page.mouse.wheel(0, -400);
+  await page.mouse.down();
+  await page.mouse.move(250, 150, { steps: 5 });
+  await page.mouse.up();
+  await page.waitForTimeout(300);
+  await expect(stageSig).toHaveAttribute('transform', fit);
+});
+
 test('double-click on the background fits the diagram after zooming', async ({ page }) => {
   const fit = 'translate(0 0) scale(1)';
   await expect(stage(page)).toHaveAttribute('transform', fit);

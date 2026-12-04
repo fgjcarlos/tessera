@@ -71,6 +71,7 @@ module.exports = function (RED) {
         label: c.label || '',
         diagram: r.diagram ? `synoptic/${encodeURIComponent(c.id)}.json?v=${r.hash}` : '',
         error: r.error || '',
+        zoom: c.zoom === true, // saved before the option = off (the widget is unreleased); controls, wheel and pinch
       };
     },
     initial: () => ({ tags: {} }),

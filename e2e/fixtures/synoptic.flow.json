@@ -40,6 +40,7 @@
     "page": "e2e_syn_page",
     "label": "Plant",
     "topic": "syn",
+    "zoom": true,
     "diagram": {
       "v": 1,
       "canvas": {

@@ -103,8 +103,9 @@ test('synoptic (#112): in the hmi set, no `tag`, a diagram object in its config,
   assert.equal('tag' in w.config, false);
   assert.deepEqual(
     w.fields.map((f) => f.prop),
-    ['label', 'topic'],
+    ['label', 'topic', 'zoom'],
   );
+  assert.deepEqual(w.config.zoom, { default: false });
   assert.match(w.messages.input, /msg\.payload/);
   assert.match(w.messages.output, /\{ item, action, value \}.*set.*toggle.*pulse.*goto/s);
   assert.ok(c.categories.some((x) => x.id === 'hmi'));

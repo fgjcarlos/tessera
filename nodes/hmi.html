@@ -24,6 +24,7 @@
       topic: { value: '' },
       region: { value: 'main' },
       diagram: { value: {} },
+      zoom: { value: false },
     },
     inputs: 1,
     outputs: 1,
@@ -279,6 +280,7 @@
   <div data-tessera-rows></div>
   <div class="form-row"><label for="node-input-topic">Topic</label><input type="text" id="node-input-topic" placeholder="msg.topic of the commands"></div>
   <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
+  <div class="form-row"><label>&nbsp;</label><label for="node-input-zoom" style="width:auto"><input type="checkbox" id="node-input-zoom" style="width:auto"> Zoom and pan controls</label></div>
   <div class="form-row" style="margin-bottom:4px"><label style="width:auto">Diagram (JSON)</label> <span id="node-input-diagram-status" style="opacity:.85"></span></div>
   <div class="form-row node-text-editor-row"><div style="height:250px;min-height:150px" class="node-text-editor" id="node-input-diagram-editor"></div></div>
 </script>
@@ -290,6 +292,7 @@
     <dt class="optional">ui <span class="property-type">object</span></dt>
     <dd>Overrides a widget property, like in any widget (e.g. <code>{ label }</code>).</dd>
   </dl>
+  <p><b>Zoom and pan controls</b> (off by default, also for nodes saved before the option): the diagram stays fitted to the tile, like a fixed operator screen. Turn it on for a large P&amp;ID to get the zoom buttons, the wheel, pinch, drag to pan and double-click to fit. <code>msg.ui.zoom</code> switches it at run time.</p>
   <p><code>msg.payload</code> on the wire is <b>not</b> data here: the synoptic takes its values only from tags. Every tag its diagram binds (<code>bind.*.tag</code>) or commands (<code>cmd.tag</code>) is followed; tags with bad quality or not updated in time show as no data on their own symbol, not on the whole tile.</p>
   <h3>Outputs</h3>
   <dl class="message-properties">

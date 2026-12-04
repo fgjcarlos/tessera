@@ -409,6 +409,19 @@ test('node: a value already in the table is in the state at creation; msg.payloa
   n.emit('close');
 });
 
+// S4 (HMI alignment): the zoom and pan controls are a per-node option, off by default (also for a node saved before it)
+test('node: `zoom` is a prop, false unless the config says true, and msg.ui overrides it', async () => {
+  const off = syn(diagramOf([]));
+  assert.equal(propsOf(off).zoom, false);
+  assert.equal(propsOf(syn(diagramOf([]), { zoom: false })).zoom, false);
+  assert.equal(propsOf(syn(diagramOf([]), { zoom: 'true' })).zoom, false, 'only a real true turns it on');
+  const on = syn(diagramOf([]), { zoom: true });
+  assert.equal(propsOf(on).zoom, true);
+  await input(off, { ui: { zoom: true } });
+  assert.equal(propsOf(off).zoom, true);
+  assert.equal(propsOf(off).label, 'Plant', 'the other props stay');
+});
+
 test('node: props carry the label and the diagram URL synoptic/<id>.json?v=<hash>; a new node has an empty diagram', () => {
   const a = syn(diagramOf([{ id: 'a', type: 'text', x: 0, y: 0, text: 'A' }]));
   const b = syn(diagramOf([{ id: 'a', type: 'text', x: 0, y: 0, text: 'B' }]));

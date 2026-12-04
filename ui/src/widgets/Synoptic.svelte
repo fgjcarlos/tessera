@@ -1,12 +1,12 @@
 <script module>
   // Synoptic (#112, DESIGN.md "HMI: sinópticos"): an SVG diagram bound to the tag table. Diagrams are cached by URL (it
-  // carries the content hash) and symbols by id, shared by every synoptic on the page.
+  // carries the content hash) and symbols by id (lib/symbol-load.js), shared by every synoptic on the page.
   import { iconConfig } from '../lib/Icon.svelte';
+  import { loadSymbol } from '../lib/symbol-load.js';
 
   // Everything is relative to the dashboard, which is also where the icons are (the docs site sets their base).
   const base = () => iconConfig.base.replace(/icons\/$/, '');
   const diagrams = new Map();
-  const symbols = new Map();
 
   function loadDiagram(url) {
     if (!diagrams.has(url))
@@ -19,33 +19,6 @@
       );
     // a failure is not cached: the next render retries
     return diagrams.get(url).catch((e) => (diagrams.delete(url), Promise.reject(e)));
-  }
-
-  // `<pack>/<name>` → { vb, inner } of its SVG, or null when it does not exist (a pack was uninstalled): a box with its id
-  function loadSymbol(sym) {
-    if (!symbols.has(sym))
-      symbols.set(
-        sym,
-        fetch(`${base()}symbols/${sym}.svg`)
-          .then((r) => (r.ok ? r.text() : ''))
-          .then((svg) => {
-            const m = svg.match(/<svg[^>]*viewBox="([^"]+)"[^>]*>([\s\S]*)<\/svg>/);
-            // the root's paint (fill, stroke, width) is the symbol's: it moves to the nested svg
-            const at = (n) => svg.match(new RegExp(`<svg[^>]*\\s${n}="([^"]*)"`))?.[1];
-            return m
-              ? {
-                  vb: m[1],
-                  inner: m[2],
-                  fill: at('fill'),
-                  stroke: at('stroke'),
-                  sw: at('stroke-width'),
-                  par: at('preserveAspectRatio'),
-                }
-              : null;
-          })
-          .catch(() => null),
-      );
-    return symbols.get(sym);
   }
 
   // State signature B · Rail (#113, S10): its own chunk (code and CSS), requested by the first item that needs it
@@ -232,6 +205,11 @@
   // screen pixels per canvas unit: a stretched shape (non-scaling stroke) keeps its contour at 2 units by it
   const px = $derived(Math.min(bw / cw, bh / ch) * view.k || 1);
   const fit = () => (view = { k: 1, x: 0, y: 0 });
+  // S4 (HMI alignment): the controls, wheel, pinch, drag and double-click are the node's `zoom` option, off by default (a
+  // fixed operator screen: the viewBox keeps the diagram fitted to the tile, also when it resizes)
+  $effect(() => {
+    if (!p.zoom) fit();
+  });
   function zoomAt(cx, cy, f) {
     const k = Math.min(12, Math.max(0.5, view.k * f));
     const q = new DOMPoint(cx, cy).matrixTransform(svg.getScreenCTM().inverse());
@@ -245,6 +223,7 @@
   function wheel(node) {
     // not `onwheel`: Svelte makes it passive and the page would scroll
     const h = (e) => {
+      if (!p.zoom) return; // the page scrolls
       e.preventDefault();
       zoomAt(e.clientX, e.clientY, Math.exp(-e.deltaY * (e.deltaMode ? 0.05 : 0.0015)));
     };
@@ -255,7 +234,7 @@
   let start = [0, 0];
   let moved = false; // a drag or a pinch: the click that follows is not a command
   function down(e) {
-    if (e.button) return;
+    if (e.button || !p.zoom) return;
     ptrs.set(e.pointerId, [e.clientX, e.clientY]);
     if (ptrs.size === 1) {
       start = [e.clientX, e.clientY];
@@ -347,7 +326,7 @@
         onpointermove={move}
         onpointerup={up}
         onpointercancel={up}
-        ondblclick={(e) => e.target.closest('[role=button]') || fit()}
+        ondblclick={(e) => p.zoom && (e.target.closest('[role=button]') || fit())}
       >
         <defs>
           <pattern id="sy-h-{w.id}" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
@@ -460,13 +439,15 @@
           {/each}
         </g>
       </svg>
-      <div class="sy-zoom">
-        <button type="button" aria-label="Zoom in" onclick={() => zoomBy(1.4)}><Icon name="plus" size={14} /></button>
-        <button type="button" aria-label="Zoom out" onclick={() => zoomBy(1 / 1.4)}>
-          <Icon name="minus" size={14} />
-        </button>
-        <button type="button" aria-label="Fit to tile" onclick={fit}><Icon name="maximize" size={14} /></button>
-      </div>
+      {#if p.zoom}
+        <div class="sy-zoom">
+          <button type="button" aria-label="Zoom in" onclick={() => zoomBy(1.4)}><Icon name="plus" size={14} /></button>
+          <button type="button" aria-label="Zoom out" onclick={() => zoomBy(1 / 1.4)}>
+            <Icon name="minus" size={14} />
+          </button>
+          <button type="button" aria-label="Fit to tile" onclick={fit}><Icon name="maximize" size={14} /></button>
+        </div>
+      {/if}
     {/if}
     {#if ask}
       <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
