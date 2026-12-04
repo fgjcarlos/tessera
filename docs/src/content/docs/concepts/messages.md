@@ -18,6 +18,8 @@ Sending a message with a `payload` sets the widget's value:
 
 The runtime **stores the last value**, so browsers that open the page later see it straight away.
 
+A value can also reach a widget by name instead of by wire: set the widget's `tag` and the runtime feeds it through this same `msg.payload` path. See [Tags](/tessera/guides/tags/).
+
 ## `msg.ui`: properties at runtime
 
 Any property you can set in the editor can be changed from a flow:

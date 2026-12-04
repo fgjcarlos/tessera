@@ -1,0 +1,123 @@
+[
+  { "id": "e2e_tg_tab", "type": "tab", "label": "e2e tags editor" },
+  {
+    "id": "e2e_tg_page",
+    "type": "tessera-page",
+    "base": "base",
+    "title": "Tags editor",
+    "path": "tags-editor",
+    "order": 10,
+    "layout": "grid"
+  },
+  {
+    "id": "e2e_tg_node",
+    "type": "tessera-tags",
+    "z": "e2e_tg_tab",
+    "name": "ED",
+    "staleTimeout": 0,
+    "x": 420,
+    "y": 100,
+    "wires": []
+  },
+  {
+    "id": "e2e_tg_alias",
+    "type": "tessera-tags",
+    "z": "e2e_tg_tab",
+    "name": "AL",
+    "staleTimeout": 0,
+    "aliases": [{ "topic": "ns=2;s=Tank1.Level", "name": "Tank1_Level" }],
+    "x": 420,
+    "y": 220,
+    "wires": []
+  },
+  {
+    "id": "e2e_tg_led",
+    "type": "tessera-status",
+    "z": "e2e_tg_tab",
+    "page": "e2e_tg_page",
+    "label": "Pump",
+    "style": "led",
+    "states": [
+      { "value": "true", "label": "On", "color": "success", "icon": "", "blink": false },
+      { "value": "false", "label": "Off", "color": "neutral", "icon": "", "blink": false }
+    ],
+    "tag": "",
+    "order": 0,
+    "width": 4,
+    "height": 1,
+    "x": 420,
+    "y": 160,
+    "wires": []
+  },
+  {
+    "id": "e2e_tg_off",
+    "type": "inject",
+    "z": "e2e_tg_tab",
+    "name": "Run false",
+    "props": [{ "p": "payload" }],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "payload": "{\"Run\":false}",
+    "payloadType": "json",
+    "x": 140,
+    "y": 100,
+    "wires": [["e2e_tg_node"]]
+  },
+  {
+    "id": "e2e_tg_on",
+    "type": "inject",
+    "z": "e2e_tg_tab",
+    "name": "Run true",
+    "props": [{ "p": "payload" }],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "payload": "{\"Run\":true}",
+    "payloadType": "json",
+    "x": 140,
+    "y": 140,
+    "wires": [["e2e_tg_node"]]
+  },
+  {
+    "id": "e2e_tg_big_gen",
+    "type": "function",
+    "z": "e2e_tg_tab",
+    "name": "120 tags",
+    "func": "const o = {};\nfor (let i = 1; i <= 120; i++) o['T' + String(i).padStart(3, '0')] = i;\nreturn { payload: o };",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 260,
+    "y": 300,
+    "wires": [["e2e_tg_big_node"]]
+  },
+  {
+    "id": "e2e_tg_big_node",
+    "type": "tessera-tags",
+    "name": "BIG",
+    "staleTimeout": 0,
+    "x": 420,
+    "y": 300,
+    "wires": [],
+    "z": "e2e_tg_tab"
+  },
+  {
+    "id": "e2e_tg_big",
+    "type": "inject",
+    "name": "120 tags",
+    "props": [{ "p": "payload" }],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "payload": "",
+    "payloadType": "date",
+    "x": 100,
+    "y": 300,
+    "wires": [["e2e_tg_big_gen"]],
+    "z": "e2e_tg_tab"
+  }
+]

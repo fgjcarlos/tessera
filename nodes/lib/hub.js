@@ -7,6 +7,7 @@
 // types that actually loaded, for the runtime catalog.json.
 
 const path = require('path');
+const { isDeepStrictEqual } = require('util');
 const fs = require('fs');
 const { WebSocketServer } = require('ws');
 const serveStatic = require('serve-static');
@@ -20,6 +21,132 @@ const { WIDGET_TYPE, REGIONS, PAGE_LAYOUTS, LIMITS, cleanHideOn, cellIn, clamp, 
 const REGION_IDS = Object.keys(REGIONS);
 
 const DIST = path.join(__dirname, '..', '..', 'dist');
+
+// ---------------------------------------------------------------- tag lists (#158 S6)
+// A list of known tags (name, source, type, unit, description), from the editor's CSV/JSON import or from a node's config.
+// Everything here is a trust boundary: it never throws, caps its input and says why a row was rejected.
+const LIST_MAX_CHARS = 1_000_000;
+const LIST_MAX_ROWS = 5000;
+const LIST_FIELDS = { name: 200, source: 500, type: 32, unit: 32, description: 500 }; // field -> max length
+const LIST_COLUMNS = Object.keys(LIST_FIELDS);
+
+// Strict RFC 4180 CSV with commas: a quote opens a field only at its start and is escaped by doubling.
+// -> { rows: string[][] } or { error }. A broken quote cannot be resynchronised, so it fails the whole import.
+function parseCsv(text) {
+  const rows = [];
+  let row = [];
+  let field = '';
+  let quoted = false;
+  let closed = false; // a quoted field just ended: only , or a line break may follow
+  const endField = () => {
+    row.push(field);
+    field = '';
+    closed = false;
+  };
+  const endRow = () => {
+    endField();
+    rows.push(row);
+    row = [];
+  };
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (quoted) {
+      if (c !== '"') field += c;
+      else if (text[i + 1] === '"') ((field += '"'), i++);
+      else ((quoted = false), (closed = true));
+    } else if (c === ',') endField();
+    else if (c === '\n' || c === '\r') {
+      if (c === '\r' && text[i + 1] === '\n') i++;
+      endRow();
+    } else if (closed) return { error: 'invalid CSV: text after a closing quote' };
+    else if (c === '"') {
+      if (field) return { error: 'invalid CSV: a quote inside an unquoted field' };
+      quoted = true;
+    } else field += c;
+  }
+  if (quoted) return { error: 'invalid CSV: a quote is never closed' };
+  if (field || row.length || closed) endRow();
+  return { rows };
+}
+
+// One raw row (an object, or an Error for a CSV row that was already bad) -> { tag } or { error }.
+function listRow(o) {
+  if (o instanceof Error) return { error: o.message };
+  if (!o || typeof o !== 'object' || Array.isArray(o)) return { error: 'not an object' };
+  const tag = {};
+  for (const [k, max] of Object.entries(LIST_FIELDS)) {
+    const v = o[k] ?? '';
+    if (typeof v !== 'string') return { error: `${k} must be text` };
+    tag[k] = v.trim();
+    if (tag[k].length > max) return { error: `${k} is longer than ${max} characters` };
+  }
+  // `source` is the topic or key a message uses for this tag (#158 S18): a control character can never match one
+  if (/[\x00-\x1f\x7f]/.test(tag.source)) return { error: 'source has control characters' };
+  if (!tag.source) delete tag.source; // a row without one keeps the old shape
+  return tag.name ? { tag } : { error: 'name is empty' };
+}
+
+// Raw rows -> { tags, rejected: [{ row (1-based), reason }], dropped }. Every path (import, node config) gets the same
+// caps: rows beyond LIST_MAX_ROWS are not read (`dropped` counts them). The first of a duplicate name, or of a duplicate source, wins.
+// With the name of the tags node, a leading `<node name>/` is removed first, so `Level` and `PLC1/Level` are the same tag.
+function cleanTagList(rows, nodeName = '') {
+  const tags = [];
+  const rejected = [];
+  const names = new Set();
+  const sources = new Set();
+  const all = Array.isArray(rows) ? rows : [];
+  all.slice(0, LIST_MAX_ROWS).forEach((raw, i) => {
+    const row = listRow(raw);
+    const { tag } = row;
+    let { error } = row;
+    if (tag && nodeName && tag.name.startsWith(`${nodeName}/`)) {
+      tag.name = tag.name.slice(nodeName.length + 1);
+      if (!tag.name) error = `name is only the node name (${nodeName}/)`;
+    }
+    const reason =
+      error ||
+      (names.has(tag.name) && `duplicate name ${tag.name}`) ||
+      (tag.source && sources.has(tag.source) && `duplicate source ${tag.source}`);
+    if (reason) rejected.push({ row: i + 1, reason });
+    else (names.add(tag.name), tag.source && sources.add(tag.source), tags.push(tag));
+  });
+  return { tags, rejected, dropped: Math.max(0, all.length - LIST_MAX_ROWS) };
+}
+
+// Text (a JSON array of objects, or CSV with a header that has a `name` column) -> { tags, rejected, error }.
+function parseTagList(text) {
+  const fail = (error) => ({ tags: [], rejected: [], error });
+  if (typeof text !== 'string') return fail('the list is not text');
+  if (text.length > LIST_MAX_CHARS) return fail(`the list is larger than ${LIST_MAX_CHARS} characters`);
+  const src = text.trim(); // trim also drops a BOM;
+  if (!src) return fail('the list is empty');
+  let rows;
+  if (src[0] === '[') {
+    try {
+      rows = JSON.parse(src);
+    } catch {
+      return fail('invalid JSON');
+    }
+  } else {
+    const csv = parseCsv(src);
+    if (csv.error) return fail(csv.error);
+    const head = csv.rows[0].map((h) => h.trim().toLowerCase());
+    if (head.length === 1 && /[;\t]/.test(head[0]))
+      return fail('columns must be separated by commas, not semicolons or tabs');
+    const named = head.filter(Boolean); // empty header columns (trailing commas) are ignored
+    if (!named.includes('name') || new Set(named).size < named.length) return fail('the header needs one name column');
+    rows = csv.rows
+      .slice(1)
+      .filter((r) => r.length > 1 || r[0] !== '') // blank lines
+      .map((r) =>
+        r.length === head.length
+          ? Object.fromEntries(head.map((h, i) => [h, r[i]]).filter(([h]) => h))
+          : new Error('wrong number of columns'),
+      );
+  }
+  if (rows.length > LIST_MAX_ROWS) return fail(`more than ${LIST_MAX_ROWS} tags`);
+  return { ...cleanTagList(rows), error: null };
+}
 
 // One hub per Node-RED runtime, even when an extension package (#69) brings
 // its own copy of this module (e.g. a nested node_modules): the copies find it here.
@@ -37,6 +164,14 @@ function init(RED) {
     notifiers: new Map(), // id -> notification node handler (no page, not in init)
     extensions: new Map(), // type -> { type, dir, file, version, catalog, serve }: extension packages (#69)
     clients: new Map(), // clientId -> ws
+    // Tags (#158): name -> { value, quality, ts, meta }. It outlives deploys: a widget created later still finds its value.
+    // `meta` is { source, type, unit, description } (only the non-empty ones) for a listed tag, else {}; the fields are described at setTag.
+    tags: new Map(),
+    tagBindings: new Map(), // tag name -> Set of widgets bound to it (config `tag`)
+    // Coalescing window for the `state` a tag feed produces (#158 S5), per widget. A state change is a few hundred
+    // bytes to every browser, so a PLC that polls at 100 ms for hundreds of tags floods them. 100 ms is the poll
+    // rate the issue names: an operator can't tell it from instant, and a burst in one window costs one message.
+    coalesceMs: 100,
     seq: 0,
     initTimer: null,
 
@@ -62,6 +197,124 @@ function init(RED) {
       for (const [id, ws] of hub.clients) {
         if (id !== exceptId && ws.readyState === 1) ws.send(data);
       }
+    },
+    // Set a tag. Only a changed value or quality is processed; a changed value goes to the bound widgets like a wire would.
+    // Any message, even an unchanged one, refreshes `seen` (the stale timeout) and brings a stale tag back.
+    // deadband (absolute, 0 = off): a number that moved less than that from the stored one, with the same quality, is not
+    // a change. It is compared with the STORED value (the one widgets show), never with the last one seen: a slow ramp
+    // of small steps then still crosses the deadband, where comparing with the last seen one would hold it back forever.
+    // Entry: value, quality (as the source sent it: good | bad | uncertain), ts (last change), seen (last message), owner (the
+    // name of the tags node that last set or listed it: the stale sweeps and the removed lifecycle touch only their own),
+    // stale (false here, true in expireTags), meta. What widgets show is `shown(tag)`: bad, stale or nothing.
+    setTag(name, value, quality = 'good', deadband = 0, owner) {
+      // The JSON a browser would get; it throws for a circular value or a BigInt, and a function or symbol has none:
+      // all before the table is touched.
+      const json = JSON.stringify(value);
+      if (json === undefined && value !== undefined) throw new TypeError('not a JSON value');
+      // Primitives as they are (NaN, Infinity and -0 stay exact); objects as a private copy, so a driver that
+      // mutates one in place and sends it again is seen. A Buffer becomes { type: 'Buffer', data }, like on a wire.
+      const stored = value !== null && typeof value === 'object' ? JSON.parse(json) : value;
+      const known = hub.tags.get(name);
+      const tag = known || { value: undefined, quality, ts: 0, meta: {} };
+      const shownBefore = known ? hub.shown(known) : null;
+      // exact: NaN, null and undefined differ. Only finite numbers on both sides are subject to a deadband (Number.isFinite does not coerce)
+      // (true -> false, "10" -> "10.5" and null are not small moves).
+      const small =
+        known &&
+        deadband > 0 &&
+        deadband < Infinity && // an infinite deadband is off, not "everything is small"
+        known.quality === quality &&
+        Number.isFinite(stored) &&
+        Number.isFinite(known.value) &&
+        Math.abs(stored - known.value) < deadband;
+      const valueChanged = !known || (!small && !isDeepStrictEqual(known.value, stored));
+      const now = Date.now();
+      if (valueChanged || tag.quality !== quality) Object.assign(tag, { value: stored, quality, ts: now });
+      tag.seen = now;
+      tag.stale = false;
+      if (owner !== undefined) tag.owner = owner;
+      hub.tags.set(name, tag);
+      const bound = hub.tagBindings.get(name) || [];
+      if (valueChanged) for (const w of bound) hub.feedTag(w, name, stored);
+      const shownNow = hub.shown(tag);
+      if (shownNow !== shownBefore) for (const w of bound) hub.show(w, shownNow);
+    },
+    // Quality overlay (#158 S13): what the widgets bound to a tag show instead of its value: 'bad', 'stale' or null (nothing).
+    shown: (tag) => (tag.quality === 'bad' ? 'bad' : tag.stale ? 'stale' : null),
+    show(w, quality) {
+      w.def.props.quality = quality; // like msg.ui: a browser opened later gets it in init
+      hub.broadcast({ t: 'props', id: w.node.id, props: { quality } });
+    },
+    // Mark the tags owned by the node named `owner` that were not seen for `ms` as stale. Returns the ms until the next one would be, or null.
+    // Ownership, not a name prefix: the node `plant` must not touch the tags of the node `plant/PLC1`.
+    expireTags(owner, ms) {
+      const now = Date.now();
+      let next = null;
+      for (const [name, tag] of hub.tags) {
+        if (tag.stale || tag.owner !== owner) continue;
+        const left = tag.seen + ms - now;
+        if (left > 0) {
+          next = next === null ? left : Math.min(next, left);
+          continue;
+        }
+        hub.markStale(name, tag);
+      }
+      return next;
+    },
+    markStale(name, tag) {
+      const shownBefore = hub.shown(tag);
+      tag.stale = true;
+      const shownNow = hub.shown(tag);
+      if (shownNow !== shownBefore) for (const w of hub.tagBindings.get(name) || []) hub.show(w, shownNow);
+    },
+    // A tags node that is gone or renamed (#158 T6): every tag it owns goes stale at once. They stay in the table.
+    staleAll(owner) {
+      for (const [name, tag] of hub.tags) if (tag.owner === owner && !tag.stale) hub.markStale(name, tag);
+    },
+    tagNodeNames: new Map(), // tags node id -> its last name: a rename shows as a start with another name
+
+    // Known tags (#158 S6, `list` from cleanTagList): a new one has no value yet and is stale, so the "No data" overlay
+    // shows until the first value (setTag clears it), also for a widget that is bound to it already. A tag that exists
+    // keeps its value and takes the meta. `owner` is the node name, `prefix` is `<owner>/`.
+    declareTags(owner, list) {
+      const prefix = `${owner}/`;
+      for (const { name, source, type, unit, description } of list) {
+        const meta = Object.fromEntries(Object.entries({ source, type, unit, description }).filter(([, v]) => v));
+        const known = hub.tags.get(prefix + name);
+        if (known) known.meta = meta;
+        else {
+          const tag = { value: undefined, quality: 'uncertain', ts: 0, seen: 0, stale: false, owner, meta };
+          hub.tags.set(prefix + name, tag);
+          hub.markStale(prefix + name, tag); // tells the widgets bound to it
+        }
+      }
+    },
+    parseTagList,
+    cleanTagList,
+    // The same path as a wire: a msg with payload = value, topic = tag name, no _client (the state is stored).
+    // One clone per widget: an input() may keep the payload as its state or change it, and the table's copy must stay as is.
+    // The widget is fed every change (its stored state, and so a late `init`, is always the latest), but the `state` message
+    // it produces is coalesced: see setState in defineWidget. An `append` (chart points, table rows) is never coalesced,
+    // so no point is lost; that costs one message per point, as with a wire.
+    feedTag(w, name, value) {
+      w.fromTag = true;
+      try {
+        w.receive({ payload: structuredClone(value), topic: name });
+      } catch (err) {
+        w.node.error(err);
+      } finally {
+        w.fromTag = false;
+      }
+    },
+    // Send w.state once, coalesceMs after the first change of a burst (so a first value waits one window at most).
+    // It sends the current state, not the one that scheduled it: a wire message meanwhile is not overwritten.
+    coalesce(w) {
+      if (w.flushTimer) return;
+      w.flushTimer = setTimeout(() => {
+        w.flushTimer = null;
+        hub.broadcast({ t: 'state', id: w.node.id, state: w.state });
+      }, hub.coalesceMs);
+      w.flushTimer.unref();
     },
     // Deliver to one client when msg._client.id is set, else to everyone.
     deliver(msg, obj) {
@@ -184,6 +437,44 @@ function init(RED) {
     res.sendFile(path.join(ICONS, f), (err) => err && res.sendStatus(404));
   });
 
+  // Known tags for the editor's Tag field (#158 S7): read-only, flows.read like the icons. At most 100 come back
+  // (names containing ?q in any case, sorted); `total` says how many matched. ?offset=N&limit=M pages through them
+  // (#158 S16): a page is 50 unless ?limit says otherwise (capped at 100); a request with neither returns the first 100. ?value=1 adds each tag's current value
+  // (the builder's Tags panel, through the editor: admin-only like the rest); the Tag field does not ask for it.
+  // The editor's import of a tag list (the dialog reads the file and sends its text here, so the parser is the
+  // runtime's one): { text } -> { tags, rejected, error }. Nothing is stored; the dialog keeps the list in the node.
+  RED.httpAdmin.post('/tessera/tags/import', RED.auth.needsPermission('flows.write'), (req, res) =>
+    res.json(parseTagList(req.body?.text)),
+  );
+
+  // The type a tag's current value has for the editor and the builder (JSON names, plus `array` and `null`).
+  const valueType = (v) => (Array.isArray(v) ? 'array' : v === null ? 'null' : typeof v);
+
+  // A query value that must be a non-negative integer: `fallback` when absent, null when it is anything else.
+  const count = (v, fallback) =>
+    v === undefined ? fallback : typeof v === 'string' && /^\d{1,9}$/.test(v) ? Number(v) : null;
+
+  RED.httpAdmin.get('/tessera/tags', RED.auth.needsPermission('flows.read'), (req, res) => {
+    const offset = count(req.query.offset, 0);
+    const limit = count(req.query.limit, req.query.offset === undefined ? 100 : 50);
+    if (offset === null || limit === null)
+      return res.status(400).json({ error: 'offset and limit must be non-negative integers' });
+    const q = String(req.query.q ?? '').toLowerCase();
+    const found = [...hub.tags]
+      .filter(([name]) => name.toLowerCase().includes(q))
+      .sort(([a], [b]) => a.localeCompare(b));
+    const tags = found.slice(offset, offset + Math.min(limit, 100)).map(([name, t]) => ({
+      name,
+      // stale wins over a stored `bad` here (the list shows what is wrong now); the widget overlay (hub.shown) names `bad` first
+      quality: t.stale ? 'stale' : t.quality,
+      // a listed tag with no value yet has the type it was listed with, or none (JSON drops the key)
+      type: t.ts === 0 ? t.meta.type : valueType(t.value),
+      ...(req.query.value === '1' ? { value: t.value } : {}),
+      ...(Object.keys(t.meta).length ? { meta: t.meta } : {}),
+    }));
+    res.json({ total: found.length, tags });
+  });
+
   // Media manager (#108): the library the builder uploads images to. Write access needs flows.write, like
   // every editor action; the files are served to dashboards by the route in mountStatic, unauthenticated.
   // POST for everything that writes: the body is the raw file, so no body parser is needed.
@@ -263,7 +554,9 @@ function init(RED) {
       // msg._client.id → that browser only; otherwise everyone, the sender of an event included (#140):
       // its echo comes after any `init` built before the event arrived, so it corrects a stale one.
       w.setState = (state, msg) => {
-        if (!(msg && msg._client && msg._client.id)) w.state = state; // per-client msgs aren't persisted
+        const perClient = !!(msg && msg._client && msg._client.id);
+        if (!perClient) w.state = state; // per-client msgs aren't persisted
+        if (w.fromTag) return hub.coalesce(w); // fed from the tag table (never per client)
         hub.deliver(msg, { t: 'state', id: node.id, state });
       };
       w.emit = (payload, clientId, extra) => {
@@ -274,24 +567,49 @@ function init(RED) {
       hub.widgets.set(node.id, w);
       hub.scheduleInit();
 
+      // a message from a wire or from the tag table
+      w.receive = (msg) => {
+        if (msg.ui && typeof msg.ui === 'object') {
+          Object.assign(w.def.props, msg.ui);
+          hub.deliver(msg, { t: 'props', id: node.id, props: msg.ui });
+        }
+        if (spec.message) spec.message(msg, w); // widget-specific msg properties (msg.options…)
+        if (spec.input && Object.prototype.hasOwnProperty.call(msg, 'payload')) {
+          spec.input(msg, w);
+        }
+      };
+
       node.on('input', (msg, send, done) => {
         try {
-          if (msg.ui && typeof msg.ui === 'object') {
-            Object.assign(w.def.props, msg.ui);
-            hub.deliver(msg, { t: 'props', id: node.id, props: msg.ui });
-          }
-          if (spec.message) spec.message(msg, w); // widget-specific msg properties (msg.options…)
-          if (spec.input && Object.prototype.hasOwnProperty.call(msg, 'payload')) {
-            spec.input(msg, w);
-          }
+          w.receive(msg);
           done();
         } catch (err) {
           done(err);
         }
       });
 
+      // Optional tag (#158): the hub feeds the widget its value, now if the tag already has one (e.g. after a deploy).
+      // A widget without input() (button, section) ignores payload, so a `tag` there (hand-edited flow) is ignored too.
+      const tag = spec.input && typeof config.tag === 'string' ? config.tag.trim() : '';
+      if (tag) {
+        if (!hub.tagBindings.has(tag)) hub.tagBindings.set(tag, new Set());
+        hub.tagBindings.get(tag).add(w);
+        const known = hub.tags.get(tag);
+        if (known) {
+          if (known.ts) hub.feedTag(w, tag, known.value); // a listed tag has no value yet (ts 0)
+          // the broadcast is harmless: a browser that does not know this widget yet ignores a props message
+          if (hub.shown(known)) hub.show(w, hub.shown(known));
+        }
+      }
+
       node.on('close', () => {
+        clearTimeout(w.flushTimer); // a pending coalesced feed must not fire for a closed widget
         hub.widgets.delete(node.id);
+        if (tag) {
+          const bound = hub.tagBindings.get(tag);
+          bound.delete(w);
+          if (!bound.size) hub.tagBindings.delete(tag);
+        }
         hub.scheduleInit();
       });
     }

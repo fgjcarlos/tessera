@@ -120,6 +120,7 @@ RED.nodes.registerType('example-knob', {
     label: { value: 'Knob' },
     uiIcon: { value: '' },
     topic: { value: '' },
+    tag: { value: '' }, // lets the widget be bound to a tag (see below)
     // …your own properties
   },
   inputs: 1,
@@ -127,6 +128,8 @@ RED.nodes.registerType('example-knob', {
   icon: 'font-awesome/fa-dot-circle-o',
 });
 ```
+
+Add `tag` to the defaults to let a flow bind the widget to a [tag](/tessera/guides/tags/): the runtime feeds it through `input()` like a wire, but the editor drops a property that is not in `defaults` when it saves, deploys or imports. If your dialog uses `TesseraEditor.commonRows`, that is all: the **Tag** row (with autocomplete) appears automatically once `tag` is in the defaults. Only a dialog that does **not** use `commonRows` (like `example-knob`) needs the manual route: put `<input type="text" id="node-input-tag">` in the dialog and call `window.TesseraEditor.tagField('node-input-tag')` from `oneditprepare` (only there: the core file may load later). Never both: the id would be duplicated.
 
 Name the widget's icon property `uiIcon` (Node-RED reserves `icon`): the dashboard gets it as the `icon` prop.
 

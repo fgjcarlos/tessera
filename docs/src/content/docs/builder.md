@@ -17,7 +17,7 @@ The builder starts from what the Node-RED editor has, including changes you have
 
 ## Add widgets
 
-The **Components** palette on the left (its **Widgets** tab; the other tab is [Layers](#layers)) lists every widget with its default size, grouped by category (*Indicators*, *Charts*, *Data*, *Controls*, *Inputs*, *Media*, *Feedback*). Collapse the sections you don't use, or search: names, descriptions and tags all match (try *toggle*, *trend* or *setpoint*).
+The **Components** palette on the left (its **Widgets** tab; the other tabs are [Layers](#layers) and [Tags](#tags)) lists every widget with its default size, grouped by category (*Indicators*, *Charts*, *Data*, *Controls*, *Inputs*, *Media*, *Feedback*). Collapse the sections you don't use, or search: names, descriptions and tags all match (try *toggle*, *trend* or *setpoint*).
 
 **Drag** a widget onto the page — the main grid, a sidebar or a band — and drop it where you want it. It appears straight away with sample data, marked **NEW**. Drop it outside the page to cancel, or click **×** to discard it.
 
@@ -69,7 +69,7 @@ The toolbar is one Tab stop: **←** / **→** (and **Home** / **End**) walk its
 
 The panel on the right edits whatever is selected, with a live preview on the page:
 
-- **One widget**: every property, grouped in *Content* (label, icon, unit…), *Appearance* (style, color, size, decimals, ranges, thresholds…) and *Behaviour* (payload, topic, confirmation…), plus *Layout* (width, height, region). Icons have a searchable picker with all ~2,400 Lucide icons.
+- **One widget**: every property, grouped in *Content* (label, icon, unit…), *Appearance* (style, color, size, decimals, ranges, thresholds…) and *Behaviour* (payload, topic, tag, confirmation…), plus *Layout* (width, height, region). Icons have a searchable picker with all ~2,400 Lucide icons.
 - **Several widgets of the same type**: change them all at once; fields that differ show *Mixed*.
 - **Several types**: their layout (width, height, region).
 - **Nothing selected**: the **page** (title, icon, layout, fit to screen, full width) and a **Dashboard settings…** button for the **app** (grid, navigation, theme, accent, title, logos, custom CSS), which opens the [dashboard settings](#dashboard-settings) on the tab you used last.
@@ -95,7 +95,7 @@ The panel on the right edits whatever is selected, with a live preview on the pa
 
 ## Layers
 
-The left column has two tabs, **Widgets** (the palette) and **Layers**. Layers lists the page you are editing as a tree: the **page**, its **regions**, the **sections** in them with the widgets they frame, then the loose widgets. Each row has the widget's icon and label (its type when it has none). The order is the page's reading order, the one the canvas has. Only regions that have widgets are listed. The tab you use is not remembered: the builder opens on **Widgets**.
+The left column has three tabs, **Widgets** (the palette), **Layers** and [**Tags**](#tags). Layers lists the page you are editing as a tree: the **page**, its **regions**, the **sections** in them with the widgets they frame, then the loose widgets. Each row has the widget's icon and label (its type when it has none). The order is the page's reading order, the one the canvas has. Only regions that have widgets are listed. The tab you use is not remembered: the builder opens on **Widgets**.
 
 ![The Layers tab: the Control page as a tree, with the Pump cycle section and the widgets it frames, a padlock on the locked Stop button, and a struck-through Output whose eye is off, so it is missing from the canvas](/tessera/img/builder-layers.jpg)
 
@@ -107,6 +107,12 @@ The left column has two tabs, **Widgets** (the palette) and **Layers**. Layers l
 - **Lock** (the padlock) locks and unlocks the widget like the [inspector's toggle](#lock), as one undo step, and shows the state: a widget whose section is locked shows the padlock dimmed (*Locked by its section*). It is disabled for widgets that can't be locked.
 - **Drag to reorder** (Desktop view): drag a widget row onto another row to put it **before** it (upper half) or **after** it (lower half); a line shows where it lands. Drop it on a **region** row to move it to the end of that region, or on a **section** row to move it **into** the section's frame, in the first free spot that fits (if it doesn't fit, nothing happens and the toolbar says so; a drop on a member row puts it among the members, and a member dropped on a loose row leaves the frame). Dragging a **section** moves it with its widgets, before or after another section or to the end of a grid region. In a grid region the widget takes the cell of the one it goes before and the others yield around it, exactly as when you drag it there on the page (its position stays free: no cell is cleared); in a sidebar or band-like stack region the order changes. Every drop is one undo step. A locked widget (or a section that holds one) can't be dragged and nothing is pushed onto a locked widget; a section doesn't go in a stack region. Dragging works on the Desktop preview only. A click without moving still selects.
 - **Keyboard**: the tree is an ARIA tree (`role="tree"`). **Tab** enters it on one row (the one you used last); **↑ ↓** move, **→** opens a group and then enters it, **←** closes it and then goes to the parent, **Home** and **End** go to the first and last row, **Alt + ↑ / Alt + ↓** move the widget one place up or down among its siblings (a widget among widgets, a section among sections; the same as a drag, one undo step), **Enter** (or Space) selects the widget, as a click does, or opens and closes a group (**Shift + Enter** adds to the selection). The arrow keys move the focus here, they don't move the selected widget on the page. **Tab** on a row reaches its *Hide* and *Lock* buttons.
+
+## Tags
+
+The **Tags** tab lists the tags the [tag table](/tessera/guides/tags/) knows (at most 100; the search narrows them down) with their **live value**, **quality** and **type**, refreshed every two seconds while the tab is showing. **Drag a tag onto the page** to add the widget that suits it, already bound to it and labelled with its key: a **Status** LED for a boolean, a **Stat** (the *Value* widget) for a number, **Text** for anything else. It goes through the same draft as a drop from the *Widgets* tab: one undo step, written as a normal node on **Apply**.
+
+The inspector's **Tag** field (under *Behaviour*, on every widget that can be bound) is free text with the known tags as suggestions. The list comes from the Node-RED editor that opened the builder, so the tab needs the builder to be opened from it (*Edit layout*).
 
 ## Context menu
 

@@ -34,7 +34,8 @@ jobs:
   e2e:
     name: e2e (Node-RED ${{ matrix.node-red }})
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # The suite takes 12-16 min on hosted runners; the limit only catches hangs.
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:

@@ -50,3 +50,13 @@ test('example files are valid flows: unique ids, wires and pages that exist', ()
     if (n.page) assert.ok(ids.has(n.page), `${n.id}: page ${n.page} does not exist`);
   }
 });
+
+test('widget tags in the examples name a tessera-tags node and a tag it lists (#158)', () => {
+  const all = files.flatMap((f) => JSON.parse(fs.readFileSync(path.join(ROOT, 'examples', f), 'utf8')));
+  const known = new Set(
+    all.filter((n) => n.type === 'tessera-tags').flatMap((n) => (n.tagList ?? []).map((t) => `${n.name}/${t.name}`)),
+  );
+  const bound = all.filter((n) => n.tag);
+  assert.ok(bound.length >= 4, 'the tags example binds widgets by tag');
+  for (const n of bound) assert.ok(known.has(n.tag), `${n.id}: ${n.tag} is not in a tags node's tagList`);
+});

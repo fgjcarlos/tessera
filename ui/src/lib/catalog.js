@@ -1166,6 +1166,22 @@ export const FIELDS = {
   ],
 };
 
+// The Tag picker (#158): free text with the known tags to pick from, on every widget that binds. Config only: a
+// binding is not a prop, and not part of a saved template.
+const tagField = {
+  key: 'tag',
+  label: 'Tag',
+  type: 'tag',
+  group: 'Behaviour',
+  config: true,
+  placeholder: 'e.g. PLC1/P101_Run',
+};
+// No `tag` for what shows no value (S17): a section (frame), a notification and a button ignore msg.payload, so the
+// hub does not bind them either. Mirrors the `tag` default missing from their registerType in nodes/*.html.
+const NO_TAG = ['section', 'notification', 'button'];
+// Added to FIELDS here, after every widget's own list is built, rather than repeated in each of them.
+for (const [type, fields] of Object.entries(FIELDS)) if (!NO_TAG.includes(type)) fields.push(tagField);
+
 export const PAYLOAD_TYPES = [
   { value: 'str', label: 'text' },
   { value: 'num', label: 'number' },

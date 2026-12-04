@@ -6,12 +6,14 @@
   import ColumnsField from './ColumnsField.svelte';
   import FormFieldsField from './FormFieldsField.svelte';
   import MediaDialog from './MediaDialog.svelte';
+  import { onDestroy } from 'svelte';
   import { ui } from '../lib/store.svelte.js';
   import { CATALOG, sharedFields, PAYLOAD_TYPES } from '../lib/catalog.js';
   import { REGIONS, TEMPLATES, regionsOf, regionFor } from '../lib/regions.js';
   import { DEVICES } from '../lib/device.js';
   import { shown as layoutShown } from '../builder/preview.svelte.js';
   import { media, openMedia } from '../lib/media-request.svelte.js';
+  import TagPicker from './TagPicker.svelte';
   import { openSettings } from '../builder/settings-request.svelte.js';
   import {
     layout,
@@ -163,6 +165,16 @@
         onblur={stopEdit}
         oninput={(e) => setField(ids, f.key, e.currentTarget.value)}
         onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+      />
+    {:else if f.type === 'tag'}
+      <TagPicker
+        value={shown(v)}
+        placeholder={v === MIXED ? 'Mixed' : (f.placeholder ?? '')}
+        label={f.label}
+        scope={ids.join()}
+        onfocus={startEdit}
+        onblur={stopEdit}
+        oninput={(value) => setField(ids, f.key, value)}
       />
     {:else if f.type === 'image'}
       <div class="row">
