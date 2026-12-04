@@ -15,7 +15,7 @@ test.use({ viewport: { width: 1600, height: 900 } });
 useFlow(test, { each: true });
 
 // Opens the builder from the editor's sidebar (it needs the editor window to apply) and selects the synoptic.
-async function open(editor, context, problems) {
+async function open(editor, context, problems, node = NODE_ID) {
   const chunks = [];
   context.on('request', (r) => CHUNK.test(r.url()) && chunks.push(r.url()));
   const watch = watchErrors(problems);
@@ -30,7 +30,7 @@ async function open(editor, context, problems) {
   await expect(builder.getByText('No changes')).toBeVisible(); // the editor answered `hello`
   await expect(builder.locator('.skel')).toHaveCount(0);
   await builder
-    .locator(`[data-cell="${NODE_ID}"]`)
+    .locator(`[data-cell="${node}"]`)
     .getByRole('button', { name: /^Move / })
     .click();
   return { builder, chunks };
@@ -386,11 +386,11 @@ async function target(ed, sx, sy) {
 // ---------------------------------------------------------------------------------------------------- U4: layers, arrange, clipboard
 const layerIds = (ed) => ed.locator('[data-layer]').evaluateAll((els) => els.map((e) => e.dataset.layer));
 const drawn = (ed) => ed.locator('[data-item]').evaluateAll((els) => els.map((e) => e.dataset.item));
-async function openEditor(editor, context, problems) {
-  const { builder } = await open(editor, context, problems);
+async function openEditor(editor, context, problems, node) {
+  const { builder } = await open(editor, context, problems, node);
   await builder.getByRole('button', { name: 'Edit synoptic' }).click();
   const ed = dialog(builder);
-  await expect(ed.locator('.ed-sym')).toHaveCount(2);
+  await expect(node ? ed.locator('[data-item]') : ed.locator('.ed-sym')).toHaveCount(node ? 1 : 2);
   return { builder, ed };
 }
 
@@ -909,5 +909,192 @@ test('without accepting, nothing is bound: the stored pipe has no flow binding',
   await builder.getByRole('button', { name: 'Apply & deploy' }).click();
   await expect.poll(async () => (await diagram(request)).items.some((i) => i.id === 'pipe')).toBe(true);
   expect((await diagram(request)).items.find((i) => i.id === 'pipe').bind).toBeUndefined();
+  expect(problems).toEqual([]);
+});
+
+// ---------------------------------------------------------------------------------------------------- U7: live editing
+// The canvas draws the DRAFT with live tag values (the deployed synoptic's socket state, and the editor's tag list for a tag
+// only the draft binds). Pinned values are local: they preview a rule, are never saved and go when the editor closes.
+// Commands are read-only while editing. Flow: tessera-tags node "SYE" (tags SYE/Level, SYE/Run) and its inject nodes.
+const inject = async (request, id) => expect((await request.post(`/inject/${id}`)).ok()).toBe(true);
+const outputs = async (request) => (await request.get('/e2e/synoptic-editor-out')).json();
+const styleOf = (ed, id) => ed.locator(`[data-item="${id}"]`).getAttribute('style');
+const pill = (ed) => ed.getByRole('button', { name: /^Live/ });
+
+test('live editing: bind a tag, see the value; edit a rule and the colour follows; pin a value; Apply stores the binding, not the pin', async ({
+  page: editor,
+  context,
+  request,
+}) => {
+  const problems = [];
+  await inject(request, 'e2e_sye_lvl_62');
+  const { builder, ed } = await openEditor(editor, context, problems);
+  const { at } = await stage(ed);
+  const tank = ed.locator('[data-item="tank"]');
+
+  // nothing bound to a tag that has data: the design-time look (the part-full level), a pill that says so
+  await expect(pill(ed)).toHaveText('Live · no data');
+  await expect(pill(ed)).toHaveAttribute('aria-pressed', 'true');
+  expect(await styleOf(ed, 'tank')).toBeNull();
+  await expect(ed.getByRole('heading', { name: 'Canvas' })).toBeVisible(); // nothing selected: the canvas settings
+  await expect(ed.getByLabel('Grid', { exact: true })).toHaveValue('10');
+  await expect(ed.getByLabel('Theme')).toHaveValue('isa101');
+
+  // select the tank: the binding panel and the preview rows take the right pane
+  await builder.mouse.click(...at(60, 90));
+  await expect(ed.getByText('1 selected.')).toBeVisible();
+  await expect(ed.getByRole('heading', { name: 'Canvas' })).toHaveCount(0);
+
+  // bind the level to a tag the draft alone holds: its value comes from the editor's tag list and draws the tank at once
+  const level = ed.getByLabel('Tag of level');
+  await level.fill('SYE/Level');
+  await level.press('Tab');
+  await expect(tank).toHaveAttribute('style', /--sym-level:\s*0\.62;/, { timeout: 10_000 });
+  await expect(pill(ed)).toHaveText('Live');
+  expect((await diagram(request)).items.find((i) => i.id === 'tank').bind).toBeUndefined(); // nothing was applied
+
+  // inject a value: the canvas follows (no Apply, no reload)
+  await inject(request, 'e2e_sye_lvl_95');
+  await expect(tank).toHaveAttribute('style', /--sym-level:\s*0\.95;/, { timeout: 10_000 });
+  await inject(request, 'e2e_sye_lvl_20');
+  await expect(tank).toHaveAttribute('style', /--sym-level:\s*0\.2;/, { timeout: 10_000 });
+  await expect(tank).not.toHaveClass(/is-bad|is-stale/);
+
+  // a rule (≥ 50 → warn): the value is 20, so no colour; the threshold goes to 10 and the colour comes without Apply
+  await ed.getByRole('button', { name: 'Add rule to level' }).click();
+  expect(await styleOf(ed, 'tank')).not.toContain('--sym-state');
+  await ed.getByLabel('Value of rule 1').fill('10');
+  await ed.getByLabel('Value of rule 1').press('Tab');
+  await expect(tank).toHaveAttribute('style', /--sym-state:\s*var\(--warn\);/);
+  await ed.getByLabel('Colour of rule 1').selectOption('alarm-3');
+  await expect(tank).toHaveAttribute('style', /--sym-state:\s*var\(--hmi-alarm-3\);/);
+  await shots(builder, ed, 'live-rule');
+  await ed.getByLabel('Value of rule 1').fill('70');
+  await ed.getByLabel('Value of rule 1').press('Tab');
+  await expect(tank).not.toHaveAttribute('style', /--sym-state/);
+  await expect(ed.getByText('· draft')).toBeVisible(); // still a draft: nothing applied
+  expect((await diagram(request)).items.find((i) => i.id === 'tank').bind).toBeUndefined();
+
+  // pin 95: the canvas and the panel follow the pin, marked as local
+  const pin = ed.getByLabel('Pin value for SYE/Level');
+  await expect(pin).toHaveValue('');
+  await expect(ed.getByText('local · never saved')).toBeVisible();
+  await pin.fill('95');
+  await pin.press('Tab');
+  await expect(tank).toHaveAttribute('style', /--sym-state:\s*var\(--hmi-alarm-3\);\s*--sym-level:\s*0\.95;/);
+  await expect(ed.getByText('1 pinned · not saved')).toBeVisible();
+  await expect(ed.locator('[data-prop="level"] .live')).toHaveText('95.0');
+  await inject(request, 'e2e_sye_lvl_62'); // the plant moves; the pin holds
+  await builder.waitForTimeout(2500);
+  await expect(tank).toHaveAttribute('style', /--sym-level:\s*0\.95;/);
+  await shots(builder, ed, 'live-pinned');
+
+  // Live off: a pin still previews; without pins the design-time look comes back; on again: the plant
+  await pill(ed).click();
+  await expect(pill(ed)).toHaveText('Live off');
+  await expect(tank).toHaveAttribute('style', /--sym-level:\s*0\.95;/);
+  await ed.getByRole('button', { name: 'Clear pins' }).click();
+  await expect(ed.getByText(/pinned/)).toHaveCount(0);
+  await expect(tank).not.toHaveClass(/ed-live/);
+  expect(await styleOf(ed, 'tank')).toBeNull();
+  await pill(ed).click();
+  await expect(tank).toHaveAttribute('style', /--sym-level:\s*0\.62;/, { timeout: 10_000 }); // 62 < 70: no colour
+  await shots(builder, ed, 'live-on');
+
+  // pin again, Apply, reopen: the pin is gone, the binding stays
+  await pin.fill('95');
+  await pin.press('Tab');
+  await expect(tank).toHaveAttribute('style', /--sym-state:\s*var\(--hmi-alarm-3\)/);
+  await ed.getByRole('button', { name: 'Apply' }).click();
+  await expect(ed).toHaveCount(0);
+  await builder.getByRole('button', { name: 'Edit synoptic' }).click();
+  await expect(ed).toBeVisible();
+  await expect(ed.getByText(/pinned/)).toHaveCount(0);
+  await builder.mouse.click(...(await stage(ed)).at(60, 90));
+  await expect(ed.getByLabel('Pin value for SYE/Level')).toHaveValue('');
+  await expect(ed.getByLabel('Tag of level')).toHaveValue('SYE/Level');
+  await expect(ed.locator('[data-item="tank"]')).toHaveAttribute('style', /--sym-level:\s*0\.62;/, { timeout: 10_000 });
+  await ed.getByRole('button', { name: 'Cancel' }).click();
+  await expect(ed).toHaveCount(0);
+
+  // Apply & deploy: the node holds the binding and its rule; no trace of the pinned 95
+  await builder.getByRole('button', { name: 'Apply & deploy' }).click();
+  await expect.poll(async () => (await diagram(request)).items.find((i) => i.id === 'tank').bind).toBeTruthy();
+  const stored = await diagram(request);
+  expect(stored.items.find((i) => i.id === 'tank').bind.level).toMatchObject({
+    tag: 'SYE/Level',
+    rules: [{ op: 'ge', v: 70, set: { color: 'alarm-3' } }],
+  });
+  expect(JSON.stringify(stored)).not.toMatch(/\b95\b/);
+  expect(problems).toEqual([]);
+});
+
+test('a pin previews a tag that has no data; the real tag then drives the pump; grid and theme are editable', async ({
+  page: editor,
+  context,
+  request,
+}) => {
+  const problems = [];
+  await inject(request, 'e2e_sye_run_on');
+  const { builder, ed } = await openEditor(editor, context, problems);
+  const { at } = await stage(ed);
+
+  // the pump binds a tag no node serves (e2e_pump_run): no data, so the design-time look; a pin gives it a value
+  const pump = ed.locator('[data-item="pump"]');
+  expect(await styleOf(ed, 'pump')).toBeNull();
+  await builder.mouse.click(...at(210, 120));
+  const pin = ed.getByLabel('Pin value for e2e_pump_run');
+  await pin.fill('true');
+  await pin.press('Tab');
+  await expect(pump).toHaveClass(/is-running/);
+  await pin.fill('false');
+  await pin.press('Tab');
+  await expect(pump).toHaveClass(/is-off/);
+  await expect(pump).not.toHaveClass(/is-bad/);
+  await ed.getByRole('button', { name: 'Unpin e2e_pump_run' }).click();
+  await expect(pump).not.toHaveClass(/ed-live/);
+
+  // bind the pump's run to the real tag: running now, from the plant
+  const run = ed.getByLabel('Tag of running');
+  await run.fill('SYE/Run');
+  await run.press('Tab');
+  await expect(pump).toHaveClass(/is-running/, { timeout: 10_000 });
+  await expect(pill(ed)).toHaveText('Live');
+
+  // canvas settings (nothing selected): grid and theme are one undo step each
+  await builder.mouse.click(...at(300, 20)); // an empty spot: deselects
+  await ed.getByLabel('Grid', { exact: true }).fill('20');
+  await ed.getByLabel('Grid', { exact: true }).press('Tab');
+  await ed.getByLabel('Theme').selectOption('classic');
+  await expect(ed.locator('.cv')).toHaveAttribute('data-hmi', 'classic');
+  await ed.getByRole('button', { name: 'Undo' }).click();
+  await expect(ed.locator('.cv')).toHaveAttribute('data-hmi', 'isa101');
+  await expect(ed.getByLabel('Grid', { exact: true })).toHaveValue('20');
+  expect(problems).toEqual([]);
+});
+
+test('commands are read-only while editing: a click selects the command and nothing is sent', async ({
+  page: editor,
+  context,
+  request,
+}) => {
+  const problems = [];
+  await inject(request, 'e2e_sye_run_on');
+  // the control: on the dashboard the same command goes out
+  const dash = await context.newPage();
+  await dash.goto('/tessera/#/synoptic-editor');
+  const before = (await outputs(request)).length;
+  await dash.locator('[data-cell="e2e_sye_syn2"]').getByRole('button', { name: 'Toggle run' }).click();
+  await expect.poll(async () => (await outputs(request)).length).toBe(before + 1);
+  await dash.close();
+
+  const { builder, ed } = await openEditor(editor, context, problems, 'e2e_sye_syn2');
+  const btn = ed.locator('[data-item="btn"]');
+  const box = await btn.boundingBox();
+  await builder.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(ed.locator('[data-sel="btn"]')).toHaveCount(1); // selected, not fired
+  await builder.mouse.dblclick(box.x + box.width / 2, box.y + box.height / 2);
+  await builder.waitForTimeout(800); // nothing to wait for: a command would reach the flow within a few ms
+  expect((await outputs(request)).length).toBe(before + 1);
   expect(problems).toEqual([]);
 });

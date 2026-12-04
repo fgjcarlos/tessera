@@ -54,7 +54,8 @@ export const defaultBinding = (type, tag = '') => (type === 'number' ? { tag, sp
 /** Bind (or re-bind) `prop` to `tag`; the tag's unit goes into `fmt.unit` when that is empty. */
 export function setTag(item, prop, type, tag, unit = '') {
   item.bind ??= {};
-  const b = (item.bind[prop] ??= defaultBinding(type));
+  item.bind[prop] ??= defaultBinding(type);
+  const b = item.bind[prop]; // read back: `??=` returns the raw value, and the draft's reactive proxy would not see changes to it
   b.tag = tag;
   if (unit && !b.fmt?.unit) b.fmt = { ...b.fmt, unit };
 }
@@ -101,7 +102,8 @@ export function defaultRule(type, b) {
 
 /** Add a rule before the closing "else" (which always stays last). False at the limit. */
 export function addRule(b, type) {
-  const rules = (b.rules ??= []);
+  b.rules ??= [];
+  const rules = b.rules; // read back (see setTag): a splice on the raw array leaves the reactive array's length stale
   if (rules.length >= LIMITS.rules) return false;
   rules.splice(rules.length && isElse(rules.at(-1)) ? rules.length - 1 : rules.length, 0, defaultRule(type, b));
   return true;
@@ -109,7 +111,8 @@ export function addRule(b, type) {
 
 /** The closing "else": one at most, last. False when there is one or no room. */
 export function addElse(b) {
-  const rules = (b.rules ??= []);
+  b.rules ??= [];
+  const rules = b.rules;
   if (rules.length >= LIMITS.rules || rules.some(isElse)) return false;
   rules.push({ set: { color: 'normal' } });
   return true;

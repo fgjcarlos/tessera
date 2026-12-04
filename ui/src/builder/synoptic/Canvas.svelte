@@ -60,8 +60,12 @@
   //              snap is on), `over` the id of the item under it (or null) and `data` the DataTransfer. Without it nothing drops.
   //   overlay    a snippet drawn in canvas units over the items (pipe tool, live values…): `{ k, toCanvas, items, selected }`
   //              (k = screen pixels per canvas unit). What it draws gets its own pointer events: the canvas ignores them.
+  //   live       `{ id: evalItem result }` (live.js `evalLive`) for the items with data: drawn like the viewer does (state
+  //              colour, level, text, stale and bad). The others, and all of them when it is empty, keep the design-time look.
+  //              Read-only: a command item is only selected here, it never fires.
   import { untrack } from 'svelte';
   import Icon from '../../lib/Icon.svelte';
+  import { itemClass, itemStyle } from './live.js';
   import {
     angleTo,
     bounds,
@@ -78,7 +82,7 @@
     union,
   } from './geometry.js';
 
-  let { diagram, id, onedit, ondrop, overlay, selected = $bindable([]) } = $props();
+  let { diagram, id, onedit, ondrop, overlay, live = {}, selected = $bindable([]) } = $props();
 
   const cv = $derived(diagram.canvas ?? {});
   const cw = $derived(cv.w || 1200);
@@ -121,12 +125,17 @@
     }
   });
   let broken = $state({});
-  // the symbol was inlined after the first render, hence `inner` in the parameter: no data in the editor yet, so no value
-  function noValue(node) {
-    const set = () => node.querySelectorAll('[data-part="value"]').forEach((n) => (n.textContent = '—'));
-    set();
+  // the symbol's value part shows the item's live text, else — (the symbol was inlined after the first render, hence `inner`)
+  function partText(node, [text]) {
+    const set = ([t]) => node.querySelectorAll('[data-part="value"]').forEach((n) => (n.textContent = t ?? '—'));
+    set([text]);
     return { update: set };
   }
+  // the state classes and variables of an item that has live data (none: the design-time look)
+  const stateOf = (it) => {
+    const r = live[it.id];
+    return r ? { cls: `ed-live ${itemClass(r)}`, style: itemStyle(r), text: r.text } : { cls: '', style: undefined };
+  };
   const btnW = (it) => Math.max(60, (it.label?.length ?? 0) * 8 + 24);
 
   // --------------------------------------------------------- zoom and pan (screen pixels of the pane; stage = translate scale)
@@ -453,6 +462,9 @@
         <pattern id="ed-grid-{id}" width={grid} height={grid} patternUnits="userSpaceOnUse">
           <rect width={1.2 * u} height={1.2 * u} class="dot" />
         </pattern>
+        <pattern id="ed-h-{id}" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+          <path d="M0 0V7" stroke-width="1" style="stroke: var(--faint)" />
+        </pattern>
       </defs>
       <g transform="translate({view.x} {view.y}) scale({view.k})" style="--px:{view.k}">
         <rect class="page" x="0" y="0" width={cw} height={ch} />
@@ -466,15 +478,24 @@
           />{/if}
         {#if cv.bg}<image href={mediaUrl(cv.bg)} x="0" y="0" width={cw} height={ch} />{/if}
 
-        <g class="items">
+        <g class="items" style="--hatch: url(#ed-h-{id})">
           {#snippet lay(list, cl)}
-            {#each list as it (it.id)}<path class={cl} d={paths[it.id]} />{/each}
+            {#each list as it (it.id)}
+              {@const st = stateOf(it)}
+              <path class="{cl} {st.cls}" style={st.style} d={paths[it.id]} />
+            {/each}
           {/snippet}
           {@render lay(belts, 'ed-line')}
           {@render lay(pipes, 'ed-wall')}
           {@render lay(pipes, 'ed-bore')}
           {#each rest as it (it.id)}
-            <g data-item={it.id} transform={it.type === 'symbol' ? itemTransform(it) : undefined}>
+            {@const st = stateOf(it)}
+            <g
+              data-item={it.id}
+              class="ed-item {st.cls}"
+              style={st.style}
+              transform={it.type === 'symbol' ? itemTransform(it) : undefined}
+            >
               {#if it.type === 'symbol'}
                 {@const s = syms[it.sym]}
                 {#if s}
@@ -490,7 +511,7 @@
                     stroke={s.stroke}
                     stroke-width={s.sw}
                     preserveAspectRatio={s.par}
-                    use:noValue={s.inner}
+                    use:partText={[st.text, s.inner]}
                   >
                     {@html s.inner}
                   </svg>
@@ -500,7 +521,7 @@
                 {/if}
               {:else if it.type === 'text' || it.type === 'value'}
                 <text class="ed-t" class:ed-val={it.type === 'value'} x={it.x} y={it.y} dominant-baseline="hanging">
-                  {it.type === 'value' ? '—' : (it.text ?? '')}
+                  {st.text ?? (it.type === 'value' ? '—' : (it.text ?? ''))}
                 </text>
               {:else if it.type === 'command'}
                 <rect class="ed-btn" x={it.x} y={it.y} width={btnW(it)} height="28" rx="6" />
@@ -707,7 +728,7 @@
 
   /* items: the viewer's look without data (colors from tokens) */
   .ed-t {
-    fill: var(--fg);
+    fill: var(--sym-state, var(--fg));
     font-size: 14px;
     font-weight: 500;
   }
@@ -736,11 +757,11 @@
   }
   .ed-wall,
   .ed-line {
-    stroke: var(--hmi-normal);
+    stroke: var(--sym-state, var(--hmi-normal));
     stroke-width: 8;
   }
   .ed-bore {
-    stroke: color-mix(in srgb, var(--hmi-normal) 12%, var(--surface));
+    stroke: color-mix(in srgb, var(--sym-state, var(--hmi-normal)) 12%, var(--surface));
     stroke-width: 4;
   }
   .ed-line {
@@ -751,9 +772,65 @@
     color: var(--fg);
   }
   .ed-sym :global([data-part='level']) {
-    scale: 1 0.6;
+    scale: 1 var(--sym-level, 0.6);
     transform-box: fill-box;
     transform-origin: 50% 100%;
+  }
+  .ed-sym :global([data-part='rotor']) {
+    transform-box: fill-box;
+    transform-origin: 50% 50%;
+  }
+  .ed-item {
+    color: var(--fg);
+  }
+
+  /* live data (live.js): the viewer's state language, without its motion. An unbound level is empty, not the part-full placeholder */
+  .ed-live {
+    --sym-level: 0;
+  }
+  /* a hidden item (a rule's `hide`) is only dimmed here: it must stay findable to be selected */
+  .ed-live.is-hide {
+    opacity: 0.2;
+  }
+  .ed-live.is-bad {
+    --sym-state: var(--faint);
+    opacity: 0.55;
+  }
+  .ed-live.is-stale {
+    opacity: 0.6;
+  }
+  .ed-live.is-stale :global([data-part='fill']),
+  .ed-live.is-stale :global([data-part='level']) {
+    fill: var(--hatch) !important;
+    fill-opacity: 1 !important;
+  }
+  .ed-bore.is-bad,
+  .ed-bore.is-stale {
+    opacity: 1;
+  }
+  .ed-live.is-running :global([data-part='fill']),
+  .ed-live.is-open :global([data-part='fill']) {
+    fill-opacity: 0.2 !important;
+  }
+  .ed-live.is-off :global([data-part='fill']) {
+    fill-opacity: 0 !important;
+  }
+  .ed-live.is-off :global([data-part='body']),
+  .ed-live.is-off :global([data-part='rotor']) {
+    opacity: 0.55;
+  }
+  .ed-live :global([data-part='lamp']) {
+    filter: drop-shadow(0 0 1px currentColor) drop-shadow(0 0 4px currentColor);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .ed-live.is-blink {
+      animation: ed-blink 1s steps(1) infinite;
+    }
+    @keyframes ed-blink {
+      50% {
+        opacity: 0.25;
+      }
+    }
   }
   .ed-shape {
     stroke-width: calc(2px * var(--px, 1));

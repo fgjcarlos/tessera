@@ -1,17 +1,23 @@
 <script>
   // The synoptic editor (#114), full screen over the builder: layout of design/synoptic-editor/01-workbench (Symbols /
   // Tags / Layers on the left, the canvas, the inspector on the right, a header with undo/redo, Cancel and Apply).
-  // U1 is the skeleton: the panes are placeholders and Canvas.svelte is read-only; the draft, undo/redo, Cancel and
-  // Apply (validated by the shared schema, saved as one `diagram` config edit) are real. Chunk: synoptic-editor-*.
-  import { onMount } from 'svelte';
+  // The draft, undo/redo, Cancel and Apply (validated by the shared schema, saved as one `diagram` config edit) are real;
+  // so is the live editing (U7): the canvas draws the DRAFT with the tag values of the deployed synoptic (the dashboard's
+  // own socket state) and of the editor's tag list, plus pinned preview values that never leave this window.
+  // Chunk: synoptic-editor-*.
+  import { onMount, untrack } from 'svelte';
   import Icon, { iconConfig } from '../../lib/Icon.svelte';
   import { ui } from '../../lib/store.svelte.js';
+  import { fetchTags } from '../tags-request.js';
   import { LIMITS } from '../../lib/synoptic-schema.js';
   import { begin, end, setField, fieldValue } from '../../lib/layout.svelte.js';
   import { closeSynoptic } from './request.svelte.js';
   import { createDraft, edit, undo, redo, canUndo, canRedo, isDirty, apply } from './draft.js';
   import Canvas from './Canvas.svelte';
   import PipeTool from './PipeTool.svelte';
+  import BindingPanel from './BindingPanel.svelte';
+  import Pins from './Pins.svelte';
+  import { boundTags, evalLive, fromList, merge, missing, status, valuesOf } from './live.js';
   import Palette from './Palette.svelte';
   import Layers from './Layers.svelte';
   import Arrange from './Arrange.svelte';
@@ -43,6 +49,10 @@
   let manifests = $state({}); // `<pack>/<name>` → manifest (ports), for the pipe tool and for re-routing
   let piping = $state(false); // the pipe tool is on (P)
   let suggest = $state(null); // { id, tag }: a new pipe's flow could follow the upstream pump's run tag
+  let liveOn = $state(true); // the canvas shows tag values (Live pill); off: the design-time look
+  let pins = $state({}); // { tag: value }: preview values. Local: never in the draft, gone when the editor closes
+  let known = $state([]); // the first page of the known tags (the inspector's Tag picker and units)
+  let polled = $state({}); // the editor's answer in the widget's state shape: the tags the deployed synoptic does not bind
   const count = $derived(Array.isArray(d?.diagram.items) ? d.diagram.items.length : 0);
   const dirty = $derived(!!d && isDirty(d));
   const canvas = $derived(d?.diagram.canvas ?? {});
@@ -66,8 +76,9 @@
     });
   }
   const setCanvas = (key, raw) => {
-    const n = Number(raw);
-    if (raw !== '' && Number.isFinite(n)) change((x) => ((x.v = 1), (x.canvas = { ...x.canvas, [key]: n })));
+    const text = key === 'theme'; // the others are numbers
+    const n = text ? raw : Number(raw);
+    if (raw !== '' && (text || Number.isFinite(n))) change((x) => ((x.v = 1), (x.canvas = { ...x.canvas, [key]: n })));
   };
   // Adds a symbol of the palette as one undo step and selects it. (x, y): its centre in canvas units, else the middle of
   // what the canvas shows now.
@@ -147,6 +158,64 @@
   const selPipe = $derived(
     selected.length === 1 ? items.find((it) => it.id === selected[0] && it.type === 'pipe') : null,
   );
+  // --------------------------------------------------------- live editing: values from the dashboard socket (the deployed
+  // synoptic's tags) and, for the tags only the draft binds, from the editor's tag list (tags-request.js, as the Tags panel:
+  // every POLL ms while the editor is open; a slow editor is not asked again before it answered). The WebSocket protocol is not
+  // touched. Pinned values go over both. Nothing here reaches the draft.
+  const POLL = 2000;
+  const MAX_LOOKUPS = 20; // shortcut: names asked one by one per round; past that the rest wait for the next one
+  const socket = $derived(ui.widgets[id]?.state?.tags ?? {});
+  const real = $derived(merge(polled, socket)); // what the plant says
+  const tags = $derived(liveOn ? merge(polled, socket, pins) : merge({}, {}, pins));
+  const shown = $derived(evalLive(items, tags));
+  const pill = $derived.by(() => {
+    if (!liveOn) return { tone: 'off', text: 'Live off' };
+    const s = status(items, real);
+    if (s.bad) return { tone: 'bad', text: `Live · ${s.bad} bad` };
+    if (s.stale) return { tone: 'warn', text: `Live · ${s.stale} stale` };
+    return s.good ? { tone: 'ok', text: 'Live' } : { tone: 'idle', text: 'Live · no data' };
+  });
+  const pinned = $derived(Object.keys(pins));
+  const pin = (name, value) => {
+    const { [name]: _, ...rest } = pins;
+    pins = value === undefined ? rest : { ...rest, [name]: value };
+  };
+  let asked = false; // a request is out
+  async function load() {
+    if (asked) return;
+    asked = true;
+    try {
+      const first = await fetchTags('');
+      const rows = [...first.tags];
+      const have = { ...Object.fromEntries(rows.map((t) => [t.name, 1])), ...socket };
+      for (const name of missing(
+        untrack(() => items),
+        have,
+      ).slice(0, MAX_LOOKUPS)) {
+        const t = await fetchTags(name).then((r) => r.tags.find((x) => x.name === name));
+        if (t) rows.push(t);
+      }
+      known = first.tags;
+      polled = fromList(rows);
+    } catch {
+      // no editor window to ask (a builder opened alone) or it did not answer: the dashboard's socket and the pins remain
+    } finally {
+      asked = false;
+    }
+  }
+  onMount(() => {
+    const timer = setInterval(load, POLL);
+    return () => clearInterval(timer);
+  });
+  // a tag bound now is looked up now, not at the next round
+  $effect(() => {
+    boundTags(items).join('\n');
+    untrack(load);
+  });
+  const manifestOf = (it) => (it.type === 'symbol' ? manifests[it.sym] : undefined);
+  const selItem = $derived(selected.length === 1 ? items.find((it) => it.id === selected[0]) : null);
+  const itemValues = $derived(selItem ? valuesOf(selItem, tags) : {});
+
   const order = (mode) => selected.length && change((g) => (g.items = reorder(g.items, selected, mode)));
   const moveRows = (ids, target, above) => change((g) => (g.items = placeRows(g.items, ids, target, above)));
   const arrange = (fn, how) => change((g) => (g.items = fn(g.items, selected, how)));
@@ -293,6 +362,23 @@
       <Icon name="cable" size={16} />
     </button>
     <span class="grow"></span>
+    {#if pinned.length}
+      <span class="pinned-chip" title="Preview values: only in this window, never saved">
+        <Icon name="pin" size={12} />
+        {pinned.length} pinned · not saved
+      </span>
+      <button class="btn" onclick={() => (pins = {})}>Clear pins</button>
+    {/if}
+    <button
+      class="pill {pill.tone}"
+      aria-pressed={liveOn}
+      title={liveOn
+        ? 'The canvas shows the live tag values (commands never fire here). Click to switch off.'
+        : 'Show the live tag values on the canvas'}
+      onclick={() => (liveOn = !liveOn)}
+    >
+      <span class="dot"></span>{pill.text}
+    </button>
     <span class="count" class:over={count > LIMITS.items}>
       {count}
       {count === 1 ? 'item' : 'items'} · limit {LIMITS.items}
@@ -361,7 +447,7 @@
         </div>
       {/if}
       {#if d}
-        <Canvas diagram={d.diagram} {id} onedit={change} ondrop={drop} {overlay} bind:selected />
+        <Canvas diagram={d.diagram} {id} live={shown} onedit={change} ondrop={drop} {overlay} bind:selected />
       {:else if loadError}
         <p class="note pad" role="alert">{loadError}</p>
       {:else}
@@ -370,6 +456,7 @@
     </main>
 
     <aside class="right" aria-label="Inspector">
+      {#if selected.length}<p class="note lead">{selected.length} selected.</p>{/if}
       {#if selPipe}
         <section aria-label="Pipe">
           <h3>Pipe</h3>
@@ -388,33 +475,66 @@
           {/if}
         </section>
       {/if}
-      <section>
-        <h3>Canvas</h3>
-        <div class="grid2">
-          <label class="field">
-            <span class="lbl">Width</span>
-            <input
-              type="number"
-              value={canvas.w ?? 1200}
-              disabled={!d}
-              onchange={(e) => setCanvas('w', e.currentTarget.value)}
-            />
-          </label>
-          <label class="field">
-            <span class="lbl">Height</span>
-            <input
-              type="number"
-              value={canvas.h ?? 700}
-              disabled={!d}
-              onchange={(e) => setCanvas('h', e.currentTarget.value)}
-            />
-          </label>
-        </div>
-        <p class="note">
-          Up to {LIMITS.canvas} × {LIMITS.canvas}.
-          {selected.length ? `${selected.length} selected.` : 'Select an item to edit its properties.'}
-        </p>
-      </section>
+      {#if selItem}
+        {#key selItem.id}
+          <Pins item={selItem} live={real} {pins} onpin={pin} />
+          <BindingPanel
+            item={selItem}
+            manifest={manifestOf(selItem)}
+            tags={known}
+            value={itemValues}
+            onchange={change}
+          />
+        {/key}
+      {/if}
+      {#if !selected.length}
+        <section>
+          <h3>Canvas</h3>
+          <div class="grid2">
+            <label class="field">
+              <span class="lbl">Width</span>
+              <input
+                type="number"
+                value={canvas.w ?? 1200}
+                disabled={!d}
+                onchange={(e) => setCanvas('w', e.currentTarget.value)}
+              />
+            </label>
+            <label class="field">
+              <span class="lbl">Height</span>
+              <input
+                type="number"
+                value={canvas.h ?? 700}
+                disabled={!d}
+                onchange={(e) => setCanvas('h', e.currentTarget.value)}
+              />
+            </label>
+          </div>
+          <div class="grid2">
+            <label class="field">
+              <span class="lbl">Grid</span>
+              <input
+                type="number"
+                value={canvas.grid ?? 10}
+                disabled={!d}
+                onchange={(e) => setCanvas('grid', e.currentTarget.value)}
+              />
+            </label>
+            <label class="field">
+              <span class="lbl">Theme</span>
+              <select
+                value={canvas.theme ?? 'isa101'}
+                disabled={!d}
+                onchange={(e) => setCanvas('theme', e.currentTarget.value)}
+              >
+                <option value="isa101">ISA-101</option>
+                <option value="classic">Classic</option>
+              </select>
+            </label>
+          </div>
+          <p class="note">Up to {LIMITS.canvas} × {LIMITS.canvas}. Select an item to edit its properties.</p>
+        </section>
+      {/if}
     </aside>
   </div>
 </div>
@@ -616,6 +736,64 @@
     margin-bottom: 8px;
     color: var(--muted);
   }
+  .lead {
+    padding-bottom: 0;
+  }
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 26px;
+    padding: 0 10px;
+    border-radius: 999px;
+    border: 1px solid var(--line-strong);
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--muted);
+  }
+  .pill:hover {
+    background: var(--surface-2);
+  }
+  .pill .dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--faint);
+  }
+  .pill.ok {
+    color: var(--ok);
+  }
+  .pill.ok .dot {
+    background: var(--ok);
+  }
+  .pill.warn {
+    color: var(--warn);
+  }
+  .pill.warn .dot {
+    background: var(--warn);
+  }
+  .pill.bad {
+    color: var(--alarm);
+  }
+  .pill.bad .dot {
+    background: var(--alarm);
+  }
+  .pill:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  .pinned-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 26px;
+    padding: 0 10px;
+    border-radius: 999px;
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-size: 12px;
+    font-weight: 600;
+  }
   .icon-btn.on {
     background: var(--accent-soft);
     color: var(--accent);
@@ -673,7 +851,8 @@
     font-size: 12px;
     color: var(--muted);
   }
-  input {
+  input,
+  select {
     width: 100%;
     height: 32px;
     padding: 0 9px;
@@ -684,7 +863,8 @@
     font: inherit;
     font-size: 12.5px;
   }
-  input:focus {
+  input:focus,
+  select:focus {
     outline: none;
     border-color: var(--accent);
   }
