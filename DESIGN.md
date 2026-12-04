@@ -112,3 +112,251 @@ tessera/
 - **Un solo paquete**: todos los widgets en un paquete npm. El coste de los que no se usan es
   mínimo (código compartido, núcleo de menos de 50 KB gzip; cada widget es un chunk de 1–4 KB que se descarga solo en las páginas que lo usan; uPlot y el editor visual se cargan bajo demanda). Fase futura: API para widgets de terceros
   en paquetes aparte.
+
+## HMI: sinópticos (#111)
+
+Diseño, sin código. El widget `tessera-synoptic` dibuja un diagrama (símbolos, tuberías, textos, valores y mandos)
+sobre un lienzo SVG con zoom y desplazamiento, enlazado a la **tabla de tags** de #158 (`tessera-tags`). Estilo
+ISA-101 por defecto: gris en normal, color solo cuando algo pide atención. Sirve a #112–#116; los usuarios (#84) solo
+dejan un gancho. **No cambia el protocolo WS ni el contrato de mensajes**; lo que toca código existente está en
+_Puntos señalados_, al final.
+
+### 1. Formato de símbolo
+
+Un símbolo son dos ficheros, `<id>.svg` y `<id>.json`. Las fuentes viven en `ui/symbols/core/`; el build los copia a
+`dist/symbols/core/` (como los iconos de Lucide) y el visor descarga solo los SVG que el diagrama usa. Nada va al bundle.
+
+- **SVG**: un solo `<svg viewBox>`, trazo `currentColor`, color de estado solo con `var(--sym-state, var(--hmi-normal))`.
+  Sin `<style>`, `<script>` ni animaciones SMIL (el saneador de #108 los quita): todo el CSS vive en el widget y se
+  engancha a `data-part`.
+- **Partes** (`data-part`): `body` (contorno, toma `--sym-state`), `fill` (relleno), `level` (se escala con
+  `--sym-level`), `rotor` (gira con `.is-running`), `flow` (guiones animados con `.is-running` o `.is-open`) y `value`
+  (el `<text>` que muestra el valor formateado).
+- **Estado**: el visor pone en la raíz del elemento `--sym-state` (color resuelto), `--sym-level` (0–1) y las clases
+  `is-<propiedad booleana>` (`is-running`, `is-open`, `is-fault`…), `is-blink` e `is-bad` (sin dato). Con
+  `prefers-reduced-motion` no hay animaciones (el parpadeo queda en color fijo).
+- **Manifiesto** (ejemplo):
+
+```json
+{
+  "id": "tank",
+  "label": "Tank with level",
+  "category": "equipment",
+  "tags": ["vessel", "storage"],
+  "size": [80, 120],
+  "ports": [
+    { "id": "in", "x": 0.5, "y": 0, "dir": "n" },
+    { "id": "out", "x": 0.5, "y": 1, "dir": "s" }
+  ],
+  "props": [
+    { "name": "level", "type": "number" },
+    { "name": "value", "type": "text" },
+    { "name": "fault", "type": "boolean" }
+  ]
+}
+```
+
+`category`: `shapes`, `lines`, `equipment`, `instruments`, `states`, `values` o `commands`. `size` en unidades del lienzo
+(rejilla de 10). `ports`: `x`/`y` normalizados 0–1 y `dir` (`n e s w`); solo el editor los usa, el visor dibuja los
+puntos guardados de la tubería. `props` son las propiedades enlazables y se aplican por convención: `boolean` → clase
+`is-<name>`; `number` → `--sym-<name>` (0–1, ver `span`); `text` → el `data-part="value"`.
+
+- **Temas**: `canvas.theme` = `isa101` (por defecto) o `classic`; el visor pone `data-hmi` en la raíz y los tokens
+  `--hmi-normal`, `--hmi-alarm-1..4` (nuevos en `tokens.css`, #113) cambian de valor. Mismo SVG, dos aspectos; claro y
+  oscuro se comprueban en los dos. Colores solo por token, nunca hex.
+- **Índice**: `GET /<path>/symbols/index.json` lo genera el runtime (símbolos del núcleo del build + packs, como
+  `catalog.json` con `withExtensions`). Lo usan el editor y el catálogo; con `defineItem` (fuera de v1) llevará también
+  los tipos de elemento y el visor lo pedirá solo si el diagrama tiene uno que no es del núcleo.
+- Un símbolo pesa ≤ 4 KB y pasa `sanitizeSvg` sin cambios (test en #113). Un `sym` desconocido (pack desinstalado) se
+  dibuja como un recuadro con su id, no rompe el diagrama.
+
+### 2. Tags (solo lo que añade el sinóptico)
+
+Se reutiliza la tabla de #158 tal cual: nombre completo `<nodo>/<clave>`, alias, lista de conocidos, `quality`,
+_No data after_, banda muerta y agrupación de 100 ms. Un sinóptico sin `tessera-tags` no recibe datos: el
+`msg.payload` de un cable no es fuente de datos aquí. Lo nuevo:
+
+- **Varios tags por widget.** Hoy el hub enlaza un widget a `config.tag`. `defineWidget` acepta `tags(config)` (lista de
+  nombres); cada uno entra en `tagBindings` y cada cambio llega a `input()` como hoy (`{ payload, topic }`). El
+  sinóptico devuelve los tags de su diagrama limpio (los de `bind` y los de `cmd.tag`). No tiene campo `tag`.
+- **Calidad por tag.** El velo de #158 oscurece el tile entero, y un tag caído no debe apagar una planta. Con `tags()`
+  el hub llama a `quality(w, nombre, 'bad' | 'stale' | null)` en vez de `props.quality`; el sinóptico lo guarda en su
+  estado. Son las mismas dos calidades de #158, sin otra semántica.
+- **Estado** (va en `init` y en `state`, agrupado como hoy): `{ tags: { "PLC1/P101_Run": { v: true },
+"PLC1/Tank1_Level": { v: 62.3, q: "stale" } } }`. Máximo 500 tags distintos por sinóptico.
+- Un tag enlazado que aún no existe se ve como sin dato (`—`); uno de la lista de conocidos sin valor, como `is-bad`.
+- Sin `meta` en el navegador: al enlazar, el editor copia `meta.unit` de `GET /tessera/tags` en `fmt.unit`.
+- Solo lectura: los mandos salen por la salida del nodo (§4), nada se escribe en el dispositivo. Los enlaces guardan
+  el nombre completo: renombrar un nodo `tessera-tags` los deja sin dato, igual que a cualquier widget.
+
+### 3. Enlaces (bindings)
+
+Se evalúan **en el navegador** (función pura `ui/src/lib/synoptic.js`, dentro del chunk del widget): el runtime no
+calcula nada por cliente y las alarmas con estado (#159) son otra cosa. Cada propiedad enlazable de un elemento
+(`bind.<prop>`) es:
+
+| Campo | Qué es |
+|---|---|
+| `tag` | nombre completo del tag |
+| `k`, `off` | escala `x = raw × k + off` (solo números; booleanos y texto pasan tal cual). Por defecto 1 y 0 |
+| `span` | `[min, max]` en unidades de `x`: normaliza a 0–1 una propiedad numérica. Por defecto `[0, 1]` |
+| `rules` | lista **ordenada**, gana la primera que cumple: `{ op, v, set }` con `op` en `eq ne gt ge lt le`; sin `op` es el "si no" |
+| `set` | efectos: `color` (token: `normal ok warn alarm alarm-1..4 muted accent`), `blink`, `hide`, `text` (`{v}` = valor formateado) |
+| `fmt` | `{ dec, unit }`: decimales (`fmt()` de `ui/src/lib/format.js`) y unidad |
+
+Orden: (1) sin dato, `bad` o `stale` → `is-bad`, sin reglas, texto `—`; (2) escala; (3) reglas sobre `x` (los umbrales
+se escriben en unidades de ingeniería); (4) la propiedad: booleana → clase, numérica → `(x − min) / (max − min)`
+acotado a 0–1, texto → `fmt(x)`. Los efectos de `set` actúan sobre el elemento entero.
+
+### 4. Mandos
+
+Un `symbol` o `command` con `cmd` es clicable. El navegador envía por el
+`event` de siempre `{ t: "event", id, event: "command", value: { item, value? } }`, y **el runtime no se fía**: busca
+el elemento en el diagrama guardado, toma de ahí la acción y el valor, y emite
+`{ payload: { item, action, value }, topic: config.topic, _client: { id } }`, el contrato de salida de siempre.
+
+| `action` | `value` | Notas |
+|---|---|---|
+| `set` | fijo en `cmd.value`; o `ask: "number"` con `min`/`max`: lo teclea el operador y el runtime lo valida | |
+| `toggle` | `!x` del `cmd.tag` en la tabla del servidor | sin dato, `bad` o `stale`: se rechaza (no se conmuta a ciegas) |
+| `pulse` | `cmd.value` (por defecto `true`), y tras `ms` (500 por defecto, máx. 10 000) `!value` | dos mensajes, timers del runtime (se cancelan al cerrar el nodo) |
+| `goto` | `cmd.page` | solo navegador, sin salida |
+
+`cmd.confirm` (texto ≤ 200) pide confirmación en el navegador antes de enviar: es UX, no seguridad. **Usuarios (#84)**:
+`cmd.roles` queda reservado y se ignora; cuando exista #84, `event()` (que ya recibe `clientId`) lo comprueba en el
+servidor y `_client.user` sale en el mensaje sin cambiar este formato.
+
+### 5. Almacenamiento
+
+El diagrama es la propiedad `diagram` de la config del nodo, un **objeto JSON** (no una cadena: se ve y se compara en
+`flows.json`, y las versiones lo hashean ordenado). Una sola edición deshacible del editor (#114, sube `BRIDGE`).
+
+| Límite | Valor |
+|---|---|
+| JSON serializado | 256 KB (UTF-8) |
+| Elementos | 500 (las tuberías cuentan) |
+| Enlaces por elemento / reglas por enlace | 8 / 16 |
+| Puntos por tubería | 64 |
+| Tags distintos | 500 |
+| Lienzo | 10 000 × 10 000 unidades; textos ≤ 200 caracteres; ids `[a-z][a-z0-9_-]{0,31}` únicos |
+
+**Al pasarse**: el builder se niega a aplicar y dice qué límite y cuánto (nada cambia). En el runtime (flow editado a
+mano, restaurado o importado) se rechaza el diagrama **entero**, no se recorta: un P&ID a medias parece una planta
+normal. El nodo queda en rojo (`diagram too large: 310 KB, limit 256 KB`), el tile muestra el mismo error y el resto
+del dashboard sigue.
+
+- **No viaja en `init`** (se envía con todas las páginas en cada conexión y deploy): `props.diagram` es la URL
+  `synoptic/<id>.json?v=<hash>` y el runtime sirve el diagrama limpio desde memoria (`<id>` por expresión regular y
+  búsqueda en el hub, nunca en disco). El navegador la pide al mostrar el widget y la cachea por hash.
+- **Versiones (#109)**: el diagrama está dentro de cada versión (la config del widget se guarda entera), sin cambiar su
+  código. Peor caso 256 KB × 50 = 12,8 MB por dashboard, lo normal < 50 KB; los idénticos no se duplican. Restaurar
+  devuelve el diagrama. Las referencias (`media/<name>`, `sym`) no se guardan: igual que en #108, una imagen borrada o un
+  pack desinstalado se ve como recuadro, no como error.
+
+### Esquema del diagrama (v1)
+
+```json
+{
+  "v": 1,
+  "canvas": { "w": 1200, "h": 700, "grid": 10, "bg": "media/plant.png", "theme": "isa101" },
+  "items": [
+    { "id": "t1", "type": "symbol", "sym": "core/tank", "x": 80, "y": 60, "w": 80, "h": 120, "rot": 0,
+      "bind": {
+        "level": { "tag": "PLC1/Tank1_Level", "span": [0, 100],
+          "rules": [ { "op": "ge", "v": 90, "set": { "color": "alarm-1", "blink": true } },
+                     { "op": "ge", "v": 75, "set": { "color": "alarm-3" } } ] },
+        "value": { "tag": "PLC1/Tank1_Level", "fmt": { "dec": 1, "unit": "%" } } } },
+    { "id": "p1", "type": "symbol", "sym": "core/pump", "x": 220, "y": 190, "w": 60, "h": 60,
+      "bind": { "running": { "tag": "PLC1/P101_Run" } },
+      "cmd": { "action": "toggle", "tag": "PLC1/P101_Run", "confirm": "Stop pump P-101?" } },
+    { "id": "l1", "type": "pipe", "kind": "pipe", "from": ["t1", "out"], "to": ["p1", "in"],
+      "pts": [[120, 180], [120, 220], [220, 220]], "bind": { "flow": { "tag": "PLC1/P101_Run" } } },
+    { "id": "x1", "type": "text", "x": 80, "y": 40, "text": "Tank 1" },
+    { "id": "v1", "type": "value", "x": 80, "y": 200,
+      "bind": { "value": { "tag": "PLC1/Tank1_Level", "fmt": { "dec": 0, "unit": "%" } } } },
+    { "id": "b1", "type": "command", "x": 220, "y": 270, "label": "Start",
+      "cmd": { "action": "pulse", "value": true, "ms": 500 } },
+    { "id": "i1", "type": "image", "src": "media/pid.svg", "x": 0, "y": 0, "w": 300, "h": 200 }
+  ]
+}
+```
+
+Tipos de elemento del núcleo: `symbol`, `pipe`, `text`, `value`, `command` e `image` (de la biblioteca de medios; si es
+un SVG, #115 le añade `parts: { "<id del SVG>": { …enlaces } }`, el mismo motor). El orden del array es el orden de
+dibujo. Una `pipe` guarda siempre sus puntos (`pts`): el visor no calcula rutas, `from`/`to` son solo del editor, que
+las recoloca al mover equipos. `kind`: `pipe`, `belt` o `signal`. Propiedades enlazables fijas: `pipe` → `flow`,
+`value` → `value`, `text` → `text`; las de un `symbol` salen de su manifiesto.
+
+### 6. Extensión (#69)
+
+Dos funciones previstas en `nodes/lib/api.js`, con la misma idea que `defineWidget` y `client`: una carpeta servida y
+sin código nuevo en el núcleo. **En v1 solo se implementa `defineSymbolPack`**; `defineItem` queda especificado.
+
+- `defineSymbolPack(id, { dir })`: `dir` tiene pares `<nombre>.svg` + `.json`. Se registran con id de pack
+  `^[a-z][a-z0-9-]*$`, distinto de `core`. Al registrar, el runtime valida cada manifiesto y pasa cada SVG por
+  `sanitizeSvg`: lo que falla se omite con un aviso en el log, nunca se sirve sin sanear. Se sirven en
+  `/<path>/symbols/<pack>/` y el diagrama los cita como `<pack>/<nombre>`.
+- `defineItem(type, { client, catalog })` (**no implementado en v1**, ver _Decisiones_): un tipo de elemento nuevo (`type` con la regla `WIDGET_TYPE`, sin prefijo
+  `tessera-`). El módulo del navegador exporta `mount(g, ctx) → { update?(valores), destroy?() }` con `g` un `<g>` SVG
+  y `ctx = { item, emit(action, value) }`; recibe los valores ya resueltos por el motor de enlaces (§3) y sus mandos
+  pasan por la validación de §4.
+- Sin hooks de mandos (interbloqueos, firma, auditoría) en v1: tocan el contrato y van en su propia issue.
+
+### 7. Set `hmi`
+
+- `package.json` → `node-red.nodes`: `"tessera-hmi": "nodes/hmi.js"` (más `nodes/hmi.html`), con el nodo
+  `tessera-synoptic` registrado en el `.html` con `defaults` inline y literales (Flow Library). Categoría nueva
+  `hmi` en `ui/src/lib/catalog.js` (`nodeSet()` ya la lleva a `tessera-hmi`; `test/node-sets.test.js` lo comprueba).
+- Defaults: los de geometría de siempre, `label`, `topic` y `diagram: { value: {} }`; **sin `tag`** (los tags salen del
+  diagrama). Salida: 1. Entrada: 1, solo `msg.ui`.
+- UI: `ui/src/widgets/Synoptic.svelte` (chunk ≤ 8 KB gzip, JS + CSS, medido por `npm run size`), cargado desde
+  `index.svelte.js`. Símbolos y editor fuera del bundle. El editor del diagrama es un chunk propio del builder (#114).
+- `catalog.json`: el widget (con `messages.input`/`messages.output`) y la lista de símbolos con propiedades y puertos,
+  como adición (sin subir `SCHEMA_VERSION`).
+
+### Puntos señalados (tocan código existente)
+
+1. **Hub** (`nodes/lib/hub.js`): `tags(config)` y `quality()` en `defineWidget` (una lista en vez de `config.tag`). Es
+   interno, pero `defineWidget` es API pública: se documenta en la guía de paquetes.
+2. **Saneador** (`nodes/lib/svg-sanitize.js`): permitir `data-part` (hoy descarta todo `data-*`), valor `[a-z-]+`.
+3. **HTTP nuevo, no WS**: `symbols/index.json`, `symbols/<pack>/…` y `synoptic/<id>.json`. `init`, `state`, `props` y
+   `event` no cambian; el evento de mando es un `event` más.
+4. **#84** toca el contrato (`_client.user`) y filtrará `init`: la ruta `synoptic/<id>.json` y el `state` con tags deben
+   pasar por el mismo filtro de roles.
+5. **`tokens.css`** crece unos cientos de bytes (`--hmi-*`, núcleo): se mide con `npm run size`.
+
+### Decisiones
+
+Resueltas por el propietario (antes eran preguntas abiertas):
+
+1. **Cambios parciales de tags**: sin cambio de protocolo en v1; el `state` lleva todos los tags. Si la medición
+   muestra que pesa demasiado, una issue aparte propone un mensaje aditivo `{ t: "patch" }` y suscripción por página
+   (AGENTS.md exige issue para tocar el protocolo).
+2. **`defineItem`**: especificado (§6), **no se implementa en v1**. Solo se entrega `defineSymbolPack`; `defineItem` llega
+   con el primer paquete que lo pida (ejecuta JS ajeno dentro del lienzo).
+3. **Límites**: constantes fijas en v1, sin opción en `settings.js` (a diferencia de `mediaMaxSize` y `versionsMax`):
+   subirlos multiplica el disco de las versiones y la descarga del diagrama. Un ajuste solo si alguien los alcanza.
+4. **Tema HMI**: por sinóptico (`canvas.theme`).
+5. **`pulse`**: el runtime envía los dos flancos. Si Node-RED se detiene entre ellos, el `true` queda puesto.
+
+### Impacto en issues
+
+- **#112**: la tabla de tags (fusión, tag suelto, calidad, caducidad) ya la entrega #158 y sale del alcance. Entra el
+  alta de varios tags por widget y calidad por tag (hub), `cleanDiagram` con los límites de §5, la ruta
+  `synoptic/<id>.json`, el índice de símbolos, solo `defineSymbolPack` (no `defineItem`) y la validación en servidor del evento `command`.
+  Tests: tags → estado, calidad por tag, evento → salida (incluido el rechazo), límites. El plano de fondo es
+  `canvas.bg` (`media/<nombre>`).
+- **#113**: el formato (§1) queda fijado: vocabulario `data-part`, sin `<style>`/SMIL, ≤ 4 KB, puertos solo en el
+  manifiesto, ids `core/<id>`. Incluye permitir `data-part` en el saneador y un test que valide todos los símbolos.
+  `text` e `image` son tipos de elemento, no símbolos; cinta y línea de señal son `pipe.kind`.
+- **#114**: guarda el objeto `diagram` entero como una edición deshacible (sube `BRIDGE`), aplica los límites fijos y los
+  muestra al aplicar; solo ofrece símbolos del núcleo y de packs (no hay tipos de elemento de extensiones). Las tuberías guardan `pts` y `from`/`to`; los ids no se renumeran. El inspector de enlaces sigue
+  la tabla de §3 y reutiliza el selector de tags de #158 (copiando `meta.unit`). Al pegar entre sinópticos los tags se
+  conservan (son globales) y los ids que chocan se regeneran.
+- **#115**: es un elemento `image` con `parts`; usa el mismo motor de enlaces (más `rotate` y `level` como propiedades
+  de una parte), sin almacenamiento nuevo. El saneador de #108 es la única barrera; sus enlaces cuentan para el límite.
+- **#116**: la demo usa un PLC simulado y `tessera-tags` (como `examples/tessera-tags.json`); las alarmas son reglas de
+  color, no #159. Docs: la referencia del formato es §1 más el manifiesto, y la guía de paquetes añade `defineSymbolPack` (`defineItem` no se documenta hasta implementarse).
+  `catalog.json` gana el widget y los símbolos como adición.
+- **#84**: solo el gancho `cmd.roles`, comprobado en `event()`; #84 define `_client.user`. Debe cubrir también
+  `synoptic/<id>.json` y el `state` con tags, que hoy llegan a todos los navegadores.
