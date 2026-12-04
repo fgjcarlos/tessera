@@ -1,0 +1,14 @@
+{
+  "id": "mode-indicator",
+  "label": "Mode indicator",
+  "category": "states",
+  "tags": ["mode", "auto", "manual", "off", "selector", "lamp"],
+  "size": [110, 60],
+  "ports": [],
+  "props": [
+    { "name": "auto", "type": "number" },
+    { "name": "manual", "type": "number" },
+    { "name": "off", "type": "number" },
+    { "name": "value", "type": "text" }
+  ]
+}

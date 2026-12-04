@@ -72,10 +72,15 @@ function problems(id, svg, manifestJson) {
       bad('level must be fill-only (stroke="none"): it is scaled with scaleY');
     if (
       t[1] === 'lamp' &&
-      !(/\sstroke="none"/.test(t[0]) && /fill: currentColor/.test(t[0]) && /[\s"]color: var\(--hmi-/.test(t[0]))
+      !(
+        /\sstroke="none"/.test(t[0]) &&
+        /fill: currentColor/.test(t[0]) &&
+        /[\s"]color: var\(--(hmi-|sym-state, var\(--hmi-normal\)\))/.test(t[0]) &&
+        /fill-opacity: calc\([^"]*var\(--sym-/.test(t[0])
+      )
     )
       bad(
-        'lamp must be fill-only and take its colour from a token (color: var(--hmi-…); fill: currentColor): the glow follows currentColor',
+        'lamp must be fill-only, take its colour from a token (color: var(--hmi-…) or the state colour; fill: currentColor: the glow follows currentColor) and its fill-opacity from a number prop',
       );
     if (t[1] === 'flow') {
       const d = t[0].match(/stroke-dasharray="([^"]+)"/)?.[1];
@@ -87,14 +92,19 @@ function problems(id, svg, manifestJson) {
 }
 
 const CORE_IDS = [
+  'alarm',
   'compressor',
   'conveyor',
   'cylinder',
   'fan',
+  'flow-meter',
   'heat-exchanger',
   'isa-bubble',
+  'led',
+  'mode-indicator',
   'motor',
   'pump',
+  'sensor',
   'silo',
   'stack-light',
   'tank',
@@ -109,7 +119,7 @@ const coreIds = () =>
     .map((f) => f.slice(0, -4))
     .sort();
 
-test('core symbols: the 14 of #113 so far, every one conforming to the format and the style rules', () => {
+test('core symbols: the 19 of #113 so far, every one conforming to the format and the style rules', () => {
   assert.deepEqual(coreIds(), CORE_IDS);
   for (const id of CORE_IDS) assert.deepEqual(problems(id, read(id, 'svg'), read(id, 'json')), []);
   // the props the #112 viewer, the example and the docs rely on
@@ -148,6 +158,47 @@ test('equipment (T2): each new symbol animates with the parts and props the view
       id,
     );
   }
+});
+
+test('instruments and states (T3): each new symbol has the parts and props the viewer supports', () => {
+  const spec = {
+    sensor: [['value'], ['value']],
+    'flow-meter': [
+      ['flow', 'value'],
+      ['running', 'value', 'fault'],
+    ],
+    led: [['lamp'], ['on']],
+    'mode-indicator': [
+      ['lamp', 'value'],
+      ['auto', 'manual', 'off', 'value'],
+    ],
+    alarm: [['lamp'], ['active']],
+  };
+  for (const [id, [parts, props]] of Object.entries(spec)) {
+    const svg = read(id, 'svg');
+    for (const p of parts) assert.match(svg, new RegExp(`data-part="${p}"`), `${id}: ${p}`);
+    assert.deepEqual(
+      JSON.parse(read(id, 'json')).props.map((p) => p.name),
+      props,
+      id,
+    );
+    assert.equal(sanitizeSvg(svg), svg.trim(), `${id}: the sanitiser keeps every part`);
+  }
+  // each lamp is lit by its own number prop: the mode indicator has three, the others one
+  const lamps = (id) => [...read(id, 'svg').matchAll(/<\w+ data-part="lamp"[^>]*>/g)].map((m) => m[0]);
+  for (const [id, props] of Object.entries({
+    led: ['on'],
+    alarm: ['active'],
+    'mode-indicator': ['auto', 'manual', 'off'],
+  })) {
+    const l = lamps(id);
+    assert.equal(l.length, props.length, id);
+    for (const [i, prop] of props.entries())
+      assert.match(l[i], new RegExp(`var\\(--sym-${prop}, 0\\)`), `${id}: ${prop}`);
+  }
+  // a single LED takes the state colour (a rule can turn it red); the annunciator is always an alarm colour
+  assert.match(lamps('led')[0], /color: var\(--sym-state, var\(--hmi-normal\)\)/);
+  assert.match(lamps('alarm')[0], /color: var\(--hmi-alarm-1\)/);
 });
 
 test("lamp (S9): the stack light's three lamps are lamp parts, lit by their number prop, and the sanitiser keeps the part", () => {
