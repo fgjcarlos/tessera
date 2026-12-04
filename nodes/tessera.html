@@ -649,7 +649,7 @@
   // with its own: an editor tab opened before an upgrade keeps running the old
   // code until it is reloaded, and would otherwise ignore new fields silently.
   const BRIDGE = 31;
-  const WIDGETS = ['button', 'switch', 'slider', 'stat', 'gauge', 'chart', 'text', 'status', 'progress', 'dropdown', 'input', 'notification', 'table', 'form', 'alarms', 'bar', 'pie', 'datetime', 'image', 'camera', 'embed', 'template', 'section'].map((t) => 'tessera-' + t);
+  const WIDGETS = ['button', 'switch', 'slider', 'stat', 'gauge', 'chart', 'text', 'status', 'progress', 'dropdown', 'input', 'notification', 'table', 'form', 'alarms', 'bar', 'pie', 'datetime', 'image', 'camera', 'embed', 'template', 'section', 'synoptic'].map((t) => 'tessera-' + t);
   // Extension packages (#69) register their own widget types with `tessera: true`
   // in the node definition. Their widget type is the node type, unprefixed.
   const isExt = (t) => !WIDGETS.includes(t) && !!(RED.nodes.getType(t) || {}).tessera;

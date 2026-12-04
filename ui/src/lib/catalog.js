@@ -14,11 +14,85 @@ export const CATEGORIES = [
   { id: 'controls', label: 'Controls', icon: 'sliders-horizontal' },
   { id: 'inputs', label: 'Inputs', icon: 'text-cursor-input' },
   { id: 'media', label: 'Media', icon: 'image' },
+  { id: 'hmi', label: 'HMI', icon: 'factory' },
   { id: 'advanced', label: 'Advanced', icon: 'code-xml' },
   { id: 'layout', label: 'Layout', icon: 'frame' }, // page structure (sections), in the core set
   { id: 'feedback', label: 'Feedback', icon: 'bell' },
   { id: 'extensions', label: 'Extensions', icon: 'puzzle' }, // extension packages (#69) without a category of their own
 ];
+
+// A small synoptic (DESIGN.md "HMI: sinópticos", schema v1): a tank, a pump and a valve with the core symbols. For
+// previews and demos: the widget's `diagram` is not a catalog prop (a running dashboard gets the URL of the clean diagram,
+// the node config the object), so a template or a copy of the style never carries it.
+export const SAMPLE_DIAGRAM = {
+  v: 1,
+  canvas: { w: 360, h: 220, grid: 10, theme: 'isa101' },
+  items: [
+    {
+      id: 'tank',
+      type: 'symbol',
+      sym: 'core/tank',
+      x: 20,
+      y: 40,
+      w: 80,
+      h: 120,
+      bind: {
+        level: {
+          tag: 'PLC1/Tank1_Level',
+          span: [0, 100],
+          rules: [
+            { op: 'ge', v: 90, set: { color: 'alarm-1', blink: true } },
+            { op: 'ge', v: 75, set: { color: 'alarm-3' } },
+          ],
+        },
+        value: { tag: 'PLC1/Tank1_Level', fmt: { dec: 0, unit: '%' } },
+      },
+    },
+    {
+      id: 'pump',
+      type: 'symbol',
+      sym: 'core/pump',
+      x: 160,
+      y: 90,
+      w: 60,
+      h: 60,
+      bind: { running: { tag: 'PLC1/P101_Run' } },
+      cmd: { action: 'toggle', tag: 'PLC1/P101_Run', confirm: 'Switch pump P-101?' },
+    },
+    {
+      id: 'valve',
+      type: 'symbol',
+      sym: 'core/valve',
+      x: 270,
+      y: 90,
+      w: 60,
+      h: 60,
+      bind: { open: { tag: 'PLC1/V101_Open' } },
+      cmd: { action: 'toggle', tag: 'PLC1/V101_Open' },
+    },
+    {
+      id: 'p1',
+      type: 'pipe',
+      kind: 'pipe',
+      pts: [
+        [100, 120],
+        [160, 120],
+      ],
+      bind: { flow: { tag: 'PLC1/P101_Run' } },
+    },
+    {
+      id: 'p2',
+      type: 'pipe',
+      kind: 'pipe',
+      pts: [
+        [220, 120],
+        [270, 120],
+      ],
+      bind: { flow: { tag: 'PLC1/V101_Open' } },
+    },
+    { id: 'title', type: 'text', x: 20, y: 24, text: 'Tank 1' },
+  ],
+};
 
 // `style`: the visual prop keys of the widget (copy / paste style, #103; exported in catalog.json). Never
 // data, topic, page or geometry. Extension widgets declare their own list (none: they have no style).
@@ -349,6 +423,41 @@ export const CATALOG = {
     },
     props: { label: 'Camera', kind: 'auto', fit: 'contain', showPower: true },
     sample: () => ({ src: '' }),
+  },
+  synoptic: {
+    category: 'hmi',
+    style: [],
+    inline: ['label'],
+    tags: [
+      'synoptic',
+      'hmi',
+      'scada',
+      'p&id',
+      'mimic',
+      'diagram',
+      'process',
+      'plant',
+      'tank',
+      'pump',
+      'valve',
+      'pipe',
+      'floor plan',
+    ],
+    label: 'Synoptic',
+    icon: 'factory',
+    description: 'A live process diagram bound to tags',
+    size: [6, 4],
+    outputs: 1,
+    messages: {
+      input:
+        'no data on msg.payload: values come only from the tags its diagram binds (tessera-tags; tags with bad or stale quality show as no data on their own symbol). msg.ui overrides widget props',
+      output:
+        'when an operator uses a command: { item, action, value } with action set (the fixed value, or a number typed by the operator within min/max), toggle (the opposite of the tag value; refused without good data), pulse (value, then the opposite after ms, default 500, max 10000) or goto (no message); _client.id is that browser',
+    },
+    props: { label: 'Synoptic' },
+    sample: () => ({
+      tags: { 'PLC1/Tank1_Level': { v: 68 }, 'PLC1/P101_Run': { v: true }, 'PLC1/V101_Open': { v: false } },
+    }),
   },
   template: {
     category: 'advanced',
@@ -731,6 +840,8 @@ const passthru = {
 };
 
 export const FIELDS = {
+  // the diagram is edited as JSON in the Node-RED dialog until the visual editor (#114)
+  synoptic: [{ ...label, placeholder: 'optional' }, topic],
   stat: [label, icon, unit, decimals, ...thresholds],
   text: [
     { ...label, placeholder: 'optional' },
@@ -1177,8 +1288,8 @@ const tagField = {
   placeholder: 'e.g. PLC1/P101_Run',
 };
 // No `tag` for what shows no value (S17): a section (frame), a notification and a button ignore msg.payload, so the
-// hub does not bind them either. Mirrors the `tag` default missing from their registerType in nodes/*.html.
-const NO_TAG = ['section', 'notification', 'button'];
+// hub does not bind them either; a synoptic takes its tags from its diagram (several, #112). Mirrors the `tag` default missing from their registerType in nodes/*.html.
+const NO_TAG = ['section', 'notification', 'button', 'synoptic'];
 // Added to FIELDS here, after every widget's own list is built, rather than repeated in each of them.
 for (const [type, fields] of Object.entries(FIELDS)) if (!NO_TAG.includes(type)) fields.push(tagField);
 

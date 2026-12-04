@@ -1,0 +1,15 @@
+{
+  "id": "valve",
+  "label": "Valve",
+  "category": "equipment",
+  "tags": ["isolation", "line"],
+  "size": [60, 40],
+  "ports": [
+    { "id": "in", "x": 0, "y": 0.5, "dir": "w" },
+    { "id": "out", "x": 1, "y": 0.5, "dir": "e" }
+  ],
+  "props": [
+    { "name": "open", "type": "boolean" },
+    { "name": "fault", "type": "boolean" }
+  ]
+}

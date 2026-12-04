@@ -31,6 +31,12 @@
   --series-4: #f472b6;
   --series-5: #38bdf8;
   --series-6: #a3e635;
+  /* synoptic (#112, canvas.theme isa101): grey is normal, color only asks for attention */
+  --hmi-normal: #8e98a4;
+  --hmi-alarm-1: #f04438;
+  --hmi-alarm-2: #f79009;
+  --hmi-alarm-3: #fdb022;
+  --hmi-alarm-4: #53b1fd;
 }
 
 [data-theme='light'] {
@@ -60,6 +66,20 @@
   --series-4: #db2777;
   --series-5: #0284c7;
   --series-6: #65a30d;
+  --hmi-normal: #6b7686;
+  --hmi-alarm-1: #d92d20;
+  --hmi-alarm-2: #dc6803;
+  --hmi-alarm-3: #ca8504;
+  --hmi-alarm-4: #1570ef;
+}
+
+/* canvas.theme classic: the traditional process colors, from the status tokens of each theme */
+[data-hmi='classic'] {
+  --hmi-normal: var(--ok);
+  --hmi-alarm-1: var(--alarm);
+  --hmi-alarm-2: var(--warn);
+  --hmi-alarm-3: var(--accent);
+  --hmi-alarm-4: var(--muted);
 }
 
 [data-accent='blue'] {

@@ -34,6 +34,7 @@
    * sim:    { base, amp, series?: string[], min?, max? } simulated live input,
    *         or { steps: [{ value, ui? }], every? } to cycle through scripted messages,
    *         or { rows: [...], every? } to append table rows like a live log
+   *         or { tags: [{ ...tag table }, ...], every? } to cycle through synoptic tag states (`{ name: { v, q? } }`)
    * log:    show the output msg panel (defaults to true for input widgets)
    */
   let {
@@ -120,6 +121,12 @@
       const row = { time: Date.now(), ...sim.rows[i++ % sim.rows.length] };
       dispatch({ t: 'append', id, rows: [row], ids: [++n], max: props.maxRows ?? 500 });
     }, sim.every ?? 2000);
+  } else if (sim?.tags) {
+    // Synoptic: each step is the whole tag table, as the runtime sends it in `state`.
+    let i = 0;
+    const show = () => dispatch({ t: 'state', id, state: { tags: sim.tags[i++ % sim.tags.length] } });
+    show();
+    timer = setInterval(show, sim.every ?? 2500);
   } else if (sim?.steps) {
     // Scripted demo: cycle through { value, ui } steps (text and other non-numeric widgets).
     let i = 0;

@@ -16,6 +16,7 @@ const rules = require('./shared/rules');
 const { withBrandVersion } = require('./brand');
 const media = require('./media');
 const versions = require('./versions');
+const symbols = require('./symbols');
 
 const { WIDGET_TYPE, REGIONS, PAGE_LAYOUTS, LIMITS, cleanHideOn, cellIn, clamp, toBool } = rules;
 const REGION_IDS = Object.keys(REGIONS);
@@ -163,6 +164,8 @@ function init(RED) {
     widgets: new Map(), // id -> { node, def, state }
     notifiers: new Map(), // id -> notification node handler (no page, not in init)
     extensions: new Map(), // type -> { type, dir, file, version, catalog, serve }: extension packages (#69)
+    symbolPacks: new Map(), // pack id -> Map name -> { manifest, svg, json }: symbol packs (#112), sanitised at registration
+    symbolsCore: path.join(DIST, 'symbols', 'core'), // the build copy of ui/symbols/core
     clients: new Map(), // clientId -> ws
     // Tags (#158): name -> { value, quality, ts, meta }. It outlives deploys: a widget created later still finds its value.
     // `meta` is { source, type, unit, description } (only the non-empty ones) for a listed tag, else {}; the fields are described at setTag.
@@ -237,11 +240,19 @@ function init(RED) {
       const bound = hub.tagBindings.get(name) || [];
       if (valueChanged) for (const w of bound) hub.feedTag(w, name, stored);
       const shownNow = hub.shown(tag);
-      if (shownNow !== shownBefore) for (const w of bound) hub.show(w, shownNow);
+      if (shownNow !== shownBefore) for (const w of bound) hub.show(w, shownNow, name);
     },
     // Quality overlay (#158 S13): what the widgets bound to a tag show instead of its value: 'bad', 'stale' or null (nothing).
     shown: (tag) => (tag.quality === 'bad' ? 'bad' : tag.stale ? 'stale' : null),
-    show(w, quality) {
+    // With `tags()` (several tags per widget) the widget gets it per tag through spec.quality, and the tile keeps no veil.
+    show(w, quality, name) {
+      if (w.multiTag) {
+        try {
+          return w.onQuality(w, name, quality);
+        } catch (err) {
+          return w.node.error(err); // a buggy quality() must not stop the update of the other widgets bound to the tag
+        }
+      }
       w.def.props.quality = quality; // like msg.ui: a browser opened later gets it in init
       hub.broadcast({ t: 'props', id: w.node.id, props: { quality } });
     },
@@ -265,7 +276,7 @@ function init(RED) {
       const shownBefore = hub.shown(tag);
       tag.stale = true;
       const shownNow = hub.shown(tag);
-      if (shownNow !== shownBefore) for (const w of hub.tagBindings.get(name) || []) hub.show(w, shownNow);
+      if (shownNow !== shownBefore) for (const w of hub.tagBindings.get(name) || []) hub.show(w, shownNow, name);
     },
     // A tags node that is gone or renamed (#158 T6): every tag it owns goes stale at once. They stay in the table.
     staleAll(owner) {
@@ -409,6 +420,43 @@ function init(RED) {
       req.url = m[2];
       ext.serve(req, res, next);
     });
+    // Synoptic symbols (#112): the index (core from the build + packs), and the packs' files from memory. Core SVGs
+    // are plain files in dist/symbols/core, served by the static handler below.
+    RED.httpNode.get(`/${p}/symbols/index.json`, (req, res, next) => {
+      let core = new Map();
+      try {
+        core = symbols.loadDir(hub.symbolsCore, 'core', (m) => RED.log.warn(m)); // shortcut: re-read per request, a handful of small files
+      } catch {} // dist/ not built: only the packs
+      const list = [...symbols.entries('core', core)];
+      for (const [id, pack] of hub.symbolPacks) list.push(...symbols.entries(id, pack));
+      res.set('Cache-Control', 'no-cache').json({ symbols: list });
+    });
+    RED.httpNode.get(`/${p}/symbols/:pack/:file`, (req, res, next) => {
+      const m = /^([a-z][a-z0-9-]*)\.(svg|json)$/.exec(req.params.file);
+      const s = m && hub.symbolPacks.get(req.params.pack)?.get(m[1]);
+      if (!s) return next();
+      res
+        .set({
+          'Content-Type': m[2] === 'svg' ? 'image/svg+xml' : 'application/json; charset=utf-8',
+          'Cache-Control': 'no-cache',
+          'X-Content-Type-Options': 'nosniff',
+          'Content-Security-Policy': "default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; sandbox",
+        })
+        .send(m[2] === 'svg' ? s.svg : s.json);
+    });
+    // A synoptic's diagram (#112): the clean one, from memory (w.synoptic, set by nodes/hmi.js). The id is checked by its
+    // pattern and looked up in the hub, never used as a path. The URL carries a hash of the content, so it caches forever.
+    RED.httpNode.get(`/${p}/synoptic/:id.json`, (req, res) => {
+      const w = /^[A-Za-z0-9_-]{1,64}$/.test(req.params.id) ? hub.widgets.get(req.params.id) : null;
+      if (!w || !w.synoptic) return res.sendStatus(404);
+      res
+        .set({
+          'Content-Type': 'application/json; charset=utf-8',
+          'Cache-Control': req.query.v === w.synoptic.hash ? 'public, max-age=31536000, immutable' : 'no-cache',
+          'X-Content-Type-Options': 'nosniff',
+        })
+        .send(w.synoptic.json);
+    });
     // Uploaded media (#108): the folder is per Node-RED, the route per dashboard path.
     RED.httpNode.get(`/${p}/media/:name`, media.serve(RED));
     const files = serveStatic(DIST, { index: 'index.html' });
@@ -515,7 +563,10 @@ function init(RED) {
 
   // -------------------------------------------------------- widget factory
   // spec: { props(config) -> props, initial(config) -> state,
-  //         input(msg, w) -> {state?} | {append?}, event(ev, value, w, clientId) }
+  //         input(msg, w) -> {state?} | {append?}, event(ev, value, w, clientId),
+  //         tags(config) -> full tag names (several tags per widget, instead of config.tag),
+  //         quality(w, name, 'bad' | 'stale' | null) -> per-tag quality (only with tags(); no props.quality),
+  //         setup(w) -> called once the widget is registered, before it is fed any tag value }
   // Extension packages (#69) add `client` (the path of the browser module) and
   // `catalog` (the builder palette entry): see nodes/lib/api.js.
   function defineWidget(RED, type, spec) {
@@ -564,8 +615,20 @@ function init(RED) {
       };
       if (spec.event) w.onEvent = (ev, value, clientId) => spec.event(ev, value, w, clientId);
 
+      // tags() runs before the widget is registered: if it throws, nothing is left behind
+      let names = [];
+      if (spec.input && typeof spec.tags === 'function') {
+        const list = spec.tags(config);
+        names = [
+          ...new Set((Array.isArray(list) ? list : []).filter((n) => typeof n === 'string').map((n) => n.trim())),
+        ];
+        w.multiTag = true;
+        w.onQuality = spec.quality || (() => {});
+      } else if (spec.input && typeof config.tag === 'string') names = [config.tag.trim()];
+      names = names.filter(Boolean);
       hub.widgets.set(node.id, w);
       hub.scheduleInit();
+      if (spec.setup) spec.setup(w); // before any tag value is fed: the widget's own per-node data, status, timers
 
       // a message from a wire or from the tag table
       w.receive = (msg) => {
@@ -588,24 +651,24 @@ function init(RED) {
         }
       });
 
-      // Optional tag (#158): the hub feeds the widget its value, now if the tag already has one (e.g. after a deploy).
+      // Optional tags (#158): the hub feeds the widget their values, now if a tag already has one (e.g. after a deploy).
+      // `tags(config)` (a list, deduplicated) replaces the single `config.tag` and moves the quality to spec.quality per tag.
       // A widget without input() (button, section) ignores payload, so a `tag` there (hand-edited flow) is ignored too.
-      const tag = spec.input && typeof config.tag === 'string' ? config.tag.trim() : '';
-      if (tag) {
+      for (const tag of names) {
         if (!hub.tagBindings.has(tag)) hub.tagBindings.set(tag, new Set());
         hub.tagBindings.get(tag).add(w);
         const known = hub.tags.get(tag);
         if (known) {
           if (known.ts) hub.feedTag(w, tag, known.value); // a listed tag has no value yet (ts 0)
           // the broadcast is harmless: a browser that does not know this widget yet ignores a props message
-          if (hub.shown(known)) hub.show(w, hub.shown(known));
+          if (hub.shown(known)) hub.show(w, hub.shown(known), tag);
         }
       }
 
       node.on('close', () => {
         clearTimeout(w.flushTimer); // a pending coalesced feed must not fire for a closed widget
         hub.widgets.delete(node.id);
-        if (tag) {
+        for (const tag of names) {
           const bound = hub.tagBindings.get(tag);
           bound.delete(w);
           if (!bound.size) hub.tagBindings.delete(tag);
@@ -642,7 +705,24 @@ function init(RED) {
     };
   }
 
-  return { hub, registered, mountStatic, cleanRegions, defineWidget, PAGE_LAYOUTS, REGION_IDS };
+  // A symbol pack (#112): a folder of `<name>.svg` + `<name>.json`, cited by diagrams as `<pack>/<name>`.
+  function defineSymbolPack(id, spec) {
+    if (typeof id !== 'string' || !symbols.NAME.test(id) || id === 'core')
+      throw new Error(
+        `[tessera] symbol pack "${id}": start with a lowercase letter, then use lowercase letters, digits and dashes; "core" is reserved`,
+      );
+    if (!spec || typeof spec.dir !== 'string')
+      throw new Error(`[tessera] symbol pack ${id}: spec.dir (the folder of symbols) is required`);
+    let pack;
+    try {
+      pack = symbols.loadDir(path.resolve(spec.dir), id, (m) => RED.log.warn(m));
+    } catch {
+      throw new Error(`[tessera] symbol pack ${id}: dir not found or not readable: ${spec.dir}`);
+    }
+    hub.symbolPacks.set(id, pack);
+  }
+
+  return { hub, registered, mountStatic, cleanRegions, defineWidget, defineSymbolPack, PAGE_LAYOUTS, REGION_IDS };
 }
 
 /** What the browser needs about each extension type: its module URL and palette entry. */

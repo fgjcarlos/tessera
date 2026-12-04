@@ -44,6 +44,7 @@
       "tessera-controls": "nodes/controls.js",
       "tessera-inputs": "nodes/inputs.js",
       "tessera-media": "nodes/media.js",
+      "tessera-hmi": "nodes/hmi.js",
       "tessera-advanced": "nodes/advanced.js"
     }
   },

@@ -80,6 +80,13 @@ The **type** is the Node-RED node type: it starts with a lowercase letter, then 
 
 Without `event`, the module's `send(payload)` is sent from the output as is.
 
+For a widget that follows **several** [tags](/tessera/guides/tags/) instead of the single `tag` field, add two optional members:
+
+| Member | |
+| --- | --- |
+| `tags(config)` | Returns the full tag names (`<node name>/<key>`) the widget follows. Each one is bound like `config.tag`: every change reaches `input()` as `{ payload, topic: name }`, and values already in the table are fed when the node starts. Duplicates and blank names are ignored. If it is defined, it wins over `config.tag`. |
+| `quality(w, name, quality)` | Called when the quality of one of those tags changes: `quality` is `'bad'`, `'stale'` or `null` (back to normal). Keep it in your state: with `tags()` the runtime never sets the whole-tile `props.quality` veil, so one tag that falls does not dim the rest. Without `quality()`, quality changes are ignored. |
+
 ### Palette entry
 
 | `catalog` | Default | |
@@ -165,6 +172,34 @@ export default function mount(el, ctx) {
 `mount` may be `async`. Errors show in the tile. The tile draws the frame and the `label`/`icon` header; set the `frame` prop to `false` to draw your own card, and `:host { --tile-pad: 0 }` to go edge to edge.
 
 Dashboards often run offline, on plant networks: bundle what the module needs (a library in the `client` folder, imported with a relative URL) instead of loading it from a CDN.
+
+## Symbol packs
+
+A package can also ship **symbols** for the synoptic widget: a folder of `<name>.svg` + `<name>.json` pairs, registered from the node file with `defineSymbolPack(id, { dir })`:
+
+```js
+tessera.defineSymbolPack('acme', { dir: path.join(__dirname, 'symbols') });
+```
+
+Diagrams cite them as `acme/<name>`, and `GET /tessera/symbols/index.json` lists them next to the core ones (`core/tank`, `core/pump`, `core/valve`). `id` uses lowercase letters, digits and dashes, and `core` is reserved.
+
+The SVG has one `<svg viewBox>`, strokes in `currentColor`, the state colour only through `var(--sym-state, var(--hmi-normal))`, no `<style>`, scripts or animations, and weighs at most 4 KB. Mark the parts the viewer animates with `data-part` (`body`, `fill`, `level`, `rotor`, `flow` or `value`). The manifest:
+
+```json
+{
+  "id": "gauge",
+  "label": "Gauge",
+  "category": "instruments",
+  "tags": ["pressure"],
+  "size": [60, 60],
+  "ports": [{ "id": "in", "x": 0.5, "y": 1, "dir": "s" }],
+  "props": [{ "name": "value", "type": "text" }]
+}
+```
+
+`id` is the file name; `category` is `shapes`, `lines`, `equipment`, `instruments`, `states`, `values` or `commands`; `size` is in canvas units; `ports` are positions from 0 to 1 with a direction (`n`, `e`, `s`, `w`); `props` are the bindable properties (`boolean`, `number` or `text`).
+
+Each manifest is validated and each SVG is **sanitised when the pack is registered**: a pair that fails is skipped with a warning in the Node-RED log, and the sanitised copy is what browsers get.
 
 ## Try it
 

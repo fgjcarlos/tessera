@@ -147,8 +147,12 @@ function attrText(el) {
   const parts = [];
   for (const [rawName, rawValue] of el.attrs) {
     const name = rawName.toLowerCase() === 'xlink:href' ? 'href' : rawName;
-    if (seen.has(name) || /^on/i.test(rawName) || !ATTRS.has(name)) continue;
+    if (seen.has(name) || /^on/i.test(rawName)) continue;
     const value = decode(rawValue);
+    // The only data-* kept (#112, symbols): the part vocabulary the viewer hooks its CSS to; the value is checked decoded.
+    if (name === 'data-part') {
+      if (!/^[a-z-]+$/.test(value)) continue;
+    } else if (!ATTRS.has(name)) continue;
     let keep = value;
     if (name === 'style') {
       const css = cleanStyle(value);

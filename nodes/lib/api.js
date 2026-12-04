@@ -33,6 +33,14 @@ module.exports = function api(RED) {
       if (!spec || !spec.client) throw new Error(`[tessera] ${type}: spec.client (the browser module) is required`);
       return t.defineWidget(type, { props: () => ({}), ...spec });
     },
+    /**
+     * Registers a folder of symbols for synoptics (#112): `<name>.svg` + `<name>.json` pairs, cited in diagrams as
+     * `<id>/<name>`. `id`: lowercase letters, digits and dashes, not `core`. Each manifest is validated and each SVG
+     * sanitised at registration; what fails is skipped with a log warning.
+     */
+    defineSymbolPack(id, spec) {
+      return t.defineSymbolPack(id, spec);
+    },
     num: t.num,
     toBool: t.toBool,
     pick: t.pick,

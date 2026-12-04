@@ -26,6 +26,7 @@ const LOADERS = {
   pie: () => import('./Pie.svelte'),
   template: () => import('./Template.svelte'),
   section: () => import('./Section.svelte'),
+  synoptic: () => import('./Synoptic.svelte'),
 };
 // Extension packages' types (#69, ui.ext) all render with Extension.svelte,
 // which loads the package's own module.

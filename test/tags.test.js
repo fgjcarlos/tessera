@@ -1236,7 +1236,7 @@ test('known tags: a listed name and the same name with the node prefix are dupli
 
 // #158 S17: a widget that ignores msg.payload (no spec.input) has nothing to show a tag with: the hub does not bind it
 // (a hand-edited flow with `tag` on a button still loads, and the button never gets the "No data" overlay).
-test('a widget without input() ignores `tag`: exactly the button and the section', async () => {
+test('a widget without input() ignores `tag`: the button and the section (and the synoptic, whose tags come from its diagram)', async () => {
   const unbound = [];
   for (const type of Object.keys(types).filter((t) => /^tessera-/.test(t))) {
     const w = create(type, { page: page.id, label: 'x', tag: 'Probe/X' });
@@ -1244,7 +1244,7 @@ test('a widget without input() ignores `tag`: exactly the button and the section
       unbound.push(type);
     w.emit('close');
   }
-  assert.deepEqual(unbound.sort(), ['tessera-button', 'tessera-section']);
+  assert.deepEqual(unbound.sort(), ['tessera-button', 'tessera-section', 'tessera-synoptic']);
   const button = create('tessera-button', { page: page.id, tag: 'PLC1/Btn' });
   await input(tags, { payload: { Btn: 1 }, quality: 'bad' });
   assert.equal(hubRef.tagBindings.has('PLC1/Btn'), false);

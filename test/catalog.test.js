@@ -36,6 +36,30 @@ test('section (#106): a layout widget in the core set, geometry only', async () 
   );
 });
 
+test('synoptic (#112): the hmi category, set tessera-hmi, minimal fields, and a sample diagram the runtime accepts', async () => {
+  const { CATALOG, CATEGORIES, FIELDS, SAMPLE_DIAGRAM, nodeSet, newWidget } = await load();
+  const { cleanDiagram } = require('../nodes/lib/synoptic');
+  const s = CATALOG.synoptic;
+  assert.equal(s.category, 'hmi');
+  assert.ok(CATEGORIES.some((c) => c.id === 'hmi'));
+  assert.equal(nodeSet('synoptic'), 'tessera-hmi');
+  assert.equal(s.outputs, 1);
+  assert.ok(s.messages.input && s.messages.output);
+  assert.deepEqual(
+    FIELDS.synoptic.map((f) => f.key),
+    ['label', 'topic'],
+  );
+  assert.equal(newWidget('synoptic', 'p1', 'new-1').props.diagram, undefined, 'the diagram is not a catalog prop');
+  const r = cleanDiagram(SAMPLE_DIAGRAM);
+  assert.equal(r.error, undefined);
+  assert.deepEqual([...new Set(r.diagram.items.filter((i) => i.sym).map((i) => i.sym))].sort(), [
+    'core/pump',
+    'core/tank',
+    'core/valve',
+  ]);
+  assert.deepEqual(Object.keys(s.sample().tags).sort(), r.tags.sort());
+});
+
 test('icons map to uiIcon in node config and back', async () => {
   const { configFromProps, propsFromConfig } = await load();
   assert.deepEqual(configFromProps({ label: 'Go', icon: 'play', iconRight: 'arrow-right' }), {

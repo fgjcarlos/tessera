@@ -1,0 +1,1 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 40" fill="none" stroke="currentColor" stroke-width="2"><path data-part="flow" d="M0 20H60" stroke-dasharray="4 4" style="stroke: var(--sym-state, var(--hmi-normal))"></path><path data-part="body" d="M6 8L30 20L6 32ZM54 8L30 20L54 32Z" style="stroke: var(--sym-state, var(--hmi-normal))"></path></svg>
