@@ -21,7 +21,7 @@
   import Palette from './Palette.svelte';
   import Layers from './Layers.svelte';
   import TagList from './TagList.svelte';
-  import { MIME as TAG, parseDrag, plan, bindProps, valueFromTag, usage } from './tag-drop.js';
+  import { MIME as TAG, parseDrag, plan, bindProps, valueFromTag, symbolFromTag, fitting, usage } from './tag-drop.js';
   import { check, itemError } from './bind.js';
   import Arrange from './Arrange.svelte';
   import { MIME, newItem, freeSpot, isFull } from './palette.js';
@@ -118,15 +118,40 @@
         );
 
   // --------------------------------------------------------- tags: drop on a symbol, a pipe or the canvas; Enter on a listed tag
-  let chooser = $state(null); // { tag, id, props, x, y }: several properties fit; (x, y) in the canvas pane's pixels
+  let chooser = $state(null); // { label, options: [{ key, label, note, pick }], x, y }: several things fit; (x, y) in the canvas pane's pixels
   const used = $derived(usage(items));
+  function ask(label, cx, cy, options) {
+    const box = root.querySelector('.centre').getBoundingClientRect();
+    const x = Math.max(0, Math.min(cx - box.left, box.width - 200));
+    const y = Math.max(0, Math.min(cy - box.top, box.height - 52 - 30 * options.length));
+    chooser = { label, options, x, y };
+  }
   function dropTag(tag, x, y, over, cx, cy) {
     if (!d || !tag) return;
     const it = over && items.find((i) => i.id === over);
     if (it) return bindTo(it, tag, cx, cy);
     if (isFull(items)) return (notice = `The diagram holds the most items it may (${LIMITS.items}).`);
-    const item = valueFromTag(items, tag, x, y, canvas);
-    const why = itemError(item);
+    // empty canvas: a plain value display, or a symbol that fits the tag, placed on the drop point and bound
+    const symbols = fitting(entries, manifests, tag).map((e) => ({
+      key: e.id,
+      label: e.label,
+      note: plan({ type: 'symbol' }, manifests[e.id], tag)
+        .bind.map((p) => p.name)
+        .join(' + '),
+      pick: () => addFromTag(symbolFromTag(e, manifests[e.id], items, tag, x, y, canvas), tag),
+    }));
+    const value = {
+      key: 'value',
+      label: 'Value display',
+      note: 'value',
+      pick: () => addFromTag(valueFromTag(items, tag, x, y, canvas), tag),
+    };
+    ask(`Show ${tag.name} as`, cx, cy, [value, ...symbols]);
+  }
+  // `item` (made from a tag by tag-drop.js) added as one undo step and selected
+  function addFromTag(item, tag) {
+    chooser = null;
+    const why = item ? itemError(item) : `no property of it fits ${tag.name}.`;
     if (why) return (notice = `Can't add ${tag.name}: ${why}`);
     change((g) => {
       g.v = 1;
@@ -139,10 +164,12 @@
     const r = plan(it, manifestOf(it), tag);
     if (r.bind.length) return commitTag(it, tag, r.bind);
     if (!r.ask.length) return (notice = `${it.id} has no property that fits ${tag.name}.`);
-    const box = root.querySelector('.centre').getBoundingClientRect();
-    const x = Math.max(0, Math.min(cx - box.left, box.width - 200));
-    const y = Math.max(0, Math.min(cy - box.top, box.height - 52 - 30 * r.ask.length));
-    chooser = { tag, id: it.id, props: r.ask, x, y };
+    ask(
+      `Bind ${tag.name} to`,
+      cx,
+      cy,
+      r.ask.map((p) => ({ key: p.name, label: p.name, note: p.type, pick: () => commitTag(it, tag, [p]) })),
+    );
   }
   function commitTag(it, tag, props) {
     chooser = null;
@@ -517,25 +544,15 @@
           class="chooser"
           role="menu"
           tabindex="-1"
-          aria-label="Bind {chooser.tag.name} to"
+          aria-label={chooser.label}
           style="left:{chooser.x}px;top:{chooser.y}px"
           use:focusFirst
           onkeydown={chooserKey}
           onfocusout={(e) => e.currentTarget.contains(e.relatedTarget) || (chooser = null)}
         >
-          <p>Bind <b>{chooser.tag.name}</b> to</p>
-          {#each chooser.props as p (p.name)}
-            <button
-              role="menuitem"
-              onclick={() =>
-                commitTag(
-                  items.find((i) => i.id === chooser.id),
-                  chooser.tag,
-                  [p],
-                )}
-            >
-              {p.name} <small>{p.type}</small>
-            </button>
+          <p>{chooser.label}</p>
+          {#each chooser.options as o (o.key)}
+            <button role="menuitem" onclick={o.pick}>{o.label} <small>{o.note}</small></button>
           {/each}
         </div>
       {/if}

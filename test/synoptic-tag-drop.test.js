@@ -168,3 +168,85 @@ test('parseDrag reads the drag payload (name, type, unit); anything else is null
   assert.deepEqual(parseDrag('{"name":"X"}'), { name: 'X' });
   for (const bad of ['', 'x', '[]', 'null', '{}', '{"name":""}', '{"name":5}']) assert.equal(parseDrag(bad), null, bad);
 });
+
+// ---------------------------------------------------------------------------------------------------- symbols that fit a tag
+const index = () => {
+  const dir = path.join(__dirname, '../ui/symbols/core');
+  const core = fs
+    .readdirSync(dir)
+    .filter((f) => f.endsWith('.json'))
+    .map((f) => ({ ...JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')), id: `core/${f.slice(0, -5)}` }));
+  const acme = {
+    id: 'acme/mixer',
+    label: 'Mixer',
+    category: 'equipment',
+    size: [50, 50],
+    props: [
+      { name: 'level', type: 'number' },
+      { name: 'value', type: 'text' },
+    ],
+  };
+  return [...core, acme];
+};
+const entriesOf = async () => (await import('../ui/src/builder/synoptic/palette.js')).parseIndex({ symbols: index() });
+const manifestsOf = () => Object.fromEntries(index().map((m) => [m.id, m]));
+
+test('fitting: the symbols whose props take the tag, core first, those that bind most first, at most `limit`', async () => {
+  const { fitting } = await load();
+  const [entries, manifests] = [await entriesOf(), manifestsOf()];
+  const pct = fitting(entries, manifests, tag('PLC1/Tank1_Level', 'number', '%')).map((e) => e.id);
+  assert.equal(pct.length, 6, 'the default limit');
+  assert.deepEqual(
+    pct.slice(0, 4).sort(),
+    ['core/mini-gauge', 'core/silo', 'core/tank', 'core/vertical-bar'],
+    'level + value first',
+  );
+  assert.ok(!pct.includes('acme/mixer'), 'core before packs');
+  const all = fitting(entries, manifests, tag('PLC1/Tank1_Level', 'number', '%'), 99).map((e) => e.id);
+  assert.equal(all.at(-1), 'acme/mixer', 'a pack symbol comes after every core one');
+  assert.ok(all.includes('core/valve') && all.includes('core/cylinder'), 'one-prop fits too');
+  assert.ok(
+    !all.includes('core/pump') && !all.includes('core/rectangle'),
+    'a symbol with no fitting prop is not offered',
+  );
+  // the same decisions as a drop (`plan`): what is offered binds
+  const { plan } = await load();
+  for (const e of fitting(entries, manifests, tag('A', 'boolean'), 99))
+    assert.ok(plan({ type: 'symbol' }, manifests[e.id], tag('A', 'boolean')).bind.length, e.id);
+  const bool = fitting(entries, manifests, tag('PLC1/P101_Run', 'boolean'), 99).map((e) => e.id);
+  for (const id of ['core/pump', 'core/valve', 'core/led', 'core/motor']) assert.ok(bool.includes(id), id);
+  assert.ok(!bool.includes('core/tank'), 'a tank would only ask: not offered');
+  assert.deepEqual(
+    fitting(entries, manifests, tag('S', 'string'), 99).map((e) =>
+      manifests[e.id].props.some((p) => p.name === 'value'),
+    ),
+    Array(fitting(entries, manifests, tag('S', 'string'), 99).length).fill(true),
+  );
+  assert.deepEqual(fitting(entries, manifests, tag('Samples', 'array')), []);
+  assert.deepEqual(fitting(null, manifests, tag('A', 'boolean')), [], 'index not loaded');
+  assert.deepEqual(fitting(entries, {}, tag('A', 'boolean')), [], 'no manifests');
+});
+
+test('symbolFromTag: the symbol centred on the point (grid-aligned, free id) with the tag bound by the drop rules; it passes the schema', async () => {
+  const { symbolFromTag } = await load();
+  const [entries, manifests] = [await entriesOf(), manifestsOf()];
+  const tankEntry = entries.find((e) => e.id === 'core/tank');
+  const t = tag('PLC1/Tank1_Level', 'number', '%');
+  const a = symbolFromTag(tankEntry, manifests['core/tank'], [], t, 200, 100, { w: 400, h: 240, grid: 10 });
+  assert.deepEqual([a.id, a.type, a.sym, a.x, a.y, a.w, a.h], ['tank', 'symbol', 'core/tank', 160, 40, 80, 120]);
+  assert.deepEqual(a.bind, {
+    level: { tag: 'PLC1/Tank1_Level', span: [0, 100], fmt: { unit: '%' } },
+    value: { tag: 'PLC1/Tank1_Level', fmt: { unit: '%' } },
+  });
+  const b = symbolFromTag(tankEntry, manifests['core/tank'], [a], t, 200, 100, {});
+  assert.equal(b.id, 'tank-2');
+  assert.equal((await clean([a, b])).error, undefined);
+  const pump = entries.find((e) => e.id === 'core/pump');
+  const p = symbolFromTag(pump, manifests['core/pump'], [], tag('Run', 'boolean'), 50, 50, {});
+  assert.deepEqual(p.bind, { running: { tag: 'Run' } });
+  assert.equal(
+    symbolFromTag(pump, manifests['core/pump'], [], tag('Mode', 'string'), 0, 0, {}),
+    null,
+    'nothing fits: no symbol',
+  );
+});

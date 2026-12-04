@@ -3,7 +3,7 @@
 // tag makes on empty canvas, and where each tag is used. Bindings go through bind.js (`setTag`), as the binding panel's
 // Tag field does. Builder chunk only.
 import { bindable, setTag } from './bind.js';
-import { uniqueId } from './palette.js';
+import { groups, newItem, uniqueId } from './palette.js';
 
 export const MIME = 'application/x-tessera-tag'; // the drag payload: JSON `{ name, type?, meta?: { unit } }`
 
@@ -86,4 +86,27 @@ export function usage(items) {
     for (const n of names) if (typeof n === 'string' && n) (out[n] ??= []).push(it.id);
   }
   return out;
+}
+
+/**
+ * The palette entries (`entries`, with `manifests` `{ id: manifest }`) whose props take `tag` the way a drop would bind it
+ * (`plan` has something to bind, not just to ask), for the chooser of a drop on empty canvas: core before packs, the ones
+ * that bind most first (a `%` tag: level AND value before level only), then the palette's own order. At most `limit`.
+ */
+export function fitting(entries, manifests, tag, limit = 6) {
+  const fit = (e) => plan({ type: 'symbol' }, manifests?.[e.id], tag).bind.length;
+  return groups(entries ?? [])
+    .flatMap((g) => g.entries)
+    .filter(fit)
+    .sort((a, b) => (b.pack === 'core') - (a.pack === 'core') || fit(b) - fit(a))
+    .slice(0, limit);
+}
+
+/** The symbol `entry` centred on (x, y) with `tag` bound by the drop rules (`plan`), or null when none of its props fit. */
+export function symbolFromTag(entry, manifest, items, tag, x, y, canvas) {
+  const item = newItem(entry, items, x, y, canvas);
+  const { bind } = plan(item, manifest, tag);
+  if (!bind.length) return null;
+  bindProps(item, bind, tag);
+  return item;
 }

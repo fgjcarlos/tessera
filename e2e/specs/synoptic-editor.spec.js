@@ -1169,9 +1169,22 @@ test('the Tags pane: drag a tag onto a symbol (% binds level AND value), onto em
   await expect(ed.locator('[data-sel="pump"]')).toHaveCount(1);
   await expect(ed.locator('[data-sel="tank"]')).toHaveCount(0);
 
-  // empty canvas: a value item bound to the tag with its unit, on the drop point (snapped), selected; one undo
+  // empty canvas: a chooser at the drop point (a value display first, then the symbols that fit); Esc leaves no step
   await expect(items).toHaveCount(2);
+  const showTemp = ed.getByRole('menu', { name: 'Show SYE/Temp as' });
   await dropOn(ed, builder, 'SYE/Temp', 300, 40);
+  await expect(showTemp).toBeVisible();
+  await expect(showTemp.getByRole('menuitem').first()).toHaveText(/^Value display/);
+  await expect(showTemp.getByRole('menuitem').first()).toBeFocused();
+  await showTemp.press('Escape');
+  await expect(showTemp).toHaveCount(0);
+  await expect(ed).toBeVisible();
+  await expect(items).toHaveCount(2);
+
+  // "Value display": a value item bound to the tag with its unit, on the drop point (snapped), selected; one undo
+  await dropOn(ed, builder, 'SYE/Temp', 300, 40);
+  await showTemp.getByRole('menuitem', { name: /^Value display/ }).click();
+  await expect(showTemp).toHaveCount(0);
   await expect(items).toHaveCount(3);
   await expect(ed.locator('[data-sel="value"]')).toHaveCount(1);
   await expect(tagField(ed, 'value')).toHaveValue('SYE/Temp');
@@ -1185,6 +1198,29 @@ test('the Tags pane: drag a tag onto a symbol (% binds level AND value), onto em
   await expect(items).toHaveCount(2);
   await ed.getByRole('button', { name: 'Redo' }).click();
   await expect(items).toHaveCount(3);
+
+  // a `%` tag offers the symbols that fit it, level + value ones first: the tank is placed centred on the drop point with
+  // both bound, selected, in one undo step
+  const showLevel = ed.getByRole('menu', { name: 'Show SYE/Level as' });
+  await dropOn(ed, builder, 'SYE/Level', 300, 160);
+  await expect(showLevel.getByRole('menuitem')).toHaveCount(7); // the value display and six symbols
+  await expect(showLevel.getByRole('menuitem').nth(1)).toContainText('level + value');
+  await shots(builder, ed, 'tags-empty-drop');
+  await showLevel.getByRole('menuitem', { name: /^Tank/ }).click();
+  await expect(items).toHaveCount(4);
+  await expect(ed.locator('[data-sel="tank-2"]')).toHaveCount(1);
+  await expect(tagField(ed, 'level')).toHaveValue('SYE/Level');
+  await expect(tagField(ed, 'value')).toHaveValue('SYE/Level');
+  const placed = await geom(ed, 'tank-2');
+  expect(placed).toMatchObject({ w: 80, h: 120 });
+  expect(Math.abs(placed.x + 40 - 300)).toBeLessThanOrEqual(10 + 1 / k);
+  expect(Math.abs(placed.y + 60 - 160)).toBeLessThanOrEqual(10 + 1 / k);
+  await expect(ed.locator('[data-item="tank-2"]')).toHaveAttribute('style', /--sym-level:\s*0\.62;/, {
+    timeout: 10_000,
+  });
+  await undo.click();
+  await expect(items).toHaveCount(3);
+  await expect(ed.locator('[data-item="tank-2"]')).toHaveCount(0);
 
   // ambiguous (a number with no unit on a tank): a chooser at the drop point, nothing bound until a pick; Esc closes it
   await dropOn(ed, builder, 'SYE/Rate', 60, 90);
@@ -1234,5 +1270,34 @@ test('the Tags pane: drag a tag onto a symbol (% binds level AND value), onto em
   });
   expect(by('pump').bind).toEqual({ running: { tag: 'SYE/Run' } });
   expect(by('value')).toMatchObject({ type: 'value', bind: { value: { tag: 'SYE/Temp', fmt: { unit: '°C' } } } });
+  expect(problems).toEqual([]);
+});
+
+test('a tag dropped on a pipe binds its flow (a boolean as a plain binding); one undo; Apply stores it', async ({
+  page: editor,
+  context,
+  request,
+}) => {
+  const problems = [];
+  await inject(request, 'e2e_sye_run_on');
+  const { builder, ed } = await withPipe(editor, context, problems);
+  await ed.getByLabel('Search tags').fill('SYE/');
+  const [a, b] = (await pipePts(ed)).slice(0, 2);
+  const { at } = await stage(ed);
+  await tagRow(ed, 'SYE/Run').dragTo(ed.locator('.area'), {
+    targetPosition: await target(ed, ...at((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)),
+  });
+  await expect(tagField(ed, 'flow')).toHaveValue('SYE/Run');
+  await expect(ed.getByRole('heading', { name: 'Pipe' })).toBeVisible(); // the pipe is selected
+  await ed.getByRole('button', { name: 'Undo' }).click();
+  await expect(tagField(ed, 'flow')).toHaveValue('');
+  await ed.getByRole('button', { name: 'Redo' }).click();
+  await expect(tagField(ed, 'flow')).toHaveValue('SYE/Run');
+  await ed.getByRole('button', { name: 'Apply' }).click();
+  await expect(ed).toHaveCount(0);
+  await builder.getByRole('button', { name: 'Apply & deploy' }).click();
+  await expect.poll(async () => (await diagram(request)).items.find((i) => i.type === 'pipe')?.bind).toBeTruthy();
+  const pipe = (await diagram(request)).items.find((i) => i.type === 'pipe');
+  expect(pipe.bind).toEqual({ flow: { tag: 'SYE/Run' } });
   expect(problems).toEqual([]);
 });
