@@ -8,6 +8,8 @@ import Demo from '../../../components/Demo.svelte';
 
 Draws a diagram (a P&ID, a mimic, a floor plan with live markers) as an SVG that scales to its tile, with zoom and pan. Every element is **bound to a tag** of the [tag table](/tessera/guides/tags/): a tank fills, a pump spins, a pipe flows, a value changes color, all in the browser. Style follows ISA-101: grey when everything is normal, color only when something needs attention. The widget lives in its own node set, `tessera-hmi`, which can be disabled in *Manage palette*.
 
+You don't have to write the diagram by hand: select the synoptic in the [builder](/tessera/builder/) and click **Edit synoptic** to draw it, with a symbol palette, pipes that route themselves and tags you drop on a symbol. See the [synoptic editor guide](/tessera/guides/synoptic-editor/).
+
 export const diagram = {
   v: 1,
   canvas: { w: 360, h: 250, grid: 10, theme: 'isa101' },

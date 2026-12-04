@@ -5,7 +5,7 @@
   // so is the live editing (U7): the canvas draws the DRAFT with the tag values of the deployed synoptic (the dashboard's
   // own socket state) and of the editor's tag list, plus pinned preview values that never leave this window.
   // Chunk: synoptic-editor-*.
-  import { onMount, untrack } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
   import Icon, { iconConfig } from '../../lib/Icon.svelte';
   import { ui } from '../../lib/store.svelte.js';
   import { fetchTags } from '../tags-request.js';
@@ -29,6 +29,7 @@
   import { align, distribute } from './align.js';
   import { MIME as CLIP, serialize, parse, paste, remember, recall } from './clipboard.js';
   import { manifestMap, geometry, followMoves, createPipe, unpin, flowSuggestion } from './pipe-tool.js';
+  import { NARROW, RAIL, panes } from './panes.js';
 
   let { id } = $props();
 
@@ -56,11 +57,30 @@
   let pins = $state({}); // { tag: value }: preview values. Local: never in the draft, gone when the editor closes
   let known = $state([]); // the first page of the known tags (the inspector's Tag picker and units)
   let polled = $state({}); // the editor's answer in the widget's state shape: the tags the deployed synoptic does not bind
+  // the side panes: Tab hides them; below 1280 px the library is an icon rail with a flyout and the inspector a drawer
+  let hidden = $state(false);
+  let narrow = $state(typeof matchMedia === 'function' && matchMedia(NARROW).matches);
+  let drawer = $state(false); // the inspector drawer is open (small screens)
+  let flyout = $state(''); // the rail section open over the canvas ('' = none)
+  let left = $state(); // the library pane (the flyout when narrow)
+  let folded = $state({ symbols: true, tags: true, layers: false }); // the accordion of the wide pane: which sections are open
+  const sides = $derived(panes({ narrow, hidden, drawer }));
+  const fly = $derived(sides.left === 'rail' ? flyout : '');
   const count = $derived(Array.isArray(d?.diagram.items) ? d.diagram.items.length : 0);
   const dirty = $derived(!!d && isDirty(d));
   const canvas = $derived(d?.diagram.canvas ?? {});
   const title = $derived(ui.widgets[id]?.props?.label || 'Synoptic');
 
+  onMount(() => {
+    const query = matchMedia(NARROW);
+    const sync = () => {
+      narrow = query.matches;
+      flyout = '';
+      if (narrow && left?.contains(document.activeElement)) root.focus(); // the pane is about to leave
+    };
+    query.addEventListener('change', sync);
+    return () => query.removeEventListener('change', sync);
+  });
   // the opener gets the focus back; the editor takes it while open
   onMount(() => {
     const opener = document.activeElement;
@@ -368,14 +388,45 @@
   }
   const cancel = () => (dirty ? (asking = true) : closeSynoptic());
 
+  // --------------------------------------------------------- side panes: Tab / the header button, the rail flyout, the drawer
+  function togglePanes() {
+    hidden = !hidden;
+    flyout = '';
+  }
+  // closes the flyout; focus that was inside goes to its rail icon (`back`: Esc) or to the editor
+  function closeFly(back) {
+    const key = flyout;
+    flyout = '';
+    if (!left?.contains(document.activeElement)) return;
+    const icon = back && root.querySelector(`[data-rail="${key}"]`);
+    (icon || root).focus();
+  }
+  async function openFly(key) {
+    if (flyout === key) return closeFly(true);
+    flyout = key;
+    await tick();
+    left.querySelector(`[data-sec="${key}"] input, [data-sec="${key}"] button`)?.focus();
+  }
+  // a click outside the flyout and the rail closes it (the click still reaches what it hit)
+  function outside(e) {
+    if (fly && !e.target.closest?.('.left, .rail')) closeFly();
+  }
+
   function onkeydown(e) {
     e.stopPropagation(); // the builder's shortcuts (Delete, Ctrl+Z, Esc…) never act on the page behind
     const k = e.key.toLowerCase();
     if (e.key === 'Escape') {
       e.preventDefault();
       if (asking) asking = false;
+      else if (fly) closeFly(true);
       else cancel();
     } else if (e.key === 'Tab') {
+      // on the canvas Tab hides (shows) the side panes; anywhere else it moves focus, so the keyboard reaches every control
+      // (Shift+Tab leaves the canvas, and the header's Side panes button does what Tab does)
+      if (!e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && e.target.classList?.contains('area')) {
+        e.preventDefault();
+        return togglePanes();
+      }
       // focus trap: Tab cycles inside the editor and never reaches the builder behind it
       const list = [
         ...root.querySelectorAll('button:not([disabled]), input:not([disabled]), summary, [tabindex="0"]'),
@@ -409,10 +460,21 @@
   tabindex="-1"
   bind:this={root}
   {onkeydown}
+  onpointerdowncapture={outside}
   {oncopy}
   {onpaste}
 >
   <header>
+    <button
+      class="icon-btn"
+      class:on={!hidden}
+      aria-pressed={!hidden}
+      title="Side panes (Tab on the canvas)"
+      aria-label="Side panes"
+      onclick={togglePanes}
+    >
+      <Icon name="panel-left" size={16} />
+    </button>
     <span class="kind"><Icon name="pencil-ruler" size={15} /></span>
     <b class="name">{title}</b>
     {#if dirty}<small class="draft">· draft</small>{/if}
@@ -472,6 +534,19 @@
     >
       <span class="dot"></span>{pill.text}
     </button>
+    {#if narrow && !hidden}
+      <button
+        class="icon-btn"
+        class:on={drawer}
+        aria-pressed={drawer}
+        aria-expanded={drawer}
+        title="Inspector"
+        aria-label="Inspector"
+        onclick={() => (drawer = !drawer)}
+      >
+        <Icon name="panel-right" size={16} />
+      </button>
+    {/if}
     <span class="count" class:over={count > LIMITS.items}>
       {count}
       {count === 1 ? 'item' : 'items'} · limit {LIMITS.items}
@@ -494,17 +569,71 @@
     </div>
   {/if}
 
-  <div class="panes">
-    <aside class="left" aria-label="Library">
-      <details open>
+  <div class="panes" class:narrow class:bare={sides.left === 'none'} class:drawer={sides.right === 'drawer'}>
+    {#if sides.left === 'rail'}
+      <nav class="rail" aria-label="Library sections">
+        {#each RAIL as r (r.key)}
+          <button
+            class="rail-btn"
+            class:on={fly === r.key}
+            data-rail={r.key}
+            aria-expanded={fly === r.key}
+            title={r.label}
+            onclick={() => openFly(r.key)}
+          >
+            <Icon name={r.icon} size={18} />
+            <span>{r.label}</span>
+          </button>
+        {/each}
+      </nav>
+    {/if}
+    <aside
+      class="left"
+      class:fly={sides.left === 'rail'}
+      class:off={sides.left === 'none' || (sides.left === 'rail' && !fly)}
+      aria-label="Library"
+      bind:this={left}
+      ondragend={() => fly && closeFly()}
+    >
+      {#if sides.left === 'rail'}
+        <div class="fly-head">
+          <b>{RAIL.find((r) => r.key === fly)?.label}</b>
+          <button class="icon-btn" aria-label="Close" title="Close (Esc)" onclick={() => closeFly(true)}>
+            <Icon name="x" size={15} />
+          </button>
+        </div>
+      {/if}
+      <details
+        data-sec="symbols"
+        open={narrow || folded.symbols}
+        hidden={narrow && fly !== 'symbols'}
+        ontoggle={(e) => narrow || (folded.symbols = e.currentTarget.open)}
+      >
         <summary>Symbols</summary>
-        <Palette bind:entries full={count >= LIMITS.items} onadd={place} />
+        <Palette
+          bind:entries
+          full={count >= LIMITS.items}
+          onadd={(entry) => {
+            place(entry);
+            if (fly) closeFly();
+          }}
+        />
       </details>
-      <details open>
+      <details
+        data-sec="tags"
+        open={narrow || folded.tags}
+        hidden={narrow && fly !== 'tags'}
+        ontoggle={(e) => narrow || (folded.tags = e.currentTarget.open)}
+      >
         <summary>Tags</summary>
         <TagList rows={known} {real} {used} onbind={bindListed} onmark={markUsers} />
       </details>
-      <details>
+      <details
+        data-sec="layers"
+        open={narrow || folded.layers}
+        hidden={narrow && fly !== 'layers'}
+        ontoggle={(e) => narrow || (folded.layers = e.currentTarget.open)}
+      >
         <summary>Layers</summary>
         <Layers {items} bind:selected onmove={moveRows} onrename={rename} />
       </details>
@@ -565,7 +694,7 @@
       {/if}
     </main>
 
-    <aside class="right" aria-label="Inspector">
+    <aside class="right" class:off={sides.right === 'none'} aria-label="Inspector">
       {#if selected.length}<p class="note lead">{selected.length} selected.</p>{/if}
       {#if selPipe}
         <section aria-label="Pipe">
@@ -772,10 +901,79 @@
     flex: 1;
   }
   .panes {
+    position: relative;
     display: grid;
     flex: 1;
     min-height: 0;
     grid-template-columns: 280px minmax(0, 1fr) 300px;
+  }
+  /* below 1280 px: the rail, the canvas and, open, the inspector drawer; Tab: the canvas alone */
+  .panes.narrow {
+    grid-template-columns: 56px minmax(0, 1fr);
+  }
+  .panes.narrow.drawer {
+    grid-template-columns: 56px minmax(0, 1fr) 300px;
+  }
+  .panes.bare {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .off {
+    display: none;
+  }
+  .rail {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 6px;
+    border-right: 1px solid var(--line-strong);
+    background: var(--surface);
+  }
+  .rail-btn {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    padding: 8px 0 6px;
+    border-radius: 9px;
+    font-size: 10px;
+    font-weight: 600;
+    color: var(--muted);
+  }
+  .rail-btn:hover {
+    background: var(--surface-2);
+    color: var(--fg);
+  }
+  .rail-btn.on {
+    background: var(--surface-3);
+    color: var(--fg);
+  }
+  .rail-btn.on :global(svg) {
+    color: var(--accent);
+  }
+  /* the library over the canvas, beside the rail */
+  .left.fly {
+    position: absolute;
+    z-index: 5;
+    top: 0;
+    bottom: 0;
+    left: 56px;
+    width: 300px;
+    border-right: 1px solid var(--line-strong);
+    box-shadow: 12px 0 28px -12px rgb(0 0 0 / 0.55);
+  }
+  .left.fly summary {
+    display: none;
+  }
+  .fly-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 6px 8px 6px 14px;
+    border-bottom: 1px solid var(--line);
+    font-size: 11px;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--faint);
   }
   .left,
   .right {

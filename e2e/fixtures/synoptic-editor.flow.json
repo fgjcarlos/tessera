@@ -14,6 +14,15 @@
     "layout": "grid"
   },
   {
+    "id": "e2e_sye_page2",
+    "type": "tessera-page",
+    "base": "base",
+    "title": "Synoptic story",
+    "path": "synoptic-story",
+    "order": 15,
+    "layout": "grid"
+  },
+  {
     "id": "e2e_sye_syn",
     "type": "tessera-synoptic",
     "z": "e2e_sye_tab",
@@ -238,5 +247,50 @@
     "x": 610,
     "y": 400,
     "wires": []
+  },
+  {
+    "id": "e2e_sye_story",
+    "type": "tessera-synoptic",
+    "z": "e2e_sye_tab",
+    "page": "e2e_sye_page2",
+    "label": "Story",
+    "topic": "",
+    "order": 0,
+    "width": 12,
+    "height": 5,
+    "col": 0,
+    "row": 0,
+    "diagram": {
+      "v": 1,
+      "canvas": {
+        "w": 400,
+        "h": 240,
+        "grid": 10,
+        "theme": "isa101"
+      },
+      "items": []
+    },
+    "x": 420,
+    "y": 460,
+    "wires": [[]]
+  },
+  {
+    "id": "e2e_sye_run_off",
+    "type": "inject",
+    "z": "e2e_sye_tab",
+    "name": "Run off",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "payload": "{\"Run\":false}",
+    "payloadType": "json",
+    "x": 140,
+    "y": 320,
+    "wires": [["e2e_sye_tags"]]
   }
 ]

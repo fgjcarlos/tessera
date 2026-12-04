@@ -2,9 +2,11 @@
 // that only loads then. Flow: e2e/fixtures/synoptic-editor.flow.json (page "Synoptic editor", one synoptic with a tank and
 // a pump on a 400 × 240 canvas). Untouched, Apply is off and Cancel just closes; a changed draft asks before it is
 // discarded; Apply checks the diagram against the shared schema (the limit that is exceeded is shown and the editor stays
-// open) and saves it as ONE undoable edit of the Node-RED editor. The side panes are placeholders until U3+; the canvas
-// (U2: select, move with snap, resize, rotate, flip, marquee, keys, undo) and the canvas size fields are what these tests
-// change. SHOTS_DIR=/some/dir also writes dark and light screenshots of the canvas. useFlow puts the flow back.
+// open) and saves it as ONE undoable edit of the Node-RED editor. Then, in order: the canvas (select, move with snap, resize,
+// rotate, flip, marquee, keys, undo), the Symbols, Layers and Tags panes, align and the clipboard, pipes and the flow
+// suggestion, live editing and pins, and U9: a story from an empty synoptic (e2e_sye_story, own page) to the dashboard
+// reacting, Tab on the canvas, and the icon rail and drawer below 1280 px. SHOTS_DIR=/some/dir also writes dark and light
+// screenshots. useFlow puts the flow back.
 const { test, expect } = require('@playwright/test');
 const { openTesseraSidebar, flows, useFlow, watchErrors } = require('../helpers');
 
@@ -15,12 +17,12 @@ test.use({ viewport: { width: 1600, height: 900 } });
 useFlow(test, { each: true });
 
 // Opens the builder from the editor's sidebar (it needs the editor window to apply) and selects the synoptic.
-async function open(editor, context, problems, node = NODE_ID) {
+async function open(editor, context, problems, node = NODE_ID, page = PAGE_ID) {
   const chunks = [];
   context.on('request', (r) => CHUNK.test(r.url()) && chunks.push(r.url()));
   const watch = watchErrors(problems);
   watch(editor, 'editor');
-  const edit = editor.locator(`.tessera-page[data-id="${PAGE_ID}"]`).getByRole('button', { name: 'Edit layout' });
+  const edit = editor.locator(`.tessera-page[data-id="${page}"]`).getByRole('button', { name: 'Edit layout' });
   await expect(async () => {
     await openTesseraSidebar(editor);
     await expect(edit).toBeVisible({ timeout: 5_000 });
@@ -1299,5 +1301,266 @@ test('a tag dropped on a pipe binds its flow (a boolean as a plain binding); one
   await expect.poll(async () => (await diagram(request)).items.find((i) => i.type === 'pipe')?.bind).toBeTruthy();
   const pipe = (await diagram(request)).items.find((i) => i.type === 'pipe');
   expect(pipe.bind).toEqual({ flow: { tag: 'SYE/Run' } });
+  expect(problems).toEqual([]);
+});
+
+// ---------------------------------------------------------------------------------------------------- U9: the story, Tab, the rail
+// S11: a fresh synoptic (e2e_sye_story, on its own page) is drawn from nothing in the editor, saved, and then the
+// DASHBOARD (not the editor) reacts to the tags. The pump is bound before the pipe so that the pipe leaving it offers the
+// flow suggestion; the pipe runs pump → tank.
+test('story: place a tank and a pump, bind two tags, connect a pipe, apply; the dashboard shows the plant react', async ({
+  page: editor,
+  context,
+  request,
+}) => {
+  const problems = [];
+  await inject(request, 'e2e_sye_lvl_62');
+  await inject(request, 'e2e_sye_run_on');
+  const { builder } = await open(editor, context, problems, 'e2e_sye_story', 'e2e_sye_page2');
+  await builder.getByRole('button', { name: 'Edit synoptic' }).click();
+  const ed = dialog(builder);
+  const items = ed.locator('[data-item]');
+  await expect(items).toHaveCount(0);
+
+  // 1. both symbols from the palette
+  const search = ed.getByLabel('Search symbols');
+  const { at } = await stage(ed);
+  for (const [name, x, y] of [
+    ['pump', 100, 110],
+    ['tank', 300, 110],
+  ]) {
+    await search.fill(name);
+    await ed
+      .locator('.sc')
+      .first()
+      .dragTo(ed.locator('.area'), { targetPosition: await target(ed, ...at(x, y)) });
+    await expect(ed.locator(`[data-item="${name}"]`)).toHaveCount(1);
+  }
+
+  // 2. tags dropped on them: % → level and value of the tank, a boolean → running of the pump
+  await ed.getByLabel('Search tags').fill('SYE/');
+  await dropOn(ed, builder, 'SYE/Level', 300, 110);
+  await expect(tagField(ed, 'level')).toHaveValue('SYE/Level');
+  await expect(tagField(ed, 'value')).toHaveValue('SYE/Level');
+  await dropOn(ed, builder, 'SYE/Run', 100, 110);
+  await expect(tagField(ed, 'running')).toHaveValue('SYE/Run');
+
+  // 3. the pipe from the pump to the tank, and the offered flow tag, accepted
+  await tool(ed).click();
+  await connect(builder, ed, 'pump.out', 'tank.in');
+  await tool(ed).click();
+  await expect(ed.locator('.ed-wall')).toHaveCount(1);
+  await chip(ed)
+    .getByRole('button', { name: /Flow follows SYE\/Run/ })
+    .click();
+  await expect(tagField(ed, 'flow')).toHaveValue('SYE/Run');
+  await expect(ed.getByText('3 items · limit 500')).toBeVisible();
+  await shots(builder, ed, 'story');
+
+  // 4. Apply & deploy: the node holds the three items with their bindings
+  await ed.getByRole('button', { name: 'Apply' }).click();
+  await expect(ed).toHaveCount(0);
+  await builder.getByRole('button', { name: 'Apply & deploy' }).click();
+  const story = async () => (await flows(request)).find((n) => n.id === 'e2e_sye_story').diagram.items;
+  await expect.poll(async () => (await story()).length).toBe(3);
+  const stored = await story();
+  expect(stored.find((i) => i.id === 'tank')).toMatchObject({
+    sym: 'core/tank',
+    bind: { level: { tag: 'SYE/Level' }, value: { tag: 'SYE/Level' } },
+  });
+  expect(stored.find((i) => i.id === 'pump')).toMatchObject({
+    sym: 'core/pump',
+    bind: { running: { tag: 'SYE/Run' } },
+  });
+  expect(stored.find((i) => i.type === 'pipe')).toMatchObject({
+    from: ['pump', 'out'],
+    to: ['tank', 'in'],
+    bind: { flow: { tag: 'SYE/Run' } },
+  });
+
+  // 5. the dashboard: stopped and low, then running and 62 %
+  await inject(request, 'e2e_sye_run_off');
+  await inject(request, 'e2e_sye_lvl_20');
+  const dash = await context.newPage();
+  watchErrors(problems)(dash, 'dashboard');
+  await dash.goto('/tessera/#/synoptic-story');
+  const cell = dash.locator('[data-cell="e2e_sye_story"]');
+  const part = (p) => cell.locator(`.sy-item:has([data-part="${p}"])`);
+  const dots = cell.locator('.sy-dots');
+  await expect(part('value')).toHaveAttribute('style', /--sym-level:\s*0\.2;/);
+  await expect(part('rotor')).not.toHaveClass(/is-running/);
+  await expect(dots).toHaveCSS('opacity', '0');
+  await inject(request, 'e2e_sye_lvl_62');
+  await inject(request, 'e2e_sye_run_on');
+  await expect(part('value')).toHaveAttribute('style', /--sym-level:\s*0\.62;/);
+  await expect(part('value').locator('[data-part="value"]')).toContainText('62');
+  await expect(part('rotor')).toHaveClass(/is-running/);
+  await expect(dots).toHaveCSS('opacity', '1');
+  expect(problems).toEqual([]);
+});
+
+// S10: Tab on the canvas hides (shows) both side panes; in a text field or off the canvas it moves focus as usual
+const library = (ed) => ed.getByRole('complementary', { name: 'Library' });
+const inspector = (ed) => ed.getByRole('complementary', { name: 'Inspector' });
+const widthOf = async (loc) => (await loc.boundingBox()).width;
+
+test('Tab on the canvas hides both side panes and gives it the full width; text fields and the header button', async ({
+  page: editor,
+  context,
+}) => {
+  const problems = [];
+  const { builder } = await open(editor, context, problems);
+  await builder.setViewportSize({ width: 1440, height: 900 });
+  await builder.getByRole('button', { name: 'Edit synoptic' }).click();
+  const ed = dialog(builder);
+  const area = ed.locator('.area');
+  const centre = ed.getByRole('main', { name: 'Canvas' });
+  const panes = ed.getByRole('button', { name: 'Side panes' });
+  await expect(library(ed)).toBeVisible();
+  await expect(inspector(ed)).toBeVisible();
+  await expect(panes).toHaveAttribute('aria-pressed', 'true');
+  const narrower = await widthOf(centre);
+  expect(narrower).toBeLessThan(1440 - 500);
+  await shots(builder, ed, 'panes-1440');
+
+  // on the canvas: both go, the canvas takes the width, focus stays on it; the editor stays open
+  await area.focus();
+  await builder.keyboard.press('Tab');
+  await expect(library(ed)).toBeHidden();
+  await expect(inspector(ed)).toBeHidden();
+  await expect(panes).toHaveAttribute('aria-pressed', 'false');
+  expect(await widthOf(centre)).toBeGreaterThan(1430);
+  await expect(area).toBeFocused();
+  await expect(ed).toBeVisible();
+  await shots(builder, ed, 'panes-hidden-1440');
+  await builder.keyboard.press('Tab');
+  await expect(library(ed)).toBeVisible();
+  await expect(inspector(ed)).toBeVisible();
+  expect(await widthOf(centre)).toBeCloseTo(narrower, 0);
+
+  // Shift+Tab leaves the canvas as usual (the keyboard still reaches every control)
+  await area.focus();
+  await builder.keyboard.press('Shift+Tab');
+  await expect(library(ed)).toBeVisible();
+  await expect(area).not.toBeFocused();
+
+  // in a text field, or on a button, Tab is a focus move
+  const search = ed.getByLabel('Search symbols');
+  await search.focus();
+  await builder.keyboard.press('Tab');
+  await expect(library(ed)).toBeVisible();
+  await expect(search).not.toBeFocused();
+  await ed.getByRole('button', { name: 'Undo' }).focus();
+  await builder.keyboard.press('Tab');
+  await expect(library(ed)).toBeVisible();
+  expect(await ed.evaluate((el) => el.contains(document.activeElement))).toBe(true); // focus stayed in the editor
+
+  // the header button does the same, for pointer and keyboard users
+  await panes.click();
+  await expect(library(ed)).toBeHidden();
+  await expect(inspector(ed)).toBeHidden();
+  await panes.click();
+  await expect(library(ed)).toBeVisible();
+  expect(problems).toEqual([]);
+});
+
+test('below 1280 px the library is an icon rail with a flyout over the canvas, the inspector a drawer; Esc and a click outside close the flyout, not the editor', async ({
+  page: editor,
+  context,
+}) => {
+  const problems = [];
+  const { builder } = await open(editor, context, problems);
+  await builder.setViewportSize({ width: 1024, height: 768 });
+  await builder.getByRole('button', { name: 'Edit synoptic' }).click();
+  const ed = dialog(builder);
+  const rail = ed.getByRole('navigation', { name: 'Library sections' });
+  const icon = (name) => rail.getByRole('button', { name });
+  const items = ed.locator('[data-item]');
+  await expect(items).toHaveCount(2);
+
+  // rail: Symbols, Tags and Layers (the three sections) in a narrow column; panes folded away, the canvas has the rest
+  await expect(rail.getByRole('button')).toHaveText(['Symbols', 'Tags', 'Layers']);
+  expect(await widthOf(rail)).toBeLessThan(70);
+  await expect(library(ed)).toBeHidden();
+  await expect(inspector(ed)).toBeHidden();
+  expect(await widthOf(ed.getByRole('main', { name: 'Canvas' }))).toBeGreaterThan(1024 - 70 - 1);
+  // the header fits in the width
+  expect(await ed.locator('header').evaluate((h) => h.scrollWidth <= h.clientWidth)).toBe(true);
+
+  // an icon opens its section over the canvas (the canvas is not pushed), focus goes in, the others stay away
+  const canvasWas = await widthOf(ed.getByRole('main', { name: 'Canvas' }));
+  await icon('Symbols').click();
+  await expect(library(ed)).toBeVisible();
+  await expect(ed.getByLabel('Search symbols')).toBeFocused();
+  await expect(icon('Symbols')).toHaveAttribute('aria-expanded', 'true');
+  await expect(ed.getByLabel('Search tags')).toBeHidden();
+  await expect(ed.locator('summary:visible')).toHaveCount(0);
+  expect(await widthOf(ed.getByRole('main', { name: 'Canvas' }))).toBe(canvasWas);
+  await shots(builder, ed, 'rail-1024');
+
+  // Esc closes the flyout (focus goes back to its icon) and not the editor; Esc again would be Cancel
+  await builder.keyboard.press('Escape');
+  await expect(library(ed)).toBeHidden();
+  await expect(ed).toBeVisible();
+  await expect(icon('Symbols')).toBeFocused();
+
+  // another section, closed by a click on the canvas; the click still selects what it hit
+  await icon('Tags').click();
+  await expect(ed.getByLabel('Search tags')).toBeVisible();
+  await expect(ed.getByLabel('Search symbols')).toBeHidden();
+  await builder.mouse.click(...(await stage(ed)).at(220, 120)); // the pump: the tank is under the flyout
+  await expect(library(ed)).toBeHidden();
+  await expect(ed).toBeVisible();
+  await expect(ed.locator('[data-sel="pump"]')).toHaveCount(1);
+
+  // the inspector is a drawer (the pump is selected): closed, then opened by its button beside the canvas (which narrows), closed again
+  const toggle = ed.getByRole('button', { name: 'Inspector' });
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  await toggle.click();
+  await expect(inspector(ed)).toBeVisible();
+  await expect(tagField(ed, 'running')).toHaveValue('e2e_pump_run');
+  expect(await widthOf(ed.getByRole('main', { name: 'Canvas' }))).toBeLessThan(1024 - 56 - 280);
+  await shots(builder, ed, 'drawer-1024');
+  await toggle.click();
+  await expect(inspector(ed)).toBeHidden();
+
+  // the icon again closes it too; a symbol added from the flyout closes it, and drag to place works from it
+  await icon('Layers').click();
+  await expect(ed.locator('[data-layer]').first()).toBeVisible();
+  await icon('Layers').click();
+  await expect(library(ed)).toBeHidden();
+  await icon('Symbols').click();
+  await ed.getByLabel('Search symbols').fill('tank');
+  await ed.locator('.sc').first().click();
+  await expect(items).toHaveCount(3);
+  await expect(library(ed)).toBeHidden();
+  await icon('Symbols').click();
+  const { at } = await stage(ed);
+  await ed
+    .locator('.sc')
+    .first()
+    .dragTo(ed.locator('.area'), { targetPosition: await target(ed, ...at(330, 60)) });
+  await expect(items).toHaveCount(4);
+  await expect(library(ed)).toBeHidden();
+
+  // Tab on the canvas takes the rail (and the drawer button) away, and brings them back
+  await ed.locator('.area').focus();
+  await builder.keyboard.press('Tab');
+  await expect(rail).toBeHidden();
+  await expect(toggle).toBeHidden();
+  expect(await widthOf(ed.getByRole('main', { name: 'Canvas' }))).toBeGreaterThan(1020);
+  await builder.keyboard.press('Tab');
+  await expect(rail).toBeVisible();
+
+  // widening the window back brings the two panes: no rail, no drawer button; the accordion is as it was
+  await builder.setViewportSize({ width: 1440, height: 900 });
+  await expect(rail).toHaveCount(0);
+  await expect(library(ed)).toBeVisible();
+  await expect(inspector(ed)).toBeVisible();
+  await expect(ed.locator('summary', { hasText: 'Symbols' })).toBeVisible();
+  await expect(ed.getByLabel('Search symbols')).toBeVisible();
+  await expect(ed.getByLabel('Search tags')).toBeVisible();
+  await expect(ed.locator('[data-layer]').first()).toBeHidden(); // Layers stays folded
+  await expect(ed).toBeVisible();
   expect(problems).toEqual([]);
 });
