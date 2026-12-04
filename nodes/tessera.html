@@ -28,7 +28,8 @@
   // regenerates this block. The bridge script below reads them from TesseraEditor.rules.
   // shared:rules
   // Generated from ui/src/lib/rules.js by ui/scripts/build-shared.mjs: do not edit.
-  const { REGIONS, NAV_STYLES, cleanNav, DEVICES, cleanHideOn, LIMITS, clamp, cellIn } = (() => {
+  const { WIDGET_TYPE, REGIONS, NAV_STYLES, cleanNav, DEVICES, cleanHideOn, LIMITS, clamp, cellIn } = (() => {
+    const WIDGET_TYPE = /^[a-z][a-z0-9-]*$/;
     const REGIONS = {
       main: { label: 'Main', kind: 'grid' },
       side: { label: 'Sidebar', kind: 'stack' },
@@ -73,7 +74,7 @@
       nav: NAV_STYLES.some((n) => n.id === c.nav) ? c.nav : 'topbar',
       kioskDefault: c.nav === 'kiosk' || toBool(c.kioskDefault),
     });
-    return { REGIONS, NAV_STYLES, cleanNav, DEVICES, cleanHideOn, LIMITS, clamp, cellIn };
+    return { WIDGET_TYPE, REGIONS, NAV_STYLES, cleanNav, DEVICES, cleanHideOn, LIMITS, clamp, cellIn };
   })();
   // /shared:rules
   // Region, Size, Phone and Name: the rows every widget dialog shares, rendered in place of the template's
@@ -98,7 +99,7 @@
     });
   }
   // Shared with the other node sets: they call it from oneditprepare only.
-  window.TesseraEditor = { iconField: iconField, commonRows: commonRows, rules: { REGIONS: REGIONS, NAV_STYLES: NAV_STYLES, cleanNav: cleanNav, DEVICES: DEVICES, cleanHideOn: cleanHideOn, LIMITS: LIMITS, clamp: clamp, cellIn: cellIn } };
+  window.TesseraEditor = { iconField: iconField, commonRows: commonRows, rules: { WIDGET_TYPE: WIDGET_TYPE, REGIONS: REGIONS, NAV_STYLES: NAV_STYLES, cleanNav: cleanNav, DEVICES: DEVICES, cleanHideOn: cleanHideOn, LIMITS: LIMITS, clamp: clamp, cellIn: cellIn } };
 
   RED.nodes.registerType('tessera-base', {
     category: 'config',
@@ -563,7 +564,7 @@
     if (deviceNum(c.phoneHeight, 'phoneHeight') !== '') o.phoneHeight = deviceNum(c.phoneHeight, 'phoneHeight');
     return o;
   }
-  const { REGIONS, NAV_STYLES, cleanNav, DEVICES, cleanHideOn, LIMITS, clamp, cellIn } = window.TesseraEditor.rules;
+  const { WIDGET_TYPE, REGIONS, NAV_STYLES, cleanNav, DEVICES, cleanHideOn, LIMITS, clamp, cellIn } = window.TesseraEditor.rules;
   const REGION_IDS = Object.keys(REGIONS);
   const PAGE_KEYS = ['layout', 'regions', 'fit', 'fullWidth', 'title', 'order', 'icon'];
   const NAV_IDS = NAV_STYLES.map((n) => n.id);
@@ -808,7 +809,7 @@
     for (const item of doc.items) {
       const allowed = item?.type === 'template' ? TEMPLATE_ITEM_KEYS.concat(['sourceOmitted', 'omittedProps']) : TEMPLATE_ITEM_KEYS;
       if (!exactShape(item, allowed, TEMPLATE_REQUIRED_ITEM_KEYS) || !/^i\d+$/.test(item.id) || ids.has(item.id) ||
-        typeof item.type !== 'string' || !/^[a-z0-9-]+$/.test(item.type) ||
+        typeof item.type !== 'string' || !WIDGET_TYPE.test(item.type) ||
         !Number.isInteger(item.width) || item.width < 1 || item.width > 48 ||
         !Number.isInteger(item.height) || item.height < 1 || item.height > 99 ||
         !Number.isInteger(item.order) || item.order < 0 || item.order > 99 ||

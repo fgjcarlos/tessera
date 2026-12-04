@@ -16,7 +16,7 @@ const { withBrandVersion } = require('./brand');
 const media = require('./media');
 const versions = require('./versions');
 
-const { REGIONS, PAGE_LAYOUTS, LIMITS, cleanHideOn, cellIn, clamp, toBool } = rules;
+const { WIDGET_TYPE, REGIONS, PAGE_LAYOUTS, LIMITS, cleanHideOn, cellIn, clamp, toBool } = rules;
 const REGION_IDS = Object.keys(REGIONS);
 
 const DIST = path.join(__dirname, '..', '..', 'dist');
@@ -302,9 +302,9 @@ function init(RED) {
 
   // An extension widget type: its browser module is served from its folder.
   function extension(type, spec) {
-    if (typeof type !== 'string' || !/^[a-z][a-z0-9-]*$/.test(type) || type.startsWith('tessera-'))
+    if (typeof type !== 'string' || !WIDGET_TYPE.test(type) || type.startsWith('tessera-'))
       throw new Error(
-        `[tessera] extension widget type "${type}": use lowercase letters, digits and dashes, not the tessera- prefix`,
+        `[tessera] extension widget type "${type}": start with a lowercase letter, then use lowercase letters, digits and dashes, not the tessera- prefix`,
       );
     const file = path.resolve(String(spec.client));
     let stat;

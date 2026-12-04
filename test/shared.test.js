@@ -78,3 +78,24 @@ test('the page layouts are the templates of regions.js and its regions and navig
   assert.equal(regions.NAV_STYLES, rules.NAV_STYLES);
   for (const t of Object.values(regions.TEMPLATES)) for (const id of t.stack) assert.ok(id in rules.REGIONS, id);
 });
+
+test('the widget type rule is one definition for the dashboard, the runtime and the editor (#192)', async () => {
+  const esm = await import('../ui/src/lib/rules.js');
+  assert.ok(esm.WIDGET_TYPE instanceof RegExp, 'ui/src/lib/rules.js exports WIDGET_TYPE');
+  const cjs = require('../nodes/lib/shared/rules.js');
+  const html = fs.readFileSync(path.join(ROOT, 'nodes/tessera.html'), 'utf8');
+  const src = html.match(/\/\/ shared:rules\n([\s\S]*?)\/\/ \/shared:rules/)[1];
+  const editor = new Function(`${src}; return WIDGET_TYPE;`)();
+  for (const [where, rule] of [
+    ['dashboard', esm.WIDGET_TYPE],
+    ['runtime', cjs.WIDGET_TYPE],
+    ['editor', editor],
+  ]) {
+    assert.equal(rule.source, '^[a-z][a-z0-9-]*$', `${where} uses the runtime rule`);
+    for (const type of ['a', 'my-widget', 'w2', 'a-b-c']) assert.ok(rule.test(type), `${where} accepts ${type}`);
+    for (const type of ['2fa-knob', 'my_widget', 'MyWidget', 'my widget', 'my.widget', 'myWid-get', '', '-x'])
+      assert.equal(rule.test(type), false, `${where} refuses ${type}`);
+  }
+  // the editor's template validator applies that shared rule, not a private copy
+  assert.match(html, /!WIDGET_TYPE\.test\(item\.type\)/);
+});

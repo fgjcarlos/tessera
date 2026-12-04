@@ -5,6 +5,13 @@
 // styles, page layouts, devices and the limits of widget geometry in node config. The runtime and the editor use
 // generated copies of this file (ui/scripts/build-shared.mjs, test/shared.test.js).
 
+/**
+ * Widget type names (#192): a lowercase letter first, then lowercase letters, digits and dashes.
+ * `defineWidget` (nodes/lib/hub.js), the editor's template validator and the template library use this one rule;
+ * the runtime copies it to nodes/lib/shared/rules.js and the editor inlines it (ui/scripts/build-shared.mjs).
+ */
+const WIDGET_TYPE = /^[a-z][a-z0-9-]*$/;
+
 /** Regions, in the order the editor lists them: `grid` regions are boards, `stack` regions one column. */
 const REGIONS = {
   main: { label: 'Main', kind: 'grid' },
@@ -70,6 +77,7 @@ const cleanNav = (c) => ({
 });
 
 module.exports = {
+  WIDGET_TYPE,
   REGIONS,
   NAV_STYLES,
   PAGE_LAYOUTS,

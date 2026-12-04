@@ -380,6 +380,19 @@ test('registry lookups are own-property checks: inherited names are rejected wit
   }
 });
 
+test('structural validation applies the defineWidget widget type rule (#192)', () => {
+  const good = U.captureBlock(source().widgets, ['editor-member'], G);
+  assert.doesNotThrow(() => U.validateTemplate(good, true));
+  for (const type of ['2fa-knob', 'my_widget', 'MyWidget', 'my widget', 'my.widget', 'myWid-get'])
+    assert.throws(
+      () => U.validateTemplate({ ...good, items: [{ ...good.items[0], type }] }, true),
+      /invalid widget type/,
+      type,
+    );
+  // the runtime's rule allows a one-letter type; the library accepts it too
+  assert.equal(U.validateTemplate({ ...good, items: [{ ...good.items[0], type: 'a' }] }, true).items[0].type, 'a');
+});
+
 test('the size cap applies inside validation, so instantiating an oversized object is rejected', () => {
   const good = U.captureBlock(source().widgets, ['editor-member'], G);
   const huge = { ...good, items: [{ ...good.items[0], props: { label: 'x'.repeat(1_000_001) } }] };
