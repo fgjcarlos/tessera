@@ -1,0 +1,139 @@
+<!-- ============ node set `tessera-hmi`: synoptic -->
+<script type="text/javascript">
+(function () {
+  // Each type is registered with a literal name and an inline definition:
+  // the Node-RED Flow Library parses this file statically to list the nodes.
+  // Shared helpers live in the core set's file (tessera.html).
+  const commonRows = (node, opts) => window.TesseraEditor.commonRows(node, opts);
+
+  RED.nodes.registerType('tessera-synoptic', {
+    category: 'tessera',
+    color: '#2dd4bf',
+    defaults: {
+      name: { value: '' },
+      page: { value: '', type: 'tessera-page', required: true },
+      order: { value: 0 },
+      col: { value: '' },
+      row: { value: '' },
+      hideOn: { value: [] },
+      locked: { value: false },
+      phoneOrder: { value: '' },
+      phoneHeight: { value: '' },
+      width: { value: 6 },
+      height: { value: 4 },
+      label: { value: '' },
+      topic: { value: '' },
+      region: { value: 'main' },
+      diagram: { value: {} },
+    },
+    inputs: 1,
+    outputs: 1,
+    icon: 'font-awesome/fa-sitemap',
+    paletteLabel: 'synoptic',
+    label: function () {
+      return this.name || this.label || 'synoptic';
+    },
+    // Until the visual editor (#114) the diagram is edited as JSON. The runtime says whether it is acceptable
+    // (POST tessera/synoptic/check: the same limits as when the flow runs); saving never blocks, a bad diagram
+    // just shows the node in red when it runs.
+    oneditprepare: function () {
+      commonRows(this, { name: false }); // its Name row sits after Topic
+      const node = this;
+      const $status = $('#node-input-diagram-status');
+      const show = (text, bad) => $status.css('color', bad ? 'var(--red-ui-text-color-error, #c00)' : '').text(text);
+      let seq = 0;
+      node.editor = RED.editor.createEditor({
+        id: 'node-input-diagram-editor',
+        mode: 'ace/mode/json',
+        value: JSON.stringify(node.diagram, null, 2),
+      });
+      const check = function () {
+        const mine = ++seq;
+        let diagram;
+        try {
+          diagram = JSON.parse(node.editor.getValue());
+        } catch (err) {
+          return show('Invalid JSON: ' + err.message, true);
+        }
+        $.ajax({
+          url: 'tessera/synoptic/check',
+          type: 'POST',
+          contentType: 'application/json',
+          data: JSON.stringify({ diagram: diagram }),
+        }).done(function (r) {
+          if (mine !== seq) return;
+          show(r.error || r.items + ' items, ' + r.tags + ' tags, ' + Math.ceil(r.bytes / 1024) + ' of 256 KB', !!r.error);
+        }).fail(function () {
+          if (mine === seq) show('Could not check the diagram', true);
+        });
+      };
+      node.editor.getSession().on('change', function () {
+        clearTimeout(node.checkTimer);
+        node.checkTimer = setTimeout(check, 400);
+      });
+      check();
+    },
+    oneditsave: function () {
+      clearTimeout(this.checkTimer);
+      try {
+        this.diagram = JSON.parse(this.editor.getValue());
+      } catch (err) {
+        RED.notify('Synoptic: the diagram is not valid JSON, the previous one was kept', 'error');
+      }
+      this.editor.destroy();
+      delete this.editor;
+    },
+    oneditcancel: function () {
+      clearTimeout(this.checkTimer);
+      this.editor.destroy();
+      delete this.editor;
+    },
+    oneditresize: function (size) {
+      const rows = $('#dialog-form>div:not(.node-text-editor-row)');
+      let height = size.height;
+      rows.each(function () {
+        height -= $(this).outerHeight(true);
+      });
+      const row = $('#dialog-form>div.node-text-editor-row');
+      height -= parseInt(row.css('marginTop')) + parseInt(row.css('marginBottom'));
+      $('#node-input-diagram-editor').css('height', Math.max(height, 200) + 'px');
+      this.editor.resize();
+    },
+  });
+})();
+</script>
+
+<script type="text/html" data-template-name="tessera-synoptic">
+  <div class="form-row"><label for="node-input-page">Page</label><input type="text" id="node-input-page"></div>
+  <div class="form-row"><label for="node-input-label">Label</label><input type="text" id="node-input-label" placeholder="optional"></div>
+  <div data-tessera-rows></div>
+  <div class="form-row"><label for="node-input-topic">Topic</label><input type="text" id="node-input-topic" placeholder="msg.topic of the commands"></div>
+  <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
+  <div class="form-row" style="margin-bottom:4px"><label style="width:auto">Diagram (JSON)</label> <span id="node-input-diagram-status" style="opacity:.85"></span></div>
+  <div class="form-row node-text-editor-row"><div style="height:250px;min-height:150px" class="node-text-editor" id="node-input-diagram-editor"></div></div>
+</script>
+
+<script type="text/html" data-help-name="tessera-synoptic">
+  <p>A live process diagram (SCADA/HMI style): symbols, pipes, texts, values and command buttons on a zoomable canvas, bound to the tags of a <i>tessera-tags</i> node.</p>
+  <h3>Inputs</h3>
+  <dl class="message-properties">
+    <dt class="optional">ui <span class="property-type">object</span></dt>
+    <dd>Overrides a widget property, like in any widget (e.g. <code>{ label }</code>).</dd>
+  </dl>
+  <p><code>msg.payload</code> on the wire is <b>not</b> data here: the synoptic takes its values only from tags. Every tag its diagram binds (<code>bind.*.tag</code>) or commands (<code>cmd.tag</code>) is followed; tags with bad quality or not updated in time show as no data on their own symbol, not on the whole tile.</p>
+  <h3>Outputs</h3>
+  <dl class="message-properties">
+    <dt>payload <span class="property-type">object</span></dt>
+    <dd><code>{ item, action, value }</code> when an operator uses a command of the diagram. <code>topic</code> is the node's topic and <code>_client.id</code> the browser that sent it.</dd>
+  </dl>
+  <h3>Commands</h3>
+  <p>The runtime does not trust the browser: it looks the item up in the stored diagram and takes the action and the value from there.</p>
+  <ul>
+    <li><code>set</code>: the fixed <code>value</code>, or a number typed by the operator (<code>ask: "number"</code>) checked against <code>min</code> / <code>max</code>.</li>
+    <li><code>toggle</code>: the opposite of the current value of <code>cmd.tag</code>; refused while that tag has no value, bad or stale quality.</li>
+    <li><code>pulse</code>: sends <code>value</code> (default <code>true</code>) and, after <code>ms</code> (default 500, up to 10000), the opposite. If Node-RED stops in between, the first value stays.</li>
+    <li><code>goto</code>: changes page in the browser, no message.</li>
+  </ul>
+  <h3>Diagram</h3>
+  <p>Until the visual editor arrives the diagram is JSON (schema <code>v: 1</code>: <code>canvas</code> and <code>items</code> of type symbol, pipe, text, value, command or image). The dialog checks it as you type. Limits, fixed: 256 KB, 500 items, 8 bindings per item, 16 rules per binding, 64 points per pipe, 500 distinct tags, a canvas of 10000 × 10000, texts of 200 characters. A diagram over a limit or invalid is <b>rejected whole</b>: the node turns red with the reason, the tile shows it, and the rest of the dashboard keeps working.</p>
+</script>

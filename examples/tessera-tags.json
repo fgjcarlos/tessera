@@ -185,5 +185,133 @@
     "width": 3,
     "height": 1,
     "y": 200
+  },
+  {
+    "id": "tags_syn",
+    "type": "tessera-synoptic",
+    "z": "tags_tab",
+    "page": "tags_page",
+    "label": "Plant synoptic",
+    "topic": "synoptic",
+    "diagram": {
+      "v": 1,
+      "canvas": {
+        "w": 360,
+        "h": 220,
+        "grid": 10,
+        "theme": "isa101"
+      },
+      "items": [
+        {
+          "id": "title",
+          "type": "text",
+          "x": 20,
+          "y": 24,
+          "text": "Tank 1"
+        },
+        {
+          "id": "tank",
+          "type": "symbol",
+          "sym": "core/tank",
+          "x": 20,
+          "y": 50,
+          "w": 80,
+          "h": 120,
+          "bind": {
+            "level": {
+              "tag": "PLC1/Tank1_Level",
+              "span": [0, 100],
+              "rules": [
+                {
+                  "op": "ge",
+                  "v": 90,
+                  "set": {
+                    "color": "alarm-1",
+                    "blink": true
+                  }
+                },
+                {
+                  "op": "ge",
+                  "v": 75,
+                  "set": {
+                    "color": "alarm-3"
+                  }
+                }
+              ]
+            },
+            "value": {
+              "tag": "PLC1/Tank1_Level",
+              "fmt": {
+                "dec": 0,
+                "unit": "%"
+              }
+            }
+          }
+        },
+        {
+          "id": "pump",
+          "type": "symbol",
+          "sym": "core/pump",
+          "x": 160,
+          "y": 50,
+          "w": 60,
+          "h": 60,
+          "bind": {
+            "running": {
+              "tag": "PLC1/P101_Run"
+            }
+          }
+        },
+        {
+          "id": "valve",
+          "type": "symbol",
+          "sym": "core/valve",
+          "x": 270,
+          "y": 50,
+          "w": 60,
+          "h": 60,
+          "bind": {
+            "open": {
+              "tag": "PLC1/P102_Run"
+            }
+          }
+        },
+        {
+          "id": "p1",
+          "type": "pipe",
+          "kind": "pipe",
+          "pts": [
+            [100, 80],
+            [160, 80]
+          ],
+          "bind": {
+            "flow": {
+              "tag": "PLC1/P101_Run"
+            }
+          }
+        },
+        {
+          "id": "p2",
+          "type": "pipe",
+          "kind": "pipe",
+          "pts": [
+            [220, 80],
+            [270, 80]
+          ],
+          "bind": {
+            "flow": {
+              "tag": "PLC1/P102_Run"
+            }
+          }
+        }
+      ]
+    },
+    "x": 640,
+    "y": 320,
+    "wires": [[]],
+    "col": 0,
+    "row": 2,
+    "width": 6,
+    "height": 4
   }
 ]

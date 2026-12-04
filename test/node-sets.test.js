@@ -36,6 +36,17 @@ test('every catalog widget is in its category set, in the runtime and the editor
   }
 });
 
+test('the hmi set (#112) ships the synoptic and can be disabled on its own', () => {
+  assert.equal(sets['tessera-hmi'], 'nodes/hmi.js');
+  assert.deepEqual(runtimeTypes(read('nodes/hmi.js')), ['tessera-synoptic']);
+  assert.deepEqual(editorTypes(read('nodes/hmi.html')), ['tessera-synoptic']);
+  assert.equal(
+    Object.entries(sets).filter(([, js]) => read(js).includes('tessera-synoptic')).length,
+    1,
+    'only in its own set',
+  );
+});
+
 test('sets other than the core only use shared editor helpers lazily', () => {
   for (const [name, js] of Object.entries(sets)) {
     if (name === 'tessera') continue;

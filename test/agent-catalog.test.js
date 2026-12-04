@@ -50,7 +50,8 @@ test('widget fields and props map to config keys the editor defines', async () =
   assert.equal(icon.config, 'uiIcon');
 });
 
-const NO_TAG = ['button', 'notification', 'section'];
+// no `tag` of their own: no value to bind (button, notification, section) or the tags come from the diagram (synoptic, #112)
+const NO_TAG = ['button', 'notification', 'section', 'synoptic'];
 
 test('tag (#158): an optional config key of every grid widget, and the tessera-tags node is described', async () => {
   const { buildCatalog } = await load();
@@ -88,6 +89,34 @@ test('tag (#158): an optional config key of every grid widget, and the tessera-t
   assert.match(c.tags.knownTags, /source/);
   assert.match(c.tags.binding, /`tag`/);
   assert.ok(c.nodeSets.sets.find((s) => s.core).types.includes('tessera-tags'));
+});
+
+test('synoptic (#112): in the hmi set, no `tag`, a diagram object in its config, messages for input and commands', async () => {
+  const { buildCatalog } = await load();
+  const c = JSON.parse(JSON.stringify(await buildCatalog()));
+  const w = c.widgets.find((x) => x.type === 'synoptic');
+  assert.equal(w.node, 'tessera-synoptic');
+  assert.equal(w.category, 'hmi');
+  assert.equal(w.set, 'tessera-hmi');
+  assert.equal(w.outputs, 1);
+  assert.deepEqual(w.config.diagram, { default: {} });
+  assert.equal('tag' in w.config, false);
+  assert.deepEqual(
+    w.fields.map((f) => f.prop),
+    ['label', 'topic'],
+  );
+  assert.match(w.messages.input, /msg\.payload/);
+  assert.match(w.messages.output, /\{ item, action, value \}.*set.*toggle.*pulse.*goto/s);
+  assert.ok(c.categories.some((x) => x.id === 'hmi'));
+  assert.deepEqual(
+    c.nodeSets.sets.find((s) => s.name === 'tessera-hmi'),
+    {
+      name: 'tessera-hmi',
+      core: false,
+      types: ['tessera-synoptic'],
+    },
+  );
+  assert.equal(c.schemaVersion, 1, 'additive: no schema bump');
 });
 
 test('camera: the on/off button is a documented config key, default shown (#141)', async () => {

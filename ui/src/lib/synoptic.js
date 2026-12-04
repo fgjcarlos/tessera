@@ -1,0 +1,67 @@
+// Synoptic binding engine (DESIGN.md "HMI: sinópticos" §3). Pure: a binding and the tag state in, effects out.
+// No window/document here (the docs render this module on the server).
+import { fmt } from './format.js';
+
+const CMP = {
+  eq: (a, b) => a === b,
+  ne: (a, b) => a !== b,
+  gt: (a, b) => a > b,
+  ge: (a, b) => a >= b,
+  lt: (a, b) => a < b,
+  le: (a, b) => a <= b,
+};
+const COLORS = ['normal', 'ok', 'warn', 'alarm', 'alarm-1', 'alarm-2', 'alarm-3', 'alarm-4', 'muted', 'accent'];
+
+/** A `set.color` token → its CSS variable (colors only from tokens; `normal` and `alarm-N` are the HMI ones). */
+export const colorVar = (token) =>
+  COLORS.includes(token)
+    ? `var(--${token === 'normal' || token.startsWith('alarm-') ? 'hmi-' : ''}${token})`
+    : undefined;
+
+/**
+ * One binding `{ tag, k, off, span, rules, fmt }` against `tags` (`{ name: { v, q? } }`) →
+ * `{ bad, x, on, n, text, color, blink, hide }`: bad (no data, `bad` or `stale`: no rules, text "—"); the scaled value x;
+ * `on` (boolean property), `n` (0–1 of a number, by span), `text` (formatted, or the rule's); and the rule's effects.
+ */
+export function resolve(b, tags) {
+  const t = tags?.[b.tag];
+  if (!t || t.v === undefined || t.v === null || t.q === 'bad' || t.q === 'stale')
+    return { bad: true, on: false, text: '—' };
+  let x = t.v;
+  if (typeof x === 'number') x = x * (b.k ?? 1) + (b.off ?? 0);
+  const out = { bad: false, x, on: typeof x !== 'string' && !!x };
+  if (typeof x === 'number') {
+    const [min, max] = b.span ?? [0, 1];
+    out.n = Math.min(1, Math.max(0, (x - min) / (max - min)));
+  }
+  const unit = b.fmt?.unit;
+  const shown = fmt(x, b.fmt?.dec) + (unit ? (/^[%°]/.test(unit) ? '' : ' ') + unit : '');
+  out.text = shown;
+  const rule = b.rules?.find((r) => !r.op || CMP[r.op]?.(x, r.v)); // no op: the else
+  if (rule) {
+    const { color, blink, hide, text } = rule.set ?? {};
+    Object.assign(out, { color, blink, hide });
+    if (text !== undefined) Object.assign(out, { text: text.replaceAll('{v}', shown), ruleText: true });
+  }
+  return out;
+}
+
+/**
+ * An item's bindings → `{ bad, color, blink, hide, text, props }`. `props` is each bound property's result; the item is
+ * bad if any binding is; color and blink come from the first binding that sets one, `hide` from any; `text` is the
+ * first rule text, else the one of the `value` (or `text`) binding.
+ */
+export function evalItem(item, tags) {
+  const props = {};
+  const out = { bad: false, props };
+  for (const [name, b] of Object.entries(item.bind ?? {})) {
+    const r = (props[name] = resolve(b, tags));
+    if (r.bad) out.bad = true;
+    out.color ??= r.color;
+    out.blink ??= r.blink;
+    out.hide ||= r.hide;
+  }
+  const own = Object.values(props).find((r) => r.ruleText);
+  out.text = (own ?? props.value ?? props.text)?.text;
+  return out;
+}

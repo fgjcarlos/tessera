@@ -444,6 +444,19 @@ function init(RED) {
         })
         .send(m[2] === 'svg' ? s.svg : s.json);
     });
+    // A synoptic's diagram (#112): the clean one, from memory (w.synoptic, set by nodes/hmi.js). The id is checked by its
+    // pattern and looked up in the hub, never used as a path. The URL carries a hash of the content, so it caches forever.
+    RED.httpNode.get(`/${p}/synoptic/:id.json`, (req, res) => {
+      const w = /^[A-Za-z0-9_-]{1,64}$/.test(req.params.id) ? hub.widgets.get(req.params.id) : null;
+      if (!w || !w.synoptic) return res.sendStatus(404);
+      res
+        .set({
+          'Content-Type': 'application/json; charset=utf-8',
+          'Cache-Control': req.query.v === w.synoptic.hash ? 'public, max-age=31536000, immutable' : 'no-cache',
+          'X-Content-Type-Options': 'nosniff',
+        })
+        .send(w.synoptic.json);
+    });
     // Uploaded media (#108): the folder is per Node-RED, the route per dashboard path.
     RED.httpNode.get(`/${p}/media/:name`, media.serve(RED));
     const files = serveStatic(DIST, { index: 'index.html' });
@@ -552,7 +565,8 @@ function init(RED) {
   // spec: { props(config) -> props, initial(config) -> state,
   //         input(msg, w) -> {state?} | {append?}, event(ev, value, w, clientId),
   //         tags(config) -> full tag names (several tags per widget, instead of config.tag),
-  //         quality(w, name, 'bad' | 'stale' | null) -> per-tag quality (only with tags(); no props.quality) }
+  //         quality(w, name, 'bad' | 'stale' | null) -> per-tag quality (only with tags(); no props.quality),
+  //         setup(w) -> called once the widget is registered, before it is fed any tag value }
   // Extension packages (#69) add `client` (the path of the browser module) and
   // `catalog` (the builder palette entry): see nodes/lib/api.js.
   function defineWidget(RED, type, spec) {
@@ -614,6 +628,7 @@ function init(RED) {
       names = names.filter(Boolean);
       hub.widgets.set(node.id, w);
       hub.scheduleInit();
+      if (spec.setup) spec.setup(w); // before any tag value is fed: the widget's own per-node data, status, timers
 
       // a message from a wire or from the tag table
       w.receive = (msg) => {
