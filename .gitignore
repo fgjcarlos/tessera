@@ -9,6 +9,9 @@ docs/dist
 docs/.astro
 ui/public/icons
 docs/public/icons
+# copied by ui/scripts/copy-symbols.mjs (synoptic core symbols, sources in ui/symbols)
+ui/public/symbols
+docs/public/symbols
 # built by ui/scripts/build-svelte.mjs (Svelte templates)
 ui/public/svelte
 docs/public/svelte

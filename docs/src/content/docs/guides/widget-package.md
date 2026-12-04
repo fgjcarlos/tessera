@@ -173,6 +173,34 @@ export default function mount(el, ctx) {
 
 Dashboards often run offline, on plant networks: bundle what the module needs (a library in the `client` folder, imported with a relative URL) instead of loading it from a CDN.
 
+## Symbol packs
+
+A package can also ship **symbols** for the synoptic widget: a folder of `<name>.svg` + `<name>.json` pairs, registered from the node file with `defineSymbolPack(id, { dir })`:
+
+```js
+tessera.defineSymbolPack('acme', { dir: path.join(__dirname, 'symbols') });
+```
+
+Diagrams cite them as `acme/<name>`, and `GET /tessera/symbols/index.json` lists them next to the core ones (`core/tank`, `core/pump`, `core/valve`). `id` uses lowercase letters, digits and dashes, and `core` is reserved.
+
+The SVG has one `<svg viewBox>`, strokes in `currentColor`, the state colour only through `var(--sym-state, var(--hmi-normal))`, no `<style>`, scripts or animations, and weighs at most 4 KB. Mark the parts the viewer animates with `data-part` (`body`, `fill`, `level`, `rotor`, `flow` or `value`). The manifest:
+
+```json
+{
+  "id": "gauge",
+  "label": "Gauge",
+  "category": "instruments",
+  "tags": ["pressure"],
+  "size": [60, 60],
+  "ports": [{ "id": "in", "x": 0.5, "y": 1, "dir": "s" }],
+  "props": [{ "name": "value", "type": "text" }]
+}
+```
+
+`id` is the file name; `category` is `shapes`, `lines`, `equipment`, `instruments`, `states`, `values` or `commands`; `size` is in canvas units; `ports` are positions from 0 to 1 with a direction (`n`, `e`, `s`, `w`); `props` are the bindable properties (`boolean`, `number` or `text`).
+
+Each manifest is validated and each SVG is **sanitised when the pack is registered**: a pair that fails is skipped with a warning in the Node-RED log, and the sanitised copy is what browsers get.
+
 ## Try it
 
 Copy the package folder into the `node_modules` folder of your Node-RED user directory (`~/.node-red`), next to `@fgjcarlos/node-red-tessera`, or `npm install` it there once published. Restart Node-RED: the node appears in the editor palette, and in the builder under **Extensions**.

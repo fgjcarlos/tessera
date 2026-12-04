@@ -16,6 +16,7 @@ const rules = require('./shared/rules');
 const { withBrandVersion } = require('./brand');
 const media = require('./media');
 const versions = require('./versions');
+const symbols = require('./symbols');
 
 const { WIDGET_TYPE, REGIONS, PAGE_LAYOUTS, LIMITS, cleanHideOn, cellIn, clamp, toBool } = rules;
 const REGION_IDS = Object.keys(REGIONS);
@@ -163,6 +164,8 @@ function init(RED) {
     widgets: new Map(), // id -> { node, def, state }
     notifiers: new Map(), // id -> notification node handler (no page, not in init)
     extensions: new Map(), // type -> { type, dir, file, version, catalog, serve }: extension packages (#69)
+    symbolPacks: new Map(), // pack id -> Map name -> { manifest, svg, json }: symbol packs (#112), sanitised at registration
+    symbolsCore: path.join(DIST, 'symbols', 'core'), // the build copy of ui/symbols/core
     clients: new Map(), // clientId -> ws
     // Tags (#158): name -> { value, quality, ts, meta }. It outlives deploys: a widget created later still finds its value.
     // `meta` is { source, type, unit, description } (only the non-empty ones) for a listed tag, else {}; the fields are described at setTag.
@@ -411,6 +414,30 @@ function init(RED) {
       req.url = m[2];
       ext.serve(req, res, next);
     });
+    // Synoptic symbols (#112): the index (core from the build + packs), and the packs' files from memory. Core SVGs
+    // are plain files in dist/symbols/core, served by the static handler below.
+    RED.httpNode.get(`/${p}/symbols/index.json`, (req, res, next) => {
+      let core = new Map();
+      try {
+        core = symbols.loadDir(hub.symbolsCore, 'core', (m) => RED.log.warn(m)); // shortcut: re-read per request, a handful of small files
+      } catch {} // dist/ not built: only the packs
+      const list = [...symbols.entries('core', core)];
+      for (const [id, pack] of hub.symbolPacks) list.push(...symbols.entries(id, pack));
+      res.set('Cache-Control', 'no-cache').json({ symbols: list });
+    });
+    RED.httpNode.get(`/${p}/symbols/:pack/:file`, (req, res, next) => {
+      const m = /^([a-z][a-z0-9-]*)\.(svg|json)$/.exec(req.params.file);
+      const s = m && hub.symbolPacks.get(req.params.pack)?.get(m[1]);
+      if (!s) return next();
+      res
+        .set({
+          'Content-Type': m[2] === 'svg' ? 'image/svg+xml' : 'application/json; charset=utf-8',
+          'Cache-Control': 'no-cache',
+          'X-Content-Type-Options': 'nosniff',
+          'Content-Security-Policy': "default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; sandbox",
+        })
+        .send(m[2] === 'svg' ? s.svg : s.json);
+    });
     // Uploaded media (#108): the folder is per Node-RED, the route per dashboard path.
     RED.httpNode.get(`/${p}/media/:name`, media.serve(RED));
     const files = serveStatic(DIST, { index: 'index.html' });
@@ -656,7 +683,24 @@ function init(RED) {
     };
   }
 
-  return { hub, registered, mountStatic, cleanRegions, defineWidget, PAGE_LAYOUTS, REGION_IDS };
+  // A symbol pack (#112): a folder of `<name>.svg` + `<name>.json`, cited by diagrams as `<pack>/<name>`.
+  function defineSymbolPack(id, spec) {
+    if (typeof id !== 'string' || !symbols.NAME.test(id) || id === 'core')
+      throw new Error(
+        `[tessera] symbol pack "${id}": start with a lowercase letter, then use lowercase letters, digits and dashes; "core" is reserved`,
+      );
+    if (!spec || typeof spec.dir !== 'string')
+      throw new Error(`[tessera] symbol pack ${id}: spec.dir (the folder of symbols) is required`);
+    let pack;
+    try {
+      pack = symbols.loadDir(path.resolve(spec.dir), id, (m) => RED.log.warn(m));
+    } catch {
+      throw new Error(`[tessera] symbol pack ${id}: dir not found or not readable: ${spec.dir}`);
+    }
+    hub.symbolPacks.set(id, pack);
+  }
+
+  return { hub, registered, mountStatic, cleanRegions, defineWidget, defineSymbolPack, PAGE_LAYOUTS, REGION_IDS };
 }
 
 /** What the browser needs about each extension type: its module URL and palette entry. */

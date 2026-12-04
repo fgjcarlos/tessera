@@ -1,0 +1,16 @@
+{
+  "id": "tank",
+  "label": "Tank with level",
+  "category": "equipment",
+  "tags": ["vessel", "storage"],
+  "size": [80, 120],
+  "ports": [
+    { "id": "in", "x": 0.5, "y": 0, "dir": "n" },
+    { "id": "out", "x": 0.5, "y": 1, "dir": "s" }
+  ],
+  "props": [
+    { "name": "level", "type": "number" },
+    { "name": "value", "type": "text" },
+    { "name": "fault", "type": "boolean" }
+  ]
+}
