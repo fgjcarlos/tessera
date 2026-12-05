@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Added
+
+- **Widget state survives a restart** (#83): the runtime keeps each widget's last value in the Node-RED **context store**, so it follows your `contextStorage` setting (`localfilesystem` brings every page back with the values it had after a restart or a full deploy; the default `memory` still starts empty). New option **Keep last value after restart** on every widget (*Default (dashboard)*, *Keep*, *Don't keep*; input widgets default to *Don't keep*), with a dashboard default on the `tessera-base` node. Large state such as chart points and alarm lists is written at most every few seconds and flushed on deploy and shutdown; per-client messages are still never stored, `msg.ui` changes are not saved, and turning the option off stops saving without clearing what was stored. Docs: *Messages → Keeping values across restarts*.
+
 ## [0.7.0] - 2026-12-05
 
 **Tessera HMI.** A shared **tag table** (`tessera-tags`) that widgets bind to by name, a **Synoptic** widget with a library of 29 symbols and a visual **synoptic editor** in the builder, and an **Equipment** card with a faceplate (generic equipment: a template or your own signals, one tag per signal). **After upgrading, reload the Node-RED editor tab** (the builder bridge went from 29 to 33).

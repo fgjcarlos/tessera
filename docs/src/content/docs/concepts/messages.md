@@ -50,3 +50,18 @@ Input widgets emit when a user interacts:
 
 If a message sent **to** a widget carries `_client.id`, it is delivered **only to that browser** and is not stored.
 That makes per-user feedback trivial: keep `_client` on the message as it flows through your logic.
+
+## Keeping values across restarts
+
+The last value is stored in the Node-RED **context store** of the widget's node, so it follows the `contextStorage` setting in your `settings.js`:
+
+| `contextStorage` | After a Node-RED restart or a full deploy |
+|---|---|
+| the default (`memory`) | every page starts empty until new messages arrive |
+| `localfilesystem` | every page shows the values it had before |
+
+The option **Keep last value after restart** on each widget picks *Default (dashboard)*, *Keep* or *Don't keep*. The dashboard default is a checkbox on the base node (`tessera-base`), on out of the box; input widgets (form, input, date / time, dropdown) default to *Don't keep*, because what someone typed is not a plant reading.
+
+Large state, chart points and alarm lists above all, is written at most every few seconds, and a pending write is flushed when you deploy or stop Node-RED, so a fast feed does not keep the disk busy.
+
+Only the value that arrived as `msg.payload` persists: a `msg.ui` change is not saved, and a message with `_client.id` is never stored. Turning persistence off stops writing but does not clear what was stored: turn it back on and the last saved value comes back.
