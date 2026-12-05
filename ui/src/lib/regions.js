@@ -56,7 +56,9 @@ export function sizeOf(regions, id, templateId) {
 export function gridStyle(templateId, regions) {
   const t = template(templateId);
   const quote = (row) => `"${row.join(' ')}"`;
-  const widest = t.rows.reduce((a, r) => (r.length > a.length ? r : a), []);
+  // The row with the most distinct regions: a band row repeats its area (`band band`) and must not win.
+  const count = (r) => new Set(r).size;
+  const widest = t.rows.reduce((a, r) => (count(r) > count(a) ? r : a), []);
   const cols = widest.map((id) => {
     if (templateId === 'two-columns') {
       const split = sizeOf(regions, 'main', templateId);

@@ -48,3 +48,25 @@ for (const p of pages.filter((p) => p.layout.includes('sidebar'))) {
     await expect(page.locator('.sticky-side')).toHaveCSS('position', 'sticky');
   });
 }
+
+// "Band + sidebar" gave main and side 50/50 (the band row set the columns): the side region keeps its
+// width, 340 px by default or the page's `regions` setting, and the band spans the whole page.
+// Fixture: e2e/fixtures/band-sidebar.flow.json (loaded at start-up, nothing to restore).
+for (const [path, side] of [
+  ['band-sidebar', 340],
+  ['band-sidebar-wide', 400],
+]) {
+  test(`page "${path}" (band-sidebar): the side region is ${side} px wide`, async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto(`/tessera/#/${path}`);
+    await expect(page.locator('[data-cell]').first()).toBeVisible();
+    await expect(page.locator('.skel')).toHaveCount(0);
+    const box = (region) => page.locator(`.board.${region}`).evaluate((el) => el.getBoundingClientRect().toJSON());
+    const [band, main, sideBox] = [await box('band'), await box('main'), await box('side')];
+    expect(Math.round(sideBox.width)).toBe(side);
+    expect(main.width).toBeGreaterThan(sideBox.width);
+    expect(Math.round(band.left)).toBe(Math.round(main.left));
+    expect(Math.round(band.right)).toBe(Math.round(sideBox.right));
+    expect(band.bottom).toBeLessThanOrEqual(main.top);
+  });
+}
