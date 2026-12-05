@@ -1,0 +1,120 @@
+[
+  {
+    "id": "e2e_bs_tab",
+    "type": "tab",
+    "label": "e2e band sidebar"
+  },
+  {
+    "id": "e2e_bs_page",
+    "type": "tessera-page",
+    "base": "base",
+    "title": "Band sidebar",
+    "path": "band-sidebar",
+    "order": 40,
+    "layout": "band-sidebar"
+  },
+  {
+    "id": "e2e_bs_band",
+    "type": "tessera-text",
+    "z": "e2e_bs_tab",
+    "name": "",
+    "page": "e2e_bs_page",
+    "order": 0,
+    "width": 4,
+    "height": 1,
+    "region": "band",
+    "label": "Band",
+    "x": 300,
+    "y": 60,
+    "wires": []
+  },
+  {
+    "id": "e2e_bs_main",
+    "type": "tessera-text",
+    "z": "e2e_bs_tab",
+    "name": "",
+    "page": "e2e_bs_page",
+    "order": 0,
+    "width": 4,
+    "height": 1,
+    "region": "main",
+    "label": "Main",
+    "x": 300,
+    "y": 100,
+    "wires": []
+  },
+  {
+    "id": "e2e_bs_side",
+    "type": "tessera-text",
+    "z": "e2e_bs_tab",
+    "name": "",
+    "page": "e2e_bs_page",
+    "order": 0,
+    "width": 4,
+    "height": 1,
+    "region": "side",
+    "label": "Side",
+    "x": 300,
+    "y": 140,
+    "wires": []
+  },
+  {
+    "id": "e2e_bs_page2",
+    "type": "tessera-page",
+    "base": "base",
+    "title": "Band sidebar wide",
+    "path": "band-sidebar-wide",
+    "order": 41,
+    "layout": "band-sidebar",
+    "regions": {
+      "side": {
+        "size": 400
+      }
+    }
+  },
+  {
+    "id": "e2e_bs_band2",
+    "type": "tessera-text",
+    "z": "e2e_bs_tab",
+    "name": "",
+    "page": "e2e_bs_page2",
+    "order": 0,
+    "width": 4,
+    "height": 1,
+    "region": "band",
+    "label": "Band",
+    "x": 300,
+    "y": 180,
+    "wires": []
+  },
+  {
+    "id": "e2e_bs_main2",
+    "type": "tessera-text",
+    "z": "e2e_bs_tab",
+    "name": "",
+    "page": "e2e_bs_page2",
+    "order": 0,
+    "width": 4,
+    "height": 1,
+    "region": "main",
+    "label": "Main",
+    "x": 300,
+    "y": 220,
+    "wires": []
+  },
+  {
+    "id": "e2e_bs_side2",
+    "type": "tessera-text",
+    "z": "e2e_bs_tab",
+    "name": "",
+    "page": "e2e_bs_page2",
+    "order": 0,
+    "width": 4,
+    "height": 1,
+    "region": "side",
+    "label": "Side",
+    "x": 300,
+    "y": 260,
+    "wires": []
+  }
+]
