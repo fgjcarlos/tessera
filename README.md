@@ -63,6 +63,12 @@ In the Node-RED editor, open the **Tessera** tab in the sidebar and click **Edit
 
 <img alt="The Tessera visual builder: drag a Stat widget from the palette onto the page, rename it in the inspector, change the accent colour in Dashboard settings, then Apply" src="https://raw.githubusercontent.com/fgjcarlos/tessera/main/.github/assets/builder.gif" width="860">
 
+## HMI
+
+Tessera also draws process screens: a live synoptic, equipment cards with their faceplates, alarms and trends, all bound by tag. The animation is the **water treatment** example: click a line, open a pump's faceplate, Stop and Start it. It is one of three complete apps, next to a screenshot of every example, in the [Examples guide](https://fgjcarlos.github.io/tessera/guides/examples/).
+
+<img alt="The water treatment example: a plant overview, a click on Line 1, a pump's faceplate with Stop and Start, and back to the overview" src="https://raw.githubusercontent.com/fgjcarlos/tessera/main/.github/assets/water-treatment.gif" width="860">
+
 ## Components
 
 | | |

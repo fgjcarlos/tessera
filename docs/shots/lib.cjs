@@ -81,4 +81,51 @@ function readmeFlow(theme) {
   });
 }
 
-module.exports = { FLOW, readmeFlow, FIXED_NOW, freezeInTessera, settle, CONTEXT, BROWSER_ARGS };
+// The examples battery (examples/<NN Group>/<Name>.json): [{ group, name, slug, nodes, pages }], in menu order.
+// `slug` is the file name in lower case with dashes ("Inputs and forms" -> "inputs-and-forms"); `pages` are the
+// `tessera-page` paths of the example.
+function listExamples() {
+  const root = path.join(__dirname, '..', '..', 'examples');
+  return fs
+    .readdirSync(root, { withFileTypes: true })
+    .filter((e) => e.isDirectory())
+    .map((e) => e.name)
+    .sort()
+    .flatMap((group) =>
+      fs
+        .readdirSync(path.join(root, group))
+        .filter((f) => f.endsWith('.json'))
+        .sort()
+        .map((f) => {
+          const name = f.replace(/\.json$/, '');
+          const nodes = JSON.parse(fs.readFileSync(path.join(root, group, f), 'utf8'));
+          return {
+            group,
+            name,
+            slug: name.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+            nodes,
+            pages: nodes.filter((n) => n.type === 'tessera-page').map((n) => n.path),
+          };
+        }),
+    );
+}
+
+// The deployed copy of an example without its random faults ("trips" that happen by chance, 1 in N per second, and
+// auto-clear later), so a capture never lands in one. The example file is untouched: only the copy the pipeline
+// deploys changes. The "Simulate trip" buttons still work.
+const noRandomFaults = (nodes) =>
+  nodes.map((n) =>
+    typeof n.func === 'string' ? { ...n, func: n.func.replace(/Math\.random\(\) < 1 \/ [\w[\]]+/g, 'false') } : n,
+  );
+
+module.exports = {
+  listExamples,
+  noRandomFaults,
+  FLOW,
+  readmeFlow,
+  FIXED_NOW,
+  freezeInTessera,
+  settle,
+  CONTEXT,
+  BROWSER_ARGS,
+};

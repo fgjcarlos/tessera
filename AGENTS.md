@@ -17,6 +17,8 @@ npm run e2e          # Playwright end-to-end tests (needs a prior `npm run build
 npm run format       # apply Prettier
 npm run docs:shots # rebuild + retake the docs screenshots (docs/public/img/*.jpg, script and demo flow in docs/shots/; needs Chromium like e2e). Run it when the UI they show changes; not part of check or CI
 npm run docs:gif   # re-record the README animation (.github/assets/builder.gif, script in docs/shots/gif.cjs; needs ffmpeg on PATH, ~1 min). Run it when the builder's look changes enough to show in it; not part of check or CI
+npm run docs:examples-shots # rebuild + retake one screenshot per example (docs/public/img/examples/<slug>.jpg, script docs/shots/examples.cjs, `-- slug,slug` for some; needs Chromium, ~6 min). Run it when an example or the UI it shows changes; not part of check or CI
+npm run docs:examples-video # re-record the videos of the 3 complete apps (docs/public/video/examples/*.webm) and the README GIF of the water treatment plant (.github/assets/water-treatment.gif); script docs/shots/examples-video.cjs, needs ffmpeg on PATH, ~4 min. Not part of check or CI
 npm run dev:nr       # Node-RED 5 (root devDependency) test instance on 127.0.0.1:1890, dashboard at /tessera (loads the repo as an installed package, examples included)
 ```
 
