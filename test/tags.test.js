@@ -575,6 +575,27 @@ test('coalescing: a chart bound to a tag keeps every point (append is never coal
   assert.equal(hubRef.widgets.get(chart.id).state.points.length, 10);
 });
 
+test('coalescing: a stat bound to a tag sends one sample per window with every sample of the burst', async () => {
+  const stat = create('tessera-stat', { page: page.id, label: 'Flow', tag: 'PLC1/StatV' });
+  const ws = await client();
+  const t0 = Date.now();
+  for (let i = 0; i < 10; i++) await input(tags, { payload: { StatV: i } });
+  await settle();
+  await sleep(hubRef.coalesceMs); // a slow machine may split the burst: the bound follows the elapsed windows
+  const windows = Math.ceil((Date.now() - t0) / hubRef.coalesceMs);
+  const samples = ws.inbox.filter((m) => m.t === 'sample' && m.id === stat.id);
+  assert.ok(samples.length >= 1, 'the burst is sent');
+  assert.ok(samples.length <= windows, `${samples.length} sample messages in ${windows} windows`);
+  assert.deepEqual(
+    samples.flatMap((m) => m.samples),
+    [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
+    'no sample of the burst is lost',
+  );
+  assert.equal(samples.at(-1).value, 9);
+  // the runtime still stores the whole ring: `init` replays it
+  assert.equal(hubRef.widgets.get(stat.id).state.history.length, 10);
+});
+
 test('coalescing: a widget closed while its feed is pending is not fed, and nothing throws', async () => {
   const w = led('PLC1/Closing');
   const ws = await client();

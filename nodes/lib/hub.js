@@ -323,7 +323,8 @@ function init(RED) {
       if (w.flushTimer) return;
       w.flushTimer = setTimeout(() => {
         w.flushTimer = null;
-        hub.broadcast({ t: 'state', id: w.node.id, state: w.state });
+        // A widget may define its own coalesced message (#203: a stat sends one `sample` per window).
+        hub.broadcast(w.coalesceFlush ? w.coalesceFlush() : { t: 'state', id: w.node.id, state: w.state });
       }, hub.coalesceMs);
       w.flushTimer.unref();
     },

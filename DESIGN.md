@@ -63,9 +63,17 @@ Servidor → cliente
 - `{t:"state", id, state}` — nuevo estado completo de un widget.
   Si lo provoca un evento del navegador (`msg` sin `_client`), también se devuelve al que lo envió
   (eco): llega después de cualquier `init` anterior en el mismo socket y lo corrige (#140). Un
-  mensaje con `_client.id` va solo a ese navegador.
+  mensaje con `_client.id` va solo a ese navegador. Los `stat` no lo usan para cada valor: envían
+  `sample` (abajo); su `state` completo solo llega en `init` y tras cada deploy.
 - `{t:"props", id, props}` — cambio de props (`msg.ui`).
 - `{t:"append", id, points}` — datos incrementales (gráficas).
+- `{t:"sample", id, value, ts, samples}` — una muestra nueva de un `stat`, no el historial completo
+  (#203). `value` es el `msg.payload` actual (puede no ser número), `ts` su marca de tiempo y
+  `samples` la lista de muestras numéricas añadidas al sparkline desde el último envío (`[]` si el
+  valor no es número; N muestras si el feed por tag agrupó N cambios en la ventana de `coalesceMs`).
+  El cliente añade `samples` a su anillo de 40 (`STAT_HISTORY`, compartido con el runtime) y
+  actualiza `value`/`ts`; el servidor conserva el historial completo en `w.state`, que `init` sigue
+  enviando entero. Con `_client.id` llega solo a ese navegador y no se persiste.
 - `{t:"notify", id, key, kind, type, title, text, timeout, position, ok, cancel}` — toast o diálogo
   de un nodo *notification* (sin página; no se guarda ni se repite al conectar).
 - `{t:"dismiss", key}` / `{t:"dismiss", id}` — cerrar una notificación (otro navegador respondió

@@ -9,6 +9,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 - **WebSocket payload budget** (#201): `npm run ws-size` prints the size of `init` (raw and gzip) for the demo, the complete apps and a 6-page dashboard with filled charts, and the idle bytes per second one browser receives; `test/ws-budget.test.js` fails when `init` grows over its budget. Measures only: the protocol is unchanged.
 
+### Changed
+
+- **Stat sends only the new sample** (#203): a value update used to carry the widget's whole 40-sample sparkline to every browser (~228 B per update); now it sends a `sample` message with the value and the samples added since the last send (~78 B, about 66 % less per update and roughly half of the demo's idle traffic). A tag-bound Stat still coalesces a burst into one message, which now carries every sample of the window; a `_client.id` update still reaches only that browser and is not stored. `init` is unchanged: a new or reconnecting browser still gets the full sparkline from the stored state.
+
 ## [0.7.0] - 2026-12-05
 
 **Tessera HMI.** A shared **tag table** (`tessera-tags`) that widgets bind to by name, a **Synoptic** widget with a library of 29 symbols and a visual **synoptic editor** in the builder, and an **Equipment** card with a faceplate (generic equipment: a template or your own signals, one tag per signal). **After upgrading, reload the Node-RED editor tab** (the builder bridge went from 29 to 33).

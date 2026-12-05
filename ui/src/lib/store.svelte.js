@@ -3,6 +3,7 @@
 // thousands of proxied points would be slow and charts redraw imperatively.
 
 import { insertPoint } from './points.js';
+import { STAT_HISTORY } from './stat.js';
 
 export const ui = $state({
   status: 'connecting', // 'connecting' | 'live' | 'offline'
@@ -76,6 +77,15 @@ export function dispatch(m) {
       } else {
         w.state = m.state;
       }
+      break;
+    }
+    case 'sample': {
+      // #203: a stat sends only the new samples; the browser keeps its own ring, trimmed like the runtime's.
+      const w = ui.widgets[m.id];
+      if (!w) return;
+      const h = [...(w.state?.history ?? []), ...m.samples];
+      if (h.length > STAT_HISTORY) h.splice(0, h.length - STAT_HISTORY);
+      w.state = { ...(w.state ?? {}), value: m.value, ts: m.ts, history: h };
       break;
     }
     case 'props': {
