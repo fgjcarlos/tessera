@@ -82,7 +82,7 @@ With the plant idle, a tag that is bad or one that does not exist yet, there is 
 
 - **Tab** on the canvas hides both side panes, and the canvas takes the full width; Tab again brings them back. The **Side panes** button in the header does the same, and it is what a keyboard user reaches with Tab. In a text field (or on a button), Tab moves focus as always; **Shift + Tab** leaves the canvas.
 - **Below 1280 px** the left pane becomes an **icon rail** (Symbols, Tags, Layers). An icon opens its section in a **flyout over the canvas**; Esc, a click outside, the icon again or the close button shuts it, and Esc never closes the editor while a flyout is open. Adding a symbol from it closes it too.
-- Below 1280 px the right pane is a **drawer**: the **Inspector** button in the header opens and closes it beside the canvas.
+- Below 1280 px the right pane is a **drawer** beside the canvas. It **opens by itself** when you select one item or drop a tag (so the binding panel is right there) and closes again when the selection empties, unless you opened it with the **Inspector** button in the header, which also closes it (closed by hand, it stays closed until the selection empties; a tag drop opens it anyway). **Tab** (side panes hidden) is respected: selecting does not bring the drawer back.
 
 ## Keyboard shortcuts
 

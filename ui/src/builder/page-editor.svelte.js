@@ -21,7 +21,7 @@ import {
   landsOnLocked,
   LOCKED_HINT,
 } from '../lib/layout.svelte.js';
-import { REGIONS, STEPS, sizeOf, snap, regionFor } from '../lib/regions.js';
+import { REGIONS, STEPS, sizeOf, snap, regionFor, isScreen } from '../lib/regions.js';
 import { phoneIds, phoneItem } from '../lib/device.js';
 import { movePhone, phoneRows, phoneBlock } from '../lib/device-edit.js';
 import { shown } from './preview.svelte.js';
@@ -41,6 +41,8 @@ const isStack = (id) => REGIONS[id].kind === 'stack';
  */
 export function createPageEditor(ctx) {
   const s = $state({ ghost: null, regionDrag: null }); // floating drag label; region being resized
+  // the process screen lays `main` out as one column: widgets reorder by dragging, no cells and no widths
+  const stacked = (id) => isStack(id) || isScreen(ctx.pg.layout);
 
   /** Which edge of a region faces the main region ('left' | 'right' | null). */
   function innerEdge(id) {
@@ -130,7 +132,7 @@ export function createPageEditor(ctx) {
     }
     let after = true;
     if (target) {
-      const vertical = isStack(region) || target.right - target.left > zr.width * 0.8;
+      const vertical = stacked(region) || target.right - target.left > zr.width * 0.8;
       after = vertical ? y > (target.top + target.bottom) / 2 : x > (target.left + target.right) / 2;
     }
     return { targetId: target?.id, after };
@@ -249,7 +251,7 @@ export function createPageEditor(ctx) {
       const zr = zone.getBoundingClientRect();
 
       // Grid regions: the widget goes to the cell under the pointer (#73).
-      if (!isStack(region)) {
+      if (!stacked(region)) {
         const m = metrics(zone);
         const COLS = grid().gridCols;
         if (m.cols !== COLS) {
@@ -350,7 +352,7 @@ export function createPageEditor(ctx) {
     const cellEl = e.currentTarget.closest('[data-cell]');
     const COLS = grid().gridCols;
     const rowH = ctx.pg.fit ? (cellEl.offsetHeight - rowGap * (g0.height - 1)) / g0.height : grid().rowHeight;
-    const fixedWidth = isStack(region);
+    const fixedWidth = stacked(region);
     const x0 = e.clientX;
     const y0 = e.clientY;
     // a placed widget can't grow past the right edge of the grid

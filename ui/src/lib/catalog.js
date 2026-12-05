@@ -1761,4 +1761,12 @@ export const PAGE_TEMPLATES = [
       },
     ],
   },
+  {
+    id: 'process-screen',
+    label: 'Process screen',
+    icon: 'factory',
+    description: 'A synoptic that fills the whole screen, as in a SCADA',
+    layout: 'screen',
+    widgets: [{ type: 'synoptic', width: 12, height: 6, props: { label: 'Process' } }],
+  },
 ];

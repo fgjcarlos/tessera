@@ -153,9 +153,14 @@
         type="checkbox"
         aria-describedby={describedBy(changed, 'fit')}
         checked={pg.fit}
+        disabled={pg.layout === 'screen'}
         onchange={(e) => changePage(page.id, { fit: e.currentTarget.checked })}
       />
-      <span><b>Fit to screen</b> · no scrolling, rows share the height</span>
+      <span>
+        <b>Fit to screen</b> · {pg.layout === 'screen'
+          ? 'not used by a process screen'
+          : 'no scrolling, rows share the height'}
+      </span>
       <ChangedDot on={changed.has('fit')} field="fit" />
     </label>
     <label class="check">

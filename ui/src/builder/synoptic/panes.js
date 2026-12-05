@@ -16,3 +16,15 @@ export function panes({ narrow, hidden, drawer }) {
   if (hidden) return { left: 'none', right: 'none' };
   return narrow ? { left: 'rail', right: drawer ? 'drawer' : 'none' } : { left: 'pane', right: 'pane' };
 }
+
+/**
+ * The inspector drawer (narrow screens) → its next state `{ open, auto, dismissed }` after an event: 'select' (one item is
+ * selected: opens unless the user closed it for this selection), 'reveal' (a tag was dropped: opens even then), 'clear' (the
+ * selection emptied: closes a drawer the selection opened, not one opened by hand) and 'toggle' (the header button).
+ */
+export function drawerStep(s, ev) {
+  if (ev === 'toggle') return { open: !s.open, auto: false, dismissed: s.open };
+  if (ev === 'clear') return { open: s.open && !s.auto, auto: false, dismissed: false };
+  if (s.open || (s.dismissed && ev === 'select')) return s;
+  return { open: true, auto: true, dismissed: false };
+}
