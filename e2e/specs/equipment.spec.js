@@ -205,7 +205,7 @@ test('the dialog has a tag field per signal: the prefix is the placeholder, "not
   await expect(f('Run')).toBeVisible();
   await expect(f('O2')).toHaveCount(0);
   await f('Run').fill(' PLC/p1_run ');
-  await page.locator('#dialog-form #node-input-kind').selectOption('tank');
+  await page.locator('#dialog-form #node-input-kind').selectOption('culture-tank');
   await expect(f('Temp')).toHaveValue('EQE/plc_t3_temp'); // what was typed is kept while the dialog is open
   await page.locator('#node-dialog-ok').click();
   await expect(page.locator('#node-dialog-ok')).toHaveCount(0);
@@ -322,4 +322,84 @@ test('the dialog saves the signals of a card as its own, with their tags, and no
       return [n.kind, n.symbol, n.signals, n.limits];
     }),
   ).toEqual(['blower', '', undefined, {}]);
+});
+
+// S3: the general templates. G-1 is a generic tank (EQE/G1: Level 62, Temp 41.5, Pressure 3.2) and K-1 a compressor
+// (EQE/K1: running, 7.2 bar, 78 °C, 42 A); the culture tank T-1 keeps its O2.
+const gtank = (page) => page.locator('[data-cell="e2e_eq_gtank"] .eq');
+const comp = (page) => page.locator('[data-cell="e2e_eq_comp"] .eq');
+
+test('a generic tank card shows Level as the main reading, then Temp and Pressure, and no water-treatment signals', async ({
+  page,
+}) => {
+  const c = gtank(page);
+  await expect(c.locator('.big')).toContainText('62');
+  await expect(c.locator('.big')).toContainText('%');
+  await expect(c.locator('.row')).toContainText('41.5');
+  await expect(c.locator('.row')).toContainText('°C');
+  await expect(c.locator('.row')).toContainText('3.2');
+  await expect(c.locator('.row')).toContainText('bar');
+  await expect(c.locator('.row')).not.toContainText('O₂');
+  await expect(c.locator('.state')).toHaveText('Normal');
+  await expect(c).toHaveAccessibleName(/G-1, tank\. Normal\. Level 62/);
+  await c.click();
+  await expect(dialog(page)).toContainText('Pressure');
+  await expect(dialog(page)).toContainText('Read-only');
+});
+
+test('a compressor card shows the discharge pressure, turns the library rotor and Stop goes to the flow', async ({
+  page,
+  request,
+}) => {
+  const c = comp(page);
+  await expect(c.locator('.big')).toContainText('7.2');
+  await expect(c.locator('.big')).toContainText('bar');
+  await expect(c.locator('.row')).toContainText('78');
+  await expect(c.locator('.row')).toContainText('42');
+  await expect(c.locator('.state')).toHaveText('Running');
+  await expect(c).toHaveAccessibleName(/K-1, compressor\. Running\. Discharge pressure 7\.2 bar/);
+  await expect(c.locator('.gl svg [data-part="rotor"]')).toHaveCount(1);
+  await expect(c.locator('.gl svg.run')).toHaveCount(1);
+  await c.click();
+  const d = dialog(page);
+  await d.getByRole('button', { name: 'Stop…' }).click();
+  await d.getByRole('button', { name: 'Stop', exact: true }).click();
+  await expect.poll(() => outputs(request)).toHaveLength(1);
+  const [out] = await outputs(request);
+  expect(out.payload).toEqual({ item: 'EQE/K1', action: 'stop', value: false });
+  expect(out.topic).toBe('eqk');
+});
+
+test('the dialog lists the templates in two groups, General first and Aquaculture after, and opens a generic tank on `tank`', async ({
+  page,
+}) => {
+  await openTesseraSidebar(page);
+  await page.evaluate(() => RED.editor.edit(RED.nodes.node('e2e_eq_gtank')));
+  const form = page.locator('#dialog-form');
+  await expect(form.locator('#node-input-kind')).toHaveValue('tank');
+  const groups = await form
+    .locator('#node-input-kind optgroup')
+    .evaluateAll((gs) => gs.map((g) => [g.label, [...g.querySelectorAll('option')].map((o) => o.value)]));
+  expect(groups).toEqual([
+    [
+      'General',
+      [
+        'tank',
+        'pump',
+        'motor',
+        'valve',
+        'compressor',
+        'heat-exchanger',
+        'conveyor',
+        'agitator',
+        'silo',
+        'blower',
+        'custom',
+      ],
+    ],
+    ['Aquaculture', ['culture-tank', 'feeder']],
+  ]);
+  await expect(form.locator('#node-input-signal-rows tr')).toHaveCount(4); // the header and Level, Temp, Pressure
+  await expect(form.locator('#node-input-sigtag-Pressure')).toHaveAttribute('placeholder', 'EQE/G1/Pressure');
+  await expect(form.locator('#node-input-theme option[value="classic"]')).toHaveText('Tessera (colour)');
 });

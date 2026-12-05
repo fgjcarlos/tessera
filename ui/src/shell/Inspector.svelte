@@ -263,7 +263,17 @@
         onchange={(e) => oneStep(() => setField(ids, f.key, e.currentTarget.value))}
       >
         {#if v === MIXED}<option value="" disabled>Mixed</option>{/if}
-        {#each f.options as o (o.value)}<option value={o.value}>{o.label}</option>{/each}
+        {#if f.options.some((o) => o.group)}
+          {#each [...new Set(f.options.map((o) => o.group))] as g (g)}
+            <optgroup label={g}>
+              {#each f.options.filter((o) => o.group === g) as o (o.value)}<option value={o.value}>
+                  {o.label}
+                </option>{/each}
+            </optgroup>
+          {/each}
+        {:else}
+          {#each f.options as o (o.value)}<option value={o.value}>{o.label}</option>{/each}
+        {/if}
       </select>
     {:else if f.type === 'segmented'}
       <div class="seg" role="radiogroup" aria-label={f.label}>

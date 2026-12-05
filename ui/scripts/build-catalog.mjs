@@ -86,7 +86,11 @@ export function editorHtml(pkg) {
 }
 
 const options = (opts) =>
-  opts?.map((o) => (typeof o === 'object' ? { value: o.value, label: o.label } : { value: o, label: o }));
+  opts?.map((o) =>
+    typeof o === 'object'
+      ? { value: o.value, label: o.label, ...(o.group ? { group: o.group } : {}) }
+      : { value: o, label: o },
+  );
 
 export async function buildCatalog() {
   const lib = (f) => import(pathToFileURL(path.join(ROOT, 'ui', 'src', 'lib', f)).href);

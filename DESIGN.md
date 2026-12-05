@@ -117,8 +117,9 @@ tessera/
 
 Diseño, sin código. El widget `tessera-synoptic` dibuja un diagrama (símbolos, tuberías, textos, valores y mandos)
 sobre un lienzo SVG con zoom y desplazamiento, enlazado a la **tabla de tags** de #158 (`tessera-tags`). Estilo
-ISA-101 por defecto: gris en normal, color solo cuando algo pide atención. Sirve a #112–#116; los usuarios (#84) solo
-dejan un gancho. **No cambia el protocolo WS ni el contrato de mensajes**; lo que toca código existente está en
+Tessera por defecto (`classic`: proceso en el acento, maquinaria en el segundo color de serie, rojo y naranja solo para
+alarmas); ISA-101 (`isa101`) queda como opción para salas de control: gris en normal, color solo cuando algo pide
+atención. Sirve a #112–#116; los usuarios (#84) solo dejan un gancho. **No cambia el protocolo WS ni el contrato de mensajes**; lo que toca código existente está en
 _Puntos señalados_, al final.
 
 ### 1. Formato de símbolo
@@ -195,9 +196,11 @@ Un símbolo son dos ficheros, `<id>.svg` y `<id>.json`. Las fuentes viven en `ui
 puntos guardados de la tubería. `props` son las propiedades enlazables y se aplican por convención: `boolean` → clase
 `is-<name>`; `number` → `--sym-<name>` (0–1, ver `span`); `text` → el `data-part="value"`.
 
-- **Temas**: `canvas.theme` = `isa101` (por defecto) o `classic`; el visor pone `data-hmi` en la raíz y los tokens
-  `--hmi-normal`, `--hmi-alarm-1..4` (nuevos en `tokens.css`, #113) cambian de valor. Mismo SVG, dos aspectos; claro y
-  oscuro se comprueban en los dos. Colores solo por token, nunca hex.
+- **Temas**: `canvas.theme` = `classic` (por defecto, el aspecto Tessera; también si falta) o `isa101` (opcional, el
+  gris de sala de control; un diagrama guardado con `isa101` lo conserva); el visor pone `data-hmi` en la raíz y los
+  tokens `--hmi-normal`, `--hmi-alarm-1..4` (nuevos en `tokens.css`, #113) cambian de valor. Mismo SVG, dos aspectos;
+  claro y oscuro se comprueban en los dos. Una falla (`fault`) se dibuja igual en los dos: contorno rojo, raíl sólido,
+  insignia octogonal ✖ y la palabra _Fault_. Colores solo por token, nunca hex.
 - **Índice**: `GET /<path>/symbols/index.json` lo genera el runtime (símbolos del núcleo del build + packs, como
   `catalog.json` con `withExtensions`). Lo usan el editor y el catálogo; con `defineItem` (fuera de v1) llevará también
   los tipos de elemento y el visor lo pedirá solo si el diagrama tiene uno que no es del núcleo.
@@ -298,7 +301,7 @@ del dashboard sigue.
 ```json
 {
   "v": 1,
-  "canvas": { "w": 1200, "h": 700, "grid": 10, "bg": "media/plant.png", "theme": "isa101" },
+  "canvas": { "w": 1200, "h": 700, "grid": 10, "bg": "media/plant.png", "theme": "classic" },
   "items": [
     { "id": "t1", "type": "symbol", "sym": "core/tank", "x": 80, "y": 60, "w": 80, "h": 120, "rot": 0,
       "bind": {
