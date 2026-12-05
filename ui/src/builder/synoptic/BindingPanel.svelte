@@ -15,6 +15,7 @@
   import { colorVar } from '../../lib/synoptic.js';
   import {
     ACTIONS,
+    CLICKS,
     COLORS,
     OPS,
     acceptsCmd,
@@ -22,6 +23,7 @@
     addRule,
     bindable,
     check,
+    clickHint,
     cmdAction,
     cmdAsk,
     cmdSet,
@@ -35,6 +37,7 @@
     removeBinding,
     removeRule,
     ruleValue,
+    setClick,
     setEffect,
     setFmt,
     setScale,
@@ -629,6 +632,27 @@
         </div>
       {/if}
     {/key}
+  {/if}
+
+  {#if item.type === 'symbol'}
+    <div class="sec">Click<span class="cnt">{item.click ?? 'auto'}</span></div>
+    <div class="card" data-click>
+      <div class="bb solo-top">
+        <div class="f">
+          <label for="click-action">Action</label>
+          <select
+            id="click-action"
+            class="grow"
+            value={item.click ?? 'auto'}
+            onchange={(e) => edit('click', (it) => setClick(it, e.currentTarget.value))}
+          >
+            {#each CLICKS as [id, name] (id)}<option value={id}>{name}</option>{/each}
+          </select>
+        </div>
+        <p class="note" data-click-hint>{clickHint(item)}</p>
+        {@render fail('click')}
+      </div>
+    </div>
   {/if}
 </div>
 

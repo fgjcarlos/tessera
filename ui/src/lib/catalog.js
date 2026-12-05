@@ -455,7 +455,7 @@ export const CATALOG = {
       input:
         'no data on msg.payload: values come only from the tags its diagram binds (tessera-tags; tags with bad or stale quality show as no data on their own symbol). The diagram\'s canvas.theme is "classic" (the Tessera look: process items in the accent, machinery in the second chart colour, a pipe\'s bore filled while it flows; the default when unset) or "isa101" (grey, colour only for what needs attention). msg.ui overrides widget props',
       output:
-        'when an operator uses a command: { item, action, value } with action set (the fixed value, or a number typed by the operator within min/max), toggle (the opposite of the tag value; refused without good data), pulse (value, then the opposite after ms, default 500, max 10000) or goto (no message); _client.id is that browser',
+        "when an operator uses a command: { item, action, value } with action set (the fixed value, or a number typed by the operator within min/max), toggle (the opposite of the tag value; refused without good data), pulse (value, then the opposite after ms, default 500, max 10000) or goto (no message); _client.id is that browser. A symbol's `click` (auto, faceplate, command or none) says what a click does: auto opens its faceplate (state, a trend of the main value since the page opened, and its command, e.g. Start/Stop) when it has bound tags, and sends its command when it has none; the faceplate sends the same { item, action, value } as the symbol's command",
     },
     props: { label: 'Synoptic', zoom: false },
     sample: () => ({

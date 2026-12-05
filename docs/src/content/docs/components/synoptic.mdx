@@ -136,7 +136,7 @@ There is no `tag` property: the tags come from the diagram. Size: 6×4 by defaul
 
 | Item `type` | What | Fields |
 |---|---|---|
-| `symbol` | A symbol: `core/tank`, `core/pump`, `core/motor`, `core/fan`, `core/valve` (control valve), `core/heat-exchanger`, `core/isa-bubble`, `core/stack-light` or one from a symbol pack | `sym` (`<pack>/<name>`), `x`, `y`, `w`, `h`, `rot`; binds the properties of the symbol (tank: `level`, `value`, `fault`; pump, motor, fan, heat exchanger: `running`, `fault`; valve: `open`, `level` (stem position, 0–1), `fault`; ISA bubble: `value`; stack light: `red`, `amber`, `green`, 0–1 or a boolean tag; a pump, motor or fan can also bind a number `speed` (0–1 by `span`) instead of `running`) |
+| `symbol` | A symbol: `core/tank`, `core/pump`, `core/motor`, `core/fan`, `core/valve` (control valve), `core/heat-exchanger`, `core/isa-bubble`, `core/stack-light` or one from a symbol pack | `sym` (`<pack>/<name>`), `x`, `y`, `w`, `h`, `rot`, `flip`, `click`; binds the properties of the symbol (tank: `level`, `value`, `fault`; pump, motor, fan, heat exchanger: `running`, `fault`; valve: `open`, `level` (stem position, 0–1), `fault`; ISA bubble: `value`; stack light: `red`, `amber`, `green`, 0–1 or a boolean tag; a pump, motor or fan can also bind a number `speed` (0–1 by `span`) instead of `running`) |
 | `pipe` | A line of stored points, drawn as a hollow tube with rounded elbows below the other items | `pts` `[[x, y], …]`, `kind` (`pipe`, `belt`, `signal`); binds `flow`: a boolean tag moves the flow dots, a number sets their speed (give it a `span`, so `[0, 160]` makes 80 half speed). Without `flow` the pipe is still |
 | `text` | Fixed text | `x`, `y`, `text`; may bind `text` |
 | `value` | A formatted number or text | `x`, `y`; binds `value` |
@@ -162,7 +162,7 @@ A boolean property switches a state (`running`, `open`), a number moves a level,
 
 ### Commands
 
-A `symbol` or `command` item with a `cmd` is clickable. The browser sends only the item's id: the runtime looks the item up in the stored diagram and takes the action and the value from there.
+A `symbol` or `command` item with a `cmd` is clickable (a symbol with bound tags opens its [faceplate](#click-action-and-faceplate) instead, where the command is; `click: "command"` sends it directly). The browser sends only the item's id: the runtime looks the item up in the stored diagram and takes the action and the value from there.
 
 | `action` | Sends | Notes |
 |---|---|---|
@@ -172,6 +172,27 @@ A `symbol` or `command` item with a `cmd` is clickable. The browser sends only t
 | `goto` | Nothing: opens the page in `cmd.page` | Browser only |
 
 `cmd.confirm` (text up to 200 characters) asks for confirmation before sending. It is convenience, not security: Tessera has no users yet and `cmd.roles` is reserved. Nothing is written to a device: wire the output to the driver node you trust.
+
+### Click action and faceplate
+
+`click` on a `symbol` says what a click (or Enter or Space) does:
+
+| `click` | What happens |
+|---|---|
+| `auto` (default, not stored) | A symbol with bound tags (`bind`) opens its **faceplate**, with its command inside if it has one: one click never starts a pump. A symbol with a `cmd` and no bound tags (a button-like symbol) sends its command. Anything else does nothing |
+| `faceplate` | Opens the faceplate, whatever the symbol has bound |
+| `command` | Sends the command at once, as a click did before faceplates (nothing happens without one) |
+| `none` | Does nothing |
+
+The **faceplate** is a dialog (focus trapped inside, Esc or a click outside closes it) loaded only when it is first needed. It shows the symbol's name, its state (*Running*, *Stopped*, *Alarm P2*, *Fault*, *Stale* or *No data*, from the same bindings that draw it), a **trend** of its main value (`value`, else the first number) and one row per binding with its tag, scale, unit and format. With a command it has the buttons for it, each asking for confirmation: a `toggle` is **Start** and **Stop** (the one that would change nothing is disabled when the symbol's `running`, or the command's own tag, says so), a `set` of `true` or `false` is that one, a number is typed in, and any other value or a `pulse` is one button. They send exactly what `click: "command"` would send: `{ item, action, value }` on the node's output, with the action and the value taken from the stored diagram. A `goto` has no button.
+
+The trend has no server history: it shows the values the browser has received **since the page was opened**, up to 5 minutes, and says so; a reload starts it again.
+
+```js
+{ id: 'p101', type: 'symbol', sym: 'core/pump', x: 180, y: 130, w: 80, h: 90, // click: 'auto' → the faceplate
+  bind: { running: { tag: 'PLC1/P101_Run' }, value: { tag: 'PLC1/P101_Flow', fmt: { dec: 1, unit: 'm³/h' } } },
+  cmd: { action: 'toggle', tag: 'PLC1/P101_Run' } }
+```
 
 ## Tags
 

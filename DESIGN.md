@@ -265,6 +265,14 @@ el elemento en el diagrama guardado, toma de ahí la acción y el valor, y emite
 | `pulse` | `cmd.value` (por defecto `true`), y tras `ms` (500 por defecto, máx. 10 000) `!value` | dos mensajes, timers del runtime (se cancelan al cerrar el nodo) |
 | `goto` | `cmd.page` | solo navegador, sin salida |
 
+**Clic en un símbolo (S4, synoptic-style).** `symbol.click` (`auto` | `faceplate` | `command` | `none`; `auto` es el valor por
+defecto y no se guarda; cualquier otro valor rechaza el diagrama, y en otros tipos de elemento también) decide qué hace el
+clic. `auto`: con `bind`, abre la ficha (`SynopticFaceplate`, chunk propio) con su `cmd` dentro, si lo tiene (un clic nunca
+arranca una bomba: la ficha pide confirmación); con `cmd` y sin `bind` (un elemento tipo botón), envía el mando; si no,
+nada. `click: 'command'` envía el mando directamente, sin abrir la ficha. La ficha se construye del propio elemento (`ui/src/lib/synoptic-faceplate.js`: estado, una fila por
+binding, tendencia del valor principal con lo recibido desde que se abrió la página, y los botones de su `cmd`) y envía el
+mismo `event` `command` `{ item, value? }`: ni el protocolo ni el contrato cambian. Previsto: `click` admitirá `{ page }` (S5).
+
 `cmd.confirm` (texto ≤ 200) pide confirmación en el navegador antes de enviar: es UX, no seguridad. **Usuarios (#84)**:
 `cmd.roles` queda reservado y se ignora; cuando exista #84, `event()` (que ya recibe `clientId`) lo comprueba en el
 servidor y `_client.user` sale en el mensaje sin cambiar este formato.

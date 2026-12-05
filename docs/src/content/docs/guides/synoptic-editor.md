@@ -66,6 +66,8 @@ Select an item and the right pane shows its **bindings**, one card per property 
 
 An item can also get a **command** (set, toggle, pulse, go to page) with its confirmation; see [Synoptic → Commands](/tessera/components/synoptic/#commands).
 
+A symbol also has a **Click** action: *Auto* (a symbol with bound tags opens its **faceplate**, with its command inside; one with only a command sends it), *Faceplate*, *Command* or *None*, with a line under it saying what *Auto* does for this item; see [Synoptic → Click action and faceplate](/tessera/components/synoptic/#click-action-and-faceplate). Clicks never act in the editor.
+
 Every edit is tried against the same rules the runtime enforces, so what would be rejected is refused on the spot, with the reason under the field, instead of at **Apply** (a binding holds up to 8 properties, a property up to 16 rules).
 
 ## Live values and preview pins

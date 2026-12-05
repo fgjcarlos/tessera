@@ -144,7 +144,10 @@ test('a command with confirmation sends { item, action, value } only after Confi
   expect(out.client).toEqual(expect.any(String)); // _client.id: the browser that did it
 });
 
-test('a toggle command sends the opposite of the tag, and is refused without good data', async ({ page, request }) => {
+test('a toggle command (click: "command" on a bound pump) sends the opposite of the tag, and is refused without good data', async ({
+  page,
+  request,
+}) => {
   const pump = cell(page).getByRole('button', { name: 'pump pump' });
   await pump.click(); // Run is true: the opposite goes out, no confirmation on this one
   await expect.poll(() => outputs(request)).toHaveLength(1);
@@ -186,9 +189,10 @@ test('double-click on the background fits the diagram after zooming', async ({ p
   await expect(stage(page)).not.toHaveAttribute('transform', fit);
   expect(Number((await stage(page).getAttribute('transform')).match(/scale\(([\d.]+)\)/)[1])).toBeGreaterThan(1);
 
+  // a spot with no symbol on it (the tank in the corner is clickable now: a bound symbol opens its faceplate, S4)
   await cell(page)
     .locator('.sy > svg')
-    .dblclick({ position: { x: 6, y: 6 } });
+    .dblclick({ position: { x: 150, y: 20 } });
   await expect(stage(page)).toHaveAttribute('transform', fit);
 
   // the wheel zooms too, and the Fit button does the same as the double-click
@@ -537,5 +541,111 @@ test.describe('style', () => {
     const isa = (n) => bore('e2e_sty_isa', n).evaluate((el) => getComputedStyle(el).stroke);
     expect(await isa(0)).toBe(await isa(1));
     expect(await isa(0)).not.toBe(surface);
+  });
+});
+
+// S4 (synoptic-style): a click on a symbol opens its faceplate, or sends its command. Node e2e_fp (page "faceplate"): a
+// pump with bound tags and a toggle command (auto → faceplate, the command is inside it); a tank with bound tags and no command (auto → faceplate);
+// a valve with a command and no tags (auto → command). The spec changes no flow.
+test.describe('faceplate from a symbol', () => {
+  test.beforeEach(async ({ page, request }) => {
+    await inject(request, 'e2e_fp_on'); // Run, Flow 42.5, Fill 62
+    await page.goto('/tessera/#/faceplate');
+    await expect(fp(page).getByRole('button', { name: 'pump pump' })).toBeVisible();
+  });
+
+  const fp = (page) => page.locator('[data-cell="e2e_fp"]');
+  const dialog = (page) => page.getByRole('dialog', { name: 'pump pump' });
+
+  test('under auto the bound pump opens its faceplate and sends nothing: state, values, a trend and Start/Stop; Stop sends what the item command sends', async ({
+    page,
+    request,
+  }) => {
+    const pump = fp(page).getByRole('button', { name: 'pump pump' });
+    await expect(pump).toHaveAttribute('aria-haspopup', 'dialog');
+    await expect(pump).toHaveCSS('cursor', 'pointer');
+    await pump.click();
+    const d = dialog(page);
+    await expect(d).toBeVisible();
+    await expect(d).toContainText('Running');
+    await expect(d.getByRole('region', { name: 'Values' })).toContainText('42.5 m³/h');
+    await expect(d.getByRole('region', { name: 'Values' })).toContainText('FP/Flow');
+    await expect(d.getByRole('region', { name: 'Trend of value' })).toContainText('Since this page opened');
+    await expect(d.getByRole('button', { name: 'Start…' })).toBeDisabled(); // it is running
+    expect(await outputs(request)).toEqual([]); // opening sends nothing
+
+    await d.getByRole('button', { name: 'Stop…' }).click();
+    await d.getByRole('button', { name: 'Cancel' }).click();
+    expect(await outputs(request)).toEqual([]);
+    await d.getByRole('button', { name: 'Stop…' }).click();
+    await expect(d.getByText('Stop pump pump?')).toBeVisible();
+    await d.getByRole('button', { name: 'Stop', exact: true }).click();
+    await expect.poll(() => outputs(request)).toHaveLength(1);
+    const [out] = await outputs(request);
+    expect(out.payload).toEqual({ item: 'pump', action: 'toggle', value: false }); // as a click on the item's command
+    expect(out.topic).toBe('fp');
+    expect(out.client).toEqual(expect.any(String));
+  });
+
+  test('the faceplate follows the tags while it is open: stopped, Stop disabled, Start enabled', async ({
+    page,
+    request,
+  }) => {
+    await fp(page).getByRole('button', { name: 'pump pump' }).click();
+    await expect(dialog(page)).toContainText('Running');
+    await inject(request, 'e2e_fp_off');
+    await expect(dialog(page)).toContainText('Stopped');
+    await expect(dialog(page).getByRole('button', { name: 'Stop…' })).toBeDisabled();
+    await expect(dialog(page).getByRole('button', { name: 'Start…' })).toBeEnabled();
+  });
+
+  test('keyboard: Enter opens, Tab stays inside, Esc closes and the focus goes back to the symbol', async ({
+    page,
+  }) => {
+    const pump = fp(page).getByRole('button', { name: 'pump pump' });
+    await pump.focus();
+    await page.keyboard.press('Enter');
+    const d = dialog(page);
+    await expect(d).toBeVisible();
+    await expect(d.getByRole('button', { name: 'Close faceplate' })).toBeFocused();
+    for (let i = 0; i < 6; i++) {
+      await page.keyboard.press('Tab');
+      expect(await d.evaluate((el) => el.contains(document.activeElement))).toBe(true);
+    }
+    await page.keyboard.press('Escape');
+    await expect(d).toHaveCount(0);
+    await expect(pump).toBeFocused();
+  });
+
+  test('a symbol with bound tags and no command opens a read-only faceplate (auto)', async ({ page, request }) => {
+    await fp(page).getByRole('button', { name: 'tank tank' }).click();
+    const d = page.getByRole('dialog', { name: 'tank tank' });
+    await expect(d).toContainText('62%');
+    await expect(d).toContainText('Read-only');
+    await expect(d.getByRole('button', { name: /Start|Stop/ })).toHaveCount(0);
+    await d.getByRole('button', { name: 'Close faceplate' }).click();
+    await expect(d).toHaveCount(0);
+    expect(await outputs(request)).toEqual([]);
+  });
+
+  test('a command-only symbol still sends its command and opens nothing', async ({ page, request }) => {
+    const valve = fp(page).getByRole('button', { name: 'valve valve' });
+    await expect(valve).not.toHaveAttribute('aria-haspopup', 'dialog');
+    await valve.click();
+    await expect.poll(() => outputs(request)).toHaveLength(1);
+    expect((await outputs(request))[0].payload).toEqual({ item: 'valve', action: 'set', value: 7 });
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  });
+
+  test('the faceplate chunk is requested by the first hover or click, not with the page', async ({ page }) => {
+    const chunks = [];
+    page.on('request', (r) => /SynopticFaceplate-/.test(r.url()) && chunks.push(r.url()));
+    await page.reload();
+    await expect(fp(page).getByRole('button', { name: 'pump pump' })).toBeVisible();
+    await page.waitForTimeout(300);
+    expect(chunks).toEqual([]);
+    await fp(page).getByRole('button', { name: 'pump pump' }).click();
+    await expect(dialog(page)).toBeVisible();
+    expect(chunks.length).toBeGreaterThan(0);
   });
 });

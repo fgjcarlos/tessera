@@ -88,7 +88,8 @@
           "cmd": {
             "action": "toggle",
             "tag": "SYN/Run"
-          }
+          },
+          "click": "command"
         },
         {
           "id": "valve",
@@ -1002,5 +1003,148 @@
     "x": 160,
     "y": 540,
     "wires": [["e2e_prt_tags"]]
+  },
+  {
+    "id": "e2e_fp_page",
+    "type": "tessera-page",
+    "base": "base",
+    "title": "Faceplate",
+    "path": "faceplate",
+    "order": 13,
+    "layout": "grid",
+    "uiIcon": "gauge"
+  },
+  {
+    "id": "e2e_fp_tags",
+    "type": "tessera-tags",
+    "z": "e2e_syn_tab",
+    "name": "FP",
+    "x": 420,
+    "y": 600,
+    "wires": []
+  },
+  {
+    "id": "e2e_fp",
+    "type": "tessera-synoptic",
+    "z": "e2e_syn_tab",
+    "page": "e2e_fp_page",
+    "label": "Faceplate",
+    "topic": "fp",
+    "diagram": {
+      "v": 1,
+      "canvas": {
+        "w": 400,
+        "h": 200,
+        "grid": 10,
+        "theme": "isa101"
+      },
+      "items": [
+        {
+          "id": "pump",
+          "type": "symbol",
+          "sym": "core/pump",
+          "x": 20,
+          "y": 40,
+          "w": 80,
+          "h": 90,
+          "bind": {
+            "running": {
+              "tag": "FP/Run"
+            },
+            "value": {
+              "tag": "FP/Flow",
+              "span": [0, 100],
+              "fmt": {
+                "dec": 1,
+                "unit": "m³/h"
+              }
+            }
+          },
+          "cmd": {
+            "action": "toggle",
+            "tag": "FP/Run"
+          }
+        },
+        {
+          "id": "tank",
+          "type": "symbol",
+          "sym": "core/tank",
+          "x": 150,
+          "y": 30,
+          "w": 80,
+          "h": 120,
+          "bind": {
+            "level": {
+              "tag": "FP/Fill",
+              "span": [0, 100]
+            },
+            "value": {
+              "tag": "FP/Fill",
+              "fmt": {
+                "dec": 0,
+                "unit": "%"
+              }
+            }
+          }
+        },
+        {
+          "id": "valve",
+          "type": "symbol",
+          "sym": "core/valve",
+          "x": 290,
+          "y": 50,
+          "w": 60,
+          "h": 70,
+          "cmd": {
+            "action": "set",
+            "value": 7
+          }
+        }
+      ]
+    },
+    "order": 0,
+    "width": 8,
+    "height": 4,
+    "x": 640,
+    "y": 600,
+    "wires": [["e2e_syn_store"]]
+  },
+  {
+    "id": "e2e_fp_on",
+    "type": "inject",
+    "z": "e2e_syn_tab",
+    "name": "Faceplate: running",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "payload": "{\"Run\":true,\"Flow\":42.5,\"Fill\":62}",
+    "payloadType": "json",
+    "x": 160,
+    "y": 600,
+    "wires": [["e2e_fp_tags"]]
+  },
+  {
+    "id": "e2e_fp_off",
+    "type": "inject",
+    "z": "e2e_syn_tab",
+    "name": "Faceplate: stopped",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "payload": "{\"Run\":false,\"Flow\":0,\"Fill\":62}",
+    "payloadType": "json",
+    "x": 160,
+    "y": 640,
+    "wires": [["e2e_fp_tags"]]
   }
 ]

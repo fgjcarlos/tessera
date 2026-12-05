@@ -1117,6 +1117,39 @@ test('commands are read-only while editing: a click selects the command and noth
   expect(problems).toEqual([]);
 });
 
+// S4: the click action of a symbol is in the binding panel, with a line on what Auto does; it is stored by Apply
+test('the Click select: Auto says what it does, Faceplate is stored by Apply, Auto removes it again', async ({
+  page: editor,
+  context,
+  request,
+}) => {
+  const problems = [];
+  const { builder, ed } = await openEditor(editor, context, problems);
+  await builder.mouse.click(...(await stage(ed)).at(60, 90)); // the tank
+  const click = ed.locator('#click-action');
+  await expect(click).toHaveValue('auto');
+  await expect(ed.locator('[data-click-hint]')).toHaveText('Auto: does nothing (no tags bound, no command)');
+  const level = ed.getByLabel('Tag of level');
+  await level.fill('SYE/Level');
+  await level.press('Tab');
+  await expect(ed.locator('[data-click-hint]')).toHaveText('Auto: opens its faceplate (it has bound tags)');
+  await click.selectOption('faceplate');
+  await expect(ed.locator('[data-click-hint]')).toContainText('Opens its faceplate');
+  await ed.getByRole('button', { name: 'Apply' }).click();
+  await expect(ed).toHaveCount(0);
+
+  // reopened: the draft holds it; back to Auto and it is not stored at all
+  await builder.getByRole('button', { name: 'Edit synoptic' }).click();
+  await builder.mouse.click(...(await stage(ed)).at(60, 90));
+  await expect(click).toHaveValue('faceplate');
+  await click.selectOption('auto');
+  await ed.getByRole('button', { name: 'Apply' }).click();
+  await builder.getByRole('button', { name: 'Apply & deploy' }).click();
+  await expect.poll(async () => (await diagram(request)).items.find((i) => i.id === 'tank').bind).toBeTruthy();
+  expect('click' in (await diagram(request)).items.find((i) => i.id === 'tank')).toBe(false);
+  expect(problems).toEqual([]);
+});
+
 // ---------------------------------------------------------------------------------------------------- U8: tag-first
 const tagRow = (ed, name) => ed.locator(`[data-tag="${name}"]`);
 const tagField = (ed, prop) => ed.getByLabel(`Tag of ${prop}`);

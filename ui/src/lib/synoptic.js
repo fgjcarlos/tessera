@@ -115,3 +115,20 @@ const KINDS = {
 };
 /** `<pack>/<name>` → `machine`, `shape` or `process` (the rest); `undefined` without a symbol. */
 export const kindOf = (sym) => sym && (KINDS[sym.split('/')[1]] ?? 'process');
+
+/** The name an item goes by (aria label, faceplate title): its label, else `<symbol> <id>`. */
+export const nameOf = (it) => it.label || `${it.sym?.split('/')[1] ?? it.type} ${it.id}`;
+
+/**
+ * What a click on an item does (#S4): `command` (sends its command), `faceplate` (opens the symbol's faceplate) or `none`.
+ * The item's `click` decides; `auto` (the default, also for an unknown value) opens the faceplate of a symbol with bound
+ * tags (its command, if any, is inside it: one click never starts a pump), sends the command of an item with no tags
+ * (a button) and leaves the rest alone. Only symbols have a faceplate; `command` needs a command.
+ */
+export function clickOf(it) {
+  const c = it.click;
+  if (c === 'none') return 'none';
+  if (it.type === 'symbol' && (c === 'faceplate' || (c !== 'command' && Object.keys(it.bind ?? {}).length)))
+    return 'faceplate';
+  return it.cmd ? 'command' : 'none';
+}
