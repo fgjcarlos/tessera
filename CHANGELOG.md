@@ -9,6 +9,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- **Synoptic viewer frames what is drawn** (S2 of the synoptic UX): instead of the whole canvas, the dashboard shows the bounding box of the items (symbols with rotation, pipe routes, texts, values, buttons, images) plus a small margin, so a diagram drawn in a corner of a big canvas fills its tile without zooming. A diagram with a `canvas.bg` picture, or an empty one, still shows the whole canvas; *Fit to tile* and the double-click go back to this framing. The synoptic editor still shows the whole canvas.
 - **Synoptic editor** (#114, part of #118): select a synoptic in the builder and click **Edit synoptic** to draw its diagram in a full-screen editor (its own chunk, loaded only then) instead of writing JSON. **Apply** puts it in the builder as one undoable change. Docs: *Guides → Synoptic editor*.
   - **Draw**: a symbol palette with search and categories (drag, or click or Enter to add), select, move, resize, rotate (90° and free), flip, snap and smart guides, zoom and pan, layers, align and distribute, copy and paste also between synoptics, and undo and redo. Items from extension packages are not offered.
   - **Smart pipes**: drag from one port to another and the pipe is routed with right angles around the equipment and re-routes when it moves; dragging a segment pins it (`pin: true`, **Unpin** re-routes). A pipe leaving a pump with a run tag offers **Flow follows `<tag>`**, bound only with one click.
