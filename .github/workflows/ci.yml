@@ -30,16 +30,18 @@ jobs:
 
   # Separate job so `npm test` in `build` stays fast (#87). The suite tests the built app.
   # Runs on the Node-RED the package declares as its floor (4) and on the current one (5, the
-  # root devDependency, so no extra install there).
+  # root devDependency, so no extra install there). Each leg is split in 4 shards (#183), one runner
+  # and one throwaway Node-RED (global-setup.js) each, so specs stay serial within a shard.
   e2e:
-    name: e2e (Node-RED ${{ matrix.node-red }})
+    name: e2e (Node-RED ${{ matrix.node-red }}, ${{ matrix.shard }}/4)
     runs-on: ubuntu-latest
-    # The suite takes 12-16 min on hosted runners; the limit only catches hangs.
-    timeout-minutes: 25
+    # A shard takes ~6-10 min on hosted runners (the whole suite serially took 23 min); the limit only catches hangs.
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
         node-red: ['4', '5']
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -59,11 +61,11 @@ jobs:
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
       - name: End-to-end tests
-        run: npm run e2e
+        run: npm run e2e -- --shard=${{ matrix.shard }}/4
       - name: Upload screenshots and traces
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: e2e-test-results-node-red-${{ matrix.node-red }}
+          name: e2e-test-results-node-red-${{ matrix.node-red }}-shard-${{ matrix.shard }}
           path: e2e/test-results
           if-no-files-found: ignore
