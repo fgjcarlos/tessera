@@ -47,7 +47,7 @@ test('synoptic (#112): the hmi category, set tessera-hmi, minimal fields, and a 
   assert.ok(s.messages.input && s.messages.output);
   assert.deepEqual(
     FIELDS.synoptic.map((f) => f.key),
-    ['label', 'topic'],
+    ['label', 'topic', 'zoom'],
   );
   assert.equal(newWidget('synoptic', 'p1', 'new-1').props.diagram, undefined, 'the diagram is not a catalog prop');
   const r = cleanDiagram(SAMPLE_DIAGRAM);
@@ -58,6 +58,37 @@ test('synoptic (#112): the hmi category, set tessera-hmi, minimal fields, and a 
     'core/valve',
   ]);
   assert.deepEqual(Object.keys(s.sample().tags).sort(), r.tags.sort());
+});
+
+test('equipment (#118 spike): the hmi category and set, a prefix and kind to edit, no `tag`, messages for input and output', async () => {
+  const { CATALOG, FIELDS, nodeSet, newWidget } = await load();
+  const e = CATALOG.equipment;
+  assert.equal(e.category, 'hmi');
+  assert.equal(nodeSet('equipment'), 'tessera-hmi');
+  assert.equal(e.outputs, 1);
+  assert.ok(e.messages.input && e.messages.output);
+  assert.deepEqual(
+    FIELDS.equipment.map((f) => f.key),
+    ['label', 'kind', 'symbol', 'prefix', 'tags', 'theme', 'topic'],
+  );
+  assert.deepEqual(newWidget('equipment', 'p1', 'new-1').props, {
+    label: 'T101',
+    kind: 'tank',
+    symbol: '',
+    prefix: 'RAS1/T101',
+    theme: 'classic',
+  });
+  const { KINDS, SYMBOLS } = await import('../ui/src/lib/equipment-kinds.js');
+  assert.deepEqual(
+    FIELDS.equipment.find((f) => f.key === 'kind').options.map((o) => o.value),
+    Object.keys(KINDS),
+    'every template is a choice',
+  );
+  assert.deepEqual(
+    FIELDS.equipment.find((f) => f.key === 'symbol').options.map((o) => o.value),
+    ['', ...Object.keys(SYMBOLS)],
+    'the template default, then every equipment symbol',
+  );
 });
 
 test('synoptic sample: every pipe end touches a port of a core symbol', async () => {
@@ -144,6 +175,7 @@ test('inspector schema: every widget has fields, keys map to props or node confi
     'code',
     'image',
     'tag',
+    'signal-tags',
   ];
   for (const [type, c] of Object.entries(CATALOG)) {
     const fields = FIELDS[type];

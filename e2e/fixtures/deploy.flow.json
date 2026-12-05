@@ -1,0 +1,12 @@
+[
+  {
+    "id": "e2e_dg_page",
+    "type": "tessera-page",
+    "base": "base",
+    "title": "Deploy",
+    "path": "deploy",
+    "order": 30,
+    "layout": "grid",
+    "uiIcon": "layout-grid"
+  }
+]

@@ -1,11 +1,10 @@
-<!-- ============ node set `tessera-hmi`: synoptic -->
+<!-- ============ node set `tessera-hmi`: synoptic, equipment -->
 <script type="text/javascript">
 (function () {
   // Each type is registered with a literal name and an inline definition:
   // the Node-RED Flow Library parses this file statically to list the nodes.
   // Shared helpers live in the core set's file (tessera.html).
   const commonRows = (node, opts) => window.TesseraEditor.commonRows(node, opts);
-
   RED.nodes.registerType('tessera-synoptic', {
     category: 'tessera',
     color: '#2dd4bf',
@@ -25,6 +24,7 @@
       topic: { value: '' },
       region: { value: 'main' },
       diagram: { value: {} },
+      zoom: { value: false },
     },
     inputs: 1,
     outputs: 1,
@@ -33,7 +33,7 @@
     label: function () {
       return this.name || this.label || 'synoptic';
     },
-    // Until the visual editor (#114) the diagram is edited as JSON. The runtime says whether it is acceptable
+    // The diagram is JSON here (the visual editor is in the builder, #114). The runtime says whether it is acceptable
     // (POST tessera/synoptic/check: the same limits as when the flow runs); saving never blocks, a bad diagram
     // just shows the node in red when it runs.
     oneditprepare: function () {
@@ -100,6 +100,177 @@
       this.editor.resize();
     },
   });
+  RED.nodes.registerType('tessera-equipment', {
+    category: 'tessera',
+    color: '#2dd4bf',
+    defaults: {
+      name: { value: '' },
+      page: { value: '', type: 'tessera-page', required: true },
+      order: { value: 0 },
+      col: { value: '' },
+      row: { value: '' },
+      hideOn: { value: [] },
+      locked: { value: false },
+      phoneOrder: { value: '' },
+      phoneHeight: { value: '' },
+      width: { value: 3 },
+      height: { value: 2 },
+      label: { value: '' },
+      topic: { value: '' },
+      region: { value: 'main' },
+      kind: { value: 'tank' },
+      symbol: { value: '' },
+      prefix: { value: '' },
+      theme: { value: 'classic' },
+      tags: { value: {} },
+      signals: { value: [] },
+      limits: { value: {} },
+    },
+    inputs: 1,
+    outputs: 1,
+    icon: 'font-awesome/fa-tint',
+    paletteLabel: 'equipment',
+    label: function () {
+      return this.name || this.label || this.prefix || 'equipment';
+    },
+    oneditprepare: function () {
+      commonRows(this, { name: false }); // its Name row sits after Topic
+      // The template (kind), the symbol and the signals table (S2). The templates are the shared table of
+      // ui/src/lib/equipment-kinds.js (TesseraEditor.equipment): the rows are the signals of the template, or the node's own.
+      const node = this;
+      const E = window.TesseraEditor.equipment;
+      const $kind = $('#node-input-kind');
+      const $symbol = $('#node-input-symbol-pick');
+      Object.keys(E.KINDS).forEach(function (k) { $kind.append($('<option>').val(k).text(E.KINDS[k].label)); });
+      Object.keys(E.SYMBOLS).forEach(function (s) { $symbol.append($('<option>').val(s).text(E.SYMBOLS[s])); });
+      $kind.val(E.KINDS[node.kind] ? node.kind : 'tank');
+      $symbol.val(E.SYMBOLS[node.symbol] ? node.symbol : E.KINDS[$kind.val()].symbol);
+      // a row is a signal definition as `resolve` gives it; the primary one carries role main, so the choice survives editing
+      const expand = function (kind, limits, signals) {
+        const v = E.resolve(kind, limits, signals);
+        return Object.keys(v.defs).map(function (k) {
+          const d = $.extend(true, {}, v.defs[k]);
+          if (k === v.primary && !d.bool && !d.role) d.role = 'main';
+          return d;
+        });
+      };
+      // what is saved of a row (also what two tables are compared by): the config shape of a signal
+      const ser = function (d) {
+        const o = { key: d.key, label: d.label, type: d.bool ? 'bool' : 'number' };
+        ['unit', 'short', 'ink', 'role'].forEach(function (k) { if (d[k]) o[k] = d[k]; });
+        if (d.bool) {
+          o.texts = d.texts;
+          if (d.fault) o.fault = true;
+        } else ['dec', 'min', 'max', 'lolo', 'lo', 'hi', 'hihi', 'band'].forEach(function (k) { if (d[k] != null) o[k] = d[k]; });
+        return o;
+      };
+      const same = function (a, b) { return JSON.stringify(a.map(ser)) === JSON.stringify(b.map(ser)); };
+      let rows = expand(node.kind, node.limits, node.signals);
+      const opened = rows.map(function (d) { return $.extend(true, {}, d); });
+      let was = $kind.val(); // the template whose expansion the table may still be
+      // One tag per signal (S1): empty ones follow <prefix>/<Signal>. `typed` keeps what was written when rows come and go.
+      const typed = $.extend({}, node.tags);
+      const prefix = function () { return String($('#node-input-prefix').val() || '').trim().replace(/^\/+|\/+$/g, ''); };
+      const mark = function () {
+        const keys = rows.map(function (r) { return r.key; });
+        rows.forEach(function (r) {
+          const own = String(typed[r.key] || '').trim();
+          const derived = prefix() ? prefix() + '/' + r.key : '';
+          $('#node-input-sigtag-' + r.key).attr('placeholder', derived || 'not bound');
+          $('#node-input-sighint-' + r.key).text(own || derived ? '' : 'not bound');
+          $('#node-input-signame-' + r.key).css('border-color', /^[A-Za-z][A-Za-z0-9_-]{0,31}$/.test(r.key) && keys.indexOf(r.key) === keys.lastIndexOf(r.key) ? '' : 'var(--red-ui-text-color-error,#c00)');
+        });
+      };
+      const draw = function () {
+        const $t = $('#node-input-signal-rows').empty();
+        const $head = $('<tr>');
+        ['', 'Name', 'Label', 'Unit', 'Type', 'Min / off text', 'Max / on text', 'LL / fault', 'L', 'H', 'HH', 'Role', 'Tag'].forEach(function (h) { $head.append($('<th style="font-weight:normal;text-align:left;padding:0 4px">').text(h)); });
+        $t.append($head);
+        const txt = function (r, i) {
+          return $('<input type="text" style="width:64px">').val(r.texts[i]).on('input', function () { r.texts[i] = $(this).val(); });
+        };
+        const edit = function (r, k, w, num, v) {
+          return $('<input>').attr('type', num ? 'number' : 'text').attr('step', num ? 'any' : null).css('width', w).val(v == null ? '' : v).on('input change', function () {
+            const t = $(this).val();
+            r[k] = num ? (t === '' ? null : Number(t)) : t;
+            mark();
+          });
+        };
+        rows.forEach(function (r, i) {
+          const $tr = $('<tr>');
+          const td = function () { const $c = $('<td style="padding:2px 4px;white-space:nowrap">'); $c.append.apply($c, arguments); return $tr.append($c); };
+          const move = function (d) { return $('<button type="button" class="red-ui-button red-ui-button-small">').text(d < 0 ? '↑' : '↓').attr('aria-label', (d < 0 ? 'Move up ' : 'Move down ') + r.key).prop('disabled', i + d < 0 || i + d >= rows.length).on('click', function () { rows.splice(i + d, 0, rows.splice(i, 1)[0]); draw(); }); };
+          td(move(-1), move(1), $('<button type="button" class="red-ui-button red-ui-button-small">').text('×').attr('aria-label', 'Remove ' + r.key).on('click', function () { rows.splice(i, 1); draw(); }));
+          td(edit(r, 'key', '90px', false, r.key).attr('id', 'node-input-signame-' + r.key).on('input', function () {
+            const old = $(this).data('was') || r.key;
+            if (old !== r.key) { typed[r.key] = typed[old]; delete typed[old]; $('#node-input-sigtag-' + old).attr('id', 'node-input-sigtag-' + r.key); $('#node-input-sighint-' + old).attr('id', 'node-input-sighint-' + r.key); $(this).attr('id', 'node-input-signame-' + r.key).data('was', r.key); }
+            mark();
+          }).data('was', r.key));
+          td(edit(r, 'label', '100px', false, r.label));
+          td(edit(r, 'unit', '48px', false, r.unit));
+          td($('<select>').append('<option value="number">number</option><option value="bool">on/off</option>').val(r.bool ? 'bool' : 'number').on('change', function () {
+            r.bool = $(this).val() === 'bool';
+            if (r.bool && !r.texts) r.texts = ['Off', 'On'];
+            r.role = '';
+            draw();
+          }));
+          if (r.bool) {
+            td(txt(r, 0));
+            td(txt(r, 1));
+            td($('<label title="a true value is a priority 1 alarm">').append($('<input type="checkbox">').prop('checked', !!r.fault).on('change', function () { r.fault = this.checked; }), ' fault'));
+            td(); td(); td();
+          } else {
+            ['min', 'max', 'lolo', 'lo', 'hi', 'hihi'].forEach(function (k) { td(edit(r, k, '56px', true, r[k])); });
+          }
+          td($('<select title="main: the big reading; command: Start and Stop act on it">').append($('<option value="">').text('—')).append($('<option>').val(r.bool ? 'command' : 'main').text(r.bool ? 'command' : 'main')).val(r.role || '').on('change', function () { r.role = $(this).val(); }));
+          td($('<input type="text" style="width:170px">').attr('id', 'node-input-sigtag-' + r.key).val(typed[r.key] || '').on('input change', function () { typed[r.key] = $(this).val(); mark(); }), $('<span style="margin-left:6px;color:var(--red-ui-text-color-error,#c00)">').attr('id', 'node-input-sighint-' + r.key));
+          $t.append($tr);
+          window.TesseraEditor.tagField('node-input-sigtag-' + r.key);
+        });
+        mark();
+      };
+      // A template fills the symbol and the signals; edits made to the table are not lost without asking
+      $kind.on('change', function () {
+        const edited = !same(rows, expand(was)) || $symbol.val() !== E.KINDS[was].symbol;
+        if (edited && !window.confirm('Replace the symbol and the signals you edited with the template?')) return $kind.val(was);
+        was = $kind.val();
+        rows = expand(was);
+        $symbol.val(E.KINDS[was].symbol);
+        draw();
+      });
+      $('#node-input-signal-add').on('click', function () {
+        let n = rows.length + 1;
+        while (rows.some(function (r) { return r.key === 'Signal' + n; })) n++;
+        rows.push({ key: 'Signal' + n, label: 'Signal ' + n, min: 0, max: 100 });
+        draw();
+      });
+      $('#node-input-prefix').on('input change', mark);
+      this._eq = { kind: node.kind, rows: function () { return rows; }, opened: opened, expand: expand, ser: ser, same: same };
+      draw();
+    },
+    oneditsave: function () {
+      const eq = this._eq;
+      delete this._eq;
+      const rows = eq.rows();
+      const kind = $('#node-input-kind').val();
+      const tags = {};
+      rows.forEach(function (r) {
+        const t = String($('#node-input-sigtag-' + r.key).val() || '').trim();
+        if (t) tags[r.key] = t;
+      });
+      this.tags = tags;
+      const sym = $('#node-input-symbol-pick').val();
+      this.symbol = sym === window.TesseraEditor.equipment.KINDS[kind].symbol ? '' : sym; // '' follows the template's
+      // untouched: the signals and limits stay as they were; edited: the node's own signals (none when it is just the template)
+      if (!eq.same(rows, eq.opened) || kind !== eq.kind) {
+        this.signals = eq.same(rows, eq.expand(kind)) ? [] : rows.map(eq.ser);
+        this.limits = {};
+      }
+    },
+    oneditcancel: function () {
+      delete this._eq;
+    },
+  });
 })();
 </script>
 
@@ -109,6 +280,7 @@
   <div data-tessera-rows></div>
   <div class="form-row"><label for="node-input-topic">Topic</label><input type="text" id="node-input-topic" placeholder="msg.topic of the commands"></div>
   <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
+  <div class="form-row"><label>&nbsp;</label><label for="node-input-zoom" style="width:auto"><input type="checkbox" id="node-input-zoom" style="width:auto"> Zoom and pan controls</label></div>
   <div class="form-row" style="margin-bottom:4px"><label style="width:auto">Diagram (JSON)</label> <span id="node-input-diagram-status" style="opacity:.85"></span></div>
   <div class="form-row node-text-editor-row"><div style="height:250px;min-height:150px" class="node-text-editor" id="node-input-diagram-editor"></div></div>
 </script>
@@ -120,6 +292,7 @@
     <dt class="optional">ui <span class="property-type">object</span></dt>
     <dd>Overrides a widget property, like in any widget (e.g. <code>{ label }</code>).</dd>
   </dl>
+  <p><b>Zoom and pan controls</b> (off by default, also for nodes saved before the option): the diagram stays fitted to the tile, like a fixed operator screen. Turn it on for a large P&amp;ID to get the zoom buttons, the wheel, pinch, drag to pan and double-click to fit. <code>msg.ui.zoom</code> switches it at run time.</p>
   <p><code>msg.payload</code> on the wire is <b>not</b> data here: the synoptic takes its values only from tags. Every tag its diagram binds (<code>bind.*.tag</code>) or commands (<code>cmd.tag</code>) is followed; tags with bad quality or not updated in time show as no data on their own symbol, not on the whole tile.</p>
   <h3>Outputs</h3>
   <dl class="message-properties">
@@ -135,5 +308,59 @@
     <li><code>goto</code>: changes page in the browser, no message.</li>
   </ul>
   <h3>Diagram</h3>
-  <p>Until the visual editor arrives the diagram is JSON (schema <code>v: 1</code>: <code>canvas</code> and <code>items</code> of type symbol, pipe, text, value, command or image). The dialog checks it as you type. Limits, fixed: 256 KB, 500 items, 8 bindings per item, 16 rules per binding, 64 points per pipe, 500 distinct tags, a canvas of 10000 × 10000, texts of 200 characters. A diagram over a limit or invalid is <b>rejected whole</b>: the node turns red with the reason, the tile shows it, and the rest of the dashboard keeps working.</p>
+  <p>Draw it in the builder (select the synoptic and click <b>Edit synoptic</b>) or edit the JSON here (schema <code>v: 1</code>: <code>canvas</code> and <code>items</code> of type symbol, pipe, text, value, command or image). The dialog checks it as you type. Limits, fixed: 256 KB, 500 items, 8 bindings per item, 16 rules per binding, 64 points per pipe, 500 distinct tags, a canvas of 10000 × 10000, texts of 200 characters. A diagram over a limit or invalid is <b>rejected whole</b>: the node turns red with the reason, the tile shows it, and the rest of the dashboard keeps working.</p>
+</script>
+
+<script type="text/html" data-template-name="tessera-equipment">
+  <div class="form-row"><label for="node-input-page">Page</label><input type="text" id="node-input-page"></div>
+  <div class="form-row"><label for="node-input-label">Label</label><input type="text" id="node-input-label" placeholder="T101"></div>
+  <div class="form-row"><label for="node-input-kind">Template</label><select id="node-input-kind" style="width:200px"></select></div>
+  <div class="form-row"><label for="node-input-symbol-pick">Symbol</label><select id="node-input-symbol-pick" style="width:200px"></select></div>
+  <div class="form-row"><label for="node-input-prefix">Tag prefix</label><input type="text" id="node-input-prefix" placeholder="RAS1/T101"></div>
+  <div class="form-row" style="margin-bottom:4px"><label style="width:auto">Signals</label></div>
+  <div style="overflow-x:auto;margin-bottom:6px"><table id="node-input-signal-rows" style="border-collapse:collapse"></table></div>
+  <div class="form-row"><button type="button" class="red-ui-button" id="node-input-signal-add"><i class="fa fa-plus"></i> add signal</button></div>
+  <div class="form-row">
+    <label for="node-input-theme">Theme</label>
+    <select id="node-input-theme" style="width:180px"><option value="classic">Classic (colour)</option><option value="isa101">ISA-101 (grey)</option></select>
+  </div>
+  <div data-tessera-rows></div>
+  <div class="form-row"><label for="node-input-topic">Topic</label><input type="text" id="node-input-topic" placeholder="msg.topic of the commands (default: the command signal's tag)"></div>
+  <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
+</script>
+
+<script type="text/html" data-help-name="tessera-equipment">
+  <p>A card for one piece of equipment: its library symbol, analog bars with limit ticks, inline trends and a faceplate that opens when the card is clicked.</p>
+  <h3>Template, symbol and signals</h3>
+  <p>The <b>template</b> fills the symbol and the signals; both stay editable. The <b>symbol</b> is one of the equipment symbols of the synoptic library (the tank and pump are drawn in the card, the others load on demand and follow the state: a <code>Level</code> or <code>Position</code> signal fills it, a running <code>Run</code> signal turns its rotor). The <b>signals table</b> has, for each signal, a name (the key of its tag), label, unit, type (number or on/off), scale and limits (or the texts of an on/off signal and whether a true value is a fault), a role and its tag. <i>main</i> is the big reading (else the first number); <i>command</i> marks the on/off signal that Start and Stop act on. Editing the table saves it as the node's own <code>signals</code> and the template only names the equipment (an empty table follows the template). Changing the template asks before it replaces what you edited.</p>
+  <ul>
+    <li><b>Culture tank</b>: <code>O2</code> (the main reading), <code>Temp</code>, <code>Level</code>, <code>Feed</code>. Read-only.</li>
+    <li><b>Pump</b>: <code>Run</code> (command), <code>Fault</code> (a true value is a priority 1 alarm), <code>Speed</code>, <code>Current</code>.</li>
+    <li><b>Feed silo</b>: <code>Level</code> %, <code>Weight</code> t, <code>LowLevel</code> (a fault).</li>
+    <li><b>Blower</b>: <code>Run</code> (command), <code>Fault</code>, <code>Speed</code> %, <code>Pressure</code> mbar (the main reading), <code>Current</code> A.</li>
+    <li><b>Feeder</b>: <code>Run</code> (command), <code>Fault</code>, <code>Rate</code> kg/h, <code>Total</code> kg.</li>
+    <li><b>Valve</b>: <code>Open</code>, <code>Fault</code>, <code>Position</code> %. Read-only.</li>
+    <li><b>Motor</b>: <code>Run</code> (command), <code>Fault</code>, <code>Speed</code>, <code>Current</code>.</li>
+    <li><b>Custom</b>: one <code>Value</code> signal to start from.</li>
+  </ul>
+  <p>Up to 16 signals. A name is letters, digits, <code>_</code> and <code>-</code> (it ends in the tag <code>&lt;prefix&gt;/&lt;name&gt;</code>), unique; the scale must be a range, the limits ordered <code>lolo &lt; lo &lt; hi &lt; hihi</code>. A signal that breaks a rule is dropped and logged when the flow starts, the rest works.</p>
+  <h3>Tags</h3>
+  <p>Each signal has its <b>own tag</b>, picked from the known tags of a <i>tessera-tags</i> node (or typed: a tag may be bound before it exists), e.g. <code>Temp</code> → <code>PLC1/temp_t101</code>. The <b>tag prefix</b> fills the empty ones: with <code>RAS1/T101</code>, an empty <code>Temp</code> follows <code>RAS1/T101/Temp</code> (the placeholder of each field shows it), and the prefix still names the equipment in the commands. A signal with neither its own tag nor a prefix shows <i>not bound</i> and <code>—</code> on the card: nothing fails. Saved as <code>tags</code>, e.g. <code>{ "Temp": "PLC1/temp_t101" }</code>; a node without it follows the prefix alone, as before.</p>
+  <h3>Theme</h3>
+  <p><b>Classic</b> (the default, also for nodes saved before this option) uses colour: the state of the equipment (running green, stopped grey), the water in the tank, one ink per quantity on the bars and trends and a soft green normal band, with the limit ticks always visible (amber, red). It only uses the dashboard's own colours: the chart series for the quantities, the status colours for the state (running and normal green, stopped grey) and for the alarms (priority 1 red, 2 and 3 amber), so it follows the theme and the accent. <b>ISA-101</b> keeps everything grey and uses colour only for what is abnormal. In both, an alarm, stale data or no data stand out from a normal card: the alarm keeps its colour, border, tint and priority badge, and stale or no data are grey and dashed. It is the same <code>theme</code> name as the synoptic's <code>canvas.theme</code>.</p>
+  <p>A tag that does not exist shows as <code>—</code>; a tag with bad quality shows no value and one that went stale shows its last value marked as stale. Neither is an alarm.</p>
+  <h3>Inputs</h3>
+  <dl class="message-properties">
+    <dt class="optional">ui <span class="property-type">object</span></dt>
+    <dd>Overrides a widget property (e.g. <code>{ label }</code>). <code>msg.payload</code> on the wire is <b>not</b> data: values come only from the tags.</dd>
+  </dl>
+  <h3>Outputs</h3>
+  <dl class="message-properties">
+    <dt>payload <span class="property-type">object</span></dt>
+    <dd>Only when the equipment has a command signal (pump, blower, feeder, motor, or an on/off signal with the role <i>command</i>): <code>{ item, action, value }</code> when an operator confirms Start or Stop in the faceplate: <code>action</code> is <code>start</code> or <code>stop</code> and <code>value</code> is <code>true</code> or <code>false</code>. <code>topic</code> is the node's topic, or the tag of the command signal (its own, else <code>&lt;prefix&gt;/&lt;name&gt;</code>); <code>item</code> is the prefix, or that tag when there is none; <code>_client.id</code> is the browser. Wire it to whatever writes to the PLC.</dd>
+  </dl>
+  <h3>Scales and limits</h3>
+  <p>Each numeric signal has a scale (<code>min</code>, <code>max</code>: the bar), <code>lolo</code>, <code>lo</code>, <code>hi</code>, <code>hihi</code> (a value beyond <code>lo</code>/<code>hi</code> is a priority 3 alarm, beyond <code>lolo</code>/<code>hihi</code> priority 2; empty switches a limit off) and <code>band</code> (the normal range, <code>[from, to]</code>, kept from the template). A node saved before the signals table may still carry <code>limits</code> (per signal overrides of a template, e.g. <code>{ "O2": { "lo": 7 } }</code>): they keep working until the table is edited.</p>
+  <h3>Trends</h3>
+  <p>The trends show the last 5 minutes and are kept <b>in the browser only</b>: nothing is stored on the server, and a reload starts them again.</p>
 </script>

@@ -3,34 +3,9 @@
   // SVG with rulers, grid, selection, handles and guides; pan and zoom are copied from the viewer (Synoptic.svelte), not
   // imported, so the widget chunk does not know the editor. The maths is geometry.js (tested without a DOM).
   import { iconConfig } from '../../lib/Icon.svelte';
+  import { loadSymbol } from '../../lib/symbol-load.js';
 
   const base = () => iconConfig.base.replace(/icons\/$/, '');
-  const symbols = new Map();
-  // `<pack>/<name>` → { vb, inner, fill, stroke, sw, par } of its SVG, or null when it does not exist
-  function loadSymbol(sym) {
-    if (!symbols.has(sym))
-      symbols.set(
-        sym,
-        fetch(`${base()}symbols/${sym}.svg`)
-          .then((r) => (r.ok ? r.text() : ''))
-          .then((svg) => {
-            const m = svg.match(/<svg[^>]*viewBox="([^"]+)"[^>]*>([\s\S]*)<\/svg>/);
-            const at = (n) => svg.match(new RegExp(`<svg[^>]*\\s${n}="([^"]*)"`))?.[1];
-            return m
-              ? {
-                  vb: m[1],
-                  inner: m[2],
-                  fill: at('fill'),
-                  stroke: at('stroke'),
-                  sw: at('stroke-width'),
-                  par: at('preserveAspectRatio'),
-                }
-              : null;
-          })
-          .catch(() => null),
-      );
-    return symbols.get(sym);
-  }
   const mediaUrl = (src) => `${base()}media/${encodeURIComponent(src.slice(6))}`;
 
   // Pipe points → a path with smoothed elbows (as the viewer draws them)

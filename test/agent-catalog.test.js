@@ -51,7 +51,7 @@ test('widget fields and props map to config keys the editor defines', async () =
 });
 
 // no `tag` of their own: no value to bind (button, notification, section) or the tags come from the diagram (synoptic, #112)
-const NO_TAG = ['button', 'notification', 'section', 'synoptic'];
+const NO_TAG = ['button', 'equipment', 'notification', 'section', 'synoptic'];
 
 test('tag (#158): an optional config key of every grid widget, and the tessera-tags node is described', async () => {
   const { buildCatalog } = await load();
@@ -103,8 +103,9 @@ test('synoptic (#112): in the hmi set, no `tag`, a diagram object in its config,
   assert.equal('tag' in w.config, false);
   assert.deepEqual(
     w.fields.map((f) => f.prop),
-    ['label', 'topic'],
+    ['label', 'topic', 'zoom'],
   );
+  assert.deepEqual(w.config.zoom, { default: false });
   assert.match(w.messages.input, /msg\.payload/);
   assert.match(w.messages.output, /\{ item, action, value \}.*set.*toggle.*pulse.*goto/s);
   assert.ok(c.categories.some((x) => x.id === 'hmi'));
@@ -113,10 +114,34 @@ test('synoptic (#112): in the hmi set, no `tag`, a diagram object in its config,
     {
       name: 'tessera-hmi',
       core: false,
-      types: ['tessera-synoptic'],
+      types: ['tessera-synoptic', 'tessera-equipment'],
     },
   );
   assert.equal(c.schemaVersion, 1, 'additive: no schema bump');
+});
+
+test('equipment (S1): a config key `tags` (signal → tag, {} by default) and its inspector field are in the catalog', async () => {
+  const { buildCatalog } = await load();
+  const w = (await buildCatalog()).widgets.find((x) => x.type === 'equipment');
+  assert.deepEqual(w.config.tags, { default: {} });
+  assert.deepEqual(
+    w.fields.find((f) => f.prop === 'tags'),
+    { prop: 'tags', config: 'tags', label: 'Signal tags', type: 'signal-tags', group: 'Content', configOnly: true },
+  );
+  assert.match(w.messages.input, /config `tags`.*<prefix>\/<Signal>.*not bound/s);
+  assert.match(w.messages.output, /command signal tag/);
+});
+
+test('equipment (S2): templates, `signals` and `symbol` are documented and the config keys are in the editor defaults', async () => {
+  const { buildCatalog } = await load();
+  const w = (await buildCatalog()).widgets.find((x) => x.type === 'equipment');
+  assert.deepEqual([w.config.symbol, w.config.signals], [{ default: '' }, { default: [] }]);
+  assert.match(w.messages.input, /silo.*blower.*feeder.*valve.*custom/s);
+  assert.match(w.messages.input, /signals.*key, label, unit, type.*role/s);
+  assert.deepEqual(
+    w.fields.find((f) => f.prop === 'kind').options.map((o) => o.value),
+    ['tank', 'pump', 'silo', 'blower', 'feeder', 'valve', 'motor', 'custom'],
+  );
 });
 
 test('camera: the on/off button is a documented config key, default shown (#141)', async () => {

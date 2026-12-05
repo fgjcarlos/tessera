@@ -255,7 +255,7 @@ Sample is only a view of your builder session: nothing is saved, applied or sent
 The toolbar summarises your changes, e.g. *2 new · 1 deleted · 5 changed*.
 
 - **Apply** sends everything to the Node-RED editor as one undoable step. New widgets become configured nodes (page, region, size, position, label…) in a flow called **Tessera UI**, with **one group per page**. Open it and wire them to your logic.
-- **Apply & deploy** does both.
+- **Apply & deploy** does both. The builder says *Deployed to Node-RED* only when Node-RED confirms the deploy, and *did not confirm* (with what to check) when it does not. If a node in the Node-RED editor is not properly configured, Node-RED itself would ask for a confirmation in the editor tab, so the builder does not deploy: your changes stay applied there and it names the nodes. Fix them in the editor (*Search for invalid nodes*) and deploy.
 - Until you deploy, the builder marks applied widgets as **not deployed**, even if you close and reopen it.
 - **Ctrl + Z** in the Node-RED editor undoes a whole Apply, including created nodes, groups and the flow.
 - **View** opens the current page of the live dashboard in another tab, as viewers see it. It shows what is **deployed**: a dot on the button means there are changes it doesn't show yet. To see it on a phone or tablet, add `?preview` to its address (see [On the live dashboard](#on-the-live-dashboard)).

@@ -19,7 +19,7 @@ test('the per-base template bridge is versioned, isolated from runtime config an
   const html = read('nodes/tessera.html');
   const layout = read('ui/src/lib/layout.svelte.js');
   const runtime = read('nodes/tessera.js');
-  assert.match(html, /const BRIDGE = 32;/);
+  assert.match(html, /const BRIDGE = 33;/);
   assert.match(html, /userTemplates: \{ value: '\[\]' \}/);
   assert.match(html, /function cleanUserTemplates\(raw\)/);
   assert.match(html, /function validTemplateDocument\(doc\)/);
@@ -146,10 +146,11 @@ test('the builder says hello only once the dashboard app id is known', () => {
   assert.match(layout, /ui\.app\.id !== helloFor/);
 });
 
-test('a no-op apply honors a deploy, and a re-hello with pending edits only refreshes baselines', () => {
+test('a no-op apply does not claim a deploy, and a re-hello with pending edits only refreshes baselines', () => {
   const layout = fs.readFileSync(path.join(__dirname, '..', 'ui/src/lib/layout.svelte.js'), 'utf8');
   const early = layout.slice(layout.indexOf('function onApplied(m)'), layout.indexOf('// temp page ids'));
-  assert.match(early, /if \(m\.deployed\) layout\.undeployed = false;/);
+  assert.match(early, /if \(m\.deploying\) deployingSince = Date\.now\(\);/);
+  assert.doesNotMatch(early, /layout\.undeployed = false/);
   assert.match(layout, /if \(helloFor && changeCount\(\)\) layout\.relinking = true;/);
 });
 
@@ -200,19 +201,19 @@ test('the versions handler sits behind the same origin, known-window and app-pin
   const shaped = branch.indexOf('!versionsMessageOk(m)');
   assert.ok(gated > -1 && gated < shaped, 'the window must be pinned to the appId before anything else');
   assert.ok(
-    shaped < branch.indexOf('versionsRestore(m)') && shaped < branch.indexOf('versionsCall(m)'),
+    shaped < branch.indexOf('versionsRestore(m,') && shaped < branch.indexOf('versionsCall(m)'),
     'shape checked first',
   );
   // a refused restore says why, and the replies carry the request id
   assert.match(branch, /refuse\(403, 'this window is not the builder of this dashboard'\)/);
   assert.match(branch, /rejected: error/);
   // the restore fetches the snapshot itself with the pinned appId and the validated versionId, never the message body
-  const restore = html.slice(html.indexOf('async function versionsRestore(m)'));
+  const restore = html.slice(html.indexOf('async function versionsRestore(m,'));
   assert.match(restore.slice(0, 600), /op: 'get', appId: m\.appId, versionId: m\.versionId/);
   // the admin call is relative to httpAdminRoot with the token, like media
   assert.match(
     html,
     /async function versionsCall\(m\)[\s\S]*?headers: mediaHeaders\(\)[\s\S]*?adminFetch\(path, opts, 'versions'\)/,
   );
-  assert.match(html, /const BRIDGE = 32;/);
+  assert.match(html, /const BRIDGE = 33;/);
 });

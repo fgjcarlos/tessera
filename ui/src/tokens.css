@@ -82,6 +82,62 @@
   --hmi-alarm-4: var(--muted);
 }
 
+/* Equipment card and faceplate, theme classic (#118): `data-eq="classic"` is on both (only while the state is normal or an
+   alarm: no data and stale stay grey). Only Tessera tokens: `--c` is the colour of the state (--ok, --muted or the
+   priority's), `--ink` that of the quantity (a chart series, used for marks only: bars, trends, swatches; text stays in
+   --fg / --muted, which are AA in both themes). Alarms use the status tokens. Here, not in the components, to keep the
+   card's chunk under its budget; the extra weight is core CSS. The alarm keeps its border, tint and badge
+   (Equipment.svelte), here it also gets a full stripe and a ring, so it speaks louder than a normal card. */
+[data-eq] {
+  --hmi-alarm-1: var(--alarm);
+  --hmi-alarm-2: var(--warn);
+  --hmi-alarm-3: var(--warn);
+  --hmi-alarm-4: var(--muted);
+}
+.tile.eq[data-eq] {
+  border-color: color-mix(in srgb, var(--c) 30%, var(--line));
+  box-shadow:
+    inset 3px 0 0 color-mix(in srgb, var(--c) 70%, transparent),
+    var(--shadow);
+}
+.tile.eq.alarm[data-eq] {
+  box-shadow:
+    inset 3px 0 0 var(--c),
+    inset 0 0 0 1px color-mix(in srgb, var(--c) 50%, transparent),
+    var(--shadow);
+}
+[data-eq] .row .rl::before {
+  content: '';
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 5px;
+  border-radius: 50%;
+  background: var(--ink, transparent);
+}
+[data-eq] .gl .lvl {
+  fill: var(--series-5);
+  fill-opacity: 0.6;
+}
+[data-eq] .eb .band {
+  background: color-mix(in srgb, var(--ok) 30%, transparent);
+}
+[data-eq] .eb .tick,
+[data-eq] .tr .lim {
+  background: var(--hmi-alarm-3);
+  stroke: var(--hmi-alarm-3);
+  opacity: 1;
+}
+[data-eq] .eb .tick.x,
+[data-eq] .tr .lim.x {
+  background: var(--hmi-alarm-1);
+  stroke: var(--hmi-alarm-1);
+}
+[data-eq] .tr .band {
+  fill: var(--ok);
+  opacity: 0.09;
+}
+
 [data-accent='blue'] {
   --accent: #60a5fa;
   --accent-fg: #0b1e3a;

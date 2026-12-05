@@ -36,10 +36,10 @@ test('every catalog widget is in its category set, in the runtime and the editor
   }
 });
 
-test('the hmi set (#112) ships the synoptic and can be disabled on its own', () => {
+test('the hmi set (#112) ships the synoptic (and the equipment widget, #118) and can be disabled on its own', () => {
   assert.equal(sets['tessera-hmi'], 'nodes/hmi.js');
-  assert.deepEqual(runtimeTypes(read('nodes/hmi.js')), ['tessera-synoptic']);
-  assert.deepEqual(editorTypes(read('nodes/hmi.html')), ['tessera-synoptic']);
+  assert.deepEqual(runtimeTypes(read('nodes/hmi.js')), ['tessera-equipment', 'tessera-synoptic']);
+  assert.deepEqual(editorTypes(read('nodes/hmi.html')), ['tessera-equipment', 'tessera-synoptic']);
   assert.equal(
     Object.entries(sets).filter(([, js]) => read(js).includes('tessera-synoptic')).length,
     1,

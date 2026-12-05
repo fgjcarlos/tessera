@@ -218,8 +218,220 @@
       if ($f[0].nodeName === 'INPUT') RED.text.bidi.prepareInput($f); // as the editor does for the fields it binds
     });
   }
+  // The equipment templates (S2) come from ui/src/lib/equipment-kinds.js: node ui/scripts/build-shared.mjs regenerates this block.
+  // shared:equipmentKinds
+  // Generated from ui/src/lib/equipment-kinds.js by ui/scripts/build-shared.mjs: do not edit.
+  const { KINDS, SYMBOLS, resolve } = (() => {
+    const SYMBOLS = {
+      tank: 'Tank',
+      silo: 'Silo',
+      pump: 'Pump',
+      motor: 'Motor',
+      fan: 'Fan',
+      valve: 'Control valve',
+      'valve-onoff': 'On/off valve',
+      'valve-manual': 'Manual valve',
+      compressor: 'Compressor',
+      'heat-exchanger': 'Heat exchanger',
+      conveyor: 'Belt conveyor',
+      cylinder: 'Cylinder',
+    };
+    const run = { label: 'Run', bool: true, texts: ['Stopped', 'Running'], role: 'command' };
+    const fault = { label: 'Fault', bool: true, texts: ['OK', 'Tripped'], fault: true };
+    const KINDS = {
+      tank: {
+        label: 'Culture tank',
+        symbol: 'tank',
+        primary: 'O2',
+        row: ['Temp', 'Level', 'Feed'],
+        signals: {
+          O2: {
+            label: 'Dissolved O₂',
+            ink: 'var(--series-1)',
+            short: 'O₂',
+            unit: 'mg/L',
+            dec: 1,
+            min: 4,
+            max: 12,
+            lolo: 6,
+            lo: 6.5,
+            band: [7.5, 10],
+          },
+          Temp: {
+            ink: 'var(--series-4)',
+            label: 'Temp',
+            unit: '°C',
+            dec: 1,
+            min: 4,
+            max: 24,
+            lo: 8,
+            hi: 17,
+            hihi: 20,
+            band: [11, 15],
+          },
+          Level: {
+            ink: 'var(--series-5)',
+            label: 'Level',
+            unit: '%',
+            dec: 0,
+            lolo: 10,
+            lo: 20,
+            hi: 90,
+            hihi: 95,
+            band: [40, 85],
+          },
+          Feed: { label: 'Feeder', bool: true, texts: ['Off', 'On'] },
+        },
+      },
+      pump: {
+        label: 'Pump',
+        symbol: 'pump',
+        primary: 'Speed',
+        row: ['Current', 'Fault'],
+        signals: {
+          Run: run,
+          Fault: fault,
+          Speed: { ink: 'var(--series-2)', label: 'Speed', unit: '%', dec: 0 },
+          Current: {
+            ink: 'var(--series-1)',
+            label: 'Current',
+            unit: 'A',
+            dec: 1,
+            max: 60,
+            hi: 45,
+            hihi: 52,
+            band: [8, 40],
+          },
+        },
+      },
+      silo: {
+        label: 'Feed silo',
+        symbol: 'silo',
+        primary: 'Level',
+        row: ['Weight', 'LowLevel'],
+        signals: {
+          Level: { ink: 'var(--series-5)', label: 'Level', unit: '%', dec: 0, lolo: 5, lo: 15, hi: 95, band: [25, 90] },
+          Weight: { ink: 'var(--series-1)', label: 'Weight', unit: 't', dec: 1, max: 30 },
+          LowLevel: { label: 'Low level', bool: true, texts: ['OK', 'Low'], fault: true },
+        },
+      },
+      blower: {
+        label: 'Blower',
+        symbol: 'fan',
+        primary: 'Pressure',
+        row: ['Speed', 'Current', 'Fault'],
+        signals: {
+          Run: run,
+          Fault: fault,
+          Speed: { ink: 'var(--series-2)', label: 'Speed', unit: '%', dec: 0 },
+          Pressure: {
+            ink: 'var(--series-1)',
+            label: 'Pressure',
+            unit: 'mbar',
+            dec: 0,
+            max: 600,
+            hi: 450,
+            hihi: 520,
+            band: [200, 400],
+          },
+          Current: {
+            ink: 'var(--series-4)',
+            label: 'Current',
+            unit: 'A',
+            dec: 1,
+            max: 40,
+            hi: 30,
+            hihi: 36,
+            band: [5, 26],
+          },
+        },
+      },
+      feeder: {
+        label: 'Feeder',
+        symbol: 'conveyor',
+        primary: 'Rate',
+        row: ['Total', 'Fault'],
+        signals: {
+          Run: run,
+          Fault: fault,
+          Rate: { ink: 'var(--series-2)', label: 'Feed rate', unit: 'kg/h', dec: 1, max: 120, hi: 100 },
+          Total: { ink: 'var(--series-5)', label: 'Fed today', unit: 'kg', dec: 0, max: 1000 },
+        },
+      },
+      valve: {
+        label: 'Valve',
+        symbol: 'valve-onoff',
+        primary: 'Position',
+        row: ['Open', 'Fault'],
+        signals: {
+          Open: { label: 'Open', bool: true, texts: ['Closed', 'Open'] },
+          Fault: fault,
+          Position: { ink: 'var(--series-2)', label: 'Position', unit: '%', dec: 0 },
+        },
+      },
+      motor: {
+        label: 'Motor',
+        symbol: 'motor',
+        primary: 'Speed',
+        row: ['Current', 'Fault'],
+        signals: {
+          Run: run,
+          Fault: fault,
+          Speed: { ink: 'var(--series-2)', label: 'Speed', unit: '%', dec: 0 },
+          Current: {
+            ink: 'var(--series-1)',
+            label: 'Current',
+            unit: 'A',
+            dec: 1,
+            max: 40,
+            hi: 32,
+            hihi: 38,
+            band: [4, 28],
+          },
+        },
+      },
+      custom: {
+        label: 'Custom',
+        symbol: 'tank',
+        primary: 'Value',
+        row: [],
+        signals: { Value: { ink: 'var(--series-1)', label: 'Value', dec: 1 } },
+      },
+    };
+    const NONE = { min: 0, max: 100, lolo: null, lo: null, hi: null, hihi: null, band: null };
+    const LIMITS = ['min', 'max', 'lolo', 'lo', 'hi', 'hihi'];
+    const isNum = (x) => typeof x === 'number' && Number.isFinite(x);
+    function resolve(kind, limits, signals) {
+      const t = KINDS[kind] ?? KINDS.tank;
+      const own = Array.isArray(signals) && signals.length > 0;
+      const list = own ? signals : Object.entries(t.signals).map(([key, d]) => ({ key, ...d }));
+      const defs = {};
+      list.forEach((s, i) => {
+        const d = (defs[s.key] = { ...s, key: s.key, label: s.label ?? s.key });
+        if (s.bool || s.type === 'bool') {
+          d.bool = true;
+          d.texts ??= ['Off', 'On'];
+          return;
+        }
+        Object.assign(d, { ...NONE, ink: `var(--series-${[1, 2, 4, 5][i % 4]})`, ...s });
+        const o = !own && limits?.[s.key];
+        if (!o || typeof o !== 'object') return;
+        for (const k of LIMITS) if (isNum(o[k]) || (o[k] === null && k !== 'min' && k !== 'max')) d[k] = o[k];
+        if (o.band === null || (Array.isArray(o.band) && o.band.length === 2 && o.band.every(isNum))) d.band = o.band;
+      });
+      const keys = Object.keys(defs);
+      const primary = own
+        ? (list.find((s) => s.role === 'main')?.key ?? keys.find((k) => !defs[k].bool) ?? keys[0])
+        : t.primary;
+      const row = own ? keys.filter((k) => k !== primary).slice(0, 3) : t.row;
+      const command = keys.find((k) => defs[k].bool && defs[k].role === 'command');
+      return { defs, primary, row, command, label: t.label, symbol: t.symbol };
+    }
+    return { KINDS, SYMBOLS, resolve };
+  })();
+  // /shared:equipmentKinds
   // Shared with the other node sets: they call it from oneditprepare only.
-  window.TesseraEditor = { iconField: iconField, tagField: tagField, commonRows: commonRows, rules: { WIDGET_TYPE: WIDGET_TYPE, REGIONS: REGIONS, NAV_STYLES: NAV_STYLES, cleanNav: cleanNav, DEVICES: DEVICES, cleanHideOn: cleanHideOn, LIMITS: LIMITS, clamp: clamp, cellIn: cellIn } };
+  window.TesseraEditor = { iconField: iconField, tagField: tagField, commonRows: commonRows, rules: { WIDGET_TYPE: WIDGET_TYPE, REGIONS: REGIONS, NAV_STYLES: NAV_STYLES, cleanNav: cleanNav, DEVICES: DEVICES, cleanHideOn: cleanHideOn, LIMITS: LIMITS, clamp: clamp, cellIn: cellIn }, equipment: { KINDS: KINDS, SYMBOLS: SYMBOLS, resolve: resolve } };
 
   RED.nodes.registerType('tessera-base', {
     category: 'config',
@@ -622,8 +834,13 @@
   //   apps[baseId].userTemplates carries that dashboard's inert, validated portable-template library.
   //   apps[baseId].userTemplatesUnreadable is true when the stored library does not validate (future version, edited by
   //   hand, over the caps): userTemplates is then [] and must not be written back; the editor refuses an apply that would.
-  //   editor → dashboard  { source: 'tessera', type: 'applied', count, deployed, rejected? }
+  //   editor → dashboard  { source: 'tessera', type: 'applied', count, deploying, blocked?, blockedTotal?, rejected? }
   //   `rejected` (a reason) means the request was refused as a whole: nothing was applied and the builder keeps its edits.
+  //   `deploying` is true when the editor invoked Deploy: it is NOT a deploy yet. The result follows in
+  //     editor → dashboard  { source: 'tessera', type: 'deployed', ok, reason? }  once Node-RED emits `deploy`, or ok: false
+  //     (reason) when it did not within DEPLOY_WAIT (a failed POST, a conflict dialog, a disabled Deploy button).
+  //   `blocked` (up to 5 of { id, type, label }, `blockedTotal` is the count) means nodes are not properly configured: Node-RED's
+  //     Deploy would stop with a modal in this tab, so nothing was deployed. The changes stay applied here (undoable).
   //   editor → dashboard  { source: 'tessera', type: 'types', types } when a node set is enabled/disabled
   //   dashboard → editor  { source: 'tessera', type: 'media', id, appId, op, name?, to?, body? } media library (#108):
   //     op is 'list', 'upload' (body: the file as an ArrayBuffer, transferred), 'rename' (to) or 'delete'; this
@@ -642,14 +859,15 @@
   //     existing flow tab if theirs is gone; dashboard nodes not in the snapshot are removed) as ONE undoable edit,
   //     then deploys like Apply & deploy.
   //   editor → dashboard  { source: 'tessera', type: 'versions', id, ok, status, data?, error?, rejected? }
-  //     data of a restore: { changed, recreated, removed, moved, deployed }; `rejected` (a reason) means nothing
-  //     was changed: unknown version, window not linked, node types of the snapshot not installed.
+  //     data of a restore: { changed, recreated, removed, moved, deploying?, blocked?, blockedTotal? } (as in `applied`; the
+  //     `deployed` message follows); `rejected` (a reason) means nothing was changed: unknown version, window not
+  //     linked, node types of the snapshot not installed.
   // Changes become regular editor edits: undoable (Ctrl+Z) and applied on Deploy.
   // Bump BRIDGE whenever the messages below change. The builder compares it
   // with its own: an editor tab opened before an upgrade keeps running the old
   // code until it is reloaded, and would otherwise ignore new fields silently.
-  const BRIDGE = 32;
-  const WIDGETS = ['button', 'switch', 'slider', 'stat', 'gauge', 'chart', 'text', 'status', 'progress', 'dropdown', 'input', 'notification', 'table', 'form', 'alarms', 'bar', 'pie', 'datetime', 'image', 'camera', 'embed', 'template', 'section', 'synoptic'].map((t) => 'tessera-' + t);
+  const BRIDGE = 33;
+  const WIDGETS = ['button', 'switch', 'slider', 'stat', 'gauge', 'chart', 'text', 'status', 'progress', 'dropdown', 'input', 'notification', 'table', 'form', 'alarms', 'bar', 'pie', 'datetime', 'image', 'camera', 'embed', 'template', 'section', 'synoptic', 'equipment'].map((t) => 'tessera-' + t);
   // Extension packages (#69) register their own widget types with `tessera: true`
   // in the node definition. Their widget type is the node type, unprefixed.
   const isExt = (t) => !WIDGETS.includes(t) && !!(RED.nodes.getType(t) || {}).tessera;
@@ -868,7 +1086,7 @@
     Object.keys(n._def.defaults || {}).forEach((k) => {
       if (['page', 'width', 'height', 'order', 'region', 'col', 'row', 'hideOn', 'phoneOrder', 'phoneHeight'].includes(k)) return;
       const v = n[k];
-      if (v === undefined || v === null || (typeof v === 'object' && !Array.isArray(v) && k !== 'diagram')) return; // the synoptic editor (#114) needs the diagram whole
+      if (v === undefined || v === null || (typeof v === 'object' && !Array.isArray(v) && k !== 'diagram' && k !== 'tags')) return; // the synoptic editor (#114) needs the diagram whole, the inspector an equipment's signal tags
       cfg[k] = v;
     });
     // editor-only lock (#107): always told, so flows made before it (no value) are lockable
@@ -1562,10 +1780,48 @@
     }
     return adminFetch(path, opts, 'versions');
   }
+  // deploy:guard
+  // Node-RED's Deploy (save() in the editor client's red.js) stops with a modal in THIS tab when a node is not
+  // properly configured, and the builder window never sees it. So check first, with the same rule: `valid` false and
+  // not disabled (its own `d` or its flow's), over config nodes (validated first when they have no verdict yet) and
+  // nodes, plus unknown types (always). The ignoreDeployWarnings of save() are constant false, nothing to mirror.
+  const DEPLOY_WAIT = 15000;
+  function invalidNodes() {
+    const out = [];
+    const disabled = (n) => n.d || (RED.nodes.workspace(n.z) || {}).disabled;
+    const check = (n) => {
+      if ((!n.valid && !disabled(n)) || n.type === 'unknown') out.push({ id: n.id, type: n.type, label: String(RED.utils.getNodeLabel(n, n.id)).slice(0, 80) });
+    };
+    RED.nodes.eachConfig((n) => {
+      if (n.valid === undefined) RED.editor.validateNode(n);
+      check(n);
+    });
+    RED.nodes.eachNode(check);
+    return out;
+  }
+  // Deploys unless nodes are invalid. Returns { blocked, blockedTotal } (nothing deployed) or { deploying: true }; the
+  // result of the deploy goes to sendDeployed({ ok, reason? }) once: when Node-RED emits `deploy`, or after
+  // DEPLOY_WAIT without it (a late deploy then only refreshes the builder's state, which clears its "not deployed" dot).
+  function deployGuarded(sendDeployed) {
+    const bad = invalidNodes();
+    if (bad.length) return { blocked: bad.slice(0, 5), blockedTotal: bad.length };
+    let timer;
+    const finish = (r) => {
+      clearTimeout(timer);
+      RED.events.off('deploy', onDeploy);
+      sendDeployed(r);
+    };
+    const onDeploy = () => finish({ ok: true });
+    RED.events.on('deploy', onDeploy);
+    timer = setTimeout(() => finish({ ok: false, reason: 'Node-RED did not confirm the deploy in ' + DEPLOY_WAIT / 1000 + ' s' }), DEPLOY_WAIT);
+    RED.actions.invoke('core:deploy-flows');
+    return { deploying: true };
+  }
+  // /deploy:guard
   // versions:restore
   // Plans the exact diff with the snapshot's nodes (ui/src/lib/version-restore.js) and applies it as ONE history
   // event, so Ctrl+Z undoes the whole restore, then deploys like Apply & deploy. A refused plan changes nothing.
-  function restoreSnapshot(appId, snapshot) {
+  function restoreSnapshot(appId, snapshot, sendDeployed) {
     const current = [];
     RED.nodes.eachConfig((n) => current.push(n));
     RED.nodes.eachNode((n) => current.push(n));
@@ -1617,27 +1873,26 @@
     });
     const gone = plan.remove.map((id) => RED.nodes.node(id)).filter(Boolean);
     if (gone.length) events.push(removeNodes(gone, wasDirty));
-    const res = { changed: plan.update.length, recreated: plan.recreate.length, removed: gone.length, moved: plan.moved, deployed: false };
+    const res = { changed: plan.update.length, recreated: plan.recreate.length, removed: gone.length, moved: plan.moved };
     if (!events.length) return res;
     RED.history.push({ t: 'multi', events: events, dirty: wasDirty });
     RED.nodes.dirty(true);
     RED.view.redraw(true);
-    RED.actions.invoke('core:deploy-flows');
-    res.deployed = true;
+    Object.assign(res, deployGuarded(sendDeployed));
     const parts = [res.changed + ' changed', res.recreated + ' recreated', res.removed + ' removed'];
     RED.notify(
-      'Tessera: restored an earlier version (' + parts.join(', ') + '). Deploying…' +
+      'Tessera: restored an earlier version (' + parts.join(', ') + ')' + (res.blocked ? '. Not deployed: some nodes are not properly configured (Search for invalid nodes). Fix them and deploy.' : '. Deploying…') +
         (res.moved ? ' ' + res.moved + ' widget' + (res.moved > 1 ? 's' : '') + ' went to the "' + home.label + '" flow because their own flow is gone.' : ''),
-      'success'
+      res.blocked ? 'warning' : 'success'
     );
     return res;
   }
   // /versions:restore
-  async function versionsRestore(m) {
+  async function versionsRestore(m, sendDeployed) {
     const fail = (status, error) => ({ ok: false, status: status, error: error, rejected: error });
     const got = await versionsCall({ op: 'get', appId: m.appId, versionId: m.versionId });
     if (!got.ok) return fail(got.status, got.status === 404 ? 'unknown version' : got.error);
-    const res = restoreSnapshot(m.appId, got.data && got.data.nodes);
+    const res = restoreSnapshot(m.appId, got.data && got.data.nodes, sendDeployed);
     return res.rejected ? fail(409, res.rejected) : { ok: true, status: 200, data: res };
   }
 
@@ -1690,7 +1945,7 @@
       const refuse = (status, error) => reply({ type: 'versions', id: id, ok: false, status: status, error: error, rejected: error });
       if (!mediaGateOk(m, e.source, windowApps)) return refuse(403, 'this window is not the builder of this dashboard');
       if (!versionsMessageOk(m)) return refuse(400, 'invalid versions request');
-      (m.op === 'restore' ? versionsRestore(m) : versionsCall(m)).then(
+      (m.op === 'restore' ? versionsRestore(m, (r) => reply(Object.assign({ type: 'deployed' }, r))) : versionsCall(m)).then(
         (r) => reply(Object.assign({ type: 'versions', id: id }, r)),
         (err) => reply({ type: 'versions', id: id, ok: false, status: 0, error: String((err && err.message) || err) }),
       );
@@ -1710,18 +1965,14 @@
     if (m.type === 'apply') {
       // a defined appId equal to the one this window pinned with its hello (undefined must not match an unpinned window)
       if (!m.appId || windowApps.get(e.source) !== m.appId) {
-        reply({ type: 'applied', count: 0, rejected: 'this builder window is not linked to the dashboard', deployed: false, created: {}, createdPages: {} });
+        reply({ type: 'applied', count: 0, rejected: 'this builder window is not linked to the dashboard', deploying: false, created: {}, createdPages: {} });
         return;
       }
       const res = applyLayout(m);
       const count = res.count;
       const made = Object.keys(res.created).length;
       const pagesMade = Object.keys(res.createdPages).length;
-      let deployed = false;
-      if (!res.invalid && m.deploy && RED.nodes.dirty()) {
-        RED.actions.invoke('core:deploy-flows');
-        deployed = true;
-      }
+      const sent = !res.invalid && m.deploy && RED.nodes.dirty() ? deployGuarded((r) => reply(Object.assign({ type: 'deployed' }, r))) : {};
       if (count) {
         const parts = [];
         if (made) parts.push('created ' + made + ' widget' + (made > 1 ? 's' : '') + ' in the "' + UI_TAB + '" flow');
@@ -1729,10 +1980,11 @@
         if (pagesMade) parts.push('added ' + pagesMade + ' page' + (pagesMade > 1 ? 's' : ''));
         if (res.deletedPages) parts.push('removed ' + res.deletedPages + ' page' + (res.deletedPages > 1 ? 's' : ''));
         if (!parts.length) parts.push('layout updated');
-        RED.notify('Tessera: ' + parts.join(', ') + (deployed ? '. Deploying…' : made ? '. Wire them to your logic and deploy.' : '. Deploy to publish.'), 'success');
+        RED.notify('Tessera: ' + parts.join(', ') + (sent.deploying ? '. Deploying…' : sent.blocked ? '. Not deployed: some nodes are not properly configured (Search for invalid nodes). Fix them and deploy.' : made ? '. Wire them to your logic and deploy.' : '. Deploy to publish.'), sent.blocked ? 'warning' : 'success');
       }
       reply(Object.assign(
-        { type: 'applied', count: count, deployed: deployed, created: res.created, createdPages: res.createdPages },
+        { type: 'applied', count: count, deploying: !!sent.deploying, created: res.created, createdPages: res.createdPages },
+        sent.blocked ? { blocked: sent.blocked, blockedTotal: sent.blockedTotal } : {},
         res.invalid ? { rejected: res.reason || 'the template library is invalid' } : {}
       ));
     }

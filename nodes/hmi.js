@@ -5,6 +5,7 @@
 const crypto = require('crypto');
 const tessera = require('./lib/hub');
 const { cleanDiagram } = require('./lib/synoptic');
+const { KINDS, SYMBOLS, resolve } = require('./lib/shared/equipmentKinds');
 
 module.exports = function (RED) {
   const { hub, defineWidget, reading } = tessera(RED);
@@ -46,6 +47,22 @@ module.exports = function (RED) {
       `tessera synoptic: command refused (${why})${typeof item === 'string' ? `: ${item.slice(0, 40)}` : ''}`,
     );
 
+  // msg.payload on a wire is not data for the widgets of this set (only msg.ui is): values come from the tag table,
+  // topic = tag name. Both fill `state.tags` as { name: { v, q } } (q only while it is bad or stale).
+  function tagInput(msg, w) {
+    if (!w.fromTag) return;
+    w.setState({ tags: { ...w.state.tags, [msg.topic]: { ...w.state.tags[msg.topic], v: msg.payload } } }, msg);
+  }
+  function tagQuality(w, name, q) {
+    const { q: _, ...rest } = w.state.tags[name] || {};
+    const next = q ? { ...rest, q } : rest;
+    const all = { ...w.state.tags };
+    if (Object.keys(next).length) all[name] = next;
+    else delete all[name];
+    w.state = { tags: all };
+    hub.coalesce(w);
+  }
+
   // The only data path is the tag table: tags come from the diagram (bind and cmd), no `tag` of its own.
   defineWidget('tessera-synoptic', {
     props: (c) => {
@@ -54,6 +71,7 @@ module.exports = function (RED) {
         label: c.label || '',
         diagram: r.diagram ? `synoptic/${encodeURIComponent(c.id)}.json?v=${r.hash}` : '',
         error: r.error || '',
+        zoom: c.zoom === true, // saved before the option = off (the widget is unreleased); controls, wheel and pinch
       };
     },
     initial: () => ({ tags: {} }),
@@ -66,20 +84,8 @@ module.exports = function (RED) {
       if (r.error) w.node.status({ fill: 'red', shape: 'dot', text: r.error });
       w.node.on('close', () => w.timers.forEach(clearTimeout));
     },
-    input(msg, w) {
-      // msg.payload on a wire is not data here (only msg.ui is): values come from the tag table, topic = tag name
-      if (!w.fromTag) return;
-      w.setState({ tags: { ...w.state.tags, [msg.topic]: { ...w.state.tags[msg.topic], v: msg.payload } } }, msg);
-    },
-    quality(w, name, q) {
-      const { q: _, ...rest } = w.state.tags[name] || {};
-      const next = q ? { ...rest, q } : rest;
-      const all = { ...w.state.tags };
-      if (Object.keys(next).length) all[name] = next;
-      else delete all[name];
-      w.state = { tags: all };
-      hub.coalesce(w);
-    },
+    input: tagInput,
+    quality: tagQuality,
     // A command (DESIGN.md §4): the browser names the item and (to ask for a number) a value; the action, the fixed
     // value and the tag come from the stored diagram, never from the browser. `cmd.roles` is reserved for #84.
     event(ev, value, w, clientId) {
@@ -112,6 +118,136 @@ module.exports = function (RED) {
         timer.unref();
         w.timers.add(timer);
       } // goto: the browser navigates, nothing is sent
+    },
+  });
+
+  // ------------------------------------------------------------------ equipment (HMI spike #118)
+  // One widget per piece of equipment: a template (`kind`, the table in ui/src/lib/equipment-kinds.js) or the node's own
+  // `signals`, and a library symbol. Each signal has its own tag (`tags` { Temp: 'PLC1/temp_t101' }); the prefix fills the
+  // empty ones (`<prefix>/<Signal>`, S1). No WebSocket or message-contract change: the tags reach it through the hub
+  // like the synoptic's, and a Start or Stop leaves as { item, action, value } on the node's output, like a synoptic command.
+  const MAX_SIGNALS = 16;
+  const NAME = /^[A-Za-z][A-Za-z0-9_-]{0,31}$/; // part of a tag name (<prefix>/<name>): no slashes, spaces or __proto__
+  const num = (x) => typeof x === 'number' && Number.isFinite(x);
+  const text = (x, max) => typeof x === 'string' && x.length <= max;
+  // One user signal → its clean definition, or throws why it is refused: types, a scale that is a range, limits in order
+  // (lolo < lo < hi < hihi), a band that is a range. Only the known fields survive.
+  function cleanSignal(s) {
+    if (!s || typeof s !== 'object' || !NAME.test(s.key)) throw new Error('needs a key (letters, digits, _ and -)');
+    const label = s.label ?? s.key;
+    if (!text(label, 40) || !text(s.unit ?? '', 12)) throw new Error('label and unit must be short texts');
+    const out = { key: s.key, label };
+    if (s.unit) out.unit = s.unit;
+    if (s.type !== undefined && s.type !== 'number' && s.type !== 'bool') throw new Error('type is number or bool');
+    if (s.type === 'bool') {
+      const t = s.texts ?? ['Off', 'On'];
+      if (!Array.isArray(t) || t.length !== 2 || !t.every((x) => text(x, 20) && x))
+        throw new Error('texts are [off, on]');
+      Object.assign(out, { bool: true, texts: t });
+      if (s.fault === true) out.fault = true;
+    } else {
+      for (const k of ['min', 'max', 'lolo', 'lo', 'hi', 'hihi', 'dec'])
+        if (s[k] !== undefined && s[k] !== null && !num(s[k])) throw new Error(`${k} must be a number`);
+      if (s.dec != null && !(Number.isInteger(s.dec) && s.dec >= 0 && s.dec <= 6)) throw new Error('dec is 0 to 6');
+      const lim = ['lolo', 'lo', 'hi', 'hihi'].filter((k) => num(s[k]));
+      if ((s.min ?? 0) >= (s.max ?? 100)) throw new Error('min must be below max');
+      if (lim.some((k, i) => i && s[lim[i - 1]] >= s[k])) throw new Error('limits must go lolo < lo < hi < hihi');
+      if (
+        s.band != null &&
+        !(Array.isArray(s.band) && s.band.length === 2 && s.band.every(num) && s.band[0] < s.band[1])
+      )
+        throw new Error('band is [from, to]');
+      for (const k of ['dec', 'min', 'max', ...lim]) if (num(s[k])) out[k] = s[k];
+      if (s.band) out.band = s.band;
+      if (/^var\(--series-[1245]\)$/.test(s.ink)) out.ink = s.ink; // a chart series (3 is for limits), like a template's
+      if (s.short && text(s.short, 8)) out.short = s.short; // the name in the card's state text (O₂ low)
+    }
+    if (s.role === 'main' || (s.role === 'command' && s.type === 'bool')) out.role = s.role; // another role is just not one
+    return out;
+  }
+  // The clean config of a node, once (props(), tags() and setup() all need it): template, symbol, signals and what follows
+  const cleanedEq = new WeakMap();
+  function eq(c) {
+    let r = cleanedEq.get(c);
+    if (!r) {
+      const kind = KINDS[c.kind] ? c.kind : 'tank';
+      const signals = [];
+      const bad = [];
+      for (const s of Array.isArray(c.signals) ? c.signals.slice(0, MAX_SIGNALS) : []) {
+        try {
+          const d = cleanSignal(s);
+          if (signals.some((x) => x.key === d.key)) throw new Error('duplicate key');
+          signals.push(d);
+        } catch (e) {
+          bad.push(`${typeof s?.key === 'string' ? s.key.slice(0, 20) : '?'}: ${e.message}`);
+        }
+      }
+      const view = resolve(kind, null, signals);
+      const prefix = String(c.prefix ?? '')
+        .trim()
+        .replace(/^\/+|\/+$/g, '');
+      // `tags`: only non-empty strings (trimmed) of the signals it has
+      const tags = {};
+      for (const k of Object.keys(view.defs)) {
+        const t = typeof c.tags?.[k] === 'string' ? c.tags[k].trim() : '';
+        if (t) tags[k] = t;
+      }
+      r = { kind, signals, bad, view, prefix, tags, symbol: SYMBOLS[c.symbol] ? c.symbol : view.symbol };
+      cleanedEq.set(c, r);
+    }
+    return r;
+  }
+  // the tag a signal follows: its own, else <prefix>/<Signal>, else none
+  const tagOf = (c, sig) => eq(c).tags[sig] || (eq(c).prefix ? `${eq(c).prefix}/${sig}` : '');
+  // `limits` { O2: { lo: 7, hi: null, band: [7.5, 10] } }: only numbers (null switches a limit off) of the numeric signals of a template
+  function cleanLimits(c) {
+    const out = {};
+    const { signals, view } = eq(c);
+    if (signals.length) return out; // a node with its own signals has its limits in them
+    for (const [sig, def] of Object.entries(view.defs)) {
+      const o = c.limits?.[sig];
+      if (def.bool || !o || typeof o !== 'object') continue;
+      const l = {};
+      for (const k of ['min', 'max']) if (num(o[k])) l[k] = o[k];
+      for (const k of ['lolo', 'lo', 'hi', 'hihi']) if (num(o[k]) || o[k] === null) l[k] = o[k];
+      if (o.band === null || (Array.isArray(o.band) && o.band.length === 2 && o.band.every(num))) l.band = o.band;
+      if (Object.keys(l).length) out[sig] = l;
+    }
+    return out;
+  }
+
+  defineWidget('tessera-equipment', {
+    // `symbol` and `signals` only when the node sets them: a node saved before them has the props it always had
+    props: (c) => ({
+      label: c.label || '',
+      kind: eq(c).kind,
+      ...(eq(c).symbol !== eq(c).view.symbol && { symbol: eq(c).symbol }),
+      prefix: eq(c).prefix,
+      tags: eq(c).tags,
+      limits: cleanLimits(c),
+      ...(eq(c).signals.length && { signals: eq(c).signals }),
+      theme: c.theme === 'isa101' ? 'isa101' : 'classic', // as the synoptic's canvas.theme; saved before it = classic
+    }),
+    initial: () => ({ tags: {} }),
+    tags: (c) => Object.keys(eq(c).view.defs).map((sig) => tagOf(c, sig)),
+    setup(w) {
+      const { prefix, tags, bad } = eq(w.config);
+      bad.forEach((b) => w.node.warn(`tessera equipment: signal dropped (${b})`));
+      if (!prefix && !Object.keys(tags).length) w.node.status({ fill: 'red', shape: 'ring', text: 'no tags' });
+    },
+    input: tagInput,
+    quality: tagQuality,
+    // The browser only names the action (start or stop, on the signal with the command role); the item and the value are ours.
+    event(ev, value, w, clientId) {
+      if (ev !== 'command') return;
+      const action = value && typeof value === 'object' ? value.action : undefined;
+      const { prefix, view } = eq(w.config);
+      const run = view.command && tagOf(w.config, view.command); // its own tag, else <prefix>/<signal>
+      if (!run || (action !== 'start' && action !== 'stop'))
+        return w.node.warn(`tessera equipment: command refused (${run ? 'not start or stop' : 'no command signal'})`);
+      w.emit({ item: prefix || run, action, value: action === 'start' }, clientId, {
+        topic: w.config.topic || run,
+      });
     },
   });
 };

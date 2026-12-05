@@ -6,9 +6,9 @@ sidebar: { order: 25 }
 
 import Demo from '../../../components/Demo.svelte';
 
-Draws a diagram (a P&ID, a mimic, a floor plan with live markers) as an SVG that scales to its tile, with zoom and pan. Every element is **bound to a tag** of the [tag table](/tessera/guides/tags/): a tank fills, a pump spins, a pipe flows, a value changes color, all in the browser. Style follows ISA-101: grey when everything is normal, color only when something needs attention. The widget lives in its own node set, `tessera-hmi`, which can be disabled in *Manage palette*.
+Draws a diagram (a P&ID, a mimic, a floor plan with live markers) as an SVG that scales to its tile, with optional zoom and pan. Every element is **bound to a tag** of the [tag table](/tessera/guides/tags/): a tank fills, a pump spins, a pipe flows, a value changes color, all in the browser. Style follows ISA-101: grey when everything is normal, color only when something needs attention. The widget lives in its own node set, `tessera-hmi`, which can be disabled in *Manage palette*.
 
-You don't have to write the diagram by hand: select the synoptic in the [builder](/tessera/builder/) and click **Edit synoptic** to draw it, with a symbol palette, pipes that route themselves and tags you drop on a symbol. See the [synoptic editor guide](/tessera/guides/synoptic-editor/).
+You don't have to write the diagram by hand: select the synoptic in the [builder](/tessera/builder/) and click **Edit synoptic** to draw it, with a symbol palette, pipes that route themselves and tags you drop on a symbol. See the [synoptic editor guide](/tessera/guides/synoptic-editor/). To show one machine instead of a whole plant, the [Equipment](/tessera/components/equipment/) card takes a library symbol and one tag per signal, with no diagram to draw.
 
 export const diagram = {
   v: 1,
@@ -97,9 +97,9 @@ Nothing here needs a new field. The **priority** is the `N` of the `alarm-N` col
 
 ### Classic theme
 
-<Demo client:only="svelte" type="synoptic" width={440} height={2.3} props={{ label: 'Plant', diagram: classic }} state={normal} />
+<Demo client:only="svelte" type="synoptic" width={440} height={2.3} props={{ label: 'Plant', diagram: classic, zoom: true }} state={normal} />
 
-Wheel, pinch and the buttons at the bottom right zoom; drag pans; **double-click** the background to fit the diagram to the tile again. The motion is part of the widget: rotors spin up and coast down with inertia, levels settle with a slight overshoot, flow dots follow the value (faster with more flow), valves ease to their position, gauge needles and selector knobs turn to the value, a cylinder's piston and rod stroke with it, and colors cross-fade between states. With *reduced motion* set in the system, nothing animates: every part is drawn in its final state (a blinking element keeps its steady color).
+The diagram always fits the tile, also when it resizes, like a fixed operator screen: **zoom and pan are off by default**. Turn on the `zoom` property (*Zoom and pan controls*) for a large P&ID: then the wheel, pinch and the buttons at the bottom right zoom, drag pans and **double-click** on the background fits the diagram to the tile again (the demo above has it on). The motion is part of the widget: rotors spin up and coast down with inertia, levels settle with a slight overshoot, flow dots follow the value (faster with more flow), valves ease to their position, gauge needles and selector knobs turn to the value, a cylinder's piston and rod stroke with it, and colors cross-fade between states. With *reduced motion* set in the system, nothing animates: every part is drawn in its final state (a blinking element keeps its steady color).
 
 ## Properties
 
@@ -107,6 +107,7 @@ Wheel, pinch and the buttons at the bottom right zoom; drag pans; **double-click
 |---|---|---|---|
 | `label` | string | `Synoptic` | Title of the tile |
 | `topic` | string | | Sent as `msg.topic` by the commands |
+| `zoom` | boolean | `false` | Zoom and pan controls: the buttons, wheel, pinch, drag and double-click to fit. Off: the diagram stays fitted to the tile. Nodes saved before the option are off. `msg.ui.zoom` changes it |
 | `diagram` | object | empty | The diagram, see below. It is a JSON **object** in the node's config (not a string) |
 
 There is no `tag` property: the tags come from the diagram. Size: 6×4 by default.

@@ -5,6 +5,7 @@
 // properties inspector and page templates.
 
 import { DEFAULT_TEMPLATE, DEFAULT_SVELTE } from './template.js';
+import { KINDS, SYMBOLS } from './equipment-kinds.js';
 
 /** Palette sections, in display order. New widget kinds add their own. */
 export const CATEGORIES = [
@@ -456,9 +457,68 @@ export const CATALOG = {
       output:
         'when an operator uses a command: { item, action, value } with action set (the fixed value, or a number typed by the operator within min/max), toggle (the opposite of the tag value; refused without good data), pulse (value, then the opposite after ms, default 500, max 10000) or goto (no message); _client.id is that browser',
     },
-    props: { label: 'Synoptic' },
+    props: { label: 'Synoptic', zoom: false },
     sample: () => ({
       tags: { 'PLC1/Tank1_Level': { v: 68 }, 'PLC1/P101_Run': { v: true }, 'PLC1/V101_Open': { v: false } },
+    }),
+  },
+  // Spike (#118, direction D/E): one widget per piece of equipment; each signal has its own tag (config `tags`), else `<prefix>/<Signal>`.
+  // The templates (symbol, signals, scales, limits) are in ./equipment-kinds.js (S2). `signals` (the node's own signal
+  // table) and `limits` (per-signal overrides of a template) are edited in the Node-RED dialog and are not catalog props,
+  // like the synoptic's diagram; the inspector has the template, the symbol and one tag per signal.
+  equipment: {
+    category: 'hmi',
+    style: [],
+    inline: ['label'],
+    tags: [
+      'equipment',
+      'hmi',
+      'scada',
+      'isa-101',
+      'faceplate',
+      'module',
+      'tank',
+      'pump',
+      'silo',
+      'blower',
+      'feeder',
+      'valve',
+      'motor',
+      'process',
+      'aquaculture',
+    ],
+    label: 'Equipment',
+    icon: 'cylinder',
+    description:
+      'A tank, pump, silo, blower, feeder, valve or motor card (or your own signals) with a library symbol and a faceplate',
+    size: [3, 2],
+    outputs: 1,
+    messages: {
+      input:
+        'no data on msg.payload: values come only from tags (tessera-tags). kind is a template: tank (O2, Temp, Level, Feed), pump and motor (Run, Fault, Speed, Current), silo (Level, Weight, LowLevel), blower (Run, Fault, Speed, Pressure, Current), feeder (Run, Fault, Rate, Total), valve (Open, Fault, Position) or custom (one Value); the config `signals` (up to 16 of { key, label, unit, type: "number" | "bool", min, max, dec, lolo, lo, hi, hihi, band, texts, fault, role: "main" | "command" }) replace the template, and `symbol` is an equipment symbol id of the synoptic library (default: the template\'s). Each signal follows its own tag from the config `tags` ({ "Temp": "PLC1/temp_t101" }, strings, unknown signals ignored); an empty one follows <prefix>/<Signal>; with neither it is not bound. A missing tag shows —; bad or stale quality is shown per signal. msg.ui overrides widget props',
+      output:
+        'only with a command signal (pump, blower, feeder, motor, or a bool signal with role command): when an operator confirms Start or Stop in the faceplate: { item: prefix (the command tag when there is no prefix), action: "start" | "stop", value: true | false }, topic = the node topic or the command signal tag (its own, else <prefix>/<Signal>), _client.id = that browser. Tank, silo and valve have no commands',
+    },
+    props: { label: 'T101', kind: 'tank', symbol: '', prefix: 'RAS1/T101', theme: 'classic' }, // saved without `theme` is classic; `symbol` empty follows the template
+    sample: () => ({
+      tags: {
+        'RAS1/T101/O2': { v: 9.1 },
+        'RAS1/T101/Temp': { v: 13.8 },
+        'RAS1/T101/Level': { v: 74 },
+        'RAS1/T101/Feed': { v: true },
+        'RAS1/T101/Run': { v: true },
+        'RAS1/T101/Speed': { v: 62 },
+        'RAS1/T101/Current': { v: 21.5 },
+        'RAS1/T101/Weight': { v: 12.4 },
+        'RAS1/T101/Pressure': { v: 380 },
+        'RAS1/T101/Rate': { v: 62 },
+        'RAS1/T101/Total': { v: 410 },
+        'RAS1/T101/Position': { v: 80 },
+        'RAS1/T101/Open': { v: true },
+        'RAS1/T101/Fault': { v: false },
+        'RAS1/T101/LowLevel': { v: false },
+        'RAS1/T101/Value': { v: 42 },
+      },
     }),
   },
   template: {
@@ -842,8 +902,52 @@ const passthru = {
 };
 
 export const FIELDS = {
-  // the diagram is edited as JSON in the Node-RED dialog until the visual editor (#114)
-  synoptic: [{ ...label, placeholder: 'optional' }, topic],
+  // the diagram is drawn in the builder's synoptic editor (#114) or edited as JSON in the Node-RED dialog
+  synoptic: [
+    { ...label, placeholder: 'optional' },
+    topic,
+    { key: 'zoom', label: 'Zoom and pan controls', type: 'toggle', group: 'Behaviour' },
+  ],
+  equipment: [
+    label,
+    {
+      key: 'kind',
+      label: 'Template',
+      type: 'select',
+      group: 'Content',
+      options: Object.entries(KINDS).map(([value, k]) => ({ value, label: k.label })),
+    },
+    {
+      key: 'symbol',
+      label: 'Symbol',
+      type: 'select',
+      group: 'Content',
+      options: [
+        { value: '', label: 'Template default' },
+        ...Object.entries(SYMBOLS).map(([value, label]) => ({ value, label })),
+      ],
+    },
+    {
+      key: 'prefix',
+      label: 'Tag prefix',
+      type: 'text',
+      group: 'Content',
+      placeholder: 'RAS1/T101',
+    },
+    // one tag per signal (of the template or the node's own `signals`), from the known tags; an empty one follows <prefix>/<Signal>. Config only: a binding, not portable.
+    { key: 'tags', label: 'Signal tags', type: 'signal-tags', group: 'Content', config: true },
+    {
+      key: 'theme',
+      label: 'Theme',
+      type: 'segmented',
+      group: 'Appearance',
+      options: [
+        { value: 'classic', label: 'Classic' },
+        { value: 'isa101', label: 'ISA-101' },
+      ],
+    },
+    topic,
+  ],
   stat: [label, icon, unit, decimals, ...thresholds],
   text: [
     { ...label, placeholder: 'optional' },
@@ -1290,8 +1394,8 @@ const tagField = {
   placeholder: 'e.g. PLC1/P101_Run',
 };
 // No `tag` for what shows no value (S17): a section (frame), a notification and a button ignore msg.payload, so the
-// hub does not bind them either; a synoptic takes its tags from its diagram (several, #112). Mirrors the `tag` default missing from their registerType in nodes/*.html.
-const NO_TAG = ['section', 'notification', 'button', 'synoptic'];
+// hub does not bind them either; a synoptic takes its tags from its diagram (several, #112), an equipment widget one per signal (`tags`, else its prefix). Mirrors the `tag` default missing from their registerType in nodes/*.html.
+const NO_TAG = ['section', 'notification', 'button', 'synoptic', 'equipment'];
 // Added to FIELDS here, after every widget's own list is built, rather than repeated in each of them.
 for (const [type, fields] of Object.entries(FIELDS)) if (!NO_TAG.includes(type)) fields.push(tagField);
 

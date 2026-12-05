@@ -120,11 +120,11 @@ test('the editor is its own lazy chunk: the builder entry never imports it, and 
   assert.match(read('ui/scripts/size-budget.mjs'), /\^synoptic-editor-/);
 });
 
-test('the editor gets the node diagram from the bridge, so the builder and the editor moved together (BRIDGE 32)', () => {
+test('the editor gets the node diagram from the bridge, so the builder and the editor moved together (BRIDGE 33)', () => {
   const html = read('nodes/tessera.html');
   const layout = read('ui/src/lib/layout.svelte.js');
-  assert.match(html, /const BRIDGE = 32;/);
-  assert.match(layout, /export const BRIDGE = 32;/);
+  assert.match(html, /const BRIDGE = 33;/);
+  assert.match(layout, /export const BRIDGE = 33;/);
   // previewConfig skips objects: the diagram is the one the builder needs whole (the editor holds undeployed edits)
   assert.match(html, /k !== 'diagram'/);
 });

@@ -44,7 +44,7 @@ test('live values read short: booleans, numbers, text, null and objects', async 
 });
 
 // no value to bind: a frame, a toast, a button (it ignores msg.payload, #158 S17); a synoptic takes its tags from its diagram (#112)
-const NO_TAG = ['button', 'notification', 'section', 'synoptic'];
+const NO_TAG = ['button', 'notification', 'section', 'synoptic', 'equipment'];
 
 test('the Tag field of the inspector: every widget with a `tag` in its node (not button, section, notification), a picker over free text', async () => {
   const { FIELDS, CATALOG } = await import('../ui/src/lib/catalog.js');
@@ -58,8 +58,8 @@ test('the Tag field of the inspector: every widget with a `tag` in its node (not
 test('the bridge answers `tags` for a builder pinned to a dashboard, and BRIDGE moved with it', () => {
   const html = read('nodes/tessera.html');
   const builder = read('ui/src/lib/layout.svelte.js');
-  assert.match(html, /const BRIDGE = 32;/);
-  assert.match(builder, /export const BRIDGE = 32;/);
+  assert.match(html, /const BRIDGE = 33;/);
+  assert.match(builder, /export const BRIDGE = 33;/);
   assert.match(html, /m\.type === 'tags'/);
   assert.match(html, /function tagsMessageOk\(m\)/);
   assert.match(html, /tessera\/tags\?value=1&q=/);

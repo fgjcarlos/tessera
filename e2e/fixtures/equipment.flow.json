@@ -1,0 +1,330 @@
+[
+  {
+    "id": "e2e_eq_tab",
+    "type": "tab",
+    "label": "e2e equipment"
+  },
+  {
+    "id": "e2e_eq_page",
+    "type": "tessera-page",
+    "base": "base",
+    "title": "Equipment",
+    "path": "equipment",
+    "order": 12,
+    "layout": "grid",
+    "uiIcon": "cylinder"
+  },
+  {
+    "id": "e2e_eq_tags",
+    "type": "tessera-tags",
+    "z": "e2e_eq_tab",
+    "name": "EQE",
+    "x": 520,
+    "y": 100,
+    "wires": []
+  },
+  {
+    "id": "e2e_eq_tank",
+    "type": "tessera-equipment",
+    "z": "e2e_eq_tab",
+    "page": "e2e_eq_page",
+    "label": "T-1",
+    "kind": "tank",
+    "prefix": "EQE/T1",
+    "limits": {},
+    "topic": "",
+    "order": 0,
+    "col": 0,
+    "row": 0,
+    "width": 3,
+    "height": 2,
+    "region": "main",
+    "x": 520,
+    "y": 180,
+    "wires": [[]]
+  },
+  {
+    "id": "e2e_eq_pump",
+    "type": "tessera-equipment",
+    "z": "e2e_eq_tab",
+    "page": "e2e_eq_page",
+    "label": "P-1",
+    "kind": "pump",
+    "prefix": "EQE/P1",
+    "limits": {},
+    "topic": "eqp",
+    "order": 1,
+    "col": 3,
+    "row": 0,
+    "width": 3,
+    "height": 2,
+    "region": "main",
+    "x": 520,
+    "y": 220,
+    "wires": [["e2e_eq_store"]]
+  },
+  {
+    "id": "e2e_eq_grey",
+    "type": "tessera-equipment",
+    "z": "e2e_eq_tab",
+    "page": "e2e_eq_page",
+    "label": "T-2",
+    "kind": "tank",
+    "prefix": "EQE/T1",
+    "theme": "isa101",
+    "limits": {},
+    "topic": "",
+    "order": 2,
+    "col": 6,
+    "row": 0,
+    "width": 3,
+    "height": 2,
+    "region": "main",
+    "x": 520,
+    "y": 260,
+    "wires": [[]]
+  },
+  {
+    "id": "e2e_eq_mapped",
+    "type": "tessera-equipment",
+    "z": "e2e_eq_tab",
+    "page": "e2e_eq_page",
+    "label": "T-3",
+    "kind": "tank",
+    "prefix": "EQE/T1",
+    "tags": {
+      "Temp": "EQE/plc_t3_temp"
+    },
+    "limits": {},
+    "topic": "",
+    "order": 3,
+    "col": 9,
+    "row": 0,
+    "width": 3,
+    "height": 2,
+    "region": "main",
+    "x": 520,
+    "y": 220,
+    "wires": [[]]
+  },
+  {
+    "id": "e2e_eq_blower",
+    "type": "tessera-equipment",
+    "label": "B-1",
+    "kind": "blower",
+    "prefix": "EQE/B1",
+    "order": 4,
+    "col": 0,
+    "row": 2,
+    "z": "e2e_eq_tab",
+    "page": "e2e_eq_page",
+    "limits": {},
+    "topic": "eqb",
+    "region": "main",
+    "x": 520,
+    "y": 220,
+    "wires": [["e2e_eq_store"]],
+    "width": 3,
+    "height": 2
+  },
+  {
+    "id": "e2e_eq_custom",
+    "type": "tessera-equipment",
+    "label": "W-1",
+    "kind": "custom",
+    "prefix": "",
+    "signals": [
+      {
+        "key": "Salinity",
+        "label": "Salinity",
+        "unit": "ppt",
+        "type": "number",
+        "min": 0,
+        "max": 40,
+        "hi": 35,
+        "hihi": 38,
+        "dec": 1
+      },
+      {
+        "key": "Aerator",
+        "label": "Aerator",
+        "type": "bool",
+        "texts": ["Off", "On"]
+      }
+    ],
+    "tags": {
+      "Salinity": "EQE/plc_sal",
+      "Aerator": "EQE/plc_aer"
+    },
+    "order": 5,
+    "col": 3,
+    "row": 2,
+    "z": "e2e_eq_tab",
+    "page": "e2e_eq_page",
+    "limits": {},
+    "topic": "",
+    "region": "main",
+    "x": 520,
+    "y": 220,
+    "wires": [[]],
+    "width": 3,
+    "height": 2
+  },
+  {
+    "id": "e2e_eq_ok",
+    "type": "inject",
+    "z": "e2e_eq_tab",
+    "name": "normal, pump stopped",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "payload": "{\"T1/O2\":9.1,\"T1/Temp\":14.2,\"plc_t3_temp\":12.6,\"T1/Feed\":true,\"P1/Run\":false,\"P1/Fault\":false,\"P1/Speed\":0,\"P1/Current\":0,\"B1/Run\":true,\"B1/Fault\":false,\"B1/Speed\":55,\"B1/Pressure\":380,\"B1/Current\":18,\"plc_sal\":31.5,\"plc_aer\":true}",
+    "payloadType": "json",
+    "x": 160,
+    "y": 100,
+    "wires": [["e2e_eq_tags"]]
+  },
+  {
+    "id": "e2e_eq_run",
+    "type": "inject",
+    "z": "e2e_eq_tab",
+    "name": "pump running",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "payload": "{\"P1/Run\":true,\"P1/Speed\":60,\"P1/Current\":21}",
+    "payloadType": "json",
+    "x": 160,
+    "y": 220,
+    "wires": [["e2e_eq_tags"]]
+  },
+  {
+    "id": "e2e_eq_low",
+    "type": "inject",
+    "z": "e2e_eq_tab",
+    "name": "O2 5.8 (low low)",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "payload": "{\"T1/O2\":5.8}",
+    "payloadType": "json",
+    "x": 160,
+    "y": 140,
+    "wires": [["e2e_eq_tags"]]
+  },
+  {
+    "id": "e2e_eq_bad",
+    "type": "inject",
+    "z": "e2e_eq_tab",
+    "name": "O2 bad quality",
+    "props": [
+      {
+        "p": "payload"
+      },
+      {
+        "p": "quality",
+        "v": "bad",
+        "vt": "str"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "payload": "{\"T1/O2\":9.1}",
+    "payloadType": "json",
+    "x": 160,
+    "y": 180,
+    "wires": [["e2e_eq_tags"]]
+  },
+  {
+    "id": "e2e_eq_reset",
+    "type": "inject",
+    "z": "e2e_eq_tab",
+    "name": "forget outputs",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "payload": "",
+    "payloadType": "date",
+    "x": 160,
+    "y": 260,
+    "wires": [["e2e_eq_forget"]]
+  },
+  {
+    "id": "e2e_eq_store",
+    "type": "function",
+    "z": "e2e_eq_tab",
+    "name": "remember outputs",
+    "func": "const all = flow.get('eqOut') || [];\nall.push({ payload: msg.payload, topic: msg.topic, client: msg._client && msg._client.id });\nflow.set('eqOut', all.slice(-20));\nreturn null;",
+    "outputs": 1,
+    "x": 780,
+    "y": 220,
+    "wires": [[]]
+  },
+  {
+    "id": "e2e_eq_forget",
+    "type": "function",
+    "z": "e2e_eq_tab",
+    "name": "forget outputs",
+    "func": "flow.set('eqOut', []);\nreturn null;",
+    "outputs": 1,
+    "x": 400,
+    "y": 260,
+    "wires": [[]]
+  },
+  {
+    "id": "e2e_eq_http_in",
+    "type": "http in",
+    "z": "e2e_eq_tab",
+    "name": "",
+    "url": "/e2e/equipment-out",
+    "method": "get",
+    "upload": false,
+    "swaggerDoc": "",
+    "x": 130,
+    "y": 320,
+    "wires": [["e2e_eq_read"]]
+  },
+  {
+    "id": "e2e_eq_read",
+    "type": "function",
+    "z": "e2e_eq_tab",
+    "name": "outputs",
+    "func": "msg.payload = flow.get('eqOut') || [];\nreturn msg;",
+    "outputs": 1,
+    "x": 380,
+    "y": 320,
+    "wires": [["e2e_eq_http_out"]]
+  },
+  {
+    "id": "e2e_eq_http_out",
+    "type": "http response",
+    "z": "e2e_eq_tab",
+    "name": "",
+    "statusCode": "",
+    "headers": {},
+    "x": 610,
+    "y": 320,
+    "wires": []
+  }
+]

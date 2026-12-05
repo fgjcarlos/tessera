@@ -4,7 +4,7 @@
   // editor (versions-request.svelte.js); the restore itself runs there as one undoable edit and deploys.
   import Icon from '../lib/Icon.svelte';
   import PageView from './PageView.svelte';
-  import { layout, changeCount } from '../lib/layout.svelte.js';
+  import { layout, changeCount, blockedText } from '../lib/layout.svelte.js';
   import {
     versions,
     closeVersions,
@@ -103,12 +103,13 @@
     confirming = '';
     if (!done) return;
     versions.preview = null;
-    result = done.deployed
+    const restored = done.deploying || done.blocked;
+    result = restored
       ? `Restored the version of ${formatTime(v.time)}: ${done.changed} changed, ${done.recreated} recreated, ${done.removed} removed.` +
         (done.moved ? ` ${plural(done.moved, 'widget')} went to the first flow because their own flow is gone.` : '') +
-        ' Deploying…'
+        (done.blocked?.length ? ` ${blockedText(done)}` : ' Deploying…')
       : 'The dashboard already matches that version: nothing to restore.';
-    if (done.deployed) {
+    if (restored) {
       reloadState(); // the editor's answer resets the drafts, as after Apply
       timer = setTimeout(refresh, 2500); // the deploy saves a version of its own
     }
