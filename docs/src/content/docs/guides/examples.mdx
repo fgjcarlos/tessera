@@ -1,0 +1,52 @@
+---
+title: Examples
+description: "Importable Node-RED flows for Tessera, grouped by what they show: how to import them, what each one does, and how they live side by side in one dashboard."
+---
+
+Tessera ships importable flows, each one small and self-explaining: a comment node on its tab says what it shows and how to try it, and the data is simulated with `inject` and `function` nodes, so they run offline.
+
+## Import one
+
+In the Node-RED editor open **Menu → Import → Examples → @fgjcarlos/node-red-tessera**. The examples are in folders named as in the tables below; pick one, **Import**, **Deploy**, and open the page it names (the URL is in its comment and in this page).
+
+If the **Examples** entry is missing, the package is not installed in that Node-RED: see [Getting started](/tessera/getting-started/).
+
+## Import several
+
+Any combination works side by side. Node-RED runs **one dashboard** (at `/tessera`), so each example adds its pages to the top bar of the same dashboard instead of making its own: ids, page paths and tag names are unique across the examples, and an automatic test checks it. Import each example once.
+
+A few examples are about a dashboard setting (the theme, the navigation, the grid). They change it on their dashboard node and say so in their comment: when you import one of them, the setting applies to every page.
+
+## Getting started
+
+| Example                                                  | What it shows                                                                                                  |
+| -------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| Getting started                                          | A simulator feeding a stat and a chart, a slider and a button talking back.                                    |
+| Message contract                                        | `msg.payload`, `msg.ui`, the output `{ payload, topic, _client }` and a reply to one browser.                  |
+
+### Getting started
+
+One page, `/tessera/#/start`: an `inject` every second drives a simulated temperature into a **stat** and a **chart**; a **slider** sets the setpoint the simulation follows and a **button** resets it. The comments on the flow explain each wire.
+
+{/* Screenshot slot (T6): docs/public/img/examples-getting-started.jpg */}
+
+### Message contract
+
+One page, `/tessera/#/message-contract`: the three things every widget understands. A slider's `msg.payload` sets a stat; a button sends `msg.ui` to rename it; **Last output** shows what a widget sends, as JSON. Open the page in **two browser tabs**: *Reply to me* answers only the tab that clicked (the message keeps its `_client`), *Tell everyone* answers both. See [Messages](/tessera/concepts/messages/).
+
+{/* Screenshot slot (T6): docs/public/img/examples-message-contract.jpg */}
+
+## Earlier examples
+
+Four files that predate the groups, at the top level of the examples menu. They are used by the docs and the tests, so their names stay.
+
+| Example                  | What it shows                                                                                                          |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------- |
+| `tessera-demo`           | The showcase: a small plant over six pages (overview, control, batches, production, shift, media and forms).           |
+| `tessera-tags`           | A simulated PLC feeding a `tessera-tags` node, widgets bound by tag, and *No data* when the PLC stops. See [Tags](/tessera/guides/tags/). |
+| `equipment-demo`         | Eleven equipment cards of a general plant and an aquaculture tank. See [Equipment](/tessera/components/equipment/).    |
+| `tags-sample.csv`        | Known tags to import in the tags node (not a flow: it is not in the menu). See [Tags](/tessera/guides/tags/).          |
+
+## Write your own
+
+The conventions the examples follow (names, id prefixes, one dashboard, offline simulation) are in [`examples/README.md`](https://github.com/fgjcarlos/tessera/blob/main/examples/README.md) in the repository.

@@ -5,6 +5,16 @@
     "label": "tessera tags"
   },
   {
+    "id": "tags_note",
+    "type": "comment",
+    "z": "tags_tab",
+    "name": "Tags example: a simulated PLC feeds a tessera-tags node (PLC1) and the widgets bind to its tags with no input wire. Deploy and open /tessera/#/plant. Stop PLC makes the tiles show No data after 5 s; Start PLC brings them back.",
+    "info": "",
+    "x": 300,
+    "y": 30,
+    "wires": []
+  },
+  {
     "id": "tags_base",
     "type": "tessera-base",
     "title": "Tags example",

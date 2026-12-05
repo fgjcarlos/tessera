@@ -21,6 +21,8 @@ Tessera is in early development (v0.x). Expect breaking changes until 1.0.
 
 In Node-RED open **Menu → Import → Examples → @fgjcarlos/node-red-tessera → tessera-demo**, deploy, and open **http://localhost:1880/tessera**. It simulates a small plant: live values, a chart, controls, a batches table, a production page (text, status, progress, dropdown, inputs and notifications) and a shift page (date range, bar and pie charts, an alarm list and a template) and a media & forms page (a pre-filled form, an image, a camera and an embedded page, all served by the flow itself, so it works offline).
 
+Smaller examples, one per feature, are in the same menu: see [Examples](/tessera/guides/examples/).
+
 ## Your first dashboard
 
 1. Drag a **stat** node onto the workspace and open it.
@@ -72,5 +74,6 @@ If you import or deploy a flow that uses a node from a disabled group, Node-RED 
 
 - [Messages](/tessera/concepts/messages/): the full `msg.payload` / `msg.ui` contract.
 - [Layout](/tessera/concepts/layout/): sizing widgets on the grid (12 columns by default).
+- [Examples](/tessera/guides/examples/): importable flows, one per feature.
 - [Components](/tessera/components/stat/): every widget with live examples.
 - [Choose what's in your palette](#choose-whats-in-your-palette): disable the groups of nodes you don't use.
