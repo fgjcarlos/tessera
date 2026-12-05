@@ -81,7 +81,16 @@ async function deployFlows(request, flows) {
   }
 }
 
-const flows = async (request) => (await request.get('/flows')).json();
+// A read: the connection Node-RED closes while it restarts the flows after a deploy answers ECONNRESET, so it is asked again.
+const flows = async (request) => {
+  for (let tries = 1; ; tries++) {
+    try {
+      return await (await request.get('/flows')).json();
+    } catch (e) {
+      if (tries >= 3 || !/ECONNRESET/.test(e.message)) throw e;
+    }
+  }
+};
 
 // #196: the toolbar's rung depends on the window width and on the selection, so a spec cannot know
 // whether the device picker is in the bar or in the More menu at a given moment. The menu's Preview
