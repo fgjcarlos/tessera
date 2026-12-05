@@ -1,0 +1,3164 @@
+[
+  {
+    "id": "ex_wt_tab",
+    "type": "tab",
+    "label": "Water treatment"
+  },
+  {
+    "id": "ex_wt_base",
+    "type": "tessera-base",
+    "title": "Tessera examples",
+    "path": "tessera",
+    "theme": "dark",
+    "accent": "teal",
+    "nav": "topbar",
+    "gridCols": 12,
+    "rowHeight": 104
+  },
+  {
+    "id": "ex_wt_pg_overview",
+    "type": "tessera-page",
+    "base": "ex_wt_base",
+    "order": 50,
+    "layout": "screen",
+    "title": "Water plant",
+    "path": "wt-overview",
+    "uiIcon": "waves"
+  },
+  {
+    "id": "ex_wt_pg_line1",
+    "type": "tessera-page",
+    "base": "ex_wt_base",
+    "order": 51,
+    "layout": "grid",
+    "title": "Water · Line 1",
+    "path": "wt-line-1",
+    "uiIcon": "filter"
+  },
+  {
+    "id": "ex_wt_pg_line2",
+    "type": "tessera-page",
+    "base": "ex_wt_base",
+    "order": 52,
+    "layout": "grid",
+    "title": "Water · Line 2",
+    "path": "wt-line-2",
+    "uiIcon": "filter"
+  },
+  {
+    "id": "ex_wt_syn_ov",
+    "type": "tessera-synoptic",
+    "z": "ex_wt_tab",
+    "name": "",
+    "page": "ex_wt_pg_overview",
+    "order": 0,
+    "region": "main",
+    "label": "Water treatment plant",
+    "topic": "synoptic",
+    "zoom": false,
+    "diagram": {
+      "v": 1,
+      "canvas": {
+        "grid": 10,
+        "theme": "classic",
+        "w": 1400,
+        "h": 660
+      },
+      "items": [
+        {
+          "id": "title",
+          "type": "text",
+          "x": 20,
+          "y": 14,
+          "text": "Water treatment plant · click a line to open its page"
+        },
+        {
+          "id": "line1",
+          "type": "symbol",
+          "sym": "core/rectangle",
+          "x": 510,
+          "y": 10,
+          "w": 500,
+          "h": 265,
+          "click": {
+            "page": "ex_wt_pg_line1"
+          }
+        },
+        {
+          "id": "line1-t",
+          "type": "text",
+          "x": 524,
+          "y": 16,
+          "text": "LINE 1 · open page →",
+          "click": {
+            "page": "ex_wt_pg_line1"
+          }
+        },
+        {
+          "id": "line2",
+          "type": "symbol",
+          "sym": "core/rectangle",
+          "x": 510,
+          "y": 330,
+          "w": 500,
+          "h": 265,
+          "click": {
+            "page": "ex_wt_pg_line2"
+          }
+        },
+        {
+          "id": "line2-t",
+          "type": "text",
+          "x": 524,
+          "y": 336,
+          "text": "LINE 2 · open page →",
+          "click": {
+            "page": "ex_wt_pg_line2"
+          }
+        },
+        {
+          "id": "int",
+          "type": "symbol",
+          "sym": "core/tank",
+          "x": 40,
+          "y": 250,
+          "w": 80,
+          "h": 120,
+          "bind": {
+            "level": {
+              "tag": "WT/INT/Level",
+              "span": [0, 100],
+              "rules": [
+                {
+                  "op": "ge",
+                  "v": 90,
+                  "set": {
+                    "color": "alarm-2",
+                    "blink": true
+                  }
+                },
+                {
+                  "op": "ge",
+                  "v": 85,
+                  "set": {
+                    "color": "alarm-3"
+                  }
+                },
+                {
+                  "op": "le",
+                  "v": 12,
+                  "set": {
+                    "color": "alarm-2",
+                    "blink": true
+                  }
+                },
+                {
+                  "op": "le",
+                  "v": 20,
+                  "set": {
+                    "color": "alarm-3"
+                  }
+                }
+              ]
+            },
+            "value": {
+              "tag": "WT/INT/Level",
+              "fmt": {
+                "dec": 0,
+                "unit": "%"
+              }
+            }
+          }
+        },
+        {
+          "id": "int-l",
+          "type": "text",
+          "x": 36,
+          "y": 224,
+          "text": "Intake well"
+        },
+        {
+          "id": "p001",
+          "type": "symbol",
+          "sym": "core/pump",
+          "x": 170,
+          "y": 340,
+          "w": 80,
+          "h": 90,
+          "bind": {
+            "running": {
+              "tag": "WT/P001/Run"
+            },
+            "fault": {
+              "tag": "WT/P001/Fault"
+            }
+          },
+          "cmd": {
+            "action": "toggle",
+            "tag": "WT/P001/Run",
+            "confirm": "Start or stop intake pump P-001?"
+          }
+        },
+        {
+          "id": "p001-l",
+          "type": "text",
+          "x": 184,
+          "y": 434,
+          "text": "P-001"
+        },
+        {
+          "id": "p001-v",
+          "type": "value",
+          "x": 184,
+          "y": 450,
+          "bind": {
+            "value": {
+              "tag": "WT/P001/Speed",
+              "fmt": {
+                "dec": 0,
+                "unit": " %"
+              }
+            }
+          }
+        },
+        {
+          "id": "scr",
+          "type": "symbol",
+          "sym": "core/rectangle",
+          "x": 330,
+          "y": 265,
+          "w": 140,
+          "h": 70
+        },
+        {
+          "id": "scr-t",
+          "type": "text",
+          "x": 348,
+          "y": 276,
+          "text": "Screening"
+        },
+        {
+          "id": "scr-v",
+          "type": "value",
+          "x": 348,
+          "y": 300,
+          "bind": {
+            "value": {
+              "tag": "WT/INT/Flow",
+              "fmt": {
+                "dec": 0,
+                "unit": " m³/h"
+              }
+            }
+          }
+        },
+        {
+          "id": "pi-int",
+          "type": "pipe",
+          "kind": "pipe",
+          "pts": [
+            [80, 370],
+            [80, 390],
+            [170, 390]
+          ],
+          "pin": true,
+          "from": ["int", "out"],
+          "to": ["p001", "in"],
+          "bind": {
+            "flow": {
+              "tag": "WT/P001/Run"
+            }
+          }
+        },
+        {
+          "id": "pi-scr",
+          "type": "pipe",
+          "kind": "pipe",
+          "pts": [
+            [236, 345],
+            [236, 300],
+            [338.8, 300]
+          ],
+          "pin": true,
+          "from": ["p001", "out"],
+          "to": ["scr", "w"],
+          "bind": {
+            "flow": {
+              "tag": "WT/P001/Run"
+            }
+          }
+        },
+        {
+          "id": "dis",
+          "type": "symbol",
+          "sym": "core/rectangle",
+          "x": 1070,
+          "y": 265,
+          "w": 120,
+          "h": 70
+        },
+        {
+          "id": "p101",
+          "type": "symbol",
+          "sym": "core/pump",
+          "x": 540,
+          "y": 100,
+          "w": 80,
+          "h": 90,
+          "bind": {
+            "running": {
+              "tag": "WT/P101/Run"
+            },
+            "fault": {
+              "tag": "WT/P101/Fault"
+            }
+          },
+          "cmd": {
+            "action": "toggle",
+            "tag": "WT/P101/Run",
+            "confirm": "Start or stop feed pump P-101?"
+          }
+        },
+        {
+          "id": "p101-l",
+          "type": "text",
+          "x": 554,
+          "y": 194,
+          "text": "P-101"
+        },
+        {
+          "id": "cl1",
+          "type": "symbol",
+          "sym": "core/tank",
+          "x": 690,
+          "y": 70,
+          "w": 80,
+          "h": 120,
+          "bind": {
+            "level": {
+              "tag": "WT/CL1/Level",
+              "span": [0, 100],
+              "rules": [
+                {
+                  "op": "ge",
+                  "v": 90,
+                  "set": {
+                    "color": "alarm-2",
+                    "blink": true
+                  }
+                },
+                {
+                  "op": "ge",
+                  "v": 85,
+                  "set": {
+                    "color": "alarm-3"
+                  }
+                },
+                {
+                  "op": "le",
+                  "v": 22,
+                  "set": {
+                    "color": "alarm-2",
+                    "blink": true
+                  }
+                },
+                {
+                  "op": "le",
+                  "v": 30,
+                  "set": {
+                    "color": "alarm-3"
+                  }
+                }
+              ]
+            },
+            "value": {
+              "tag": "WT/CL1/Level",
+              "fmt": {
+                "dec": 0,
+                "unit": "%"
+              }
+            }
+          },
+          "click": {
+            "page": "ex_wt_pg_line1"
+          }
+        },
+        {
+          "id": "cl1-l",
+          "type": "text",
+          "x": 628,
+          "y": 58,
+          "text": "Clarifier 1"
+        },
+        {
+          "id": "fl1",
+          "type": "symbol",
+          "sym": "core/silo",
+          "x": 880,
+          "y": 60,
+          "w": 80,
+          "h": 140,
+          "bind": {
+            "level": {
+              "tag": "WT/FL1/Clog",
+              "span": [0, 100],
+              "rules": [
+                {
+                  "op": "ge",
+                  "v": 90,
+                  "set": {
+                    "color": "alarm-2",
+                    "blink": true
+                  }
+                },
+                {
+                  "op": "ge",
+                  "v": 80,
+                  "set": {
+                    "color": "alarm-3"
+                  }
+                }
+              ]
+            },
+            "value": {
+              "tag": "WT/FL1/Clog",
+              "fmt": {
+                "dec": 0,
+                "unit": "%"
+              }
+            }
+          },
+          "click": {
+            "page": "ex_wt_pg_line1"
+          }
+        },
+        {
+          "id": "fl1-l",
+          "type": "text",
+          "x": 830,
+          "y": 64,
+          "text": "Filter 1"
+        },
+        {
+          "id": "pi-in1",
+          "type": "pipe",
+          "kind": "pipe",
+          "pts": [
+            [461.3, 300],
+            [500, 300],
+            [500, 150],
+            [540, 150]
+          ],
+          "pin": true,
+          "to": ["p101", "in"],
+          "bind": {
+            "flow": {
+              "tag": "WT/P101/Run"
+            }
+          }
+        },
+        {
+          "id": "pi-p1",
+          "type": "pipe",
+          "kind": "pipe",
+          "pts": [
+            [606, 105],
+            [606, 45],
+            [730, 45],
+            [730, 70]
+          ],
+          "pin": true,
+          "from": ["p101", "out"],
+          "to": ["cl1", "in"],
+          "bind": {
+            "flow": {
+              "tag": "WT/P101/Run"
+            }
+          }
+        },
+        {
+          "id": "pi-cf1",
+          "type": "pipe",
+          "kind": "pipe",
+          "pts": [
+            [730, 190],
+            [730, 215],
+            [820, 215],
+            [820, 35],
+            [920, 35],
+            [920, 60]
+          ],
+          "pin": true,
+          "from": ["cl1", "out"],
+          "to": ["fl1", "in"],
+          "bind": {
+            "flow": {
+              "tag": "WT/FL1/Flow",
+              "span": [0, 160]
+            }
+          }
+        },
+        {
+          "id": "pi-fo1",
+          "type": "pipe",
+          "kind": "pipe",
+          "pts": [
+            [920, 200],
+            [920, 235],
+            [1040, 235],
+            [1040, 300],
+            [1077.6, 300]
+          ],
+          "pin": true,
+          "from": ["fl1", "out"],
+          "to": ["dis", "w"],
+          "bind": {
+            "flow": {
+              "tag": "WT/FL1/Flow",
+              "span": [0, 160]
+            }
+          }
+        },
+        {
+          "id": "p201",
+          "type": "symbol",
+          "sym": "core/pump",
+          "x": 540,
+          "y": 410,
+          "w": 80,
+          "h": 90,
+          "bind": {
+            "running": {
+              "tag": "WT/P201/Run"
+            },
+            "fault": {
+              "tag": "WT/P201/Fault"
+            }
+          },
+          "cmd": {
+            "action": "toggle",
+            "tag": "WT/P201/Run",
+            "confirm": "Start or stop feed pump P-201?"
+          }
+        },
+        {
+          "id": "p201-l",
+          "type": "text",
+          "x": 554,
+          "y": 504,
+          "text": "P-201"
+        },
+        {
+          "id": "cl2",
+          "type": "symbol",
+          "sym": "core/tank",
+          "x": 690,
+          "y": 380,
+          "w": 80,
+          "h": 120,
+          "bind": {
+            "level": {
+              "tag": "WT/CL2/Level",
+              "span": [0, 100],
+              "rules": [
+                {
+                  "op": "ge",
+                  "v": 90,
+                  "set": {
+                    "color": "alarm-2",
+                    "blink": true
+                  }
+                },
+                {
+                  "op": "ge",
+                  "v": 85,
+                  "set": {
+                    "color": "alarm-3"
+                  }
+                },
+                {
+                  "op": "le",
+                  "v": 22,
+                  "set": {
+                    "color": "alarm-2",
+                    "blink": true
+                  }
+                },
+                {
+                  "op": "le",
+                  "v": 30,
+                  "set": {
+                    "color": "alarm-3"
+                  }
+                }
+              ]
+            },
+            "value": {
+              "tag": "WT/CL2/Level",
+              "fmt": {
+                "dec": 0,
+                "unit": "%"
+              }
+            }
+          },
+          "click": {
+            "page": "ex_wt_pg_line2"
+          }
+        },
+        {
+          "id": "cl2-l",
+          "type": "text",
+          "x": 628,
+          "y": 368,
+          "text": "Clarifier 2"
+        },
+        {
+          "id": "fl2",
+          "type": "symbol",
+          "sym": "core/silo",
+          "x": 880,
+          "y": 370,
+          "w": 80,
+          "h": 140,
+          "bind": {
+            "level": {
+              "tag": "WT/FL2/Clog",
+              "span": [0, 100],
+              "rules": [
+                {
+                  "op": "ge",
+                  "v": 90,
+                  "set": {
+                    "color": "alarm-2",
+                    "blink": true
+                  }
+                },
+                {
+                  "op": "ge",
+                  "v": 80,
+                  "set": {
+                    "color": "alarm-3"
+                  }
+                }
+              ]
+            },
+            "value": {
+              "tag": "WT/FL2/Clog",
+              "fmt": {
+                "dec": 0,
+                "unit": "%"
+              }
+            }
+          },
+          "click": {
+            "page": "ex_wt_pg_line2"
+          }
+        },
+        {
+          "id": "fl2-l",
+          "type": "text",
+          "x": 830,
+          "y": 374,
+          "text": "Filter 2"
+        },
+        {
+          "id": "pi-in2",
+          "type": "pipe",
+          "kind": "pipe",
+          "pts": [
+            [461.3, 300],
+            [500, 300],
+            [500, 460],
+            [540, 460]
+          ],
+          "pin": true,
+          "to": ["p201", "in"],
+          "bind": {
+            "flow": {
+              "tag": "WT/P201/Run"
+            }
+          }
+        },
+        {
+          "id": "pi-p2",
+          "type": "pipe",
+          "kind": "pipe",
+          "pts": [
+            [606, 415],
+            [606, 355],
+            [730, 355],
+            [730, 380]
+          ],
+          "pin": true,
+          "from": ["p201", "out"],
+          "to": ["cl2", "in"],
+          "bind": {
+            "flow": {
+              "tag": "WT/P201/Run"
+            }
+          }
+        },
+        {
+          "id": "pi-cf2",
+          "type": "pipe",
+          "kind": "pipe",
+          "pts": [
+            [730, 500],
+            [730, 525],
+            [820, 525],
+            [820, 345],
+            [920, 345],
+            [920, 370]
+          ],
+          "pin": true,
+          "from": ["cl2", "out"],
+          "to": ["fl2", "in"],
+          "bind": {
+            "flow": {
+              "tag": "WT/FL2/Flow",
+              "span": [0, 160]
+            }
+          }
+        },
+        {
+          "id": "pi-fo2",
+          "type": "pipe",
+          "kind": "pipe",
+          "pts": [
+            [920, 510],
+            [920, 545],
+            [1040, 545],
+            [1040, 300],
+            [1077.6, 300]
+          ],
+          "pin": true,
+          "from": ["fl2", "out"],
+          "to": ["dis", "w"],
+          "bind": {
+            "flow": {
+              "tag": "WT/FL2/Flow",
+              "span": [0, 160]
+            }
+          }
+        },
+        {
+          "id": "dis-t",
+          "type": "text",
+          "x": 1082,
+          "y": 276,
+          "text": "Disinfection"
+        },
+        {
+          "id": "dis-v",
+          "type": "value",
+          "x": 1082,
+          "y": 300,
+          "bind": {
+            "value": {
+              "tag": "WT/DIS/Cl",
+              "fmt": {
+                "dec": 2,
+                "unit": " mg/L"
+              }
+            }
+          }
+        },
+        {
+          "id": "d301",
+          "type": "symbol",
+          "sym": "core/pump",
+          "x": 1085,
+          "y": 140,
+          "w": 80,
+          "h": 90,
+          "bind": {
+            "running": {
+              "tag": "WT/D301/Run"
+            },
+            "fault": {
+              "tag": "WT/D301/Fault"
+            }
+          },
+          "cmd": {
+            "action": "toggle",
+            "tag": "WT/D301/Run",
+            "confirm": "Start or stop chlorine dosing pump D-301?"
+          },
+          "flip": "v"
+        },
+        {
+          "id": "d301-l",
+          "type": "text",
+          "x": 1100,
+          "y": 122,
+          "text": "D-301"
+        },
+        {
+          "id": "pi-d301",
+          "type": "pipe",
+          "kind": "pipe",
+          "pts": [
+            [1151, 225],
+            [1151, 265]
+          ],
+          "pin": true,
+          "bind": {
+            "flow": {
+              "tag": "WT/D301/Run"
+            }
+          }
+        },
+        {
+          "id": "pi-naocl",
+          "type": "pipe",
+          "kind": "pipe",
+          "pts": [
+            [1030, 180],
+            [1085, 180]
+          ],
+          "pin": true,
+          "bind": {
+            "flow": {
+              "tag": "WT/D301/Run"
+            }
+          }
+        },
+        {
+          "id": "naocl",
+          "type": "text",
+          "x": 1018,
+          "y": 158,
+          "text": "NaOCl"
+        },
+        {
+          "id": "tw",
+          "type": "symbol",
+          "sym": "core/tank",
+          "x": 1280,
+          "y": 240,
+          "w": 80,
+          "h": 120,
+          "bind": {
+            "level": {
+              "tag": "WT/TW/Level",
+              "span": [0, 100],
+              "rules": [
+                {
+                  "op": "ge",
+                  "v": 95,
+                  "set": {
+                    "color": "alarm-2",
+                    "blink": true
+                  }
+                },
+                {
+                  "op": "ge",
+                  "v": 90,
+                  "set": {
+                    "color": "alarm-3"
+                  }
+                },
+                {
+                  "op": "le",
+                  "v": 14,
+                  "set": {
+                    "color": "alarm-2",
+                    "blink": true
+                  }
+                },
+                {
+                  "op": "le",
+                  "v": 22,
+                  "set": {
+                    "color": "alarm-3"
+                  }
+                }
+              ]
+            },
+            "value": {
+              "tag": "WT/TW/Level",
+              "fmt": {
+                "dec": 0,
+                "unit": "%"
+              }
+            }
+          }
+        },
+        {
+          "id": "tw-l",
+          "type": "text",
+          "x": 1264,
+          "y": 190,
+          "text": "Treated water"
+        },
+        {
+          "id": "tw-v",
+          "type": "value",
+          "x": 1196,
+          "y": 330,
+          "bind": {
+            "value": {
+              "tag": "WT/TW/Turb",
+              "fmt": {
+                "dec": 2,
+                "unit": " NTU"
+              }
+            }
+          }
+        },
+        {
+          "id": "pi-dis",
+          "type": "pipe",
+          "kind": "pipe",
+          "pts": [
+            [1182.6, 300],
+            [1200, 300],
+            [1200, 215],
+            [1320, 215],
+            [1320, 240]
+          ],
+          "pin": true,
+          "from": ["dis", "e"],
+          "to": ["tw", "in"],
+          "bind": {
+            "flow": {
+              "tag": "WT/FL1/Flow",
+              "span": [0, 160]
+            }
+          }
+        },
+        {
+          "id": "p301",
+          "type": "symbol",
+          "sym": "core/pump",
+          "x": 1250,
+          "y": 450,
+          "w": 80,
+          "h": 90,
+          "bind": {
+            "running": {
+              "tag": "WT/P301/Run"
+            },
+            "fault": {
+              "tag": "WT/P301/Fault"
+            }
+          },
+          "cmd": {
+            "action": "toggle",
+            "tag": "WT/P301/Run",
+            "confirm": "Start or stop distribution pump P-301?"
+          }
+        },
+        {
+          "id": "p301-l",
+          "type": "text",
+          "x": 1264,
+          "y": 544,
+          "text": "P-301"
+        },
+        {
+          "id": "p301-v",
+          "type": "value",
+          "x": 1264,
+          "y": 560,
+          "bind": {
+            "value": {
+              "tag": "WT/TW/Flow",
+              "fmt": {
+                "dec": 0,
+                "unit": " m³/h"
+              }
+            }
+          }
+        },
+        {
+          "id": "pi-tw",
+          "type": "pipe",
+          "kind": "pipe",
+          "pts": [
+            [1320, 360],
+            [1320, 395],
+            [1210, 395],
+            [1210, 500],
+            [1250, 500]
+          ],
+          "pin": true,
+          "from": ["tw", "out"],
+          "to": ["p301", "in"],
+          "bind": {
+            "flow": {
+              "tag": "WT/P301/Run"
+            }
+          }
+        },
+        {
+          "id": "pi-net",
+          "type": "pipe",
+          "kind": "pipe",
+          "pts": [
+            [1316, 455],
+            [1316, 420],
+            [1370, 420],
+            [1370, 620]
+          ],
+          "pin": true,
+          "from": ["p301", "out"],
+          "bind": {
+            "flow": {
+              "tag": "WT/P301/Run"
+            }
+          }
+        },
+        {
+          "id": "net-l",
+          "type": "text",
+          "x": 1310,
+          "y": 626,
+          "text": "To network"
+        }
+      ]
+    },
+    "width": 12,
+    "height": 6,
+    "col": 0,
+    "row": 0,
+    "x": 1000,
+    "y": 1380,
+    "wires": [["ex_wt_cmd"]],
+    "g": "ex_wt_g_ov"
+  },
+  {
+    "id": "ex_wt_l1_syn",
+    "type": "tessera-synoptic",
+    "z": "ex_wt_tab",
+    "name": "",
+    "page": "ex_wt_pg_line1",
+    "order": 0,
+    "region": "main",
+    "label": "Line 1",
+    "topic": "synoptic",
+    "zoom": false,
+    "diagram": {
+      "v": 1,
+      "canvas": {
+        "grid": 10,
+        "theme": "classic",
+        "w": 900,
+        "h": 280
+      },
+      "items": [
+        {
+          "id": "back",
+          "type": "command",
+          "x": 12,
+          "y": 10,
+          "label": "← Plant overview",
+          "cmd": {
+            "action": "goto",
+            "page": "ex_wt_pg_overview"
+          }
+        },
+        {
+          "id": "title",
+          "type": "text",
+          "x": 190,
+          "y": 17,
+          "text": "Line 1 · clarification and filtration"
+        },
+        {
+          "id": "p101",
+          "type": "symbol",
+          "sym": "core/pump",
+          "x": 40,
+          "y": 130,
+          "w": 80,
+          "h": 90,
+          "bind": {
+            "running": {
+              "tag": "WT/P101/Run"
+            },
+            "fault": {
+              "tag": "WT/P101/Fault"
+            }
+          },
+          "cmd": {
+            "action": "toggle",
+            "tag": "WT/P101/Run",
+            "confirm": "Start or stop feed pump P-101?"
+          }
+        },
+        {
+          "id": "p101-l",
+          "type": "text",
+          "x": 54,
+          "y": 224,
+          "text": "Feed P-101"
+        },
+        {
+          "id": "from",
+          "type": "text",
+          "x": 12,
+          "y": 108,
+          "text": "From screening"
+        },
+        {
+          "id": "pi-in",
+          "type": "pipe",
+          "kind": "pipe",
+          "pts": [
+            [12, 180],
+            [40, 180]
+          ],
+          "pin": true,
+          "to": ["p101", "in"],
+          "bind": {
+            "flow": {
+              "tag": "WT/P101/Run"
+            }
+          }
+        },
+        {
+          "id": "clar",
+          "type": "symbol",
+          "sym": "core/tank",
+          "x": 210,
+          "y": 90,
+          "w": 80,
+          "h": 120,
+          "bind": {
+            "level": {
+              "tag": "WT/CL1/Level",
+              "span": [0, 100],
+              "rules": [
+                {
+                  "op": "ge",
+                  "v": 90,
+                  "set": {
+                    "color": "alarm-2",
+                    "blink": true
+                  }
+                },
+                {
+                  "op": "ge",
+                  "v": 85,
+                  "set": {
+                    "color": "alarm-3"
+                  }
+                },
+                {
+                  "op": "le",
+                  "v": 22,
+                  "set": {
+                    "color": "alarm-2",
+                    "blink": true
+                  }
+                },
+                {
+                  "op": "le",
+                  "v": 30,
+                  "set": {
+                    "color": "alarm-3"
+                  }
+                }
+              ]
+            },
+            "value": {
+              "tag": "WT/CL1/Level",
+              "fmt": {
+                "dec": 0,
+                "unit": "%"
+              }
+            }
+          }
+        },
+        {
+          "id": "clar-l",
+          "type": "text",
+          "x": 296,
+          "y": 150,
+          "text": "Clarifier"
+        },
+        {
+          "id": "pi-p",
+          "type": "pipe",
+          "kind": "pipe",
+          "pts": [
+            [106, 135],
+            [106, 70],
+            [250, 70],
+            [250, 90]
+          ],
+          "pin": true,
+          "from": ["p101", "out"],
+          "to": ["clar", "in"],
+          "bind": {
+            "flow": {
+              "tag": "WT/P101/Run"
+            }
+          }
+        },
+        {
+          "id": "d101",
+          "type": "symbol",
+          "sym": "core/pump",
+          "x": 140,
+          "y": 100,
+          "w": 56,
+          "h": 63,
+          "bind": {
+            "running": {
+              "tag": "WT/D101/Run"
+            },
+            "fault": {
+              "tag": "WT/D101/Fault"
+            }
+          },
+          "cmd": {
+            "action": "toggle",
+            "tag": "WT/D101/Run",
+            "confirm": "Start or stop coagulant pump D-101?"
+          }
+        },
+        {
+          "id": "d101-l",
+          "type": "text",
+          "x": 152,
+          "y": 166,
+          "text": "D-101"
+        },
+        {
+          "id": "pi-dose",
+          "type": "pipe",
+          "kind": "pipe",
+          "pts": [
+            [186.2, 103.5],
+            [186.2, 70]
+          ],
+          "pin": true,
+          "from": ["d101", "out"],
+          "bind": {
+            "flow": {
+              "tag": "WT/D101/Run"
+            }
+          }
+        },
+        {
+          "id": "fil",
+          "type": "symbol",
+          "sym": "core/silo",
+          "x": 440,
+          "y": 90,
+          "w": 80,
+          "h": 140,
+          "bind": {
+            "level": {
+              "tag": "WT/FL1/Clog",
+              "span": [0, 100],
+              "rules": [
+                {
+                  "op": "ge",
+                  "v": 90,
+                  "set": {
+                    "color": "alarm-2",
+                    "blink": true
+                  }
+                },
+                {
+                  "op": "ge",
+                  "v": 80,
+                  "set": {
+                    "color": "alarm-3"
+                  }
+                }
+              ]
+            },
+            "value": {
+              "tag": "WT/FL1/Clog",
+              "fmt": {
+                "dec": 0,
+                "unit": "%"
+              }
+            }
+          }
+        },
+        {
+          "id": "fil-l",
+          "type": "text",
+          "x": 392,
+          "y": 150,
+          "text": "Filter"
+        },
+        {
+          "id": "pi-cf",
+          "type": "pipe",
+          "kind": "pipe",
+          "pts": [
+            [250, 210],
+            [250, 245],
+            [370, 245],
+            [370, 68],
+            [480, 68],
+            [480, 90]
+          ],
+          "pin": true,
+          "from": ["clar", "out"],
+          "to": ["fil", "in"],
+          "bind": {
+            "flow": {
+              "tag": "WT/FL1/Flow",
+              "span": [0, 160]
+            }
+          }
+        },
+        {
+          "id": "p102",
+          "type": "symbol",
+          "sym": "core/pump",
+          "x": 640,
+          "y": 100,
+          "w": 80,
+          "h": 90,
+          "bind": {
+            "running": {
+              "tag": "WT/P102/Run"
+            },
+            "fault": {
+              "tag": "WT/P102/Fault"
+            }
+          },
+          "cmd": {
+            "action": "toggle",
+            "tag": "WT/P102/Run",
+            "confirm": "Start or stop backwash pump P-102?"
+          }
+        },
+        {
+          "id": "p102-l",
+          "type": "text",
+          "x": 648,
+          "y": 194,
+          "text": "Backwash P-102"
+        },
+        {
+          "id": "pi-bw",
+          "type": "pipe",
+          "kind": "pipe",
+          "pts": [
+            [640, 150],
+            [500, 150]
+          ],
+          "pin": true,
+          "from": ["p102", "in"],
+          "bind": {
+            "flow": {
+              "tag": "WT/P102/Run"
+            }
+          }
+        },
+        {
+          "id": "valve",
+          "type": "symbol",
+          "sym": "core/valve-onoff",
+          "x": 500,
+          "y": 200,
+          "w": 60,
+          "h": 70,
+          "bind": {
+            "open": {
+              "tag": "WT/FL1/InService"
+            }
+          }
+        },
+        {
+          "id": "pi-fo",
+          "type": "pipe",
+          "kind": "pipe",
+          "pts": [
+            [480, 230],
+            [480, 250],
+            [500, 250]
+          ],
+          "pin": true,
+          "from": ["fil", "out"],
+          "to": ["valve", "in"],
+          "bind": {
+            "flow": {
+              "tag": "WT/FL1/Flow",
+              "span": [0, 160]
+            }
+          }
+        },
+        {
+          "id": "pi-out",
+          "type": "pipe",
+          "kind": "pipe",
+          "pts": [
+            [560, 250],
+            [880, 250]
+          ],
+          "pin": true,
+          "from": ["valve", "out"],
+          "bind": {
+            "flow": {
+              "tag": "WT/FL1/Flow",
+              "span": [0, 160]
+            }
+          }
+        },
+        {
+          "id": "out-l",
+          "type": "text",
+          "x": 700,
+          "y": 228,
+          "text": "To disinfection →"
+        },
+        {
+          "id": "turb-l",
+          "type": "text",
+          "x": 780,
+          "y": 90,
+          "text": "Outlet turbidity"
+        },
+        {
+          "id": "turb",
+          "type": "value",
+          "x": 780,
+          "y": 108,
+          "bind": {
+            "value": {
+              "tag": "WT/FL1/Turb",
+              "fmt": {
+                "dec": 2,
+                "unit": " NTU"
+              }
+            }
+          }
+        },
+        {
+          "id": "flow-l",
+          "type": "text",
+          "x": 780,
+          "y": 150,
+          "text": "Filtered flow"
+        },
+        {
+          "id": "flow",
+          "type": "value",
+          "x": 780,
+          "y": 168,
+          "bind": {
+            "value": {
+              "tag": "WT/FL1/Flow",
+              "fmt": {
+                "dec": 0,
+                "unit": " m³/h"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "width": 8,
+    "height": 3,
+    "col": 0,
+    "row": 0,
+    "x": 1260,
+    "y": 240,
+    "wires": [["ex_wt_cmd"]],
+    "g": "ex_wt_g_line1"
+  },
+  {
+    "id": "ex_wt_l1_alarms",
+    "type": "tessera-alarms",
+    "z": "ex_wt_tab",
+    "name": "",
+    "page": "ex_wt_pg_line1",
+    "order": 1,
+    "region": "main",
+    "label": "Line 1 alarms",
+    "topic": "alarm",
+    "maxHistory": 50,
+    "sort": "severity",
+    "blink": true,
+    "ackable": true,
+    "emptyText": "No active alarms",
+    "uiIcon": "siren",
+    "width": 4,
+    "height": 3,
+    "col": 8,
+    "row": 0,
+    "x": 1000,
+    "y": 240,
+    "wires": [[]],
+    "g": "ex_wt_g_line1"
+  },
+  {
+    "id": "ex_wt_l1_eq_feed",
+    "type": "tessera-equipment",
+    "z": "ex_wt_tab",
+    "name": "",
+    "page": "ex_wt_pg_line1",
+    "order": 2,
+    "region": "main",
+    "topic": "",
+    "kind": "pump",
+    "symbol": "",
+    "prefix": "WT/P101",
+    "tags": {},
+    "limits": {},
+    "signals": [],
+    "theme": "classic",
+    "width": 3,
+    "height": 2,
+    "label": "Feed pump P-101",
+    "col": 0,
+    "row": 3,
+    "x": 1260,
+    "y": 300,
+    "wires": [["ex_wt_cmd"]],
+    "g": "ex_wt_g_line1"
+  },
+  {
+    "id": "ex_wt_l1_eq_dose",
+    "type": "tessera-equipment",
+    "z": "ex_wt_tab",
+    "name": "",
+    "page": "ex_wt_pg_line1",
+    "order": 3,
+    "region": "main",
+    "topic": "",
+    "kind": "pump",
+    "symbol": "",
+    "prefix": "WT/D101",
+    "tags": {},
+    "limits": {},
+    "signals": [],
+    "theme": "classic",
+    "width": 3,
+    "height": 2,
+    "label": "Coagulant pump D-101",
+    "col": 3,
+    "row": 3,
+    "x": 1260,
+    "y": 360,
+    "wires": [["ex_wt_cmd"]],
+    "g": "ex_wt_g_line1"
+  },
+  {
+    "id": "ex_wt_l1_eq_clar",
+    "type": "tessera-equipment",
+    "z": "ex_wt_tab",
+    "name": "",
+    "page": "ex_wt_pg_line1",
+    "order": 4,
+    "region": "main",
+    "topic": "",
+    "kind": "custom",
+    "symbol": "tank",
+    "prefix": "WT/CL1",
+    "tags": {},
+    "limits": {},
+    "signals": [
+      {
+        "key": "Level",
+        "label": "Level",
+        "unit": "%",
+        "min": 0,
+        "max": 100,
+        "dec": 0,
+        "lolo": 15,
+        "lo": 30,
+        "hi": 85,
+        "hihi": 92,
+        "band": [45, 80],
+        "role": "main"
+      },
+      {
+        "key": "Flow",
+        "label": "Feed flow",
+        "unit": "m³/h",
+        "min": 0,
+        "max": 300,
+        "dec": 0
+      }
+    ],
+    "theme": "classic",
+    "width": 3,
+    "height": 2,
+    "label": "Clarifier 1",
+    "col": 6,
+    "row": 3,
+    "x": 1260,
+    "y": 420,
+    "wires": [],
+    "g": "ex_wt_g_line1"
+  },
+  {
+    "id": "ex_wt_l1_eq_fil",
+    "type": "tessera-equipment",
+    "z": "ex_wt_tab",
+    "name": "",
+    "page": "ex_wt_pg_line1",
+    "order": 5,
+    "region": "main",
+    "topic": "",
+    "kind": "custom",
+    "symbol": "silo",
+    "prefix": "WT/FL1",
+    "tags": {},
+    "limits": {},
+    "signals": [
+      {
+        "key": "Clog",
+        "label": "Media clogging",
+        "unit": "%",
+        "min": 0,
+        "max": 100,
+        "dec": 0,
+        "hi": 80,
+        "hihi": 92,
+        "band": [0, 70],
+        "role": "main"
+      },
+      {
+        "key": "Flow",
+        "label": "Filtered flow",
+        "unit": "m³/h",
+        "min": 0,
+        "max": 200,
+        "dec": 0
+      },
+      {
+        "key": "Turb",
+        "label": "Turbidity",
+        "unit": "NTU",
+        "min": 0,
+        "max": 1,
+        "dec": 2
+      },
+      {
+        "key": "Backwash",
+        "label": "Filter",
+        "type": "bool",
+        "texts": ["In service", "Backwashing"]
+      }
+    ],
+    "theme": "classic",
+    "width": 3,
+    "height": 2,
+    "label": "Filter 1",
+    "col": 9,
+    "row": 3,
+    "x": 1520,
+    "y": 240,
+    "wires": [],
+    "g": "ex_wt_g_line1"
+  },
+  {
+    "id": "ex_wt_l1_st_vol",
+    "type": "tessera-stat",
+    "z": "ex_wt_tab",
+    "name": "",
+    "page": "ex_wt_pg_line1",
+    "order": 6,
+    "region": "main",
+    "label": "Filtered today",
+    "topic": "",
+    "tag": "WT/FL1/Volume",
+    "decimals": 0,
+    "unit": "m³",
+    "warn": "",
+    "alarm": "",
+    "width": 3,
+    "height": 1,
+    "uiIcon": "droplets",
+    "col": 0,
+    "row": 5,
+    "x": 1520,
+    "y": 300,
+    "wires": [],
+    "g": "ex_wt_g_line1"
+  },
+  {
+    "id": "ex_wt_l1_st_bw",
+    "type": "tessera-stat",
+    "z": "ex_wt_tab",
+    "name": "",
+    "page": "ex_wt_pg_line1",
+    "order": 7,
+    "region": "main",
+    "label": "Backwashes",
+    "topic": "",
+    "tag": "WT/FL1/Backwashes",
+    "decimals": 0,
+    "unit": "",
+    "warn": "",
+    "alarm": "",
+    "width": 3,
+    "height": 1,
+    "uiIcon": "refresh-cw",
+    "col": 3,
+    "row": 5,
+    "x": 1520,
+    "y": 360,
+    "wires": [],
+    "g": "ex_wt_g_line1"
+  },
+  {
+    "id": "ex_wt_l1_st_turb",
+    "type": "tessera-stat",
+    "z": "ex_wt_tab",
+    "name": "",
+    "page": "ex_wt_pg_line1",
+    "order": 8,
+    "region": "main",
+    "label": "Outlet turbidity",
+    "topic": "",
+    "tag": "WT/FL1/Turb",
+    "decimals": 2,
+    "unit": "NTU",
+    "warn": 0.4,
+    "alarm": 1,
+    "width": 3,
+    "height": 1,
+    "uiIcon": "eye",
+    "col": 6,
+    "row": 5,
+    "x": 1520,
+    "y": 420,
+    "wires": [],
+    "g": "ex_wt_g_line1"
+  },
+  {
+    "id": "ex_wt_l1_trip",
+    "type": "tessera-button",
+    "z": "ex_wt_tab",
+    "name": "",
+    "page": "ex_wt_pg_line1",
+    "order": 9,
+    "region": "main",
+    "label": "Simulate P-101 trip",
+    "topic": "trip",
+    "variant": "outline",
+    "color": "danger",
+    "size": "md",
+    "uiIcon": "zap-off",
+    "uiIconRight": "",
+    "fullWidth": true,
+    "payload": "P101",
+    "payloadType": "str",
+    "confirm": "",
+    "width": 3,
+    "height": 1,
+    "col": 9,
+    "row": 5,
+    "x": 1000,
+    "y": 420,
+    "wires": [["ex_wt_trip"]],
+    "g": "ex_wt_g_line1"
+  },
+  {
+    "id": "ex_wt_l1_ch_a",
+    "type": "tessera-chart",
+    "z": "ex_wt_tab",
+    "name": "",
+    "page": "ex_wt_pg_line1",
+    "order": 10,
+    "region": "main",
+    "label": "Clarifier level and filter clogging",
+    "topic": "",
+    "tag": "",
+    "unit": "%",
+    "window": 300,
+    "maxPoints": 600,
+    "gaps": true,
+    "width": 6,
+    "height": 3,
+    "col": 0,
+    "row": 6,
+    "x": 1000,
+    "y": 300,
+    "wires": [[]],
+    "g": "ex_wt_g_line1"
+  },
+  {
+    "id": "ex_wt_l1_ch_b",
+    "type": "tessera-chart",
+    "z": "ex_wt_tab",
+    "name": "",
+    "page": "ex_wt_pg_line1",
+    "order": 11,
+    "region": "main",
+    "label": "Feed and filtered flow",
+    "topic": "",
+    "tag": "",
+    "unit": "m³/h",
+    "window": 300,
+    "maxPoints": 600,
+    "gaps": true,
+    "width": 6,
+    "height": 3,
+    "col": 6,
+    "row": 6,
+    "x": 1000,
+    "y": 360,
+    "wires": [[]],
+    "g": "ex_wt_g_line1"
+  },
+  {
+    "id": "ex_wt_l2_syn",
+    "type": "tessera-synoptic",
+    "z": "ex_wt_tab",
+    "name": "",
+    "page": "ex_wt_pg_line2",
+    "order": 0,
+    "region": "main",
+    "label": "Line 2",
+    "topic": "synoptic",
+    "zoom": false,
+    "diagram": {
+      "v": 1,
+      "canvas": {
+        "grid": 10,
+        "theme": "classic",
+        "w": 900,
+        "h": 280
+      },
+      "items": [
+        {
+          "id": "back",
+          "type": "command",
+          "x": 12,
+          "y": 10,
+          "label": "← Plant overview",
+          "cmd": {
+            "action": "goto",
+            "page": "ex_wt_pg_overview"
+          }
+        },
+        {
+          "id": "title",
+          "type": "text",
+          "x": 190,
+          "y": 17,
+          "text": "Line 2 · clarification and filtration"
+        },
+        {
+          "id": "p201",
+          "type": "symbol",
+          "sym": "core/pump",
+          "x": 40,
+          "y": 130,
+          "w": 80,
+          "h": 90,
+          "bind": {
+            "running": {
+              "tag": "WT/P201/Run"
+            },
+            "fault": {
+              "tag": "WT/P201/Fault"
+            }
+          },
+          "cmd": {
+            "action": "toggle",
+            "tag": "WT/P201/Run",
+            "confirm": "Start or stop feed pump P-201?"
+          }
+        },
+        {
+          "id": "p201-l",
+          "type": "text",
+          "x": 54,
+          "y": 224,
+          "text": "Feed P-201"
+        },
+        {
+          "id": "from",
+          "type": "text",
+          "x": 12,
+          "y": 108,
+          "text": "From screening"
+        },
+        {
+          "id": "pi-in",
+          "type": "pipe",
+          "kind": "pipe",
+          "pts": [
+            [12, 180],
+            [40, 180]
+          ],
+          "pin": true,
+          "to": ["p201", "in"],
+          "bind": {
+            "flow": {
+              "tag": "WT/P201/Run"
+            }
+          }
+        },
+        {
+          "id": "clar",
+          "type": "symbol",
+          "sym": "core/tank",
+          "x": 210,
+          "y": 90,
+          "w": 80,
+          "h": 120,
+          "bind": {
+            "level": {
+              "tag": "WT/CL2/Level",
+              "span": [0, 100],
+              "rules": [
+                {
+                  "op": "ge",
+                  "v": 90,
+                  "set": {
+                    "color": "alarm-2",
+                    "blink": true
+                  }
+                },
+                {
+                  "op": "ge",
+                  "v": 85,
+                  "set": {
+                    "color": "alarm-3"
+                  }
+                },
+                {
+                  "op": "le",
+                  "v": 22,
+                  "set": {
+                    "color": "alarm-2",
+                    "blink": true
+                  }
+                },
+                {
+                  "op": "le",
+                  "v": 30,
+                  "set": {
+                    "color": "alarm-3"
+                  }
+                }
+              ]
+            },
+            "value": {
+              "tag": "WT/CL2/Level",
+              "fmt": {
+                "dec": 0,
+                "unit": "%"
+              }
+            }
+          }
+        },
+        {
+          "id": "clar-l",
+          "type": "text",
+          "x": 296,
+          "y": 150,
+          "text": "Clarifier"
+        },
+        {
+          "id": "pi-p",
+          "type": "pipe",
+          "kind": "pipe",
+          "pts": [
+            [106, 135],
+            [106, 70],
+            [250, 70],
+            [250, 90]
+          ],
+          "pin": true,
+          "from": ["p201", "out"],
+          "to": ["clar", "in"],
+          "bind": {
+            "flow": {
+              "tag": "WT/P201/Run"
+            }
+          }
+        },
+        {
+          "id": "d201",
+          "type": "symbol",
+          "sym": "core/pump",
+          "x": 140,
+          "y": 100,
+          "w": 56,
+          "h": 63,
+          "bind": {
+            "running": {
+              "tag": "WT/D201/Run"
+            },
+            "fault": {
+              "tag": "WT/D201/Fault"
+            }
+          },
+          "cmd": {
+            "action": "toggle",
+            "tag": "WT/D201/Run",
+            "confirm": "Start or stop coagulant pump D-201?"
+          }
+        },
+        {
+          "id": "d201-l",
+          "type": "text",
+          "x": 152,
+          "y": 166,
+          "text": "D-201"
+        },
+        {
+          "id": "pi-dose",
+          "type": "pipe",
+          "kind": "pipe",
+          "pts": [
+            [186.2, 103.5],
+            [186.2, 70]
+          ],
+          "pin": true,
+          "from": ["d201", "out"],
+          "bind": {
+            "flow": {
+              "tag": "WT/D201/Run"
+            }
+          }
+        },
+        {
+          "id": "fil",
+          "type": "symbol",
+          "sym": "core/silo",
+          "x": 440,
+          "y": 90,
+          "w": 80,
+          "h": 140,
+          "bind": {
+            "level": {
+              "tag": "WT/FL2/Clog",
+              "span": [0, 100],
+              "rules": [
+                {
+                  "op": "ge",
+                  "v": 90,
+                  "set": {
+                    "color": "alarm-2",
+                    "blink": true
+                  }
+                },
+                {
+                  "op": "ge",
+                  "v": 80,
+                  "set": {
+                    "color": "alarm-3"
+                  }
+                }
+              ]
+            },
+            "value": {
+              "tag": "WT/FL2/Clog",
+              "fmt": {
+                "dec": 0,
+                "unit": "%"
+              }
+            }
+          }
+        },
+        {
+          "id": "fil-l",
+          "type": "text",
+          "x": 392,
+          "y": 150,
+          "text": "Filter"
+        },
+        {
+          "id": "pi-cf",
+          "type": "pipe",
+          "kind": "pipe",
+          "pts": [
+            [250, 210],
+            [250, 245],
+            [370, 245],
+            [370, 68],
+            [480, 68],
+            [480, 90]
+          ],
+          "pin": true,
+          "from": ["clar", "out"],
+          "to": ["fil", "in"],
+          "bind": {
+            "flow": {
+              "tag": "WT/FL2/Flow",
+              "span": [0, 160]
+            }
+          }
+        },
+        {
+          "id": "p202",
+          "type": "symbol",
+          "sym": "core/pump",
+          "x": 640,
+          "y": 100,
+          "w": 80,
+          "h": 90,
+          "bind": {
+            "running": {
+              "tag": "WT/P202/Run"
+            },
+            "fault": {
+              "tag": "WT/P202/Fault"
+            }
+          },
+          "cmd": {
+            "action": "toggle",
+            "tag": "WT/P202/Run",
+            "confirm": "Start or stop backwash pump P-202?"
+          }
+        },
+        {
+          "id": "p202-l",
+          "type": "text",
+          "x": 648,
+          "y": 194,
+          "text": "Backwash P-202"
+        },
+        {
+          "id": "pi-bw",
+          "type": "pipe",
+          "kind": "pipe",
+          "pts": [
+            [640, 150],
+            [500, 150]
+          ],
+          "pin": true,
+          "from": ["p202", "in"],
+          "bind": {
+            "flow": {
+              "tag": "WT/P202/Run"
+            }
+          }
+        },
+        {
+          "id": "valve",
+          "type": "symbol",
+          "sym": "core/valve-onoff",
+          "x": 500,
+          "y": 200,
+          "w": 60,
+          "h": 70,
+          "bind": {
+            "open": {
+              "tag": "WT/FL2/InService"
+            }
+          }
+        },
+        {
+          "id": "pi-fo",
+          "type": "pipe",
+          "kind": "pipe",
+          "pts": [
+            [480, 230],
+            [480, 250],
+            [500, 250]
+          ],
+          "pin": true,
+          "from": ["fil", "out"],
+          "to": ["valve", "in"],
+          "bind": {
+            "flow": {
+              "tag": "WT/FL2/Flow",
+              "span": [0, 160]
+            }
+          }
+        },
+        {
+          "id": "pi-out",
+          "type": "pipe",
+          "kind": "pipe",
+          "pts": [
+            [560, 250],
+            [880, 250]
+          ],
+          "pin": true,
+          "from": ["valve", "out"],
+          "bind": {
+            "flow": {
+              "tag": "WT/FL2/Flow",
+              "span": [0, 160]
+            }
+          }
+        },
+        {
+          "id": "out-l",
+          "type": "text",
+          "x": 700,
+          "y": 228,
+          "text": "To disinfection →"
+        },
+        {
+          "id": "turb-l",
+          "type": "text",
+          "x": 780,
+          "y": 90,
+          "text": "Outlet turbidity"
+        },
+        {
+          "id": "turb",
+          "type": "value",
+          "x": 780,
+          "y": 108,
+          "bind": {
+            "value": {
+              "tag": "WT/FL2/Turb",
+              "fmt": {
+                "dec": 2,
+                "unit": " NTU"
+              }
+            }
+          }
+        },
+        {
+          "id": "flow-l",
+          "type": "text",
+          "x": 780,
+          "y": 150,
+          "text": "Filtered flow"
+        },
+        {
+          "id": "flow",
+          "type": "value",
+          "x": 780,
+          "y": 168,
+          "bind": {
+            "value": {
+              "tag": "WT/FL2/Flow",
+              "fmt": {
+                "dec": 0,
+                "unit": " m³/h"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "width": 8,
+    "height": 3,
+    "col": 0,
+    "row": 0,
+    "x": 1260,
+    "y": 560,
+    "wires": [["ex_wt_cmd"]],
+    "g": "ex_wt_g_line2"
+  },
+  {
+    "id": "ex_wt_l2_alarms",
+    "type": "tessera-alarms",
+    "z": "ex_wt_tab",
+    "name": "",
+    "page": "ex_wt_pg_line2",
+    "order": 1,
+    "region": "main",
+    "label": "Line 2 alarms",
+    "topic": "alarm",
+    "maxHistory": 50,
+    "sort": "severity",
+    "blink": true,
+    "ackable": true,
+    "emptyText": "No active alarms",
+    "uiIcon": "siren",
+    "width": 4,
+    "height": 3,
+    "col": 8,
+    "row": 0,
+    "x": 1000,
+    "y": 560,
+    "wires": [[]],
+    "g": "ex_wt_g_line2"
+  },
+  {
+    "id": "ex_wt_l2_eq_feed",
+    "type": "tessera-equipment",
+    "z": "ex_wt_tab",
+    "name": "",
+    "page": "ex_wt_pg_line2",
+    "order": 2,
+    "region": "main",
+    "topic": "",
+    "kind": "pump",
+    "symbol": "",
+    "prefix": "WT/P201",
+    "tags": {},
+    "limits": {},
+    "signals": [],
+    "theme": "classic",
+    "width": 3,
+    "height": 2,
+    "label": "Feed pump P-201",
+    "col": 0,
+    "row": 3,
+    "x": 1260,
+    "y": 620,
+    "wires": [["ex_wt_cmd"]],
+    "g": "ex_wt_g_line2"
+  },
+  {
+    "id": "ex_wt_l2_eq_dose",
+    "type": "tessera-equipment",
+    "z": "ex_wt_tab",
+    "name": "",
+    "page": "ex_wt_pg_line2",
+    "order": 3,
+    "region": "main",
+    "topic": "",
+    "kind": "pump",
+    "symbol": "",
+    "prefix": "WT/D201",
+    "tags": {},
+    "limits": {},
+    "signals": [],
+    "theme": "classic",
+    "width": 3,
+    "height": 2,
+    "label": "Coagulant pump D-201",
+    "col": 3,
+    "row": 3,
+    "x": 1260,
+    "y": 680,
+    "wires": [["ex_wt_cmd"]],
+    "g": "ex_wt_g_line2"
+  },
+  {
+    "id": "ex_wt_l2_eq_clar",
+    "type": "tessera-equipment",
+    "z": "ex_wt_tab",
+    "name": "",
+    "page": "ex_wt_pg_line2",
+    "order": 4,
+    "region": "main",
+    "topic": "",
+    "kind": "custom",
+    "symbol": "tank",
+    "prefix": "WT/CL2",
+    "tags": {},
+    "limits": {},
+    "signals": [
+      {
+        "key": "Level",
+        "label": "Level",
+        "unit": "%",
+        "min": 0,
+        "max": 100,
+        "dec": 0,
+        "lolo": 15,
+        "lo": 30,
+        "hi": 85,
+        "hihi": 92,
+        "band": [45, 80],
+        "role": "main"
+      },
+      {
+        "key": "Flow",
+        "label": "Feed flow",
+        "unit": "m³/h",
+        "min": 0,
+        "max": 300,
+        "dec": 0
+      }
+    ],
+    "theme": "classic",
+    "width": 3,
+    "height": 2,
+    "label": "Clarifier 2",
+    "col": 6,
+    "row": 3,
+    "x": 1260,
+    "y": 740,
+    "wires": [],
+    "g": "ex_wt_g_line2"
+  },
+  {
+    "id": "ex_wt_l2_eq_fil",
+    "type": "tessera-equipment",
+    "z": "ex_wt_tab",
+    "name": "",
+    "page": "ex_wt_pg_line2",
+    "order": 5,
+    "region": "main",
+    "topic": "",
+    "kind": "custom",
+    "symbol": "silo",
+    "prefix": "WT/FL2",
+    "tags": {},
+    "limits": {},
+    "signals": [
+      {
+        "key": "Clog",
+        "label": "Media clogging",
+        "unit": "%",
+        "min": 0,
+        "max": 100,
+        "dec": 0,
+        "hi": 80,
+        "hihi": 92,
+        "band": [0, 70],
+        "role": "main"
+      },
+      {
+        "key": "Flow",
+        "label": "Filtered flow",
+        "unit": "m³/h",
+        "min": 0,
+        "max": 200,
+        "dec": 0
+      },
+      {
+        "key": "Turb",
+        "label": "Turbidity",
+        "unit": "NTU",
+        "min": 0,
+        "max": 1,
+        "dec": 2
+      },
+      {
+        "key": "Backwash",
+        "label": "Filter",
+        "type": "bool",
+        "texts": ["In service", "Backwashing"]
+      }
+    ],
+    "theme": "classic",
+    "width": 3,
+    "height": 2,
+    "label": "Filter 2",
+    "col": 9,
+    "row": 3,
+    "x": 1520,
+    "y": 560,
+    "wires": [],
+    "g": "ex_wt_g_line2"
+  },
+  {
+    "id": "ex_wt_l2_st_vol",
+    "type": "tessera-stat",
+    "z": "ex_wt_tab",
+    "name": "",
+    "page": "ex_wt_pg_line2",
+    "order": 6,
+    "region": "main",
+    "label": "Filtered today",
+    "topic": "",
+    "tag": "WT/FL2/Volume",
+    "decimals": 0,
+    "unit": "m³",
+    "warn": "",
+    "alarm": "",
+    "width": 3,
+    "height": 1,
+    "uiIcon": "droplets",
+    "col": 0,
+    "row": 5,
+    "x": 1520,
+    "y": 620,
+    "wires": [],
+    "g": "ex_wt_g_line2"
+  },
+  {
+    "id": "ex_wt_l2_st_bw",
+    "type": "tessera-stat",
+    "z": "ex_wt_tab",
+    "name": "",
+    "page": "ex_wt_pg_line2",
+    "order": 7,
+    "region": "main",
+    "label": "Backwashes",
+    "topic": "",
+    "tag": "WT/FL2/Backwashes",
+    "decimals": 0,
+    "unit": "",
+    "warn": "",
+    "alarm": "",
+    "width": 3,
+    "height": 1,
+    "uiIcon": "refresh-cw",
+    "col": 3,
+    "row": 5,
+    "x": 1520,
+    "y": 680,
+    "wires": [],
+    "g": "ex_wt_g_line2"
+  },
+  {
+    "id": "ex_wt_l2_st_turb",
+    "type": "tessera-stat",
+    "z": "ex_wt_tab",
+    "name": "",
+    "page": "ex_wt_pg_line2",
+    "order": 8,
+    "region": "main",
+    "label": "Outlet turbidity",
+    "topic": "",
+    "tag": "WT/FL2/Turb",
+    "decimals": 2,
+    "unit": "NTU",
+    "warn": 0.4,
+    "alarm": 1,
+    "width": 3,
+    "height": 1,
+    "uiIcon": "eye",
+    "col": 6,
+    "row": 5,
+    "x": 1520,
+    "y": 740,
+    "wires": [],
+    "g": "ex_wt_g_line2"
+  },
+  {
+    "id": "ex_wt_l2_trip",
+    "type": "tessera-button",
+    "z": "ex_wt_tab",
+    "name": "",
+    "page": "ex_wt_pg_line2",
+    "order": 9,
+    "region": "main",
+    "label": "Simulate P-201 trip",
+    "topic": "trip",
+    "variant": "outline",
+    "color": "danger",
+    "size": "md",
+    "uiIcon": "zap-off",
+    "uiIconRight": "",
+    "fullWidth": true,
+    "payload": "P201",
+    "payloadType": "str",
+    "confirm": "",
+    "width": 3,
+    "height": 1,
+    "col": 9,
+    "row": 5,
+    "x": 1000,
+    "y": 740,
+    "wires": [["ex_wt_trip"]],
+    "g": "ex_wt_g_line2"
+  },
+  {
+    "id": "ex_wt_l2_ch_a",
+    "type": "tessera-chart",
+    "z": "ex_wt_tab",
+    "name": "",
+    "page": "ex_wt_pg_line2",
+    "order": 10,
+    "region": "main",
+    "label": "Clarifier level and filter clogging",
+    "topic": "",
+    "tag": "",
+    "unit": "%",
+    "window": 300,
+    "maxPoints": 600,
+    "gaps": true,
+    "width": 6,
+    "height": 3,
+    "col": 0,
+    "row": 6,
+    "x": 1000,
+    "y": 620,
+    "wires": [[]],
+    "g": "ex_wt_g_line2"
+  },
+  {
+    "id": "ex_wt_l2_ch_b",
+    "type": "tessera-chart",
+    "z": "ex_wt_tab",
+    "name": "",
+    "page": "ex_wt_pg_line2",
+    "order": 11,
+    "region": "main",
+    "label": "Feed and filtered flow",
+    "topic": "",
+    "tag": "",
+    "unit": "m³/h",
+    "window": 300,
+    "maxPoints": 600,
+    "gaps": true,
+    "width": 6,
+    "height": 3,
+    "col": 6,
+    "row": 6,
+    "x": 1000,
+    "y": 680,
+    "wires": [[]],
+    "g": "ex_wt_g_line2"
+  },
+  {
+    "id": "ex_wt_tick",
+    "type": "inject",
+    "z": "ex_wt_tab",
+    "name": "every second",
+    "props": [
+      {
+        "p": "payload"
+      },
+      {
+        "p": "topic",
+        "vt": "str"
+      }
+    ],
+    "topic": "",
+    "payload": "",
+    "payloadType": "str",
+    "repeat": "1",
+    "crontab": "",
+    "once": true,
+    "onceDelay": 1,
+    "x": 160,
+    "y": 320,
+    "wires": [["ex_wt_sim"]],
+    "g": "ex_wt_g_sim"
+  },
+  {
+    "id": "ex_wt_sim",
+    "type": "function",
+    "z": "ex_wt_tab",
+    "name": "Plant simulator (replace with your PLC)",
+    "func": "// SIMULATOR: the whole plant in one function, called once a second by the inject.\n// It keeps one state object in flow context (\"wt\") and every second: reads the operator commands, runs the\n// pumps (permissives, speed, trips), balances the levels, runs the filter backwash cycle, raises or clears\n// alarms and publishes everything. Each stage is its own small balance (no pipe network): enough to look alive.\n// WITH A REAL PLC replace this node (and the inject) by your driver nodes: Modbus read, OPC UA client or\n// MQTT in. A function after them must build the SAME three things this one returns: the tags object, the\n// alarm messages and the chart points. Everything downstream stays as it is.\nlet s = flow.get('wt');\nconst first = !s;\nif (first) {\n  const pump = () => ({ cmd: true, run: false, fault: false, ft: 0, speed: 0, cur: 0 });\n  const line = (clar, clog) => ({ clar, clog, bw: 0, n: 0, vol: 0, qin: 0, qout: 0, svc: true });\n  s = { t: 0, int: 40, tw: 62, cl: 1.1, al: {}, h: {}, trip: {},\n    p: { P001: pump(), P101: pump(), D101: pump(), P102: pump(), P201: pump(), D201: pump(), P202: pump(), D301: pump(), P301: pump() },\n    l: [line(64, 18), line(66, 52)] };\n  flow.set('wt', s);\n}\nconst t = ++s.t;\nconst rnd = (a) => (Math.random() - 0.5) * a;\nconst clamp = (v, a, b) => Math.min(b, Math.max(a, v));\nconst lag = (c, target, k) => c + (target - c) * k;\nconst r1 = (v) => Math.round(v * 10) / 10;\nconst r2 = (v) => Math.round(v * 100) / 100;\n// start/stop with hysteresis: `go` starts it, `stop` stops it, in between it keeps what it was doing\nconst hy = (k, go, stop) => (s.h[k] = s.h[k] ? !stop : go);\n\n// ---- pumps: operator command (cmd) AND process permissive AND no trip -> run; the speed follows with inertia\nconst KEY = ['P001', 'P101', 'P201', 'P301', 'D101', 'D201', 'D301']; // these trip now and then, by chance\nconst drive = (id, perm, speed) => {\n  const p = s.p[id];\n  if (p.fault) { if (--p.ft <= 0) p.fault = false; } // a technician \"resets\" it after a while, so the demo never dies\n  else if (s.trip[id] || (p.run && KEY.includes(id) && Math.random() < 1 / 1500)) { p.fault = true; p.ft = 90; }\n  delete s.trip[id];\n  p.run = p.cmd && !p.fault && perm;\n  p.speed = lag(p.speed, p.run ? speed : 0, 0.25);\n  if (p.speed < 0.5) p.speed = 0;\n  p.cur = p.speed ? 2 + p.speed * 0.3 + rnd(0.6) : 0;\n};\n\n// intake: a wet well fed by the river, emptied by P-001 whose speed holds the level (a VFD loop)\nconst P = s.p;\nconst river = 0.5 * (1 + 0.2 * Math.sin(t / 70)) + rnd(0.04);\ndrive('P001', hy('P001', s.int > 25, s.int < 15), clamp(45 + (s.int - 40) * 2.5, 15, 100));\ns.int = clamp(s.int + river - P.P001.speed / 100, 0, 100);\n\n// the two treatment lines\nconst ids = [['P101', 'D101', 'P102'], ['P201', 'D201', 'P202']];\ns.l.forEach((L, i) => {\n  const [fid, did, bid] = ids[i];\n  drive(fid, hy(fid, s.tw < 85, s.tw > 92), clamp(50 + (65 - L.clar) * 3, 5, 100)); // feed pump: holds the clarifier level\n  drive(did, P[fid].run, 45);\n  drive(bid, L.bw > 0, 80);\n  L.svc = L.bw === 0; // the filter is in service unless it is being backwashed\n  const qout = L.svc && L.clar > 2 ? 0.5 : 0; // % of a tank per second, x300 = m3/h\n  L.clar = clamp(L.clar + P[fid].speed / 100 - qout + rnd(0.05), 0, 100);\n  L.qin = P[fid].speed / 100 * 300;\n  L.qout = qout * 300 + (qout ? rnd(6) : 0);\n  L.vol += (L.qout / 3600) * 20; // m3 \"today\", time compressed x20 so it moves\n  if (L.svc && qout) L.clog = Math.min(100, L.clog + 0.25);\n  if (L.svc && L.clog >= 90) { L.bw = 45; L.n++; } // backwash cycle: 45 s with the filter out of service\n  else if (L.bw > 0) { L.clog = Math.max(8, L.clog - 1.8); L.bw--; }\n  L.turb = 0.08 + L.clog * 0.004 + rnd(0.01);\n});\n\n// disinfection (chlorine dosing) and the treated water tank, emptied by the distribution pump P-301\ndrive('D301', true, 55);\ns.cl = Math.max(0, lag(s.cl, P.D301.run ? 1.1 + 0.08 * Math.sin(t / 45) : 0, 0.06) + rnd(0.02));\nconst demand = 55 + 25 * Math.sin(t / 120);\ndrive('P301', hy('P301', s.tw > 30, s.tw < 15), clamp(demand + (s.tw - 60) * 1.5, 20, 100));\ns.tw = clamp(s.tw + (s.l[0].qout + s.l[1].qout) / 300 - (P.P301.speed / 100) * 1.5, 0, 100);\nconst contact = 78 + 4 * Math.sin(t / 50);\nconst turb = (s.l[0].turb + s.l[1].turb) / 2;\n\n// ---- tags: <node name \"WT\">/<key>\nconst tag = {};\nfor (const [id, p] of Object.entries(P)) {\n  tag[id + '/Run'] = p.run; tag[id + '/Fault'] = p.fault; tag[id + '/Speed'] = Math.round(p.speed); tag[id + '/Current'] = r1(p.cur);\n}\ntag['INT/Level'] = r1(s.int); tag['INT/Flow'] = Math.round(P.P001.speed * 3);\ntag['TW/Level'] = r1(s.tw); tag['TW/Flow'] = Math.round(P.P301.speed * 4.5);\ntag['DIS/Cl'] = r2(s.cl); tag['DIS/Level'] = Math.round(contact); tag['TW/Turb'] = r2(turb);\ns.l.forEach((L, i) => {\n  const n = i + 1;\n  tag[`CL${n}/Level`] = r1(L.clar); tag[`CL${n}/Flow`] = Math.round(L.qin);\n  tag[`FL${n}/Clog`] = r1(L.clog); tag[`FL${n}/Flow`] = Math.round(L.qout); tag[`FL${n}/InService`] = L.svc; tag[`FL${n}/Backwash`] = !L.svc;\n  tag[`FL${n}/Backwashes`] = L.n; tag[`FL${n}/Volume`] = Math.round(L.vol); tag[`FL${n}/Turb`] = r2(L.turb);\n});\n\n// ---- alarms: raise on the edge, clear on the way back (with a margin, so they do not chatter)\nconst a1 = first ? [{ reset: true }] : []; // alarms for the Line 1 page (plant alarms go to both)\nconst a2 = first ? [{ reset: true }] : [];\nconst alarm = (id, on, off, severity, text, scope) => {\n  const was = !!s.al[id];\n  const now = was ? !off : on;\n  s.al[id] = now;\n  if (now === was) return;\n  const m = { payload: now ? { id, severity, text } : { id, active: false } };\n  if (scope !== 2) a1.push(m);\n  if (scope !== 1) a2.push({ ...m });\n};\n// scope 0 = the whole plant, 1 = line 1, 2 = line 2\nconst names = { P001: ['Intake pump P-001', 0], P301: ['Distribution pump P-301', 0], D301: ['Chlorine dosing pump D-301', 0],\n  P101: ['Feed pump P-101', 1], D101: ['Coagulant pump D-101', 1], P201: ['Feed pump P-201', 2], D201: ['Coagulant pump D-201', 2] };\nfor (const [id, [name, scope]] of Object.entries(names))\n  alarm(id + '-flt', P[id].fault, !P[id].fault, id[0] === 'P' ? 'critical' : 'major', `${name} tripped`, scope);\nalarm('int-hi', s.int > 85, s.int < 75, 'major', `Intake well high level (${Math.round(s.int)} %)`, 0);\nalarm('int-lo', s.int < 12, s.int > 20, 'major', `Intake well low level (${Math.round(s.int)} %)`, 0);\nalarm('tw-hi', s.tw > 90, s.tw < 82, 'major', `Treated water tank high level (${Math.round(s.tw)} %)`, 0);\nalarm('tw-lo', s.tw < 22, s.tw > 30, 'major', `Treated water tank low level (${Math.round(s.tw)} %)`, 0);\nalarm('cl-lo', s.cl < 0.5, s.cl > 0.7, 'critical', `Residual chlorine low (${r2(s.cl)} mg/L)`, 0);\ns.l.forEach((L, i) => {\n  const n = i + 1;\n  alarm(`cl${n}-hi`, L.clar > 85, L.clar < 75, 'major', `Clarifier ${n} high level (${Math.round(L.clar)} %)`, n);\n  alarm(`cl${n}-lo`, L.clar < 30, L.clar > 40, 'major', `Clarifier ${n} low level (${Math.round(L.clar)} %)`, n);\n  alarm(`fl${n}-clog`, L.clog > 80, L.clog < 70, 'minor', `Filter ${n} clogged, backwash due (${Math.round(L.clog)} %)`, n);\n});\n\n// ---- chart points, one message per series ({ topic } is the series): two charts per line page\nconst pts = (L) => [\n  [{ topic: 'Clarifier level', payload: r1(L.clar) }, { topic: 'Filter clogging', payload: r1(L.clog) }],\n  [{ topic: 'Feed flow', payload: Math.round(L.qin) }, { topic: 'Filtered flow', payload: Math.round(L.qout) }],\n];\nconst [c1a, c1b] = pts(s.l[0]);\nconst [c2a, c2b] = pts(s.l[1]);\nreturn [{ payload: tag }, a1, a2, c1a, c1b, c2a, c2b];\n",
+    "outputs": 7,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 420,
+    "y": 320,
+    "wires": [
+      ["ex_wt_tags"],
+      ["ex_wt_l1_alarms"],
+      ["ex_wt_l2_alarms"],
+      ["ex_wt_l1_ch_a"],
+      ["ex_wt_l1_ch_b"],
+      ["ex_wt_l2_ch_a"],
+      ["ex_wt_l2_ch_b"]
+    ],
+    "g": "ex_wt_g_sim"
+  },
+  {
+    "id": "ex_wt_tags",
+    "type": "tessera-tags",
+    "z": "ex_wt_tab",
+    "name": "WT",
+    "staleTimeout": 5,
+    "deadband": 0,
+    "aliases": [],
+    "tagList": [
+      {
+        "name": "P001/Run",
+        "type": "boolean",
+        "description": "Intake pump P-001: running"
+      },
+      {
+        "name": "P001/Fault",
+        "type": "boolean",
+        "description": "Intake pump P-001: tripped"
+      },
+      {
+        "name": "P001/Speed",
+        "type": "number",
+        "unit": "%",
+        "description": "Intake pump P-001: speed"
+      },
+      {
+        "name": "P001/Current",
+        "type": "number",
+        "unit": "A",
+        "description": "Intake pump P-001: motor current"
+      },
+      {
+        "name": "P101/Run",
+        "type": "boolean",
+        "description": "Feed pump P-101: running"
+      },
+      {
+        "name": "P101/Fault",
+        "type": "boolean",
+        "description": "Feed pump P-101: tripped"
+      },
+      {
+        "name": "P101/Speed",
+        "type": "number",
+        "unit": "%",
+        "description": "Feed pump P-101: speed"
+      },
+      {
+        "name": "P101/Current",
+        "type": "number",
+        "unit": "A",
+        "description": "Feed pump P-101: motor current"
+      },
+      {
+        "name": "D101/Run",
+        "type": "boolean",
+        "description": "Coagulant pump D-101: running"
+      },
+      {
+        "name": "D101/Fault",
+        "type": "boolean",
+        "description": "Coagulant pump D-101: tripped"
+      },
+      {
+        "name": "D101/Speed",
+        "type": "number",
+        "unit": "%",
+        "description": "Coagulant pump D-101: speed"
+      },
+      {
+        "name": "D101/Current",
+        "type": "number",
+        "unit": "A",
+        "description": "Coagulant pump D-101: motor current"
+      },
+      {
+        "name": "P102/Run",
+        "type": "boolean",
+        "description": "Backwash pump P-102: running"
+      },
+      {
+        "name": "P102/Fault",
+        "type": "boolean",
+        "description": "Backwash pump P-102: tripped"
+      },
+      {
+        "name": "P102/Speed",
+        "type": "number",
+        "unit": "%",
+        "description": "Backwash pump P-102: speed"
+      },
+      {
+        "name": "P102/Current",
+        "type": "number",
+        "unit": "A",
+        "description": "Backwash pump P-102: motor current"
+      },
+      {
+        "name": "P201/Run",
+        "type": "boolean",
+        "description": "Feed pump P-201: running"
+      },
+      {
+        "name": "P201/Fault",
+        "type": "boolean",
+        "description": "Feed pump P-201: tripped"
+      },
+      {
+        "name": "P201/Speed",
+        "type": "number",
+        "unit": "%",
+        "description": "Feed pump P-201: speed"
+      },
+      {
+        "name": "P201/Current",
+        "type": "number",
+        "unit": "A",
+        "description": "Feed pump P-201: motor current"
+      },
+      {
+        "name": "D201/Run",
+        "type": "boolean",
+        "description": "Coagulant pump D-201: running"
+      },
+      {
+        "name": "D201/Fault",
+        "type": "boolean",
+        "description": "Coagulant pump D-201: tripped"
+      },
+      {
+        "name": "D201/Speed",
+        "type": "number",
+        "unit": "%",
+        "description": "Coagulant pump D-201: speed"
+      },
+      {
+        "name": "D201/Current",
+        "type": "number",
+        "unit": "A",
+        "description": "Coagulant pump D-201: motor current"
+      },
+      {
+        "name": "P202/Run",
+        "type": "boolean",
+        "description": "Backwash pump P-202: running"
+      },
+      {
+        "name": "P202/Fault",
+        "type": "boolean",
+        "description": "Backwash pump P-202: tripped"
+      },
+      {
+        "name": "P202/Speed",
+        "type": "number",
+        "unit": "%",
+        "description": "Backwash pump P-202: speed"
+      },
+      {
+        "name": "P202/Current",
+        "type": "number",
+        "unit": "A",
+        "description": "Backwash pump P-202: motor current"
+      },
+      {
+        "name": "D301/Run",
+        "type": "boolean",
+        "description": "Chlorine dosing pump D-301: running"
+      },
+      {
+        "name": "D301/Fault",
+        "type": "boolean",
+        "description": "Chlorine dosing pump D-301: tripped"
+      },
+      {
+        "name": "D301/Speed",
+        "type": "number",
+        "unit": "%",
+        "description": "Chlorine dosing pump D-301: speed"
+      },
+      {
+        "name": "D301/Current",
+        "type": "number",
+        "unit": "A",
+        "description": "Chlorine dosing pump D-301: motor current"
+      },
+      {
+        "name": "P301/Run",
+        "type": "boolean",
+        "description": "Distribution pump P-301: running"
+      },
+      {
+        "name": "P301/Fault",
+        "type": "boolean",
+        "description": "Distribution pump P-301: tripped"
+      },
+      {
+        "name": "P301/Speed",
+        "type": "number",
+        "unit": "%",
+        "description": "Distribution pump P-301: speed"
+      },
+      {
+        "name": "P301/Current",
+        "type": "number",
+        "unit": "A",
+        "description": "Distribution pump P-301: motor current"
+      },
+      {
+        "name": "INT/Level",
+        "type": "number",
+        "unit": "%",
+        "description": "Intake well: level"
+      },
+      {
+        "name": "INT/Flow",
+        "type": "number",
+        "unit": "m³/h",
+        "description": "Intake well: flow"
+      },
+      {
+        "name": "TW/Level",
+        "type": "number",
+        "unit": "%",
+        "description": "Treated water tank: level"
+      },
+      {
+        "name": "TW/Flow",
+        "type": "number",
+        "unit": "m³/h",
+        "description": "Treated water tank: flow"
+      },
+      {
+        "name": "DIS/Cl",
+        "type": "number",
+        "unit": "mg/L",
+        "description": "Disinfection: residual chlorine"
+      },
+      {
+        "name": "DIS/Level",
+        "type": "number",
+        "unit": "%",
+        "description": "Disinfection: level"
+      },
+      {
+        "name": "TW/Turb",
+        "type": "number",
+        "unit": "NTU",
+        "description": "Treated water tank: turbidity"
+      },
+      {
+        "name": "CL1/Level",
+        "type": "number",
+        "unit": "%",
+        "description": "Clarifier 1: level"
+      },
+      {
+        "name": "CL1/Flow",
+        "type": "number",
+        "unit": "m³/h",
+        "description": "Clarifier 1: flow"
+      },
+      {
+        "name": "FL1/Clog",
+        "type": "number",
+        "unit": "%",
+        "description": "Filter 1: media clogging"
+      },
+      {
+        "name": "FL1/Flow",
+        "type": "number",
+        "unit": "m³/h",
+        "description": "Filter 1: flow"
+      },
+      {
+        "name": "FL1/InService",
+        "type": "boolean",
+        "description": "Filter 1: in service"
+      },
+      {
+        "name": "FL1/Backwash",
+        "type": "boolean",
+        "description": "Filter 1: backwashing"
+      },
+      {
+        "name": "FL1/Backwashes",
+        "type": "number",
+        "description": "Filter 1: backwashes since midnight"
+      },
+      {
+        "name": "FL1/Volume",
+        "type": "number",
+        "unit": "m³",
+        "description": "Filter 1: filtered volume today"
+      },
+      {
+        "name": "FL1/Turb",
+        "type": "number",
+        "unit": "NTU",
+        "description": "Filter 1: turbidity"
+      },
+      {
+        "name": "CL2/Level",
+        "type": "number",
+        "unit": "%",
+        "description": "Clarifier 2: level"
+      },
+      {
+        "name": "CL2/Flow",
+        "type": "number",
+        "unit": "m³/h",
+        "description": "Clarifier 2: flow"
+      },
+      {
+        "name": "FL2/Clog",
+        "type": "number",
+        "unit": "%",
+        "description": "Filter 2: media clogging"
+      },
+      {
+        "name": "FL2/Flow",
+        "type": "number",
+        "unit": "m³/h",
+        "description": "Filter 2: flow"
+      },
+      {
+        "name": "FL2/InService",
+        "type": "boolean",
+        "description": "Filter 2: in service"
+      },
+      {
+        "name": "FL2/Backwash",
+        "type": "boolean",
+        "description": "Filter 2: backwashing"
+      },
+      {
+        "name": "FL2/Backwashes",
+        "type": "number",
+        "description": "Filter 2: backwashes since midnight"
+      },
+      {
+        "name": "FL2/Volume",
+        "type": "number",
+        "unit": "m³",
+        "description": "Filter 2: filtered volume today"
+      },
+      {
+        "name": "FL2/Turb",
+        "type": "number",
+        "unit": "NTU",
+        "description": "Filter 2: turbidity"
+      }
+    ],
+    "x": 700,
+    "y": 160,
+    "wires": [],
+    "g": "ex_wt_g_sim"
+  },
+  {
+    "id": "ex_wt_cmd",
+    "type": "function",
+    "z": "ex_wt_tab",
+    "name": "Operator commands (replace with PLC writes)",
+    "func": "// Start and Stop reach this node from every pump faceplate (the synoptics) and every pump card (the equipment\n// widgets). They arrive in two shapes: the equipment card sends { item: 'WT/P101', action: 'start', value: true }\n// and the synoptic { item: 'p101', action: 'toggle', value: true }; both carry the wanted state in value.\nconst s = flow.get('wt');\nconst id = String(msg.payload && msg.payload.item).replace(/^WT\\//, '').toUpperCase(); // 'P101'\nif (!s || !s.p[id]) return null;\ns.p[id].cmd = !!msg.payload.value; // the simulator reads it on its next tick\nif (msg.payload.value) s.p[id].fault = false; // Start also resets a trip\n// WITH A REAL PLC: write the bit instead, e.g. a Modbus write or an OPC UA write of the pump's start command\n// (msg.payload = msg.payload.value, msg.topic = the address of the pump's start bit).\nreturn null;",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 2000,
+    "y": 400,
+    "wires": [[]],
+    "g": "ex_wt_g_cmd"
+  },
+  {
+    "id": "ex_wt_trip",
+    "type": "function",
+    "z": "ex_wt_tab",
+    "name": "Simulate a pump trip",
+    "func": "// The \"Simulate trip\" buttons send the pump id. A real PLC trips by itself: delete this node and the buttons.\nconst s = flow.get('wt');\nif (s && s.p[msg.payload]) s.trip[msg.payload] = true;\nreturn null;",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 2000,
+    "y": 720,
+    "wires": [[]],
+    "g": "ex_wt_g_cmd"
+  },
+  {
+    "id": "ex_wt_c_main",
+    "type": "comment",
+    "z": "ex_wt_tab",
+    "name": "Water treatment: a complete plant (read me)",
+    "info": "## What this is\nA complete water treatment plant, built the way you would build it for a real site: **intake → screening → clarifier → filters → disinfection → treated water tank**, two parallel treatment lines, simulated by a function node so it runs without a PLC.\n\n## Pages (all in the top bar)\n- **Water plant** (`/tessera/#/wt-overview`): the whole plant as one synoptic in the *Process screen* layout. Click the **Line 1** or **Line 2** block (or its clarifier and filter) to open that line. Click any **pump** for its faceplate and press **Start** or **Stop**: the command goes to the flow and the pump follows.\n- **Water · Line 1** and **Water · Line 2**: the line's own diagram with a **← Plant overview** link, equipment cards (feed pump, coagulant pump, clarifier, filter), counters, two trend charts and the line's **alarm list**.\n\n## What to try\n1. Open the overview and watch the levels: the filters clog, a backwash starts at 90 % (the filter goes out of service for 45 s and its clarifier fills), the pumps follow the levels.\n2. Press **Simulate P-101 trip** on the Line 1 page: the feed pump trips, the clarifier drains, **Feed pump P-101 tripped** and then **Clarifier 1 low level** appear in the alarm list. Press **Start** on the pump (card or faceplate) to reset it, or wait: a timer clears the trip after 90 s.\n3. Stop pump **P-301** (faceplate) and watch the treated water tank rise to its high-level alarm; the feed pumps stop by themselves above 92 %.\n4. **Acknowledge** alarms in the list; cleared ones move to *History*.\n\nImporting this example changes nothing in the dashboard settings, but its three pages join the top bar of `/tessera` with the other examples.",
+    "x": 340,
+    "y": 40,
+    "wires": []
+  },
+  {
+    "id": "ex_wt_c_arch",
+    "type": "comment",
+    "z": "ex_wt_tab",
+    "name": "Architecture: one tick, one tag table, no wires to the widgets",
+    "info": "## How the data flows\n`inject (1 s)` → **Plant simulator** → three kinds of output:\n\n1. **Tags** → one `tessera-tags` node named **WT**. Every reading and state is a tag (`WT/P101/Run`, `WT/CL1/Level`…). The synoptics, the equipment cards and the stats are **bound by tag**: they have no input wire. The node lists every tag (*known tags*), so a widget shows *No data* until its first value, and 5 s without messages marks a tag stale.\n2. **Alarm messages** (`{ id, severity, text }` to raise, `{ id, active: false }` to clear) → the alarm list of each line page. Plant-wide alarms go to both lists.\n3. **Chart points** (`msg.topic` = series name, `msg.payload` = value) → the four charts.\n\n**Commands** travel back: the Start and Stop of the faceplates and the pump cards end in **Operator commands**, which sets the pump's command in the simulator.\n\n## Where things are\n- The synoptic diagrams are JSON in the nodes: pipes, symbols, bindings (`running`, `fault`, `level`, `value`), rules that color a tank at its limits, `click: { page }` links between screens, `cmd` for the pump faceplate.\n- The clarifier and filter cards use the **custom** equipment kind: your own signals, one tag prefix.",
+    "x": 980,
+    "y": 40,
+    "wires": []
+  },
+  {
+    "id": "ex_wt_c_plc",
+    "type": "comment",
+    "z": "ex_wt_tab",
+    "name": "Replace the simulator with your PLC",
+    "info": "## Going live\nDelete **every tick** and **Plant simulator** and put your driver in front of the **WT** node:\n\n```\n[modbus-read / opcua-client / mqtt in] → [function: build { \"P101/Run\": true, \"CL1/Level\": 63.2, … }] → [tessera-tags WT]\n```\n\n- The keys are the tag names after `WT/`; keep them and no widget changes. If your PLC names them differently use the *Aliases* table or the *source* column of the known-tags list instead of editing the diagrams.\n- **Alarms**: from the PLC's alarm bits, a function that sends `{ id, severity, text }` on the rising edge and `{ id, active: false }` on the falling one (the simulator code shows the pattern), or let the PLC's own alarm system feed the list.\n- **Charts**: one message per sample, `msg.topic` = series.\n- **Commands**: replace the body of **Operator commands** by a write node (Modbus write, OPC UA write, MQTT out). The input is the same: `payload.item` and `payload.value`. Delete **Simulate a pump trip** and the three *Simulate trip* buttons: a real pump trips by itself.\n- The hub keeps the last value of every tag, so a browser that opens a page later sees the plant as it is.",
+    "x": 1620,
+    "y": 40,
+    "wires": []
+  },
+  {
+    "id": "ex_wt_g_sim",
+    "type": "group",
+    "z": "ex_wt_tab",
+    "name": "Simulator: replace with your PLC driver",
+    "style": {
+      "label": true,
+      "stroke": "#0070b0",
+      "fill": "#0070b015"
+    },
+    "nodes": ["ex_wt_tick", "ex_wt_sim", "ex_wt_tags"],
+    "x": 60,
+    "y": 120,
+    "w": 740,
+    "h": 240
+  },
+  {
+    "id": "ex_wt_g_line1",
+    "type": "group",
+    "z": "ex_wt_tab",
+    "name": "Water · Line 1 page",
+    "style": {
+      "label": true,
+      "stroke": "#3f8f5f",
+      "fill": "#3f8f5f15"
+    },
+    "nodes": [
+      "ex_wt_l1_syn",
+      "ex_wt_l1_alarms",
+      "ex_wt_l1_eq_feed",
+      "ex_wt_l1_eq_dose",
+      "ex_wt_l1_eq_clar",
+      "ex_wt_l1_eq_fil",
+      "ex_wt_l1_st_vol",
+      "ex_wt_l1_st_bw",
+      "ex_wt_l1_st_turb",
+      "ex_wt_l1_trip",
+      "ex_wt_l1_ch_a",
+      "ex_wt_l1_ch_b"
+    ],
+    "x": 900,
+    "y": 200,
+    "w": 720,
+    "h": 260
+  },
+  {
+    "id": "ex_wt_g_line2",
+    "type": "group",
+    "z": "ex_wt_tab",
+    "name": "Water · Line 2 page",
+    "style": {
+      "label": true,
+      "stroke": "#8f6f3f",
+      "fill": "#8f6f3f15"
+    },
+    "nodes": [
+      "ex_wt_l2_syn",
+      "ex_wt_l2_alarms",
+      "ex_wt_l2_eq_feed",
+      "ex_wt_l2_eq_dose",
+      "ex_wt_l2_eq_clar",
+      "ex_wt_l2_eq_fil",
+      "ex_wt_l2_st_vol",
+      "ex_wt_l2_st_bw",
+      "ex_wt_l2_st_turb",
+      "ex_wt_l2_trip",
+      "ex_wt_l2_ch_a",
+      "ex_wt_l2_ch_b"
+    ],
+    "x": 900,
+    "y": 520,
+    "w": 720,
+    "h": 260
+  },
+  {
+    "id": "ex_wt_g_ov",
+    "type": "group",
+    "z": "ex_wt_tab",
+    "name": "Water plant page (Process screen)",
+    "style": {
+      "label": true,
+      "stroke": "#8f3f6f",
+      "fill": "#8f3f6f15"
+    },
+    "nodes": ["ex_wt_syn_ov"],
+    "x": 900,
+    "y": 1340,
+    "w": 200,
+    "h": 80
+  },
+  {
+    "id": "ex_wt_g_cmd",
+    "type": "group",
+    "z": "ex_wt_tab",
+    "name": "Commands and test buttons",
+    "style": {
+      "label": true,
+      "stroke": "#a03030",
+      "fill": "#a0303015"
+    },
+    "nodes": ["ex_wt_cmd", "ex_wt_trip"],
+    "x": 1900,
+    "y": 360,
+    "w": 200,
+    "h": 400
+  }
+]
