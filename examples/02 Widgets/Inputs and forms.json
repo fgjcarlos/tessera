@@ -1,0 +1,578 @@
+[
+  {
+    "id": "ex_winp_tab",
+    "type": "tab",
+    "label": "Inputs and forms"
+  },
+  {
+    "id": "ex_winp_base",
+    "type": "tessera-base",
+    "title": "Tessera examples",
+    "path": "tessera",
+    "theme": "dark",
+    "accent": "teal",
+    "nav": "topbar",
+    "gridCols": 12,
+    "rowHeight": 104
+  },
+  {
+    "id": "ex_winp_page",
+    "type": "tessera-page",
+    "base": "ex_winp_base",
+    "title": "Inputs and forms",
+    "path": "w-inputs",
+    "order": 0,
+    "layout": "grid"
+  },
+  {
+    "id": "ex_winp_c1",
+    "type": "comment",
+    "name": "Inputs and forms: dropdown, input (number, text, password), date / time and form",
+    "info": "## What this shows\nThe four widgets of the *Inputs* node set. Values are checked in the browser **and again on the server**: an invalid value shows an inline error and is never sent. Each output (`{ payload, topic, _client }`) goes to a *debug* node and, formatted, to the **Last value sent** text tile.\n\n- **Dropdown** (`tessera-dropdown`): options with a typed value (text, number, boolean). *Recipe* has numeric values and more than 8 options, so it gets a search box. An *inject* replaces the options at runtime with `msg.options`.\n- **Input** (`tessera-input`): **number** with limits, unit and −/+ (try `95`, or `21,5`); **text** that must match a `pattern` (a batch code like `AB-1234`) with its own error message; **password** (never stored or shown to other browsers).\n- **Date / time** (`tessera-datetime`): the four modes `date`, `time`, `datetime` and `range`; the *Date* one has `min` / `max`.\n- **Form** (`tessera-form`): text, number, select, toggle and date fields sent **together as one message** on *Submit*. Try *Start batch* with the size empty, or `9000`.\n\n## How to try it\nDeploy and open `/tessera/#/w-inputs`. Fill the widgets and read the debug sidebar. In the editor press *inject*: **pre-fill the form** sets its fields from the flow, **lock inputs** / **unlock inputs** send `msg.ui = { disabled: true }`, **new recipes** replaces the dropdown's options, **pick manual mode** selects a value from the flow (no output, because *Pass input messages through* is off).",
+    "x": 360,
+    "y": 40,
+    "wires": [],
+    "z": "ex_winp_tab"
+  },
+  {
+    "id": "ex_winp_init",
+    "type": "inject",
+    "name": "start values (once)",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": true,
+    "onceDelay": "0.5",
+    "topic": "",
+    "payload": "",
+    "payloadType": "date",
+    "x": 140,
+    "y": 120,
+    "wires": [["ex_winp_start"]],
+    "z": "ex_winp_tab"
+  },
+  {
+    "id": "ex_winp_start",
+    "type": "function",
+    "name": "start values",
+    "func": "// Not one inject per widget: one function sends each widget its first value (output order = widgets).\nconst today = new Date().toISOString().slice(0, 10);\nreturn [\n  { payload: 'auto' },                                    // dropdown: select by value\n  { payload: 103 },                                       // numeric dropdown\n  { payload: 22 },                                        // number input\n  { payload: 'AB-1234' },                                 // text input\n  { payload: today },                                     // date\n  { payload: '14:30' },                                   // time\n  { payload: new Date().toISOString() },                  // date and time (ISO)\n  { payload: { from: today, to: today } },                // range\n  { payload: { recipe: 'R2', size: 1200, operator: 'Ana', date: today, rinse: true } }, // form: pre-fill\n  { payload: 'Nothing sent yet: change a value' },        // the text tile at the bottom\n];",
+    "outputs": 10,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 380,
+    "y": 120,
+    "wires": [
+      ["ex_winp_mode"],
+      ["ex_winp_recipe"],
+      ["ex_winp_size"],
+      ["ex_winp_code"],
+      ["ex_winp_date"],
+      ["ex_winp_time"],
+      ["ex_winp_dt"],
+      ["ex_winp_range"],
+      ["ex_winp_form"],
+      ["ex_winp_lasttext"]
+    ],
+    "z": "ex_winp_tab"
+  },
+  {
+    "id": "ex_winp_manual",
+    "type": "inject",
+    "name": "pick manual mode",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": "0.5",
+    "topic": "",
+    "payload": "manual",
+    "payloadType": "str",
+    "x": 140,
+    "y": 220,
+    "wires": [["ex_winp_mode"]],
+    "z": "ex_winp_tab"
+  },
+  {
+    "id": "ex_winp_opts",
+    "type": "inject",
+    "name": "new recipes",
+    "props": [
+      {
+        "p": "options",
+        "v": "[{\"label\":\"Dressing 250 ml\",\"value\":201,\"type\":\"num\"},{\"label\":\"Dressing 500 ml\",\"value\":202,\"type\":\"num\"},{\"label\":\"Cleaning cycle\",\"value\":299,\"type\":\"num\"}]",
+        "vt": "json"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": "0.5",
+    "topic": "",
+    "x": 140,
+    "y": 280,
+    "wires": [["ex_winp_recipe"]],
+    "z": "ex_winp_tab"
+  },
+  {
+    "id": "ex_winp_prefill",
+    "type": "inject",
+    "name": "pre-fill the form",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": "0.5",
+    "topic": "",
+    "payload": "{\"recipe\":\"R3\",\"size\":800,\"operator\":\"Marta\",\"rinse\":false}",
+    "payloadType": "json",
+    "x": 140,
+    "y": 340,
+    "wires": [["ex_winp_form"]],
+    "z": "ex_winp_tab"
+  },
+  {
+    "id": "ex_winp_lock",
+    "type": "inject",
+    "name": "lock inputs",
+    "props": [
+      {
+        "p": "ui",
+        "v": "{\"disabled\":true}",
+        "vt": "json"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": "0.5",
+    "topic": "",
+    "x": 140,
+    "y": 400,
+    "wires": [["ex_winp_mode", "ex_winp_size", "ex_winp_code", "ex_winp_form"]],
+    "z": "ex_winp_tab"
+  },
+  {
+    "id": "ex_winp_unlock",
+    "type": "inject",
+    "name": "unlock inputs",
+    "props": [
+      {
+        "p": "ui",
+        "v": "{\"disabled\":false}",
+        "vt": "json"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": "0.5",
+    "topic": "",
+    "x": 140,
+    "y": 460,
+    "wires": [["ex_winp_mode", "ex_winp_size", "ex_winp_code", "ex_winp_form"]],
+    "z": "ex_winp_tab"
+  },
+  {
+    "id": "ex_winp_last",
+    "type": "function",
+    "name": "describe what was sent",
+    "func": "// Every output is { payload, topic, _client }: show topic and payload.\nreturn { payload: msg.topic + ' → ' + JSON.stringify(msg.payload) };",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 380,
+    "y": 540,
+    "wires": [["ex_winp_lasttext"]],
+    "z": "ex_winp_tab"
+  },
+  {
+    "id": "ex_winp_mode",
+    "type": "tessera-dropdown",
+    "name": "",
+    "page": "ex_winp_page",
+    "topic": "mode",
+    "order": 1,
+    "width": 3,
+    "height": 1,
+    "region": "main",
+    "label": "Operating mode",
+    "placeholder": "Select…",
+    "uiIcon": "settings-2",
+    "passthru": false,
+    "options": [
+      {
+        "label": "Automatic",
+        "value": "auto",
+        "type": "str"
+      },
+      {
+        "label": "Manual",
+        "value": "manual",
+        "type": "str"
+      },
+      {
+        "label": "Maintenance",
+        "value": "maint",
+        "type": "str"
+      }
+    ],
+    "x": 640,
+    "y": 120,
+    "wires": [["ex_winp_dbg", "ex_winp_last"]],
+    "z": "ex_winp_tab"
+  },
+  {
+    "id": "ex_winp_recipe",
+    "type": "tessera-dropdown",
+    "name": "",
+    "page": "ex_winp_page",
+    "topic": "recipe",
+    "order": 2,
+    "width": 3,
+    "height": 1,
+    "region": "main",
+    "label": "Recipe (numeric values, searchable)",
+    "placeholder": "Pick a recipe",
+    "uiIcon": "book-open",
+    "passthru": false,
+    "options": [
+      {
+        "label": "Olive oil 0.5 L",
+        "value": "100",
+        "type": "num"
+      },
+      {
+        "label": "Olive oil 1 L",
+        "value": "101",
+        "type": "num"
+      },
+      {
+        "label": "Olive oil 5 L",
+        "value": "102",
+        "type": "num"
+      },
+      {
+        "label": "Sunflower oil 1 L",
+        "value": "103",
+        "type": "num"
+      },
+      {
+        "label": "Sunflower oil 5 L",
+        "value": "104",
+        "type": "num"
+      },
+      {
+        "label": "Vinegar 0.5 L",
+        "value": "105",
+        "type": "num"
+      },
+      {
+        "label": "Vinegar 1 L",
+        "value": "106",
+        "type": "num"
+      },
+      {
+        "label": "Dressing 250 ml",
+        "value": "107",
+        "type": "num"
+      },
+      {
+        "label": "Dressing 500 ml",
+        "value": "108",
+        "type": "num"
+      },
+      {
+        "label": "Cleaning cycle",
+        "value": "109",
+        "type": "num"
+      }
+    ],
+    "x": 640,
+    "y": 180,
+    "wires": [["ex_winp_dbg", "ex_winp_last"]],
+    "z": "ex_winp_tab"
+  },
+  {
+    "id": "ex_winp_size",
+    "type": "tessera-input",
+    "name": "",
+    "page": "ex_winp_page",
+    "topic": "setpoint",
+    "order": 3,
+    "width": 3,
+    "height": 1,
+    "region": "main",
+    "label": "Setpoint (number, 10 to 80)",
+    "mode": "number",
+    "placeholder": "",
+    "unit": "°C",
+    "min": 10,
+    "max": 80,
+    "step": 0.5,
+    "required": true,
+    "pattern": "",
+    "patternMessage": "",
+    "sendOn": "enter",
+    "uiIcon": "thermometer",
+    "passthru": false,
+    "x": 640,
+    "y": 240,
+    "wires": [["ex_winp_dbg", "ex_winp_last"]],
+    "z": "ex_winp_tab"
+  },
+  {
+    "id": "ex_winp_code",
+    "type": "tessera-input",
+    "name": "",
+    "page": "ex_winp_page",
+    "topic": "batch",
+    "order": 4,
+    "width": 3,
+    "height": 1,
+    "region": "main",
+    "label": "Batch code (text with a pattern)",
+    "mode": "text",
+    "placeholder": "AB-1234",
+    "unit": "",
+    "min": "",
+    "max": "",
+    "step": 1,
+    "required": false,
+    "pattern": "[A-Z]{2}-\\d{4}",
+    "patternMessage": "Two letters, a dash and four digits",
+    "sendOn": "change",
+    "uiIcon": "barcode",
+    "passthru": false,
+    "x": 640,
+    "y": 300,
+    "wires": [["ex_winp_dbg", "ex_winp_last"]],
+    "z": "ex_winp_tab"
+  },
+  {
+    "id": "ex_winp_pwd",
+    "type": "tessera-input",
+    "name": "",
+    "page": "ex_winp_page",
+    "topic": "pin",
+    "order": 5,
+    "width": 3,
+    "height": 1,
+    "region": "main",
+    "label": "Operator PIN (password)",
+    "mode": "password",
+    "placeholder": "",
+    "unit": "",
+    "min": "",
+    "max": "",
+    "step": 1,
+    "required": false,
+    "pattern": "\\d{4}",
+    "patternMessage": "Four digits",
+    "sendOn": "enter",
+    "uiIcon": "lock",
+    "passthru": false,
+    "x": 640,
+    "y": 360,
+    "wires": [["ex_winp_dbg", "ex_winp_last"]],
+    "z": "ex_winp_tab"
+  },
+  {
+    "id": "ex_winp_date",
+    "type": "tessera-datetime",
+    "name": "",
+    "page": "ex_winp_page",
+    "topic": "date",
+    "order": 6,
+    "width": 3,
+    "height": 1,
+    "region": "main",
+    "label": "Date (not before 2026)",
+    "mode": "date",
+    "min": "2026-01-01",
+    "max": "",
+    "required": false,
+    "uiIcon": "calendar",
+    "passthru": false,
+    "x": 640,
+    "y": 420,
+    "wires": [["ex_winp_dbg", "ex_winp_last"]],
+    "z": "ex_winp_tab"
+  },
+  {
+    "id": "ex_winp_time",
+    "type": "tessera-datetime",
+    "name": "",
+    "page": "ex_winp_page",
+    "topic": "time",
+    "order": 7,
+    "width": 3,
+    "height": 1,
+    "region": "main",
+    "label": "Time",
+    "mode": "time",
+    "min": "",
+    "max": "",
+    "required": false,
+    "uiIcon": "clock",
+    "passthru": false,
+    "x": 640,
+    "y": 480,
+    "wires": [["ex_winp_dbg", "ex_winp_last"]],
+    "z": "ex_winp_tab"
+  },
+  {
+    "id": "ex_winp_dt",
+    "type": "tessera-datetime",
+    "name": "",
+    "page": "ex_winp_page",
+    "topic": "datetime",
+    "order": 8,
+    "width": 3,
+    "height": 1,
+    "region": "main",
+    "label": "Date and time",
+    "mode": "datetime",
+    "min": "",
+    "max": "",
+    "required": false,
+    "uiIcon": "calendar-clock",
+    "passthru": false,
+    "x": 640,
+    "y": 540,
+    "wires": [["ex_winp_dbg", "ex_winp_last"]],
+    "z": "ex_winp_tab"
+  },
+  {
+    "id": "ex_winp_range",
+    "type": "tessera-datetime",
+    "name": "",
+    "page": "ex_winp_page",
+    "topic": "period",
+    "order": 9,
+    "width": 3,
+    "height": 1,
+    "region": "main",
+    "label": "Report period (range)",
+    "mode": "range",
+    "min": "",
+    "max": "",
+    "required": false,
+    "uiIcon": "calendar-range",
+    "passthru": false,
+    "x": 640,
+    "y": 600,
+    "wires": [["ex_winp_dbg", "ex_winp_last"]],
+    "z": "ex_winp_tab"
+  },
+  {
+    "id": "ex_winp_form",
+    "type": "tessera-form",
+    "name": "",
+    "page": "ex_winp_page",
+    "topic": "batch-form",
+    "order": 10,
+    "width": 6,
+    "height": 4,
+    "region": "main",
+    "label": "New batch",
+    "submitLabel": "Start batch",
+    "cancelLabel": "Cancel",
+    "resetOnSubmit": false,
+    "uiIcon": "clipboard-list",
+    "passthru": false,
+    "fields": [
+      {
+        "key": "recipe",
+        "label": "Recipe",
+        "type": "select",
+        "required": true,
+        "options": ["R1", "R2", "R3"]
+      },
+      {
+        "key": "size",
+        "label": "Batch size",
+        "type": "number",
+        "required": true,
+        "min": 1,
+        "max": 5000,
+        "value": 1200
+      },
+      {
+        "key": "operator",
+        "label": "Operator",
+        "type": "text",
+        "required": true,
+        "placeholder": "Name"
+      },
+      {
+        "key": "date",
+        "label": "Start date",
+        "type": "date"
+      },
+      {
+        "key": "rinse",
+        "label": "Rinse after",
+        "type": "toggle",
+        "value": true
+      }
+    ],
+    "x": 640,
+    "y": 660,
+    "wires": [["ex_winp_dbg", "ex_winp_last"]],
+    "z": "ex_winp_tab"
+  },
+  {
+    "id": "ex_winp_lasttext",
+    "type": "tessera-text",
+    "name": "",
+    "page": "ex_winp_page",
+    "topic": "",
+    "order": 11,
+    "width": 6,
+    "height": 1,
+    "region": "main",
+    "label": "Last value sent",
+    "size": "md",
+    "align": "left",
+    "color": "accent",
+    "markdown": false,
+    "uiIcon": "message-square",
+    "x": 900,
+    "y": 540,
+    "wires": [],
+    "z": "ex_winp_tab"
+  },
+  {
+    "id": "ex_winp_dbg",
+    "type": "debug",
+    "name": "what the widgets send",
+    "active": true,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "true",
+    "targetType": "full",
+    "x": 900,
+    "y": 460,
+    "wires": [],
+    "z": "ex_winp_tab"
+  }
+]

@@ -1,0 +1,431 @@
+[
+  {
+    "id": "ex_wdat_tab",
+    "type": "tab",
+    "label": "Data"
+  },
+  {
+    "id": "ex_wdat_base",
+    "type": "tessera-base",
+    "title": "Tessera examples",
+    "path": "tessera",
+    "theme": "dark",
+    "accent": "teal",
+    "nav": "topbar",
+    "gridCols": 12,
+    "rowHeight": 104
+  },
+  {
+    "id": "ex_wdat_page",
+    "type": "tessera-page",
+    "base": "ex_wdat_base",
+    "title": "Data",
+    "path": "w-data",
+    "order": 0,
+    "layout": "grid"
+  },
+  {
+    "id": "ex_wdat_c1",
+    "type": "comment",
+    "name": "Data: tables (replace, append, automatic columns) and the alarm list with acknowledge and history",
+    "info": "## What this shows\nThe two widgets of the *Data* node set.\n\n- **Table** (`tessera-table`): `msg.payload` is an array of objects.\n  - *Production batches*: **replace** mode, configured columns (text, number, badge, date), search, **click a row** to send it.\n  - *Events log*: **append** mode, each message is one more row (`maxRows` keeps the last 200); only the new row travels to the browsers.\n  - *Same batches, automatic columns*: no columns configured, one per property of the rows (`status` becomes a badge by itself; the `started` timestamps stay raw numbers because only a configured column can format them as dates).\n- **Alarm list** (`tessera-alarms`): follows the usual HMI life cycle. A message with an `id` **raises** an alarm, `active: false` **clears** it, `ack: true` acknowledges it from the flow. Operators press **Ack** / **Ack all**: every acknowledgement goes to the debug node. Cleared and acknowledged alarms move to the **History** tab.\n\n## Simulation\n*function* nodes build the rows and the alarms. A *C-2 compressor* alarm is raised and cleared alternately every 12 s.\n\n## How to try it\nDeploy and open `/tessera/#/w-data`. Click a batch: its row appears in the debug sidebar. Press **Ack** on an alarm, then open **History** after the alarm clears. In the editor, press *inject* on **ack P-101 from the flow**, **clear P-101**, **reset alarms** and **raise the four alarms** to see each step of the life cycle.",
+    "x": 360,
+    "y": 40,
+    "wires": [],
+    "z": "ex_wdat_tab"
+  },
+  {
+    "id": "ex_wdat_load",
+    "type": "inject",
+    "name": "load batches (once, or click)",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": true,
+    "onceDelay": "0.5",
+    "topic": "",
+    "payload": "",
+    "payloadType": "date",
+    "x": 140,
+    "y": 120,
+    "wires": [["ex_wdat_rows"]],
+    "z": "ex_wdat_tab"
+  },
+  {
+    "id": "ex_wdat_rows",
+    "type": "function",
+    "name": "last 20 batches",
+    "func": "// 20 batches, newest first. 'started' is a timestamp (the date column formats it).\nconst status = ['running', 'done', 'done', 'hold', 'done', 'done', 'fault', 'done', 'done', 'done',\n  'pending', 'done', 'done', 'done', 'stopped', 'done', 'done', 'done', 'done', 'done'];\nconst products = ['Olive oil 1 L', 'Olive oil 5 L', 'Sunflower 1 L', 'Vinegar 0.5 L', 'Dressing 250 ml'];\nconst operators = ['Ana', 'Luis', 'Marta', 'Jorge'];\nreturn { payload: status.map((s, i) => ({\n  batch: 'B-' + (2060 - i),\n  product: products[(i * 3) % 5],\n  line: 'Line ' + ((i % 3) + 1),\n  units: s === 'pending' ? 0 : 1450 - ((i * 137) % 900),\n  status: s,\n  operator: operators[i % 4],\n  started: Date.now() - i * 52 * 60000,\n})) };",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 380,
+    "y": 120,
+    "wires": [["ex_wdat_batches", "ex_wdat_auto"]],
+    "z": "ex_wdat_tab"
+  },
+  {
+    "id": "ex_wdat_tick3",
+    "type": "inject",
+    "name": "every 3 s",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "3",
+    "crontab": "",
+    "once": true,
+    "onceDelay": "0.5",
+    "topic": "",
+    "payload": "",
+    "payloadType": "date",
+    "x": 140,
+    "y": 200,
+    "wires": [["ex_wdat_log"]],
+    "z": "ex_wdat_tab"
+  },
+  {
+    "id": "ex_wdat_log",
+    "type": "function",
+    "name": "one event per tick",
+    "func": "// Append mode: one object is one more row.\nconst ev = [\n  ['Line 2', 'ok', 'Batch B-2041 started'],\n  ['Tank 3', 'warning', 'Level above 85 %'],\n  ['P-101', 'error', 'Overcurrent trip'],\n  ['Line 1', 'idle', 'Waiting for material'],\n][Math.floor(Math.random() * 4)];\nreturn { payload: { time: Date.now(), source: ev[0], level: ev[1], message: ev[2] } };",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 380,
+    "y": 200,
+    "wires": [["ex_wdat_events"]],
+    "z": "ex_wdat_tab"
+  },
+  {
+    "id": "ex_wdat_raise",
+    "type": "inject",
+    "name": "raise the four alarms (once, or click)",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": true,
+    "onceDelay": "1",
+    "topic": "",
+    "payload": "",
+    "payloadType": "date",
+    "x": 140,
+    "y": 300,
+    "wires": [["ex_wdat_four"]],
+    "z": "ex_wdat_tab"
+  },
+  {
+    "id": "ex_wdat_four",
+    "type": "function",
+    "name": "four alarms",
+    "func": "// An id raises the alarm; severity is critical, major (default), minor or info. An array sends several at once.\nreturn { payload: [\n  { id: 'P-101', severity: 'critical', text: 'Pump P-101 overload trip' },\n  { id: 'T-3', severity: 'major', text: 'Tank T-3 high level (92 %)' },\n  { id: 'V-12', severity: 'minor', text: 'Valve V-12 slow to open' },\n  { id: 'M-4', severity: 'info', text: 'Mixer M-4 maintenance due' },\n] };",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 380,
+    "y": 300,
+    "wires": [["ex_wdat_alarms"]],
+    "z": "ex_wdat_tab"
+  },
+  {
+    "id": "ex_wdat_tick12",
+    "type": "inject",
+    "name": "every 12 s",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "12",
+    "crontab": "",
+    "once": true,
+    "onceDelay": "6",
+    "topic": "",
+    "payload": "",
+    "payloadType": "date",
+    "x": 140,
+    "y": 380,
+    "wires": [["ex_wdat_cycle"]],
+    "z": "ex_wdat_tab"
+  },
+  {
+    "id": "ex_wdat_cycle",
+    "type": "function",
+    "name": "C-2 comes and goes",
+    "func": "// Raises C-2, then clears it on the next tick: a PLC bit that rises and falls.\nconst on = !(flow.get('c2') ?? false);\nflow.set('c2', on);\nreturn { payload: on ? { id: 'C-2', severity: 'major', text: 'Compressor C-2 low pressure' } : { id: 'C-2', active: false } };",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 380,
+    "y": 380,
+    "wires": [["ex_wdat_alarms"]],
+    "z": "ex_wdat_tab"
+  },
+  {
+    "id": "ex_wdat_ack",
+    "type": "inject",
+    "name": "ack P-101 from the flow",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": "0.5",
+    "topic": "",
+    "payload": "{\"id\":\"P-101\",\"ack\":true}",
+    "payloadType": "json",
+    "x": 140,
+    "y": 460,
+    "wires": [["ex_wdat_alarms"]],
+    "z": "ex_wdat_tab"
+  },
+  {
+    "id": "ex_wdat_clear",
+    "type": "inject",
+    "name": "clear P-101",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": "0.5",
+    "topic": "",
+    "payload": "{\"id\":\"P-101\",\"active\":false}",
+    "payloadType": "json",
+    "x": 140,
+    "y": 520,
+    "wires": [["ex_wdat_alarms"]],
+    "z": "ex_wdat_tab"
+  },
+  {
+    "id": "ex_wdat_reset",
+    "type": "inject",
+    "name": "reset alarms",
+    "props": [
+      {
+        "p": "reset",
+        "v": "true",
+        "vt": "bool"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": "0.5",
+    "topic": "",
+    "x": 140,
+    "y": 580,
+    "wires": [["ex_wdat_alarms"]],
+    "z": "ex_wdat_tab"
+  },
+  {
+    "id": "ex_wdat_batches",
+    "type": "tessera-table",
+    "name": "",
+    "page": "ex_wdat_page",
+    "topic": "batch",
+    "order": 1,
+    "width": 12,
+    "height": 4,
+    "region": "main",
+    "label": "Production batches (replace mode, click a row)",
+    "uiIcon": "package",
+    "columns": [
+      {
+        "key": "batch",
+        "title": "Batch",
+        "format": "text",
+        "align": "left",
+        "width": 100
+      },
+      {
+        "key": "product",
+        "title": "Product",
+        "format": "text",
+        "align": "left"
+      },
+      {
+        "key": "line",
+        "title": "Line",
+        "format": "text",
+        "align": "left",
+        "width": 90
+      },
+      {
+        "key": "units",
+        "title": "Units",
+        "format": "number",
+        "align": "right",
+        "width": 100
+      },
+      {
+        "key": "status",
+        "title": "Status",
+        "format": "badge",
+        "align": "left",
+        "width": 110
+      },
+      {
+        "key": "operator",
+        "title": "Operator",
+        "format": "text",
+        "align": "left",
+        "width": 100
+      },
+      {
+        "key": "started",
+        "title": "Started",
+        "format": "date",
+        "align": "left",
+        "width": 180
+      }
+    ],
+    "mode": "replace",
+    "maxRows": 500,
+    "search": true,
+    "clickable": true,
+    "emptyText": "",
+    "x": 640,
+    "y": 120,
+    "wires": [["ex_wdat_dbg"]],
+    "z": "ex_wdat_tab"
+  },
+  {
+    "id": "ex_wdat_events",
+    "type": "tessera-table",
+    "name": "",
+    "page": "ex_wdat_page",
+    "topic": "event",
+    "order": 2,
+    "width": 6,
+    "height": 3,
+    "region": "main",
+    "label": "Events log (append mode)",
+    "uiIcon": "scroll-text",
+    "columns": [
+      {
+        "key": "time",
+        "title": "Time",
+        "format": "date",
+        "align": "left",
+        "width": 170
+      },
+      {
+        "key": "source",
+        "title": "Source",
+        "format": "text",
+        "align": "left",
+        "width": 90
+      },
+      {
+        "key": "level",
+        "title": "Level",
+        "format": "badge",
+        "align": "left",
+        "width": 90
+      },
+      {
+        "key": "message",
+        "title": "Message",
+        "format": "text",
+        "align": "left"
+      }
+    ],
+    "mode": "append",
+    "maxRows": 200,
+    "search": false,
+    "clickable": false,
+    "emptyText": "Waiting for events",
+    "x": 640,
+    "y": 200,
+    "wires": [["ex_wdat_dbg"]],
+    "z": "ex_wdat_tab"
+  },
+  {
+    "id": "ex_wdat_auto",
+    "type": "tessera-table",
+    "name": "",
+    "page": "ex_wdat_page",
+    "topic": "auto",
+    "order": 3,
+    "width": 6,
+    "height": 3,
+    "region": "main",
+    "label": "Same batches, automatic columns",
+    "uiIcon": "table",
+    "columns": [],
+    "mode": "replace",
+    "maxRows": 500,
+    "search": true,
+    "clickable": true,
+    "emptyText": "",
+    "x": 640,
+    "y": 280,
+    "wires": [["ex_wdat_dbg"]],
+    "z": "ex_wdat_tab"
+  },
+  {
+    "id": "ex_wdat_alarms",
+    "type": "tessera-alarms",
+    "name": "",
+    "page": "ex_wdat_page",
+    "topic": "alarm",
+    "order": 4,
+    "width": 12,
+    "height": 4,
+    "region": "main",
+    "label": "Packing line alarms",
+    "uiIcon": "siren",
+    "maxHistory": 50,
+    "sort": "severity",
+    "blink": true,
+    "ackable": true,
+    "emptyText": "No active alarms",
+    "x": 640,
+    "y": 380,
+    "wires": [["ex_wdat_dbg"]],
+    "z": "ex_wdat_tab"
+  },
+  {
+    "id": "ex_wdat_dbg",
+    "type": "debug",
+    "name": "clicked row / acknowledged alarm",
+    "active": true,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "true",
+    "targetType": "full",
+    "x": 900,
+    "y": 280,
+    "wires": [],
+    "z": "ex_wdat_tab"
+  }
+]
