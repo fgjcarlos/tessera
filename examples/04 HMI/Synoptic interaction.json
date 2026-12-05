@@ -1,0 +1,595 @@
+[
+  {
+    "id": "ex_hsyni_tab",
+    "type": "tab",
+    "label": "Synoptic interaction"
+  },
+  {
+    "id": "ex_hsyni_base",
+    "type": "tessera-base",
+    "title": "Tessera examples",
+    "path": "tessera",
+    "theme": "dark",
+    "accent": "teal",
+    "nav": "topbar",
+    "gridCols": 12,
+    "rowHeight": 104
+  },
+  {
+    "id": "ex_hsyni_overview",
+    "type": "tessera-page",
+    "base": "ex_hsyni_base",
+    "title": "Plant overview",
+    "path": "h-plant-overview",
+    "order": 42,
+    "layout": "grid"
+  },
+  {
+    "id": "ex_hsyni_detail",
+    "type": "tessera-page",
+    "base": "ex_hsyni_base",
+    "title": "Line detail",
+    "path": "h-line-detail",
+    "order": 43,
+    "layout": "grid"
+  },
+  {
+    "id": "ex_hsyni_c1",
+    "type": "comment",
+    "name": "Synoptic interaction: commands into the flow, the faceplate, the click options, page links and zoom",
+    "info": "## What this shows\nTwo pages that link to each other, and every way a symbol can react to a click (`click` on the item):\n\n| Item | `click` | What happens |\n|---|---|---|\n| Tank | `{ page }` | a **link**: goes to *Line detail* |\n| Pump | `auto` (default) | has bound tags, so it opens its **faceplate** (state, trend, **Start** and **Stop** with confirmation); one click never starts a pump |\n| Valve | `command` | sends its command at once (after confirming) |\n| Motor | `none` | does nothing |\n| Fan | `faceplate` | opens the faceplate, which has no buttons because the fan has no command |\n\nThe **command** buttons at the bottom: *Set tank level…* (`set`, the operator types a number between 0 and 100), *Acknowledge* (`pulse`: `true`, then `false` after 500 ms) and *Line detail →* (a link, nothing is sent).\n\nEvery command arrives on the **output of the synoptic** as `{ payload: { item, action, value }, topic: 'synoptic', _client }`. The *command handler* function receives them from both pages, stores them as the simulator's state and prints the last one in **Last command**. This is where a real flow writes to the PLC; Tessera sends nothing to a device by itself.\n\n*Line detail* is bigger than its tile and has the **zoom** option on: wheel, pinch or the buttons zoom, drag pans, double-click fits it again. A **← Plant overview** button links back.\n\n## How to try it\nDeploy and open `/tessera/#/h-plant-overview`.\n\n1. Click the pump, then **Stop**: the pump and its pipes stop; **Last command** shows `p101 · toggle → false`.\n2. Click the valve (confirm): it switches at once. Click the motor: nothing.\n3. Press *Set tank level…* and type 20: the level goes there and stays until you set another.\n4. Click the tank (or *Line detail →*) to open the detail page; use the back button to return.",
+    "x": 400,
+    "y": 40,
+    "wires": [],
+    "z": "ex_hsyni_tab"
+  },
+  {
+    "id": "ex_hsyni_tick",
+    "type": "inject",
+    "name": "every 1 s",
+    "props": [],
+    "repeat": "1",
+    "once": true,
+    "onceDelay": "0.5",
+    "topic": "",
+    "x": 140,
+    "y": 120,
+    "wires": [["ex_hsyni_sim"]],
+    "z": "ex_hsyni_tab"
+  },
+  {
+    "id": "ex_hsyni_sim",
+    "type": "function",
+    "name": "simulated line",
+    "func": "// Keys of the tags node HNAV1. The pump, the valve and the tank level follow the commands saved by the handler.\nconst n = (context.get('n') || 0) + 1;\ncontext.set('n', n);\nconst goal = flow.get('level') ?? 55 + 25 * Math.sin(n / 15); // a typed level wins until the next one\nconst lvl = (context.get('lvl') ?? goal) + (goal - (context.get('lvl') ?? goal)) * 0.15;\ncontext.set('lvl', lvl);\nconst p1 = flow.get('p101') !== false;\nconst wob = (k) => Math.sin(n / k);\nreturn { payload: {\n  T1_Level: +lvl.toFixed(1),\n  T2_Level: +(45 + 20 * wob(11)).toFixed(1),\n  P1_Run: p1,\n  P1_Flow: p1 ? +(8 + 2 * wob(4)).toFixed(1) : 0,\n  V1_Open: flow.get('v101') !== false,\n  M1_Run: n % 40 < 30,\n  F1_Run: n % 25 < 15,\n  E1_TempIn: p1 ? +(85 + 5 * wob(6)).toFixed(1) : 25,\n  E1_TempOut: p1 ? +(52 + 3 * wob(6)).toFixed(1) : 25,\n} };",
+    "outputs": 1,
+    "x": 380,
+    "y": 120,
+    "wires": [["ex_hsyni_tags"]],
+    "z": "ex_hsyni_tab"
+  },
+  {
+    "id": "ex_hsyni_ctl",
+    "type": "function",
+    "name": "command handler",
+    "func": "// A command from either synoptic: { item, action, value } (item is the id of the diagram item that was clicked).\n// Here the simulator just remembers it; a real flow would write the value to the PLC.\nconst c = msg.payload;\nif (c.item === 'p101' || c.item === 'v101') flow.set(c.item, c.value); // toggle: value is the new state\nif (c.item === 'setlvl') flow.set('level', c.value);\nreturn { payload: c.item + ' · ' + c.action + ' → ' + c.value };",
+    "outputs": 1,
+    "x": 380,
+    "y": 240,
+    "wires": [["ex_hsyni_last"]],
+    "z": "ex_hsyni_tab"
+  },
+  {
+    "id": "ex_hsyni_tags",
+    "type": "tessera-tags",
+    "name": "HNAV1",
+    "staleTimeout": 5,
+    "deadband": 0,
+    "aliases": [],
+    "tagList": [],
+    "x": 600,
+    "y": 120,
+    "wires": [],
+    "z": "ex_hsyni_tab"
+  },
+  {
+    "id": "ex_hsyni_syn",
+    "type": "tessera-synoptic",
+    "page": "ex_hsyni_overview",
+    "order": 0,
+    "col": 0,
+    "row": 0,
+    "width": 8,
+    "height": 4,
+    "region": "main",
+    "label": "Plant overview",
+    "topic": "synoptic",
+    "diagram": {
+      "v": 1,
+      "canvas": {
+        "w": 620,
+        "h": 340,
+        "grid": 10,
+        "theme": "classic"
+      },
+      "items": [
+        {
+          "id": "title",
+          "type": "text",
+          "x": 20,
+          "y": 20,
+          "text": "Plant overview: click what you see"
+        },
+        {
+          "id": "t101",
+          "type": "symbol",
+          "sym": "core/tank",
+          "x": 20,
+          "y": 50,
+          "w": 80,
+          "h": 120,
+          "click": {
+            "page": "ex_hsyni_detail"
+          },
+          "bind": {
+            "level": {
+              "tag": "HNAV1/T1_Level",
+              "span": [0, 100]
+            },
+            "value": {
+              "tag": "HNAV1/T1_Level",
+              "fmt": {
+                "dec": 0,
+                "unit": "%"
+              }
+            }
+          }
+        },
+        {
+          "id": "p101",
+          "type": "symbol",
+          "sym": "core/pump",
+          "x": 150,
+          "y": 170,
+          "w": 80,
+          "h": 90,
+          "bind": {
+            "running": {
+              "tag": "HNAV1/P1_Run"
+            },
+            "value": {
+              "tag": "HNAV1/P1_Flow",
+              "fmt": {
+                "dec": 1,
+                "unit": "m³/h"
+              }
+            }
+          },
+          "cmd": {
+            "action": "toggle",
+            "tag": "HNAV1/P1_Run",
+            "confirm": "Switch pump P-1?"
+          }
+        },
+        {
+          "id": "l1",
+          "type": "text",
+          "x": 150,
+          "y": 274,
+          "text": "click: auto → faceplate"
+        },
+        {
+          "id": "v101",
+          "type": "symbol",
+          "sym": "core/valve",
+          "x": 270,
+          "y": 70,
+          "w": 60,
+          "h": 70,
+          "click": "command",
+          "bind": {
+            "open": {
+              "tag": "HNAV1/V1_Open"
+            }
+          },
+          "cmd": {
+            "action": "toggle",
+            "tag": "HNAV1/V1_Open",
+            "confirm": "Switch valve V-1?"
+          }
+        },
+        {
+          "id": "l2",
+          "type": "text",
+          "x": 250,
+          "y": 160,
+          "text": "click: command"
+        },
+        {
+          "id": "m101",
+          "type": "symbol",
+          "sym": "core/motor",
+          "x": 400,
+          "y": 50,
+          "w": 80,
+          "h": 90,
+          "click": "none",
+          "bind": {
+            "running": {
+              "tag": "HNAV1/M1_Run"
+            }
+          }
+        },
+        {
+          "id": "l3",
+          "type": "text",
+          "x": 400,
+          "y": 156,
+          "text": "click: none"
+        },
+        {
+          "id": "f101",
+          "type": "symbol",
+          "sym": "core/fan",
+          "x": 520,
+          "y": 50,
+          "w": 80,
+          "h": 90,
+          "click": "faceplate",
+          "bind": {
+            "running": {
+              "tag": "HNAV1/F1_Run"
+            }
+          }
+        },
+        {
+          "id": "l4",
+          "type": "text",
+          "x": 510,
+          "y": 156,
+          "text": "click: faceplate"
+        },
+        {
+          "id": "pi1",
+          "type": "pipe",
+          "kind": "pipe",
+          "pts": [
+            [60, 170],
+            [60, 220],
+            [150, 220]
+          ],
+          "from": ["t101", "out"],
+          "to": ["p101", "in"],
+          "bind": {
+            "flow": {
+              "tag": "HNAV1/P1_Run"
+            }
+          }
+        },
+        {
+          "id": "pi2",
+          "type": "pipe",
+          "kind": "pipe",
+          "pts": [
+            [216, 175],
+            [216, 120],
+            [270, 120]
+          ],
+          "from": ["p101", "out"],
+          "to": ["v101", "in"],
+          "bind": {
+            "flow": {
+              "tag": "HNAV1/P1_Run"
+            }
+          }
+        },
+        {
+          "id": "setlvl",
+          "type": "command",
+          "x": 400,
+          "y": 230,
+          "label": "Set tank level…",
+          "cmd": {
+            "action": "set",
+            "ask": "number",
+            "min": 0,
+            "max": 100,
+            "confirm": "Send the new level?"
+          }
+        },
+        {
+          "id": "ack",
+          "type": "command",
+          "x": 400,
+          "y": 270,
+          "label": "Acknowledge (pulse)",
+          "cmd": {
+            "action": "pulse",
+            "value": true,
+            "ms": 500
+          }
+        },
+        {
+          "id": "go",
+          "type": "command",
+          "x": 20,
+          "y": 300,
+          "label": "Line detail →",
+          "click": {
+            "page": "ex_hsyni_detail"
+          }
+        }
+      ]
+    },
+    "x": 760,
+    "y": 120,
+    "wires": [["ex_hsyni_ctl"]],
+    "z": "ex_hsyni_tab"
+  },
+  {
+    "id": "ex_hsyni_last",
+    "type": "tessera-text",
+    "page": "ex_hsyni_overview",
+    "order": 1,
+    "col": 8,
+    "row": 0,
+    "width": 4,
+    "height": 1,
+    "region": "main",
+    "label": "Last command",
+    "size": "md",
+    "color": "accent",
+    "x": 760,
+    "y": 160,
+    "wires": [],
+    "z": "ex_hsyni_tab"
+  },
+  {
+    "id": "ex_hsyni_syn2",
+    "type": "tessera-synoptic",
+    "page": "ex_hsyni_detail",
+    "order": 0,
+    "col": 0,
+    "row": 0,
+    "width": 12,
+    "height": 4,
+    "region": "main",
+    "label": "Line 1 detail",
+    "topic": "synoptic",
+    "zoom": true,
+    "diagram": {
+      "v": 1,
+      "canvas": {
+        "w": 800,
+        "h": 380,
+        "grid": 10,
+        "theme": "classic"
+      },
+      "items": [
+        {
+          "id": "back",
+          "type": "command",
+          "x": 20,
+          "y": 14,
+          "label": "← Plant overview",
+          "click": {
+            "page": "ex_hsyni_overview"
+          }
+        },
+        {
+          "id": "title",
+          "type": "text",
+          "x": 240,
+          "y": 28,
+          "text": "Line 1 detail"
+        },
+        {
+          "id": "t101",
+          "type": "symbol",
+          "sym": "core/tank",
+          "x": 40,
+          "y": 80,
+          "w": 80,
+          "h": 120,
+          "bind": {
+            "level": {
+              "tag": "HNAV1/T1_Level",
+              "span": [0, 100]
+            },
+            "value": {
+              "tag": "HNAV1/T1_Level",
+              "fmt": {
+                "dec": 0,
+                "unit": "%"
+              }
+            }
+          }
+        },
+        {
+          "id": "p101",
+          "type": "symbol",
+          "sym": "core/pump",
+          "x": 200,
+          "y": 210,
+          "w": 80,
+          "h": 90,
+          "bind": {
+            "running": {
+              "tag": "HNAV1/P1_Run"
+            }
+          },
+          "cmd": {
+            "action": "toggle",
+            "tag": "HNAV1/P1_Run",
+            "confirm": "Switch pump P-1?"
+          }
+        },
+        {
+          "id": "e1",
+          "type": "symbol",
+          "sym": "core/heat-exchanger",
+          "x": 400,
+          "y": 70,
+          "w": 100,
+          "h": 100,
+          "bind": {
+            "running": {
+              "tag": "HNAV1/P1_Run"
+            }
+          }
+        },
+        {
+          "id": "l1",
+          "type": "text",
+          "x": 400,
+          "y": 190,
+          "text": "Inlet"
+        },
+        {
+          "id": "in",
+          "type": "value",
+          "x": 480,
+          "y": 190,
+          "bind": {
+            "value": {
+              "tag": "HNAV1/E1_TempIn",
+              "fmt": {
+                "dec": 1,
+                "unit": "°C"
+              }
+            }
+          }
+        },
+        {
+          "id": "l2",
+          "type": "text",
+          "x": 400,
+          "y": 214,
+          "text": "Outlet"
+        },
+        {
+          "id": "out",
+          "type": "value",
+          "x": 480,
+          "y": 214,
+          "bind": {
+            "value": {
+              "tag": "HNAV1/E1_TempOut",
+              "fmt": {
+                "dec": 1,
+                "unit": "°C"
+              }
+            }
+          }
+        },
+        {
+          "id": "v101",
+          "type": "symbol",
+          "sym": "core/valve",
+          "x": 590,
+          "y": 70,
+          "w": 60,
+          "h": 70,
+          "bind": {
+            "open": {
+              "tag": "HNAV1/V1_Open"
+            }
+          }
+        },
+        {
+          "id": "t2",
+          "type": "symbol",
+          "sym": "core/tank",
+          "x": 700,
+          "y": 160,
+          "w": 80,
+          "h": 120,
+          "bind": {
+            "level": {
+              "tag": "HNAV1/T2_Level",
+              "span": [0, 100]
+            },
+            "value": {
+              "tag": "HNAV1/T2_Level",
+              "fmt": {
+                "dec": 0,
+                "unit": "%"
+              }
+            }
+          }
+        },
+        {
+          "id": "pi1",
+          "type": "pipe",
+          "kind": "pipe",
+          "pts": [
+            [80, 200],
+            [80, 260],
+            [200, 260]
+          ],
+          "from": ["t101", "out"],
+          "to": ["p101", "in"],
+          "bind": {
+            "flow": {
+              "tag": "HNAV1/P1_Run"
+            }
+          }
+        },
+        {
+          "id": "pi2",
+          "type": "pipe",
+          "kind": "pipe",
+          "pts": [
+            [266, 215],
+            [266, 120],
+            [400, 120]
+          ],
+          "from": ["p101", "out"],
+          "to": ["e1", "tube-in"],
+          "bind": {
+            "flow": {
+              "tag": "HNAV1/P1_Run"
+            }
+          }
+        },
+        {
+          "id": "pi3",
+          "type": "pipe",
+          "kind": "pipe",
+          "pts": [
+            [500, 120],
+            [590, 120]
+          ],
+          "from": ["e1", "tube-out"],
+          "to": ["v101", "in"],
+          "bind": {
+            "flow": {
+              "tag": "HNAV1/V1_Open"
+            }
+          }
+        },
+        {
+          "id": "pi4",
+          "type": "pipe",
+          "kind": "pipe",
+          "pts": [
+            [650, 120],
+            [740, 120],
+            [740, 160]
+          ],
+          "from": ["v101", "out"],
+          "to": ["t2", "in"],
+          "bind": {
+            "flow": {
+              "tag": "HNAV1/V1_Open"
+            }
+          }
+        }
+      ]
+    },
+    "x": 760,
+    "y": 120,
+    "wires": [["ex_hsyni_ctl"]],
+    "z": "ex_hsyni_tab"
+  }
+]
