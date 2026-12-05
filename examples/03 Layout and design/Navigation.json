@@ -1,0 +1,319 @@
+[
+  {
+    "id": "ex_nav_tab",
+    "type": "tab",
+    "label": "Navigation"
+  },
+  {
+    "id": "ex_nav_base",
+    "type": "tessera-base",
+    "title": "Tessera examples",
+    "path": "tessera",
+    "theme": "dark",
+    "accent": "teal",
+    "nav": "topbar",
+    "gridCols": 12,
+    "rowHeight": 104
+  },
+  {
+    "id": "ex_nav_c1",
+    "type": "comment",
+    "name": "Navigation: pages in the top bar, their icons and order, and links between pages",
+    "info": "## What this shows\n**Pages are the navigation.** Each `tessera-page` node is one entry of the menu, and what you set on it decides how it looks there:\n\n- `title` is the text of the link and `path` its address (`/tessera/#/l-nav-overview`). Paths are unique across the dashboard.\n- `uiIcon` is a Lucide icon name (lucide.dev lists them). The top bar shows it when it is set; sidebars always show icons.\n- `order` sorts the entries, lowest first: *Overview* is 40, *Energy* 41, *Settings* 42. Change *Settings* to 39 and it moves in front.\n\n**Links between pages.** The three pages link to each other with a *command* button of a synoptic whose action is *go to page* (`cmd: { action: \"goto\", page: \"<page id>\" }`). It names the page by its **id** (the id of the page node), so renaming a path does not break it, and it sends nothing to the flow. A symbol or a block can also link with `click: { page: \"<page id>\" }`. Tapping a block of a general plant screen to land on its detail screen is the typical use.\n\n**The style is a setting of the dashboard.** *Top bar*, *Sidebar* and *Sidebar + top bar* are the `nav` of the `tessera-base` node (*Navigation* in the node, or *Dashboard settings → Navigation* in the builder), and `kioskDefault` starts every screen in browser full screen. This example keeps the base like every other, because the dashboard has one base for all examples: to see another style, change `nav` on **your** base (importing a base with other settings changes the dashboard for all). Open `/tessera/?kiosk` to try kiosk on one screen, and use the ⛶ button next to the theme switch for full screen at any time.\n\n## How to try it\nDeploy and open `/tessera/#/l-nav-overview`. Use the top bar and the *Go to* buttons. Shrink the window under 768 px: the links fold into a menu.",
+    "x": 360,
+    "y": 40,
+    "wires": [],
+    "z": "ex_nav_tab"
+  },
+  {
+    "id": "ex_nav_p_overview",
+    "type": "tessera-page",
+    "base": "ex_nav_base",
+    "layout": "grid",
+    "title": "Navigation · Overview",
+    "path": "l-nav-overview",
+    "order": 40,
+    "uiIcon": "layout-dashboard"
+  },
+  {
+    "id": "ex_nav_p_energy",
+    "type": "tessera-page",
+    "base": "ex_nav_base",
+    "layout": "grid",
+    "title": "Navigation · Energy",
+    "path": "l-nav-energy",
+    "order": 41,
+    "uiIcon": "zap"
+  },
+  {
+    "id": "ex_nav_p_settings",
+    "type": "tessera-page",
+    "base": "ex_nav_base",
+    "layout": "grid",
+    "title": "Navigation · Settings",
+    "path": "l-nav-settings",
+    "order": 42,
+    "uiIcon": "settings"
+  },
+  {
+    "id": "ex_nav_about",
+    "type": "tessera-text",
+    "name": "",
+    "page": "ex_nav_p_overview",
+    "order": 0,
+    "region": "main",
+    "label": "Three pages",
+    "format": "Each page has a title, an icon and an order. The buttons below go to the other pages by page id.",
+    "size": "md",
+    "width": 12,
+    "height": 1,
+    "x": 660,
+    "y": 100,
+    "wires": [],
+    "z": "ex_nav_tab"
+  },
+  {
+    "id": "ex_nav_go1",
+    "type": "tessera-synoptic",
+    "name": "",
+    "page": "ex_nav_p_overview",
+    "order": 1,
+    "region": "main",
+    "label": "Go to",
+    "diagram": {
+      "v": 1,
+      "canvas": {
+        "w": 460,
+        "h": 36,
+        "grid": 10
+      },
+      "items": [
+        {
+          "id": "go0",
+          "type": "command",
+          "x": 10,
+          "y": 4,
+          "label": "Energy →",
+          "cmd": {
+            "action": "goto",
+            "page": "ex_nav_p_energy"
+          }
+        },
+        {
+          "id": "go1",
+          "type": "command",
+          "x": 240,
+          "y": 4,
+          "label": "Settings →",
+          "cmd": {
+            "action": "goto",
+            "page": "ex_nav_p_settings"
+          }
+        }
+      ]
+    },
+    "width": 6,
+    "height": 1,
+    "x": 660,
+    "y": 140,
+    "wires": [],
+    "z": "ex_nav_tab"
+  },
+  {
+    "id": "ex_nav_power",
+    "type": "tessera-stat",
+    "name": "",
+    "page": "ex_nav_p_overview",
+    "order": 2,
+    "region": "main",
+    "label": "Power now",
+    "unit": " kW",
+    "decimals": 1,
+    "width": 3,
+    "height": 1,
+    "x": 660,
+    "y": 180,
+    "wires": [],
+    "z": "ex_nav_tab"
+  },
+  {
+    "id": "ex_nav_load",
+    "type": "tessera-gauge",
+    "name": "",
+    "page": "ex_nav_p_energy",
+    "order": 0,
+    "region": "main",
+    "label": "Load",
+    "unit": " %",
+    "min": 0,
+    "max": 100,
+    "warn": 75,
+    "alarm": 90,
+    "width": 3,
+    "height": 2,
+    "x": 660,
+    "y": 220,
+    "wires": [],
+    "z": "ex_nav_tab"
+  },
+  {
+    "id": "ex_nav_kwh",
+    "type": "tessera-stat",
+    "name": "",
+    "page": "ex_nav_p_energy",
+    "order": 1,
+    "region": "main",
+    "label": "Energy today",
+    "unit": " kWh",
+    "decimals": 0,
+    "width": 3,
+    "height": 1,
+    "x": 660,
+    "y": 260,
+    "wires": [],
+    "z": "ex_nav_tab"
+  },
+  {
+    "id": "ex_nav_back1",
+    "type": "tessera-synoptic",
+    "name": "",
+    "page": "ex_nav_p_energy",
+    "order": 2,
+    "region": "main",
+    "label": "Back",
+    "diagram": {
+      "v": 1,
+      "canvas": {
+        "w": 220,
+        "h": 36,
+        "grid": 10
+      },
+      "items": [
+        {
+          "id": "go",
+          "type": "command",
+          "x": 10,
+          "y": 4,
+          "label": "← Overview",
+          "cmd": {
+            "action": "goto",
+            "page": "ex_nav_p_overview"
+          }
+        }
+      ]
+    },
+    "width": 3,
+    "height": 1,
+    "x": 660,
+    "y": 300,
+    "wires": [],
+    "z": "ex_nav_tab"
+  },
+  {
+    "id": "ex_nav_eco",
+    "type": "tessera-switch",
+    "name": "",
+    "page": "ex_nav_p_settings",
+    "order": 0,
+    "region": "main",
+    "label": "Eco mode",
+    "description": "a setting on its own page",
+    "width": 4,
+    "height": 1,
+    "x": 660,
+    "y": 340,
+    "wires": [],
+    "z": "ex_nav_tab"
+  },
+  {
+    "id": "ex_nav_back2",
+    "type": "tessera-synoptic",
+    "name": "",
+    "page": "ex_nav_p_settings",
+    "order": 1,
+    "region": "main",
+    "label": "Back",
+    "diagram": {
+      "v": 1,
+      "canvas": {
+        "w": 220,
+        "h": 36,
+        "grid": 10
+      },
+      "items": [
+        {
+          "id": "go",
+          "type": "command",
+          "x": 10,
+          "y": 4,
+          "label": "← Overview",
+          "cmd": {
+            "action": "goto",
+            "page": "ex_nav_p_overview"
+          }
+        }
+      ]
+    },
+    "width": 3,
+    "height": 1,
+    "x": 660,
+    "y": 380,
+    "wires": [],
+    "z": "ex_nav_tab"
+  },
+  {
+    "id": "ex_nav_tick",
+    "type": "inject",
+    "name": "every 2 s",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "topic": "",
+    "payloadType": "str",
+    "once": true,
+    "payload": "",
+    "onceDelay": "0.5",
+    "repeat": "2",
+    "wires": [["ex_nav_sim"]],
+    "x": 140,
+    "y": 100,
+    "z": "ex_nav_tab"
+  },
+  {
+    "id": "ex_nav_sim",
+    "type": "function",
+    "name": "simulate the plant power",
+    "func": "// Power in kW, load in % and energy today in kWh, simulated\nconst t = Date.now() / 4000;\nconst kw = 120 + 30 * Math.sin(t);\nconst kwh = (flow.get(\"kwh\") ?? 900) + kw / 1800;\nflow.set(\"kwh\", kwh);\nreturn [{ payload: kw }, { payload: kw / 2 }, { payload: kwh }];",
+    "outputs": 3,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "wires": [["ex_nav_power"], ["ex_nav_load"], ["ex_nav_kwh"]],
+    "x": 400,
+    "y": 100,
+    "z": "ex_nav_tab"
+  },
+  {
+    "id": "ex_nav_say",
+    "type": "inject",
+    "name": "text of the overview",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "topic": "",
+    "payloadType": "str",
+    "once": true,
+    "payload": "x",
+    "onceDelay": "0.5",
+    "wires": [["ex_nav_about"]],
+    "x": 140,
+    "y": 140,
+    "z": "ex_nav_tab"
+  }
+]

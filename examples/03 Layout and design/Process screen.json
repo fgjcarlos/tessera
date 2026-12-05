@@ -1,0 +1,253 @@
+[
+  {
+    "id": "ex_process_tab",
+    "type": "tab",
+    "label": "Process screen"
+  },
+  {
+    "id": "ex_process_base",
+    "type": "tessera-base",
+    "title": "Tessera examples",
+    "path": "tessera",
+    "theme": "dark",
+    "accent": "teal",
+    "nav": "topbar",
+    "gridCols": 12,
+    "rowHeight": 104
+  },
+  {
+    "id": "ex_process_c1",
+    "type": "comment",
+    "name": "Process screen: a synoptic fills the whole screen, the widget below it scrolls into view",
+    "info": "## What this shows\nThe page layout **Process screen** (`layout: \"screen\"`) is for plant graphics, as in a SCADA: the drawing *is* the screen.\n\n- The **first widget** of the page (lowest `order`) fills the whole area under the header and navigation, edge to edge and with no page title, whatever its `width` and `height`. Here it is a synoptic with a tank, a pump, a valve and their pipes; the diagram scales to the area, so on a desktop there is no scrolling.\n- **Further widgets** stack below it, one per row at the full width and with their own height; the page scrolls to them. Here, a chart of the tank level.\n- Keep one widget on a screen for a clean full-screen graphic; use one page per graphic and link them (see the *Navigation* example).\n- Below 1024 px the first widget keeps a 4:3 box at the full width and the page scrolls.\n\nThe values come from a `tessera-tags` node named `PSCR1` (a simulator stands in for your PLC driver): the symbols of the diagram and the chart are bound to its tags (`PSCR1/Level`, `PSCR1/PumpRun`, `PSCR1/ValveOpen`), so the pump spins, the pipes flow and the tank fills with no wires to the widgets.\n\n## How to try it\nDeploy and open `/tessera/#/l-process-screen`. Resize the window: the drawing follows it. Scroll down for the chart. Click the pump or the valve: the faceplate opens with the state and a trend.",
+    "x": 360,
+    "y": 40,
+    "wires": [],
+    "z": "ex_process_tab"
+  },
+  {
+    "id": "ex_process_p_main",
+    "type": "tessera-page",
+    "base": "ex_process_base",
+    "layout": "screen",
+    "title": "Process screen",
+    "path": "l-process-screen",
+    "order": 60,
+    "uiIcon": "monitor"
+  },
+  {
+    "id": "ex_process_syn",
+    "type": "tessera-synoptic",
+    "name": "",
+    "page": "ex_process_p_main",
+    "order": 0,
+    "region": "main",
+    "label": "Water feed",
+    "topic": "synoptic",
+    "diagram": {
+      "v": 1,
+      "canvas": {
+        "w": 360,
+        "h": 260,
+        "grid": 10
+      },
+      "items": [
+        {
+          "id": "title",
+          "type": "text",
+          "x": 20,
+          "y": 24,
+          "text": "Tank 1 · water feed"
+        },
+        {
+          "id": "tank",
+          "type": "symbol",
+          "sym": "core/tank",
+          "x": 20,
+          "y": 50,
+          "w": 80,
+          "h": 120,
+          "bind": {
+            "level": {
+              "tag": "PSCR1/Level",
+              "span": [0, 100],
+              "rules": [
+                {
+                  "op": "ge",
+                  "v": 90,
+                  "set": {
+                    "color": "alarm-1",
+                    "blink": true
+                  }
+                },
+                {
+                  "op": "ge",
+                  "v": 75,
+                  "set": {
+                    "color": "alarm-3"
+                  }
+                }
+              ]
+            },
+            "value": {
+              "tag": "PSCR1/Level",
+              "fmt": {
+                "dec": 0,
+                "unit": "%"
+              }
+            }
+          }
+        },
+        {
+          "id": "pump",
+          "type": "symbol",
+          "sym": "core/pump",
+          "x": 150,
+          "y": 150,
+          "w": 80,
+          "h": 90,
+          "bind": {
+            "running": {
+              "tag": "PSCR1/PumpRun"
+            }
+          }
+        },
+        {
+          "id": "valve",
+          "type": "symbol",
+          "sym": "core/valve",
+          "x": 270,
+          "y": 60,
+          "w": 60,
+          "h": 70,
+          "bind": {
+            "open": {
+              "tag": "PSCR1/ValveOpen"
+            }
+          }
+        },
+        {
+          "id": "p1",
+          "type": "pipe",
+          "kind": "pipe",
+          "pts": [
+            [60, 170],
+            [60, 200],
+            [150, 200]
+          ],
+          "bind": {
+            "flow": {
+              "tag": "PSCR1/PumpRun"
+            }
+          }
+        },
+        {
+          "id": "p2",
+          "type": "pipe",
+          "kind": "pipe",
+          "pts": [
+            [216, 155],
+            [216, 110],
+            [270, 110]
+          ],
+          "bind": {
+            "flow": {
+              "tag": "PSCR1/ValveOpen"
+            }
+          }
+        }
+      ]
+    },
+    "zoom": false,
+    "width": 12,
+    "height": 6,
+    "x": 660,
+    "y": 100,
+    "wires": [],
+    "z": "ex_process_tab"
+  },
+  {
+    "id": "ex_process_trend",
+    "type": "tessera-chart",
+    "name": "",
+    "page": "ex_process_p_main",
+    "order": 1,
+    "region": "main",
+    "label": "Tank level",
+    "tag": "PSCR1/Level",
+    "unit": " %",
+    "window": 120,
+    "width": 12,
+    "height": 3,
+    "x": 660,
+    "y": 140,
+    "wires": [],
+    "z": "ex_process_tab"
+  },
+  {
+    "id": "ex_process_tags",
+    "type": "tessera-tags",
+    "name": "PSCR1",
+    "staleTimeout": 0,
+    "deadband": 0,
+    "aliases": [],
+    "tagList": [
+      {
+        "name": "Level",
+        "type": "number",
+        "unit": "%",
+        "description": "Tank 1 level"
+      },
+      {
+        "name": "PumpRun",
+        "type": "boolean",
+        "description": "Pump running"
+      },
+      {
+        "name": "ValveOpen",
+        "type": "boolean",
+        "description": "Outlet valve open"
+      }
+    ],
+    "x": 900,
+    "y": 100,
+    "wires": [],
+    "z": "ex_process_tab"
+  },
+  {
+    "id": "ex_process_tick",
+    "type": "inject",
+    "name": "every second",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "topic": "",
+    "payloadType": "str",
+    "once": true,
+    "payload": "",
+    "onceDelay": "0.5",
+    "repeat": "1",
+    "wires": [["ex_process_plc"]],
+    "x": 140,
+    "y": 100,
+    "z": "ex_process_tab"
+  },
+  {
+    "id": "ex_process_plc",
+    "type": "function",
+    "name": "simulated PLC (replace with your driver)",
+    "func": "// A tank that fills while the pump runs and drains through the valve, in a loop: the tags payload is { name: value }\nlet level = context.get(\"level\") ?? 40;\nlet pump = context.get(\"pump\") ?? true;\nlevel += pump ? 3 : -2;\nif (level >= 92) pump = false;\nif (level <= 25) pump = true;\nlevel = Math.max(0, Math.min(100, level));\ncontext.set(\"level\", level);\ncontext.set(\"pump\", pump);\nreturn { payload: { Level: level, PumpRun: pump, ValveOpen: level > 30 } };",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "wires": [["ex_process_tags"]],
+    "x": 400,
+    "y": 100,
+    "z": "ex_process_tab"
+  }
+]
