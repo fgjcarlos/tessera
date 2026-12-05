@@ -7,7 +7,7 @@ const { test, expect } = require('@playwright/test');
 const DELAY = 700; // ms the echo is held: longer than the whole burst of steps
 
 async function delayEchoes(page, ms = DELAY) {
-  await page.routeWebSocket(/\/tessera\/ws$/, (ws) => {
+  await page.routeWebSocket(/\/tessera\/ws(\?.*)?$/, (ws) => {
     const server = ws.connectToServer();
     ws.onMessage((m) => server.send(m));
     // one constant delay keeps the frames in order
