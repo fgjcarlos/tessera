@@ -225,6 +225,23 @@ test('the signature chunk is requested only when an item needs it', async ({ pag
   expect(seen.filter((u) => u.endsWith('.css'))).toHaveLength(1);
 });
 
+// S2 (synoptic UX): the viewer frames what is drawn plus a margin, whatever the canvas size. The fixture "Frame" draws about
+// 400 × 160 units in the top left corner of a 2000 × 1200 canvas; framed on the canvas it would take 20% of the tile width.
+test('the viewer frames the drawn content, not the canvas; Fit to tile keeps that framing', async ({ page }) => {
+  await page.goto('/tessera/#/frame');
+  const frm = page.locator('[data-cell="e2e_frm"]');
+  const svg = frm.locator('.sy > svg');
+  const g = frm.locator('.sy > svg > g');
+  await expect(frm.locator('.sy-item')).toHaveCount(5); // tank, pump, text and the pipe's wall and bore
+  const fill = async () => {
+    const [t, c] = await Promise.all([svg.boundingBox(), g.evaluate((el) => el.getBoundingClientRect().toJSON())]);
+    return Math.max(c.width / t.width, c.height / t.height);
+  };
+  expect(await fill()).toBeGreaterThan(0.7);
+  expect(await fill()).toBeLessThanOrEqual(1);
+  await expect(g).toHaveAttribute('transform', 'translate(0 0) scale(1)');
+});
+
 const sig = (page) => page.locator('[data-cell="e2e_sig"]');
 const pump = (page, i) => sig(page).locator('.sy-item:has([data-part="rotor"])').nth(i); // the pumps of the fixture, in order
 const NORMAL = 0;
@@ -393,7 +410,10 @@ test.describe('needle, slide and shapes (T4b)', () => {
     expect(b.width / b.height).toBeCloseTo(140 / 24, 0); // letterboxed it would be 70 / 40
     await expect(body).toHaveCSS('vector-effect', 'non-scaling-stroke');
     const sw = parseFloat(await rect.locator('svg').evaluate((el) => getComputedStyle(el).strokeWidth));
-    const scale = (await box(parts(page).locator('.sy > svg'))).width / 400;
+    const svg = parts(page).locator('.sy > svg');
+    const vb = (await svg.getAttribute('viewBox')).split(' ').map(Number); // the framed box: units per pixel follow it
+    const r = await box(svg);
+    const scale = Math.min(r.width / vb[2], r.height / vb[3]);
     expect(sw).toBeCloseTo(2 * scale, 0);
     // the other symbols keep their proportions
     await expect(parts(page).locator('svg[preserveAspectRatio]')).toHaveCount(1);

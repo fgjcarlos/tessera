@@ -99,6 +99,7 @@
   import { untrack } from 'svelte';
   import { emit, ui } from '../lib/store.svelte.js';
   import { evalItem, colorVar, signature } from '../lib/synoptic.js';
+  import { frame } from '../lib/synoptic-bounds.js';
   import MediaFrame from '../lib/MediaFrame.svelte';
   import Icon from '../lib/Icon.svelte';
 
@@ -124,6 +125,8 @@
   const cw = $derived(cv.w || 1200);
   const ch = $derived(cv.h || 700);
   const items = $derived(d?.items ?? []);
+  // S2: the viewer shows what is drawn plus a margin (the canvas size does not matter); stored geometry only, so values do not move it
+  const vb = $derived(frame(d));
   const tags = $derived(w.state?.tags ?? {});
   const ev = $derived(Object.fromEntries(items.map((it) => [it.id, evalItem(it, tags)])));
   // Pipes are drawn in their own layers under everything else: all the walls, then all the bores (tees and crossings join
@@ -203,7 +206,7 @@
   let bh = $state(0);
   let view = $state({ k: 1, x: 0, y: 0 }); // the stage is translate(x y) scale(k) in canvas units
   // screen pixels per canvas unit: a stretched shape (non-scaling stroke) keeps its contour at 2 units by it
-  const px = $derived(Math.min(bw / cw, bh / ch) * view.k || 1);
+  const px = $derived(Math.min(bw / vb.w, bh / vb.h) * view.k || 1);
   const fit = () => (view = { k: 1, x: 0, y: 0 });
   // S4 (HMI alignment): the controls, wheel, pinch, drag and double-click are the node's `zoom` option, off by default (a
   // fixed operator screen: the viewBox keeps the diagram fitted to the tile, also when it resizes)
@@ -319,7 +322,7 @@
         bind:this={svg}
         bind:clientWidth={bw}
         bind:clientHeight={bh}
-        viewBox="0 0 {cw} {ch}"
+        viewBox="{vb.x} {vb.y} {vb.w} {vb.h}"
         role="presentation"
         use:wheel
         onpointerdown={down}

@@ -16,6 +16,12 @@ const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const SCHEMA_VERSION = 1;
 const DOCS = 'https://fgjcarlos.github.io/tessera';
 
+// What a layout does beyond its regions, for layouts that behave unlike a grid of cells.
+const LAYOUT_NOTES = {
+  screen:
+    'Process screen: one region, main. The first widget of main in reading order (order) fills the whole area below the header and navigation (the viewport height, no page scroll on desktop; its width, height, col and row are ignored): meant for a synoptic. Any further widgets stack below it, one per row at full width with their own height, so the page scrolls to them. Below 1024 px the first widget is full width at a 4:3 box and the page scrolls. Other layouts are not affected',
+};
+
 /**
  * Node defaults from the editor file: { 'tessera-stat': { label: { value: '' }, page: { value: '', type, required } } }.
  * The file registers each node with a literal `defaults: { … }` object (a Flow Library requirement), which we evaluate.
@@ -172,6 +178,7 @@ export async function buildCatalog() {
         regions: [...new Set(t.rows.flat())],
         rows: t.rows,
         phoneOrder: t.stack,
+        ...(LAYOUT_NOTES[id] && { note: LAYOUT_NOTES[id] }),
       })),
       regions: Object.entries(REGIONS).map(([id, r]) => ({ id, label: r.label, kind: r.kind })),
     },

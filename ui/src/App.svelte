@@ -159,13 +159,19 @@
 {/snippet}
 
 {#snippet content(showTitle = true)}
+  <!-- process screen (live only): the page is its first widget, so from 1024 px there is no title and a small padding -->
+  {@const screen = pg?.layout === 'screen' && !layout.active && !previewing}
   <main
-    class="mx-auto w-full px-4 py-5 md:px-6 md:py-6 {pg?.fullWidth ? 'max-w-none' : 'max-w-[1600px]'}"
+    class="mx-auto w-full px-4 py-5 md:px-6 md:py-6 {pg?.fullWidth || screen ? 'max-w-none' : 'max-w-[1600px]'} {screen
+      ? 'lg:p-2'
+      : ''}"
     class:pb-32={layout.active}
-    class:fit-main={pg?.fit}
+    class:fit-main={pg?.fit && pg.layout !== 'screen'}
   >
     {#if page}
-      {#if showTitle}<h1 class="mb-4 text-xl font-semibold tracking-tight md:mb-5">{page.title}</h1>{/if}
+      {#if showTitle}
+        <h1 class="mb-4 text-xl font-semibold tracking-tight md:mb-5 {screen ? 'lg:hidden' : ''}">{page.title}</h1>
+      {/if}
       {@const Frame = builder?.DeviceFrame ?? preview?.Frame}
       {#snippet view()}<PageView {page} {widgets} {builder} />{/snippet}
       {#if layout.active && !builder}

@@ -29,7 +29,7 @@
   import { align, distribute } from './align.js';
   import { MIME as CLIP, serialize, parse, paste, remember, recall } from './clipboard.js';
   import { manifestMap, geometry, followMoves, createPipe, unpin, flowSuggestion } from './pipe-tool.js';
-  import { NARROW, RAIL, panes } from './panes.js';
+  import { NARROW, RAIL, panes, drawerStep } from './panes.js';
 
   let { id } = $props();
 
@@ -60,7 +60,10 @@
   // the side panes: Tab hides them; below 1280 px the library is an icon rail with a flyout and the inspector a drawer
   let hidden = $state(false);
   let narrow = $state(typeof matchMedia === 'function' && matchMedia(NARROW).matches);
-  let drawer = $state(false); // the inspector drawer is open (small screens)
+  // the inspector drawer (small screens): a selection opens it by itself (S1), emptying the selection closes it again
+  let dr = $state({ open: false, auto: false, dismissed: false });
+  const drawer = $derived(dr.open);
+  const drawerEv = (ev) => (dr = drawerStep(dr, ev));
   let flyout = $state(''); // the rail section open over the canvas ('' = none)
   let left = $state(); // the library pane (the flyout when narrow)
   let folded = $state({ symbols: true, tags: true, layers: false }); // the accordion of the wide pane: which sections are open
@@ -178,6 +181,7 @@
       g.items = [...(g.items ?? []), item];
     });
     selected = [item.id];
+    drawerEv('reveal');
   }
   // binds `tag` to the property that fits `it` (one undo step), or asks which when several do
   function bindTo(it, tag, cx, cy) {
@@ -200,6 +204,7 @@
       if (target) bindProps(target, props, tag);
     });
     selected = [it.id];
+    drawerEv('reveal');
   }
   // Enter on a listed tag: binds it to the selected item; with no single item selected, a used tag highlights its items
   function bindListed(tag, el) {
@@ -327,6 +332,11 @@
   });
   const manifestOf = (it) => (it.type === 'symbol' ? manifests[it.sym] : undefined);
   const selItem = $derived(selected.length === 1 ? items.find((it) => it.id === selected[0]) : null);
+  // one item selected (symbol or pipe: both have an inspector section) opens the drawer; an empty selection closes the auto one
+  $effect(() => {
+    const ev = selItem ? 'select' : selected.length ? '' : 'clear';
+    if (ev) untrack(() => drawerEv(ev));
+  });
   const itemValues = $derived(selItem ? valuesOf(selItem, tags) : {});
 
   const order = (mode) => selected.length && change((g) => (g.items = reorder(g.items, selected, mode)));
@@ -536,15 +546,15 @@
     </button>
     {#if narrow && !hidden}
       <button
-        class="icon-btn"
+        class="icon-btn lab"
         class:on={drawer}
         aria-pressed={drawer}
         aria-expanded={drawer}
         title="Inspector"
         aria-label="Inspector"
-        onclick={() => (drawer = !drawer)}
+        onclick={() => drawerEv('toggle')}
       >
-        <Icon name="panel-right" size={16} />
+        <Icon name="panel-right" size={16} /> Inspector
       </button>
     {/if}
     <span class="count" class:over={count > LIMITS.items}>
@@ -841,6 +851,14 @@
     height: 30px;
     border-radius: 8px;
     color: var(--muted);
+  }
+  .icon-btn.lab {
+    display: inline-flex;
+    gap: 6px;
+    width: auto;
+    padding: 0 10px;
+    font-size: 12px;
+    font-weight: 600;
   }
   .icon-btn:hover:not(:disabled) {
     background: var(--surface-3);

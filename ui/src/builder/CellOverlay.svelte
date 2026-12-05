@@ -11,12 +11,12 @@
     isEditorHidden,
   } from '../lib/layout.svelte.js';
   import Icon from '../lib/Icon.svelte';
-  import { REGIONS } from '../lib/regions.js';
   import InlineEditor from './InlineEditor.svelte';
   import { shown } from './preview.svelte.js';
 
-  let { w, g, region, ed } = $props();
-  const stack = $derived(REGIONS[region].kind === 'stack');
+  // stack: laid out as one column (a stack region, or the process screen); fills: the widget that fills a process
+  // screen, whose size is the screen (no grid width or height to resize)
+  let { w, g, ed, stack, fills = false, region } = $props();
   // Lock (#107): the badge is part of the edit canvas only (this overlay never renders on the live dashboard)
   const locked = $derived(isLocked(w.id));
   const fixed = $derived(frozen(w.id)); // locked, or a section that holds a locked widget
@@ -27,10 +27,14 @@
     shown() === 'phone'
       ? w.type === 'section'
         ? 'header'
-        : `↕${g.phoneHeight ?? g.height}`
-      : stack
-        ? `↕${g.height}`
-        : `${g.width}×${g.height}`,
+        : fills
+          ? 'full width'
+          : `↕${g.phoneHeight ?? g.height}`
+      : fills
+        ? 'fills the screen'
+        : stack
+          ? `↕${g.height}`
+          : `${g.width}×${g.height}`,
   );
 
   // Double-click edits in place the text under the pointer (marked `data-inline` by the widget), else its first one.
@@ -80,7 +84,7 @@
     </button>
   {/if}
   <!-- a section's size is its frame: only on the desktop (on phones and in a tablet flow it is a header) -->
-  {#if !fixed && (w.type === 'section' ? shown() === 'desktop' : shown() !== 'tablet')}
+  {#if !fixed && !fills && (w.type === 'section' ? shown() === 'desktop' : shown() !== 'tablet')}
     <span
       class="resize"
       onpointerdown={(e) => ed.startResize(e, w, region)}

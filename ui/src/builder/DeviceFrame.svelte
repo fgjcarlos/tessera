@@ -199,6 +199,13 @@
       overflow: visible !important;
       grid-auto-rows: var(--row-h, 104px) !important;
     }
+    /* process screen: the first widget is a full-width 4:3 box here, not the desktop's viewport height */
+    :global(.device-frame .board.screen) {
+      grid-template-rows: auto !important;
+    }
+    :global(.device-frame .board.screen > .screen-first) {
+      aspect-ratio: 4 / 3 !important;
+    }
     :global(.device-frame .region.sticky-side) {
       position: relative !important;
       top: auto !important;

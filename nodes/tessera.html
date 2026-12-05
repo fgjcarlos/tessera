@@ -51,6 +51,7 @@
       'band-sidebar',
       'three-columns',
       'two-columns',
+      'screen',
     ];
     const DEVICES = ['phone', 'tablet'];
     const cleanHideOn = (v) => (Array.isArray(v) ? DEVICES.filter((d) => v.includes(d)) : []);
@@ -713,11 +714,11 @@
   <div class="form-row"><label for="node-config-input-path">Path</label><input type="text" id="node-config-input-path"></div>
   <div class="form-row"><label for="node-config-input-order">Order</label><input type="number" id="node-config-input-order"></div>
   <div class="form-row"><label for="node-config-input-layout">Layout</label>
-    <select id="node-config-input-layout"><option value="grid">Grid</option><option value="sidebar-left">Sidebar left</option><option value="sidebar-right">Sidebar right</option><option value="band">Top band + grid</option><option value="band-sidebar">Top band + sidebar</option><option value="three-columns">Three columns</option><option value="two-columns">Two columns</option></select></div>
+    <select id="node-config-input-layout"><option value="grid">Grid</option><option value="sidebar-left">Sidebar left</option><option value="sidebar-right">Sidebar right</option><option value="band">Top band + grid</option><option value="band-sidebar">Top band + sidebar</option><option value="three-columns">Three columns</option><option value="two-columns">Two columns</option><option value="screen">Process screen</option></select></div>
   <div class="form-row"><label>&nbsp;</label><label for="node-config-input-fit" style="width:auto"><input type="checkbox" id="node-config-input-fit" style="width:auto"> Fit to screen (no scrolling)</label></div>
   <div class="form-row"><label>&nbsp;</label><label for="node-config-input-fullWidth" style="width:auto"><input type="checkbox" id="node-config-input-fullWidth" style="width:auto"> Full width</label></div>
   <div class="form-row"><label for="node-config-input-uiIcon">Icon</label><input type="text" id="node-config-input-uiIcon" style="width:200px"></div>
-  <div class="form-tips">Region sizes are set by dragging in the layout editor (Tessera sidebar → Edit layout).</div>
+  <div class="form-tips">Region sizes are set by dragging in the layout editor (Tessera sidebar → Edit layout). <b>Process screen</b>: the first widget of the page (a synoptic, say) fills the whole area under the header, as in a SCADA; the others follow below it.</div>
 </script>
 
 <script type="text/html" data-template-name="tessera-section">
@@ -1232,6 +1233,7 @@
     'band-sidebar': ['band', 'main', 'side'],
     'three-columns': ['left', 'main', 'right'],
     'two-columns': ['main', 'col2'],
+    screen: ['main'],
   };
   const TEMPLATE_REGIONS = ['main', 'side', 'band', 'left', 'right', 'col2'];
   const TEMPLATE_ITEM_KEYS = [

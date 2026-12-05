@@ -1,0 +1,77 @@
+[
+  {
+    "id": "e2e_frm_tab",
+    "type": "tab",
+    "label": "e2e synoptic frame"
+  },
+  {
+    "id": "e2e_frm_page",
+    "type": "tessera-page",
+    "base": "base",
+    "title": "Frame",
+    "path": "frame",
+    "order": 40,
+    "layout": "grid",
+    "uiIcon": "factory"
+  },
+  {
+    "id": "e2e_frm",
+    "type": "tessera-synoptic",
+    "z": "e2e_frm_tab",
+    "page": "e2e_frm_page",
+    "label": "Frame",
+    "topic": "frm",
+    "order": 0,
+    "width": 6,
+    "height": 4,
+    "diagram": {
+      "v": 1,
+      "canvas": {
+        "w": 2000,
+        "h": 1200,
+        "grid": 10,
+        "theme": "isa101"
+      },
+      "items": [
+        {
+          "id": "tank",
+          "type": "symbol",
+          "sym": "core/tank",
+          "x": 100,
+          "y": 100,
+          "w": 80,
+          "h": 120
+        },
+        {
+          "id": "pump",
+          "type": "symbol",
+          "sym": "core/pump",
+          "x": 300,
+          "y": 160,
+          "w": 64,
+          "h": 72,
+          "rot": 90
+        },
+        {
+          "id": "p1",
+          "type": "pipe",
+          "kind": "pipe",
+          "pts": [
+            [180, 200],
+            [300, 200]
+          ]
+        },
+        {
+          "id": "lbl",
+          "type": "text",
+          "x": 100,
+          "y": 240,
+          "text": "Small corner of a big canvas"
+        }
+      ]
+    },
+    "x": 640,
+    "y": 100,
+    "wires": [[]]
+  }
+]

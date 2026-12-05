@@ -23,7 +23,12 @@ export const TEMPLATES = {
   },
   'three-columns': { label: 'Three columns', rows: [['left', 'main', 'right']], stack: ['left', 'main', 'right'] },
   'two-columns': { label: 'Two columns', rows: [['main', 'col2']], stack: ['main', 'col2'] },
+  // Process screen: the first widget of `main` fills the area under the header (PageView.svelte), the rest stack below it
+  screen: { label: 'Process screen', rows: [['main']], stack: ['main'] },
 };
+
+/** The process screen: its `main` region is laid out as one column, not as a grid (no cells, no widths). */
+export const isScreen = (templateId) => templateId === 'screen';
 
 export const THEMES = ['dark', 'light', 'system'];
 export const ACCENTS = ['teal', 'blue', 'violet', 'amber'];
