@@ -255,6 +255,56 @@ test('messages with _client.id go only to that browser and are not stored', asyn
   for (const ws of [a, b, c]) ws.close();
 });
 
+test('msg.ui with _client.id reaches only that browser and is not stored; a broadcast msg.ui is stored', async () => {
+  const a = await client();
+  const b = await client();
+  await input(stat, { ui: { label: 'Only A' }, _client: { id: a.clientId } });
+  const m = await a.next((m) => m.t === 'props' && m.id === stat.id);
+  assert.deepEqual(m.props, { label: 'Only A' });
+  await sleep(100);
+  assert.equal(
+    b.inbox.some((m) => m.t === 'props' && m.id === stat.id),
+    false,
+    'other browser',
+  );
+  const c = await client();
+  assert.notEqual(c.inbox[0].widgets.find((w) => w.id === stat.id).props.label, 'Only A', 'stored');
+  // PRESERVE: without _client it goes to everyone and a later browser gets it in init
+  await input(stat, { ui: { label: 'Everyone' } });
+  await b.next((m) => m.t === 'props' && m.props.label === 'Everyone');
+  const d = await client();
+  assert.equal(d.inbox[0].widgets.find((w) => w.id === stat.id).props.label, 'Everyone');
+  for (const ws of [a, b, c, d]) ws.close();
+});
+
+test('table: msg.ui.columns with _client.id reaches only that browser and is not stored; broadcast columns are stored', async () => {
+  const t = create('tessera-table', { page: page.id, label: 'Cols', columns: [{ key: 'id', title: 'Batch' }] });
+  const cols = (ws) => ws.inbox[0].widgets.find((w) => w.id === t.id).props.columns.map((c) => c.key);
+  const a = await client();
+  const b = await client();
+  await input(t, { ui: { columns: [{ key: 'qty' }] }, _client: { id: a.clientId } });
+  const m = await a.next((m) => m.t === 'props' && m.id === t.id);
+  assert.deepEqual(
+    m.props.columns.map((c) => c.key),
+    ['qty'],
+  );
+  await sleep(100);
+  assert.equal(
+    b.inbox.some((m) => m.t === 'props' && m.id === t.id),
+    false,
+    'other browser',
+  );
+  const c = await client();
+  assert.deepEqual(cols(c), ['id'], 'not stored');
+  // PRESERVE: without _client it goes to everyone and a later browser gets it in init
+  await input(t, { ui: { columns: [{ key: 'all' }] } });
+  await b.next((m) => m.t === 'props' && m.id === t.id);
+  const d = await client();
+  assert.deepEqual(cols(d), ['all']);
+  for (const ws of [a, b, c, d]) ws.close();
+  t.emit('close');
+});
+
 // #202: with `gaps` on, a missing reading appends one gap point (y = null); off or unset keeps skipping it
 test('chart: gaps on, a missing reading is a gap point, consecutive gaps collapse; gaps off or unset ignores it', async () => {
   const on = create('tessera-chart', { page: page.id, label: 'Gaps', gaps: true });
