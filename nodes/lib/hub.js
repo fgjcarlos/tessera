@@ -633,7 +633,7 @@ function init(RED) {
       // a message from a wire or from the tag table
       w.receive = (msg) => {
         if (msg.ui && typeof msg.ui === 'object') {
-          Object.assign(w.def.props, msg.ui);
+          if (!(msg._client && msg._client.id)) Object.assign(w.def.props, msg.ui); // per-client msgs aren't persisted
           hub.deliver(msg, { t: 'props', id: node.id, props: msg.ui });
         }
         if (spec.message) spec.message(msg, w); // widget-specific msg properties (msg.options…)

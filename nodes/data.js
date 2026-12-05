@@ -116,7 +116,7 @@ module.exports = function (RED) {
     message(msg, w) {
       if (msg.ui && Array.isArray(msg.ui.columns)) {
         const columns = cleanColumns(msg.ui.columns);
-        w.def.props.columns = columns;
+        if (!(msg._client && msg._client.id)) w.def.props.columns = columns; // per-client msgs aren't persisted
         hub.deliver(msg, { t: 'props', id: w.node.id, props: { columns } });
       }
     },
