@@ -1513,10 +1513,9 @@ test('below 1280 px the library is an icon rail with a flyout over the canvas, t
   await expect(ed).toBeVisible();
   await expect(ed.locator('[data-sel="pump"]')).toHaveCount(1);
 
-  // the inspector is a drawer (the pump is selected): closed, then opened by its button beside the canvas (which narrows), closed again
+  // the inspector is a drawer, opened by the selection (the pump) beside the canvas (which narrows); its button closes it
   const toggle = ed.getByRole('button', { name: 'Inspector' });
-  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
-  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
   await expect(inspector(ed)).toBeVisible();
   await expect(tagField(ed, 'running')).toHaveValue('e2e_pump_run');
   expect(await widthOf(ed.getByRole('main', { name: 'Canvas' }))).toBeLessThan(1024 - 56 - 280);
@@ -1562,5 +1561,81 @@ test('below 1280 px the library is an icon rail with a flyout over the canvas, t
   await expect(ed.getByLabel('Search tags')).toBeVisible();
   await expect(ed.locator('[data-layer]').first()).toBeHidden(); // Layers stays folded
   await expect(ed).toBeVisible();
+  expect(problems).toEqual([]);
+});
+
+// ---------------------------------------------------------------------------------------------------- synoptic-ux S1: the inspector opens by itself
+test('below 1280 px selecting an item or dropping a tag opens the inspector by itself; emptying the selection closes it; Tab is respected', async ({
+  page: editor,
+  context,
+  request,
+}) => {
+  const problems = [];
+  await inject(request, 'e2e_sye_lvl_62');
+  await inject(request, 'e2e_sye_run_on');
+  const { builder } = await open(editor, context, problems);
+  await builder.setViewportSize({ width: 1100, height: 800 });
+  await builder.getByRole('button', { name: 'Edit synoptic' }).click();
+  const ed = dialog(builder);
+  const rail = ed.getByRole('navigation', { name: 'Library sections' });
+  const toggle = ed.getByRole('button', { name: 'Inspector' });
+  await expect(ed.locator('[data-item]')).toHaveCount(2);
+  await expect(inspector(ed)).toBeHidden();
+  // the drawer narrows the canvas: every point is measured again
+  const click = async (x, y) => builder.mouse.click(...(await stage(ed)).at(x, y));
+  const dropAt = async (name, x, y) => {
+    if (!(await tagRow(ed, name).isVisible())) await rail.getByRole('button', { name: 'Tags' }).click();
+    const { at } = await stage(ed);
+    await tagRow(ed, name).dragTo(ed.locator('.area'), { targetPosition: await target(ed, ...at(x, y)) });
+  };
+
+  // select the pump: its binding panel is there, no click on the header icon; the focus stays where the click put it
+  await click(210, 120);
+  await expect(ed.locator('[data-sel="pump"]')).toHaveCount(1);
+  await expect(inspector(ed)).toBeVisible();
+  await expect(tagField(ed, 'running')).toBeVisible();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  await expect(inspector(ed).locator(':focus')).toHaveCount(0);
+
+  // an empty spot clears the selection and takes the drawer it opened away
+  await click(250, 200);
+  await expect(ed.locator('[data-sel]')).toHaveCount(0);
+  await expect(inspector(ed)).toBeHidden();
+
+  // a tag dropped on a symbol (from the Tags flyout): the binding shows the tag
+  await rail.getByRole('button', { name: 'Tags' }).click();
+  await ed.getByLabel('Search tags').fill('SYE/');
+  await dropAt('SYE/Run', 210, 120);
+  await expect(inspector(ed)).toBeVisible();
+  await expect(tagField(ed, 'running')).toHaveValue('SYE/Run');
+  await click(250, 200);
+  await expect(inspector(ed)).toBeHidden();
+
+  // a tag dropped on empty canvas: the new value item is selected and its binding shows
+  await dropAt('SYE/Temp', 330, 40);
+  await ed
+    .getByRole('menu', { name: 'Show SYE/Temp as' })
+    .getByRole('menuitem', { name: /^Value display/ })
+    .click();
+  await expect(inspector(ed)).toBeVisible();
+  await expect(tagField(ed, 'value')).toHaveValue('SYE/Temp');
+
+  // opened by hand it stays when the selection empties; the button still closes it
+  await click(250, 200);
+  await expect(inspector(ed)).toBeHidden();
+  await toggle.click();
+  await click(210, 120);
+  await click(250, 200);
+  await expect(inspector(ed)).toBeVisible();
+  await toggle.click();
+  await expect(inspector(ed)).toBeHidden();
+
+  // Tab (hide the side panes) is an explicit choice: selecting does not bring the drawer back
+  await ed.locator('.area').focus();
+  await builder.keyboard.press('Tab');
+  await expect(rail).toBeHidden();
+  await click(210, 120);
+  await expect(ed.locator('[data-sel="pump"]')).toHaveCount(1);
+  await expect(inspector(ed)).toBeHidden();
   expect(problems).toEqual([]);
 });
