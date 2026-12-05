@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Added
+
+- **WebSocket payload budget** (#201): `npm run ws-size` prints the size of `init` (raw and gzip) for the demo, the complete apps and a 6-page dashboard with filled charts, and the idle bytes per second one browser receives; `test/ws-budget.test.js` fails when `init` grows over its budget. Measures only: the protocol is unchanged.
+
 ## [0.7.0] - 2026-12-05
 
 **Tessera HMI.** A shared **tag table** (`tessera-tags`) that widgets bind to by name, a **Synoptic** widget with a library of 29 symbols and a visual **synoptic editor** in the builder, and an **Equipment** card with a faceplate (generic equipment: a template or your own signals, one tag per signal). **After upgrading, reload the Node-RED editor tab** (the builder bridge went from 29 to 33).
