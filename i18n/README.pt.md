@@ -57,6 +57,12 @@ No editor do Node-RED, abra a aba **Tessera** na barra lateral e clique em **Edi
 
 <img alt="O construtor visual do Tessera: arrastar um widget Stat da paleta para a página, renomeá-lo no inspetor, mudar a cor de destaque nas configurações do painel e aplicar" src="../.github/assets/builder.gif" width="860">
 
+## HMI
+
+O Tessera também desenha telas de processo: um sinótico ao vivo, cartões de equipamento com seu faceplate, alarmes e tendências, tudo vinculado por tag. A animação é o exemplo de **estação de tratamento de água**: clique em uma linha, abra o faceplate de uma bomba, pare-a e inicie-a. É um dos três aplicativos completos, junto com uma captura de cada exemplo, no [guia de exemplos](https://fgjcarlos.github.io/tessera/guides/examples/) (em inglês).
+
+<img alt="O exemplo da estação de tratamento de água: uma visão geral da estação, um clique na linha 1, o faceplate de uma bomba com Stop e Start, e volta à visão geral" src="https://raw.githubusercontent.com/fgjcarlos/tessera/main/.github/assets/water-treatment.gif" width="860">
+
 ## Componentes
 
 | | |

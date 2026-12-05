@@ -156,6 +156,10 @@ export const cycle = [0, 2, 2, 1, 1, 0].map((a) => ({ 'A/run': { v: true }, 'A/a
 
 A tag with **stale** quality keeps its last value, dimmed and hatched; only **bad** (or no value) shows `—`.
 
+## For tools and agents
+
+[`catalog.json`](/tessera/catalog.json) has a top-level `symbols` key: `symbols.list` has every core symbol (`id` as `core/<name>`, `label`, `category`, `tags`, `size`) with its `props` (what an item can bind: `name` and `type`, number, text or boolean) and its `ports` (where a pipe connects: `id`, `x` and `y` from 0 to 1 of the box, `dir`), generated from the manifests in `ui/symbols/core/`. A running dashboard also lists the symbols of extension packs at `/<path>/symbols/index.json`, with the same fields.
+
 ## Write your own symbols
 
 A [widget package](/tessera/guides/widget-package/#symbol-packs) adds symbols with `defineSymbolPack(id, { dir })`: a folder of `<name>.svg` + `<name>.json` pairs, cited in diagrams as `<id>/<name>`. Draw them to match the core ones:

@@ -290,3 +290,44 @@ test('the builder-managed template library is not editable app config (S11)', as
   assert.equal('userTemplates' in c.app.config, false);
   assert.ok('gridCols' in c.app.config); // the rest of the app config is still there
 });
+
+test('symbols (#116): every core symbol is listed with its bindable props and ports, from the manifests; additive, no schema bump', async () => {
+  const { buildCatalog } = await load();
+  const c = JSON.parse(JSON.stringify(await buildCatalog()));
+  const dir = path.join(ROOT, 'ui', 'symbols', 'core');
+  const files = fs.readdirSync(dir).filter((f) => f.endsWith('.json'));
+  assert.ok(files.length >= 29);
+  assert.equal(c.schemaVersion, 1);
+  assert.deepEqual(
+    c.symbols.list.map((s) => s.id),
+    files.map((f) => `core/${f.replace(/\.json$/, '')}`).sort(),
+  );
+  for (const f of files) {
+    const m = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'));
+    const s = c.symbols.list.find((x) => x.id === `core/${m.id}`);
+    assert.deepEqual(
+      s,
+      {
+        id: `core/${m.id}`,
+        label: m.label,
+        category: m.category,
+        tags: m.tags,
+        size: m.size,
+        ports: m.ports,
+        props: m.props,
+      },
+      s.id,
+    );
+  }
+  const pump = c.symbols.list.find((s) => s.id === 'core/pump');
+  assert.deepEqual(pump.props, [
+    { name: 'running', type: 'boolean' },
+    { name: 'fault', type: 'boolean' },
+  ]);
+  assert.deepEqual(
+    pump.ports.map((p) => p.id),
+    ['in', 'out'],
+  );
+  assert.match(c.symbols.index, /symbols\/index\.json/);
+  assert.match(c.symbols.docs, /components\/synoptic\//);
+});

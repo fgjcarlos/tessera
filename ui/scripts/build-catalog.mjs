@@ -10,10 +10,12 @@
 // plain-text reference.
 import fs from 'node:fs';
 import path from 'node:path';
+import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SCHEMA_VERSION = 1;
+const symbols = createRequire(import.meta.url)('../../nodes/lib/symbols.js'); // the runtime's own manifest validation
 const DOCS = 'https://fgjcarlos.github.io/tessera';
 
 // What a layout does beyond its regions, for layouts that behave unlike a grid of cells.
@@ -234,6 +236,19 @@ export async function buildCatalog() {
       })),
     },
     widgets,
+    symbols: {
+      note: 'the symbols a tessera-synoptic diagram draws (items of type symbol cite `sym: "<pack>/<name>"`), from ui/symbols/core, validated as the runtime does. `props` are the properties an item can bind (`bind: { <name>: { tag, … } }`, type number, text or boolean), `ports` where a pipe connects (x and y 0–1 of the symbol box, dir n, e, s or w), `size` its box. A running dashboard also lists the symbols of extension packs, with the same fields, at `index`',
+      index: '/<path>/symbols/index.json',
+      docs: `${DOCS}/components/synoptic/`,
+      list: [
+        ...symbols.entries(
+          'core',
+          symbols.loadDir(path.join(ROOT, 'ui', 'symbols', 'core'), 'core', (m) => {
+            throw new Error(m);
+          }),
+        ),
+      ],
+    },
     pageTemplates: PAGE_TEMPLATES.map((t) => ({
       id: t.id,
       label: t.label,
