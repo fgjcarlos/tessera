@@ -23,10 +23,12 @@ const isMedia = (v) => typeof v === 'string' && v.startsWith('media/') && NAME_R
 const TYPES = ['symbol', 'pipe', 'text', 'value', 'command', 'image'];
 const KINDS = ['pipe', 'belt', 'signal'];
 const FLIPS = ['h', 'v', 'hv']; // mirror of a symbol: horizontal, vertical, both (#114)
-const THEMES = ['isa101', 'classic'];
+const THEMES = ['classic', 'isa101']; // classic is the Tessera look (the default), isa101 the grey one
 const OPS = ['eq', 'ne', 'gt', 'ge', 'lt', 'le'];
 const COLORS = ['normal', 'ok', 'warn', 'alarm', 'alarm-1', 'alarm-2', 'alarm-3', 'alarm-4', 'muted', 'accent'];
 const ACTIONS = ['set', 'toggle', 'pulse', 'goto'];
+const CLICKS = ['auto', 'faceplate', 'command', 'none']; // what a click on a symbol does (#S4); `auto` is the default and is not stored
+// S5: besides these, `click: { page: '<page id>' }` (a symbol or any block that is not a pipe) goes to that page of the dashboard
 const FIXED_BINDS = { pipe: ['flow'], value: ['value'], text: ['text'], command: [], image: [] };
 
 class DiagramError extends Error {}
@@ -140,6 +142,9 @@ function cleanItem(it, i, tags) {
     out.w = size(it.w, `${at}: w`);
     out.h = size(it.h, `${at}: h`);
   };
+  const link = isObj(it.click);
+  if (it.click !== undefined && (type === 'pipe' || (type !== 'symbol' && !link)))
+    fail(`${at}: click is only for symbols`);
   if (type === 'symbol') {
     if (typeof it.sym !== 'string' || !SYM.test(it.sym)) fail(`${at}: sym must be <pack>/<name>, e.g. core/tank`);
     out.sym = it.sym;
@@ -172,6 +177,11 @@ function cleanItem(it, i, tags) {
       wh();
     }
   }
+  if (link)
+    out.click = {
+      page: str(it.click.page, `${at}: click.page`, 200).trim() || fail(`${at}: click.page must not be empty`),
+    };
+  else if (it.click !== undefined && oneOf(it.click, CLICKS, `${at}: click`) !== 'auto') out.click = it.click;
   if (it.bind !== undefined) {
     if (!isObj(it.bind)) fail(`${at}: bind must be an object`);
     const props = Object.keys(it.bind);
@@ -205,7 +215,7 @@ function cleanCanvas(c = {}) {
   if (!Number.isInteger(out.grid) || out.grid < 1 || out.grid > 100)
     fail('canvas.grid must be a whole number from 1 to 100');
   if (c.bg !== undefined && c.bg !== '') out.bg = isMedia(c.bg) ? c.bg : fail('canvas.bg must be media/<name>');
-  out.theme = c.theme === undefined ? 'isa101' : oneOf(c.theme, THEMES, 'canvas.theme');
+  out.theme = c.theme === undefined ? 'classic' : oneOf(c.theme, THEMES, 'canvas.theme');
   return out;
 }
 

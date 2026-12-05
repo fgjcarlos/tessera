@@ -1,0 +1,371 @@
+[
+  {
+    "id": "e2e_sty_tab",
+    "type": "tab",
+    "label": "e2e synoptic style"
+  },
+  {
+    "id": "e2e_sty_page",
+    "type": "tessera-page",
+    "base": "base",
+    "title": "Style",
+    "path": "synoptic-style",
+    "order": 13,
+    "layout": "grid",
+    "uiIcon": "palette"
+  },
+  {
+    "id": "e2e_sty_tags",
+    "type": "tessera-tags",
+    "z": "e2e_sty_tab",
+    "name": "STY",
+    "x": 420,
+    "y": 100,
+    "wires": []
+  },
+  {
+    "id": "e2e_sty",
+    "type": "tessera-synoptic",
+    "z": "e2e_sty_tab",
+    "page": "e2e_sty_page",
+    "label": "Tessera",
+    "topic": "sty",
+    "order": 0,
+    "width": 6,
+    "height": 4,
+    "diagram": {
+      "v": 1,
+      "canvas": {
+        "w": 520,
+        "h": 300,
+        "grid": 10
+      },
+      "items": [
+        {
+          "id": "tank",
+          "type": "symbol",
+          "sym": "core/tank",
+          "x": 20,
+          "y": 30,
+          "w": 80,
+          "h": 120,
+          "bind": {
+            "level": {
+              "tag": "STY/Level",
+              "span": [0, 100]
+            }
+          }
+        },
+        {
+          "id": "pump",
+          "type": "symbol",
+          "sym": "core/pump",
+          "x": 180,
+          "y": 110,
+          "w": 80,
+          "h": 90,
+          "bind": {
+            "running": {
+              "tag": "STY/Run"
+            }
+          }
+        },
+        {
+          "id": "valve",
+          "type": "symbol",
+          "sym": "core/valve",
+          "x": 290,
+          "y": 90,
+          "w": 60,
+          "h": 70,
+          "bind": {
+            "open": {
+              "tag": "STY/Flow"
+            }
+          }
+        },
+        {
+          "id": "hx",
+          "type": "symbol",
+          "sym": "core/heat-exchanger",
+          "x": 400,
+          "y": 90,
+          "w": 100,
+          "h": 100
+        },
+        {
+          "id": "high",
+          "type": "symbol",
+          "sym": "core/tank",
+          "x": 420,
+          "y": 200,
+          "w": 50,
+          "h": 75,
+          "bind": {
+            "level": {
+              "tag": "STY/High",
+              "span": [0, 100],
+              "rules": [
+                {
+                  "op": "ge",
+                  "v": 90,
+                  "set": {
+                    "color": "alarm-1"
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "fan",
+          "type": "symbol",
+          "sym": "core/fan",
+          "x": 20,
+          "y": 190,
+          "w": 80,
+          "h": 90,
+          "bind": {
+            "fault": {
+              "tag": "STY/Fault"
+            }
+          }
+        },
+        {
+          "id": "on",
+          "type": "pipe",
+          "kind": "pipe",
+          "pts": [
+            [100, 140],
+            [180, 140]
+          ],
+          "bind": {
+            "flow": {
+              "tag": "STY/Flow"
+            }
+          }
+        },
+        {
+          "id": "off",
+          "type": "pipe",
+          "kind": "pipe",
+          "pts": [
+            [260, 140],
+            [290, 140]
+          ],
+          "bind": {
+            "flow": {
+              "tag": "STY/Idle"
+            }
+          }
+        },
+        {
+          "id": "off2",
+          "type": "pipe",
+          "kind": "pipe",
+          "pts": [
+            [350, 140],
+            [400, 140]
+          ],
+          "bind": {
+            "flow": {
+              "tag": "STY/Idle"
+            }
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "e2e_sty_isa",
+    "type": "tessera-synoptic",
+    "z": "e2e_sty_tab",
+    "page": "e2e_sty_page",
+    "label": "ISA-101",
+    "topic": "sty",
+    "order": 1,
+    "width": 6,
+    "height": 4,
+    "diagram": {
+      "v": 1,
+      "canvas": {
+        "w": 520,
+        "h": 300,
+        "grid": 10,
+        "theme": "isa101"
+      },
+      "items": [
+        {
+          "id": "tank",
+          "type": "symbol",
+          "sym": "core/tank",
+          "x": 20,
+          "y": 30,
+          "w": 80,
+          "h": 120,
+          "bind": {
+            "level": {
+              "tag": "STY/Level",
+              "span": [0, 100]
+            }
+          }
+        },
+        {
+          "id": "pump",
+          "type": "symbol",
+          "sym": "core/pump",
+          "x": 180,
+          "y": 110,
+          "w": 80,
+          "h": 90,
+          "bind": {
+            "running": {
+              "tag": "STY/Run"
+            }
+          }
+        },
+        {
+          "id": "valve",
+          "type": "symbol",
+          "sym": "core/valve",
+          "x": 290,
+          "y": 90,
+          "w": 60,
+          "h": 70,
+          "bind": {
+            "open": {
+              "tag": "STY/Flow"
+            }
+          }
+        },
+        {
+          "id": "hx",
+          "type": "symbol",
+          "sym": "core/heat-exchanger",
+          "x": 400,
+          "y": 90,
+          "w": 100,
+          "h": 100
+        },
+        {
+          "id": "high",
+          "type": "symbol",
+          "sym": "core/tank",
+          "x": 420,
+          "y": 200,
+          "w": 50,
+          "h": 75,
+          "bind": {
+            "level": {
+              "tag": "STY/High",
+              "span": [0, 100],
+              "rules": [
+                {
+                  "op": "ge",
+                  "v": 90,
+                  "set": {
+                    "color": "alarm-1"
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "fan",
+          "type": "symbol",
+          "sym": "core/fan",
+          "x": 20,
+          "y": 190,
+          "w": 80,
+          "h": 90,
+          "bind": {
+            "fault": {
+              "tag": "STY/Fault"
+            }
+          }
+        },
+        {
+          "id": "on",
+          "type": "pipe",
+          "kind": "pipe",
+          "pts": [
+            [100, 140],
+            [180, 140]
+          ],
+          "bind": {
+            "flow": {
+              "tag": "STY/Flow"
+            }
+          }
+        },
+        {
+          "id": "off",
+          "type": "pipe",
+          "kind": "pipe",
+          "pts": [
+            [260, 140],
+            [290, 140]
+          ],
+          "bind": {
+            "flow": {
+              "tag": "STY/Idle"
+            }
+          }
+        },
+        {
+          "id": "off2",
+          "type": "pipe",
+          "kind": "pipe",
+          "pts": [
+            [350, 140],
+            [400, 140]
+          ],
+          "bind": {
+            "flow": {
+              "tag": "STY/Idle"
+            }
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "e2e_sty_on",
+    "type": "inject",
+    "z": "e2e_sty_tab",
+    "name": "Running, flowing",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "payload": "{\"Level\": 62, \"Run\": true, \"Flow\": true, \"Idle\": false, \"High\": 95, \"Fault\": true}",
+    "payloadType": "json",
+    "x": 160,
+    "y": 100,
+    "wires": [["e2e_sty_tags"]]
+  },
+  {
+    "id": "e2e_sty_off",
+    "type": "inject",
+    "z": "e2e_sty_tab",
+    "name": "Stopped",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "payload": "{\"Level\": 62, \"Run\": false, \"Flow\": false, \"Idle\": false, \"High\": 95, \"Fault\": false}",
+    "payloadType": "json",
+    "x": 160,
+    "y": 140,
+    "wires": [["e2e_sty_tags"]]
+  }
+]

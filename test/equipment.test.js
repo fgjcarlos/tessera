@@ -8,38 +8,39 @@ const load = () => import('../ui/src/lib/equipment.js');
 
 test('signal table: each kind lists its signals, one of them the primary, and limits override the defaults', async () => {
   const { KINDS, signalsFor } = await load();
-  assert.deepEqual(Object.keys(KINDS.tank.signals), ['O2', 'Temp', 'Level', 'Feed']);
+  assert.deepEqual(Object.keys(KINDS['culture-tank'].signals), ['O2', 'Temp', 'Level', 'Feed']);
   assert.deepEqual(Object.keys(KINDS.pump.signals), ['Run', 'Fault', 'Speed', 'Current']);
   for (const k of Object.values(KINDS)) assert.ok(k.primary in k.signals && k.row.every((s) => s in k.signals));
-  const d = signalsFor('tank', { O2: { lo: 7, hi: null, bogus: 1 }, Nope: { lo: 1 } });
+  const d = signalsFor('culture-tank', { O2: { lo: 7, hi: null, bogus: 1 }, Nope: { lo: 1 } });
   assert.equal(d.O2.lo, 7);
   assert.equal(d.O2.lolo, 6, 'unmentioned limits keep their default');
-  assert.equal(d.Temp.hi, KINDS.tank.signals.Temp.hi);
+  assert.equal(d.Temp.hi, KINDS['culture-tank'].signals.Temp.hi);
   assert.equal('bogus' in d.O2, false);
   assert.equal('Nope' in d, false);
-  assert.equal(signalsFor('nope', {}).O2.unit, 'mg/L', 'an unknown kind is a tank');
+  assert.equal(signalsFor('nope', {}).Level.unit, '%', 'an unknown kind is the generic tank');
+  assert.equal('O2' in signalsFor('nope', {}), false);
 });
 
 test('evalSignal: limits give the priority (2 beyond the second limit, 3 beyond the first), edges are normal', async () => {
   const { signalsFor, evalSignal } = await load();
-  const o2 = signalsFor('tank', {}).O2; // lolo 6, lo 6.5
+  const o2 = signalsFor('culture-tank', {}).O2; // lolo 6, lo 6.5
   const at = (v, q) => evalSignal(o2, { v, ...(q ? { q } : {}) });
   assert.deepEqual([at(8).limit, at(8).pri, at(8).status], [null, 0, 'good']);
   assert.deepEqual([at(6.5).limit, at(6.5).pri], [null, 0]);
   assert.deepEqual([at(6.4).limit, at(6.4).pri], ['lo', 3]);
   assert.deepEqual([at(6).limit, at(6).pri], ['lo', 3]);
   assert.deepEqual([at(5.9).limit, at(5.9).pri], ['lolo', 2]);
-  const lvl = signalsFor('tank', {}).Level; // hi 90, hihi 95
+  const lvl = signalsFor('culture-tank', {}).Level; // hi 90, hihi 95
   assert.deepEqual([evalSignal(lvl, { v: 91 }).limit, evalSignal(lvl, { v: 96 }).limit], ['hi', 'hihi']);
   assert.deepEqual([evalSignal(lvl, { v: 96 }).pri, evalSignal(lvl, { v: 96 }).dir], [2, 'high']);
   assert.equal(at(5.9).dir, 'low');
   // a limit set to null is off
-  assert.equal(evalSignal(signalsFor('tank', { O2: { lo: null, lolo: null } }).O2, { v: 1 }).limit, null);
+  assert.equal(evalSignal(signalsFor('culture-tank', { O2: { lo: null, lolo: null } }).O2, { v: 1 }).limit, null);
 });
 
 test('evalSignal: no tag, no value or bad quality is no data and never an alarm; stale keeps value and limit', async () => {
   const { signalsFor, evalSignal } = await load();
-  const o2 = signalsFor('tank', {}).O2;
+  const o2 = signalsFor('culture-tank', {}).O2;
   for (const tag of [undefined, {}, { v: null }, { v: 'x' }]) {
     const e = evalSignal(o2, tag);
     assert.deepEqual([e.status, e.v, e.limit, e.pri], ['none', undefined, null, 0]);
@@ -61,21 +62,21 @@ test('evalSignal: booleans; a true Fault is priority 1, a true Run or Feed is ju
 
 test('summarize: the worst alarm wins, then quality of the primary, then the normal state text', async () => {
   const { signalsFor, summarize } = await load();
-  const t = signalsFor('tank', {});
-  let s = summarize('tank', t, { O2: { v: 9 }, Temp: { v: 14 }, Level: { v: 70 } });
+  const t = signalsFor('culture-tank', {});
+  let s = summarize('culture-tank', t, { O2: { v: 9 }, Temp: { v: 14 }, Level: { v: 70 } });
   assert.deepEqual([s.kind, s.pri, s.text], ['normal', 0, 'Normal']);
-  s = summarize('tank', t, { O2: { v: 6.2 }, Temp: { v: 14 }, Level: { v: 96 } });
+  s = summarize('culture-tank', t, { O2: { v: 6.2 }, Temp: { v: 14 }, Level: { v: 96 } });
   assert.deepEqual([s.kind, s.pri, s.key, s.text], ['alarm', 2, 'Level', 'Level high high']);
-  s = summarize('tank', t, { O2: { v: 5 }, Level: { v: 96 } });
+  s = summarize('culture-tank', t, { O2: { v: 5 }, Level: { v: 96 } });
   assert.deepEqual([s.pri, s.key, s.text], [2, 'O2', 'O₂ low low'], 'the first of equal priority, in table order');
   assert.equal(s.count, 2, 'how many signals are in alarm');
-  s = summarize('tank', t, { O2: { v: 6.2 } });
+  s = summarize('culture-tank', t, { O2: { v: 6.2 } });
   assert.deepEqual([s.pri, s.text], [3, 'O₂ low']);
-  s = summarize('tank', t, {});
+  s = summarize('culture-tank', t, {});
   assert.deepEqual([s.kind, s.text], ['bad', 'No data']);
-  s = summarize('tank', t, { O2: { v: 9, q: 'bad' }, Level: { v: 50 } });
+  s = summarize('culture-tank', t, { O2: { v: 9, q: 'bad' }, Level: { v: 50 } });
   assert.deepEqual([s.kind, s.text], ['bad', 'No data']);
-  s = summarize('tank', t, { O2: { v: 9, q: 'stale' } });
+  s = summarize('culture-tank', t, { O2: { v: 9, q: 'stale' } });
   assert.deepEqual([s.kind, s.text], ['stale', 'Stale']);
   const p = signalsFor('pump', {});
   assert.equal(summarize('pump', p, { Run: { v: true }, Speed: { v: 60 } }).text, 'Running');
@@ -88,11 +89,11 @@ test('summarize: the worst alarm wins, then quality of the primary, then the nor
 
 test('fmtVal and fraction: decimals, the dash for no value, and the position on the scale clamped to 0–1', async () => {
   const { signalsFor, fmtVal, fraction } = await load();
-  const o2 = signalsFor('tank', {}).O2; // 4–12
+  const o2 = signalsFor('culture-tank', {}).O2; // 4–12
   assert.equal(fmtVal(o2, 5.84), '5.8');
   assert.equal(fmtVal(o2, undefined), '—');
   assert.equal(fmtVal(o2, null), '—');
-  assert.equal(fmtVal(signalsFor('tank', {}).Level, 74.4), '74');
+  assert.equal(fmtVal(signalsFor('culture-tank', {}).Level, 74.4), '74');
   assert.equal(fraction(o2, 8), 0.5);
   assert.equal(fraction(o2, 1), 0);
   assert.equal(fraction(o2, 99), 1);
@@ -125,7 +126,7 @@ test('pushSample: keeps changes and a heartbeat, ignores non-numbers, turns bool
 
 test('trendGeometry: the last samples of the window as a path, the band and the limits inside the range, a dot at the end', async () => {
   const { signalsFor, trendGeometry } = await load();
-  const o2 = signalsFor('tank', {}).O2;
+  const o2 = signalsFor('culture-tank', {}).O2;
   const empty = trendGeometry([], o2, { now: 1000, span: 1000, w: 100, h: 40 });
   assert.deepEqual([empty.path, empty.last], ['', null]);
   const one = trendGeometry([[1000, 8]], o2, { now: 1000, span: 1000, w: 100, h: 40 });
@@ -177,7 +178,7 @@ test('trendGeometry: the last samples of the window as a path, the band and the 
 
 test('trendGeometry: a short history fills the width (the window shrinks to the data), and the normal band is in the range', async () => {
   const { signalsFor, trendGeometry } = await load();
-  const o2 = signalsFor('tank', {}).O2; // band 7.5–10
+  const o2 = signalsFor('culture-tank', {}).O2; // band 7.5–10
   const g = trendGeometry(
     [
       [9900, 8.8],
@@ -225,7 +226,7 @@ test('ink: one ink per quantity, from the chart series; none for booleans, and n
   const { KINDS, signalsFor } = await load();
   const ink = (kind, k) => signalsFor(kind, {})[k].ink;
   assert.deepEqual(
-    ['O2', 'Temp', 'Level'].map((k) => ink('tank', k)),
+    ['O2', 'Temp', 'Level'].map((k) => ink('culture-tank', k)),
     ['var(--series-1)', 'var(--series-4)', 'var(--series-5)'],
   );
   assert.deepEqual(
@@ -233,12 +234,16 @@ test('ink: one ink per quantity, from the chart series; none for booleans, and n
     ['var(--series-2)', 'var(--series-1)'],
   );
   for (const [kind, k] of [
-    ['tank', 'Feed'],
+    ['culture-tank', 'Feed'],
     ['pump', 'Run'],
     ['pump', 'Fault'],
   ])
     assert.equal(ink(kind, k), undefined);
-  assert.equal(signalsFor('tank', { O2: { lo: 7 } }).O2.ink, 'var(--series-1)', 'the node limits do not drop it');
+  assert.equal(
+    signalsFor('culture-tank', { O2: { lo: 7 } }).O2.ink,
+    'var(--series-1)',
+    'the node limits do not drop it',
+  );
   for (const k of Object.values(KINDS)) {
     const inks = Object.values(k.signals)
       .map((d) => d.ink)
@@ -252,20 +257,20 @@ test('stateTone: classic colours a normal state (running and a tank in service -
   const { signalsFor, summarize, stateTone, priVar } = await load();
   const tone = (theme, kind, tags) => stateTone(theme, kind, summarize(kind, signalsFor(kind, {}), tags));
   const ok = { O2: { v: 9 }, Temp: { v: 14 }, Level: { v: 70 } };
-  assert.equal(tone('classic', 'tank', ok), 'var(--ok)');
+  assert.equal(tone('classic', 'culture-tank', ok), 'var(--ok)');
   assert.equal(tone('classic', 'pump', { Run: { v: true }, Speed: { v: 60 } }), 'var(--ok)');
   assert.equal(tone('classic', 'pump', { Run: { v: false }, Speed: { v: 0 } }), 'var(--muted)');
   assert.equal(tone('classic', 'pump', { Speed: { v: 0 } }), 'var(--muted)', 'no Run tag: not running');
   // abnormal always wins over the normal colour, in both looks
   for (const theme of ['classic', 'isa101']) {
     assert.equal(tone(theme, 'pump', { Run: { v: true }, Fault: { v: true }, Speed: { v: 60 } }), priVar(1));
-    assert.equal(tone(theme, 'tank', { ...ok, O2: { v: 6.2 } }), priVar(3));
-    assert.equal(tone(theme, 'tank', { ...ok, Level: { v: 96 } }), priVar(2));
-    assert.equal(tone(theme, 'tank', {}), 'var(--hmi-normal)', 'no data is grey');
-    assert.equal(tone(theme, 'tank', { O2: { v: 9, q: 'stale' } }), 'var(--hmi-normal)', 'stale is grey');
+    assert.equal(tone(theme, 'culture-tank', { ...ok, O2: { v: 6.2 } }), priVar(3));
+    assert.equal(tone(theme, 'culture-tank', { ...ok, Level: { v: 96 } }), priVar(2));
+    assert.equal(tone(theme, 'culture-tank', {}), 'var(--hmi-normal)', 'no data is grey');
+    assert.equal(tone(theme, 'culture-tank', { O2: { v: 9, q: 'stale' } }), 'var(--hmi-normal)', 'stale is grey');
   }
   // isa101: the grey of today whatever the state
-  assert.equal(tone('isa101', 'tank', ok), 'var(--hmi-normal)');
+  assert.equal(tone('isa101', 'culture-tank', ok), 'var(--hmi-normal)');
   assert.equal(tone('isa101', 'pump', { Run: { v: true }, Speed: { v: 60 } }), 'var(--hmi-normal)');
 });
 
@@ -289,7 +294,7 @@ test('tokens: no --eq-* palette, the classic look maps onto Tessera tokens and e
   const tokenOf = (v) => v.match(/^var\((--[\w-]+)\)$/)[1];
   const tone = (kind, tags) => tokenOf(stateTone('classic', kind, summarize(kind, signalsFor(kind, {}), tags)));
   const marks = new Set([
-    tone('tank', { O2: { v: 9 } }),
+    tone('culture-tank', { O2: { v: 9 } }),
     tone('pump', { Run: { v: true } }),
     '--warn',
     '--alarm',
@@ -359,11 +364,37 @@ test('the Node-RED dialog (nodes/hmi.html) takes the templates from the shared m
   assert.ok(!/const SIGNALS = \{/.test(fs.readFileSync(path.join(__dirname, '../nodes/hmi.js'), 'utf8')));
 });
 
-test('templates (S2): tank, pump, silo, blower, feeder, valve, motor and custom, each with a library equipment symbol', async () => {
+test('templates (S3): general ones first (tank, pump, motor, valve, compressor, heat exchanger, conveyor, agitator, silo, blower, custom), then the aquaculture ones; each with a library equipment symbol', async () => {
   const fs = require('node:fs');
   const path = require('node:path');
   const { KINDS, SYMBOLS } = await import('../ui/src/lib/equipment-kinds.js');
-  assert.deepEqual(Object.keys(KINDS), ['tank', 'pump', 'silo', 'blower', 'feeder', 'valve', 'motor', 'custom']);
+  assert.deepEqual(Object.keys(KINDS), [
+    'tank',
+    'pump',
+    'motor',
+    'valve',
+    'compressor',
+    'heat-exchanger',
+    'conveyor',
+    'agitator',
+    'silo',
+    'blower',
+    'custom',
+    'culture-tank',
+    'feeder',
+  ]);
+  assert.deepEqual(
+    Object.entries(KINDS)
+      .filter(([, k]) => k.group === 'Aquaculture')
+      .map(([id]) => id),
+    ['culture-tank', 'feeder'],
+  );
+  const groups = Object.values(KINDS).map((k) => k.group);
+  assert.deepEqual([...new Set(groups)], ['General', 'Aquaculture'], 'every template has a group, General first');
+  assert.deepEqual(
+    groups,
+    groups.slice().sort((a, b) => (a === 'General' ? -1 : 1) - (b === 'General' ? -1 : 1)),
+  );
   const dir = path.join(__dirname, '../ui/symbols/core');
   const library = fs
     .readdirSync(dir)
@@ -372,22 +403,121 @@ test('templates (S2): tank, pump, silo, blower, feeder, valve, motor and custom,
     .filter((m) => m.category === 'equipment')
     .map((m) => m.id);
   assert.deepEqual(Object.keys(SYMBOLS).sort(), library.sort(), 'every equipment symbol of the library is offered');
+  const KEY = /^[A-Za-z][A-Za-z0-9_-]{0,31}$/; // what the runtime accepts as a signal name
   for (const [id, k] of Object.entries(KINDS)) {
-    assert.ok(k.symbol in SYMBOLS, `${id}: its symbol is in the library`);
+    assert.ok(library.includes(k.symbol) && k.symbol in SYMBOLS, `${id}: its symbol ${k.symbol} is in ui/symbols/core`);
     assert.ok(k.primary in k.signals && k.row.every((s) => s in k.signals), id);
+    assert.ok(!k.signals[k.primary].bool, `${id}: the main reading is a number`);
+    for (const [key, d] of Object.entries(k.signals)) {
+      assert.match(key, KEY, `${id}: signal name`);
+      if (d.bool) continue;
+      const [min, max] = [d.min ?? 0, d.max ?? 100];
+      const lim = ['lolo', 'lo', 'hi', 'hihi'].filter((l) => d[l] != null);
+      assert.ok(min < max, `${id}.${key}: a scale that is a range`);
+      assert.ok(
+        lim.every((l, i) => d[l] > min && d[l] < max && (!i || d[lim[i - 1]] < d[l])),
+        `${id}.${key}: limits`,
+      );
+      if (d.band) assert.ok(d.band[0] < d.band[1] && d.band[0] >= min && d.band[1] <= max, `${id}.${key}: band`);
+    }
     const inks = Object.values(k.signals)
       .map((d) => d.ink)
       .filter(Boolean);
     assert.equal(new Set(inks).size, inks.length, `${id}: one ink per quantity`);
   }
-  assert.deepEqual(Object.keys(KINDS.silo.signals), ['Level', 'Weight', 'LowLevel']);
-  assert.deepEqual(Object.keys(KINDS.blower.signals), ['Run', 'Fault', 'Speed', 'Pressure', 'Current']);
-  assert.deepEqual(Object.keys(KINDS.feeder.signals), ['Run', 'Fault', 'Rate', 'Total']);
-  assert.deepEqual(Object.keys(KINDS.valve.signals), ['Open', 'Fault', 'Position']);
-  assert.deepEqual(Object.keys(KINDS.motor.signals), ['Run', 'Fault', 'Speed', 'Current']);
+  const keys = (id) => Object.keys(KINDS[id].signals);
+  assert.deepEqual(keys('tank'), ['Level', 'Temp', 'Pressure']);
+  assert.deepEqual([KINDS.tank.primary, KINDS.tank.row, KINDS.tank.symbol], ['Level', ['Temp', 'Pressure'], 'tank']);
+  assert.deepEqual(
+    ['Level', 'Temp', 'Pressure'].map((k) => KINDS.tank.signals[k].unit),
+    ['%', '°C', 'bar'],
+  );
+  assert.deepEqual(keys('compressor'), ['Run', 'Fault', 'Pressure', 'Temp', 'Current']);
+  assert.deepEqual([KINDS.compressor.symbol, KINDS.compressor.primary], ['compressor', 'Pressure']);
+  assert.deepEqual(keys('heat-exchanger'), ['TempIn', 'TempOut', 'Flow']);
+  assert.equal(KINDS['heat-exchanger'].symbol, 'heat-exchanger');
+  assert.deepEqual(keys('conveyor'), ['Run', 'Fault', 'Speed']);
+  assert.equal(KINDS.conveyor.symbol, 'conveyor');
+  assert.deepEqual(keys('agitator'), ['Run', 'Fault', 'Speed', 'Current']);
+  assert.deepEqual([KINDS.agitator.symbol, KINDS.agitator.signals.Speed.unit], ['motor', 'rpm'], 'drawn as a motor');
+  assert.deepEqual(keys('silo'), ['Level', 'Weight', 'LowLevel']);
+  assert.deepEqual(keys('blower'), ['Run', 'Fault', 'Speed', 'Pressure', 'Current']);
+  assert.deepEqual(keys('feeder'), ['Run', 'Fault', 'Rate', 'Total']);
+  assert.deepEqual(keys('valve'), ['Open', 'Fault', 'Position']);
+  assert.deepEqual(keys('motor'), ['Run', 'Fault', 'Speed', 'Current']);
   assert.deepEqual(
     Object.keys(KINDS).filter((k) => Object.values(KINDS[k].signals).some((d) => d.role === 'command')),
-    ['pump', 'blower', 'feeder', 'motor'],
+    ['pump', 'motor', 'compressor', 'conveyor', 'agitator', 'blower', 'feeder'],
+    'Start and Stop only on rotating machines and the feeder',
+  );
+});
+
+test('culture-tank (S3, preserved): exactly the table the aquaculture tank had, the same limits and inks', async () => {
+  const { KINDS } = await import('../ui/src/lib/equipment-kinds.js');
+  assert.deepEqual(KINDS['culture-tank'], {
+    label: 'Culture tank',
+    group: 'Aquaculture',
+    symbol: 'tank',
+    primary: 'O2',
+    row: ['Temp', 'Level', 'Feed'],
+    signals: {
+      O2: {
+        label: 'Dissolved O₂',
+        ink: 'var(--series-1)',
+        short: 'O₂',
+        unit: 'mg/L',
+        dec: 1,
+        min: 4,
+        max: 12,
+        lolo: 6,
+        lo: 6.5,
+        band: [7.5, 10],
+      },
+      Temp: {
+        ink: 'var(--series-4)',
+        label: 'Temp',
+        unit: '°C',
+        dec: 1,
+        min: 4,
+        max: 24,
+        lo: 8,
+        hi: 17,
+        hihi: 20,
+        band: [11, 15],
+      },
+      Level: {
+        ink: 'var(--series-5)',
+        label: 'Level',
+        unit: '%',
+        dec: 0,
+        lolo: 10,
+        lo: 20,
+        hi: 90,
+        hihi: 95,
+        band: [40, 85],
+      },
+      Feed: { label: 'Feeder', bool: true, texts: ['Off', 'On'] },
+    },
+  });
+});
+
+test('the template selects are grouped: General first, then Aquaculture (inspector options, Node-RED dialog)', async () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const { FIELDS } = await import('../ui/src/lib/catalog.js');
+  const { KINDS } = await import('../ui/src/lib/equipment-kinds.js');
+  const opts = FIELDS.equipment.find((f) => f.key === 'kind').options;
+  assert.deepEqual(
+    opts.map((o) => [o.value, o.group]),
+    Object.entries(KINDS).map(([id, k]) => [id, k.group]),
+  );
+  const html = fs.readFileSync(path.join(__dirname, '../nodes/hmi.html'), 'utf8');
+  assert.match(html, /<optgroup/, 'the dialog builds optgroups from the template groups');
+  const insp = fs.readFileSync(path.join(__dirname, '../ui/src/shell/Inspector.svelte'), 'utf8');
+  assert.match(insp, /<optgroup/);
+  assert.match(html, /<option value="classic">Tessera/, 'the equipment theme is labelled Tessera (value classic)');
+  assert.ok(
+    FIELDS.equipment.find((f) => f.key === 'theme').options.some((o) => o.value === 'classic' && o.label === 'Tessera'),
   );
 });
 
@@ -419,7 +549,7 @@ test('resolve (S2): the template, or the node signals when it has any (limits ov
   assert.equal(first.primary, 'B', 'else the first number');
   assert.deepEqual(first.row, ['A', 'C']);
   assert.deepEqual(Object.keys(resolve('custom', {}).defs), ['Value'], 'custom without signals starts with one');
-  assert.equal(resolve('nope', {}).label, 'Culture tank', 'an unknown kind is a tank');
+  assert.equal(resolve('nope', {}).label, 'Tank', 'an unknown kind is the generic tank');
 });
 
 test('headerTag (S2): the prefix, else a note that the tags are per signal, else none', async () => {
@@ -454,4 +584,18 @@ test('equipment with custom signals: summarize, tone and the text follow the sig
     stateTone('classic', 'silo', summarize('silo', signalsFor('silo', {}), { Level: { v: 50 } })),
     'var(--ok)',
   );
+});
+
+test('generic tank and compressor (S3): their own limits raise the alarms, Level has no water-treatment bias', async () => {
+  const { signalsFor, summarize } = await load();
+  const t = signalsFor('tank', {});
+  let s = summarize('tank', t, { Level: { v: 50 }, Temp: { v: 30 }, Pressure: { v: 3 } });
+  assert.deepEqual([s.kind, s.text], ['normal', 'Normal']);
+  s = summarize('tank', t, { Level: { v: 50 }, Pressure: { v: 9 } });
+  assert.deepEqual([s.kind, s.pri, s.key], ['alarm', 2, 'Pressure'], 'over hihi 8.5 bar');
+  s = summarize('tank', t, { Level: { v: 96 } });
+  assert.deepEqual([s.pri, s.key, s.text], [2, 'Level', 'Level high high']);
+  const c = signalsFor('compressor', {});
+  s = summarize('compressor', c, { Pressure: { v: 7 }, Temp: { v: 105 }, Run: { v: true } });
+  assert.deepEqual([s.kind, s.pri, s.key], ['alarm', 3, 'Temp'], 'over hi 100 °C');
 });

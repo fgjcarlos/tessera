@@ -74,6 +74,22 @@ test('the inspector has a Template and a Symbol select, and the signals of a car
   await expect(inspector.getByLabel('Signal tags: Aerator', { exact: true })).toHaveValue('EQE/plc_aer');
   await expect(inspector.getByLabel('Signal tags: Value', { exact: true })).toHaveCount(0); // not the template's
 
+  await builder.getByRole('button', { name: /^Move G-1/ }).click(); // the generic tank
+  await expect(inspector.getByLabel('Template', { exact: true })).toHaveValue('tank');
+  await expect(inspector.getByLabel('Signal tags: Pressure', { exact: true })).toHaveAttribute(
+    'placeholder',
+    'EQE/G1/Pressure',
+  );
+  await expect(inspector.getByLabel('Signal tags: Dissolved O₂', { exact: true })).toHaveCount(0);
+  const groups = await inspector
+    .getByLabel('Template', { exact: true })
+    .locator('optgroup')
+    .evaluateAll((gs) => gs.map((g) => [g.label, g.querySelectorAll('option').length]));
+  expect(groups).toEqual([
+    ['General', 11],
+    ['Aquaculture', 2],
+  ]); // General first
+
   await builder.getByRole('button', { name: /^Move B-1/ }).click();
   await expect(inspector.getByLabel('Template', { exact: true })).toHaveValue('blower');
   await expect(inspector.getByLabel('Symbol', { exact: true })).toHaveValue('');

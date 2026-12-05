@@ -36,6 +36,13 @@ alarm lights the whole drawing. All symbols are original drawings (no third-part
 
 ## Colour and depth
 
+The symbols carry **no hue of their own**: every part paints from `var(--sym-state, var(--hmi-normal))`, and the theme
+(`canvas.theme`, rules in `src/tokens.css`) decides what that is. In **ISA-101** it is grey. In **Tessera** (`classic`, the
+default) the viewer marks each symbol with `data-k` (`machine`, `shape` or `process`, `kindOf` in `src/lib/synoptic.js`): the
+process side takes `--sy-medium` (the accent), machinery `--sy-machine` (`--series-2`), shapes `--muted`, and a stopped or stale
+item `--muted`. A new symbol of rotating equipment (manifest tag `rotating`) or a new shape must be added to that map
+(`test/synoptic-style.test.js` fails otherwise); nothing else changes in its SVG.
+
 - Colour only through tokens, never hex, `rgb()`, `hsl()` or `url()`. A part takes the state colour with
   `style="stroke: var(--sym-state, var(--hmi-normal))"` (or `fill:`). The only other variables are
   `--hmi-alarm-1..4` (lamps) and `--sym-<prop>` of a `number` prop of the manifest.
@@ -96,6 +103,7 @@ symbol: a drawing with proportions (a pump) must not be distorted.
 - One `<svg viewBox>`, `xmlns`, root `fill="none" stroke="currentColor" stroke-width="2"`.
 - ≤ 4 KB, and it passes `sanitizeSvg` unchanged. No `<style>`, `<script>`, SMIL, `<foreignObject>`, `<image>`, `<use>`.
 - The manifest declares every prop the symbol reacts to (`boolean` → class `is-<name>`, `number` → `--sym-<name>` 0 to 1,
-  `text` → the value part). `fault` is accepted by all equipment; it only sets `is-fault`.
+  `text` → the value part). `fault` is accepted by all equipment: it sets `is-fault`, and the viewer draws the fault look in every theme (red
+  contour and tint from `tokens.css`, and the badge, solid rail and the word from `SynopticSignature.svelte`).
 - Ids are lowercase with dashes. `core/valve` is the **control** valve (kept from #112); the other valves are
   `valve-manual`, `valve-onoff`.

@@ -940,7 +940,23 @@ test('live editing: bind a tag, see the value; edit a rule and the colour follow
   expect(await styleOf(ed, 'tank')).toBeNull();
   await expect(ed.getByRole('heading', { name: 'Canvas' })).toBeVisible(); // nothing selected: the canvas settings
   await expect(ed.getByLabel('Grid', { exact: true })).toHaveValue('10');
-  await expect(ed.getByLabel('Theme')).toHaveValue('isa101');
+  await expect(ed.getByLabel('Theme')).toHaveValue('classic'); // Tessera, the default
+  await expect(ed.locator('.cv')).toHaveAttribute('data-hmi', 'classic');
+  // the canvas draws the viewer's Tessera look: the tank in the process hue (the accent), the pump in the machine hue (--series-2)
+  const hue = (v) =>
+    ed.locator('.cv').evaluate((el, name) => {
+      const p = document.createElement('i');
+      p.style.color = `var(${name})`;
+      el.appendChild(p);
+      const c = getComputedStyle(p).color;
+      p.remove();
+      return c;
+    }, v);
+  await expect(tank.locator('[data-part="body"]').first()).toHaveCSS('stroke', await hue('--accent'));
+  await expect(ed.locator('[data-item="pump"] [data-part="body"]').first()).toHaveCSS(
+    'stroke',
+    await hue('--series-2'),
+  );
 
   // select the tank: the binding panel and the preview rows take the right pane
   await builder.mouse.click(...at(60, 90));
@@ -1067,10 +1083,10 @@ test('a pin previews a tag that has no data; the real tag then drives the pump; 
   await builder.mouse.click(...at(300, 20)); // an empty spot: deselects
   await ed.getByLabel('Grid', { exact: true }).fill('20');
   await ed.getByLabel('Grid', { exact: true }).press('Tab');
-  await ed.getByLabel('Theme').selectOption('classic');
-  await expect(ed.locator('.cv')).toHaveAttribute('data-hmi', 'classic');
-  await ed.getByRole('button', { name: 'Undo' }).click();
+  await ed.getByLabel('Theme').selectOption('isa101');
   await expect(ed.locator('.cv')).toHaveAttribute('data-hmi', 'isa101');
+  await ed.getByRole('button', { name: 'Undo' }).click();
+  await expect(ed.locator('.cv')).toHaveAttribute('data-hmi', 'classic');
   await expect(ed.getByLabel('Grid', { exact: true })).toHaveValue('20');
   expect(problems).toEqual([]);
 });
@@ -1098,6 +1114,66 @@ test('commands are read-only while editing: a click selects the command and noth
   await builder.mouse.dblclick(box.x + box.width / 2, box.y + box.height / 2);
   await builder.waitForTimeout(800); // nothing to wait for: a command would reach the flow within a few ms
   expect((await outputs(request)).length).toBe(before + 1);
+  expect(problems).toEqual([]);
+});
+
+// S4: the click action of a symbol is in the binding panel, with a line on what Auto does; it is stored by Apply
+test('the Click select: Auto says what it does, Faceplate is stored by Apply, Auto removes it again', async ({
+  page: editor,
+  context,
+  request,
+}) => {
+  const problems = [];
+  const { builder, ed } = await openEditor(editor, context, problems);
+  await builder.mouse.click(...(await stage(ed)).at(60, 90)); // the tank
+  const click = ed.locator('#click-action');
+  await expect(click).toHaveValue('auto');
+  await expect(ed.locator('[data-click-hint]')).toHaveText('Auto: does nothing (no tags bound, no command)');
+  const level = ed.getByLabel('Tag of level');
+  await level.fill('SYE/Level');
+  await level.press('Tab');
+  await expect(ed.locator('[data-click-hint]')).toHaveText('Auto: opens its faceplate (it has bound tags)');
+  await click.selectOption('faceplate');
+  await expect(ed.locator('[data-click-hint]')).toContainText('Opens its faceplate');
+  await ed.getByRole('button', { name: 'Apply' }).click();
+  await expect(ed).toHaveCount(0);
+
+  // reopened: the draft holds it; back to Auto and it is not stored at all
+  await builder.getByRole('button', { name: 'Edit synoptic' }).click();
+  await builder.mouse.click(...(await stage(ed)).at(60, 90));
+  await expect(click).toHaveValue('faceplate');
+  await click.selectOption('auto');
+  await ed.getByRole('button', { name: 'Apply' }).click();
+  await builder.getByRole('button', { name: 'Apply & deploy' }).click();
+  await expect.poll(async () => (await diagram(request)).items.find((i) => i.id === 'tank').bind).toBeTruthy();
+  expect('click' in (await diagram(request)).items.find((i) => i.id === 'tank')).toBe(false);
+  expect(problems).toEqual([]);
+});
+
+// S5: "Go to page" in the Click select, with the dashboard's other pages by title; Apply stores `click: { page: <id> }`
+test('the Click select: Go to page lists the other pages by title, says where it goes, and Apply stores the page id', async ({
+  page: editor,
+  context,
+  request,
+}) => {
+  const problems = [];
+  const { builder, ed } = await openEditor(editor, context, problems);
+  await builder.mouse.click(...(await stage(ed)).at(60, 90)); // the tank
+  const click = ed.locator('#click-action');
+  await expect(ed.locator('#click-page')).toHaveCount(0); // only for a link
+  await click.selectOption({ label: 'Go to page' });
+  const to = ed.locator('#click-page');
+  await expect(to.locator('option', { hasText: /^Synoptic story$/ })).toHaveCount(1); // the other pages by title...
+  await expect(to.locator('option', { hasText: /^Synoptic editor$/ })).toHaveCount(0); // ...not the one it is on
+  await expect(to.locator('option').first()).toHaveJSProperty('selected', true); // it starts on the first
+  await to.selectOption({ label: 'Synoptic story' });
+  await expect(ed.locator('[data-click-hint]')).toHaveText('Goes to the page “Synoptic story”');
+  await ed.getByRole('button', { name: 'Apply' }).click();
+  await expect(ed).toHaveCount(0);
+  await builder.getByRole('button', { name: 'Apply & deploy' }).click();
+  await expect
+    .poll(async () => (await diagram(request)).items.find((i) => i.id === 'tank').click)
+    .toEqual({ page: 'e2e_sye_page2' });
   expect(problems).toEqual([]);
 });
 

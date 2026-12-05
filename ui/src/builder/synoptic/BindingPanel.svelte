@@ -4,6 +4,7 @@
   //   item      the selected diagram item (reactive; never mutated here)
   //   manifest  its symbol manifest `{ props: [{ name, type }] }` (undefined for pipe/value/text/command)
   //   tags      the known tags `[{ name, type, meta?: { unit } }]` (choosing one copies its `meta.unit` into `fmt.unit`)
+  //   pages     the dashboard's other pages `[{ id, title }]`, for a click that goes to one (S5)
   //   value     optional `{ prop: raw tag value }`, before scale: drives "matches now" and the live marker of the bar
   //   onchange  `onchange(fn)`: `fn(diagram)` mutates the draft in place, ONE undo step (the Canvas `onedit` contract)
   // Every edit is tried on a copy against the shared schema first (bind.js `check`): what cleanDiagram would reject is
@@ -15,6 +16,8 @@
   import { colorVar } from '../../lib/synoptic.js';
   import {
     ACTIONS,
+    clicksOf,
+    clickKind,
     COLORS,
     OPS,
     acceptsCmd,
@@ -22,6 +25,7 @@
     addRule,
     bindable,
     check,
+    clickHint,
     cmdAction,
     cmdAsk,
     cmdSet,
@@ -35,6 +39,7 @@
     removeBinding,
     removeRule,
     ruleValue,
+    setClick,
     setEffect,
     setFmt,
     setScale,
@@ -43,7 +48,7 @@
     unitOf,
   } from './bind.js';
 
-  let { item, manifest, tags = [], value, onchange } = $props();
+  let { item, manifest, tags = [], pages = [], value, onchange } = $props();
 
   const props = $derived(bindable(item, manifest));
   const count = $derived(Object.keys(item.bind ?? {}).length);
@@ -629,6 +634,43 @@
         </div>
       {/if}
     {/key}
+  {/if}
+
+  {#if item.type !== 'pipe'}
+    <div class="sec">Click<span class="cnt">{clickKind(item)}</span></div>
+    <div class="card" data-click>
+      <div class="bb solo-top">
+        <div class="f">
+          <label for="click-action">Action</label>
+          <select
+            id="click-action"
+            class="grow"
+            value={clickKind(item)}
+            onchange={(e) => edit('click', (it) => setClick(it, e.currentTarget.value, pages[0]?.id ?? ''))}
+          >
+            {#each clicksOf(item) as [id, name] (id)}<option value={id}>{name}</option>{/each}
+          </select>
+        </div>
+        {#if clickKind(item) === 'page'}
+          <div class="f">
+            <label for="click-page">Page</label>
+            <select
+              id="click-page"
+              class="grow"
+              value={item.click.page}
+              onchange={(e) => edit('click', (it) => setClick(it, 'page', e.currentTarget.value))}
+            >
+              {#if !pages.some((p) => p.id === item.click.page)}<option value={item.click.page}>
+                  (missing page)
+                </option>{/if}
+              {#each pages as pg (pg.id)}<option value={pg.id}>{pg.title}</option>{/each}
+            </select>
+          </div>
+        {/if}
+        <p class="note" data-click-hint>{clickHint(item, pages)}</p>
+        {@render fail('click')}
+      </div>
+    </div>
   {/if}
 </div>
 

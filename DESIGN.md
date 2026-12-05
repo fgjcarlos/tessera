@@ -117,8 +117,9 @@ tessera/
 
 Diseño, sin código. El widget `tessera-synoptic` dibuja un diagrama (símbolos, tuberías, textos, valores y mandos)
 sobre un lienzo SVG con zoom y desplazamiento, enlazado a la **tabla de tags** de #158 (`tessera-tags`). Estilo
-ISA-101 por defecto: gris en normal, color solo cuando algo pide atención. Sirve a #112–#116; los usuarios (#84) solo
-dejan un gancho. **No cambia el protocolo WS ni el contrato de mensajes**; lo que toca código existente está en
+Tessera por defecto (`classic`: proceso en el acento, maquinaria en el segundo color de serie, rojo y naranja solo para
+alarmas); ISA-101 (`isa101`) queda como opción para salas de control: gris en normal, color solo cuando algo pide
+atención. Sirve a #112–#116; los usuarios (#84) solo dejan un gancho. **No cambia el protocolo WS ni el contrato de mensajes**; lo que toca código existente está en
 _Puntos señalados_, al final.
 
 ### 1. Formato de símbolo
@@ -195,9 +196,11 @@ Un símbolo son dos ficheros, `<id>.svg` y `<id>.json`. Las fuentes viven en `ui
 puntos guardados de la tubería. `props` son las propiedades enlazables y se aplican por convención: `boolean` → clase
 `is-<name>`; `number` → `--sym-<name>` (0–1, ver `span`); `text` → el `data-part="value"`.
 
-- **Temas**: `canvas.theme` = `isa101` (por defecto) o `classic`; el visor pone `data-hmi` en la raíz y los tokens
-  `--hmi-normal`, `--hmi-alarm-1..4` (nuevos en `tokens.css`, #113) cambian de valor. Mismo SVG, dos aspectos; claro y
-  oscuro se comprueban en los dos. Colores solo por token, nunca hex.
+- **Temas**: `canvas.theme` = `classic` (por defecto, el aspecto Tessera; también si falta) o `isa101` (opcional, el
+  gris de sala de control; un diagrama guardado con `isa101` lo conserva); el visor pone `data-hmi` en la raíz y los
+  tokens `--hmi-normal`, `--hmi-alarm-1..4` (nuevos en `tokens.css`, #113) cambian de valor. Mismo SVG, dos aspectos;
+  claro y oscuro se comprueban en los dos. Una falla (`fault`) se dibuja igual en los dos: contorno rojo, raíl sólido,
+  insignia octogonal ✖ y la palabra _Fault_. Colores solo por token, nunca hex.
 - **Índice**: `GET /<path>/symbols/index.json` lo genera el runtime (símbolos del núcleo del build + packs, como
   `catalog.json` con `withExtensions`). Lo usan el editor y el catálogo; con `defineItem` (fuera de v1) llevará también
   los tipos de elemento y el visor lo pedirá solo si el diagrama tiene uno que no es del núcleo.
@@ -262,6 +265,18 @@ el elemento en el diagrama guardado, toma de ahí la acción y el valor, y emite
 | `pulse` | `cmd.value` (por defecto `true`), y tras `ms` (500 por defecto, máx. 10 000) `!value` | dos mensajes, timers del runtime (se cancelan al cerrar el nodo) |
 | `goto` | `cmd.page` | solo navegador, sin salida |
 
+**Clic en un símbolo (S4, synoptic-style).** `symbol.click` (`auto` | `faceplate` | `command` | `none`; `auto` es el valor por
+defecto y no se guarda; cualquier otro valor rechaza el diagrama, y en otros tipos de elemento también) decide qué hace el
+clic. `auto`: con `bind`, abre la ficha (`SynopticFaceplate`, chunk propio) con su `cmd` dentro, si lo tiene (un clic nunca
+arranca una bomba: la ficha pide confirmación); con `cmd` y sin `bind` (un elemento tipo botón), envía el mando; si no,
+nada. `click: 'command'` envía el mando directamente, sin abrir la ficha. La ficha se construye del propio elemento (`ui/src/lib/synoptic-faceplate.js`: estado, una fila por
+binding, tendencia del valor principal con lo recibido desde que se abrió la página, y los botones de su `cmd`) y envía el
+mismo `event` `command` `{ item, value? }`: ni el protocolo ni el contrato cambian. **Enlace a otra página (S5).** `click: { page: '<id de página>' }` (texto no vacío, ≤ 200) en un símbolo o en un bloque que no
+sea tubería (`text`, `value`, `command`, `image`) navega a esa página con el router del dashboard (`#/<path>`, resuelto en
+el navegador desde el id, así que renombrar el path no rompe el enlace). Es una elección explícita: gana a `auto`, no envía
+nada al flujo y no abre la ficha ni envía el mando. Si la página no está en `init` (borrada o sin desplegar) el elemento no es
+clicable (sin rol, foco ni cursor) y el editor avisa; no cae al comportamiento de `auto`. Nombre accesible: «Go to <título>».
+
 `cmd.confirm` (texto ≤ 200) pide confirmación en el navegador antes de enviar: es UX, no seguridad. **Usuarios (#84)**:
 `cmd.roles` queda reservado y se ignora; cuando exista #84, `event()` (que ya recibe `clientId`) lo comprueba en el
 servidor y `_client.user` sale en el mensaje sin cambiar este formato.
@@ -298,7 +313,7 @@ del dashboard sigue.
 ```json
 {
   "v": 1,
-  "canvas": { "w": 1200, "h": 700, "grid": 10, "bg": "media/plant.png", "theme": "isa101" },
+  "canvas": { "w": 1200, "h": 700, "grid": 10, "bg": "media/plant.png", "theme": "classic" },
   "items": [
     { "id": "t1", "type": "symbol", "sym": "core/tank", "x": 80, "y": 60, "w": 80, "h": 120, "rot": 0,
       "bind": {

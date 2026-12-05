@@ -407,3 +407,30 @@ test('the panel reuses TagPicker, spreads no attributes and uses no literal colo
     'colours from tokens only',
   );
 });
+
+// S4: the click action of a symbol, from the binding panel
+test('click: the options, setting one stores it through the schema, Auto removes it, and the hint says what happens', async () => {
+  const { CLICKS, setClick, clickHint, check } = await load();
+  assert.deepEqual(
+    CLICKS.map(([v]) => v),
+    ['auto', 'faceplate', 'command', 'page', 'none'], // page: S5
+  );
+  const it = tank({ bind: { level: { tag: 'A' } } });
+  setClick(it, 'faceplate');
+  assert.equal(it.click, 'faceplate');
+  setClick(it, 'auto');
+  assert.equal('click' in it, false);
+  assert.equal(
+    check(it, (x) => setClick(x, 'command')),
+    '',
+  ); // accepted: nothing to send is the viewer's `none`, not an error
+
+  assert.equal(clickHint(tank()), 'Auto: does nothing (no tags bound, no command)');
+  assert.equal(clickHint(it), 'Auto: opens its faceplate (it has bound tags)');
+  const toggle = { action: 'toggle', tag: 'A' };
+  assert.equal(clickHint({ ...it, cmd: toggle }), 'Auto: opens its faceplate, with its command inside');
+  assert.equal(clickHint(tank({ cmd: toggle })), 'Auto: sends its command (no bound tags)');
+  assert.equal(clickHint({ ...it, click: 'faceplate' }), 'Opens its faceplate: values, a trend and the command');
+  assert.equal(clickHint({ ...it, click: 'command' }), 'Command: there is no command yet, so a click does nothing');
+  assert.equal(clickHint({ ...it, click: 'none' }), 'None: a click does nothing');
+});

@@ -1,17 +1,23 @@
 ---
 title: Equipment
-description: One card per piece of equipment — a tank, pump, silo, blower, feeder, valve, motor or your own signals — with a library symbol, one tag per signal, limits, trends and a faceplate with Start and Stop.
+description: One card per piece of equipment — a tank, pump, motor, valve, compressor, heat exchanger, conveyor, agitator, silo, blower or your own signals; a culture tank and a feeder for aquaculture — with a library symbol, one tag per signal, limits, trends and a faceplate with Start and Stop.
 sidebar: { order: 24 }
 ---
 
 import Demo from '../../../components/Demo.svelte';
 
 export const t = (id, pairs) => Object.fromEntries(Object.entries(pairs).map(([k, v]) => [`RAS1/${id}/${k}`, { v }]));
-export const tank = { tags: t('T101', { O2: 9.1, Temp: 13.8, Level: 74, Feed: true }) };
-export const tankLow = { tags: t('T102', { O2: 5.8, Temp: 14.2, Level: 76, Feed: false }) };
+export const tank = { tags: t('T101', { Level: 74, Temp: 38.5, Pressure: 2.8 }) };
+export const tankHigh = { tags: t('T102', { Level: 96, Temp: 41, Pressure: 3.1 }) };
 export const pump = { tags: t('P101', { Run: true, Fault: false, Speed: 62, Current: 21.5 }) };
+export const compressor = { tags: t('K101', { Run: true, Fault: false, Pressure: 7.2, Temp: 78, Current: 52 }) };
+export const exchanger = { tags: t('E101', { TempIn: 88, TempOut: 54, Flow: 62 }) };
+export const conveyor = { tags: t('C101', { Run: true, Fault: false, Speed: 1.6 }) };
 export const silo = { tags: t('S1', { Level: 61, Weight: 18.3, LowLevel: false }) };
 export const tripped = { tags: t('P102', { Run: false, Fault: true, Speed: 0, Current: 0 }) };
+export const cultureTank = { tags: t('CT101', { O2: 9.1, Temp: 13.8, Level: 74, Feed: true }) };
+export const cultureLow = { tags: t('CT102', { O2: 5.8, Temp: 14.2, Level: 76, Feed: false }) };
+export const feeder = { tags: t('F101', { Run: true, Fault: false, Rate: 62, Total: 410 }) };
 export const own = {
   tags: { 'PLC1/temp_t101': { v: 13.8 }, 'PLC1/level_t101': { v: 74 }, 'PLC1/feeder_t101': { v: true } },
 };
@@ -23,31 +29,47 @@ export const signals = [
 
 One card for one piece of equipment: a **library symbol** that follows the state (a level fills it, a running signal turns the rotor), the main reading with its limits drawn on a bar, a few secondary signals and a short trend. Click the card to open its **faceplate**: every signal with its limits and a larger trend, the active alarms and, when the equipment has a command signal, **Start** and **Stop**. Like the [Synoptic](/tessera/components/synoptic/), it gets its data **only from the [tag table](/tessera/guides/tags/)** (a `msg.payload` on its input is ignored) and lives in the `tessera-hmi` node set.
 
-Equipment is **generic**: a *template* (`kind`) only fills in a symbol and a table of signals, and you can edit both. Add a card in the [builder](/tessera/builder/) (the *HMI* category) or the Node-RED dialog, pick a template and give it a tag prefix, or a tag per signal.
+Equipment is **generic**: a *template* (`kind`) only fills in a symbol and a table of signals, and you can edit both. The templates are industry-neutral (a tank, a pump, a compressor, a heat exchanger, a conveyor…), with two **aquaculture** extras kept apart (a culture tank and a feeder). In the template lists of the builder and the Node-RED dialog the general ones come first, then the *Aquaculture* group. Add a card in the [builder](/tessera/builder/) (the *HMI* category) or the Node-RED dialog, pick a template and give it a tag prefix, or a tag per signal.
 
-### Culture tank
+### Tank: level, temperature and pressure
 
 <Demo client:only="svelte" type="equipment" width={340} height={2} props={{ label: 'T101', kind: 'tank', prefix: 'RAS1/T101' }} state={tank} />
 
-### Low oxygen: a priority 2 alarm
+The generic `tank` has `Level` (the main reading), `Temp` and `Pressure`. A level over 95 % (`hihi`) is a priority 2 alarm, over 90 % (`hi`) priority 3; what is abnormal keeps the alarm colors in both themes.
 
-Oxygen at 5.8 mg/L is under the template's `lolo` limit (6 mg/L): priority 2. Between 6 and 6.5 (`lo`) it would be priority 3. What is abnormal keeps the alarm colors in both themes.
+<Demo client:only="svelte" type="equipment" width={340} height={2} props={{ label: 'T102', kind: 'tank', prefix: 'RAS1/T102' }} state={tankHigh} />
 
-<Demo client:only="svelte" type="equipment" width={340} height={2} props={{ label: 'T102', kind: 'tank', prefix: 'RAS1/T102' }} state={tankLow} />
-
-### Pump with Start and Stop
+### Pump and compressor with Start and Stop
 
 <Demo client:only="svelte" type="equipment" width={340} height={2} props={{ label: 'P101', kind: 'pump', prefix: 'RAS1/P101' }} state={pump} />
 
-The pump has a `Run` signal with the `command` role, so its faceplate offers **Start** and **Stop** (each asks for confirmation; the demo sends nothing).
+The pump has a `Run` signal with the `command` role, so its faceplate offers **Start** and **Stop** (each asks for confirmation; the demo sends nothing). Every rotating machine (pump, motor, compressor, conveyor, agitator, blower) has it.
 
-### Feed silo and a tripped pump
+<Demo client:only="svelte" type="equipment" width={340} height={2} props={{ label: 'K101', kind: 'compressor', prefix: 'RAS1/K101' }} state={compressor} />
+
+### Heat exchanger, conveyor and silo
+
+<Demo client:only="svelte" type="equipment" width={340} height={2} props={{ label: 'E101', kind: 'heat-exchanger', prefix: 'RAS1/E101' }} state={exchanger} />
+
+<Demo client:only="svelte" type="equipment" width={340} height={2} props={{ label: 'C101', kind: 'conveyor', prefix: 'RAS1/C101' }} state={conveyor} />
 
 <Demo client:only="svelte" type="equipment" width={340} height={2} props={{ label: 'Silo 1', kind: 'silo', prefix: 'RAS1/S1' }} state={silo} />
+
+### A tripped pump
 
 <Demo client:only="svelte" type="equipment" width={340} height={2} props={{ label: 'P102', kind: 'pump', prefix: 'RAS1/P102' }} state={tripped} />
 
 A `Fault` signal that is true is a priority 1 alarm.
+
+### Aquaculture: culture tank and feeder
+
+The `culture-tank` template is the fish culture tank, with dissolved oxygen as the main reading. Oxygen at 5.8 mg/L is under its `lolo` limit (6 mg/L): priority 2. Between 6 and 6.5 (`lo`) it would be priority 3.
+
+<Demo client:only="svelte" type="equipment" width={340} height={2} props={{ label: 'CT101', kind: 'culture-tank', prefix: 'RAS1/CT101' }} state={cultureTank} />
+
+<Demo client:only="svelte" type="equipment" width={340} height={2} props={{ label: 'CT102', kind: 'culture-tank', prefix: 'RAS1/CT102' }} state={cultureLow} />
+
+<Demo client:only="svelte" type="equipment" width={340} height={2} props={{ label: 'F101', kind: 'feeder', prefix: 'RAS1/F101' }} state={feeder} />
 
 ### Your own signals, one tag each
 
@@ -55,9 +77,9 @@ A `Fault` signal that is true is a priority 1 alarm.
 
 <Demo client:only="svelte" type="equipment" width={340} height={2} props={{ label: 'T101', kind: 'custom', symbol: 'tank', signals, tags: { Temp: 'PLC1/temp_t101', Level: 'PLC1/level_t101', Feed: 'PLC1/feeder_t101' } }} state={own} />
 
-### ISA-101 theme
+### Themes: Tessera and ISA-101
 
-`theme: 'isa101'` is grey when everything is normal and uses color only for what needs attention, like the synoptic's `isa101` canvas. The default, `classic`, also colors the state and one ink per quantity, using only Tessera's tokens, so it follows the dashboard's theme and accent.
+`theme: 'isa101'` is grey when everything is normal and uses color only for what needs attention, like the synoptic's `isa101` canvas. The default, `classic` (labelled **Tessera** in the builder and the dialog, the Tessera look of the synoptic), also colors the state and one ink per quantity, using only Tessera's tokens, so it follows the dashboard's theme and accent.
 
 <Demo client:only="svelte" type="equipment" width={340} height={2} props={{ label: 'T101', kind: 'tank', prefix: 'RAS1/T101', theme: 'isa101' }} state={tank} />
 
@@ -66,13 +88,13 @@ A `Fault` signal that is true is a priority 1 alarm.
 | Property | Type | Default | Description |
 |---|---|---|---|
 | `label` | string | | Title of the card (empty: the last part of the prefix, else the template's name) |
-| `kind` | string | `tank` | The template: `tank`, `pump`, `silo`, `blower`, `feeder`, `valve`, `motor` or `custom`. An unknown one is a tank |
+| `kind` | string | `tank` | The template: `tank`, `pump`, `motor`, `valve`, `compressor`, `heat-exchanger`, `conveyor`, `agitator`, `silo`, `blower` or `custom`, and the aquaculture extras `culture-tank` and `feeder`. An unknown one is the generic `tank` |
 | `symbol` | string | the template's | A symbol of the synoptic library's *equipment* category: `tank`, `silo`, `pump`, `motor`, `fan`, `valve`, `valve-onoff`, `valve-manual`, `compressor`, `heat-exchanger`, `conveyor`, `cylinder`. Empty follows the template |
 | `prefix` | string | | Tag prefix, e.g. `RAS1/T101`: fills the tag of every signal that has none (see below) |
 | `tags` | object | `{}` | One tag per signal: `{ "Temp": "PLC1/temp_t101" }`. Unknown signal names are ignored |
 | `signals` | array | none | The node's own signal table (up to 16), replacing the template's. See below. Edited in the Node-RED dialog |
-| `limits` | object | `{}` | Per-signal overrides of a **template's** limits: `{ "O2": { "lo": 7, "hi": null, "band": [7.5, 10] } }`. A number sets, `null` switches a limit off, `min` and `max` need numbers. Ignored when the node has its own `signals` |
-| `theme` | string | `classic` | `classic` or `isa101`. Nodes saved before the option are `classic` |
+| `limits` | object | `{}` | Per-signal overrides of a **template's** limits: `{ "Level": { "lo": 25, "hi": null, "band": [40, 80] } }`. A number sets, `null` switches a limit off, `min` and `max` need numbers. Ignored when the node has its own `signals` |
+| `theme` | string | `classic` | `classic` (the Tessera look) or `isa101`. Nodes saved before the option are `classic` |
 | `topic` | string | | Sent as `msg.topic` by the commands (default: the command signal's tag) |
 
 There is no single `tag` property. Size: 3×2 by default. `msg.ui` changes any property.
@@ -89,20 +111,32 @@ So a node saved with only a prefix works as it always did, and you can mix: give
 
 ## Templates and their signals
 
-A signal is a number (with a unit, scale and limits) or an on/off value. *Main* is the big reading; the card also shows the signals in *Row*.
+A signal is a number (with a unit, scale and limits) or an on/off value. *Main* is the big reading; the card also shows the signals in *Row*. General templates first:
 
 | `kind` | Symbol | Signals (key: what, unit) | Main | Row | Commands |
 |---|---|---|---|---|---|
-| `tank` | `tank` | `O2` dissolved oxygen (mg/L), `Temp` (°C), `Level` (%), `Feed` feeder on/off | `O2` | `Temp`, `Level`, `Feed` | none |
+| `tank` | `tank` | `Level` (%), `Temp` (°C), `Pressure` (bar) | `Level` | `Temp`, `Pressure` | none |
 | `pump` | `pump` | `Run`, `Fault`, `Speed` (%), `Current` (A) | `Speed` | `Current`, `Fault` | `Run` |
+| `motor` | `motor` | `Run`, `Fault`, `Speed` (%), `Current` (A) | `Speed` | `Current`, `Fault` | `Run` |
+| `valve` | `valve-onoff` | `Open`, `Fault`, `Position` (%) | `Position` | `Open`, `Fault` | none |
+| `compressor` | `compressor` | `Run`, `Fault`, `Pressure` (bar, discharge), `Temp` (°C), `Current` (A) | `Pressure` | `Temp`, `Current`, `Fault` | `Run` |
+| `heat-exchanger` | `heat-exchanger` | `TempIn` (°C), `TempOut` (°C), `Flow` (m³/h) | `TempOut` | `TempIn`, `Flow` | none |
+| `conveyor` | `conveyor` | `Run`, `Fault`, `Speed` (m/s) | `Speed` | `Fault` | `Run` |
+| `agitator` | `motor` (the library has no mixer) | `Run`, `Fault`, `Speed` (rpm), `Current` (A) | `Speed` | `Current`, `Fault` | `Run` |
 | `silo` | `silo` | `Level` (%), `Weight` (t), `LowLevel` | `Level` | `Weight`, `LowLevel` | none |
 | `blower` | `fan` | `Run`, `Fault`, `Speed` (%), `Pressure` (mbar), `Current` (A) | `Pressure` | `Speed`, `Current`, `Fault` | `Run` |
-| `feeder` | `conveyor` | `Run`, `Fault`, `Rate` (kg/h), `Total` (kg) | `Rate` | `Total`, `Fault` | `Run` |
-| `valve` | `valve-onoff` | `Open`, `Fault`, `Position` (%) | `Position` | `Open`, `Fault` | none |
-| `motor` | `motor` | `Run`, `Fault`, `Speed` (%), `Current` (A) | `Speed` | `Current`, `Fault` | `Run` |
 | `custom` | `tank` | `Value` | `Value` | none | none |
 
-`Run`, `Open`, `Feed` and `LowLevel` are on/off; `Fault` and `LowLevel` are faults (a true value is a priority 1 alarm). The templates carry sensible scales and limits (for example the tank's `O2` has `lolo` 6, `lo` 6.5 and a normal band of 7.5–10 mg/L). The `limits` property overrides them signal by signal. The table is one source (`ui/src/lib/equipment-kinds.js`) for the runtime, the dialog and the card.
+Aquaculture extras, kept as separate templates:
+
+| `kind` | Symbol | Signals (key: what, unit) | Main | Row | Commands |
+|---|---|---|---|---|---|
+| `culture-tank` | `tank` | `O2` dissolved oxygen (mg/L), `Temp` (°C), `Level` (%), `Feed` feeder on/off | `O2` | `Temp`, `Level`, `Feed` | none |
+| `feeder` | `conveyor` | `Run`, `Fault`, `Rate` (kg/h), `Total` (kg) | `Rate` | `Total`, `Fault` | `Run` |
+
+`Run`, `Open`, `Feed` and `LowLevel` are on/off; `Fault` and `LowLevel` are faults (a true value is a priority 1 alarm). The templates carry sensible scales and limits (for example the tank's `Pressure` has `hi` 7 and `hihi` 8.5 bar, and the culture tank's `O2` has `lolo` 6, `lo` 6.5 and a normal band of 7.5–10 mg/L). The `limits` property overrides them signal by signal. The table is one source (`ui/src/lib/equipment-kinds.js`) for the runtime, the dialog and the card.
+
+`tank` is the generic tank; the fish tank with oxygen is `culture-tank`. A node with its own `signals` does not use the template's table at all.
 
 ### Your own signals
 
@@ -122,7 +156,7 @@ A signal is a number (with a unit, scale and limits) or an on/off value. *Main* 
 
 ## Commands
 
-Only equipment with a signal whose `role` is `command` (`Run` in a pump, blower, feeder or motor) has them. The faceplate shows **Start** and **Stop**; each asks for confirmation. The browser sends only the action: the runtime takes the tag from its own config. Confirmation is convenience, not security (Tessera has no users yet). Nothing is written to a device: wire the output to the driver node you trust. A tank, a silo and a valve have no command, and a command the runtime does not accept (no command signal, an action other than `start` or `stop`) emits nothing and logs a warning on the node.
+Only equipment with a signal whose `role` is `command` (`Run` in a pump, motor, compressor, conveyor, agitator, blower or feeder) has them. The faceplate shows **Start** and **Stop**; each asks for confirmation. The browser sends only the action: the runtime takes the tag from its own config. Confirmation is convenience, not security (Tessera has no users yet). Nothing is written to a device: wire the output to the driver node you trust. A tank, a heat exchanger, a silo and a valve have no command, and a command the runtime does not accept (no command signal, an action other than `start` or `stop`) emits nothing and logs a warning on the node.
 
 ## Input
 
@@ -131,7 +165,7 @@ msg.payload = 42;                       // ignored: values come from the tags
 msg.ui = { label: 'T101 north', theme: 'isa101' };  // change a property
 ```
 
-The values come from a [`tessera-tags`](/tessera/guides/tags/) node named `RAS1`: `{ "T101/O2": 9.1, "T101/Level": 74 }` on its input sets `RAS1/T101/O2` and `RAS1/T101/Level`. The example `examples/equipment-demo.json` has a simulated hall with tanks, a pump and Start and Stop.
+The values come from a [`tessera-tags`](/tessera/guides/tags/) node named `RAS1`: `{ "T101/Level": 74, "T101/Temp": 38.5 }` on its input sets `RAS1/T101/Level` and `RAS1/T101/Temp`. The example `examples/equipment-demo.json` has a simulated plant (tanks, a pump, a valve, a compressor, a heat exchanger, a conveyor, an agitator and a silo, with Start and Stop) and one aquaculture culture tank with its feeder.
 
 ## Output
 

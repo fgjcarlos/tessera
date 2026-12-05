@@ -136,11 +136,33 @@ test('equipment (S2): templates, `signals` and `symbol` are documented and the c
   const { buildCatalog } = await load();
   const w = (await buildCatalog()).widgets.find((x) => x.type === 'equipment');
   assert.deepEqual([w.config.symbol, w.config.signals], [{ default: '' }, { default: [] }]);
-  assert.match(w.messages.input, /silo.*blower.*feeder.*valve.*custom/s);
+  assert.match(
+    w.messages.input,
+    /valve.*compressor.*heat-exchanger.*conveyor.*agitator.*silo.*blower.*custom.*culture-tank.*feeder/s,
+  );
   assert.match(w.messages.input, /signals.*key, label, unit, type.*role/s);
   assert.deepEqual(
     w.fields.find((f) => f.prop === 'kind').options.map((o) => o.value),
-    ['tank', 'pump', 'silo', 'blower', 'feeder', 'valve', 'motor', 'custom'],
+    [
+      'tank',
+      'pump',
+      'motor',
+      'valve',
+      'compressor',
+      'heat-exchanger',
+      'conveyor',
+      'agitator',
+      'silo',
+      'blower',
+      'custom',
+      'culture-tank',
+      'feeder',
+    ],
+  );
+  assert.deepEqual(
+    w.fields.find((f) => f.prop === 'kind').options.map((o) => o.group),
+    [...Array(11).fill('General'), 'Aquaculture', 'Aquaculture'],
+    'the template choices carry their group',
   );
 });
 

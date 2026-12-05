@@ -25,6 +25,10 @@
   let sigChunk;
   const loadSig = () => (sigChunk ??= import('./SynopticSignature.svelte').then((m) => m.default));
 
+  // The faceplate of a symbol (S4): its own chunk, requested by the first click (or hover or focus, so it is there by then)
+  let fpChunk;
+  const loadFp = () => (fpChunk ??= import('./SynopticFaceplate.svelte').then((m) => m.default));
+
   const mediaUrl = (src) => `${base()}media/${encodeURIComponent(src.slice(6))}`;
 
   // Pipe points → a path with smoothed elbows (radius r, never more than half a segment)
@@ -98,7 +102,8 @@
 <script>
   import { untrack } from 'svelte';
   import { emit, ui } from '../lib/store.svelte.js';
-  import { evalItem, colorVar, signature } from '../lib/synoptic.js';
+  import { evalItem, colorVar, signature, kindOf, clickOf, linkOf, nameOf as name } from '../lib/synoptic.js';
+  import { pushSample } from '../lib/samples.js';
   import { frame } from '../lib/synoptic-bounds.js';
   import MediaFrame from '../lib/MediaFrame.svelte';
   import Icon from '../lib/Icon.svelte';
@@ -136,6 +141,15 @@
   const dotted = $derived(pipes.filter((it) => it.bind?.flow));
   const rest = $derived(items.filter((it) => it.type !== 'pipe'));
   const paths = $derived(Object.fromEntries([...pipes, ...lines].map((it) => [it.id, round(it.pts)])));
+
+  // Values received since the page opened, per tag, for the trend of a faceplate (plain: the faceplate redraws on its clock)
+  const hist = {};
+  $effect(() => {
+    const t = Date.now();
+    for (const it of items)
+      if (clickOf(it) === 'faceplate')
+        for (const { tag } of Object.values(it.bind ?? {})) pushSample((hist[tag] ??= []), t, tags[tag]?.v);
+  });
 
   // The signature a symbol needs (alarm, locked, manual, stale, bad), and its chunk, loaded on the first one
   const sg = $derived(
@@ -183,7 +197,7 @@
     return s;
   }
   function cls(it, r) {
-    let c = it.cmd ? 'sy-item sy-cmd' : 'sy-item';
+    let c = clickOf(it, ui.pages) === 'none' ? 'sy-item' : 'sy-item sy-cmd'; // clickable: a pointer and a focus ring
     for (const [k, v] of Object.entries(r.props)) if (v.on && k !== 'value') c += ` is-${k}`; // `value` is text
     if (r.blink && !r.bad && !r.stale) c += ' is-blink'; // a stale value does not blink: it is not live
     if (r.off) c += ' is-off';
@@ -298,18 +312,35 @@
   const key = (e, it) => {
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
-      run(it);
+      act(it, e);
     }
   };
   const focus = (n, on = true) => on && n.focus();
-  const name = (it) => it.label || `${it.sym?.split('/')[1] ?? it.type} ${it.id}`;
+
+  // --------------------------------------------------------- faceplate (S4)
+  let Fp = $state();
+  let fp = $state(null); // the item open in the faceplate
+  let from; // the symbol to give the focus back to
+  function act(it, e) {
+    const k = clickOf(it, ui.pages);
+    if (k === 'page') return moved || (location.hash = `#/${linkOf(it, ui.pages).path}`); // S5: the page's path, from its id
+    if (k !== 'faceplate') return run(it);
+    if (moved) return;
+    from = e.currentTarget;
+    fp = it;
+    loadFp().then((c) => (Fp = c));
+  }
+  function shut() {
+    fp = null;
+    from?.focus();
+  }
   const btnW = (it) => Math.max(60, (it.label?.length ?? 0) * 8 + 24);
 </script>
 
 <MediaFrame label={p.label} icon={p.icon}>
   <div
     class="sy"
-    data-hmi={cv.theme === 'classic' ? 'classic' : 'isa101'}
+    data-hmi={cv.theme === 'isa101' ? 'isa101' : 'classic'}
     style="--hatch: url(#sy-h-{w.id})"
     role="group"
     aria-label={p.label || 'Synoptic'}
@@ -345,6 +376,7 @@
                 class="{cls(it, r)} {cl}"
                 style={style(r)}
                 d={paths[it.id]}
+                data-k="process"
                 data-part={part}
                 use:motion={part && r.speed}
               />
@@ -356,24 +388,28 @@
           {@render lay(dotted, 'sy-dots', 'flow')}
           {#each rest as it (it.id)}
             {@const r = ev[it.id]}
-            {@const c = it.cmd}
+            {@const k = clickOf(it, ui.pages)}
             {@const g = sg[it.id]}
             {@const b = g && box(it)}
             <!-- svelte-ignore a11y_no_static_element_interactions, a11y_no_noninteractive_tabindex -->
             <g
               class={cls(it, r)}
               style={style(r)}
+              data-k={kindOf(it.sym)}
               data-pri={g === 'alarm' ? r.pri : undefined}
               transform={xf(it)}
-              role={c ? 'button' : undefined}
-              tabindex={c ? 0 : undefined}
-              aria-label={c ? name(it) : undefined}
-              onclick={c ? () => run(it) : undefined}
-              onkeydown={c ? (e) => key(e, it) : undefined}
+              role={k === 'none' ? undefined : 'button'}
+              tabindex={k === 'none' ? undefined : 0}
+              aria-label={k === 'none' ? undefined : k === 'page' ? `Go to ${linkOf(it, ui.pages).title}` : name(it)}
+              aria-haspopup={k === 'faceplate' ? 'dialog' : undefined}
+              onclick={k === 'none' ? undefined : (e) => act(it, e)}
+              onkeydown={k === 'none' ? undefined : (e) => key(e, it)}
+              onpointerenter={k === 'faceplate' ? loadFp : undefined}
+              onfocus={k === 'faceplate' ? loadFp : undefined}
             >
               {#if it.type === 'symbol'}
                 {@const s = syms[it.sym]}
-                {#if c}<rect class="sy-hit" x={it.x} y={it.y} width={it.w} height={it.h} />{/if}
+                {#if k !== 'none'}<rect class="sy-hit" x={it.x} y={it.y} width={it.w} height={it.h} />{/if}
                 {#if s}
                   <svg
                     x={it.x}
@@ -452,6 +488,7 @@
         </div>
       {/if}
     {/if}
+    {#if fp && Fp}<Fp {w} it={fp} {hist} onclose={shut} />{/if}
     {#if ask}
       <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
       <form class="sy-ask" onsubmit={submit} onkeydown={(e) => e.key === 'Escape' && (ask = null)}>
@@ -523,8 +560,8 @@
   .is-off :global([data-part='fill']) {
     fill-opacity: 0 !important;
   }
-  .is-off:not([data-pri]) :global([data-part='body']),
-  .is-off:not([data-pri]) :global([data-part='rotor']) {
+  .is-off:not([data-pri], .is-fault) :global([data-part='body']),
+  .is-off:not([data-pri], .is-fault) :global([data-part='rotor']) {
     opacity: 0.55;
   }
   .sy-cmd {

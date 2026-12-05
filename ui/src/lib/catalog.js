@@ -27,7 +27,7 @@ export const CATEGORIES = [
 // the node config the object), so a template or a copy of the style never carries it.
 export const SAMPLE_DIAGRAM = {
   v: 1,
-  canvas: { w: 360, h: 250, grid: 10, theme: 'isa101' },
+  canvas: { w: 360, h: 250, grid: 10, theme: 'classic' },
   items: [
     {
       id: 'tank',
@@ -453,9 +453,9 @@ export const CATALOG = {
     outputs: 1,
     messages: {
       input:
-        'no data on msg.payload: values come only from the tags its diagram binds (tessera-tags; tags with bad or stale quality show as no data on their own symbol). msg.ui overrides widget props',
+        'no data on msg.payload: values come only from the tags its diagram binds (tessera-tags; tags with bad or stale quality show as no data on their own symbol). The diagram\'s canvas.theme is "classic" (the Tessera look: process items in the accent, machinery in the second chart colour, a pipe\'s bore filled while it flows; the default when unset) or "isa101" (grey, colour only for what needs attention). msg.ui overrides widget props',
       output:
-        'when an operator uses a command: { item, action, value } with action set (the fixed value, or a number typed by the operator within min/max), toggle (the opposite of the tag value; refused without good data), pulse (value, then the opposite after ms, default 500, max 10000) or goto (no message); _client.id is that browser',
+        "when an operator uses a command: { item, action, value } with action set (the fixed value, or a number typed by the operator within min/max), toggle (the opposite of the tag value; refused without good data), pulse (value, then the opposite after ms, default 500, max 10000) or goto (no message); _client.id is that browser. A symbol's `click` (auto, faceplate, command or none) says what a click does: auto opens its faceplate (state, a trend of the main value since the page opened, and its command, e.g. Start/Stop) when it has bound tags, and sends its command when it has none; the faceplate sends the same { item, action, value } as the symbol's command. `click: { page: '<page id>' }` on a symbol or any block that is not a pipe (text, value, button, image) is a link instead: the click goes to that page of the dashboard (by id, so a renamed path still works), sends no message and wins over auto; a link to a page that does not exist is not clickable",
     },
     props: { label: 'Synoptic', zoom: false },
     sample: () => ({
@@ -479,25 +479,30 @@ export const CATALOG = {
       'module',
       'tank',
       'pump',
+      'motor',
+      'valve',
+      'compressor',
+      'heat exchanger',
+      'conveyor',
+      'agitator',
       'silo',
       'blower',
-      'feeder',
-      'valve',
-      'motor',
       'process',
+      'industry',
       'aquaculture',
+      'feeder',
     ],
     label: 'Equipment',
     icon: 'cylinder',
     description:
-      'A tank, pump, silo, blower, feeder, valve or motor card (or your own signals) with a library symbol and a faceplate',
+      'A tank, pump, motor, valve, compressor, heat exchanger, conveyor, agitator, silo or blower card (or your own signals; a culture tank and a feeder for aquaculture) with a library symbol and a faceplate',
     size: [3, 2],
     outputs: 1,
     messages: {
       input:
-        'no data on msg.payload: values come only from tags (tessera-tags). kind is a template: tank (O2, Temp, Level, Feed), pump and motor (Run, Fault, Speed, Current), silo (Level, Weight, LowLevel), blower (Run, Fault, Speed, Pressure, Current), feeder (Run, Fault, Rate, Total), valve (Open, Fault, Position) or custom (one Value); the config `signals` (up to 16 of { key, label, unit, type: "number" | "bool", min, max, dec, lolo, lo, hi, hihi, band, texts, fault, role: "main" | "command" }) replace the template, and `symbol` is an equipment symbol id of the synoptic library (default: the template\'s). Each signal follows its own tag from the config `tags` ({ "Temp": "PLC1/temp_t101" }, strings, unknown signals ignored); an empty one follows <prefix>/<Signal>; with neither it is not bound. A missing tag shows —; bad or stale quality is shown per signal. msg.ui overrides widget props',
+        'no data on msg.payload: values come only from tags (tessera-tags). kind is a template: tank (Level, Temp, Pressure), pump and motor (Run, Fault, Speed, Current), valve (Open, Fault, Position), compressor (Run, Fault, Pressure, Temp, Current), heat-exchanger (TempIn, TempOut, Flow), conveyor (Run, Fault, Speed), agitator (Run, Fault, Speed, Current; drawn as a motor), silo (Level, Weight, LowLevel), blower (Run, Fault, Speed, Pressure, Current) or custom (one Value); aquaculture extras: culture-tank (O2, Temp, Level, Feed) and feeder (Run, Fault, Rate, Total); an unknown kind is tank; the config `signals` (up to 16 of { key, label, unit, type: "number" | "bool", min, max, dec, lolo, lo, hi, hihi, band, texts, fault, role: "main" | "command" }) replace the template, and `symbol` is an equipment symbol id of the synoptic library (default: the template\'s). Each signal follows its own tag from the config `tags` ({ "Temp": "PLC1/temp_t101" }, strings, unknown signals ignored); an empty one follows <prefix>/<Signal>; with neither it is not bound. A missing tag shows —; bad or stale quality is shown per signal. msg.ui overrides widget props',
       output:
-        'only with a command signal (pump, blower, feeder, motor, or a bool signal with role command): when an operator confirms Start or Stop in the faceplate: { item: prefix (the command tag when there is no prefix), action: "start" | "stop", value: true | false }, topic = the node topic or the command signal tag (its own, else <prefix>/<Signal>), _client.id = that browser. Tank, silo and valve have no commands',
+        'only with a command signal (pump, motor, compressor, conveyor, agitator, blower, feeder, or a bool signal with role command): when an operator confirms Start or Stop in the faceplate: { item: prefix (the command tag when there is no prefix), action: "start" | "stop", value: true | false }, topic = the node topic or the command signal tag (its own, else <prefix>/<Signal>), _client.id = that browser. Tank, silo, valve, heat exchanger and culture tank have no commands',
     },
     props: { label: 'T101', kind: 'tank', symbol: '', prefix: 'RAS1/T101', theme: 'classic' }, // saved without `theme` is classic; `symbol` empty follows the template
     sample: () => ({
@@ -510,7 +515,7 @@ export const CATALOG = {
         'RAS1/T101/Speed': { v: 62 },
         'RAS1/T101/Current': { v: 21.5 },
         'RAS1/T101/Weight': { v: 12.4 },
-        'RAS1/T101/Pressure': { v: 380 },
+        'RAS1/T101/Pressure': { v: 2.4 },
         'RAS1/T101/Rate': { v: 62 },
         'RAS1/T101/Total': { v: 410 },
         'RAS1/T101/Position': { v: 80 },
@@ -915,7 +920,7 @@ export const FIELDS = {
       label: 'Template',
       type: 'select',
       group: 'Content',
-      options: Object.entries(KINDS).map(([value, k]) => ({ value, label: k.label })),
+      options: Object.entries(KINDS).map(([value, k]) => ({ value, label: k.label, group: k.group })), // General first, then Aquaculture
     },
     {
       key: 'symbol',
@@ -942,7 +947,7 @@ export const FIELDS = {
       type: 'segmented',
       group: 'Appearance',
       options: [
-        { value: 'classic', label: 'Classic' },
+        { value: 'classic', label: 'Tessera' },
         { value: 'isa101', label: 'ISA-101' },
       ],
     },

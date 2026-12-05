@@ -141,7 +141,12 @@
       const E = window.TesseraEditor.equipment;
       const $kind = $('#node-input-kind');
       const $symbol = $('#node-input-symbol-pick');
-      Object.keys(E.KINDS).forEach(function (k) { $kind.append($('<option>').val(k).text(E.KINDS[k].label)); });
+      const groups = {}; // General first, then Aquaculture: the template table is in that order
+      Object.keys(E.KINDS).forEach(function (k) {
+        const g = E.KINDS[k].group;
+        groups[g] = groups[g] || $('<optgroup>').attr('label', g).appendTo($kind);
+        groups[g].append($('<option>').val(k).text(E.KINDS[k].label));
+      });
       Object.keys(E.SYMBOLS).forEach(function (s) { $symbol.append($('<option>').val(s).text(E.SYMBOLS[s])); });
       $kind.val(E.KINDS[node.kind] ? node.kind : 'tank');
       $symbol.val(E.SYMBOLS[node.symbol] ? node.symbol : E.KINDS[$kind.val()].symbol);
@@ -307,8 +312,11 @@
     <li><code>pulse</code>: sends <code>value</code> (default <code>true</code>) and, after <code>ms</code> (default 500, up to 10000), the opposite. If Node-RED stops in between, the first value stays.</li>
     <li><code>goto</code>: changes page in the browser, no message.</li>
   </ul>
+  <p>A symbol's <code>click</code> says what a click does: <code>auto</code> (the default; not stored) opens its <b>faceplate</b> when it has bound tags (<code>bind</code>), with its command inside (Start and Stop, each confirmed), and sends the command directly when it has no bound tags (a button); <code>faceplate</code>, <code>command</code> (always send the command directly) and <code>none</code> choose it. The faceplate sends the same <code>{ item, action, value }</code>. <code>click: { "page": "&lt;page id&gt;" }</code> on a symbol or on a block that is not a pipe (text, value, button or image) is a <b>link</b>: the click, or Enter or Space, goes to that page of the dashboard (found by its id, so a renamed path still works), sends no message and wins over <code>auto</code>. A link to a page that is not in the dashboard (deleted or not deployed) is not clickable.</p>
   <h3>Diagram</h3>
   <p>Draw it in the builder (select the synoptic and click <b>Edit synoptic</b>) or edit the JSON here (schema <code>v: 1</code>: <code>canvas</code> and <code>items</code> of type symbol, pipe, text, value, command or image). The dialog checks it as you type. Limits, fixed: 256 KB, 500 items, 8 bindings per item, 16 rules per binding, 64 points per pipe, 500 distinct tags, a canvas of 10000 × 10000, texts of 200 characters. A diagram over a limit or invalid is <b>rejected whole</b>: the node turns red with the reason, the tile shows it, and the rest of the dashboard keeps working.</p>
+  <h3>Theme</h3>
+  <p><code>canvas.theme</code> of the diagram: <b><code>classic</code></b> is the <b>Tessera</b> look and the default (also when the diagram has no <code>theme</code>): process items (vessels, valves, exchangers, instruments, pipes) in the accent, machinery (pump, motor, fan, compressor, conveyor) in the second chart colour, a stopped or stale item grey, red and orange only for alarms; a pipe's bore is filled while its <code>flow</code> runs and hollow when it does not. <b><code>isa101</code></b> is the grey control-room look (grey when normal, colour only for what needs attention). A diagram saved with <code>isa101</code> keeps it. In both themes a symbol whose <code>fault</code> binding is on is drawn in fault: red contour, a solid red rail, an octagon ✖ badge and the word <i>Fault</i>. The builder's synoptic editor has the same choice (<i>Tessera</i> or <i>ISA-101</i>).</p>
 </script>
 
 <script type="text/html" data-template-name="tessera-equipment">
@@ -322,7 +330,7 @@
   <div class="form-row"><button type="button" class="red-ui-button" id="node-input-signal-add"><i class="fa fa-plus"></i> add signal</button></div>
   <div class="form-row">
     <label for="node-input-theme">Theme</label>
-    <select id="node-input-theme" style="width:180px"><option value="classic">Classic (colour)</option><option value="isa101">ISA-101 (grey)</option></select>
+    <select id="node-input-theme" style="width:180px"><option value="classic">Tessera (colour)</option><option value="isa101">ISA-101 (grey)</option></select>
   </div>
   <div data-tessera-rows></div>
   <div class="form-row"><label for="node-input-topic">Topic</label><input type="text" id="node-input-topic" placeholder="msg.topic of the commands (default: the command signal's tag)"></div>
@@ -334,20 +342,24 @@
   <h3>Template, symbol and signals</h3>
   <p>The <b>template</b> fills the symbol and the signals; both stay editable. The <b>symbol</b> is one of the equipment symbols of the synoptic library (the tank and pump are drawn in the card, the others load on demand and follow the state: a <code>Level</code> or <code>Position</code> signal fills it, a running <code>Run</code> signal turns its rotor). The <b>signals table</b> has, for each signal, a name (the key of its tag), label, unit, type (number or on/off), scale and limits (or the texts of an on/off signal and whether a true value is a fault), a role and its tag. <i>main</i> is the big reading (else the first number); <i>command</i> marks the on/off signal that Start and Stop act on. Editing the table saves it as the node's own <code>signals</code> and the template only names the equipment (an empty table follows the template). Changing the template asks before it replaces what you edited.</p>
   <ul>
-    <li><b>Culture tank</b>: <code>O2</code> (the main reading), <code>Temp</code>, <code>Level</code>, <code>Feed</code>. Read-only.</li>
-    <li><b>Pump</b>: <code>Run</code> (command), <code>Fault</code> (a true value is a priority 1 alarm), <code>Speed</code>, <code>Current</code>.</li>
-    <li><b>Feed silo</b>: <code>Level</code> %, <code>Weight</code> t, <code>LowLevel</code> (a fault).</li>
-    <li><b>Blower</b>: <code>Run</code> (command), <code>Fault</code>, <code>Speed</code> %, <code>Pressure</code> mbar (the main reading), <code>Current</code> A.</li>
-    <li><b>Feeder</b>: <code>Run</code> (command), <code>Fault</code>, <code>Rate</code> kg/h, <code>Total</code> kg.</li>
+    <li><b>Tank</b> (general): <code>Level</code> % (the main reading), <code>Temp</code> °C, <code>Pressure</code> bar. Read-only.</li>
+    <li><b>Pump</b>: <code>Run</code> (command), <code>Fault</code> (a true value is a priority 1 alarm), <code>Speed</code> %, <code>Current</code> A.</li>
+    <li><b>Motor</b>: <code>Run</code> (command), <code>Fault</code>, <code>Speed</code> %, <code>Current</code> A.</li>
     <li><b>Valve</b>: <code>Open</code>, <code>Fault</code>, <code>Position</code> %. Read-only.</li>
-    <li><b>Motor</b>: <code>Run</code> (command), <code>Fault</code>, <code>Speed</code>, <code>Current</code>.</li>
+    <li><b>Compressor</b>: <code>Run</code> (command), <code>Fault</code>, <code>Pressure</code> bar (discharge, the main reading), <code>Temp</code> °C, <code>Current</code> A.</li>
+    <li><b>Heat exchanger</b>: <code>TempIn</code> and <code>TempOut</code> °C (the outlet is the main reading), <code>Flow</code> m³/h. Read-only.</li>
+    <li><b>Conveyor</b>: <code>Run</code> (command), <code>Fault</code>, <code>Speed</code> m/s.</li>
+    <li><b>Agitator</b>: <code>Run</code> (command), <code>Fault</code>, <code>Speed</code> rpm, <code>Current</code> A. Drawn as a motor (the library has no mixer).</li>
+    <li><b>Silo</b>: <code>Level</code> %, <code>Weight</code> t, <code>LowLevel</code> (a fault).</li>
+    <li><b>Blower</b>: <code>Run</code> (command), <code>Fault</code>, <code>Speed</code> %, <code>Pressure</code> mbar (the main reading), <code>Current</code> A.</li>
     <li><b>Custom</b>: one <code>Value</code> signal to start from.</li>
   </ul>
+  <p><b>Aquaculture</b> extras (the second group of the list): <b>Culture tank</b>, <code>O2</code> mg/L (the main reading), <code>Temp</code>, <code>Level</code>, <code>Feed</code>, read-only (the signals the first version of the tank had); and <b>Feeder</b>: <code>Run</code> (command), <code>Fault</code>, <code>Rate</code> kg/h, <code>Total</code> kg.</p>
   <p>Up to 16 signals. A name is letters, digits, <code>_</code> and <code>-</code> (it ends in the tag <code>&lt;prefix&gt;/&lt;name&gt;</code>), unique; the scale must be a range, the limits ordered <code>lolo &lt; lo &lt; hi &lt; hihi</code>. A signal that breaks a rule is dropped and logged when the flow starts, the rest works.</p>
   <h3>Tags</h3>
   <p>Each signal has its <b>own tag</b>, picked from the known tags of a <i>tessera-tags</i> node (or typed: a tag may be bound before it exists), e.g. <code>Temp</code> → <code>PLC1/temp_t101</code>. The <b>tag prefix</b> fills the empty ones: with <code>RAS1/T101</code>, an empty <code>Temp</code> follows <code>RAS1/T101/Temp</code> (the placeholder of each field shows it), and the prefix still names the equipment in the commands. A signal with neither its own tag nor a prefix shows <i>not bound</i> and <code>—</code> on the card: nothing fails. Saved as <code>tags</code>, e.g. <code>{ "Temp": "PLC1/temp_t101" }</code>; a node without it follows the prefix alone, as before.</p>
   <h3>Theme</h3>
-  <p><b>Classic</b> (the default, also for nodes saved before this option) uses colour: the state of the equipment (running green, stopped grey), the water in the tank, one ink per quantity on the bars and trends and a soft green normal band, with the limit ticks always visible (amber, red). It only uses the dashboard's own colours: the chart series for the quantities, the status colours for the state (running and normal green, stopped grey) and for the alarms (priority 1 red, 2 and 3 amber), so it follows the theme and the accent. <b>ISA-101</b> keeps everything grey and uses colour only for what is abnormal. In both, an alarm, stale data or no data stand out from a normal card: the alarm keeps its colour, border, tint and priority badge, and stale or no data are grey and dashed. It is the same <code>theme</code> name as the synoptic's <code>canvas.theme</code>.</p>
+  <p><b>Tessera</b> (the default, stored as <code>classic</code>, also for nodes saved before this option) uses colour: the state of the equipment (running green, stopped grey), the water in the tank, one ink per quantity on the bars and trends and a soft green normal band, with the limit ticks always visible (amber, red). It only uses the dashboard's own colours: the chart series for the quantities, the status colours for the state (running and normal green, stopped grey) and for the alarms (priority 1 red, 2 and 3 amber), so it follows the theme and the accent. <b>ISA-101</b> keeps everything grey and uses colour only for what is abnormal. In both, an alarm, stale data or no data stand out from a normal card: the alarm keeps its colour, border, tint and priority badge, and stale or no data are grey and dashed. It is the same <code>theme</code> name as the synoptic's <code>canvas.theme</code>.</p>
   <p>A tag that does not exist shows as <code>—</code>; a tag with bad quality shows no value and one that went stale shows its last value marked as stale. Neither is an alarm.</p>
   <h3>Inputs</h3>
   <dl class="message-properties">

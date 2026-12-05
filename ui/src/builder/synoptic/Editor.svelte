@@ -10,7 +10,7 @@
   import { ui } from '../../lib/store.svelte.js';
   import { fetchTags } from '../tags-request.js';
   import { LIMITS } from '../../lib/synoptic-schema.js';
-  import { begin, end, setField, fieldValue } from '../../lib/layout.svelte.js';
+  import { begin, end, setField, fieldValue, pageList } from '../../lib/layout.svelte.js';
   import { closeSynoptic } from './request.svelte.js';
   import { createDraft, edit, undo, redo, canUndo, canRedo, isDirty, apply } from './draft.js';
   import Canvas from './Canvas.svelte';
@@ -72,6 +72,7 @@
   const count = $derived(Array.isArray(d?.diagram.items) ? d.diagram.items.length : 0);
   const dirty = $derived(!!d && isDirty(d));
   const canvas = $derived(d?.diagram.canvas ?? {});
+  const links = $derived(pageList().filter((p) => p.id !== ui.widgets[id]?.page)); // S5: where a click can go
   const title = $derived(ui.widgets[id]?.props?.label || 'Synoptic');
 
   onMount(() => {
@@ -731,6 +732,7 @@
             item={selItem}
             manifest={manifestOf(selItem)}
             tags={known}
+            pages={links}
             value={itemValues}
             onchange={change}
           />
@@ -772,12 +774,12 @@
             <label class="field">
               <span class="lbl">Theme</span>
               <select
-                value={canvas.theme ?? 'isa101'}
+                value={canvas.theme ?? 'classic'}
                 disabled={!d}
                 onchange={(e) => setCanvas('theme', e.currentTarget.value)}
               >
+                <option value="classic">Tessera</option>
                 <option value="isa101">ISA-101</option>
-                <option value="classic">Classic</option>
               </select>
             </label>
           </div>

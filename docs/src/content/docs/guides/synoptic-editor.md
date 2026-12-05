@@ -21,7 +21,7 @@ The builder must have been opened from the Node-RED editor (*Edit layout*), as f
 | **Header** | Panes button, undo and redo, align and distribute, the pipe tool, the **Live** pill, the item count (`3 items · limit 500`), **Cancel** and **Apply** |
 | **Left pane** | **Symbols** (the palette), **Tags** and **Layers**, one section each |
 | **Canvas** | The diagram, drawn with the real symbols. A toolbar above it: snap to grid, smart guides, rotate, flip, delete, zoom |
-| **Right pane** | The inspector: the canvas size, grid and theme when nothing is selected; the **preview values** and the **bindings** of the selected item |
+| **Right pane** | The inspector: the canvas size, grid and theme (**Tessera**, the default, or **ISA-101**; the canvas draws the same look as the dashboard) when nothing is selected; the **preview values** and the **bindings** of the selected item |
 
 ## Place symbols
 
@@ -65,6 +65,8 @@ Select an item and the right pane shows its **bindings**, one card per property 
 **Rules** are ordered conditions on the value (`=`, `≠`, `>`, `≥`, `<`, `≤`): **the first that matches wins**, an optional closing **else** catches the rest, and each rule sets a color (normal, ok, warn, alarm, `alarm-1` to `alarm-4`, muted, accent) and can blink or hide the item. Reorder them with the arrows. For a number the card also draws a **range bar**: the span cut into the colors of its rules, with the **live value** marked on it, and the rule that matches right now is flagged.
 
 An item can also get a **command** (set, toggle, pulse, go to page) with its confirmation; see [Synoptic → Commands](/tessera/components/synoptic/#commands).
+
+A symbol also has a **Click** action: *Auto* (a symbol with bound tags opens its **faceplate**, with its command inside; one with only a command sends it), *Faceplate*, *Command*, *Go to page* or *None*, with a line under it saying what *Auto* does for this item. *Go to page* shows a list of the dashboard's other pages by title and makes a click go there (the link is stored with the page's id; it also works on text, value, button and image items, which only have *Auto* and *Go to page*, and the line warns when the page no longer exists); see [Synoptic → Click action and faceplate](/tessera/components/synoptic/#click-action-and-faceplate). Clicks never act in the editor.
 
 Every edit is tried against the same rules the runtime enforces, so what would be rejected is refused on the spot, with the reason under the field, instead of at **Apply** (a binding holds up to 8 properties, a property up to 16 rules).
 

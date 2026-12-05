@@ -250,7 +250,7 @@ test('evalItem off (S10): a bound running/open boolean that is false; absent, tr
   assert.equal(off({ running: { tag: 'R' } }, { R: 0 }), false, 'only a boolean false');
 });
 
-test('signature (S10): alarm > interlocked > manual > stale > bad; a quiet item has none', async () => {
+test('signature (S10): alarm > fault > interlocked > manual > stale > bad; a quiet item has none', async () => {
   const { evalItem, signature } = await load();
   const sig = (bind, t) => signature(evalItem({ id: 'p', type: 'symbol', bind }, tags(t)));
   const alarm = { alarm: { tag: 'A', rules: [{ op: 'ge', v: 1, set: { color: 'alarm-2' } }] } };

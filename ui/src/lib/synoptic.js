@@ -52,7 +52,8 @@ export function resolve(b, tags) {
  * `hide` from any; `text` is the first rule text, else the one of the `value` (or `text`) binding. `speed` (0–1) drives
  * the motion: a bound number (`speed`, else `flow`) by its span, else 1 while running, open or flowing; 0 when stale.
  * State signature (#113): `pri` is the N of an `alarm-N` color (1–4, never on a bad item), `off` is a bound `running` or
- * `open` that is `false` (stopped: a boolean, not just absent).
+ * `open` that is `false` (stopped: a boolean, not just absent), or, on a pipe, a bound `flow` that is not on (a boolean
+ * false or a number at 0; no data is not stopped).
  */
 export function evalItem(item, tags) {
   const props = {};
@@ -71,24 +72,69 @@ export function evalItem(item, tags) {
   const { speed, flow, running, open } = props;
   const pri = /^alarm-([1-4])$/.exec(out.color);
   if (pri && !out.bad) out.pri = +pri[1];
-  out.off = [running, open].some((r) => r && !r.bad && r.x === false);
+  out.off =
+    [running, open].some((r) => r && !r.bad && r.x === false) ||
+    (item.type === 'pipe' && !!flow && !flow.bad && !flow.on);
   out.speed = out.stale ? 0 : ((speed ?? flow)?.n ?? +!!(running?.on || open?.on || flow?.on));
   return out;
 }
 
 /**
  * What an item needs from the state signature (rail under the symbol, drawn by the lazy chunk): the first of `alarm`
- * (a priority), `locked`, `manual` (the optional bindings of that name), `stale`, `bad`; `undefined` when there is none.
+ * (a priority), `fault` (the `fault` binding is on: octagon badge, solid rail and the word), `locked`, `manual` (the
+ * optional bindings of that name), `stale`, `bad`; `undefined` when there is none.
  */
 export const signature = (r) =>
   r.pri
     ? 'alarm'
-    : r.props.locked?.on
-      ? 'locked'
-      : r.props.manual?.on
-        ? 'manual'
-        : r.stale
-          ? 'stale'
-          : r.bad
-            ? 'bad'
-            : undefined;
+    : r.props.fault?.on
+      ? 'fault'
+      : r.props.locked?.on
+        ? 'locked'
+        : r.props.manual?.on
+          ? 'manual'
+          : r.stale
+            ? 'stale'
+            : r.bad
+              ? 'bad'
+              : undefined;
+
+// The class of a symbol in the Tessera look (canvas.theme classic): machinery takes --sy-machine, shapes are neutral, the rest
+// (vessels, valves, exchanger, instruments: `process`) the process hue. By name, any pack; `test/synoptic-style.test.js` checks it
+// against the manifests (tag `rotating`, category `shapes`).
+const KINDS = {
+  pump: 'machine',
+  motor: 'machine',
+  fan: 'machine',
+  compressor: 'machine',
+  conveyor: 'machine',
+  rectangle: 'shape',
+  circle: 'shape',
+  line: 'shape',
+  arrow: 'shape',
+};
+/** `<pack>/<name>` → `machine`, `shape` or `process` (the rest); `undefined` without a symbol. */
+export const kindOf = (sym) => sym && (KINDS[sym.split('/')[1]] ?? 'process');
+
+/** The name an item goes by (aria label, faceplate title): its label, else `<symbol> <id>`. */
+export const nameOf = (it) => it.label || `${it.sym?.split('/')[1] ?? it.type} ${it.id}`;
+
+/** The page a link (`click: { page: <id> }`, S5) goes to, found by its id so a renamed path still works; `undefined` for no
+ * link or a page that is not in `pages` (deleted or not deployed). */
+export const linkOf = (it, pages) => pages?.find((p) => it.click?.page !== undefined && p.id === it.click.page);
+
+/**
+ * What a click on an item does (#S4, S5): `command` (sends its command), `faceplate` (opens the symbol's faceplate), `page` (goes to
+ * the linked page of `pages`, which wins over everything: a link to a missing page does nothing) or `none`.
+ * The item's `click` decides; `auto` (the default, also for an unknown value) opens the faceplate of a symbol with bound
+ * tags (its command, if any, is inside it: one click never starts a pump), sends the command of an item with no tags
+ * (a button) and leaves the rest alone. Only symbols have a faceplate; `command` needs a command.
+ */
+export function clickOf(it, pages) {
+  const c = it.click;
+  if (c?.page !== undefined) return linkOf(it, pages) ? 'page' : 'none'; // an explicit link: never falls back to auto
+  if (c === 'none') return 'none';
+  if (it.type === 'symbol' && (c === 'faceplate' || (c !== 'command' && Object.keys(it.bind ?? {}).length)))
+    return 'faceplate';
+  return it.cmd ? 'command' : 'none';
+}
