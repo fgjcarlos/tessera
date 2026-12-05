@@ -42,6 +42,8 @@ module.exports = function (RED) {
       ...cleanGridConfig(config),
       id: this.id,
       path: p,
+      // #83: widget state is kept across restarts unless a widget's `persist` says otherwise
+      persistDefault: config.persistDefault === undefined ? true : toBool(config.persistDefault),
     };
     mountStatic(p);
     hub.scheduleInit();

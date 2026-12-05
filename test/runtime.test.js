@@ -14,8 +14,15 @@ const sockets = new Set(); // every client opened by a test, closed in after()
 const nodes = new Map();
 const routes = {}; // RED.httpNode.get handlers, by path
 const uses = {}; // RED.httpNode.use handlers, by path
+const contexts = new Map(); // node id -> { data: Map, writes: number }: the fake context store (#83)
 let server;
 let port;
+
+// One store per node id, kept when the node is re-created: that is what makes a restart observable.
+function contextStore(id) {
+  if (!contexts.has(id)) contexts.set(id, { data: new Map(), writes: 0 });
+  return contexts.get(id);
+}
 
 function fakeRED() {
   return {
@@ -43,19 +50,42 @@ function fakeRED() {
         node.error = (e) => {
           throw e;
         };
+        // node context (#83): a synchronous get and set(key, value, cb?), the two forms the runtime uses
+        node.context = () => ({
+          get: (key) => contextStore(config.id).data.get(key),
+          set: (key, value, cb) => {
+            const store = contextStore(config.id);
+            if (store.setErr) return cb && setImmediate(() => cb(store.setErr)); // a store that refuses writes
+            store.data.set(key, value);
+            store.writes++;
+            if (cb) setImmediate(() => cb(null)); // Node-RED's set() with a callback is asynchronous
+          },
+        });
         nodes.set(config.id, node);
       },
     },
   };
 }
 
+let createSeq = 0;
 function create(type, config) {
-  return new types[type]({ id: `${type}-${nodes.size}`, ...config });
+  // a counter, not nodes.size: drop() removes nodes, and a recycled id would restore another widget's context state
+  return new types[type]({ id: `${type}-${++createSeq}`, ...config });
 }
 
 function input(node, msg) {
   return new Promise((resolve, reject) => node.emit('input', msg, node.send, (err) => (err ? reject(err) : resolve())));
 }
+
+/** Close a node and wait for its close handler to call done (it flushes a pending context write, #83). */
+const closeNode = (node) =>
+  new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('the close handler never called done')), 2000);
+    node.emit('close', false, () => {
+      clearTimeout(timer);
+      resolve();
+    });
+  });
 
 /** Connect a client; resolves once the first `init` arrives. */
 function client() {
@@ -1797,4 +1827,166 @@ test('equipment (S3): a generic tank follows Level, Temp and Pressure, a compres
   assert.deepEqual([tank.sent, hx.sent], [[], []], 'a tank and a heat exchanger have no command');
   ws.close();
   drop(tank, comp, hx, cult, tg);
+});
+
+// ------------------------------------------------------------------ context persistence (#83)
+test('persistence (#83): a widget restores its last state after a restart and flushes it on close', async () => {
+  const cfg = { id: 'persist-stat', page: page.id, label: 'Saved' };
+  let n = create('tessera-stat', cfg);
+  await input(n, { payload: 42.5 });
+  await input(n, { payload: 43 });
+  assert.equal(contextStore(cfg.id).writes, 0, 'nothing written inside the throttle window');
+  await closeNode(n); // the pending write must not be lost
+  assert.equal(contextStore(cfg.id).data.get('state').value, 43);
+  n = create('tessera-stat', cfg); // same id and store: a restarted runtime
+  const ws = await client();
+  assert.equal(eqState(ws, cfg.id).state.value, 43);
+  ws.close();
+  drop(n);
+});
+
+test('persistence (#83): chart points are restored after a restart', async () => {
+  const cfg = { id: 'persist-chart', page: page.id, label: 'Trend', maxPoints: '5' };
+  let n = create('tessera-chart', cfg);
+  await input(n, { payload: 1, topic: 'a', timestamp: 1000 });
+  await input(n, { payload: 2, topic: 'a', timestamp: 2000 });
+  await closeNode(n);
+  n = create('tessera-chart', cfg);
+  const ws = await client();
+  assert.deepEqual(eqState(ws, cfg.id).state.points, [
+    [1000, 'a', 1],
+    [2000, 'a', 2],
+  ]);
+  ws.close();
+  drop(n);
+});
+
+test('persistence (#83): per-client messages are never written to the context store', async () => {
+  const cfg = { id: 'persist-private', page: page.id, label: 'Private' };
+  const n = create('tessera-stat', cfg);
+  await input(n, { payload: 7, _client: { id: 'c1' } });
+  await closeNode(n);
+  assert.deepEqual([...contextStore(cfg.id).data.keys()], []);
+  const again = create('tessera-stat', cfg);
+  const ws = await client();
+  assert.equal(eqState(ws, cfg.id).state.value, null);
+  ws.close();
+  drop(again);
+});
+
+test("persistence (#83): persist:'no' neither restores nor writes, and does not clear the stored value", async () => {
+  const cfg = { id: 'persist-no', page: page.id, label: 'No', persist: 'no' };
+  contextStore(cfg.id).data.set('state', { value: 99 }); // kept from when it was on
+  const n = create('tessera-stat', cfg);
+  const ws = await client();
+  assert.equal(eqState(ws, cfg.id).state.value, null, 'not restored');
+  await input(n, { payload: 1 });
+  await closeNode(n);
+  assert.equal(contextStore(cfg.id).writes, 0);
+  assert.deepEqual(contextStore(cfg.id).data.get('state'), { value: 99 }, 'not cleared either');
+  ws.close();
+});
+
+test('persistence (#83): persistDefault:false on the base disables keeping by default and persist:yes overrides it', async () => {
+  create('tessera-base', { title: 'Test', path: 'tessera', nav: 'sidebar', persistDefault: false });
+  const off = { id: 'persist-default-off', page: page.id, label: 'Off' };
+  const on = { id: 'persist-yes', page: page.id, label: 'On', persist: 'yes' };
+  try {
+    const a = create('tessera-stat', off);
+    const b = create('tessera-stat', on);
+    await input(a, { payload: 1 });
+    await input(b, { payload: 2 });
+    await closeNode(a);
+    await closeNode(b);
+    assert.equal(contextStore(off.id).writes, 0, 'the default is off');
+    assert.equal(contextStore(on.id).data.get('state').value, 2);
+    contextStore(off.id).data.set('state', { value: 5 }); // left by a run with persistence on
+    const a2 = create('tessera-stat', off);
+    const b2 = create('tessera-stat', on);
+    const ws = await client();
+    assert.equal(eqState(ws, off.id).state.value, null, 'default off: not restored');
+    assert.equal(eqState(ws, on.id).state.value, 2, 'persist:yes overrides the default');
+    ws.close();
+    drop(a2, b2);
+  } finally {
+    create('tessera-base', { title: 'Test', path: 'tessera', nav: 'sidebar' }); // back to the default (keep)
+  }
+});
+
+test('persistence (#83): a burst of updates writes once per 5000 ms window, with the latest state', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const cfg = { id: 'persist-throttle', page: page.id, label: 'Throttle' };
+  const n = create('tessera-stat', cfg);
+  for (const v of [1, 2, 3]) await input(n, { payload: v });
+  assert.equal(contextStore(cfg.id).writes, 0, 'nothing written inside the window');
+  t.mock.timers.tick(4999);
+  assert.equal(contextStore(cfg.id).writes, 0);
+  t.mock.timers.tick(1);
+  assert.equal(contextStore(cfg.id).writes, 1);
+  assert.equal(contextStore(cfg.id).data.get('state').value, 3);
+  await input(n, { payload: 4 }); // the window starts again after a write
+  t.mock.timers.tick(5000);
+  assert.equal(contextStore(cfg.id).writes, 2);
+  assert.equal(contextStore(cfg.id).data.get('state').value, 4);
+  drop(n);
+});
+
+test('persistence (#83): a corrupt or non-object stored value is ignored', async () => {
+  const cfg = { id: 'persist-corrupt', page: page.id, label: 'Corrupt' };
+  for (const bad of ['nope', 42, null]) {
+    contextStore(cfg.id).data.set('state', bad);
+    const n = create('tessera-stat', cfg);
+    const ws = await client();
+    assert.equal(eqState(ws, cfg.id).state.value, null, `ignored: ${JSON.stringify(bad)}`);
+    ws.close();
+    await closeNode(n);
+  }
+  nodes.delete(cfg.id);
+});
+
+test('persistence (#83): a password input with persist on stores only the null state', async () => {
+  const cfg = { id: 'persist-password', page: page.id, label: 'PIN', mode: 'password', persist: 'yes' };
+  const n = create('tessera-input', cfg);
+  await input(n, { payload: 'hunter2' });
+  await input(n, { payload: 'hunter3', _client: { id: 'c1' } });
+  await closeNode(n);
+  assert.deepEqual(contextStore(cfg.id).data.get('state'), { value: null });
+  assert.equal(JSON.stringify([...contextStore(cfg.id).data]).includes('hunter'), false);
+});
+
+test('persistence (#83): a per-client chart append is not written (receive path)', async () => {
+  const cfg = { id: 'persist-chart-private', page: page.id, label: 'Trend', maxPoints: '5' };
+  const n = create('tessera-chart', cfg);
+  await input(n, { payload: 1, topic: 'a', timestamp: 100, _client: { id: 'c1' } });
+  await closeNode(n);
+  assert.deepEqual([...contextStore(cfg.id).data.keys()], []);
+});
+
+test('persistence (#83): a context set failure during the close flush surfaces via done', async () => {
+  const cfg = { id: 'persist-flush-error', page: page.id, label: 'Flush error' };
+  const n = create('tessera-stat', cfg);
+  await input(n, { payload: 1 });
+  contextStore(cfg.id).setErr = new Error('store boom'); // the store refuses the pending write
+  const err = await new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('the close handler never called done')), 2000);
+    n.emit('close', false, (e) => {
+      clearTimeout(timer);
+      resolve(e);
+    });
+  });
+  assert.equal(err && err.message, 'store boom');
+  nodes.delete(cfg.id);
+});
+
+test('persistence (#83): persistDefault as a hand-edited string "false" disables keeping', async () => {
+  create('tessera-base', { title: 'Test', path: 'tessera', nav: 'sidebar', persistDefault: 'false' });
+  const cfg = { id: 'persist-default-string', page: page.id, label: 'String default' };
+  try {
+    const n = create('tessera-stat', cfg);
+    await input(n, { payload: 1 });
+    await closeNode(n);
+    assert.equal(contextStore(cfg.id).writes, 0);
+  } finally {
+    create('tessera-base', { title: 'Test', path: 'tessera', nav: 'sidebar' }); // back to the default (keep)
+  }
 });

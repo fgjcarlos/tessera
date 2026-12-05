@@ -561,6 +561,9 @@ function init(RED) {
     return out;
   }
 
+  // #83: throttle window for the context write of a widget state: a chart's points change many times a second.
+  const PERSIST_MS = 5000;
+
   // -------------------------------------------------------- widget factory
   // spec: { props(config) -> props, initial(config) -> state,
   //         input(msg, w) -> {state?} | {append?}, event(ev, value, w, clientId),
@@ -602,11 +605,36 @@ function init(RED) {
         state: spec.initial ? spec.initial(config) : null,
       };
 
+      // #83: keep the last state in the node context (`contextStorage` decides where), restored before the first init.
+      // `persist` '' inherits the dashboard default; 'yes' / 'no' override it. No context store (an odd harness, an
+      // extension's fake node) → keep nothing.
+      const ctx = typeof node.context === 'function' ? node.context() : null;
+      const persist =
+        !!ctx &&
+        (config.persist === 'yes' ? true : config.persist === 'no' ? false : hub.app?.persistDefault !== false);
+      if (persist) {
+        const saved = ctx.get('state');
+        if (saved !== null && typeof saved === 'object') w.state = saved; // anything else (corrupt) is ignored
+      }
+
+      // #83: a trailing write, so continuous updates cost one context write per window.
+      const writeState = (done) => {
+        clearTimeout(w.persistTimer);
+        w.persistTimer = null;
+        ctx.set('state', w.state, done);
+      };
+      const persistSoon = () => {
+        if (w.persistTimer) return;
+        w.persistTimer = setTimeout(() => writeState(), PERSIST_MS);
+        w.persistTimer.unref();
+      };
+
       // msg._client.id → that browser only; otherwise everyone, the sender of an event included (#140):
       // its echo comes after any `init` built before the event arrived, so it corrects a stale one.
       w.setState = (state, msg) => {
         const perClient = !!(msg && msg._client && msg._client.id);
         if (!perClient) w.state = state; // per-client msgs aren't persisted
+        if (!perClient && persist) persistSoon(); // #83
         if (w.fromTag) return hub.coalesce(w); // fed from the tag table (never per client)
         hub.deliver(msg, { t: 'state', id: node.id, state });
       };
@@ -640,6 +668,8 @@ function init(RED) {
         if (spec.input && Object.prototype.hasOwnProperty.call(msg, 'payload')) {
           spec.input(msg, w);
         }
+        // #83: an append (chart points) changes w.state without setState; a per-client msg never persists
+        if (persist && !(msg._client && msg._client.id)) persistSoon();
       };
 
       node.on('input', (msg, send, done) => {
@@ -665,7 +695,7 @@ function init(RED) {
         }
       }
 
-      node.on('close', () => {
+      node.on('close', (removed, done) => {
         clearTimeout(w.flushTimer); // a pending coalesced feed must not fire for a closed widget
         hub.widgets.delete(node.id);
         for (const tag of names) {
@@ -674,6 +704,9 @@ function init(RED) {
           if (!bound.size) hub.tagBindings.delete(tag);
         }
         hub.scheduleInit();
+        // #83: the state of a write still inside its throttle window must not be lost
+        if (w.persistTimer) return writeState(done);
+        if (done) done();
       });
     }
     RED.nodes.registerType(type, Widget);
