@@ -36,6 +36,7 @@ export const PAGE_LAYOUTS = [
   'band-sidebar',
   'three-columns',
   'two-columns',
+  'screen',
 ];
 
 // Per-device layout (#105). Devices follow the breakpoints of PageView.svelte:

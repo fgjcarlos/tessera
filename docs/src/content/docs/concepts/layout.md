@@ -94,10 +94,20 @@ Each page uses a **template** of regions. Pick it from the layout editor's toolb
 | **Band + sidebar** | band, then main grid + sidebar |
 | **Three columns** | left column + main grid + right column |
 | **Two columns** | two grids side by side |
+| **Process screen** | one region: the first widget fills the whole screen under the header (see [Process screen](#process-screen)) |
 
 Widgets choose their **Region** (main, sidebar, top band, left/right column, second column), or you drag them between regions in the layout editor. If a page switches to a template without that region, its widgets show in the main grid and keep their region for later.
 
 Sidebar and column widgets take the full width of their column; only their height applies. Sidebars stay in view while you scroll.
+
+### Process screen
+
+The **Process screen** template is for plant graphics, as in a SCADA: the process drawing *is* the screen. Put a [synoptic](/tessera/components/synoptic/) on the page and it fills the whole area under the header and navigation, edge to edge and with no page title, whatever its width and height in the grid. The synoptic frames what is drawn and scales to the area, so the graphic uses all the space and there is no scrolling on a desktop. Navigate between screens with the page links, one page per graphic.
+
+- It works with any widget, but the first one is the only one that fills the screen: it is the first of the page in reading order (`order`; drag in the builder to change it). Further widgets in the page stack below it, one per row at the full width, with their own height, and the page scrolls to them. Keep one widget on a screen for a clean full-screen graphic.
+- Below 1024 px (tablet and phone) the first widget keeps a 4:3 box at the full width and the page scrolls, instead of taking the height of the window, which would be a thin strip on a phone in landscape.
+- *Fit to screen*, *Full width* and the grid sizes are not used by this layout. Other layouts and their widgets are unchanged.
+- In the builder the first widget shows *fills the screen* instead of its size and has no resize handle; the page keeps its title and padding so the toolbar and the region label stay reachable. The **Process screen** page template adds a page with one synoptic.
 
 ### Resizing regions
 

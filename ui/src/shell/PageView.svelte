@@ -8,7 +8,7 @@
   import { ui } from '../lib/store.svelte.js';
   import { gapOf, tabletSpan, phoneSpan } from '../lib/grid.js';
   import { phoneRanks, phoneItem } from '../lib/device.js';
-  import { REGIONS, template, gridStyle, regionFor } from '../lib/regions.js';
+  import { REGIONS, template, gridStyle, regionFor, isScreen } from '../lib/regions.js';
 
   // builder: the builder module in edit mode (null for plain dashboards).
   // appCfg: the settings (grid, theme…) of the dashboard being shown when it is not the live one: the builder's
@@ -19,8 +19,12 @@
   const tpl = $derived(template(pg.layout));
   const regionIds = $derived(tpl.stack);
   const grid = $derived(gridStyle(pg.layout, pg.regions));
+  // Process screen: the first widget fills the area under the header; the rest stack below it, one column, no cells.
+  // "Fit to screen" has nothing left to do there.
+  const screen = $derived(isScreen(pg.layout));
+  const fit = $derived(pg.fit && !screen);
   const rowsTemplate = $derived(
-    tpl.rows.map((r) => (r.every((id) => id === 'band') ? 'auto' : pg.fit ? 'minmax(0, 1fr)' : 'auto')).join(' '),
+    tpl.rows.map((r) => (r.every((id) => id === 'band') ? 'auto' : fit ? 'minmax(0, 1fr)' : 'auto')).join(' '),
   );
 
   // Placed widgets (#73) in reading order, the rest by `order` (the builder keeps both in step).
@@ -34,6 +38,7 @@
     Object.fromEntries(regionIds.map((id) => [id, sorted.filter((x) => regionFor(x.g.region, pg.layout) === id)])),
   );
   const isStack = (id) => REGIONS[id].kind === 'stack';
+  const stacked = (id) => isStack(id) || screen;
   // Per-device layout (#105): the phone order of each region (CSS `order`).
   // Sections (#106): a header and its members are one block on phones and in a tablet flow (the flow follows reading order).
   const rank = (flow) =>
@@ -70,9 +75,9 @@
     let n = pg.regions?.[id]?.minRows ?? 0;
     // editing: one free row below the last widget, to drop there
     // (not in the phone preview, where the desktop rows don't apply)
-    if (editing && !isStack(id) && !pg.fit && device !== 'phone')
+    if (editing && !stacked(id) && !fit && device !== 'phone')
       n = Math.max(n, ...byRegion[id].map(({ g }) => (g.row ?? -1) + g.height + 1));
-    return !pg.fit && n ? `${n * ROW + (n - 1) * gapOf(app.gridCols)}px` : undefined;
+    return !fit && n ? `${n * ROW + (n - 1) * gapOf(app.gridCols)}px` : undefined;
   };
 
   // Set once: App only mounts the page view in edit mode after the builder has loaded.
@@ -111,22 +116,24 @@
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div
     class="board {region}"
-    class:stack={isStack(region)}
+    class:stack={stacked(region)}
+    class:screen
     class:editing
     class:empty={!items.length}
     class:framed={items.some(({ w }) => w.type === 'section')}
-    class:fill={pg.fit && region !== 'band'}
+    class:fill={fit && region !== 'band'}
     data-region={editing ? region : undefined}
     style:min-height={minHeight(region)}
     onpointerdown={(e) => editing && e.target === e.currentTarget && builder.clearSelection()}
   >
-    {#each items as { w, g } (w.id)}
+    {#each items as { w, g }, i (w.id)}
       <div
         class="cell"
         class:pending={w.pending}
         class:frame={w.type === 'section'}
         class:bare={!editing && w.type === 'section' && !w.props.label && !w.props.icon}
-        class:placed={placed(g) && !isStack(region)}
+        class:placed={placed(g) && !stacked(region)}
+        class:screen-first={screen && i === 0}
         class:hide-phone={!editing && g.hideOn.includes('phone')}
         class:hide-tablet={!editing && g.hideOn.includes('tablet')}
         data-cell={w.id}
@@ -142,7 +149,14 @@
         animate:flip={{ duration: editing ? 180 : 0 }}
       >
         <Widget w={editing ? builder.view(w) : w} />
-        {#if editing}<builder.CellOverlay {w} {g} {region} {ed} />{/if}
+        {#if editing}<builder.CellOverlay
+            {w}
+            {g}
+            {region}
+            {ed}
+            stack={stacked(region)}
+            fills={screen && i === 0}
+          />{/if}
       </div>
     {/each}
     {#if editing && !items.length}
@@ -153,7 +167,8 @@
 
 <div
   class="page-grid"
-  class:fit={pg.fit}
+  class:fit
+  class:screen
   class:editing
   class:tflow={tc !== app.gridCols}
   style:--areas={grid.areas}
@@ -167,9 +182,9 @@
   style:--hs={hdrRows}
 >
   {#each regionIds as id (id)}
-    <section class="region" class:sticky-side={isStack(id) && !pg.fit && !editing} style:grid-area={id}>
+    <section class="region" class:sticky-side={isStack(id) && !fit && !editing} style:grid-area={id}>
       {@render board(byRegion[id], id)}
-      {#if editing}<builder.RegionChrome {id} fit={pg.fit} {ed} />{/if}
+      {#if editing}<builder.RegionChrome {id} fit={fit || screen} {ed} />{/if}
     </section>
   {/each}
 </div>
@@ -219,6 +234,38 @@
       position: sticky;
       top: calc(var(--chrome, 56px) + 24px);
       align-self: start;
+    }
+  }
+  /* process screen: the first widget of main is the whole page below the header and navigation. Desktop: the viewport
+     height less the chrome (App.svelte) and the 8 px page padding; no scroll unless more widgets follow it. Phone and
+     tablet (< 1024 px): full width at 4:3, and the page scrolls. The builder keeps its usual padding, title and toolbar,
+     so it gets less room. builder/DeviceFrame.svelte repeats the narrow rules for the device previews. */
+  .page-grid.screen {
+    --screen-h: calc(100dvh - var(--chrome, 56px) - 16px);
+  }
+  .page-grid.screen.editing {
+    --screen-h: max(320px, calc(100dvh - var(--chrome, 56px) - 260px));
+  }
+  .board.screen {
+    grid-template-rows: auto;
+  }
+  .board.screen > .screen-first {
+    grid-row: 1;
+    order: -1;
+    justify-self: stretch;
+    aspect-ratio: 4 / 3;
+  }
+  /* minimal chrome: the graphic uses the tile edge to edge (the media frame's inset goes) */
+  .board.screen > .screen-first :global(.media) {
+    margin: 0;
+    border-radius: 0;
+  }
+  @media (min-width: 1024px) {
+    .board.screen {
+      grid-template-rows: var(--screen-h);
+    }
+    .board.screen > .screen-first {
+      aspect-ratio: auto;
     }
   }
   .page-grid.editing {

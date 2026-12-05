@@ -10,7 +10,7 @@
   import { ui } from '../lib/store.svelte.js';
   import { CATALOG, sharedFields, PAYLOAD_TYPES } from '../lib/catalog.js';
   import { signalsFor } from '../lib/equipment.js';
-  import { REGIONS, TEMPLATES, regionsOf, regionFor } from '../lib/regions.js';
+  import { REGIONS, TEMPLATES, regionsOf, regionFor, isScreen } from '../lib/regions.js';
   import { DEVICES } from '../lib/device.js';
   import { shown as layoutShown } from '../builder/preview.svelte.js';
   import { media, openMedia } from '../lib/media-request.svelte.js';
@@ -57,6 +57,7 @@
   const pg = $derived(page ? pageGeom(page) : null);
   const app = $derived(appGeom(ui.app));
   const regions = $derived(pg ? regionsOf(pg.layout) : ['main']);
+  const screen = $derived(!!pg && isScreen(pg.layout)); // process screen: one column, the first widget fills the page
   // a section is a frame on the grid: no stack regions (the drag says the same)
   const hasSection = $derived(sel.some((w) => w.type === 'section'));
 
@@ -448,10 +449,16 @@
                 Edit on Desktop: width, height and position are the desktop layout. Phone order and rows are below.
               </p>
             {/if}
+            {#if screen}
+              <p class="note">
+                Process screen: the first widget of the page fills the screen, whatever its size here. The others stack
+                below it.
+              </p>
+            {/if}
             <div class="grid2">
               <div class="field">
                 <span class="lbl">Width</span>
-                {#if sel.some((w) => REGIONS[geom(w).region]?.kind === 'stack' && regions.includes(geom(w).region))}
+                {#if screen || sel.some((w) => REGIONS[geom(w).region]?.kind === 'stack' && regions.includes(geom(w).region))}
                   <input type="text" value="column" disabled />
                 {:else}
                   {@const wv = geomOf('width')}
@@ -486,7 +493,7 @@
                 {/if}
               </div>
             </div>
-            {#if sel.length === 1 && REGIONS[regionFor(geom(sel[0]).region, pg?.layout)]?.kind !== 'stack'}
+            {#if sel.length === 1 && !screen && REGIONS[regionFor(geom(sel[0]).region, pg?.layout)]?.kind !== 'stack'}
               {@const g = geom(sel[0])}
               <!-- free placement (#73): the cell of the top-left corner, counted from 1 -->
               <div class="grid2">
@@ -616,9 +623,10 @@
             <input
               type="checkbox"
               checked={pg.fit}
+              disabled={screen}
               onchange={(e) => changePage(page.id, { fit: e.currentTarget.checked })}
             />
-            <span>Fit to screen</span>
+            <span>Fit to screen{screen ? ' (not used by a process screen)' : ''}</span>
           </label>
           <label class="toggle">
             <input

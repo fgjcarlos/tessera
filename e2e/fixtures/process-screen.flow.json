@@ -1,0 +1,177 @@
+[
+  {
+    "id": "e2e_scr_tab",
+    "type": "tab",
+    "label": "e2e process screen"
+  },
+  {
+    "id": "e2e_scr_page",
+    "type": "tessera-page",
+    "base": "base",
+    "title": "Process screen",
+    "path": "scr",
+    "order": 50,
+    "layout": "screen",
+    "uiIcon": "factory"
+  },
+  {
+    "id": "e2e_scr_syn",
+    "type": "tessera-synoptic",
+    "z": "e2e_scr_tab",
+    "page": "e2e_scr_page",
+    "label": "Plant",
+    "topic": "e2e_scr_syn",
+    "order": 0,
+    "width": 6,
+    "height": 4,
+    "diagram": {
+      "v": 1,
+      "canvas": {
+        "w": 2000,
+        "h": 1200,
+        "grid": 10,
+        "theme": "isa101"
+      },
+      "items": [
+        {
+          "id": "tank",
+          "type": "symbol",
+          "sym": "core/tank",
+          "x": 100,
+          "y": 100,
+          "w": 80,
+          "h": 120
+        },
+        {
+          "id": "pump",
+          "type": "symbol",
+          "sym": "core/pump",
+          "x": 300,
+          "y": 160,
+          "w": 64,
+          "h": 72,
+          "rot": 90
+        },
+        {
+          "id": "p1",
+          "type": "pipe",
+          "kind": "pipe",
+          "pts": [
+            [180, 200],
+            [300, 200]
+          ]
+        },
+        {
+          "id": "lbl",
+          "type": "text",
+          "x": 100,
+          "y": 240,
+          "text": "Small corner of a big canvas"
+        }
+      ]
+    },
+    "x": 640,
+    "y": 100,
+    "wires": [[]]
+  },
+  {
+    "id": "e2e_scr_stat",
+    "type": "tessera-stat",
+    "z": "e2e_scr_tab",
+    "name": "",
+    "page": "e2e_scr_page",
+    "order": 1,
+    "width": 3,
+    "height": 1,
+    "region": "main",
+    "label": "Second",
+    "x": 300,
+    "y": 140,
+    "wires": [[]]
+  },
+  {
+    "id": "e2e_scr_gpage",
+    "type": "tessera-page",
+    "base": "base",
+    "title": "Process grid",
+    "path": "scr-grid",
+    "order": 51,
+    "layout": "grid",
+    "uiIcon": "factory"
+  },
+  {
+    "id": "e2e_scr_gsyn",
+    "type": "tessera-synoptic",
+    "z": "e2e_scr_tab",
+    "page": "e2e_scr_gpage",
+    "label": "Plant",
+    "topic": "e2e_scr_gsyn",
+    "order": 0,
+    "width": 6,
+    "height": 4,
+    "diagram": {
+      "v": 1,
+      "canvas": {
+        "w": 2000,
+        "h": 1200,
+        "grid": 10,
+        "theme": "isa101"
+      },
+      "items": [
+        {
+          "id": "tank",
+          "type": "symbol",
+          "sym": "core/tank",
+          "x": 100,
+          "y": 100,
+          "w": 80,
+          "h": 120
+        },
+        {
+          "id": "pump",
+          "type": "symbol",
+          "sym": "core/pump",
+          "x": 300,
+          "y": 160,
+          "w": 64,
+          "h": 72,
+          "rot": 90
+        },
+        {
+          "id": "p1",
+          "type": "pipe",
+          "kind": "pipe",
+          "pts": [
+            [180, 200],
+            [300, 200]
+          ]
+        },
+        {
+          "id": "lbl",
+          "type": "text",
+          "x": 100,
+          "y": 240,
+          "text": "Small corner of a big canvas"
+        }
+      ]
+    },
+    "x": 640,
+    "y": 200,
+    "wires": [[]]
+  },
+  {
+    "id": "e2e_scr_gstat",
+    "type": "tessera-stat",
+    "z": "e2e_scr_tab",
+    "name": "",
+    "page": "e2e_scr_gpage",
+    "order": 1,
+    "width": 3,
+    "height": 1,
+    "region": "main",
+    "label": "Second",
+    "x": 300,
+    "y": 240,
+    "wires": [[]]
+  }
+]
