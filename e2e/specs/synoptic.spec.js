@@ -649,3 +649,72 @@ test.describe('faceplate from a symbol', () => {
     expect(chunks.length).toBeGreaterThan(0);
   });
 });
+
+// S5 (synoptic-style): a click on a symbol or a block goes to another page. Node e2e_lk (page "Plant"): a bound pump with a
+// command linked to Line 1 (the link wins over its faceplate), a rectangle linked to Line 2, a text linked to Line 3 and a valve
+// with a command linked to a page that does not exist. Page "Line 1" has a Back button linked to the plant. No flow changes.
+test.describe('links between pages', () => {
+  const plant = (page) => page.locator('[data-cell="e2e_lk"]');
+  const heading = (page, name) => page.getByRole('heading', { level: 1, name });
+
+  test.beforeEach(async ({ page }) => {
+    await page.goto('/tessera/#/plant');
+    await expect(heading(page, 'Plant')).toBeVisible();
+    await expect(plant(page).getByRole('button', { name: 'Go to Line 1' })).toBeVisible();
+  });
+
+  test('a click on a linked symbol goes to the page, and the Back button comes back; the faceplate and the command stay out of it', async ({
+    page,
+    request,
+  }) => {
+    const pump = plant(page).getByRole('button', { name: 'Go to Line 1' });
+    await expect(pump).toHaveCSS('cursor', 'pointer');
+    await expect(pump).not.toHaveAttribute('aria-haspopup', 'dialog');
+    await pump.click();
+    await expect(page).toHaveURL(/#\/line-1$/); // the page's path, resolved from its id
+    await expect(heading(page, 'Line 1')).toBeVisible();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    expect(await outputs(request)).toEqual([]);
+    await page.locator('[data-cell="e2e_lk_back"]').getByRole('button', { name: 'Go to Plant' }).click();
+    await expect(page).toHaveURL(/#\/plant$/);
+    await expect(heading(page, 'Plant')).toBeVisible();
+  });
+
+  test('a linked block (a rectangle, a text) goes to its page too', async ({ page }) => {
+    await plant(page).getByRole('button', { name: 'Go to Line 2' }).click();
+    await expect(page).toHaveURL(/#\/line-2$/);
+    await expect(heading(page, 'Line 2')).toBeVisible();
+    await page.goBack();
+    await expect(heading(page, 'Plant')).toBeVisible();
+    await plant(page).getByRole('button', { name: 'Go to Line 3' }).click();
+    await expect(page).toHaveURL(/#\/line-3$/);
+    await expect(heading(page, 'Line 3')).toBeVisible();
+  });
+
+  test('Enter and Space on the focused symbol go to the page', async ({ page }) => {
+    const pump = plant(page).getByRole('button', { name: 'Go to Line 1' });
+    await pump.focus();
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(/#\/line-1$/);
+    await page.goBack();
+    await expect(heading(page, 'Plant')).toBeVisible();
+    await plant(page).getByRole('button', { name: 'Go to Line 2' }).focus();
+    await page.keyboard.press('Space');
+    await expect(page).toHaveURL(/#\/line-2$/);
+  });
+
+  test('a link to a page that does not exist is not clickable: no button, no pointer, no command, nothing happens', async ({
+    page,
+    request,
+  }) => {
+    const valve = plant(page).locator('.sy-item:has([data-part="flow"])');
+    await expect(valve).toHaveCount(1);
+    await expect(valve).not.toHaveAttribute('role', 'button');
+    await expect(valve).not.toHaveAttribute('tabindex', /.*/);
+    await expect(valve).not.toHaveClass(/sy-cmd/);
+    await valve.click({ force: true });
+    await page.waitForTimeout(200);
+    await expect(page).toHaveURL(/#\/plant$/);
+    expect(await outputs(request)).toEqual([]); // its command was not sent either
+  });
+});

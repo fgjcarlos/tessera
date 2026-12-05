@@ -413,7 +413,7 @@ test('click: the options, setting one stores it through the schema, Auto removes
   const { CLICKS, setClick, clickHint, check } = await load();
   assert.deepEqual(
     CLICKS.map(([v]) => v),
-    ['auto', 'faceplate', 'command', 'none'],
+    ['auto', 'faceplate', 'command', 'page', 'none'], // page: S5
   );
   const it = tank({ bind: { level: { tag: 'A' } } });
   setClick(it, 'faceplate');

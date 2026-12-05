@@ -175,7 +175,7 @@ A `symbol` or `command` item with a `cmd` is clickable (a symbol with bound tags
 
 ### Click action and faceplate
 
-`click` on a `symbol` says what a click (or Enter or Space) does:
+`click` says what a click (or Enter or Space) does:
 
 | `click` | What happens |
 |---|---|
@@ -183,8 +183,11 @@ A `symbol` or `command` item with a `cmd` is clickable (a symbol with bound tags
 | `faceplate` | Opens the faceplate, whatever the symbol has bound |
 | `command` | Sends the command at once, as a click did before faceplates (nothing happens without one) |
 | `none` | Does nothing |
+| `{ page: '<page id>' }` | A **link** to another page of the dashboard (see below) |
 
 The **faceplate** is a dialog (focus trapped inside, Esc or a click outside closes it) loaded only when it is first needed. It shows the symbol's name, its state (*Running*, *Stopped*, *Alarm P2*, *Fault*, *Stale* or *No data*, from the same bindings that draw it), a **trend** of its main value (`value`, else the first number) and one row per binding with its tag, scale, unit and format. With a command it has the buttons for it, each asking for confirmation: a `toggle` is **Start** and **Stop** (the one that would change nothing is disabled when the symbol's `running`, or the command's own tag, says so), a `set` of `true` or `false` is that one, a number is typed in, and any other value or a `pulse` is one button. They send exactly what `click: "command"` would send: `{ item, action, value }` on the node's output, with the action and the value taken from the stored diagram. A `goto` has no button.
+
+**Links between screens.** `click: { page: '<page id>' }` turns a click (or Enter or Space) into going to another page of the dashboard. It works on a symbol and on a block that is not a pipe (a `text`, `value`, `command` button or `image`): a general plant screen where you tap the *Line 1* block and land on the Line 1 screen, with a button there that takes you back. The link names the page by its **id** (the id of the `tessera-page` node), so renaming the page's path does not break it. The item gets the pointer cursor, can be focused and its accessible name is *Go to &lt;page title&gt;*. A link is an explicit choice: it wins over *auto*, so a pump with bound tags and a link goes to the page instead of opening its faceplate. It sends no message to the flow. A link to a page that does not exist or is not deployed is **not clickable** (no pointer, no focus) and the editor warns about it; it does not fall back to the faceplate or the command.
 
 The trend has no server history: it shows the values the browser has received **since the page was opened**, up to 5 minutes, and says so; a reload starts it again.
 

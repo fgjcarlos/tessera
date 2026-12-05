@@ -271,7 +271,11 @@ clic. `auto`: con `bind`, abre la ficha (`SynopticFaceplate`, chunk propio) con 
 arranca una bomba: la ficha pide confirmación); con `cmd` y sin `bind` (un elemento tipo botón), envía el mando; si no,
 nada. `click: 'command'` envía el mando directamente, sin abrir la ficha. La ficha se construye del propio elemento (`ui/src/lib/synoptic-faceplate.js`: estado, una fila por
 binding, tendencia del valor principal con lo recibido desde que se abrió la página, y los botones de su `cmd`) y envía el
-mismo `event` `command` `{ item, value? }`: ni el protocolo ni el contrato cambian. Previsto: `click` admitirá `{ page }` (S5).
+mismo `event` `command` `{ item, value? }`: ni el protocolo ni el contrato cambian. **Enlace a otra página (S5).** `click: { page: '<id de página>' }` (texto no vacío, ≤ 200) en un símbolo o en un bloque que no
+sea tubería (`text`, `value`, `command`, `image`) navega a esa página con el router del dashboard (`#/<path>`, resuelto en
+el navegador desde el id, así que renombrar el path no rompe el enlace). Es una elección explícita: gana a `auto`, no envía
+nada al flujo y no abre la ficha ni envía el mando. Si la página no está en `init` (borrada o sin desplegar) el elemento no es
+clicable (sin rol, foco ni cursor) y el editor avisa; no cae al comportamiento de `auto`. Nombre accesible: «Go to <título>».
 
 `cmd.confirm` (texto ≤ 200) pide confirmación en el navegador antes de enviar: es UX, no seguridad. **Usuarios (#84)**:
 `cmd.roles` queda reservado y se ignora; cuando exista #84, `event()` (que ya recibe `clientId`) lo comprueba en el

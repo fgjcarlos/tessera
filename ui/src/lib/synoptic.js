@@ -119,14 +119,20 @@ export const kindOf = (sym) => sym && (KINDS[sym.split('/')[1]] ?? 'process');
 /** The name an item goes by (aria label, faceplate title): its label, else `<symbol> <id>`. */
 export const nameOf = (it) => it.label || `${it.sym?.split('/')[1] ?? it.type} ${it.id}`;
 
+/** The page a link (`click: { page: <id> }`, S5) goes to, found by its id so a renamed path still works; `undefined` for no
+ * link or a page that is not in `pages` (deleted or not deployed). */
+export const linkOf = (it, pages) => pages?.find((p) => it.click?.page !== undefined && p.id === it.click.page);
+
 /**
- * What a click on an item does (#S4): `command` (sends its command), `faceplate` (opens the symbol's faceplate) or `none`.
+ * What a click on an item does (#S4, S5): `command` (sends its command), `faceplate` (opens the symbol's faceplate), `page` (goes to
+ * the linked page of `pages`, which wins over everything: a link to a missing page does nothing) or `none`.
  * The item's `click` decides; `auto` (the default, also for an unknown value) opens the faceplate of a symbol with bound
  * tags (its command, if any, is inside it: one click never starts a pump), sends the command of an item with no tags
  * (a button) and leaves the rest alone. Only symbols have a faceplate; `command` needs a command.
  */
-export function clickOf(it) {
+export function clickOf(it, pages) {
   const c = it.click;
+  if (c?.page !== undefined) return linkOf(it, pages) ? 'page' : 'none'; // an explicit link: never falls back to auto
   if (c === 'none') return 'none';
   if (it.type === 'symbol' && (c === 'faceplate' || (c !== 'command' && Object.keys(it.bind ?? {}).length)))
     return 'faceplate';

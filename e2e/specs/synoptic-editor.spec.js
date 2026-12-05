@@ -1150,6 +1150,33 @@ test('the Click select: Auto says what it does, Faceplate is stored by Apply, Au
   expect(problems).toEqual([]);
 });
 
+// S5: "Go to page" in the Click select, with the dashboard's other pages by title; Apply stores `click: { page: <id> }`
+test('the Click select: Go to page lists the other pages by title, says where it goes, and Apply stores the page id', async ({
+  page: editor,
+  context,
+  request,
+}) => {
+  const problems = [];
+  const { builder, ed } = await openEditor(editor, context, problems);
+  await builder.mouse.click(...(await stage(ed)).at(60, 90)); // the tank
+  const click = ed.locator('#click-action');
+  await expect(ed.locator('#click-page')).toHaveCount(0); // only for a link
+  await click.selectOption({ label: 'Go to page' });
+  const to = ed.locator('#click-page');
+  await expect(to.locator('option', { hasText: /^Synoptic story$/ })).toHaveCount(1); // the other pages by title...
+  await expect(to.locator('option', { hasText: /^Synoptic editor$/ })).toHaveCount(0); // ...not the one it is on
+  await expect(to.locator('option').first()).toHaveJSProperty('selected', true); // it starts on the first
+  await to.selectOption({ label: 'Synoptic story' });
+  await expect(ed.locator('[data-click-hint]')).toHaveText('Goes to the page “Synoptic story”');
+  await ed.getByRole('button', { name: 'Apply' }).click();
+  await expect(ed).toHaveCount(0);
+  await builder.getByRole('button', { name: 'Apply & deploy' }).click();
+  await expect
+    .poll(async () => (await diagram(request)).items.find((i) => i.id === 'tank').click)
+    .toEqual({ page: 'e2e_sye_page2' });
+  expect(problems).toEqual([]);
+});
+
 // ---------------------------------------------------------------------------------------------------- U8: tag-first
 const tagRow = (ed, name) => ed.locator(`[data-tag="${name}"]`);
 const tagField = (ed, prop) => ed.getByLabel(`Tag of ${prop}`);

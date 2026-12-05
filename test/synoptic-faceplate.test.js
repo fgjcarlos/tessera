@@ -65,9 +65,9 @@ test('schema: a bad click is rejected whole, with the reason', async () => {
     'item p101: click must be one of auto, faceplate, command, none',
   );
   assert.equal(
-    cleanDiagram({ v: 1, items: [sym({ click: { page: 'x' } })] }).error,
+    cleanDiagram({ v: 1, items: [sym({ click: ['page'] })] }).error,
     'item p101: click must be one of auto, faceplate, command, none',
-  );
+  ); // a link is `{ page }` (S5), not a list
   assert.match(
     cleanDiagram({ v: 1, items: [{ id: 't', type: 'text', x: 0, y: 0, text: 'a', click: 'faceplate' }] }).error,
     /^item t: click is only for symbols$/,

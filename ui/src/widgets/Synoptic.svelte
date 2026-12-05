@@ -102,7 +102,7 @@
 <script>
   import { untrack } from 'svelte';
   import { emit, ui } from '../lib/store.svelte.js';
-  import { evalItem, colorVar, signature, kindOf, clickOf, nameOf as name } from '../lib/synoptic.js';
+  import { evalItem, colorVar, signature, kindOf, clickOf, linkOf, nameOf as name } from '../lib/synoptic.js';
   import { pushSample } from '../lib/samples.js';
   import { frame } from '../lib/synoptic-bounds.js';
   import MediaFrame from '../lib/MediaFrame.svelte';
@@ -197,7 +197,7 @@
     return s;
   }
   function cls(it, r) {
-    let c = clickOf(it) === 'none' ? 'sy-item' : 'sy-item sy-cmd'; // clickable: a pointer and a focus ring
+    let c = clickOf(it, ui.pages) === 'none' ? 'sy-item' : 'sy-item sy-cmd'; // clickable: a pointer and a focus ring
     for (const [k, v] of Object.entries(r.props)) if (v.on && k !== 'value') c += ` is-${k}`; // `value` is text
     if (r.blink && !r.bad && !r.stale) c += ' is-blink'; // a stale value does not blink: it is not live
     if (r.off) c += ' is-off';
@@ -322,7 +322,9 @@
   let fp = $state(null); // the item open in the faceplate
   let from; // the symbol to give the focus back to
   function act(it, e) {
-    if (clickOf(it) !== 'faceplate') return run(it);
+    const k = clickOf(it, ui.pages);
+    if (k === 'page') return moved || (location.hash = `#/${linkOf(it, ui.pages).path}`); // S5: the page's path, from its id
+    if (k !== 'faceplate') return run(it);
     if (moved) return;
     from = e.currentTarget;
     fp = it;
@@ -386,7 +388,7 @@
           {@render lay(dotted, 'sy-dots', 'flow')}
           {#each rest as it (it.id)}
             {@const r = ev[it.id]}
-            {@const k = clickOf(it)}
+            {@const k = clickOf(it, ui.pages)}
             {@const g = sg[it.id]}
             {@const b = g && box(it)}
             <!-- svelte-ignore a11y_no_static_element_interactions, a11y_no_noninteractive_tabindex -->
@@ -398,7 +400,7 @@
               transform={xf(it)}
               role={k === 'none' ? undefined : 'button'}
               tabindex={k === 'none' ? undefined : 0}
-              aria-label={k === 'none' ? undefined : name(it)}
+              aria-label={k === 'none' ? undefined : k === 'page' ? `Go to ${linkOf(it, ui.pages).title}` : name(it)}
               aria-haspopup={k === 'faceplate' ? 'dialog' : undefined}
               onclick={k === 'none' ? undefined : (e) => act(it, e)}
               onkeydown={k === 'none' ? undefined : (e) => key(e, it)}

@@ -31,6 +31,7 @@ const OPS = ['eq', 'ne', 'gt', 'ge', 'lt', 'le'];
 const COLORS = ['normal', 'ok', 'warn', 'alarm', 'alarm-1', 'alarm-2', 'alarm-3', 'alarm-4', 'muted', 'accent'];
 const ACTIONS = ['set', 'toggle', 'pulse', 'goto'];
 const CLICKS = ['auto', 'faceplate', 'command', 'none']; // what a click on a symbol does (#S4); `auto` is the default and is not stored
+// S5: besides these, `click: { page: '<page id>' }` (a symbol or any block that is not a pipe) goes to that page of the dashboard
 const FIXED_BINDS = { pipe: ['flow'], value: ['value'], text: ['text'], command: [], image: [] };
 
 class DiagramError extends Error {}
@@ -144,7 +145,9 @@ function cleanItem(it, i, tags) {
     out.w = size(it.w, `${at}: w`);
     out.h = size(it.h, `${at}: h`);
   };
-  if (type !== 'symbol' && it.click !== undefined) fail(`${at}: click is only for symbols`);
+  const link = isObj(it.click);
+  if (it.click !== undefined && (type === 'pipe' || (type !== 'symbol' && !link)))
+    fail(`${at}: click is only for symbols`);
   if (type === 'symbol') {
     if (typeof it.sym !== 'string' || !SYM.test(it.sym)) fail(`${at}: sym must be <pack>/<name>, e.g. core/tank`);
     out.sym = it.sym;
@@ -152,7 +155,6 @@ function cleanItem(it, i, tags) {
     wh();
     if (it.rot !== undefined) out.rot = num(it.rot, `${at}: rot`);
     if (it.flip !== undefined) out.flip = oneOf(it.flip, FLIPS, `${at}: flip`);
-    if (it.click !== undefined && oneOf(it.click, CLICKS, `${at}: click`) !== 'auto') out.click = it.click;
   } else if (type === 'pipe') {
     out.kind = it.kind === undefined ? 'pipe' : oneOf(it.kind, KINDS, `${at}: kind`);
     if (!Array.isArray(it.pts) || it.pts.length < 2) fail(`${at}: pts must be a list of at least 2 points [x, y]`);
@@ -178,6 +180,11 @@ function cleanItem(it, i, tags) {
       wh();
     }
   }
+  if (link)
+    out.click = {
+      page: str(it.click.page, `${at}: click.page`, 200).trim() || fail(`${at}: click.page must not be empty`),
+    };
+  else if (it.click !== undefined && oneOf(it.click, CLICKS, `${at}: click`) !== 'auto') out.click = it.click;
   if (it.bind !== undefined) {
     if (!isObj(it.bind)) fail(`${at}: bind must be an object`);
     const props = Object.keys(it.bind);

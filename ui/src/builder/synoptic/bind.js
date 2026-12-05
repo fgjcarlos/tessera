@@ -3,7 +3,7 @@
 // `check` is the gate: an edit is tried on a copy and refused with the shared schema's own message if cleanDiagram would
 // reject the result, so the panel never hands the draft something Apply would refuse.
 import { LIMITS, cleanDiagram } from '../../lib/synoptic-schema.js';
-import { clickOf, evalItem } from '../../lib/synoptic.js';
+import { clickOf, evalItem, linkOf } from '../../lib/synoptic.js';
 
 // Not exported by the schema; test/synoptic-bind.test.js keeps them in step with it.
 export const OPS = [
@@ -20,8 +20,12 @@ export const CLICKS = [
   ['auto', 'Auto'],
   ['faceplate', 'Faceplate'],
   ['command', 'Command'],
+  ['page', 'Go to page'],
   ['none', 'None'],
 ];
+/** The click options of an item: a symbol has them all, a block (text, value, button, image) only a link (S5). */
+export const clicksOf = (item) =>
+  item.type === 'symbol' ? CLICKS : CLICKS.filter(([v]) => v === 'auto' || v === 'page');
 
 const FIXED = { pipe: ['flow', 'number'], value: ['value', 'text'], text: ['text', 'text'] };
 const STATE = ['manual', 'locked']; // optional booleans of any symbol (state signature, #113)
@@ -197,14 +201,23 @@ export function rangeSegments(b) {
 
 // ------------------------------------------------------------------------------------------ command
 
-/** Sets what a click on the symbol does; `auto` is the default and is not stored. */
-export function setClick(item, click) {
+/** The Click select's value for the item: `page` for a link, else its action (`auto` when unset). */
+export const clickKind = (item) => (item.click?.page !== undefined ? 'page' : (item.click ?? 'auto'));
+
+/** Sets what a click does; `auto` is the default and is not stored; `page` links to the page with that id. */
+export function setClick(item, click, page) {
   if (click === 'auto') delete item.click;
-  else item.click = click;
+  else item.click = click === 'page' ? { page } : click;
 }
 
 /** One line on what a click does for this item, so Auto is not a mystery (the viewer decides with `clickOf`). */
-export function clickHint(item) {
+export function clickHint(item, pages) {
+  if (clickKind(item) === 'page') {
+    const to = linkOf(item, pages);
+    return to
+      ? `Goes to the page “${to.title}”`
+      : 'That page does not exist (deleted or not deployed): a click does nothing';
+  }
   const c = item.click ?? 'auto';
   if (c === 'faceplate') return 'Opens its faceplate: values, a trend and the command';
   if (c === 'none') return 'None: a click does nothing';
