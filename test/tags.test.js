@@ -54,10 +54,10 @@ const input = (node, msg) =>
   new Promise((resolve, reject) => node.emit('input', msg, node.send, (err) => (err ? reject(err) : resolve())));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-/** Connect a client; resolves once the first `init` arrives. */
-function client() {
+/** Connect a client; resolves once the first `init` arrives. `legacy` opens the socket without `?v=2` (#203). */
+function client({ legacy = false } = {}) {
   return new Promise((resolve) => {
-    const ws = new WebSocket(`ws://127.0.0.1:${port}/tessera/ws`);
+    const ws = new WebSocket(`ws://127.0.0.1:${port}/tessera/ws${legacy ? '' : '?v=2'}`);
     sockets.add(ws);
     ws.inbox = [];
     ws.on('message', (raw) => {
@@ -518,7 +518,9 @@ test('coalescing: a burst of changes within the window is one state message with
   assert.equal(valueOf(late.init, w.id), 19);
   await settle();
   assert.deepEqual(states(ws, w.id), [{ t: 'state', id: w.id, state: { value: 19 } }]);
-  assert.deepEqual(states(late, w.id), [{ t: 'state', id: w.id, state: { value: 19 } }], 'the repeat is harmless');
+  // #203 §Decision.6: the pending flush is drained before the init of a connecting client, so that client
+  // gets the latest value once (in its init above) instead of twice. Existing clients still get the flush.
+  assert.deepEqual(states(late, w.id), [], 'its init already carried it: the drained flush does not repeat it');
   assert.equal(hubRef.tags.get('PLC1/Burst').value, 19);
 });
 
@@ -594,6 +596,67 @@ test('coalescing: a stat bound to a tag sends one sample per window with every s
   assert.equal(samples.at(-1).value, 9);
   // the runtime still stores the whole ring: `init` replays it
   assert.equal(hubRef.widgets.get(stat.id).state.history.length, 10);
+});
+
+test('coalescing: a client connecting inside the window gets the pending sample in init, not twice', async () => {
+  const stat = create('tessera-stat', { page: page.id, label: 'Window', tag: 'PLC1/WindowV' });
+  const a = await client();
+  await input(tags, { payload: { WindowV: 7 } });
+  const b = await client(); // inside the 100 ms window: its `init` already carries the sample
+  await settle();
+  const init = b.init.widgets.find((w) => w.id === stat.id);
+  assert.deepEqual(init.state.history, [7], 'init already carries the pending sample');
+  assert.equal(
+    b.inbox.filter((m) => m.t === 'sample' && m.id === stat.id).length,
+    0,
+    'the drained flush must not send it to the new client as well',
+  );
+  const samples = a.inbox.filter((m) => m.t === 'sample' && m.id === stat.id);
+  assert.equal(samples.length, 1, 'an existing client still gets the burst, once');
+  assert.deepEqual(samples[0].samples, [7]);
+  a.close();
+  b.close();
+});
+
+test('coalescing: a legacy socket gets the burst as one full state, a v2 socket as one sample', async () => {
+  const stat = create('tessera-stat', { page: page.id, label: 'Legacy', tag: 'PLC1/LegacyV' });
+  const legacy = await client({ legacy: true });
+  const v2 = await client();
+  for (let i = 0; i < 5; i++) await input(tags, { payload: { LegacyV: i } });
+  await settle();
+  const states = legacy.inbox.filter((m) => m.t === 'state' && m.id === stat.id);
+  assert.ok(states.length >= 1, 'the legacy bundle gets the burst');
+  assert.equal(states.at(-1).state.value, 4);
+  assert.deepEqual(states.at(-1).state.history, [0, 1, 2, 3, 4]);
+  const samples = v2.inbox.filter((m) => m.t === 'sample' && m.id === stat.id);
+  assert.deepEqual(
+    samples.flatMap((m) => m.samples),
+    [0, 1, 2, 3, 4],
+    'no sample of the burst is lost',
+  );
+  assert.equal(
+    v2.inbox.some((m) => m.t === 'state' && m.id === stat.id),
+    false,
+  );
+  legacy.close();
+  v2.close();
+});
+
+test('coalescing: a wire value on a tag-bound stat goes after the pending tag burst', async () => {
+  const stat = create('tessera-stat', { page: page.id, label: 'Order', tag: 'PLC1/OrderV' });
+  const ws = await client();
+  await input(tags, { payload: { OrderV: 1 } });
+  await input(tags, { payload: { OrderV: 2 } });
+  await input(stat, { payload: 3 }); // a wire value, still inside the window
+  await settle();
+  const samples = ws.inbox.filter((m) => m.t === 'sample' && m.id === stat.id);
+  assert.deepEqual(
+    samples.flatMap((m) => m.samples),
+    [1, 2, 3],
+    'the ring keeps chronological order: the burst first, then the wire value',
+  );
+  assert.equal(samples.at(-1).value, 3);
+  ws.close();
 });
 
 test('coalescing: a widget closed while its feed is pending is not fed, and nothing throws', async () => {

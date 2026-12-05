@@ -36,19 +36,24 @@ module.exports = function (RED) {
     },
     input(msg, w) {
       const value = msg.payload;
+      // A wire value behind a pending tag burst goes out after it, so the ring keeps chronological order and the
+      // burst's `value`/`ts` stay its own (the flush reads `w.state`) instead of taking the wire's (#203).
+      if (!w.fromTag && w.flushTimer) hub.flush(w);
       const history = (w.state.history || []).slice(-(STAT_HISTORY - 1));
       if (typeof value === 'number') history.push(value);
       const ts = Date.now();
       const perClient = !!(msg && msg._client && msg._client.id);
-      if (!perClient) w.state = { value, history, ts };
+      const state = { value, history, ts };
+      if (!perClient) w.state = state;
       const samples = typeof value === 'number' ? [value] : [];
       // A tag feed is coalesced: queue the sample, the hub flush sends one message per window. A wire (or a
-      // per-client message) goes out at once, and still persists the full history above for `init`.
+      // per-client message) goes out at once, and still stores the full history above for `init`.
       if (w.fromTag) {
         w.sampleQueue.push(...samples);
         return hub.coalesce(w);
       }
-      hub.deliver(msg, { t: 'sample', id: w.node.id, value, ts, samples });
+      // `deliverStat` (#203, temporary): `sample` to a v2 socket, the full `state` to a bundle from before the upgrade.
+      hub.deliverStat(msg, w, { t: 'sample', id: w.node.id, value, ts, samples }, state);
     },
   });
 

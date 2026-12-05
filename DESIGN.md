@@ -74,6 +74,10 @@ Servidor → cliente
   El cliente añade `samples` a su anillo de 40 (`STAT_HISTORY`, compartido con el runtime) y
   actualiza `value`/`ts`; el servidor conserva el historial completo en `w.state`, que `init` sigue
   enviando entero. Con `_client.id` llega solo a ese navegador y no se persiste.
+- Conexión: el SPA abre el socket con `?v=2`, la versión del protocolo que entiende (`sample`). Un socket
+  sin `v=2` es una pestaña abierta antes de la actualización, con un bundle que no conoce `sample`: para no
+  congelarle los `stat`, el runtime le sigue enviando su `state` completo en cada valor (como antes) y el
+  `state` de cada ventana de `coalesce`. Es temporal (una versión): se elimina cuando no queden clientes v1.
 - `{t:"notify", id, key, kind, type, title, text, timeout, position, ok, cancel}` — toast o diálogo
   de un nodo *notification* (sin página; no se guarda ni se repite al conectar).
 - `{t:"dismiss", key}` / `{t:"dismiss", id}` — cerrar una notificación (otro navegador respondió

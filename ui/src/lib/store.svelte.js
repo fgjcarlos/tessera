@@ -29,7 +29,9 @@ function wsUrl() {
   const proto = location.protocol === 'https:' ? 'wss' : 'ws';
   // Built app is served at /<path>/ ; the socket lives at /<path>/ws
   const base = import.meta.env.DEV ? '/tessera/' : location.pathname.replace(/[^/]*$/, '');
-  return `${proto}://${location.host}${base}ws`;
+  // #203, temporary: `v=2` says this bundle understands `sample`; the server sends a stat's full `state` to a tab
+  // still running a bundle from before the upgrade. DELETE with the v1 clients.
+  return `${proto}://${location.host}${base}ws?v=2`;
 }
 
 export function connect() {

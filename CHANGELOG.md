@@ -11,7 +11,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Changed
 
-- **Stat sends only the new sample** (#203): a value update used to carry the widget's whole 40-sample sparkline to every browser (~228 B per update); now it sends a `sample` message with the value and the samples added since the last send (~78 B, about 66 % less per update and roughly half of the demo's idle traffic). A tag-bound Stat still coalesces a burst into one message, which now carries every sample of the window; a `_client.id` update still reaches only that browser and is not stored. `init` is unchanged: a new or reconnecting browser still gets the full sparkline from the stored state.
+- **Stat sends only the new sample** (#203): a value update used to carry the widget's whole 40-sample sparkline to every browser (~228 B per update); now it sends a `sample` message with the value and the samples added since the last send (~78 B, about 66 % less per update and roughly half of the demo's idle traffic). A tag-bound Stat still coalesces a burst into one message, which now carries every sample of the window; a `_client.id` update still reaches only that browser and is not stored. `init` is unchanged: a new or reconnecting browser still gets the full sparkline from the stored state. A dashboard tab left open across the upgrade keeps live values: the SPA asks for `?v=2` and the runtime still sends the full `state` to bundles from before it. **That compatibility path is temporary** and is removed in the next release; reload open tabs to get the smaller messages.
 
 ## [0.7.0] - 2026-12-05
 
