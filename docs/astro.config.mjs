@@ -48,6 +48,7 @@ export default defineConfig({
           items: [
             { label: 'Tags', slug: 'guides/tags' },
             { label: 'Media library', slug: 'guides/media-library' },
+            { label: 'Synoptic editor', slug: 'guides/synoptic-editor' },
             { label: 'Version history', slug: 'guides/version-history' },
             { label: 'Write a widget package', slug: 'guides/widget-package' },
           ],

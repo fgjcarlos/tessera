@@ -327,6 +327,13 @@ dibujo. Una `pipe` guarda siempre sus puntos (`pts`): el visor no calcula rutas,
 las recoloca al mover equipos. `kind`: `pipe`, `belt` o `signal`. Propiedades enlazables fijas: `pipe` → `flow`,
 `value` → `value`, `text` → `text`; las de un `symbol` salen de su manifiesto.
 
+Campos opcionales del editor (#114, el visor los ignora salvo `flip`): `symbol.flip` (`"h"`, `"v"` o `"hv"`: espejo
+horizontal, vertical o ambos; cualquier otro valor rechaza el diagrama, como `rot` o `kind`) y `pipe.pin` (booleano: una
+tubería fijada, arrastrada a mano, conserva sus `pts`; sin `pin` el editor puede recalcular la ruta al mover equipos). En
+otros tipos de elemento se descartan, como cualquier clave desconocida. Un solo código valida (`ui/src/lib/synoptic-schema.js`):
+el runtime usa su copia CommonJS generada (`nodes/lib/shared/synoptic.js`, `ui/scripts/build-shared.mjs`) y el editor del
+builder lo importa, con las mismas reglas y límites.
+
 `pipe.bind.flow` (opcional) es un enlace como los demás (§3, `k`, `off`, `span`, `rules`, `fmt`) y se valida igual: un
 booleano mueve los puntos de caudal a velocidad 1; un número, normalizado a 0–1 por su `span` (por defecto `[0, 1]`),
 fija su velocidad. Una `pipe` sin `flow` no anima. El visor dibuja las tuberías (`kind: "pipe"`) como un tubo hueco, con

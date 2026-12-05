@@ -15,6 +15,7 @@
   import { media, openMedia } from '../lib/media-request.svelte.js';
   import TagPicker from './TagPicker.svelte';
   import { openSettings } from '../builder/settings-request.svelte.js';
+  import { openSynoptic } from '../builder/synoptic/request.svelte.js';
   import {
     layout,
     begin,
@@ -369,6 +370,20 @@
 
     <div class="body">
       {#if sel.length}
+        {#if sel.length === 1 && sel[0].type === 'synoptic'}
+          <section>
+            <!-- a widget the builder just made is not a node yet: apply it first -->
+            <button
+              class="link"
+              disabled={sel[0].pending}
+              title={sel[0].pending ? 'Apply the new widget first' : undefined}
+              onclick={() => openSynoptic(sel[0].id)}
+            >
+              <Icon name="pencil-ruler" size={14} /> Edit synoptic
+            </button>
+            <p class="note">Draw the diagram: symbols, pipes and their tag bindings.</p>
+          </section>
+        {/if}
         {#each GROUPS as g (g)}
           {@const fs = fields.filter((f) => f.group === g && visible(f))}
           {#if fs.length}
@@ -831,8 +846,11 @@
     font-size: 12.5px;
     font-weight: 550;
   }
-  .link:hover {
+  .link:hover:not(:disabled) {
     background: var(--surface-3);
+  }
+  .link:disabled {
+    opacity: 0.5;
   }
   .icon-btn {
     display: grid;

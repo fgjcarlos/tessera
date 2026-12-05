@@ -27,6 +27,7 @@
   import { shown as layoutShown } from './preview.svelte.js';
   import { ARRANGE } from './arrange.js';
   import { requestPalette } from './palette-request.svelte.js';
+  import { openSynoptic } from './synoptic/request.svelte.js';
 
   let { page, pages = [], widgets = [] } = $props();
 
@@ -48,7 +49,19 @@
     };
     const others = pages.filter((p) => p.id !== page?.id);
     const locked = ids.every(ownLocked); // locked by its section alone, a widget offers Lock
+    const synoptic = ids.length === 1 && byId[ids[0]].type === 'synoptic';
     return [
+      ...(synoptic
+        ? [
+            {
+              label: 'Edit synoptic',
+              disabled: !!byId[ids[0]].pending,
+              title: byId[ids[0]].pending ? 'Apply the new widget first' : undefined,
+              run: () => openSynoptic(ids[0]),
+            },
+            { sep: true },
+          ]
+        : []),
       { label: 'Duplicate', keys: 'Control+D', run: () => duplicate(ids, byId) },
       { label: 'Copy', keys: 'Control+C', run: () => copy(ids, byId) },
       { label: 'Paste', keys: 'Control+V', disabled: !canPaste() || !page, run: () => paste(page.id) },

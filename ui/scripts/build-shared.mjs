@@ -30,6 +30,8 @@ export const SHARED = [
   { name: 'status', from: 'ui/src/lib/status.js' },
   { name: 'options', from: 'ui/src/lib/options.js' },
   { name: 'form', from: 'ui/src/lib/form.js' },
+  { name: 'media-name', from: 'ui/src/lib/media-name.js' },
+  { name: 'synoptic', from: 'ui/src/lib/synoptic-schema.js' },
 ];
 
 const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
@@ -44,7 +46,7 @@ const indent = (s, pad) => s.replace(/^(?=.)/gm, pad);
 
 function parse({ from }) {
   const src = read(from);
-  const imports = [...src.matchAll(/^import (\{[^}]*\}) from '\.\/(\w+)\.js';\n/gm)];
+  const imports = [...src.matchAll(/^import (\{[^}]*\}) from '\.\/([\w-]+)\.js';\n/gm)];
   if ((src.match(/^import\s/gm) || []).length !== imports.length)
     throw new Error(`${from}: only single-line \`import { … } from './x.js'\` is supported by build-shared`);
   const requires = imports.map((m) => `const ${m[1]} = require('./${m[2]}');\n`).join('');

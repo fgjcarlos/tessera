@@ -648,7 +648,7 @@
   // Bump BRIDGE whenever the messages below change. The builder compares it
   // with its own: an editor tab opened before an upgrade keeps running the old
   // code until it is reloaded, and would otherwise ignore new fields silently.
-  const BRIDGE = 31;
+  const BRIDGE = 32;
   const WIDGETS = ['button', 'switch', 'slider', 'stat', 'gauge', 'chart', 'text', 'status', 'progress', 'dropdown', 'input', 'notification', 'table', 'form', 'alarms', 'bar', 'pie', 'datetime', 'image', 'camera', 'embed', 'template', 'section', 'synoptic'].map((t) => 'tessera-' + t);
   // Extension packages (#69) register their own widget types with `tessera: true`
   // in the node definition. Their widget type is the node type, unprefixed.
@@ -868,7 +868,7 @@
     Object.keys(n._def.defaults || {}).forEach((k) => {
       if (['page', 'width', 'height', 'order', 'region', 'col', 'row', 'hideOn', 'phoneOrder', 'phoneHeight'].includes(k)) return;
       const v = n[k];
-      if (v === undefined || v === null || (typeof v === 'object' && !Array.isArray(v))) return;
+      if (v === undefined || v === null || (typeof v === 'object' && !Array.isArray(v) && k !== 'diagram')) return; // the synoptic editor (#114) needs the diagram whole
       cfg[k] = v;
     });
     // editor-only lock (#107): always told, so flows made before it (no value) are lockable

@@ -69,7 +69,7 @@ test('the Tags tab lists the known tags with their live value, quality and type'
   await expect(row('TB/Mode')).toContainText('good · string → Text');
 
   // the search narrows it down, in any case
-  await builder.getByLabel('Search tags').fill('LEV');
+  await builder.getByLabel('Search tags').fill('TB/LEV'); // keeps the TB/ prefix: other specs' tags (SYE/Level) also contain "lev"
   await expect(builder.getByRole('list', { name: 'Known tags' }).getByRole('listitem')).toHaveCount(1);
   await builder.getByLabel('Search tags').fill('no-such-tag');
   await expect(builder.getByText('No tags match “no-such-tag”.')).toBeVisible();
