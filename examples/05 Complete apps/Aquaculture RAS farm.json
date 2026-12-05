@@ -1,0 +1,2381 @@
+[
+  {
+    "id": "ex_ras_tab",
+    "type": "tab",
+    "label": "Aquaculture RAS farm"
+  },
+  {
+    "id": "ex_ras_base",
+    "type": "tessera-base",
+    "title": "Tessera examples",
+    "path": "tessera",
+    "theme": "dark",
+    "accent": "teal",
+    "nav": "topbar",
+    "gridCols": 12,
+    "rowHeight": 104
+  },
+  {
+    "id": "ex_ras_pg_loop",
+    "type": "tessera-page",
+    "base": "ex_ras_base",
+    "order": 60,
+    "layout": "screen",
+    "title": "RAS farm",
+    "path": "ras-farm",
+    "uiIcon": "fish"
+  },
+  {
+    "id": "ex_ras_pg_tanks",
+    "type": "tessera-page",
+    "base": "ex_ras_base",
+    "order": 61,
+    "layout": "grid",
+    "title": "RAS · Tanks",
+    "path": "ras-tanks",
+    "uiIcon": "cylinder"
+  },
+  {
+    "id": "ex_ras_pg_feeding",
+    "type": "tessera-page",
+    "base": "ex_ras_base",
+    "order": 62,
+    "layout": "grid",
+    "title": "RAS · Feeding",
+    "path": "ras-feeding",
+    "uiIcon": "utensils"
+  },
+  {
+    "id": "ex_ras_syn_loop",
+    "type": "tessera-synoptic",
+    "z": "ex_ras_tab",
+    "name": "",
+    "page": "ex_ras_pg_loop",
+    "order": 0,
+    "region": "main",
+    "label": "RAS farm",
+    "topic": "synoptic",
+    "zoom": false,
+    "diagram": {
+      "v": 1,
+      "canvas": {
+        "grid": 10,
+        "theme": "classic",
+        "w": 1300,
+        "h": 640
+      },
+      "items": [
+        {
+          "id": "legend",
+          "type": "text",
+          "x": 345,
+          "y": 578,
+          "text": "Water flows clockwise. In each tank: dissolved O₂ (mg/L), and its temperature below."
+        },
+        {
+          "id": "df",
+          "type": "symbol",
+          "sym": "core/rectangle",
+          "x": 690,
+          "y": 415,
+          "w": 150,
+          "h": 70
+        },
+        {
+          "id": "df-t",
+          "type": "text",
+          "x": 706,
+          "y": 426,
+          "text": "Drum filter · clogging"
+        },
+        {
+          "id": "df-v",
+          "type": "value",
+          "x": 706,
+          "y": 448,
+          "bind": {
+            "value": {
+              "tag": "RAS/DF/DP",
+              "fmt": {
+                "dec": 0,
+                "unit": " %"
+              }
+            }
+          }
+        },
+        {
+          "id": "bf",
+          "type": "symbol",
+          "sym": "core/rectangle",
+          "x": 370,
+          "y": 415,
+          "w": 150,
+          "h": 70
+        },
+        {
+          "id": "bf-t",
+          "type": "text",
+          "x": 386,
+          "y": 426,
+          "text": "Biofilter · ammonia"
+        },
+        {
+          "id": "bf-v",
+          "type": "value",
+          "x": 386,
+          "y": 448,
+          "bind": {
+            "value": {
+              "tag": "RAS/BF/TAN",
+              "rules": [
+                {
+                  "op": "ge",
+                  "v": 1.5,
+                  "set": {
+                    "color": "alarm-3"
+                  }
+                }
+              ],
+              "fmt": {
+                "dec": 2,
+                "unit": " mg/L"
+              }
+            }
+          }
+        },
+        {
+          "id": "ox",
+          "type": "symbol",
+          "sym": "core/rectangle",
+          "x": 190,
+          "y": 415,
+          "w": 150,
+          "h": 70
+        },
+        {
+          "id": "ox-t",
+          "type": "text",
+          "x": 206,
+          "y": 426,
+          "text": "Oxygenation · O₂"
+        },
+        {
+          "id": "ox-v",
+          "type": "value",
+          "x": 206,
+          "y": 448,
+          "bind": {
+            "value": {
+              "tag": "RAS/OXY/O2",
+              "fmt": {
+                "dec": 1,
+                "unit": " mg/L"
+              }
+            }
+          }
+        },
+        {
+          "id": "prc",
+          "type": "symbol",
+          "sym": "core/pump",
+          "x": 560,
+          "y": 400,
+          "w": 80,
+          "h": 90,
+          "bind": {
+            "running": {
+              "tag": "RAS/PRC/Run"
+            },
+            "fault": {
+              "tag": "RAS/PRC/Fault"
+            }
+          },
+          "cmd": {
+            "action": "toggle",
+            "tag": "RAS/PRC/Run",
+            "confirm": "Start or stop recirculation pump P-RC?"
+          },
+          "flip": "h"
+        },
+        {
+          "id": "prc-l",
+          "type": "text",
+          "x": 578,
+          "y": 494,
+          "text": "P-RC"
+        },
+        {
+          "id": "prc-v",
+          "type": "value",
+          "x": 578,
+          "y": 510,
+          "bind": {
+            "value": {
+              "tag": "RAS/PRC/Flow",
+              "fmt": {
+                "dec": 0,
+                "unit": " m³/h"
+              }
+            }
+          }
+        },
+        {
+          "id": "k201",
+          "type": "symbol",
+          "sym": "core/compressor",
+          "x": 215,
+          "y": 520,
+          "w": 80,
+          "h": 90,
+          "bind": {
+            "running": {
+              "tag": "RAS/K201/Run"
+            },
+            "fault": {
+              "tag": "RAS/K201/Fault"
+            }
+          },
+          "cmd": {
+            "action": "toggle",
+            "tag": "RAS/K201/Run",
+            "confirm": "Start or stop oxygen generator K-201?"
+          }
+        },
+        {
+          "id": "k201-l",
+          "type": "text",
+          "x": 215,
+          "y": 612,
+          "text": "K-201 O₂ generator"
+        },
+        {
+          "id": "ch",
+          "type": "symbol",
+          "sym": "core/heat-exchanger",
+          "x": 60,
+          "y": 400,
+          "w": 100,
+          "h": 100,
+          "bind": {
+            "running": {
+              "tag": "RAS/CH/Run"
+            },
+            "fault": {
+              "tag": "RAS/CH/Fault"
+            }
+          },
+          "cmd": {
+            "action": "toggle",
+            "tag": "RAS/CH/Run",
+            "confirm": "Start or stop chiller CH-1?"
+          },
+          "flip": "h"
+        },
+        {
+          "id": "ch-l",
+          "type": "text",
+          "x": 52,
+          "y": 506,
+          "text": "Chiller CH-1"
+        },
+        {
+          "id": "ch-v",
+          "type": "value",
+          "x": 52,
+          "y": 524,
+          "bind": {
+            "value": {
+              "tag": "RAS/CH/Temp",
+              "fmt": {
+                "dec": 1,
+                "unit": " °C"
+              }
+            }
+          }
+        },
+        {
+          "id": "ct1",
+          "type": "symbol",
+          "sym": "core/tank",
+          "x": 150,
+          "y": 130,
+          "w": 80,
+          "h": 120,
+          "bind": {
+            "level": {
+              "tag": "RAS/CT1/Level",
+              "span": [0, 100]
+            },
+            "value": {
+              "tag": "RAS/CT1/O2",
+              "fmt": {
+                "dec": 1
+              },
+              "rules": [
+                {
+                  "op": "le",
+                  "v": 6,
+                  "set": {
+                    "color": "alarm-2",
+                    "blink": true
+                  }
+                },
+                {
+                  "op": "le",
+                  "v": 6.5,
+                  "set": {
+                    "color": "alarm-3"
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "ct1-l",
+          "type": "text",
+          "x": 200,
+          "y": 112,
+          "text": "CT-1"
+        },
+        {
+          "id": "ct1-t",
+          "type": "value",
+          "x": 198,
+          "y": 258,
+          "bind": {
+            "value": {
+              "tag": "RAS/CT1/Temp",
+              "fmt": {
+                "dec": 1,
+                "unit": " °C"
+              },
+              "rules": [
+                {
+                  "op": "ge",
+                  "v": 20,
+                  "set": {
+                    "color": "alarm-2",
+                    "blink": true
+                  }
+                },
+                {
+                  "op": "ge",
+                  "v": 17,
+                  "set": {
+                    "color": "alarm-3"
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "f1",
+          "type": "symbol",
+          "sym": "core/conveyor",
+          "x": 155,
+          "y": 18,
+          "w": 70,
+          "h": 52,
+          "bind": {
+            "running": {
+              "tag": "RAS/F1/Run"
+            },
+            "fault": {
+              "tag": "RAS/F1/Fault"
+            }
+          },
+          "cmd": {
+            "action": "toggle",
+            "tag": "RAS/F1/Run",
+            "confirm": "Start or stop feeder F-1?"
+          }
+        },
+        {
+          "id": "f1-l",
+          "type": "text",
+          "x": 232,
+          "y": 24,
+          "text": "F-1"
+        },
+        {
+          "id": "pi-belt1",
+          "type": "pipe",
+          "kind": "belt",
+          "pts": [
+            [172, 66],
+            [172, 128]
+          ],
+          "pin": true,
+          "bind": {
+            "flow": {
+              "tag": "RAS/F1/Rate",
+              "span": [0, 30]
+            }
+          }
+        },
+        {
+          "id": "pi-in1",
+          "type": "pipe",
+          "kind": "pipe",
+          "pts": [
+            [190, 105],
+            [190, 130]
+          ],
+          "pin": true,
+          "to": ["ct1", "in"],
+          "bind": {
+            "flow": {
+              "tag": "RAS/PRC/Run"
+            }
+          }
+        },
+        {
+          "id": "pi-out1",
+          "type": "pipe",
+          "kind": "pipe",
+          "pts": [
+            [190, 250],
+            [190, 290]
+          ],
+          "pin": true,
+          "from": ["ct1", "out"],
+          "bind": {
+            "flow": {
+              "tag": "RAS/PRC/Run"
+            }
+          }
+        },
+        {
+          "id": "ct2",
+          "type": "symbol",
+          "sym": "core/tank",
+          "x": 340,
+          "y": 130,
+          "w": 80,
+          "h": 120,
+          "bind": {
+            "level": {
+              "tag": "RAS/CT2/Level",
+              "span": [0, 100]
+            },
+            "value": {
+              "tag": "RAS/CT2/O2",
+              "fmt": {
+                "dec": 1
+              },
+              "rules": [
+                {
+                  "op": "le",
+                  "v": 6,
+                  "set": {
+                    "color": "alarm-2",
+                    "blink": true
+                  }
+                },
+                {
+                  "op": "le",
+                  "v": 6.5,
+                  "set": {
+                    "color": "alarm-3"
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "ct2-l",
+          "type": "text",
+          "x": 390,
+          "y": 112,
+          "text": "CT-2"
+        },
+        {
+          "id": "ct2-t",
+          "type": "value",
+          "x": 388,
+          "y": 258,
+          "bind": {
+            "value": {
+              "tag": "RAS/CT2/Temp",
+              "fmt": {
+                "dec": 1,
+                "unit": " °C"
+              },
+              "rules": [
+                {
+                  "op": "ge",
+                  "v": 20,
+                  "set": {
+                    "color": "alarm-2",
+                    "blink": true
+                  }
+                },
+                {
+                  "op": "ge",
+                  "v": 17,
+                  "set": {
+                    "color": "alarm-3"
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "f2",
+          "type": "symbol",
+          "sym": "core/conveyor",
+          "x": 345,
+          "y": 18,
+          "w": 70,
+          "h": 52,
+          "bind": {
+            "running": {
+              "tag": "RAS/F2/Run"
+            },
+            "fault": {
+              "tag": "RAS/F2/Fault"
+            }
+          },
+          "cmd": {
+            "action": "toggle",
+            "tag": "RAS/F2/Run",
+            "confirm": "Start or stop feeder F-2?"
+          }
+        },
+        {
+          "id": "f2-l",
+          "type": "text",
+          "x": 422,
+          "y": 24,
+          "text": "F-2"
+        },
+        {
+          "id": "pi-belt2",
+          "type": "pipe",
+          "kind": "belt",
+          "pts": [
+            [362, 66],
+            [362, 128]
+          ],
+          "pin": true,
+          "bind": {
+            "flow": {
+              "tag": "RAS/F2/Rate",
+              "span": [0, 30]
+            }
+          }
+        },
+        {
+          "id": "pi-in2",
+          "type": "pipe",
+          "kind": "pipe",
+          "pts": [
+            [380, 105],
+            [380, 130]
+          ],
+          "pin": true,
+          "to": ["ct2", "in"],
+          "bind": {
+            "flow": {
+              "tag": "RAS/PRC/Run"
+            }
+          }
+        },
+        {
+          "id": "pi-out2",
+          "type": "pipe",
+          "kind": "pipe",
+          "pts": [
+            [380, 250],
+            [380, 290]
+          ],
+          "pin": true,
+          "from": ["ct2", "out"],
+          "bind": {
+            "flow": {
+              "tag": "RAS/PRC/Run"
+            }
+          }
+        },
+        {
+          "id": "ct3",
+          "type": "symbol",
+          "sym": "core/tank",
+          "x": 530,
+          "y": 130,
+          "w": 80,
+          "h": 120,
+          "bind": {
+            "level": {
+              "tag": "RAS/CT3/Level",
+              "span": [0, 100]
+            },
+            "value": {
+              "tag": "RAS/CT3/O2",
+              "fmt": {
+                "dec": 1
+              },
+              "rules": [
+                {
+                  "op": "le",
+                  "v": 6,
+                  "set": {
+                    "color": "alarm-2",
+                    "blink": true
+                  }
+                },
+                {
+                  "op": "le",
+                  "v": 6.5,
+                  "set": {
+                    "color": "alarm-3"
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "ct3-l",
+          "type": "text",
+          "x": 580,
+          "y": 112,
+          "text": "CT-3"
+        },
+        {
+          "id": "ct3-t",
+          "type": "value",
+          "x": 578,
+          "y": 258,
+          "bind": {
+            "value": {
+              "tag": "RAS/CT3/Temp",
+              "fmt": {
+                "dec": 1,
+                "unit": " °C"
+              },
+              "rules": [
+                {
+                  "op": "ge",
+                  "v": 20,
+                  "set": {
+                    "color": "alarm-2",
+                    "blink": true
+                  }
+                },
+                {
+                  "op": "ge",
+                  "v": 17,
+                  "set": {
+                    "color": "alarm-3"
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "f3",
+          "type": "symbol",
+          "sym": "core/conveyor",
+          "x": 535,
+          "y": 18,
+          "w": 70,
+          "h": 52,
+          "bind": {
+            "running": {
+              "tag": "RAS/F3/Run"
+            },
+            "fault": {
+              "tag": "RAS/F3/Fault"
+            }
+          },
+          "cmd": {
+            "action": "toggle",
+            "tag": "RAS/F3/Run",
+            "confirm": "Start or stop feeder F-3?"
+          }
+        },
+        {
+          "id": "f3-l",
+          "type": "text",
+          "x": 612,
+          "y": 24,
+          "text": "F-3"
+        },
+        {
+          "id": "pi-belt3",
+          "type": "pipe",
+          "kind": "belt",
+          "pts": [
+            [552, 66],
+            [552, 128]
+          ],
+          "pin": true,
+          "bind": {
+            "flow": {
+              "tag": "RAS/F3/Rate",
+              "span": [0, 30]
+            }
+          }
+        },
+        {
+          "id": "pi-in3",
+          "type": "pipe",
+          "kind": "pipe",
+          "pts": [
+            [570, 105],
+            [570, 130]
+          ],
+          "pin": true,
+          "to": ["ct3", "in"],
+          "bind": {
+            "flow": {
+              "tag": "RAS/PRC/Run"
+            }
+          }
+        },
+        {
+          "id": "pi-out3",
+          "type": "pipe",
+          "kind": "pipe",
+          "pts": [
+            [570, 250],
+            [570, 290]
+          ],
+          "pin": true,
+          "from": ["ct3", "out"],
+          "bind": {
+            "flow": {
+              "tag": "RAS/PRC/Run"
+            }
+          }
+        },
+        {
+          "id": "ct4",
+          "type": "symbol",
+          "sym": "core/tank",
+          "x": 720,
+          "y": 130,
+          "w": 80,
+          "h": 120,
+          "bind": {
+            "level": {
+              "tag": "RAS/CT4/Level",
+              "span": [0, 100]
+            },
+            "value": {
+              "tag": "RAS/CT4/O2",
+              "fmt": {
+                "dec": 1
+              },
+              "rules": [
+                {
+                  "op": "le",
+                  "v": 6,
+                  "set": {
+                    "color": "alarm-2",
+                    "blink": true
+                  }
+                },
+                {
+                  "op": "le",
+                  "v": 6.5,
+                  "set": {
+                    "color": "alarm-3"
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "ct4-l",
+          "type": "text",
+          "x": 770,
+          "y": 112,
+          "text": "CT-4"
+        },
+        {
+          "id": "ct4-t",
+          "type": "value",
+          "x": 768,
+          "y": 258,
+          "bind": {
+            "value": {
+              "tag": "RAS/CT4/Temp",
+              "fmt": {
+                "dec": 1,
+                "unit": " °C"
+              },
+              "rules": [
+                {
+                  "op": "ge",
+                  "v": 20,
+                  "set": {
+                    "color": "alarm-2",
+                    "blink": true
+                  }
+                },
+                {
+                  "op": "ge",
+                  "v": 17,
+                  "set": {
+                    "color": "alarm-3"
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "f4",
+          "type": "symbol",
+          "sym": "core/conveyor",
+          "x": 725,
+          "y": 18,
+          "w": 70,
+          "h": 52,
+          "bind": {
+            "running": {
+              "tag": "RAS/F4/Run"
+            },
+            "fault": {
+              "tag": "RAS/F4/Fault"
+            }
+          },
+          "cmd": {
+            "action": "toggle",
+            "tag": "RAS/F4/Run",
+            "confirm": "Start or stop feeder F-4?"
+          }
+        },
+        {
+          "id": "f4-l",
+          "type": "text",
+          "x": 802,
+          "y": 24,
+          "text": "F-4"
+        },
+        {
+          "id": "pi-belt4",
+          "type": "pipe",
+          "kind": "belt",
+          "pts": [
+            [742, 66],
+            [742, 128]
+          ],
+          "pin": true,
+          "bind": {
+            "flow": {
+              "tag": "RAS/F4/Rate",
+              "span": [0, 30]
+            }
+          }
+        },
+        {
+          "id": "pi-in4",
+          "type": "pipe",
+          "kind": "pipe",
+          "pts": [
+            [760, 105],
+            [760, 130]
+          ],
+          "pin": true,
+          "to": ["ct4", "in"],
+          "bind": {
+            "flow": {
+              "tag": "RAS/PRC/Run"
+            }
+          }
+        },
+        {
+          "id": "pi-out4",
+          "type": "pipe",
+          "kind": "pipe",
+          "pts": [
+            [760, 250],
+            [760, 290]
+          ],
+          "pin": true,
+          "from": ["ct4", "out"],
+          "bind": {
+            "flow": {
+              "tag": "RAS/PRC/Run"
+            }
+          }
+        },
+        {
+          "id": "pi-header",
+          "type": "pipe",
+          "kind": "pipe",
+          "pts": [
+            [60, 450],
+            [35, 450],
+            [35, 105],
+            [760, 105]
+          ],
+          "pin": true,
+          "from": ["ch", "tube-out"],
+          "bind": {
+            "flow": {
+              "tag": "RAS/PRC/Run"
+            }
+          }
+        },
+        {
+          "id": "pi-collect",
+          "type": "pipe",
+          "kind": "pipe",
+          "pts": [
+            [190, 290],
+            [860, 290],
+            [860, 450],
+            [830.7, 450]
+          ],
+          "pin": true,
+          "to": ["df", "e"],
+          "bind": {
+            "flow": {
+              "tag": "RAS/PRC/Run"
+            }
+          }
+        },
+        {
+          "id": "pi-df",
+          "type": "pipe",
+          "kind": "pipe",
+          "pts": [
+            [699.5, 450],
+            [640, 450]
+          ],
+          "pin": true,
+          "from": ["df", "w"],
+          "to": ["prc", "in"],
+          "bind": {
+            "flow": {
+              "tag": "RAS/PRC/Run"
+            }
+          }
+        },
+        {
+          "id": "pi-prc",
+          "type": "pipe",
+          "kind": "pipe",
+          "pts": [
+            [574, 405],
+            [574, 372],
+            [536, 372],
+            [536, 450],
+            [510.7, 450]
+          ],
+          "pin": true,
+          "from": ["prc", "out"],
+          "to": ["bf", "e"],
+          "bind": {
+            "flow": {
+              "tag": "RAS/PRC/Run"
+            }
+          }
+        },
+        {
+          "id": "pi-bf",
+          "type": "pipe",
+          "kind": "pipe",
+          "pts": [
+            [379.5, 450],
+            [330.7, 450]
+          ],
+          "pin": true,
+          "from": ["bf", "w"],
+          "to": ["ox", "e"],
+          "bind": {
+            "flow": {
+              "tag": "RAS/PRC/Run"
+            }
+          }
+        },
+        {
+          "id": "pi-ox",
+          "type": "pipe",
+          "kind": "pipe",
+          "pts": [
+            [199.5, 450],
+            [160, 450]
+          ],
+          "pin": true,
+          "from": ["ox", "w"],
+          "to": ["ch", "tube-in"],
+          "bind": {
+            "flow": {
+              "tag": "RAS/PRC/Run"
+            }
+          }
+        },
+        {
+          "id": "pi-o2",
+          "type": "pipe",
+          "kind": "pipe",
+          "pts": [
+            [295, 570],
+            [318, 570],
+            [318, 485]
+          ],
+          "pin": true,
+          "from": ["k201", "out"],
+          "bind": {
+            "flow": {
+              "tag": "RAS/K201/Run"
+            }
+          }
+        }
+      ]
+    },
+    "width": 12,
+    "height": 6,
+    "col": 0,
+    "row": 0,
+    "x": 1000,
+    "y": 960,
+    "wires": [["ex_ras_cmd"]],
+    "g": "ex_ras_g_loop"
+  },
+  {
+    "id": "ex_ras_eq_ct1",
+    "type": "tessera-equipment",
+    "z": "ex_ras_tab",
+    "name": "",
+    "page": "ex_ras_pg_tanks",
+    "order": 0,
+    "region": "main",
+    "topic": "",
+    "kind": "culture-tank",
+    "symbol": "",
+    "prefix": "RAS/CT1",
+    "tags": {},
+    "limits": {},
+    "signals": [],
+    "theme": "classic",
+    "width": 3,
+    "height": 2,
+    "label": "CT-1 · Rainbow trout",
+    "col": 0,
+    "row": 0,
+    "x": 1260,
+    "y": 240,
+    "wires": [],
+    "g": "ex_ras_g_tanks"
+  },
+  {
+    "id": "ex_ras_eq_ct2",
+    "type": "tessera-equipment",
+    "z": "ex_ras_tab",
+    "name": "",
+    "page": "ex_ras_pg_tanks",
+    "order": 1,
+    "region": "main",
+    "topic": "",
+    "kind": "culture-tank",
+    "symbol": "",
+    "prefix": "RAS/CT2",
+    "tags": {},
+    "limits": {},
+    "signals": [],
+    "theme": "classic",
+    "width": 3,
+    "height": 2,
+    "label": "CT-2 · Rainbow trout",
+    "col": 3,
+    "row": 0,
+    "x": 1260,
+    "y": 300,
+    "wires": [],
+    "g": "ex_ras_g_tanks"
+  },
+  {
+    "id": "ex_ras_eq_ct3",
+    "type": "tessera-equipment",
+    "z": "ex_ras_tab",
+    "name": "",
+    "page": "ex_ras_pg_tanks",
+    "order": 2,
+    "region": "main",
+    "topic": "",
+    "kind": "culture-tank",
+    "symbol": "",
+    "prefix": "RAS/CT3",
+    "tags": {},
+    "limits": {},
+    "signals": [],
+    "theme": "classic",
+    "width": 3,
+    "height": 2,
+    "label": "CT-3 · Atlantic salmon",
+    "col": 6,
+    "row": 0,
+    "x": 1260,
+    "y": 360,
+    "wires": [],
+    "g": "ex_ras_g_tanks"
+  },
+  {
+    "id": "ex_ras_eq_ct4",
+    "type": "tessera-equipment",
+    "z": "ex_ras_tab",
+    "name": "",
+    "page": "ex_ras_pg_tanks",
+    "order": 3,
+    "region": "main",
+    "topic": "",
+    "kind": "culture-tank",
+    "symbol": "",
+    "prefix": "RAS/CT4",
+    "tags": {},
+    "limits": {},
+    "signals": [],
+    "theme": "classic",
+    "width": 3,
+    "height": 2,
+    "label": "CT-4 · Atlantic salmon",
+    "col": 9,
+    "row": 0,
+    "x": 1260,
+    "y": 420,
+    "wires": [],
+    "g": "ex_ras_g_tanks"
+  },
+  {
+    "id": "ex_ras_eq_f1",
+    "type": "tessera-equipment",
+    "z": "ex_ras_tab",
+    "name": "",
+    "page": "ex_ras_pg_tanks",
+    "order": 4,
+    "region": "main",
+    "topic": "",
+    "kind": "feeder",
+    "symbol": "",
+    "prefix": "RAS/F1",
+    "tags": {},
+    "limits": {},
+    "signals": [],
+    "theme": "classic",
+    "width": 3,
+    "height": 2,
+    "label": "Feeder F-1",
+    "col": 0,
+    "row": 2,
+    "x": 1520,
+    "y": 240,
+    "wires": [["ex_ras_cmd"]],
+    "g": "ex_ras_g_tanks"
+  },
+  {
+    "id": "ex_ras_eq_f2",
+    "type": "tessera-equipment",
+    "z": "ex_ras_tab",
+    "name": "",
+    "page": "ex_ras_pg_tanks",
+    "order": 5,
+    "region": "main",
+    "topic": "",
+    "kind": "feeder",
+    "symbol": "",
+    "prefix": "RAS/F2",
+    "tags": {},
+    "limits": {},
+    "signals": [],
+    "theme": "classic",
+    "width": 3,
+    "height": 2,
+    "label": "Feeder F-2",
+    "col": 3,
+    "row": 2,
+    "x": 1520,
+    "y": 300,
+    "wires": [["ex_ras_cmd"]],
+    "g": "ex_ras_g_tanks"
+  },
+  {
+    "id": "ex_ras_eq_f3",
+    "type": "tessera-equipment",
+    "z": "ex_ras_tab",
+    "name": "",
+    "page": "ex_ras_pg_tanks",
+    "order": 6,
+    "region": "main",
+    "topic": "",
+    "kind": "feeder",
+    "symbol": "",
+    "prefix": "RAS/F3",
+    "tags": {},
+    "limits": {},
+    "signals": [],
+    "theme": "classic",
+    "width": 3,
+    "height": 2,
+    "label": "Feeder F-3",
+    "col": 6,
+    "row": 2,
+    "x": 1520,
+    "y": 360,
+    "wires": [["ex_ras_cmd"]],
+    "g": "ex_ras_g_tanks"
+  },
+  {
+    "id": "ex_ras_eq_f4",
+    "type": "tessera-equipment",
+    "z": "ex_ras_tab",
+    "name": "",
+    "page": "ex_ras_pg_tanks",
+    "order": 7,
+    "region": "main",
+    "topic": "",
+    "kind": "feeder",
+    "symbol": "",
+    "prefix": "RAS/F4",
+    "tags": {},
+    "limits": {},
+    "signals": [],
+    "theme": "classic",
+    "width": 3,
+    "height": 2,
+    "label": "Feeder F-4",
+    "col": 9,
+    "row": 2,
+    "x": 1520,
+    "y": 420,
+    "wires": [["ex_ras_cmd"]],
+    "g": "ex_ras_g_tanks"
+  },
+  {
+    "id": "ex_ras_st_clock",
+    "type": "tessera-stat",
+    "z": "ex_ras_tab",
+    "name": "",
+    "page": "ex_ras_pg_tanks",
+    "order": 8,
+    "region": "main",
+    "label": "Farm time",
+    "topic": "",
+    "tag": "RAS/FARM/Clock",
+    "decimals": 0,
+    "unit": "",
+    "warn": "",
+    "alarm": "",
+    "width": 3,
+    "height": 1,
+    "uiIcon": "clock",
+    "col": 0,
+    "row": 4,
+    "x": 1260,
+    "y": 480,
+    "wires": [],
+    "g": "ex_ras_g_tanks"
+  },
+  {
+    "id": "ex_ras_st_fed",
+    "type": "tessera-stat",
+    "z": "ex_ras_tab",
+    "name": "",
+    "page": "ex_ras_pg_tanks",
+    "order": 9,
+    "region": "main",
+    "label": "Fed today (all tanks)",
+    "topic": "",
+    "tag": "RAS/FARM/Fed",
+    "decimals": 1,
+    "unit": "kg",
+    "warn": "",
+    "alarm": "",
+    "width": 3,
+    "height": 1,
+    "uiIcon": "wheat",
+    "col": 3,
+    "row": 4,
+    "x": 1520,
+    "y": 480,
+    "wires": [],
+    "g": "ex_ras_g_tanks"
+  },
+  {
+    "id": "ex_ras_b_o2",
+    "type": "tessera-button",
+    "z": "ex_ras_tab",
+    "name": "",
+    "page": "ex_ras_pg_tanks",
+    "order": 10,
+    "region": "main",
+    "label": "Simulate O₂ generator failure",
+    "topic": "trip",
+    "variant": "outline",
+    "color": "danger",
+    "size": "md",
+    "uiIcon": "zap-off",
+    "uiIconRight": "",
+    "fullWidth": true,
+    "payload": "K201",
+    "payloadType": "str",
+    "confirm": "",
+    "width": 3,
+    "height": 1,
+    "col": 6,
+    "row": 4,
+    "x": 1000,
+    "y": 420,
+    "wires": [["ex_ras_trip"]],
+    "g": "ex_ras_g_tanks"
+  },
+  {
+    "id": "ex_ras_b_ch",
+    "type": "tessera-button",
+    "z": "ex_ras_tab",
+    "name": "",
+    "page": "ex_ras_pg_tanks",
+    "order": 11,
+    "region": "main",
+    "label": "Simulate chiller failure",
+    "topic": "trip",
+    "variant": "outline",
+    "color": "danger",
+    "size": "md",
+    "uiIcon": "thermometer-sun",
+    "uiIconRight": "",
+    "fullWidth": true,
+    "payload": "CH",
+    "payloadType": "str",
+    "confirm": "",
+    "width": 3,
+    "height": 1,
+    "col": 9,
+    "row": 4,
+    "x": 1000,
+    "y": 480,
+    "wires": [["ex_ras_trip"]],
+    "g": "ex_ras_g_tanks"
+  },
+  {
+    "id": "ex_ras_alarms",
+    "type": "tessera-alarms",
+    "z": "ex_ras_tab",
+    "name": "",
+    "page": "ex_ras_pg_tanks",
+    "order": 12,
+    "region": "main",
+    "label": "Farm alarms",
+    "topic": "alarm",
+    "maxHistory": 50,
+    "sort": "severity",
+    "blink": true,
+    "ackable": true,
+    "emptyText": "No active alarms",
+    "uiIcon": "siren",
+    "width": 4,
+    "height": 3,
+    "col": 8,
+    "row": 5,
+    "x": 1000,
+    "y": 240,
+    "wires": [[]],
+    "g": "ex_ras_g_tanks"
+  },
+  {
+    "id": "ex_ras_ch_o2",
+    "type": "tessera-chart",
+    "z": "ex_ras_tab",
+    "name": "",
+    "page": "ex_ras_pg_tanks",
+    "order": 13,
+    "region": "main",
+    "label": "Dissolved oxygen (mg/L)",
+    "topic": "",
+    "tag": "",
+    "unit": "mg/L",
+    "window": 300,
+    "maxPoints": 600,
+    "gaps": true,
+    "width": 4,
+    "height": 3,
+    "col": 0,
+    "row": 5,
+    "x": 1000,
+    "y": 300,
+    "wires": [[]],
+    "g": "ex_ras_g_tanks"
+  },
+  {
+    "id": "ex_ras_ch_temp",
+    "type": "tessera-chart",
+    "z": "ex_ras_tab",
+    "name": "",
+    "page": "ex_ras_pg_tanks",
+    "order": 14,
+    "region": "main",
+    "label": "Temperature (°C)",
+    "topic": "",
+    "tag": "",
+    "unit": "°C",
+    "window": 300,
+    "maxPoints": 600,
+    "gaps": true,
+    "width": 4,
+    "height": 3,
+    "col": 4,
+    "row": 5,
+    "x": 1000,
+    "y": 360,
+    "wires": [[]],
+    "g": "ex_ras_g_tanks"
+  },
+  {
+    "id": "ex_ras_auto",
+    "type": "tessera-switch",
+    "z": "ex_ras_tab",
+    "name": "",
+    "page": "ex_ras_pg_feeding",
+    "order": 0,
+    "region": "main",
+    "label": "Auto feeding",
+    "topic": "auto",
+    "tag": "",
+    "description": "Meals at the times below",
+    "passthru": false,
+    "uiIcon": "calendar-clock",
+    "width": 3,
+    "height": 1,
+    "col": 0,
+    "row": 0,
+    "x": 1260,
+    "y": 620,
+    "wires": [["ex_ras_settings"]],
+    "g": "ex_ras_g_feeding"
+  },
+  {
+    "id": "ex_ras_meals",
+    "type": "tessera-dropdown",
+    "z": "ex_ras_tab",
+    "name": "",
+    "page": "ex_ras_pg_feeding",
+    "order": 1,
+    "region": "main",
+    "label": "Meals per day",
+    "topic": "meals",
+    "tag": "",
+    "placeholder": "Meals per day",
+    "passthru": false,
+    "uiIcon": "utensils",
+    "options": [
+      {
+        "label": "3 meals",
+        "value": 3,
+        "type": "num"
+      },
+      {
+        "label": "4 meals",
+        "value": 4,
+        "type": "num"
+      },
+      {
+        "label": "6 meals",
+        "value": 6,
+        "type": "num"
+      }
+    ],
+    "width": 3,
+    "height": 1,
+    "col": 3,
+    "row": 0,
+    "x": 1260,
+    "y": 680,
+    "wires": [["ex_ras_settings"]],
+    "g": "ex_ras_g_feeding"
+  },
+  {
+    "id": "ex_ras_ration",
+    "type": "tessera-slider",
+    "z": "ex_ras_tab",
+    "name": "",
+    "page": "ex_ras_pg_feeding",
+    "order": 2,
+    "region": "main",
+    "label": "Daily ration",
+    "topic": "ration",
+    "tag": "",
+    "min": 0.4,
+    "max": 3,
+    "step": 0.1,
+    "unit": "% BW",
+    "passthru": false,
+    "width": 3,
+    "height": 1,
+    "col": 6,
+    "row": 0,
+    "x": 1260,
+    "y": 740,
+    "wires": [["ex_ras_settings"]],
+    "g": "ex_ras_g_feeding"
+  },
+  {
+    "id": "ex_ras_now",
+    "type": "tessera-button",
+    "z": "ex_ras_tab",
+    "name": "",
+    "page": "ex_ras_pg_feeding",
+    "order": 3,
+    "region": "main",
+    "label": "Feed now (all tanks)",
+    "topic": "feed",
+    "variant": "solid",
+    "color": "accent",
+    "size": "md",
+    "uiIcon": "wheat",
+    "uiIconRight": "",
+    "fullWidth": true,
+    "payload": "now",
+    "payloadType": "str",
+    "confirm": "Give every tank a meal now?",
+    "width": 3,
+    "height": 1,
+    "col": 9,
+    "row": 0,
+    "x": 1260,
+    "y": 800,
+    "wires": [["ex_ras_settings"]],
+    "g": "ex_ras_g_feeding"
+  },
+  {
+    "id": "ex_ras_st2_clock",
+    "type": "tessera-stat",
+    "z": "ex_ras_tab",
+    "name": "",
+    "page": "ex_ras_pg_feeding",
+    "order": 4,
+    "region": "main",
+    "label": "Farm time",
+    "topic": "",
+    "tag": "RAS/FARM/Clock",
+    "decimals": 0,
+    "unit": "",
+    "warn": "",
+    "alarm": "",
+    "width": 3,
+    "height": 1,
+    "uiIcon": "clock",
+    "col": 0,
+    "row": 1,
+    "x": 1520,
+    "y": 620,
+    "wires": [],
+    "g": "ex_ras_g_feeding"
+  },
+  {
+    "id": "ex_ras_st2_next",
+    "type": "tessera-stat",
+    "z": "ex_ras_tab",
+    "name": "",
+    "page": "ex_ras_pg_feeding",
+    "order": 5,
+    "region": "main",
+    "label": "Next meal",
+    "topic": "",
+    "tag": "RAS/FARM/Next",
+    "decimals": 0,
+    "unit": "",
+    "warn": "",
+    "alarm": "",
+    "width": 3,
+    "height": 1,
+    "uiIcon": "alarm-clock",
+    "col": 3,
+    "row": 1,
+    "x": 1520,
+    "y": 680,
+    "wires": [],
+    "g": "ex_ras_g_feeding"
+  },
+  {
+    "id": "ex_ras_st2_meals",
+    "type": "tessera-stat",
+    "z": "ex_ras_tab",
+    "name": "",
+    "page": "ex_ras_pg_feeding",
+    "order": 6,
+    "region": "main",
+    "label": "Meal times",
+    "topic": "",
+    "tag": "RAS/FARM/Meals",
+    "decimals": 0,
+    "unit": "",
+    "warn": "",
+    "alarm": "",
+    "width": 3,
+    "height": 1,
+    "uiIcon": "calendar-clock",
+    "col": 6,
+    "row": 1,
+    "x": 1520,
+    "y": 740,
+    "wires": [],
+    "g": "ex_ras_g_feeding"
+  },
+  {
+    "id": "ex_ras_st2_ration",
+    "type": "tessera-stat",
+    "z": "ex_ras_tab",
+    "name": "",
+    "page": "ex_ras_pg_feeding",
+    "order": 7,
+    "region": "main",
+    "label": "Ration today (all tanks)",
+    "topic": "",
+    "tag": "RAS/FARM/Ration",
+    "decimals": 1,
+    "unit": "kg",
+    "warn": "",
+    "alarm": "",
+    "width": 3,
+    "height": 1,
+    "uiIcon": "scale",
+    "col": 9,
+    "row": 1,
+    "x": 1520,
+    "y": 800,
+    "wires": [],
+    "g": "ex_ras_g_feeding"
+  },
+  {
+    "id": "ex_ras_table",
+    "type": "tessera-table",
+    "z": "ex_ras_tab",
+    "name": "",
+    "page": "ex_ras_pg_feeding",
+    "order": 8,
+    "region": "main",
+    "label": "Daily feed",
+    "topic": "feed-row",
+    "tag": "",
+    "mode": "replace",
+    "maxRows": 50,
+    "search": false,
+    "clickable": false,
+    "emptyText": "No data yet",
+    "uiIcon": "table",
+    "width": 8,
+    "height": 3,
+    "col": 0,
+    "row": 2,
+    "columns": [
+      {
+        "key": "tank",
+        "title": "Tank",
+        "format": "text",
+        "align": "left",
+        "width": 80
+      },
+      {
+        "key": "stock",
+        "title": "Stock",
+        "format": "text",
+        "align": "left"
+      },
+      {
+        "key": "biomass",
+        "title": "Biomass (kg)",
+        "format": "number",
+        "align": "right",
+        "width": 120
+      },
+      {
+        "key": "ration",
+        "title": "Ration (kg/day)",
+        "format": "number",
+        "align": "right",
+        "decimals": 1,
+        "width": 160
+      },
+      {
+        "key": "fed",
+        "title": "Fed today (kg)",
+        "format": "number",
+        "align": "right",
+        "decimals": 1,
+        "width": 150
+      },
+      {
+        "key": "meals",
+        "title": "Meals",
+        "format": "text",
+        "align": "center",
+        "width": 80
+      },
+      {
+        "key": "next",
+        "title": "Next",
+        "format": "text",
+        "align": "center",
+        "width": 80
+      },
+      {
+        "key": "status",
+        "title": "Feeder",
+        "format": "badge",
+        "align": "left",
+        "width": 110
+      }
+    ],
+    "x": 1000,
+    "y": 620,
+    "wires": [[]],
+    "g": "ex_ras_g_feeding"
+  },
+  {
+    "id": "ex_ras_bar",
+    "type": "tessera-bar",
+    "z": "ex_ras_tab",
+    "name": "",
+    "page": "ex_ras_pg_feeding",
+    "order": 9,
+    "region": "main",
+    "label": "Fed against ration (kg)",
+    "topic": "",
+    "tag": "",
+    "uiIcon": "chart-column",
+    "unit": "kg",
+    "decimals": 1,
+    "orientation": "vertical",
+    "stacked": false,
+    "showValues": false,
+    "min": "",
+    "max": "",
+    "width": 4,
+    "height": 3,
+    "col": 8,
+    "row": 2,
+    "x": 1000,
+    "y": 680,
+    "wires": [[]],
+    "g": "ex_ras_g_feeding"
+  },
+  {
+    "id": "ex_ras_ch_rate",
+    "type": "tessera-chart",
+    "z": "ex_ras_tab",
+    "name": "",
+    "page": "ex_ras_pg_feeding",
+    "order": 10,
+    "region": "main",
+    "label": "Feed rate per feeder (kg/h)",
+    "topic": "",
+    "tag": "",
+    "unit": "kg/h",
+    "window": 300,
+    "maxPoints": 600,
+    "gaps": true,
+    "width": 12,
+    "height": 3,
+    "col": 0,
+    "row": 5,
+    "x": 1000,
+    "y": 740,
+    "wires": [[]],
+    "g": "ex_ras_g_feeding"
+  },
+  {
+    "id": "ex_ras_tick",
+    "type": "inject",
+    "z": "ex_ras_tab",
+    "name": "every second",
+    "props": [
+      {
+        "p": "payload"
+      },
+      {
+        "p": "topic",
+        "vt": "str"
+      }
+    ],
+    "topic": "",
+    "payload": "",
+    "payloadType": "str",
+    "repeat": "1",
+    "crontab": "",
+    "once": true,
+    "onceDelay": 1,
+    "x": 160,
+    "y": 320,
+    "wires": [["ex_ras_sim"]],
+    "g": "ex_ras_g_sim"
+  },
+  {
+    "id": "ex_ras_sim",
+    "type": "function",
+    "z": "ex_ras_tab",
+    "name": "Farm simulator (replace with your PLC)",
+    "func": "// SIMULATOR: the whole farm in one function, called once a second by the inject.\n// A farm day is 15 minutes (1 second = 1.6 minutes of farm time), so meals, oxygen dips and a full feeding day\n// show up while you watch. State lives in flow context (\"ras\"): four culture tanks with their feeders, and the\n// recirculation loop (pump, drum filter, biofilter, oxygen generator, chiller). The feeding schedule settings\n// (auto, ration, meals per day) come from the controls of the Feeding page through \"Schedule settings\".\n// WITH A REAL PLC replace this node (and the inject) by your driver nodes: Modbus read, OPC UA client or\n// MQTT in. A function after them must build the SAME outputs this one returns: the tags object, the alarm\n// messages, the feed table rows, the bars and the chart points. Everything downstream stays as it is.\nlet s = flow.get('ras');\nconst first = !s;\nconst cfg = flow.get('rasCfg') || { auto: true, ration: 1.2, meals: 3 };\nif (first) {\n  const dev = () => ({ cmd: true, run: false, fault: false, ft: 0, speed: 0, cur: 0 });\n  const tank = (bio, o2, temp) => ({ bio, o2, temp, act: 0, left: 0, fed: 0, n: 0, rate: 0, total: 0 });\n  s = { t: 0, min: 400, day: 1, o2in: 10.8, wt: 14, tan: 0.4, dp: 20, bw: 0, bws: 0, al: {}, trip: {},\n    dev: { PRC: dev(), K201: dev(), CH: dev(), F1: dev(), F2: dev(), F3: dev(), F4: dev() },\n    tank: [tank(3200, 9, 14), tank(2800, 9.1, 13.9), tank(3500, 8.9, 14.1), tank(2400, 9.2, 14)] };\n  flow.set('ras', s);\n}\nconst t = ++s.t;\nconst rnd = (a) => (Math.random() - 0.5) * a;\nconst clamp = (v, a, b) => Math.min(b, Math.max(a, v));\nconst lag = (c, target, k) => c + (target - c) * k;\nconst r1 = (v) => Math.round(v * 10) / 10;\nconst r2 = (v) => Math.round(v * 100) / 100;\nconst hhmm = (m) => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(Math.floor(m % 60)).padStart(2, '0');\nconst M = Number(cfg.meals) || 3;\nconst times = M === 1 ? [720] : Array.from({ length: M }, (_, k) => Math.round(420 + (k * 600) / (M - 1))); // meals between 07:00 and 17:00\nconst ration = (k) => (k.bio * cfg.ration) / 100; // kg per day of one tank\n\n// ---- the farm clock and the feeding schedule\nconst before = s.min;\ns.min += 1.6;\nif (s.min >= 1440) { // midnight: a new day, the daily counters start again\n  s.min -= 1440; s.day++; s.tank.forEach((k) => { k.fed = 0; k.n = 0; });\n}\nconst serve = () => s.tank.forEach((k, i) => { // one meal: every tank whose feeder is switched on gets its share\n  if (s.dev['F' + (i + 1)].cmd) { k.left += ration(k) / M; k.n++; }\n});\nif (cfg.auto && times.some((m) => before < m && s.min >= m)) serve();\nif (flow.get('rasNow')) { flow.set('rasNow', false); serve(); } // the \"Feed now\" button\nconst next = times.find((m) => m > s.min) ?? times[0];\n\n// ---- devices: command (cmd) AND no trip -> run; speed follows with inertia\nconst KEY = { PRC: 2500, K201: 1800, CH: 1800, F1: 2500, F2: 2500, F3: 2500, F4: 2500 }; // trip now and then, by chance\nconst D = s.dev;\nfor (const [id, d] of Object.entries(D)) {\n  if (d.fault) { if (--d.ft <= 0) d.fault = false; } // a technician \"resets\" it after a while, so the demo never dies\n  else if (s.trip[id] || (d.run && Math.random() < 1 / KEY[id])) { d.fault = true; d.ft = 90; }\n  delete s.trip[id];\n}\nconst tk = s.tank;\ntk.forEach((k, i) => {\n  const d = D['F' + (i + 1)];\n  d.run = d.cmd && !d.fault; // enabled: what Start and Stop of the faceplate switch\n  k.feeding = d.run && k.left > 0.01; // dispensing now: only while it has feed to deliver\n  k.rate = lag(k.rate, k.feeding ? 30 : 0, 0.3);\n  if (k.rate < 0.2) k.rate = 0;\n  const out = Math.min(k.left, k.rate * (96 / 3600)); // 1 tick = 96 s of farm time\n  k.left -= out; k.fed += out; k.total += out;\n  k.act = lag(k.act, k.feeding ? 1 : 0, k.feeding ? 0.2 : 0.02); // fish activity: up while feeding, down slowly afterwards\n});\nfor (const id of ['PRC', 'K201', 'CH']) {\n  const d = D[id];\n  d.run = d.cmd && !d.fault;\n  d.speed = lag(d.speed, d.run ? (id === 'PRC' ? 70 : 60) : 0, 0.2);\n  if (d.speed < 0.5) d.speed = 0;\n  d.cur = d.speed ? 4 + d.speed * 0.3 + rnd(0.5) : 0;\n}\n\n// ---- water: temperature (chiller), oxygen (generator, loop flow, fish), ammonia (biofilter), drum filter\ns.wt = clamp(s.wt + ((D.CH.run ? 14 : 23) - s.wt) * (D.CH.run ? 0.03 : 0.012) + rnd(0.02), 5, 30);\ns.o2in = lag(s.o2in, D.K201.run ? 10.8 : 7.5, 0.08) + rnd(0.05);\nconst ff = Math.min(1, D.PRC.speed / 70); // share of the loop flow reaching the tanks\nconst avgAct = tk.reduce((a, k) => a + k.act, 0) / tk.length;\ntk.forEach((k, i) => {\n  const target = 3 + (s.o2in - 3) * ff - (0.7 + k.bio / 4000 + 1.3 * k.act); // supply minus what the fish breathe\n  k.o2 = Math.max(0, lag(k.o2, target, 0.08) + rnd(0.03));\n  k.temp = s.wt + [0.2, -0.1, 0.3, 0][i] + rnd(0.04);\n  k.lvl = 82 + 4 * Math.sin(t / 150 + i);\n});\ns.tan = clamp(D.PRC.run ? lag(s.tan, 0.35 + 0.8 * avgAct, 0.05) : s.tan + 0.015, 0, 4);\nif (D.PRC.run) s.dp += 0.35; // the drum screen clogs, then backwashes\nif (s.dp >= 90 && !s.bw) { s.bw = 8; s.bws++; }\nif (s.bw > 0) { s.dp = Math.max(20, s.dp - 9); s.bw--; }\nconst flowRC = Math.round(D.PRC.speed * 3.2);\n\n// ---- tags: <node name \"RAS\">/<key>\nconst tag = {};\nfor (const [id, d] of Object.entries(D)) { tag[id + '/Run'] = d.run; tag[id + '/Fault'] = d.fault; }\ntag['PRC/Speed'] = Math.round(D.PRC.speed); tag['PRC/Current'] = r1(D.PRC.cur); tag['PRC/Flow'] = flowRC;\ntag['K201/Current'] = r1(D.K201.cur); tag['CH/Current'] = r1(D.CH.cur);\ntag['CH/Temp'] = r1(s.wt); tag['OXY/O2'] = r1(s.o2in); tag['OXY/Flow'] = Math.round(D.K201.speed * 0.8);\ntag['BF/TAN'] = r2(s.tan); tag['BF/Level'] = Math.round(80 + 3 * Math.sin(t / 90));\ntag['DF/DP'] = Math.round(s.dp); tag['DF/Backwash'] = s.bw > 0; tag['DF/Backwashes'] = s.bws;\ntk.forEach((k, i) => {\n  const n = i + 1;\n  tag[`CT${n}/O2`] = r2(k.o2); tag[`CT${n}/Temp`] = r1(k.temp); tag[`CT${n}/Level`] = Math.round(k.lvl); tag[`CT${n}/Feed`] = k.feeding;\n  tag[`F${n}/Rate`] = r1(k.rate); tag[`F${n}/Total`] = r1(k.fed);\n});\nconst rations = tk.reduce((a, k) => a + ration(k), 0);\ntag['FARM/Clock'] = `Day ${s.day}, ${hhmm(s.min)}`; tag['FARM/Next'] = hhmm(next);\ntag['FARM/Fed'] = r1(tk.reduce((a, k) => a + k.fed, 0)); tag['FARM/Ration'] = r1(rations);\ntag['FARM/Meals'] = times.map(hhmm).join(' · ');\n\n// ---- alarms: raise on the edge, clear on the way back (with a margin); a worse severity raises it again\nconst al = first ? [{ reset: true }] : [];\nconst alarm = (id, on, off, severity, text) => {\n  const was = s.al[id] || '';\n  const worst = (x, y) => (x === 'critical' || y === 'critical' ? 'critical' : x || y); // keeps the worst severity while it is active\n  const now = was ? (off ? '' : worst(was, severity)) : on ? severity : '';\n  s.al[id] = now;\n  if (now === was) return;\n  al.push({ payload: now ? { id, severity: now, text } : { id, active: false } });\n};\nconst FEEDER = (n) => `Feeder F-${n}`;\ntk.forEach((k, i) => {\n  const n = i + 1;\n  alarm(`ct${n}-o2`, k.o2 < 6.5, k.o2 > 7, k.o2 < 6 ? 'critical' : 'major', `CT-${n} low dissolved oxygen (${r1(k.o2)} mg/L)`);\n  alarm(`ct${n}-temp`, k.temp > 17, k.temp < 16.5, k.temp > 20 ? 'critical' : 'major', `CT-${n} high temperature (${r1(k.temp)} °C)`);\n  alarm(`f${n}-flt`, D['F' + n].fault, !D['F' + n].fault, 'major', `${FEEDER(n)} tripped`);\n});\nalarm('prc-flt', D.PRC.fault, !D.PRC.fault, 'critical', 'Recirculation pump P-RC tripped');\nalarm('k201-flt', D.K201.fault, !D.K201.fault, 'major', 'Oxygen generator K-201 tripped');\nalarm('ch-flt', D.CH.fault, !D.CH.fault, 'major', 'Chiller CH-1 tripped');\nalarm('tan', s.tan > 1.5, s.tan < 1.2, 'major', `Total ammonia high (${r2(s.tan)} mg/L)`);\n\n// ---- the daily feed table (replace mode), the bars and the chart points\nconst rows = tk.map((k, i) => {\n  const d = D['F' + (i + 1)];\n  const status = d.fault ? 'fault' : !d.cmd ? 'stopped' : k.feeding ? 'running' : k.fed >= ration(k) * 0.99 ? 'done' : 'waiting';\n  return { tank: `CT-${i + 1}`, stock: i < 2 ? 'Rainbow trout' : 'Atlantic salmon', biomass: k.bio, ration: r1(ration(k)), fed: r1(k.fed), meals: `${k.n} / ${M}`, next: hhmm(next), status };\n});\nconst names = ['CT-1', 'CT-2', 'CT-3', 'CT-4'];\nconst bar = (series, f) => ({ topic: series, payload: Object.fromEntries(tk.map((k, i) => [names[i], r1(f(k))])) });\nreturn [\n  { payload: tag },\n  al,\n  { payload: rows },\n  [bar('Fed today', (k) => k.fed), bar('Ration', (k) => ration(k))],\n  tk.map((k, i) => ({ topic: names[i], payload: r2(k.o2) })),\n  tk.map((k, i) => ({ topic: names[i], payload: r1(k.temp) })),\n  tk.map((k, i) => ({ topic: 'F-' + (i + 1), payload: r1(k.rate) })),\n];\n",
+    "outputs": 7,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 420,
+    "y": 340,
+    "wires": [
+      ["ex_ras_tags"],
+      ["ex_ras_alarms"],
+      ["ex_ras_table"],
+      ["ex_ras_bar"],
+      ["ex_ras_ch_o2"],
+      ["ex_ras_ch_temp"],
+      ["ex_ras_ch_rate"]
+    ],
+    "g": "ex_ras_g_sim"
+  },
+  {
+    "id": "ex_ras_tags",
+    "type": "tessera-tags",
+    "z": "ex_ras_tab",
+    "name": "RAS",
+    "staleTimeout": 5,
+    "deadband": 0,
+    "aliases": [],
+    "tagList": [
+      {
+        "name": "PRC/Run",
+        "type": "boolean",
+        "description": "Recirculation pump P-RC: running"
+      },
+      {
+        "name": "PRC/Fault",
+        "type": "boolean",
+        "description": "Recirculation pump P-RC: tripped"
+      },
+      {
+        "name": "K201/Run",
+        "type": "boolean",
+        "description": "Oxygen generator K-201: running"
+      },
+      {
+        "name": "K201/Fault",
+        "type": "boolean",
+        "description": "Oxygen generator K-201: tripped"
+      },
+      {
+        "name": "CH/Run",
+        "type": "boolean",
+        "description": "Chiller CH-1: running"
+      },
+      {
+        "name": "CH/Fault",
+        "type": "boolean",
+        "description": "Chiller CH-1: tripped"
+      },
+      {
+        "name": "F1/Run",
+        "type": "boolean",
+        "description": "Feeder F-1: running"
+      },
+      {
+        "name": "F1/Fault",
+        "type": "boolean",
+        "description": "Feeder F-1: tripped"
+      },
+      {
+        "name": "F2/Run",
+        "type": "boolean",
+        "description": "Feeder F-2: running"
+      },
+      {
+        "name": "F2/Fault",
+        "type": "boolean",
+        "description": "Feeder F-2: tripped"
+      },
+      {
+        "name": "F3/Run",
+        "type": "boolean",
+        "description": "Feeder F-3: running"
+      },
+      {
+        "name": "F3/Fault",
+        "type": "boolean",
+        "description": "Feeder F-3: tripped"
+      },
+      {
+        "name": "F4/Run",
+        "type": "boolean",
+        "description": "Feeder F-4: running"
+      },
+      {
+        "name": "F4/Fault",
+        "type": "boolean",
+        "description": "Feeder F-4: tripped"
+      },
+      {
+        "name": "PRC/Speed",
+        "type": "number",
+        "unit": "%",
+        "description": "Recirculation pump P-RC: speed"
+      },
+      {
+        "name": "PRC/Current",
+        "type": "number",
+        "unit": "A",
+        "description": "Recirculation pump P-RC: motor current"
+      },
+      {
+        "name": "PRC/Flow",
+        "type": "number",
+        "unit": "m³/h",
+        "description": "Recirculation pump P-RC: flow"
+      },
+      {
+        "name": "K201/Current",
+        "type": "number",
+        "unit": "A",
+        "description": "Oxygen generator K-201: motor current"
+      },
+      {
+        "name": "CH/Current",
+        "type": "number",
+        "unit": "A",
+        "description": "Chiller CH-1: motor current"
+      },
+      {
+        "name": "CH/Temp",
+        "type": "number",
+        "unit": "°C",
+        "description": "Chiller CH-1: supply water temperature"
+      },
+      {
+        "name": "OXY/O2",
+        "type": "number",
+        "unit": "mg/L",
+        "description": "Oxygenation: dissolved oxygen after oxygenation"
+      },
+      {
+        "name": "OXY/Flow",
+        "type": "number",
+        "unit": "L/min",
+        "description": "Oxygenation: oxygen flow"
+      },
+      {
+        "name": "BF/TAN",
+        "type": "number",
+        "unit": "mg/L",
+        "description": "Biofilter: total ammonia nitrogen"
+      },
+      {
+        "name": "BF/Level",
+        "type": "number",
+        "unit": "%",
+        "description": "Biofilter: water level"
+      },
+      {
+        "name": "DF/DP",
+        "type": "number",
+        "unit": "%",
+        "description": "Drum filter: screen clogging"
+      },
+      {
+        "name": "DF/Backwash",
+        "type": "boolean",
+        "description": "Drum filter: backwashing"
+      },
+      {
+        "name": "DF/Backwashes",
+        "type": "number",
+        "description": "Drum filter: backwashes today"
+      },
+      {
+        "name": "CT1/O2",
+        "type": "number",
+        "unit": "mg/L",
+        "description": "Culture tank CT-1: dissolved oxygen"
+      },
+      {
+        "name": "CT1/Temp",
+        "type": "number",
+        "unit": "°C",
+        "description": "Culture tank CT-1: temperature"
+      },
+      {
+        "name": "CT1/Level",
+        "type": "number",
+        "unit": "%",
+        "description": "Culture tank CT-1: water level"
+      },
+      {
+        "name": "CT1/Feed",
+        "type": "boolean",
+        "description": "Culture tank CT-1: feeding now"
+      },
+      {
+        "name": "F1/Rate",
+        "type": "number",
+        "unit": "kg/h",
+        "description": "Feeder F-1: feed rate"
+      },
+      {
+        "name": "F1/Total",
+        "type": "number",
+        "unit": "kg",
+        "description": "Feeder F-1: fed today"
+      },
+      {
+        "name": "CT2/O2",
+        "type": "number",
+        "unit": "mg/L",
+        "description": "Culture tank CT-2: dissolved oxygen"
+      },
+      {
+        "name": "CT2/Temp",
+        "type": "number",
+        "unit": "°C",
+        "description": "Culture tank CT-2: temperature"
+      },
+      {
+        "name": "CT2/Level",
+        "type": "number",
+        "unit": "%",
+        "description": "Culture tank CT-2: water level"
+      },
+      {
+        "name": "CT2/Feed",
+        "type": "boolean",
+        "description": "Culture tank CT-2: feeding now"
+      },
+      {
+        "name": "F2/Rate",
+        "type": "number",
+        "unit": "kg/h",
+        "description": "Feeder F-2: feed rate"
+      },
+      {
+        "name": "F2/Total",
+        "type": "number",
+        "unit": "kg",
+        "description": "Feeder F-2: fed today"
+      },
+      {
+        "name": "CT3/O2",
+        "type": "number",
+        "unit": "mg/L",
+        "description": "Culture tank CT-3: dissolved oxygen"
+      },
+      {
+        "name": "CT3/Temp",
+        "type": "number",
+        "unit": "°C",
+        "description": "Culture tank CT-3: temperature"
+      },
+      {
+        "name": "CT3/Level",
+        "type": "number",
+        "unit": "%",
+        "description": "Culture tank CT-3: water level"
+      },
+      {
+        "name": "CT3/Feed",
+        "type": "boolean",
+        "description": "Culture tank CT-3: feeding now"
+      },
+      {
+        "name": "F3/Rate",
+        "type": "number",
+        "unit": "kg/h",
+        "description": "Feeder F-3: feed rate"
+      },
+      {
+        "name": "F3/Total",
+        "type": "number",
+        "unit": "kg",
+        "description": "Feeder F-3: fed today"
+      },
+      {
+        "name": "CT4/O2",
+        "type": "number",
+        "unit": "mg/L",
+        "description": "Culture tank CT-4: dissolved oxygen"
+      },
+      {
+        "name": "CT4/Temp",
+        "type": "number",
+        "unit": "°C",
+        "description": "Culture tank CT-4: temperature"
+      },
+      {
+        "name": "CT4/Level",
+        "type": "number",
+        "unit": "%",
+        "description": "Culture tank CT-4: water level"
+      },
+      {
+        "name": "CT4/Feed",
+        "type": "boolean",
+        "description": "Culture tank CT-4: feeding now"
+      },
+      {
+        "name": "F4/Rate",
+        "type": "number",
+        "unit": "kg/h",
+        "description": "Feeder F-4: feed rate"
+      },
+      {
+        "name": "F4/Total",
+        "type": "number",
+        "unit": "kg",
+        "description": "Feeder F-4: fed today"
+      },
+      {
+        "name": "FARM/Clock",
+        "type": "string",
+        "description": "Farm: farm clock"
+      },
+      {
+        "name": "FARM/Next",
+        "type": "string",
+        "description": "Farm: next meal"
+      },
+      {
+        "name": "FARM/Fed",
+        "type": "number",
+        "unit": "kg",
+        "description": "Farm: fed today, all tanks"
+      },
+      {
+        "name": "FARM/Ration",
+        "type": "number",
+        "unit": "kg",
+        "description": "Farm: ration today, all tanks"
+      },
+      {
+        "name": "FARM/Meals",
+        "type": "string",
+        "description": "Farm: meal times"
+      }
+    ],
+    "x": 700,
+    "y": 160,
+    "wires": [],
+    "g": "ex_ras_g_sim"
+  },
+  {
+    "id": "ex_ras_cmd",
+    "type": "function",
+    "z": "ex_ras_tab",
+    "name": "Operator commands (replace with PLC writes)",
+    "func": "// Start and Stop reach this node from every faceplate (the loop synoptic) and every feeder card. They arrive in\n// two shapes: the equipment card sends { item: 'RAS/F1', action: 'start', value: true } and the synoptic\n// { item: 'f1', action: 'toggle', value: true }; both carry the wanted state in value.\nconst s = flow.get('ras');\nconst id = String(msg.payload && msg.payload.item).replace(/^RAS\\//, '').toUpperCase(); // 'F1', 'PRC', 'K201', 'CH'\nif (!s || !s.dev[id]) return null;\ns.dev[id].cmd = !!msg.payload.value; // the simulator reads it on its next tick\nif (msg.payload.value) s.dev[id].fault = false; // Start also resets a trip\n// WITH A REAL PLC: write the bit instead, e.g. a Modbus write or an OPC UA write of the device's start command\n// (msg.payload = msg.payload.value, msg.topic = the address of its start bit).\nreturn null;",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 2040,
+    "y": 420,
+    "wires": [[]],
+    "g": "ex_ras_g_cmd"
+  },
+  {
+    "id": "ex_ras_trip",
+    "type": "function",
+    "z": "ex_ras_tab",
+    "name": "Simulate a failure",
+    "func": "// The \"Simulate failure\" buttons send the device id. A real plant fails by itself: delete this node and the buttons.\nconst s = flow.get('ras');\nif (s && s.dev[msg.payload]) s.trip[msg.payload] = true;\nreturn null;",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 2040,
+    "y": 560,
+    "wires": [[]],
+    "g": "ex_ras_g_cmd"
+  },
+  {
+    "id": "ex_ras_init",
+    "type": "inject",
+    "z": "ex_ras_tab",
+    "name": "start values",
+    "props": [
+      {
+        "p": "payload"
+      },
+      {
+        "p": "topic",
+        "vt": "str"
+      }
+    ],
+    "topic": "init",
+    "payload": "init",
+    "payloadType": "str",
+    "repeat": "",
+    "crontab": "",
+    "once": true,
+    "onceDelay": 0.5,
+    "x": 1860,
+    "y": 720,
+    "wires": [["ex_ras_settings"]],
+    "g": "ex_ras_g_cmd"
+  },
+  {
+    "id": "ex_ras_settings",
+    "type": "function",
+    "z": "ex_ras_tab",
+    "name": "Schedule settings (replace with PLC writes)",
+    "func": "// The controls of the Feeding page end here. The topic says which one: 'auto' (switch), 'ration' (slider, % of body\n// weight per day), 'meals' (dropdown), 'feed' (the Feed now button) or 'init' (the inject at start).\nconst cfg = flow.get('rasCfg') || { auto: true, ration: 1.2, meals: 3 };\nflow.set('rasCfg', cfg); // the simulator reads it every second\nif (msg.topic === 'init') return [{ payload: cfg.auto }, { payload: cfg.ration }, { payload: cfg.meals }]; // show the values in the controls\nif (msg.topic === 'feed') flow.set('rasNow', true);\nelse if (msg.topic === 'auto') cfg.auto = !!msg.payload;\nelse if (msg.topic === 'ration') cfg.ration = Number(msg.payload);\nelse if (msg.topic === 'meals') cfg.meals = Number(msg.payload);\n// WITH A REAL PLC: write the schedule to the PLC (Modbus write, OPC UA write) and let it run the meals.\nreturn null;",
+    "outputs": 3,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 2260,
+    "y": 720,
+    "wires": [["ex_ras_auto"], ["ex_ras_ration"], ["ex_ras_meals"]],
+    "g": "ex_ras_g_cmd"
+  },
+  {
+    "id": "ex_ras_c_main",
+    "type": "comment",
+    "z": "ex_ras_tab",
+    "name": "RAS farm: a complete recirculating aquaculture system (read me)",
+    "info": "## What this is\nA recirculating aquaculture system (RAS) with four culture tanks, their feeders and the whole treatment loop, simulated by a function node so it runs without a PLC. A farm day lasts **15 minutes** (1 second = 1.6 minutes of farm time), so a full feeding day goes by while you watch.\n\n## Pages (all in the top bar)\n- **RAS farm** (`/tessera/#/ras-farm`): the recirculation loop as one synoptic in the *Process screen* layout: **tanks → drum filter → biofilter → oxygenation → chiller → back to the tanks**, water flowing clockwise. Click a **feeder, the pump, the oxygen generator or the chiller** for its faceplate and press **Start** or **Stop**; click a **tank** for its oxygen and temperature trend.\n- **RAS · Tanks**: four **culture-tank** cards (dissolved oxygen, temperature, level, feeding) and four **feeder** cards with Start and Stop, the farm alarm list, and oxygen and temperature trends.\n- **RAS · Feeding**: the **feeding schedule** (auto on/off, meals per day, daily ration, *Feed now*), the **daily feed table** per tank, fed against ration, and the feed rate of every feeder.\n\n## What to try\n1. On *RAS · Feeding* watch the meals: at each meal time the feeders start, deliver their share and stop, and the table fills. Change **Meals per day** or the **Daily ration** and the schedule and the table follow. Press **Feed now**.\n2. On *RAS · Tanks* press **Simulate O₂ generator failure**: the oxygen of every tank falls, **CT-n low dissolved oxygen** goes from *major* to *critical* below 6 mg/L, **Oxygen generator K-201 tripped** is listed. Press **Start** on K-201 (faceplate on the loop page) to recover, or wait: a timer clears the trip after 90 s.\n3. Press **Simulate chiller failure**: the water warms up and **high temperature** alarms follow above 17 °C and 20 °C.\n4. Stop a **feeder** (card or faceplate: *Run* means the feeder is enabled; its *Feed rate* is above 0 only while it dispenses): its meals are skipped and the table shows *stopped*.",
+    "x": 340,
+    "y": 40,
+    "wires": []
+  },
+  {
+    "id": "ex_ras_c_arch",
+    "type": "comment",
+    "z": "ex_ras_tab",
+    "name": "Architecture: one tick, one tag table, controls that write back",
+    "info": "## How the data flows\n`inject (1 s)` → **Farm simulator** → five kinds of output:\n\n1. **Tags** → one `tessera-tags` node named **RAS**. Every reading and state is a tag (`RAS/CT1/O2`, `RAS/F1/Run`…). The loop synoptic, the culture-tank and feeder cards and the stats are **bound by tag**, with no input wire. The known-tags list gives each tag its type, unit and description, and 5 s without messages marks a tag stale (*No data*).\n2. **Alarm messages** → the alarm list: `{ id, severity, text }` raises, `{ id, active: false }` clears, a worse severity raises it again.\n3. **Table rows** (replace mode) → the daily feed table; **bars** (one message per series) → the *Fed against ration* chart.\n4. **Chart points** (`msg.topic` = series) → the oxygen, temperature and feed-rate charts.\n\n**Back to the plant:** Start and Stop of feeders and loop devices end in **Operator commands**; the four controls of the Feeding page end in **Schedule settings**. The simulator reads both from flow context.\n\n## Where things are\n- The loop is JSON in the synoptic node: symbols with `running` / `fault` / `level` / `value` bindings, rules that color a tank when oxygen or temperature leave their band, pipes whose flow dots follow `PRC/Run`, `belt` pipes for the feed, `cmd` for each faceplate.\n- The cards use the **culture-tank** and **feeder** equipment templates: only the tag prefix is needed (`RAS/CT1`).",
+    "x": 980,
+    "y": 40,
+    "wires": []
+  },
+  {
+    "id": "ex_ras_c_plc",
+    "type": "comment",
+    "z": "ex_ras_tab",
+    "name": "Replace the simulator with your PLC",
+    "info": "## Going live\nDelete **every tick** and **Farm simulator** and put your driver in front of the **RAS** node:\n\n```\n[modbus-read / opcua-client / mqtt in] → [function: build { \"CT1/O2\": 9.1, \"CT1/Temp\": 13.8, \"F1/Run\": true, … }] → [tessera-tags RAS]\n```\n\n- The keys are the tag names after `RAS/`. Keep them and no widget changes; if your PLC names them differently use the *Aliases* table or the *source* column of the known-tags list.\n- **Feed table and bars**: your feeding program already knows ration, fed and meals per tank: send the same row objects (`tank, stock, biomass, ration, fed, meals, next, status`) to the table.\n- **Alarms**: from the PLC's alarm bits (rising edge → `{ id, severity, text }`, falling edge → `{ id, active: false }`) or from limits on the readings, as the simulator does.\n- **Commands and schedule**: replace the body of **Operator commands** and **Schedule settings** by write nodes (Modbus write, OPC UA write, MQTT out). The inputs are the same: `payload.item` / `payload.value` and the controls' `topic` / `payload`. Delete **Simulate a failure** and the two *Simulate failure* buttons.\n- The farm clock and the meal times are tags too (`RAS/FARM/Clock`, `RAS/FARM/Meals`): publish your PLC's.",
+    "x": 1620,
+    "y": 40,
+    "wires": []
+  },
+  {
+    "id": "ex_ras_g_sim",
+    "type": "group",
+    "z": "ex_ras_tab",
+    "name": "Simulator: replace with your PLC driver",
+    "style": {
+      "label": true,
+      "stroke": "#0070b0",
+      "fill": "#0070b015"
+    },
+    "nodes": ["ex_ras_tick", "ex_ras_sim", "ex_ras_tags"],
+    "x": 60,
+    "y": 120,
+    "w": 740,
+    "h": 260
+  },
+  {
+    "id": "ex_ras_g_tanks",
+    "type": "group",
+    "z": "ex_ras_tab",
+    "name": "RAS · Tanks page",
+    "style": {
+      "label": true,
+      "stroke": "#3f8f5f",
+      "fill": "#3f8f5f15"
+    },
+    "nodes": [
+      "ex_ras_eq_ct1",
+      "ex_ras_eq_ct2",
+      "ex_ras_eq_ct3",
+      "ex_ras_eq_ct4",
+      "ex_ras_eq_f1",
+      "ex_ras_eq_f2",
+      "ex_ras_eq_f3",
+      "ex_ras_eq_f4",
+      "ex_ras_st_clock",
+      "ex_ras_st_fed",
+      "ex_ras_b_o2",
+      "ex_ras_b_ch",
+      "ex_ras_alarms",
+      "ex_ras_ch_o2",
+      "ex_ras_ch_temp"
+    ],
+    "x": 900,
+    "y": 200,
+    "w": 720,
+    "h": 320
+  },
+  {
+    "id": "ex_ras_g_feeding",
+    "type": "group",
+    "z": "ex_ras_tab",
+    "name": "RAS · Feeding page",
+    "style": {
+      "label": true,
+      "stroke": "#8f6f3f",
+      "fill": "#8f6f3f15"
+    },
+    "nodes": [
+      "ex_ras_auto",
+      "ex_ras_meals",
+      "ex_ras_ration",
+      "ex_ras_now",
+      "ex_ras_st2_clock",
+      "ex_ras_st2_next",
+      "ex_ras_st2_meals",
+      "ex_ras_st2_ration",
+      "ex_ras_table",
+      "ex_ras_bar",
+      "ex_ras_ch_rate"
+    ],
+    "x": 900,
+    "y": 580,
+    "w": 720,
+    "h": 260
+  },
+  {
+    "id": "ex_ras_g_loop",
+    "type": "group",
+    "z": "ex_ras_tab",
+    "name": "RAS farm page (Process screen)",
+    "style": {
+      "label": true,
+      "stroke": "#8f3f6f",
+      "fill": "#8f3f6f15"
+    },
+    "nodes": ["ex_ras_syn_loop"],
+    "x": 900,
+    "y": 920,
+    "w": 200,
+    "h": 80
+  },
+  {
+    "id": "ex_ras_g_cmd",
+    "type": "group",
+    "z": "ex_ras_tab",
+    "name": "Commands, schedule and test buttons",
+    "style": {
+      "label": true,
+      "stroke": "#a03030",
+      "fill": "#a0303015"
+    },
+    "nodes": ["ex_ras_cmd", "ex_ras_trip", "ex_ras_init", "ex_ras_settings"],
+    "x": 1760,
+    "y": 380,
+    "w": 600,
+    "h": 380
+  }
+]

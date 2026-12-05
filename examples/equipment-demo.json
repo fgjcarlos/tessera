@@ -7,6 +7,16 @@
     "info": "HMI equipment demo: a small general plant (two tanks, a pump, a valve, a compressor, a heat exchanger, a conveyor, an agitator and a silo) plus one aquaculture culture tank and its feeder, all simulated through tessera-tags (the PLANT node). It brings its own Dashboard (tessera-base), like the other examples. Only one Dashboard is supported: if you already have one, set this page's Dashboard to yours and delete the HMI equipment demo Dashboard."
   },
   {
+    "id": "eqd_note",
+    "type": "comment",
+    "z": "eqd_tab",
+    "name": "HMI equipment demo: a small general plant and one aquaculture culture tank, simulated through tessera-tags. Deploy and open /tessera/#/hmi-demo. The Overheat, Trip and Dip buttons raise an alarm on purpose.",
+    "info": "",
+    "x": 300,
+    "y": 30,
+    "wires": []
+  },
+  {
     "id": "eqd_base",
     "type": "tessera-base",
     "title": "HMI equipment demo",

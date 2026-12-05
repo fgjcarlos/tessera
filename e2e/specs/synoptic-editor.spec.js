@@ -1660,7 +1660,12 @@ test('below 1280 px selecting an item or dropping a tag opens the inspector by i
   // the drawer narrows the canvas: every point is measured again
   const click = async (x, y) => builder.mouse.click(...(await stage(ed)).at(x, y));
   const dropAt = async (name, x, y) => {
-    if (!(await tagRow(ed, name).isVisible())) await rail.getByRole('button', { name: 'Tags' }).click();
+    // the rail button toggles: open the flyout only when it is closed (a row that is still being fetched is no sign of that)
+    const search = ed.getByLabel('Search tags');
+    if (!(await search.isVisible())) await rail.getByRole('button', { name: 'Tags' }).click();
+    // the list shows the first 50 tags the shared instance has: the others come from the search, after a short delay
+    await search.fill('SYE/');
+    await expect(tagRow(ed, name)).toBeVisible();
     const { at } = await stage(ed);
     await tagRow(ed, name).dragTo(ed.locator('.area'), { targetPosition: await target(ed, ...at(x, y)) });
   };
@@ -1679,8 +1684,6 @@ test('below 1280 px selecting an item or dropping a tag opens the inspector by i
   await expect(inspector(ed)).toBeHidden();
 
   // a tag dropped on a symbol (from the Tags flyout): the binding shows the tag
-  await rail.getByRole('button', { name: 'Tags' }).click();
-  await ed.getByLabel('Search tags').fill('SYE/');
   await dropAt('SYE/Run', 210, 120);
   await expect(inspector(ed)).toBeVisible();
   await expect(tagField(ed, 'running')).toHaveValue('SYE/Run');

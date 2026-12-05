@@ -1,0 +1,207 @@
+[
+  {
+    "id": "ex_wadv_tab",
+    "type": "tab",
+    "label": "Template widget"
+  },
+  {
+    "id": "ex_wadv_base",
+    "type": "tessera-base",
+    "title": "Tessera examples",
+    "path": "tessera",
+    "theme": "dark",
+    "accent": "teal",
+    "nav": "topbar",
+    "gridCols": 12,
+    "rowHeight": 104
+  },
+  {
+    "id": "ex_wadv_page",
+    "type": "tessera-page",
+    "base": "ex_wadv_base",
+    "title": "Template widget",
+    "path": "w-advanced",
+    "order": 0,
+    "layout": "grid"
+  },
+  {
+    "id": "ex_wadv_c1",
+    "type": "comment",
+    "name": "Template widget: your own component in HTML + CSS + JavaScript, and as a Svelte component",
+    "info": "## What this shows\nThe only widget of the *Advanced* node set, `tessera-template`: for what the built-in widgets do not cover. It follows the same contract as every widget: `msg.payload` in, `send()` out, `msg.ui` for properties.\n\n1. **HTML template** (*Format: HTML*): a tank drawn in SVG, with `<style>` (scoped, using the theme tokens `var(--accent)`, `var(--alarm)`…) and a `<script>`: `on('message', …)` redraws it, `send('drain')` is the output of the *Drain* button.\n2. **Svelte template** (*Format: Svelte*): a Svelte 5 component (runes) with the level, a local `$state` for the setpoint and a button that `send()`s it. It gets `w` (props and the last message) and `send`. It only imports from `svelte`, never from the internet. The first page with a Svelte template downloads the compiler and runtime once (about 260 KB gzipped); pages without it never do.\n3. **Frameless HTML** (`frame: false`, no label): the template draws its own card; its script listens to `on('props', …)` so `msg.ui` can change its text.\n\n## Simulation\nA *function* moves a level up and down every 2 s and keeps it in flow context. Pressing *Drain* in either template sends `drain` / a setpoint to the debug node **and** to a function that lowers the level (or sets it to the Svelte setpoint), so you see the whole round trip.\n\n## How to try it\nDeploy and open `/tessera/#/w-advanced`. Press *Drain* and *Send setpoint*: the level jumps and the debug sidebar shows each message. Press *inject* on **rename the card**: `msg.ui = { \"text\": … }` changes the frameless template without reloading it.\n\n> Templates run in the browsers with the dashboard's privileges, like a *function* node in Node-RED: only flow authors should write them, and never build a template from text that comes from outside.",
+    "x": 360,
+    "y": 40,
+    "wires": [],
+    "z": "ex_wadv_tab"
+  },
+  {
+    "id": "ex_wadv_tick",
+    "type": "inject",
+    "name": "every 2 s",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "2",
+    "crontab": "",
+    "once": true,
+    "onceDelay": "0.5",
+    "topic": "",
+    "payload": "",
+    "payloadType": "date",
+    "x": 140,
+    "y": 120,
+    "wires": [["ex_wadv_level"]],
+    "z": "ex_wadv_tab"
+  },
+  {
+    "id": "ex_wadv_level",
+    "type": "function",
+    "name": "tank level",
+    "func": "// A level that rises and falls; a \"drain\" or a setpoint from a template overrides it.\nlet level = flow.get('level') ?? 50;\nconst cmd = flow.get('cmd');\nflow.set('cmd', null);\nif (cmd === 'drain') level = 10;\nelse if (typeof cmd === 'number') level = cmd;\nelse level = Math.max(5, Math.min(98, level + (Math.random() - 0.45) * 12));\nlevel = Math.round(level);\nflow.set('level', level);\nreturn { payload: level };",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 380,
+    "y": 120,
+    "wires": [["ex_wadv_html", "ex_wadv_svelte"]],
+    "z": "ex_wadv_tab"
+  },
+  {
+    "id": "ex_wadv_cmd",
+    "type": "function",
+    "name": "remember the command",
+    "func": "// What a template sent ('drain', or a number) is applied on the next tick.\nflow.set('cmd', msg.payload);\nreturn null;",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 380,
+    "y": 220,
+    "wires": [[]],
+    "z": "ex_wadv_tab"
+  },
+  {
+    "id": "ex_wadv_rename",
+    "type": "inject",
+    "name": "rename the card",
+    "props": [
+      {
+        "p": "ui",
+        "v": "{\"text\":\"Pump house · OK\"}",
+        "vt": "json"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": "0.5",
+    "topic": "",
+    "x": 140,
+    "y": 320,
+    "wires": [["ex_wadv_card"]],
+    "z": "ex_wadv_tab"
+  },
+  {
+    "id": "ex_wadv_rename2",
+    "type": "inject",
+    "name": "rename it back",
+    "props": [
+      {
+        "p": "ui",
+        "v": "{\"text\":\"Pump house\"}",
+        "vt": "json"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": "0.5",
+    "topic": "",
+    "x": 140,
+    "y": 380,
+    "wires": [["ex_wadv_card"]],
+    "z": "ex_wadv_tab"
+  },
+  {
+    "id": "ex_wadv_html",
+    "type": "tessera-template",
+    "name": "",
+    "page": "ex_wadv_page",
+    "topic": "tank-html",
+    "order": 1,
+    "width": 4,
+    "height": 3,
+    "region": "main",
+    "label": "Tank 3 · HTML",
+    "uiIcon": "cylinder",
+    "format": "html",
+    "frame": true,
+    "template": "<svg viewBox=\"0 0 120 150\" class=\"tank\">\n  <rect x=\"10\" y=\"10\" width=\"100\" height=\"130\" rx=\"14\" class=\"shell\" />\n  <rect x=\"10\" y=\"140\" width=\"100\" height=\"0\" rx=\"14\" class=\"liquid\" />\n</svg>\n<div class=\"side\">\n  <div class=\"v\">–</div>\n  <button>Drain</button>\n</div>\n\n<style>\n  :host { display: flex; align-items: center; gap: 18px; }\n  .tank { height: 100%; max-height: 140px; }\n  .shell { fill: var(--surface-2); stroke: var(--line-strong); stroke-width: 2; }\n  .liquid { fill: var(--accent); opacity: .85; transition: y .6s, height .6s; }\n  .liquid.high { fill: var(--alarm); }\n  .v { font-size: 30px; font-weight: 650; }\n  button {\n    margin-top: 8px; padding: 6px 14px; border-radius: 8px; cursor: pointer;\n    font: inherit; font-weight: 600; color: var(--fg);\n    background: var(--surface-2); border: 1px solid var(--line-strong);\n  }\n</style>\n\n<script>\n  const liquid = root.querySelector('.liquid');\n  const value = root.querySelector('.v');\n  on('message', ({ payload }) => {\n    const h = 1.3 * payload;\n    liquid.setAttribute('y', 140 - h);\n    liquid.setAttribute('height', h);\n    liquid.classList.toggle('high', payload > 85);\n    value.textContent = payload + ' %';\n  });\n  root.querySelector('button').onclick = () => send('drain');\n</script>",
+    "x": 640,
+    "y": 120,
+    "wires": [["ex_wadv_dbg", "ex_wadv_cmd"]],
+    "z": "ex_wadv_tab"
+  },
+  {
+    "id": "ex_wadv_svelte",
+    "type": "tessera-template",
+    "name": "",
+    "page": "ex_wadv_page",
+    "topic": "tank-svelte",
+    "order": 2,
+    "width": 4,
+    "height": 3,
+    "region": "main",
+    "label": "Tank 3 · Svelte",
+    "uiIcon": "cylinder",
+    "format": "svelte",
+    "frame": true,
+    "template": "<script>\n  import { fade } from 'svelte/transition';\n  let { w, send } = $props();\n  const level = $derived(w.state?.payload ?? 0);\n  let target = $state(50);\n</script>\n\n<div class=\"box\">\n  <div class=\"v\" class:high={level > 80}>{level} %</div>\n  {#key level}<span class=\"tag\" in:fade>updated</span>{/key}\n  <label>\n    Setpoint {target} %\n    <input type=\"range\" min=\"0\" max=\"100\" bind:value={target} />\n  </label>\n  <button onclick={() => send(target)}>Send setpoint</button>\n</div>\n\n<style>\n  .box { display: flex; flex-direction: column; gap: 8px; height: 100%; }\n  .v { font-size: 32px; font-weight: 650; color: var(--accent); }\n  .v.high { color: var(--alarm); }\n  .tag { font-size: 12px; color: var(--muted); }\n  label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }\n  input { accent-color: var(--accent); }\n  button {\n    align-self: start; padding: 6px 14px; border-radius: 8px; cursor: pointer;\n    font: inherit; font-weight: 600; color: var(--fg);\n    background: var(--surface-2); border: 1px solid var(--line-strong);\n  }\n</style>",
+    "x": 640,
+    "y": 200,
+    "wires": [["ex_wadv_dbg", "ex_wadv_cmd"]],
+    "z": "ex_wadv_tab"
+  },
+  {
+    "id": "ex_wadv_card",
+    "type": "tessera-template",
+    "name": "",
+    "page": "ex_wadv_page",
+    "topic": "card",
+    "order": 3,
+    "width": 4,
+    "height": 1,
+    "region": "main",
+    "label": "",
+    "uiIcon": "",
+    "format": "html",
+    "frame": false,
+    "template": "<div class=\"card\"><span class=\"dot\"></span><span class=\"t\">Pump house</span></div>\n\n<style>\n  :host { display: flex; align-items: center; }\n  .card { display: flex; align-items: center; gap: 10px; width: 100%; padding: 14px 16px; border-radius: 12px;\n    background: var(--accent-soft); border: 1px solid var(--accent); font-weight: 600; }\n  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--ok); }\n</style>\n\n<script>\n  const t = root.querySelector('.t');\n  // msg.ui reaches the template as props: here, a \"text\" prop that msg.ui sets\n  on('props', (p) => { if (p.text) t.textContent = p.text; });\n  if (w.props.text) t.textContent = w.props.text;\n</script>",
+    "x": 640,
+    "y": 280,
+    "wires": [["ex_wadv_dbg"]],
+    "z": "ex_wadv_tab"
+  },
+  {
+    "id": "ex_wadv_dbg",
+    "type": "debug",
+    "name": "what the templates send",
+    "active": true,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "true",
+    "targetType": "full",
+    "x": 900,
+    "y": 160,
+    "wires": [],
+    "z": "ex_wadv_tab"
+  }
+]

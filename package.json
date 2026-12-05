@@ -74,7 +74,9 @@
     "docs:dev": "npm -w docs run dev",
     "docs:build": "npm -w docs run build",
     "docs:shots": "npm run build && node docs/shots/run.cjs",
-    "docs:gif": "npm run build && node docs/shots/gif.cjs"
+    "docs:gif": "npm run build && node docs/shots/gif.cjs",
+    "docs:examples-shots": "npm run build && node docs/shots/examples.cjs",
+    "docs:examples-video": "npm run build && node docs/shots/examples-video.cjs"
   },
   "dependencies": {
     "serve-static": "^2.2.0",

@@ -1,0 +1,2309 @@
+[
+  {
+    "id": "ex_pk_tab",
+    "type": "tab",
+    "label": "Packaging line"
+  },
+  {
+    "id": "ex_pk_base",
+    "type": "tessera-base",
+    "title": "Tessera examples",
+    "path": "tessera",
+    "theme": "dark",
+    "accent": "teal",
+    "nav": "topbar",
+    "gridCols": 12,
+    "rowHeight": 104
+  },
+  {
+    "id": "ex_pk_pg_line",
+    "type": "tessera-page",
+    "base": "ex_pk_base",
+    "order": 70,
+    "layout": "screen",
+    "title": "Packaging line",
+    "path": "pk-line",
+    "uiIcon": "package"
+  },
+  {
+    "id": "ex_pk_pg_oee",
+    "type": "tessera-page",
+    "base": "ex_pk_base",
+    "order": 71,
+    "layout": "grid",
+    "title": "Packaging · OEE",
+    "path": "pk-oee",
+    "uiIcon": "gauge"
+  },
+  {
+    "id": "ex_pk_pg_machines",
+    "type": "tessera-page",
+    "base": "ex_pk_base",
+    "order": 72,
+    "layout": "grid",
+    "title": "Packaging · Machines",
+    "path": "pk-machines",
+    "uiIcon": "cog"
+  },
+  {
+    "id": "ex_pk_syn_line",
+    "type": "tessera-synoptic",
+    "z": "ex_pk_tab",
+    "name": "",
+    "page": "ex_pk_pg_line",
+    "order": 0,
+    "region": "main",
+    "label": "Packaging line",
+    "topic": "synoptic",
+    "zoom": false,
+    "diagram": {
+      "v": 1,
+      "canvas": {
+        "grid": 10,
+        "theme": "classic",
+        "w": 1300,
+        "h": 560
+      },
+      "items": [
+        {
+          "id": "state-l",
+          "type": "text",
+          "x": 40,
+          "y": 124,
+          "text": "Line state"
+        },
+        {
+          "id": "state",
+          "type": "value",
+          "x": 40,
+          "y": 142,
+          "bind": {
+            "value": {
+              "tag": "PK/Line/State",
+              "rules": [
+                {
+                  "op": "eq",
+                  "v": "RUNNING",
+                  "set": {
+                    "color": "ok"
+                  }
+                },
+                {
+                  "op": "eq",
+                  "v": "FAULT",
+                  "set": {
+                    "color": "alarm-1",
+                    "blink": true
+                  }
+                },
+                {
+                  "op": "eq",
+                  "v": "STOPPED",
+                  "set": {
+                    "color": "muted"
+                  }
+                },
+                {
+                  "set": {
+                    "color": "warn"
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "oee-l",
+          "type": "text",
+          "x": 240,
+          "y": 124,
+          "text": "OEE (shift)"
+        },
+        {
+          "id": "oee",
+          "type": "value",
+          "x": 240,
+          "y": 142,
+          "bind": {
+            "value": {
+              "tag": "PK/Line/OEE",
+              "fmt": {
+                "dec": 1,
+                "unit": " %"
+              }
+            }
+          }
+        },
+        {
+          "id": "good-l",
+          "type": "text",
+          "x": 430,
+          "y": 124,
+          "text": "Good units (shift)"
+        },
+        {
+          "id": "good",
+          "type": "value",
+          "x": 430,
+          "y": 142,
+          "bind": {
+            "value": {
+              "tag": "PK/Line/Good",
+              "fmt": {
+                "dec": 0
+              }
+            }
+          }
+        },
+        {
+          "id": "rej-l",
+          "type": "text",
+          "x": 640,
+          "y": 124,
+          "text": "Rejects (shift)"
+        },
+        {
+          "id": "rej",
+          "type": "value",
+          "x": 640,
+          "y": 142,
+          "bind": {
+            "value": {
+              "tag": "PK/Line/Rejects",
+              "fmt": {
+                "dec": 0
+              },
+              "rules": [
+                {
+                  "op": "ge",
+                  "v": 40,
+                  "set": {
+                    "color": "warn"
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "speed-l",
+          "type": "text",
+          "x": 840,
+          "y": 124,
+          "text": "Speed"
+        },
+        {
+          "id": "speed",
+          "type": "value",
+          "x": 840,
+          "y": 142,
+          "bind": {
+            "value": {
+              "tag": "PK/Line/Speed",
+              "fmt": {
+                "dec": 0,
+                "unit": " u/min"
+              }
+            }
+          }
+        },
+        {
+          "id": "openstop-l",
+          "type": "text",
+          "x": 1000,
+          "y": 124,
+          "text": "Open stop"
+        },
+        {
+          "id": "openstop",
+          "type": "value",
+          "x": 1000,
+          "y": 142,
+          "bind": {
+            "value": {
+              "tag": "PK/Stop/Info"
+            }
+          }
+        },
+        {
+          "id": "belt",
+          "type": "pipe",
+          "kind": "belt",
+          "pts": [
+            [30, 345],
+            [1270, 345]
+          ],
+          "pin": true,
+          "bind": {
+            "flow": {
+              "tag": "PK/Line/Speed",
+              "span": [0, 120]
+            }
+          }
+        },
+        {
+          "id": "inf",
+          "type": "symbol",
+          "sym": "core/conveyor",
+          "x": 50,
+          "y": 245,
+          "w": 120,
+          "h": 90,
+          "bind": {
+            "running": {
+              "tag": "PK/INF/Run"
+            },
+            "fault": {
+              "tag": "PK/INF/Fault"
+            }
+          }
+        },
+        {
+          "id": "fil",
+          "type": "symbol",
+          "sym": "core/tank",
+          "x": 250,
+          "y": 215,
+          "w": 80,
+          "h": 120,
+          "bind": {
+            "level": {
+              "tag": "PK/FIL/Level",
+              "span": [0, 100],
+              "rules": [
+                {
+                  "op": "le",
+                  "v": 8,
+                  "set": {
+                    "color": "alarm-2",
+                    "blink": true
+                  }
+                },
+                {
+                  "op": "le",
+                  "v": 15,
+                  "set": {
+                    "color": "alarm-3"
+                  }
+                }
+              ]
+            },
+            "value": {
+              "tag": "PK/FIL/Level",
+              "fmt": {
+                "dec": 0,
+                "unit": "%"
+              }
+            },
+            "fault": {
+              "tag": "PK/FIL/Fault"
+            }
+          }
+        },
+        {
+          "id": "cap",
+          "type": "symbol",
+          "sym": "core/motor",
+          "x": 410,
+          "y": 245,
+          "w": 80,
+          "h": 90,
+          "bind": {
+            "running": {
+              "tag": "PK/CAP/Run"
+            },
+            "fault": {
+              "tag": "PK/CAP/Fault"
+            }
+          }
+        },
+        {
+          "id": "lab",
+          "type": "symbol",
+          "sym": "core/motor",
+          "x": 560,
+          "y": 245,
+          "w": 80,
+          "h": 90,
+          "bind": {
+            "running": {
+              "tag": "PK/LAB/Run"
+            },
+            "fault": {
+              "tag": "PK/LAB/Fault"
+            }
+          }
+        },
+        {
+          "id": "pck",
+          "type": "symbol",
+          "sym": "core/cylinder",
+          "x": 720,
+          "y": 215,
+          "w": 60,
+          "h": 120,
+          "bind": {
+            "level": {
+              "tag": "PK/PCK/Stroke",
+              "span": [0, 1]
+            },
+            "fault": {
+              "tag": "PK/PCK/Fault"
+            }
+          }
+        },
+        {
+          "id": "rj",
+          "type": "symbol",
+          "sym": "core/cylinder",
+          "x": 850,
+          "y": 215,
+          "w": 60,
+          "h": 120,
+          "bind": {
+            "level": {
+              "tag": "PK/RJ/Stroke",
+              "span": [0, 1]
+            }
+          }
+        },
+        {
+          "id": "out",
+          "type": "symbol",
+          "sym": "core/conveyor",
+          "x": 990,
+          "y": 245,
+          "w": 120,
+          "h": 90,
+          "bind": {
+            "running": {
+              "tag": "PK/OUT/Run"
+            },
+            "fault": {
+              "tag": "PK/OUT/Fault"
+            }
+          }
+        },
+        {
+          "id": "light",
+          "type": "symbol",
+          "sym": "core/stack-light",
+          "x": 1180,
+          "y": 235,
+          "w": 40,
+          "h": 100,
+          "bind": {
+            "red": {
+              "tag": "PK/Light/Red"
+            },
+            "amber": {
+              "tag": "PK/Light/Amber"
+            },
+            "green": {
+              "tag": "PK/Light/Green"
+            }
+          }
+        },
+        {
+          "id": "inf-l",
+          "type": "text",
+          "x": 70,
+          "y": 352,
+          "text": "Infeed"
+        },
+        {
+          "id": "inf-v",
+          "type": "value",
+          "x": 70,
+          "y": 370,
+          "bind": {
+            "value": {
+              "tag": "PK/INF/Speed",
+              "fmt": {
+                "dec": 1,
+                "unit": " m/s"
+              }
+            }
+          }
+        },
+        {
+          "id": "fil-l",
+          "type": "text",
+          "x": 252,
+          "y": 352,
+          "text": "Filler"
+        },
+        {
+          "id": "fil-v",
+          "type": "value",
+          "x": 252,
+          "y": 370,
+          "bind": {
+            "value": {
+              "tag": "PK/FIL/Rate",
+              "fmt": {
+                "dec": 0,
+                "unit": " u/min"
+              }
+            }
+          }
+        },
+        {
+          "id": "cap-l",
+          "type": "text",
+          "x": 412,
+          "y": 352,
+          "text": "Capper"
+        },
+        {
+          "id": "cap-v",
+          "type": "value",
+          "x": 412,
+          "y": 370,
+          "bind": {
+            "value": {
+              "tag": "PK/CAP/Torque",
+              "fmt": {
+                "dec": 0,
+                "unit": " % torque"
+              }
+            }
+          }
+        },
+        {
+          "id": "lab-l",
+          "type": "text",
+          "x": 562,
+          "y": 352,
+          "text": "Labeler"
+        },
+        {
+          "id": "lab-v",
+          "type": "value",
+          "x": 562,
+          "y": 370,
+          "bind": {
+            "value": {
+              "tag": "PK/LAB/Labels",
+              "fmt": {
+                "dec": 0,
+                "unit": " % labels"
+              }
+            }
+          }
+        },
+        {
+          "id": "pck-l",
+          "type": "text",
+          "x": 712,
+          "y": 352,
+          "text": "Packer"
+        },
+        {
+          "id": "pck-v",
+          "type": "value",
+          "x": 712,
+          "y": 370,
+          "bind": {
+            "value": {
+              "tag": "PK/PCK/Cases",
+              "fmt": {
+                "dec": 0,
+                "unit": " cases"
+              }
+            }
+          }
+        },
+        {
+          "id": "rj-l",
+          "type": "text",
+          "x": 892,
+          "y": 352,
+          "text": "Rejector"
+        },
+        {
+          "id": "rj-v",
+          "type": "value",
+          "x": 892,
+          "y": 370,
+          "bind": {
+            "value": {
+              "tag": "PK/RJ/Count",
+              "fmt": {
+                "dec": 0,
+                "unit": " rejected"
+              }
+            }
+          }
+        },
+        {
+          "id": "out-l",
+          "type": "text",
+          "x": 1010,
+          "y": 352,
+          "text": "Outfeed"
+        },
+        {
+          "id": "out-v",
+          "type": "value",
+          "x": 1010,
+          "y": 370,
+          "bind": {
+            "value": {
+              "tag": "PK/OUT/Speed",
+              "fmt": {
+                "dec": 1,
+                "unit": " m/s"
+              }
+            }
+          }
+        },
+        {
+          "id": "bin",
+          "type": "symbol",
+          "sym": "core/rectangle",
+          "x": 820,
+          "y": 440,
+          "w": 120,
+          "h": 56
+        },
+        {
+          "id": "bin-t",
+          "type": "text",
+          "x": 836,
+          "y": 450,
+          "text": "Reject bin"
+        },
+        {
+          "id": "bin-v",
+          "type": "value",
+          "x": 836,
+          "y": 468,
+          "bind": {
+            "value": {
+              "tag": "PK/RJ/Count",
+              "fmt": {
+                "dec": 0
+              }
+            }
+          }
+        },
+        {
+          "id": "pi-rj",
+          "type": "pipe",
+          "kind": "belt",
+          "pts": [
+            [880, 345],
+            [880, 440]
+          ],
+          "pin": true,
+          "bind": {
+            "flow": {
+              "tag": "PK/RJ/Stroke",
+              "span": [0, 1]
+            }
+          }
+        },
+        {
+          "id": "start",
+          "type": "command",
+          "x": 50,
+          "y": 450,
+          "label": "Start line",
+          "cmd": {
+            "action": "set",
+            "value": true
+          }
+        },
+        {
+          "id": "stop",
+          "type": "command",
+          "x": 170,
+          "y": 450,
+          "label": "Stop line",
+          "cmd": {
+            "action": "set",
+            "value": true,
+            "confirm": "Stop the line?"
+          }
+        },
+        {
+          "id": "reset",
+          "type": "command",
+          "x": 290,
+          "y": 450,
+          "label": "Reset fault",
+          "cmd": {
+            "action": "set",
+            "value": true
+          }
+        },
+        {
+          "id": "go-oee",
+          "type": "text",
+          "x": 1010,
+          "y": 450,
+          "text": "OEE and shift report →",
+          "click": {
+            "page": "ex_pk_pg_oee"
+          }
+        },
+        {
+          "id": "go-mach",
+          "type": "text",
+          "x": 1010,
+          "y": 478,
+          "text": "Machine cards and alarms →",
+          "click": {
+            "page": "ex_pk_pg_machines"
+          }
+        }
+      ]
+    },
+    "width": 12,
+    "height": 6,
+    "col": 0,
+    "row": 0,
+    "x": 1000,
+    "y": 1000,
+    "wires": [["ex_pk_control"]],
+    "g": "ex_pk_g_line"
+  },
+  {
+    "id": "ex_pk_gauge_oee",
+    "type": "tessera-gauge",
+    "z": "ex_pk_tab",
+    "name": "",
+    "page": "ex_pk_pg_oee",
+    "order": 0,
+    "region": "main",
+    "label": "OEE (shift)",
+    "topic": "",
+    "tag": "PK/Line/OEE",
+    "min": 0,
+    "max": 100,
+    "unit": "%",
+    "decimals": 1,
+    "warn": "",
+    "alarm": "",
+    "width": 3,
+    "height": 3,
+    "col": 0,
+    "row": 0,
+    "x": 1000,
+    "y": 240,
+    "wires": [],
+    "g": "ex_pk_g_oee"
+  },
+  {
+    "id": "ex_pk_st_a",
+    "type": "tessera-stat",
+    "z": "ex_pk_tab",
+    "name": "",
+    "page": "ex_pk_pg_oee",
+    "order": 1,
+    "region": "main",
+    "label": "Availability",
+    "topic": "",
+    "tag": "PK/Line/Avail",
+    "decimals": 1,
+    "unit": "%",
+    "warn": "",
+    "alarm": "",
+    "width": 3,
+    "height": 1,
+    "uiIcon": "timer",
+    "col": 3,
+    "row": 0,
+    "x": 1260,
+    "y": 240,
+    "wires": [],
+    "g": "ex_pk_g_oee"
+  },
+  {
+    "id": "ex_pk_st_p",
+    "type": "tessera-stat",
+    "z": "ex_pk_tab",
+    "name": "",
+    "page": "ex_pk_pg_oee",
+    "order": 2,
+    "region": "main",
+    "label": "Performance",
+    "topic": "",
+    "tag": "PK/Line/Perf",
+    "decimals": 1,
+    "unit": "%",
+    "warn": "",
+    "alarm": "",
+    "width": 3,
+    "height": 1,
+    "uiIcon": "gauge",
+    "col": 3,
+    "row": 1,
+    "x": 1260,
+    "y": 300,
+    "wires": [],
+    "g": "ex_pk_g_oee"
+  },
+  {
+    "id": "ex_pk_st_q",
+    "type": "tessera-stat",
+    "z": "ex_pk_tab",
+    "name": "",
+    "page": "ex_pk_pg_oee",
+    "order": 3,
+    "region": "main",
+    "label": "Quality",
+    "topic": "",
+    "tag": "PK/Line/Quality",
+    "decimals": 1,
+    "unit": "%",
+    "warn": "",
+    "alarm": "",
+    "width": 3,
+    "height": 1,
+    "uiIcon": "badge-check",
+    "col": 3,
+    "row": 2,
+    "x": 1260,
+    "y": 360,
+    "wires": [],
+    "g": "ex_pk_g_oee"
+  },
+  {
+    "id": "ex_pk_st_good",
+    "type": "tessera-stat",
+    "z": "ex_pk_tab",
+    "name": "",
+    "page": "ex_pk_pg_oee",
+    "order": 4,
+    "region": "main",
+    "label": "Good units (shift)",
+    "topic": "",
+    "tag": "PK/Line/Good",
+    "decimals": 0,
+    "unit": "",
+    "warn": "",
+    "alarm": "",
+    "width": 3,
+    "height": 1,
+    "uiIcon": "circle-check",
+    "col": 6,
+    "row": 0,
+    "x": 1260,
+    "y": 420,
+    "wires": [],
+    "g": "ex_pk_g_oee"
+  },
+  {
+    "id": "ex_pk_st_rej",
+    "type": "tessera-stat",
+    "z": "ex_pk_tab",
+    "name": "",
+    "page": "ex_pk_pg_oee",
+    "order": 5,
+    "region": "main",
+    "label": "Rejects (shift)",
+    "topic": "",
+    "tag": "PK/Line/Rejects",
+    "decimals": 0,
+    "unit": "",
+    "warn": "",
+    "alarm": "",
+    "width": 3,
+    "height": 1,
+    "uiIcon": "circle-x",
+    "col": 6,
+    "row": 1,
+    "x": 1260,
+    "y": 480,
+    "wires": [],
+    "g": "ex_pk_g_oee"
+  },
+  {
+    "id": "ex_pk_st_rate",
+    "type": "tessera-stat",
+    "z": "ex_pk_tab",
+    "name": "",
+    "page": "ex_pk_pg_oee",
+    "order": 6,
+    "region": "main",
+    "label": "Speed",
+    "topic": "",
+    "tag": "PK/Line/Speed",
+    "decimals": 0,
+    "unit": "u/min",
+    "warn": "",
+    "alarm": "",
+    "width": 3,
+    "height": 1,
+    "uiIcon": "zap",
+    "col": 6,
+    "row": 2,
+    "x": 1260,
+    "y": 540,
+    "wires": [],
+    "g": "ex_pk_g_oee"
+  },
+  {
+    "id": "ex_pk_state",
+    "type": "tessera-status",
+    "z": "ex_pk_tab",
+    "name": "",
+    "page": "ex_pk_pg_oee",
+    "order": 7,
+    "region": "main",
+    "label": "Line state",
+    "topic": "",
+    "tag": "PK/Line/State",
+    "style": "tile",
+    "uiIcon": "factory",
+    "width": 3,
+    "height": 1,
+    "col": 9,
+    "row": 0,
+    "states": [
+      {
+        "value": "RUNNING",
+        "label": "Running",
+        "color": "success",
+        "icon": "play",
+        "blink": false
+      },
+      {
+        "value": "STARTING",
+        "label": "Starting",
+        "color": "warning",
+        "icon": "loader",
+        "blink": false
+      },
+      {
+        "value": "STOPPING",
+        "label": "Stopping",
+        "color": "warning",
+        "icon": "loader",
+        "blink": false
+      },
+      {
+        "value": "STOPPED",
+        "label": "Stopped",
+        "color": "neutral",
+        "icon": "square",
+        "blink": false
+      },
+      {
+        "value": "FAULT",
+        "label": "Fault",
+        "color": "danger",
+        "icon": "triangle-alert",
+        "blink": true
+      }
+    ],
+    "x": 1520,
+    "y": 240,
+    "wires": [],
+    "g": "ex_pk_g_oee"
+  },
+  {
+    "id": "ex_pk_shift",
+    "type": "tessera-progress",
+    "z": "ex_pk_tab",
+    "name": "",
+    "page": "ex_pk_pg_oee",
+    "order": 8,
+    "region": "main",
+    "label": "Shift progress (15 min demo shift)",
+    "topic": "",
+    "tag": "PK/Shift/Progress",
+    "unit": "%",
+    "min": 0,
+    "max": 100,
+    "decimals": 0,
+    "warn": "",
+    "alarm": "",
+    "orientation": "horizontal",
+    "showValue": true,
+    "uiIcon": "clock",
+    "width": 3,
+    "height": 1,
+    "col": 9,
+    "row": 1,
+    "x": 1520,
+    "y": 300,
+    "wires": [],
+    "g": "ex_pk_g_oee"
+  },
+  {
+    "id": "ex_pk_st_down",
+    "type": "tessera-stat",
+    "z": "ex_pk_tab",
+    "name": "",
+    "page": "ex_pk_pg_oee",
+    "order": 9,
+    "region": "main",
+    "label": "Downtime (shift)",
+    "topic": "",
+    "tag": "PK/Shift/Down",
+    "decimals": 1,
+    "unit": "min",
+    "warn": "",
+    "alarm": "",
+    "width": 3,
+    "height": 1,
+    "uiIcon": "octagon-pause",
+    "col": 9,
+    "row": 2,
+    "x": 1520,
+    "y": 360,
+    "wires": [],
+    "g": "ex_pk_g_oee"
+  },
+  {
+    "id": "ex_pk_b_start",
+    "type": "tessera-button",
+    "z": "ex_pk_tab",
+    "name": "",
+    "page": "ex_pk_pg_oee",
+    "order": 10,
+    "region": "main",
+    "label": "Start line",
+    "topic": "line",
+    "variant": "solid",
+    "color": "success",
+    "size": "md",
+    "uiIcon": "play",
+    "uiIconRight": "",
+    "fullWidth": true,
+    "payload": "start",
+    "payloadType": "str",
+    "confirm": "",
+    "width": 3,
+    "height": 1,
+    "col": 0,
+    "row": 3,
+    "x": 1520,
+    "y": 420,
+    "wires": [["ex_pk_control"]],
+    "g": "ex_pk_g_oee"
+  },
+  {
+    "id": "ex_pk_b_stop",
+    "type": "tessera-button",
+    "z": "ex_pk_tab",
+    "name": "",
+    "page": "ex_pk_pg_oee",
+    "order": 11,
+    "region": "main",
+    "label": "Stop line",
+    "topic": "line",
+    "variant": "outline",
+    "color": "neutral",
+    "size": "md",
+    "uiIcon": "square",
+    "uiIconRight": "",
+    "fullWidth": true,
+    "payload": "stop",
+    "payloadType": "str",
+    "confirm": "Stop the line?",
+    "width": 3,
+    "height": 1,
+    "col": 3,
+    "row": 3,
+    "x": 1520,
+    "y": 480,
+    "wires": [["ex_pk_control"]],
+    "g": "ex_pk_g_oee"
+  },
+  {
+    "id": "ex_pk_b_reset",
+    "type": "tessera-button",
+    "z": "ex_pk_tab",
+    "name": "",
+    "page": "ex_pk_pg_oee",
+    "order": 12,
+    "region": "main",
+    "label": "Reset fault",
+    "topic": "line",
+    "variant": "outline",
+    "color": "warning",
+    "size": "md",
+    "uiIcon": "rotate-ccw",
+    "uiIconRight": "",
+    "fullWidth": true,
+    "payload": "reset",
+    "payloadType": "str",
+    "confirm": "",
+    "width": 3,
+    "height": 1,
+    "col": 6,
+    "row": 3,
+    "x": 1520,
+    "y": 540,
+    "wires": [["ex_pk_control"]],
+    "g": "ex_pk_g_oee"
+  },
+  {
+    "id": "ex_pk_auto",
+    "type": "tessera-switch",
+    "z": "ex_pk_tab",
+    "name": "",
+    "page": "ex_pk_pg_oee",
+    "order": 13,
+    "region": "main",
+    "label": "Auto restart after a fault",
+    "topic": "auto",
+    "tag": "",
+    "description": "The line restarts by itself",
+    "passthru": false,
+    "uiIcon": "refresh-cw",
+    "width": 3,
+    "height": 1,
+    "col": 9,
+    "row": 3,
+    "x": 1520,
+    "y": 600,
+    "wires": [["ex_pk_control"]],
+    "g": "ex_pk_g_oee"
+  },
+  {
+    "id": "ex_pk_reason",
+    "type": "tessera-dropdown",
+    "z": "ex_pk_tab",
+    "name": "",
+    "page": "ex_pk_pg_oee",
+    "order": 14,
+    "region": "main",
+    "label": "Reason for the current stop",
+    "topic": "reason",
+    "tag": "",
+    "placeholder": "Pick the reason of the stop",
+    "passthru": false,
+    "uiIcon": "list-checks",
+    "options": [
+      {
+        "label": "Changeover",
+        "value": "Changeover",
+        "type": "str"
+      },
+      {
+        "label": "Jam at capper",
+        "value": "Jam at capper",
+        "type": "str"
+      },
+      {
+        "label": "Out of labels",
+        "value": "Out of labels",
+        "type": "str"
+      },
+      {
+        "label": "Product shortage",
+        "value": "Product shortage",
+        "type": "str"
+      },
+      {
+        "label": "Planned maintenance",
+        "value": "Planned maintenance",
+        "type": "str"
+      },
+      {
+        "label": "Cleaning",
+        "value": "Cleaning",
+        "type": "str"
+      },
+      {
+        "label": "Operator break",
+        "value": "Operator break",
+        "type": "str"
+      }
+    ],
+    "width": 6,
+    "height": 1,
+    "col": 0,
+    "row": 4,
+    "x": 1000,
+    "y": 420,
+    "wires": [["ex_pk_control"]],
+    "g": "ex_pk_g_oee"
+  },
+  {
+    "id": "ex_pk_st_stop",
+    "type": "tessera-stat",
+    "z": "ex_pk_tab",
+    "name": "",
+    "page": "ex_pk_pg_oee",
+    "order": 15,
+    "region": "main",
+    "label": "Current stop",
+    "topic": "",
+    "tag": "PK/Stop/Info",
+    "decimals": 0,
+    "unit": "",
+    "warn": "",
+    "alarm": "",
+    "width": 6,
+    "height": 1,
+    "uiIcon": "octagon-alert",
+    "col": 6,
+    "row": 4,
+    "x": 1000,
+    "y": 480,
+    "wires": [],
+    "g": "ex_pk_g_oee"
+  },
+  {
+    "id": "ex_pk_shifts",
+    "type": "tessera-table",
+    "z": "ex_pk_tab",
+    "name": "",
+    "page": "ex_pk_pg_oee",
+    "order": 16,
+    "region": "main",
+    "label": "Shifts",
+    "topic": "shift",
+    "tag": "",
+    "mode": "replace",
+    "maxRows": 20,
+    "search": false,
+    "clickable": false,
+    "emptyText": "No shifts yet",
+    "uiIcon": "calendar-days",
+    "width": 8,
+    "height": 3,
+    "col": 0,
+    "row": 5,
+    "columns": [
+      {
+        "key": "shift",
+        "title": "Shift",
+        "format": "text",
+        "align": "left",
+        "width": 100
+      },
+      {
+        "key": "started",
+        "title": "Started",
+        "format": "date",
+        "align": "left",
+        "width": 180
+      },
+      {
+        "key": "produced",
+        "title": "Produced",
+        "format": "number",
+        "align": "right",
+        "width": 100
+      },
+      {
+        "key": "good",
+        "title": "Good",
+        "format": "number",
+        "align": "right",
+        "width": 90
+      },
+      {
+        "key": "rejects",
+        "title": "Rejects",
+        "format": "number",
+        "align": "right",
+        "width": 90
+      },
+      {
+        "key": "availability",
+        "title": "Avail. %",
+        "format": "number",
+        "decimals": 1,
+        "align": "right",
+        "width": 90
+      },
+      {
+        "key": "performance",
+        "title": "Perf. %",
+        "format": "number",
+        "decimals": 1,
+        "align": "right",
+        "width": 90
+      },
+      {
+        "key": "quality",
+        "title": "Quality %",
+        "format": "number",
+        "decimals": 1,
+        "align": "right",
+        "width": 120
+      },
+      {
+        "key": "oee",
+        "title": "OEE %",
+        "format": "number",
+        "decimals": 1,
+        "align": "right",
+        "width": 90
+      },
+      {
+        "key": "downtime",
+        "title": "Down (min)",
+        "format": "number",
+        "decimals": 1,
+        "align": "right",
+        "width": 110
+      }
+    ],
+    "x": 1000,
+    "y": 240,
+    "wires": [[]],
+    "g": "ex_pk_g_oee"
+  },
+  {
+    "id": "ex_pk_pie",
+    "type": "tessera-pie",
+    "z": "ex_pk_tab",
+    "name": "",
+    "page": "ex_pk_pg_oee",
+    "order": 17,
+    "region": "main",
+    "label": "Downtime by reason (s)",
+    "topic": "",
+    "tag": "",
+    "uiIcon": "clock-alert",
+    "unit": "s",
+    "decimals": 0,
+    "donut": true,
+    "labels": "percent",
+    "width": 4,
+    "height": 3,
+    "col": 8,
+    "row": 5,
+    "x": 1000,
+    "y": 300,
+    "wires": [[]],
+    "g": "ex_pk_g_oee"
+  },
+  {
+    "id": "ex_pk_ch_oee",
+    "type": "tessera-chart",
+    "z": "ex_pk_tab",
+    "name": "",
+    "page": "ex_pk_pg_oee",
+    "order": 18,
+    "region": "main",
+    "label": "OEE and its factors (%)",
+    "topic": "",
+    "tag": "",
+    "unit": "%",
+    "window": 300,
+    "maxPoints": 600,
+    "gaps": true,
+    "width": 6,
+    "height": 3,
+    "col": 0,
+    "row": 8,
+    "x": 1000,
+    "y": 360,
+    "wires": [[]],
+    "g": "ex_pk_g_oee"
+  },
+  {
+    "id": "ex_pk_downtime",
+    "type": "tessera-table",
+    "z": "ex_pk_tab",
+    "name": "",
+    "page": "ex_pk_pg_oee",
+    "order": 19,
+    "region": "main",
+    "label": "Downtime log",
+    "topic": "downtime",
+    "tag": "",
+    "mode": "append",
+    "maxRows": 100,
+    "search": false,
+    "clickable": false,
+    "emptyText": "No stops yet",
+    "uiIcon": "list",
+    "width": 6,
+    "height": 3,
+    "col": 6,
+    "row": 8,
+    "columns": [
+      {
+        "key": "time",
+        "title": "Started",
+        "format": "date",
+        "align": "left",
+        "width": 180
+      },
+      {
+        "key": "reason",
+        "title": "Reason",
+        "format": "text",
+        "align": "left"
+      },
+      {
+        "key": "type",
+        "title": "Type",
+        "format": "text",
+        "align": "left",
+        "width": 80
+      },
+      {
+        "key": "seconds",
+        "title": "Seconds",
+        "format": "number",
+        "align": "right",
+        "width": 90
+      }
+    ],
+    "x": 1000,
+    "y": 540,
+    "wires": [[]],
+    "g": "ex_pk_g_oee"
+  },
+  {
+    "id": "ex_pk_eq_inf",
+    "type": "tessera-equipment",
+    "z": "ex_pk_tab",
+    "name": "",
+    "page": "ex_pk_pg_machines",
+    "order": 0,
+    "region": "main",
+    "topic": "",
+    "kind": "custom",
+    "symbol": "conveyor",
+    "prefix": "PK/INF",
+    "tags": {},
+    "limits": {},
+    "theme": "classic",
+    "width": 3,
+    "height": 2,
+    "label": "Infeed conveyor",
+    "signals": [
+      {
+        "key": "Speed",
+        "label": "Speed",
+        "unit": "m/s",
+        "min": 0,
+        "max": 1.2,
+        "dec": 1,
+        "band": [0.5, 1],
+        "role": "main"
+      },
+      {
+        "key": "Run",
+        "label": "Machine",
+        "type": "bool",
+        "texts": ["Stopped", "Running"]
+      },
+      {
+        "key": "Fault",
+        "label": "Fault",
+        "type": "bool",
+        "texts": ["OK", "Tripped"],
+        "fault": true
+      }
+    ],
+    "col": 0,
+    "row": 0,
+    "x": 1000,
+    "y": 760,
+    "wires": [],
+    "g": "ex_pk_g_machines"
+  },
+  {
+    "id": "ex_pk_eq_fil",
+    "type": "tessera-equipment",
+    "z": "ex_pk_tab",
+    "name": "",
+    "page": "ex_pk_pg_machines",
+    "order": 1,
+    "region": "main",
+    "topic": "",
+    "kind": "custom",
+    "symbol": "tank",
+    "prefix": "PK/FIL",
+    "tags": {},
+    "limits": {},
+    "theme": "classic",
+    "width": 3,
+    "height": 2,
+    "label": "Filler",
+    "signals": [
+      {
+        "key": "Level",
+        "label": "Product tank",
+        "unit": "%",
+        "min": 0,
+        "max": 100,
+        "dec": 0,
+        "lolo": 8,
+        "lo": 15,
+        "band": [30, 90],
+        "role": "main"
+      },
+      {
+        "key": "Rate",
+        "label": "Rate",
+        "unit": "u/min",
+        "min": 0,
+        "max": 140,
+        "dec": 0
+      },
+      {
+        "key": "Run",
+        "label": "Machine",
+        "type": "bool",
+        "texts": ["Stopped", "Running"]
+      },
+      {
+        "key": "Fault",
+        "label": "Fault",
+        "type": "bool",
+        "texts": ["OK", "Tripped"],
+        "fault": true
+      }
+    ],
+    "col": 3,
+    "row": 0,
+    "x": 1000,
+    "y": 820,
+    "wires": [],
+    "g": "ex_pk_g_machines"
+  },
+  {
+    "id": "ex_pk_eq_cap",
+    "type": "tessera-equipment",
+    "z": "ex_pk_tab",
+    "name": "",
+    "page": "ex_pk_pg_machines",
+    "order": 2,
+    "region": "main",
+    "topic": "",
+    "kind": "custom",
+    "symbol": "motor",
+    "prefix": "PK/CAP",
+    "tags": {},
+    "limits": {},
+    "theme": "classic",
+    "width": 3,
+    "height": 2,
+    "label": "Capper",
+    "signals": [
+      {
+        "key": "Torque",
+        "label": "Torque",
+        "unit": "%",
+        "min": 0,
+        "max": 100,
+        "dec": 0,
+        "hi": 80,
+        "hihi": 92,
+        "band": [30, 70],
+        "role": "main"
+      },
+      {
+        "key": "Rate",
+        "label": "Rate",
+        "unit": "u/min",
+        "min": 0,
+        "max": 140,
+        "dec": 0
+      },
+      {
+        "key": "Run",
+        "label": "Machine",
+        "type": "bool",
+        "texts": ["Stopped", "Running"]
+      },
+      {
+        "key": "Fault",
+        "label": "Fault",
+        "type": "bool",
+        "texts": ["OK", "Tripped"],
+        "fault": true
+      }
+    ],
+    "col": 6,
+    "row": 0,
+    "x": 1000,
+    "y": 880,
+    "wires": [],
+    "g": "ex_pk_g_machines"
+  },
+  {
+    "id": "ex_pk_eq_lab",
+    "type": "tessera-equipment",
+    "z": "ex_pk_tab",
+    "name": "",
+    "page": "ex_pk_pg_machines",
+    "order": 3,
+    "region": "main",
+    "topic": "",
+    "kind": "custom",
+    "symbol": "motor",
+    "prefix": "PK/LAB",
+    "tags": {},
+    "limits": {},
+    "theme": "classic",
+    "width": 3,
+    "height": 2,
+    "label": "Labeler",
+    "signals": [
+      {
+        "key": "Labels",
+        "label": "Label roll",
+        "unit": "%",
+        "min": 0,
+        "max": 100,
+        "dec": 0,
+        "lolo": 5,
+        "lo": 15,
+        "band": [30, 100],
+        "role": "main"
+      },
+      {
+        "key": "Rate",
+        "label": "Rate",
+        "unit": "u/min",
+        "min": 0,
+        "max": 140,
+        "dec": 0
+      },
+      {
+        "key": "Run",
+        "label": "Machine",
+        "type": "bool",
+        "texts": ["Stopped", "Running"]
+      },
+      {
+        "key": "Fault",
+        "label": "Fault",
+        "type": "bool",
+        "texts": ["OK", "Tripped"],
+        "fault": true
+      }
+    ],
+    "col": 9,
+    "row": 0,
+    "x": 1260,
+    "y": 760,
+    "wires": [],
+    "g": "ex_pk_g_machines"
+  },
+  {
+    "id": "ex_pk_eq_pck",
+    "type": "tessera-equipment",
+    "z": "ex_pk_tab",
+    "name": "",
+    "page": "ex_pk_pg_machines",
+    "order": 4,
+    "region": "main",
+    "topic": "",
+    "kind": "custom",
+    "symbol": "cylinder",
+    "prefix": "PK/PCK",
+    "tags": {},
+    "limits": {},
+    "theme": "classic",
+    "width": 3,
+    "height": 2,
+    "label": "Packer",
+    "signals": [
+      {
+        "key": "Cases",
+        "label": "Cases (shift)",
+        "min": 0,
+        "max": 200,
+        "dec": 0,
+        "role": "main"
+      },
+      {
+        "key": "Stroke",
+        "label": "Stroke",
+        "min": 0,
+        "max": 1,
+        "dec": 1
+      },
+      {
+        "key": "Run",
+        "label": "Machine",
+        "type": "bool",
+        "texts": ["Stopped", "Running"]
+      },
+      {
+        "key": "Fault",
+        "label": "Fault",
+        "type": "bool",
+        "texts": ["OK", "Tripped"],
+        "fault": true
+      }
+    ],
+    "col": 0,
+    "row": 2,
+    "x": 1260,
+    "y": 820,
+    "wires": [],
+    "g": "ex_pk_g_machines"
+  },
+  {
+    "id": "ex_pk_eq_rj",
+    "type": "tessera-equipment",
+    "z": "ex_pk_tab",
+    "name": "",
+    "page": "ex_pk_pg_machines",
+    "order": 5,
+    "region": "main",
+    "topic": "",
+    "kind": "custom",
+    "symbol": "cylinder",
+    "prefix": "PK/RJ",
+    "tags": {},
+    "limits": {},
+    "theme": "classic",
+    "width": 3,
+    "height": 2,
+    "label": "Rejector",
+    "signals": [
+      {
+        "key": "Count",
+        "label": "Rejects (shift)",
+        "min": 0,
+        "max": 100,
+        "dec": 0,
+        "hi": 40,
+        "role": "main"
+      },
+      {
+        "key": "Stroke",
+        "label": "Stroke",
+        "min": 0,
+        "max": 1,
+        "dec": 1
+      }
+    ],
+    "col": 3,
+    "row": 2,
+    "x": 1260,
+    "y": 880,
+    "wires": [],
+    "g": "ex_pk_g_machines"
+  },
+  {
+    "id": "ex_pk_eq_out",
+    "type": "tessera-equipment",
+    "z": "ex_pk_tab",
+    "name": "",
+    "page": "ex_pk_pg_machines",
+    "order": 6,
+    "region": "main",
+    "topic": "",
+    "kind": "custom",
+    "symbol": "conveyor",
+    "prefix": "PK/OUT",
+    "tags": {},
+    "limits": {},
+    "theme": "classic",
+    "width": 3,
+    "height": 2,
+    "label": "Outfeed conveyor",
+    "signals": [
+      {
+        "key": "Speed",
+        "label": "Speed",
+        "unit": "m/s",
+        "min": 0,
+        "max": 1.2,
+        "dec": 1,
+        "band": [0.5, 1],
+        "role": "main"
+      },
+      {
+        "key": "Run",
+        "label": "Machine",
+        "type": "bool",
+        "texts": ["Stopped", "Running"]
+      },
+      {
+        "key": "Fault",
+        "label": "Fault",
+        "type": "bool",
+        "texts": ["OK", "Tripped"],
+        "fault": true
+      }
+    ],
+    "col": 6,
+    "row": 2,
+    "x": 1520,
+    "y": 760,
+    "wires": [],
+    "g": "ex_pk_g_machines"
+  },
+  {
+    "id": "ex_pk_alarms",
+    "type": "tessera-alarms",
+    "z": "ex_pk_tab",
+    "name": "",
+    "page": "ex_pk_pg_machines",
+    "order": 7,
+    "region": "main",
+    "label": "Line alarms",
+    "topic": "alarm",
+    "maxHistory": 50,
+    "sort": "severity",
+    "blink": true,
+    "ackable": true,
+    "emptyText": "No active alarms",
+    "uiIcon": "siren",
+    "width": 3,
+    "height": 2,
+    "col": 9,
+    "row": 2,
+    "x": 1520,
+    "y": 820,
+    "wires": [[]],
+    "g": "ex_pk_g_machines"
+  },
+  {
+    "id": "ex_pk_b_trip",
+    "type": "tessera-button",
+    "z": "ex_pk_tab",
+    "name": "",
+    "page": "ex_pk_pg_machines",
+    "order": 8,
+    "region": "main",
+    "label": "Simulate a capper jam",
+    "topic": "trip",
+    "variant": "outline",
+    "color": "danger",
+    "size": "md",
+    "uiIcon": "zap-off",
+    "uiIconRight": "",
+    "fullWidth": true,
+    "payload": "jam",
+    "payloadType": "str",
+    "confirm": "",
+    "width": 12,
+    "height": 1,
+    "col": 0,
+    "row": 4,
+    "x": 1520,
+    "y": 880,
+    "wires": [["ex_pk_trip"]],
+    "g": "ex_pk_g_machines"
+  },
+  {
+    "id": "ex_pk_tick",
+    "type": "inject",
+    "z": "ex_pk_tab",
+    "name": "every second",
+    "props": [
+      {
+        "p": "payload"
+      },
+      {
+        "p": "topic",
+        "vt": "str"
+      }
+    ],
+    "topic": "",
+    "payload": "",
+    "payloadType": "str",
+    "repeat": "1",
+    "crontab": "",
+    "once": true,
+    "onceDelay": 1,
+    "x": 160,
+    "y": 320,
+    "wires": [["ex_pk_sim"]],
+    "g": "ex_pk_g_sim"
+  },
+  {
+    "id": "ex_pk_sim",
+    "type": "function",
+    "z": "ex_pk_tab",
+    "name": "Line simulator (replace with your PLC)",
+    "func": "// SIMULATOR: the packaging line as a state machine, called once a second by the inject.\n//   STOPPED --start--> STARTING --(6 s ramp, downstream first)--> RUNNING --stop--> STOPPING --> STOPPED\n//   RUNNING / STARTING --jam, out of labels, product low--> FAULT --reset (or the maintenance timer)--> STOPPED\n// State lives in flow context (\"pk\"): the operator requests (s.req, set by \"Line control\"), the machines, the counters\n// of the current shift (a demo shift lasts 15 minutes) and the open stop whose reason the operator picks.\n// WITH A REAL PLC replace this node (and the inject) by your driver nodes: Modbus read, OPC UA client or MQTT in.\n// The line state, the counters and the stop reason come from the PLC; OEE is the same arithmetic on them. A function after\n// the driver builds the SAME outputs this one returns: the tags object, the alarm messages, the shift and downtime rows.\nlet s = flow.get('pk');\nconst first = !s;\nconst cfg = flow.get('pkCfg') || { auto: true };\nconst now = Date.now();\nconst ORDER = ['OUT', 'PCK', 'LAB', 'CAP', 'FIL', 'INF']; // start downstream first, stop upstream first\nconst CAUSES = {\n  jam: { dev: 'CAP', reason: 'Jam at capper', alarm: 'jam', sev: 'critical', text: 'Capper jam' },\n  labels: { dev: 'LAB', reason: 'Out of labels', alarm: 'labels', sev: 'major', text: 'Labeler out of labels' },\n  product: { dev: 'FIL', reason: 'Product shortage', alarm: 'prod', sev: 'major', text: 'Filler product tank low' },\n};\nif (first) {\n  const shift = (i) => ({ n: i, start: now - 1000 * 400, t: 400, run: 340, total: 0, good: 0, rej: 0, down: 60 });\n  s = { t: 0, line: 'RUNNING', k: 6, req: null, cause: null, ft: 0, trip: false, rate: 118, labels: 62, prod: 55, qe: 0, rr: 0.012, rjs: 0, open: null, pick: null, al: {}, dirty: true,\n    sh: { ...shift(3), total: 630, good: 621, rej: 9 }, hist: [], lastM: { a: 85, p: 94, q: 98.7, oee: 79 },\n    dt: { Changeover: 95, 'Jam at capper': 60, 'Out of labels': 40, 'Product shortage': 25, Cleaning: 30 } };\n  // yesterday's shifts, for the shift table\n  [['A', 1689, 1662, 27, 88, 96, 98.4, 4.2], ['B', 1612, 1591, 21, 84, 95, 98.7, 4.8], ['C', 1730, 1708, 22, 91, 97, 98.7, 3.4]].forEach(([n, total, good, rej, a, p, q, d], i) =>\n    s.hist.push({ shift: n, started: now - (3 - i) * 900000 - 400000, produced: total, good, rejects: rej, availability: a, performance: p, quality: q, oee: Math.round(a * p * q) / 10000, downtime: d }));\n  flow.set('pk', s);\n}\nconst t = ++s.t;\nconst rnd = (a) => (Math.random() - 0.5) * a;\nconst clamp = (v, a, b) => Math.min(b, Math.max(a, v));\nconst lag = (c, target, k) => c + (target - c) * k;\nconst r1 = (v) => Math.round(v * 10) / 10;\nconst alarms = first ? [{ reset: true }] : [];\nconst dtRows = [];\nconst sh = s.sh;\n\n// ---- stops: a stop opens when the line leaves RUNNING and closes when it is RUNNING again; the operator picks its reason\nlet closed = false;\nconst openStop = (reason, kind) => { if (!s.open) s.open = { t0: now, reason: s.pick || reason, kind }; }; // a fault right after a restart belongs to the same stop\nconst closeStop = () => {\n  if (!s.open) return;\n  const sec = Math.round((now - s.open.t0) / 1000);\n  s.dt[s.open.reason] = (s.dt[s.open.reason] || 0) + sec; s.dirty = true;\n  dtRows.push({ payload: { time: s.open.t0, reason: s.open.reason, type: s.open.kind, seconds: sec } });\n  s.open = null; s.pick = null; closed = true; // the dropdown is cleared below\n};\nconst raise = (c, on) => alarms.push({ payload: on ? { id: c.alarm, severity: c.sev, text: c.text } : { id: c.alarm, active: false } });\nconst fault = (key) => {\n  const c = CAUSES[key];\n  if (s.line === 'RUNNING' || s.line === 'STARTING') openStop(c.reason, 'Fault');\n  s.line = 'FAULT'; s.cause = c; s.ft = 40; // a technician \"resets\" it after 40 s, so the demo never stays down\n  raise(c, true);\n};\nconst clearFault = () => { // reset: the operator reloaded labels or product, cleared the jam\n  const c = s.cause;\n  if (c) { raise(c, false); if (c.alarm === 'labels') s.labels = 100; if (c.alarm === 'prod') s.prod = 85; }\n  s.cause = null; s.line = 'STOPPED';\n  if (cfg.auto) { s.line = 'STARTING'; s.k = 0; } // \"Auto restart after a fault\"\n};\n\n// ---- the state machine\nconst req = s.req; s.req = null;\nif (req === 'start' && s.line === 'STOPPED') { s.line = 'STARTING'; s.k = 0; }\nelse if (req === 'stop' && (s.line === 'RUNNING' || s.line === 'STARTING')) { s.line = 'STOPPING'; s.k = 0; openStop('Unassigned', 'Stop'); }\nelse if (req === 'reset' && s.line === 'FAULT') clearFault();\nif (s.line === 'STARTING' && ++s.k >= 6) { s.line = 'RUNNING'; closeStop(); }\nelse if (s.line === 'STOPPING' && ++s.k >= 6) s.line = 'STOPPED';\nelse if (s.line === 'FAULT' && --s.ft <= 0) clearFault();\nelse if (s.line === 'RUNNING') {\n  if (s.trip || Math.random() < 1 / 140) fault('jam');\n  else if (s.labels < 5) fault('labels');\n  else if (s.prod < 12) fault('product');\n}\ns.trip = false;\n\n// ---- machines: which ones run, and the rate\nconst up = s.line === 'RUNNING' ? 6 : s.line === 'STARTING' ? s.k : s.line === 'STOPPING' ? 6 - s.k : 0;\nconst running = new Set(ORDER.slice(0, up));\nconst frac = up / 6;\ns.rate = lag(s.rate, 120 * (0.93 + 0.05 * Math.sin(t / 25)) * frac + rnd(2) * frac, 0.4);\nif (s.rate < 3) s.rate = 0;\nif (running.has('LAB')) s.labels -= 0.12;\nif (running.has('FIL')) s.prod -= 0.1;\ns.qe = s.qe > 0 ? s.qe - 1 : s.line === 'RUNNING' && Math.random() < 1 / 400 ? 25 : 0; // now and then, a bad cap batch\nconst rejP = clamp(0.012 + (s.qe > 0 ? 0.07 : 0) + rnd(0.004), 0, 1);\ns.rr = lag(s.rr, s.rate ? rejP : 0.012, 0.1);\nconst u = s.line === 'RUNNING' ? s.rate / 60 : 0, rej = u * rejP; // units this second\nconst beforeRej = Math.floor(sh.rej);\nsh.total += u; sh.rej += rej; sh.good += u - rej;\nif (Math.floor(sh.rej) > beforeRej) s.rjs = 1;\ns.rjs *= 0.6;\nsh.t++; if (s.line === 'RUNNING') sh.run++; else sh.down++;\n\n// ---- OEE of the shift: availability x performance x quality\nconst m = sh.t > 5 && sh.total > 20\n  ? { a: (100 * sh.run) / sh.t, p: Math.min(100, (100 * sh.total) / ((sh.run / 60) * 120 || 1)), q: (100 * sh.good) / sh.total }\n  : s.lastM;\nm.oee = (m.a * m.p * m.q) / 10000;\ns.lastM = m;\n\n// ---- end of shift: archive it, start the next one\nconst SH = ['A', 'B', 'C'];\nconst letter = (n) => SH[n % 3];\nconst rowOf = (x, name) => ({ shift: name, started: x.start, produced: Math.round(x.total), good: Math.round(x.good), rejects: Math.round(x.rej),\n  availability: r1((100 * x.run) / x.t), performance: r1(Math.min(100, (100 * x.total) / ((x.run / 60) * 120 || 1))), quality: r1((100 * x.good) / (x.total || 1)),\n  oee: r1((((100 * x.run) / x.t) * Math.min(100, (100 * x.total) / ((x.run / 60) * 120 || 1)) * ((100 * x.good) / (x.total || 1))) / 10000), downtime: r1(x.down / 60) });\nif (sh.t >= 900) {\n  s.hist.push(rowOf(sh, letter(sh.n)));\n  if (s.hist.length > 5) s.hist.shift();\n  s.sh = { n: sh.n + 1, start: now, t: 0, run: 0, total: 0, good: 0, rej: 0, down: 0 };\n}\nconst cur = s.sh;\n\n// ---- tags: <node name \"PK\">/<key>\nconst on = (id) => running.has(id) && s.line !== 'FAULT';\nconst bad = (id) => s.line === 'FAULT' && s.cause.dev === id;\nconst tag = {\n  'Line/State': s.line, 'Line/Running': s.line === 'RUNNING', 'Line/Speed': Math.round(s.rate), 'Line/Target': 120,\n  'Line/Good': Math.round(cur.good), 'Line/Rejects': Math.round(cur.rej), 'Line/Total': Math.round(cur.total),\n  'Line/OEE': r1(m.oee), 'Line/Avail': r1(m.a), 'Line/Perf': r1(m.p), 'Line/Quality': r1(m.q), 'Line/RejectRate': r1(s.rr * 100),\n  'Light/Red': s.line === 'FAULT', 'Light/Amber': ['STARTING', 'STOPPING', 'STOPPED'].includes(s.line), 'Light/Green': s.line === 'RUNNING',\n  'Shift/Progress': Math.round(cur.t / 9), 'Shift/Down': r1(cur.down / 60),\n  'Stop/Info': s.open ? `${s.open.reason} · ${Math.round((now - s.open.t0) / 1000)} s` : 'Not stopped',\n  'Stop/Seconds': s.open ? Math.round((now - s.open.t0) / 1000) : 0,\n};\nfor (const id of ORDER) { tag[id + '/Run'] = on(id); tag[id + '/Fault'] = bad(id); }\ntag['INF/Speed'] = r1(on('INF') ? 0.8 * frac + rnd(0.02) : 0); tag['OUT/Speed'] = r1(on('OUT') ? 0.8 + rnd(0.02) : 0);\ntag['FIL/Level'] = Math.round(clamp(s.prod, 0, 100)); tag['FIL/Rate'] = Math.round(on('FIL') ? s.rate : 0);\ntag['CAP/Rate'] = Math.round(on('CAP') ? s.rate : 0); tag['CAP/Torque'] = Math.round(on('CAP') ? 52 + rnd(6) + (bad('CAP') ? 40 : 0) : bad('CAP') ? 96 : 0);\ntag['LAB/Rate'] = Math.round(on('LAB') ? s.rate : 0); tag['LAB/Labels'] = Math.round(clamp(s.labels, 0, 100));\ntag['PCK/Stroke'] = on('PCK') ? r1(0.5 + 0.5 * Math.sin(t * 1.7)) : 0; tag['PCK/Cases'] = Math.floor(cur.good / 12);\ntag['RJ/Stroke'] = r1(s.rjs); tag['RJ/Count'] = Math.round(cur.rej);\n\n// ---- alarms: high reject rate (the faults raise and clear in the state machine)\nconst was = !!s.al.rej, hi = was ? s.rr > 0.025 : s.rr > 0.04;\ns.al.rej = hi;\nif (hi !== was) alarms.push({ payload: hi ? { id: 'rej', severity: 'major', text: `Reject rate high (${r1(s.rr * 100)} %)` } : { id: 'rej', active: false } });\n\n// ---- shift table (replace), downtime log (append), downtime by reason (replace), OEE trend, dropdown reset\nconst shifts = [rowOf(cur, letter(cur.n) + ' (now)'), ...s.hist.slice().reverse()];\nconst pie = s.dirty || first ? { payload: { ...s.dt } } : null; s.dirty = false;\nif (first) {\n  const seed = [['Changeover', 'Stop', 95], ['Jam at capper', 'Fault', 60], ['Out of labels', 'Fault', 40], ['Product shortage', 'Fault', 25]];\n  dtRows.unshift({ payload: [] }, ...seed.map(([reason, type, seconds], i) => ({ payload: { time: now - (4 - i) * 150000, reason, type, seconds } })));\n}\nconst trend = [['OEE', m.oee], ['Availability', m.a], ['Performance', m.p], ['Quality', m.q]].map(([topic, v]) => ({ topic, payload: r1(v) }));\nconst clearPick = first || closed ? { payload: null } : null;\nreturn [{ payload: tag }, alarms, { payload: shifts }, dtRows, pie, trend, clearPick];\n",
+    "outputs": 7,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 420,
+    "y": 340,
+    "wires": [
+      ["ex_pk_tags"],
+      ["ex_pk_alarms"],
+      ["ex_pk_shifts"],
+      ["ex_pk_downtime"],
+      ["ex_pk_pie"],
+      ["ex_pk_ch_oee"],
+      ["ex_pk_reason"]
+    ],
+    "g": "ex_pk_g_sim"
+  },
+  {
+    "id": "ex_pk_tags",
+    "type": "tessera-tags",
+    "z": "ex_pk_tab",
+    "name": "PK",
+    "staleTimeout": 5,
+    "deadband": 0,
+    "aliases": [],
+    "tagList": [
+      {
+        "name": "Line/State",
+        "type": "string",
+        "description": "Line: line state: STOPPED, STARTING, RUNNING, STOPPING or FAULT"
+      },
+      {
+        "name": "Line/Running",
+        "type": "boolean",
+        "description": "Line: line running"
+      },
+      {
+        "name": "Line/Speed",
+        "type": "number",
+        "unit": "units/min",
+        "description": "Line: line speed"
+      },
+      {
+        "name": "Line/Target",
+        "type": "number",
+        "unit": "units/min",
+        "description": "Line: ideal speed"
+      },
+      {
+        "name": "Line/Good",
+        "type": "number",
+        "description": "Line: good units this shift"
+      },
+      {
+        "name": "Line/Rejects",
+        "type": "number",
+        "description": "Line: rejected units this shift"
+      },
+      {
+        "name": "Line/Total",
+        "type": "number",
+        "description": "Line: units produced this shift"
+      },
+      {
+        "name": "Line/OEE",
+        "type": "number",
+        "unit": "%",
+        "description": "Line: OEE of the shift"
+      },
+      {
+        "name": "Line/Avail",
+        "type": "number",
+        "unit": "%",
+        "description": "Line: availability of the shift"
+      },
+      {
+        "name": "Line/Perf",
+        "type": "number",
+        "unit": "%",
+        "description": "Line: performance of the shift"
+      },
+      {
+        "name": "Line/Quality",
+        "type": "number",
+        "unit": "%",
+        "description": "Line: quality of the shift"
+      },
+      {
+        "name": "Line/RejectRate",
+        "type": "number",
+        "unit": "%",
+        "description": "Line: recent reject rate"
+      },
+      {
+        "name": "Light/Red",
+        "type": "boolean",
+        "description": "Line: stack light, red"
+      },
+      {
+        "name": "Light/Amber",
+        "type": "boolean",
+        "description": "Line: stack light, amber"
+      },
+      {
+        "name": "Light/Green",
+        "type": "boolean",
+        "description": "Line: stack light, green"
+      },
+      {
+        "name": "Shift/Progress",
+        "type": "number",
+        "unit": "%",
+        "description": "Line: shift progress"
+      },
+      {
+        "name": "Shift/Down",
+        "type": "number",
+        "unit": "min",
+        "description": "Line: downtime this shift"
+      },
+      {
+        "name": "Stop/Info",
+        "type": "string",
+        "description": "Line: open stop and its reason"
+      },
+      {
+        "name": "Stop/Seconds",
+        "type": "number",
+        "unit": "s",
+        "description": "Line: duration of the open stop"
+      },
+      {
+        "name": "OUT/Run",
+        "type": "boolean",
+        "description": "Outfeed conveyor: running"
+      },
+      {
+        "name": "OUT/Fault",
+        "type": "boolean",
+        "description": "Outfeed conveyor: tripped"
+      },
+      {
+        "name": "PCK/Run",
+        "type": "boolean",
+        "description": "Packer: running"
+      },
+      {
+        "name": "PCK/Fault",
+        "type": "boolean",
+        "description": "Packer: tripped"
+      },
+      {
+        "name": "LAB/Run",
+        "type": "boolean",
+        "description": "Labeler: running"
+      },
+      {
+        "name": "LAB/Fault",
+        "type": "boolean",
+        "description": "Labeler: tripped"
+      },
+      {
+        "name": "CAP/Run",
+        "type": "boolean",
+        "description": "Capper: running"
+      },
+      {
+        "name": "CAP/Fault",
+        "type": "boolean",
+        "description": "Capper: tripped"
+      },
+      {
+        "name": "FIL/Run",
+        "type": "boolean",
+        "description": "Filler: running"
+      },
+      {
+        "name": "FIL/Fault",
+        "type": "boolean",
+        "description": "Filler: tripped"
+      },
+      {
+        "name": "INF/Run",
+        "type": "boolean",
+        "description": "Infeed conveyor: running"
+      },
+      {
+        "name": "INF/Fault",
+        "type": "boolean",
+        "description": "Infeed conveyor: tripped"
+      },
+      {
+        "name": "INF/Speed",
+        "type": "number",
+        "unit": "m/s",
+        "description": "Infeed conveyor: belt speed"
+      },
+      {
+        "name": "OUT/Speed",
+        "type": "number",
+        "unit": "m/s",
+        "description": "Outfeed conveyor: belt speed"
+      },
+      {
+        "name": "FIL/Level",
+        "type": "number",
+        "unit": "%",
+        "description": "Filler: product tank level"
+      },
+      {
+        "name": "FIL/Rate",
+        "type": "number",
+        "unit": "units/min",
+        "description": "Filler: rate"
+      },
+      {
+        "name": "CAP/Rate",
+        "type": "number",
+        "unit": "units/min",
+        "description": "Capper: rate"
+      },
+      {
+        "name": "CAP/Torque",
+        "type": "number",
+        "unit": "%",
+        "description": "Capper: torque"
+      },
+      {
+        "name": "LAB/Rate",
+        "type": "number",
+        "unit": "units/min",
+        "description": "Labeler: rate"
+      },
+      {
+        "name": "LAB/Labels",
+        "type": "number",
+        "unit": "%",
+        "description": "Labeler: label roll left"
+      },
+      {
+        "name": "PCK/Stroke",
+        "type": "number",
+        "description": "Packer: stroke, 0 to 1"
+      },
+      {
+        "name": "PCK/Cases",
+        "type": "number",
+        "description": "Packer: cases packed this shift"
+      },
+      {
+        "name": "RJ/Stroke",
+        "type": "number",
+        "description": "Reject station: stroke, 0 to 1"
+      },
+      {
+        "name": "RJ/Count",
+        "type": "number",
+        "description": "Reject station: units rejected this shift"
+      }
+    ],
+    "x": 700,
+    "y": 160,
+    "wires": [],
+    "g": "ex_pk_g_sim"
+  },
+  {
+    "id": "ex_pk_control",
+    "type": "function",
+    "z": "ex_pk_tab",
+    "name": "Line control (replace with PLC writes)",
+    "func": "// Every operator action of the line ends here: Start, Stop and Reset (the buttons of the OEE page and the command items of\n// the line screen), the \"Auto restart\" switch, the stop-reason dropdown and 'init' (the inject at start).\n// The state machine is in the simulator: this node only checks the request against the line state and leaves it there.\nconst cfg = flow.get('pkCfg') || { auto: true };\nflow.set('pkCfg', cfg);\nif (msg.topic === 'init') return [null, { payload: cfg.auto }]; // show the starting value of the switch\nconst s = flow.get('pk');\nif (!s) return null;\nconst p = msg.payload;\nconst toast = (text, title, type) => [{ payload: text, ui: { type: type || 'warning', title }, _client: msg._client }, null]; // only to the browser that asked\nif (msg.topic === 'auto') { cfg.auto = !!p; return null; }\nif (msg.topic === 'reason') { // the reason of the stop in progress, or of the next one\n  if (s.open) s.open.reason = p; else if (p) { s.pick = p; return toast('Kept for the next stop.', 'No stop in progress', 'info'); }\n  return null;\n}\nconst what = typeof p === 'string' ? p : p && p.item; // the synoptic's command items send { item: 'start' | 'stop' | 'reset' }\nif (what === 'start') {\n  if (s.line === 'FAULT') return toast('Reset the fault first.', 'Cannot start the line');\n  if (s.line === 'STOPPED') s.req = 'start';\n} else if (what === 'stop') {\n  if (s.line === 'RUNNING' || s.line === 'STARTING') s.req = 'stop';\n} else if (what === 'reset') {\n  if (s.line !== 'FAULT') return toast('The line has no fault.', 'Nothing to reset', 'info');\n  s.req = 'reset';\n}\n// WITH A REAL PLC: write the command bit (a Modbus write or an OPC UA write of the Start, Stop and Reset bits, usually a pulse)\n// and keep the guard above if the PLC does not refuse by itself.\nreturn null;",
+    "outputs": 2,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 2040,
+    "y": 420,
+    "wires": [["ex_pk_notify"], ["ex_pk_auto"]],
+    "g": "ex_pk_g_control"
+  },
+  {
+    "id": "ex_pk_notify",
+    "type": "tessera-notification",
+    "z": "ex_pk_tab",
+    "name": "",
+    "kind": "toast",
+    "level": "warning",
+    "title": "",
+    "timeout": 6,
+    "position": "top-right",
+    "okLabel": "OK",
+    "cancelLabel": "Cancel",
+    "topic": "",
+    "x": 2300,
+    "y": 400,
+    "wires": [],
+    "g": "ex_pk_g_control"
+  },
+  {
+    "id": "ex_pk_init",
+    "type": "inject",
+    "z": "ex_pk_tab",
+    "name": "start values",
+    "props": [
+      {
+        "p": "payload"
+      },
+      {
+        "p": "topic",
+        "vt": "str"
+      }
+    ],
+    "topic": "init",
+    "payload": "init",
+    "payloadType": "str",
+    "repeat": "",
+    "crontab": "",
+    "once": true,
+    "onceDelay": 0.5,
+    "x": 1860,
+    "y": 520,
+    "wires": [["ex_pk_control"]],
+    "g": "ex_pk_g_control"
+  },
+  {
+    "id": "ex_pk_trip",
+    "type": "function",
+    "z": "ex_pk_tab",
+    "name": "Simulate a capper jam",
+    "func": "// The \"Simulate a capper jam\" button lands here. A real line jams by itself: delete this node and the button.\nconst s = flow.get('pk');\nif (s && s.line === 'RUNNING') s.trip = true;\nreturn null;",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 2040,
+    "y": 620,
+    "wires": [[]],
+    "g": "ex_pk_g_control"
+  },
+  {
+    "id": "ex_pk_c_main",
+    "type": "comment",
+    "z": "ex_pk_tab",
+    "name": "Packaging line: OEE, counters and a line state machine (read me)",
+    "info": "## What this is\nA bottle packaging line (infeed → filler → capper → labeler → packer → outfeed, with a rejector) with its **state machine**, **OEE**, counters, shift table and downtime reasons, simulated by a function node so it runs without a PLC. A demo **shift lasts 15 minutes**.\n\n## Pages (all in the top bar)\n- **Packaging line** (`/tessera/#/pk-line`): the line in the *Process screen* layout: machines that start in sequence, a belt that moves with the speed, the rejector that pushes, the stack light, the counters, and **Start line / Stop line / Reset fault** as command items. Two text links open the other pages.\n- **Packaging · OEE**: **OEE** gauge with **availability, performance and quality**, good and reject counters, the line state, **Start / Stop / Reset** buttons, the **shift table**, the **downtime reason** dropdown, the downtime log, a pie of downtime by reason and the OEE trend.\n- **Packaging · Machines**: seven **equipment cards** (conveyors and machines with their own signals) and the line alarm list.\n\n## The state machine\n`STOPPED → STARTING → RUNNING → STOPPING → STOPPED`, and `FAULT` from RUNNING or STARTING (capper jam, out of labels, product tank low). A fault latches until **Reset** (or until a technician timer clears it after 40 s). With **Auto restart after a fault** on, the line then starts again by itself.\n\n## What to try\n1. Press **Start line** and **Stop line**: the machines start downstream first and stop upstream first. Press **Start line** during a fault: a toast says to reset first (only your browser gets it).\n2. Press **Stop line**, then pick a **reason** in the dropdown: the open stop gets that reason and appears in the downtime log, and in the pie, when the line is running again.\n3. Wait for a fault (or press **Simulate a capper jam**): the line goes to FAULT, the stack light turns red and the alarm list shows it; **Reset fault**.\n4. Watch OEE move: availability drops with every stop, performance follows the speed, quality follows the rejects.",
+    "x": 340,
+    "y": 40,
+    "wires": []
+  },
+  {
+    "id": "ex_pk_c_arch",
+    "type": "comment",
+    "z": "ex_pk_tab",
+    "name": "Architecture: the state machine lives in one place",
+    "info": "## How the data flows\n`inject (1 s)` → **Line simulator** (state machine + production model) → six outputs:\n\n1. **Tags** → one `tessera-tags` node named **PK**: the line state (`PK/Line/State`), counters, OEE and its factors, the state of every machine (`PK/CAP/Run`, `PK/CAP/Torque`…). The line synoptic, the equipment cards, the gauge, the stats and the status tile are **bound by tag**, with no input wire.\n2. **Alarms** → the alarm list; **shift rows** (replace) → the shift table; **downtime rows** (append) → the downtime log; **downtime by reason** → the pie; **OEE trend points** → the chart.\n3. The **reason dropdown** is cleared when a stop closes.\n\n**Back to the line:** Start, Stop, Reset, the auto-restart switch and the reason dropdown all go through **Line control**, which checks the request against the state and replies **only to the browser that asked** (the toast keeps `msg._client`).\n\n## OEE in three lines\nAvailability = running time / planned time. Performance = units made / units the ideal speed (120 u/min) would have made while running. Quality = good / total. OEE = A × P × Q. The simulator counts them per shift: replace the counters by the PLC's and the arithmetic stays.",
+    "x": 980,
+    "y": 40,
+    "wires": []
+  },
+  {
+    "id": "ex_pk_c_plc",
+    "type": "comment",
+    "z": "ex_pk_tab",
+    "name": "Replace the simulator with your PLC",
+    "info": "## Going live\nDelete **every tick** and **Line simulator** and put your driver in front of the **PK** node:\n\n```\n[modbus-read / opcua-client / mqtt in] → [function: build { \"Line/State\": \"RUNNING\", \"Line/Good\": 1408, \"CAP/Run\": true, … }] → [tessera-tags PK]\n```\n\n- The keys are the tag names after `PK/`. Keep them and no widget changes; use the *Aliases* table or the *source* column of the known-tags list if the PLC names differ.\n- **Counters and OEE**: send the PLC's good, reject and run-time counters and compute A, P and Q like the simulator does (or send the PLC's own OEE).\n- **State**: map the PLC's state word to `STOPPED / STARTING / RUNNING / STOPPING / FAULT`; the status tile, the synoptic rules and the stack light follow it.\n- **Alarms and downtime**: from the PLC's alarm bits (`{ id, severity, text }` / `{ id, active: false }`); when a stop closes, send the row `{ time, reason, type, seconds }` to the downtime table.\n- **Commands**: replace the body of **Line control** by write nodes (Modbus write, OPC UA write, MQTT out): the input is the same (`payload`: `'start'`, `'stop'`, `'reset'` or `{ item }`). Delete **Simulate a capper jam** and its button.",
+    "x": 1620,
+    "y": 40,
+    "wires": []
+  },
+  {
+    "id": "ex_pk_g_sim",
+    "type": "group",
+    "z": "ex_pk_tab",
+    "name": "Simulator: replace with your PLC driver",
+    "style": {
+      "label": true,
+      "stroke": "#0070b0",
+      "fill": "#0070b015"
+    },
+    "nodes": ["ex_pk_tick", "ex_pk_sim", "ex_pk_tags"],
+    "x": 60,
+    "y": 120,
+    "w": 740,
+    "h": 260
+  },
+  {
+    "id": "ex_pk_g_oee",
+    "type": "group",
+    "z": "ex_pk_tab",
+    "name": "Packaging · OEE page",
+    "style": {
+      "label": true,
+      "stroke": "#3f8f5f",
+      "fill": "#3f8f5f15"
+    },
+    "nodes": [
+      "ex_pk_gauge_oee",
+      "ex_pk_st_a",
+      "ex_pk_st_p",
+      "ex_pk_st_q",
+      "ex_pk_st_good",
+      "ex_pk_st_rej",
+      "ex_pk_st_rate",
+      "ex_pk_state",
+      "ex_pk_shift",
+      "ex_pk_st_down",
+      "ex_pk_b_start",
+      "ex_pk_b_stop",
+      "ex_pk_b_reset",
+      "ex_pk_auto",
+      "ex_pk_reason",
+      "ex_pk_st_stop",
+      "ex_pk_shifts",
+      "ex_pk_pie",
+      "ex_pk_ch_oee",
+      "ex_pk_downtime"
+    ],
+    "x": 900,
+    "y": 200,
+    "w": 720,
+    "h": 440
+  },
+  {
+    "id": "ex_pk_g_machines",
+    "type": "group",
+    "z": "ex_pk_tab",
+    "name": "Packaging · Machines page",
+    "style": {
+      "label": true,
+      "stroke": "#8f6f3f",
+      "fill": "#8f6f3f15"
+    },
+    "nodes": [
+      "ex_pk_eq_inf",
+      "ex_pk_eq_fil",
+      "ex_pk_eq_cap",
+      "ex_pk_eq_lab",
+      "ex_pk_eq_pck",
+      "ex_pk_eq_rj",
+      "ex_pk_eq_out",
+      "ex_pk_alarms",
+      "ex_pk_b_trip"
+    ],
+    "x": 900,
+    "y": 720,
+    "w": 720,
+    "h": 200
+  },
+  {
+    "id": "ex_pk_g_line",
+    "type": "group",
+    "z": "ex_pk_tab",
+    "name": "Packaging line page (Process screen)",
+    "style": {
+      "label": true,
+      "stroke": "#8f3f6f",
+      "fill": "#8f3f6f15"
+    },
+    "nodes": ["ex_pk_syn_line"],
+    "x": 900,
+    "y": 960,
+    "w": 200,
+    "h": 80
+  },
+  {
+    "id": "ex_pk_g_control",
+    "type": "group",
+    "z": "ex_pk_tab",
+    "name": "Line control and test button",
+    "style": {
+      "label": true,
+      "stroke": "#a03030",
+      "fill": "#a0303015"
+    },
+    "nodes": ["ex_pk_control", "ex_pk_notify", "ex_pk_init", "ex_pk_trip"],
+    "x": 1760,
+    "y": 360,
+    "w": 640,
+    "h": 300
+  }
+]

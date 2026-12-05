@@ -1,0 +1,596 @@
+[
+  {
+    "id": "ex_hsynb_tab",
+    "type": "tab",
+    "label": "Synoptic basics"
+  },
+  {
+    "id": "ex_hsynb_base",
+    "type": "tessera-base",
+    "title": "Tessera examples",
+    "path": "tessera",
+    "theme": "dark",
+    "accent": "teal",
+    "nav": "topbar",
+    "gridCols": 12,
+    "rowHeight": 104
+  },
+  {
+    "id": "ex_hsynb_page",
+    "type": "tessera-page",
+    "base": "ex_hsynb_base",
+    "title": "Synoptic basics",
+    "path": "h-synoptic-basics",
+    "order": 41,
+    "layout": "grid"
+  },
+  {
+    "id": "ex_hsynb_c1",
+    "type": "comment",
+    "name": "Synoptic basics: symbols, auto-routed pipes, value labels and rules on one diagram, in the Tessera theme and in ISA-101",
+    "info": "## What this shows\nOne **synoptic** draws a process diagram as SVG. This one has two tanks, a pump and a control valve from the symbol library (`core/tank`, `core/pump`, `core/valve`), and **pipes** that join their ports. Every element is bound to a tag of the `tessera-tags` node **HSYN1**, fed by a simulator:\n\n- the **tank levels** fill the tanks; **rules** turn T-101 orange above 75 % and a blinking red above 90 %, and T-102 yellow below 30 %;\n- **pump and valve** states animate (the rotor spins, the valve opens) and the pipes **flow** while their tag is on;\n- a **text** shows *P-101 running* or *stopped* and a **value** label shows the flow, both chosen by rules (the flow turns yellow from 13 m³/h).\n\nThe same diagram is shown twice: on the left in the default **Tessera** theme (process items in the accent, machinery in a second color, red and orange only for alarms), on the right in **ISA-101** (grey while everything is normal, color only for what needs attention). It differs only in `canvas.theme`.\n\n## How to try it\nDeploy and open `/tessera/#/h-synoptic-basics`. T-101 swings slowly between 13 and 97 % (about 75 s), so the rules fire by themselves; **Force overflow** holds it at 96 % for 12 s. When T-101 is low, the pump stops and its pipes empty.\n\n## How it is built\nDraw it in the visual builder: select the synoptic and press **Edit synoptic** (symbol palette, pipes that route themselves, tags dragged onto a symbol). The diagram is plain JSON in the node's *Diagram* field. Pipes store `from`/`to` ports and their points.",
+    "x": 400,
+    "y": 40,
+    "wires": [],
+    "z": "ex_hsynb_tab"
+  },
+  {
+    "id": "ex_hsynb_tick",
+    "type": "inject",
+    "name": "every 1 s",
+    "props": [],
+    "repeat": "1",
+    "once": true,
+    "onceDelay": "0.5",
+    "topic": "",
+    "x": 140,
+    "y": 120,
+    "wires": [["ex_hsynb_sim"]],
+    "z": "ex_hsynb_tab"
+  },
+  {
+    "id": "ex_hsynb_sim",
+    "type": "function",
+    "name": "simulated tank farm",
+    "func": "// Keys of the tags node HSYN1. T-101 swings 13..97 % (period ~75 s); the pump runs while it is above 35 %,\n// the valve follows the pump. The button holds T-101 at 96 % for 12 ticks so the blinking alarm shows at once.\nif (msg.topic === 'overflow') { context.set('over', 12); return null; }\nconst n = (context.get('n') || 0) + 1;\ncontext.set('n', n);\nconst over = context.get('over') || 0;\nif (over > 0) context.set('over', over - 1);\nconst t1 = over > 0 ? 96 : +(55 + 42 * Math.sin(n / 12)).toFixed(1);\nconst run = t1 > 35;\nreturn { payload: {\n  T101_Level: t1,\n  T102_Level: +(50 + 30 * Math.sin(n / 9 + 1)).toFixed(1),\n  P101_Run: run,\n  P101_Flow: run ? +(11 + 3 * Math.sin(n / 2)).toFixed(1) : 0,\n  V101_Open: run,\n} };",
+    "outputs": 1,
+    "x": 380,
+    "y": 120,
+    "wires": [["ex_hsynb_tags"]],
+    "z": "ex_hsynb_tab"
+  },
+  {
+    "id": "ex_hsynb_tags",
+    "type": "tessera-tags",
+    "name": "HSYN1",
+    "staleTimeout": 5,
+    "deadband": 0,
+    "aliases": [],
+    "tagList": [],
+    "x": 600,
+    "y": 120,
+    "wires": [],
+    "z": "ex_hsynb_tab"
+  },
+  {
+    "id": "ex_hsynb_syn",
+    "type": "tessera-synoptic",
+    "page": "ex_hsynb_page",
+    "order": 0,
+    "col": 0,
+    "row": 0,
+    "width": 6,
+    "height": 4,
+    "region": "main",
+    "label": "Tessera theme (default)",
+    "topic": "synoptic",
+    "diagram": {
+      "v": 1,
+      "canvas": {
+        "w": 540,
+        "h": 310,
+        "grid": 10,
+        "theme": "classic"
+      },
+      "items": [
+        {
+          "id": "title",
+          "type": "text",
+          "x": 20,
+          "y": 20,
+          "text": "Tank farm"
+        },
+        {
+          "id": "t101",
+          "type": "symbol",
+          "sym": "core/tank",
+          "x": 20,
+          "y": 40,
+          "w": 80,
+          "h": 120,
+          "bind": {
+            "level": {
+              "tag": "HSYN1/T101_Level",
+              "span": [0, 100],
+              "rules": [
+                {
+                  "op": "ge",
+                  "v": 90,
+                  "set": {
+                    "color": "alarm-1",
+                    "blink": true
+                  }
+                },
+                {
+                  "op": "ge",
+                  "v": 75,
+                  "set": {
+                    "color": "alarm-3"
+                  }
+                }
+              ]
+            },
+            "value": {
+              "tag": "HSYN1/T101_Level",
+              "fmt": {
+                "dec": 0,
+                "unit": "%"
+              }
+            }
+          }
+        },
+        {
+          "id": "n101",
+          "type": "text",
+          "x": 110,
+          "y": 70,
+          "text": "T-101"
+        },
+        {
+          "id": "p101",
+          "type": "symbol",
+          "sym": "core/pump",
+          "x": 150,
+          "y": 150,
+          "w": 80,
+          "h": 90,
+          "bind": {
+            "running": {
+              "tag": "HSYN1/P101_Run"
+            }
+          }
+        },
+        {
+          "id": "v101",
+          "type": "symbol",
+          "sym": "core/valve",
+          "x": 270,
+          "y": 60,
+          "w": 60,
+          "h": 70,
+          "bind": {
+            "open": {
+              "tag": "HSYN1/V101_Open"
+            }
+          }
+        },
+        {
+          "id": "t102",
+          "type": "symbol",
+          "sym": "core/tank",
+          "x": 410,
+          "y": 150,
+          "w": 80,
+          "h": 120,
+          "bind": {
+            "level": {
+              "tag": "HSYN1/T102_Level",
+              "span": [0, 100],
+              "rules": [
+                {
+                  "op": "lt",
+                  "v": 30,
+                  "set": {
+                    "color": "warn"
+                  }
+                }
+              ]
+            },
+            "value": {
+              "tag": "HSYN1/T102_Level",
+              "fmt": {
+                "dec": 0,
+                "unit": "%"
+              }
+            }
+          }
+        },
+        {
+          "id": "n102",
+          "type": "text",
+          "x": 500,
+          "y": 200,
+          "text": "T-102"
+        },
+        {
+          "id": "pi1",
+          "type": "pipe",
+          "kind": "pipe",
+          "pts": [
+            [60, 160],
+            [60, 200],
+            [150, 200]
+          ],
+          "from": ["t101", "out"],
+          "to": ["p101", "in"],
+          "bind": {
+            "flow": {
+              "tag": "HSYN1/P101_Run"
+            }
+          }
+        },
+        {
+          "id": "pi2",
+          "type": "pipe",
+          "kind": "pipe",
+          "pts": [
+            [216, 155],
+            [216, 110],
+            [270, 110]
+          ],
+          "from": ["p101", "out"],
+          "to": ["v101", "in"],
+          "bind": {
+            "flow": {
+              "tag": "HSYN1/P101_Run"
+            }
+          }
+        },
+        {
+          "id": "pi3",
+          "type": "pipe",
+          "kind": "pipe",
+          "pts": [
+            [330, 110],
+            [450, 110],
+            [450, 150]
+          ],
+          "from": ["v101", "out"],
+          "to": ["t102", "in"],
+          "bind": {
+            "flow": {
+              "tag": "HSYN1/V101_Open"
+            }
+          }
+        },
+        {
+          "id": "state",
+          "type": "text",
+          "x": 150,
+          "y": 262,
+          "text": "P-101",
+          "bind": {
+            "text": {
+              "tag": "HSYN1/P101_Run",
+              "rules": [
+                {
+                  "op": "eq",
+                  "v": true,
+                  "set": {
+                    "color": "ok",
+                    "text": "P-101 running"
+                  }
+                },
+                {
+                  "set": {
+                    "color": "muted",
+                    "text": "P-101 stopped"
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "flow",
+          "type": "value",
+          "x": 150,
+          "y": 286,
+          "bind": {
+            "value": {
+              "tag": "HSYN1/P101_Flow",
+              "fmt": {
+                "dec": 1,
+                "unit": "m³/h"
+              },
+              "rules": [
+                {
+                  "op": "ge",
+                  "v": 13,
+                  "set": {
+                    "color": "warn"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "x": 760,
+    "y": 120,
+    "wires": [],
+    "z": "ex_hsynb_tab"
+  },
+  {
+    "id": "ex_hsynb_isa",
+    "type": "tessera-synoptic",
+    "page": "ex_hsynb_page",
+    "order": 1,
+    "col": 6,
+    "row": 0,
+    "width": 6,
+    "height": 4,
+    "region": "main",
+    "label": "ISA-101",
+    "topic": "synoptic",
+    "diagram": {
+      "v": 1,
+      "canvas": {
+        "w": 540,
+        "h": 310,
+        "grid": 10,
+        "theme": "isa101"
+      },
+      "items": [
+        {
+          "id": "title",
+          "type": "text",
+          "x": 20,
+          "y": 20,
+          "text": "Tank farm"
+        },
+        {
+          "id": "t101",
+          "type": "symbol",
+          "sym": "core/tank",
+          "x": 20,
+          "y": 40,
+          "w": 80,
+          "h": 120,
+          "bind": {
+            "level": {
+              "tag": "HSYN1/T101_Level",
+              "span": [0, 100],
+              "rules": [
+                {
+                  "op": "ge",
+                  "v": 90,
+                  "set": {
+                    "color": "alarm-1",
+                    "blink": true
+                  }
+                },
+                {
+                  "op": "ge",
+                  "v": 75,
+                  "set": {
+                    "color": "alarm-3"
+                  }
+                }
+              ]
+            },
+            "value": {
+              "tag": "HSYN1/T101_Level",
+              "fmt": {
+                "dec": 0,
+                "unit": "%"
+              }
+            }
+          }
+        },
+        {
+          "id": "n101",
+          "type": "text",
+          "x": 110,
+          "y": 70,
+          "text": "T-101"
+        },
+        {
+          "id": "p101",
+          "type": "symbol",
+          "sym": "core/pump",
+          "x": 150,
+          "y": 150,
+          "w": 80,
+          "h": 90,
+          "bind": {
+            "running": {
+              "tag": "HSYN1/P101_Run"
+            }
+          }
+        },
+        {
+          "id": "v101",
+          "type": "symbol",
+          "sym": "core/valve",
+          "x": 270,
+          "y": 60,
+          "w": 60,
+          "h": 70,
+          "bind": {
+            "open": {
+              "tag": "HSYN1/V101_Open"
+            }
+          }
+        },
+        {
+          "id": "t102",
+          "type": "symbol",
+          "sym": "core/tank",
+          "x": 410,
+          "y": 150,
+          "w": 80,
+          "h": 120,
+          "bind": {
+            "level": {
+              "tag": "HSYN1/T102_Level",
+              "span": [0, 100],
+              "rules": [
+                {
+                  "op": "lt",
+                  "v": 30,
+                  "set": {
+                    "color": "warn"
+                  }
+                }
+              ]
+            },
+            "value": {
+              "tag": "HSYN1/T102_Level",
+              "fmt": {
+                "dec": 0,
+                "unit": "%"
+              }
+            }
+          }
+        },
+        {
+          "id": "n102",
+          "type": "text",
+          "x": 500,
+          "y": 200,
+          "text": "T-102"
+        },
+        {
+          "id": "pi1",
+          "type": "pipe",
+          "kind": "pipe",
+          "pts": [
+            [60, 160],
+            [60, 200],
+            [150, 200]
+          ],
+          "from": ["t101", "out"],
+          "to": ["p101", "in"],
+          "bind": {
+            "flow": {
+              "tag": "HSYN1/P101_Run"
+            }
+          }
+        },
+        {
+          "id": "pi2",
+          "type": "pipe",
+          "kind": "pipe",
+          "pts": [
+            [216, 155],
+            [216, 110],
+            [270, 110]
+          ],
+          "from": ["p101", "out"],
+          "to": ["v101", "in"],
+          "bind": {
+            "flow": {
+              "tag": "HSYN1/P101_Run"
+            }
+          }
+        },
+        {
+          "id": "pi3",
+          "type": "pipe",
+          "kind": "pipe",
+          "pts": [
+            [330, 110],
+            [450, 110],
+            [450, 150]
+          ],
+          "from": ["v101", "out"],
+          "to": ["t102", "in"],
+          "bind": {
+            "flow": {
+              "tag": "HSYN1/V101_Open"
+            }
+          }
+        },
+        {
+          "id": "state",
+          "type": "text",
+          "x": 150,
+          "y": 262,
+          "text": "P-101",
+          "bind": {
+            "text": {
+              "tag": "HSYN1/P101_Run",
+              "rules": [
+                {
+                  "op": "eq",
+                  "v": true,
+                  "set": {
+                    "color": "ok",
+                    "text": "P-101 running"
+                  }
+                },
+                {
+                  "set": {
+                    "color": "muted",
+                    "text": "P-101 stopped"
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "flow",
+          "type": "value",
+          "x": 150,
+          "y": 286,
+          "bind": {
+            "value": {
+              "tag": "HSYN1/P101_Flow",
+              "fmt": {
+                "dec": 1,
+                "unit": "m³/h"
+              },
+              "rules": [
+                {
+                  "op": "ge",
+                  "v": 13,
+                  "set": {
+                    "color": "warn"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "x": 760,
+    "y": 160,
+    "wires": [],
+    "z": "ex_hsynb_tab"
+  },
+  {
+    "id": "ex_hsynb_over",
+    "type": "tessera-button",
+    "page": "ex_hsynb_page",
+    "order": 2,
+    "col": 0,
+    "row": 4,
+    "width": 3,
+    "height": 1,
+    "region": "main",
+    "label": "Force overflow",
+    "topic": "overflow",
+    "payload": "go",
+    "payloadType": "str",
+    "variant": "outline",
+    "color": "danger",
+    "x": 760,
+    "y": 200,
+    "wires": [["ex_hsynb_sim"]],
+    "z": "ex_hsynb_tab"
+  }
+]
