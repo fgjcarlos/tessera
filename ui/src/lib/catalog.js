@@ -1404,6 +1404,24 @@ const NO_TAG = ['section', 'notification', 'button', 'synoptic', 'equipment'];
 // Added to FIELDS here, after every widget's own list is built, rather than repeated in each of them.
 for (const [type, fields] of Object.entries(FIELDS)) if (!NO_TAG.includes(type)) fields.push(tagField);
 
+// Keep the last value across a Node-RED restart (#83): a node config value, not a prop (the dashboard never reads it).
+// '' inherits the dashboard default (`persistDefault` of tessera-base), 'yes' keeps, 'no' never keeps. No option for a
+// notification: it has no state of its own. Mirrors the `persist` default of every widget's registerType in nodes/*.html.
+const NO_PERSIST = ['notification'];
+const persistField = {
+  key: 'persist',
+  label: 'Keep last value after restart',
+  type: 'select',
+  group: 'Behaviour',
+  config: true,
+  options: [
+    { value: '', label: 'Default (dashboard)' },
+    { value: 'yes', label: 'Keep' },
+    { value: 'no', label: "Don't keep" },
+  ],
+};
+for (const [type, fields] of Object.entries(FIELDS)) if (!NO_PERSIST.includes(type)) fields.push(persistField);
+
 export const PAYLOAD_TYPES = [
   { value: 'str', label: 'text' },
   { value: 'num', label: 'number' },

@@ -32,7 +32,7 @@ test('section (#106): a layout widget in the core set, geometry only', async () 
   assert.deepEqual(s.props, { label: 'Section', icon: '', background: 'none', border: true });
   assert.deepEqual(
     FIELDS.section.map((field) => field.key),
-    ['label', 'icon', 'background', 'border'],
+    ['label', 'icon', 'background', 'border', 'persist'],
   );
 });
 
@@ -47,7 +47,7 @@ test('synoptic (#112): the hmi category, set tessera-hmi, minimal fields, and a 
   assert.ok(s.messages.input && s.messages.output);
   assert.deepEqual(
     FIELDS.synoptic.map((f) => f.key),
-    ['label', 'topic', 'zoom'],
+    ['label', 'topic', 'zoom', 'persist'],
   );
   assert.equal(newWidget('synoptic', 'p1', 'new-1').props.diagram, undefined, 'the diagram is not a catalog prop');
   const r = cleanDiagram(SAMPLE_DIAGRAM);
@@ -69,7 +69,7 @@ test('equipment (#118 spike): the hmi category and set, a prefix and kind to edi
   assert.ok(e.messages.input && e.messages.output);
   assert.deepEqual(
     FIELDS.equipment.map((f) => f.key),
-    ['label', 'kind', 'symbol', 'prefix', 'tags', 'theme', 'topic'],
+    ['label', 'kind', 'symbol', 'prefix', 'tags', 'theme', 'topic', 'persist'],
   );
   assert.deepEqual(newWidget('equipment', 'p1', 'new-1').props, {
     label: 'T101',

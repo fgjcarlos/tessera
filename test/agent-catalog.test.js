@@ -91,6 +91,35 @@ test('tag (#158): an optional config key of every grid widget, and the tessera-t
   assert.ok(c.nodeSets.sets.find((s) => s.core).types.includes('tessera-tags'));
 });
 
+// #83: the config key `persist` is '' (inherit the dashboard default, `persistDefault` of tessera-base), 'yes' or
+// 'no'. No `persist` for a notification: it has no state of its own, it shows messages and dismisses them.
+const NO_PERSIST = ['notification'];
+
+test('persist (#83): a Keep last value option on every widget, off by default for inputs', async () => {
+  const { buildCatalog } = await load();
+  const c = JSON.parse(JSON.stringify(await buildCatalog()));
+  assert.deepEqual(c.app.config.persistDefault, { default: true }, 'the dashboard default is on');
+  for (const w of c.widgets) {
+    if (NO_PERSIST.includes(w.type)) {
+      assert.equal('persist' in w.config, false, `${w.type}: no persist`);
+      assert.equal(
+        w.fields.some((f) => f.prop === 'persist'),
+        false,
+        `${w.type}: no persist field`,
+      );
+      continue;
+    }
+    // a form, an input or a dropdown hold what the operator typed there, not a plant value
+    assert.deepEqual(w.config.persist, { default: w.category === 'inputs' ? 'no' : '' }, `${w.type}: persist default`);
+    const f = w.fields.find((f) => f.prop === 'persist');
+    assert.deepEqual(
+      [f.config, f.type, f.label, f.configOnly, f.options.map((o) => o.value)],
+      ['persist', 'select', 'Keep last value after restart', true, ['', 'yes', 'no']],
+      `${w.type}: persist field`,
+    );
+  }
+});
+
 test('synoptic (#112): in the hmi set, no `tag`, a diagram object in its config, messages for input and commands', async () => {
   const { buildCatalog } = await load();
   const c = JSON.parse(JSON.stringify(await buildCatalog()));
@@ -103,7 +132,7 @@ test('synoptic (#112): in the hmi set, no `tag`, a diagram object in its config,
   assert.equal('tag' in w.config, false);
   assert.deepEqual(
     w.fields.map((f) => f.prop),
-    ['label', 'topic', 'zoom'],
+    ['label', 'topic', 'zoom', 'persist'],
   );
   assert.deepEqual(w.config.zoom, { default: false });
   assert.match(w.messages.input, /msg\.payload/);

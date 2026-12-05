@@ -195,8 +195,8 @@
       } else if (k === 'Tab') close();
     });
   }
-  // Tag, Region, Size, Phone and Name: the rows every widget dialog shares, rendered in place of the template's
-  // `<div data-tessera-rows></div>` (Tag only for a node whose defaults have `tag`). Node-RED fills the fields from the node BEFORE oneditprepare, so the
+  // Tag, Persist, Region, Size, Phone and Name: the rows every widget dialog shares, rendered in place of the template's
+  // `<div data-tessera-rows></div>` (Tag and Persist only for a node whose defaults have `tag` / `persist`). Node-RED fills the fields from the node BEFORE oneditprepare, so the
   // values are set here; saving reads the fields by id as for any other. `opts`: { name: false } leaves the
   // Name row to the template, { widthTitle, heightTitle } add tooltips to the Size inputs.
   const COMMON_KEYS = ['region', 'width', 'height', 'order', 'hideOn', 'phoneOrder', 'phoneHeight', 'name'];
@@ -206,15 +206,17 @@
     const regions = Object.keys(REGIONS).map((id) => '<option value="' + id + '">' + (id === 'main' ? 'Main grid' : REGIONS[id].label) + '</option>').join('');
     const devices = DEVICES.map((d) => '<option value="' + d + '">' + d + '</option>').join('');
     const hasTag = 'tag' in node._def.defaults;
+    const hasPersist = 'persist' in node._def.defaults;
     $('#dialog-form [data-tessera-rows]').replaceWith(
       (hasTag ? '<div class="form-row"><label for="node-input-tag">Tag</label><input type="text" id="node-input-tag" style="width:70%"></div>' : '') +
+      (hasPersist ? '<div class="form-row"><label for="node-input-persist">Keep last value after restart</label><select id="node-input-persist" style="width:180px"><option value="">Default (dashboard)</option><option value="yes">Keep</option><option value="no">Don\'t keep</option></select></div>' : '') +
       '<div class="form-row"><label for="node-input-region">Region</label><select id="node-input-region" style="width:180px">' + regions + '</select></div>' +
       '<div class="form-row"><label>Size</label><input type="number" id="node-input-width" style="width:70px"' + tip(opts.widthTitle) + '> × <input type="number" id="node-input-height" style="width:70px"' + tip(opts.heightTitle) + '> &nbsp; Order <input type="number" id="node-input-order" style="width:70px"></div>' +
       '<div class="form-row"><label>Phone</label>Hide on <select multiple size="' + DEVICES.length + '" id="node-input-hideOn" style="width:90px;vertical-align:middle" title="Ctrl/Cmd-click to pick both">' + devices + '</select> &nbsp; Order <input type="number" id="node-input-phoneOrder" style="width:70px" min="' + LIMITS.phoneOrder[0] + '" title="position on phones (empty: reading order)"> Rows <input type="number" id="node-input-phoneHeight" style="width:70px" min="' + LIMITS.phoneHeight[0] + '" title="height on phones (empty: same as desktop)"></div>' +
       (opts.name === false ? '' : '<div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>')
     );
     if (hasTag) tagField('node-input-tag');
-    COMMON_KEYS.concat(hasTag ? ['tag'] : []).forEach((k) => {
+    COMMON_KEYS.concat(hasTag ? ['tag'] : [], hasPersist ? ['persist'] : []).forEach((k) => {
       const $f = $('#node-input-' + k).val(node[k] == null ? '' : node[k]);
       if ($f[0].nodeName === 'INPUT') RED.text.bidi.prepareInput($f); // as the editor does for the fields it binds
     });
@@ -633,6 +635,7 @@
       css: { value: '' },
       nav: { value: 'topbar' },
       kioskDefault: { value: false },
+      persistDefault: { value: true },
       gridCols: { value: 12 },
       rowHeight: { value: 104 },
       tabletCols: { value: 0 },
@@ -708,6 +711,7 @@
       height: { value: 3 },
       label: { value: 'Section' },
       region: { value: 'main' },
+      persist: { value: '' },
       background: { value: 'none' },
       border: { value: true },
       uiIcon: { value: '' },
@@ -862,6 +866,7 @@
   <div class="form-row"><label for="node-config-input-nav">Navigation</label>
     <select id="node-config-input-nav"><option value="topbar">Top bar</option><option value="sidebar">Sidebar</option><option value="sidebar-topbar">Sidebar + top bar</option></select></div>
   <div class="form-row"><label>&nbsp;</label><label for="node-config-input-kioskDefault" style="width:auto"><input type="checkbox" id="node-config-input-kioskDefault" style="width:auto"> Kiosk by default: full screen on the first click (<code>?kiosk=0</code> turns it off on a screen)</label></div>
+  <div class="form-row"><label>&nbsp;</label><label for="node-config-input-persistDefault" style="width:auto"><input type="checkbox" id="node-config-input-persistDefault" style="width:auto"> Keep the last value of every widget across a Node-RED restart (widgets can opt out)</label></div>
   <div class="form-row"><label for="node-config-input-gridCols">Grid</label><input type="number" id="node-config-input-gridCols" min="4" max="48" style="width:70px"> columns (4–48) &nbsp; rows of <input type="number" id="node-config-input-rowHeight" min="16" max="240" style="width:70px"> px (16–240)</div>
   <div class="form-row"><label for="node-config-input-tabletCols">Tablet</label><input type="number" id="node-config-input-tabletCols" min="0" max="16" style="width:70px"> columns (4–16; 0 = the desktop grid) &nbsp; <label for="node-config-input-phoneCols" style="width:auto">Phone</label> <input type="number" id="node-config-input-phoneCols" min="2" max="8" style="width:70px"> columns (2–8)</div>
   <div class="form-row"><label for="node-config-input-css" style="vertical-align:top">Custom CSS</label><textarea id="node-config-input-css" rows="4" spellcheck="false" style="width:70%;font-family:monospace" placeholder="advanced, unsupported"></textarea></div>
