@@ -940,7 +940,23 @@ test('live editing: bind a tag, see the value; edit a rule and the colour follow
   expect(await styleOf(ed, 'tank')).toBeNull();
   await expect(ed.getByRole('heading', { name: 'Canvas' })).toBeVisible(); // nothing selected: the canvas settings
   await expect(ed.getByLabel('Grid', { exact: true })).toHaveValue('10');
-  await expect(ed.getByLabel('Theme')).toHaveValue('isa101');
+  await expect(ed.getByLabel('Theme')).toHaveValue('classic'); // Tessera, the default
+  await expect(ed.locator('.cv')).toHaveAttribute('data-hmi', 'classic');
+  // the canvas draws the viewer's Tessera look: the tank in the process hue (the accent), the pump in the machine hue (--series-2)
+  const hue = (v) =>
+    ed.locator('.cv').evaluate((el, name) => {
+      const p = document.createElement('i');
+      p.style.color = `var(${name})`;
+      el.appendChild(p);
+      const c = getComputedStyle(p).color;
+      p.remove();
+      return c;
+    }, v);
+  await expect(tank.locator('[data-part="body"]').first()).toHaveCSS('stroke', await hue('--accent'));
+  await expect(ed.locator('[data-item="pump"] [data-part="body"]').first()).toHaveCSS(
+    'stroke',
+    await hue('--series-2'),
+  );
 
   // select the tank: the binding panel and the preview rows take the right pane
   await builder.mouse.click(...at(60, 90));
@@ -1067,10 +1083,10 @@ test('a pin previews a tag that has no data; the real tag then drives the pump; 
   await builder.mouse.click(...at(300, 20)); // an empty spot: deselects
   await ed.getByLabel('Grid', { exact: true }).fill('20');
   await ed.getByLabel('Grid', { exact: true }).press('Tab');
-  await ed.getByLabel('Theme').selectOption('classic');
-  await expect(ed.locator('.cv')).toHaveAttribute('data-hmi', 'classic');
-  await ed.getByRole('button', { name: 'Undo' }).click();
+  await ed.getByLabel('Theme').selectOption('isa101');
   await expect(ed.locator('.cv')).toHaveAttribute('data-hmi', 'isa101');
+  await ed.getByRole('button', { name: 'Undo' }).click();
+  await expect(ed.locator('.cv')).toHaveAttribute('data-hmi', 'classic');
   await expect(ed.getByLabel('Grid', { exact: true })).toHaveValue('20');
   expect(problems).toEqual([]);
 });

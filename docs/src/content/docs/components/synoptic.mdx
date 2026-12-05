@@ -6,13 +6,13 @@ sidebar: { order: 25 }
 
 import Demo from '../../../components/Demo.svelte';
 
-Draws a diagram (a P&ID, a mimic, a floor plan with live markers) as an SVG that scales to its tile, with optional zoom and pan. Every element is **bound to a tag** of the [tag table](/tessera/guides/tags/): a tank fills, a pump spins, a pipe flows, a value changes color, all in the browser. Style follows ISA-101: grey when everything is normal, color only when something needs attention. The widget lives in its own node set, `tessera-hmi`, which can be disabled in *Manage palette*.
+Draws a diagram (a P&ID, a mimic, a floor plan with live markers) as an SVG that scales to its tile, with optional zoom and pan. Every element is **bound to a tag** of the [tag table](/tessera/guides/tags/): a tank fills, a pump spins, a pipe flows, a value changes color, all in the browser. The default look is **Tessera** (process items in the accent, machinery in a second color, red and orange only for alarms); **ISA-101** (grey when everything is normal, color only when something needs attention) is one choice away, see [Themes](#themes). The widget lives in its own node set, `tessera-hmi`, which can be disabled in *Manage palette*.
 
 You don't have to write the diagram by hand: select the synoptic in the [builder](/tessera/builder/) and click **Edit synoptic** to draw it, with a symbol palette, pipes that route themselves and tags you drop on a symbol. See the [synoptic editor guide](/tessera/guides/synoptic-editor/). For a plant graphic, give its page the **Process screen** [layout](/tessera/concepts/layout/#process-screen): the synoptic fills the whole screen under the header, as in a SCADA, and scales to it, instead of being one tile among others in the grid. To show one machine instead of a whole plant, the [Equipment](/tessera/components/equipment/) card takes a library symbol and one tag per signal, with no diagram to draw.
 
 export const diagram = {
   v: 1,
-  canvas: { w: 360, h: 250, grid: 10, theme: 'isa101' },
+  canvas: { w: 360, h: 250, grid: 10, theme: 'classic' },
   items: [
     { id: 'title', type: 'text', x: 20, y: 18, text: 'Tank 1' },
     {
@@ -52,18 +52,18 @@ export const noData = { tags: { 'PLC1/Tank1_Level': { v: 62, q: 'bad' }, 'PLC1/P
 export const priority = (tag, n) => ({ tag, rules: [{ op: 'eq', v: 2, set: { color: `alarm-${n}`, blink: true } }, { op: 'eq', v: 1, set: { color: `alarm-${n}` } }] });
 export const marks = [
   ['P1 unacknowledged', { alarm: priority('A1', 1) }], ['P2 unacknowledged', { alarm: priority('A2', 2) }], ['P3 unacknowledged', { alarm: priority('A3', 3) }], ['P4 unacknowledged', { alarm: priority('A4', 4) }],
-  ['P1 acknowledged', { alarm: priority('K1', 1) }], ['Manual', { manual: { tag: 'Man' } }], ['Interlocked', { locked: { tag: 'Lock' } }], ['No data', { running: { tag: 'Gone' } }], ['Stale', { running: { tag: 'Old' } }],
+  ['P1 acknowledged', { alarm: priority('K1', 1) }], ['Fault', { fault: { tag: 'Flt' } }], ['Manual', { manual: { tag: 'Man' } }], ['Interlocked', { locked: { tag: 'Lock' } }], ['No data', { running: { tag: 'Gone' } }], ['Stale', { running: { tag: 'Old' } }],
 ];
 export const signature = {
   v: 1,
-  canvas: { w: 540, h: 230, grid: 10, theme: 'isa101' },
+  canvas: { w: 540, h: 230, grid: 10, theme: 'classic' },
   items: marks.flatMap(([label, bind], i) => [
     { id: `s${i}`, type: 'symbol', sym: 'core/pump', x: 20 + (i % 5) * 100, y: 15 + Math.floor(i / 5) * 105, w: 56, h: 63, bind },
     { id: `t${i}`, type: 'text', x: 20 + (i % 5) * 100, y: 88 + Math.floor(i / 5) * 105, text: label },
   ]),
 };
-export const signed = { tags: { A1: { v: 2 }, A2: { v: 2 }, A3: { v: 2 }, A4: { v: 2 }, K1: { v: 1 }, Man: { v: true }, Lock: { v: true }, Old: { v: true, q: 'stale' } } };
-export const classic = { ...diagram, canvas: { ...diagram.canvas, theme: 'classic' } };
+export const signed = { tags: { A1: { v: 2 }, A2: { v: 2 }, A3: { v: 2 }, A4: { v: 2 }, K1: { v: 1 }, Flt: { v: true }, Man: { v: true }, Lock: { v: true }, Old: { v: true, q: 'stale' } } };
+export const isa = { ...diagram, canvas: { ...diagram.canvas, theme: 'isa101' } };
 
 ### Normal: the tank fills while the pump runs
 
@@ -87,17 +87,27 @@ The same tag with `bad` quality (or no value at all): only the elements that use
 
 <Demo client:only="svelte" type="synoptic" width={440} height={2.3} props={{ label: 'Plant', diagram }} state={noData} />
 
-### State signature: priority, acknowledged, manual, interlocked
+### State signature: priority, acknowledged, fault, manual, interlocked
 
-Color only means alarm, and attention is never *only* color. A **rail** under the symbol says the rest: the number of lit segments is the priority (P1 four … P4 one), **unacknowledged** segments are solid and chase, **acknowledged** ones are outlined and still. *No data* is a dashed empty rail (and a dashed, hatched drawing), *stale* a row of fading dots, *manual* a solid rail with an **M**, *interlocked* a rail with end stops. The drawing itself only changes color, so a crowded screen stays calm.
+Color only means alarm, and attention is never *only* color. A **rail** under the symbol says the rest: the number of lit segments is the priority (P1 four … P4 one), **unacknowledged** segments are solid and chase, **acknowledged** ones are outlined and still. A symbol whose `fault` binding is on (a trip, an overload) is **in fault**: red contour and tint, a **solid red rail**, an **octagon ✖ badge** on its corner and the word **Fault** under the rail, in the Tessera and in the ISA-101 theme alike (the shape and the word are the cue, not only the red). *No data* is a dashed empty rail (and a dashed, hatched drawing), *stale* a row of fading dots, *manual* a solid rail with an **M**, *interlocked* a rail with end stops. The drawing itself only changes color, so a crowded screen stays calm.
 
 <Demo client:only="svelte" type="synoptic" width={540} height={2.3} props={{ label: 'Signature', diagram: signature }} state={signed} />
 
-Nothing here needs a new field. The **priority** is the `N` of the `alarm-N` color a rule sets, and **unacknowledged** is `blink` (a rule without `blink` is the acknowledged alarm). **Manual** and **interlocked** are two optional boolean bindings, `manual` and `locked`, that any `symbol` may have (the rail of the first one that is on is shown). Only symbols get a rail (the other items have no box). When several apply the rail shows one: alarm, then interlocked, manual, stale and no data. The rail code lives in its own chunk, downloaded when the first symbol needs it: a diagram of normal items never loads it. Running and stopped need no rail: a running symbol is tinted, a stopped one is hollow and recedes.
+Nothing here needs a new field. The **priority** is the `N` of the `alarm-N` color a rule sets, and **unacknowledged** is `blink` (a rule without `blink` is the acknowledged alarm). **Manual** and **interlocked** are two optional boolean bindings, `manual` and `locked`, that any `symbol` may have (the rail of the first one that is on is shown). Only symbols get a rail (the other items have no box). When several apply the rail shows one: alarm, then fault, interlocked, manual, stale and no data. The rail code lives in its own chunk, downloaded when the first symbol needs it: a diagram of normal items never loads it. Running and stopped need no rail: a running symbol is tinted, a stopped one is hollow and recedes.
 
-### Classic theme
+### Themes
 
-<Demo client:only="svelte" type="synoptic" width={440} height={2.3} props={{ label: 'Plant', diagram: classic, zoom: true }} state={normal} />
+`canvas.theme` is **`classic`**, the **Tessera** look and the default, or **`isa101`**. Pick it in the synoptic editor (*Theme* in the canvas settings, shown when nothing is selected) or in the diagram JSON.
+
+**Tessera** uses two hues, both tokens that follow the dashboard accent and theme (dark and light): the **process side** (vessels, heat exchangers, valves, instruments and pipes) is drawn in the accent, the **machinery** (pump, motor, fan, compressor, conveyor) in the second chart color, and shapes (rectangle, circle, line, arrow) are neutral. Red and orange are only for alarms, and a stopped or stale item loses its hue and goes grey. State never rests on color alone: it is also the rail, the glyph and the label. A pipe's **bore is filled while its `flow` runs and hollow when it does not** (a pipe without a `flow` binding keeps a quiet tint). The class of a symbol follows its library entry (`rotating` equipment is machinery); a symbol of a pack counts as machinery when its name is `pump`, `motor`, `fan`, `compressor` or `conveyor`, and as process otherwise. With an amber accent the process hue falls back to the blue chart color, so it never looks like a warning.
+
+<Demo client:only="svelte" type="synoptic" width={440} height={2.3} props={{ label: 'Plant', diagram, zoom: true }} state={normal} />
+
+**ISA-101** is the grey of control rooms: one grey for everything normal, color only when something needs attention. It stays available for those who ask for it (a 24/7 wall may prefer it).
+
+<Demo client:only="svelte" type="synoptic" width={440} height={2.3} props={{ label: 'Plant', diagram: isa, zoom: true }} state={normal} />
+
+A diagram saved before the Tessera theme keeps the `theme` it stored (`isa101` was the default then): nothing is migrated. A diagram without `theme` is Tessera.
 
 The viewer frames **what is drawn** plus a small margin, so the size of the canvas does not matter (a diagram in a corner of a big canvas still fills its tile; with a `canvas.bg` picture it shows the whole canvas). The diagram always fits the tile, also when it resizes, like a fixed operator screen: **zoom and pan are off by default**. Turn on the `zoom` property (*Zoom and pan controls*) for a large P&ID: then the wheel, pinch and the buttons at the bottom right zoom, drag pans and **double-click** on the background fits the diagram to the tile again (the demo above has it on). The motion is part of the widget: rotors spin up and coast down with inertia, levels settle with a slight overshoot, flow dots follow the value (faster with more flow), valves ease to their position, gauge needles and selector knobs turn to the value, a cylinder's piston and rod stroke with it, and colors cross-fade between states. With *reduced motion* set in the system, nothing animates: every part is drawn in its final state (a blinking element keeps its steady color).
 
@@ -117,12 +127,12 @@ There is no `tag` property: the tags come from the diagram. Size: 6×4 by defaul
 ```json
 {
   "v": 1,
-  "canvas": { "w": 1200, "h": 700, "grid": 10, "bg": "media/plant.png", "theme": "isa101" },
+  "canvas": { "w": 1200, "h": 700, "grid": 10, "bg": "media/plant.png", "theme": "classic" },
   "items": [ … ]
 }
 ```
 
-`canvas.bg` is a picture of the [media library](/tessera/guides/media-library/) behind everything (a floor plan with live markers); `theme` is `isa101` (default) or `classic`. The order of `items` is the drawing order.
+`canvas.bg` is a picture of the [media library](/tessera/guides/media-library/) behind everything (a floor plan with live markers); `theme` is `classic` (the Tessera look, the default) or `isa101` (grey), see [Themes](#themes). The order of `items` is the drawing order.
 
 | Item `type` | What | Fields |
 |---|---|---|

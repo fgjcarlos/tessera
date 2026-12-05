@@ -95,7 +95,7 @@ test('apply returns the clean diagram of the shared schema and leaves the draft 
   const r = apply(d);
   assert.equal(r.error, undefined);
   assert.equal(r.diagram.v, 1);
-  assert.deepEqual(r.diagram.canvas, { w: 1200, h: 700, grid: 10, theme: 'isa101' }, 'defaults filled in');
+  assert.deepEqual(r.diagram.canvas, { w: 1200, h: 700, grid: 10, theme: 'classic' }, 'defaults filled in');
   assert.equal(r.diagram.items[0].id, 't1');
   assert.equal(JSON.stringify(d.diagram), before, 'the draft keeps what was typed');
 });

@@ -152,7 +152,7 @@ test('cleanDiagram: the DESIGN.md example is accepted unchanged, with its distin
 test('cleanDiagram: a new node (undefined, null or {}) is an empty diagram, not an error', () => {
   for (const raw of [undefined, null, {}]) {
     const r = cleanDiagram(raw);
-    assert.deepEqual(r.diagram, { v: 1, canvas: { w: 1200, h: 700, grid: 10, theme: 'isa101' }, items: [] });
+    assert.deepEqual(r.diagram, { v: 1, canvas: { w: 1200, h: 700, grid: 10, theme: 'classic' }, items: [] });
     assert.deepEqual(r.tags, []);
   }
 });
@@ -505,7 +505,7 @@ test('cleanDiagram: exactly 262144 bytes is accepted, 262145 is rejected with th
 });
 
 test('cleanDiagram: hostile __proto__ keys from JSON.parse give only the legitimate output and pollute nothing', () => {
-  const legit = { v: 1, canvas: { w: 400, h: 300, grid: 10, theme: 'isa101' }, items: [] };
+  const legit = { v: 1, canvas: { w: 400, h: 300, grid: 10, theme: 'classic' }, items: [] };
   const item = '{"id":"a","type":"value","x":0,"y":0,"bind":{"value":{"tag":"A/B","__proto__":{"polluted":1}}}';
   const hostile = [
     '{"v":1,"canvas":{"w":400,"h":300,"__proto__":{"polluted":1}},"items":[],"__proto__":{"polluted":1}}',

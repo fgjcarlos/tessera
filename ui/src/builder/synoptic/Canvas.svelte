@@ -42,6 +42,7 @@
   import { untrack } from 'svelte';
   import Icon from '../../lib/Icon.svelte';
   import { itemClass, itemStyle } from './live.js';
+  import { kindOf } from '../../lib/synoptic.js';
   import {
     angleTo,
     bounds,
@@ -341,7 +342,7 @@
   const ry = $derived(ruler('y'));
 </script>
 
-<div class="cv" data-hmi={cv.theme === 'classic' ? 'classic' : 'isa101'}>
+<div class="cv" data-hmi={cv.theme === 'isa101' ? 'isa101' : 'classic'}>
   <div class="bar" role="toolbar" aria-label="Canvas tools">
     <button
       class="tb"
@@ -465,18 +466,19 @@
           {#snippet lay(list, cl)}
             {#each list as it (it.id)}
               {@const st = stateOf(it)}
-              <path class="{cl} {st.cls}" style={st.style} d={paths[it.id]} />
+              <path class="{cl} sy-item {st.cls}" style={st.style} d={paths[it.id]} data-k="process" />
             {/each}
           {/snippet}
           {@render lay(belts, 'ed-line')}
           {@render lay(pipes, 'ed-wall')}
-          {@render lay(pipes, 'ed-bore')}
+          {@render lay(pipes, 'ed-bore sy-bore')}
           {#each rest as it (it.id)}
             {@const st = stateOf(it)}
             <g
               data-item={it.id}
-              class="ed-item {st.cls}"
+              class="ed-item sy-item {st.cls}"
               style={st.style}
+              data-k={kindOf(it.sym)}
               transform={it.type === 'symbol' ? itemTransform(it) : undefined}
             >
               {#if it.type === 'symbol'}
@@ -798,8 +800,8 @@
   .ed-live.is-off :global([data-part='fill']) {
     fill-opacity: 0 !important;
   }
-  .ed-live.is-off :global([data-part='body']),
-  .ed-live.is-off :global([data-part='rotor']) {
+  .ed-live.is-off:not(.is-fault) :global([data-part='body']),
+  .ed-live.is-off:not(.is-fault) :global([data-part='rotor']) {
     opacity: 0.55;
   }
   .ed-live :global([data-part='lamp']) {

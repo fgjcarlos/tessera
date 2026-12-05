@@ -27,7 +27,7 @@ export const CATEGORIES = [
 // the node config the object), so a template or a copy of the style never carries it.
 export const SAMPLE_DIAGRAM = {
   v: 1,
-  canvas: { w: 360, h: 250, grid: 10, theme: 'isa101' },
+  canvas: { w: 360, h: 250, grid: 10, theme: 'classic' },
   items: [
     {
       id: 'tank',
@@ -453,7 +453,7 @@ export const CATALOG = {
     outputs: 1,
     messages: {
       input:
-        'no data on msg.payload: values come only from the tags its diagram binds (tessera-tags; tags with bad or stale quality show as no data on their own symbol). msg.ui overrides widget props',
+        'no data on msg.payload: values come only from the tags its diagram binds (tessera-tags; tags with bad or stale quality show as no data on their own symbol). The diagram\'s canvas.theme is "classic" (the Tessera look: process items in the accent, machinery in the second chart colour, a pipe\'s bore filled while it flows; the default when unset) or "isa101" (grey, colour only for what needs attention). msg.ui overrides widget props',
       output:
         'when an operator uses a command: { item, action, value } with action set (the fixed value, or a number typed by the operator within min/max), toggle (the opposite of the tag value; refused without good data), pulse (value, then the opposite after ms, default 500, max 10000) or goto (no message); _client.id is that browser',
     },

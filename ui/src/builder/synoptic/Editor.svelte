@@ -772,12 +772,12 @@
             <label class="field">
               <span class="lbl">Theme</span>
               <select
-                value={canvas.theme ?? 'isa101'}
+                value={canvas.theme ?? 'classic'}
                 disabled={!d}
                 onchange={(e) => setCanvas('theme', e.currentTarget.value)}
               >
+                <option value="classic">Tessera</option>
                 <option value="isa101">ISA-101</option>
-                <option value="classic">Classic</option>
               </select>
             </label>
           </div>

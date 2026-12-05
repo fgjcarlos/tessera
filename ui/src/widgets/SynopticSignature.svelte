@@ -3,8 +3,10 @@
   // priority and acknowledgement have their own cue. A lazy chunk: Synoptic.svelte imports it on the first item that needs it.
   //   alarm   four segments, lit = urgency (P1 4 … P4 1); unacknowledged: solid and chasing, acknowledged: outlined, still
   //   bad     dashed empty rail   stale  fading dots   manual  solid rail and an M   locked  solid rail with end stops
+  //   fault   solid red rail, an octagon ✖ badge on the corner and the word (the contour and tint are tokens.css)
   let { kind, pri = 0, unack = false, stale = false, x, y, w, h, style = '' } = $props();
   const label = {
+    fault: 'Fault',
     bad: 'No data',
     stale: 'Stale value',
     manual: 'Manual mode',
@@ -12,6 +14,7 @@
   };
   const top = $derived(y + h + 5);
   const seg = $derived(Math.max(2, (w - 14) / 4));
+  const k = $derived(Math.max(0.6, Math.min(1, Math.min(w, h) / 80))); // the badge shrinks with a small symbol
 </script>
 
 <g
@@ -22,7 +25,14 @@
   role="img"
   aria-label={kind === 'alarm' ? `Alarm priority ${pri}, ${unack ? 'unacknowledged' : 'acknowledged'}` : label[kind]}
 >
-  {#if kind === 'locked'}
+  {#if kind === 'fault'}
+    <rect class="flt" x={x + 4} y={top} width={w - 8} height="3.5" rx="1.75" />
+    <g class="bdg" transform="translate({x + w - 2} {y + 6}) scale({k})">
+      <polygon points="-3.8,-9.2 3.8,-9.2 9.2,-3.8 9.2,3.8 3.8,9.2 -3.8,9.2 -9.2,3.8 -9.2,-3.8" />
+      <path d="M-3.4-3.4L3.4 3.4M3.4-3.4L-3.4 3.4" />
+    </g>
+    <text class="word" x={x + w / 2} y={top + 14} text-anchor="middle">Fault</text>
+  {:else if kind === 'locked'}
     <rect class="solid" x={x + 4} y={top + 0.5} width={w - 8} height="2.5" rx="1.25" />
     <path class="tick" d="M{x + 4} {top - 3}V{top + 6.5}M{x + w - 4} {top - 3}V{top + 6.5}" />
   {:else if kind === 'manual'}
@@ -67,6 +77,26 @@
   .stale {
     fill: var(--muted);
     opacity: calc(0.7 - var(--i) * 0.19);
+  }
+  /* a fault is always the priority 1 red, whatever the item's own colour */
+  .flt {
+    fill: var(--hmi-alarm-1);
+  }
+  .bdg polygon {
+    fill: var(--hmi-alarm-1);
+    stroke: var(--surface);
+    stroke-width: 1.5;
+  }
+  .bdg path {
+    fill: none;
+    stroke: var(--alarm-fg);
+    stroke-width: 1.9;
+    stroke-linecap: round;
+  }
+  .word {
+    fill: var(--fg);
+    font-size: 9px;
+    font-weight: 700;
   }
   .solid {
     fill: var(--fg);

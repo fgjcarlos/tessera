@@ -433,3 +433,109 @@ test.describe('needle, slide and shapes (T4b)', () => {
     });
   });
 });
+
+// T2 of the synoptic style (S1, S2): a synoptic without `theme` is Tessera (data-hmi classic): process items in the accent,
+// machinery in --series-2, a pipe's bore filled while it flows and hollow when it does not. The ISA-101 node is unchanged.
+// Page and flow: e2e/fixtures/synoptic-style.flow.json (the node STY, nothing deployed or edited).
+const sty = (page, id) => page.locator(`[data-cell="${id}"]`);
+const bodyOf = (page, id, part) =>
+  sty(page, id).locator(`.sy-item:has([data-part="${part}"]) [data-part="body"]`).first();
+// the computed colour of a token as seen from inside the node (a probe element, so alias and theme are resolved)
+const token = (loc, name) =>
+  loc.evaluate((el, v) => {
+    const p = el.ownerDocument.createElement('i');
+    p.style.color = `var(${v})`;
+    el.appendChild(p);
+    const c = getComputedStyle(p).color;
+    p.remove();
+    return c;
+  }, name);
+
+test.describe('style', () => {
+  test.beforeEach(async ({ page, request }) => {
+    await inject(request, 'e2e_sty_on');
+    await page.goto('/tessera/#/synoptic-style');
+    await expect(sty(page, 'e2e_sty').locator('.sy-item[class*="is-running"]')).toHaveCount(1);
+  });
+
+  test('without a theme the synoptic is Tessera: the pump takes the machine token, the tank the medium token', async ({
+    page,
+  }) => {
+    const root = sty(page, 'e2e_sty').locator('.sy');
+    await expect(root).toHaveAttribute('data-hmi', 'classic');
+    const pump = bodyOf(page, 'e2e_sty', 'rotor');
+    const tank = bodyOf(page, 'e2e_sty', 'level');
+    await expect(pump).toHaveCSS('stroke', await token(root, '--series-2')); // --sy-machine
+    await expect(tank).toHaveCSS('stroke', await token(root, '--accent')); // --sy-medium
+    await expect(sty(page, 'e2e_sty').locator('.sy-item.is-running [data-part="fill"]').first()).toHaveCSS(
+      'fill',
+      await token(root, '--series-2'),
+    );
+    // a stopped pump loses its hue and is hollow
+    await inject(page.request, 'e2e_sty_off');
+    await expect(pump).toHaveCSS('stroke', await token(root, '--muted'));
+    await expect(sty(page, 'e2e_sty').locator('.sy-item.is-off [data-part="fill"]').first()).toHaveCSS(
+      'fill-opacity',
+      '0',
+    );
+  });
+
+  test('the ISA-101 node is unchanged: grey bodies whatever the class of the symbol', async ({ page }) => {
+    const root = sty(page, 'e2e_sty_isa').locator('.sy');
+    await expect(root).toHaveAttribute('data-hmi', 'isa101');
+    const grey = await token(root, '--hmi-normal');
+    await expect(bodyOf(page, 'e2e_sty_isa', 'rotor')).toHaveCSS('stroke', grey);
+    await expect(bodyOf(page, 'e2e_sty_isa', 'level')).toHaveCSS('stroke', grey);
+  });
+
+  // the fault drawing, in both themes: the fan binds `fault` (F-301 of the design); the pump does not
+  for (const [id, name] of [
+    ['e2e_sty', 'Tessera'],
+    ['e2e_sty_isa', 'ISA-101'],
+  ])
+    test(`${name}: a symbol in fault shows the octagon ✖ badge, a solid rail and the word Fault, and its contour is the alarm red`, async ({
+      page,
+    }) => {
+      const cell = sty(page, id);
+      const root = cell.locator('.sy');
+      const mark = cell.getByRole('img', { name: 'Fault' });
+      const red = await token(root, '--hmi-alarm-1');
+      await expect(mark).toHaveCount(1); // the pump has none
+      await expect(mark.locator('.bdg polygon')).toHaveCount(1);
+      await expect(mark.locator('.bdg path')).toHaveCount(1); // the ✖
+      await expect(mark.locator('.bdg polygon')).toHaveCSS('fill', red);
+      await expect(mark.locator('rect.flt')).toHaveCSS('fill', red); // solid rail
+      await expect(mark).toContainText('Fault');
+      const fan = cell.locator('.sy-item.is-fault');
+      await expect(fan).toHaveCount(1);
+      await expect(fan.locator('[data-part="body"]').first()).toHaveCSS('stroke', red);
+      await expect(fan.locator('[data-part="fill"]').first()).toHaveCSS('fill-opacity', '0.24');
+      // the rest of the plant is untouched by it
+      await expect(bodyOf(page, id, 'level')).not.toHaveCSS('stroke', red);
+
+      await inject(page.request, 'e2e_sty_off'); // Fault false: the drawing returns to normal
+      await expect(mark).toHaveCount(0);
+      await expect(cell.locator('.sy-item.is-fault')).toHaveCount(0);
+    });
+
+  test('a pipe shows a filled bore while it flows and a hollow one when it does not; ISA-101 keeps one bore for both', async ({
+    page,
+  }) => {
+    const bore = (id, n) => sty(page, id).locator('.sy-bore').nth(n); // 0: the flowing pipe, 1: the idle one
+    const root = sty(page, 'e2e_sty').locator('.sy');
+    const surface = await token(root, '--surface');
+    await expect(bore('e2e_sty', 1)).toHaveCSS('stroke', surface); // Idle is false: hollow
+    await expect(bore('e2e_sty', 0)).not.toHaveCSS('stroke', surface); // Flow is true: filled
+    const filled = await bore('e2e_sty', 0).evaluate((el) => getComputedStyle(el).stroke);
+
+    await inject(page.request, 'e2e_sty_off'); // Flow false: it empties
+    await expect(bore('e2e_sty', 0)).toHaveCSS('stroke', surface);
+    await expect(bore('e2e_sty', 0)).not.toHaveCSS('stroke', filled);
+    await inject(page.request, 'e2e_sty_on');
+    await expect(bore('e2e_sty', 0)).toHaveCSS('stroke', filled);
+
+    const isa = (n) => bore('e2e_sty_isa', n).evaluate((el) => getComputedStyle(el).stroke);
+    expect(await isa(0)).toBe(await isa(1));
+    expect(await isa(0)).not.toBe(surface);
+  });
+});

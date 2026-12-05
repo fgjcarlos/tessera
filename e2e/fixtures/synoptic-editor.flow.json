@@ -39,8 +39,7 @@
       "canvas": {
         "w": 400,
         "h": 240,
-        "grid": 10,
-        "theme": "isa101"
+        "grid": 10
       },
       "items": [
         {

@@ -21,7 +21,7 @@ The builder must have been opened from the Node-RED editor (*Edit layout*), as f
 | **Header** | Panes button, undo and redo, align and distribute, the pipe tool, the **Live** pill, the item count (`3 items · limit 500`), **Cancel** and **Apply** |
 | **Left pane** | **Symbols** (the palette), **Tags** and **Layers**, one section each |
 | **Canvas** | The diagram, drawn with the real symbols. A toolbar above it: snap to grid, smart guides, rotate, flip, delete, zoom |
-| **Right pane** | The inspector: the canvas size, grid and theme when nothing is selected; the **preview values** and the **bindings** of the selected item |
+| **Right pane** | The inspector: the canvas size, grid and theme (**Tessera**, the default, or **ISA-101**; the canvas draws the same look as the dashboard) when nothing is selected; the **preview values** and the **bindings** of the selected item |
 
 ## Place symbols
 

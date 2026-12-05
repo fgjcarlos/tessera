@@ -23,7 +23,7 @@ const isMedia = (v) => typeof v === 'string' && v.startsWith('media/') && NAME_R
 const TYPES = ['symbol', 'pipe', 'text', 'value', 'command', 'image'];
 const KINDS = ['pipe', 'belt', 'signal'];
 const FLIPS = ['h', 'v', 'hv']; // mirror of a symbol: horizontal, vertical, both (#114)
-const THEMES = ['isa101', 'classic'];
+const THEMES = ['classic', 'isa101']; // classic is the Tessera look (the default), isa101 the grey one
 const OPS = ['eq', 'ne', 'gt', 'ge', 'lt', 'le'];
 const COLORS = ['normal', 'ok', 'warn', 'alarm', 'alarm-1', 'alarm-2', 'alarm-3', 'alarm-4', 'muted', 'accent'];
 const ACTIONS = ['set', 'toggle', 'pulse', 'goto'];
@@ -205,7 +205,7 @@ function cleanCanvas(c = {}) {
   if (!Number.isInteger(out.grid) || out.grid < 1 || out.grid > 100)
     fail('canvas.grid must be a whole number from 1 to 100');
   if (c.bg !== undefined && c.bg !== '') out.bg = isMedia(c.bg) ? c.bg : fail('canvas.bg must be media/<name>');
-  out.theme = c.theme === undefined ? 'isa101' : oneOf(c.theme, THEMES, 'canvas.theme');
+  out.theme = c.theme === undefined ? 'classic' : oneOf(c.theme, THEMES, 'canvas.theme');
   return out;
 }
 

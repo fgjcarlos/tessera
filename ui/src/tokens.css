@@ -73,13 +73,57 @@
   --hmi-alarm-4: #1570ef;
 }
 
-/* canvas.theme classic: the traditional process colors, from the status tokens of each theme */
+/* Synoptic, canvas.theme classic = the Tessera look (design/synoptic-style, 01 duotone colour + the filled / hollow bore of
+   03 flow first). Two hues, both aliases of tokens: --sy-medium paints the process side (vessels, exchanger, valves,
+   instruments, pipes), --sy-machine the machinery (`data-k` = machine: pump, motor, fan, compressor, conveyor). Red and
+   orange stay for alarms (--hmi-alarm-*, as in ISA-101). A stopped or stale item loses its hue; state also speaks through
+   the Rail, the glyph and the label. Core CSS because the viewer and the editor canvas share it (same classes, `data-k`
+   on symbols and pipes); the symbols already paint from var(--sym-state), so none is redrawn. Zero-specificity bases, so a
+   rule's colour (inline) and the component's own is-bad win. */
 [data-hmi='classic'] {
-  --hmi-normal: var(--ok);
-  --hmi-alarm-1: var(--alarm);
-  --hmi-alarm-2: var(--warn);
-  --hmi-alarm-3: var(--accent);
-  --hmi-alarm-4: var(--muted);
+  --sy-medium: var(--accent);
+  --sy-machine: var(--series-2);
+  --hmi-normal: var(--ok); /* the lit lamp of a stack light, a mode or a selector; a rule's `normal` colour */
+}
+[data-accent='amber'] [data-hmi='classic'] {
+  --sy-medium: var(--series-5); /* an amber accent would read as a warning */
+}
+:where([data-hmi='classic']) [data-k] {
+  --sym-state: var(--sy-medium);
+}
+:where([data-hmi='classic']) [data-k='machine'] {
+  --sym-state: var(--sy-machine);
+}
+:where([data-hmi='classic']) [data-k='shape'],
+:where([data-hmi='classic']) [data-k].is-off,
+:where([data-hmi='classic']) [data-k].is-stale {
+  --sym-state: var(--muted);
+}
+[data-hmi='classic'] .sy-item [data-part='level'] {
+  fill-opacity: 0.42 !important;
+}
+[data-hmi='classic'] .sy-item.is-running [data-part='fill'],
+[data-hmi='classic'] .sy-item.is-open [data-part='fill'] {
+  fill-opacity: 0.24 !important;
+}
+/* a pipe: bore filled while it flows, hollow when it does not; a pipe without a flow binding keeps the quiet tint */
+[data-hmi='classic'] .sy-bore.is-flow {
+  stroke: color-mix(in srgb, var(--sym-state) 55%, var(--surface));
+}
+[data-hmi='classic'] .sy-bore.is-off {
+  stroke: var(--surface);
+}
+[data-hmi='classic'] .sy-dots {
+  stroke: var(--bg);
+  stroke-width: 1.6;
+}
+/* A symbol in fault (its `fault` binding is on), in both themes: red contour and tint, whatever its class or state; the
+   badge, the solid rail and the word are SynopticSignature. A stale one keeps its hatch (a rule's own colour still wins). */
+.sy-item.is-fault[data-k] {
+  --sym-state: var(--hmi-alarm-1);
+}
+.sy-item.is-fault:not(.is-stale)[data-k] [data-part='fill'] {
+  fill-opacity: 0.24 !important;
 }
 
 /* Equipment card and faceplate, theme classic (#118): `data-eq="classic"` is on both (only while the state is normal or an

@@ -309,6 +309,8 @@
   </ul>
   <h3>Diagram</h3>
   <p>Draw it in the builder (select the synoptic and click <b>Edit synoptic</b>) or edit the JSON here (schema <code>v: 1</code>: <code>canvas</code> and <code>items</code> of type symbol, pipe, text, value, command or image). The dialog checks it as you type. Limits, fixed: 256 KB, 500 items, 8 bindings per item, 16 rules per binding, 64 points per pipe, 500 distinct tags, a canvas of 10000 × 10000, texts of 200 characters. A diagram over a limit or invalid is <b>rejected whole</b>: the node turns red with the reason, the tile shows it, and the rest of the dashboard keeps working.</p>
+  <h3>Theme</h3>
+  <p><code>canvas.theme</code> of the diagram: <b><code>classic</code></b> is the <b>Tessera</b> look and the default (also when the diagram has no <code>theme</code>): process items (vessels, valves, exchangers, instruments, pipes) in the accent, machinery (pump, motor, fan, compressor, conveyor) in the second chart colour, a stopped or stale item grey, red and orange only for alarms; a pipe's bore is filled while its <code>flow</code> runs and hollow when it does not. <b><code>isa101</code></b> is the grey control-room look (grey when normal, colour only for what needs attention). A diagram saved with <code>isa101</code> keeps it. In both themes a symbol whose <code>fault</code> binding is on is drawn in fault: red contour, a solid red rail, an octagon ✖ badge and the word <i>Fault</i>. The builder's synoptic editor has the same choice (<i>Tessera</i> or <i>ISA-101</i>).</p>
 </script>
 
 <script type="text/html" data-template-name="tessera-equipment">

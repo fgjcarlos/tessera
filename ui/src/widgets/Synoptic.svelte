@@ -98,7 +98,7 @@
 <script>
   import { untrack } from 'svelte';
   import { emit, ui } from '../lib/store.svelte.js';
-  import { evalItem, colorVar, signature } from '../lib/synoptic.js';
+  import { evalItem, colorVar, signature, kindOf } from '../lib/synoptic.js';
   import { frame } from '../lib/synoptic-bounds.js';
   import MediaFrame from '../lib/MediaFrame.svelte';
   import Icon from '../lib/Icon.svelte';
@@ -309,7 +309,7 @@
 <MediaFrame label={p.label} icon={p.icon}>
   <div
     class="sy"
-    data-hmi={cv.theme === 'classic' ? 'classic' : 'isa101'}
+    data-hmi={cv.theme === 'isa101' ? 'isa101' : 'classic'}
     style="--hatch: url(#sy-h-{w.id})"
     role="group"
     aria-label={p.label || 'Synoptic'}
@@ -345,6 +345,7 @@
                 class="{cls(it, r)} {cl}"
                 style={style(r)}
                 d={paths[it.id]}
+                data-k="process"
                 data-part={part}
                 use:motion={part && r.speed}
               />
@@ -363,6 +364,7 @@
             <g
               class={cls(it, r)}
               style={style(r)}
+              data-k={kindOf(it.sym)}
               data-pri={g === 'alarm' ? r.pri : undefined}
               transform={xf(it)}
               role={c ? 'button' : undefined}
@@ -523,8 +525,8 @@
   .is-off :global([data-part='fill']) {
     fill-opacity: 0 !important;
   }
-  .is-off:not([data-pri]) :global([data-part='body']),
-  .is-off:not([data-pri]) :global([data-part='rotor']) {
+  .is-off:not([data-pri], .is-fault) :global([data-part='body']),
+  .is-off:not([data-pri], .is-fault) :global([data-part='rotor']) {
     opacity: 0.55;
   }
   .sy-cmd {
