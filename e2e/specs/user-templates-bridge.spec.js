@@ -538,7 +538,7 @@ test('an apply without an app id is refused with a reason, before the window is 
   const baseId = await baseIdOf(editor);
   const originalTitle = await editor.evaluate((id) => RED.nodes.node(id).title, baseId);
   // hold the dashboard's `init` back: until it arrives the builder has no app id and sends no hello
-  await context.routeWebSocket(/\/ws$/, (ws) => {
+  await context.routeWebSocket(/\/ws(\?.*)?$/, (ws) => {
     const server = ws.connectToServer();
     ws.onMessage((m) => server.send(m));
     server.onMessage((m) => setTimeout(() => ws.send(m), 1500));
@@ -576,7 +576,7 @@ test('hello is sent only once the dashboard app id is known', async ({ page: edi
   await openTesseraSidebar(editor);
   const baseId = await baseIdOf(editor);
   // hold the dashboard's `init` (it carries app.id) back for a while
-  await context.routeWebSocket(/\/ws$/, (ws) => {
+  await context.routeWebSocket(/\/ws(\?.*)?$/, (ws) => {
     const server = ws.connectToServer();
     ws.onMessage((m) => server.send(m));
     server.onMessage((m) => setTimeout(() => ws.send(m), 1500));
@@ -607,7 +607,7 @@ test('a new app id re-sent to an unpinned editor refreshes baselines and keeps p
   const baseId = await baseIdOf(editor);
   let page;
   let init;
-  await context.routeWebSocket(/\/ws$/, (ws) => {
+  await context.routeWebSocket(/\/ws(\?.*)?$/, (ws) => {
     page = ws;
     const server = ws.connectToServer();
     ws.onMessage((m) => server.send(m));
@@ -824,7 +824,7 @@ test('an entry of an extension that registers after the builder opened becomes a
   // the dashboard's first `init` arrives without its extensions; the real one is sent once the builder is open
   let page;
   let init;
-  await context.routeWebSocket(/\/ws$/, (ws) => {
+  await context.routeWebSocket(/\/ws(\?.*)?$/, (ws) => {
     page = ws;
     const server = ws.connectToServer();
     ws.onMessage((m) => server.send(m));

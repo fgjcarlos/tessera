@@ -132,11 +132,14 @@ function createHarness() {
     clearTimeout(hub.initTimer); // the deploy re-broadcast is measured on its own: it is one init per client
   }
 
-  // A fake browser: counts what the hub sends it, by message kind and widget type.
+  // A fake browser: counts what the hub sends it, by kind and widget type. `v2` marks it as the current bundle
+  // (it connects with `?v=2`, ui/src/lib/store.svelte.js): a stat update reaches it as `sample` (#203), while a
+  // browser left open across the upgrade still receives the full `state`.
   function attach() {
     const m = { bytes: 0, msgs: 0, byKind: {}, byType: {}, chunks: [] };
     const ws = {
       readyState: 1,
+      v2: true,
       send(text) {
         const msg = JSON.parse(text);
         const n = Buffer.byteLength(text);

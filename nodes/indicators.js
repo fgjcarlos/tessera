@@ -6,11 +6,12 @@ const tessera = require('./lib/hub');
 
 // Status states and colours: generated from ui/src/lib/status.js (ui/scripts/build-shared.mjs).
 const { STATUS_COLORS, cleanStates } = require('./lib/shared/status');
+// Sparkline ring size, shared with the browser (ui/src/lib/stat.js): `init` sends this many samples.
+const { STAT_HISTORY } = require('./lib/shared/stat');
 
 module.exports = function (RED) {
-  const { defineWidget, num, pick, reading } = tessera(RED);
+  const { hub, defineWidget, num, pick, reading } = tessera(RED);
 
-  const HIST = 40;
   defineWidget('tessera-stat', {
     props: (c) => ({
       label: c.label || 'Value',
@@ -22,11 +23,37 @@ module.exports = function (RED) {
       sparkline: c.sparkline !== false,
     }),
     initial: () => ({ value: null, history: [] }),
+    // #203: a tag feed keeps its numeric samples of one coalesce window here, so the flush sends all of them.
+    setup(w) {
+      w.sampleQueue = [];
+      w.coalesceFlush = () => ({
+        t: 'sample',
+        id: w.node.id,
+        value: w.state.value,
+        ts: w.state.ts,
+        samples: w.sampleQueue.splice(0),
+      });
+    },
     input(msg, w) {
       const value = msg.payload;
-      const history = (w.state.history || []).slice(-(HIST - 1));
+      // A wire value behind a pending tag burst goes out after it, so the ring keeps chronological order and the
+      // burst's `value`/`ts` stay its own (the flush reads `w.state`) instead of taking the wire's (#203).
+      if (!w.fromTag && w.flushTimer) hub.flush(w);
+      const history = (w.state.history || []).slice(-(STAT_HISTORY - 1));
       if (typeof value === 'number') history.push(value);
-      w.setState({ value, history, ts: Date.now() }, msg);
+      const ts = Date.now();
+      const perClient = !!(msg && msg._client && msg._client.id);
+      const state = { value, history, ts };
+      if (!perClient) w.state = state;
+      const samples = typeof value === 'number' ? [value] : [];
+      // A tag feed is coalesced: queue the sample, the hub flush sends one message per window. A wire (or a
+      // per-client message) goes out at once, and still stores the full history above for `init`.
+      if (w.fromTag) {
+        w.sampleQueue.push(...samples);
+        return hub.coalesce(w);
+      }
+      // `deliverStat` (#203, temporary): `sample` to a v2 socket, the full `state` to a bundle from before the upgrade.
+      hub.deliverStat(msg, w, { t: 'sample', id: w.node.id, value, ts, samples }, state);
     },
   });
 
