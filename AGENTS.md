@@ -13,6 +13,7 @@ npm install          # all workspaces (root, ui, docs)
 npm run check        # format check + tests + app build + size budgets + docs build (run before finishing)
 npm test             # runtime tests only (node:test, ~2 s)
 npm run build        # build the SPA into dist/
+npm run ws-size      # table of what goes over the WebSocket: `init` bytes (raw/gzip) for the demo, the complete apps and a 6-page dashboard with filled charts, and idle bytes/s per browser (needs no build; `-- 120` for a longer simulation). The `init` budgets are guarded by test/ws-budget.test.js (part of `npm test`)
 npm run e2e          # Playwright end-to-end tests (needs a prior `npm run build`; Chromium once via `npx playwright install chromium`)
 npm run format       # apply Prettier
 npm run docs:shots # rebuild + retake the docs screenshots (docs/public/img/*.jpg, script and demo flow in docs/shots/; needs Chromium like e2e). Run it when the UI they show changes; not part of check or CI
@@ -57,7 +58,7 @@ Always finish with `npm run check` passing. CI runs `npm run e2e` as a separate 
 - **Colors only from tokens** (`ui/src/tokens.css`). Use Tailwind token utilities (`bg-surface`, `text-muted`, `border-line`) or `var(--token)`. Verify dark **and** light themes.
 - Svelte 5 runes (`$state`, `$derived`, `$effect`, `$props`). No legacy stores.
 - Formatting: Prettier (`npm run format`). Conventional Commits for messages.
-- Keep dependencies minimal. A dashboard downloads a fixed core of ~45 KB gzipped up front (entry JS + CSS) and each page loads only the widget components it uses. **`npm run size` enforces a 50 KB budget for the core and 8 KB per widget** (JS + CSS; part of `npm run check` and CI). Widgets, uPlot, hls.js (HLS cameras in browsers without native HLS) and the builder are separate chunks loaded with `import()`: never import them statically from the dashboard code (render widgets with `<Widget {w} />`). Icons are fetched lazily from `dist/icons/` (Lucide, copied at build time); never import icon sets into the bundle.
+- Keep dependencies minimal. A dashboard downloads a fixed core of ~45 KB gzipped up front (entry JS + CSS) and each page loads only the widget components it uses. **`npm run size` enforces a 50 KB budget for the core and 8 KB per widget** (JS + CSS; part of `npm run check` and CI). The WebSocket has its own budget: `test/ws-budget.test.js` fails when the `init` of the demo (16.6 KB), of a chart at `maxPoints` (84 KB) or of a 6-page dashboard with 18 filled charts (1.5 MB) grows over measured + 20 %; re-measure with `npm run ws-size` and raise a number only on purpose. The hub does not enable permessage-deflate, so the budgets are raw JSON bytes. Widgets, uPlot, hls.js (HLS cameras in browsers without native HLS) and the builder are separate chunks loaded with `import()`: never import them statically from the dashboard code (render widgets with `<Widget {w} />`). Icons are fetched lazily from `dist/icons/` (Lucide, copied at build time); never import icon sets into the bundle.
 - Do not commit build output (`dist/`, `docs/dist/`, `**/public/icons`).
 
 ## Known pitfalls

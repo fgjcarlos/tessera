@@ -68,6 +68,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "size": "node ui/scripts/size-budget.mjs",
+    "ws-size": "node ui/scripts/ws-size.mjs",
     "check": "npm run format:check && npm test && npm run build && npm run size && npm run docs:build",
     "dev:ui": "npm -w ui run dev",
     "dev:nr": "node-red -u dev -s dev/settings.js",

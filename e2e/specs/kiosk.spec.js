@@ -147,8 +147,19 @@ test.describe('Sidebar dashboard', () => {
     const theme = page.getByRole('button', { name: 'Toggle theme' });
     for (const mode of ['dark', 'light']) {
       await page.evaluate((m) => (document.documentElement.dataset.theme = m), mode);
-      const [a, b] = await Promise.all([button, theme].map((l) => l.evaluate((e) => getComputedStyle(e).color)));
-      expect(a, mode).toBe(b); // same token
+      // Both buttons run `transition-colors` after the theme flips: sample them in one page task and wait
+      // for the transitions to end, so two evaluates a frame apart are not read as two different tokens.
+      const other = await theme.elementHandle();
+      await expect
+        .poll(
+          () =>
+            button.evaluate((x, y) => {
+              const settled = !x.getAnimations().length && !y.getAnimations().length;
+              return settled && getComputedStyle(x).color === getComputedStyle(y).color; // same token
+            }, other),
+          { message: mode },
+        )
+        .toBe(true);
     }
     await expect(button.locator('svg path, svg rect, svg polyline').first()).toBeAttached(); // the fetched Lucide icon
     await page.close();
