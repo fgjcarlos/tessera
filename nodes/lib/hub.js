@@ -14,6 +14,7 @@ const serveStatic = require('serve-static');
 // Generated from ui/src/lib/rules.js (ui/scripts/build-shared.mjs).
 const rules = require('./shared/rules');
 const { withBrandVersion } = require('./brand');
+const { buildManifest, manifestVersion, withInstallHtml } = require('./manifest');
 const media = require('./media');
 const versions = require('./versions');
 const symbols = require('./symbols');
@@ -450,6 +451,16 @@ function init(RED) {
     RED.httpNode.get(`/${p}/brand.css`, (req, res) => {
       res.set({ 'Content-Type': 'text/css; charset=utf-8', 'Cache-Control': 'no-cache' }).send(hub.brand);
     });
+    // Installable dashboard (#232): the manifest, built per request from the live app (icons are static files in dist/pwa/).
+    RED.httpNode.get(`/${p}/manifest.webmanifest`, (req, res) => {
+      res
+        .set({
+          'Content-Type': 'application/manifest+json',
+          'Cache-Control': 'no-cache',
+          'X-Content-Type-Options': 'nosniff',
+        })
+        .send(JSON.stringify(buildManifest(hub.app, { nodeRoot, p })));
+    });
     // Extension packages' browser modules (and the files next to them): /<path>/ext/<type>/<file>
     RED.httpNode.use(`/${p}/ext`, (req, res, next) => {
       const m = /^\/([^/]+)(\/.*)$/.exec(req.url);
@@ -499,15 +510,16 @@ function init(RED) {
     RED.httpNode.get(`/${p}/media/:name`, media.serve(RED));
     const files = serveStatic(DIST, { index: 'index.html' });
     RED.httpNode.use(`/${p}`, (req, res, next) => {
-      // the app page carries the brand stylesheet's version (#93); a path without the slash is the static server's redirect
+      // the app page carries the brand stylesheet's version (#93) and the install tags (#232); a path without the slash is the static server's redirect
       const url = req.originalUrl.split('?')[0];
       if (url !== `${nodeRoot}/${p}/` && url !== `${nodeRoot}/${p}/index.html`) return files(req, res, next);
       fs.readFile(path.join(DIST, 'index.html'), 'utf8', (err, html) => {
         if (err) return next();
+        const manifest = buildManifest(hub.app, { nodeRoot, p });
         res
           .set('Cache-Control', 'no-cache')
           .type('html')
-          .send(withBrandVersion(html, hub.app.brand ?? ''));
+          .send(withInstallHtml(withBrandVersion(html, hub.app.brand ?? ''), manifest, manifestVersion(manifest)));
       });
     });
     if (!fs.existsSync(path.join(DIST, 'index.html'))) {

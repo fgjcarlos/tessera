@@ -23,6 +23,21 @@ In Node-RED open **Menu → Import → Examples → @fgjcarlos/node-red-tessera 
 
 Smaller examples, one per feature, are in the same menu: see [Examples](/tessera/guides/examples/).
 
+## Install on a tablet
+
+A dashboard can be added to the home screen of a tablet or wall screen and opened full screen, without the browser's address bar. Open `http://<host>:1880/tessera` (your dashboard path) in the device's browser, then:
+
+- **Android (Chrome, Edge):** menu → **Install app** (or **Add to Home screen**).
+- **iPad / iPhone (Safari):** **Share → Add to Home Screen**.
+
+The app name is the dashboard's title (the **Short name** of the app node, when set, is the home-screen label) and the status bar takes its accent colour.
+
+:::caution
+Chrome and Edge only offer **Install app** over **HTTPS** or on `localhost`: on a plain-HTTP address of your plant network they show no install prompt (Safari on iOS and iPadOS does not have this limit). Serve Node-RED over HTTPS (`https` in `settings.js`, or a reverse proxy) to install on Android.
+:::
+
+Installing needs no service worker, so there is nothing to cache yet: with Node-RED stopped, the installed app shows the browser's error page. Offline support is a later step (#233).
+
 ## Your first dashboard
 
 1. Drag a **stat** node onto the workspace and open it.
@@ -78,4 +93,5 @@ If you import or deploy a flow that uses a node from a disabled group, Node-RED 
 - [Layout](/tessera/concepts/layout/): sizing widgets on the grid (12 columns by default).
 - [Examples](/tessera/guides/examples/): importable flows, one per feature.
 - [Components](/tessera/components/stat/): every widget with live examples.
+- [Install on a tablet](#install-on-a-tablet): add the dashboard to a home screen and open it full screen.
 - [Choose what's in your palette](#choose-whats-in-your-palette): disable the groups of nodes you don't use.
