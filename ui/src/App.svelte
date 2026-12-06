@@ -8,6 +8,7 @@
   import ThemeToggle from './shell/ThemeToggle.svelte';
   import FullscreenToggle from './shell/FullscreenToggle.svelte';
   import { enterFullscreen } from './lib/fullscreen.svelte.js';
+  import { keepAwake } from './lib/wake-lock.js';
   import PageView from './shell/PageView.svelte';
   import { preload, preloadAll } from './widgets/index.svelte.js';
 
@@ -113,6 +114,8 @@
   // "Kiosk by default". Browsers only allow full screen after a gesture, so the first click or key asks for it.
   const flag = new URLSearchParams(location.search).get('kiosk');
   const kiosk = $derived(!layout.active && (flag === null ? app.kioskDefault : flag !== '0'));
+  // Keep screen awake (#234): the dashboard's setting decides, kiosk or not; a redeploy that changes it sends a new init
+  $effect(() => keepAwake(ui.app.keepAwake === true));
   const gesture = (e) => kiosk && !e.target.closest?.('[data-fs]') && enterFullscreen(); // the button decides for itself
 </script>
 

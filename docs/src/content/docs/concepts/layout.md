@@ -78,6 +78,14 @@ Kiosk is the app in **browser full screen**, nothing else: the page gets the who
 - **The full-screen button** (⛶) in the navigation enters and exits full screen on any dashboard, kiosk or not. It is hidden in browsers without the Fullscreen API (for example iPhone Safari).
 - **Unattended screens** (a wall display, a panel that restarts on its own) cannot wait for a click: start the browser itself in kiosk mode, for example `chromium --kiosk http://localhost:1880/tessera/`.
 
+### Keep the screen awake
+
+For a wall display or a tablet that should never sleep, turn on **Keep screen awake** on the **app** config node (`keepAwake`, off by default). While the dashboard is visible, kiosk or not, it asks the browser for a [screen wake lock](https://developer.mozilla.org/en-US/docs/Web/API/Screen_Wake_Lock_API); when the tab is hidden the browser releases it and the dashboard asks again as soon as the tab is visible. Changing the setting and deploying takes effect without reloading the screen.
+
+:::caution[Needs HTTPS or localhost]
+Browsers only offer the Screen Wake Lock API in a **secure context**: serve Node-RED over HTTPS or open the dashboard on `localhost`. On plain HTTP (for example `http://192.168.1.20:1880/tessera/`), in a browser without the API, or when the browser refuses the request (battery saver), the setting does nothing: no error, no message. For an unattended screen also disable the operating system's sleep.
+:::
+
 :::note[Older dashboards]
 Up to 0.4 *Kiosk* was a navigation style (`nav: 'kiosk'`). Those dashboards keep working: they behave as **Top bar** with **Kiosk by default**, and the Node-RED dialog shows them that way. Tools that still write `nav: 'kiosk'` keep working, but the value is deprecated: write `nav: 'topbar'` and `kioskDefault: true`. That style hid the navigation and could rotate pages (*Rotate pages*, `kioskRotate`): both are gone, the navigation is always visible and the old rotation settings are ignored.
 :::

@@ -586,6 +586,23 @@ test('kiosk (#151): Kiosk by default, and the old nav "kiosk" is the top bar in 
   Object.assign(require('../nodes/lib/hub')(fakeRED()).hub.app, keep);
 });
 
+test('keep screen awake (#234): keepAwake reaches the client in init app, off by default, strings read like the other booleans', async () => {
+  const keep = { ...require('../nodes/lib/hub')(fakeRED()).hub.app };
+  const awake = async (cfg) => {
+    create('tessera-base', { title: 'Test', path: 'tessera', nav: 'sidebar', ...cfg });
+    await sleep(300);
+    const ws = await client();
+    const { app } = ws.inbox[0];
+    ws.close();
+    return app.keepAwake;
+  };
+  assert.equal(await awake({}), false);
+  assert.equal(await awake({ keepAwake: true }), true);
+  assert.equal(await awake({ keepAwake: 'true' }), true);
+  assert.equal(await awake({ keepAwake: 'no' }), false);
+  Object.assign(require('../nodes/lib/hub')(fakeRED()).hub.app, keep);
+});
+
 test('text: props are validated and any payload becomes its value', async () => {
   const ws = await client();
   const t = ws.inbox[0].widgets.find((w) => w.id === txt.id);
