@@ -9,6 +9,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 - **WebSocket payload budget** (#201): `npm run ws-size` prints the size of `init` (raw and gzip) for the demo, the complete apps and a 6-page dashboard with filled charts, and the idle bytes per second one browser receives; `test/ws-budget.test.js` fails when `init` grows over its budget. Measures only: the protocol is unchanged.
 
+### Changed
+
+- **Stat sends only the new sample** (#203): a value update used to carry the widget's whole 40-sample sparkline to every browser (~228 B per update); now it sends a `sample` message with the value and the samples added since the last send (~78 B, about 66 % less per update and roughly half of the demo's idle traffic). A tag-bound Stat still coalesces a burst into one message, which now carries every sample of the window; a `_client.id` update still reaches only that browser and is not stored. `init` is unchanged: a new or reconnecting browser still gets the full sparkline from the stored state. A dashboard tab left open across the upgrade keeps live values: the SPA asks for `?v=2` and the runtime still sends the full `state` to bundles from before it. **That compatibility path is temporary** and is removed in the next release; reload open tabs to get the smaller messages.
+
 ### Fixed
 
 - **Version history: a restore keeps the keyboard inside the dialog** (#228): the dialog fetched its first list in an effect that tracked the builder's live state, so the state reload that follows a restore re-ran it and its cleanup focused the toolbar's *Version history* button — behind the open modal — so `Escape` no longer reached the dialog, which stayed open. The first list is now fetched untracked (that effect runs once, its cleanup is a real unmount) and the focus guard follows the list too, so a refresh that removes the focused row puts the focus back in the dialog. Builder chunk only.

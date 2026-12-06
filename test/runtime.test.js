@@ -57,10 +57,10 @@ function input(node, msg) {
   return new Promise((resolve, reject) => node.emit('input', msg, node.send, (err) => (err ? reject(err) : resolve())));
 }
 
-/** Connect a client; resolves once the first `init` arrives. */
-function client() {
+/** Connect a client; resolves once the first `init` arrives. `legacy` opens the socket without `?v=2` (#203). */
+function client({ legacy = false } = {}) {
   return new Promise((resolve) => {
-    const ws = new WebSocket(`ws://127.0.0.1:${port}/tessera/ws`);
+    const ws = new WebSocket(`ws://127.0.0.1:${port}/tessera/ws${legacy ? '' : '?v=2'}`);
     sockets.add(ws);
     const inbox = [];
     const waiters = [];
@@ -198,15 +198,40 @@ test('a new client receives the app, pages and widgets', async () => {
   ws.close();
 });
 
-test('msg.payload updates state for every client and is replayed to new ones', async () => {
+test('stat sends only the new sample and init replays the full history', async () => {
   const a = await client();
   await input(stat, { payload: 21.5 });
-  const m = await a.next((m) => m.t === 'state' && m.id === stat.id);
-  assert.equal(m.state.value, 21.5);
+  const m = await a.next((m) => m.t === 'sample' && m.id === stat.id);
+  assert.equal(m.value, 21.5);
+  assert.deepEqual(m.samples, [21.5]);
+  assert.equal(typeof m.ts, 'number');
+  // the key assertion: no 40-point history crosses the wire on every value
+  assert.equal('state' in m, false);
+  assert.equal('history' in m, false);
+  assert.ok(JSON.stringify(m).length < 120, `a stat update is ${JSON.stringify(m).length} B`);
+  // the runtime keeps the full ring: a browser that connects later gets the sparkline in `init`
+  for (let i = 0; i < 45; i++) await input(stat, { payload: i });
   const b = await client();
-  assert.equal(b.inbox[0].widgets.find((w) => w.id === stat.id).state.value, 21.5);
+  const s = b.inbox[0].widgets.find((w) => w.id === stat.id);
+  assert.equal(s.state.history.length, 40);
+  assert.equal(s.state.history.at(-1), 44);
+  assert.equal(s.state.value, 44);
   a.close();
   b.close();
+});
+
+test('an init rebroadcast (deploy) restores the full stat history for every client', async () => {
+  const a = await client();
+  for (let i = 0; i < 5; i++) await input(stat, { payload: 100 + i });
+  await a.next((m) => m.t === 'sample' && m.id === stat.id && m.value === 104);
+  // adding a widget schedules the same debounced `init` a deploy broadcasts
+  const extra = create('tessera-text', { page: page.id, label: 'Deploy' });
+  const init = await a.next((m) => m.t === 'init' && m.widgets.some((w) => w.id === extra.id));
+  const s = init.widgets.find((w) => w.id === stat.id);
+  assert.equal(s.state.value, 104);
+  assert.equal(s.state.history.at(-1), 104);
+  extra.emit('close');
+  a.close();
 });
 
 test('msg.ui changes props at runtime', async () => {
@@ -244,14 +269,59 @@ test('messages with _client.id go only to that browser and are not stored', asyn
   const a = await client();
   const b = await client();
   await input(stat, { payload: 99, _client: { id: a.clientId } });
-  await a.next((m) => m.t === 'state' && m.id === stat.id && m.state.value === 99);
+  const m = await a.next((m) => m.t === 'sample' && m.id === stat.id && m.value === 99);
+  assert.deepEqual(m.samples, [99]);
   await sleep(100);
   assert.equal(
-    b.inbox.some((m) => m.t === 'state' && m.state?.value === 99),
+    b.inbox.some((m) => m.t === 'sample' && m.value === 99),
     false,
   );
   const c = await client();
-  assert.notEqual(c.inbox[0].widgets.find((w) => w.id === stat.id).state.value, 99);
+  const s = c.inbox[0].widgets.find((w) => w.id === stat.id);
+  assert.notEqual(s.state.value, 99);
+  assert.equal(s.state.history.includes(99), false, 'the per-client sample is not persisted');
+  for (const ws of [a, b, c]) ws.close();
+});
+
+test('a socket without ?v=2 still gets the full stat state and never a sample (#203 upgrade path)', async () => {
+  const legacy = await client({ legacy: true });
+  const v2 = await client();
+  await input(stat, { payload: 31 });
+  const s = await legacy.next((m) => m.t === 'state' && m.id === stat.id && m.state.value === 31);
+  assert.equal(s.state.history.at(-1), 31, 'the legacy bundle gets the whole ring, as before');
+  assert.equal(
+    legacy.inbox.some((m) => m.t === 'sample'),
+    false,
+    'a bundle from before the upgrade does not know `sample`',
+  );
+  const n = await v2.next((m) => m.t === 'sample' && m.id === stat.id && m.value === 31);
+  assert.deepEqual(n.samples, [31]);
+  await sleep(50);
+  assert.equal(
+    v2.inbox.some((m) => m.t === 'state' && m.id === stat.id),
+    false,
+    'a v2 socket gets only the delta',
+  );
+  legacy.close();
+  v2.close();
+});
+
+test('a _client stat update reaches its own legacy socket as state, and no other browser', async () => {
+  const a = await client({ legacy: true });
+  const b = await client();
+  await input(stat, { payload: 77, _client: { id: a.clientId } });
+  const m = await a.next((m) => m.t === 'state' && m.id === stat.id && m.state.value === 77);
+  assert.equal(m.state.history.at(-1), 77);
+  await sleep(100);
+  assert.equal(
+    b.inbox.some((x) => x.id === stat.id && (x.t === 'sample' || x.t === 'state')),
+    false,
+    'only the target browser receives it',
+  );
+  const c = await client();
+  const s = c.inbox[0].widgets.find((w) => w.id === stat.id);
+  assert.notEqual(s.state.value, 77);
+  assert.equal(s.state.history.includes(77), false, 'a per-client sample is not persisted');
   for (const ws of [a, b, c]) ws.close();
 });
 

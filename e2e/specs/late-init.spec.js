@@ -18,7 +18,7 @@ test('a stale init held back, then the echo of a local change: the widget ends o
   let holding = false;
   const held = []; // server → browser frames kept back, in order
   let release = () => {};
-  await page.routeWebSocket(/\/tessera\/ws$/, (ws) => {
+  await page.routeWebSocket(/\/tessera\/ws(\?.*)?$/, (ws) => {
     const server = ws.connectToServer();
     ws.onMessage((m) => server.send(m));
     server.onMessage((m) => (holding ? held.push(m) : ws.send(m)));

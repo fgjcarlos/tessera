@@ -33,6 +33,7 @@ export const SHARED = [
   { name: 'media-name', from: 'ui/src/lib/media-name.js' },
   { name: 'synoptic', from: 'ui/src/lib/synoptic-schema.js' },
   { name: 'equipmentKinds', from: 'ui/src/lib/equipment-kinds.js', editor: ['KINDS', 'SYMBOLS', 'resolve'] },
+  { name: 'stat', from: 'ui/src/lib/stat.js' },
 ];
 
 const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');

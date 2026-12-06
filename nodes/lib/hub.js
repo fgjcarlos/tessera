@@ -189,7 +189,10 @@ function init(RED) {
     },
     scheduleInit() {
       clearTimeout(hub.initTimer);
-      hub.initTimer = setTimeout(() => hub.broadcast(hub.snapshot()), 250);
+      hub.initTimer = setTimeout(() => {
+        hub.flushPending(); // the snapshot below already carries those samples: send them once, never both (#203)
+        hub.broadcast(hub.snapshot());
+      }, 250);
     },
     send(clientId, obj) {
       const ws = hub.clients.get(clientId);
@@ -317,15 +320,44 @@ function init(RED) {
         w.fromTag = false;
       }
     },
-    // Send w.state once, coalesceMs after the first change of a burst (so a first value waits one window at most).
-    // It sends the current state, not the one that scheduled it: a wire message meanwhile is not overwritten.
+    // Send the widget's coalesced message once, coalesceMs after the first change of a burst (so a first value waits
+    // one window at most). It reads the current state, not the one that scheduled it: a wire message meanwhile is not
+    // overwritten. A widget may define its own coalesced message: a stat sends one `sample` per window (#203).
     coalesce(w) {
       if (w.flushTimer) return;
-      w.flushTimer = setTimeout(() => {
-        w.flushTimer = null;
-        hub.broadcast({ t: 'state', id: w.node.id, state: w.state });
-      }, hub.coalesceMs);
+      w.flushTimer = setTimeout(() => hub.flush(w), hub.coalesceMs);
       w.flushTimer.unref();
+    },
+    // Send a widget's pending coalesced burst now. The timer, the non-tag path of a stat (#203: its ring keeps
+    // chronological order) and flushPending share this. A stat's burst goes out as `sample` (v2 sockets) or as its
+    // full `state` (a bundle opened before the upgrade). No-op when nothing is pending.
+    flush(w) {
+      if (!w.flushTimer) return;
+      clearTimeout(w.flushTimer);
+      w.flushTimer = null;
+      if (w.coalesceFlush) hub.deliverStat(null, w, w.coalesceFlush(), w.state);
+      else hub.broadcast({ t: 'state', id: w.node.id, state: w.state });
+    },
+    // Before an `init` snapshot: send every pending burst, so a client that is not in `hub.clients` yet gets those
+    // samples in its `init` only, never again in a flush (#203 §Decision.6). `snapshot()` itself stays side-effect
+    // free: tests call it directly.
+    flushPending() {
+      for (const w of hub.widgets.values()) hub.flush(w);
+    },
+    // #203, temporary (one release): a stat update is `sample` for a socket that asked for v=2, and the pre-change
+    // full `state` for an older bundle that still has a dashboard open across the upgrade. Everything else (charts,
+    // props, notify…) keeps its own path. DELETE with the v1 clients; see the owner addendum on the card.
+    deliverStat(msg, w, sample, state) {
+      const data = JSON.stringify(sample);
+      const legacy = JSON.stringify({ t: 'state', id: w.node.id, state });
+      const send = (ws) => ws.readyState === 1 && ws.send(ws.v2 ? data : legacy);
+      const cid = msg && msg._client && msg._client.id;
+      if (cid) {
+        const ws = hub.clients.get(cid);
+        if (ws) send(ws);
+        return;
+      }
+      for (const ws of hub.clients.values()) send(ws);
     },
     // Deliver to one client when msg._client.id is set, else to everyone.
     deliver(msg, obj) {
@@ -353,8 +385,14 @@ function init(RED) {
     RED.server.on('upgrade', onUpgrade);
   }
 
-  wss.on('connection', (ws) => {
+  wss.on('connection', (ws, req) => {
     const clientId = `c${++hub.seq}-${Date.now().toString(36)}`;
+    // #203, temporary (one release): the SPA asks for `?v=2`; a socket without it is a tab opened before the
+    // upgrade (old bundle, no `case 'sample'`) and keeps receiving the full `state` for stats. DELETE with v1.
+    ws.v2 = /[?&]v=2(?:&|$)/.test((req && req.url) || '');
+    // A pending coalesced burst goes to the clients already connected; this one is not one of them yet, so its
+    // `init` below is the only place it gets those samples (#203 §Decision.6: once, never in a flush too).
+    hub.flushPending();
     hub.clients.set(clientId, ws);
     ws.send(JSON.stringify({ ...hub.snapshot(), clientId }));
 

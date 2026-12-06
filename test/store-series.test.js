@@ -54,3 +54,29 @@ test('dropSeries frees a series and its listeners', () => {
   S.dropSeries('d');
   assert.equal(peek('d').length, 0);
 });
+
+// Stat samples (#203): the server sends only the new samples; the browser keeps its own ring.
+const stat = (id, state = { value: null, history: [] }) => ({ id, type: 'stat', props: {}, state });
+
+test('a stat sample appends to the client ring and trims it to STAT_HISTORY', () => {
+  init(stat('s'));
+  S.dispatch({ t: 'sample', id: 's', value: 3, ts: 7, samples: [1, 2, 3] });
+  assert.deepEqual(S.ui.widgets.s.state, { value: 3, ts: 7, history: [1, 2, 3] });
+  S.dispatch({
+    t: 'sample',
+    id: 's',
+    value: 44,
+    ts: 8,
+    samples: Array.from({ length: 45 }, (_, i) => i),
+  });
+  assert.equal(S.ui.widgets.s.state.history.length, 40, 'trimmed to STAT_HISTORY');
+  assert.equal(S.ui.widgets.s.state.history.at(-1), 44);
+  assert.equal(S.ui.widgets.s.state.value, 44);
+  assert.equal(S.ui.widgets.s.state.ts, 8);
+});
+
+test('a stat sample for an unknown widget is dropped (the next init repairs it)', () => {
+  init();
+  assert.doesNotThrow(() => S.dispatch({ t: 'sample', id: 'gone', value: 1, ts: 1, samples: [1] }));
+  assert.deepEqual(S.ui.widgets, {});
+});
