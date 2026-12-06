@@ -181,3 +181,75 @@ test('registerShell: registers sw.js relative to the page only in a secure conte
   await new Promise((r) => setTimeout(r, 10));
   assert.deepEqual(seen, []);
 });
+
+// ---- networkFirst: the worker's fallback behaviour, with a stubbed cache and fetch
+const KEY = SCOPE;
+const stubs = (cached, net) => {
+  const store = new Map(cached ? [[KEY, cached]] : []);
+  const waits = [];
+  return {
+    store,
+    waits,
+    e: { request: { url: KEY }, waitUntil: (p) => waits.push(p) },
+    cache: {
+      match: async (k) => store.get(k),
+      put: async (k, res) => void store.set(k, res),
+    },
+    fetch: async () => net(),
+  };
+};
+const run = async (cached, net, wait = 20) => {
+  const s = stubs(cached, net);
+  const res = await sw.networkFirst(s.e, KEY, s.cache, s.fetch, wait);
+  await Promise.all(s.waits);
+  return { res, s };
+};
+const page = (status, body) => new Response(body, { status });
+const later = (ms, res) => new Promise((ok) => setTimeout(ok, ms, res));
+
+test('networkFirst: a 2xx is served and stored for next time', async () => {
+  const { res, s } = await run(page(200, 'old'), () => page(200, 'fresh'));
+  assert.equal(await res.text(), 'fresh');
+  assert.equal(await s.store.get(KEY).text(), 'fresh');
+});
+
+test('networkFirst: a 5xx, a 404 or a network error with a cached copy serves the copy and keeps it', async () => {
+  for (const net of [
+    () => page(502, 'bad gateway'),
+    () => page(404, 'nope'),
+    () => Promise.reject(new Error('down')),
+  ]) {
+    const old = page(200, 'old');
+    const { res, s } = await run(old, net);
+    assert.equal(await res.text(), 'old');
+    assert.equal(s.store.get(KEY), old, 'the stored copy is untouched');
+  }
+});
+
+test('networkFirst: another 4xx (403) are the network answer, not the cache', async () => {
+  const { res } = await run(page(200, 'old'), () => page(403, 'denied'));
+  assert.equal(res.status, 403);
+});
+
+test('networkFirst: no cached copy passes the network result through (404 stays 404, error is Response.error)', async () => {
+  const miss = await run(undefined, () => page(404, 'nope'));
+  assert.equal(miss.res.status, 404);
+  assert.equal(miss.s.store.size, 0, 'a 404 is never stored');
+  const bad = await run(undefined, () => page(502, 'bad gateway'));
+  assert.equal(bad.res.status, 502);
+  const err = await run(undefined, () => Promise.reject(new Error('down')));
+  assert.equal(err.res.type, 'error');
+});
+
+test('networkFirst: a slow network with a cached copy serves the copy after the timeout; a late 2xx still updates the cache', async () => {
+  const t0 = Date.now();
+  const { res, s } = await run(page(200, 'old'), () => later(80, page(200, 'late')), 20);
+  assert.equal(await res.text(), 'old');
+  assert.ok(Date.now() - t0 >= 75, 'run() waited for the late fetch via waitUntil');
+  assert.equal(await s.store.get(KEY).text(), 'late');
+});
+
+test('networkFirst: a slow network without a cached copy is waited for', async () => {
+  const { res } = await run(undefined, () => later(60, page(200, 'slow')), 20);
+  assert.equal(await res.text(), 'slow');
+});

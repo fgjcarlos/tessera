@@ -74,3 +74,16 @@ test('an insecure context registers nothing and logs nothing', async ({ page }) 
   expect(await page.evaluate(() => caches.keys())).toEqual([]);
   expect(logs).toEqual([]);
 });
+
+test('server answers 404 (booting) or stalls: a cold open still paints the shell', async ({ page, context }) => {
+  await openControlled(page);
+  for (const handler of [
+    (route) => route.fulfill({ status: 404, body: 'Cannot GET /tessera/' }),
+    () => {}, // never answered: the worker's ~3 s wait ends and serves the saved page
+  ]) {
+    await context.route('**/tessera/', handler);
+    await page.reload();
+    await expect(page.locator('header')).toBeAttached();
+    await context.unroute('**/tessera/', handler);
+  }
+});
