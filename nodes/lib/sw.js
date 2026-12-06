@@ -42,8 +42,33 @@ const assetPaths = (html) => [
 /** What install stores, relative to the scope: the manifest, the icons and the entry assets. */
 const shellPaths = (assets = ASSETS) => ['manifest.webmanifest', ...ICONS, ...assets];
 
+// How long a cached copy waits for the network before it is served instead (a blackholed host would otherwise hold
+// the cold open for the browser's connection timeout). Without a copy there is nothing to serve: the network is awaited.
+const NETWORK_WAIT = 3000;
+
+/**
+ * network-first: a fresh 2xx is kept for next time (even when it arrives after the timeout). On a network error, a 5xx
+ * (a proxy answers 502 when Node-RED is down), a 404 (the hub's routes are not up yet while Node-RED boots) or a
+ * network slower than `wait`, the stored copy is served, if there is one.
+ */
+async function networkFirst(e, k, cache, fetchFn, wait = NETWORK_WAIT) {
+  let saved;
+  const fresh = fetchFn(e.request).then(
+    (res) => {
+      if (res.ok) saved = cache.put(k, res.clone());
+      return res;
+    },
+    () => null,
+  );
+  e.waitUntil(fresh.then(() => saved)); // registered now: the event may be over by the time a slow answer lands
+  const cached = await cache.match(k);
+  const res = await (cached ? Promise.race([fresh, new Promise((r) => setTimeout(r, wait, null))]) : fresh);
+  if (res && res.status < 500 && res.status !== 404) return res;
+  return cached || res || Response.error();
+}
+
 if (typeof module !== 'undefined') {
-  module.exports = { cacheName, staleCaches, route, keyOf, assetPaths, shellPaths };
+  module.exports = { cacheName, staleCaches, route, keyOf, assetPaths, shellPaths, networkFirst };
 } else {
   const scope = () => self.registration.scope;
 
@@ -62,15 +87,7 @@ if (typeof module !== 'undefined') {
     );
   };
 
-  // network-first: a fresh answer is kept for next time; on a network error or a 5xx (a proxy answers 502 when
-  // Node-RED is down) the stored copy is served, if there is one.
-  const networkFirst = async (e, k) => {
-    const cache = await caches.open(cacheName());
-    const res = await fetch(e.request).catch(() => null);
-    if (res && res.ok) e.waitUntil(cache.put(k, res.clone()));
-    if (res && res.status < 500) return res;
-    return (await cache.match(k)) || res || Response.error();
-  };
+  const netFirst = async (e, k) => networkFirst(e, k, await caches.open(cacheName()), fetch);
   const cacheFirst = async (e, k) => (await (await caches.open(cacheName())).match(k)) || fetch(e.request);
 
   self.addEventListener('install', (e) => e.waitUntil(precache().then(() => self.skipWaiting())));
@@ -84,6 +101,6 @@ if (typeof module !== 'undefined') {
   );
   self.addEventListener('fetch', (e) => {
     const how = route(e.request.method, e.request.url, scope());
-    if (how) e.respondWith((how === 'cache-first' ? cacheFirst : networkFirst)(e, keyOf(e.request.url, scope())));
+    if (how) e.respondWith((how === 'cache-first' ? cacheFirst : netFirst)(e, keyOf(e.request.url, scope())));
   });
 }
