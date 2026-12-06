@@ -4,6 +4,7 @@
   // editor (versions-request.svelte.js); the restore itself runs there as one undoable edit and deploys.
   import Icon from '../lib/Icon.svelte';
   import PageView from './PageView.svelte';
+  import { untrack } from 'svelte';
   import { layout, changeCount, blockedText } from '../lib/layout.svelte.js';
   import {
     versions,
@@ -53,15 +54,19 @@
 
   $effect(() => {
     previous = document.activeElement;
-    refresh();
+    // The first list only: this effect has no reactive reads (refresh() would read the live state and re-run it on every
+    // state reload, which made its cleanup pull the focus back to the toolbar under an open dialog), and on destroy it
+    // clears the post-restore timer and gives the focus back.
+    untrack(refresh);
     return () => {
       clearTimeout(timer);
       previous?.focus?.(); // back to the toolbar's button
     };
   });
   $effect(() => {
-    // Keep the keyboard inside the dialog: a view change or a finished request removes the button that had the focus.
-    void [loading, preview, naming, confirming];
+    // Keep the keyboard inside the dialog: a view change or a finished request removes the button that had the focus,
+    // and a refresh (`list`) replaces the rows under it.
+    void [loading, preview, naming, confirming, list];
     const active = document.activeElement;
     if (!dialog || (dialog.contains(active) && active !== dialog)) return; // the container itself is not a control: move on once the list has one
     (dialog.querySelector('[data-first]') ?? dialog).focus();

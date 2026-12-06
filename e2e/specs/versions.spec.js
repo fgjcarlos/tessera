@@ -109,6 +109,11 @@ test('versions panel: preview, name, restore, dashboard back, one Ctrl+Z undoes 
   await dialog.getByRole('button', { name: 'Restore and deploy' }).click();
   await expect(dialog.getByRole('status')).toContainText('1 changed, 1 recreated, 1 removed');
 
+  // --- the refresh that follows a restore (the deploy saves a version of its own) re-renders the list under the
+  // focus: the keyboard stays inside the dialog, so Escape still closes it and the user does not land on the toolbar
+  await expect(items).toHaveCount(versionsBefore.length + 1);
+  expect(await builder.evaluate(() => !!document.activeElement?.closest('[role="dialog"]'))).toBe(true);
+
   // --- the flow is back to version 1 (the switch recreated without its wire), and the builder follows
   await expect.poll(async () => node(await flows(request), 'e2e_ver_text')?.label).toBe('Original');
   const after = await flows(request);
