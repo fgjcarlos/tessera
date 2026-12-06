@@ -15,6 +15,7 @@ const serveStatic = require('serve-static');
 const rules = require('./shared/rules');
 const { withBrandVersion } = require('./brand');
 const { buildManifest, manifestVersion, withInstallHtml } = require('./manifest');
+const { stampSw } = require('./shell');
 const media = require('./media');
 const versions = require('./versions');
 const symbols = require('./symbols');
@@ -23,6 +24,7 @@ const { WIDGET_TYPE, REGIONS, PAGE_LAYOUTS, LIMITS, cleanHideOn, cellIn, clamp, 
 const REGION_IDS = Object.keys(REGIONS);
 
 const DIST = path.join(__dirname, '..', '..', 'dist');
+const SW_SRC = fs.readFileSync(path.join(__dirname, 'sw.js'), 'utf8'); // browser code, stamped per request below
 
 // ---------------------------------------------------------------- tag lists (#158 S6)
 // A list of known tags (name, source, type, unit, description), from the editor's CSV/JSON import or from a node's config.
@@ -460,6 +462,19 @@ function init(RED) {
           'X-Content-Type-Options': 'nosniff',
         })
         .send(JSON.stringify(buildManifest(hub.app, { nodeRoot, p })));
+    });
+    // Offline shell (#233): the service worker, stamped with the build of dist/index.html (read per request, a small file).
+    RED.httpNode.get(`/${p}/sw.js`, (req, res, next) => {
+      fs.readFile(path.join(DIST, 'index.html'), 'utf8', (err, html) => {
+        if (err) return next();
+        res
+          .set({
+            'Content-Type': 'text/javascript; charset=utf-8',
+            'Cache-Control': 'no-cache',
+            'X-Content-Type-Options': 'nosniff',
+          })
+          .send(stampSw(SW_SRC, html));
+      });
     });
     // Extension packages' browser modules (and the files next to them): /<path>/ext/<type>/<file>
     RED.httpNode.use(`/${p}/ext`, (req, res, next) => {

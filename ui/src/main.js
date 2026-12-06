@@ -3,6 +3,8 @@ import './app.css';
 import { mount } from 'svelte';
 import App from './App.svelte';
 import { connect } from './lib/store.svelte.js';
+import { registerShell } from './lib/sw-register.js';
 
 connect();
+if (import.meta.env.PROD) registerShell(navigator, window.isSecureContext); // not the Vite dev server
 mount(App, { target: document.getElementById('app') });
