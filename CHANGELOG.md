@@ -13,6 +13,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 - **Stat sends only the new sample** (#203): a value update used to carry the widget's whole 40-sample sparkline to every browser (~228 B per update); now it sends a `sample` message with the value and the samples added since the last send (~78 B, about 66 % less per update and roughly half of the demo's idle traffic). A tag-bound Stat still coalesces a burst into one message, which now carries every sample of the window; a `_client.id` update still reaches only that browser and is not stored. `init` is unchanged: a new or reconnecting browser still gets the full sparkline from the stored state. A dashboard tab left open across the upgrade keeps live values: the SPA asks for `?v=2` and the runtime still sends the full `state` to bundles from before it. **That compatibility path is temporary** and is removed in the next release; reload open tabs to get the smaller messages.
 
+### Fixed
+
+- **Version history: a restore keeps the keyboard inside the dialog** (#228): the dialog fetched its first list in an effect that tracked the builder's live state, so the state reload that follows a restore re-ran it and its cleanup focused the toolbar's *Version history* button — behind the open modal — so `Escape` no longer reached the dialog, which stayed open. The first list is now fetched untracked (that effect runs once, its cleanup is a real unmount) and the focus guard follows the list too, so a refresh that removes the focused row puts the focus back in the dialog. Builder chunk only.
+
 ## [0.7.0] - 2026-12-05
 
 **Tessera HMI.** A shared **tag table** (`tessera-tags`) that widgets bind to by name, a **Synoptic** widget with a library of 29 symbols and a visual **synoptic editor** in the builder, and an **Equipment** card with a faceplate (generic equipment: a template or your own signals, one tag per signal). **After upgrading, reload the Node-RED editor tab** (the builder bridge went from 29 to 33).
