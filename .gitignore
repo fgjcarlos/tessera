@@ -8,6 +8,7 @@ dist
 docs/dist
 docs/.astro
 ui/public/icons
+ui/public/pwa
 docs/public/icons
 # copied by ui/scripts/copy-symbols.mjs (synoptic core symbols, sources in ui/symbols)
 ui/public/symbols

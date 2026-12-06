@@ -5,7 +5,7 @@
   "scripts": {
     "predev": "node scripts/build-svelte.mjs public && node scripts/copy-icons.mjs public/icons && node scripts/copy-symbols.mjs public/symbols && node scripts/build-catalog.mjs public",
     "dev": "vite",
-    "prebuild": "node scripts/build-shared.mjs && node scripts/build-svelte.mjs public && node scripts/copy-icons.mjs public/icons && node scripts/copy-symbols.mjs public/symbols && node scripts/build-catalog.mjs public",
+    "prebuild": "node scripts/build-shared.mjs && node scripts/build-svelte.mjs public && node scripts/copy-icons.mjs public/icons && node scripts/build-pwa-icons.mjs public/pwa && node scripts/copy-symbols.mjs public/symbols && node scripts/build-catalog.mjs public",
     "build": "vite build"
   },
   "devDependencies": {
