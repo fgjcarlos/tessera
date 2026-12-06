@@ -36,7 +36,13 @@ The app name is the dashboard's title (the **Short name** of the app node, when 
 Chrome and Edge only offer **Install app** over **HTTPS** or on `localhost`: on a plain-HTTP address of your plant network they show no install prompt (Safari on iOS and iPadOS does not have this limit). Serve Node-RED over HTTPS (`https` in `settings.js`, or a reverse proxy) to install on Android.
 :::
 
-Installing needs no service worker, so there is nothing to cache yet: with Node-RED stopped, the installed app shows the browser's error page. Offline support is a later step (#233).
+## Offline
+
+The dashboard registers a small service worker that keeps **the app shell** (the page, its entry JavaScript and CSS, the manifest and the icons) in the browser. With Node-RED stopped, restarting or unreachable, opening the dashboard (in the browser or the installed app) shows that shell with the **Reconnecting** status instead of the browser's error page, and it goes live again by itself when Node-RED is back, with no reload.
+
+- **Not cached:** anything with data (the WebSocket, widget values, charts, `catalog.json`), uploaded media, symbols, widget icons, the brand stylesheet, extensions, the widget components loaded lazily and everything from another origin. Offline you see the frame of the dashboard, not its pages or values: they arrive from Node-RED on reconnect.
+- **Always fresh when online:** the page is fetched from the server first and the cache is only the fallback, so an upgrade or a redeploy is picked up on the next open. Each build of Tessera has its own cache; the previous one is deleted when the new worker activates.
+- **HTTPS or `localhost` required:** browsers only run service workers there. On a plain-HTTP address of your plant network no worker is registered, nothing is cached and nothing is logged: the dashboard works as always, and with the server down the browser shows its own error page.
 
 ## Your first dashboard
 
