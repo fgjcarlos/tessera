@@ -7,6 +7,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- **Widget state survives a restart** (#83): the runtime keeps each widget's last value in the Node-RED **context store**, so it follows your `contextStorage` setting (`localfilesystem` brings every page back with the values it had after a restart or a full deploy; the default `memory` still starts empty). New option **Keep last value after restart** on every widget (*Default (dashboard)*, *Keep*, *Don't keep*; input widgets default to *Don't keep*), with a dashboard default on the `tessera-base` node. Large state such as chart points and alarm lists is written at most every few seconds and flushed on deploy and shutdown; per-client messages are still never stored, `msg.ui` changes are not saved, and turning the option off stops saving without clearing what was stored. Docs: *Messages → Keeping values across restarts*.
 - **WebSocket payload budget** (#201): `npm run ws-size` prints the size of `init` (raw and gzip) for the demo, the complete apps and a 6-page dashboard with filled charts, and the idle bytes per second one browser receives; `test/ws-budget.test.js` fails when `init` grows over its budget. Measures only: the protocol is unchanged.
 
 ### Changed

@@ -32,6 +32,8 @@ Smaller examples, one per feature, are in the same menu: see [Examples](/tessera
 
 The value updates live. Open the page in a second browser: both stay in sync.
 
+By default those values live in memory, so a Node-RED restart or a full deploy empties the page until new messages arrive. To keep them, set `contextStorage: { default: { module: 'localfilesystem' } }` in your `settings.js`: widgets then come back with the values they had, unless you set **Keep last value after restart** to *Don't keep* (input widgets start that way). See [Keeping values across restarts](/tessera/concepts/messages/#keeping-values-across-restarts).
+
 ## Build visually
 
 Instead of configuring widgets one by one, open the [visual builder](/tessera/builder/): in the Node-RED editor, **Tessera** tab in the right sidebar → **Edit layout**. Drag widgets or a whole page template onto the page, arrange them, set their properties, then **Apply**: the new widgets appear as nodes in a **Tessera UI** flow, ready to wire.
