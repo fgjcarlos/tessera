@@ -43,6 +43,8 @@ module.exports = function (RED) {
       id: this.id,
       path: p,
       // #83: widget state is kept across restarts unless a widget's `persist` says otherwise
+      // #234: the client asks the browser to keep the screen awake while the dashboard is visible
+      keepAwake: toBool(config.keepAwake),
       persistDefault: config.persistDefault === undefined ? true : toBool(config.persistDefault),
     };
     mountStatic(p);

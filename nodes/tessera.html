@@ -635,6 +635,7 @@
       css: { value: '' },
       nav: { value: 'topbar' },
       kioskDefault: { value: false },
+      keepAwake: { value: false },
       persistDefault: { value: true },
       gridCols: { value: 12 },
       rowHeight: { value: 104 },
@@ -866,6 +867,7 @@
   <div class="form-row"><label for="node-config-input-nav">Navigation</label>
     <select id="node-config-input-nav"><option value="topbar">Top bar</option><option value="sidebar">Sidebar</option><option value="sidebar-topbar">Sidebar + top bar</option></select></div>
   <div class="form-row"><label>&nbsp;</label><label for="node-config-input-kioskDefault" style="width:auto"><input type="checkbox" id="node-config-input-kioskDefault" style="width:auto"> Kiosk by default: full screen on the first click (<code>?kiosk=0</code> turns it off on a screen)</label></div>
+  <div class="form-row"><label>&nbsp;</label><label for="node-config-input-keepAwake" style="width:auto"><input type="checkbox" id="node-config-input-keepAwake" style="width:auto"> Keep screen awake while the dashboard is visible (needs HTTPS or localhost; does nothing on plain HTTP)</label></div>
   <div class="form-row"><label>&nbsp;</label><label for="node-config-input-persistDefault" style="width:auto"><input type="checkbox" id="node-config-input-persistDefault" style="width:auto"> Keep the last value of every widget across a Node-RED restart (widgets can opt out)</label></div>
   <div class="form-row"><label for="node-config-input-gridCols">Grid</label><input type="number" id="node-config-input-gridCols" min="4" max="48" style="width:70px"> columns (4–48) &nbsp; rows of <input type="number" id="node-config-input-rowHeight" min="16" max="240" style="width:70px"> px (16–240)</div>
   <div class="form-row"><label for="node-config-input-tabletCols">Tablet</label><input type="number" id="node-config-input-tabletCols" min="0" max="16" style="width:70px"> columns (4–16; 0 = the desktop grid) &nbsp; <label for="node-config-input-phoneCols" style="width:auto">Phone</label> <input type="number" id="node-config-input-phoneCols" min="2" max="8" style="width:70px"> columns (2–8)</div>
@@ -891,6 +893,9 @@
   <code>settings.js</code>), as a same-origin path that starts with <code>/</code>, such as <code>/fonts/plant.woff2</code> (a relative path resolves against the dashboard path and usually 404s), and a family name (up to 60
   letters, digits, spaces, <code>-</code> or <code>_</code>). Full URLs, queries and any other character are ignored and
   logged, and the dashboard keeps its system font.</p>
+  <p><b>Keep screen awake</b> (<code>keepAwake</code>, off by default): while the dashboard is visible the browser is asked not to
+  let the screen sleep, kiosk or not. It needs a secure context (HTTPS or <code>localhost</code>); on plain HTTP, in a browser
+  without the Screen Wake Lock API or when the browser refuses, it silently does nothing.</p>
 </script>
 
 <script type="text/html" data-template-name="tessera-page">
