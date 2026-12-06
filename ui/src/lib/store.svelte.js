@@ -4,6 +4,8 @@
 
 import { insertPoint } from './points.js';
 import { STAT_HISTORY } from './stat.js';
+import { upgradeDue } from './upgrade.js';
+import { layout } from './edit-state.svelte.js';
 
 export const ui = $state({
   status: 'connecting', // 'connecting' | 'live' | 'offline'
@@ -34,7 +36,17 @@ function wsUrl() {
   return `${proto}://${location.host}${base}ws?v=2`;
 }
 
-export function connect() {
+/** A different build than this page's `own` entry chunk (null: dev): see upgrade.js. Reading `sessionStorage` can throw. */
+function upgraded(entry, own) {
+  try {
+    return upgradeDue({ entry, own, edit: layout.active, storage: sessionStorage, now: Date.now() });
+  } catch {
+    return false;
+  }
+}
+
+/** `own`: URL of the entry module (main.js passes `import.meta.url` in production), compared with `init.server.entry` (#235). */
+export function connect(own = null) {
   ws = new WebSocket(wsUrl());
   ws.onopen = () => {
     retry = 0;
@@ -42,9 +54,13 @@ export function connect() {
   };
   ws.onclose = () => {
     ui.status = 'offline';
-    setTimeout(connect, Math.min(5000, 300 * 2 ** retry++));
+    setTimeout(() => connect(own), Math.min(5000, 300 * 2 ** retry++));
   };
-  ws.onmessage = (e) => dispatch(JSON.parse(e.data));
+  ws.onmessage = (e) => {
+    const m = JSON.parse(e.data);
+    if (m.t === 'init' && upgraded(m.server?.entry, own)) location.reload();
+    else dispatch(m);
+  };
 }
 
 /** Apply one server message. Exported so the docs can simulate the runtime. */

@@ -8,7 +8,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { EventEmitter } = require('node:events');
 const sw = require('../nodes/lib/sw.js');
-const { shellBuild, stampSw } = require('../nodes/lib/shell');
+const { shellBuild, stampSw, shellEntry, entryReader } = require('../nodes/lib/shell');
+const os = require('node:os');
 
 const SCOPE = 'https://plant.example:1880/tessera/';
 const ASSETS = ['assets/index-BmEEOHTa.js', 'assets/index-DL4tYL-K.css'];
@@ -252,4 +253,60 @@ test('networkFirst: a slow network with a cached copy serves the copy after the 
 test('networkFirst: a slow network without a cached copy is waited for', async () => {
   const { res } = await run(undefined, () => later(60, page(200, 'slow')), 20);
   assert.equal(await res.text(), 'slow');
+});
+
+// ---- #235: the entry chunk the server advertises in `init.server.entry`
+const PAGE = (head) => `<!doctype html><html><head>${head}</head><body></body></html>`;
+const ENTRY = '<script type="module" crossorigin src="./assets/index-BwfuzPdX.js"></script>';
+
+test('shellEntry: the src of the module script, without the ./', () => {
+  assert.equal(shellEntry(PAGE(ENTRY)), 'assets/index-BwfuzPdX.js');
+  // attribute order does not matter
+  assert.equal(shellEntry(PAGE('<script src="./assets/i-1.js" type="module"></script>')), 'assets/i-1.js');
+});
+
+test('shellEntry: modulepreload, stylesheets and a classic script are not the entry; no module script is undefined', () => {
+  const others =
+    '<link rel="modulepreload" crossorigin href="./assets/chunk-A.js">' +
+    '<link rel="stylesheet" href="./assets/index-X.css">' +
+    '<script src="./assets/classic.js"></script>';
+  assert.equal(shellEntry(PAGE(others + ENTRY)), 'assets/index-BwfuzPdX.js');
+  assert.equal(shellEntry(PAGE(others)), undefined);
+  assert.equal(shellEntry(''), undefined);
+});
+
+test('entryReader: reads on change (size or mtime), undefined when the file is missing or has no entry', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tessera-entry-'));
+  try {
+    const file = path.join(dir, 'index.html');
+    const read = entryReader(file);
+    assert.equal(read(), undefined, 'missing file');
+    const page = (n) => PAGE(`<script type="module" src="./assets/index-${n}.js"></script>`);
+    fs.writeFileSync(file, page('AAAA'));
+    assert.equal(read(), 'assets/index-AAAA.js');
+    // same size, newer mtime: still noticed
+    fs.writeFileSync(file, page('BBBB'));
+    const t = new Date(Date.now() + 5000);
+    fs.utimesSync(file, t, t);
+    assert.equal(read(), 'assets/index-BBBB.js');
+    // different size
+    fs.writeFileSync(file, page('CCCCCC'));
+    assert.equal(read(), 'assets/index-CCCCCC.js');
+    // unchanged file is served from the cache: no re-read
+    const orig = fs.readFileSync;
+    let reads = 0;
+    fs.readFileSync = (...a) => (reads++, orig(...a));
+    try {
+      assert.equal(read(), 'assets/index-CCCCCC.js');
+      assert.equal(reads, 0);
+    } finally {
+      fs.readFileSync = orig;
+    }
+    fs.writeFileSync(file, PAGE(''));
+    assert.equal(read(), undefined, 'no entry');
+    fs.unlinkSync(file);
+    assert.equal(read(), undefined, 'removed');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });

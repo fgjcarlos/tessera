@@ -80,3 +80,10 @@ test('a stat sample for an unknown widget is dropped (the next init repairs it)'
   assert.doesNotThrow(() => S.dispatch({ t: 'sample', id: 'gone', value: 1, ts: 1, samples: [1] }));
   assert.deepEqual(S.ui.widgets, {});
 });
+
+test('init applies as before with or without `server` (#235: the reload decision is not in dispatch)', () => {
+  S.dispatch({ t: 'init', app: { title: 'A' }, pages: [], widgets: [], server: { entry: 'assets/index-X.js' } });
+  assert.equal(S.ui.app.title, 'A');
+  S.dispatch({ t: 'init', app: { title: 'B' }, pages: [], widgets: [] });
+  assert.equal(S.ui.app.title, 'B');
+});
