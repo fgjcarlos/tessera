@@ -1,6 +1,6 @@
 {
   "name": "@fgjcarlos/node-red-tessera",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "Visual dashboard builder and HMI for Node-RED: drag-and-drop pages, gauges, charts, tables and forms, dark and light themes, phone layouts, tiny bundle.",
   "license": "Apache-2.0",
   "author": "fgjcarlos",
