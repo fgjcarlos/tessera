@@ -3,7 +3,7 @@ title: Tablet benchmark
 description: "How to measure a Tessera dashboard on the real device without dev tools: an importable heavy dashboard with an on-screen measurement panel, the protocol for each metric, and an empty results table to fill with the numbers."
 ---
 
-Tessera makes no claim about performance on plant-floor tablets yet, because it has not been measured on one. This page is the way to measure it, and the place where the numbers go. **Until a row of the [results table](#results) is filled in, nothing here is a performance claim.**
+This page is the way to measure a Tessera dashboard on a plant-floor tablet, and the place where the numbers go. The [results](#results) hold the first measurements, on one tablet; **what is not in that table has not been measured, and nothing here claims more than the table shows.**
 
 The local socket benchmark (`npm run ws-size`) counts the bytes the server sends and stops when the message is received. What a person feels also includes parsing, rendering and the device. The benchmark below runs **in the tablet's own browser**, on the dashboard itself, and needs no dev tools, no cable and no extra software.
 
@@ -42,7 +42,7 @@ An accelerated shift reproduces the number of updates, redraws and chart inserti
 
 ## Setup
 
-1. **Pick the versions you measure and write them down.** The panel prints Tessera's version in its results; Node-RED prints its own in the first lines of its log (`Node-RED version`). Which Tessera matters: a version that sends every widget's updates to every browser, whichever page it shows, behaves differently from one with per-page subscriptions ([#204](https://github.com/fgjcarlos/tessera/issues/204)). Either can be measured; **record which one it was**, and repeat the same protocol on the other to compare them.
+1. **Pick the versions you measure and write them down.** The panel prints Tessera's version in its results; Node-RED prints its own in the first lines of its log (`Node-RED version`). The copied text leaves `Node-RED: (fill in)` and `(host)` blank on purpose: the browser cannot know them, so complete them by hand. Which Tessera matters: a version that sends every widget's updates to every browser, whichever page it shows, behaves differently from one with per-page subscriptions ([#204](https://github.com/fgjcarlos/tessera/issues/204)). Either can be measured; **record which one it was**, and repeat the same protocol on the other to compare them.
 2. **Import one flow and deploy.** Importing *Tablet benchmark* adds its 6 pages to the dashboard of every other example, and a dashboard is one thing for the browser: import it alone (or with the one flow you mean to compare it to) for a clean measurement. Run Node-RED on the machine you will use in production, or as close as you can get, and reach it **over the network** the tablet will use.
 3. **Prepare the tablet.** Charged or plugged in, screen set to stay on, no battery saver, other apps and tabs closed, the browser the plant uses.
 4. **Open the page by its address**, not by navigating to it from another page: `http://<node-red-host>:1880/tessera/#/benchmark` (or `#/benchmark-panel` for the panel alone; use your dashboard's path if it is not `/tessera`). The time to first value counts from the page load.
@@ -122,13 +122,53 @@ Do not deploy during this step: a deploy also interrupts the data.
 
 ## Results
 
-One row per run and metric. Write the device as it is (model, operating system), the browser and its version, the Node-RED machine and version, the Tessera version the panel reports, the flow and the scenario (for example *Tablet benchmark, charts full, 16 ticks/s, 30 min*), and in the notes anything odd: Wi-Fi or Ethernet, battery, other apps, a deploy during the run, the navigation type. Paste the text of **Copy results** next to the table if you can.
+One row per run and metric. The device is written as it is, with the browser and its version, the Node-RED machine and version, the Tessera version the panel reports, the flow and the scenario, and in the notes anything odd. When you add a run, paste the text of **Copy results** next to the table if you can.
 
-| Date | Device | Browser | Node-RED | Tessera | Flow / scenario | Metric | Value | Notes |
-|---|---|---|---|---|---|---|---|---|
-|  |  |  |  |  |  |  |  |  |
-|  |  |  |  |  |  |  |  |  |
-|  |  |  |  |  |  |  |  |  |
-|  |  |  |  |  |  |  |  |  |
-|  |  |  |  |  |  |  |  |  |
-|  |  |  |  |  |  |  |  |  |
+All runs below used the same Node-RED (5.0.10, on a VPS) and the same Tessera: 0.7.0 with [#235](https://github.com/fgjcarlos/tessera/issues/235) and [#204](https://github.com/fgjcarlos/tessera/issues/204) (per-page state) on. Dates are 2026-12-07.
+
+### TCL 14" Android tablet
+
+Chrome 158 in desktop-site mode, which reports `Linux x86_64` as the platform. Screen 800×1200 at 2×, 8 cores, 8 GB.
+
+**Run 3: full charts, accelerated shift.** Flow *Tablet benchmark* with every chart filled to `maxPoints`, 16 ticks/s. 32 946 ticks sent, about 9.15 h of a 1 Hz plant, in about 34 minutes; 32 355 painted (the rest reached the panel merged into another frame).
+
+| Metric | Value | Notes |
+|---|---|---|
+| Time to first value | 703 ms | Browser's own DOMContentLoaded 133 ms, first contentful paint 188 ms. |
+| Payload → repaint | median 37 ms, p95 50 ms, max 131 ms, min 20 ms | Last 600 samples; clock offset 28 ± 14 ms. |
+| Round trip (clock ping) | 27 / 30 ms | |
+| JS heap | not measurable | `performance.memory` stayed at 9.5 MB from the start to the peak: this device does not expose a usable value. |
+| Recovery, Wi-Fi off for about 25 s | status pill stayed *Live*; data gap 25.47 s | The socket never noticed the loss, so the pill did not change. Tracked in [#243](https://github.com/fgjcarlos/tessera/issues/243) (no WebSocket heartbeat). One recovery, not three. |
+
+**Run 2: short run.** Same tablet and flow, 16 ticks/s, 655 ticks (about 41 s, 0.18 h simulated), 613 painted. Network reported by the browser: 4g.
+
+| Metric | Value | Notes |
+|---|---|---|
+| Time to first value | 483 ms | DOMContentLoaded 119 ms, first contentful paint 172 ms. |
+| Payload → repaint | median 34 ms, p95 46 ms, max 163 ms, min 17 ms | 600 samples; clock offset 4 ± 14 ms. |
+| Round trip (clock ping) | 27 / 29 ms | |
+| JS heap | 9.5 MB, flat | Start equal to peak. |
+
+### Desktop baseline (not representative of plant-floor hardware)
+
+Windows desktop, Chrome 158, 3840×2160 at 2×, 9 cores, 32 GB. Flow *Tablet benchmark*, feed paused (93 ticks, about 0.03 h). Included only as a reference for how fast the same page is on a fast machine.
+
+| Metric | Value | Notes |
+|---|---|---|
+| Time to first value | 396 ms | DOMContentLoaded 102 ms, first contentful paint 128 ms. |
+| Payload → repaint | median 20 ms, p95 23 ms, max 24 ms | 68 samples; clock offset 8 ± 12 ms. |
+| Round trip (clock ping) | 24 / 26 ms | |
+| JS heap | 11.0 MB | Start 16.2 MB, peak 17.8 MB. |
+| Recovery | not measured | |
+
+### What the results say
+
+On this tablet, the payload → repaint delay stayed stable over a simulated 9 h shift: the median went from 34 ms in the short run to 37 ms after 32 946 ticks, with the charts full. The first value was painted in under a second (703 ms) when the page was loaded with every chart full. Memory could not be measured: `performance.memory` on Android Chrome stayed at 9.5 MB, so this run says nothing about heap growth. Losing the Wi-Fi was not detected: the status pill stayed *Live* for the 25 s the connection was down ([#243](https://github.com/fgjcarlos/tessera/issues/243)).
+
+### Not measured yet
+
+- The demo flow (`tessera-demo`) against the multi-page dashboard.
+- A deliberately slow client.
+- The same protocol without [#204](https://github.com/fgjcarlos/tessera/issues/204) (per-page state), to compare the two.
+- Repeats: each figure above comes from one run, and the protocol asks for at least three.
+- Memory by another route than `performance.memory`, and a real-time 8 h soak.
