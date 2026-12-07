@@ -51,7 +51,7 @@ Node-RED runtime                                   Navegador (SPA Svelte)
 ### Protocolo WS (JSON)
 
 Servidor → cliente
-- `{t:"init", app, pages:[...], widgets:[{id,type,page,order,width,height,props,state}]}`
+- `{t:"init", app, pages:[...], widgets:[{id,type,page,order,width,height,props,state}], ext, server?:{entry}}`
   al conectar y tras cada deploy (cambio de esquema).
 - `app` (en `init`): `title`, `theme`, `accent`, navegación y grid, más la marca (#93), campos aditivos:
   `accent` es un preset (`teal`, `blue`, `violet`, `amber`) o un color `#rrggbb` (el runtime lo normaliza);
@@ -60,6 +60,13 @@ Servidor → cliente
   genera el runtime: la rampa del acento calculada para oscuro y claro con contraste AA (el cliente no calcula
   nada) y el CSS personalizado del autor (sin soporte). `index.html` se sirve con `?v=<brand>` en su enlace y el
   cliente lo actualiza cuando un deploy cambia `brand`.
+- `server.entry` (en `init`, #235): la identidad del build que sirve el runtime, el JS de entrada de `dist/index.html`
+  (`assets/index-<hash>.js`; el hash cambia con cualquier cambio de JS). Es de nivel superior, no va dentro de `app`
+  (que es configuración del dashboard), y solo se envía cuando las rutas del dashboard ya están montadas y existe
+  `dist/index.html`. El cliente la compara con su propio módulo de entrada (`import.meta.url`, solo en producción)
+  y, si difieren, recarga la página: como mucho una vez cada 10 min por pestaña (marca de tiempo en
+  `sessionStorage['tessera-reload']`; sin `sessionStorage` no recarga). Nunca en el constructor (`?edit`). Un
+  bundle anterior ignora el campo.
 - `{t:"state", id, state}` — nuevo estado completo de un widget.
   Si lo provoca un evento del navegador (`msg` sin `_client`), también se devuelve al que lo envió
   (eco): llega después de cualquier `init` anterior en el mismo socket y lo corrige (#140). Un

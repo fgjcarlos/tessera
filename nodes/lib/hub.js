@@ -15,7 +15,7 @@ const serveStatic = require('serve-static');
 const rules = require('./shared/rules');
 const { withBrandVersion } = require('./brand');
 const { buildManifest, manifestVersion, withInstallHtml } = require('./manifest');
-const { stampSw } = require('./shell');
+const { stampSw, entryReader } = require('./shell');
 const media = require('./media');
 const versions = require('./versions');
 const symbols = require('./symbols');
@@ -182,12 +182,15 @@ function init(RED) {
     initTimer: null,
 
     snapshot() {
+      // #235: the build the browser must be running. Only once the dashboard routes exist (a reload while Node-RED boots would land on a 404).
+      const entry = mounted.size ? readEntry() : undefined;
       return {
         t: 'init',
         app: hub.app,
         pages: [...hub.pages.values()].sort((a, b) => a.order - b.order),
         widgets: [...hub.widgets.values()].map((w) => ({ ...w.def, state: w.state })),
         ext: extSnapshot(hub.extensions),
+        ...(entry && { server: { entry } }),
       };
     },
     scheduleInit() {
@@ -434,6 +437,7 @@ function init(RED) {
 
   // ------------------------------------------------------- static files
   const mounted = new Set();
+  const readEntry = entryReader(path.join(DIST, 'index.html')); // #235, per snapshot like the sw.js route reads the page
   function mountStatic(p) {
     if (mounted.has(p)) return;
     mounted.add(p);

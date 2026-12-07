@@ -44,6 +44,10 @@ The dashboard registers a small service worker that keeps **the app shell** (the
 - **Always fresh when online:** the page is fetched from the server first and the cache is only the fallback, so an upgrade or a redeploy is picked up on the next open. The saved shell is also shown when the server answers with an error, including a 404 while Node-RED is still starting, or takes more than about 3 seconds to answer (an unreachable host, a dropped VPN); a late answer still refreshes the cache. The first visit, with nothing saved, simply waits for the server. Each build of Tessera has its own cache; the previous one is deleted when the new worker activates.
 - **HTTPS or `localhost` required:** browsers only run service workers there. On a plain-HTTP address of your plant network no worker is registered, nothing is cached and nothing is logged: the dashboard works as always, and with the server down the browser shows its own error page.
 
+### Upgrades
+
+A screen nobody touches keeps running the version of the dashboard it loaded. When the server is upgraded and the page reconnects, the runtime tells it which build it serves and, if that is not the one the page is running, the page **reloads itself**, with or without a service worker. It happens at most once every 10 minutes per tab, never in the builder (`?edit`) and never on a Vite dev server. If the reload cannot happen (the browser blocks `sessionStorage`, or a second upgrade lands inside the 10 minutes) nothing is shown: the dashboard keeps running and a manual reload updates it. A tab that was already open when you upgrade to the first version with this feature does not know about it: reload it once by hand. The **Reconnecting** status appears as soon as the connection drops, there is no delay before it shows.
+
 ## Your first dashboard
 
 1. Drag a **stat** node onto the workspace and open it.
