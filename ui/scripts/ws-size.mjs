@@ -3,8 +3,9 @@
 //   node ui/scripts/ws-size.mjs [seconds]      (npm run ws-size; no build needed)
 //
 // Measures the demo, the three complete apps and a synthetic dashboard (6 pages, 18 charts at the default
-// 2000 points), the last also as a browser with one page shown (per-page subscriptions, #204). For each flow: the `init` a new browser gets right after load and after `seconds` (default
-// 60) of the flow's own injects, plus the bytes per second one idle browser receives meanwhile.
+// 2000 points), the last also as a browser with one page shown (per-page subscriptions, #204). For each flow:
+// the `init` a new browser gets right after load and after `seconds` (default 60) of the flow's own injects,
+// plus the bytes per second one idle browser receives meanwhile.
 // Raw = JSON text as sent; gzip = what permessage-deflate would send, but the hub does not enable it
 // (nodes/lib/hub.js: `new WebSocketServer({ noServer: true })`, ws default off).
 // Simulation limits: see ui/scripts/ws-harness.cjs. The flows use Math.random, so +-2 % between runs.

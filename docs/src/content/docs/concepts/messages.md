@@ -55,7 +55,7 @@ That makes per-user feedback trivial: keep `_client` on the message as it flows 
 
 A browser gets the **definition** of every widget (type, page, geometry, properties: about 300 bytes each) but the **values** only of the page it is showing. Opening the dashboard sends that page's values, an update (`msg.payload`, a chart point, a Stat sample) is delivered only to the browsers showing its page, and switching page fetches the new page's current values: tiles show their skeleton for a moment and then the value as it is now, never the one from your last visit. A browser that reconnects asks for the page it is on. `msg.ui` changes, notifications and `_client` messages are not tied to a page.
 
-For a dashboard of a few dozen tiles this changes little (the widget definitions are most of its first message). It matters with **many charts**: a 6-page dashboard with 18 charts of 2000 points sent 1.5 MB to every browser on load, a deploy and every reconnect, and now sends 274 KB. Idle traffic drops by the share of widgets that sit on other pages. The visual builder (`?edit`) keeps receiving everything.
+For a dashboard of a few dozen tiles this changes little (the widget definitions are most of its first message). It matters with **many charts**: a 6-page dashboard with 18 charts of 2000 points sent 1.5 MB to every browser on load, a deploy and every reconnect, and now sends 280 KB. Idle traffic drops by the share of widgets that sit on other pages. The visual builder (`?edit`) keeps receiving everything.
 
 ## Keeping values across restarts
 

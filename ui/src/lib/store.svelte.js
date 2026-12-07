@@ -23,7 +23,7 @@ const listeners = new Map(); // chart id -> Set<fn>
 
 let ws;
 let retry = 0;
-let sent = null; // #204: the page id the server sends this socket (from `init.page`); null: it sends everything
+let serverPage = null; // #204: the page id whose state the server is sending this socket (the server's view, from `init.page`, moved on a switch); null: it sends everything
 
 /** Hooks for the docs playground (observe emitted events without a server) and the builder's Sample preview (`mute`: send nothing). */
 export const devtools = { onEmit: null, mute: false };
@@ -57,7 +57,7 @@ export function connect(own = null) {
 /** Wire a socket to the store (exported for the tests: `connect` needs Vite's `import.meta.env`). */
 export function attach(socket, own = null) {
   ws = socket;
-  sent = null; // until its `init` says what it is sent
+  serverPage = null; // until its `init` says which page the server sends it
   ws.onopen = () => {
     retry = 0;
     ui.status = 'live';
@@ -81,10 +81,10 @@ export function dispatch(m) {
       ui.app = m.app;
       ui.pages = m.pages;
       if (JSON.stringify(m.ext ?? {}) !== JSON.stringify(ui.ext)) ui.ext = m.ext ?? {};
-      sent = m.page ?? null; // an init without `page` is the full stream: nothing is a skeleton, nothing to ask
+      serverPage = m.page ?? null; // an init without `page` is the full stream: nothing is a skeleton, nothing to ask
       const widgets = {};
       for (const w of m.widgets) {
-        if (sent && w.page !== sent) {
+        if (serverPage && w.page !== serverPage) {
           // paged init (#204): no state for this page, so a skeleton until it is shown and answered; no points kept
           w.loading = true;
           series.delete(w.id);
@@ -226,8 +226,8 @@ const shown = () => ui.pages.find((p) => p.path === ui.route) ?? ui.pages[0]; //
 /** #204: ask the server for the page shown when it is not the one it sends; until it answers, nothing is shown (S7). */
 function switchPage() {
   const p = shown();
-  if (!sent || !p || p.id === sent || ws?.readyState !== 1) return;
-  sent = p.id;
+  if (!serverPage || !p || p.id === serverPage || ws?.readyState !== 1) return;
+  serverPage = p.id;
   for (const w of Object.values(ui.widgets)) w.loading = true;
   ws.send(JSON.stringify({ t: 'page', path: p.path }));
 }
