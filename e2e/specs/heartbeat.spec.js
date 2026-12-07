@@ -9,6 +9,16 @@ const cell = (page, id) => page.locator(`[data-cell="${id}"]`);
 const set = async (request, which, value) => expect((await request.get(`/e2e/pp/${which}/${value}`)).ok()).toBe(true);
 const pill = (page) => page.getByText('Reconnecting', { exact: true }).first();
 
+/** The pill shows Reconnecting for only ~300 ms (the first retry is quick), less than Playwright's polling gaps: record it in the page. */
+const watchPill = (page) =>
+  page.addInitScript(() => {
+    window.__sawReconnecting = false;
+    new MutationObserver(() => {
+      if (document.body?.textContent.includes('Reconnecting')) window.__sawReconnecting = true;
+    }).observe(document, { subtree: true, childList: true, characterData: true });
+  });
+const sawReconnecting = (page) => page.waitForFunction(() => window.__sawReconnecting, null, { timeout: 4000 });
+
 /** The first socket gets `hb` and goes deaf after its `init` (`stall` it by hand); later ones pass through untouched. */
 async function stallable(page, hb) {
   const log = { opened: [], hb: [], stalled: false };
@@ -44,6 +54,7 @@ test('a socket that goes silent without closing: Reconnecting within seconds, th
 }) => {
   await set(request, 'a', 'a-1');
   const log = await stallable(page, 300);
+  await watchPill(page);
   await page.goto('/tessera/#/perpage-a');
   await expect(cell(page, 'e2e_pp_a_text')).toContainText('a-1');
   await expect(pill(page)).toBeHidden();
@@ -51,7 +62,7 @@ test('a socket that goes silent without closing: Reconnecting within seconds, th
 
   log.stalled = true;
   await set(request, 'a', 'a-2'); // never reaches the stalled socket
-  await expect(pill(page), 'the pill leaves Live after 3 × hb of silence').toBeVisible({ timeout: 4000 });
+  await sawReconnecting(page); // the pill leaves Live after 3 × hb of silence
   // the watchdog drops the socket and reconnects (the first connect attempt is quick); the new one is not stalled
   await expect.poll(() => log.opened.length).toBe(2);
   await expect(cell(page, 'e2e_pp_a_text')).toContainText('a-2');
