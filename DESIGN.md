@@ -60,6 +60,10 @@ Servidor → cliente
   genera el runtime: la rampa del acento calculada para oscuro y claro con contraste AA (el cliente no calcula
   nada) y el CSS personalizado del autor (sin soporte). `index.html` se sirve con `?v=<brand>` en su enlace y el
   cliente lo actualiza cuando un deploy cambia `brand`.
+- `page` (en `init`, #204): solo en un `init` paginado (ver «Conexión»): el id de la página cuyo `state` viaja. Los
+  `widgets` de un `init` paginado llevan todos su definición (id, tipo, página, geometría, `props`), pero solo los de
+  esa página llevan la clave `state` (sin ella, no con `null`: `null` es un estado real). Sin `page` el `init` es el
+  de siempre, con el `state` de todas las páginas.
 - `server.entry` (en `init`, #235): la identidad del build que sirve el runtime, el JS de entrada de `dist/index.html`
   (`assets/index-<hash>.js`; el hash cambia con cualquier cambio de JS). Es de nivel superior, no va dentro de `app`
   (que es configuración del dashboard), y solo se envía cuando las rutas del dashboard ya están montadas y existe
@@ -85,6 +89,20 @@ Servidor → cliente
   sin `v=2` es una pestaña abierta antes de la actualización, con un bundle que no conoce `sample`: para no
   congelarle los `stat`, el runtime le sigue enviando su `state` completo en cada valor (como antes) y el
   `state` de cada ventana de `coalesce`. Es temporal (una versión): se elimina cuando no queden clientes v1.
+- Suscripción por página (#204): el parámetro `page=<ruta>` de la URL del socket (`ws?v=2&page=<ruta>`) es el opt-in
+  (no hay `v=3`; `v=2` sigue como está). El hub resuelve la ruta como el cliente (el `path` de una página, y si está
+  vacía o no existe, la primera por `order`) y envía desde el primer momento un `init` paginado: nunca uno completo.
+  Un socket sin `page` (el constructor `?edit`, bundles abiertos antes de la actualización, herramientas) recibe el
+  flujo completo de siempre. Solo `state`, `append` y `sample` son de una página: el socket paginado los recibe solo
+  de los widgets de su página; `props`, `notify` y `dismiss` llegan a todos (así las definiciones de las otras
+  páginas siguen al día). Un mensaje con `_client.id` va a ese navegador, sea cual sea su página. Un `init` tras un
+  deploy se construye por socket (uno por página distinta, compartido entre los navegadores de esa página); si la
+  página que muestra un socket ya no existe, pasa a la primera. Un mensaje nuevo que modifique un widget debe ser uno
+  de esos tres o ser inofensivo para un widget que no se ve (lo vigila `test/per-page.test.js`).
+- `{t:"page", page, states:{<id>:<state>}}` — respuesta a un cambio de página (abajo): el `state` de cada widget de
+  esa página. Antes de responder el hub entrega la ráfaga pendiente de `coalesce` a quienes ya tenían la página, así
+  que no llega dos veces; y como un socket es un flujo ordenado, todo lo que el hub envíe de esa página después va
+  tras la respuesta: no hay hueco ni duplicado. No lleva `props` (están en las definiciones).
 - `{t:"notify", id, key, kind, type, title, text, timeout, position, ok, cancel}` — toast o diálogo
   de un nodo *notification* (sin página; no se guarda ni se repite al conectar).
 - `{t:"dismiss", key}` / `{t:"dismiss", id}` — cerrar una notificación (otro navegador respondió
@@ -93,6 +111,11 @@ Servidor → cliente
 Cliente → servidor
 - `{t:"event", id, event, value}` — interacción del usuario. Respuesta a un diálogo:
   `event: "action"`, `value: {key, action: "ok"|"cancel"}`.
+- `{t:"page", path}` — el navegador cambió de página (`path` es la ruta, `ui.route`); solo lo atiende un socket que
+  se conectó con `page` (un hub anterior, o un socket sin él, lo ignora, igual que un `path` que no sea texto). Un
+  `path` desconocido es la primera página. El hub responde con `{t:"page"}`.
+- Lote de mensajes (batching): no se hace. Se reconsidera si un navegador en reposo supera ~50 msg/s
+  (`npm run ws-size` imprime msg/s) o si la CPU del hub, no los bytes, se nota con muchos navegadores.
 
 ### Layout
 

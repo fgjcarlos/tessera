@@ -9,7 +9,7 @@
   });
 </script>
 
-{#if C}
+{#if C && !w.loading}
   <C {w} />
   {#if w.props?.quality === 'stale' || w.props?.quality === 'bad'}
     <!-- #158: a stale or bad tag is never shown as its last good value -->
