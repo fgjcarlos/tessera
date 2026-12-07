@@ -51,6 +51,7 @@ export default defineConfig({
             { label: 'Media library', slug: 'guides/media-library' },
             { label: 'Synoptic editor', slug: 'guides/synoptic-editor' },
             { label: 'Version history', slug: 'guides/version-history' },
+            { label: 'Tablet benchmark', slug: 'guides/benchmark' },
             { label: 'Write a widget package', slug: 'guides/widget-package' },
           ],
         },
