@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-07
+
+**Plant floor.** A dashboard you can install on a tablet (web app manifest and icons, an offline app shell, a screen wake lock with `keepAwake`, and a reload when the server is upgraded), per-page subscriptions so each browser receives only the state of the page it shows (the `init` of a 6-page dashboard with 18 charts goes from 1.5 MB to 280 KB), a tablet benchmark guide with importable flows, and a WebSocket heartbeat so the connection indicator leaves *Live* when the network drops.
+
 ### Added
 
 - **The connection indicator leaves Live when the network drops** (#243): a Wi-Fi cut leaves a half-open socket that never fires `close`, so the pill stayed *Live* over frozen values (the #205 tablet benchmark: 25 s of airplane mode, still *Live*). The runtime sends `{t:'hb'}` to every browser every 5 s (a quiet page included) and announces it in `init.hb`; a dashboard that hears nothing for 15 s drops the socket, shows *Reconnecting* and reconnects with the usual backoff and fresh values (any message, and a tab returning to the foreground, reset the 15 s; the reply to a page switch gets 30 s). The runtime pings every socket and terminates one with no sign of life for 30 s (a client still receiving data does not count as silent), so dead tablets stop buffering. Cuts under ~15 s show nothing, by design; on a link slower than ~10 KB/s a page switch can still cause one reconnect. The watchdog is armed only by an `init` with `hb`, so a new bundle never loops against an older runtime. Constants, not settings; #204, #235, backoff and `_client` unchanged. Cost: 2 B/s per browser and about 130 bytes gzipped in the entry bundle. **One-release lag:** a tab open across the upgrade keeps its old bundle and does not watch; reload it once. Docs: *Getting started → Offline → Connection indicator*.
@@ -270,7 +274,8 @@ First public preview.
 - Documentation site with live component demos.
 - Example flow (Import → Examples) with a simulated plant.
 
-[Unreleased]: https://github.com/fgjcarlos/tessera/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/fgjcarlos/tessera/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/fgjcarlos/tessera/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/fgjcarlos/tessera/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/fgjcarlos/tessera/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/fgjcarlos/tessera/compare/v0.4.0...v0.5.0
