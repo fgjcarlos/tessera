@@ -17,6 +17,10 @@ const DEMO_BUDGET = 20_000;
 const CHART_BUDGET = 103_000;
 // measured 1582840 B (6 pages, 18 charts at 2000 points, 36 stats, 12 gauges)
 const LARGE_BUDGET = 1_900_000;
+// the same dashboard, one page shown (#204): every widget def, the state of that page only. Measured 279955 B (18 % of the full init)
+const PAGED_BUDGET = 336_000;
+// the `page` reply of a switch: the states of one page (3 filled charts, 6 stats, 2 gauges). Measured 260729 B
+const PAGE_SWITCH_BUDGET = 313_000;
 
 test('the demo init stays under its byte budget', () => {
   h.load(require('../examples/tessera-demo.json'));
@@ -42,4 +46,29 @@ test('a 6-page dashboard with 18 filled charts keeps init under its byte budget'
   const { raw, pages } = h.init();
   assert.equal(pages, 6);
   assert.ok(raw <= LARGE_BUDGET, `large init is ${raw} B, budget ${LARGE_BUDGET}`);
+});
+
+test('a paged init of the 6-page dashboard has the state of one page only, and stays under its byte budget', () => {
+  const flow = syntheticFlow();
+  h.load(flow);
+  fill(h, flow);
+  const full = h.init();
+  const paged = h.init({ page: 'syn_p0' });
+  const { widgets } = h.hub.snapshot('syn_p0');
+  assert.equal(paged.widgets, full.widgets, 'every widget def');
+  assert.ok(widgets.filter((w) => w.page !== 'syn_p0').every((w) => !('state' in w)));
+  assert.ok(widgets.filter((w) => w.page === 'syn_p0').every((w) => 'state' in w));
+  assert.ok(
+    paged.raw < full.raw * 0.25,
+    `paged ${paged.raw} B is ${((paged.raw / full.raw) * 100).toFixed(0)} % of full`,
+  );
+  assert.ok(paged.raw <= PAGED_BUDGET, `paged init is ${paged.raw} B, budget ${PAGED_BUDGET}`);
+});
+
+test('the reply to a page switch of the 6-page dashboard stays under its byte budget', () => {
+  const flow = syntheticFlow();
+  h.load(flow);
+  fill(h, flow);
+  const { raw } = h.pageReply('syn_p0');
+  assert.ok(raw <= PAGE_SWITCH_BUDGET, `page reply is ${raw} B, budget ${PAGE_SWITCH_BUDGET}`);
 });

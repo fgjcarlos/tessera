@@ -134,12 +134,15 @@ function createHarness() {
 
   // A fake browser: counts what the hub sends it, by kind and widget type. `v2` marks it as the current bundle
   // (it connects with `?v=2`, ui/src/lib/store.svelte.js): a stat update reaches it as `sample` (#203), while a
-  // browser left open across the upgrade still receives the full `state`.
-  function attach() {
+  // browser left open across the upgrade still receives the full `state`. `page` (a page id) is a browser that
+  // connected with `page=<route>` (#204): it gets the state of that page only, like the connection handler sets it up.
+  function attach({ page } = {}) {
     const m = { bytes: 0, msgs: 0, byKind: {}, byType: {}, chunks: [] };
     const ws = {
       readyState: 1,
       v2: true,
+      paged: page !== undefined,
+      page,
       send(text) {
         const msg = JSON.parse(text);
         const n = Buffer.byteLength(text);
@@ -182,14 +185,17 @@ function createHarness() {
     clock = end;
   }
 
-  /** The `init` a new browser gets: same shape as the connection handler in nodes/lib/hub.js. */
-  function init() {
-    const text = JSON.stringify({ ...hub.snapshot(), clientId: CLIENT_ID });
-    const widgets = hub.snapshot().widgets;
+  /** The `init` a new browser gets: same shape as the connection handler in nodes/lib/hub.js. `page`: a page id, paged (#204). */
+  function init({ page } = {}) {
+    const text = JSON.stringify({ ...hub.snapshot(page), clientId: CLIENT_ID });
+    const widgets = hub.snapshot(page).widgets;
     const byType = {};
     for (const w of widgets) byType[w.type] = (byType[w.type] || 0) + Buffer.byteLength(JSON.stringify(w));
     return { ...sizes(text), widgets: widgets.length, pages: hub.pages.size, byType };
   }
+
+  /** The reply to a page switch (#204): the states of one page. */
+  const pageReply = (page) => sizes(JSON.stringify(hub.pageReply(page)));
 
   /** Feed a widget as a wire would. */
   function feed(id, msgs) {
@@ -219,7 +225,7 @@ function createHarness() {
     stats.skipped = {};
   }
 
-  return { hub, stats, load, attach, run, init, feed, reset };
+  return { hub, stats, load, attach, run, init, pageReply, feed, reset };
 }
 
 // ---------------------------------------------------------------- synthetic dashboards

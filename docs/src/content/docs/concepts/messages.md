@@ -51,6 +51,12 @@ Input widgets emit when a user interacts:
 If a message sent **to** a widget carries `_client.id`, it is delivered **only to that browser** and is not stored.
 That makes per-user feedback trivial: keep `_client` on the message as it flows through your logic.
 
+## What a browser receives
+
+A browser gets the **definition** of every widget (type, page, geometry, properties: about 300 bytes each) but the **values** only of the page it is showing. Opening the dashboard sends that page's values, an update (`msg.payload`, a chart point, a Stat sample) is delivered only to the browsers showing its page, and switching page fetches the new page's current values: tiles show their skeleton for a moment and then the value as it is now, never the one from your last visit. A browser that reconnects asks for the page it is on. `msg.ui` changes, notifications and `_client` messages are not tied to a page.
+
+For a dashboard of a few dozen tiles this changes little (the widget definitions are most of its first message). It matters with **many charts**: a 6-page dashboard with 18 charts of 2000 points sent 1.5 MB to every browser on load, a deploy and every reconnect, and now sends 280 KB. Idle traffic drops by the share of widgets that sit on other pages. The visual builder (`?edit`) keeps receiving everything.
+
 ## Keeping values across restarts
 
 The last value is stored in the Node-RED **context store** of the widget's node, so it follows the `contextStorage` setting in your `settings.js`:
