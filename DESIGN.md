@@ -71,6 +71,12 @@ Servidor → cliente
   y, si difieren, recarga la página: como mucho una vez cada 10 min por pestaña (marca de tiempo en
   `sessionStorage['tessera-reload']`; sin `sessionStorage` no recarga). Nunca en el constructor (`?edit`). Un
   bundle anterior ignora el campo.
+- `hb` (en `init`, #243): el intervalo del latido del hub en ms (5000). Es de nivel superior y solo lo envía un hub con
+  latido: el cliente arma su vigilante únicamente si lo recibe (contra un hub anterior nunca vigila, así que no se
+  reconecta en bucle). Un bundle anterior ignora el campo.
+- `{t:"hb"}` — latido (#243), cada 5 s a **todos** los sockets abiertos, también a uno paginado en una página quieta
+  (no es de página). No hace nada en el cliente salvo contar como señal de vida. Son 10 B por socket cada 5 s
+  (2 B/s, 0,2 msg/s). Ver «Conexión».
 - `{t:"state", id, state}` — nuevo estado completo de un widget.
   Si lo provoca un evento del navegador (`msg` sin `_client`), también se devuelve al que lo envió
   (eco): llega después de cualquier `init` anterior en el mismo socket y lo corrige (#140). Un
@@ -89,6 +95,18 @@ Servidor → cliente
   sin `v=2` es una pestaña abierta antes de la actualización, con un bundle que no conoce `sample`: para no
   congelarle los `stat`, el runtime le sigue enviando su `state` completo en cada valor (como antes) y el
   `state` de cada ventana de `coalesce`. Es temporal (una versión): se elimina cuando no queden clientes v1.
+- Latido y conexión caída (#243). Un corte de red sin cierre (Wi-Fi apagado, cable fuera) deja un TCP a medias: el
+  navegador no dispara `close`, así que el indicador seguía en *Live* con los valores congelados. Dos vigilantes:
+  **cliente**: el navegador no ve los frames ping, así que vigila `{t:"hb"}` (y cualquier otro mensaje); con
+  `init.hb` armado, 3 × `hb` (15 s) sin ningún mensaje desconecta el socket (los manejadores se quitan antes de
+  cerrar, para que un `close` tardío no abra una segunda cadena de reconexión ni lleguen frames viejos), pasa el
+  estado a *Reconnecting* y reconecta con el backoff de siempre; cada mensaje reinicia la cuenta, y también
+  `visibilitychange` a visible (una pestaña que despierta tiene 15 s de margen). **Hub**: cada 5 s hace `ws.ping()`
+  a cada socket y `terminate()` al que lleva 30 s (`DEAD_MS`) sin pong ni mensaje, así libera tablets muertas y su
+  búfer. El temporizador es de `hub` (`hub.beat(now)`, con el reloj inyectable), `unref`, y existe solo mientras hay
+  algún cliente conectado. 5 s / 15 s / 30 s son constantes, no ajustes; el servidor puede cambiar el intervalo sin
+  versión nueva del cliente porque lo envía en `init.hb`. Los cortes de menos de ~15 s no se muestran (a propósito).
+  Lo cubren `test/heartbeat.test.js`, `test/store-heartbeat.test.js` y `e2e/specs/heartbeat.spec.js`.
 - Suscripción por página (#204): el parámetro `page=<ruta>` de la URL del socket (`ws?v=2&page=<ruta>`) es el opt-in
   (no hay `v=3`; `v=2` sigue como está). El hub resuelve la ruta como el cliente (el `path` de una página, y si está
   vacía o no existe, la primera por `order`) y envía desde el primer momento un `init` paginado: nunca uno completo.

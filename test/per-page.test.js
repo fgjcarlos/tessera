@@ -346,6 +346,7 @@ test('every message type the server sends is classified against the page filter'
     props: 'everyone: defs of other pages stay current',
     notify: 'everyone: not a widget',
     dismiss: 'everyone: not a widget',
+    hb: 'everyone: the heartbeat (#243), a paged socket on a quiet page needs it most',
   };
   const found = new Set();
   const walk = (dir) => {

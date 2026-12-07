@@ -10,6 +10,7 @@ const types = {};
 const sockets = new Set();
 let nodeSeq = 0;
 let server;
+let store; // the store `start()` loaded
 
 function fakeRED() {
   return {
@@ -53,7 +54,7 @@ async function start({ hash }) {
   globalThis.$state = Object.assign((v) => v, { raw: (v) => v });
   globalThis.window = { addEventListener: (t, f) => (handlers[t] = f) };
   globalThis.location = { hash, search: '', protocol: 'http:', host: 'h', pathname: '/tessera/' };
-  const S = await import('../../ui/src/lib/store.svelte.js');
+  const S = (store = await import('../../ui/src/lib/store.svelte.js'));
   server = http.createServer();
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const port = server.address().port;
@@ -95,6 +96,7 @@ function client(port, { page } = {}) {
 
 /** The store reconnects on close (and throws on `import.meta.env` here): drop its handler before closing. */
 function stop() {
+  store?.attach({ readyState: 3 }); // #243: attaching a new socket disarms the store's watchdog timer, which would keep the process alive 15 s and then reconnect
   for (const ws of sockets) {
     ws.onclose = null;
     ws.terminate();

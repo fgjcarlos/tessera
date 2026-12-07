@@ -143,6 +143,7 @@ function createHarness() {
       v2: true,
       paged: page !== undefined,
       page,
+      ping() {}, // hub.beat (#243) pings every socket; no `seen`, so the fake is never terminated by the virtual clock
       send(text) {
         const msg = JSON.parse(text);
         const n = Buffer.byteLength(text);
@@ -177,6 +178,7 @@ function createHarness() {
           const msg = { payload: injectValue(n.payloadType, n.payload), topic: n.topic };
           nodes.get(n.id).send(msg);
         }
+        if (step % (hub.hb / 1000) === 0) hub.beat(); // #243: the heartbeat every browser gets (+2 B/s, +0.2 msg/s)
         await sleep(2); // the 1 ms coalesced tag feeds flush
       }
     } finally {

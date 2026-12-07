@@ -23,6 +23,9 @@ const listeners = new Map(); // chart id -> Set<fn>
 
 let ws;
 let retry = 0;
+let heard = 0; // #243: when the last frame arrived; `wd` is the watchdog timer, armed by an `init` with `hb` (null: not watching)
+let silence = 0;
+let wd = null;
 let serverPage = null; // #204: the page id whose state the server is sending this socket (the server's view, from `init.page`, moved on a switch); null: it sends everything
 
 /** Hooks for the docs playground (observe emitted events without a server) and the builder's Sample preview (`mute`: send nothing). */
@@ -58,16 +61,33 @@ export function connect(own = null) {
 export function attach(socket, own = null) {
   ws = socket;
   serverPage = null; // until its `init` says which page the server sends it
+  clearTimeout(wd);
+  wd = null;
+  const lost = () => {
+    clearTimeout(wd);
+    wd = null;
+    ui.status = 'offline';
+    setTimeout(() => connect(own), Math.min(5000, 300 * 2 ** retry++));
+  };
+  // #243: a Wi-Fi drop leaves a half-open socket that never fires `close`. Silence for `silence` ms (3 × the hub's beat)
+  // drops it: handlers detached first, so a late `close` cannot start a second reconnect and stale frames never arrive.
+  const watch = () => {
+    if (Date.now() < heard) heard = Date.now(); // the clock stepped back
+    const left = silence - (Date.now() - heard);
+    if (left > 0) return (wd = setTimeout(watch, left));
+    ws.onopen = ws.onmessage = ws.onclose = null;
+    ws.close();
+    lost();
+  };
   ws.onopen = () => {
     retry = 0;
     ui.status = 'live';
   };
-  ws.onclose = () => {
-    ui.status = 'offline';
-    setTimeout(() => connect(own), Math.min(5000, 300 * 2 ** retry++));
-  };
+  ws.onclose = lost;
   ws.onmessage = (e) => {
+    heard = Date.now();
     const m = JSON.parse(e.data);
+    if (m.t === 'init' && m.hb && !wd) wd = setTimeout(watch, (silence = 3 * m.hb)); // an old hub sends no `hb`: never watch
     if (m.t === 'init' && upgraded(m.server?.entry, own)) location.reload();
     else dispatch(m);
   };
@@ -233,6 +253,7 @@ function switchPage() {
 }
 if (typeof window !== 'undefined') {
   window.addEventListener('hashchange', readHash);
+  window.addEventListener('visibilitychange', () => document.hidden || (heard = Date.now())); // a tab waking up gets a fresh window
   readHash();
 }
 

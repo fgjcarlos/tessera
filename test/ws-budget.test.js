@@ -27,6 +27,7 @@ test('the demo init stays under its byte budget', () => {
   const init = h.init();
   assert.ok(init.widgets >= 30 && init.pages === 6, 'the demo is loaded');
   assert.ok(init.raw <= DEMO_BUDGET, `demo init is ${init.raw} B, budget ${DEMO_BUDGET}`);
+  assert.equal(h.hub.snapshot().hb, 5000, 'the heartbeat interval is in init (#243): ~10 B, inside the budget');
 });
 
 test('a chart at maxPoints keeps init under its byte budget', () => {

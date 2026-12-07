@@ -159,6 +159,12 @@ const SHARED = Symbol.for('@fgjcarlos/node-red-tessera/hub');
 // #204: the only server → client messages that belong to one page (see hub.reaches).
 const PER_PAGE = new Set(['state', 'append', 'sample']);
 
+// #243: `{t:'hb'}` to every socket every HEARTBEAT_MS (the browser's watchdog treats 3 beats of silence as a dead link, it
+// cannot see ping frames); a socket that shows no sign of life (pong or any message) for DEAD_MS is terminated.
+// DEAD_MS is not 3 beats: a pong queues behind data in the TCP buffer (a 1.5 MB `init` on slow Wi-Fi takes 10+ s).
+const HEARTBEAT_MS = 5000;
+const DEAD_MS = 30000;
+
 function init(RED) {
   // ---------------------------------------------------------------- hub
   // One app per runtime (PoC). Registry is rebuilt on each deploy as nodes
@@ -183,6 +189,8 @@ function init(RED) {
     coalesceMs: 100,
     seq: 0,
     initTimer: null,
+    hb: HEARTBEAT_MS, // sent in `init` (the client arms its watchdog with it); a field so a test can shorten it
+    beatTimer: null, // runs while a client is connected (armBeat / disarmBeat)
 
     // `pageId` (#204): a socket that opted in to per-page state gets every widget def but the `state` of that page's
     // widgets (no `state` key on the others: null is a real state), plus `page`. Without it: today's full snapshot.
@@ -198,6 +206,7 @@ function init(RED) {
           paged && w.def.page !== pageId ? { ...w.def } : { ...w.def, state: w.state },
         ),
         ext: extSnapshot(hub.extensions),
+        hb: hub.hb,
         ...(entry && { server: { entry } }),
         ...(paged && { page: pageId }),
       };
@@ -219,6 +228,25 @@ function init(RED) {
       if (!ws.paged || !PER_PAGE.has(obj.t)) return true;
       const w = hub.widgets.get(obj.id);
       return !w || w.def.page === ws.page;
+    },
+    // #243: one beat. Terminate the sockets that went silent, ping the rest (a half-open connection never answers), and
+    // tell every browser the link is up. Not a PER_PAGE type: a socket on a quiet page gets it too. `now` is injectable.
+    beat(now = Date.now()) {
+      for (const ws of hub.clients.values()) {
+        if (now - ws.seen > DEAD_MS) ws.terminate();
+        else if (ws.readyState === 1) ws.ping();
+      }
+      hub.broadcast({ t: 'hb' });
+    },
+    armBeat() {
+      hub.beatTimer ??= setInterval(() => hub.beat(), hub.hb).unref();
+    },
+    // The timer lives while a client is connected, so a runtime without browsers (and a test, or Node-RED shutting down) leaves nothing running.
+    leave(clientId) {
+      hub.clients.delete(clientId);
+      if (hub.clients.size) return;
+      clearInterval(hub.beatTimer);
+      hub.beatTimer = null;
     },
     scheduleInit() {
       clearTimeout(hub.initTimer);
@@ -441,9 +469,13 @@ function init(RED) {
     ws.paged = route !== null;
     if (ws.paged) ws.page = hub.pageOf(route);
     hub.clients.set(clientId, ws);
+    ws.seen = Date.now(); // #243: last sign of life
+    hub.armBeat();
+    ws.on('pong', () => (ws.seen = Date.now()));
     ws.send(JSON.stringify({ ...hub.snapshot(ws.paged ? ws.page : undefined), clientId }));
 
     ws.on('message', (raw) => {
+      ws.seen = Date.now(); // any frame proves the peer is alive
       let m;
       try {
         m = JSON.parse(raw);
@@ -478,8 +510,8 @@ function init(RED) {
         }
       }
     });
-    ws.on('close', () => hub.clients.delete(clientId));
-    ws.on('error', () => hub.clients.delete(clientId));
+    ws.on('close', () => hub.leave(clientId));
+    ws.on('error', () => hub.leave(clientId));
   });
 
   // Types registered by the sets that loaded (disabled sets never register).
