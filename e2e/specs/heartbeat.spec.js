@@ -16,6 +16,7 @@ async function stallable(page, hb) {
     log.opened.push(ws.url());
     const first = log.opened.length === 1;
     const server = ws.connectToServer();
+    if (first) log.firstServer = server;
     ws.onMessage((m) => server.send(m));
     server.onMessage((m) => {
       if (first && log.stalled) return; // the network is gone: nothing arrives, nothing closes
@@ -67,4 +68,19 @@ test('the builder (?edit) watches too', async ({ page }) => {
   log.stalled = true;
   // the builder shows no pill: the proof is the reconnect
   await expect.poll(() => log.opened.length, { timeout: 4000 }).toBe(2);
+});
+
+test('the stalled socket closing late (the half-open TCP finally times out) starts no second reconnect chain', async ({
+  page,
+}) => {
+  const log = await stallable(page, 300);
+  await page.goto('/tessera/#/perpage-a');
+  await expect.poll(() => log.hb.length).toBe(1);
+  log.stalled = true;
+  await expect.poll(() => log.opened.length, { timeout: 4000 }).toBe(2); // the watchdog detached the first socket and reconnected
+  await expect(pill(page)).toBeHidden(); // the second one is live
+  log.firstServer.close(); // minutes later in real life: the dead connection finally reports `close`
+  await page.waitForTimeout(1500);
+  expect(log.opened, 'exactly one reconnect').toHaveLength(2);
+  await expect(pill(page)).toBeHidden();
 });

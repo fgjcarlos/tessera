@@ -33,20 +33,22 @@ test.before(async () => {
 });
 
 const PAGES = [{ id: 'p1', path: 'a' }];
-const init = (hb) => ({ t: 'init', app: {}, pages: PAGES, widgets: [], ...(hb && { hb }) });
+const init = (hb, extra) => ({ t: 'init', app: {}, pages: PAGES, widgets: [], ...(hb && { hb }), ...extra });
+const TWO_PAGES = { pages: [...PAGES, { id: 'p2', path: 'b' }], page: 'p1' }; // a paged init (#204): the server sends page `a`
 const recv = (sock, m) => sock.onmessage({ data: JSON.stringify(m) });
 
 /** Mock timers + a manual clock; `advance` moves both. Opens the first socket through connect(), like main.js. */
-function setup(t, hb = 5000) {
+function setup(t, hb = 5000, extra) {
   made = [];
   clock = 1_000_000;
   t.mock.timers.enable({ apis: ['setTimeout'] });
   t.mock.method(Date, 'now', () => clock);
   document.hidden = false;
+  t.after(() => S.attach({})); // disarm the watchdog timer while this test's mock timers are alive: a stale timer id cleared under the next test's mock would cancel one of its timers
   S.connect();
   const sock = made[0];
   sock.onopen();
-  recv(sock, init(hb));
+  recv(sock, init(hb, extra));
   return sock;
 }
 const advance = (ms, t) => {
@@ -181,4 +183,44 @@ test('hb itself changes nothing in the store', (t) => {
   const before = JSON.stringify(S.ui);
   S.dispatch({ t: 'hb' });
   assert.equal(JSON.stringify(S.ui), before);
+});
+
+test('a later init with another hb updates the silence window (3 × the new hb)', (t) => {
+  const sock = setup(t); // hb 5000: 15 s
+  advance(1_000, t);
+  recv(sock, init(1000));
+  advance(2_999, t);
+  assert.equal(S.ui.status, 'live');
+  advance(1, t);
+  assert.equal(S.ui.status, 'offline', '3 s after the second init, not 15');
+  assert.equal(sock.closed, 1);
+});
+
+test('after asking for another page the reply gets double the silence; the reply restores the normal window', (t) => {
+  const sock = setup(t, 5000, TWO_PAGES);
+  sock.send = () => (sock.asked = (sock.asked ?? 0) + 1);
+  location.hash = '#/b';
+  handlers.hashchange();
+  assert.equal(sock.asked, 1, 'the page request went out');
+  advance(29_999, t); // a ~261 KB reply on a slow link: no frame can arrive meanwhile
+  assert.equal(S.ui.status, 'live');
+  assert.equal(sock.closed, 0);
+  recv(sock, { t: 'page', page: 'p2', states: {} });
+  advance(14_999, t);
+  assert.equal(S.ui.status, 'live', 'the window is 15 s again');
+  advance(1, t);
+  assert.equal(S.ui.status, 'offline');
+  assert.equal(sock.closed, 1);
+  location.hash = '#/a';
+});
+
+test('a page request that is never answered does not hold the watchdog forever: 30 s and the socket is dropped', (t) => {
+  const sock = setup(t, 5000, TWO_PAGES);
+  sock.send = () => {};
+  location.hash = '#/b';
+  handlers.hashchange();
+  advance(30_000, t);
+  assert.equal(S.ui.status, 'offline');
+  assert.equal(sock.closed, 1);
+  location.hash = '#/a';
 });

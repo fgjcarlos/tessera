@@ -103,9 +103,14 @@ Servidor → cliente
   estado a *Reconnecting* y reconecta con el backoff de siempre; cada mensaje reinicia la cuenta, y también
   `visibilitychange` a visible (una pestaña que despierta tiene 15 s de margen). **Hub**: cada 5 s hace `ws.ping()`
   a cada socket y `terminate()` al que lleva 30 s (`DEAD_MS`) sin pong ni mensaje, así libera tablets muertas y su
-  búfer. El temporizador es de `hub` (`hub.beat(now)`, con el reloj inyectable), `unref`, y existe solo mientras hay
+  búfer; un socket cuyo `bufferedAmount` baja entre dos latidos (sale tráfico: un cliente lento en pleno `init`, cuyo
+  pong espera detrás de los bytes) cuenta como vivo, uno con el búfer parado no. El temporizador es de `hub` (`hub.beat(now)`, con el reloj inyectable), `unref`, y existe solo mientras hay
   algún cliente conectado. 5 s / 15 s / 30 s son constantes, no ajustes; el servidor puede cambiar el intervalo sin
   versión nueva del cliente porque lo envía en `init.hb`. Los cortes de menos de ~15 s no se muestran (a propósito).
+  Límite conocido: el navegador no expone el avance de un frame grande, así que un mensaje que tarda más que la ventana en
+  llegar parece silencio. La respuesta a un cambio de página (`{t:"page"}`, ~261 KB en un dashboard de 6 páginas) tiene
+  el doble de ventana (30 s) hasta que llega; por debajo de ~10 KB/s un cambio de página puede costar una reconexión
+  (se recupera sola). No se rediseña: haría falta un protocolo de fragmentos o un ping de cliente.
   Lo cubren `test/heartbeat.test.js`, `test/store-heartbeat.test.js` y `e2e/specs/heartbeat.spec.js`.
 - Suscripción por página (#204): el parámetro `page=<ruta>` de la URL del socket (`ws?v=2&page=<ruta>`) es el opt-in
   (no hay `v=3`; `v=2` sigue como está). El hub resuelve la ruta como el cliente (el `path` de una página, y si está

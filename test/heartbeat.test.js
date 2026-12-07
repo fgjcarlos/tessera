@@ -173,3 +173,79 @@ test('a socket that closes mid-beat does not break the others', async () => {
   b.close();
   await sleep(50);
 });
+
+/** A socket the test controls: `bufferedAmount` is what the peer has not yet received (bytes still queued). */
+function fake(id, seen) {
+  const ws = {
+    readyState: 1,
+    seen,
+    bufferedAmount: 0,
+    terminated: false,
+    ping() {},
+    send() {},
+    terminate() {
+      ws.terminated = true;
+      ws.readyState = 2;
+    },
+  };
+  hub.clients.set(id, ws);
+  return ws;
+}
+
+test('a socket whose send buffer is draining is alive past 30 s (a slow client mid-init: its pong waits behind the bytes)', () => {
+  const t0 = Date.now();
+  const slow = fake('slow', t0);
+  slow.bufferedAmount = 100_000;
+  hub.beat(t0); // first look: nothing to compare with yet
+  for (let s = 5; s <= 120; s += 5) {
+    slow.bufferedAmount -= 800; // bytes are leaving between beats
+    hub.beat(t0 + s * 1000);
+  }
+  assert.equal(slow.terminated, false, 'still there after 2 minutes of draining and no pong');
+  hub.clients.delete('slow');
+});
+
+test('a send buffer that is stuck (not decreasing) for 30 s is terminated, as is one that stops draining', () => {
+  const t0 = Date.now();
+  const stuck = fake('stuck', t0);
+  const stalls = fake('stalls', t0);
+  stuck.bufferedAmount = stalls.bufferedAmount = 100_000;
+  hub.beat(t0);
+  stalls.bufferedAmount = 90_000; // drains once, at 5 s, then nothing
+  hub.beat(t0 + 5_000);
+  for (let s = 10; s <= 30; s += 5) hub.beat(t0 + s * 1000);
+  assert.equal(stuck.terminated, false, '30 s exactly is still within the limit');
+  hub.beat(t0 + 31_000);
+  assert.equal(stuck.terminated, true, 'stuck: no byte left for more than 30 s');
+  assert.equal(stalls.terminated, false, '26 s since it last drained');
+  hub.beat(t0 + 36_000);
+  assert.equal(stalls.terminated, true, 'more than 30 s since it last drained');
+  hub.clients.delete('stuck');
+  hub.clients.delete('stalls');
+});
+
+test('an empty send buffer and no pong is terminated after 30 s, as before', () => {
+  const t0 = Date.now();
+  const silent = fake('silent', t0);
+  hub.beat(t0 + 30_000);
+  assert.equal(silent.terminated, false);
+  hub.beat(t0 + 31_000);
+  assert.equal(silent.terminated, true);
+  hub.clients.delete('silent');
+});
+
+test('terminating the last socket clears the timer; the next connection arms it again', async () => {
+  const gone = await client({ autoPong: false });
+  assert.ok(hub.beatTimer);
+  hub.beat(Date.now() + 31_000);
+  await gone.closed;
+  await sleep(20);
+  assert.equal(online(), 0);
+  assert.equal(hub.beatTimer, null, 'cleared with the last socket');
+  const back = await client();
+  assert.ok(hub.beatTimer, 'armed again by the next connection');
+  back.close();
+  await back.closed;
+  await sleep(50);
+  assert.equal(hub.beatTimer, null);
+});

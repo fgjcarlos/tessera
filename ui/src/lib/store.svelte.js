@@ -23,9 +23,13 @@ const listeners = new Map(); // chart id -> Set<fn>
 
 let ws;
 let retry = 0;
-let heard = 0; // #243: when the last frame arrived; `wd` is the watchdog timer, armed by an `init` with `hb` (null: not watching)
-let silence = 0;
-let wd = null;
+// #243 watchdog: `lastFrameAt` is when the last frame arrived; `silenceLimitMs` (3 × the hub's beat, from `init.hb`) is how long
+// without one drops the socket; `watchdogTimer` is armed by an `init` with `hb` (null: not watching); `awaitingPage`: a page
+// request is in flight and its big reply (one frame, no progress visible to JS) gets double the limit.
+let lastFrameAt = 0;
+let silenceLimitMs = 0;
+let watchdogTimer = null;
+let awaitingPage = false;
 let serverPage = null; // #204: the page id whose state the server is sending this socket (the server's view, from `init.page`, moved on a switch); null: it sends everything
 
 /** Hooks for the docs playground (observe emitted events without a server) and the builder's Sample preview (`mute`: send nothing). */
@@ -61,20 +65,24 @@ export function connect(own = null) {
 export function attach(socket, own = null) {
   ws = socket;
   serverPage = null; // until its `init` says which page the server sends it
-  clearTimeout(wd);
-  wd = null;
+  clearTimeout(watchdogTimer);
+  watchdogTimer = null;
+  awaitingPage = false;
   const lost = () => {
-    clearTimeout(wd);
-    wd = null;
+    clearTimeout(watchdogTimer);
+    watchdogTimer = null;
     ui.status = 'offline';
     setTimeout(() => connect(own), Math.min(5000, 300 * 2 ** retry++));
   };
-  // #243: a Wi-Fi drop leaves a half-open socket that never fires `close`. Silence for `silence` ms (3 × the hub's beat)
-  // drops it: handlers detached first, so a late `close` cannot start a second reconnect and stale frames never arrive.
+  // #243: a Wi-Fi drop leaves a half-open socket that never fires `close`. Silence for `silenceLimitMs` drops it:
+  // handlers detached first, so a late `close` cannot start a second reconnect and stale frames never arrive.
   const watch = () => {
-    if (Date.now() < heard) heard = Date.now(); // the clock stepped back
-    const left = silence - (Date.now() - heard);
-    if (left > 0) return (wd = setTimeout(watch, left));
+    if (Date.now() < lastFrameAt) lastFrameAt = Date.now(); // the clock stepped back
+    const left = silenceLimitMs * (awaitingPage ? 2 : 1) - (Date.now() - lastFrameAt);
+    if (left > 0) {
+      watchdogTimer = setTimeout(watch, left);
+      return;
+    }
     ws.onopen = ws.onmessage = ws.onclose = null;
     ws.close();
     lost();
@@ -85,9 +93,15 @@ export function attach(socket, own = null) {
   };
   ws.onclose = lost;
   ws.onmessage = (e) => {
-    heard = Date.now();
+    lastFrameAt = Date.now();
     const m = JSON.parse(e.data);
-    if (m.t === 'init' && m.hb && !wd) wd = setTimeout(watch, (silence = 3 * m.hb)); // an old hub sends no `hb`: never watch
+    if (m.t === 'page') awaitingPage = false;
+    if (m.t === 'init' && m.hb) {
+      // an old hub sends no `hb`: never watch. A later `init` may carry another `hb`: the window follows it.
+      silenceLimitMs = 3 * m.hb;
+      clearTimeout(watchdogTimer);
+      watchdogTimer = setTimeout(watch, silenceLimitMs);
+    }
     if (m.t === 'init' && upgraded(m.server?.entry, own)) location.reload();
     else dispatch(m);
   };
@@ -248,12 +262,15 @@ function switchPage() {
   const p = shown();
   if (!serverPage || !p || p.id === serverPage || ws?.readyState !== 1) return;
   serverPage = p.id;
+  awaitingPage = true; // the reply is the biggest frame there is: it may take longer than one silence window on a slow link
   for (const w of Object.values(ui.widgets)) w.loading = true;
   ws.send(JSON.stringify({ t: 'page', path: p.path }));
 }
 if (typeof window !== 'undefined') {
   window.addEventListener('hashchange', readHash);
-  window.addEventListener('visibilitychange', () => document.hidden || (heard = Date.now())); // a tab waking up gets a fresh window
+  window.addEventListener('visibilitychange', () => {
+    if (!document.hidden) lastFrameAt = Date.now(); // a tab waking up gets a fresh window
+  });
   readHash();
 }
 
