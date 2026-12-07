@@ -99,7 +99,7 @@ Run it at **16 ticks/s** as well: that is where a slow client falls behind. **Fe
 2. On the tablet turn the Wi-Fi off (or switch on airplane mode), wait ten seconds, then turn it on again. Keep the tab in front with the screen on the whole time.
 3. When values arrive again, read **Reconnect / recovery**. It lists every recovery with the **status pill away** time (from the pill leaving *Live* to *Live* again) and the **data gap** (from the last value before the loss to the first one after it, which is what an operator lives through). Repeat three times.
 
-The dashboard retries with a growing delay (0.3 s, 0.6 s… up to 5 s), so a recovery is not only how long the network was down: it also waits for the next attempt. If the tablet does not notice the loss quickly, the pill can *stay Live* while data has stopped. The panel says so, and then the data gap is the number to use.
+The server sends a heartbeat every 5 seconds, and the dashboard shows *Reconnecting* after 15 seconds without hearing anything ([#243](https://github.com/fgjcarlos/tessera/issues/243)). So **the pill leaves *Live* about 15 seconds after the data stops**, and *status pill away* is measured from that moment: the **data gap** is what the operator lived through, and is about 15 seconds longer. Then the dashboard retries with a growing delay (0.3 s, 0.6 s… up to 5 s), so a recovery is not only how long the network was down: it also waits for the next attempt. On a Tessera without the heartbeat (before #243) the pill could *stay Live* while data had stopped; the panel says so if it happens, and then the data gap is the number to use.
 
 Do not deploy during this step: a deploy also interrupts the data.
 
@@ -124,7 +124,7 @@ Do not deploy during this step: a deploy also interrupts the data.
 
 One row per run and metric. The device is written as it is, with the browser and its version, the Node-RED machine and version, the Tessera version the panel reports, the flow and the scenario, and in the notes anything odd. When you add a run, paste the text of **Copy results** next to the table if you can.
 
-All runs below used the same Node-RED (5.0.10, on a VPS) and the same Tessera: 0.7.0 with [#235](https://github.com/fgjcarlos/tessera/issues/235) and [#204](https://github.com/fgjcarlos/tessera/issues/204) (per-page state) on. Dates are 2026-12-07.
+All runs below used the same Node-RED (5.0.10, on a VPS) and the same Tessera: 0.7.0 with [#235](https://github.com/fgjcarlos/tessera/issues/235) and [#204](https://github.com/fgjcarlos/tessera/issues/204) (per-page state) on, except run 4, which also has [#243](https://github.com/fgjcarlos/tessera/issues/243) (heartbeat). Dates are 2026-12-07.
 
 ### TCL 14" Android tablet
 
@@ -138,7 +138,15 @@ Chrome 158 in desktop-site mode, which reports `Linux x86_64` as the platform. S
 | Payload → repaint | median 37 ms, p95 50 ms, max 131 ms, min 20 ms | Last 600 samples; clock offset 28 ± 14 ms. |
 | Round trip (clock ping) | 27 / 30 ms | |
 | JS heap | not measurable | `performance.memory` stayed at 9.5 MB from the start to the peak: this device does not expose a usable value. |
-| Recovery, Wi-Fi off for about 25 s | status pill stayed *Live*; data gap 25.47 s | The socket never noticed the loss, so the pill did not change. Tracked in [#243](https://github.com/fgjcarlos/tessera/issues/243) (no WebSocket heartbeat). One recovery, not three. |
+| Recovery, Wi-Fi off for about 25 s | status pill stayed *Live*; data gap 25.47 s | The socket never noticed the loss, so the pill did not change. Fixed by [#243](https://github.com/fgjcarlos/tessera/issues/243) (WebSocket heartbeat): see run 4. One recovery, not three. |
+
+**Run 4: Wi-Fi loss with the heartbeat.** Same tablet, Tessera with [#243](https://github.com/fgjcarlos/tessera/issues/243) (heartbeat) on top of #235 and #204, 2026-12-07 22:09. Airplane mode, then back.
+
+| Metric | Value | Notes |
+|---|---|---|
+| Recovery #1, airplane mode | status pill away 69.61 s, data gap 84.67 s | The pill left *Live* about 15 s after the data stopped (84.67 − 69.61 ≈ 15.1 s, the 15 s watchdog) and the dashboard recovered by itself. One recovery, not three. |
+
+This run's latency figures (median 60 ms, p95 143 ms, clock offset 399 ± 14 ms against 28 ms before) are not comparable with the table above: the tablet's clock most likely resynced after airplane mode, so they are left out.
 
 **Run 2: short run.** Same tablet and flow, 16 ticks/s, 655 ticks (about 41 s, 0.18 h simulated), 613 painted. Network reported by the browser: 4g.
 
@@ -163,12 +171,12 @@ Windows desktop, Chrome 158, 3840×2160 at 2×, 9 cores, 32 GB. Flow *Tablet ben
 
 ### What the results say
 
-On this tablet, the payload → repaint delay stayed stable over a simulated 9 h shift: the median went from 34 ms in the short run to 37 ms after 32 946 ticks, with the charts full. The first value was painted in under a second (703 ms) when the page was loaded with every chart full. Memory could not be measured: `performance.memory` on Android Chrome stayed at 9.5 MB, so this run says nothing about heap growth. Losing the Wi-Fi was not detected: the status pill stayed *Live* for the 25 s the connection was down ([#243](https://github.com/fgjcarlos/tessera/issues/243)).
+On this tablet, the payload → repaint delay stayed stable over a simulated 9 h shift: the median went from 34 ms in the short run to 37 ms after 32 946 ticks, with the charts full. The first value was painted in under a second (703 ms) when the page was loaded with every chart full. Memory could not be measured: `performance.memory` on Android Chrome stayed at 9.5 MB, so this run says nothing about heap growth. Before the heartbeat, losing the Wi-Fi was not detected: the status pill stayed *Live* for the 25 s the connection was down (run 3). With it ([#243](https://github.com/fgjcarlos/tessera/issues/243), run 4) the pill left *Live* about 15 s after the data stopped, matching the 15 s watchdog, and the dashboard recovered by itself; the operator still lived the whole data gap (84.67 s), of which the pill reported 69.61 s.
 
 ### Not measured yet
 
 - The demo flow (`tessera-demo`) against the multi-page dashboard.
 - A deliberately slow client.
 - The same protocol without [#204](https://github.com/fgjcarlos/tessera/issues/204) (per-page state), to compare the two.
-- Repeats: each figure above comes from one run, and the protocol asks for at least three.
+- Repeats: each figure above comes from one run (the recovery with the heartbeat is a single recovery), and the protocol asks for at least three.
 - Memory by another route than `performance.memory`, and a real-time 8 h soak.
