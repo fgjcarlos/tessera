@@ -23,9 +23,13 @@ const listeners = new Map(); // chart id -> Set<fn>
 
 let ws;
 let retry = 0;
+let sent = null; // #204: the page id the server sends this socket (from `init.page`); null: it sends everything
 
 /** Hooks for the docs playground (observe emitted events without a server) and the builder's Sample preview (`mute`: send nothing). */
 export const devtools = { onEmit: null, mute: false };
+
+/** Connect query. `page` (#204) opts in to per-page state; the builder (`edit`) keeps the full stream. */
+export const socketQuery = (route, edit) => (edit ? 'v=2' : `v=2&page=${encodeURIComponent(route)}`);
 
 function wsUrl() {
   const proto = location.protocol === 'https:' ? 'wss' : 'ws';
@@ -33,7 +37,7 @@ function wsUrl() {
   const base = import.meta.env.DEV ? '/tessera/' : location.pathname.replace(/[^/]*$/, '');
   // #203, temporary: `v=2` says this bundle understands `sample`; the server sends a stat's full `state` to a tab
   // still running a bundle from before the upgrade. DELETE with the v1 clients.
-  return `${proto}://${location.host}${base}ws?v=2`;
+  return `${proto}://${location.host}${base}ws?${socketQuery(ui.route, layout.active)}`;
 }
 
 /** A different build than this page's `own` entry chunk (null: dev): see upgrade.js. Reading `sessionStorage` can throw. */
@@ -47,7 +51,13 @@ function upgraded(entry, own) {
 
 /** `own`: URL of the entry module (main.js passes `import.meta.url` in production), compared with `init.server.entry` (#235). */
 export function connect(own = null) {
-  ws = new WebSocket(wsUrl());
+  attach(new WebSocket(wsUrl()), own);
+}
+
+/** Wire a socket to the store (exported for the tests: `connect` needs Vite's `import.meta.env`). */
+export function attach(socket, own = null) {
+  ws = socket;
+  sent = null; // until its `init` says what it is sent
   ws.onopen = () => {
     retry = 0;
     ui.status = 'live';
@@ -71,9 +81,14 @@ export function dispatch(m) {
       ui.app = m.app;
       ui.pages = m.pages;
       if (JSON.stringify(m.ext ?? {}) !== JSON.stringify(ui.ext)) ui.ext = m.ext ?? {};
+      sent = m.page ?? null; // an init without `page` is the full stream: nothing is a skeleton, nothing to ask
       const widgets = {};
       for (const w of m.widgets) {
-        if (w.type === 'chart') {
+        if (sent && w.page !== sent) {
+          // paged init (#204): no state for this page, so a skeleton until it is shown and answered; no points kept
+          w.loading = true;
+          series.delete(w.id);
+        } else if (w.type === 'chart') {
           series.set(w.id, w.state?.points ?? []);
           notify(w.id, true);
           w.state = null;
@@ -84,6 +99,25 @@ export function dispatch(m) {
       for (const id of series.keys()) if (!widgets[id] && !listeners.get(id)?.size) dropSeries(id);
       ui.widgets = widgets;
       if (!ui.pages.some((p) => p.path === ui.route)) ui.route = ui.pages[0]?.path ?? '';
+      switchPage(); // the page shown may not be the one this init is for
+      break;
+    }
+    case 'page': {
+      // #204: the states of the page asked for; a reply for a page that is not the wanted one any more is dropped
+      if (m.page !== shown()?.id) return;
+      for (const w of Object.values(ui.widgets)) {
+        if (w.page !== m.page) {
+          if (w.type === 'chart') series.delete(w.id); // free what the page left held (late updates may have refilled it)
+          continue;
+        }
+        if (w.type === 'chart') {
+          series.set(w.id, m.states[w.id]?.points ?? []);
+          notify(w.id, true);
+        } else {
+          w.state = m.states[w.id];
+        }
+        w.loading = false;
+      }
       break;
     }
     case 'state': {
@@ -184,6 +218,18 @@ export function emit(id, event, value) {
 // ------------------------------------------------------------- routing
 function readHash() {
   ui.route = decodeURIComponent(location.hash.replace(/^#\/?/, '')) || ui.pages[0]?.path || '';
+  switchPage();
+}
+
+const shown = () => ui.pages.find((p) => p.path === ui.route) ?? ui.pages[0]; // the rule App.svelte uses
+
+/** #204: ask the server for the page shown when it is not the one it sends; until it answers, nothing is shown (S7). */
+function switchPage() {
+  const p = shown();
+  if (!sent || !p || p.id === sent || ws?.readyState !== 1) return;
+  sent = p.id;
+  for (const w of Object.values(ui.widgets)) w.loading = true;
+  ws.send(JSON.stringify({ t: 'page', path: p.path }));
 }
 if (typeof window !== 'undefined') {
   window.addEventListener('hashchange', readHash);
