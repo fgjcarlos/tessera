@@ -15,6 +15,7 @@ Node-RED lists only `*.json` files under `examples/` and its subfolders (this RE
 | `03 Layout and design`  | layouts and regions, navigation, Process screen, theming, notifications and per-client messages |
 | `04 HMI`                | tags and CSV, synoptic, equipment templates                        |
 | `05 Complete apps`      | full applications that combine features                            |
+| `06 Benchmark`          | fixtures to measure Tessera on a real device (docs: *Guides → Tablet benchmark*) |
 
 The name is a short Title Case phrase of what it shows (`Message contract`, not `msg-demo`). The files at the root (`tessera-demo.json`, `equipment-demo.json`, `tessera-tags.json`, `tags-sample.csv`) predate this layout: the e2e specs and the docs load them by path, so they stay where they are, are exempt from the naming and id-prefix rules and are listed in the docs under _Earlier examples_.
 
@@ -32,7 +33,7 @@ The name is a short Title Case phrase of what it shows (`Message contract`, not 
 
 **Simulation.** Data comes from `inject` and `function` nodes: no `http request`, MQTT, WebSocket, TCP, files, `exec`, no `require(`, `fetch(` or URL in a function, no CDN. A dashboard often runs on a plant network with no internet. (A flow may serve its own page or stream with `http in`, as the media demo does.)
 
-**Size.** A partial example is small (aim at 40 nodes or fewer): one idea, a few widgets, short functions with a comment saying what they simulate or why. The complete apps are the only ones that may be large.
+**Size.** A partial example is small (aim at 40 nodes or fewer): one idea, a few widgets, short functions with a comment saying what they simulate or why. The complete apps and the benchmark fixture (`06 Benchmark`, heavy on purpose) are the only ones that may be large.
 
 **Layout in the editor.** Comment on top, left to right: source → logic → widget. `x`/`y` on a grid of 20; no node on top of another.
 
