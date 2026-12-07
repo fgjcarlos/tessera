@@ -3,7 +3,7 @@
 //   node ui/scripts/ws-size.mjs [seconds]      (npm run ws-size; no build needed)
 //
 // Measures the demo, the three complete apps and a synthetic dashboard (6 pages, 18 charts at the default
-// 2000 points). For each flow: the `init` a new browser gets right after load and after `seconds` (default
+// 2000 points), the last also as a browser with one page shown (per-page subscriptions, #204). For each flow: the `init` a new browser gets right after load and after `seconds` (default
 // 60) of the flow's own injects, plus the bytes per second one idle browser receives meanwhile.
 // Raw = JSON text as sent; gzip = what permessage-deflate would send, but the hub does not enable it
 // (nodes/lib/hub.js: `new WebSocketServer({ noServer: true })`, ws default off).
@@ -31,13 +31,14 @@ const row = (c) => c.map((x, i) => String(x).padEnd(WIDTH[i])).join('  ');
 const WIDTH = [34, 7, 13, 13, 13, 13, 9, 7];
 
 const h = createHarness();
+let reply; // the size of the `page` message a switch is answered with (#204)
 const rows = [];
 const notes = [];
 
-function measure(name, flow, { simulate = true, prefill } = {}) {
+function measure(name, flow, { simulate = true, prefill, page } = {}) {
   h.load(flow);
   prefill?.();
-  const a = h.init();
+  const a = h.init({ page });
   let b = a;
   let idle = { bytes: 0, msgs: 0, byKind: {}, byType: {} };
   let stream = 0;
@@ -49,7 +50,7 @@ function measure(name, flow, { simulate = true, prefill } = {}) {
       m.stop();
       idle = m;
       stream = zlib.gzipSync(m.chunks.join(''), { level: 6 }).length;
-      b = h.init();
+      b = h.init({ page });
     }
     rows.push([
       name,
@@ -75,9 +76,23 @@ const one = syntheticFlow({ pages: 1, charts: 1, stats: 0, gauges: 0 });
 await measure('1 chart at 2000 points', one, { simulate: false, prefill: () => fill(h, one) });
 const big = syntheticFlow();
 await measure('6 pages, 18 charts at 2000 points', big, { simulate: false, prefill: () => fill(h, big) });
+// #204: the same dashboard for a browser that connected with `page=<route>`: every def, the state of one page
+await measure('6 pages, 18 charts, one page shown', big, {
+  simulate: false,
+  prefill: () => {
+    fill(h, big);
+    reply = h.pageReply('syn_p0');
+  },
+  page: 'syn_p0',
+});
 
 console.log(`ws-size: one browser, ${SECONDS} s of simulated flow after ${WARMUP} s warm-up\n`);
 console.log(row(['flow', 'widgets', 'init load', 'gzip', `init +${SECONDS + WARMUP}s`, 'gzip', 'idle B/s', 'msg/s']));
 for (const r of rows) console.log(row(r));
 console.log(`\n${notes.join('\n')}`);
-console.log('\nA deploy or a widget add/remove re-sends the full init to every connected browser (hub.scheduleInit).');
+console.log(
+  `\nA page switch is answered with that page's states (a \`page\` message): ${kb(reply.raw)} raw, ${kb(reply.gzip)} gzip, for the dashboard above.`,
+);
+console.log(
+  'A deploy or a widget add/remove re-sends an init to every connected browser (hub.scheduleInit): the full one, or the paged one for browsers that connected with `page`.',
+);
