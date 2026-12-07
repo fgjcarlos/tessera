@@ -156,6 +156,9 @@ function parseTagList(text) {
 // its own copy of this module (e.g. a nested node_modules): the copies find it here.
 const SHARED = Symbol.for('@fgjcarlos/node-red-tessera/hub');
 
+// #204: the only server → client messages that belong to one page (see hub.reaches).
+const PER_PAGE = new Set(['state', 'append', 'sample']);
+
 function init(RED) {
   // ---------------------------------------------------------------- hub
   // One app per runtime (PoC). Registry is rebuilt on each deploy as nodes
@@ -181,23 +184,55 @@ function init(RED) {
     seq: 0,
     initTimer: null,
 
-    snapshot() {
+    // `pageId` (#204): a socket that opted in to per-page state gets every widget def but the `state` of that page's
+    // widgets (no `state` key on the others: null is a real state), plus `page`. Without it: today's full snapshot.
+    snapshot(pageId) {
+      const paged = pageId !== undefined;
       // #235: the build the browser must be running. Only once the dashboard routes exist (a reload while Node-RED boots would land on a 404).
       const entry = mounted.size ? readEntry() : undefined;
       return {
         t: 'init',
         app: hub.app,
         pages: [...hub.pages.values()].sort((a, b) => a.order - b.order),
-        widgets: [...hub.widgets.values()].map((w) => ({ ...w.def, state: w.state })),
+        widgets: [...hub.widgets.values()].map((w) =>
+          paged && w.def.page !== pageId ? { ...w.def } : { ...w.def, state: w.state },
+        ),
         ext: extSnapshot(hub.extensions),
         ...(entry && { server: { entry } }),
+        ...(paged && { page: pageId }),
       };
+    },
+    // The page a route shows: the same rule as the client (App.svelte): its path, else the first by order. null: no pages.
+    pageOf(route) {
+      const pages = [...hub.pages.values()].sort((a, b) => a.order - b.order);
+      return (pages.find((p) => p.path === route) ?? pages[0])?.id ?? null;
+    },
+    // The reply to a `page` message (#204): the state of every widget on the page.
+    pageReply(pageId) {
+      const states = {};
+      for (const w of hub.widgets.values()) if (w.def.page === pageId) states[w.def.id] = w.state;
+      return { t: 'page', page: pageId, states };
+    },
+    // Only state/append/sample belong to a page; props, notify, dismiss go to everyone (#204 D4). A message for an id
+    // that is not a widget (a notifier) passes. `_client` messages never come through here (hub.send).
+    reaches(ws, obj) {
+      if (!ws.paged || !PER_PAGE.has(obj.t)) return true;
+      const w = hub.widgets.get(obj.id);
+      return !w || w.def.page === ws.page;
     },
     scheduleInit() {
       clearTimeout(hub.initTimer);
       hub.initTimer = setTimeout(() => {
         hub.flushPending(); // the snapshot below already carries those samples: send them once, never both (#203)
-        hub.broadcast(hub.snapshot());
+        // One snapshot per distinct page (undefined: the full one, for sockets without `page`), shared by its sockets (#204 D9).
+        const sent = new Map();
+        for (const ws of hub.clients.values()) {
+          if (ws.readyState !== 1) continue;
+          if (ws.paged && !hub.pages.has(ws.page)) ws.page = hub.pageOf(''); // the page is gone: the first one
+          const key = ws.paged ? ws.page : undefined;
+          if (!sent.has(key)) sent.set(key, JSON.stringify(hub.snapshot(key)));
+          ws.send(sent.get(key));
+        }
       }, 250);
     },
     send(clientId, obj) {
@@ -207,7 +242,7 @@ function init(RED) {
     broadcast(obj, exceptId) {
       const data = JSON.stringify(obj);
       for (const [id, ws] of hub.clients) {
-        if (id !== exceptId && ws.readyState === 1) ws.send(data);
+        if (id !== exceptId && ws.readyState === 1 && hub.reaches(ws, obj)) ws.send(data);
       }
     },
     // Set a tag. Only a changed value or quality is processed; a changed value goes to the bound widgets like a wire would.
@@ -357,13 +392,14 @@ function init(RED) {
       const data = JSON.stringify(sample);
       const legacy = JSON.stringify({ t: 'state', id: w.node.id, state });
       const send = (ws) => ws.readyState === 1 && ws.send(ws.v2 ? data : legacy);
+      const everyone = (ws) => hub.reaches(ws, sample) && send(ws);
       const cid = msg && msg._client && msg._client.id;
       if (cid) {
         const ws = hub.clients.get(cid);
         if (ws) send(ws);
         return;
       }
-      for (const ws of hub.clients.values()) send(ws);
+      for (const ws of hub.clients.values()) everyone(ws);
     },
     // Deliver to one client when msg._client.id is set, else to everyone.
     deliver(msg, obj) {
@@ -399,14 +435,28 @@ function init(RED) {
     // A pending coalesced burst goes to the clients already connected; this one is not one of them yet, so its
     // `init` below is the only place it gets those samples (#203 §Decision.6: once, never in a flush too).
     hub.flushPending();
+    // #204: `page=<route>` opts in to per-page state (the SPA sends it, the builder and old bundles do not); an empty or
+    // unknown route is the first page. Such a socket never gets a full `init`.
+    const route = new URLSearchParams(((req && req.url) || '').split('?')[1] || '').get('page');
+    ws.paged = route !== null;
+    if (ws.paged) ws.page = hub.pageOf(route);
     hub.clients.set(clientId, ws);
-    ws.send(JSON.stringify({ ...hub.snapshot(), clientId }));
+    ws.send(JSON.stringify({ ...hub.snapshot(ws.paged ? ws.page : undefined), clientId }));
 
     ws.on('message', (raw) => {
       let m;
       try {
         m = JSON.parse(raw);
       } catch {
+        return;
+      }
+      if (m.t === 'page') {
+        // Switch (#204): deliver a pending burst to the sockets that had the page before this one joins it, then the
+        // reply; every later update of the page is written after it, on this one ordered stream.
+        if (!ws.paged || typeof m.path !== 'string') return;
+        hub.flushPending();
+        ws.page = hub.pageOf(m.path);
+        ws.send(JSON.stringify(hub.pageReply(ws.page)));
         return;
       }
       if (m.t !== 'event') return;
