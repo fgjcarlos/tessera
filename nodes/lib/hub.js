@@ -798,7 +798,22 @@ function init(RED) {
       w.emit = (payload, clientId, extra) => {
         node.send({ payload, topic: config.topic || undefined, _client: { id: clientId }, ...extra });
       };
-      if (spec.event) w.onEvent = (ev, value, clientId) => spec.event(ev, value, w, clientId);
+      // #250 (design note on #90): one generic `export` handler for every widget whose props declare
+      // `exportable` — the prop is the opt-in, no new spec field. The payload is built here, never trusted
+      // from the browser: { widget, what, count, ts } on the widget's wire, like select/ack/send.
+      const exportsCsv = !!w.def.props && Object.prototype.hasOwnProperty.call(w.def.props, 'exportable');
+      if (spec.event || exportsCsv) {
+        w.onEvent = (ev, value, clientId) => {
+          if (ev === 'export' && exportsCsv) {
+            if (w.def.props.exportable === false) return; // hidden in the browser, refused here too
+            const n = Math.trunc(Number(value && value.count));
+            const count = Number.isFinite(n) && n > 0 ? n : 0;
+            w.emit({ widget: node.id, what: w.def.type, count, ts: Date.now() }, clientId);
+            return;
+          }
+          if (spec.event) spec.event(ev, value, w, clientId);
+        };
+      }
 
       // tags() runs before the widget is registered: if it throws, nothing is left behind
       let names = [];
@@ -1035,3 +1050,4 @@ module.exports = function tessera(RED) {
 module.exports.filterCatalog = filterCatalog;
 module.exports.cleanEntry = cleanEntry;
 module.exports.withExtensions = withExtensions;
+module.exports.parseTagList = parseTagList; // pure: the CSV export test proves its output round-trips (#250)

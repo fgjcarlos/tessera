@@ -198,6 +198,18 @@ test('inspector schema: every widget has fields, keys map to props or node confi
   assert.deepEqual(sharedFields(['stat', 'gauge']), []);
 });
 
+test('table export (#250): the exportable prop defaults on and has its inspector toggle', async () => {
+  const { CATALOG, FIELDS, newWidget } = await load();
+  assert.equal(CATALOG.table.props.exportable, true, 'the download button is on by default');
+  assert.deepEqual(
+    FIELDS.table.filter((f) => f.key === 'exportable').map((f) => [f.type, f.group]),
+    [['toggle', 'Behaviour']],
+    'one toggle, in Behaviour (never a style)',
+  );
+  assert.equal(CATALOG.table.style.includes('exportable'), false);
+  assert.equal(newWidget('table', 'p1', 'new-1').props.exportable, true);
+});
+
 test('page templates are valid: known widgets, regions of their layout, sane sizes', async () => {
   const { PAGE_TEMPLATES, CATALOG, newWidget, seriesFor } = await load();
   const { regionsOf, TEMPLATES } = await import('../ui/src/lib/regions.js');

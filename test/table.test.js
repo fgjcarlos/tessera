@@ -47,3 +47,35 @@ test('view: search on displayed text, natural and numeric sort, empty values las
   assert.deepEqual(view(rows, cols, { query: 'fault' }), [1]);
   assert.deepEqual(view(rows, cols, { query: 'b-1 idle' }), [2]);
 });
+
+test('tableCsv: the columns and rows as shown — filtered, sorted, display strings (#250)', async () => {
+  const { tableCsv } = await load();
+  const { serialize } = await import('../ui/src/lib/csv-export.js');
+  const data = [
+    { batch: 'B-2', qty: 1200, note: 'plain', status: 'done' },
+    { batch: 'B-10', qty: 85.25, note: 'a,b', status: 'fault' },
+    { batch: 'B-1', qty: null, note: 'say "hi"', status: 'idle' },
+    { batch: 'B-3', qty: 7, note: 'two\nlines', status: 'done' },
+  ];
+  const props = {
+    columns: [{ key: 'batch', title: 'Batch' }, { key: 'qty', format: 'number', align: 'right' }, { key: 'note' }],
+  };
+  const shown = tableCsv(props, data, { sort: 'batch', locale: 'en-US' });
+  assert.deepEqual(shown.columns, ['Batch', 'Qty', 'Note'], 'the configured columns, in order, with their titles');
+  assert.deepEqual(
+    shown.rows.map((r) => r[0]),
+    ['B-1', 'B-2', 'B-3', 'B-10'],
+    'the active sort (natural order), not the arrival order',
+  );
+  assert.deepEqual(shown.rows[1], ['B-2', '1,200', 'plain'], 'numbers as the table displays them, locale-formatted');
+  assert.deepEqual(shown.rows[0][1], '', 'a null cell is empty, as on screen');
+  assert.equal(
+    serialize(shown.columns, shown.rows),
+    'Batch,Qty,Note\r\nB-1,,"say ""hi"""\r\nB-2,"1,200",plain\r\nB-3,7,"two\nlines"\r\nB-10,85.25,"a,b"',
+    'the CSV carries exactly those cells, RFC 4180 quoted',
+  );
+
+  // the search filters the export too: what you see is what you get
+  const filtered = tableCsv(props, data, { query: 'lines', locale: 'en-US' });
+  assert.deepEqual(filtered.rows, [['B-3', '7', 'two\nlines']]);
+});

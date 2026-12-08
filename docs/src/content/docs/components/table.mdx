@@ -101,6 +101,7 @@ export const many = Array.from({ length: 1000 }, (_, i) => ({
 | `maxRows` | number | `500` | Rows kept on the server; the oldest are dropped |
 | `search` | boolean | `true` | Show the search box |
 | `clickable` | boolean | `true` | Send the row when clicked (or Enter on a focused row) |
+| `exportable` | boolean | `true` | Show the *Export as CSV* button in the header |
 | `emptyText` | string | `No rows yet` | Shown when there are no rows |
 
 Columns:
@@ -134,3 +135,23 @@ In append mode only the new rows travel to the browsers, not the whole table.
 ```
 
 The row is identified on the server, so the message always carries the row the user clicked, whatever the browser sorted or filtered — and a browser can't make the node send a row it doesn't have.
+
+## Export as CSV
+
+While **Allow CSV export** is on (the default) the header has a download button. It saves the table **as shown**: the columns in order with their headers, the rows the search box left, in the sort order on screen — what the operator sees is what the file holds. Cells are the display text of the table (numbers and dates carry the locale formatting), so a cell with a comma, a quote or a line break is quoted per RFC 4180.
+
+The file is built in the browser, with no server round trip: `tessera-table-20261208-140322.csv` — `tessera-<type>-<YYYYMMDD-HHmmss>.csv`, from the local clock, so files sort by date and never hold characters a filesystem rejects. It is UTF-8 **with a BOM**, so Excel opens accents correctly, comma-separated, `\r\n` between rows, no trailing line break.
+
+Excel's list separator follows the locale, so in a comma-decimal locale (Spain, Germany) a double-click may not split the columns. The file is standard RFC 4180: open it with *Data → From Text/CSV* and pick the comma. The table shows `1.234,5`; the cell is exported as that text, quoted because it holds commas.
+
+Each export also sends a message from the node, so a flow can log who exported what:
+
+```js
+{
+  payload: { widget: 'a1b2c3…', what: 'table', count: 12, ts: 1765200000000 },
+  topic: 'batches',
+  _client: { id: 'c7f…' },   // the browser that exported
+}
+```
+
+`count` is the number of rows written (header excluded) and `ts` is the server's clock, never the tablet's. The payload is built on the server, which is why the browser only says how many rows it saved.

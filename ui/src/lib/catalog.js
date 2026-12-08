@@ -656,6 +656,7 @@ export const CATALOG = {
       maxRows: 500,
       search: true,
       clickable: true,
+      exportable: true,
       emptyText: '',
     },
     sample: () => {
@@ -1304,6 +1305,7 @@ export const FIELDS = {
     },
     { key: 'maxRows', label: 'Max rows kept', type: 'number', group: 'Behaviour', min: 1, step: 100 },
     { key: 'clickable', label: 'Send the row when clicked', type: 'toggle', group: 'Behaviour' },
+    { key: 'exportable', label: 'Allow CSV export', type: 'toggle', group: 'Behaviour' },
     topic,
   ],
   gauge: [label, unit, ...range, decimals, ...thresholds],

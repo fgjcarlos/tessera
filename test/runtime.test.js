@@ -962,6 +962,52 @@ test('table: replace, append with max rows, and clicks only on known rows', asyn
   later.close();
 });
 
+test('export event (#250): the server builds { widget, what, count, ts } on the widget wire', async () => {
+  const ws = await client();
+  const seen = tbl.sent.length;
+  const t0 = Date.now();
+  ws.sendEvent(tbl.id, 'export', { count: 3 });
+  await sleep(50);
+  assert.equal(tbl.sent.length, seen + 1, 'one message per export');
+  const msg = tbl.sent.at(-1);
+  assert.deepEqual(Object.keys(msg).sort(), ['_client', 'payload', 'topic'], 'the standard output contract');
+  assert.equal(msg.payload.widget, tbl.id);
+  assert.equal(msg.payload.what, 'table');
+  assert.equal(msg.payload.count, 3);
+  assert.equal(typeof msg.payload.ts, 'number');
+  assert.ok(msg.payload.ts >= t0 && msg.payload.ts <= Date.now(), 'the timestamp is the server clock');
+  assert.deepEqual(Object.keys(msg.payload).sort(), ['count', 'ts', 'what', 'widget']);
+  assert.equal(msg.topic, 'batch');
+  assert.equal(msg._client.id, ws.clientId, 'the flow learns which browser exported');
+
+  // the browser is never trusted: a negative, fractional or missing count is clamped to a non-negative integer
+  ws.sendEvent(tbl.id, 'export', { count: -5 });
+  await sleep(50);
+  assert.equal(tbl.sent.at(-1).payload.count, 0);
+  ws.sendEvent(tbl.id, 'export', { count: 2.9 });
+  await sleep(50);
+  assert.equal(tbl.sent.at(-1).payload.count, 2);
+  const n = tbl.sent.length;
+  ws.sendEvent(tbl.id, 'export', {});
+  await sleep(50);
+  assert.equal(tbl.sent.at(-1).payload.count, 0);
+  assert.equal(tbl.sent.length, n + 1);
+
+  // exportable: false: no button in the browser and no event on the wire
+  const off = create('tessera-table', { page: page.id, label: 'Off', exportable: false });
+  const offSeen = off.sent.length;
+  ws.sendEvent(off.id, 'export', { count: 1 });
+  await sleep(50);
+  assert.equal(off.sent.length, offSeen, 'nothing sent');
+
+  // a widget whose props do not declare `exportable` never accepts the event (the prop is the opt-in)
+  const txtSeen = txt.sent.length;
+  ws.sendEvent(txt.id, 'export', { count: 1 });
+  await sleep(50);
+  assert.equal(txt.sent.length, txtSeen, 'no export event without the prop');
+  ws.close();
+});
+
 test('form: msg.payload pre-fills known fields, submit is validated and typed on the server', async () => {
   const form = create('tessera-form', {
     page: page.id,
