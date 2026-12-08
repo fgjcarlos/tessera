@@ -57,11 +57,28 @@
   // #250 (design note on #90): the CSV is built and saved in the browser — the helper is imported on click,
   // so it is its own chunk and never lands in the core or this widget's budget — and then the node is told
   // how many rows were written. The event is muted in a preview (devtools.mute) like every other emit.
+  //
+  // The import is the one step that can fail: the chunk is a separate file, so a flaky plant network or a
+  // tablet still asking for the old hash after a server upgrade leaves it unfetched. The browser caches a
+  // failed module load, so a second click cannot recover — say so, and offer the reload that can (#253
+  // review). `busy` keeps a double-click from exporting the same table twice.
+  let busy = $state(false);
+  let exportError = $state(false);
+
   async function exportCsv() {
-    const csv = await import('../lib/csv-export.js');
-    const { columns, rows: body } = tableCsv(p, rows, { query, sort, dir });
-    csv.download(csv.filename(w), csv.serialize(columns, body));
-    emit(w.id, 'export', { count: body.length });
+    if (busy) return;
+    busy = true;
+    exportError = false;
+    try {
+      const csv = await import('../lib/csv-export.js');
+      const { columns, rows: body } = tableCsv(p, rows, { query, sort, dir });
+      csv.download(csv.filename(w), csv.serialize(columns, body));
+      emit(w.id, 'export', { count: body.length });
+    } catch {
+      exportError = true;
+    } finally {
+      busy = false;
+    }
   }
 
   const TONE = { ok: 'var(--ok)', warn: 'var(--warn)', alarm: 'var(--alarm)', neutral: 'var(--muted)' };
@@ -82,7 +99,19 @@
         {/if}
       </label>
     {/if}
-    {#if p.exportable !== false && !layout.active && !devtools.mute}
+    {#if exportError}
+      <!-- #250: the chunk could not be fetched; the browser caches that failure, so the way back is a reload -->
+      <button
+        type="button"
+        class="csv-export-btn failed"
+        aria-label="Export failed — reload the page"
+        title="The export helper did not load. Reload the page to try again."
+        data-fs
+        onclick={() => location.reload()}
+      >
+        <Icon name="rotate-cw" size={16} />
+      </button>
+    {:else if p.exportable !== false && !layout.active && !devtools.mute}
       <!-- #250: last in the header, 44 × 44 px hit area for gloved operators; data-fs keeps a kiosk click from
            consuming the fullscreen gesture (App.svelte) -->
       <button
@@ -237,6 +266,10 @@
   }
   .csv-export-btn:hover::before {
     background: var(--surface-3);
+  }
+  /* the chunk failed to load: same hit area, alarm tone, click reloads */
+  .csv-export-btn.failed {
+    color: var(--alarm);
   }
   .csv-export-btn:focus-visible {
     outline: 2px solid var(--accent);

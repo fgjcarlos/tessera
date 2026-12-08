@@ -46,6 +46,51 @@ test('no button in the builder: ?edit hides the affordance', async ({ page }) =>
   await expect(exportBtn(page)).toHaveCount(0);
 });
 
+test('a double click exports once: two downloads and two events would log the export twice', async ({ page }) => {
+  // Hold the chunk back so the second click lands while the first export is still waiting for it.
+  await page.route('**/csv-export-*.js', async (route) => {
+    await new Promise((r) => setTimeout(r, 400));
+    await route.continue();
+  });
+  const frames = [];
+  page.on('websocket', (ws) => ws.on('framesent', (f) => frames.push(String(f.payload))));
+  const downloads = [];
+  page.on('download', (d) => downloads.push(d));
+
+  await page.goto('/tessera/#/csv');
+  await expect(cell(page, 'table')).toContainText('1,200');
+  await exportBtn(page).dblclick();
+
+  // Both clicks share the same in-flight import, so both handlers resume in the same microtask batch:
+  // with the guard broken the second download and the second frame are already there when the first is.
+  const sent = () => frames.filter((f) => f.includes('"event":"export"')).length;
+  await expect.poll(sent).toBe(1);
+  await expect.poll(() => downloads.length).toBe(1);
+  expect(sent()).toBe(1);
+});
+
+test('a failed helper load says so and offers the reload, instead of failing silently', async ({ page }) => {
+  // The chunk is a separate file: a flaky plant network or a server upgrade can leave it unfetched.
+  await page.route('**/csv-export-*.js', (route) => route.abort());
+  const downloads = [];
+  page.on('download', (d) => downloads.push(d));
+
+  await page.goto('/tessera/#/csv');
+  await expect(cell(page, 'table')).toContainText('1,200');
+  await exportBtn(page).click();
+
+  // no file, no event, and a visible way out (the browser caches the failed module load)
+  const reload = page.getByRole('button', { name: 'Export failed — reload the page' });
+  await expect(reload).toHaveCount(1);
+  expect(downloads.length).toBe(0);
+  expect(await reload.boundingBox()).toMatchObject({ width: 44, height: 44 });
+
+  // the hint works: the reloaded page has the export button back and can export
+  await page.unroute('**/csv-export-*.js');
+  await Promise.all([page.waitForEvent('load'), reload.click()]);
+  await expect(exportBtn(page)).toHaveCount(1);
+});
+
 test('kiosk: the export click does not consume the fullscreen gesture', async ({ browser }) => {
   const page = await browser.newPage({ viewport: { width: 1400, height: 900 }, locale: 'en-US' });
   // the Fullscreen API as a spy (headless Chromium may refuse it): window.__fs lists the calls
