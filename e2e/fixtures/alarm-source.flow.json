@@ -1,0 +1,111 @@
+[
+  { "id": "e2e_as_tab", "type": "tab", "label": "e2e alarm source" },
+  {
+    "id": "e2e_as_page",
+    "type": "tessera-page",
+    "base": "base",
+    "title": "Alarm source",
+    "path": "alarm-source",
+    "order": 61,
+    "layout": "grid"
+  },
+  {
+    "id": "e2e_as_tags",
+    "type": "tessera-tags",
+    "z": "e2e_as_tab",
+    "name": "E2EAS",
+    "x": 420,
+    "y": 100,
+    "wires": []
+  },
+  {
+    "id": "e2e_as_high",
+    "type": "inject",
+    "z": "e2e_as_tab",
+    "name": "Level 95",
+    "props": [{ "p": "payload" }],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "payload": "{\"Level\":95}",
+    "payloadType": "json",
+    "x": 140,
+    "y": 100,
+    "wires": [["e2e_as_tags"]]
+  },
+  {
+    "id": "e2e_as_low",
+    "type": "inject",
+    "z": "e2e_as_tab",
+    "name": "Level 10",
+    "props": [{ "p": "payload" }],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "payload": "{\"Level\":10}",
+    "payloadType": "json",
+    "x": 140,
+    "y": 140,
+    "wires": [["e2e_as_tags"]]
+  },
+  {
+    "id": "e2e_as_rules",
+    "type": "tessera-alarm-rules",
+    "z": "e2e_as_tab",
+    "name": "E2E rules",
+    "topic": "",
+    "persist": "no",
+    "rules": [
+      {
+        "tag": "E2EAS/Level",
+        "when": ">",
+        "limit": 90,
+        "deadband": 0,
+        "onDelay": 0,
+        "priority": 1,
+        "text": "E2E tank high"
+      }
+    ],
+    "x": 420,
+    "y": 160,
+    "wires": [[]]
+  },
+  {
+    "id": "e2e_as_short",
+    "type": "tessera-alarms",
+    "z": "e2e_as_tab",
+    "name": "",
+    "page": "e2e_as_page",
+    "order": 0,
+    "col": 0,
+    "row": 0,
+    "width": 6,
+    "height": 4,
+    "region": "main",
+    "label": "Short history",
+    "source": "e2e_as_rules",
+    "maxHistory": 1,
+    "x": 640,
+    "y": 100,
+    "wires": [[]]
+  },
+  {
+    "id": "e2e_as_long",
+    "type": "tessera-alarms",
+    "z": "e2e_as_tab",
+    "name": "",
+    "page": "e2e_as_page",
+    "order": 1,
+    "col": 6,
+    "row": 0,
+    "width": 6,
+    "height": 4,
+    "region": "main",
+    "label": "Long history",
+    "source": "e2e_as_rules",
+    "maxHistory": 10,
+    "x": 640,
+    "y": 160,
+    "wires": [[]]
+  }
+]

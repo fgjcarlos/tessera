@@ -83,7 +83,7 @@ function ackAlarms(state, which, { maxHistory = 50, now = Date.now() } = {}) {
 // A rule judges one tag: `when` is a comparison with `limit`, or the tag being true / false. Priority 1–4 is the
 // alarm list's severity. Pure functions, exported for the tests.
 const WHEN = ['true', 'false', '>', '<', '>=', '<='];
-const RULES_MAX_HISTORY = 50; // shortcut: fixed until #264 keeps the largest maxHistory of the bound alarm lists (cap 1000)
+const RULES_MAX_HISTORY = 50; // the history a rules node keeps when no alarm list is bound to it (#264)
 
 // a finite number from a number or a non-blank numeric string; blank → `blank`; anything else → NaN
 function ruleNumber(v, blank) {
@@ -158,7 +158,15 @@ module.exports = function (RED) {
     const byId = new Map(rules.map((r) => [r.id, r]));
     const byTag = new Map();
     for (const r of rules) byTag.set(r.tag, [...(byTag.get(r.tag) || []), r]);
-    const maxHistory = RULES_MAX_HISTORY;
+    // #264: the largest maxHistory of the alarm lists bound to this node (their Source), at most 1000
+    const boundLists = () =>
+      [...hub.widgets.values()].filter((w) => w.def.type === 'alarms' && w.config.source === node.id);
+    const cap = () => {
+      const lists = boundLists();
+      return lists.length
+        ? Math.min(1000, Math.max(...lists.map((w) => Number(w.def.props.maxHistory) || 0)))
+        : RULES_MAX_HISTORY;
+    };
 
     // #83, as defineWidget: '' inherits the dashboard default, 'yes' / 'no' override it
     const ctx = typeof node.context === 'function' ? node.context() : null;
@@ -173,7 +181,7 @@ module.exports = function (RED) {
     // A communication alarm (#263) belongs to a tag: it is kept while the tag has rules here.
     const known = (id) => byId.has(id) || (id.endsWith(':comm') && byTag.has(id.slice(0, -':comm'.length)));
     const orphans = state.active.filter((a) => !a.cleared && !known(a.id)).map((a) => ({ id: a.id, active: false }));
-    if (orphans.length) state = applyAlarms(state, orphans, { maxHistory });
+    if (orphans.length) state = applyAlarms(state, orphans, { maxHistory: cap() });
 
     let persistTimer = null;
     const writeState = (done) => {
@@ -196,10 +204,12 @@ module.exports = function (RED) {
       );
     };
     const entry = { state };
+    const notify = () => boundLists().forEach((w) => w.sync()); // each bound list shows the state again
     const apply = (payload) => {
-      state = entry.state = applyAlarms(state, payload, { maxHistory });
+      state = entry.state = applyAlarms(state, payload, { maxHistory: cap() });
       persistSoon();
       showStatus();
+      notify();
     };
     const out = (r, what, value, quality, clientId, text = r.text) =>
       node.send({
@@ -272,11 +282,12 @@ module.exports = function (RED) {
     };
     // Acknowledge one alarm id or '*' (the alarm list's Ack / Ack all, #264). Returns how many were acknowledged.
     entry.ack = (which, clientId) => {
-      const { state: next, acked } = ackAlarms(state, which, { maxHistory });
+      const { state: next, acked } = ackAlarms(state, which, { maxHistory: cap() });
       if (!acked.length) return 0;
       state = entry.state = next;
       persistSoon();
       showStatus();
+      notify();
       for (const a of acked) {
         // a removed rule's alarm: its id `<tag>:<when><limit>` still names the tag (a limit has no ':')
         const r = byId.get(a.id) || {
@@ -297,6 +308,7 @@ module.exports = function (RED) {
       hub.tagWatchers.get(name).add(judgeTag);
     }
     showStatus();
+    notify(); // lists deployed before this node (or while it was redeployed) pick it up
     // a tag that has a value already (a redeploy) is judged now; after a restart the table is empty: no judgement yet
     for (const name of byTag.keys()) {
       const tag = hub.tags.get(name);
@@ -311,6 +323,7 @@ module.exports = function (RED) {
         if (!set.size) hub.tagWatchers.delete(name);
       }
       if (hub.alarmRules.get(node.id) === entry) hub.alarmRules.delete(node.id);
+      if (removed) notify(); // deleted: its lists empty out
       if (persistTimer) return writeState(done); // #83: a write still in its throttle window is not lost
       if (done) done();
     });
@@ -403,16 +416,39 @@ module.exports = function (RED) {
       emptyText: c.emptyText || '',
     }),
     initial: () => ({ active: [], history: [] }),
+    // #264: with a Source the list is a view of a tessera-alarm-rules node: it keeps nothing of its own and ignores the flow
+    stateless: (c) => !!c.source,
+    setup(w) {
+      const source = w.config.source;
+      if (!source) return;
+      // the rules node calls this whenever its state changes, and at its start; a list resolves it lazily (any deploy order)
+      w.sync = () => {
+        const e = hub.alarmRules.get(source);
+        w.node.status(e ? {} : { fill: 'yellow', shape: 'ring', text: 'source is not an alarm rules node' });
+        w.setState(
+          e
+            ? { active: e.state.active, history: e.state.history.slice(0, w.def.props.maxHistory) }
+            : { active: [], history: [] },
+        );
+      };
+      w.sync();
+    },
     message(msg, w) {
       // msg.reset works with or without a payload (input() only runs with one)
-      if (msg.reset === true) w.setState({ active: [], history: [] }, msg);
+      if (msg.reset === true && !w.config.source) w.setState({ active: [], history: [] }, msg);
     },
     input(msg, w) {
-      if (msg.reset === true || msg.payload === null || msg.payload === undefined) return;
+      if (w.config.source || msg.reset === true || msg.payload === null || msg.payload === undefined) return;
       w.setState(applyAlarms(w.state, msg.payload, { maxHistory: w.def.props.maxHistory }), msg);
     },
     event(ev, value, w, clientId) {
       if (ev !== 'ack' || !w.def.props.ackable || value === undefined || value === null) return;
+      if (w.config.source) {
+        // the rules node owns the alarms: it updates every bound list and emits the acknowledge
+        const e = hub.alarmRules.get(w.config.source);
+        if (e) e.ack(value, clientId);
+        return;
+      }
       const { state, acked } = ackAlarms(w.state, value, { maxHistory: w.def.props.maxHistory });
       if (!acked.length) return;
       w.setState(state);

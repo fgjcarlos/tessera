@@ -46,6 +46,7 @@ Raising a cleared alarm again (same `id`) starts a new occurrence. This is the u
 | `blink` | boolean | `true` | Blink unacknowledged critical alarms (never with *reduce motion*) |
 | `exportable` | boolean | `true` | Show the *Export as CSV* button in the header |
 | `emptyText` | string | `No active alarms` | Shown when nothing is active |
+| `source` | node id | none | An [alarm rules](/tessera/guides/alarm-rules/) node to show the alarms of (the **Source** field in the editor); see below |
 
 ## Input
 
@@ -76,6 +77,16 @@ One message per alarm someone acknowledges in the dashboard (**Ack all** sends o
 ```
 
 The list (active and history) is kept on the server: every browser sees the same alarms and acknowledgements, and a page opened later shows them too.
+
+## Source: show the alarms of a rules node
+
+By default your flow feeds the list. Set **Source** to a [`tessera-alarm-rules`](/tessera/guides/alarm-rules/) node and the list shows **that node's alarms** instead: its active alarms and the last `maxHistory` of its history.
+
+- **Ack** and **Ack all** go to the rules node. It updates **every list bound to it** and sends the acknowledge from its own output (`state: 'acknowledged'`, with `_client`; `user` is `null`). The list itself sends nothing.
+- **Messages from the flow are ignored** (`msg.payload`, `msg.reset`): the rules node owns the alarms. The editor says so under the field.
+- `maxHistory` stays per list. The rules node keeps the largest one of its lists (50 when none is bound, at most 1000), so a list asking for fewer shows the first ones.
+- The list keeps nothing of its own: whether the alarms survive a restart is the rules node's setting. Bind two lists (an overview and a detail page) to one node and both stay in step.
+- A **Source** that is not an alarm rules node (deleted, or another type) leaves the list empty, with a warning on the node's status.
 
 ## Export as CSV
 
