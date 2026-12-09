@@ -3,6 +3,17 @@
 // See nodes/lib/hub.js for the shared hub and widget factory.
 
 const tessera = require('./lib/hub');
+// State colours of the timeline: generated from ui/src/lib/status.js (ui/scripts/build-shared.mjs).
+const { cleanStates } = require('./lib/shared/status');
+const { trimChanges } = require('./lib/shared/timeline');
+
+// The states a new state timeline starts with, shaped like the status widget's `states`.
+const TIMELINE_STATES = [
+  { value: 'run', label: 'Run', color: 'success' },
+  { value: 'idle', label: 'Idle', color: 'warning' },
+  { value: 'stop', label: 'Stop', color: 'neutral' },
+  { value: 'fault', label: 'Fault', color: 'danger' },
+];
 
 // Bar and pie data: same rules as ui/src/lib/categorical.js (test/categorical.test.js compares both).
 const toNum = (v) => (v === null || v === undefined || v === '' ? NaN : Number(v));
@@ -92,6 +103,73 @@ module.exports = function (RED) {
         if (pts.length > maxPoints) pts.splice(0, pts.length - maxPoints);
       }
       hub.deliver(msg, { t: 'append', id: w.node.id, points: [p] });
+    },
+  });
+
+  // State timeline (#89): `points` = [[timestamp, series, state], ...] by timestamp, bounded by maxChanges and
+  // delivered like the chart's (`append` for one change, `state` when a history replaces a series).
+  // A band is the span from one change of a series to the next one; the last stays open (`to: null`).
+  defineWidget('tessera-state-timeline', {
+    props: (c) => ({
+      label: c.label || 'State timeline',
+      window: num(c.window, 28800),
+      maxChanges: num(c.maxChanges, 2000),
+      states: cleanStates(Array.isArray(c.states) ? c.states : TIMELINE_STATES),
+    }),
+    initial: () => ({ points: [] }),
+    input(msg, w) {
+      const { maxChanges } = w.def.props;
+      // one change, or null when there is no usable state (null, '', objects): never a state called "null"
+      const change = (topic, payload, timestamp) => {
+        const state =
+          payload === null || payload === undefined || typeof payload === 'object' ? '' : String(payload).trim();
+        return (
+          state && [
+            Number(timestamp) || Date.now(),
+            topic === undefined || topic === null || topic === '' ? 'value' : String(topic),
+            state,
+          ]
+        );
+      };
+      const pts = w.state.points;
+      if (Array.isArray(msg.payload)) {
+        // [] clears; a history replaces every series it names (loading it twice is the same as once)
+        if (!msg.payload.length) return w.setState({ points: [] }, msg);
+        const items = msg.payload
+          .map((it) => (it && typeof it === 'object' ? change(it.topic ?? msg.topic, it.payload, it.timestamp) : null))
+          .filter(Boolean);
+        if (!items.length) return;
+        const names = new Set(items.map((p) => p[1]));
+        // sort is stable: equal timestamps keep their order
+        const next = pts
+          .filter((p) => !names.has(p[1]))
+          .concat(items)
+          .sort((a, b) => a[0] - b[0]);
+        return w.setState({ points: trimChanges(next, maxChanges) }, msg);
+      }
+      const p = change(msg.topic, msg.payload, msg.timestamp);
+      if (!p) return;
+      if (!(msg._client && msg._client.id)) {
+        const last = pts.findLast((q) => q[1] === p[1]);
+        if (last && last[2] === p[2] && last[0] <= p[0]) return; // no change: a poller repeating the state is not history
+        // by timestamp, after equal ones (same rule as the chart); an old change is trimmed first
+        let i = pts.length;
+        while (i && pts[i - 1][0] > p[0]) i--;
+        pts.splice(i, 0, p);
+        const kept = trimChanges(pts, maxChanges);
+        if (kept !== pts) pts.splice(0, pts.length, ...kept);
+      }
+      hub.deliver(msg, { t: 'append', id: w.node.id, points: [p] });
+    },
+    // A click sends the band: only its identifiers come from the browser, the rest from the stored history.
+    event(ev, value, w, clientId) {
+      if (ev !== 'select' || !value || typeof value !== 'object' || typeof value.from !== 'number') return;
+      const series = String(value.series);
+      const pts = w.state.points;
+      const i = pts.findIndex((p) => p[1] === series && p[0] === value.from);
+      if (i < 0) return;
+      const next = pts.slice(i + 1).find((p) => p[1] === series);
+      w.emit({ series, state: pts[i][2], from: pts[i][0], to: next ? next[0] : null }, clientId);
     },
   });
 

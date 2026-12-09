@@ -24,6 +24,7 @@ const LOADERS = {
   alarms: () => import('./Alarms.svelte'),
   bar: () => import('./Bar.svelte'),
   pie: () => import('./Pie.svelte'),
+  'state-timeline': () => import('./StateTimeline.svelte'),
   template: () => import('./Template.svelte'),
   section: () => import('./Section.svelte'),
   synoptic: () => import('./Synoptic.svelte'),

@@ -2227,3 +2227,264 @@ test('persistence (#83): persistDefault as a hand-edited string "false" disables
     create('tessera-base', { title: 'Test', path: 'tessera', nav: 'sidebar' }); // back to the default (keep)
   }
 });
+
+// #89: state timeline. State = { points: [[ts, series, state], ...] } by timestamp (like the chart's points),
+// bounded by maxChanges; a single message appends (the `append` message), an array replaces the series it names.
+test('state timeline (#89): props default to run/idle/stop/fault, a 8 h window and 2000 changes; configured states are cleaned', async () => {
+  const defaults = create('tessera-state-timeline', { page: page.id, label: 'Shift' });
+  const custom = create('tessera-state-timeline', {
+    page: page.id,
+    label: 'Custom',
+    window: '3600',
+    maxChanges: '50',
+    states: [{ value: 'up', label: 'Up', color: 'purple' }, { label: 'no value' }],
+  });
+  await sleep(300);
+  const ws = await client();
+  const d = eqState(ws, defaults.id);
+  assert.equal(d.type, 'state-timeline');
+  assert.deepEqual(d.state, { points: [] });
+  assert.equal(d.props.label, 'Shift');
+  assert.equal(d.props.window, 28800);
+  assert.equal(d.props.maxChanges, 2000);
+  assert.deepEqual(
+    d.props.states.map((s) => [s.value, s.color]),
+    [
+      ['run', 'success'],
+      ['idle', 'warning'],
+      ['stop', 'neutral'],
+      ['fault', 'danger'],
+    ],
+  );
+  const c = eqState(ws, custom.id).props;
+  assert.deepEqual([c.window, c.maxChanges], [3600, 50]);
+  assert.deepEqual(c.states, [{ value: 'up', label: 'Up', color: 'neutral', icon: '', blink: false }]);
+  ws.close();
+  drop(defaults, custom);
+});
+
+test('state timeline (#89): a message appends a change at msg.timestamp or now, ordered by time, and is broadcast as `append`', async () => {
+  const tl = create('tessera-state-timeline', { page: page.id, label: 'Append' });
+  await sleep(300);
+  const live = await client();
+  const stored = async () => {
+    const ws = await client();
+    const pts = eqState(ws, tl.id).state.points;
+    ws.close();
+    return pts;
+  };
+  const before = Date.now();
+  await input(tl, { topic: 'line 1', payload: 'run' }); // no timestamp: now
+  const [[ts, series, state]] = await stored();
+  assert.ok(ts >= before && ts <= Date.now());
+  assert.deepEqual([series, state], ['line 1', 'run']);
+  assert.deepEqual((await live.next((m) => m.t === 'append' && m.id === tl.id)).points, [[ts, 'line 1', 'run']]);
+
+  await input(tl, { topic: 'line 1', payload: 'stop', timestamp: ts + 20000 });
+  await input(tl, { topic: 'line 1', payload: 'fault', timestamp: ts + 10000 }); // late: goes between
+  await input(tl, { topic: 'line 2', payload: 'run', timestamp: ts + 10000 }); // equal timestamps keep arrival order
+  assert.deepEqual(await stored(), [
+    [ts, 'line 1', 'run'],
+    [ts + 10000, 'line 1', 'fault'],
+    [ts + 10000, 'line 2', 'run'],
+    [ts + 20000, 'line 1', 'stop'],
+  ]);
+
+  // the state is text: numbers and booleans are kept as their text; a series without topic is `value`
+  await input(tl, { payload: 3, timestamp: ts + 30000 });
+  await input(tl, { payload: true, topic: 'line 3', timestamp: ts + 30000 });
+  assert.deepEqual((await stored()).slice(-2), [
+    [ts + 30000, 'value', '3'],
+    [ts + 30000, 'line 3', 'true'],
+  ]);
+  live.close();
+  drop(tl);
+});
+
+test('state timeline (#89): the same state again, a missing state and an unknown state', async () => {
+  const tl = create('tessera-state-timeline', { page: page.id, label: 'Rules' });
+  await sleep(300);
+  const stored = async () => {
+    const ws = await client();
+    const pts = eqState(ws, tl.id).state.points;
+    ws.close();
+    return pts;
+  };
+  const live = await client();
+  await input(tl, { topic: 'a', payload: 'run', timestamp: 1000 });
+  await input(tl, { topic: 'a', payload: 'run', timestamp: 2000 }); // no change: not stored, not sent
+  await input(tl, { topic: 'b', payload: 'run', timestamp: 2000 }); // another series: a change
+  for (const payload of [null, undefined, '', '  ', {}]) await input(tl, { topic: 'a', payload, timestamp: 3000 });
+  await input(tl, { topic: 'a', payload: 'banana', timestamp: 4000 }); // not in `states`: kept as it came
+  assert.deepEqual(await stored(), [
+    [1000, 'a', 'run'],
+    [2000, 'b', 'run'],
+    [4000, 'a', 'banana'],
+  ]);
+  assert.equal(live.inbox.filter((m) => m.t === 'append' && m.id === tl.id).length, 3);
+  live.close();
+  drop(tl);
+});
+
+test('state timeline (#89): an array replaces the series it names; [] clears; a per-client message is not stored', async () => {
+  const tl = create('tessera-state-timeline', { page: page.id, label: 'History' });
+  await sleep(300);
+  const stored = async () => {
+    const ws = await client();
+    const pts = eqState(ws, tl.id).state.points;
+    ws.close();
+    return pts;
+  };
+  const live = await client();
+  await input(tl, { topic: 'a', payload: 'run', timestamp: 500 });
+  await input(tl, { topic: 'b', payload: 'stop', timestamp: 600 });
+  // history: message-shaped items (topic falls back to msg.topic); out of order; bad items skipped
+  await input(tl, {
+    topic: 'a',
+    payload: [
+      { payload: 'fault', timestamp: 3000 },
+      { topic: 'a', payload: 'run', timestamp: 1000 },
+      { topic: 'a', payload: 'stop', timestamp: 2000 },
+      { topic: 'a', payload: null, timestamp: 2500 },
+      'nope',
+      null,
+    ],
+  });
+  assert.deepEqual(await stored(), [
+    [600, 'b', 'stop'], // another series is left alone
+    [1000, 'a', 'run'],
+    [2000, 'a', 'stop'],
+    [3000, 'a', 'fault'],
+  ]);
+  const st = await live.next((m) => m.t === 'state' && m.id === tl.id);
+  assert.equal(st.state.points.length, 4);
+
+  // an array with nothing usable changes nothing
+  await input(tl, { payload: [{ payload: null }, 7] });
+  assert.equal((await stored()).length, 4);
+
+  // per client: delivered to that browser only, never stored
+  await input(tl, { topic: 'a', payload: 'idle', timestamp: 9000, _client: { id: live.clientId } });
+  assert.deepEqual((await live.next((m) => m.t === 'append' && m.points[0][2] === 'idle')).points, [
+    [9000, 'a', 'idle'],
+  ]);
+  assert.equal((await stored()).length, 4);
+
+  await input(tl, { payload: [] });
+  assert.deepEqual(await stored(), []);
+  live.close();
+  drop(tl);
+});
+
+test('state timeline (#89): bounded by maxChanges, oldest first', async () => {
+  const tl = create('tessera-state-timeline', { page: page.id, label: 'Bound', maxChanges: '3' });
+  await sleep(300);
+  const stored = async () => {
+    const ws = await client();
+    const pts = eqState(ws, tl.id).state.points;
+    ws.close();
+    return pts.map((p) => p[0]);
+  };
+  for (const [i, s] of ['run', 'stop', 'run', 'stop', 'run'].entries())
+    await input(tl, { topic: 'a', payload: s, timestamp: 10 * (i + 1) });
+  assert.deepEqual(await stored(), [30, 40, 50]);
+  await input(tl, { topic: 'a', payload: 'fault', timestamp: 5 }); // older than everything while full: dropped
+  assert.deepEqual(await stored(), [30, 40, 50]);
+  await input(tl, { topic: 'a', payload: 'fault', timestamp: 45 });
+  assert.deepEqual(await stored(), [40, 45, 50]);
+  // a history longer than the bound keeps the newest
+  await input(tl, {
+    topic: 'a',
+    payload: ['run', 'stop', 'run', 'stop'].map((payload, i) => ({ payload, timestamp: i + 1 })),
+  });
+  assert.deepEqual(await stored(), [2, 3, 4]);
+  drop(tl);
+});
+
+test('state timeline (#89): a busy machine never pushes out the last change of a quiet one', async () => {
+  const tl = create('tessera-state-timeline', { page: page.id, label: 'Quiet', maxChanges: '3' });
+  await sleep(300);
+  await input(tl, { topic: 'quiet', payload: 'run', timestamp: 1 }); // running the whole shift: one change
+  for (const [i, s] of ['run', 'stop', 'run', 'stop'].entries())
+    await input(tl, { topic: 'busy', payload: s, timestamp: 10 * (i + 1) });
+  const ws = await client();
+  const pts = eqState(ws, tl.id).state.points;
+  ws.close();
+  // the quiet machine's change is the state it is in now: kept; the busy one's oldest go first
+  assert.deepEqual(
+    pts.map((p) => [p[0], p[1]]),
+    [
+      [1, 'quiet'],
+      [30, 'busy'],
+      [40, 'busy'],
+    ],
+  );
+  // a history load is bounded the same way
+  await input(tl, {
+    topic: 'busy',
+    payload: ['run', 'stop', 'run', 'stop'].map((payload, i) => ({ payload, timestamp: 100 + i })),
+  });
+  const ws2 = await client();
+  assert.deepEqual(
+    eqState(ws2, tl.id).state.points.map((p) => [p[0], p[1]]),
+    [
+      [1, 'quiet'],
+      [102, 'busy'],
+      [103, 'busy'],
+    ],
+  );
+  ws2.close();
+  drop(tl);
+});
+
+test('state timeline (#89): a click sends { series, state, from, to } built from the stored history', async () => {
+  const tl = create('tessera-state-timeline', { page: page.id, label: 'Click', topic: 'tl' });
+  await sleep(300);
+  await input(tl, { topic: 'line 1', payload: 'run', timestamp: 1000 });
+  await input(tl, { topic: 'line 1', payload: 'stop', timestamp: 4000 });
+  await input(tl, { topic: 'line 2', payload: 'fault', timestamp: 2000 });
+  const ws = await client();
+  const click = async (value) => {
+    ws.sendEvent(tl.id, 'select', value);
+    await sleep(50);
+  };
+
+  await click({ series: 'line 1', from: 1000 });
+  assert.deepEqual(tl.sent.at(-1).payload, { series: 'line 1', state: 'run', from: 1000, to: 4000 });
+  assert.equal(tl.sent.at(-1).topic, 'tl');
+  assert.deepEqual(tl.sent.at(-1)._client, { id: ws.clientId });
+  await click({ series: 'line 1', from: 4000, state: 'forged', to: 1 }); // the last band is still open; only the ids count
+  assert.deepEqual(tl.sent.at(-1).payload, { series: 'line 1', state: 'stop', from: 4000, to: null });
+  await click({ series: 'line 2', from: 2000 });
+  assert.deepEqual(tl.sent.at(-1).payload, { series: 'line 2', state: 'fault', from: 2000, to: null });
+
+  // nothing the server does not have
+  const n = tl.sent.length;
+  await click({ series: 'line 2', from: 1000 }); // that change is line 1's
+  await click({ series: 'line 9', from: 1000 });
+  await click({ series: 'line 1', from: 1234 });
+  await click({ series: 'line 1' });
+  await click({ series: 'line 1', from: '1000' }); // a number, as the server sent it
+  await click({ series: 'line 1', from: null });
+  await click('line 1');
+  await click(null);
+  assert.equal(tl.sent.length, n);
+  ws.close();
+  drop(tl);
+});
+
+test('state timeline (#89): changes are restored after a restart', async () => {
+  const cfg = { id: 'persist-timeline', page: page.id, label: 'Shift' };
+  let n = create('tessera-state-timeline', cfg);
+  await input(n, { topic: 'a', payload: 'run', timestamp: 1000 });
+  await input(n, { topic: 'a', payload: 'stop', timestamp: 2000 });
+  await closeNode(n);
+  n = create('tessera-state-timeline', cfg);
+  const ws = await client();
+  assert.deepEqual(eqState(ws, cfg.id).state.points, [
+    [1000, 'a', 'run'],
+    [2000, 'a', 'stop'],
+  ]);
+  ws.close();
+  drop(n);
+});

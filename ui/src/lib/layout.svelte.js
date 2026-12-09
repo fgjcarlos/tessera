@@ -966,8 +966,8 @@ const tempId = () => `new-${Math.random().toString(36).slice(2, 10)}`;
 
 /** Sample chart data for previews (template series names when given). */
 function seed(id, type, spec) {
-  if (type !== 'chart') return;
-  seedSeries(id, spec?.series ? seriesFor(spec) : CATALOG.chart.series());
+  if (typeof CATALOG[type]?.series !== 'function') return; // the widgets that read their points by id
+  seedSeries(id, type === 'chart' && spec?.series ? seriesFor(spec) : CATALOG[type].series());
 }
 
 /** A new widget's catalog size (written for the 12-column, 104 px grid) in the dashboard's grid. */
@@ -1041,7 +1041,7 @@ function source(w) {
   return {
     type: w.type,
     props: { ...clone(propsOf(w)), ...(ownLocked(w.id) ? { locked: true } : {}) }, // a copy of a locked widget is locked
-    state: w.type === 'chart' ? null : clone(w.state ?? null),
+    state: typeof CATALOG[w.type]?.series === 'function' ? null : clone(w.state ?? null),
     copyOf: isNode ? w.id : null,
     // the node's config now: the editor falls back to it when the node is gone by the time of the paste
     snap: isNode ? clone(layout.cfgBaseline[w.id] ?? {}) : null,

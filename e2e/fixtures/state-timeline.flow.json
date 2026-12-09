@@ -1,0 +1,111 @@
+[
+  { "id": "e2e_stl_tab", "type": "tab", "label": "e2e state timeline" },
+  {
+    "id": "e2e_stl_page",
+    "type": "tessera-page",
+    "base": "base",
+    "title": "State timeline",
+    "path": "state-timeline",
+    "order": 60,
+    "layout": "grid"
+  },
+  {
+    "id": "e2e_stl_inj",
+    "type": "inject",
+    "z": "e2e_stl_tab",
+    "name": "history once",
+    "props": [{ "p": "payload" }],
+    "repeat": "",
+    "crontab": "",
+    "once": true,
+    "onceDelay": 0.1,
+    "payload": "",
+    "payloadType": "date",
+    "x": 130,
+    "y": 80,
+    "wires": [["e2e_stl_fn"]]
+  },
+  {
+    "id": "e2e_stl_fn",
+    "type": "function",
+    "z": "e2e_stl_tab",
+    "name": "history, relative to now",
+    "func": "// a history replaces its series, so loading it again on every deploy is harmless\nconst now = Date.now();\nconst h = 3600000;\nconst at = (topic, payload, hoursAgo) => ({ topic, payload, timestamp: now - hoursAgo * h });\nmsg.payload = [\n  at('Line 1', 'run', 6),\n  at('Line 1', 'fault', 3),\n  at('Line 1', 'run', 2),\n  at('Line 2', 'stop', 7),\n  at('Line 2', 'run', 4),\n  at('Line 2', 'maintenance', 1), // not in the node's states: drawn as unknown\n];\ndelete msg.topic;\nreturn msg;",
+    "outputs": 1,
+    "x": 380,
+    "y": 80,
+    "wires": [["e2e_stl_node"]]
+  },
+  {
+    "id": "e2e_stl_node",
+    "type": "tessera-state-timeline",
+    "z": "e2e_stl_tab",
+    "name": "",
+    "page": "e2e_stl_page",
+    "order": 0,
+    "col": 0,
+    "row": 0,
+    "width": 8,
+    "height": 2,
+    "region": "main",
+    "label": "Shift",
+    "topic": "",
+    "window": 28800,
+    "maxChanges": 2000,
+    "states": [
+      { "value": "run", "label": "Run", "color": "success", "icon": "", "blink": false },
+      { "value": "idle", "label": "Idle", "color": "warning", "icon": "", "blink": false },
+      { "value": "stop", "label": "Stop", "color": "neutral", "icon": "", "blink": false },
+      { "value": "fault", "label": "Fault", "color": "danger", "icon": "", "blink": false }
+    ],
+    "x": 640,
+    "y": 80,
+    "wires": [["e2e_stl_store"]]
+  },
+  {
+    "id": "e2e_stl_store",
+    "type": "function",
+    "z": "e2e_stl_tab",
+    "name": "remember the clicked band",
+    "func": "flow.set('stlClick', msg.payload);\nreturn null;",
+    "outputs": 1,
+    "x": 900,
+    "y": 80,
+    "wires": [[]]
+  },
+  {
+    "id": "e2e_stl_http_in",
+    "type": "http in",
+    "z": "e2e_stl_tab",
+    "name": "",
+    "url": "/e2e/state-timeline-click",
+    "method": "get",
+    "upload": false,
+    "swaggerDoc": "",
+    "x": 130,
+    "y": 160,
+    "wires": [["e2e_stl_read"]]
+  },
+  {
+    "id": "e2e_stl_read",
+    "type": "function",
+    "z": "e2e_stl_tab",
+    "name": "last clicked band",
+    "func": "msg.payload = { click: flow.get('stlClick') ?? null };\nreturn msg;",
+    "outputs": 1,
+    "x": 380,
+    "y": 160,
+    "wires": [["e2e_stl_http_out"]]
+  },
+  {
+    "id": "e2e_stl_http_out",
+    "type": "http response",
+    "z": "e2e_stl_tab",
+    "name": "",
+    "statusCode": "",
+    "headers": {},
+    "x": 610,
+    "y": 160,
+    "wires": []
+  }
+]

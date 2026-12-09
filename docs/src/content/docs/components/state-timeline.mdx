@@ -1,0 +1,62 @@
+---
+title: State timeline
+description: Run, idle, stop and fault over the shift — one row of coloured bands per machine, with durations and the total time per state.
+sidebar: { order: 8.5 }
+---
+
+import Demo from '../../../components/Demo.svelte';
+
+The classic view next to an OEE figure: one horizontal row per machine (`msg.topic`), a **band** for each state it was in, coloured from the states you define, over the last `window` (8 hours by default). **Hover** a band (or **tap** it on a touch screen) to read when it started and ended and how long it lasted; the legend adds the **total time per state** in the window. Click a band, or select it with the keyboard and press Enter, to send it to your flow.
+
+<Demo client:only="svelte" type="state-timeline" width={560} height={2} props={{ label: 'Machine states', window: 28800, states: [{ value: 'run', label: 'Run', color: 'success', icon: '', blink: false }, { value: 'idle', label: 'Idle', color: 'warning', icon: '', blink: false }, { value: 'stop', label: 'Stop', color: 'neutral', icon: '', blink: false }, { value: 'fault', label: 'Fault', color: 'danger', icon: '', blink: false }] }} />
+
+## Properties
+
+| Property | Type | Default | Description |
+|---|---|---|---|
+| `label` | string | `State timeline` | Title at the top |
+| `window` | number | `28800` | Seconds shown, ending now (28800 = 8 h). Longer than a day: the times carry the date |
+| `maxChanges` | number | `2000` | Changes kept on the server, over all machines, like a chart's `maxPoints`: when it is full the oldest go first, but never the last change of a machine (its current state) |
+| `states` | list | run, idle, stop, fault | What each state value looks like: `{ value, label, color }`, with `color` one of `neutral`, `accent`, `success`, `warning`, `danger` — the same list as the [status](/tessera/components/status/) widget (its `icon` and `blink` do not apply here). `value` is matched case-insensitively |
+
+A state that is not in the list is still drawn, in a dashed grey band with its own text, and marked *unknown* for screen readers. Colours come from the theme, so the bands follow the dark and light themes.
+
+## Input
+
+```js
+msg.topic = 'line 1';              // the machine: one row each ('value' when empty)
+msg.payload = 'run';               // its state from msg.timestamp on
+msg.timestamp = Date.now() - 600000; // optional, ms since 1970; default now
+```
+
+- The same state again is not a change: it is ignored, so a poller can repeat it every second. `null`, `''` and objects are no state at all.
+- A change that arrives late is placed in time order, after any with the same timestamp.
+- Numbers and booleans are kept as text: `1` is the state `'1'`, `true` is `'true'`.
+
+An **array loads a history**. Each item looks like the message above, `topic` falling back to `msg.topic`:
+
+```js
+msg.payload = [
+  { topic: 'line 1', payload: 'run',   timestamp: 1765270800000 },
+  { topic: 'line 1', payload: 'fault', timestamp: 1765281600000 },
+  { topic: 'line 2', payload: 'stop',  timestamp: 1765270800000 },
+];
+```
+
+It **replaces** every machine it names (the others are left alone), so loading the same history on every deploy is the same as loading it once. Items without a usable state are skipped. **`[]` clears** everything.
+
+The changes are kept on the server like chart points, so a browser that opens the dashboard later sees the whole history, and they survive a restart where the node's context is persistent ([Keeping values across restarts](/tessera/concepts/messages/#keeping-values-across-restarts)). When there are more than `maxChanges`, the oldest go first — over all machines together, so size it for the busiest one; a machine whose last change is older than what is kept shows nothing until it changes again.
+
+## Output
+
+```js
+{ payload: { series: 'line 1', state: 'fault', from: 1765281600000, to: 1765285200000 }, topic: '', _client: { id: 'c7f…' } }
+```
+
+`series` is the machine, `from` and `to` are the start and end of the band in ms since 1970, and `to` is `null` while the state goes on. The server builds it from the stored history: the browser only says which band was clicked, so it cannot invent a state or a time.
+
+## Accessibility
+
+Each band is a button with the machine, state, start, end and duration as its label. Each row has one tab stop (its latest band); the left and right arrow keys move along the row and Enter sends the band.
+
+Not in this version: a heatmap view (hour × day).

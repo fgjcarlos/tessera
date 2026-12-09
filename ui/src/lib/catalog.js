@@ -268,6 +268,74 @@ export const CATALOG = {
       data: { value: { Changeover: 42, Breakdown: 27, Cleaning: 18, 'No material': 9 } },
     }),
   },
+  'state-timeline': {
+    category: 'charts',
+    style: [],
+    inline: ['label'],
+    tags: [
+      'timeline',
+      'state',
+      'run',
+      'stop',
+      'fault',
+      'idle',
+      'shift',
+      'machine',
+      'downtime',
+      'oee',
+      'bands',
+      'history',
+    ],
+    label: 'State timeline',
+    icon: 'align-left',
+    description: 'Run, idle, stop and fault over the shift, one row per machine',
+    size: [6, 2],
+    outputs: 1,
+    messages: {
+      input:
+        "string | number | boolean → the state the machine named by msg.topic is in from msg.timestamp (ms, default now) on; the same state again is ignored, null, '' and objects are no state; an array of { topic?, payload, timestamp } loads a history and replaces every series it names; [] clears. States are matched (case-insensitive) to the configured list, any other is drawn as unknown",
+      output:
+        'the clicked band (or Enter on it): { series, state, from, to } built from the stored history, from and to in ms, to null while the state goes on',
+    },
+    props: {
+      label: 'Machine states',
+      window: 28800,
+      maxChanges: 2000,
+      states: [
+        { value: 'run', label: 'Run', color: 'success', icon: '', blink: false },
+        { value: 'idle', label: 'Idle', color: 'warning', icon: '', blink: false },
+        { value: 'stop', label: 'Stop', color: 'neutral', icon: '', blink: false },
+        { value: 'fault', label: 'Fault', color: 'danger', icon: '', blink: false },
+      ],
+    },
+    sample: () => null,
+    // [timestamp, series, state] changes of two machines over the last 8 h, like the runtime's points
+    series: () => {
+      const now = Date.now();
+      const plan = {
+        'Line 1': [
+          [8, 'run'],
+          [6.2, 'idle'],
+          [5.8, 'run'],
+          [3, 'fault'],
+          [2.6, 'run'],
+          [1, 'stop'],
+          [0.5, 'run'],
+        ],
+        'Line 2': [
+          [8, 'stop'],
+          [7, 'run'],
+          [4.5, 'idle'],
+          [4, 'run'],
+          [1.5, 'fault'],
+          [1.2, 'run'],
+        ],
+      };
+      return Object.entries(plan)
+        .flatMap(([name, steps]) => steps.map(([h, state]) => [now - h * 3600000, name, state]))
+        .sort((a, b) => a[0] - b[0]);
+    },
+  },
   button: {
     category: 'controls',
     style: ['variant', 'color', 'size', 'fullWidth', 'icon', 'iconRight'],
@@ -1363,6 +1431,13 @@ export const FIELDS = {
     { key: 'maxPoints', label: 'Max points', type: 'number', group: 'Behaviour', min: 10, step: 100 },
     { key: 'gaps', label: 'Draw a gap for a missing reading', type: 'toggle', group: 'Behaviour' },
     { key: 'exportable', label: 'Allow CSV export', type: 'toggle', group: 'Behaviour' },
+  ],
+  'state-timeline': [
+    label,
+    { key: 'window', label: 'Time window (s)', type: 'number', group: 'Appearance', min: 60, step: 600 },
+    { key: 'maxChanges', label: 'Max changes', type: 'number', group: 'Behaviour', min: 10, step: 100 },
+    { key: 'states', label: 'States', type: 'states', group: 'Behaviour', options: COLORS },
+    topic,
   ],
   button: [
     { ...label, placeholder: 'empty = icon only' },

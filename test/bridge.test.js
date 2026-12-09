@@ -91,7 +91,7 @@ test('every catalog widget is registered in the editor, the bridge and the runti
     if (CATALOG[type].placement !== 'none') {
       assert.match(
         registry,
-        new RegExp(`\\b${type}: \\(\\) => import\\(`),
+        new RegExp(`['"]?\\b${type}\\b['"]?: \\(\\) => import\\(`), // a hyphenated type is a quoted key
         `${type}: not in ui/src/widgets/index.svelte.js`,
       );
     }
