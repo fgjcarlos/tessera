@@ -14,7 +14,6 @@
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
-const readline = require('node:readline');
 const { isDeepStrictEqual } = require('node:util');
 
 const DAY = 864e5;
@@ -193,17 +192,31 @@ function createBuiltIn({ userDir, maxMB }) {
         .sort();
       // streamed line by line and reduced as it is read: memory does not grow with the days asked for (#267)
       const reducer = createReducer(from, to, points);
-      for (const name of days) {
-        const stream = fs.createReadStream(path.join(dir, name), 'utf8');
+      const take = (line) => {
         try {
-          for await (const line of readline.createInterface({ input: stream, crlfDelay: Infinity })) {
-            try {
-              const r = JSON.parse(line);
-              if (Array.isArray(r) && r[0] >= from && r[0] <= to) reducer.add(r);
-            } catch {
-              // a line cut by a crash: skipped
-            }
+          const r = JSON.parse(line);
+          if (Array.isArray(r) && r[0] >= from && r[0] <= to) reducer.add(r);
+        } catch {
+          // a line cut by a crash: skipped
+        }
+      };
+      for (const name of days) {
+        // opened first: a day pruned since the listing is skipped, any other error rejects (a stream iterator rejects on
+        // a read error, where readline's could hang on older Node versions)
+        const fh = await fs.promises.open(path.join(dir, name)).catch((err) => {
+          if (err.code === 'ENOENT') return null;
+          throw err;
+        });
+        if (!fh) continue;
+        const stream = fh.createReadStream({ encoding: 'utf8' });
+        try {
+          let rest = '';
+          for await (const chunk of stream) {
+            const lines = (rest + chunk).split('\n');
+            rest = lines.pop();
+            lines.forEach(take);
           }
+          if (rest) take(rest);
         } finally {
           stream.destroy();
         }

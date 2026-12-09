@@ -1502,3 +1502,39 @@ test('the guide and the catalog say: `truncated`, the 10 000 state rows, a tag i
     assert.match(text, /first (history )?node/i);
   }
 });
+
+const DAY_MS = 86400000;
+// review of #267 (R3/R4-stream-error): a day file that cannot be read rejects the query (→ 500), it never hangs or
+// crashes; one pruned between the listing and the read is simply not there
+test('built-in query: an unreadable day file rejects; a file pruned meanwhile is skipped', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'th-err-'));
+  try {
+    const s = builtIn(dir);
+    await s.write([
+      { tag: 'ER/a', ts: T0, value: 1, quality: 'good' },
+      { tag: 'ER/a', ts: T0 + DAY_MS, value: 2, quality: 'good' },
+    ]);
+    const first = dayFile(dir, 'ER/a', T0);
+    fs.chmodSync(first, 0o000);
+    const within = (p) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('hung')), 2000))]);
+    if (process.getuid && process.getuid() !== 0)
+      await assert.rejects(within(s.query('ER/a', T0 - 1, T0 + 2 * DAY_MS, 100)), (e) => e.code === 'EACCES');
+    fs.chmodSync(first, 0o644);
+    const readdir = fs.promises.readdir;
+    fs.promises.readdir = async (d, o) => {
+      const list = await readdir(d, o);
+      if (d === path.dirname(first)) fs.unlinkSync(first); // pruned after the listing, before the read
+      return list;
+    };
+    try {
+      assert.deepEqual(
+        (await within(s.query('ER/a', T0 - 1, T0 + 2 * DAY_MS, 100))).map((r) => r[1]),
+        [2],
+      );
+    } finally {
+      fs.promises.readdir = readdir;
+    }
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
