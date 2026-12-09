@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Added
+
+- **CSV export from the table** (#250, slice 1 of #90): the table header has a download button — on by default, the new **Allow CSV export** property hides it — that saves the table **as shown** (the current search, sort and columns, with their headers) as a CSV file, built in the browser with no server round trip. Comma-separated RFC 4180, UTF-8 with a BOM so Excel opens accents, `tessera-table-<YYYYMMDD-HHmmss>.csv`. Each export sends `{ payload: { widget, what: 'table', count, ts }, topic, _client: { id } }` from the node, built on the server, so a flow can log it. The helper is its own lazy chunk: the core entry stays at 47.8 KB. Charts, pies and alarms follow in the next slices of #90.
+
 ## [0.8.0] - 2026-12-07
 
 **Plant floor.** A dashboard you can install on a tablet (web app manifest and icons, an offline app shell, a screen wake lock with `keepAwake`, and a reload when the server is upgraded), per-page subscriptions so each browser receives only the state of the page it shows (the `init` of a 6-page dashboard with 18 charts goes from 1.5 MB to 280 KB), a tablet benchmark guide with importable flows, and a WebSocket heartbeat so the connection indicator leaves *Live* when the network drops.

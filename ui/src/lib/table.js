@@ -126,3 +126,17 @@ export function view(rows, cols, { query = '', sort = null, dir = 1, locale } = 
   }
   return idx;
 }
+
+/**
+ * What the table exports (#250): the columns and the rows exactly as shown — the configured columns in
+ * order with their headers, the active search and sort applied, each cell the display text on screen.
+ * `columns`/`rows` feed straight into `serialize()` of csv-export.js.
+ */
+export function tableCsv(props, rows, { query = '', sort = null, dir = 1, locale } = {}) {
+  const cols = columnsFor(props?.columns, rows);
+  const shown = view(rows, cols, { query, sort, dir, locale });
+  return {
+    columns: cols.map((c) => c.title),
+    rows: shown.map((i) => cols.map((c) => display(cell(rows[i], c.key), c, locale))),
+  };
+}

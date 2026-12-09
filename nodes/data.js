@@ -111,6 +111,7 @@ module.exports = function (RED) {
       search: c.search !== false,
       emptyText: c.emptyText || '',
       clickable: c.clickable !== false,
+      exportable: c.exportable !== false, // #250: the CSV download button, on by default
     }),
     initial: () => ({ rows: [], ids: [], seq: 0 }),
     message(msg, w) {
