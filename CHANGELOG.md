@@ -13,6 +13,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Fixed
 
+- **An alarm raised again while cleared but unacknowledged no longer disappears from the history** (#259): the alarm list moved that occurrence out of the active list without keeping it; it now goes to *History* (cleared, unacknowledged, with its clear time) before the new occurrence is raised, so it also shows in the CSV export.
 - **A failed CSV export no longer always says "reload the page"** (#251, review of #253): only a helper that could not be loaded (the browser remembers a failed load, so a reload is the way out) shows the reload hint. An error while building or saving the file turns the button red with a *try again* hint and is logged in the browser console, on the table, chart, bar and pie.
 - **The CSV `export` event no longer takes over an extension's own `export` event** (#251, review of #253): the runtime handles it only for Tessera's own widgets; an extension that declares `exportable` as a prop of its own keeps receiving `export` in its `event()`. Documented in *Write a widget package*.
 - **`exportable` per browser** (#251, review of #253): documented on the table and chart pages — `msg.ui.exportable` with `msg._client.id` changes only that browser's button; the server checks the node's own value, so a button re-enabled for one browser of a node that has it off for everyone downloads the file but sends no message.
