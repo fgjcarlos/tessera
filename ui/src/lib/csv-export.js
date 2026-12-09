@@ -27,10 +27,12 @@ export function serialize(columns, rows) {
 // #254 (CWE-1236): a spreadsheet runs a cell starting with = + - @ tab or CR as a formula. A leading `'`
 // makes it text. Plain numbers as displayed (`-12`, `-1.234,5`, `+5`) are left alone.
 const FORMULA = /^[=+\-@\t\r]/;
-const NUMBER = /^[+-]?[\d.,\u00a0\u202f ]*\d[\d.,\u00a0\u202f ]*$/;
+// two tests, not one regex with a quantifier on each side of `\d`: that backtracks quadratically on long cells
+const NUMBER = /^[+-]?[\d.,\u00a0\u202f ]+$/;
+const isNumber = (s) => NUMBER.test(s) && /\d/.test(s);
 const safe = (v) => {
   const s = v === null || v === undefined ? '' : String(v);
-  return FORMULA.test(s) && !NUMBER.test(s) ? `'${s}` : s;
+  return FORMULA.test(s) && !isNumber(s) ? `'${s}` : s;
 };
 
 /** The text of the saved file: `serialize()` of the cells with formula cells neutralised; the only difference. */
