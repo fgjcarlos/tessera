@@ -259,7 +259,14 @@ module.exports = function (RED) {
       persistSoon();
       showStatus();
       for (const a of acked) {
-        const r = byId.get(a.id) || { tag: null, id: a.id, priority: null, severity: a.severity, text: a.text };
+        // a removed rule's alarm: its id `<tag>:<when><limit>` still names the tag (a limit has no ':')
+        const r = byId.get(a.id) || {
+          tag: a.id.slice(0, a.id.lastIndexOf(':')),
+          id: a.id,
+          priority: SEVERITIES.indexOf(a.severity) + 1,
+          severity: a.severity,
+          text: a.text,
+        };
         out(r, 'acknowledged', null, null, clientId);
       }
       return acked.length;

@@ -381,9 +381,11 @@ test('node: a restored alarm whose rule was removed clears at deploy, silently, 
   assert.equal(old.cleared, true);
   assert.equal(again.sent.length, 0);
   assert.equal(engine(again).ack('K/Level:>10'), 1);
+  // the rule is gone, but its id still names the tag: tag, priority and topic are never null (review of #262)
+  const { payload, topic } = again.sent[0];
   assert.deepEqual(
-    [again.sent[0].payload.rule, again.sent[0].payload.state, again.sent[0].payload.tag],
-    ['K/Level:>10', 'acknowledged', null],
+    [payload.rule, payload.state, payload.tag, payload.priority, payload.severity, topic],
+    ['K/Level:>10', 'acknowledged', 'K/Level', 1, 'critical', 'K/Level'],
   );
   await close(again, true);
 });
