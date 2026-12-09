@@ -13,6 +13,25 @@ It works on [tags](/tessera/guides/tags/): the rules look at tags **by name**, s
 [tessera-alarm-rules] ──► [your flow: log, e-mail, buzzer…]
 ```
 
+## From tags to the alarm list
+
+The package ships the example **Alarm rules** (*Import → Examples → 04 HMI*, then open `/tessera/#/h-alarm-rules`). It needs no device and no network. These are its steps, so you can repeat them with your own tags:
+
+1. **Tags.** A [`tessera-tags`](/tessera/guides/tags/) node named `HALR1` receives the values of the (simulated) PLC and lists its tags: `HALR1/Tank1_Level`, `HALR1/Furnace1_Temp` and `HALR1/P101_Run`. Its **No data after** time (5 s) is what turns a silent source into a [communication alarm](#bad-quality-and-communication-alarms).
+2. **Rules.** Add a `tessera-alarm-rules` node and a row per [rule](#the-rule-table), choosing the tag from the list. The example uses four:
+
+   | Tag | When | Limit | Deadband | On-delay | Priority |
+   |---|---|---|---|---|---|
+   | `HALR1/Tank1_Level` | `>` | 78 | | | 1 Critical |
+   | `HALR1/Tank1_Level` | `>` | 70 | 5 | | 3 Minor |
+   | `HALR1/Furnace1_Temp` | `>` | 140 | | 4 s | 2 Major |
+   | `HALR1/P101_Run` | `false` | | | | 4 Info |
+
+   The two level rules show [priorities](#priority-and-severity) and the [deadband](#deadband-and-on-delay): the minor alarm stays raised until the level is back below 65 %. The furnace rule shows the on-delay (4 s above 140 °C before it is raised) and the pump rule is a boolean one. No wire joins the tags node and the rules node.
+3. **Alarm list.** Add an [alarm list](/tessera/components/alarms/) to the page and pick the rules node in its **Source** field, as [explained below](#show-the-alarms-in-an-alarm-list). It shows the active alarms and the history; **Ack** in the list goes to the rules node.
+4. **The output.** The rules node has one output: it sends the [message](#the-output-message) of every raise, clear and acknowledgement. The example wires it to a debug node; in your flow, wire what must act (an e-mail, a buzzer, a log).
+5. **Try it.** Watch the alarms rise and clear by themselves, then press **Stop PLC**: after 5 s each tag goes stale and a [communication alarm](#bad-quality-and-communication-alarms) appears. **Start PLC** clears them.
+
 ## The rule table
 
 One row per rule. A tag can have several rules, for example `> 80` with priority 3 and `> 90` with priority 1.

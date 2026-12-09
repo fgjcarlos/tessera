@@ -13,7 +13,7 @@ Node-RED lists only `*.json` files under `examples/` and its subfolders (this RE
 | `01 Getting started`    | Getting started, Message contract                                  |
 | `02 Widgets`            | one example per node set (indicators, charts, data, controls, …)   |
 | `03 Layout and design`  | layouts and regions, navigation, Process screen, theming, notifications and per-client messages |
-| `04 HMI`                | tags and CSV, synoptic, equipment templates                        |
+| `04 HMI`                | tags and CSV, alarm rules, synoptic, equipment templates           |
 | `05 Complete apps`      | full applications that combine features                            |
 | `06 Benchmark`          | fixtures to measure Tessera on a real device (docs: *Guides → Tablet benchmark*) |
 

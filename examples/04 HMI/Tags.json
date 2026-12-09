@@ -27,8 +27,8 @@
   {
     "id": "ex_htags_c1",
     "type": "comment",
-    "name": "Tags: one simulated PLC feeds a tessera-tags node (HTAGS1); alarm rules and widgets bind to its tags with no input wire",
-    "info": "## What this shows\nA **tag table** gives every value a name once. The *simulated PLC* sends **one object** every 2 seconds to the `tessera-tags` node **HTAGS1**; each key becomes a tag (`HTAGS1/<key>`). The widgets on the page have a **Tag** and **no input wire**.\n\n- `P101_Run` arrives already named.\n- `ns=2;s=Tank1.Level` (an OPC UA node id) is renamed to `Tank1_Level` by the node's **Aliases** table.\n- `planta/horno1/temp` (an MQTT topic) and `40001` (a Modbus register) are renamed by the **`source` column of the known-tags list**: one list holds the name, the mapping and the unit of every tag.\n- The node lists its four tags (**known tags**) and has **No data after** set to 5 s.\n- The `tessera-alarm-rules` node **HTAGS1 alarms** judges three of those tags by name, with **no wire** from the tags node: tank level above 65 % (minor, 3 % deadband), furnace above 140 °C for 4 s (major) and the pump stopped (info). It sends a message on every raise and clear (its output is not wired here; add a debug node to see them).\n\n## How to try it\nDeploy and open `/tessera/#/h-tags`.\n\n1. Watch the LED, the stat, the gauge and the bar follow their tags.\n2. Press **Stop PLC**: the simulator goes quiet and, after 5 s, every tile dims and shows **No data**. **Start PLC** brings them back.\n3. **CSV import:** double-click the `HTAGS1` node, press **Import** under *Known tags*, choose `examples/tags-sample.csv` of the package (or paste its text) and press **OK**. It replaces the list with 20 plant tags (`name,source,type,unit,description`); the widgets keep working because the sample uses the same names and sources. The columns are `name` (required), `source`, `type`, `unit` and `description`, separated by commas. The Aliases table wins over a list `source` for the same topic.\n\nIn a real flow, replace the simulator with your driver node (OPC UA, Modbus, MQTT...). The dashboard does not change.",
+    "name": "Tags: one simulated PLC feeds a tessera-tags node (HTAGS1); widgets bind to its tags with no input wire",
+    "info": "## What this shows\nA **tag table** gives every value a name once. The *simulated PLC* sends **one object** every 2 seconds to the `tessera-tags` node **HTAGS1**; each key becomes a tag (`HTAGS1/<key>`). The widgets on the page have a **Tag** and **no input wire**.\n\n- `P101_Run` arrives already named.\n- `ns=2;s=Tank1.Level` (an OPC UA node id) is renamed to `Tank1_Level` by the node's **Aliases** table.\n- `planta/horno1/temp` (an MQTT topic) and `40001` (a Modbus register) are renamed by the **`source` column of the known-tags list**: one list holds the name, the mapping and the unit of every tag.\n- The node lists its four tags (**known tags**) and has **No data after** set to 5 s.\n\n## How to try it\nDeploy and open `/tessera/#/h-tags`.\n\n1. Watch the LED, the stat, the gauge and the bar follow their tags.\n2. Press **Stop PLC**: the simulator goes quiet and, after 5 s, every tile dims and shows **No data**. **Start PLC** brings them back.\n3. **CSV import:** double-click the `HTAGS1` node, press **Import** under *Known tags*, choose `examples/tags-sample.csv` of the package (or paste its text) and press **OK**. It replaces the list with 20 plant tags (`name,source,type,unit,description`); the widgets keep working because the sample uses the same names and sources. The columns are `name` (required), `source`, `type`, `unit` and `description`, separated by commas. The Aliases table wins over a list `source` for the same topic.\n\nIn a real flow, replace the simulator with your driver node (OPC UA, Modbus, MQTT...). The dashboard does not change.",
     "x": 400,
     "y": 40,
     "wires": [],
@@ -242,45 +242,5 @@
     "y": 360,
     "wires": [["ex_htags_sim"]],
     "z": "ex_htags_tab"
-  },
-  {
-    "id": "ex_htags_rules",
-    "type": "tessera-alarm-rules",
-    "name": "HTAGS1 alarms",
-    "topic": "",
-    "persist": "",
-    "rules": [
-      {
-        "tag": "HTAGS1/Tank1_Level",
-        "when": ">",
-        "limit": "65",
-        "deadband": "3",
-        "onDelay": "",
-        "priority": 3,
-        "text": "Tank 1 level high"
-      },
-      {
-        "tag": "HTAGS1/Furnace1_Temp",
-        "when": ">",
-        "limit": "140",
-        "deadband": "",
-        "onDelay": "4",
-        "priority": 2,
-        "text": "Furnace 1 hot"
-      },
-      {
-        "tag": "HTAGS1/P101_Run",
-        "when": "false",
-        "limit": "",
-        "deadband": "",
-        "onDelay": "",
-        "priority": 4,
-        "text": "Pump P101 stopped"
-      }
-    ],
-    "x": 600,
-    "y": 200,
-    "z": "ex_htags_tab",
-    "wires": [[]]
   }
 ]
