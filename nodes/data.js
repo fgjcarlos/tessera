@@ -49,8 +49,8 @@ function applyAlarms(state, payload, { maxHistory = 50, now = Date.now() } = {})
       if (m.text !== undefined) a.text = String(m.text);
       if (SEVERITIES.includes(m.severity)) a.severity = m.severity;
     } else {
-      // new, or raised again after clearing: a new occurrence
-      if (a) active.splice(active.indexOf(a), 1);
+      // new, or raised again after clearing: a new occurrence; the cleared, unacknowledged one ends in history (#259)
+      if (a) toHistory(a);
       active.push({
         id,
         severity: SEVERITIES.includes(m.severity) ? m.severity : 'major',

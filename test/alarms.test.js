@@ -53,6 +53,37 @@ test('raising a cleared alarm again is a new occurrence', () => {
     [s.active[0].text, s.active[0].time, s.active[0].cleared, s.active[0].ack],
     ['Valve again', 3, false, false],
   );
+  // #259: the cleared, unacknowledged first occurrence is kept in history, not dropped
+  assert.deepEqual(
+    s.history.map((a) => [a.id, a.text, a.time, a.cleared, a.clearTime, a.ack]),
+    [['V1', 'Valve', 1, true, 2, false]],
+  );
+});
+
+test('raising again an alarm that is still active only updates it: no new occurrence, history unchanged (#259)', () => {
+  let s = applyAlarms(EMPTY, { id: 'V1', text: 'Valve', time: 1 }, { now: 1 });
+  s = applyAlarms(s, { id: 'V1', text: 'Valve still' }, { now: 3 });
+  assert.deepEqual(
+    s.active.map((a) => [a.text, a.time]),
+    [['Valve still', 1]],
+  );
+  assert.deepEqual(s.history, []);
+});
+
+test('the re-raise into history respects maxHistory (#259)', () => {
+  let s = applyAlarms(EMPTY, { id: 'V1', text: 'Valve' }, { now: 1, maxHistory: 1 });
+  s = applyAlarms(s, { id: 'V1', active: false }, { now: 2, maxHistory: 1 });
+  s = applyAlarms(s, { id: 'V1', text: 'again' }, { now: 3, maxHistory: 1 });
+  s = applyAlarms(s, { id: 'V1', active: false }, { now: 4, maxHistory: 1 });
+  s = applyAlarms(s, { id: 'V1', text: 'third' }, { now: 5, maxHistory: 1 });
+  assert.deepEqual(
+    s.history.map((a) => a.text),
+    ['again'],
+  );
+  assert.deepEqual(
+    s.active.map((a) => a.text),
+    ['third'],
+  );
 });
 
 test('ack all, history length, and nothing to do for unknown ids', () => {
