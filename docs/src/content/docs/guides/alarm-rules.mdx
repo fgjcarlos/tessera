@@ -1,0 +1,93 @@
+---
+title: Alarm rules
+description: "Raise and clear alarms from tag values: the tessera-alarm-rules node, rules with limit, deadband, on-delay and priority, the messages it sends, and how its alarms are kept across a restart."
+---
+
+An alarm used to be something your flow built by hand. With **alarm rules** you say it once, "`PLC1/Tank1_Level` above 90 is a critical alarm", and the `tessera-alarm-rules` node raises it, clears it when the value is back to normal, keeps the history and tells your flow about every change.
+
+It works on [tags](/tessera/guides/tags/): the rules look at tags **by name**, so there is **no wire between `tessera-tags` and the rules node**. The node has no input; it has one output.
+
+```
+[driver] ──► [tessera-tags  name: "PLC1"]        (tags: PLC1/Tank1_Level, …)
+                                   ·  no wire: the rules watch the tags by name
+[tessera-alarm-rules] ──► [your flow: log, e-mail, buzzer…]
+```
+
+## The rule table
+
+One row per rule. A tag can have several rules, for example `> 80` with priority 3 and `> 90` with priority 1.
+
+| Field | Meaning |
+|---|---|
+| **Tag** | The full tag name, `PLC1/Tank1_Level` (the dialog suggests the known tags, as in a widget's Tag field) |
+| **When** | `true`, `false`, `>`, `<`, `>=` or `<=` |
+| **Limit** | A number, for the comparisons. Blank for `true` and `false` |
+| **Deadband** | Once raised, the value has to come back past `limit ∓ deadband` to clear. A number ≥ 0, default 0 |
+| **On-delay** | Seconds the condition must hold before the alarm is raised; `0` (default) is at once |
+| **Priority** | 1 Critical, 2 Major (default), 3 Minor, 4 Info |
+| **Text** | The alarm text. Default: `<tag> <when> <limit>`, e.g. `PLC1/Tank1_Level > 90` |
+
+- `true` and `false` match the values `true` / `1` and `false` / `0`. A comparison needs a number (a numeric string such as `"72.5"` is accepted). A value a rule cannot judge leaves the alarm as it is.
+- The **rule id** is `<tag>:<when><limit>`, for example `PLC1/Tank1_Level:>90` (`PLC1/P101_Run:true` for a `true` rule), and it stays the same across deploys. Two rows with the same id are not allowed.
+- The dialog outlines in red a row Tessera would ignore (no tag, unknown comparison, limit that is not a number, deadband or delay below 0, priority outside 1–4) and the node is marked invalid. At deploy such a row is skipped with a warning in the Node-RED log.
+
+## Deadband and on-delay
+
+A value that hovers around the limit would raise and clear the alarm all the time. Two settings keep that quiet.
+
+Take the rule `PLC1/Tank1_Level > 90`, deadband `2`, on-delay `5`:
+
+| Time | Level | What happens |
+|---|---|---|
+| 0 s | 91 | The condition is true. The 5 s start counting |
+| 3 s | 89 | Not true any more: nothing was raised and the count is dropped |
+| 10 s | 92 | True again, the 5 s start again |
+| 15 s | 93 | Still true after 5 s: **raised** |
+| 20 s | 89.5 | Below 90 but not below `90 − 2 = 88`: the alarm **stays raised** |
+| 25 s | 87.9 | Past `88`: **cleared** |
+
+The deadband works the other way for `<` and `<=`: they clear above `limit + deadband`. The delay is only for raising; clearing is not delayed.
+
+## Priority and severity
+
+Priority 1–4 becomes the severity of the alarm list: 1 = `critical`, 2 = `major`, 3 = `minor`, 4 = `info`. The alarms use the same states as the [alarm list](/tessera/components/alarms/): *active*, *cleared but not acknowledged*, then moved to the history once acknowledged.
+
+## The output message
+
+Each time an alarm is raised, cleared or acknowledged, the node sends:
+
+```json
+{
+  "payload": {
+    "tag": "PLC1/Tank1_Level",
+    "rule": "PLC1/Tank1_Level:>90",
+    "state": "raised",
+    "priority": 1,
+    "severity": "critical",
+    "text": "PLC1/Tank1_Level > 90",
+    "value": 92,
+    "quality": "good",
+    "ts": 1765290000000,
+    "user": null
+  },
+  "topic": "PLC1/Tank1_Level"
+}
+```
+
+- `state` is `raised`, `cleared` or `acknowledged`.
+- `value` and `quality` are those of the tag that decided it; for an acknowledgement both are `null`.
+- `ts` is the time in milliseconds. `user` is `null`: who acknowledged will be filled in when users exist.
+- `topic` is the node's **Topic** setting, or the tag name when it is empty.
+
+## Bad quality
+
+A tag with quality `bad`, or one that went stale ("No data"), is **not judged**: its alarms keep the state they had, so a dead source neither clears nor raises a process alarm. Quality `uncertain` is judged. After a redeploy, the value each tag has at that moment is judged at once.
+
+## Persistence
+
+The alarms of the node (active and history) are kept across a Node-RED restart, with the same setting as widgets' last values: **Keep alarms after restart** is *Default (dashboard)*, which follows the dashboard's setting, or *Keep* / *Don't keep* for this node. An alarm that was active stays active until the tag's next value clears it. Tag values themselves are not kept, so a rule judges nothing until its tag gets a value after the start.
+
+## What comes later
+
+- **Communication alarms** (#263): an alarm of its own for a tag that goes quiet or reports bad quality.
+- **Alarm list as a source** (#264): bind an [alarm list](/tessera/components/alarms/) to a rules node to show and acknowledge its alarms.
