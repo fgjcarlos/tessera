@@ -126,6 +126,7 @@ export async function buildCatalog() {
         type: f.type,
         group: f.group,
         ...(f.config ? { configOnly: true } : {}),
+        ...(f.list ? { list: true } : {}),
         ...(f.options ? { options: options(f.options) } : {}),
         ...(f.min !== undefined ? { min: f.min } : {}),
         ...(f.max !== undefined ? { max: f.max } : {}),

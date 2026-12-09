@@ -390,3 +390,28 @@ test('chart (#251): the editor registers one output, like the catalog says', asy
     assert.equal(c.widgets.find((w) => w.type === type).config.exportable.default, true);
   }
 });
+
+test('chart (#268): config keys `tags` (a list, empty) and `range` (empty), their inspector fields and the messages', async () => {
+  const { buildCatalog } = await load();
+  const w = (await buildCatalog()).widgets.find((x) => x.type === 'chart');
+  assert.deepEqual([w.config.tags, w.config.range], [{ default: [] }, { default: '' }]);
+  assert.deepEqual(
+    w.fields.find((f) => f.prop === 'tags'),
+    {
+      prop: 'tags',
+      config: 'tags',
+      label: 'Tags',
+      type: 'tag',
+      group: 'Behaviour',
+      configOnly: true,
+      list: true,
+    },
+  );
+  const range = w.fields.find((f) => f.prop === 'range');
+  assert.deepEqual(
+    range.options.map((o) => o.value),
+    ['', '1h', '8h', '24h', '7d'],
+  );
+  assert.match(w.messages.input, /`tags`.*`range`.*history.*HTTP/s);
+  assert.equal('range' in w.props, true);
+});

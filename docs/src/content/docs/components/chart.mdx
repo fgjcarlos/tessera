@@ -20,6 +20,8 @@ A fast real-time line chart built on [uPlot](https://github.com/leeoniya/uPlot).
 | `maxPoints` | number | `2000` | Points kept on the server and in the browser |
 | `gaps` | boolean | `true` in the editor | Draw a gap where a reading is missing (see [Input](#input)). A chart deployed before the option existed has it off |
 | `exportable` | boolean | `true` | Show the *Export as CSV* button in the header (see [Export as CSV](#export-as-csv)). A chart deployed before the option existed shows it |
+| `tags` | list of tag names | empty | One series per tag, fed from the tag table with no wire (see [Bound to tags](#bound-to-tags)). Config only |
+| `range` | `1h`, `8h`, `24h`, `7d` | empty | Load that much [tag history](/tessera/guides/tag-history/) and show the range picker. Empty: a flow-fed chart, as before |
 
 ## Input
 
@@ -37,11 +39,21 @@ A reading is a finite number or a numeric string (`0`, `"12.5"`). Anything else 
 
 The server keeps the history, so the chart is full as soon as a browser opens it. Points are kept in timestamp order (equal timestamps in arrival order), so you can backfill history in any order, one series after the other; when `maxPoints` is exceeded the oldest timestamps are dropped.
 
+## Bound to tags
+
+Instead of wiring the flow to the chart, give it the **tags** to follow (the *Tags* list in the editor and in the builder's inspector; the single *Tag* field still works and adds one more). Each tag is one series, named by the full tag name (`PLC1/Tank1_Level`), and every value the tag gets is appended like a `msg.topic` / `msg.payload` message would be, so the chart is full as soon as a browser opens it. A tag in the *Tags* list with `bad` or stale quality draws a gap (with `gaps` on); a chart bound only with the single *Tag* keeps showing *No data* as before. Messages sent to the chart still work, next to the tags.
+
+With a **range** (`1h`, `8h`, `24h` or `7d`) the chart also shows what happened **before**: the browser loads that range from the [tag history](/tessera/guides/tag-history/) over HTTP (`GET /<path>/history`, at most one point per pixel of the plot, minimum and maximum per interval so peaks survive) when the page opens and every time the range changes, and then keeps appending the live values. Points older than the range drop off as time passes. No WebSocket message is involved: the dashboard's socket and its message contract do not change.
+
+The tile gets a **range picker** in its header: the four ranges and *Custom*, two date-time fields (*From* and *To*). A preset follows the clock; a custom range is fixed, shows only the history of that period and does not scroll with live values. If the two dates are not valid (one is empty, or *From* is not before *To*) the header says so and the chart keeps the range it had. The time axis shows dates from a range of one day up; a flow-fed chart keeps time-only labels whatever its `window`. The pick belongs to that browser only: it is not stored on the server or sent to the flow, and a reload goes back to the range set in the node. The picker is not shown in the builder, which keeps its sample data.
+
+**Requirements.** Record the tags with a [`tessera-history` node](/tessera/guides/tag-history/); a range does not record anything by itself. A tag no history node records (a typo, a tag added later) stays **live only**: the chart still draws its live values and the header says *No history recorded for …*. If the request fails for another reason (the dashboard is behind a proxy that blocks it, the store is down) the header says *The history could not be loaded* and the chart keeps working live. A tag whose values are not numbers (a state) has no line in a chart: use the [state timeline](/tessera/components/state-timeline/). The chart keeps `maxPoints` live points; the history loaded for the range is not limited by it.
+
 ## Export as CSV
 
 While **Allow CSV export** is on (the default) the header has a download button. It saves the points **on screen**: the file has the columns `time`, `series` and `value`, one row per point, in time order. `time` is ISO 8601 in UTC (`2026-12-08T14:03:22.000Z`), `series` is the `msg.topic` and `value` is the reading as the chart received it, not the rounded number of the legend; a gap (a missing reading with `gaps` on) is an empty `value`.
 
-"On screen" is the visible window: the last `window` seconds up to the newest point, read when the button is pressed. Points older than that may still be kept (up to `maxPoints`) but are not drawn, so they are not in the file; the chart has no pan or zoom, so there is no other window to choose. A chart with no points yet saves the header alone.
+"On screen" is the visible window: the last `window` seconds up to the newest point, read when the button is pressed (a chart [bound to tags](#bound-to-tags) with a range: that range, history included, or the custom range you picked). Points older than that may still be kept (up to `maxPoints`) but are not drawn, so they are not in the file; the chart has no pan or zoom, so there is no other window to choose. A chart with no points yet saves the header alone.
 
 The file is built in the browser, with no server round trip: `tessera-chart-20261208-140322.csv` — `tessera-<type>-<YYYYMMDD-HHmmss>.csv`, from the local clock. It is UTF-8 **with a BOM**, so Excel opens accents correctly, comma-separated per RFC 4180 (`\r\n` between rows, no trailing line break, a cell with a comma, a quote or a line break is quoted). A cell a spreadsheet would run as a formula (text starting with `=`, `+`, `-`, `@`, a tab or a carriage return) is saved with a leading `'`; plain numbers such as `-3` are left alone. Excel's list separator follows the locale, so in a comma-decimal locale (Spain, Germany) a double-click may not split the columns: open the file with *Data → From Text/CSV* and pick the comma.
 

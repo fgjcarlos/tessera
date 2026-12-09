@@ -88,6 +88,10 @@ curl -G 'http://localhost:1880/tessera/history' \
 - Only tags that a history node records are answered. If **any** requested tag is not recorded, the whole request is a `404` with `{ "error", "unknown": [names] }` and nothing is read, so the route cannot be used to read other files. A tag recorded by two history nodes is answered by the **first node** that records it (the other one writes the same samples again, see above). A bad or missing parameter is a `400` with `{ "error" }`; a store that fails is a `500` with a short message (the cause is in the Node-RED log).
 - The route has the same access as the dashboard: none until the access rules of the dashboard arrive. Answers are never cached (`Cache-Control: no-store`).
 
+## Show it in a chart
+
+Give a [chart](/tessera/components/chart/#bound-to-tags) the tags and a **range** (`1h`, `8h`, `24h` or `7d`) and it loads that history from the endpoint above when the page opens and whenever the viewer picks another range (or a custom one) in the tile, then keeps adding the live values. The tags have to be recorded by a history node; one that is not stays live only and the chart says so.
+
 ## Write a store
 
 An extension package adds a store through the [public API](/tessera/guides/widget-package/), the same one that registers widgets. The built-in store is registered the same way.
