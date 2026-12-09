@@ -72,7 +72,7 @@
     try {
       const csv = await import('../lib/csv-export.js');
       const { columns, rows: body } = tableCsv(p, rows, { query, sort, dir });
-      csv.download(csv.filename(w), csv.serialize(columns, body));
+      csv.download(csv.filename(w), columns, body);
       emit(w.id, 'export', { count: body.length });
     } catch {
       exportError = true;
