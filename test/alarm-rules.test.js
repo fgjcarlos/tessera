@@ -517,3 +517,64 @@ test('node: the silent clear of a removed rule is persisted at deploy', async ()
   await close(again); // nothing else changed: the close flushes the pending write
   assert.equal(contexts.get('orphan2').get('state').active[0].cleared, true);
 });
+
+test('node (#263): acknowledging a communication alarm sends its tag, priority 2 and stored text', async () => {
+  const n = rules({ rules: [{ tag: 'AK/Level', when: '>', limit: 10, priority: 4 }] });
+  tag('AK/Level', 1);
+  tag('AK/Level', 1, 'bad');
+  assert.equal(engine(n).ack('AK/Level:comm'), 1);
+  const { payload, topic } = n.sent.at(-1);
+  assert.deepEqual(
+    [payload.rule, payload.state, payload.tag, payload.priority, payload.severity, payload.text, topic],
+    ['AK/Level:comm', 'acknowledged', 'AK/Level', 2, 'major', 'AK/Level: bad quality', 'AK/Level'],
+  );
+  await close(n, true);
+});
+
+test('node (#263): a tag name with ":" keeps its own communication alarm', async () => {
+  const config = {
+    id: 'colon263',
+    rules: [
+      { tag: 'CA', when: '>', limit: 1, priority: 1 },
+      { tag: 'CA:comm', when: '>', limit: 1, priority: 1 },
+    ],
+  };
+  const n = rules(config);
+  tag('CA', 0, 'bad');
+  tag('CA:comm', 0, 'bad');
+  assert.deepEqual(
+    engine(n)
+      .state.active.map((a) => a.id)
+      .sort(),
+    ['CA:comm', 'CA:comm:comm'],
+  );
+  engine(n).ack('CA:comm:comm');
+  assert.equal(n.sent.at(-1).payload.tag, 'CA:comm');
+  await close(n);
+  const again = rules({ ...config, rules: [config.rules[1]] }); // the rule on CA is gone: only its comm is an orphan
+  const up = engine(again)
+    .state.active.filter((a) => !a.cleared)
+    .map((a) => a.id);
+  assert.deepEqual(up, ['CA:comm:comm']);
+  await close(again, true);
+});
+
+test('hook (#263): a throwing watcher does not stop the stale sweep of the other tags', async () => {
+  const n = rules({ rules: [{ tag: 'EX/B', when: '>', limit: 1, priority: 1 }] });
+  tag('EX/A', 1);
+  tag('EX/B', 1);
+  for (const name of ['EX/A', 'EX/B']) Object.assign(hub.tags.get(name), { owner: 'ex263', seen: 0 });
+  const boom = () => {
+    throw new Error('boom');
+  };
+  hub.tagWatchers.set('EX/A', new Set([boom]));
+  hub.expireTags('ex263', 10);
+  assert.equal(hub.tags.get('EX/A').stale, true);
+  assert.equal(hub.tags.get('EX/B').stale, true);
+  assert.deepEqual(
+    n.sent.map((m) => [m.payload.rule, m.payload.text]),
+    [['EX/B:comm', 'EX/B: no data']],
+  );
+  hub.tagWatchers.delete('EX/A');
+  await close(n, true);
+});
