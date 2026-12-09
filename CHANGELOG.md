@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-09
+
+**Alarm engine & tag history.** Alarms and trends straight from tags, with no wire: a `tessera-alarm-rules` node that raises, clears and keeps the history of alarms from rules on tag values (with deadband, on-delay, ISA priorities 1–4 and communication alarms for bad or stale tags) and feeds an alarm list bound to it; a `tessera-history` node that records tags to a built-in store (or an adapter of your own), an HTTP endpoint to read them, and a chart bound to tags with a range picker that loads the history and keeps appending live values. No WebSocket protocol change.
+
 ### Added
 
 - **Tag history guide and example** (#269, part 4 of #160): the *Tag history* guide now covers what makes a sample (change of value or quality, periodic, state tags), retention and the size cap (whole UTC day files, never the current day), the limits of the built-in store (not for thousands of tags at sub-second rates), a complete adapter example and a table of what each store error does. New example **Tag history** (*Import → Examples → 04 HMI*, page `/tessera/#/h-tag-history`): a simulated PLC, a `tessera-history` node (a `HHIST1/*` row, a row with a deadband, 7 days) and two charts bound by `tags` and `range` that load their history and keep it across a deploy and a restart; it is listed in the Examples guide with a screenshot.
@@ -307,7 +311,8 @@ First public preview.
 - Documentation site with live component demos.
 - Example flow (Import → Examples) with a simulated plant.
 
-[Unreleased]: https://github.com/fgjcarlos/tessera/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/fgjcarlos/tessera/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/fgjcarlos/tessera/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/fgjcarlos/tessera/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/fgjcarlos/tessera/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/fgjcarlos/tessera/compare/v0.6.0...v0.7.0
