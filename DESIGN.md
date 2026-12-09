@@ -495,3 +495,226 @@ Resueltas por el propietario (antes eran preguntas abiertas):
   `catalog.json` gana el widget y los símbolos como adición.
 - **#84**: solo el gancho `cmd.roles`, comprobado en `event()`; #84 define `_client.user`. Debe cubrir también
   `synoptic/<id>.json` y el `state` con tags, que hoy llegan a todos los navegadores.
+
+## Alarmas sobre tags (#159)
+
+Diseño, sin código. Hoy el widget lista de alarmas (#33) muestra alarmas que el flujo arma a mano: no hay forma de decir
+una vez "`PLC1/Tank1_Level` por encima de 90 es una alarma alta" y obtener gratis activación, normalización, reconocimiento
+e historial. Esta sección se parte en las issues de implementación del final.
+
+### 1. Dónde viven las definiciones: un nodo nuevo `tessera-alarm-rules`
+
+- Es un **nodo nuevo**, `tessera-alarm-rules`, en el set `data`, junto a la lista de alarmas. No es una columna de
+  `tessera-tags`:
+  - La tabla de tags de #158 sigue siendo una fuente de datos de solo lectura.
+  - El nodo de reglas tiene la **salida** que necesitan activar, normalizar y reconocer (punto 4). `tessera-tags` no la
+    tiene.
+  - Un flujo puede tener varios nodos de reglas, uno por área o línea, cada uno alimentando su propia lista de alarmas.
+  - El nombre `tessera-alarms` ya lo usa el widget lista de alarmas.
+- **Una fila por regla:**
+
+  | campo      | significado                                                                                     |
+  | ---------- | ----------------------------------------------------------------------------------------------- |
+  | `tag`      | nombre completo del tag (`PLC1/Tank1_Level`), los mismos nombres a los que se enlazan los widgets |
+  | `when`     | `true`, `false`, `>`, `<`, `>=`, `<=`                                                           |
+  | `limit`    | número, para las comparaciones                                                                  |
+  | `deadband` | el valor tiene que volver más allá de `limit ∓ deadband` para normalizarse (contra el rebote)   |
+  | `onDelay`  | segundos que la condición debe mantenerse antes de activarse; 0 = de inmediato                  |
+  | `priority` | 1–4                                                                                             |
+  | `text`     | texto de la alarma; por defecto `<tag> <when> <limit>`                                          |
+
+  - El id de una regla es `<tag>:<when><limit>`, estable entre despliegues. Un tag puede tener varias reglas, por
+    ejemplo `> 80` con prioridad 3 y `> 90` con prioridad 1.
+- **La evaluación corre en el servidor**, desde un gancho en el `setTag` del hub. Las reglas se suscriben por nombre de
+  tag, igual que los widgets mediante `tagBindings`. No hace falta cablear nada en el flujo entre tags y reglas.
+- El editor valida cada regla: una comparación conocida, un límite numérico, banda muerta y retardo ≥ 0, prioridad 1–4.
+  Los límites de un mismo tag no se obligan a ir en orden, porque cada regla es independiente.
+
+### 2. Estados: el ciclo de vida que ya tiene la lista de alarmas
+
+Los cuatro estados de inspiración ISA-18.2 ya son los campos `ack` y `cleared` de la lista de alarmas:
+
+| estado                    | `cleared`          | `ack` |
+| ------------------------- | ------------------ | ----- |
+| normal                    | no está en `active` | —     |
+| activa sin reconocer      | false              | false |
+| activa reconocida         | false              | true  |
+| normalizada sin reconocer | true               | false |
+
+- El motor aplica sus cambios con el mismo `applyAlarms`, así que no hay una segunda máquina de estados.
+- **Requisito previo:** #259. Una regla que se normaliza y vuelve a activarse antes de que alguien la reconozca
+  perdería, si no, la primera ocurrencia.
+- **Prioridad → severidad:** 1 = `critical`, 2 = `major`, 3 = `minor`, 4 = `info`. El contrato de mensajes de la lista de
+  alarmas y sus colores no cambian. El editor muestra "1 · Critical" y así sucesivamente, y `alarm-1…4` del HMI ya sigue
+  este orden.
+- **Calidad:**
+  - Un tag `bad` o `stale` nunca normaliza ni activa una alarma de proceso. Sus reglas conservan su estado, y el nodo
+    levanta una **alarma de comunicación** por tag, `<tag>:comm`, con prioridad 2 y el texto "`<tag>`: no data" o "bad
+    quality". Se normaliza cuando llega un valor `good`; ese valor se juzga normalmente.
+  - La calidad `uncertain` se juzga, pero el texto de la alarma lleva "(uncertain)".
+- **Reinicio:** los valores de los tags no se persisten (#158). Una regla no emite ningún juicio hasta que su tag recibe un
+  valor tras el arranque. El estado de las alarmas sí sobrevive gracias a #83 (punto 5), así que una alarma que estaba
+  activa antes del reinicio sigue activa hasta que el primer valor nuevo la normaliza.
+
+### 3. Reconocer desde la lista de alarmas
+
+- La lista de alarmas gana un campo opcional **Source**: ninguno, que es el comportamiento de hoy (el flujo alimenta la
+  lista), o un nodo `tessera-alarm-rules`.
+- Con una fuente, la lista **muestra el estado del nodo de reglas**: el nodo de reglas es dueño de `{ active, history }`.
+  Un _Ack_ o _Ack all_ va al nodo de reglas. Todas las listas enlazadas a ese nodo se actualizan, y el nodo emite el
+  reconocimiento por su salida. Los mensajes del flujo a una lista enlazada se ignoran, y el editor explica por qué.
+- `ackable` y `maxHistory` se quedan en la lista. `maxHistory` fija cuánto historial muestra cada lista; el nodo de reglas
+  conserva el mayor valor que pida cualquier lista enlazada, con tope en 1000.
+- **Quién reconoció:** `user` es `null` hasta que #84 (v0.10) ponga al usuario en `_client`. El campo está en el contrato
+  desde el primer día, así que nada cambia cuando llegue #84.
+
+### 4. Salida al flujo
+
+Cada activación, normalización y reconocimiento, incluidas las alarmas de comunicación, envía un mensaje:
+
+```js
+{ payload: { tag, rule, state, priority, severity, text, value, quality, ts, user }, topic }
+// state: 'raised' | 'cleared' | 'acknowledged'; rule: the rule id; value: the tag value that decided it (null for an ack)
+```
+
+- `topic` es el topic del nodo o el nombre del tag.
+- El flujo puede registrar, notificar o reenviar estos mensajes, por ejemplo a una base de datos o a un nodo de correo.
+- Es la misma regla de "se construye en el servidor, nunca desde el navegador" que sigue el evento `export` del CSV.
+
+### 5. Historial
+
+- El estado del nodo de reglas se persiste con #83 como el de un widget: el valor por defecto del dashboard más una
+  anulación por nodo, acotado como en el punto 3.
+- El almacenamiento a largo plazo llega después, con la issue del historial de tags (#160). La salida del nodo ya permite
+  que un flujo guarde cada evento desde ahora.
+
+### 6. Fuera de alcance de la primera versión
+
+- shelving (aplazar alarmas)
+- supresión por grupo
+- análisis de avalanchas de alarmas
+- escalado
+- reglas sobre expresiones de varios tags
+- importar y exportar reglas, aparte de copiar el nodo
+
+### Issues de implementación una vez acordado
+
+1. **Nodo `tessera-alarm-rules`:**
+   - la tabla de reglas y su validación en el editor;
+   - el gancho de `setTag`;
+   - comparación, banda muerta y retardo de activación;
+   - los mensajes de salida;
+   - la persistencia;
+   - la página de docs.
+2. **Alarmas de comunicación** para calidad `bad` y `stale`, y la regla "ningún juicio antes del primer valor" al
+   reiniciar.
+3. **Enlace Source de la lista de alarmas:**
+   - la lista muestra el estado del nodo de reglas;
+   - los reconocimientos se enrutan al nodo de reglas;
+   - varias listas pueden enlazarse a un mismo nodo de reglas;
+   - un test e2e.
+4. **Sección de `DESIGN.md` y ejemplos:** un flujo de ejemplo con tags, reglas y la lista de alarmas.
+
+## Historial de tags (#160)
+
+Diseño, sin código. Una vez aprobado, se parte en las issues de implementación del final. El almacenamiento se decidió con
+el propietario: **un almacén ligero integrado, detrás de una pequeña interfaz de adaptador**, para que los paquetes de
+extensión (#69) puedan añadir bases de datos. Ninguna dependencia nativa entra en el paquete núcleo.
+
+### 1. Qué se registra: un nodo nuevo `tessera-history`
+
+Es un nodo aparte, en el mismo espíritu que `tessera-alarm-rules` (#159): la tabla de tags de #158 sigue siendo una fuente
+de datos de solo lectura. Va en el set `data` y tiene una fila por tag registrado:
+
+| campo      | significado                                                                                                                       |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `tag`      | un nombre completo de tag, o un prefijo que termina en `/*` (`PLC1/*`)                                                            |
+| `mode`     | `change` (por defecto) o `periodic`                                                                                               |
+| `deadband` | para `change`: una muestra nueva solo cuando el valor se mueve más que esto; los valores no numéricos registran cada cambio       |
+| `interval` | para `periodic`, en segundos (mínimo 1)                                                                                           |
+
+En el propio nodo:
+
+- **retención** en días (por defecto 30);
+- **tope de tamaño** en MB (por defecto 500); al alcanzarlo, se van primero los días más antiguos;
+- **store**: `built-in`, o uno registrado por una extensión.
+
+Las muestras salen de un gancho en el `setTag` del hub. Es el mismo gancho que usan las reglas de alarma, así que no hace
+falta cablear nada en el flujo. La calidad se registra con cada valor. Un periodo `bad` o `stale` se guarda como una
+muestra con esa calidad, de modo que una tendencia muestra el hueco en lugar de dibujar una línea que lo cruza.
+
+### 2. Almacenamiento
+
+**Almacén integrado**: ficheros JSON-lines en el directorio de usuario de Node-RED:
+
+```
+<userDir>/tessera-history/<tag-id>/<YYYY-MM-DD>.jsonl   // one [ts, value, quality] per line, UTC days
+```
+
+- Hay una carpeta por tag, así que una consulta de un tag durante una semana lee solo los días de ese tag.
+- `tag-id` es una codificación del nombre del tag apta para nombres de fichero.
+- Las escrituras se **acumulan en un búfer y se añaden al final** cada 5 s, o cada 500 muestras, y se vuelcan cuando
+  Node-RED se detiene.
+  - Un fallo brusco pierde como mucho ese búfer. Queda documentado.
+- La retención y el tope de tamaño se ejecutan una vez por hora y cuando arranca Node-RED. Borran solo ficheros de días
+  completos, así que ningún fichero se reescribe nunca.
+- Funciona sin conexión, no necesita dependencias y sobrevive a los reinicios.
+- Sus límites quedan documentados: no está pensado para miles de tags a ritmos de menos de un segundo, y esas
+  instalaciones deben usar un adaptador.
+
+**Interfaz de adaptador**, mediante la API pública de #69:
+
+```js
+const { registerHistoryStore } = require('@fgjcarlos/node-red-tessera'); // nodes/lib/api.js, the package main
+registerHistoryStore('my-store', (options) => ({
+  write(samples) {},               // [{ tag, ts, value, quality }], batched
+  query(tag, from, to, points) {}, // → Promise<[ts, value, quality][]>, at most `points` rows (downsampled)
+  prune(before) {},                // optional: the store may keep its own retention
+}));
+```
+
+- El almacén integrado implementa la misma interfaz.
+- Un fallo del adaptador se registra en el estado del nodo. Las muestras se conservan en un búfer de memoria acotado, y
+  las más antiguas se descartan primero.
+
+### 3. Tendencias: el gráfico se enlaza a tags
+
+- **Props del gráfico:** el gráfico gana un campo **Tags** (uno o más nombres) y un **range** (`1h`, `8h`, `24h`, `7d`, más
+  un rango personalizado en el tile mediante un pequeño selector de rango).
+- **Carga:**
+  - Al cargar o al cambiar el rango, el navegador pide ese rango al servidor.
+  - El servidor responde con como máximo ~1000 puntos por tag, reducidos al **mínimo y máximo por intervalo**, para que los
+    picos sobrevivan.
+  - Los valores en vivo de los tags siguen añadiéndose con el mensaje `append` existente.
+- **Transporte:** el historial llega por **HTTP**, `GET /<path>/history?tag=…&from=…&to=…&points=…`, en el mismo
+  `httpNode` que el dashboard. No es un mensaje WebSocket nuevo, así que el protocolo WS y sus presupuestos no cambian.
+  - El endpoint solo responde por tags que registra un nodo `tessera-history`, de modo que no puede leer ficheros
+    arbitrarios.
+  - Tiene las reglas de acceso del propio dashboard: ninguna hasta #84 (v0.10), y las mismas que las páginas después.
+- **Tags no numéricos** (estados) devuelven sus cambios sin reducir. Esto también permite enlazar más adelante la línea
+  de tiempo de estados (#89) a un tag.
+- **Exportación CSV (#90/#251):** el gráfico ya exporta su rango x visible, así que un rango de historial cargado se
+  exporta sin trabajo extra.
+
+### 4. Fuera de alcance de la primera versión
+
+- agregados (promedio, totales por hora) y consultas tipo SQL;
+- historial de valores que no son tags, es decir, mensajes sueltos de un gráfico;
+- editar o borrar muestras desde el dashboard;
+- replicación o un formato de respaldo distinto de copiar la carpeta.
+
+### Issues de implementación una vez acordado
+
+1. **Nodo `tessera-history` y almacén integrado**:
+   - las reglas de registro y el gancho de `setTag`;
+   - el almacén JSON-lines con búfer, retención y tope de tamaño;
+   - el registro de adaptadores en la API pública;
+   - tests unitarios que usan un directorio temporal.
+2. **Endpoint de historial**: la consulta HTTP con reducción por mínimo y máximo, comprobaciones de tag, rango y puntos, y
+   tests.
+3. **Gráfico enlazado a tags**: las props Tags y range, el selector de rango en el tile, carga del historial más `append`
+   en vivo, tests e2e, y comprobar que el widget se queda en 8 KB o menos.
+4. **Docs y ejemplo**:
+   - una sección de `DESIGN.md`;
+   - una página de docs, _Tag history_, que cubra los adaptadores y los límites del almacén integrado;
+   - un flujo de ejemplo.
