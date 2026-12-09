@@ -166,7 +166,8 @@ module.exports = function (RED) {
       if (ev !== 'select' || !value || typeof value !== 'object' || typeof value.from !== 'number') return;
       const series = String(value.series);
       const pts = w.state.points;
-      const i = pts.findIndex((p) => p[1] === series && p[0] === value.from);
+      // the last change at that time: the browser draws it (an earlier one at the same time is a zero-length band)
+      const i = pts.findLastIndex((p) => p[1] === series && p[0] === value.from);
       if (i < 0) return;
       const next = pts.slice(i + 1).find((p) => p[1] === series);
       w.emit({ series, state: pts[i][2], from: pts[i][0], to: next ? next[0] : null }, clientId);

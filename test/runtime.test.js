@@ -2437,6 +2437,25 @@ test('state timeline (#89): a busy machine never pushes out the last change of a
   drop(tl);
 });
 
+test('state timeline (#89): two changes of one machine at the same time: a click sends the later one, the band the browser draws', async () => {
+  const tl = create('tessera-state-timeline', { page: page.id, label: 'Same ts' });
+  await sleep(300);
+  await input(tl, {
+    topic: 'line 1',
+    payload: [
+      { payload: 'run', timestamp: 1000 },
+      { payload: 'fault', timestamp: 1000 },
+      { payload: 'stop', timestamp: 3000 },
+    ],
+  });
+  const ws = await client();
+  ws.sendEvent(tl.id, 'select', { series: 'line 1', from: 1000 });
+  await sleep(50);
+  ws.close();
+  assert.deepEqual(tl.sent.at(-1).payload, { series: 'line 1', state: 'fault', from: 1000, to: 3000 });
+  drop(tl);
+});
+
 test('state timeline (#89): a click sends { series, state, from, to } built from the stored history', async () => {
   const tl = create('tessera-state-timeline', { page: page.id, label: 'Click', topic: 'tl' });
   await sleep(300);
