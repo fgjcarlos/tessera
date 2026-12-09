@@ -142,6 +142,8 @@ let server;
 let hub;
 let seq = 0;
 let userDir = null; // read by the node when it starts
+const app = require('express')(); // the real httpNode: the routes are reached over HTTP (#267)
+const logged = []; // RED.log.warn
 function fakeRED() {
   return {
     settings: {
@@ -151,10 +153,10 @@ function fakeRED() {
       },
     },
     server,
-    httpNode: { use() {}, get() {} },
+    httpNode: app,
     httpAdmin: { get() {}, post() {} },
     auth: { needsPermission: () => (_q, _s, n) => n() },
-    log: { warn() {} },
+    log: { warn: (m) => logged.push(String(m)) },
     util: { cloneMessage: (m) => structuredClone(m) },
     nodes: {
       registerType: (name, ctor) => (types[name] = ctor),
@@ -173,7 +175,7 @@ function fakeRED() {
   };
 }
 before(async () => {
-  server = http.createServer();
+  server = http.createServer(app);
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   for (const file of Object.values(require('../package.json')['node-red'].nodes)) require(`../${file}`)(fakeRED());
   hub = globalThis[Symbol.for('@fgjcarlos/node-red-tessera/hub')].hub;
@@ -915,3 +917,206 @@ test('the guide says what the review found: today is kept by the cap, a tag in t
   assert.match(mdx, /current UTC day/);
   assert.match(mdx, /two history nodes[^.]*same tag[^.]*duplicate/i);
 });
+
+// ================================================================== GET /<path>/history (#267, part 2 of #160)
+/** GET `url` on the test server → { status, headers, text, body } (body is the parsed JSON, or null). */
+const get = (url) =>
+  new Promise((resolve, reject) =>
+    http
+      .get(`http://127.0.0.1:${server.address().port}${url}`, (res) => {
+        let text = '';
+        res.on('data', (c) => (text += c));
+        res.on('end', () => {
+          let body = null;
+          try {
+            body = JSON.parse(text);
+          } catch {}
+          resolve({ status: res.statusCode, headers: res.headers, text, body });
+        });
+      })
+      .on('error', reject),
+  );
+const builtIn = (dir) => store.getHistoryStore('built-in')({ userDir: dir, maxMB: 500 });
+const rowsOf = (tagName, n, f) =>
+  Array.from({ length: n }, (_, i) => ({ tag: tagName, ts: T0 - (n - i) * 1000, value: f(i), quality: 'good' }));
+const range = (extra = '', span = DAY) => `from=${T0 - span}&to=${T0}${extra}`; // the buckets span the range asked
+
+test('history route: a logged numeric tag comes back reduced to min and max per interval, at most `points` rows', () =>
+  scene(async (dir) => {
+    const n = history({ rows: [{ tag: 'HR1/level', mode: 'change' }] });
+    const samples = rowsOf('HR1/level', 1000, (i) => (i === 500 ? 1000 : i % 10));
+    await builtIn(dir).write(samples);
+    const r = await get(`/tessera/history?tag=HR1/level&${range('&points=30', 1000e3)}`);
+    assert.equal(r.status, 200);
+    assert.match(r.headers['content-type'], /application\/json/);
+    const out = r.body.tags['HR1/level'];
+    assert.ok(out.length > 3 && out.length <= 30, `rows: ${out.length}`);
+    assert.ok(
+      out.some((x) => x[1] === 1000),
+      'the spike survives',
+    );
+    assert.deepEqual(out[0].length, 3);
+    assert.deepEqual(
+      out,
+      [...out].sort((a, b) => a[0] - b[0]),
+    );
+    // no points: the default is 1000, so 1000 rows come back as stored
+    assert.equal(
+      (await get(`/tessera/history?tag=HR1/level&${range('', 1000e3)}`)).body.tags['HR1/level'].length,
+      1000,
+    );
+    await close(n);
+  }));
+
+test('history route: points is clamped to 3..1000 (a numeric tag never returns more than asked, nor more than 1000)', () =>
+  scene(async (dir) => {
+    const n = history({ rows: [{ tag: 'HR2/a', mode: 'change' }] });
+    await builtIn(dir).write(rowsOf('HR2/a', 2500, (i) => i));
+    const big = await get(`/tessera/history?tag=HR2/a&${range('&points=99999', 2500e3)}`);
+    assert.equal(big.status, 200);
+    assert.ok(big.body.tags['HR2/a'].length <= 1000 && big.body.tags['HR2/a'].length > 500);
+    const small = await get(`/tessera/history?tag=HR2/a&${range('&points=0', 2500e3)}`);
+    assert.equal(small.status, 200);
+    assert.ok(small.body.tags['HR2/a'].length <= 3);
+    await close(n);
+  }));
+
+test('history route: a non-numeric tag returns its changes, not reduced', () =>
+  scene(async (dir) => {
+    const n = history({ rows: [{ tag: 'HR3/state', mode: 'change' }] });
+    await builtIn(dir).write(rowsOf('HR3/state', 50, (i) => (i % 2 ? 'run' : 'stop')));
+    const r = await get(`/tessera/history?tag=HR3/state&${range('&points=10')}`);
+    assert.equal(r.body.tags['HR3/state'].length, 50);
+    assert.deepEqual(r.body.tags['HR3/state'][1].slice(1), ['run', 'good']);
+    await close(n);
+  }));
+
+test('history route: several `tag` params answer one entry each, whichever node records them; `to` defaults to now', () =>
+  scene(async (dir) => {
+    const a = history({ rows: [{ tag: 'HR4/a', mode: 'change' }] });
+    const b = history({ rows: [{ tag: 'HR4/*', mode: 'change' }] });
+    await builtIn(dir).write([...rowsOf('HR4/a', 3, (i) => i), ...rowsOf('HR4/b', 2, (i) => 10 + i)]);
+    const r = await get(`/tessera/history?tag=HR4/a&tag=HR4/b&tag=HR4/a&from=${T0 - DAY}`);
+    assert.equal(r.status, 200);
+    assert.deepEqual(Object.keys(r.body.tags).sort(), ['HR4/a', 'HR4/b']);
+    assert.equal(r.body.tags['HR4/a'].length, 3);
+    assert.deepEqual(
+      r.body.tags['HR4/b'].map((x) => x[1]),
+      [10, 11],
+    );
+    await close(a);
+    await close(b);
+  }));
+
+test('history route: samples still in the buffer (not flushed yet) are in the answer', () =>
+  scene(async (dir) => {
+    const n = history({ rows: [{ tag: 'HR5/a', mode: 'change' }] });
+    tag('HR5/a', 42);
+    assert.equal(n.entry.buffered(), 1);
+    assert.equal(fs.existsSync(tagDir(dir, 'HR5/a')), false); // nothing on disk yet
+    const r = await get(`/tessera/history?tag=HR5/a&from=${T0 - 1000}&to=${T0 + 1000}`);
+    assert.deepEqual(r.body.tags['HR5/a'], [[T0, 42, 'good']]);
+    await close(n);
+  }));
+
+test('history route: a bad range, points or tag list is a 400 with a JSON error, never a stack', () =>
+  scene(async () => {
+    const n = history({ rows: [{ tag: 'HR6/a', mode: 'change' }] });
+    const many = Array.from({ length: 51 }, (_, i) => `tag=HR6/a${i}`).join('&');
+    const bad = [
+      ['', /tag/], // no tag at all
+      ['tag=', /tag/],
+      ['tag=HR6/a', /from/], // from is required
+      ['tag=HR6/a&from=abc&to=5', /from/],
+      ['tag=HR6/a&from=-5&to=5', /from/],
+      ['tag=HR6/a&from=1.5&to=5', /from/],
+      ['tag=HR6/a&from=1&from=2&to=5', /from/], // a repeated number
+      ['tag=HR6/a&from=1&to=abc', /to/],
+      ['tag=HR6/a&from=10&to=5', /from.*to|to.*from/],
+      [`tag=HR6/a&from=0&to=${367 * DAY}`, /366/], // span over the cap
+      ['tag=HR6/a&from=1&to=5&points=abc', /points/],
+      ['tag=HR6/a&from=1&to=5&points=-1', /points/],
+      ['tag=HR6/a&from=1&to=5&points=1&points=2', /points/],
+      [`${many}&from=1&to=5`, /50/],
+      ['tag[x]=1&from=1&to=5', /tag/], // express turns this into an object
+    ];
+    for (const [q, why] of bad) {
+      const r = await get(`/tessera/history?${q}`);
+      assert.equal(r.status, 400, q);
+      assert.equal(r.headers['cache-control'], 'no-store', q);
+      assert.match(r.body.error, why, q);
+      assert.doesNotMatch(r.text, /\bat .*\.js|node_modules/, q);
+    }
+    // the edge of the span cap is fine
+    assert.equal((await get(`/tessera/history?tag=HR6/a&from=0&to=${366 * DAY}`)).status, 200);
+    await close(n);
+  }));
+
+test('history route: a tag no node records is a 404 and no file is read: not even a planted day file, nor a path as a tag', () =>
+  scene(async (dir) => {
+    const n = history({ rows: [{ tag: 'HR7/logged', mode: 'change' }] });
+    const s = builtIn(dir);
+    await s.write([
+      { tag: 'HR7/secret', ts: T0 - 1000, value: 'TOPSECRET', quality: 'good' },
+      { tag: 'HR7/logged', ts: T0 - 1000, value: 1, quality: 'good' },
+    ]);
+    fs.mkdirSync(path.join(dir, 'outside'));
+    fs.writeFileSync(path.join(dir, 'outside', '2026-03-10.jsonl'), '[1,"TOPSECRET","good"]\n');
+    const read = mock.method(fs.promises, 'readFile');
+    const readdir = mock.method(fs.promises, 'readdir');
+    try {
+      for (const q of [
+        'tag=HR7/secret',
+        'tag=HR7/logged&tag=HR7/secret', // one unlogged tag fails the request: nothing of the logged one either
+        'tag=../outside',
+        'tag=..%2Foutside',
+        'tag=HR7/',
+        'tag=HR7/*',
+      ]) {
+        const r = await get(`/tessera/history?${q}&${range()}`);
+        assert.equal(r.status, 404, q);
+        assert.equal(r.headers['cache-control'], 'no-store', q);
+        assert.doesNotMatch(r.text, /TOPSECRET|"HR7\/logged":/, q);
+        assert.match(r.body.error, /not recorded/, q);
+        assert.ok(Array.isArray(r.body.unknown) && r.body.unknown.length >= 1, q);
+      }
+      assert.equal(read.mock.callCount(), 0, 'no day file was opened');
+      assert.equal(readdir.mock.callCount(), 0, 'no folder was listed');
+    } finally {
+      read.mock.restore();
+      readdir.mock.restore();
+    }
+    await close(n);
+  }));
+
+test('history route: a store that fails is a 500 with a short message, no stack, no path, and it is logged', () =>
+  scene(async () => {
+    store.registerHistoryStore('hr-boom', () => ({
+      write() {},
+      query: () => Promise.reject(new Error('disk exploded at /secret/path/file.jsonl')),
+    }));
+    const n = history({ rows: [{ tag: 'HR8/a', mode: 'change' }], store: 'hr-boom' });
+    const r = await get(`/tessera/history?tag=HR8/a&${range()}`);
+    assert.equal(r.status, 500);
+    assert.equal(r.headers['cache-control'], 'no-store');
+    assert.deepEqual(r.body, { error: 'the history could not be read' });
+    assert.doesNotMatch(r.text, /disk exploded|secret|\bat /);
+    assert.ok(
+      logged.some((m) => /disk exploded/.test(m)),
+      'the cause is in the Node-RED log',
+    );
+    await close(n);
+  }));
+
+test('history route: Cache-Control is no-store on a good answer too; other dashboard routes are unchanged', () =>
+  scene(async (dir) => {
+    const n = history({ rows: [{ tag: 'HR9/a', mode: 'change' }] });
+    await builtIn(dir).write(rowsOf('HR9/a', 2, (i) => i));
+    const r = await get(`/tessera/history?tag=HR9/a&${range()}`);
+    assert.equal(r.status, 200);
+    assert.equal(r.headers['cache-control'], 'no-store');
+    const css = await get('/tessera/brand.css'); // a neighbour route still answers
+    assert.equal(css.status, 200);
+    assert.match(css.headers['content-type'], /text\/css/);
+    await close(n);
+  }));
