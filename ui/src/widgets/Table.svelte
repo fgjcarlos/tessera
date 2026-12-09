@@ -58,24 +58,32 @@
   // so it is its own chunk and never lands in the core or this widget's budget — and then the node is told
   // how many rows were written. The event is muted in a preview (devtools.mute) like every other emit.
   //
-  // The import is the one step that can fail: the chunk is a separate file, so a flaky plant network or a
+  // The import is the one step a reload can fix: the chunk is a separate file, so a flaky plant network or a
   // tablet still asking for the old hash after a server upgrade leaves it unfetched. The browser caches a
   // failed module load, so a second click cannot recover — say so, and offer the reload that can (#253
-  // review). `busy` keeps a double-click from exporting the same table twice.
+  // review). Any other error (building the rows, saving the file) is not helped by a reload (#251 review):
+  // it is logged and the button offers a retry, without promising more. `busy` keeps a double-click from
+  // exporting the same table twice.
   let busy = $state(false);
-  let exportError = $state(false);
+  let exportError = $state(null); // null | 'load' | 'build'
 
   async function exportCsv() {
     if (busy) return;
     busy = true;
-    exportError = false;
+    exportError = null;
+    const csv = await import('../lib/csv-export.js').catch(() => null);
+    if (!csv) {
+      exportError = 'load';
+      busy = false;
+      return;
+    }
     try {
-      const csv = await import('../lib/csv-export.js');
       const { columns, rows: body } = tableCsv(p, rows, { query, sort, dir });
       csv.download(csv.filename(w), columns, body);
       emit(w.id, 'export', { count: body.length });
-    } catch {
-      exportError = true;
+    } catch (e) {
+      console.error('[tessera] CSV export failed', e);
+      exportError = 'build';
     } finally {
       busy = false;
     }
@@ -100,16 +108,19 @@
       </label>
     {/if}
     {#if exportError}
-      <!-- #250: the chunk could not be fetched; the browser caches that failure, so the way back is a reload -->
+      <!-- #250: 'load' = the chunk could not be fetched (the browser caches that failure: reload); 'build' = the
+           export itself failed (a reload would not help: try again) -->
       <button
         type="button"
         class="csv-export-btn failed"
-        aria-label="Export failed — reload the page"
-        title="The export helper did not load. Reload the page to try again."
+        aria-label={exportError === 'load' ? 'Export failed — reload the page' : 'Export failed — try again'}
+        title={exportError === 'load'
+          ? 'The export helper did not load. Reload the page to try again.'
+          : 'The export failed. Click to try again.'}
         data-fs
-        onclick={() => location.reload()}
+        onclick={exportError === 'load' ? () => location.reload() : exportCsv}
       >
-        <Icon name="rotate-cw" size={16} />
+        <Icon name={exportError === 'load' ? 'rotate-cw' : 'triangle-alert'} size={16} />
       </button>
     {:else if p.exportable !== false && !layout.active && !devtools.mute}
       <!-- #250: last in the header, 44 × 44 px hit area for gloved operators; data-fs keeps a kiosk click from

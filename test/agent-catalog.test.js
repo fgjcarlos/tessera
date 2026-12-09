@@ -361,3 +361,17 @@ test('symbols (#116): every core symbol is listed with its bindable props and po
   assert.match(c.symbols.index, /symbols\/index\.json/);
   assert.match(c.symbols.docs, /components\/synoptic\//);
 });
+
+// #251: the chart gains an output for the `export` event; the editor and the catalog must agree on it
+test('chart (#251): the editor registers one output, like the catalog says', async () => {
+  const { buildCatalog } = await load();
+  const c = JSON.parse(JSON.stringify(await buildCatalog()));
+  const html = read('nodes/charts.html');
+  const block = (type) => html.slice(html.indexOf(`registerType('tessera-${type}'`)).split('RED.nodes.registerType')[0];
+  for (const type of ['chart', 'bar', 'pie']) {
+    const outputs = Number(block(type).match(/\boutputs:\s*(\d+)/)[1]);
+    assert.equal(outputs, c.widgets.find((w) => w.type === type).outputs, `${type}: editor outputs = catalog outputs`);
+    assert.equal(outputs, 1);
+    assert.equal(c.widgets.find((w) => w.type === type).config.exportable.default, true);
+  }
+});

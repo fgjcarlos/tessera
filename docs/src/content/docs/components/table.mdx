@@ -157,3 +157,7 @@ Each export also sends a message from the node, so a flow can log who exported w
 ```
 
 `count` is the number of rows written (header excluded) and `ts` is the server's clock, never the tablet's. The payload is built on the server, which is why the browser only says how many rows it saved.
+
+`msg.ui.exportable = false` hides the button in every browser. Sent with `msg._client.id` it changes that browser only, and the node's own value is what the server checks: if the node has it off for everyone, a browser that was given the button again still downloads its file but sends no message. To switch export on for one browser only, leave it on in the node and hide it for the others.
+
+If the export fails, the button turns red. When the helper could not be loaded (a flaky network, or the page is older than the server) it asks for a reload, because the browser remembers the failed load; any other failure asks to try again and is logged in the browser console.

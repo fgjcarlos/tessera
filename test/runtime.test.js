@@ -1008,6 +1008,79 @@ test('export event (#250): the server builds { widget, what, count, ts } on the 
   ws.close();
 });
 
+// #251: chart, bar and pie share the table's generic handler — the prop is the opt-in, the payload is built here
+test('export event (#251): chart, bar and pie send { widget, what, count, ts } on their wire; exportable false refuses it', async () => {
+  const widgets = {
+    chart: create('tessera-chart', { page: page.id, label: 'Trend', topic: 'trend' }),
+    bar: create('tessera-bar', { page: page.id, label: 'Units', topic: 'units' }),
+    pie: create('tessera-pie', { page: page.id, label: 'Downtime', topic: 'down' }),
+  };
+  const offs = {
+    chart: create('tessera-chart', { page: page.id, label: 'Off', exportable: false }),
+    bar: create('tessera-bar', { page: page.id, label: 'Off', exportable: false }),
+    pie: create('tessera-pie', { page: page.id, label: 'Off', exportable: false }),
+  };
+  await sleep(300);
+  const ws = await client();
+  const props = (n) => ws.inbox[0].widgets.find((x) => x.id === n.id).props;
+  for (const [what, n] of Object.entries(widgets)) {
+    assert.equal(props(n).exportable, true, `${what}: on by default (a node deployed before the prop reads it as on)`);
+    assert.equal(props(offs[what]).exportable, false, `${what}: off when unticked`);
+    const t0 = Date.now();
+    ws.sendEvent(n.id, 'export', { count: 7 });
+    await sleep(50);
+    assert.equal(n.sent.length, 1, `${what}: one message per export`);
+    const msg = n.sent[0];
+    assert.deepEqual(Object.keys(msg).sort(), ['_client', 'payload', 'topic']);
+    assert.deepEqual(Object.keys(msg.payload).sort(), ['count', 'ts', 'what', 'widget']);
+    assert.deepEqual([msg.payload.widget, msg.payload.what, msg.payload.count], [n.id, what, 7]);
+    assert.ok(msg.payload.ts >= t0 && msg.payload.ts <= Date.now(), 'the server clock');
+    assert.equal(msg.topic, { chart: 'trend', bar: 'units', pie: 'down' }[what]);
+    assert.equal(msg._client.id, ws.clientId);
+
+    ws.sendEvent(n.id, 'export', { count: -5 }); // the browser is never trusted
+    await sleep(50);
+    assert.equal(n.sent.at(-1).payload.count, 0);
+
+    ws.sendEvent(offs[what].id, 'export', { count: 1 });
+    await sleep(50);
+    assert.equal(offs[what].sent.length, 0, `${what}: exportable false sends nothing`);
+  }
+  // the select event of bar and pie still reaches their own handler next to the generic one
+  await input(widgets.bar, { topic: 'L1', payload: { Mon: 4 } });
+  ws.sendEvent(widgets.bar.id, 'select', { label: 'Mon', series: 'L1' });
+  await sleep(50);
+  assert.deepEqual(widgets.bar.sent.at(-1).payload, { label: 'Mon', series: 'L1', value: 4 });
+  ws.close();
+  drop(...Object.values(widgets), ...Object.values(offs));
+});
+
+// #251 review follow-up: an extension is not a built-in; the prop name and event are the built-ins' alone
+test('export event (#251): an extension that declares its own `exportable` keeps its `export` event', async () => {
+  const api = require('../nodes/lib/api.js')(fakeRED());
+  const clientFile = require.resolve('../extensions/example-knob/client/knob.js');
+  api.defineWidget('own-export', {
+    client: clientFile,
+    props: () => ({ exportable: false }), // its own meaning, even `false`
+    initial: () => null,
+    event(ev, value, w, clientId) {
+      if (ev === 'export') w.emit({ mine: value }, clientId);
+    },
+  });
+  const ext = create('own-export', { page: page.id });
+  await sleep(300);
+  const ws = await client();
+  ws.sendEvent(ext.id, 'export', { count: 4 });
+  await sleep(50);
+  assert.deepEqual(
+    ext.sent.map((m) => m.payload),
+    [{ mine: { count: 4 } }],
+    'the extension handles it, the hub does not intercept',
+  );
+  ws.close();
+  drop(ext);
+});
+
 test('form: msg.payload pre-fills known fields, submit is validated and typed on the server', async () => {
   const form = create('tessera-form', {
     page: page.id,

@@ -65,6 +65,7 @@ module.exports = function (RED) {
       window: num(c.window, 300),
       maxPoints: num(c.maxPoints, 2000),
       gaps: c.gaps === true, // off when missing: charts deployed before the option keep skipping a missing reading
+      exportable: c.exportable !== false, // #251: the CSV download button, on by default (a node deployed before it reads on)
     }),
     initial: () => ({ points: [] }),
     input(msg, w) {
@@ -124,6 +125,7 @@ module.exports = function (RED) {
     showValues: c.showValues !== false,
     min: num(c.min, null),
     max: num(c.max, null),
+    exportable: c.exportable !== false, // #251
   });
   const pieProps = (c) => ({
     label: c.label || 'Pie chart',
@@ -132,6 +134,7 @@ module.exports = function (RED) {
     decimals: num(c.decimals, 0),
     donut: c.donut !== false,
     labels: pick(c.labels, ['percent', 'value', 'none'], 'percent'),
+    exportable: c.exportable !== false, // #251
   });
   defineWidget('tessera-bar', categorical(false, barProps));
   defineWidget('tessera-pie', categorical(true, pieProps));

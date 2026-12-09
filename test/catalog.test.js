@@ -222,6 +222,25 @@ test('alarms export (#252): the exportable prop defaults on, has its toggle, and
   assert.match(CATALOG.alarms.messages.output, /export/, 'the export event is part of the output contract');
 });
 
+test('chart, bar and pie export (#251): the exportable prop defaults on with its toggle; the chart has an output', async () => {
+  const { CATALOG, FIELDS, newWidget } = await load();
+  for (const type of ['chart', 'bar', 'pie']) {
+    assert.equal(CATALOG[type].props.exportable, true, `${type}: the download button is on by default`);
+    assert.deepEqual(
+      FIELDS[type].filter((f) => f.key === 'exportable').map((f) => [f.type, f.group]),
+      [['toggle', 'Behaviour']],
+      `${type}: one toggle, in Behaviour (never a style)`,
+    );
+    assert.equal(CATALOG[type].style.includes('exportable'), false);
+    assert.equal(newWidget(type, 'p1', 'new-1').props.exportable, true);
+  }
+  // the export event needs a wire to leave by (the chart had none)
+  assert.equal(CATALOG.chart.outputs, 1);
+  assert.match(CATALOG.chart.messages.output, /export/);
+  for (const type of ['bar', 'pie'])
+    assert.match(CATALOG[type].messages.output, /export/, `${type}: documented output`);
+});
+
 test('page templates are valid: known widgets, regions of their layout, sane sizes', async () => {
   const { PAGE_TEMPLATES, CATALOG, newWidget, seriesFor } = await load();
   const { regionsOf, TEMPLATES } = await import('../ui/src/lib/regions.js');
