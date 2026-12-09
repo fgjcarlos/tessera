@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-09
+
+**Alarms & history.** CSV export from the table, the chart, the bar, the pie and the alarm list, built in the browser from what the widget shows and with spreadsheet formulas neutralised in the saved file; a new **state timeline** widget for run / idle / stop / fault over the shift; and a fix that keeps an alarm raised again before acknowledgement in the history. The designs for alarms on tags and tag history are agreed (`DESIGN.md`) and planned for 0.12.0.
+
 ### Added
 
 - **State timeline widget** (#89, `tessera-state-timeline`, in the *Charts* set): run / idle / stop / fault over the shift, one horizontal row of coloured bands per machine (`msg.topic`), the classic view next to an OEE figure. `{ topic: 'line 1', payload: 'run' }` appends a state change at `msg.timestamp` (or now), an array loads a history (it replaces the machines it names) and `[]` clears; the same state again is ignored and a late change is placed in time order. Properties: `window` (seconds shown, ending now; 8 h by default), `maxChanges` (2000) and `states`, a state → colour and label list shaped like the status widget's, with run, idle, stop and fault as defaults; a state outside the list is drawn as unknown. Hover or tap a band for its start, end and duration; the legend totals the time per state; each band is a button (one tab stop per row, arrows move along it). A click (or Enter) sends `{ series, state, from, to }` — built on the server from the stored history, `to` is `null` while the state goes on. The changes are kept on the server like chart points and sent with the existing `append` message, so a browser that opens later sees the history; no new protocol message. 3.0 KB (JS + CSS) of the 8 KB widget budget; the core entry grows by 0.1 KB (its loader and the shared points handling). No heatmap mode yet.
@@ -292,7 +296,8 @@ First public preview.
 - Documentation site with live component demos.
 - Example flow (Import → Examples) with a simulated plant.
 
-[Unreleased]: https://github.com/fgjcarlos/tessera/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/fgjcarlos/tessera/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/fgjcarlos/tessera/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/fgjcarlos/tessera/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/fgjcarlos/tessera/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/fgjcarlos/tessera/compare/v0.5.0...v0.6.0
