@@ -11,6 +11,7 @@ const { isDeepStrictEqual } = require('util');
 const fs = require('fs');
 const { WebSocketServer } = require('ws');
 const serveStatic = require('serve-static');
+const { reduce: reduceRows } = require('./history-store');
 // Generated from ui/src/lib/rules.js (ui/scripts/build-shared.mjs).
 const rules = require('./shared/rules');
 const { withBrandVersion } = require('./brand');
@@ -589,13 +590,20 @@ function init(RED) {
       const asked = q.points === undefined ? HISTORY_MAX_POINTS : ms(q.points);
       if (asked !== asked) return fail(400, 'points: a whole number');
       const points = Math.min(HISTORY_MAX_POINTS, Math.max(3, asked)); // the store reduces to 3 rows at the least
-      const entries = [...hub.history.values()];
-      const owners = wanted.map((name) => entries.find((e) => e.has(name)));
-      const unknown = wanted.filter((_, i) => !owners[i]);
-      if (unknown.length) return fail(404, 'tag: not recorded by any history node', { unknown });
       try {
-        const rows = await Promise.all(wanted.map((name, i) => owners[i].query(name, from, to, points)));
-        res.json({ tags: Object.fromEntries(wanted.map((name, i) => [name, rows[i]])) });
+        // the first node that records a tag answers for it; a tag no node records fails the request before any read
+        const owners = wanted.map((name) => [...hub.history.values()].find((e) => e.has(name)));
+        const unknown = wanted.filter((_, i) => !owners[i]);
+        if (unknown.length) return fail(404, 'tag: not recorded by any history node', { unknown });
+        const tags = Object.create(null); // a tag may be called __proto__
+        const truncated = [];
+        for (const [i, name] of wanted.entries()) {
+          // one tag at a time: a request never fans out into 50 reads of the same disk
+          const rows = reduceRows(await owners[i].query(name, from, to, points), from, to, points);
+          tags[name] = rows;
+          if (rows.truncated) truncated.push(name);
+        }
+        res.json({ tags, ...(truncated.length ? { truncated } : {}) });
       } catch (err) {
         RED.log.warn(`[tessera] history query failed: ${(err && err.message) || err}`);
         fail(500, 'the history could not be read');

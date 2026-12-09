@@ -530,10 +530,22 @@ module.exports = function (RED) {
         (entry.lastPrune = Promise.resolve()
           .then(() => store.prune && store.prune(Date.now() - retentionDays * DAY))
           .catch((err) => node.warn(`tessera-history: pruning failed: ${(err && err.message) || err}`))),
-      // what a chart asks for (#267): what is still in the buffer is written first
+      // what a chart asks for (#267): the store's rows plus the samples of this tag still in the buffer (waiting for a
+      // write or put back after a failed one). An in-flight write is waited for first; a sample the store also has is
+      // not repeated (a write may start while the store reads).
       async query(tag, from, to, points) {
-        await flush();
-        return store.query(tag, from, to, points);
+        while (busy) await busy;
+        const mine = buf
+          .filter((s) => s.tag === tag && s.ts >= from && s.ts <= to)
+          .map((s) => [s.ts, s.value, s.quality]);
+        const rows = await store.query(tag, from, to, points);
+        if (!Array.isArray(rows)) throw new TypeError('the store query must return an array of rows');
+        if (!mine.length) return rows;
+        const key = (r) => JSON.stringify([r[0], r[1], r[2]]);
+        const have = new Set(rows.map(key));
+        const merged = rows.concat(mine.filter((r) => !have.has(key(r)))).sort((a, b) => a[0] - b[0]);
+        if (rows.truncated) merged.truncated = true;
+        return merged;
       },
       lastPrune: null,
     };

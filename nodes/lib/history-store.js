@@ -6,17 +6,21 @@
 //   write(samples)               [{ tag, ts, value, quality }], batched; may return a promise. If it throws, the node shows
 //                                the error on its status and keeps the samples in a bounded buffer to try again.
 //   query(tag, from, to, points) -> Promise<[ts, value, quality][]> within [from, to] (ms), oldest first, at most `points`
-//                                rows for a numeric tag (see downsample); a non-numeric tag returns its changes unreduced.
+//                                rows for a numeric tag (see downsample); a non-numeric tag returns its changes (at most STATE_MAX;
+//                                `rows.truncated = true` says there were more). The route reduces what any store returns the same way.
 //   prune(before)                optional: delete what is older than `before` (ms). Called when the node starts and every
 //                                hour; a store with its own retention can leave it out.
 
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
+const readline = require('node:readline');
+const { isDeepStrictEqual } = require('node:util');
 
 const DAY = 864e5;
 const NAME = /^[a-z][a-z0-9-]*$/;
 const DAY_FILE = /^(\d{4}-\d{2}-\d{2})\.jsonl$/;
+const STATE_MAX = 10000; // rows of a state tag one query keeps (changes only); past it the answer is `truncated`
 const ID_MAX = 200; // bytes of a tag id: a file name is limited to 255
 const HASH = 64; // hex digits of the sha256 that ends a long id
 // What tagId makes: the plain form, or (a long name) a readable start, `~` and the hash of the whole name
@@ -88,6 +92,65 @@ function downsample(rows, from, to, points) {
   return [...keep].sort((a, b) => a - b).map((i) => rows[i]);
 }
 
+/**
+ * A one-pass version of downsample (#267) for a store that streams its files: add(row) rows ordered by ts, then result().
+ * Memory is O(points) for numeric rows: the first `points` rows are kept as they are, past that the rows go into buckets
+ * (the minimum, the maximum and the first bad or stale row of each interval, as downsample does). A row that is not a
+ * number and not bad or stale is a state: it is kept only when its value or quality differs from the row before it (the
+ * changes), at most STATE_MAX of them; the rest is dropped and `result().truncated` is true. Numeric and state rows of
+ * one tag come back merged by ts. No `points`: every numeric row.
+ */
+function createReducer(from, to, points) {
+  const limit = points > 0 ? points : Infinity;
+  const count = Math.floor(Math.max(3, points) / 3);
+  const width = Math.max(1, (to - from) / count);
+  let raw = [];
+  let buckets = null; // bucket -> { lo, hi, gap } (rows), once there are more than `limit` numeric rows
+  const states = [];
+  let truncated = false;
+  let prev = null;
+  const put = (r) => {
+    const b = Math.min(count - 1, Math.max(0, Math.floor((r[0] - from) / width)));
+    const s = buckets.get(b) || buckets.set(b, {}).get(b);
+    if (isGap(r)) return void (s.gap ??= r);
+    if (!s.lo || r[1] < s.lo[1]) s.lo = r;
+    if (!s.hi || r[1] > s.hi[1]) s.hi = r;
+  };
+  return {
+    add(r) {
+      const before = prev;
+      prev = r;
+      if (!isGap(r) && !isNum(r)) {
+        if (before && before[2] === r[2] && isDeepStrictEqual(before[1], r[1])) return; // not a change
+        if (states.length >= STATE_MAX) truncated = true;
+        else states.push(r);
+      } else if (buckets) put(r);
+      else if (raw.push(r) > limit) {
+        buckets = new Map();
+        raw.forEach(put);
+        raw = null;
+      }
+    },
+    result() {
+      let rows = raw;
+      if (buckets) rows = [...new Set([...buckets.values()].flatMap((s) => [s.lo, s.hi, s.gap]))].filter(Boolean);
+      if (buckets || states.length) rows = rows.concat(states).sort((a, b) => a[0] - b[0]); // stable
+      if (truncated) rows.truncated = true;
+      return rows;
+    },
+  };
+}
+
+/** Rows a store returned (any size) through the same reduction and state cap as the built-in store applies while it reads. */
+function reduce(rows, from, to, points) {
+  if (!Array.isArray(rows)) throw new TypeError('history: query must return an array of rows');
+  const r = createReducer(from, to, points);
+  for (const row of rows) r.add(row);
+  const out = r.result();
+  if (rows.truncated) out.truncated = true;
+  return out;
+}
+
 /** The built-in store: <userDir>/tessera-history/<tag-id>/<YYYY-MM-DD>.jsonl (UTC days), one [ts, value, quality] a line. */
 function createBuiltIn({ userDir, maxMB }) {
   if (typeof userDir !== 'string' || !userDir) throw new Error('the Node-RED userDir is not known');
@@ -123,23 +186,29 @@ function createBuiltIn({ userDir, maxMB }) {
     async query(tag, from, to, points) {
       if (!Number.isFinite(from) || !Number.isFinite(to)) throw new TypeError('history: from and to are numbers (ms)');
       const dir = path.join(root, tagId(tag));
-      const rows = [];
       const days = (await ls(dir))
         .map((e) => [e, dayOf(e.name)])
         .filter(([e, day]) => e.isFile() && day + DAY > from && day <= to)
         .map(([e]) => e.name)
         .sort();
+      // streamed line by line and reduced as it is read: memory does not grow with the days asked for (#267)
+      const reducer = createReducer(from, to, points);
       for (const name of days) {
-        for (const line of (await fs.promises.readFile(path.join(dir, name), 'utf8')).split('\n')) {
-          try {
-            const r = JSON.parse(line);
-            if (Array.isArray(r) && r[0] >= from && r[0] <= to) rows.push(r);
-          } catch {
-            // a line cut by a crash: skipped
+        const stream = fs.createReadStream(path.join(dir, name), 'utf8');
+        try {
+          for await (const line of readline.createInterface({ input: stream, crlfDelay: Infinity })) {
+            try {
+              const r = JSON.parse(line);
+              if (Array.isArray(r) && r[0] >= from && r[0] <= to) reducer.add(r);
+            } catch {
+              // a line cut by a crash: skipped
+            }
           }
+        } finally {
+          stream.destroy();
         }
       }
-      return downsample(rows, from, to, points);
+      return reducer.result();
     },
 
     // Retention (whole days that ended before `before`), then the size cap (the oldest days first, across every tag, but
@@ -174,4 +243,4 @@ function createBuiltIn({ userDir, maxMB }) {
 }
 registerHistoryStore('built-in', createBuiltIn, true);
 
-module.exports = { registerHistoryStore, getHistoryStore, tagId, downsample };
+module.exports = { registerHistoryStore, getHistoryStore, tagId, downsample, reduce };

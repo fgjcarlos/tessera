@@ -1120,3 +1120,385 @@ test('history route: Cache-Control is no-store on a good answer too; other dashb
     assert.match(css.headers['content-type'], /text\/css/);
     await close(n);
   }));
+
+// ------------------------------------------------------------------ review of #267 (L3/L4)
+const tick = () => new Promise((r) => setImmediate(r)); // setImmediate is not mocked by scene()
+const numeric = (n) => Array.from({ length: n }, (_, i) => [i * 1000, i === 500 ? 1000 : i % 10, 'good']);
+
+test('reduce (the streaming bucketing): the same rows as downsample, a spike and a gap survive, small data is as stored', () => {
+  const rows = numeric(1000);
+  rows[300] = [300000, 5, 'stale'];
+  for (const points of [3, 30, 999, 1000, 5000]) {
+    assert.deepEqual(
+      store.reduce(rows, 0, 999000, points),
+      store.downsample(rows, 0, 999000, points),
+      `points ${points}`,
+    );
+  }
+  const out = store.reduce(rows, 0, 999000, 30);
+  assert.ok(out.length <= 30);
+  assert.ok(out.some((r) => r[1] === 1000));
+  assert.ok(out.some((r) => r[2] === 'stale'));
+  assert.deepEqual(store.reduce(rows, 0, 999000, 5000), rows);
+  assert.deepEqual(store.reduce([], 0, 10, 30), []);
+  assert.throws(() => store.reduce('abc', 0, 10, 30), /array/);
+  assert.throws(() => store.reduce({}, 0, 10, 30), /array/);
+});
+
+test('reduce: a state tag keeps its changes only, at most 10 000, and says when it dropped some', () => {
+  const same = [
+    [1, 'run', 'good'],
+    [2, 'run', 'good'],
+    [3, 'stop', 'good'],
+    [4, 'stop', 'bad'],
+    [5, 'stop', 'good'],
+    [6, 'run', 'good'],
+  ];
+  assert.deepEqual(store.reduce(same, 0, 10, 100), [same[0], same[2], same[3], same[4], same[5]]);
+  const many = Array.from({ length: 12000 }, (_, i) => [i, i % 2 ? 'a' : 'b', 'good']);
+  const out = store.reduce(many, 0, 12000, 10);
+  assert.equal(out.length, 10000);
+  assert.equal(out.truncated, true);
+  assert.equal(store.reduce(same, 0, 10, 100).truncated, undefined);
+  // numbers and states of one tag come back together, by time
+  const mixed = [
+    [1, 1, 'good'],
+    [2, 'x', 'good'],
+    [3, 2, 'good'],
+    [4, 'y', 'good'],
+    [5, 3, 'good'],
+  ];
+  assert.deepEqual(store.reduce(mixed, 0, 10, 3), [
+    [1, 1, 'good'],
+    [2, 'x', 'good'],
+    [3, 2, 'good'],
+    [4, 'y', 'good'],
+    [5, 3, 'good'],
+  ]);
+  const big = [...numeric(100), [50500, 'x', 'good']];
+  const o = store.reduce(big, 0, 99000, 6);
+  assert.ok(o.some((r) => r[1] === 'x'));
+  assert.deepEqual(
+    o,
+    [...o].sort((a, b) => a[0] - b[0]),
+  );
+});
+
+test('built-in query streams: the same rows as downsample over what was written, states as changes, truncated flag', () =>
+  scene(async (dir) => {
+    const s = builtIn(dir);
+    const rows = numeric(3000).map((r) => ({ tag: 'ST/a', ts: T0 - 3000e3 + r[0], value: r[1], quality: r[2] }));
+    await s.write(rows);
+    const all = rows.map((r) => [r.ts, r.value, r.quality]);
+    assert.deepEqual(await s.query('ST/a', T0 - 3000e3, T0, 90), store.downsample(all, T0 - 3000e3, T0, 90));
+    assert.deepEqual(await s.query('ST/a', T0 - 3000e3, T0, 5000), all);
+    await s.write(
+      Array.from({ length: 10500 }, (_, i) => ({
+        tag: 'ST/s',
+        ts: T0 - 20000e3 + i * 1000,
+        value: i,
+        quality: 'good',
+      })),
+    ); // numbers
+    await s.write(
+      Array.from({ length: 10500 }, (_, i) => ({
+        tag: 'ST/t',
+        ts: T0 - 20000e3 + i * 1000,
+        value: `v${i}`,
+        quality: 'good',
+      })),
+    );
+    const t = await s.query('ST/t', T0 - 20000e3, T0, 1000);
+    assert.equal(t.length, 10000);
+    assert.equal(t.truncated, true);
+    assert.equal((await s.query('ST/s', T0 - 20000e3, T0, 1000)).truncated, undefined);
+  }));
+
+test('built-in query: a 13-day 1 Hz tag is read with a 96 MB heap (the old code read every row into memory first)', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tessera-history-mem-'));
+  try {
+    const first = Date.UTC(2026, 0, 1);
+    const days = 13;
+    fs.mkdirSync(path.join(dir, 'tessera-history', store.tagId('MEM/a')), { recursive: true });
+    for (let d = 0; d < days; d++) {
+      const ts = first + d * DAY;
+      const text = Array.from({ length: 86400 }, (_, i) => `[${ts + i * 1000},${i % 97},"good"]`).join('\n') + '\n';
+      fs.writeFileSync(path.join(dir, 'tessera-history', store.tagId('MEM/a'), dayName(ts)), text);
+    }
+    const code = `
+      const store = require(process.argv[1]);
+      const s = store.getHistoryStore('built-in')({ userDir: process.argv[2], maxMB: 500 });
+      const from = Number(process.argv[3]);
+      s.query('MEM/a', from, from + ${days} * 864e5, 1000).then((rows) => {
+        console.log(JSON.stringify({ n: rows.length, maxRSS: process.resourceUsage().maxRSS }));
+      });`;
+    const r = require('node:child_process').spawnSync(
+      process.execPath,
+      ['--max-old-space-size=96', '-e', code, require.resolve('../nodes/lib/history-store.js'), dir, String(first)],
+      { encoding: 'utf8', timeout: 120000 },
+    );
+    assert.equal(r.status, 0, r.stderr.slice(0, 400));
+    const out = JSON.parse(r.stdout);
+    assert.ok(out.n > 100 && out.n <= 1000, `rows: ${out.n}`);
+    console.log(
+      `# memory test: ${days * 86400} rows read, ${out.n} returned, max RSS ${(out.maxRSS / 1024).toFixed(0)} MB`,
+    );
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('history route: a state tag over the cap is answered with its first 10 000 changes and listed in `truncated`', () =>
+  scene(async (dir) => {
+    const n = history({
+      rows: [
+        { tag: 'HT1/state', mode: 'change' },
+        { tag: 'HT1/num', mode: 'change' },
+      ],
+    });
+    await builtIn(dir).write([
+      ...Array.from({ length: 10500 }, (_, i) => ({
+        tag: 'HT1/state',
+        ts: T0 - 20000e3 + i * 1000,
+        value: `s${i}`,
+        quality: 'good',
+      })),
+      ...rowsOf('HT1/num', 5, (i) => i),
+    ]);
+    const r = await get(`/tessera/history?tag=HT1/state&tag=HT1/num&${range('', 20000e3)}`);
+    assert.equal(r.status, 200);
+    assert.equal(r.body.tags['HT1/state'].length, 10000);
+    assert.equal(r.body.tags['HT1/num'].length, 5);
+    assert.deepEqual(r.body.truncated, ['HT1/state']);
+    assert.equal((await get(`/tessera/history?tag=HT1/num&${range()}`)).body.truncated, undefined); // not listed when nothing was dropped
+    await close(n);
+  }));
+
+test('history route: a store that returns more rows than asked (an adapter) is reduced the same way', () =>
+  scene(async () => {
+    store.registerHistoryStore('hr-wide', () => ({
+      write() {},
+      query: async () => numeric(2000).map((r) => [T0 - 2000e3 + r[0], r[1], r[2]]),
+    }));
+    const n = history({ rows: [{ tag: 'HW/a', mode: 'change' }], store: 'hr-wide' });
+    const r = await get(`/tessera/history?tag=HW/a&${range('&points=60', 2000e3)}`);
+    assert.equal(r.status, 200);
+    assert.ok(r.body.tags['HW/a'].length <= 60 && r.body.tags['HW/a'].length > 3);
+    assert.ok(r.body.tags['HW/a'].some((x) => x[1] === 1000)); // the spike
+    await close(n);
+  }));
+
+test('history route: the tags are queried one after another', () =>
+  scene(async () => {
+    let active = 0;
+    let max = 0;
+    let calls = 0;
+    store.registerHistoryStore('hr-seq', () => ({
+      write() {},
+      async query() {
+        calls++;
+        max = Math.max(max, ++active);
+        for (let i = 0; i < 5; i++) await tick();
+        active--;
+        return [];
+      },
+    }));
+    const n = history({ rows: [{ tag: 'HQ/*', mode: 'change' }], store: 'hr-seq' });
+    const r = await get(`/tessera/history?tag=HQ/a&tag=HQ/b&tag=HQ/c&tag=HQ/d&${range()}`);
+    assert.equal(r.status, 200);
+    assert.equal(calls, 4);
+    assert.equal(max, 1);
+    await close(n);
+  }));
+
+test('history route: a node whose has() throws is a 500, not a crash', () =>
+  scene(async () => {
+    hub.history.set('hr-throws', {
+      has() {
+        throw new Error('boom has');
+      },
+    });
+    try {
+      const r = await get(`/tessera/history?tag=HX/a&${range()}`);
+      assert.equal(r.status, 500);
+      assert.deepEqual(r.body, { error: 'the history could not be read' });
+      assert.equal(r.headers['cache-control'], 'no-store');
+    } finally {
+      hub.history.delete('hr-throws');
+    }
+  }));
+
+test('history route: a store whose query returns something that is not an array is a 500', () =>
+  scene(async () => {
+    for (const bad of [{}, 'abc', null, 5]) {
+      store.registerHistoryStore('hr-nonarray', () => ({ write() {}, query: async () => bad }));
+      const n = history({ rows: [{ tag: 'HN/a', mode: 'change' }], store: 'hr-nonarray' });
+      const r = await get(`/tessera/history?tag=HN/a&${range()}`);
+      assert.equal(r.status, 500, JSON.stringify(bad));
+      assert.deepEqual(r.body, { error: 'the history could not be read' });
+      await close(n);
+    }
+  }));
+
+/** An in-memory store whose write can be held (gate) or made to fail. */
+function memStore(name) {
+  const m = { rows: [], order: [], fail: false, gate: null };
+  store.registerHistoryStore(name, () => ({
+    async write(samples) {
+      if (m.gate) await m.gate;
+      if (m.fail) throw new Error('store down');
+      m.rows.push(...samples.map((s) => [s.ts, s.value, s.quality]));
+      m.order.push('written');
+    },
+    async query(_tag, from, to) {
+      m.order.push('query');
+      return m.rows.filter((r) => r[0] >= from && r[0] <= to);
+    },
+  }));
+  return m;
+}
+
+test('history route: the answer waits for a write in flight and includes a sample pushed while it ran', () =>
+  scene(async () => {
+    const m = memStore('hr-mem1');
+    const n = history({ rows: [{ tag: 'HF/a', mode: 'change' }], store: 'hr-mem1' });
+    tag('HF/a', 1);
+    let release;
+    m.gate = new Promise((r) => (release = r));
+    const flushing = n.entry.flush(); // the write is in flight, held
+    mock.timers.tick(1000);
+    tag('HF/a', 2); // pushed meanwhile: in the buffer
+    let called;
+    const reached = new Promise((r) => (called = r));
+    const query = n.entry.query;
+    n.entry.query = (...a) => (called(), query(...a)); // the route reached the node
+    const p = get(`/tessera/history?tag=HF/a&from=${T0 - 1000}&to=${T0 + 5000}`);
+    await reached;
+    for (let i = 0; i < 5; i++) await tick();
+    assert.deepEqual(m.order, [], 'the query has not read the store yet');
+    release();
+    await flushing;
+    const r = await p;
+    assert.deepEqual(m.order.slice(0, 2), ['written', 'query']);
+    assert.deepEqual(r.body.tags['HF/a'], [
+      [T0, 1, 'good'],
+      [T0 + 1000, 2, 'good'],
+    ]);
+    await close(n);
+  }));
+
+test('history route: with a failing store the buffered samples are in the answer, and nothing is repeated after it recovers', () =>
+  scene(async () => {
+    const m = memStore('hr-mem2');
+    const n = history({ rows: [{ tag: 'HG/a', mode: 'change' }], store: 'hr-mem2' });
+    m.fail = true;
+    tag('HG/a', 1);
+    mock.timers.tick(1000);
+    tag('HG/a', 2);
+    await n.entry.flush(); // fails: both stay in the buffer
+    assert.equal(n.entry.buffered(), 2);
+    const url = `/tessera/history?tag=HG/a&from=${T0 - 1000}&to=${T0 + 5000}`;
+    const want = [
+      [T0, 1, 'good'],
+      [T0 + 1000, 2, 'good'],
+    ];
+    assert.deepEqual((await get(url)).body.tags['HG/a'], want);
+    m.fail = false;
+    await n.entry.flush();
+    assert.equal(n.entry.buffered(), 0);
+    assert.deepEqual((await get(url)).body.tags['HG/a'], want); // written once: no duplicate
+    // a sample both in the store and still in the buffer (a write that started during the read) is not repeated
+    tag('HG/a', 3);
+    m.rows.push([T0 + 1000, 3, 'good']);
+    assert.equal((await get(url)).body.tags['HG/a'].filter((r) => r[1] === 3).length, 1);
+    await close(n);
+  }));
+
+test('history route: odd query shapes: only whole decimal ms are numbers; tag[]= lists are fine, tag[a]= is not', () =>
+  scene(async () => {
+    const n = history({ rows: [{ tag: 'HV/*', mode: 'change' }] });
+    for (const q of [
+      'tag=HV/A&from=1e3&to=5000',
+      'tag=HV/A&from=0x10&to=5000',
+      'tag=HV/A&from=%2B5&to=5000',
+      'tag=HV/A&from=+5&to=5000',
+      'tag=HV/A&from=1&to=5&points=1000.0',
+      'tag=HV/A&from=1&to=5&points=',
+      'tag[a]=x&from=1&to=5',
+      'tag[a][b]=x&from=1&to=5',
+      'tag=HV/A&from=&to=5',
+    ]) {
+      const r = await get(`/tessera/history?${q}`);
+      assert.equal(r.status, 400, q);
+      assert.equal(typeof r.body.error, 'string', q);
+    }
+    for (const q of [
+      'tag[]=HV/A&tag[]=HV/B&from=1&to=5',
+      'tag=HV/A&from=00000001&to=00000005',
+      'tag=HV/A&from=1&to=5&points=0003',
+    ]) {
+      assert.equal((await get(`/tessera/history?${q}`)).status, 200, q);
+    }
+    assert.deepEqual(Object.keys((await get('/tessera/history?tag[]=HV/A&tag[]=HV/B&from=1&to=5')).body.tags), [
+      'HV/A',
+      'HV/B',
+    ]);
+    await close(n);
+  }));
+
+test('history route: every path read for a logged prefix tag stays under <root>/<tag-id>, whatever the name', () =>
+  scene(async (dir) => {
+    const n = history({ rows: [{ tag: 'HS/*', mode: 'change' }] });
+    await n.entry.lastPrune;
+    const root = path.join(dir, 'tessera-history');
+    const touched = [];
+    const spy = (obj, name) => {
+      const orig = obj[name];
+      mock.method(obj, name, (...a) => (touched.push(String(a[0])), orig.apply(obj, a)));
+    };
+    spy(fs, 'createReadStream');
+    for (const k of ['readdir', 'readFile', 'stat', 'open', 'opendir']) spy(fs.promises, k);
+    spy(fs, 'readFileSync');
+    spy(fs, 'readdirSync');
+    try {
+      for (const name of [
+        'HS/../../etc/passwd',
+        'HS/..',
+        'HS/a/../../b',
+        'HS/%00x',
+        'HS/' + 'x'.repeat(400),
+        'HS/é.\\x',
+      ]) {
+        mkdirp(path.join(root, store.tagId(name)));
+        fs.writeFileSync(dayFile(dir, name, T0), '[' + T0 + ',1,"good"]\n');
+        const r = await get(`/tessera/history?tag=${encodeURIComponent(name)}&${range()}`);
+        assert.equal(r.status, 200, name);
+        assert.deepEqual(r.body.tags[name], [[T0, 1, 'good']], name);
+      }
+    } finally {
+      mock.restoreAll?.();
+    }
+    const asked = new Set(touched.filter((p) => p.startsWith(root)));
+    assert.ok(touched.length >= 6, 'something was read');
+    for (const p of touched) {
+      const rel = path.relative(root, p);
+      assert.ok(rel && !rel.startsWith('..') && !path.isAbsolute(rel), `outside the root: ${p}`);
+      assert.ok(rel.split(path.sep).length >= 1 && /^[a-z0-9_%^~-]+(\/|$)/.test(rel), `not a tag id: ${p}`);
+    }
+    assert.ok(asked.size >= 1);
+    await close(n);
+  }));
+const mkdirp = (d) => fs.mkdirSync(d, { recursive: true });
+
+test('the guide and the catalog say: `truncated`, the 10 000 state rows, a tag in two nodes is answered by the first', () => {
+  const mdx = fs.readFileSync(path.join(__dirname, '..', 'docs/src/content/docs/guides/tag-history.mdx'), 'utf8');
+  const cat = fs.readFileSync(path.join(__dirname, '..', 'ui/scripts/build-catalog.mjs'), 'utf8');
+  for (const text of [
+    mdx.slice(mdx.indexOf('## HTTP endpoint'), mdx.indexOf('## Write a store')),
+    cat.slice(cat.indexOf('endpoint:')),
+  ]) {
+    assert.match(text, /truncated/);
+    assert.match(text, /10[ ,\u202f]?000/);
+    assert.match(text, /first (history )?node/i);
+  }
+});
