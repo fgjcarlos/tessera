@@ -1,5 +1,6 @@
 <script>
-  import { emit } from '../lib/store.svelte.js';
+  import { emit, devtools } from '../lib/store.svelte.js';
+  import { layout } from '../lib/edit-state.svelte.js';
   import { SEVERITIES, severity, sortAlarms, counts, alarmTime, duration } from '../lib/alarms.js';
   import Icon from '../lib/Icon.svelte';
 
@@ -17,6 +18,38 @@
   const showHistory = $derived(p.maxHistory !== 0);
 
   const ack = (id) => p.ackable !== false && !p.disabled && emit(w.id, 'ack', id);
+
+  // #252 (design note on #90): the alarms as shown — current tab, current order — saved as CSV in the browser.
+  // The helpers are imported on click (their own chunks, never the core or this widget's budget). Only a failed
+  // import() says "reload the page": the browser caches a failed module load, so a reload is the one way out.
+  // Any other error says so without promising that a reload helps. `busy` keeps a double-click from exporting twice.
+  let busy = false;
+  let failed = $state(null); // null | 'load' | 'run'
+
+  async function exportCsv() {
+    if (busy) return;
+    busy = true;
+    failed = null;
+    try {
+      let csv, build;
+      try {
+        [csv, build] = await Promise.all([import('../lib/csv-export.js'), import('../lib/alarms-csv.js')]);
+      } catch {
+        failed = 'load';
+        return;
+      }
+      try {
+        const { columns, rows } = build.alarmsCsv(shown);
+        csv.download(csv.filename(w), columns, rows);
+        emit(w.id, 'export', { count: rows.length });
+      } catch (e) {
+        console.error(e);
+        failed = 'run';
+      }
+    } finally {
+      busy = false;
+    }
+  }
 </script>
 
 <div class="tile flex h-full flex-col overflow-hidden" class:opacity-50={p.disabled}>
@@ -60,6 +93,32 @@
       {#if p.ackable !== false && tab === 'active' && unacked > 1}
         <button class="ack all" onclick={() => ack('*')} disabled={p.disabled}>
           <Icon name="check-check" size={14} />Ack all
+        </button>
+      {/if}
+      {#if failed === 'load'}
+        <!-- the helper chunk could not be fetched; the browser caches that failure, so the way back is a reload -->
+        <button
+          type="button"
+          class="csv-export-btn failed"
+          aria-label="Export failed — reload the page"
+          title="The export helper did not load. Reload the page to try again."
+          data-fs
+          onclick={() => location.reload()}
+        >
+          <Icon name="rotate-cw" size={16} />
+        </button>
+      {:else if p.exportable !== false && !layout.active && !devtools.mute}
+        <!-- 44 × 44 px hit area for gloved operators; data-fs keeps a kiosk click from consuming the fullscreen gesture -->
+        <button
+          type="button"
+          class="csv-export-btn"
+          class:failed={failed === 'run'}
+          aria-label={failed ? 'Export failed — try again' : 'Export as CSV'}
+          title={failed ? 'The export failed. Try again.' : 'Export as CSV'}
+          data-fs
+          onclick={exportCsv}
+        >
+          <Icon name="download" size={16} />
         </button>
       {/if}
     </div>
@@ -197,6 +256,36 @@
   .icon-btn:hover {
     background: var(--surface-3);
     color: var(--fg);
+  }
+  /* a 44 × 44 px hit area with a ~30 × 30 visual (WCAG 2.5.8), for gloved fingers on a plant tablet */
+  .csv-export-btn {
+    position: relative;
+    display: grid;
+    flex-shrink: 0;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    margin: -7px 0;
+    color: var(--muted);
+  }
+  .csv-export-btn::before {
+    position: absolute;
+    inset: 7px;
+    border-radius: var(--r-8);
+    content: '';
+  }
+  .csv-export-btn:hover {
+    color: var(--fg);
+  }
+  .csv-export-btn:hover::before {
+    background: var(--surface-3);
+  }
+  .csv-export-btn.failed {
+    color: var(--alarm);
+  }
+  .csv-export-btn:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -6px;
   }
   .ack {
     display: inline-flex;

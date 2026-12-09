@@ -92,3 +92,35 @@ test('browser helpers: order, counts, times', async () => {
   assert.equal(alarmTime(t, t + 1000), '14:03:22');
   assert.equal(alarmTime(t, t + 86400000 * 2), '29 Nov 14:03');
 });
+
+test('CSV export (#252): fixed columns, ISO UTC times, true/false text, the list as shown', async () => {
+  const { alarmsCsv } = await import('../ui/src/lib/alarms-csv.js');
+  const { sortAlarms } = await import('../ui/src/lib/alarms.js');
+  const t = Date.UTC(2026, 11, 9, 14, 3, 22, 500);
+  const unacked = { id: 'P1', severity: 'critical', text: 'Pump, "A" overload', time: t, ack: false, ackTime: null };
+  const acked = { id: 'T1', severity: 'minor', text: 'High temp', time: t - 60000, ack: true, ackTime: t + 1000 };
+  const cleared = { ...acked, id: 'V1', cleared: true, clearTime: t + 2000 };
+  const out = alarmsCsv(sortAlarms([acked, unacked], 'severity'));
+  assert.deepEqual(out.columns, ['time', 'severity', 'id', 'text', 'ack', 'ackTime', 'cleared', 'clearTime']);
+  assert.deepEqual(
+    out.rows,
+    [
+      ['2026-12-09T14:03:22.500Z', 'critical', 'P1', 'Pump, "A" overload', 'false', '', 'false', ''],
+      ['2026-12-09T14:02:22.500Z', 'minor', 'T1', 'High temp', 'true', '2026-12-09T14:03:23.500Z', 'false', ''],
+    ],
+    'the order given is the order exported; an alarm without cleared/clearTime is false and empty',
+  );
+  assert.deepEqual(alarmsCsv([cleared]).rows[0].slice(6), ['true', '2026-12-09T14:03:24.500Z']);
+  // as shown: nothing shown, header only; a bad time is an empty cell, never a throw
+  assert.deepEqual(alarmsCsv([]).rows, []);
+  assert.deepEqual(
+    alarmsCsv([{ ...unacked, time: 'x', ackTime: NaN }]).rows[0].filter((_, i) => [0, 5].includes(i)),
+    ['', ''],
+  );
+  // the file text goes through the shared helper
+  const { serialize } = await import('../ui/src/lib/csv-export.js');
+  assert.equal(
+    serialize(out.columns, out.rows).split('\r\n')[1],
+    '2026-12-09T14:03:22.500Z,critical,P1,"Pump, ""A"" overload",false,,false,',
+  );
+});

@@ -1099,6 +1099,37 @@ test('alarm list: input drives the list, Ack from a browser emits each alarm and
   for (const ws of [a, b, c]) ws.close();
 });
 
+test('alarm list export (#252): the shared export event, and nothing when exportable is off', async () => {
+  const al = create('tessera-alarms', { page: page.id, label: 'Alarms', topic: 'alarms' });
+  const off = create('tessera-alarms', { page: page.id, label: 'No export', exportable: false });
+  await sleep(300);
+  const ws = await client();
+  const props = (n) => ws.inbox[0].widgets.find((x) => x.id === n.id).props;
+  assert.deepEqual([props(al).exportable, props(off).exportable], [true, false], 'on by default');
+  ws.sendEvent(al.id, 'export', { count: 2 });
+  await sleep(50);
+  assert.equal(al.sent.length, 1);
+  assert.deepEqual(Object.keys(al.sent[0].payload).sort(), ['count', 'ts', 'what', 'widget']);
+  assert.deepEqual(
+    [al.sent[0].payload.widget, al.sent[0].payload.what, al.sent[0].payload.count],
+    [al.id, 'alarms', 2],
+  );
+  assert.equal(al.sent[0].topic, 'alarms');
+  assert.equal(al.sent[0]._client.id, ws.clientId);
+  ws.sendEvent(off.id, 'export', { count: 1 });
+  await sleep(50);
+  assert.equal(off.sent.length, 0, 'refused when exportable is off');
+  // ack still works next to the export handler
+  await input(al, { payload: { id: 'P1', text: 'x' } });
+  ws.sendEvent(al.id, 'ack', 'P1');
+  await sleep(50);
+  assert.deepEqual(
+    al.sent.slice(1).map((m) => [m.payload.id, m.payload.ack]),
+    [['P1', true]],
+  );
+  ws.close();
+});
+
 test('bar and pie: msg.topic names the series, clicks send only values the server has', async () => {
   const bar = create('tessera-bar', {
     page: page.id,

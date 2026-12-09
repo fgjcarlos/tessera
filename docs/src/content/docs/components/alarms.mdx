@@ -44,6 +44,7 @@ Raising a cleared alarm again (same `id`) starts a new occurrence. This is the u
 | `maxHistory` | number | `50` | Cleared alarms kept in the History tab; `0` hides the tab |
 | `ackable` | boolean | `true` | Show **Ack** and **Ack all**; off for a read-only list |
 | `blink` | boolean | `true` | Blink unacknowledged critical alarms (never with *reduce motion*) |
+| `exportable` | boolean | `true` | Show the *Export as CSV* button in the header |
 | `emptyText` | string | `No active alarms` | Shown when nothing is active |
 
 ## Input
@@ -75,3 +76,31 @@ One message per alarm someone acknowledges in the dashboard (**Ack all** sends o
 ```
 
 The list (active and history) is kept on the server: every browser sees the same alarms and acknowledgements, and a page opened later shows them too.
+
+## Export as CSV
+
+While **Allow CSV export** is on (the default) the header has a download button. It saves the alarms **as shown**: the tab the operator has open (*Active* or *History*), in the order on screen (severity or time) — what they see is what the file holds. The file is built in the browser, with no server round trip, so an operator can attach the shift's alarms to an incident report.
+
+The columns are always the same, one per field of the alarm:
+
+```csv
+time,severity,id,text,ack,ackTime,cleared,clearTime
+2026-12-09T10:00:00.000Z,critical,P-101,Pump P-101 overload trip,false,,false,
+2026-12-09T09:00:00.000Z,major,C-2,Compressor C-2 low pressure,true,2026-12-09T09:05:00.000Z,true,2026-12-09T09:30:00.000Z
+```
+
+`time`, `ackTime` and `clearTime` are ISO 8601 in UTC, empty when the alarm has not been acknowledged or cleared (the list itself shows relative local times such as *14:03:22*, which would lose the date in a report). `ack` and `cleared` are `true` or `false`; `severity` is the id (`critical`, `major`, `minor`, `info`). Unacknowledged and acknowledged alarms are listed together, as on screen.
+
+The file is named `tessera-alarms-20261209-140322.csv` (`tessera-<type>-<YYYYMMDD-HHmmss>.csv`, from the local clock) and is UTF-8 **with a BOM** so Excel opens accents, comma-separated (RFC 4180 quoting, `\r\n` between rows, no trailing line break). Alarm text a spreadsheet would run as a formula (starting with `=`, `+`, `-`, `@`, a tab or a carriage return) is saved with a leading `'`, so it opens as text. Excel's list separator follows the locale: in a comma-decimal locale (Spain, Germany) a double-click may not split the columns; open the file with *Data → From Text/CSV* and pick the comma.
+
+Each export also sends a message from the node, in the same output as the acknowledgements:
+
+```js
+{
+  payload: { widget: 'a1b2c3…', what: 'alarms', count: 4, ts: 1765200000000 },
+  topic: 'alarms',
+  _client: { id: 'c7f…' },   // the browser that exported
+}
+```
+
+`count` is the number of alarms written (header excluded) and `ts` is the server's clock. An acknowledgement message has `payload.id`; an export has `payload.what === 'alarms'`. The button is hidden in the builder, and with `exportable: false` (also by `msg.ui.exportable = false`) the node ignores export events.
