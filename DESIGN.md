@@ -698,6 +698,9 @@ registerHistoryStore('my-store', (options) => ({
   - El endpoint solo responde por tags que registra un nodo `tessera-history`, de modo que no puede leer ficheros
     arbitrarios.
   - Tiene las reglas de acceso del propio dashboard: ninguna hasta #84 (v0.10), y las mismas que las páginas después.
+  - La memoria no crece con el rango: el almacén integrado lee cada fichero línea a línea y reduce mientras lee. Un tag de
+    estado devuelve solo sus cambios, con un tope de 10 000 filas; si se cortó, la respuesta lo dice en `truncated`. Los
+    tags de una petición se consultan uno tras otro. Un tag que registran dos nodos lo responde el primero.
 - **Tags no numéricos** (estados) devuelven sus cambios sin reducir. Esto también permite enlazar más adelante la línea
   de tiempo de estados (#89) a un tag.
 - **Exportación CSV (#90/#251):** el gráfico ya exporta su rango x visible, así que un rango de historial cargado se

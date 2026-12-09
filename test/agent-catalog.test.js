@@ -31,6 +31,8 @@ test('catalog covers every node type registered in the editor, as JSON', async (
   for (const k of ['rows', 'retention', 'maxSize', 'store']) assert.ok(k in c.history.config, `history config ${k}`); // #266
   assert.deepEqual(c.history.config.store, { default: 'built-in' });
   assert.match(c.history.adapter, /registerHistoryStore/);
+  assert.match(c.history.endpoint, /GET \/<path>\/history\?tag=.*from=.*to=.*points=/); // #267
+  for (const w of ['404', '400', '500', 'no-store', '1000', '366']) assert.ok(c.history.endpoint.includes(w), w);
   assert.deepEqual([...described].sort(), [...new Set(registered)].sort());
   assert.equal(c.app.node, 'tessera-base');
   assert.equal(c.page.node, 'tessera-page');

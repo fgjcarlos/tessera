@@ -11,6 +11,7 @@ const { isDeepStrictEqual } = require('util');
 const fs = require('fs');
 const { WebSocketServer } = require('ws');
 const serveStatic = require('serve-static');
+const { reduce: reduceRows } = require('./history-store');
 // Generated from ui/src/lib/rules.js (ui/scripts/build-shared.mjs).
 const rules = require('./shared/rules');
 const { withBrandVersion } = require('./brand');
@@ -29,6 +30,9 @@ const SW_SRC = fs.readFileSync(path.join(__dirname, 'sw.js'), 'utf8'); // browse
 // ---------------------------------------------------------------- tag lists (#158 S6)
 // A list of known tags (name, source, type, unit, description), from the editor's CSV/JSON import or from a node's config.
 // Everything here is a trust boundary: it never throws, caps its input and says why a row was rejected.
+const HISTORY_MAX_TAGS = 50; // GET /<path>/history (#267)
+const HISTORY_MAX_POINTS = 1000; // per tag
+const HISTORY_MAX_SPAN = 366 * 864e5; // ms
 const LIST_MAX_CHARS = 1_000_000;
 const LIST_MAX_ROWS = 5000;
 const LIST_FIELDS = { name: 200, source: 500, type: 32, unit: 32, description: 500 }; // field -> max length
@@ -563,6 +567,47 @@ function init(RED) {
           next();
         }
       });
+    });
+    // Tag history (#267, part 2 of #160): ?tag=…(repeatable)&from=ms&to=ms&points=n → { tags: { name: [[ts, value, quality]] } }.
+    // Only tags a tessera-history node records are answered: the query goes through that node's store, and a name
+    // is never turned into a path here. Open like the dashboard itself (#84 adds the access rules).
+    RED.httpNode.get(`/${p}/history`, async (req, res) => {
+      res.set('Cache-Control', 'no-store');
+      const fail = (status, error, extra) => res.status(status).json({ error, ...extra });
+      const q = req.query;
+      const ms = (v) => (typeof v === 'string' && /^\d{1,16}$/.test(v) ? Number(v) : NaN);
+      const names = [].concat(q.tag ?? []);
+      if (!names.length || names.some((n) => typeof n !== 'string' || !n))
+        return fail(400, 'tag: at least one tag name');
+      const wanted = [...new Set(names)];
+      if (wanted.length > HISTORY_MAX_TAGS) return fail(400, `tag: at most ${HISTORY_MAX_TAGS} tags per request`);
+      const from = ms(q.from);
+      if (from !== from) return fail(400, 'from: a time in ms since the epoch is required');
+      const to = q.to === undefined ? Date.now() : ms(q.to);
+      if (to !== to) return fail(400, 'to: a time in ms since the epoch');
+      if (from > to) return fail(400, 'from must not be after to');
+      if (to - from > HISTORY_MAX_SPAN) return fail(400, 'the range is at most 366 days');
+      const asked = q.points === undefined ? HISTORY_MAX_POINTS : ms(q.points);
+      if (asked !== asked) return fail(400, 'points: a whole number');
+      const points = Math.min(HISTORY_MAX_POINTS, Math.max(3, asked)); // the store reduces to 3 rows at the least
+      try {
+        // the first node that records a tag answers for it; a tag no node records fails the request before any read
+        const owners = wanted.map((name) => [...hub.history.values()].find((e) => e.has(name)));
+        const unknown = wanted.filter((_, i) => !owners[i]);
+        if (unknown.length) return fail(404, 'tag: not recorded by any history node', { unknown });
+        const tags = Object.create(null); // a tag may be called __proto__
+        const truncated = [];
+        for (const [i, name] of wanted.entries()) {
+          // one tag at a time: a request never fans out into 50 reads of the same disk
+          const rows = reduceRows(await owners[i].query(name, from, to, points), from, to, points);
+          tags[name] = rows;
+          if (rows.truncated) truncated.push(name);
+        }
+        res.json({ tags, ...(truncated.length ? { truncated } : {}) });
+      } catch (err) {
+        RED.log.warn(`[tessera] history query failed: ${(err && err.message) || err}`);
+        fail(500, 'the history could not be read');
+      }
     });
     // Branding (#93): one same-origin stylesheet; `app.brand` (a hash of it) is in its URL, so a deploy refreshes it.
     RED.httpNode.get(`/${p}/brand.css`, (req, res) => {

@@ -63,6 +63,31 @@ It is built for a plant's worth of tags at seconds-to-minutes rates, not for tho
 
 The error shows in the node's status (red) and in the log once. The samples wait in a memory buffer of **at most 10 000**; when it is full the **oldest** are dropped first, so a long outage costs old samples, never memory. A tag that cannot be written (say its folder is blocked) does not hold back the others: the built-in store writes each tag and day on its own and only what it could not write waits. The store is tried again every 5 seconds and the status goes back to green when a write works. Samples still in the buffer when Node-RED stops while the store is failing are lost; a stopped node does not try again. A store whose `write` fails after storing part of the batch can say what is left by throwing an error with `unwritten` (an array of those samples): only they are kept.
 
+## HTTP endpoint
+
+A dashboard (or any script on the same network) reads the history over HTTP, on the dashboard's own path. It is not a WebSocket message, so the WebSocket protocol does not change.
+
+```bash
+curl -G 'http://localhost:1880/tessera/history' \
+  --data-urlencode 'tag=PLC1/Tank1_Level' --data-urlencode 'tag=PLC1/Pump1_State' \
+  --data-urlencode "from=$(( ($(date +%s) - 3600) * 1000 ))" --data-urlencode 'points=300'
+```
+
+```json
+{ "tags": { "PLC1/Tank1_Level": [[1767225600000, 71.2, "good"], [1767225660000, 94.8, "good"]], "PLC1/Pump1_State": [[1767225600000, "run", "good"]] } }
+```
+
+| parameter | meaning                                                                                                                                  |
+| --------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `tag`     | required, repeat it for several tags (at most 50 per request)                                                                            |
+| `from`    | required, in milliseconds since the epoch                                                                                                |
+| `to`      | in milliseconds since the epoch, default now; `from` must not be after `to` and the range is at most 366 days                            |
+| `points`  | a whole number, at most 1000 per tag (also the default), at least 3 (smaller numbers are raised)                                         |
+
+- Each tag answers `[ts, value, quality]` rows, oldest first. A **number** tag is reduced to at most `points` rows: the **minimum and maximum of each interval** are kept, so a spike survives, and so does the first `bad` or stale sample of an interval, so a gap does. The intervals span `from` to `to`, so ask for the range you will draw. A **state** tag (values that are not numbers) returns its **changes**: a row whose value and quality equal the row before it is left out. At most **10 000** rows of a tag come back; when there were more, the answer has `"truncated": ["<tag>", …]` listing the tags that were cut (it is left out when none was) and keeps the oldest rows, so ask for a shorter range. A tag with both kinds of value returns both, by time. The built-in store reads its files one line at a time while it reduces, so a long range does not need more memory than a short one. What is still in the node's memory buffer is included, also while the store is failing: the answer waits for a write in flight, then adds the samples of that tag the node still holds.
+- Only tags that a history node records are answered. If **any** requested tag is not recorded, the whole request is a `404` with `{ "error", "unknown": [names] }` and nothing is read, so the route cannot be used to read other files. A tag recorded by two history nodes is answered by the **first node** that records it (the other one writes the same samples again, see above). A bad or missing parameter is a `400` with `{ "error" }`; a store that fails is a `500` with a short message (the cause is in the Node-RED log).
+- The route has the same access as the dashboard: none until the access rules of the dashboard arrive. Answers are never cached (`Cache-Control: no-store`).
+
 ## Write a store
 
 An extension package adds a store through the [public API](/tessera/guides/widget-package/), the same one that registers widgets. The built-in store is registered the same way.
