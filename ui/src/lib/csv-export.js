@@ -47,5 +47,6 @@ export function download(name, text) {
   a.download = name;
   a.rel = 'noopener';
   a.click();
-  URL.revokeObjectURL(url);
+  // Safari (iPad included) can cancel the download if the blob URL is revoked synchronously
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

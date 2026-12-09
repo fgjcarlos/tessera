@@ -65,7 +65,7 @@ test('filename: tessera-<type>-<YYYYMMDD-HHmmss>.csv from the local clock, zero-
   assert.match(filename({ type: 'table' }), /^tessera-table-\d{8}-\d{6}\.csv$/);
 });
 
-test('download: UTF-8 BOM first (EF BB BF), text after, then revoke the blob URL', async () => {
+test('download: UTF-8 BOM first (EF BB BF), text after, blob URL revoked later (not synchronously)', async () => {
   const { download } = await load();
   const saved = {
     Blob: globalThis.Blob,
@@ -97,7 +97,9 @@ test('download: UTF-8 BOM first (EF BB BF), text after, then revoke the blob URL
     URL.revokeObjectURL = (u) => (revoked = u);
     download('tessera-table-20260102-030405.csv', 'name\r\nA');
     assert.equal(clicked, 1, 'the link is clicked once');
-    assert.equal(revoked, 'blob:test', 'the object URL is revoked');
+    assert.equal(revoked, undefined, 'the object URL is not revoked synchronously (Safari cancels the download)');
+    await new Promise((r) => setTimeout(r, 1100));
+    assert.equal(revoked, 'blob:test', 'the object URL is revoked after the delay');
     assert.equal(Buffer.from(blob.parts[0], 'utf8').toString('hex'), 'efbbbf', 'the BOM is EF BB BF');
     assert.deepEqual(blob.parts.slice(1), ['name\r\nA'], 'the CSV text follows the BOM unchanged');
     assert.match(blob.options.type, /^text\/csv/);
