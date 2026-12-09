@@ -120,6 +120,7 @@
       sort: { value: 'severity' },
       blink: { value: true },
       ackable: { value: true },
+      exportable: { value: true },
       emptyText: { value: '' },
       uiIcon: { value: '' },
     },
@@ -190,6 +191,7 @@
   <div class="form-row"><label for="node-input-maxHistory">History</label><input type="number" id="node-input-maxHistory" style="width:90px" min="0" max="1000"> <span style="opacity:.7">cleared alarms kept (0: no history)</span></div>
   <div class="form-row"><label>&nbsp;</label><label for="node-input-ackable" style="width:auto"><input type="checkbox" id="node-input-ackable" style="width:auto"> Acknowledge from the dashboard</label></div>
   <div class="form-row"><label>&nbsp;</label><label for="node-input-blink" style="width:auto"><input type="checkbox" id="node-input-blink" style="width:auto"> Blink unacknowledged critical alarms</label></div>
+  <div class="form-row"><label>&nbsp;</label><label for="node-input-exportable" style="width:auto"><input type="checkbox" id="node-input-exportable" style="width:auto"> Allow CSV export</label></div>
   <div class="form-row"><label for="node-input-emptyText">Empty text</label><input type="text" id="node-input-emptyText" placeholder="No active alarms"></div>
   <div class="form-row"><label for="node-input-topic">Topic</label><input type="text" id="node-input-topic"></div>
   <div data-tessera-rows></div>
@@ -214,10 +216,17 @@
     <dt>payload <span class="property-type">object</span></dt>
     <dd>Each alarm acknowledged in the dashboard (<b>Ack</b> or <b>Ack all</b>, one message per alarm):
     <code>{ id, severity, text, time, ack, ackTime, cleared, clearTime }</code>.</dd>
+    <dt>payload <span class="property-type">object</span> (export)</dt>
+    <dd><code>{ widget, what: 'alarms', count, ts }</code> when the download button is used: the node id, the widget
+    type, the number of alarms written and the server time. <code>topic</code> is the node topic.</dd>
     <dt>_client <span class="property-type">object</span></dt><dd><code>{ id }</code> of the browser.</dd>
   </dl>
   <h3>Details</h3>
   <p>An alarm that clears before anyone acknowledges it stays in the list, marked <i>Cleared</i>, until it is acknowledged;
   then it moves to the history (the last <i>History</i> alarms are kept). Raising a cleared alarm again starts a new occurrence.
   Unacknowledged alarms are listed first; critical ones blink until acknowledged.</p>
+  <p>With <i>Allow CSV export</i> on (the default) the header has a download button: it saves the alarms as shown — the
+  current tab (active or history) in the current order — as a CSV file (UTF-8 with a BOM, comma-separated, RFC 4180
+  quoting; times in ISO 8601 UTC) and sends the export event from the node. Nothing goes to the server: the file is built
+  in the browser.</p>
 </script>

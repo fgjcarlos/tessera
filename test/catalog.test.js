@@ -210,6 +210,18 @@ test('table export (#250): the exportable prop defaults on and has its inspector
   assert.equal(newWidget('table', 'p1', 'new-1').props.exportable, true);
 });
 
+test('alarms export (#252): the exportable prop defaults on, has its toggle, and the output message says so', async () => {
+  const { CATALOG, FIELDS, newWidget } = await load();
+  assert.equal(CATALOG.alarms.props.exportable, true);
+  assert.deepEqual(
+    FIELDS.alarms.filter((f) => f.key === 'exportable').map((f) => [f.type, f.group]),
+    [['toggle', 'Behaviour']],
+  );
+  assert.equal(CATALOG.alarms.style.includes('exportable'), false);
+  assert.equal(newWidget('alarms', 'p1', 'new-1').props.exportable, true);
+  assert.match(CATALOG.alarms.messages.output, /export/, 'the export event is part of the output contract');
+});
+
 test('chart, bar and pie export (#251): the exportable prop defaults on with its toggle; the chart has an output', async () => {
   const { CATALOG, FIELDS, newWidget } = await load();
   for (const type of ['chart', 'bar', 'pie']) {

@@ -689,7 +689,7 @@ export const CATALOG = {
       input:
         '{ id, severity: critical|major|minor|info, text, time? } raises or updates an alarm (or an array of them); { id, active: false } clears it; { id, ack: true } acknowledges it; msg.reset = true empties the list',
       output:
-        'each alarm acknowledged in the dashboard: { id, severity, text, time, ack, ackTime, cleared, clearTime }',
+        'each alarm acknowledged in the dashboard: { id, severity, text, time, ack, ackTime, cleared, clearTime }; on export (the CSV download button): { widget, what: "alarms", count, ts }',
     },
     props: {
       label: 'Alarms',
@@ -697,6 +697,7 @@ export const CATALOG = {
       sort: 'severity',
       blink: true,
       ackable: true,
+      exportable: true,
       emptyText: '',
     },
     sample: () => {
@@ -1000,6 +1001,7 @@ export const FIELDS = {
     },
     { key: 'blink', label: 'Blink unacknowledged critical alarms', type: 'toggle', group: 'Appearance' },
     { key: 'ackable', label: 'Acknowledge from the dashboard', type: 'toggle', group: 'Behaviour' },
+    { key: 'exportable', label: 'Allow CSV export', type: 'toggle', group: 'Behaviour' },
     {
       key: 'maxHistory',
       label: 'History length (0: none)',
