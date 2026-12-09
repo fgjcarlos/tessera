@@ -164,6 +164,7 @@ module.exports = function (RED) {
       sort: pick(c.sort, ['time', 'severity'], 'severity'),
       blink: c.blink !== false,
       ackable: c.ackable !== false,
+      exportable: c.exportable !== false, // #252: the CSV download button, on by default
       emptyText: c.emptyText || '',
     }),
     initial: () => ({ active: [], history: [] }),
