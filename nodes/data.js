@@ -169,8 +169,10 @@ module.exports = function (RED) {
       const saved = ctx.get('state');
       if (saved && Array.isArray(saved.active) && Array.isArray(saved.history)) state = saved;
     }
-    // a restored alarm whose rule is gone could never clear: it clears now, silently (still to be acknowledged)
-    const orphans = state.active.filter((a) => !a.cleared && !byId.has(a.id)).map((a) => ({ id: a.id, active: false }));
+    // a restored alarm whose rule is gone could never clear: it clears now, silently (still to be acknowledged).
+    // A communication alarm (#263) belongs to a tag: it is kept while the tag has rules here.
+    const known = (id) => byId.has(id) || (id.endsWith(':comm') && byTag.has(id.slice(0, -':comm'.length)));
+    const orphans = state.active.filter((a) => !a.cleared && !known(a.id)).map((a) => ({ id: a.id, active: false }));
     if (orphans.length) state = applyAlarms(state, orphans, { maxHistory });
 
     let persistTimer = null;
@@ -199,7 +201,7 @@ module.exports = function (RED) {
       persistSoon();
       showStatus();
     };
-    const out = (r, what, value, quality, clientId) =>
+    const out = (r, what, value, quality, clientId, text = r.text) =>
       node.send({
         payload: {
           tag: r.tag,
@@ -207,7 +209,7 @@ module.exports = function (RED) {
           state: what,
           priority: r.priority,
           severity: r.severity,
-          text: r.text,
+          text,
           value,
           quality,
           ts: Date.now(),
@@ -218,12 +220,28 @@ module.exports = function (RED) {
       });
     const isUp = (id) => state.active.some((a) => a.id === id && !a.cleared);
     const pending = new Map(); // rule id -> onDelay timer
-    const raise = (r, tag) => {
-      apply({ id: r.id, text: r.text, severity: r.severity });
-      out(r, 'raised', tag.value, tag.quality);
+    const raise = (r, tag, text = r.text + (tag.quality === 'uncertain' ? ' (uncertain)' : '')) => {
+      apply({ id: r.id, text, severity: r.severity });
+      out(r, 'raised', tag.value, tag.quality, null, text);
     };
+    const textOf = (id) => (state.active.find((a) => a.id === id) || {}).text;
     const judgeTag = (name, tag) => {
-      if (tag.quality === 'bad' || tag.stale) return; // never judged; the communication alarm is #263
+      if (!tag.ts) return; // no value since the start (a restart, or a declared tag): nothing is judged (#263)
+      // #263: a bad or stale tag never raises or clears a process alarm; it raises one communication alarm
+      const comm = { tag: name, id: `${name}:comm`, priority: 2, severity: SEVERITIES[1] };
+      if (tag.quality === 'bad' || tag.stale) {
+        for (const r of byTag.get(name)) {
+          clearTimeout(pending.get(r.id)); // the condition was not seen for the whole delay
+          pending.delete(r.id);
+        }
+        if (!isUp(comm.id)) raise(comm, tag, `${name}: ${tag.quality === 'bad' ? 'bad quality' : 'no data'}`);
+        return;
+      }
+      if (isUp(comm.id)) {
+        const text = textOf(comm.id);
+        apply({ id: comm.id, active: false });
+        out(comm, 'cleared', tag.value, tag.quality, null, text);
+      }
       for (const r of byTag.get(name) || []) {
         const up = isUp(r.id);
         const on = judge(r, tag.value, up);
@@ -245,8 +263,9 @@ module.exports = function (RED) {
           clearTimeout(pending.get(r.id));
           pending.delete(r.id);
           if (up) {
+            const text = textOf(r.id);
             apply({ id: r.id, active: false });
-            out(r, 'cleared', tag.value, tag.quality);
+            out(r, 'cleared', tag.value, tag.quality, null, text);
           }
         }
       }
@@ -267,7 +286,7 @@ module.exports = function (RED) {
           severity: a.severity,
           text: a.text,
         };
-        out(r, 'acknowledged', null, null, clientId);
+        out(r, 'acknowledged', null, null, clientId, a.text);
       }
       return acked.length;
     };

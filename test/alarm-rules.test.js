@@ -279,18 +279,101 @@ test('node: onDelay raises only if the condition holds for the delay, even with 
   await close(n, true);
 });
 
-test('node: a bad value is not judged; uncertain is', async () => {
-  const n = rules({ rules: [{ tag: 'E/Run', when: 'false', priority: 2 }] });
+test('node (#263): a bad value is not judged, it raises <tag>:comm; uncertain is judged, with "(uncertain)"', async () => {
+  const n = rules({ rules: [{ tag: 'E/Run', when: 'false', priority: 4, text: 'E stopped' }] });
+  const sent = () => n.sent.map((m) => [m.payload.rule, m.payload.state, m.payload.text, m.payload.priority]);
   tag('E/Run', false, 'bad');
-  assert.equal(n.sent.length, 0);
-  tag('E/Run', false, 'uncertain');
-  assert.deepEqual(
-    n.sent.map((m) => [m.payload.state, m.payload.quality]),
-    [['raised', 'uncertain']],
-  );
-  tag('E/Run', true, 'bad'); // a bad value never clears either
-  assert.equal(n.sent.length, 1);
+  assert.deepEqual(sent(), [['E/Run:comm', 'raised', 'E/Run: bad quality', 2]]);
+  assert.equal(n.sent[0].payload.severity, 'major');
+  assert.equal(n.sent[0].payload.tag, 'E/Run');
+  tag('E/Run', false, 'uncertain'); // a judged value clears comm, then the rule is judged
+  assert.deepEqual(sent().slice(1), [
+    ['E/Run:comm', 'cleared', 'E/Run: bad quality', 2],
+    ['E/Run:false', 'raised', 'E stopped (uncertain)', 4],
+  ]);
+  assert.equal(engine(n).state.active.find((a) => a.id === 'E/Run:false').text, 'E stopped (uncertain)');
+  tag('E/Run', true, 'bad'); // a bad value never clears a process alarm
+  assert.deepEqual(sent().slice(3), [['E/Run:comm', 'raised', 'E/Run: bad quality', 2]]);
+  assert.equal(engine(n).state.active.find((a) => a.id === 'E/Run:false').cleared, false);
+  tag('E/Run', true, 'bad'); // still bad: nothing new
+  assert.equal(n.sent.length, 4);
   await close(n, true);
+});
+
+test('node (#263): a stale tag raises "no data"; the same value back clears it and is judged again', async () => {
+  const n = rules({ rules: [{ tag: 'S/Level', when: '>', limit: 10, priority: 1 }] });
+  tag('S/Level', 5);
+  assert.equal(n.sent.length, 0);
+  hub.markStale('S/Level', hub.tags.get('S/Level'));
+  assert.deepEqual(
+    n.sent.map((m) => [m.payload.rule, m.payload.state, m.payload.text]),
+    [['S/Level:comm', 'raised', 'S/Level: no data']],
+  );
+  tag('S/Level', 5); // same value, fresh: comm clears
+  assert.deepEqual(
+    n.sent.slice(1).map((m) => [m.payload.rule, m.payload.state]),
+    [['S/Level:comm', 'cleared']],
+  );
+  await close(n, true);
+});
+
+test('node (#263): a stale tag during the on-delay cancels it; back with the same value, the delay starts again', async () => {
+  const n = rules({ rules: [{ tag: 'SD/Temp', when: '>', limit: 10, onDelay: 0.05, priority: 2 }] });
+  tag('SD/Temp', 20);
+  hub.markStale('SD/Temp', hub.tags.get('SD/Temp'));
+  await sleep(80);
+  assert.deepEqual(
+    n.sent.map((m) => m.payload.rule),
+    ['SD/Temp:comm'],
+  );
+  tag('SD/Temp', 20); // back, same value: judged again, the delay restarts
+  await sleep(80);
+  assert.deepEqual(
+    n.sent.slice(1).map((m) => [m.payload.rule, m.payload.state]),
+    [
+      ['SD/Temp:comm', 'cleared'],
+      ['SD/Temp:>10', 'raised'],
+    ],
+  );
+  await close(n, true);
+});
+
+test('node (#263): a declared tag with no value yet (a restart) is never judged, comm included', async () => {
+  hub.declareTags('decl', [{ name: 'Level' }]); // ts 0, stale: "no data" for the widgets
+  const n = rules({ rules: [{ tag: 'decl/Level', when: '<', limit: 10, priority: 1 }] });
+  hub.markStale('decl/Level', hub.tags.get('decl/Level'));
+  assert.equal(n.sent.length, 0);
+  tag('decl/Level', 50);
+  assert.equal(n.sent.length, 0);
+  await close(n, true);
+});
+
+test('node (#263): restored alarms stay active until the first value; a restored comm alarm is not an orphan', async () => {
+  const config = { id: 'restart263', rules: [{ tag: 'RS/Level', when: '>', limit: 10, priority: 1 }] };
+  const n = rules(config);
+  tag('RS/Level', 20, 'bad');
+  tag('RS/Level', 20); // comm cleared, process alarm raised
+  tag('RS/Level', 20, 'bad'); // comm raised again
+  await close(n);
+  hub.tags.delete('RS/Level'); // a restart: the tag table is empty
+  const again = rules(config);
+  const up = () =>
+    engine(again)
+      .state.active.filter((a) => !a.cleared)
+      .map((a) => a.id)
+      .sort();
+  assert.deepEqual(up(), ['RS/Level:>10', 'RS/Level:comm']);
+  assert.equal(again.sent.length, 0);
+  tag('RS/Level', 5); // the first value clears both
+  assert.deepEqual(up(), []);
+  assert.deepEqual(
+    again.sent.map((m) => [m.payload.rule, m.payload.state]),
+    [
+      ['RS/Level:comm', 'cleared'],
+      ['RS/Level:>10', 'cleared'],
+    ],
+  );
+  await close(again, true);
 });
 
 test('node: a tag that already has a value is judged at deploy; a closed node no longer judges', async () => {

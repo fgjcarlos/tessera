@@ -79,15 +79,22 @@ Each time an alarm is raised, cleared or acknowledged, the node sends:
 - `ts` is the time in milliseconds. `user` is `null`: who acknowledged will be filled in when users exist.
 - `topic` is the node's **Topic** setting, or the tag name when it is empty.
 
-## Bad quality
+## Bad quality and communication alarms
 
-A tag with quality `bad`, or one that went stale ("No data"), is **not judged**: its alarms keep the state they had, so a dead source neither clears nor raises a process alarm. Quality `uncertain` is judged. After a redeploy, the value each tag has at that moment is judged at once.
+A tag with quality `bad`, or one that went stale ("No data"), is **not judged**: its alarms keep the state they had, so a dead source neither clears nor raises a process alarm. Instead the node raises one **communication alarm** for the tag:
+
+- its id is `<tag>:comm` and its priority is 2 (`major`);
+- its text is "`<tag>`: bad quality" or "`<tag>`: no data" (stale);
+- the next value that is not `bad` clears it, and that value is judged as usual. A tag back from stale is judged again even when its value did not change.
+
+A pending on-delay is cancelled when the tag goes `bad` or stale; it starts again when a value that meets the condition comes back.
+
+Quality `uncertain` is judged, and the alarm it raises carries "(uncertain)" in its text. After a redeploy, the value each tag has at that moment is judged at once.
 
 ## Persistence
 
-The alarms of the node (active and history) are kept across a Node-RED restart, with the same setting as widgets' last values: **Keep alarms after restart** is *Default (dashboard)*, which follows the dashboard's setting, or *Keep* / *Don't keep* for this node. An alarm that was active stays active until the tag's next value clears it. Tag values themselves are not kept, so a rule judges nothing until its tag gets a value after the start.
+The alarms of the node (active and history) are kept across a Node-RED restart, with the same setting as widgets' last values: **Keep alarms after restart** is *Default (dashboard)*, which follows the dashboard's setting, or *Keep* / *Don't keep* for this node. An alarm that was active (a communication alarm too) stays active until the tag's next value clears it. Tag values themselves are not kept, so a rule judges nothing until its tag gets a value after the start.
 
 ## What comes later
 
-- **Communication alarms** (#263): an alarm of its own for a tag that goes quiet or reports bad quality.
 - **Alarm list as a source** (#264): bind an [alarm list](/tessera/components/alarms/) to a rules node to show and acknowledge its alarms.

@@ -301,6 +301,7 @@ function init(RED) {
       const tag = known || { value: undefined, quality, ts: 0, meta: {} };
       const shownBefore = known ? hub.shown(known) : null;
       const qualityBefore = known ? known.quality : null;
+      const staleBefore = known ? known.stale : false;
       // exact: NaN, null and undefined differ. Only finite numbers on both sides are subject to a deadband (Number.isFinite does not coerce)
       // (true -> false, "10" -> "10.5" and null are not small moves).
       const small =
@@ -322,15 +323,18 @@ function init(RED) {
       if (valueChanged) for (const w of bound) hub.feedTag(w, name, stored);
       const shownNow = hub.shown(tag);
       if (shownNow !== shownBefore) for (const w of bound) hub.show(w, shownNow, name);
-      // #262: alarm rules subscribed to this tag judge a changed value or quality, after the widgets.
-      if (valueChanged || quality !== qualityBefore)
-        for (const judge of hub.tagWatchers.get(name) || []) {
-          try {
-            judge(name, tag);
-          } catch (err) {
-            RED.log.warn(`[tessera] alarm rules on ${name}: ${err && err.message}`); // must not stop the tag update
-          }
+      // #262: alarm rules judge a changed value or quality, after the widgets; #263: also a stale tag that is back
+      if (valueChanged || quality !== qualityBefore || staleBefore) hub.watchTag(name, tag);
+    },
+    // Call the alarm rules subscribed to a tag (#262). A throwing one must not stop the tag update or the others.
+    watchTag(name, tag) {
+      for (const judge of hub.tagWatchers.get(name) || []) {
+        try {
+          judge(name, tag);
+        } catch (err) {
+          RED.log.warn(`[tessera] alarm rules on ${name}: ${err && err.message}`);
         }
+      }
     },
     // Quality overlay (#158 S13): what the widgets bound to a tag show instead of its value: 'bad', 'stale' or null (nothing).
     shown: (tag) => (tag.quality === 'bad' ? 'bad' : tag.stale ? 'stale' : null),
@@ -367,6 +371,7 @@ function init(RED) {
       tag.stale = true;
       const shownNow = hub.shown(tag);
       if (shownNow !== shownBefore) for (const w of hub.tagBindings.get(name) || []) hub.show(w, shownNow, name);
+      hub.watchTag(name, tag); // #263: the communication alarm
     },
     // A tags node that is gone or renamed (#158 T6): every tag it owns goes stale at once. They stay in the table.
     staleAll(owner) {
