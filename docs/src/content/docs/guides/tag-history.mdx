@@ -13,7 +13,7 @@ Like [alarm rules](/tessera/guides/alarm-rules/), it works on [tags](/tessera/gu
 [tessera-history  PLC1/*]  ──►  <userDir>/tessera-history/…
 ```
 
-The package ships the example **Alarm rules** (*Import → Examples → 04 HMI*): it has a history node that records every `HALR1/*` tag.
+The package ships the example **Tag history** (*Import → Examples → 04 HMI*, [see it](/tessera/guides/examples/#tag-history)): a simulated PLC, a history node with a prefix row, a row with a deadband and a state tag, and two charts that load a range of it. The **Alarm rules** example also has a history node, one that records every `HALR1/*` tag.
 
 ## The rows
 
@@ -40,6 +40,10 @@ On the node itself:
 
 ## What is recorded
 
+**What makes a row.** A `change` row records a sample when the **value or the quality** of the tag changes, as the hub sets it: a number that moves less than the deadband is not a row, but a change of quality (good to stale, stale to good) always is. A `periodic` row records the current value every *interval*, changed or not, for as long as the tag has a value. A tag that has never received a value has nothing to record: no row, not even a `bad` one. A `change` row never records the same value and quality twice in a row.
+
+**State tags.** A tag whose values are not numbers (a string such as `run`/`stop`, a boolean, an object) is a **state**. The deadband does not apply to it: every change is a sample, and the history answers with its **changes only** (see the [endpoint](#http-endpoint)), so a pump that runs for a week costs two rows, not millions. A state has no line in a chart: show it with a status widget or the [state timeline](/tessera/components/state-timeline/).
+
 Each sample is `[ts, value, quality]`: the time in ms, the value as JSON and the quality: `good`, `uncertain`, `bad` or `stale`. A period in which a tag is `bad` or stale (*No data*) is recorded as a sample with that quality, so a trend can show the **gap** instead of drawing a line across it. When the value comes back, that is a sample too.
 
 A tag that already has a value when the node starts (a redeploy) is recorded at once, so the line goes on.
@@ -55,9 +59,28 @@ It needs no dependency and no connection, works offline and survives restarts. I
 - One folder per tag, so reading one tag for a week opens only that tag's seven files.
 - `tag-id` is the tag name made safe for a file name: lowercase letters, digits, `_` and `-` as they are, a capital letter as `^` and its lowercase letter, anything else as `%xx` for each byte of its UTF-8. `PLC1/Tank1_Level` is `^p^l^c1%2f^tank1_^level`. A name whose id would pass 200 bytes (a file name is limited to 255) keeps a readable start, then `~` and the SHA-256 of the whole name. Two names never share an id, not even on a disk that ignores case.
 - Samples wait in memory and are **appended every 5 seconds, or at 500 samples, and when Node-RED stops**. A hard crash loses at most that buffer.
-- Retention and the size cap run **when Node-RED starts and every hour**. They delete **whole day files** only, so no file is ever rewritten; the size cap deletes the oldest day first, across all tags, but **never a file of the current UTC day**: today's history can go over the cap until midnight. They touch only `<tag-id>/<YYYY-MM-DD>.jsonl` files. Several history nodes share the folder: the strictest setting wins. If two history nodes record the same tag, both write into the same file, so every line is duplicated: give a tag to one node.
+- Retention and the size cap ([below](#retention-and-the-size-cap)) run **when Node-RED starts and every hour** and delete **whole day files** only, so no file is ever rewritten. Several history nodes share the folder: the strictest setting wins. If two history nodes record the same tag, both write into the same file, so every line is duplicated: give a tag to one node.
 
-It is built for a plant's worth of tags at seconds-to-minutes rates, not for thousands of tags faster than once a second: use a store from an extension for those.
+### Retention and the size cap
+
+Both are done by the store, once when Node-RED starts and then every hour, with the **Keep** and **Size cap** of the node (a blank, zero or negative number uses the default: 30 days, 500 MB).
+
+- **Keep**: a day file is deleted when its whole UTC day ended before *now minus Keep*. With 7 days, yesterday's file stays until its day is 7 days old: you keep **at least** the days you asked for, up to one more.
+- **Size cap**: while the total size of all the day files is over the cap, the **oldest day goes first, across every tag**, until it fits. The file of the **current UTC day is never deleted**, so today's history can pass the cap until midnight.
+- Only `<tag-id>/<YYYY-MM-DD>.jsonl` files in folders the store named itself are touched; anything else you put in `tessera-history/` is left alone. A tag whose last file is deleted loses its folder.
+- A deleted day is gone from the charts at once (they read the files), and it cannot be recovered: copy the folder if you need a backup, there is no other export format.
+
+## Limits of the built-in store
+
+The built-in store is made for **a plant's worth of tags at seconds-to-minutes rates**. It is **not for thousands of tags at sub-second rates**:
+
+- every tag has its own folder and every day its own file, and each flush appends to every file that got samples, so thousands of busy tags mean thousands of small appends every 5 seconds;
+- a query reads the day files of one tag line by line (memory does not grow with the range, but time does: a year of a busy tag is a year of lines), and a request reads its tags one after another;
+- a hard crash loses at most the 5-second (or 500-sample) buffer, and while the disk fails at most 10 000 samples wait in memory;
+- it records raw samples: no averages, no totals per hour, no queries; a state tag answers at most 10 000 changes;
+- one machine, no replication; and a history of tags nobody asked for is a waste of disk, so use a `periodic` row with a long interval, or a deadband, for noisy tags.
+
+For more than that, write or install a [store](#write-a-store) that sits on a real time-series database: the node, the endpoint and the charts do not change.
 
 ## If the store fails
 
@@ -94,7 +117,7 @@ Give a [chart](/tessera/components/chart/#bound-to-tags) the tags and a **range*
 
 ## Write a store
 
-An extension package adds a store through the [public API](/tessera/guides/widget-package/), the same one that registers widgets. The built-in store is registered the same way.
+An extension package adds a store through the [public API](/tessera/guides/widget-package/), the same one that registers widgets. The built-in store is registered the same way. A store is a **factory**: the node calls it once with its options and uses what it returns.
 
 ```js
 // my-package/store.js (a Node-RED node file, like a widget package)
@@ -110,9 +133,59 @@ module.exports = function (RED) {
 };
 ```
 
+List that file under `node-red.nodes` in the package's `package.json`, like any node file (it registers no node, only the store), and install the package next to Tessera.
+
+### A complete example
+
+A store that keeps everything in memory. It is only here to show the contract (it forgets on restart); the three methods are what a store on a database does with its own calls.
+
+```js
+module.exports = function (RED) {
+  const { registerHistoryStore } = require('@fgjcarlos/node-red-tessera')(RED);
+
+  registerHistoryStore('my-store', ({ retentionDays }) => {
+    const rows = new Map(); // tag -> [[ts, value, quality], ...] in the order they arrived
+
+    return {
+      // called with a batch (every 5 s or 500 samples); throw, or reject, when the store is down
+      write(samples) {
+        for (const { tag, ts, value, quality } of samples) {
+          if (!rows.has(tag)) rows.set(tag, []);
+          rows.get(tag).push([ts, value, quality]);
+        }
+      },
+
+      // the rows of one tag in [from, to], oldest first; `points` is how many the chart can use
+      async query(tag, from, to, points) {
+        const inRange = (rows.get(tag) || []).filter(([ts]) => ts >= from && ts <= to);
+        return inRange; // the route reduces to `points` if you return more (see below)
+      },
+
+      // called when the node starts and every hour, with now minus Keep
+      prune(before) {
+        for (const [tag, list] of rows) rows.set(tag, list.filter(([ts]) => ts >= before));
+      },
+    };
+  });
+};
+```
+
+Install it, put `my-store` in the **Store** field of the history node and deploy.
+
 - `name`: a lowercase letter, then lowercase letters, digits and dashes. `built-in` is reserved; registering a name again replaces it.
 - `write` throws or rejects when the store is down: the node keeps the batch and tries again ([above](#if-the-store-fails)).
 - `query` returns **at most `points` rows** for a numeric tag, reduced to the **minimum and maximum of each interval** (so a spike survives) plus the first `bad` or `stale` sample of it (so a gap does). A tag whose values are not numbers (a state) returns every change, unreduced.
-- `prune(before)` is called when the node starts and every hour with `now − Keep`. A store that keeps its own retention can leave it out.
+- `prune(before)` is called when the node starts and every hour with `now − Keep`. A store that keeps its own retention can leave it out. The size cap (**Size cap**, `maxMB` in the options) is the store's to apply, if it applies one.
+- A `query` is not obliged to reduce: whatever it returns goes through the same reduction as the built-in store's (at most `points` rows, minimum and maximum per interval, state changes, at most 10 000 of them), so every store answers the same way. A store that reduces in the database spares the transfer.
+- The samples of a tag still in the node's memory buffer are added to the answer: a store does not have to be up to date to the second.
 
-Put `my-store` in the node's **Store** field and the node uses it.
+### Errors
+
+| Where | What happens |
+|---|---|
+| **Name** that is not valid, `built-in`, or a factory that is not a function | `registerHistoryStore` throws when the package loads. |
+| **Store** names a store nobody registered | The node does not start recording: its status is red, *store "my-store" is not registered*, and a chart over its tags shows *No history recorded*. Install the package, or fix the name, and deploy again. |
+| The factory throws, or what it returns has no `write()` or no `query()` | The same red status with the message of the error. |
+| `write` throws or rejects | The node warns once in the log and shows the error in red with the number of samples buffered. The batch goes back to the memory buffer (at most 10 000 samples, the oldest dropped first) and is tried again every 5 seconds. When a write works the status goes green. To say that part of a batch was stored, throw an error with `unwritten`, an array of the samples that were **not**: only those are kept. |
+| `query` throws, rejects or does not return an array | The request is a `500` with a short message and the details go to the log; the chart keeps working live, with *The history could not be loaded*. |
+| `prune` throws or rejects | A warning in the log; the store is asked again an hour later. |

@@ -8,7 +8,9 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { chromium, request } = require('@playwright/test');
+const os = require('node:os');
 const startNodeRed = require('./setup.cjs');
+const { tagId } = require('../../nodes/lib/history-store');
 const { deployFlows } = require('../../e2e/helpers.js');
 const { listExamples, noRandomFaults, settle, CONTEXT, BROWSER_ARGS } = require('./lib.cjs');
 
@@ -19,7 +21,35 @@ const MAX_BYTES = 190 * 1024; // like run.cjs: each image <= ~200 KB
 const PAGE = { 'page-layouts': 'l-layout-sidebar-left' };
 // seconds the simulators run before the shot: 6, 25 when the example has a chart (it plots what arrives after the
 // page opens), 40 for the complete apps (a plant needs a while to look like one)
-const WAIT = { 'water-treatment': 40, 'aquaculture-ras-farm': 40, 'packaging-line': 40 };
+const WAIT = { 'tag-history': 40, 'water-treatment': 40, 'aquaculture-ras-farm': 40, 'packaging-line': 40 };
+// A history example starts with an empty history, and a chart of the last hour would show a sliver. Before its shot we
+// write 24 h of samples (one a minute, the curves of the example's simulator) into the throwaway userDir, as the built-in
+// store would: the history node reads its files at every query.
+function seedHistory(slug) {
+  if (slug !== 'tag-history') return;
+  const dirs = fs.readdirSync(os.tmpdir()).filter((d) => d.startsWith('tessera-shots-'));
+  const userDir = dirs
+    .map((d) => path.join(os.tmpdir(), d))
+    .sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs)[0];
+  const end = Date.now() - 60_000;
+  const rows = { 'HHIST1/Tank1_Level': [], 'HHIST1/Tank1_Temp': [], 'HHIST1/P101_Run': [] };
+  let run;
+  for (let ts = end - 864e5; ts <= end; ts += 60_000) {
+    const n = (ts - end) / 2000; // the simulator's tick counter, counted back from now
+    rows['HHIST1/Tank1_Level'].push([ts, +(50 + Math.sin(n / 400) * 28).toFixed(1), 'good']);
+    rows['HHIST1/Tank1_Temp'].push([ts, +(45 + Math.sin(n / 150) * 10).toFixed(1), 'good']);
+    const on = ((n % 1200) + 1200) % 1200 < 750;
+    if (on !== run) rows['HHIST1/P101_Run'].push([ts, (run = on), 'good']); // a state: its changes only
+  }
+  for (const [tag, list] of Object.entries(rows)) {
+    const byDay = {};
+    for (const r of list) (byDay[new Date(r[0]).toISOString().slice(0, 10)] ||= []).push(JSON.stringify(r));
+    const dir = path.join(userDir, 'tessera-history', tagId(tag));
+    fs.mkdirSync(dir, { recursive: true });
+    for (const [day, lines] of Object.entries(byDay))
+      fs.appendFileSync(path.join(dir, `${day}.jsonl`), lines.join('\n') + '\n');
+  }
+}
 const waitFor = (e) => WAIT[e.slug] ?? (e.nodes.some((n) => n.type === 'tessera-chart') ? 25 : 6);
 
 async function write(page, slug) {
@@ -53,6 +83,7 @@ async function main() {
     for (const e of examples) {
       const t0 = Date.now();
       await deployFlows(api, noRandomFaults(e.nodes));
+      seedHistory(e.slug);
       const page = await context.newPage();
       const problems = [];
       page.on('pageerror', (err) => problems.push(err.message));
