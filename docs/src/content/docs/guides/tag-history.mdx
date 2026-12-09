@@ -53,29 +53,32 @@ It needs no dependency and no connection, works offline and survives restarts. I
 ```
 
 - One folder per tag, so reading one tag for a week opens only that tag's seven files.
-- `tag-id` is the tag name made safe for a file name: lowercase letters, digits, `_` and `-` as they are, a capital letter as `^` and its lowercase letter, anything else as `%xx` for each byte of its UTF-8. `PLC1/Tank1_Level` is `^p^l^c1%2f^tank1_^level`. Two names never share an id, not even on a disk that ignores case.
+- `tag-id` is the tag name made safe for a file name: lowercase letters, digits, `_` and `-` as they are, a capital letter as `^` and its lowercase letter, anything else as `%xx` for each byte of its UTF-8. `PLC1/Tank1_Level` is `^p^l^c1%2f^tank1_^level`. A name whose id would pass 200 bytes (a file name is limited to 255) keeps a readable start, then `~` and the SHA-256 of the whole name. Two names never share an id, not even on a disk that ignores case.
 - Samples wait in memory and are **appended every 5 seconds, or at 500 samples, and when Node-RED stops**. A hard crash loses at most that buffer.
-- Retention and the size cap run **when Node-RED starts and every hour**. They delete **whole day files** only, so no file is ever rewritten; the size cap deletes the oldest day first, across all tags. They touch only `<tag-id>/<YYYY-MM-DD>.jsonl` files. Several history nodes share the folder: the strictest setting wins.
+- Retention and the size cap run **when Node-RED starts and every hour**. They delete **whole day files** only, so no file is ever rewritten; the size cap deletes the oldest day first, across all tags, but **never a file of the current UTC day**: today's history can go over the cap until midnight. They touch only `<tag-id>/<YYYY-MM-DD>.jsonl` files. Several history nodes share the folder: the strictest setting wins. If two history nodes record the same tag, both write into the same file, so every line is duplicated: give a tag to one node.
 
 It is built for a plant's worth of tags at seconds-to-minutes rates, not for thousands of tags faster than once a second: use a store from an extension for those.
 
 ## If the store fails
 
-The error shows in the node's status (red) and in the log once. The samples wait in a memory buffer of **at most 10 000**; when it is full the **oldest** are dropped first, so a long outage costs old samples, never memory. The store is tried again every 5 seconds and the status goes back to green when a write works. Samples still in the buffer when Node-RED stops while the store is failing are lost.
+The error shows in the node's status (red) and in the log once. The samples wait in a memory buffer of **at most 10 000**; when it is full the **oldest** are dropped first, so a long outage costs old samples, never memory. A tag that cannot be written (say its folder is blocked) does not hold back the others: the built-in store writes each tag and day on its own and only what it could not write waits. The store is tried again every 5 seconds and the status goes back to green when a write works. Samples still in the buffer when Node-RED stops while the store is failing are lost; a stopped node does not try again. A store whose `write` fails after storing part of the batch can say what is left by throwing an error with `unwritten` (an array of those samples): only they are kept.
 
 ## Write a store
 
 An extension package adds a store through the [public API](/tessera/guides/widget-package/), the same one that registers widgets. The built-in store is registered the same way.
 
 ```js
-const { registerHistoryStore } = require('@fgjcarlos/node-red-tessera'); // the package main
+// my-package/store.js (a Node-RED node file, like a widget package)
+module.exports = function (RED) {
+  const { registerHistoryStore } = require('@fgjcarlos/node-red-tessera')(RED);
 
-registerHistoryStore('my-store', (options) => ({
-  // options: { userDir, retentionDays, maxMB }
-  write(samples) {},               // [{ tag, ts, value, quality }], batched; may return a promise
-  query(tag, from, to, points) {}, // → Promise<[ts, value, quality][]> in [from, to] ms, oldest first
-  prune(before) {},                // optional: delete what is older than `before` (ms)
-}));
+  registerHistoryStore('my-store', (options) => ({
+    // options: { userDir, retentionDays, maxMB }
+    write(samples) {},               // [{ tag, ts, value, quality }], batched; may return a promise
+    query(tag, from, to, points) {}, // → Promise<[ts, value, quality][]> in [from, to] ms, oldest first
+    prune(before) {},                // optional: delete what is older than `before` (ms)
+  }));
+};
 ```
 
 - `name`: a lowercase letter, then lowercase letters, digits and dashes. `built-in` is reserved; registering a name again replaces it.

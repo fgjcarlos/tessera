@@ -411,6 +411,7 @@ module.exports = function (RED) {
     let timer = null;
     let busy = null; // the write in flight
     let failing = null; // the last write error, until a write works
+    let closed = false; // a closed node writes its last batch and nothing else
     const showStatus = () =>
       node.status(
         failing
@@ -422,7 +423,7 @@ module.exports = function (RED) {
           : { fill: 'green', shape: 'dot', text: `${rows.length} row${rows.length === 1 ? '' : 's'}` },
       );
     const arm = () => {
-      if (timer) return;
+      if (timer || closed) return;
       timer = setTimeout(flush, HISTORY_FLUSH_MS);
       timer.unref();
     };
@@ -443,7 +444,8 @@ module.exports = function (RED) {
             }
           },
           (err) => {
-            buf = batch.concat(buf).slice(-HISTORY_BUFFER_MAX); // back in front of what came meanwhile, bounded
+            // only what the store did not write (it says so with `unwritten`), back in front of what came meanwhile, bounded
+            buf = (Array.isArray(err && err.unwritten) ? err.unwritten : batch).concat(buf).slice(-HISTORY_BUFFER_MAX);
             if (!failing) node.warn(`tessera-history: the store failed: ${(err && err.message) || err}`);
             failing = err || new Error('write failed');
             showStatus();
@@ -451,6 +453,7 @@ module.exports = function (RED) {
         )
         .then(() => {
           busy = null;
+          if (closed) return;
           if (buf.length >= HISTORY_FLUSH_AT && !failing) flush();
           else if (buf.length) arm(); // a retry after a failure goes by the timer, not at every sample
         });
@@ -541,6 +544,7 @@ module.exports = function (RED) {
     showStatus();
 
     node.on('close', (removed, done) => {
+      closed = true;
       timers.forEach(clearInterval);
       clearTimeout(timer);
       timer = null;

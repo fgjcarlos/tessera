@@ -781,3 +781,137 @@ test('hub.history: has(tag) says what a node records, query flushes the buffer f
     assert.deepEqual(await n.entry.query('R1/a', T0 - 1, T0 + 1, 10), [[T0, 42, 'good']]);
     await close(n);
   }));
+
+// ------------------------------------------------------------------ review fixes (L3/L4)
+test('the "Write a store" snippet of the guide runs against the package main and registers its store', () => {
+  const mdx = fs.readFileSync(path.join(__dirname, '..', 'docs/src/content/docs/guides/tag-history.mdx'), 'utf8');
+  const section = mdx.slice(mdx.indexOf('## Write a store'));
+  const code = /```js\n([\s\S]*?)```/.exec(section)[1];
+  const mod = { exports: {} };
+  // the package name resolves to its own main (the "exports" of package.json)
+  new Function('module', 'require', code)(mod, require);
+  assert.equal(typeof mod.exports, 'function', 'a Node-RED node file: module.exports = function (RED)');
+  store.registerHistoryStore('my-store', () => null); // the snippet must replace it
+  mod.exports(fakeRED());
+  const made = store.getHistoryStore('my-store')({ userDir: '/x' });
+  assert.equal(typeof made.write, 'function');
+  assert.equal(typeof made.query, 'function');
+});
+
+test('tagId: at most 200 bytes, a readable start and a hash of the whole name; deterministic and different', () => {
+  const cjk = '設備'.repeat(15) + '/温度'; // 30+ CJK characters: 3 bytes each, 9 chars per character once encoded
+  const long = (tail) => `PLC1/${'Area/'.repeat(80)}${tail}`;
+  const ids = [cjk, long('a'), long('b'), 'x'.repeat(400), 'x'.repeat(401), 'X'.repeat(300)].map(store.tagId);
+  for (const id of ids) {
+    assert.ok(id.length <= 200, `${id.length}`);
+    assert.match(id, /^[a-z0-9_%^-]*(~[0-9a-f]{64})?$/);
+  }
+  assert.equal(new Set(ids).size, ids.length);
+  assert.equal(store.tagId(long('a')), store.tagId(long('a')));
+  assert.ok(store.tagId(long('a')).startsWith('^p^l^c1%2f^area%2f^area'), 'readable start');
+  assert.equal(store.tagId('PLC1/Level'), '^p^l^c1%2f^level'); // a short name is as before
+});
+
+// a regular file where a tag's folder should be: writing that tag fails, the others do not
+function block(dir, name) {
+  fs.mkdirSync(path.join(dir, 'tessera-history'), { recursive: true });
+  fs.writeFileSync(path.join(tagDir(dir, name)), 'in the way');
+}
+
+test('built-in write: each tag/day group on its own; a failure reports only the unwritten samples', () =>
+  scene(async (dir) => {
+    const s = store.getHistoryStore('built-in')({ userDir: dir, maxMB: 500 });
+    const cjk = '設備'.repeat(15);
+    block(dir, 'G1/bad');
+    const good = (t, v) => ({ tag: t, ts: T0, value: v, quality: 'good' });
+    const bad = { tag: 'G1/bad', ts: T0, value: 2, quality: 'good' };
+    await assert.rejects(
+      () => s.write([good('G1/a', 1), bad, good(cjk, 3), good('G1/c', 4)]),
+      (err) => {
+        assert.deepEqual(err.unwritten, [bad]);
+        return true;
+      },
+    );
+    for (const t of ['G1/a', cjk, 'G1/c']) assert.equal(lines(dayFile(dir, t, T0)).length, 1, t);
+  }));
+
+test('node: one tag that cannot be written never blocks the others, and a retry never duplicates a line', () =>
+  scene(async (dir) => {
+    block(dir, 'G2/bad');
+    const n = history({ rows: [{ tag: 'G2/*', mode: 'change' }] });
+    tag('G2/a', 1);
+    tag('G2/bad', 2);
+    tag('G2/b', 3);
+    await n.entry.flush();
+    assert.equal(n.lastStatus.fill, 'red');
+    assert.equal(n.entry.buffered(), 1); // only the unwritten one waits
+    for (let i = 0; i < 3; i++) {
+      mock.timers.tick(5000);
+      await n.entry.flush();
+    }
+    assert.equal(n.entry.buffered(), 1);
+    assert.equal(lines(dayFile(dir, 'G2/a', T0)).length, 1);
+    assert.equal(lines(dayFile(dir, 'G2/b', T0)).length, 1);
+    await close(n);
+  }));
+
+test('a closed node never arms its timer or writes again, even with a store that fails', () =>
+  scene(async () => {
+    let writes = 0;
+    store.registerHistoryStore('failing-after', () => ({
+      write: async () => {
+        writes++;
+        throw new Error('down');
+      },
+      query: async () => [],
+    }));
+    const n = history({ rows: [{ tag: 'C1/a', mode: 'change' }], store: 'failing-after' });
+    tag('C1/a', 1);
+    await close(n);
+    const after = writes;
+    assert.ok(after >= 1);
+    for (let i = 0; i < 4; i++) {
+      mock.timers.tick(5000);
+      await new Promise((r) => setImmediate(r));
+    }
+    assert.equal(writes, after);
+  }));
+
+test('the size cap never deletes a file of the current UTC day', () =>
+  scene(async (dir) => {
+    const MB = 1024 * 1024;
+    const s = store.getHistoryStore('built-in')({ userDir: dir, maxMB: 1 });
+    const t1 = seedDay(dir, 'D1/a', T0, 2 * MB);
+    const t2 = seedDay(dir, 'D1/b', T0 + 1000, MB);
+    const old = seedDay(dir, 'D1/a', T0 - DAY, MB);
+    await s.prune(0);
+    assert.equal(fs.existsSync(old), false); // yesterday's goes
+    assert.equal(fs.existsSync(t1), true);
+    assert.equal(fs.existsSync(t2), true);
+  }));
+
+test('prune only touches folders named like a tag id and files named like a real UTC date', () =>
+  scene(async (dir) => {
+    const s = store.getHistoryStore('built-in')({ userDir: dir, maxMB: 500 });
+    const root = path.join(dir, 'tessera-history');
+    const mine = (folder, file) => {
+      fs.mkdirSync(path.join(root, folder), { recursive: true });
+      fs.writeFileSync(path.join(root, folder, file), 'keep');
+      return path.join(root, folder, file);
+    };
+    const foreign = mine('my notes..', '2001-01-01.jsonl'); // not a tag id
+    const upper = mine('Plc1', '2001-01-01.jsonl'); // capitals are never in an id
+    const fake = mine(store.tagId('E1/a'), '2001-02-31.jsonl'); // not a date
+    const real = mine(store.tagId('E1/a'), '2001-02-01.jsonl');
+    const hashed = mine(store.tagId('x'.repeat(400)), '2001-01-01.jsonl'); // the long form is a tag id
+    await s.prune(T0);
+    for (const f of [foreign, upper, fake]) assert.equal(fs.existsSync(f), true, f);
+    assert.equal(fs.existsSync(real), false);
+    assert.equal(fs.existsSync(hashed), false);
+  }));
+
+test('the guide says what the review found: today is kept by the cap, a tag in two nodes is written twice', () => {
+  const mdx = fs.readFileSync(path.join(__dirname, '..', 'docs/src/content/docs/guides/tag-history.mdx'), 'utf8');
+  assert.match(mdx, /current UTC day/);
+  assert.match(mdx, /two history nodes[^.]*same tag[^.]*duplicate/i);
+});

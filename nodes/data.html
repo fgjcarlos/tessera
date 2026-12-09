@@ -531,7 +531,7 @@
   <div class="form-row node-input-rows-row"><ol id="node-input-rows-list"></ol></div>
   <div class="form-tips">The <b>deadband</b> is for <code>change</code> rows, the <b>interval</b> for <code>periodic</code> ones. A row outlined in red is ignored at deploy.</div>
   <div class="form-row"><label for="node-input-retention">Keep</label><input type="number" id="node-input-retention" style="width:90px" min="1"> <span style="opacity:.7">days</span></div>
-  <div class="form-row"><label for="node-input-maxSize">Size cap</label><input type="number" id="node-input-maxSize" style="width:90px" min="1"> <span style="opacity:.7">MB, the oldest days go first</span></div>
+  <div class="form-row"><label for="node-input-maxSize">Size cap</label><input type="number" id="node-input-maxSize" style="width:90px" min="1"> <span style="opacity:.7">MB, the oldest days go first (not today's)</span></div>
   <div class="form-row"><label for="node-input-store">Store</label><input type="text" id="node-input-store" style="width:180px" placeholder="built-in"></div>
 </script>
 
@@ -548,7 +548,7 @@
   <p>Each sample is <code>[ts, value, quality]</code>. A period in which the tag is <code>bad</code> or stale (<i>No data</i>) is recorded as a sample with that quality (<code>bad</code> or <code>stale</code>), so a trend can show the gap. A row the editor outlines in red is ignored when the flow is deployed, with a warning.</p>
   <h3>Storage</h3>
   <ul>
-    <li><b>Keep</b>: days of history, 30 by default. <b>Size cap</b>: MB for the whole history folder, 500 by default; when it is full the oldest days go first. Both delete whole day files, when the node starts and every hour. History nodes share one folder: the strictest setting wins.</li>
+    <li><b>Keep</b>: days of history, 30 by default. <b>Size cap</b>: MB for the whole history folder, 500 by default; when it is full the oldest days go first, but never a file of the current UTC day. Both delete whole day files, when the node starts and every hour. History nodes share one folder: the strictest setting wins. Two history nodes that record the same tag write every sample twice.</li>
     <li><b>Store</b>: <code>built-in</code> (default) or the name an extension package registered with <code>registerHistoryStore</code>.</li>
   </ul>
   <p>The built-in store writes <code>&lt;userDir&gt;/tessera-history/&lt;tag-id&gt;/&lt;YYYY-MM-DD&gt;.jsonl</code>, one <code>[ts, value, quality]</code> per line, UTC days. Samples are written every 5 seconds, at 500 samples, and when Node-RED stops; a hard crash loses at most that buffer. It is not meant for thousands of tags faster than once a second: use an adapter for that.</p>
