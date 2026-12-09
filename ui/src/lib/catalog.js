@@ -199,11 +199,11 @@ export const CATALOG = {
     outputs: 1,
     messages: {
       input:
-        "number → appended to the series named by msg.topic (msg.timestamp optional); [] clears; anything else (null, '', non-numeric) is never a 0: it is ignored, or with gaps on it appends a gap point (y = null, the line breaks; consecutive gaps collapse)",
+        "number → appended to the series named by msg.topic (msg.timestamp optional); [] clears; anything else (null, '', non-numeric) is never a 0: it is ignored, or with gaps on it appends a gap point (y = null, the line breaks; consecutive gaps collapse). Bound to tags (#268): the config `tags` (full tag names, plus the single `tag`) are one series each, named by the tag and fed from the tag table like a wire would (a bad or stale tag is a gap with gaps on); with `range` (1h, 8h, 24h or 7d; empty = a flow-fed chart, today's behaviour) the browser also loads that range of history over HTTP (GET <path>/history, from a tessera-history node recording the tags; a tag nobody records stays live only) on load and when the viewer picks another range or a custom one in the tile, then keeps appending the live values",
       output:
         'a CSV export (the download button, while exportable): { widget, what: "chart", count: rows written, ts: server clock }',
     },
-    props: { label: 'Chart', unit: '', window: 120, maxPoints: 500, gaps: true, exportable: true },
+    props: { label: 'Chart', unit: '', window: 120, maxPoints: 500, gaps: true, exportable: true, range: '' },
     sample: () => null,
     series: () => {
       const now = Date.now();
@@ -1430,6 +1430,29 @@ export const FIELDS = {
     { key: 'window', label: 'Time window (s)', type: 'number', group: 'Appearance', min: 10, step: 10 },
     { key: 'maxPoints', label: 'Max points', type: 'number', group: 'Behaviour', min: 10, step: 100 },
     { key: 'gaps', label: 'Draw a gap for a missing reading', type: 'toggle', group: 'Behaviour' },
+    // #268: one series per tag; with a range the tile loads that history (a tessera-history node must record the tags)
+    {
+      key: 'tags',
+      label: 'Tags',
+      type: 'tag',
+      list: true,
+      group: 'Behaviour',
+      config: true,
+      placeholder: 'e.g. PLC1/Level',
+    },
+    {
+      key: 'range',
+      label: 'History range',
+      type: 'select',
+      group: 'Behaviour',
+      options: [
+        { value: '', label: 'None (live only)' },
+        { value: '1h', label: 'Last hour' },
+        { value: '8h', label: 'Last 8 hours' },
+        { value: '24h', label: 'Last 24 hours' },
+        { value: '7d', label: 'Last 7 days' },
+      ],
+    },
     { key: 'exportable', label: 'Allow CSV export', type: 'toggle', group: 'Behaviour' },
   ],
   'state-timeline': [

@@ -69,6 +69,17 @@ function applyData(state, payload, { topic, single = false } = {}) {
 module.exports = function (RED) {
   const { hub, defineWidget, num, pick, reading } = tessera(RED);
 
+  // #268: the tags a chart follows: the list `tags` plus the single `tag` of #158 (kept: charts bound with it still work).
+  // Each tag is a series named by its full name (the tag table feeds `msg.topic` = the name).
+  const chartTags = (c) => [
+    ...new Set(
+      [...(Array.isArray(c.tags) ? c.tags : []), c.tag]
+        .filter((n) => typeof n === 'string')
+        .map((n) => n.trim())
+        .filter(Boolean),
+    ),
+  ];
+
   defineWidget('tessera-chart', {
     props: (c) => ({
       label: c.label || 'Chart',
@@ -77,7 +88,19 @@ module.exports = function (RED) {
       maxPoints: num(c.maxPoints, 2000),
       gaps: c.gaps === true, // off when missing: charts deployed before the option keep skipping a missing reading
       exportable: c.exportable !== false, // #251: the CSV download button, on by default (a node deployed before it reads on)
+      tags: chartTags(c), // #268: the browser asks the history of these (GET /<path>/history) when `range` is set
+      range: pick(c.range, ['1h', '8h', '24h', '7d'], ''), // '' = a flow-fed chart, as before: no history, no range picker
     }),
+    tags: chartTags,
+    // A bad or stale tag: with gaps on, one gap in its series (a null reading, see input). One tag keeps the veil of
+    // #158 (the tile says "No data"); with several it would hide the good ones.
+    quality(w, name, q) {
+      if (w.def.props.tags.length === 1) {
+        w.def.props.quality = q; // like hub.show: a browser opened later gets it in init
+        hub.broadcast({ t: 'props', id: w.node.id, props: { quality: q } });
+      }
+      if (q) w.receive({ payload: null, topic: name }); // input() keeps it only with gaps on
+    },
     initial: () => ({ points: [] }),
     input(msg, w) {
       // [] clears; number appends a point to series msg.topic

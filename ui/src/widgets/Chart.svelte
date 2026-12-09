@@ -14,6 +14,7 @@
   import Icon from '../lib/Icon.svelte';
   import { resolved, theme } from '../lib/theme.svelte.js';
   import { fmt } from '../lib/format.js';
+  import { RANGES, mergeHistory, loadHistory } from '../lib/chart-history.js'; // #268: with this chunk, never in the core
 
   let { w } = $props();
   let el;
@@ -22,12 +23,19 @@
   let hovering = $state(false);
 
   const timeFmt = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  const dayFmt = new Intl.DateTimeFormat(undefined, {
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
   const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
   const color = (i) => `var(--series-${(i % 6) + 1})`;
 
   // [[ts, name, y]...] -> uPlot aligned data. A null y is a real gap (uPlot breaks the line there); undefined is the hole where another series has a point (bridged).
-  function build(points) {
-    const idx = new Map();
+  // `first`: the series that always exist, in this order (a chart bound to tags: its tags, so the colours do not move when the history arrives).
+  function build(points, first = []) {
+    const idx = new Map(first.map((s, i) => [s, i]));
     for (const [, s] of points) if (!idx.has(s)) idx.set(s, idx.size);
     const xs = new Array(points.length);
     const ys = [...idx.keys()].map(() => new Array(points.length).fill(undefined));
@@ -41,6 +49,70 @@
   // The points and the x range on screen, read at click time (#251): `current` and the plot live inside the effect
   // below, which keeps this pointing at the live ones. No pan/zoom at this base, so the range is the trailing `window`.
   let readWindow = () => ({ points: [], range: {} });
+
+  // #268: a chart bound to tags with a `range` loads its history over HTTP (on load and on every range change) and
+  // keeps the live points the store collects. Those plain variables are read by the effect below (`draw`): a range
+  // change only fetches and redraws, the plot is not rebuilt. `view` is null for a flow-fed chart (the trailing `window`).
+  let view = null; // { open: a preset follows now, span (s), from, to (ms): a custom range is fixed }
+  let hist = null; // { points, loaded: tag -> time of its last row } of the last answer
+  let redraw = () => {};
+  let seq = 0; // the newest request wins
+  let hint = $state(''); // a tag with no history, or a failed request: said in the tile, the chart stays live
+  let sel = $state(null); // this browser's pick: null (the configured range), a preset or { from, to } (custom)
+  let customOpen = $state(false);
+  let cf = $state(''); // the custom range's datetime-local inputs
+  let ct = $state('');
+  const bound = $derived(!layout.active && !!RANGES[w.props.range] && !!w.props.tags?.length);
+  const active = $derived(sel ?? w.props.range);
+  const local = (ms) => new Date(ms - new Date(ms).getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+  const presets = Object.keys(RANGES);
+  function pickPreset(r) {
+    sel = r;
+    customOpen = false;
+  }
+  function toggleCustom() {
+    customOpen = !customOpen;
+    if (customOpen && !cf) [cf, ct] = [local(Date.now() - 3600e3), local(Date.now())];
+  }
+  function applyCustom() {
+    const [from, to] = [new Date(cf).getTime(), new Date(ct).getTime()];
+    if (from < to) sel = { from, to };
+  }
+  const base = () => (import.meta.env.DEV ? '/tessera/' : location.pathname.replace(/[^/]*$/, '')); // as the socket
+
+  $effect(() => {
+    if (!bound) {
+      view = hist = null;
+      hint = '';
+      redraw();
+      return;
+    }
+    const a = active;
+    const fixed = typeof a === 'object' ? a : null;
+    const now = Date.now();
+    const span = fixed ? (fixed.to - fixed.from) / 1000 : RANGES[a];
+    view = fixed ? { open: false, span, from: fixed.from, to: fixed.to } : { open: true, span };
+    hist = { points: [], loaded: new Map() };
+    redraw();
+    const mine = ++seq;
+    const tags = [...w.props.tags];
+    loadHistory({
+      base: base(),
+      tags,
+      from: fixed ? fixed.from : now - span * 1000,
+      to: fixed ? fixed.to : now,
+      width: el?.clientWidth ?? 640,
+      gaps: w.props.gaps === true,
+    }).then((r) => {
+      if (mine !== seq) return;
+      hist = r;
+      hint = r.hint;
+      redraw();
+    });
+    // a preset follows now even when no value arrives
+    const timer = fixed ? 0 : setInterval(() => redraw(), 15000);
+    return () => clearInterval(timer);
+  });
 
   // #251 (design note on #90): like the table — the helpers are imported on click, so they are their own chunks
   // and never land in the core or this widget's budget, then the node is told how many rows were written (muted
@@ -83,11 +155,13 @@
     if (!uPlot) return;
     const unit = w.props.unit;
     const windowS = w.props.window;
+    const first = bound ? [...w.props.tags] : [];
     void dark;
 
     let plot = null;
     let keys = [];
     let current = [];
+    let drawn = []; // what is on the plot: `current`, or the history and the live points together (#268)
     let raf = 0;
 
     const axis = () => ({
@@ -120,9 +194,25 @@
           legend: { show: false },
           cursor: { y: false, points: { size: 7, fill: css('--surface') }, drag: { x: false, y: false } },
           padding: [8, 4, 0, 0],
-          scales: { x: { time: true, range: (_u, min, max) => [Math.max(min, max - windowS), max] } },
+          scales: {
+            x: {
+              time: true,
+              range: (_u, min, max) => {
+                if (!view) return [Math.max(min, max - windowS), max];
+                const end = view.open ? Date.now() / 1000 : view.to / 1000;
+                return [end - view.span, end];
+              },
+            },
+          },
           axes: [
-            { ...axis(), space: 80, values: (_u, v) => v.map((x) => timeFmt.format(x * 1000)) },
+            {
+              ...axis(),
+              space: 80,
+              values: (u, v) => {
+                const f = u.scales.x.max - u.scales.x.min >= 86400 ? dayFmt : timeFmt; // a day or more: with the date
+                return v.map((x) => f.format(x * 1000));
+              },
+            },
             {
               ...axis(),
               size: 46,
@@ -164,8 +254,8 @@
 
     function refreshLatest() {
       const o = {};
-      for (let i = current.length - 1; i >= 0 && Object.keys(o).length < keys.length; i--) {
-        const [, s, y] = current[i];
+      for (let i = drawn.length - 1; i >= 0 && Object.keys(o).length < keys.length; i--) {
+        const [, s, y] = drawn[i];
         if (!(s in o)) o[s] = y;
       }
       latest = o;
@@ -173,17 +263,27 @@
 
     function draw() {
       raf = 0;
-      const b = build(current);
+      drawn =
+        view && hist
+          ? mergeHistory(hist.points, current, { ...windowMs(), loaded: hist.loaded, open: view.open })
+          : current;
+      const b = build(drawn, first);
       if (!plot || b.keys.join() !== keys.join()) create(b.keys);
       plot.setData(b.data);
       if (!hovering) refreshLatest();
     }
 
-    readWindow = () => ({ points: current, range: plot ? { min: plot.scales.x.min, max: plot.scales.x.max } : {} });
+    // the window as ms: a preset's moves with the clock, a custom range's is fixed
+    const windowMs = () => ({ from: view.open ? Date.now() - view.span * 1000 : view.from, to: view.to });
+    redraw = () => {
+      if (!raf) raf = requestAnimationFrame(draw);
+    };
+
+    readWindow = () => ({ points: drawn, range: plot ? { min: plot.scales.x.min, max: plot.scales.x.max } : {} });
 
     const unsub = subscribe(w.id, (pts) => {
       current = pts;
-      if (!raf) raf = requestAnimationFrame(draw);
+      redraw();
     });
 
     const ro = new ResizeObserver(() => plot?.setSize({ width: el.clientWidth, height: el.clientHeight }));
@@ -191,6 +291,7 @@
 
     return () => {
       unsub();
+      redraw = () => {};
       ro.disconnect();
       cancelAnimationFrame(raf);
       plot?.destroy();
@@ -202,6 +303,35 @@
   <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
     <span class="truncate text-[13px] font-medium text-muted" data-inline="label">{w.props.label}</span>
     <div class="flex flex-wrap items-center gap-x-4 gap-y-1">
+      {#if bound}
+        <!-- #268: the range of this browser: four presets and a custom one; the choice is not stored nor sent to the flow -->
+        <div class="flex items-center" role="group" aria-label="Time range">
+          {#each presets as r (r)}
+            <button
+              type="button"
+              class="rg-btn"
+              class:on={active === r}
+              aria-pressed={active === r}
+              data-fs
+              onclick={() => pickPreset(r)}
+            >
+              <span>{r}</span>
+            </button>
+          {/each}
+          <button
+            type="button"
+            class="rg-btn"
+            class:on={typeof active === 'object'}
+            aria-pressed={typeof active === 'object'}
+            aria-expanded={customOpen}
+            data-fs
+            onclick={toggleCustom}
+          >
+            <span>Custom</span>
+          </button>
+        </div>
+        {#if hint}<span class="rg-hint truncate text-xs" role="status" title={hint}>{hint}</span>{/if}
+      {/if}
       {#each names as n, i (n)}
         <span class="flex items-center gap-1.5 text-xs">
           <span class="h-0.5 w-3 rounded-full" style:background={color(i)}></span>
@@ -238,6 +368,16 @@
       {/if}
     </div>
   </div>
+  {#if bound && customOpen}
+    <div class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
+      <label class="flex items-center gap-1.5">
+        From <input type="datetime-local" class="rg-input" bind:value={cf} onchange={applyCustom} />
+      </label>
+      <label class="flex items-center gap-1.5">
+        To <input type="datetime-local" class="rg-input" bind:value={ct} onchange={applyCustom} />
+      </label>
+    </div>
+  {/if}
   <div bind:this={el} class="mt-2 min-h-0 flex-1"></div>
 </div>
 
@@ -272,6 +412,51 @@
   .csv-export-btn:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: -6px;
+  }
+  /* #268: range buttons, a 44 px hit area around a ~28 px pill like the export button */
+  .rg-btn {
+    position: relative;
+    height: 44px;
+    margin: -7px 0;
+    padding: 0 9px;
+    color: var(--muted);
+    font-size: 12px;
+  }
+  .rg-btn::before {
+    position: absolute;
+    inset: 7px 1px;
+    border-radius: var(--r-8);
+    content: '';
+  }
+  .rg-btn span {
+    position: relative;
+  }
+  .rg-btn:hover {
+    color: var(--fg);
+  }
+  .rg-btn:hover::before {
+    background: var(--surface-3);
+  }
+  .rg-btn.on {
+    color: var(--accent);
+  }
+  .rg-btn.on::before {
+    background: var(--accent-soft);
+  }
+  .rg-btn:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -4px;
+  }
+  .rg-hint {
+    max-width: 16rem;
+    color: var(--warn);
+  }
+  .rg-input {
+    padding: 2px 6px;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--r-8);
+    background: var(--surface-2);
+    color: var(--fg);
   }
   :global(.uplot),
   :global(.uplot *) {

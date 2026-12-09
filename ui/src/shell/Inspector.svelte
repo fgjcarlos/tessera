@@ -169,6 +169,31 @@
         oninput={(e) => setField(ids, f.key, e.currentTarget.value)}
         onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
       />
+    {:else if f.type === 'tag' && f.list}
+      <!-- a chart's tags (#268): one picker per tag and an empty one to add the next -->
+      {@const list = Array.isArray(v) ? v : []}
+      {#if v === MIXED}
+        <p class="note">Select one widget to edit its tags.</p>
+      {:else}
+        {#each [...list, ''] as t, i (i)}
+          <div class="sig">
+            <TagPicker
+              value={t}
+              placeholder={i === list.length ? (list.length ? 'add a tag' : (f.placeholder ?? '')) : ''}
+              label="{f.label} {i + 1}"
+              scope="{ids.join()}:{i}"
+              onfocus={startEdit}
+              onblur={stopEdit}
+              oninput={(value) => {
+                const next = list.slice();
+                next[i] = value;
+                while (next.at(-1) === '') next.pop(); // an emptied middle one stays blank: the runtime ignores it
+                setField(ids, f.key, next);
+              }}
+            />
+          </div>
+        {/each}
+      {/if}
     {:else if f.type === 'tag'}
       <TagPicker
         value={shown(v)}

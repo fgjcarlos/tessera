@@ -32,6 +32,8 @@
       maxPoints: { value: 2000 },
       gaps: { value: true },
       exportable: { value: true },
+      tags: { value: [] },
+      range: { value: '' },
     },
     inputs: 1,
     outputs: 1,
@@ -43,6 +45,25 @@
     },
     oneditprepare: function () {
       commonRows(this);
+      // #268: the tags of the chart, one series each (a row is a Tag field with the known tags to pick from)
+      const $list = $('#node-input-tags-list');
+      let n = 0; // unique ids for the tag fields: tagField looks its input up by id
+      $list.css('min-height', '60px').editableList({
+        sortable: true,
+        removable: true,
+        addButton: 'tag',
+        addItem: function (row, i, t) {
+          const id = 'node-input-chart-tag-' + n++;
+          $('<input type="text" class="chart-tag" style="width:100%">').attr('id', id).val(typeof t === 'string' ? t : '').appendTo(row);
+          window.TesseraEditor.tagField(id);
+        },
+      });
+      $list.editableList('height', 0).closest('.red-ui-editableList-container').css('height', 'auto');
+      (this.tags || []).forEach(function (t) { $list.editableList('addItem', t); });
+    },
+    oneditsave: function () {
+      // rows left empty are dropped
+      this.tags = $('#node-input-tags-list').editableList('items').map(function () { return $(this).find('.chart-tag').val().trim(); }).get().filter(Boolean);
     },
   });
 
@@ -217,6 +238,9 @@
   <div class="form-row"><label for="node-input-unit">Unit</label><input type="text" id="node-input-unit"></div>
   <div class="form-row"><label>Window</label><input type="number" id="node-input-window" style="width:80px"> s, max <input type="number" id="node-input-maxPoints" style="width:80px"> points</div>
   <div class="form-row"><label>&nbsp;</label><label for="node-input-gaps" style="width:auto"><input type="checkbox" id="node-input-gaps" style="width:auto"> Draw a gap for a missing reading</label></div>
+  <div class="form-row"><label for="node-input-range">History</label><select id="node-input-range" style="width:180px"><option value="">None (live only)</option><option value="1h">Last hour</option><option value="8h">Last 8 hours</option><option value="24h">Last 24 hours</option><option value="7d">Last 7 days</option></select></div>
+  <div class="form-row" style="margin-bottom:0"><label>Tags</label></div>
+  <div class="form-row"><ol id="node-input-tags-list"></ol></div>
   <div class="form-row"><label>&nbsp;</label><label for="node-input-exportable" style="width:auto"><input type="checkbox" id="node-input-exportable" style="width:auto"> Allow CSV export</label></div>
   <div data-tessera-rows></div>
 </script>
@@ -224,6 +248,9 @@
 <script type="text/html" data-help-name="tessera-chart">
   <p>Line chart. Each <code>msg.payload</code> number is appended to the series named by <code>msg.topic</code>.
   A reading is a finite number or a numeric string; anything else (<code>null</code>, <code>''</code>, <code>true</code>, <code>'abc'</code>, <code>Infinity</code>) is never drawn as 0: it is ignored, or, with <i>Draw a gap for a missing reading</i>, it appends a gap (the line breaks there; consecutive gaps count as one). Charts deployed before that option existed keep ignoring it. Send <code>[]</code> to clear. <code>msg.ui</code> overrides props.</p>
+  <h3>Bound to tags</h3>
+  <p><i>Tags</i> (full names, e.g. <code>PLC1/Level</code>) make one series per tag, named by the tag and fed from the tag table: no wire needed. A bad or stale tag draws a gap (with <i>Draw a gap</i> on). The single <i>Tag</i> field still works and adds one more.</p>
+  <p>With a <i>History</i> range (hour, 8 hours, 24 hours, 7 days) the tile shows a range picker (the four ranges and a custom one; each browser picks its own) and loads that range from the history over HTTP, on load and when the range changes, then keeps adding live values. The tags must be recorded by a <code>tessera-history</code> node; a tag that is not stays live only and the tile says so. Empty = a flow-fed chart, as before.</p>
   <p>With <i>Allow CSV export</i> on, the header has a download button. Each export also sends <code>{ widget, what, count, ts }</code> as <code>msg.payload</code> (<code>count</code> = rows written, <code>ts</code> = the server's clock) with <code>msg._client.id</code> of the browser.</p>
 </script>
 
