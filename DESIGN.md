@@ -550,7 +550,8 @@ Los cuatro estados de inspiración ISA-18.2 ya son los campos `ack` y `cleared` 
 - **Calidad:**
   - Un tag `bad` o `stale` nunca normaliza ni activa una alarma de proceso. Sus reglas conservan su estado, y el nodo
     levanta una **alarma de comunicación** por tag, `<tag>:comm`, con prioridad 2 y el texto "`<tag>`: no data" o "bad
-    quality". Se normaliza cuando llega un valor `good`; ese valor se juzga normalmente.
+    quality". Se normaliza con el siguiente valor que no sea `bad` (`good` o `uncertain`, que se juzga); ese valor se juzga
+    normalmente.
   - La calidad `uncertain` se juzga, pero el texto de la alarma lleva "(uncertain)".
 - **Reinicio:** los valores de los tags no se persisten (#158). Una regla no emite ningún juicio hasta que su tag recibe un
   valor tras el arranque. El estado de las alarmas sí sobrevive gracias a #83 (punto 5), así que una alarma que estaba

@@ -390,6 +390,6 @@
     <dd>The node's <b>Topic</b>, or the tag name when it is empty.</dd>
   </dl>
   <h3>Details</h3>
-  <p>A tag with <code>bad</code> quality (or one that went stale: <i>No data</i>) is not judged: its alarms keep their state. <code>uncertain</code> quality is judged. After a redeploy the current value of each tag is judged at once.</p>
+  <p>A tag with <code>bad</code> quality (or one that went stale: <i>No data</i>) is not judged: its alarms keep their state. It raises one communication alarm instead, <code>&lt;tag&gt;:comm</code> with priority 2 and the text "<i>tag</i>: bad quality" or "<i>tag</i>: no data", cleared by the next value that is not bad. A pending on-delay is cancelled and starts again with the next value. <code>uncertain</code> quality is judged, with "(uncertain)" in the alarm text. After a redeploy the current value of each tag is judged at once.</p>
   <p>The alarms (active and history, the shape the alarm list uses) are kept across a Node-RED restart like a widget's last value: <b>Keep alarms after restart</b> is <i>Default (dashboard)</i>, which follows the setting of the dashboard, or <i>Keep</i> / <i>Don't keep</i> for this node. An alarm that was active stays active after a restart.</p>
 </script>
