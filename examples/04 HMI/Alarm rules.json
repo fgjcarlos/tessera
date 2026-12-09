@@ -155,6 +155,25 @@
     "z": "ex_halr_tab"
   },
   {
+    "id": "ex_halr_hist",
+    "type": "tessera-history",
+    "name": "HALR1 history",
+    "rows": [
+      {
+        "tag": "HALR1/*",
+        "mode": "change",
+        "deadband": "",
+        "interval": ""
+      }
+    ],
+    "retention": 30,
+    "maxSize": 500,
+    "store": "built-in",
+    "x": 640,
+    "y": 280,
+    "z": "ex_halr_tab"
+  },
+  {
     "id": "ex_halr_led",
     "type": "tessera-status",
     "page": "ex_halr_page",

@@ -1,0 +1,89 @@
+---
+title: Tag history
+description: "Record tag values over time: the tessera-history node, change and periodic rows, the built-in on-disk store with retention and a size cap, and how an extension package adds its own store."
+---
+
+A tag holds the value a device has **now**. With **tag history** you say once which tags to keep, and the `tessera-history` node records them over time: nothing to wire, nothing to write in a function node.
+
+Like [alarm rules](/tessera/guides/alarm-rules/), it works on [tags](/tessera/guides/tags/) **by name**: there is **no wire between `tessera-tags` and the history node**. The node has no input and no output; its status shows what it is doing.
+
+```
+[driver] ──► [tessera-tags  name: "PLC1"]        (tags: PLC1/Tank1_Level, …)
+                                   ·  no wire: the history node watches the tags by name
+[tessera-history  PLC1/*]  ──►  <userDir>/tessera-history/…
+```
+
+The package ships the example **Alarm rules** (*Import → Examples → 04 HMI*): it has a history node that records every `HALR1/*` tag.
+
+## The rows
+
+One row per tag, in the *Data* set's **tag history** node.
+
+| Field | Meaning |
+|---|---|
+| **Tag** | A full tag name (`PLC1/Tank1_Level`), or a prefix that ends in `/*` (`PLC1/*`): every tag that starts with `PLC1/`, those created after the deploy too. |
+| **Mode** | `change` (default) records a sample when the value changes. `periodic` records the current value every *interval*. |
+| **Deadband** | `change` only. A number is recorded only when it moves **more than** this from the last recorded value; blank or `0` records every change. A value that is not a number records every change. |
+| **Interval** | `periodic` only: seconds, at least 1 (blank = 10). |
+
+A tag matched by two rows uses the exact tag row, then the longest prefix, so one tag is never recorded twice. A row the editor outlines in red (no tag, a `*` that is not the final `/*`, unknown mode, deadband below 0, interval below 1, a second row for the same tag) is ignored at deploy, with a warning.
+
+The deadband is compared with the last value **recorded**, not the last one seen, so a slow ramp of small steps still produces samples.
+
+On the node itself:
+
+| Field | Default | Meaning |
+|---|---|---|
+| **Keep** | 30 days | History older than this is deleted. |
+| **Size cap** | 500 MB | When the history folder is bigger than this, the oldest days go first. |
+| **Store** | `built-in` | The built-in store, or the name an extension package registered ([below](#write-a-store)). |
+
+## What is recorded
+
+Each sample is `[ts, value, quality]`: the time in ms, the value as JSON and the quality: `good`, `uncertain`, `bad` or `stale`. A period in which a tag is `bad` or stale (*No data*) is recorded as a sample with that quality, so a trend can show the **gap** instead of drawing a line across it. When the value comes back, that is a sample too.
+
+A tag that already has a value when the node starts (a redeploy) is recorded at once, so the line goes on.
+
+## The built-in store
+
+It needs no dependency and no connection, works offline and survives restarts. It appends [JSON lines](https://jsonlines.org/) to the Node-RED user directory:
+
+```
+<userDir>/tessera-history/<tag-id>/<YYYY-MM-DD>.jsonl      one [ts, value, quality] per line, UTC days
+```
+
+- One folder per tag, so reading one tag for a week opens only that tag's seven files.
+- `tag-id` is the tag name made safe for a file name: lowercase letters, digits, `_` and `-` as they are, a capital letter as `^` and its lowercase letter, anything else as `%xx` for each byte of its UTF-8. `PLC1/Tank1_Level` is `^p^l^c1%2f^tank1_^level`. A name whose id would pass 200 bytes (a file name is limited to 255) keeps a readable start, then `~` and the SHA-256 of the whole name. Two names never share an id, not even on a disk that ignores case.
+- Samples wait in memory and are **appended every 5 seconds, or at 500 samples, and when Node-RED stops**. A hard crash loses at most that buffer.
+- Retention and the size cap run **when Node-RED starts and every hour**. They delete **whole day files** only, so no file is ever rewritten; the size cap deletes the oldest day first, across all tags, but **never a file of the current UTC day**: today's history can go over the cap until midnight. They touch only `<tag-id>/<YYYY-MM-DD>.jsonl` files. Several history nodes share the folder: the strictest setting wins. If two history nodes record the same tag, both write into the same file, so every line is duplicated: give a tag to one node.
+
+It is built for a plant's worth of tags at seconds-to-minutes rates, not for thousands of tags faster than once a second: use a store from an extension for those.
+
+## If the store fails
+
+The error shows in the node's status (red) and in the log once. The samples wait in a memory buffer of **at most 10 000**; when it is full the **oldest** are dropped first, so a long outage costs old samples, never memory. A tag that cannot be written (say its folder is blocked) does not hold back the others: the built-in store writes each tag and day on its own and only what it could not write waits. The store is tried again every 5 seconds and the status goes back to green when a write works. Samples still in the buffer when Node-RED stops while the store is failing are lost; a stopped node does not try again. A store whose `write` fails after storing part of the batch can say what is left by throwing an error with `unwritten` (an array of those samples): only they are kept.
+
+## Write a store
+
+An extension package adds a store through the [public API](/tessera/guides/widget-package/), the same one that registers widgets. The built-in store is registered the same way.
+
+```js
+// my-package/store.js (a Node-RED node file, like a widget package)
+module.exports = function (RED) {
+  const { registerHistoryStore } = require('@fgjcarlos/node-red-tessera')(RED);
+
+  registerHistoryStore('my-store', (options) => ({
+    // options: { userDir, retentionDays, maxMB }
+    write(samples) {},               // [{ tag, ts, value, quality }], batched; may return a promise
+    query(tag, from, to, points) {}, // → Promise<[ts, value, quality][]> in [from, to] ms, oldest first
+    prune(before) {},                // optional: delete what is older than `before` (ms)
+  }));
+};
+```
+
+- `name`: a lowercase letter, then lowercase letters, digits and dashes. `built-in` is reserved; registering a name again replaces it.
+- `write` throws or rejects when the store is down: the node keeps the batch and tries again ([above](#if-the-store-fails)).
+- `query` returns **at most `points` rows** for a numeric tag, reduced to the **minimum and maximum of each interval** (so a spike survives) plus the first `bad` or `stale` sample of it (so a gap does). A tag whose values are not numbers (a state) returns every change, unreduced.
+- `prune(before)` is called when the node starts and every hour with `now − Keep`. A store that keeps its own retention can leave it out.
+
+Put `my-store` in the node's **Store** field and the node uses it.

@@ -22,7 +22,7 @@ test('every catalog widget is in its category set, in the runtime and the editor
   const { CATALOG, nodeSet } = await import('../ui/src/lib/catalog.js');
   const expected = Object.fromEntries(Object.keys(sets).map((s) => [s, []]));
   expected.tessera.push('tessera-base', 'tessera-page', 'tessera-tags');
-  expected['tessera-data'].push('tessera-alarm-rules'); // not a widget: no catalog entry (#262)
+  expected['tessera-data'].push('tessera-alarm-rules', 'tessera-history'); // not widgets: no catalog entry (#262, #266)
   for (const type of Object.keys(CATALOG)) {
     assert.ok(expected[nodeSet(type)], `${type}: set ${nodeSet(type)} is not in package.json`);
     expected[nodeSet(type)].push(`tessera-${type}`);

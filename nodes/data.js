@@ -2,7 +2,9 @@
 // Node set `tessera-data`: table, alarm list.
 // See nodes/lib/hub.js for the shared hub and widget factory.
 
+const { isDeepStrictEqual } = require('node:util');
 const tessera = require('./lib/hub');
+const historyStores = require('./lib/history-store');
 
 // ------------------------------------------------------------ alarm list
 // Alarms follow the usual HMI life cycle (ISA-18.2): raised → acknowledged
@@ -140,6 +142,46 @@ function judge(rule, value, raised) {
   if (rule.when === '>=') return v >= limit;
   if (rule.when === '<') return v < limit;
   return v <= limit;
+}
+
+// ------------------------------------------------------------ tag history (#266)
+const DAY = 864e5;
+const HISTORY_FLUSH_MS = 5000; // the buffer is written every 5 s...
+const HISTORY_FLUSH_AT = 500; // ...or at 500 samples
+const HISTORY_BUFFER_MAX = 10000; // what waits in memory while a store fails: the oldest samples go first
+
+/**
+ * History rows as the editor saves them → { rows, rejected: [{ row, reason }] }. A row is { tag, prefix, mode, deadband,
+ * interval }; for a `prefix/*` row `tag` is the prefix with its slash and `prefix` is true. The first row of a tag wins.
+ */
+function cleanRows(list) {
+  const rows = [];
+  const rejected = [];
+  const seen = new Set();
+  (Array.isArray(list) ? list : []).forEach((r, i) => {
+    const reject = (reason) => rejected.push({ row: i + 1, reason });
+    if (!r || typeof r !== 'object') return reject('not a row');
+    let tag = typeof r.tag === 'string' ? r.tag.trim() : '';
+    if (!tag) return reject('no tag');
+    const prefix = tag.endsWith('/*');
+    if (prefix) tag = tag.slice(0, -1);
+    if (prefix && tag.length < 2) return reject('no prefix before /*');
+    if (tag.includes('*')) return reject('a * is only allowed as the last /*');
+    const mode = typeof r.mode === 'string' && r.mode.trim() ? r.mode.trim() : 'change';
+    if (mode !== 'change' && mode !== 'periodic') return reject(`unknown mode "${mode}"`);
+    const deadband = ruleNumber(r.deadband, 0);
+    if (!(deadband >= 0)) return reject('the deadband is not a number \u2265 0');
+    let interval = ruleNumber(r.interval, 10);
+    if (!(interval >= 1)) {
+      if (mode === 'periodic') return reject('the interval is not a number \u2265 1 (seconds)');
+      interval = 10;
+    }
+    const key = `${prefix}:${tag}`;
+    if (seen.has(key)) return reject(`a second row for ${tag}${prefix ? '*' : ''}`);
+    seen.add(key);
+    rows.push({ tag, prefix, mode, deadband, interval });
+  });
+  return { rows, rejected };
 }
 
 module.exports = function (RED) {
@@ -330,6 +372,197 @@ module.exports = function (RED) {
   }
   RED.nodes.registerType('tessera-alarm-rules', AlarmRulesNode);
 
+  // Tag history (#266): not a widget. The samples come from the hub's setTag hook (by name, or by prefix for a `prefix/*`
+  // row, tags created later included) or, for a periodic row, from a timer that reads the tag table. They wait in a
+  // buffer and go to the store in batches: every 5 s, at 500 samples and when the node closes.
+  function HistoryNode(config) {
+    RED.nodes.createNode(this, config);
+    const node = this;
+    const { rows, rejected } = cleanRows(config.rows);
+    if (rejected.length)
+      node.warn(
+        `tessera-history: ${rejected.length} row${rejected.length > 1 ? 's' : ''} ignored (row ${rejected[0].row}: ${rejected[0].reason})`,
+      );
+    const positive = (v, d) => (num(v, d) > 0 ? num(v, d) : d);
+    const retentionDays = positive(config.retention, 30);
+    const maxMB = positive(config.maxSize, 500);
+    const storeName = config.store || 'built-in';
+    const red = (text) => node.status({ fill: 'red', shape: 'ring', text });
+
+    const factory = historyStores.getHistoryStore(storeName);
+    if (!factory) return red(`store "${storeName}" is not registered`);
+    let store;
+    try {
+      store = factory({ userDir: RED.settings.userDir, retentionDays, maxMB });
+      if (!store || typeof store.write !== 'function' || typeof store.query !== 'function')
+        throw new Error('the store needs write() and query()');
+    } catch (err) {
+      return red(`store: ${(err && err.message) || err}`);
+    }
+
+    // exact rows by tag, prefix rows longest first: an exact row beats a prefix, the longest prefix wins
+    const exact = new Map(rows.filter((r) => !r.prefix).map((r) => [r.tag, r]));
+    const prefixes = rows.filter((r) => r.prefix).sort((a, b) => b.tag.length - a.tag.length);
+    const rowFor = (name) => exact.get(name) || prefixes.find((r) => name.startsWith(r.tag));
+    const qualityOf = (tag) => (tag.stale ? 'stale' : tag.quality);
+
+    // ---- buffer
+    let buf = [];
+    let timer = null;
+    let busy = null; // the write in flight
+    let failing = null; // the last write error, until a write works
+    let closed = false; // a closed node writes its last batch and nothing else
+    const showStatus = () =>
+      node.status(
+        failing
+          ? {
+              fill: 'red',
+              shape: 'ring',
+              text: `store: ${String((failing && failing.message) || failing).slice(0, 60)} (${buf.length} buffered${buf.length >= HISTORY_BUFFER_MAX ? ', dropping the oldest' : ''})`,
+            }
+          : { fill: 'green', shape: 'dot', text: `${rows.length} row${rows.length === 1 ? '' : 's'}` },
+      );
+    const arm = () => {
+      if (timer || closed) return;
+      timer = setTimeout(flush, HISTORY_FLUSH_MS);
+      timer.unref();
+    };
+    function flush() {
+      clearTimeout(timer);
+      timer = null;
+      if (busy) return busy; // the next batch goes when this one is done
+      if (!buf.length) return Promise.resolve();
+      const batch = buf;
+      buf = [];
+      busy = Promise.resolve()
+        .then(() => store.write(batch))
+        .then(
+          () => {
+            if (failing) {
+              failing = null;
+              showStatus();
+            }
+          },
+          (err) => {
+            // only what the store did not write (it says so with `unwritten`), back in front of what came meanwhile, bounded
+            buf = (Array.isArray(err && err.unwritten) ? err.unwritten : batch).concat(buf).slice(-HISTORY_BUFFER_MAX);
+            if (!failing) node.warn(`tessera-history: the store failed: ${(err && err.message) || err}`);
+            failing = err || new Error('write failed');
+            showStatus();
+          },
+        )
+        .then(() => {
+          busy = null;
+          if (closed) return;
+          if (buf.length >= HISTORY_FLUSH_AT && !failing) flush();
+          else if (buf.length) arm(); // a retry after a failure goes by the timer, not at every sample
+        });
+      return busy;
+    }
+    const push = (tag, value, quality) => {
+      buf.push({ tag, ts: Date.now(), value, quality });
+      if (buf.length > HISTORY_BUFFER_MAX) buf.splice(0, buf.length - HISTORY_BUFFER_MAX);
+      if (buf.length >= HISTORY_FLUSH_AT && !failing) flush();
+      else arm();
+    };
+    const drain = async () => {
+      while (busy) await busy;
+      await flush(); // a store that fails now loses this last batch
+    };
+
+    // ---- change rows: the hub calls this for every change of value or quality of a tag it watches
+    const last = new Map(); // tag -> { value, quality } of the last sample recorded
+    const onChange = (name, tag) => {
+      const row = rowFor(name);
+      if (!row || row.mode !== 'change' || !tag.ts) return; // no value since the start: nothing to record
+      const quality = qualityOf(tag);
+      const prev = last.get(name);
+      // deadband: against the last value recorded (not the last seen), so a slow ramp still crosses it
+      const moved =
+        !prev ||
+        prev.quality !== quality ||
+        (row.deadband > 0 && Number.isFinite(tag.value) && Number.isFinite(prev.value)
+          ? Math.abs(tag.value - prev.value) > row.deadband
+          : !isDeepStrictEqual(tag.value, prev.value));
+      if (!moved) return;
+      last.set(name, { value: tag.value, quality });
+      push(name, tag.value, quality);
+    };
+    // one subscription per tag name or prefix, none under another of this node's prefixes: a change is seen once
+    const changes = rows.filter((r) => r.mode === 'change');
+    const watchedPrefixes = changes
+      .filter((r) => r.prefix && !changes.some((o) => o.prefix && o.tag !== r.tag && r.tag.startsWith(o.tag)))
+      .map((r) => r.tag);
+    const watchedNames = changes
+      .filter((r) => !r.prefix && !watchedPrefixes.some((p) => r.tag.startsWith(p)))
+      .map((r) => r.tag);
+    const subscribe = (map, key) => {
+      if (!map.has(key)) map.set(key, new Set());
+      map.get(key).add(onChange);
+    };
+    watchedNames.forEach((name) => subscribe(hub.tagWatchers, name));
+    watchedPrefixes.forEach((p) => subscribe(hub.prefixWatchers, p));
+    // a tag that has a value already (a redeploy) is recorded now, so the line goes on
+    for (const [name, tag] of hub.tags) onChange(name, tag);
+
+    // ---- periodic rows
+    const timers = rows
+      .filter((r) => r.mode === 'periodic')
+      .map((row) => {
+        const sample = (name, tag) => {
+          if (tag && tag.ts && rowFor(name) === row) push(name, tag.value, qualityOf(tag));
+        };
+        const t = setInterval(() => {
+          if (row.prefix) for (const [name, tag] of hub.tags) sample(name, tag);
+          else sample(row.tag, hub.tags.get(row.tag));
+        }, row.interval * 1000);
+        t.unref();
+        return t;
+      });
+
+    // ---- retention and size cap: the store does them, at the start and every hour
+    const entry = {
+      has: (tag) => !!rowFor(tag),
+      buffered: () => buf.length,
+      flush,
+      // the store's own retention; for the built-in one also the size cap
+      prune: () =>
+        (entry.lastPrune = Promise.resolve()
+          .then(() => store.prune && store.prune(Date.now() - retentionDays * DAY))
+          .catch((err) => node.warn(`tessera-history: pruning failed: ${(err && err.message) || err}`))),
+      // what a chart asks for (#267): what is still in the buffer is written first
+      async query(tag, from, to, points) {
+        await flush();
+        return store.query(tag, from, to, points);
+      },
+      lastPrune: null,
+    };
+    hub.history.set(node.id, entry);
+    entry.prune();
+    timers.push(setInterval(entry.prune, 3600e3));
+    timers.at(-1).unref();
+    showStatus();
+
+    node.on('close', (removed, done) => {
+      closed = true;
+      timers.forEach(clearInterval);
+      clearTimeout(timer);
+      timer = null;
+      const unsubscribe = (map, key) => {
+        const set = map.get(key);
+        set.delete(onChange);
+        if (!set.size) map.delete(key);
+      };
+      watchedNames.forEach((name) => unsubscribe(hub.tagWatchers, name));
+      watchedPrefixes.forEach((p) => unsubscribe(hub.prefixWatchers, p));
+      if (hub.history.get(node.id) === entry) hub.history.delete(node.id);
+      drain().then(() => {
+        if (done) done();
+      });
+    });
+  }
+  RED.nodes.registerType('tessera-history', HistoryNode);
+
   // Table: rows carry server-side ids (`ids`, parallel to `rows`) so a row
   // click identifies the row whatever the browser sorted or filtered.
   const TABLE_FORMATS = ['text', 'number', 'date', 'badge'];
@@ -460,3 +693,4 @@ module.exports = function (RED) {
 // For tests.
 module.exports.alarms = { applyAlarms, ackAlarms, SEVERITIES };
 module.exports.rules = { cleanRules, judge };
+module.exports.history = { cleanRows };

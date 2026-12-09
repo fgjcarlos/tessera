@@ -1,4 +1,4 @@
-<!-- ============ node set `tessera-data`: table, alarms -->
+<!-- ============ node set `tessera-data`: table, alarms, alarm rules, tag history -->
 <script type="text/javascript">
 (function () {
   // Each type is registered with a literal name and an inline definition:
@@ -44,6 +44,28 @@
     const id = tag + ':' + when + (compares ? limit : '');
     if (ids[id]) return 'a second rule ' + id;
     ids[id] = true;
+    return '';
+  }
+
+  // Tag history (#266): what is wrong with one row, or '' when it is fine. Mirrors cleanRows in data.js.
+  function historyProblem(r, seen) {
+    const num = function (v, blank) {
+      if (v === undefined || v === null || (typeof v === 'string' && v.trim() === '')) return blank;
+      return (typeof v === 'number' || typeof v === 'string') && Number.isFinite(Number(v)) ? Number(v) : NaN;
+    };
+    const tag = typeof r.tag === 'string' ? r.tag.trim() : '';
+    if (!tag) return 'no tag';
+    const prefix = tag.slice(-2) === '/*';
+    const name = prefix ? tag.slice(0, -1) : tag;
+    if (prefix && name.length < 2) return 'no prefix before /*';
+    if (name.indexOf('*') >= 0) return 'a * is only allowed as the last /*';
+    const mode = typeof r.mode === 'string' && r.mode.trim() ? r.mode.trim() : 'change';
+    if (mode !== 'change' && mode !== 'periodic') return 'unknown mode';
+    if (!(num(r.deadband, 0) >= 0)) return 'the deadband is not a number \u2265 0';
+    if (mode === 'periodic' && !(num(r.interval, 10) >= 1)) return 'the interval is not a number \u2265 1 (seconds)';
+    const key = prefix + ':' + name;
+    if (seen[key]) return 'a second row for ' + tag;
+    seen[key] = true;
     return '';
   }
 
@@ -269,6 +291,97 @@
       this.rules = readRules().filter(function (r) { return r.tag || r.limit || r.text; });
     },
   });
+
+  RED.nodes.registerType('tessera-history', {
+    category: 'tessera',
+    color: '#2dd4bf',
+    defaults: {
+      name: { value: '' },
+      rows: {
+        value: [],
+        validate: function (v) {
+          const seen = {};
+          return (v || []).every(function (r) { return !historyProblem(r, seen); });
+        },
+      },
+      retention: { value: 30, validate: function (v) { return Number(v) > 0; } },
+      maxSize: { value: 500, validate: function (v) { return Number(v) > 0; } },
+      store: { value: 'built-in' },
+    },
+    inputs: 0,
+    outputs: 0,
+    icon: 'font-awesome/fa-history',
+    paletteLabel: 'tag history',
+    label: function () {
+      return this.name || 'tag history';
+    },
+    oneditprepare: function () {
+      const $list = $('#node-input-rows-list');
+      let n = 0; // unique ids for the tag fields: tagField looks its input up by id
+      const readRows = function () {
+        return $list.editableList('items').map(function () {
+          const r = $(this);
+          return {
+            tag: r.find('.hist-tag').val().trim(),
+            mode: r.find('.hist-mode').val(),
+            deadband: r.find('.hist-deadband').val().trim(),
+            interval: r.find('.hist-interval').val().trim(),
+          };
+        }).get();
+      };
+      // a row that the runtime would ignore gets a red border and says why on hover
+      const mark = function () {
+        const seen = {};
+        const rows = readRows();
+        $list.editableList('items').each(function (i) {
+          const row = $(this);
+          const why = historyProblem(rows[i], seen);
+          const periodic = row.find('.hist-mode').val() === 'periodic';
+          row.find('.hist-deadband').prop('disabled', periodic);
+          row.find('.hist-interval').prop('disabled', !periodic);
+          row.css({ outline: why ? '1px solid var(--red-ui-form-input-border-error-color, #c00)' : '' }).attr('title', why);
+        });
+      };
+      $list.css('min-height', '60px').editableList({
+        sortable: true,
+        removable: true,
+        addButton: 'tag',
+        addItem: function (row, i, r) {
+          r = r || { mode: 'change' };
+          const id = 'node-input-hist-tag-' + n++;
+          const l1 = $('<div style="display:flex; gap:6px; align-items:center">').appendTo(row);
+          $('<input type="text" class="hist-tag" placeholder="tag or prefix/*" style="flex:1; min-width:0" title="Tag, or a prefix that ends in /*">').attr('id', id).val(r.tag || '').appendTo(l1);
+          const mode = $('<select class="hist-mode" style="width:100px" title="Mode">').appendTo(l1);
+          ['change', 'periodic'].forEach(function (m) { $('<option>').val(m).text(m).appendTo(mode); });
+          mode.val(r.mode || 'change');
+          $('<input type="text" class="hist-deadband" placeholder="deadband" style="width:80px" title="Change mode: record only when the value moves more than this (blank = every change)">').val(r.deadband == null ? '' : r.deadband).appendTo(l1);
+          $('<input type="text" class="hist-interval" placeholder="s" style="width:60px" title="Periodic mode: seconds between samples (at least 1, blank = 10)">').val(r.interval == null ? '' : r.interval).appendTo(l1);
+          row.on('input change', mark);
+          tagField(id);
+        },
+        removeItem: function () { setTimeout(mark, 0); },
+        sortItems: function () { mark(); },
+      });
+      $list.editableList('height', 0).closest('.red-ui-editableList-container').css('height', 'auto');
+      (this.rows || []).forEach(function (r) { $list.editableList('addItem', r); });
+      mark();
+    },
+    oneditsave: function () {
+      // rows left empty are dropped; the others are kept as typed, a wrong one is flagged by `validate`
+      const rows = [];
+      $('#node-input-rows-list').editableList('items').each(function () {
+        const r = $(this);
+        const row = {
+          tag: r.find('.hist-tag').val().trim(),
+          mode: r.find('.hist-mode').val(),
+          deadband: r.find('.hist-deadband').val().trim(),
+          interval: r.find('.hist-interval').val().trim(),
+        };
+        if (row.tag || row.deadband || row.interval) rows.push(row);
+      });
+      this.rows = rows;
+    },
+  });
 })();
 </script>
 
@@ -410,4 +523,35 @@
   <h3>Details</h3>
   <p>A tag with <code>bad</code> quality (or one that went stale: <i>No data</i>) is not judged: its alarms keep their state. It raises one communication alarm instead, <code>&lt;tag&gt;:comm</code> with priority 2 and the text "<i>tag</i>: bad quality" or "<i>tag</i>: no data", cleared by the next value that is not bad. A pending on-delay is cancelled and starts again with the next value. <code>uncertain</code> quality is judged, with "(uncertain)" in the alarm text. After a redeploy the current value of each tag is judged at once.</p>
   <p>The alarms (active and history, the shape the alarm list uses) are kept across a Node-RED restart like a widget's last value: <b>Keep alarms after restart</b> is <i>Default (dashboard)</i>, which follows the setting of the dashboard, or <i>Keep</i> / <i>Don't keep</i> for this node. An alarm that was active stays active after a restart.</p>
+</script>
+
+<script type="text/html" data-template-name="tessera-history">
+  <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name" placeholder="tag history"></div>
+  <div class="form-row"><label>Tags</label><span style="opacity:.7">one row per tag or <code>prefix/*</code>: mode · deadband · interval (s)</span></div>
+  <div class="form-row node-input-rows-row"><ol id="node-input-rows-list"></ol></div>
+  <div class="form-tips">The <b>deadband</b> is for <code>change</code> rows, the <b>interval</b> for <code>periodic</code> ones. A row outlined in red is ignored at deploy.</div>
+  <div class="form-row"><label for="node-input-retention">Keep</label><input type="number" id="node-input-retention" style="width:90px" min="1"> <span style="opacity:.7">days</span></div>
+  <div class="form-row"><label for="node-input-maxSize">Size cap</label><input type="number" id="node-input-maxSize" style="width:90px" min="1"> <span style="opacity:.7">MB, the oldest days go first (not today's)</span></div>
+  <div class="form-row"><label for="node-input-store">Store</label><input type="text" id="node-input-store" style="width:180px" placeholder="built-in"></div>
+</script>
+
+<script type="text/html" data-help-name="tessera-history">
+  <p>Records the value of tags over time, with no wire: it looks at the tags by name, like <i>alarm rules</i>. The built-in store keeps the history on disk, in the Node-RED user directory, and works offline.</p>
+  <h3>Tags</h3>
+  <p>One row per tag.</p>
+  <ul>
+    <li><b>Tag</b>: a full tag name (<code>PLC1/Tank1_Level</code>) or a prefix that ends in <code>/*</code> (<code>PLC1/*</code>: every tag that starts with <code>PLC1/</code>, those created after the deploy too). A tag matched by two rows uses the exact one, then the longest prefix.</li>
+    <li><b>Mode</b>: <code>change</code> (default) records a sample when the value changes; <code>periodic</code> records the current value every <b>interval</b> seconds.</li>
+    <li><b>Deadband</b> (<code>change</code>): a number is recorded only when it moves more than this from the last recorded one; blank or 0 records every change. A value that is not a number records every change.</li>
+    <li><b>Interval</b> (<code>periodic</code>): seconds, at least 1; blank = 10.</li>
+  </ul>
+  <p>Each sample is <code>[ts, value, quality]</code>. A period in which the tag is <code>bad</code> or stale (<i>No data</i>) is recorded as a sample with that quality (<code>bad</code> or <code>stale</code>), so a trend can show the gap. A row the editor outlines in red is ignored when the flow is deployed, with a warning.</p>
+  <h3>Storage</h3>
+  <ul>
+    <li><b>Keep</b>: days of history, 30 by default. <b>Size cap</b>: MB for the whole history folder, 500 by default; when it is full the oldest days go first, but never a file of the current UTC day. Both delete whole day files, when the node starts and every hour. History nodes share one folder: the strictest setting wins. Two history nodes that record the same tag write every sample twice.</li>
+    <li><b>Store</b>: <code>built-in</code> (default) or the name an extension package registered with <code>registerHistoryStore</code>.</li>
+  </ul>
+  <p>The built-in store writes <code>&lt;userDir&gt;/tessera-history/&lt;tag-id&gt;/&lt;YYYY-MM-DD&gt;.jsonl</code>, one <code>[ts, value, quality]</code> per line, UTC days. Samples are written every 5 seconds, at 500 samples, and when Node-RED stops; a hard crash loses at most that buffer. It is not meant for thousands of tags faster than once a second: use an adapter for that.</p>
+  <h3>Details</h3>
+  <p>If the store fails, the node shows the error in its status and keeps the samples in memory (at most 10 000; the oldest are dropped first) until it works again. A tag that has a value when the node starts is recorded at once.</p>
 </script>

@@ -25,6 +25,7 @@ Monta un panel de operador con datos en vivo y conecta sus widgets como nodos no
 - **Un único contrato de mensajes.** `msg.payload` fija el valor y `msg.ui` cambia cualquier propiedad en tiempo de ejecución, igual en todos los widgets.
 - **Valores por nombre.** Un nodo `tessera-tags` guarda muchos valores del PLC; los widgets se enlazan a una etiqueta en lugar de a un cable y muestran “No data” cuando una fuente deja de enviar.
 - **Alarmas sobre tags.** Un nodo `tessera-alarm-rules` activa y normaliza alarmas a partir del valor de las etiquetas (límite, banda muerta, retardo, prioridad) y avisa a tu flujo de cada cambio, sin cables.
+- **Historial de tags.** Un nodo `tessera-history` registra el valor de las etiquetas a lo largo del tiempo (al cambiar o cada cierto intervalo) en un almacén integrado en disco, con retención y tope de tamaño, o en uno que añada un paquete de extensión.
 - **Reconexión de pantallas.** Al conectarse al servidor en marcha, el navegador recibe los valores y el histórico de gráficas que conserva en memoria.
 - **Descarga inicial pequeña.** El JavaScript y el CSS iniciales tienen un límite de 50 KiB con gzip. El navegador prioriza los tipos de widget visibles y precarga los de otras páginas cuando queda libre. El constructor se carga al editar.
 - **Más de 2.400 iconos** de [Lucide](https://lucide.dev/icons), cargados bajo demanda.

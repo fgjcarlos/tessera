@@ -653,12 +653,16 @@ muestra con esa calidad, de modo que una tendencia muestra el hueco en lugar de 
 ```
 
 - Hay una carpeta por tag, así que una consulta de un tag durante una semana lee solo los días de ese tag.
-- `tag-id` es una codificación del nombre del tag apta para nombres de fichero.
+- `tag-id` es una codificación del nombre del tag apta para nombres de fichero: minúsculas, dígitos, `_` y `-` tal cual,
+  una mayúscula como `^` y su minúscula, y el resto como `%xx` por cada byte UTF-8. Un id de más de 200 bytes se queda en
+  un comienzo legible, `~` y el SHA-256 del nombre completo (un nombre de fichero admite 255). Dos nombres nunca
+  comparten id.
 - Las escrituras se **acumulan en un búfer y se añaden al final** cada 5 s, o cada 500 muestras, y se vuelcan cuando
   Node-RED se detiene.
   - Un fallo brusco pierde como mucho ese búfer. Queda documentado.
 - La retención y el tope de tamaño se ejecutan una vez por hora y cuando arranca Node-RED. Borran solo ficheros de días
-  completos, así que ningún fichero se reescribe nunca.
+  completos, así que ningún fichero se reescribe nunca. El tope de tamaño nunca borra un fichero del día UTC actual, y
+  la retención solo toca carpetas con nombre de `tag-id` y ficheros con una fecha real.
 - Funciona sin conexión, no necesita dependencias y sobrevive a los reinicios.
 - Sus límites quedan documentados: no está pensado para miles de tags a ritmos de menos de un segundo, y esas
   instalaciones deben usar un adaptador.
@@ -666,7 +670,8 @@ muestra con esa calidad, de modo que una tendencia muestra el hueco en lugar de 
 **Interfaz de adaptador**, mediante la API pública de #69:
 
 ```js
-const { registerHistoryStore } = require('@fgjcarlos/node-red-tessera'); // nodes/lib/api.js, the package main
+// dentro del fichero de nodo del paquete de extensión: module.exports = function (RED) { … }, como defineWidget
+const { registerHistoryStore } = require('@fgjcarlos/node-red-tessera')(RED); // nodes/lib/api.js, el main del paquete
 registerHistoryStore('my-store', (options) => ({
   write(samples) {},               // [{ tag, ts, value, quality }], batched
   query(tag, from, to, points) {}, // → Promise<[ts, value, quality][]>, at most `points` rows (downsampled)
@@ -676,7 +681,8 @@ registerHistoryStore('my-store', (options) => ({
 
 - El almacén integrado implementa la misma interfaz.
 - Un fallo del adaptador se registra en el estado del nodo. Las muestras se conservan en un búfer de memoria acotado, y
-  las más antiguas se descartan primero.
+  las más antiguas se descartan primero. El almacén integrado escribe cada tag y día por separado: lo que no pudo
+  escribir es lo único que espera, así que un tag con problemas no frena a los demás.
 
 ### 3. Tendencias: el gráfico se enlaza a tags
 

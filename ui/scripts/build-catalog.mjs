@@ -245,6 +245,18 @@ export async function buildCatalog() {
       persistence:
         "config `persist` (#83): '' (default) follows the dashboard default, 'yes' keeps and 'no' does not keep the alarms across a Node-RED restart; tag values are not kept, so a rule judges nothing until its tag gets a value after the start",
     },
+    history: {
+      node: 'tessera-history',
+      note: 'optional, data set, not a widget, no input, no output: records the value of tags over time (#266, part 1 of #160). It subscribes through the hub (setTag) by tag name, or by prefix for a `prefix/*` row (tags created after the deploy too), so no wire is needed. The samples are read back through the store (a chart or an HTTP route, #267)',
+      config: configOf(defaults['tessera-history']),
+      rows: 'config `rows`: [{ tag, mode, deadband, interval }] (default []). tag: a full tag name (e.g. "PLC1/Tank1_Level") or a prefix that ends in "/*" (e.g. "PLC1/*"); a tag matched by two rows uses the exact row, then the longest prefix. mode: change (default) | periodic. deadband (change): a number is recorded only when it moves more than this from the last recorded one, blank or 0 = every change, a value that is not a number records every change. interval (periodic): seconds, at least 1, blank = 10. A row that fails (no tag, a * that is not the last /*, unknown mode, deadband below 0, interval below 1 for a periodic row, a second row for the same tag) is skipped with a warning',
+      sample:
+        '[ts, value, quality]: ts in ms, quality good | uncertain | bad | stale. A bad or stale period is recorded as a sample with that quality, so a trend shows the gap. A tag that has a value when the node starts is recorded at once',
+      storage:
+        "config `retention` (days, default 30), `maxSize` (MB, default 500) and `store` ('built-in' by default, or the name an extension registered with registerHistoryStore(name, factory), taken from require('@fgjcarlos/node-red-tessera')(RED) inside its Node-RED node file, like defineWidget). The built-in store appends [ts, value, quality] lines to <userDir>/tessera-history/<tag-id>/<YYYY-MM-DD>.jsonl (UTC days; tag-id: lowercase letters, digits, _ and - as they are, a capital as ^ and its lowercase letter, anything else as %xx per UTF-8 byte; an id of more than 200 bytes is a readable start, ~ and the sha256 of the whole name). Samples are written every 5 s, at 500 samples and when the node closes. Retention and the size cap delete whole day files, the oldest first, when the node starts and every hour; the size cap never deletes a file of the current UTC day. Two history nodes that record the same tag write every sample twice",
+      adapter:
+        'registerHistoryStore(name, factory), from require("@fgjcarlos/node-red-tessera")(RED): factory({ userDir, retentionDays, maxMB }) returns { write(samples) with samples [{ tag, ts, value, quality }] (batched, may return a promise), query(tag, from, to, points) -> Promise of [ts, value, quality][] in [from, to], at most `points` rows (min and max per interval) for a numeric tag and every change for a state, prune(before) optional }. A write that fails after storing part of the batch can throw an error with `unwritten` (the samples left): only those are kept. A failing write shows on the node status and the samples wait in a memory buffer of at most 10000, the oldest dropped first',
+    },
     categories: CATEGORIES.map((c) => ({ id: c.id, label: c.label })),
     nodeSets: {
       note: 'Node-RED node sets: each can be disabled in Manage palette (except tessera, the core). A flow that uses a type from a disabled set stops every flow of the instance until the set is enabled again. A running dashboard serves /<path>/catalog.json without the disabled ones (listed in `disabled`).',
@@ -256,7 +268,7 @@ export async function buildCatalog() {
           ...Object.keys(CATALOG)
             .filter((t) => nodeSet(t) === name)
             .map((t) => `tessera-${t}`),
-          ...(name === 'tessera-data' ? ['tessera-alarm-rules'] : []),
+          ...(name === 'tessera-data' ? ['tessera-alarm-rules', 'tessera-history'] : []),
         ],
       })),
     },

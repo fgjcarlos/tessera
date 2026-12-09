@@ -25,6 +25,7 @@ Monte uma interface de operação com dados ao vivo e conecte os widgets como n�
 - **Um único contrato de mensagens.** `msg.payload` define o valor e `msg.ui` altera qualquer propriedade em tempo de execução, da mesma forma em todos os widgets.
 - **Valores por nome.** Um nó `tessera-tags` guarda muitos valores do CLP; os widgets se ligam a uma tag em vez de a um fio e mostram “No data” quando uma fonte deixa de enviar.
 - **Alarmas sobre tags.** Um nó `tessera-alarm-rules` dispara e normaliza alarmes a partir do valor das tags (limite, banda morta, atraso, prioridade) e avisa o seu fluxo a cada mudança, sem fios.
+- **Histórico de tags.** Um nó `tessera-history` regista o valor das tags ao longo do tempo (na mudança ou a cada intervalo) num armazém integrado em disco, com retenção e limite de tamanho, ou num que um pacote de extensão adicione.
 - **Reconexão de telas.** Ao se conectar ao servidor em execução, o navegador recebe os valores e o histórico dos gráficos mantidos em memória.
 - **Download inicial pequeno.** O JavaScript e o CSS iniciais têm um limite de 50 KiB com gzip. O navegador prioriza os tipos de widget visíveis e pré-carrega os de outras páginas quando está ocioso. O construtor é carregado no modo de edição.
 - **Mais de 2.400 ícones** do [Lucide](https://lucide.dev/icons), carregados sob demanda.
