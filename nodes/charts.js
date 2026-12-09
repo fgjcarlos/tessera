@@ -71,14 +71,16 @@ module.exports = function (RED) {
 
   // #268: the tags a chart follows: the list `tags` plus the single `tag` of #158 (kept: charts bound with it still work).
   // Each tag is a series named by its full name (the tag table feeds `msg.topic` = the name).
-  const chartTags = (c) => [
+  const names = (list) => [
     ...new Set(
-      [...(Array.isArray(c.tags) ? c.tags : []), c.tag]
+      list
         .filter((n) => typeof n === 'string')
         .map((n) => n.trim())
         .filter(Boolean),
     ),
   ];
+  const listed = (c) => names(Array.isArray(c.tags) ? c.tags : []); // the `tags` list alone
+  const chartTags = (c) => names([...listed(c), c.tag]);
 
   defineWidget('tessera-chart', {
     props: (c) => ({
@@ -92,14 +94,15 @@ module.exports = function (RED) {
       range: pick(c.range, ['1h', '8h', '24h', '7d'], ''), // '' = a flow-fed chart, as before: no history, no range picker
     }),
     tags: chartTags,
-    // A bad or stale tag: with gaps on, one gap in its series (a null reading, see input). One tag keeps the veil of
-    // #158 (the tile says "No data"); with several it would hide the good ones.
+    // A bad or stale tag. One tag keeps the veil of #158 (the tile says "No data"); with several it would hide the good
+    // ones. A chart with a `tags` list also gets, with gaps on, one gap in the tag's series (a null reading, see input);
+    // one bound only with the single `tag` is as before #268: the veil and nothing else.
     quality(w, name, q) {
       if (w.def.props.tags.length === 1) {
         w.def.props.quality = q; // like hub.show: a browser opened later gets it in init
         hub.broadcast({ t: 'props', id: w.node.id, props: { quality: q } });
       }
-      if (q) w.receive({ payload: null, topic: name }); // input() keeps it only with gaps on
+      if (q && listed(w.config).length) w.receive({ payload: null, topic: name }); // input() keeps it only with gaps on
     },
     initial: () => ({ points: [] }),
     input(msg, w) {

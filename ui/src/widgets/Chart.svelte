@@ -14,7 +14,7 @@
   import Icon from '../lib/Icon.svelte';
   import { resolved, theme } from '../lib/theme.svelte.js';
   import { fmt } from '../lib/format.js';
-  import { RANGES, mergeHistory, loadHistory } from '../lib/chart-history.js'; // #268: with this chunk, never in the core
+  import { RANGES, axisKind, customRange, mergeHistory, loadHistory } from '../lib/chart-history.js'; // #268: with this chunk, never in the core
 
   let { w } = $props();
   let el;
@@ -62,12 +62,18 @@
   let customOpen = $state(false);
   let cf = $state(''); // the custom range's datetime-local inputs
   let ct = $state('');
+  let badRange = $state(''); // the custom range is not valid: said in the tile instead of being ignored
   const bound = $derived(!layout.active && !!RANGES[w.props.range] && !!w.props.tags?.length);
+  // The history effect depends on these, which only change when their value does: a props message (quality, a label
+  // from msg.ui) must not fetch again and blank the history.
+  const tagKey = $derived(JSON.stringify(w.props.tags ?? []));
+  const gapsOn = $derived(w.props.gaps === true);
   const active = $derived(sel ?? w.props.range);
   const local = (ms) => new Date(ms - new Date(ms).getTimezoneOffset() * 60000).toISOString().slice(0, 16);
   const presets = Object.keys(RANGES);
   function pickPreset(r) {
     sel = r;
+    badRange = '';
     customOpen = false;
   }
   function toggleCustom() {
@@ -75,8 +81,9 @@
     if (customOpen && !cf) [cf, ct] = [local(Date.now() - 3600e3), local(Date.now())];
   }
   function applyCustom() {
-    const [from, to] = [new Date(cf).getTime(), new Date(ct).getTime()];
-    if (from < to) sel = { from, to };
+    const r = customRange(cf, ct);
+    badRange = r.hint ?? '';
+    if (r.range) sel = r.range;
   }
   const base = () => (import.meta.env.DEV ? '/tessera/' : location.pathname.replace(/[^/]*$/, '')); // as the socket
 
@@ -95,14 +102,14 @@
     hist = { points: [], loaded: new Map() };
     redraw();
     const mine = ++seq;
-    const tags = [...w.props.tags];
+    const tags = JSON.parse(tagKey);
     loadHistory({
       base: base(),
       tags,
       from: fixed ? fixed.from : now - span * 1000,
       to: fixed ? fixed.to : now,
       width: el?.clientWidth ?? 640,
-      gaps: w.props.gaps === true,
+      gaps: gapsOn,
     }).then((r) => {
       if (mine !== seq) return;
       hist = r;
@@ -209,7 +216,7 @@
               ...axis(),
               space: 80,
               values: (u, v) => {
-                const f = u.scales.x.max - u.scales.x.min >= 86400 ? dayFmt : timeFmt; // a day or more: with the date
+                const f = axisKind(!!view, u.scales.x.max - u.scales.x.min) === 'date' ? dayFmt : timeFmt;
                 return v.map((x) => f.format(x * 1000));
               },
             },
@@ -330,7 +337,9 @@
             <span>Custom</span>
           </button>
         </div>
-        {#if hint}<span class="rg-hint truncate text-xs" role="status" title={hint}>{hint}</span>{/if}
+        {#if badRange || hint}
+          <span class="rg-hint truncate text-xs" role="status" title={badRange || hint}>{badRange || hint}</span>
+        {/if}
       {/if}
       {#each names as n, i (n)}
         <span class="flex items-center gap-1.5 text-xs">

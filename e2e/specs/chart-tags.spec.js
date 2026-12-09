@@ -185,3 +185,51 @@ test('the builder inspector lists the chart tags with an empty picker to add one
   await expect(inspector.getByLabel('Tags 3')).toHaveCount(0);
   await builder.close();
 });
+
+test('an end that is empty or a From that is not before the To shows a hint, and a valid range clears it', async ({
+  page,
+  request,
+}) => {
+  await recorded(request);
+  await page.goto('/tessera/#/chart-tags');
+  const tile = cell(page);
+  await expect(tile.locator('canvas')).toHaveCount(1);
+  await tile.getByRole('button', { name: 'Custom' }).click();
+  const hint = tile.getByRole('status');
+  await expect(hint).toHaveCount(0);
+  await tile.getByLabel('From').fill('');
+  await expect(hint).toHaveText('Pick a From date before the To date');
+  await tile.getByLabel('From').fill('2099-01-01T00:00'); // after the To
+  await expect(hint).toHaveText('Pick a From date before the To date');
+  await expect(tile.getByRole('button', { name: '1h', exact: true })).toHaveAttribute('aria-pressed', 'true'); // nothing changed
+  const asked = page.waitForRequest(isHistory);
+  await tile.getByLabel('From').fill(new Date(Date.now() - 2 * 3600e3).toISOString().slice(0, 16));
+  await asked;
+  await expect(hint).toHaveCount(0);
+});
+
+test('a props update (quality, msg.ui) does not fetch the history again nor blank it', async ({ page, request }) => {
+  await recorded(request);
+  let asked = 0;
+  page.on('request', (r) => isHistory(r) && query(r).tag === 'CT/Level' && asked++); // the other chart asks for its own tag
+  const loaded = page.waitForResponse((r) => isHistory(r.request()) && r.ok());
+  await page.goto('/tessera/#/chart-tags');
+  await loaded;
+  const rows = (await exported(page)).length;
+  expect(rows).toBeGreaterThanOrEqual(30);
+  expect(asked).toBe(1);
+
+  await inject(request, 'e2e_ct_bad'); // a props message: quality
+  await expect(cell(page).locator('.nodata')).toBeVisible();
+  await inject(request, 'e2e_ct_one'); // and back
+  await expect(cell(page).locator('.nodata')).toHaveCount(0);
+  await inject(request, 'e2e_ct_ui'); // a props message: msg.ui
+  try {
+    await expect(cell(page)).toContainText('Renamed');
+    await new Promise((r) => setTimeout(r, 500)); // a fetch started by the updates would be on its way
+    expect(asked, 'no new request').toBe(1);
+    expect((await exported(page)).length, 'the history is still there').toBeGreaterThanOrEqual(rows);
+  } finally {
+    await inject(request, 'e2e_ct_ui_back'); // the shared flow keeps its label
+  }
+});

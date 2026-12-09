@@ -179,7 +179,7 @@
           <div class="sig">
             <TagPicker
               value={t}
-              placeholder={i === list.length ? (list.length ? 'add a tag' : (f.placeholder ?? '')) : ''}
+              placeholder={i < list.length ? '' : list.length ? 'add a tag' : (f.placeholder ?? '')}
               label="{f.label} {i + 1}"
               scope="{ids.join()}:{i}"
               onfocus={startEdit}

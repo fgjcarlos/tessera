@@ -154,6 +154,38 @@ test('quality: with gaps on a bad or stale tag appends one gap point (the line b
   );
 });
 
+test('PRESERVE: a chart with only the single `tag` gets no gap on bad quality (the veil only), with gaps on or off', async () => {
+  for (const gaps of [true, false]) {
+    const w = chart({ tag: 'PLC1/SQ', gaps });
+    await input(tags, { payload: { SQ: 1 } });
+    sent = [];
+    await input(tags, { payload: { SQ: 1 }, quality: 'bad' });
+    assert.deepEqual(appended(w), [], `gaps ${gaps}: nothing appended`);
+    assert.equal(widget(w).def.props.quality, 'bad', 'the veil of #158');
+    assert.deepEqual(
+      sent.filter((m) => m.id === w.id),
+      [{ t: 'props', id: w.id, props: { quality: 'bad' } }],
+      'one props message, nothing else',
+    );
+    await input(tags, { payload: { SQ: 1 }, quality: 'good' });
+    assert.equal(widget(w).def.props.quality, null);
+  }
+});
+
+test('quality: the gap is for a chart with a `tags` list, even when it holds one tag; the veil stays with one tag', async () => {
+  const w = chart({ tags: ['PLC1/LQ'], gaps: true });
+  await input(tags, { payload: { LQ: 1 } });
+  sent = [];
+  await input(tags, { payload: { LQ: 1 }, quality: 'bad' });
+  assert.deepEqual(pairs(appended(w)), [['PLC1/LQ', null]]);
+  assert.equal(widget(w).def.props.quality, 'bad');
+  const both = chart({ tag: 'PLC1/LA', tags: ['PLC1/LB'], gaps: true });
+  await input(tags, { payload: { LA: 1, LB: 1 } });
+  sent = [];
+  await input(tags, { payload: { LA: 1 }, quality: 'bad' });
+  assert.deepEqual(pairs(appended(both)), [['PLC1/LA', null]], 'a list plus the single tag: gaps as for a list');
+});
+
 // ------------------------------------------------------------------ browser logic
 
 const lib = () => import('../ui/src/lib/chart-history.js');
@@ -203,6 +235,50 @@ test('historyPoints: rows become [ts, tag, y]; bad and stale are one gap with ga
     [4, 'T', 13],
     [7, 'T', 14],
   ]);
+});
+
+test('historyPoints: a numeric string is a reading, as on the live path; other text, empty and booleans are not', async () => {
+  const { historyPoints } = await lib();
+  const r = [
+    [1, '12.5', 'good'],
+    [2, ' 7 ', 'good'],
+    [3, '', 'good'],
+    [4, 'abc', 'good'],
+    [5, true, 'good'],
+    [6, '1e3', 'good'],
+    [7, Infinity, 'good'],
+  ];
+  assert.deepEqual(historyPoints('T', r, true), [
+    [1, 'T', 12.5],
+    [2, 'T', 7],
+    [6, 'T', 1000],
+  ]);
+});
+
+test('axisKind: dates on the x axis only for a chart bound to history, from a day of range up', async () => {
+  const { axisKind } = await lib();
+  assert.equal(axisKind(false, 86400), 'time', 'a flow-fed chart with a window of a day keeps its time labels');
+  assert.equal(axisKind(false, 7 * 86400), 'time');
+  assert.equal(axisKind(true, 3600), 'time');
+  assert.equal(axisKind(true, 28800), 'time');
+  assert.equal(axisKind(true, 86400), 'date', 'a bound 24h chart');
+  assert.equal(axisKind(true, 604800), 'date', 'a bound 7d chart');
+});
+
+test('customRange: both ends and From before To, else the hint to show; valid gives the range in ms', async () => {
+  const { customRange } = await lib();
+  const a = '2026-12-06T10:00';
+  const b = '2026-12-06T11:00';
+  assert.deepEqual(customRange(a, b), { range: { from: new Date(a).getTime(), to: new Date(b).getTime() } });
+  for (const [from, to] of [
+    ['', b],
+    [a, ''],
+    ['', ''],
+    [b, a],
+    [a, a],
+    ['nonsense', b],
+  ])
+    assert.match(customRange(from, to).hint, /From.*before.*To/, `${from} / ${to}`);
 });
 
 test('mergeHistory (a preset follows now): history replaces live up to the fetch time, a later live point stays (and a tag answered with no rows is live), the window cuts the old', async () => {
@@ -293,6 +369,29 @@ test('loadHistory: a 404 names the tags not recorded: they are live only, the ot
   const none = await loadHistory({ ...args, fetch: fail(404, { error: 'x', unknown: ['A'] }) });
   assert.deepEqual([none.points, [...none.loaded.keys()]], [[], []]);
   assert.match(none.hint, /A/);
+});
+
+test('loadHistory: a 404 that names new unknown tags again is retried, so the recorded tags still load after several', async () => {
+  const { loadHistory } = await lib();
+  const urls = [];
+  const fetchFn = (url) => {
+    urls.push(url);
+    const asked = new URL(url, 'http://x').searchParams.getAll('tag');
+    const unknown = ['X', 'Y', 'Z'].filter((t) => asked.includes(t));
+    // one unknown tag named at a time: the endpoint may list them all, a store of another kind may not
+    return unknown.length
+      ? fail(404, { error: 'not recorded', unknown: [unknown[0]] })()
+      : ok({ tags: { A: [[1, 10, 'good']] } })();
+  };
+  const r = await loadHistory({ ...args, fetch: fetchFn, tags: ['A', 'X', 'Y', 'Z'] });
+  assert.equal(urls.length, 4);
+  assert.deepEqual(r.points, [[1, 'A', 10]]);
+  assert.deepEqual([...r.loaded.keys()], ['A']);
+  assert.match(r.hint, /X, Y, Z/);
+  // a 404 that names nothing new would loop for ever: it is a failure
+  const stuck = await loadHistory({ ...args, fetch: fail(404, { error: 'x', unknown: ['Q'] }), tags: ['A'] });
+  assert.deepEqual([stuck.points, [...stuck.loaded.keys()]], [[], []]);
+  assert.ok(stuck.hint);
 });
 
 test('loadHistory: any other failure (500, a network error, junk) is a hint, never a throw', async () => {

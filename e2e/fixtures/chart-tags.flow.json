@@ -1,5 +1,9 @@
 [
-  { "id": "e2e_ct_tab", "type": "tab", "label": "e2e chart tags" },
+  {
+    "id": "e2e_ct_tab",
+    "type": "tab",
+    "label": "e2e chart tags"
+  },
   {
     "id": "e2e_ct_page",
     "type": "tessera-page",
@@ -23,7 +27,13 @@
     "type": "tessera-history",
     "z": "e2e_ct_tab",
     "name": "CT history",
-    "rows": [{ "tag": "CT/Level", "mode": "change", "deadband": 0 }],
+    "rows": [
+      {
+        "tag": "CT/Level",
+        "mode": "change",
+        "deadband": 0
+      }
+    ],
     "retention": 30,
     "maxSize": 500,
     "store": "built-in",
@@ -69,7 +79,11 @@
     "type": "inject",
     "z": "e2e_ct_tab",
     "name": "30 values",
-    "props": [{ "p": "payload" }],
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
     "repeat": "",
     "crontab": "",
     "once": false,
@@ -95,7 +109,11 @@
     "type": "inject",
     "z": "e2e_ct_tab",
     "name": "Level 99.5",
-    "props": [{ "p": "payload" }],
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
     "repeat": "",
     "crontab": "",
     "once": false,
@@ -104,5 +122,67 @@
     "x": 140,
     "y": 160,
     "wires": [["e2e_ct_tags"]]
+  },
+  {
+    "id": "e2e_ct_bad",
+    "type": "inject",
+    "z": "e2e_ct_tab",
+    "name": "Level 99.5, bad quality",
+    "props": [
+      {
+        "p": "payload"
+      },
+      {
+        "p": "quality",
+        "v": "bad",
+        "vt": "str"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "payload": "{\"Level\":99.5}",
+    "payloadType": "json",
+    "x": 140,
+    "y": 220,
+    "wires": [["e2e_ct_tags"]]
+  },
+  {
+    "id": "e2e_ct_ui",
+    "type": "inject",
+    "z": "e2e_ct_tab",
+    "name": "msg.ui label Renamed",
+    "props": [
+      {
+        "p": "ui",
+        "v": "{\"label\":\"Renamed\"}",
+        "vt": "json"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "x": 140,
+    "y": 280,
+    "wires": [["e2e_ct_chart"]]
+  },
+  {
+    "id": "e2e_ct_ui_back",
+    "type": "inject",
+    "z": "e2e_ct_tab",
+    "name": "msg.ui label Level",
+    "props": [
+      {
+        "p": "ui",
+        "v": "{\"label\":\"Level\"}",
+        "vt": "json"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "x": 140,
+    "y": 340,
+    "wires": [["e2e_ct_chart"]]
   }
 ]
