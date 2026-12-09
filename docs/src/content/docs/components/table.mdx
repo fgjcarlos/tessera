@@ -142,6 +142,8 @@ While **Allow CSV export** is on (the default) the header has a download button.
 
 The file is built in the browser, with no server round trip: `tessera-table-20261208-140322.csv` — `tessera-<type>-<YYYYMMDD-HHmmss>.csv`, from the local clock, so files sort by date and never hold characters a filesystem rejects. It is UTF-8 **with a BOM**, so Excel opens accents correctly, comma-separated, `\r\n` between rows, no trailing line break.
 
+A cell a spreadsheet would run as a formula — text starting with `=`, `+`, `-`, `@`, a tab or a carriage return, such as `=HYPERLINK(...)` arriving in `msg.payload` — is saved with a leading `'`, so Excel, LibreOffice and Sheets show it as text instead of running it (CWE-1236). Plain numbers as displayed (`-12`, `-1.234,5`, `+5`) are left alone. That prefix and the BOM are the only differences between the file and the plain RFC 4180 text of the dialect.
+
 Excel's list separator follows the locale, so in a comma-decimal locale (Spain, Germany) a double-click may not split the columns. The file is standard RFC 4180: open it with *Data → From Text/CSV* and pick the comma. The table shows `1.234,5`; the cell is exported as that text, quoted because it holds commas.
 
 Each export also sends a message from the node, so a flow can log who exported what:

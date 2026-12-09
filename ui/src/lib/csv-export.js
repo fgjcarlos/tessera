@@ -5,7 +5,7 @@
 //
 // Comma-only RFC 4180, matching the tags import parser (nodes/lib/hub.js), so a file the dashboard exports
 // can be read back by the repo's only CSV reader. `serialize()` has no BOM so it round-trips byte for byte;
-// `download()` adds it, so Excel decodes UTF-8 accents.
+// `download()` adds it, so Excel decodes UTF-8 accents, and saves `fileCsv()`: formula cells neutralised (#254).
 
 /** RFC 4180: a field needs quotes only for a comma, a quote or a line break. */
 const NEEDS_QUOTES = /[",\r\n]/;
@@ -24,6 +24,25 @@ export function serialize(columns, rows) {
   return [columns, ...rows].map((row) => row.map(field).join(',')).join('\r\n');
 }
 
+// #254 (CWE-1236): a spreadsheet runs a cell starting with = + - @ tab or CR as a formula. A leading `'`
+// makes it text. Plain numbers as displayed (`-12`, `-1.234,5`, `+5`) are left alone.
+const FORMULA = /^[=+\-@\t\r]/;
+// two tests, not one regex with a quantifier on each side of `\d`: that backtracks quadratically on long cells
+const NUMBER = /^[+-]?[\d.,\u00a0\u202f ]+$/;
+const isNumber = (s) => NUMBER.test(s) && /\d/.test(s);
+const safe = (v) => {
+  const s = v === null || v === undefined ? '' : String(v);
+  return FORMULA.test(s) && !isNumber(s) ? `'${s}` : s;
+};
+
+/** The text of the saved file: `serialize()` of the cells with formula cells neutralised; the only difference. */
+export function fileCsv(columns, rows) {
+  return serialize(
+    columns.map(safe),
+    rows.map((row) => row.map(safe)),
+  );
+}
+
 const pad = (n) => String(n).padStart(2, '0');
 
 /**
@@ -38,9 +57,9 @@ export function filename(w, now = Date.now()) {
   return `tessera-${(w && w.type) || 'table'}-${date}-${time}.csv`;
 }
 
-/** Save `text` as `name`: UTF-8 with a BOM (`EF BB BF`) so Excel opens accents correctly. */
-export function download(name, text) {
-  const blob = new Blob(['\uFEFF', text], { type: 'text/csv;charset=utf-8' });
+/** Save columns + rows as `name`: `fileCsv()` text, UTF-8 with a BOM (`EF BB BF`) so Excel opens accents. */
+export function download(name, columns, rows) {
+  const blob = new Blob(['\uFEFF', fileCsv(columns, rows)], { type: 'text/csv;charset=utf-8' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;

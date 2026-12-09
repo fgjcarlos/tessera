@@ -65,6 +65,48 @@ test('filename: tessera-<type>-<YYYYMMDD-HHmmss>.csv from the local clock, zero-
   assert.match(filename({ type: 'table' }), /^tessera-table-\d{8}-\d{6}\.csv$/);
 });
 
+// #254 (CWE-1236): only the saved file neutralises formula cells; serialize() keeps the dialect byte for byte
+test('fileCsv: formula cells get a leading quote, plain numbers stay as they are', async () => {
+  const { fileCsv, serialize } = await load();
+  const columns = ['=title', 'a'];
+  const rows = [
+    ['=HYPERLINK("http://x","y")', '+1+2'],
+    ['-cmd|x', '@SUM(A1)'],
+    ['\tlead tab', '\rlead cr'],
+    ['-12', '-1.234,5'],
+    ['+5', '-1,234.5'],
+    ['plain', 'a=b'],
+    ['', null],
+  ];
+  assert.equal(
+    fileCsv(columns, rows),
+    [
+      "'=title,a",
+      '"\'=HYPERLINK(""http://x"",""y"")",\'+1+2',
+      "'-cmd|x,'@SUM(A1)",
+      '\'\tlead tab,"\'\rlead cr"',
+      '-12,"-1.234,5"',
+      '+5,"-1,234.5"',
+      'plain,a=b',
+      ',',
+    ].join('\r\n'),
+  );
+  assert.equal(
+    serialize(columns, rows).split('\r\n')[1],
+    '"=HYPERLINK(""http://x"",""y"")",+1+2',
+    'serialize() output is unchanged',
+  );
+});
+
+test('fileCsv: edge cells — a lone sign and exponents are quoted, NBSP-grouped numbers are not; long cells stay linear', async () => {
+  const { fileCsv } = await load();
+  assert.equal(fileCsv(['a', 'b', 'c'], [['-', '-1e-7', '-1\u00a0234,5']]), 'a,b,c\r\n\'-,\'-1e-7,"-1\u00a0234,5"');
+  const long = '-' + '1'.repeat(50000) + 'x';
+  const t0 = Date.now();
+  assert.equal(fileCsv(['a'], [[long]]), "a\r\n'" + long);
+  assert.ok(Date.now() - t0 < 1000, 'no quadratic backtracking on a long formula-like cell');
+});
+
 test('download: UTF-8 BOM first (EF BB BF), text after, blob URL revoked later (not synchronously)', async () => {
   const { download } = await load();
   const saved = {
@@ -95,13 +137,13 @@ test('download: UTF-8 BOM first (EF BB BF), text after, blob URL revoked later (
     };
     URL.createObjectURL = (b) => ((blob = b), 'blob:test');
     URL.revokeObjectURL = (u) => (revoked = u);
-    download('tessera-table-20260102-030405.csv', 'name\r\nA');
+    download('tessera-table-20260102-030405.csv', ['name'], [['=A']]);
     assert.equal(clicked, 1, 'the link is clicked once');
     assert.equal(revoked, undefined, 'the object URL is not revoked synchronously (Safari cancels the download)');
     await new Promise((r) => setTimeout(r, 1100));
     assert.equal(revoked, 'blob:test', 'the object URL is revoked after the delay');
     assert.equal(Buffer.from(blob.parts[0], 'utf8').toString('hex'), 'efbbbf', 'the BOM is EF BB BF');
-    assert.deepEqual(blob.parts.slice(1), ['name\r\nA'], 'the CSV text follows the BOM unchanged');
+    assert.deepEqual(blob.parts.slice(1), ["name\r\n'=A"], 'the neutralised CSV text follows the BOM');
     assert.match(blob.options.type, /^text\/csv/);
   } finally {
     globalThis.Blob = saved.Blob;
