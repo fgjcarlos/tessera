@@ -1,4 +1,4 @@
-<!-- ============ node set `tessera-charts`: chart, bar, pie -->
+<!-- ============ node set `tessera-charts`: chart, bar, pie, state timeline -->
 <script type="text/javascript">
 (function () {
   // Each type is registered with a literal name and an inline definition:
@@ -130,6 +130,84 @@
       iconField('node-input-uiIcon');
     },
   });
+
+  RED.nodes.registerType('tessera-state-timeline', {
+    category: 'tessera',
+    color: '#2dd4bf',
+    defaults: {
+      name: { value: '' },
+      page: { value: '', type: 'tessera-page', required: true },
+      order: { value: 0 },
+      col: { value: '' },
+      row: { value: '' },
+      hideOn: { value: [] },
+      locked: { value: false },
+      phoneOrder: { value: '' },
+      phoneHeight: { value: '' },
+      width: { value: 6 },
+      height: { value: 2 },
+      label: { value: '' },
+      topic: { value: '' },
+      region: { value: 'main' },
+      persist: { value: '' },
+      tag: { value: '' },
+      window: { value: 28800 },
+      maxChanges: { value: 2000 },
+      states: {
+        value: [
+          { value: 'run', label: 'Run', color: 'success', icon: '', blink: false },
+          { value: 'idle', label: 'Idle', color: 'warning', icon: '', blink: false },
+          { value: 'stop', label: 'Stop', color: 'neutral', icon: '', blink: false },
+          { value: 'fault', label: 'Fault', color: 'danger', icon: '', blink: false },
+        ],
+      },
+    },
+    inputs: 1,
+    outputs: 1,
+    outputLabels: ['clicked band'],
+    icon: 'font-awesome/fa-align-left',
+    paletteLabel: 'state timeline',
+    label: function () {
+      return this.name || this.label || 'state timeline';
+    },
+    oneditprepare: function () {
+      commonRows(this);
+      var colors = ['neutral', 'accent', 'success', 'warning', 'danger'];
+      $('#node-input-states-list').css('min-height', '120px').editableList({
+        sortable: true,
+        removable: true,
+        addButton: 'state',
+        header: $('<div style="display:flex; gap:6px; padding:4px 8px 4px 28px; font-size:11px; opacity:.7">')
+          .append('<span style="width:30%">value</span><span style="width:40%">label</span><span>color</span>'),
+        addItem: function (row, i, s) {
+          s = s || {};
+          var wrap = $('<div style="display:flex; gap:6px; align-items:center">').appendTo(row);
+          $('<input type="text" class="st-value" placeholder="value" style="width:30%">').val(s.value || '').appendTo(wrap);
+          $('<input type="text" class="st-label" placeholder="label" style="width:40%">').val(s.label || '').appendTo(wrap);
+          var sel = $('<select class="st-color" style="width:30%">').appendTo(wrap);
+          colors.forEach(function (c) { $('<option>').val(c).text(c).appendTo(sel); });
+          sel.val(s.color || 'neutral');
+        },
+      });
+      (this.states || []).forEach(function (s) { $('#node-input-states-list').editableList('addItem', s); });
+    },
+    oneditsave: function () {
+      var states = [];
+      $('#node-input-states-list').editableList('items').each(function () {
+        var r = $(this);
+        var value = r.find('.st-value').val().trim();
+        if (!value) return;
+        states.push({ value: value, label: r.find('.st-label').val().trim(), color: r.find('.st-color').val(), icon: '', blink: false });
+      });
+      this.states = states;
+    },
+    oneditresize: function (size) {
+      var rows = $('#dialog-form>div:not(.node-input-states-row)');
+      var h = size.height;
+      rows.each(function () { h -= $(this).outerHeight(true); });
+      $('#node-input-states-list').editableList('height', Math.max(120, h - 40));
+    },
+  });
 })();
 </script>
 
@@ -213,4 +291,40 @@
   </dl>
   <h3>Details</h3>
   <p>With <i>Allow CSV export</i> on, the header has a download button. Each export also sends <code>{ widget, what, count, ts }</code> as <code>msg.payload</code> (<code>count</code> = rows written, <code>ts</code> = the server's clock) with <code>msg._client.id</code> of the browser.</p>
+</script>
+
+<script type="text/html" data-template-name="tessera-state-timeline">
+  <div class="form-row"><label for="node-input-page">Page</label><input type="text" id="node-input-page"></div>
+  <div class="form-row"><label for="node-input-label">Label</label><input type="text" id="node-input-label"></div>
+  <div class="form-row"><label>Window</label><input type="number" id="node-input-window" style="width:90px" min="60"> s, max <input type="number" id="node-input-maxChanges" style="width:80px" min="10"> changes</div>
+  <div class="form-row"><label for="node-input-topic">Topic</label><input type="text" id="node-input-topic"></div>
+  <div class="form-row node-input-states-row"><label style="width:100%">States <small style="opacity:.7">— msg.payload is matched to a value (case-insensitive); other values show as unknown</small></label><ol id="node-input-states-list"></ol></div>
+  <div data-tessera-rows></div>
+</script>
+
+<script type="text/html" data-help-name="tessera-state-timeline">
+  <p>Run / idle / stop / fault over the shift: one horizontal row per machine, bands coloured by state, next to an OEE figure.</p>
+  <h3>Inputs</h3>
+  <dl class="message-properties">
+    <dt>payload <span class="property-type">string | number | boolean | array</span></dt>
+    <dd>The state the machine <code>msg.topic</code> is in from <code>msg.timestamp</code> (ms, default now) on, e.g. <code>{ topic: 'line 1', payload: 'run' }</code>.
+    The same state again is not a change and is ignored; <code>null</code>, <code>''</code> and objects are no state.
+    An array loads a history, <code>[{ topic, payload, timestamp }, …]</code> (<code>topic</code> falls back to <code>msg.topic</code>): it replaces every series it names, so loading it twice is the same as once.
+    <code>[]</code> clears everything.</dd>
+    <dt class="optional">topic <span class="property-type">string</span></dt>
+    <dd>The machine (one row each; <code>value</code> when empty).</dd>
+    <dt class="optional">timestamp <span class="property-type">number</span></dt>
+    <dd>When the change happened, in ms since 1970. A late change is placed in order.</dd>
+    <dt class="optional">ui <span class="property-type">object</span></dt>
+    <dd>Overrides properties at runtime, e.g. <code>{ window: 3600 }</code> or a new <code>states</code> list.</dd>
+  </dl>
+  <h3>Outputs</h3>
+  <dl class="message-properties">
+    <dt>payload <span class="property-type">object</span></dt>
+    <dd>The band clicked (or selected with Enter): <code>{ series, state, from, to }</code>, built from the stored history. <code>from</code> and <code>to</code> are ms; <code>to</code> is <code>null</code> while the state goes on.</dd>
+    <dt>_client <span class="property-type">object</span></dt><dd><code>{ id }</code> of the browser.</dd>
+  </dl>
+  <h3>Details</h3>
+  <p>The changes are kept on the server like a chart's points (at most <i>max changes</i> over all rows, the oldest go first, but never the last change of a row), so a browser that opens later sees the history; the widget shows the last <i>window</i> seconds (28800 = 8 h). Hover, tap or focus a band to read its duration; the legend adds the total time per state in the window.
+  A state that is not in the <i>States</i> list is still drawn, as unknown.</p>
 </script>

@@ -3,6 +3,7 @@
   import { ui, dispatch, devtools, dropSeries } from '../../../ui/src/lib/store.svelte.js';
   import { theme } from '../../../ui/src/lib/theme.svelte.js';
   import { iconConfig } from '../../../ui/src/lib/Icon.svelte';
+  import { CATALOG } from '../../../ui/src/lib/catalog.js';
 
   iconConfig.base = `${import.meta.env.BASE_URL.replace(/\/?$/, '/')}icons/`;
 
@@ -58,18 +59,31 @@
     height,
     props: { ...props },
     state:
-      type === 'chart'
+      type === 'chart' || type === 'state-timeline'
         ? null
         : type === 'table' && initial?.rows && !initial.ids
           ? { ...initial, ids: initial.rows.map((_, i) => i + 1) } // the runtime gives rows ids
           : initial,
   };
   const w = ui.widgets[id];
+  // a state timeline reads its changes like a chart reads its points: the given ones, else the catalog sample (relative to now)
+  const changes = type === 'state-timeline' ? (initial?.points ?? CATALOG[type].series()) : [];
   const showLog =
     log ??
-    ['button', 'switch', 'slider', 'dropdown', 'input', 'form', 'datetime', 'table', 'alarms', 'bar', 'pie'].includes(
-      type,
-    );
+    [
+      'button',
+      'switch',
+      'slider',
+      'dropdown',
+      'input',
+      'form',
+      'datetime',
+      'table',
+      'alarms',
+      'bar',
+      'pie',
+      'state-timeline',
+    ].includes(type);
 
   let out = $state(null);
   let flash = $state(false);
@@ -101,11 +115,17 @@
     const payload =
       event === 'click'
         ? (props.payload ?? 'clicked')
-        : event === 'select' && (type === 'bar' || type === 'pie') // the bar or slice, with its value
-          ? { ...value, value: w.state.data[value.series]?.[value.label] }
-          : event === 'select' // table: the row with that id, as the runtime sends it
-            ? w.state.rows[w.state.ids.indexOf(value)]
-            : value;
+        : event === 'select' && type === 'state-timeline' // the band, built from the changes as the runtime does
+          ? (() => {
+              const i = changes.findIndex((c) => c[1] === value.series && c[0] === value.from);
+              const next = changes.slice(i + 1).find((c) => c[1] === value.series);
+              return { series: value.series, state: changes[i][2], from: value.from, to: next ? next[0] : null };
+            })()
+          : event === 'select' && (type === 'bar' || type === 'pie') // the bar or slice, with its value
+            ? { ...value, value: w.state.data[value.series]?.[value.label] }
+            : event === 'select' // table: the row with that id, as the runtime sends it
+              ? w.state.rows[w.state.ids.indexOf(value)]
+              : value;
     out = { payload, topic: props.topic || undefined, _client: { id: 'c1-demo' } };
     flash = true;
     setTimeout(() => (flash = false), 400);
@@ -167,6 +187,8 @@
     }
   } else if (type === 'chart') {
     dispatch({ t: 'state', id, state: { points: [] } });
+  } else if (type === 'state-timeline') {
+    dispatch({ t: 'state', id, state: { points: changes } });
   }
 
   onDestroy(() => {

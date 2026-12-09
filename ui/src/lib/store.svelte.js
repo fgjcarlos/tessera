@@ -3,6 +3,7 @@
 // thousands of proxied points would be slow and charts redraw imperatively.
 
 import { insertPoint } from './points.js';
+import { trimChanges } from './timeline.js';
 import { STAT_HISTORY } from './stat.js';
 import { upgradeDue } from './upgrade.js';
 import { layout } from './edit-state.svelte.js';
@@ -18,7 +19,8 @@ export const ui = $state({
   ext: {}, // type -> { url, catalog }: widget types from extension packages (#69)
 });
 
-const series = new Map(); // chart id -> points [[ts, topic, y], ...]
+const series = new Map(); // chart id -> points [[ts, topic, y], ...]; a state timeline's are [ts, topic, state]
+const pointed = (type) => type === 'chart' || type === 'state-timeline'; // the types whose points live in `series`
 const listeners = new Map(); // chart id -> Set<fn>
 
 let ws;
@@ -122,7 +124,7 @@ export function dispatch(m) {
           // paged init (#204): no state for this page, so a skeleton until it is shown and answered; no points kept
           w.loading = true;
           series.delete(w.id);
-        } else if (w.type === 'chart') {
+        } else if (pointed(w.type)) {
           series.set(w.id, w.state?.points ?? []);
           notify(w.id, true);
           w.state = null;
@@ -141,10 +143,10 @@ export function dispatch(m) {
       if (m.page !== shown()?.id) return;
       for (const w of Object.values(ui.widgets)) {
         if (w.page !== m.page) {
-          if (w.type === 'chart') series.delete(w.id); // free what the page left held (late updates may have refilled it)
+          if (pointed(w.type)) series.delete(w.id); // free what the page left held (late updates may have refilled it)
           continue;
         }
-        if (w.type === 'chart') {
+        if (pointed(w.type)) {
           series.set(w.id, m.states[w.id]?.points ?? []);
           notify(w.id, true);
         } else {
@@ -157,7 +159,7 @@ export function dispatch(m) {
     case 'state': {
       const w = ui.widgets[m.id];
       if (!w) return;
-      if (w.type === 'chart') {
+      if (pointed(w.type)) {
         series.set(m.id, m.state.points ?? []);
         notify(m.id, true);
       } else {
@@ -205,8 +207,13 @@ export function dispatch(m) {
       }
       const pts = series.get(m.id) ?? [];
       for (const p of m.points) insertPoint(pts, p);
-      const max = w.props.maxPoints ?? 2000;
-      if (pts.length > max) pts.splice(0, pts.length - max);
+      if (w.type === 'state-timeline') {
+        const kept = trimChanges(pts, w.props.maxChanges ?? 2000); // keeps each machine's current state
+        if (kept !== pts) pts.splice(0, pts.length, ...kept);
+      } else {
+        const max = w.props.maxPoints ?? 2000;
+        if (pts.length > max) pts.splice(0, pts.length - max);
+      }
       series.set(m.id, pts);
       notify(m.id, false);
       break;

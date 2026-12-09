@@ -75,6 +75,7 @@ Tessera también dibuja pantallas de proceso: un sinóptico en vivo, tarjetas de
 | [Chart](https://fgjcarlos.github.io/tessera/components/chart/) | Gráfica de líneas en tiempo real con varias series |
 | [Bar chart](https://fgjcarlos.github.io/tessera/components/bar/) | Compara valores por categoría: agrupadas o apiladas, verticales u horizontales |
 | [Pie chart](https://fgjcarlos.github.io/tessera/components/pie/) | Partes de un total, como dónut con el total o como tarta |
+| [State timeline](https://fgjcarlos.github.io/tessera/components/state-timeline/) | Marcha, espera, paro y fallo durante el turno: una fila de bandas de color por máquina, con duraciones y totales |
 | [Table](https://fgjcarlos.github.io/tessera/components/table/) | Filas con ordenación, búsqueda, badges y clic en fila; modo añadir |
 | [Alarm list](https://fgjcarlos.github.io/tessera/components/alarms/) | Alarmas activas por severidad, reconocer una o todas, histórico |
 | [Button](https://fgjcarlos.github.io/tessera/components/button/) | 4 estilos × 5 colores × 4 tamaños, iconos y confirmación |

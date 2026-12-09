@@ -81,6 +81,7 @@ Tessera also draws process screens: a live synoptic, equipment cards with their 
 | [Chart](https://fgjcarlos.github.io/tessera/components/chart/) | Real-time multi-series line chart |
 | [Bar chart](https://fgjcarlos.github.io/tessera/components/bar/) | Compare values by category: grouped or stacked, vertical or horizontal |
 | [Pie chart](https://fgjcarlos.github.io/tessera/components/pie/) | Parts of a whole, as a donut with the total or a pie |
+| [State timeline](https://fgjcarlos.github.io/tessera/components/state-timeline/) | Run, idle, stop and fault over the shift: one row of coloured bands per machine, durations and totals |
 | [Table](https://fgjcarlos.github.io/tessera/components/table/) | Rows with sorting, search, badges and row clicks; append mode |
 | [Alarm list](https://fgjcarlos.github.io/tessera/components/alarms/) | Active alarms by severity, acknowledge one or all, history |
 | [Button](https://fgjcarlos.github.io/tessera/components/button/) | 4 styles × 5 colors × 4 sizes, icons, confirmation |

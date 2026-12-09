@@ -72,7 +72,7 @@ test('every widget type has `tag` in its defaults and a Tag field, except the bu
     return { without: widgets.filter((t) => !has(t)), withTag: widgets.filter(has).length };
   });
   expect(types.without).toEqual(['tessera-button']); // S17: no payload in, nothing to show
-  expect(types.withTag).toBe(20);
+  expect(types.withTag).toBe(21);
   for (const id of ['stat', 'chart', 'table', 'slider', 'input', 'image', 'template']) {
     await edit(page, `e2e_ed_${id}`);
     await expect(page.locator('#dialog-form #node-input-tag')).toBeVisible();

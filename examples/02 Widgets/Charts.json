@@ -27,8 +27,8 @@
   {
     "id": "ex_wcht_c1",
     "type": "comment",
-    "name": "Charts: line chart, bar chart (grouped and stacked) and pie / donut. Click a bar or a slice",
-    "info": "## What this shows\nThe three widgets of the *Charts* node set.\n\n- **Chart** (`tessera-chart`): a real-time line chart. Each `msg.topic` is a **series** (*Temperature* and *Setpoint* here); `msg.payload` is the point. The server keeps the history, so the chart is full as soon as a browser opens it; a *backfill* function sends the last two minutes at start, in one go.\n- **Bar chart** (`tessera-bar`): `msg.topic` is the series, `msg.payload` is `{ category: value }`. One is **grouped** (units per shift, a series per line), the other **horizontal and stacked** (rejects per line, a series per cause).\n- **Pie chart** (`tessera-pie`): `msg.payload` is `{ slice: value }`. One **donut** with percentages, one full **pie** with values.\n\nBars and slices have an output: **click one** and its `{ label, series, value }` reaches the debug node.\n\n## How to try it\nDeploy and open `/tessera/#/w-charts`. Click a bar or a slice and read the *debug* sidebar. Hover the chart for the values at any time. Press *inject* on **send a missing reading** (a non-number on the Temperature topic): the line breaks, because the chart's *gaps* option is on. **clear the chart** sends an empty array.",
+    "name": "Charts: line chart, bar chart (grouped and stacked) and pie / donut, and a state timeline. Click a bar, a slice or a band",
+    "info": "## What this shows\nThe widgets of the *Charts* node set.\n\n- **Chart** (`tessera-chart`): a real-time line chart. Each `msg.topic` is a **series** (*Temperature* and *Setpoint* here); `msg.payload` is the point. The server keeps the history, so the chart is full as soon as a browser opens it; a *backfill* function sends the last two minutes at start, in one go.\n- **Bar chart** (`tessera-bar`): `msg.topic` is the series, `msg.payload` is `{ category: value }`. One is **grouped** (units per shift, a series per line), the other **horizontal and stacked** (rejects per line, a series per cause).\n- **Pie chart** (`tessera-pie`): `msg.payload` is `{ slice: value }`. One **donut** with percentages, one full **pie** with values.\n- **State timeline** (`tessera-state-timeline`): run / idle / stop / fault over the last 8 h, one row per machine (`msg.topic`), one band per state. `msg.payload` is the state at `msg.timestamp` (or now); an array loads a history, as the *shift history* function does at start. Hover or tap a band for its duration.\n\nBars, slices and bands have an output: **click one** and its `{ label, series, value }` (bands: `{ series, state, from, to }`) reaches the debug node.\n\n## How to try it\nDeploy and open `/tessera/#/w-charts`. Click a bar or a slice and read the *debug* sidebar. Hover the chart for the values at any time. Press *inject* on **send a missing reading** (a non-number on the Temperature topic): the line breaks, because the chart's *gaps* option is on. **clear the chart** sends an empty array.",
     "x": 360,
     "y": 40,
     "wires": [],
@@ -298,6 +298,91 @@
     "uiIcon": "chart-pie",
     "x": 640,
     "y": 680,
+    "wires": [["ex_wcht_dbg"]],
+    "z": "ex_wcht_tab"
+  },
+  {
+    "id": "ex_wcht_stl_inj",
+    "type": "inject",
+    "name": "machine states (once)",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": true,
+    "onceDelay": "0.3",
+    "topic": "",
+    "payload": "",
+    "payloadType": "date",
+    "x": 140,
+    "y": 760,
+    "wires": [["ex_wcht_stl_fn"]],
+    "z": "ex_wcht_tab"
+  },
+  {
+    "id": "ex_wcht_stl_fn",
+    "type": "function",
+    "name": "shift history of 2 machines",
+    "func": "// A history is an array of { topic: machine, payload: state, timestamp }; it replaces the machines it names.\n// A single { topic: 'Line 1', payload: 'fault' } appends a change at msg.timestamp, or now.\nconst now = Date.now();\nconst h = 3600000;\nconst at = (topic, payload, hoursAgo) => ({ topic, payload, timestamp: now - hoursAgo * h });\nmsg.payload = [\n  at('Line 1', 'run', 7.5), at('Line 1', 'idle', 6), at('Line 1', 'run', 5.5), at('Line 1', 'fault', 3), at('Line 1', 'run', 2.6), at('Line 1', 'stop', 1), at('Line 1', 'run', 0.5),\n  at('Line 2', 'stop', 8), at('Line 2', 'run', 7), at('Line 2', 'idle', 4.5), at('Line 2', 'run', 4), at('Line 2', 'fault', 1.5), at('Line 2', 'run', 1.2),\n];\ndelete msg.topic;\nreturn msg;",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 380,
+    "y": 760,
+    "wires": [["ex_wcht_stl"]],
+    "z": "ex_wcht_tab"
+  },
+  {
+    "id": "ex_wcht_stl",
+    "type": "tessera-state-timeline",
+    "name": "",
+    "page": "ex_wcht_page",
+    "topic": "band",
+    "order": 6,
+    "width": 8,
+    "height": 2,
+    "region": "main",
+    "label": "Machine states, last 8 h",
+    "window": 28800,
+    "maxChanges": 2000,
+    "states": [
+      {
+        "value": "run",
+        "label": "Run",
+        "color": "success",
+        "icon": "",
+        "blink": false
+      },
+      {
+        "value": "idle",
+        "label": "Idle",
+        "color": "warning",
+        "icon": "",
+        "blink": false
+      },
+      {
+        "value": "stop",
+        "label": "Stop",
+        "color": "neutral",
+        "icon": "",
+        "blink": false
+      },
+      {
+        "value": "fault",
+        "label": "Fault",
+        "color": "danger",
+        "icon": "",
+        "blink": false
+      }
+    ],
+    "x": 640,
+    "y": 760,
     "wires": [["ex_wcht_dbg"]],
     "z": "ex_wcht_tab"
   },
