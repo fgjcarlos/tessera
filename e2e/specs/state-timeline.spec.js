@@ -43,6 +43,17 @@ test('one row per machine, a band per change, coloured from the states; an unkno
   expect(run.width / track.width).toBeCloseTo(3 / 8, 1);
 });
 
+// the history array is already in the server's state when the page opens (as in the Charts example): the widget's
+// subscription replays it synchronously, which must not loop (effect_update_depth_exceeded)
+test('opening the page with a loaded history logs no page error', async ({ page }) => {
+  const problems = [];
+  page.on('pageerror', (e) => problems.push(e.message));
+  page.on('console', (m) => m.type() === 'error' && problems.push(m.text()));
+  await ready(page);
+  await page.waitForTimeout(1500); // past the 1 s clock tick
+  expect(problems).toEqual([]);
+});
+
 test('hovering a band shows its duration; the legend totals the time per state', async ({ page }) => {
   await ready(page);
   const readout = cell(page).locator('.readout');

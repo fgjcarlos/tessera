@@ -1,4 +1,5 @@
 <script>
+  import { untrack } from 'svelte';
   import { subscribe, emit } from '../lib/store.svelte.js';
   import { resolve } from '../lib/status.js';
   import Icon from '../lib/Icon.svelte';
@@ -12,7 +13,7 @@
   $effect(() =>
     subscribe(w.id, (list) => {
       pts = list;
-      rev++;
+      untrack(() => rev++); // subscribe() calls back synchronously inside this effect: `rev++` reads, and would make it depend on its own write
     }),
   );
 
