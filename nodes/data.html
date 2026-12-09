@@ -156,6 +156,7 @@
       region: { value: 'main' },
       persist: { value: '' },
       tag: { value: '' },
+      source: { value: '' },
       maxHistory: { value: 50 },
       sort: { value: 'severity' },
       blink: { value: true },
@@ -175,6 +176,16 @@
     oneditprepare: function () {
       commonRows(this);
       iconField('node-input-uiIcon');
+      // Source (#264): the alarm rules nodes of the editor; an id that no longer exists stays selectable, so it is not lost
+      var select = $('#node-input-source');
+      var found = false;
+      RED.nodes.eachNode(function (n) {
+        if (n.type !== 'tessera-alarm-rules') return;
+        if (n.id === this.source) found = true;
+        select.append($('<option>').val(n.id).text(n.name || 'alarm rules (' + n.id + ')'));
+      }.bind(this));
+      if (this.source && !found) select.append($('<option>').val(this.source).text('missing node (' + this.source + ')'));
+      select.val(this.source || '');
     },
   });
 
@@ -308,6 +319,8 @@
   <div class="form-row"><label for="node-input-page">Page</label><input type="text" id="node-input-page"></div>
   <div class="form-row"><label for="node-input-label">Label</label><input type="text" id="node-input-label"></div>
   <div class="form-row"><label for="node-input-uiIcon">Icon</label><input type="text" id="node-input-uiIcon" style="width:200px"></div>
+  <div class="form-row"><label for="node-input-source">Source</label><select id="node-input-source" style="width:70%"><option value="">None (fed by the flow)</option></select></div>
+  <div class="form-tips" style="margin-bottom:8px">With a <b>Source</b> the list shows the alarms of that alarm rules node, and <i>Ack</i> goes to it: <b>messages from the flow are ignored</b>.</div>
   <div class="form-row"><label for="node-input-sort">Sort by</label><select id="node-input-sort" style="width:180px"><option value="severity">severity, then time</option><option value="time">time (newest first)</option></select></div>
   <div class="form-row"><label for="node-input-maxHistory">History</label><input type="number" id="node-input-maxHistory" style="width:90px" min="0" max="1000"> <span style="opacity:.7">cleared alarms kept (0: no history)</span></div>
   <div class="form-row"><label>&nbsp;</label><label for="node-input-ackable" style="width:auto"><input type="checkbox" id="node-input-ackable" style="width:auto"> Acknowledge from the dashboard</label></div>
@@ -343,6 +356,11 @@
     <dt>_client <span class="property-type">object</span></dt><dd><code>{ id }</code> of the browser.</dd>
   </dl>
   <h3>Details</h3>
+  <p><b>Source</b> binds the list to an <i>alarm rules</i> node. The list then shows that node's active alarms and the last
+  <i>History</i> alarms of its history (the node keeps the largest <i>History</i> of its lists, at most 1000), <b>Ack</b> and <b>Ack all</b>
+  go to the rules node, which updates every list bound to it and sends the acknowledge from its own output, and <b>messages
+  from the flow (<code>payload</code>, <code>reset</code>) are ignored</b>. With none (the default) the flow feeds the list as described above.
+  Several lists can share one source.</p>
   <p>An alarm that clears before anyone acknowledges it stays in the list, marked <i>Cleared</i>, until it is acknowledged;
   then it moves to the history (the last <i>History</i> alarms are kept). Raising a cleared alarm again starts a new occurrence.
   Unacknowledged alarms are listed first; critical ones blink until acknowledged.</p>

@@ -19,6 +19,8 @@ test('catalog covers every node type registered in the editor, as JSON', async (
   const registered = [...editorHtml(pkg).matchAll(/registerType\('(tessera-[\w-]+)'/g)].map((m) => m[1]);
   const described = ['tessera-base', 'tessera-page', c.tags.node, c.alarmRules.node, ...c.widgets.map((w) => w.node)];
   for (const k of ['rules', 'topic', 'persist']) assert.ok(k in c.alarmRules.config, `alarmRules config ${k}`);
+  assert.deepEqual(c.widgets.find((w) => w.type === 'alarms').config.source, { default: '' }); // #264
+  assert.match(c.alarmRules.binding, /`source`/);
   assert.deepEqual([...described].sort(), [...new Set(registered)].sort());
   assert.equal(c.app.node, 'tessera-base');
   assert.equal(c.page.node, 'tessera-page');

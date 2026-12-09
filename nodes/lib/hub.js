@@ -743,7 +743,8 @@ function init(RED) {
   //         input(msg, w) -> {state?} | {append?}, event(ev, value, w, clientId),
   //         tags(config) -> full tag names (several tags per widget, instead of config.tag),
   //         quality(w, name, 'bad' | 'stale' | null) -> per-tag quality (only with tags(); no props.quality),
-  //         setup(w) -> called once the widget is registered, before it is fed any tag value }
+  //         setup(w) -> called once the widget is registered, before it is fed any tag value,
+  //         stateless(config) -> true when the state is a view of another node's (nothing is kept with #83) }
   // Extension packages (#69) add `client` (the path of the browser module) and
   // `catalog` (the builder palette entry): see nodes/lib/api.js.
   function defineWidget(RED, type, spec) {
@@ -785,6 +786,7 @@ function init(RED) {
       const ctx = typeof node.context === 'function' ? node.context() : null;
       const persist =
         !!ctx &&
+        !(spec.stateless && spec.stateless(config)) && // a view of another node's state (the alarm list's Source, #264)
         (config.persist === 'yes' ? true : config.persist === 'no' ? false : hub.app?.persistDefault !== false);
       if (persist) {
         const saved = ctx.get('state');

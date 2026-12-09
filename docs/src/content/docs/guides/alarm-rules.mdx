@@ -95,6 +95,15 @@ Quality `uncertain` is judged, and the alarm it raises carries "(uncertain)" in 
 
 The alarms of the node (active and history) are kept across a Node-RED restart, with the same setting as widgets' last values: **Keep alarms after restart** is *Default (dashboard)*, which follows the dashboard's setting, or *Keep* / *Don't keep* for this node. An alarm that was active (a communication alarm too) stays active until the tag's next value clears it. Tag values themselves are not kept, so a rule judges nothing until its tag gets a value after the start.
 
-## What comes later
+## Show the alarms in an alarm list
 
-- **Alarm list as a source** (#264): bind an [alarm list](/tessera/components/alarms/) to a rules node to show and acknowledge its alarms.
+Open an [alarm list](/tessera/components/alarms/) and pick the rules node in its **Source** field. The list then shows the node's active alarms and history, and nothing has to be wired:
+
+```
+[tessera-tags] ·· (by name) ·· [tessera-alarm-rules] ·· (Source) ·· [tessera-alarms]
+```
+
+- **Ack** and **Ack all** in the list go to the rules node. It updates every list bound to it and sends the `acknowledged` message from its output; `user` stays `null` for now.
+- **Messages from the flow to a bound list are ignored**, since the rules node owns the alarms.
+- `maxHistory` stays per list. The rules node keeps the largest of its bound lists (50 when none, at most 1000).
+- Several lists can share one rules node, and the order you deploy them in does not matter.

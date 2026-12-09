@@ -578,3 +578,154 @@ test('hook (#263): a throwing watcher does not stop the stale sweep of the other
   hub.tagWatchers.delete('EX/A');
   await close(n, true);
 });
+
+// ------------------------------------------------------------------ the alarm list's Source (#264)
+let lseq = 0;
+const list = (config = {}) => new types['tessera-alarms']({ id: `sl${++lseq}`, page: 'p', ...config });
+const view = (l) => hub.widgets.get(l.id).state;
+const widget = (l) => hub.widgets.get(l.id);
+const acks = (n) => n.sent.filter((m) => m.payload.state === 'acknowledged');
+// one full life of the rule's alarm: raised, cleared, acknowledged (it ends in the history)
+const cycle = (n, name) => (tag(name, 5), tag(name, 0), engine(n).ack(`${name}:>1`));
+
+test('source: a bound list shows the rule state; each list slices the history to its own maxHistory', async () => {
+  const n = rules({ id: 'src-a', rules: [{ tag: 'S1/Level', when: '>', limit: 1, priority: 2 }] });
+  const short = list({ source: 'src-a', maxHistory: 2 });
+  const long = list({ source: 'src-a', maxHistory: 5 });
+  for (let i = 0; i < 4; i++) cycle(n, 'S1/Level');
+  tag('S1/Level', 9);
+  assert.equal(engine(n).state.history.length, 4); // the rule keeps the largest maxHistory
+  for (const [l, h] of [
+    [short, 2],
+    [long, 4],
+  ]) {
+    assert.deepEqual(view(l).active, engine(n).state.active);
+    assert.equal(view(l).active[0].id, 'S1/Level:>1');
+    assert.equal(view(l).history.length, h);
+    assert.deepEqual(view(l).history, engine(n).state.history.slice(0, h));
+  }
+  for (const x of [short, long, n]) await close(x, true);
+});
+
+test('source: Ack and Ack all from a browser go to the rule node; every bound list updates (user stays null)', async () => {
+  const n = rules({
+    id: 'src-b',
+    rules: [
+      { tag: 'S2/Level', when: '>', limit: 1, priority: 1 },
+      { tag: 'S2/Level', when: '>', limit: 2, priority: 3 },
+    ],
+  });
+  const a = list({ source: 'src-b' });
+  const b = list({ source: 'src-b' });
+  const ro = list({ source: 'src-b', ackable: false });
+  tag('S2/Level', 5);
+  assert.equal(n.sent.length, 2);
+  widget(ro).onEvent('ack', '*', 'cx'); // not ackable: refused, as for a flow-fed list
+  widget(a).onEvent('ack', 'S2/Level:>1', 'c1');
+  assert.equal(acks(n).length, 1);
+  assert.equal(acks(n)[0]._client.id, 'c1');
+  assert.equal(acks(n)[0].payload.user, null);
+  assert.equal(acks(n)[0].payload.rule, 'S2/Level:>1');
+  for (const l of [a, b, ro])
+    assert.deepEqual(
+      view(l).active.map((x) => x.ack),
+      [true, false],
+    );
+  assert.equal(a.sent.length, 0); // the list itself emits nothing: the rule node does
+  widget(b).onEvent('ack', '*', 'c2');
+  assert.equal(acks(n).length, 2);
+  assert.deepEqual(
+    [acks(n)[1]._client.id, acks(n)[1].payload.rule, acks(n)[1].payload.user],
+    ['c2', 'S2/Level:>2', null],
+  );
+  for (const l of [a, b, ro])
+    assert.deepEqual(
+      view(l).active.map((x) => x.ack),
+      [true, true],
+    );
+  widget(a).onEvent('ack', '*', 'c3'); // nothing left
+  assert.equal(acks(n).length, 2);
+  for (const x of [a, b, ro, n]) await close(x, true);
+});
+
+test('source: flow messages to a bound list are ignored (payload and reset)', async () => {
+  const n = rules({ id: 'src-c', rules: [{ tag: 'S3/Level', when: '>', limit: 1, priority: 2 }] });
+  const l = list({ source: 'src-c' });
+  tag('S3/Level', 5);
+  assert.equal(view(l).active.length, 1);
+  const before = JSON.stringify(view(l));
+  widget(l).receive({ payload: [{ id: 'X', text: 'from the flow' }] });
+  widget(l).receive({ payload: { id: 'S3/Level:>1', active: false } });
+  widget(l).receive({ reset: true });
+  assert.equal(JSON.stringify(view(l)), before);
+  assert.equal(engine(n).state.active.length, 1);
+  for (const x of [l, n]) await close(x, true);
+});
+
+test('source: a list without one is the flow-fed list it always was', async () => {
+  const l = list({ maxHistory: 2 });
+  widget(l).receive({ payload: { id: 'X', text: 'x' } });
+  assert.deepEqual(
+    view(l).active.map((a) => a.id),
+    ['X'],
+  );
+  widget(l).onEvent('ack', 'X', 'c1');
+  assert.equal(l.sent[0].payload.id, 'X');
+  assert.equal(l.sent[0]._client.id, 'c1');
+  widget(l).receive({ reset: true });
+  assert.deepEqual(view(l), { active: [], history: [] });
+  assert.equal(l.lastStatus, undefined);
+  await close(l, true);
+});
+
+test('source: deploy order does not matter, and the rule node redeployed alone is picked up again', async () => {
+  const early = list({ source: 'src-d' }); // list first: no rule node yet
+  assert.deepEqual(view(early), { active: [], history: [] });
+  let n = rules({ id: 'src-d', rules: [{ tag: 'S4/Level', when: '>', limit: 1, priority: 2 }] });
+  tag('S4/Level', 5);
+  assert.equal(view(early).active.length, 1);
+  assert.notEqual(early.lastStatus && early.lastStatus.fill, 'yellow'); // found now: no warning left
+  const late = list({ source: 'src-d' }); // rule node first: shown at once
+  assert.equal(view(late).active.length, 1);
+  await close(n); // redeployed alone: same id, a new node
+  n = rules({ id: 'src-d', rules: [{ tag: 'S4/Level', when: '>', limit: 1, priority: 2 }] });
+  tag('S4/Level', 6);
+  tag('S4/Level', 0); // the new node drives both lists
+  for (const l of [early, late]) assert.equal(view(l).active[0].cleared, true);
+  widget(late).onEvent('ack', '*', 'c1');
+  assert.equal(acks(n).length, 1);
+  for (const l of [early, late]) assert.deepEqual([view(l).active.length, view(l).history.length], [0, 1]);
+  await close(n, true); // deleted: the lists empty out and say why
+  for (const l of [early, late]) {
+    assert.deepEqual(view(l), { active: [], history: [] });
+    assert.equal(l.lastStatus.fill, 'yellow');
+  }
+  for (const x of [early, late]) await close(x, true);
+});
+
+test('source: the rule node keeps the largest maxHistory of its bound lists, 50 with none, 1000 at most', async () => {
+  const n = rules({ id: 'src-e', rules: [{ tag: 'S5/Level', when: '>', limit: 1, priority: 2 }] }, { ctx: false });
+  for (let i = 0; i < 55; i++) cycle(n, 'S5/Level');
+  assert.equal(engine(n).state.history.length, 50, 'no bound list: the default');
+  const a = list({ source: 'src-e', maxHistory: 3 });
+  const b = list({ source: 'src-e', maxHistory: 7 });
+  const other = list({ source: 'someone-else', maxHistory: 900 }); // not ours: does not count
+  cycle(n, 'S5/Level');
+  assert.equal(engine(n).state.history.length, 7);
+  assert.deepEqual([view(a).history.length, view(b).history.length], [3, 7]);
+  const c = list({ source: 'src-e', maxHistory: 5000 }); // the list clamps it to 1000
+  for (let i = 0; i < 1005; i++) cycle(n, 'S5/Level');
+  assert.equal(engine(n).state.history.length, 1000);
+  assert.equal(view(c).history.length, 1000);
+  for (const x of [a, b, other, c, n]) await close(x, true);
+});
+
+test('source: an id that is not a rules node leaves the list empty, with a status warning', async () => {
+  const l = list({ source: 'base', maxHistory: 5 }); // a node that exists, but is not a rules node
+  assert.deepEqual(view(l), { active: [], history: [] });
+  assert.equal(l.lastStatus.fill, 'yellow');
+  assert.match(l.lastStatus.text, /alarm rules/);
+  widget(l).onEvent('ack', '*', 'c1'); // nothing to acknowledge, nothing thrown
+  assert.equal(l.sent.length, 0);
+  await close(l, true);
+});

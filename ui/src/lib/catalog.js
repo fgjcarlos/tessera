@@ -755,9 +755,9 @@ export const CATALOG = {
     outputs: 1,
     messages: {
       input:
-        '{ id, severity: critical|major|minor|info, text, time? } raises or updates an alarm (or an array of them); { id, active: false } clears it; { id, ack: true } acknowledges it; msg.reset = true empties the list',
+        "{ id, severity: critical|major|minor|info, text, time? } raises or updates an alarm (or an array of them); { id, active: false } clears it; { id, ack: true } acknowledges it; msg.reset = true empties the list. With config `source` set to the id of a tessera-alarm-rules node the list shows that node's alarms and every message from the flow is ignored",
       output:
-        'each alarm acknowledged in the dashboard: { id, severity, text, time, ack, ackTime, cleared, clearTime }; on export (the CSV download button): { widget, what: "alarms", count, ts }',
+        'each alarm acknowledged in the dashboard: { id, severity, text, time, ack, ackTime, cleared, clearTime } (with a `source` the rules node sends the acknowledge instead, as state "acknowledged", and the list sends none); on export (the CSV download button): { widget, what: "alarms", count, ts }',
     },
     props: {
       label: 'Alarms',
