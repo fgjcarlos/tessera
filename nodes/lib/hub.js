@@ -184,6 +184,8 @@ function init(RED) {
     tags: new Map(),
     tagBindings: new Map(), // tag name -> Set of widgets bound to it (config `tag`)
     tagWatchers: new Map(), // tag name -> Set of judge(name, tag) of the alarm rules on it (#262), called by setTag
+    prefixWatchers: new Map(), // tag name prefix -> Set of watcher(name, tag) for every tag that starts with it, those created later too (#266)
+    history: new Map(), // tessera-history node id -> { has(tag), query(tag, from, to, points), flush(), prune(), buffered() } (#266)
     alarmRules: new Map(), // tessera-alarm-rules node id -> { state, ack(which, clientId) } (#262; the alarm list's Source, #264)
     // Coalescing window for the `state` a tag feed produces (#158 S5), per widget. A state change is a few hundred
     // bytes to every browser, so a PLC that polls at 100 ms for hundreds of tags floods them. 100 ms is the poll
@@ -326,15 +328,19 @@ function init(RED) {
       // #262: alarm rules judge a changed value or quality, after the widgets; #263: also a stale tag that is back
       if (valueChanged || quality !== qualityBefore || staleBefore) hub.watchTag(name, tag);
     },
-    // Call the alarm rules subscribed to a tag (#262). A throwing one must not stop the tag update or the others.
+    // Call the watchers subscribed to a tag: the alarm rules (#262) by name, the history nodes (#266) also by prefix.
+    // A throwing one must not stop the tag update or the others.
     watchTag(name, tag) {
-      for (const judge of hub.tagWatchers.get(name) || []) {
+      const run = (judge) => {
         try {
           judge(name, tag);
         } catch (err) {
-          RED.log.warn(`[tessera] alarm rules on ${name}: ${err && err.message}`);
+          RED.log.warn(`[tessera] tag watcher on ${name}: ${err && err.message}`);
         }
-      }
+      };
+      for (const judge of hub.tagWatchers.get(name) || []) run(judge);
+      for (const [prefix, watchers] of hub.prefixWatchers)
+        if (name.startsWith(prefix)) for (const w of watchers) run(w);
     },
     // Quality overlay (#158 S13): what the widgets bound to a tag show instead of its value: 'bad', 'stale' or null (nothing).
     shown: (tag) => (tag.quality === 'bad' ? 'bad' : tag.stale ? 'stale' : null),

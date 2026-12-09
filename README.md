@@ -29,6 +29,7 @@ Lay out an operator panel with live data, then wire its widgets as ordinary Node
 - **One message contract.** `msg.payload` sets the value and `msg.ui` changes any property at runtime, the same way in every widget.
 - **Values by name.** One `tessera-tags` node holds many PLC values; widgets bind to a tag instead of a wire and show “No data” when a source goes quiet.
 - **Alarms on tags.** One `tessera-alarm-rules` node raises and clears alarms from tag values (limit, deadband, delay, priority) and tells your flow about each change, with no wiring.
+- **History of tags.** One `tessera-history` node records tag values over time (on change or at an interval) into a built-in store on disk, with retention and a size cap, or into a store an extension package adds.
 - **Reconnect a screen.** A browser joining a running dashboard receives the current widget values and chart history held in memory.
 - **Small initial download.** The entry JavaScript and CSS stay under a 50 KiB gzip budget. The browser loads the visible widget types first and prefetches other pages’ types when idle. The visual builder loads in edit mode.
 - **2,400+ icons** from [Lucide](https://lucide.dev/icons), loaded on demand.

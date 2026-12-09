@@ -1,6 +1,7 @@
 'use strict';
 // Builder undo/redo stacks (#99): plain functions over { history, future }.
-const { test } = require('node:test');
+// From "tag history" on (#266, part 1 of #160): tessera-history, its store and the adapter registry, in a temp userDir.
+const { test, before, after, mock } = require('node:test');
 const assert = require('node:assert/strict');
 
 let H;
@@ -122,3 +123,661 @@ test('abort below the cap just drops the open step and keeps redo', () => {
   assert.deepEqual(H.abort(h, evicted), { n: 0 });
   assert.deepEqual(h, { history: [], future: [{ n: 1 }] });
 });
+
+// ================================================================== tag history (#266)
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const http = require('node:http');
+const { EventEmitter } = require('node:events');
+const { cleanRows } = require('../nodes/data.js').history;
+const store = require('../nodes/lib/history-store.js');
+
+const DAY = 864e5;
+const T0 = Date.UTC(2026, 2, 10, 12, 0, 0); // 2026-03-10T12:00:00Z
+
+// ------------------------------------------------------------------ harness (as alarm-rules.test.js)
+const types = {};
+let server;
+let hub;
+let seq = 0;
+let userDir = null; // read by the node when it starts
+function fakeRED() {
+  return {
+    settings: {
+      httpNodeRoot: '/',
+      get userDir() {
+        return userDir;
+      },
+    },
+    server,
+    httpNode: { use() {}, get() {} },
+    httpAdmin: { get() {}, post() {} },
+    auth: { needsPermission: () => (_q, _s, n) => n() },
+    log: { warn() {} },
+    util: { cloneMessage: (m) => structuredClone(m) },
+    nodes: {
+      registerType: (name, ctor) => (types[name] = ctor),
+      getNode: () => undefined,
+      createNode(node, config) {
+        EventEmitter.call(node);
+        for (const k of ['on', 'emit', 'once', 'removeAllListeners', 'listeners']) node[k] = EventEmitter.prototype[k];
+        node.id = config.id;
+        node.sent = [];
+        node.send = (m) => node.sent.push(m);
+        node.status = (s) => (node.lastStatus = s);
+        node.warn = (w) => (node.warnings ||= []).push(String(w));
+        node.error = (e) => (node.errors ||= []).push(String(e));
+      },
+    },
+  };
+}
+before(async () => {
+  server = http.createServer();
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  for (const file of Object.values(require('../package.json')['node-red'].nodes)) require(`../${file}`)(fakeRED());
+  hub = globalThis[Symbol.for('@fgjcarlos/node-red-tessera/hub')].hub;
+  new types['tessera-base']({ id: 'base', title: 'Test', path: 'tessera', nav: 'sidebar' });
+});
+after(() => new Promise((r) => server.close(r)));
+
+/** Runs `fn(dir)` with a fresh temp userDir and a fake clock at `now`; both are gone afterwards. */
+async function scene(fn, now = T0) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tessera-history-test-'));
+  userDir = dir;
+  mock.timers.enable({ apis: ['Date', 'setTimeout', 'setInterval'], now });
+  try {
+    await fn(dir);
+  } finally {
+    mock.timers.reset();
+    userDir = null;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+function history(config) {
+  const id = config.id || `h${++seq}`;
+  const node = Object.create(types['tessera-history'].prototype);
+  types['tessera-history'].call(node, { id, ...config });
+  node.entry = hub.history.get(id);
+  return node;
+}
+const close = (node, removed = false) => new Promise((r) => node.emit('close', removed, r));
+const tag = (name, value, quality = 'good') => hub.setTag(name, value, quality, 0, 'test');
+const tagDir = (dir, name) => path.join(dir, 'tessera-history', store.tagId(name));
+const lines = (file) =>
+  fs
+    .readFileSync(file, 'utf8')
+    .split('\n')
+    .filter(Boolean)
+    .map((l) => JSON.parse(l));
+const dayName = (ts) => `${new Date(ts).toISOString().slice(0, 10)}.jsonl`;
+const dayFile = (dir, name, ts) => path.join(tagDir(dir, name), dayName(ts));
+
+// ------------------------------------------------------------------ rows
+test('cleanRows: tag or prefix/*, mode, deadband, interval with defaults', () => {
+  const { rows, rejected } = cleanRows([
+    { tag: ' PLC1/Level ', mode: 'change', deadband: '0.5', interval: '' },
+    { tag: 'PLC2/*', mode: '', deadband: '', interval: '' },
+    { tag: 'PLC1/Temp', mode: 'periodic', deadband: '', interval: '30' },
+    { tag: 'PLC1/Flow', mode: 'periodic', deadband: '', interval: '' },
+  ]);
+  assert.deepEqual(rejected, []);
+  assert.deepEqual(rows, [
+    { tag: 'PLC1/Level', prefix: false, mode: 'change', deadband: 0.5, interval: 10 },
+    { tag: 'PLC2/', prefix: true, mode: 'change', deadband: 0, interval: 10 },
+    { tag: 'PLC1/Temp', prefix: false, mode: 'periodic', deadband: 0, interval: 30 },
+    { tag: 'PLC1/Flow', prefix: false, mode: 'periodic', deadband: 0, interval: 10 },
+  ]);
+});
+
+test('cleanRows: a bad row is rejected with its number and a reason; the first row of a tag wins', () => {
+  const { rows, rejected } = cleanRows([
+    { tag: 'a', mode: 'change' },
+    { tag: '', mode: 'change' }, // no tag
+    { tag: 'b', mode: 'sometimes' }, // unknown mode
+    { tag: 'c', deadband: -1 },
+    { tag: 'd', deadband: 'x' },
+    { tag: 'e', mode: 'periodic', interval: 0.5 }, // minimum 1 s
+    { tag: 'f*', mode: 'change' }, // * only as /*
+    { tag: '/*', mode: 'change' }, // empty prefix
+    { tag: 'a', mode: 'periodic', interval: 5 }, // second row of a
+    null,
+  ]);
+  assert.deepEqual(
+    rows.map((r) => r.tag),
+    ['a'],
+  );
+  assert.equal(rows[0].mode, 'change');
+  assert.deepEqual(
+    rejected.map((r) => r.row),
+    [2, 3, 4, 5, 6, 7, 8, 9, 10],
+  );
+  for (const r of rejected) assert.equal(typeof r.reason, 'string');
+});
+
+// ------------------------------------------------------------------ tag-id
+test('tagId: file-name safe, readable, and different for different names (also on a case-insensitive disk)', () => {
+  assert.equal(store.tagId('PLC1/Level'), '^p^l^c1%2f^level');
+  const names = ['a', 'A', 'a/b', 'a%2fb', 'a b', 'a^b', 'a.b', 'a_b', 'a-b', 'á', '..', '.', 'ab', 'a/', '/a', 'ñ/ü'];
+  const ids = names.map(store.tagId);
+  for (const id of ids) assert.match(id, /^[a-z0-9_%^-]+$/); // no dot, slash, star or capital
+  assert.equal(new Set(ids).size, names.length);
+  assert.equal(store.tagId('..'), '%2e%2e');
+  assert.throws(() => store.tagId(''), /tag/);
+});
+
+// ------------------------------------------------------------------ change mode
+test('change mode: a sample per change with its quality; deadband against the last recorded value', () =>
+  scene(async (dir) => {
+    const n = history({ rows: [{ tag: 'H1/Level', mode: 'change', deadband: 2 }] });
+    tag('H1/Level', 10);
+    tag('H1/Level', 11); // moved 1 from the recorded 10: inside the deadband
+    tag('H1/Level', 11.5); // 1.5 from 10: still inside (a ramp is compared with the recorded value, not the last seen)
+    tag('H1/Level', 12.5); // 2.5 from 10: recorded
+    tag('H1/Level', 12.5, 'bad'); // same value, other quality: recorded
+    tag('H1/Level', 12.5, 'good'); // back to good: recorded
+    await n.entry.flush();
+    assert.deepEqual(lines(dayFile(dir, 'H1/Level', T0)), [
+      [T0, 10, 'good'],
+      [T0, 12.5, 'good'],
+      [T0, 12.5, 'bad'],
+      [T0, 12.5, 'good'],
+    ]);
+    await close(n);
+  }));
+
+test('change mode: no deadband records every change; a non-number records every change whatever the deadband', () =>
+  scene(async (dir) => {
+    const n = history({
+      rows: [
+        { tag: 'H2/Run', mode: 'change', deadband: 5 },
+        { tag: 'H2/Mode', mode: 'change' },
+      ],
+    });
+    tag('H2/Run', true);
+    tag('H2/Run', false);
+    tag('H2/Run', false); // unchanged: the hub does not call the hook
+    tag('H2/Mode', 1);
+    tag('H2/Mode', 1.001);
+    await n.entry.flush();
+    assert.deepEqual(
+      lines(dayFile(dir, 'H2/Run', T0)).map((s) => s[1]),
+      [true, false],
+    );
+    assert.deepEqual(
+      lines(dayFile(dir, 'H2/Mode', T0)).map((s) => s[1]),
+      [1, 1.001],
+    );
+    await close(n);
+  }));
+
+test('change mode: a stale period is a sample with quality stale; the value coming back is a sample too', () =>
+  scene(async (dir) => {
+    const n = history({ rows: [{ tag: 'H3/Temp', mode: 'change' }] });
+    tag('H3/Temp', 20);
+    hub.markStale('H3/Temp', hub.tags.get('H3/Temp'));
+    tag('H3/Temp', 20); // same value, back from stale
+    await n.entry.flush();
+    assert.deepEqual(
+      lines(dayFile(dir, 'H3/Temp', T0)).map((s) => [s[1], s[2]]),
+      [
+        [20, 'good'],
+        [20, 'stale'],
+        [20, 'good'],
+      ],
+    );
+    await close(n);
+  }));
+
+test('a tag that has a value when the node starts is recorded at once (a redeploy keeps the line going)', () =>
+  scene(async (dir) => {
+    tag('H4/Pre', 7);
+    const n = history({ rows: [{ tag: 'H4/Pre', mode: 'change' }] });
+    await n.entry.flush();
+    assert.deepEqual(lines(dayFile(dir, 'H4/Pre', T0)), [[T0, 7, 'good']]);
+    await close(n);
+  }));
+
+// ------------------------------------------------------------------ periodic
+test('periodic mode: one sample per interval with the current value and quality, even with no change', () =>
+  scene(async (dir) => {
+    tag('H5/Temp', 21);
+    const n = history({ rows: [{ tag: 'H5/Temp', mode: 'periodic', interval: 2 }] });
+    assert.equal(n.entry.buffered(), 0); // a periodic row records nothing at the start
+    mock.timers.tick(2000);
+    tag('H5/Temp', 22);
+    mock.timers.tick(2000);
+    tag('H5/Temp', 22, 'bad');
+    mock.timers.tick(2000);
+    await n.entry.flush();
+    assert.deepEqual(lines(dayFile(dir, 'H5/Temp', T0)), [
+      [T0 + 2000, 21, 'good'],
+      [T0 + 4000, 22, 'good'],
+      [T0 + 6000, 22, 'bad'],
+    ]);
+    await close(n);
+    mock.timers.tick(10000);
+    assert.equal(n.entry.buffered(), 0); // the timer is gone with the node
+  }));
+
+test('periodic prefix row: every tag under the prefix, those created later too', () =>
+  scene(async (dir) => {
+    tag('H6/a', 1);
+    const n = history({ rows: [{ tag: 'H6/*', mode: 'periodic', interval: 1 }] });
+    mock.timers.tick(1000);
+    tag('H6/b', 2);
+    mock.timers.tick(1000);
+    await n.entry.flush();
+    assert.deepEqual(
+      lines(dayFile(dir, 'H6/a', T0)).map((s) => s[1]),
+      [1, 1],
+    );
+    assert.deepEqual(
+      lines(dayFile(dir, 'H6/b', T0)).map((s) => s[1]),
+      [2],
+    );
+    await close(n);
+  }));
+
+// ------------------------------------------------------------------ prefix/*
+test('prefix/*: every tag that starts with the prefix, including tags created after the deploy; no other', () =>
+  scene(async (dir) => {
+    const n = history({ rows: [{ tag: 'H7/*', mode: 'change' }] });
+    tag('H7/a', 1);
+    tag('H7/sub/b', 2);
+    tag('H7x/c', 3); // another prefix
+    tag('H70', 4);
+    await n.entry.flush();
+    assert.deepEqual(lines(dayFile(dir, 'H7/a', T0)), [[T0, 1, 'good']]);
+    assert.deepEqual(lines(dayFile(dir, 'H7/sub/b', T0)), [[T0, 2, 'good']]);
+    assert.deepEqual(
+      fs.readdirSync(path.join(dir, 'tessera-history')).sort(),
+      [store.tagId('H7/a'), store.tagId('H7/sub/b')].sort(),
+    );
+    assert.equal(n.entry.has('H7/zzz'), true);
+    assert.equal(n.entry.has('H7x/c'), false);
+    await close(n);
+  }));
+
+test('rows overlap: an exact tag row beats a prefix, the longest prefix wins, and a change is recorded once', () =>
+  scene(async (dir) => {
+    const n = history({
+      rows: [
+        { tag: 'H8/*', mode: 'change' },
+        { tag: 'H8/x/*', mode: 'change', deadband: 10 },
+        { tag: 'H8/p', mode: 'change', deadband: 5 },
+      ],
+    });
+    tag('H8/q', 1);
+    tag('H8/p', 1);
+    tag('H8/p', 3); // exact row, deadband 5: not recorded
+    tag('H8/x/1', 1);
+    tag('H8/x/1', 5); // x/* row, deadband 10: not recorded
+    await n.entry.flush();
+    assert.equal(lines(dayFile(dir, 'H8/q', T0)).length, 1);
+    assert.equal(lines(dayFile(dir, 'H8/p', T0)).length, 1);
+    assert.equal(lines(dayFile(dir, 'H8/x/1', T0)).length, 1);
+    await close(n);
+  }));
+
+test('close removes the hub subscriptions, flushes, calls done once and forgets the node', () =>
+  scene(async (dir) => {
+    const n = history({
+      rows: [
+        { tag: 'Z9/a', mode: 'change' },
+        { tag: 'H9/*', mode: 'change' },
+      ],
+    });
+    assert.ok(hub.tagWatchers.has('Z9/a'));
+    assert.ok(hub.prefixWatchers.has('H9/'));
+    tag('H9/b', 1);
+    let done = 0;
+    await new Promise((r) =>
+      n.emit('close', false, () => {
+        done++;
+        r();
+      }),
+    );
+    assert.equal(done, 1);
+    assert.deepEqual(lines(dayFile(dir, 'H9/b', T0)), [[T0, 1, 'good']]); // the buffer was flushed
+    assert.equal(hub.history.has(n.id), false);
+    assert.equal(hub.tagWatchers.has('Z9/a'), false);
+    assert.equal(hub.prefixWatchers.has('H9/'), false);
+    tag('H9/b', 2);
+    assert.equal(lines(dayFile(dir, 'H9/b', T0)).length, 1);
+  }));
+
+// ------------------------------------------------------------------ the hub hook (PRESERVE)
+test('hub.watchTag: exact and prefix watchers are called once per change; a throwing one stops no other', () => {
+  const calls = [];
+  const exact = (n) => calls.push(['exact', n]);
+  const prefix = (n) => calls.push(['prefix', n]);
+  const bad = () => {
+    throw new Error('boom');
+  };
+  hub.tagWatchers.set('W1/a', new Set([bad, exact]));
+  hub.prefixWatchers.set('W1/', new Set([bad, prefix]));
+  tag('W1/a', 1);
+  tag('W1/b', 1);
+  tag('W2/a', 1);
+  assert.deepEqual(calls, [
+    ['exact', 'W1/a'],
+    ['prefix', 'W1/a'],
+    ['prefix', 'W1/b'],
+  ]);
+  hub.tagWatchers.delete('W1/a');
+  hub.prefixWatchers.delete('W1/');
+});
+
+// ------------------------------------------------------------------ buffer and file layout
+test('file layout: <userDir>/tessera-history/<tag-id>/<YYYY-MM-DD>.jsonl, UTC days, one [ts, value, quality] per line', () =>
+  scene(async (dir) => {
+    const n = history({ rows: [{ tag: 'PLC1/Level', mode: 'change' }] });
+    const last = Date.UTC(2026, 2, 10, 23, 59, 59);
+    mock.timers.tick(last - T0);
+    tag('PLC1/Level', 1);
+    mock.timers.tick(1000); // 2026-03-11T00:00:00Z
+    tag('PLC1/Level', { a: [1, 2] });
+    await n.entry.flush();
+    const base = path.join(dir, 'tessera-history', '^p^l^c1%2f^level');
+    assert.deepEqual(fs.readdirSync(base).sort(), ['2026-03-10.jsonl', '2026-03-11.jsonl']);
+    assert.equal(fs.readFileSync(path.join(base, '2026-03-10.jsonl'), 'utf8'), `[${last},1,"good"]\n`);
+    assert.equal(fs.readFileSync(path.join(base, '2026-03-11.jsonl'), 'utf8'), `[${last + 1000},{"a":[1,2]},"good"]\n`);
+    await close(n);
+  }));
+
+test('buffer: nothing is written before 5 s, then one append; a second batch appends, never rewrites', () =>
+  scene(async (dir) => {
+    const n = history({ rows: [{ tag: 'B1/a', mode: 'change' }] });
+    tag('B1/a', 1);
+    mock.timers.tick(4999);
+    await new Promise((r) => setImmediate(r));
+    assert.equal(fs.existsSync(dayFile(dir, 'B1/a', T0)), false);
+    mock.timers.tick(1);
+    await n.entry.flush();
+    assert.equal(lines(dayFile(dir, 'B1/a', T0)).length, 1);
+    tag('B1/a', 2);
+    mock.timers.tick(5000);
+    await n.entry.flush();
+    assert.deepEqual(
+      lines(dayFile(dir, 'B1/a', T0)).map((s) => s[1]),
+      [1, 2],
+    );
+    await close(n);
+  }));
+
+test('buffer: the 500th sample flushes without waiting for the timer', () =>
+  scene(async (dir) => {
+    const n = history({ rows: [{ tag: 'B2/*', mode: 'change' }] });
+    for (let i = 0; i < 499; i++) tag(`B2/t${i}`, i);
+    assert.equal(n.entry.buffered(), 499);
+    tag('B2/t499', 499);
+    await n.entry.flush();
+    assert.equal(n.entry.buffered(), 0);
+    assert.equal(fs.readdirSync(path.join(dir, 'tessera-history')).length, 500);
+    await close(n);
+  }));
+
+// ------------------------------------------------------------------ retention and size cap
+function seedDay(dir, name, day, bytes) {
+  const d = path.join(dir, 'tessera-history', store.tagId(name));
+  fs.mkdirSync(d, { recursive: true });
+  const file = path.join(d, dayName(day));
+  fs.writeFileSync(file, 'x'.repeat(bytes));
+  return file;
+}
+const listing = (dir) =>
+  fs
+    .readdirSync(path.join(dir, 'tessera-history'), { recursive: true })
+    .filter((f) => f.endsWith('.jsonl') && f.includes(path.sep))
+    .sort();
+
+test('built-in prune(before): deletes whole day files that end before the cutoff, nothing else', () =>
+  scene(async (dir) => {
+    const s = store.getHistoryStore('built-in')({ userDir: dir, maxMB: 500 });
+    const root = path.join(dir, 'tessera-history');
+    seedDay(dir, 'P1/a', T0 - 40 * DAY, 10);
+    seedDay(dir, 'P1/a', T0 - 31 * DAY, 10); // ends before the cutoff (T0 - 30 days)
+    const keep = seedDay(dir, 'P1/a', T0 - 29 * DAY, 10);
+    seedDay(dir, 'P1/b', T0 - 45 * DAY, 10); // its folder is empty afterwards: removed
+    fs.writeFileSync(path.join(root, store.tagId('P1/a'), 'notes.txt'), 'mine'); // not a day file: untouched
+    fs.writeFileSync(path.join(root, 'loose.jsonl'), 'mine');
+    await s.prune(T0 - 30 * DAY);
+    assert.deepEqual(listing(dir), [path.join(store.tagId('P1/a'), path.basename(keep))]);
+    assert.equal(fs.existsSync(path.join(root, store.tagId('P1/b'))), false);
+    assert.equal(fs.readFileSync(path.join(root, store.tagId('P1/a'), 'notes.txt'), 'utf8'), 'mine');
+    assert.equal(fs.existsSync(path.join(root, 'loose.jsonl')), true);
+    // a file is never cut: the day that holds the cutoff stays whole
+    const holds = seedDay(dir, 'P1/a', T0 - 30 * DAY, 10);
+    await s.prune(T0 - 30 * DAY);
+    assert.equal(fs.existsSync(holds), true);
+  }));
+
+test('built-in prune: the size cap deletes the oldest day files (across tags) until it fits', () =>
+  scene(async (dir) => {
+    const MB = 1024 * 1024;
+    const s = store.getHistoryStore('built-in')({ userDir: dir, maxMB: 3 });
+    seedDay(dir, 'P2/a', T0 - 3 * DAY, MB);
+    seedDay(dir, 'P2/b', T0 - 4 * DAY, MB);
+    seedDay(dir, 'P2/a', T0 - 2 * DAY, MB);
+    seedDay(dir, 'P2/b', T0 - 1 * DAY, MB);
+    await s.prune(0); // retention off: only the cap acts. 4 MB over 3 MB: the oldest file goes
+    const a = store.tagId('P2/a');
+    const b = store.tagId('P2/b');
+    assert.deepEqual(
+      listing(dir),
+      [path.join(a, '2026-03-07.jsonl'), path.join(a, '2026-03-08.jsonl'), path.join(b, '2026-03-09.jsonl')].sort(),
+    );
+    await store.getHistoryStore('built-in')({ userDir: dir, maxMB: 1 }).prune(0); // a lower cap: two more
+    assert.deepEqual(listing(dir), [path.join(b, '2026-03-09.jsonl')]);
+  }));
+
+test('node: retention (days) runs when it starts and every hour', () =>
+  scene(
+    async (dir) => {
+      const old = seedDay(dir, 'P3/a', Date.UTC(2026, 2, 1), 10);
+      const recent = seedDay(dir, 'P3/a', Date.UTC(2026, 2, 5), 10); // ends 03-06T00:00: past 5 days at 03-11T00:00
+      const n = history({ rows: [{ tag: 'P3/a', mode: 'change' }], retention: 5, maxSize: 500 });
+      await n.entry.lastPrune; // at start
+      assert.equal(fs.existsSync(old), false);
+      assert.equal(fs.existsSync(recent), true);
+      mock.timers.tick(3600e3); // 00:30: the hourly run
+      await n.entry.lastPrune;
+      assert.equal(fs.existsSync(recent), false);
+      await close(n);
+      const last = n.entry.lastPrune;
+      mock.timers.tick(3600e3);
+      assert.equal(n.entry.lastPrune, last); // no timer after close
+    },
+    Date.UTC(2026, 2, 10, 23, 30),
+  ));
+
+test('node: the size cap (MB) is passed to the store, which applies it at the start', () =>
+  scene(async (dir) => {
+    const MB = 1024 * 1024;
+    const a = seedDay(dir, 'P4/a', T0 - 2 * DAY, MB);
+    const b = seedDay(dir, 'P4/a', T0 - 1 * DAY, MB);
+    const n = history({ rows: [{ tag: 'P4/a', mode: 'change' }], retention: 30, maxSize: 1 });
+    await n.entry.lastPrune;
+    assert.equal(fs.existsSync(a), false);
+    assert.equal(fs.existsSync(b), true);
+    await close(n);
+  }));
+
+// ------------------------------------------------------------------ adapters
+test('registerHistoryStore: a name and a factory are required; built-in is taken; the api exposes it', () => {
+  const api = require('../nodes/lib/api.js')(fakeRED());
+  assert.equal(typeof api.registerHistoryStore, 'function');
+  for (const name of ['', 'My Store', 'Upper', '1x', undefined, 5, 'built-in'])
+    assert.throws(() => store.registerHistoryStore(name, () => ({})), /history store/, String(name));
+  assert.throws(() => api.registerHistoryStore('ok-name', 'nope'), /factory/);
+  assert.throws(() => api.registerHistoryStore('ok-name'), /factory/);
+  assert.equal(store.getHistoryStore('ok-name'), undefined);
+  const factory = () => ({ write() {}, query: async () => [] });
+  api.registerHistoryStore('my-store', factory);
+  assert.equal(store.getHistoryStore('my-store'), factory);
+  assert.equal(typeof store.getHistoryStore('built-in'), 'function'); // the built-in goes through the same registry
+});
+
+test('a registered store gets the batch [{ tag, ts, value, quality }], its options, and its own prune', () =>
+  scene(async () => {
+    const got = { batches: [], pruned: [], options: null };
+    store.registerHistoryStore('my-store', (options) => {
+      got.options = options;
+      return {
+        write: (samples) => got.batches.push(samples),
+        query: async () => [],
+        prune: (before) => got.pruned.push(before),
+      };
+    });
+    const n = history({ rows: [{ tag: 'A1/x', mode: 'change' }], store: 'my-store', retention: 2, maxSize: 7 });
+    assert.equal(got.options.userDir, userDir);
+    assert.equal(got.options.maxMB, 7);
+    tag('A1/x', 5);
+    await n.entry.flush();
+    assert.deepEqual(got.batches, [[{ tag: 'A1/x', ts: T0, value: 5, quality: 'good' }]]);
+    await n.entry.lastPrune;
+    assert.deepEqual(got.pruned, [T0 - 2 * DAY]);
+    assert.equal(n.lastStatus.fill, 'green');
+    await close(n);
+  }));
+
+test('a store without prune is fine; an unknown store, or a factory that throws, shows on the status and records nothing', () =>
+  scene(async () => {
+    store.registerHistoryStore('no-prune', () => ({ write() {}, query: async () => [] }));
+    const a = history({ rows: [{ tag: 'A2/x', mode: 'change' }], store: 'no-prune' });
+    await a.entry.lastPrune;
+    assert.equal(a.lastStatus.fill, 'green');
+    await close(a);
+    const b = history({ rows: [{ tag: 'A2/x', mode: 'change' }], store: 'never-registered' });
+    assert.equal(b.lastStatus.fill, 'red');
+    assert.match(b.lastStatus.text, /never-registered/);
+    assert.equal(hub.history.has(b.id), false);
+    assert.equal(hub.tagWatchers.has('A2/x'), false); // nothing started: no close handler either
+    store.registerHistoryStore('throws', () => {
+      throw new Error('no disk');
+    });
+    const c = history({ rows: [{ tag: 'A2/x', mode: 'change' }], store: 'throws' });
+    assert.equal(c.lastStatus.fill, 'red');
+    assert.match(c.lastStatus.text, /no disk/);
+  }));
+
+test('a failing adapter shows on the node status; the samples wait in a bounded buffer and are written when it recovers', () =>
+  scene(async () => {
+    let failing = true;
+    const written = [];
+    store.registerHistoryStore('flaky', () => ({
+      write: async (samples) => {
+        if (failing) throw new Error('connection refused');
+        written.push(...samples);
+      },
+      query: async () => [],
+    }));
+    const n = history({ rows: [{ tag: 'F1/*', mode: 'change' }], store: 'flaky' });
+    tag('F1/a', 1);
+    tag('F1/a', 2);
+    await n.entry.flush();
+    assert.equal(n.lastStatus.fill, 'red');
+    assert.match(n.lastStatus.text, /connection refused/);
+    assert.match(n.lastStatus.text, /2 buffered/);
+    assert.equal(n.entry.buffered(), 2);
+    // a long outage: memory stays bounded, the oldest samples go first, and it is not retried on every sample
+    for (let i = 0; i < 12000; i++) tag(`F1/t${i}`, i);
+    assert.equal(n.entry.buffered(), 10000);
+    await n.entry.flush();
+    assert.equal(n.entry.buffered(), 10000);
+    failing = false;
+    mock.timers.tick(5000); // the timer retries
+    await n.entry.flush();
+    assert.equal(n.entry.buffered(), 0);
+    assert.equal(n.lastStatus.fill, 'green');
+    assert.equal(written.at(-1).tag, 'F1/t11999'); // the newest survived
+    assert.equal(
+      written.some((s) => s.tag === 'F1/a'),
+      false, // the oldest were dropped
+    );
+    await close(n);
+  }));
+
+test('close with a store that fails: done is still called', () =>
+  scene(async () => {
+    store.registerHistoryStore('down', () => ({
+      write: async () => {
+        throw new Error('down');
+      },
+      query: async () => [],
+    }));
+    const n = history({ rows: [{ tag: 'F2/a', mode: 'change' }], store: 'down' });
+    tag('F2/a', 1);
+    await close(n); // resolves: done was called
+  }));
+
+// ------------------------------------------------------------------ read side
+const sample = (ts, value, quality = 'good') => ({ tag: 'Q/a', ts, value, quality });
+
+test('built-in query(tag, from, to, points): rows in the range from the day files of that tag, as [ts, value, quality]', () =>
+  scene(async (dir) => {
+    const s = store.getHistoryStore('built-in')({ userDir: dir, maxMB: 500 });
+    await s.write([
+      sample(T0 - 2 * DAY, 1),
+      sample(T0 - DAY, 2),
+      sample(T0, 3),
+      sample(T0 + 1000, 4, 'bad'),
+      { tag: 'Q/other', ts: T0, value: 99, quality: 'good' },
+    ]);
+    assert.deepEqual(await s.query('Q/a', T0 - DAY, T0 + 1000, 100), [
+      [T0 - DAY, 2, 'good'],
+      [T0, 3, 'good'],
+      [T0 + 1000, 4, 'bad'],
+    ]);
+    assert.deepEqual(await s.query('Q/a', T0 + 1, T0 + 2, 100), []);
+    assert.deepEqual(await s.query('Q/a', T0 + 1, T0 + 1000, 100), [[T0 + 1000, 4, 'bad']]);
+    assert.deepEqual(await s.query('Q/unknown', 0, T0 * 2, 100), []);
+    await assert.rejects(() => s.query('Q/a', 'x', 1, 1), /from/);
+    // a line cut by a crash is skipped, the rest is read
+    fs.appendFileSync(dayFile(dir, 'Q/a', T0), '[123,');
+    assert.equal((await s.query('Q/a', T0, T0 + 1000, 100)).length, 2);
+  }));
+
+test('query downsamples numbers to the min and max of each interval, keeps a bad period, at most `points` rows', () => {
+  const rows = [];
+  for (let i = 0; i < 1000; i++) rows.push([i * 1000, i === 500 ? 1000 : i % 10, 'good']); // a spike at 500
+  rows[300] = [300000, 5, 'stale'];
+  const out = store.downsample(rows, 0, 999000, 30);
+  assert.ok(out.length <= 30);
+  assert.ok(
+    out.some((r) => r[1] === 1000),
+    'the spike survives',
+  );
+  assert.ok(
+    out.some((r) => r[2] === 'stale'),
+    'the gap survives',
+  );
+  assert.deepEqual(
+    out,
+    [...out].sort((a, b) => a[0] - b[0]),
+  );
+  assert.equal(store.downsample(rows, 0, 999000, 5000), rows); // fewer rows than points: as stored
+  assert.equal(store.downsample(rows, 0, 999000, undefined), rows);
+});
+
+test('query returns the changes of a non-numeric tag unreduced', () => {
+  const rows = Array.from({ length: 100 }, (_, i) => [i, i % 2 ? 'run' : 'stop', 'good']);
+  assert.equal(store.downsample(rows, 0, 99, 10), rows);
+});
+
+test('hub.history: has(tag) says what a node records, query flushes the buffer first', () =>
+  scene(async () => {
+    const n = history({
+      rows: [
+        { tag: 'R1/a', mode: 'change' },
+        { tag: 'R2/*', mode: 'periodic', interval: 5 },
+      ],
+    });
+    assert.equal(n.entry.has('R1/a'), true);
+    assert.equal(n.entry.has('R2/deep/b'), true);
+    assert.equal(n.entry.has('R3/a'), false);
+    tag('R1/a', 42); // still in the buffer
+    assert.deepEqual(await n.entry.query('R1/a', T0 - 1, T0 + 1, 10), [[T0, 42, 'good']]);
+    await close(n);
+  }));

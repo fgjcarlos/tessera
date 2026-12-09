@@ -18,6 +18,7 @@
 // The guide: https://fgjcarlos.github.io/tessera/guides/widget-package/
 
 const tessera = require('./hub');
+const { registerHistoryStore } = require('./history-store');
 const { version } = require('../../package.json');
 
 module.exports = function api(RED) {
@@ -40,6 +41,14 @@ module.exports = function api(RED) {
      */
     defineSymbolPack(id, spec) {
       return t.defineSymbolPack(id, spec);
+    },
+    /**
+     * Registers a store for the tag history (#266, `tessera-history`'s Store field). `factory(options)` returns
+     * `{ write(samples), query(tag, from, to, points), prune?(before) }`: the interface is in nodes/lib/history-store.js.
+     * `name`: lowercase letters, digits and dashes; `built-in` is the store that ships with the package.
+     */
+    registerHistoryStore(name, factory) {
+      return registerHistoryStore(name, factory);
     },
     num: t.num,
     toBool: t.toBool,
