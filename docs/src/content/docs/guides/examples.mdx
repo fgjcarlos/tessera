@@ -188,6 +188,14 @@ Page: `/tessera/#/h-alarm-rules`.
 
 <Shot slug="alarm-rules" alt="The Alarm rules example on its page in the dark theme" />
 
+### Tag history
+
+A simulated PLC feeding a `tessera-tags` node, a `tessera-history` node that records its tags by name (a `HHIST1/*` row, a row with a **deadband** for the temperature, a pump boolean recorded as a state, 7 days) and two **charts bound by tags and a range** (the last hour with two tags, the last 24 hours with one) that load what happened before and keep adding live values. *Stop PLC* leaves a gap in the lines; the history survives a deploy and a restart. See [Tag history](/tessera/guides/tag-history/).
+
+Page: `/tessera/#/h-tag-history`.
+
+<Shot slug="tag-history" alt="The Tag history example on its page in the dark theme" />
+
 ### Synoptic basics
 
 Library symbols, routed pipes, value and text labels with rules and a blinking alarm. The same diagram in the Tessera theme and in ISA-101.
