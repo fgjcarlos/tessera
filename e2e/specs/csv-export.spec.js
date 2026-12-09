@@ -124,3 +124,28 @@ test('kiosk: the export click does not consume the fullscreen gesture', async ({
   expect(await page.evaluate(() => window.__fs)).toEqual(['enter:HTML']);
   await page.close();
 });
+
+test('an error after the helper loaded is not a load failure: no reload promised, nothing reported (#251 review)', async ({
+  page,
+}) => {
+  // a helper whose `download` throws: the chunk is fetched fine, so a reload would change nothing
+  await page.route('**/csv-export-*.js', (route) =>
+    route.fulfill({
+      contentType: 'text/javascript',
+      body: 'export const filename = () => "x.csv"; export const download = () => { throw new Error("boom"); };',
+    }),
+  );
+  const frames = [];
+  page.on('websocket', (ws) => ws.on('framesent', (f) => frames.push(String(f.payload))));
+  const downloads = [];
+  page.on('download', (d) => downloads.push(d));
+
+  await page.goto('/tessera/#/csv');
+  await expect(cell(page, 'table')).toContainText('1,200');
+  await exportBtn(page).click();
+
+  await expect(page.getByRole('button', { name: 'Export failed — try again' })).toHaveCount(1);
+  await expect(page.getByRole('button', { name: 'Export failed — reload the page' })).toHaveCount(0);
+  expect(downloads.length).toBe(0);
+  expect(frames.filter((f) => f.includes('"event":"export"'))).toEqual([]);
+});

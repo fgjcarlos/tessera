@@ -798,10 +798,11 @@ function init(RED) {
       w.emit = (payload, clientId, extra) => {
         node.send({ payload, topic: config.topic || undefined, _client: { id: clientId }, ...extra });
       };
-      // #250 (design note on #90): one generic `export` handler for every widget whose props declare
+      // #250 (design note on #90): one generic `export` handler for every built-in widget whose props declare
       // `exportable` — the prop is the opt-in, no new spec field. The payload is built here, never trusted
       // from the browser: { widget, what, count, ts } on the widget's wire, like select/ack/send.
-      const exportsCsv = !!w.def.props && Object.prototype.hasOwnProperty.call(w.def.props, 'exportable');
+      // Not for an extension (#251 review): its own `exportable` prop and `export` event are its business.
+      const exportsCsv = !ext && !!w.def.props && Object.prototype.hasOwnProperty.call(w.def.props, 'exportable');
       if (spec.event || exportsCsv) {
         w.onEvent = (ev, value, clientId) => {
           if (ev === 'export' && exportsCsv) {

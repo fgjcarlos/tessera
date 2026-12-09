@@ -28,6 +28,7 @@ Bars to compare values by category. Each `msg.topic` is a **series**: send one m
 | `stacked` | boolean | `false` | Stack the series instead of grouping them; totals on top |
 | `showValues` | boolean | `true` | Values on the bars (when they fit) |
 | `min`, `max` | number | auto | Widen the value axis; it always includes zero |
+| `exportable` | boolean | `true` | Show the *Export as CSV* button in the header (see [Export as CSV](#export-as-csv)) |
 
 ## Input
 
@@ -47,3 +48,25 @@ A message replaces only the series it names; categories keep the order they firs
 ```js
 { payload: { label: 'Tue', series: 'Line 1', value: 465 }, topic: 'units', _client: { id: 'c7f…' } }
 ```
+
+A click sends that message; an export sends the one described [below](#export-as-csv) on the same output.
+
+## Export as CSV
+
+While **Allow CSV export** is on (the default) the header has a download button. It saves one **row per label** and one **column per series**: the header is `label` followed by the series names, then a row for each category in the order on screen. With 3 labels and 2 series the file has a header row and 3 data rows; a series with no value for a label leaves that cell empty. Values are the numbers as received, not the rounded text on the bars (`decimals` and `unit` are display only).
+
+The file is built in the browser, with no server round trip: `tessera-bar-20261208-140322.csv` — `tessera-<type>-<YYYYMMDD-HHmmss>.csv`, from the local clock. It is UTF-8 **with a BOM**, so Excel opens accents correctly, comma-separated per RFC 4180 (`\r\n` between rows, no trailing line break, a cell with a comma, a quote or a line break is quoted). A cell a spreadsheet would run as a formula (text starting with `=`, `+`, `-`, `@`, a tab or a carriage return) is saved with a leading `'`; plain numbers such as `-3` are left alone. Excel's list separator follows the locale, so in a comma-decimal locale (Spain, Germany) a double-click may not split the columns: open the file with *Data → From Text/CSV* and pick the comma.
+
+Each export also sends a message from the node, so a flow can log who exported what:
+
+```js
+{
+  payload: { widget: 'a1b2c3…', what: 'bar', count: 12, ts: 1765200000000 },
+  topic: 'units',
+  _client: { id: 'c7f…' },   // the browser that exported
+}
+```
+
+`count` is the number of rows written (header excluded) and `ts` is the server's clock, never the tablet's. The payload is built on the server, which is why the browser only says how many rows it saved.
+
+`msg.ui.exportable = false` hides the button in every browser. Sent with `msg._client.id` it changes that browser only, and the node's own value is what the server checks: if the node has it off for everyone, a browser that was given the button again still downloads its file but sends no message. To switch export on for one browser only, leave it on in the node and hide it for the others.

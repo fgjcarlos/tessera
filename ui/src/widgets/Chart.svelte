@@ -9,7 +9,9 @@
 
 <script>
   import 'uplot/dist/uPlot.min.css'; // with the chart's chunk, not the core
-  import { subscribe } from '../lib/store.svelte.js';
+  import { subscribe, emit, devtools } from '../lib/store.svelte.js';
+  import { layout } from '../lib/edit-state.svelte.js';
+  import Icon from '../lib/Icon.svelte';
   import { resolved, theme } from '../lib/theme.svelte.js';
   import { fmt } from '../lib/format.js';
 
@@ -34,6 +36,41 @@
       ys[idx.get(s)][i] = y;
     });
     return { keys: [...idx.keys()], data: [xs, ...ys] };
+  }
+
+  // The points and the x range on screen, read at click time (#251): `current` and the plot live inside the effect
+  // below, which keeps this pointing at the live ones. No pan/zoom at this base, so the range is the trailing `window`.
+  let readWindow = () => ({ points: [], range: {} });
+
+  // #251 (design note on #90): like the table — the helpers are imported on click, so they are their own chunks
+  // and never land in the core or this widget's budget, then the node is told how many rows were written (muted
+  // in a preview like every emit). Only a failed import is fixed by a reload (the browser caches a failed module
+  // load): any other error is logged and offers a retry (#251 review). `busy` stops a double-click exporting twice.
+  let busy = $state(false);
+  let exportError = $state(null); // null | 'load' | 'build'
+
+  async function exportCsv() {
+    if (busy) return;
+    busy = true;
+    exportError = null;
+    const mods = await Promise.all([import('../lib/csv-export.js'), import('../lib/chart-csv.js')]).catch(() => null);
+    if (!mods) {
+      exportError = 'load';
+      busy = false;
+      return;
+    }
+    try {
+      const [csv, build] = mods;
+      const { points, range } = readWindow();
+      const { columns, rows: body } = build.chartCsv(points, range);
+      csv.download(csv.filename(w), columns, body);
+      emit(w.id, 'export', { count: body.length });
+    } catch (e) {
+      console.error('[tessera] CSV export failed', e);
+      exportError = 'build';
+    } finally {
+      busy = false;
+    }
   }
 
   // uPlot is loaded on demand: pages without charts never download it.
@@ -142,6 +179,8 @@
       if (!hovering) refreshLatest();
     }
 
+    readWindow = () => ({ points: current, range: plot ? { min: plot.scales.x.min, max: plot.scales.x.max } : {} });
+
     const unsub = subscribe(w.id, (pts) => {
       current = pts;
       if (!raf) raf = requestAnimationFrame(draw);
@@ -171,12 +210,69 @@
           {#if w.props.unit}<span class="text-faint">{w.props.unit}</span>{/if}
         </span>
       {/each}
+      {#if exportError}
+        <button
+          type="button"
+          class="csv-export-btn failed"
+          aria-label={exportError === 'load' ? 'Export failed — reload the page' : 'Export failed — try again'}
+          title={exportError === 'load'
+            ? 'The export helper did not load. Reload the page to try again.'
+            : 'The export failed. Click to try again.'}
+          data-fs
+          onclick={exportError === 'load' ? () => location.reload() : exportCsv}
+        >
+          <Icon name={exportError === 'load' ? 'rotate-cw' : 'triangle-alert'} size={16} />
+        </button>
+      {:else if w.props.exportable !== false && !layout.active && !devtools.mute}
+        <!-- #251: last in the header, 44 × 44 px hit area; data-fs keeps a kiosk click from consuming the fullscreen gesture -->
+        <button
+          type="button"
+          class="csv-export-btn"
+          aria-label="Export as CSV"
+          title="Export as CSV"
+          data-fs
+          onclick={exportCsv}
+        >
+          <Icon name="download" size={16} />
+        </button>
+      {/if}
     </div>
   </div>
   <div bind:this={el} class="mt-2 min-h-0 flex-1"></div>
 </div>
 
 <style>
+  /* #251: a 44 × 44 px hit area with a ~30 × 30 visual (WCAG 2.5.8), for gloved fingers on a plant tablet */
+  .csv-export-btn {
+    position: relative;
+    display: grid;
+    flex-shrink: 0;
+    align-self: center;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    margin: -7px 0;
+    color: var(--muted);
+  }
+  .csv-export-btn::before {
+    position: absolute;
+    inset: 7px;
+    border-radius: var(--r-8);
+    content: '';
+  }
+  .csv-export-btn:hover {
+    color: var(--fg);
+  }
+  .csv-export-btn:hover::before {
+    background: var(--surface-3);
+  }
+  .csv-export-btn.failed {
+    color: var(--alarm);
+  }
+  .csv-export-btn:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -6px;
+  }
   :global(.uplot),
   :global(.uplot *) {
     font-family: inherit;

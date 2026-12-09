@@ -19,6 +19,7 @@ A fast real-time line chart built on [uPlot](https://github.com/leeoniya/uPlot).
 | `window` | number | `300` | Visible time window, in seconds |
 | `maxPoints` | number | `2000` | Points kept on the server and in the browser |
 | `gaps` | boolean | `true` in the editor | Draw a gap where a reading is missing (see [Input](#input)). A chart deployed before the option existed has it off |
+| `exportable` | boolean | `true` | Show the *Export as CSV* button in the header (see [Export as CSV](#export-as-csv)). A chart deployed before the option existed shows it |
 
 ## Input
 
@@ -35,3 +36,27 @@ msg.payload = [];
 A reading is a finite number or a numeric string (`0`, `"12.5"`). Anything else (`null`, `""`, `true`, `"abc"`, `Infinity`) is never a `0`. By default it is ignored: no point is drawn and the line joins the last and the next value. With `gaps` on, it appends a **gap** to that topic's series instead and the line breaks there, so the operator sees the data was lost; a series that already ends in a gap takes no second one, so a dead sensor adds a single point. The legend shows `—` while a series ends in a gap. `gaps` is on for charts you add in the editor; a chart deployed before the option existed keeps it off until you tick *Draw a gap for a missing reading*.
 
 The server keeps the history, so the chart is full as soon as a browser opens it. Points are kept in timestamp order (equal timestamps in arrival order), so you can backfill history in any order, one series after the other; when `maxPoints` is exceeded the oldest timestamps are dropped.
+
+## Export as CSV
+
+While **Allow CSV export** is on (the default) the header has a download button. It saves the points **on screen**: the file has the columns `time`, `series` and `value`, one row per point, in time order. `time` is ISO 8601 in UTC (`2026-12-08T14:03:22.000Z`), `series` is the `msg.topic` and `value` is the reading as the chart received it, not the rounded number of the legend; a gap (a missing reading with `gaps` on) is an empty `value`.
+
+"On screen" is the visible window: the last `window` seconds up to the newest point, read when the button is pressed. Points older than that may still be kept (up to `maxPoints`) but are not drawn, so they are not in the file; the chart has no pan or zoom, so there is no other window to choose. A chart with no points yet saves the header alone.
+
+The file is built in the browser, with no server round trip: `tessera-chart-20261208-140322.csv` — `tessera-<type>-<YYYYMMDD-HHmmss>.csv`, from the local clock. It is UTF-8 **with a BOM**, so Excel opens accents correctly, comma-separated per RFC 4180 (`\r\n` between rows, no trailing line break, a cell with a comma, a quote or a line break is quoted). A cell a spreadsheet would run as a formula (text starting with `=`, `+`, `-`, `@`, a tab or a carriage return) is saved with a leading `'`; plain numbers such as `-3` are left alone. Excel's list separator follows the locale, so in a comma-decimal locale (Spain, Germany) a double-click may not split the columns: open the file with *Data → From Text/CSV* and pick the comma.
+
+Each export also sends a message from the node, so a flow can log who exported what:
+
+```js
+{
+  payload: { widget: 'a1b2c3…', what: 'chart', count: 12, ts: 1765200000000 },
+  topic: 'trend',
+  _client: { id: 'c7f…' },   // the browser that exported
+}
+```
+
+`count` is the number of rows written (header excluded) and `ts` is the server's clock, never the tablet's. The payload is built on the server, which is why the browser only says how many rows it saved.
+
+`msg.ui.exportable = false` hides the button in every browser. Sent with `msg._client.id` it changes that browser only, and the node's own value is what the server checks: if the node has it off for everyone, a browser that was given the button again still downloads its file but sends no message. To switch export on for one browser only, leave it on in the node and hide it for the others.
+
+This is the one output the chart has: it sends nothing else. A chart deployed before the export existed gets the output port in the editor; nothing is wired to it, so its flows work as before.

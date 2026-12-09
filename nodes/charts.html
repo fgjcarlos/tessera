@@ -31,9 +31,11 @@
       window: { value: 300 },
       maxPoints: { value: 2000 },
       gaps: { value: true },
+      exportable: { value: true },
     },
     inputs: 1,
-    outputs: 0,
+    outputs: 1,
+    outputLabels: ['export'],
     icon: 'font-awesome/fa-line-chart',
     paletteLabel: 'chart',
     label: function () {
@@ -72,6 +74,7 @@
       showValues: { value: true },
       min: { value: '' },
       max: { value: '' },
+      exportable: { value: true },
     },
     inputs: 1,
     outputs: 1,
@@ -80,7 +83,7 @@
     label: function () {
       return this.name || this.label || 'bar chart';
     },
-    outputLabels: ['clicked bar'],
+    outputLabels: ['clicked bar, export'],
     oneditprepare: function () {
       commonRows(this);
       iconField('node-input-uiIcon');
@@ -112,6 +115,7 @@
       decimals: { value: 0 },
       donut: { value: true },
       labels: { value: 'percent' },
+      exportable: { value: true },
     },
     inputs: 1,
     outputs: 1,
@@ -120,7 +124,7 @@
     label: function () {
       return this.name || this.label || 'pie chart';
     },
-    outputLabels: ['clicked slice'],
+    outputLabels: ['clicked slice, export'],
     oneditprepare: function () {
       commonRows(this);
       iconField('node-input-uiIcon');
@@ -135,12 +139,14 @@
   <div class="form-row"><label for="node-input-unit">Unit</label><input type="text" id="node-input-unit"></div>
   <div class="form-row"><label>Window</label><input type="number" id="node-input-window" style="width:80px"> s, max <input type="number" id="node-input-maxPoints" style="width:80px"> points</div>
   <div class="form-row"><label>&nbsp;</label><label for="node-input-gaps" style="width:auto"><input type="checkbox" id="node-input-gaps" style="width:auto"> Draw a gap for a missing reading</label></div>
+  <div class="form-row"><label>&nbsp;</label><label for="node-input-exportable" style="width:auto"><input type="checkbox" id="node-input-exportable" style="width:auto"> Allow CSV export</label></div>
   <div data-tessera-rows></div>
 </script>
 
 <script type="text/html" data-help-name="tessera-chart">
   <p>Line chart. Each <code>msg.payload</code> number is appended to the series named by <code>msg.topic</code>.
   A reading is a finite number or a numeric string; anything else (<code>null</code>, <code>''</code>, <code>true</code>, <code>'abc'</code>, <code>Infinity</code>) is never drawn as 0: it is ignored, or, with <i>Draw a gap for a missing reading</i>, it appends a gap (the line breaks there; consecutive gaps count as one). Charts deployed before that option existed keep ignoring it. Send <code>[]</code> to clear. <code>msg.ui</code> overrides props.</p>
+  <p>With <i>Allow CSV export</i> on, the header has a download button. Each export also sends <code>{ widget, what, count, ts }</code> as <code>msg.payload</code> (<code>count</code> = rows written, <code>ts</code> = the server's clock) with <code>msg._client.id</code> of the browser.</p>
 </script>
 
 <script type="text/html" data-template-name="tessera-bar">
@@ -152,6 +158,7 @@
   <div class="form-row"><label>&nbsp;</label><label for="node-input-stacked" style="width:auto"><input type="checkbox" id="node-input-stacked" style="width:auto"> Stack the series</label></div>
   <div class="form-row"><label>&nbsp;</label><label for="node-input-showValues" style="width:auto"><input type="checkbox" id="node-input-showValues" style="width:auto"> Show values on the bars</label></div>
   <div class="form-row"><label>Value axis</label>min <input type="number" id="node-input-min" style="width:80px" placeholder="auto"> max <input type="number" id="node-input-max" style="width:80px" placeholder="auto"></div>
+  <div class="form-row"><label>&nbsp;</label><label for="node-input-exportable" style="width:auto"><input type="checkbox" id="node-input-exportable" style="width:auto"> Allow CSV export</label></div>
   <div class="form-row"><label for="node-input-topic">Topic</label><input type="text" id="node-input-topic"></div>
   <div data-tessera-rows></div>
 </script>
@@ -174,6 +181,7 @@
     <dt>_client <span class="property-type">object</span></dt><dd><code>{ id }</code> of the browser.</dd>
   </dl>
   <h3>Details</h3>
+  <p>With <i>Allow CSV export</i> on, the header has a download button. Each export also sends <code>{ widget, what, count, ts }</code> as <code>msg.payload</code> (<code>count</code> = rows written, <code>ts</code> = the server's clock) with <code>msg._client.id</code> of the browser.</p>
   <p>The value axis always includes zero; <i>min</i>/<i>max</i> widen it. Colors come from the theme's series palette.</p>
 </script>
 
@@ -184,6 +192,7 @@
   <div class="form-row"><label for="node-input-unit">Unit</label><input type="text" id="node-input-unit" style="width:100px"> decimals <input type="number" id="node-input-decimals" style="width:70px" min="0" max="6"></div>
   <div class="form-row"><label>&nbsp;</label><label for="node-input-donut" style="width:auto"><input type="checkbox" id="node-input-donut" style="width:auto"> Donut, with the total in the middle</label></div>
   <div class="form-row"><label for="node-input-labels">Slice labels</label><select id="node-input-labels" style="width:160px"><option value="percent">percent</option><option value="value">value</option><option value="none">none</option></select></div>
+  <div class="form-row"><label>&nbsp;</label><label for="node-input-exportable" style="width:auto"><input type="checkbox" id="node-input-exportable" style="width:auto"> Allow CSV export</label></div>
   <div class="form-row"><label for="node-input-topic">Topic</label><input type="text" id="node-input-topic"></div>
   <div data-tessera-rows></div>
 </script>
@@ -202,4 +211,6 @@
     <dd>The slice clicked (or selected with Enter): <code>{ label, series: 'value', value }</code>.</dd>
     <dt>_client <span class="property-type">object</span></dt><dd><code>{ id }</code> of the browser.</dd>
   </dl>
+  <h3>Details</h3>
+  <p>With <i>Allow CSV export</i> on, the header has a download button. Each export also sends <code>{ widget, what, count, ts }</code> as <code>msg.payload</code> (<code>count</code> = rows written, <code>ts</code> = the server's clock) with <code>msg._client.id</code> of the browser.</p>
 </script>

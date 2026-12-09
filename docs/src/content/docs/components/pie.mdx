@@ -20,6 +20,7 @@ Slices that add up to a whole, with a legend of values and percentages. As a **d
 | `decimals` | number | `0` | Decimals of values |
 | `donut` | boolean | `true` | A ring with the total in the middle; off for a full pie |
 | `labels` | `percent` · `value` · `none` | `percent` | Text on the slices (only where it fits) |
+| `exportable` | boolean | `true` | Show the *Export as CSV* button in the header (see [Export as CSV](#export-as-csv)) |
 
 On a wide tile the legend goes beside the chart; on a tall or narrow one, below it. The legend never shows half a row: it shows as many whole rows as fit and the rest scroll (with the mouse wheel, by touch, or with the arrow keys once the legend has focus) while the chart stays in place. While there are more rows in that direction, a soft fade at the top or bottom edge of the legend says so (it goes away at the end of the list, and there is none when every row fits).
 
@@ -38,3 +39,25 @@ Zero and negative values are left out. `msg.topic` doesn't matter: a pie has one
 ```js
 { payload: { label: 'Breakdown', series: 'value', value: 27 }, topic: '', _client: { id: 'c7f…' } }
 ```
+
+A click sends that message; an export sends the one described [below](#export-as-csv) on the same output.
+
+## Export as CSV
+
+While **Allow CSV export** is on (the default) the header has a download button. It saves the data behind the chart: the header `label,value` and one row per label, in the order they arrived, with the number as received (not the rounded text of the legend). It is the whole data set, so a label the pie leaves out for being zero or negative is in the file.
+
+The file is built in the browser, with no server round trip: `tessera-pie-20261208-140322.csv` — `tessera-<type>-<YYYYMMDD-HHmmss>.csv`, from the local clock. It is UTF-8 **with a BOM**, so Excel opens accents correctly, comma-separated per RFC 4180 (`\r\n` between rows, no trailing line break, a cell with a comma, a quote or a line break is quoted). A cell a spreadsheet would run as a formula (text starting with `=`, `+`, `-`, `@`, a tab or a carriage return) is saved with a leading `'`; plain numbers such as `-3` are left alone. Excel's list separator follows the locale, so in a comma-decimal locale (Spain, Germany) a double-click may not split the columns: open the file with *Data → From Text/CSV* and pick the comma.
+
+Each export also sends a message from the node, so a flow can log who exported what:
+
+```js
+{
+  payload: { widget: 'a1b2c3…', what: 'pie', count: 12, ts: 1765200000000 },
+  topic: 'down',
+  _client: { id: 'c7f…' },   // the browser that exported
+}
+```
+
+`count` is the number of rows written (header excluded) and `ts` is the server's clock, never the tablet's. The payload is built on the server, which is why the browser only says how many rows it saved.
+
+`msg.ui.exportable = false` hides the button in every browser. Sent with `msg._client.id` it changes that browser only, and the node's own value is what the server checks: if the node has it off for everyone, a browser that was given the button again still downloads its file but sends no message. To switch export on for one browser only, leave it on in the node and hide it for the others.

@@ -196,13 +196,14 @@ export const CATALOG = {
     icon: 'chart-spline',
     description: 'Real-time line chart',
     size: [6, 3],
-    outputs: 0,
+    outputs: 1,
     messages: {
       input:
         "number → appended to the series named by msg.topic (msg.timestamp optional); [] clears; anything else (null, '', non-numeric) is never a 0: it is ignored, or with gaps on it appends a gap point (y = null, the line breaks; consecutive gaps collapse)",
-      output: null,
+      output:
+        'a CSV export (the download button, while exportable): { widget, what: "chart", count: rows written, ts: server clock }',
     },
-    props: { label: 'Chart', unit: '', window: 120, maxPoints: 500, gaps: true },
+    props: { label: 'Chart', unit: '', window: 120, maxPoints: 500, gaps: true, exportable: true },
     sample: () => null,
     series: () => {
       const now = Date.now();
@@ -222,7 +223,8 @@ export const CATALOG = {
     messages: {
       input:
         '{ label: value } or [{ label, value, series? }] → replaces the series named by msg.topic (or each item.series); null or [] clears',
-      output: 'the clicked bar: { label, series, value }',
+      output:
+        'the clicked bar: { label, series, value }; a CSV export (the download button, while exportable): { widget, what: "bar", count: rows written, ts: server clock }',
     },
     props: {
       label: 'Units per shift',
@@ -233,6 +235,7 @@ export const CATALOG = {
       showValues: true,
       min: '',
       max: '',
+      exportable: true,
     },
     sample: () => ({
       labels: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'],
@@ -255,9 +258,10 @@ export const CATALOG = {
     outputs: 1,
     messages: {
       input: '{ label: value } or [{ label, value }] → replaces every slice; null or [] clears',
-      output: 'the clicked slice: { label, series: "value", value }',
+      output:
+        'the clicked slice: { label, series: "value", value }; a CSV export (the download button, while exportable): { widget, what: "pie", count: rows written, ts: server clock }',
     },
-    props: { label: 'Downtime by cause', unit: 'min', decimals: 0, donut: true, labels: 'percent' },
+    props: { label: 'Downtime by cause', unit: 'min', decimals: 0, donut: true, labels: 'percent', exportable: true },
     sample: () => ({
       labels: ['Changeover', 'Breakdown', 'Cleaning', 'No material'],
       series: ['value'],
@@ -1327,6 +1331,7 @@ export const FIELDS = {
     { key: 'stacked', label: 'Stack the series', type: 'toggle', group: 'Appearance' },
     { key: 'showValues', label: 'Show values on the bars', type: 'toggle', group: 'Appearance' },
     ...range.map((f) => ({ ...f, optional: true, placeholder: 'auto' })),
+    { key: 'exportable', label: 'Allow CSV export', type: 'toggle', group: 'Behaviour' },
     topic,
   ],
   pie: [
@@ -1346,6 +1351,7 @@ export const FIELDS = {
         { value: 'none', label: 'None' },
       ],
     },
+    { key: 'exportable', label: 'Allow CSV export', type: 'toggle', group: 'Behaviour' },
     topic,
   ],
   chart: [
@@ -1354,6 +1360,7 @@ export const FIELDS = {
     { key: 'window', label: 'Time window (s)', type: 'number', group: 'Appearance', min: 10, step: 10 },
     { key: 'maxPoints', label: 'Max points', type: 'number', group: 'Behaviour', min: 10, step: 100 },
     { key: 'gaps', label: 'Draw a gap for a missing reading', type: 'toggle', group: 'Behaviour' },
+    { key: 'exportable', label: 'Allow CSV export', type: 'toggle', group: 'Behaviour' },
   ],
   button: [
     { ...label, placeholder: 'empty = icon only' },
