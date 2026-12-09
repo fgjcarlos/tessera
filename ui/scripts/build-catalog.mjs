@@ -221,6 +221,28 @@ export async function buildCatalog() {
       binding:
         'every grid widget that takes a value (not section, notification or button) has the config key `tag` (default empty, not required): the full tag name, e.g. "PLC1/P101_Run". The widget gets the value through its normal input, as msg.payload with msg.topic = the tag name, so a widget that takes a value on a wire takes it from a tag. The tag may be bound before it exists. Tags with bad quality, or not updated for the node staleTimeout seconds (0 = off, default), show the widget as "No data". The editor lists the known tags at GET <admin root>/tessera/tags?q= (flows.read, at most 100)',
     },
+    alarmRules: {
+      node: 'tessera-alarm-rules',
+      note: "optional, data set, not a widget, no input, one output: raises and clears alarms from the tag table (#262, part 1 of #159). It is judged from the tags through the hub (setTag), with no wire between a tags node and this one; the alarms are the alarm list's own { active, history } state",
+      config: configOf(defaults['tessera-alarm-rules']),
+      rules:
+        'config `rules`: [{ tag, when, limit, deadband, onDelay, priority, text }] (default []). tag: the full tag name, e.g. "PLC1/Tank1_Level"; when: true | false | > | < | >= | <=; limit: a number (a numeric string is accepted), blank only for true and false; deadband and onDelay: numbers >= 0, blank = 0; priority: 1-4, blank = 2; text: blank = "<tag> <when> <limit>" ("<tag> <when>" for true and false). A row that fails is skipped with a warning, and so is a second row with the same id; a tag can have several rules, e.g. > 80 priority 3 and > 90 priority 1',
+      id: 'the rule id is "<tag>:<when><limit>" (limit as a number, e.g. "PLC1/Tank1_Level:>90"; "PLC1/P101_Run:true" for true and false), the same across deploys',
+      priority: [
+        { priority: 1, severity: 'critical' },
+        { priority: 2, severity: 'major' },
+        { priority: 3, severity: 'minor' },
+        { priority: 4, severity: 'info' },
+      ],
+      judging:
+        'true and false match true or 1, and false or 0; a comparison needs a finite number; any other value is not judged and the rule keeps its state. deadband: once raised, the value has to come back past limit - deadband (> and >=) or limit + deadband (< and <=) to clear. onDelay: seconds the condition must hold before it raises, 0 = at once; clearing is not delayed. A tag with quality bad, or stale ("No data"), is not judged (its alarms keep their state); uncertain is judged. A redeploy judges the current value of each tag at once',
+      messages: {
+        output:
+          '{ payload: { tag, rule, state, priority, severity, text, value, quality, ts, user }, topic } on every change: state is raised | cleared | acknowledged; rule is the rule id; value and quality are those of the tag that decided it (null for an acknowledgement); ts is in ms; user is null (who acknowledged: #84); topic is the node topic, or the tag name when it is empty',
+      },
+      persistence:
+        "config `persist` (#83): '' (default) follows the dashboard default, 'yes' keeps and 'no' does not keep the alarms across a Node-RED restart; tag values are not kept, so a rule judges nothing until its tag gets a value after the start",
+    },
     categories: CATEGORIES.map((c) => ({ id: c.id, label: c.label })),
     nodeSets: {
       note: 'Node-RED node sets: each can be disabled in Manage palette (except tessera, the core). A flow that uses a type from a disabled set stops every flow of the instance until the set is enabled again. A running dashboard serves /<path>/catalog.json without the disabled ones (listed in `disabled`).',
@@ -232,6 +254,7 @@ export async function buildCatalog() {
           ...Object.keys(CATALOG)
             .filter((t) => nodeSet(t) === name)
             .map((t) => `tessera-${t}`),
+          ...(name === 'tessera-data' ? ['tessera-alarm-rules'] : []),
         ],
       })),
     },

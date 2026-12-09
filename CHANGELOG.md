@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Added
+
+- **Alarm rules node** (#262, part 1 of #159, `tessera-alarm-rules`, in the *Data* set): say once "`PLC1/Tank1_Level` above 90 is a critical alarm" and get activation, clearing and history, with no wire between the tags and the rules. One row per rule: `tag`, `when` (`true`, `false`, `>`, `<`, `>=`, `<=`), `limit`, `deadband` (the value has to come back past `limit ∓ deadband` to clear), `onDelay` (seconds the condition must hold before it raises), `priority` 1–4 (critical, major, minor, info) and `text`; the rule id is `<tag>:<when><limit>` and a tag can have several rules. The rules subscribe by tag name through a hook in the hub's `setTag`; the alarms use the alarm list's own state (`applyAlarms`) and are kept across a restart with #83 (the dashboard default plus a per-node override). Every raise, clear and acknowledge is sent out as `{ payload: { tag, rule, state, priority, severity, text, value, quality, ts, user }, topic }`. A tag with `bad` quality is not judged. The editor validates each rule and outlines the ones the runtime would ignore. The alarm list as a source (#264) and the communication alarms (#263) follow; see *Alarm rules* in the guides.
+
 ## [0.9.0] - 2026-12-09
 
 **Alarms & history.** CSV export from the table, the chart, the bar, the pie and the alarm list, built in the browser from what the widget shows and with spreadsheet formulas neutralised in the saved file; a new **state timeline** widget for run / idle / stop / fault over the shift; and a fix that keeps an alarm raised again before acknowledgement in the history. The designs for alarms on tags and tag history are agreed (`DESIGN.md`) and planned for 0.12.0.

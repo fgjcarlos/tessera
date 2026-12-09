@@ -6,6 +6,46 @@
   // Shared helpers live in the core set's file (tessera.html).
   const iconField = (id) => window.TesseraEditor.iconField(id);
   const commonRows = (node, opts) => window.TesseraEditor.commonRows(node, opts);
+  const tagField = (id) => window.TesseraEditor.tagField(id);
+
+  // the rows of the rules list in the open dialog, as typed
+  const readRules = () =>
+    $('#node-input-rules-list').editableList('items').map(function () {
+      const r = $(this);
+      return {
+        tag: r.find('.rule-tag').val().trim(),
+        when: r.find('.rule-when').val(),
+        limit: r.find('.rule-limit').val().trim(),
+        deadband: r.find('.rule-deadband').val().trim(),
+        onDelay: r.find('.rule-delay').val().trim(),
+        priority: Number(r.find('.rule-priority').val()),
+        text: r.find('.rule-text').val().trim(),
+      };
+    }).get();
+
+  // Alarm rules (#262): what is wrong with one rule row, or '' when it is fine. Mirrors cleanRules in data.js, which
+  // ignores (with a warning) the rows that fail it. `ids` collects the rule ids seen so far, to spot a repeated one.
+  const WHEN = ['true', 'false', '>', '<', '>=', '<='];
+  function ruleProblem(r, ids) {
+    const num = function (v, blank) {
+      if (v === undefined || v === null || (typeof v === 'string' && v.trim() === '')) return blank;
+      return (typeof v === 'number' || typeof v === 'string') && Number.isFinite(Number(v)) ? Number(v) : NaN;
+    };
+    const tag = typeof r.tag === 'string' ? r.tag.trim() : '';
+    if (!tag) return 'no tag';
+    const when = typeof r.when === 'string' ? r.when.trim() : '';
+    if (WHEN.indexOf(when) < 0) return 'unknown comparison';
+    const compares = when !== 'true' && when !== 'false';
+    const limit = compares ? num(r.limit, NaN) : null;
+    if (isNaN(limit)) return 'the limit is not a number';
+    if (!(num(r.deadband, 0) >= 0)) return 'the deadband is not a number \u2265 0';
+    if (!(num(r.onDelay, 0) >= 0)) return 'the delay is not a number \u2265 0';
+    if ([1, 2, 3, 4].indexOf(num(r.priority, 2)) < 0) return 'the priority is not 1, 2, 3 or 4';
+    const id = tag + ':' + when + (compares ? limit : '');
+    if (ids[id]) return 'a second rule ' + id;
+    ids[id] = true;
+    return '';
+  }
 
   RED.nodes.registerType('tessera-table', {
     category: 'tessera',
@@ -137,6 +177,87 @@
       iconField('node-input-uiIcon');
     },
   });
+
+  RED.nodes.registerType('tessera-alarm-rules', {
+    category: 'tessera',
+    color: '#2dd4bf',
+    defaults: {
+      name: { value: '' },
+      topic: { value: '' },
+      persist: { value: '' },
+      rules: {
+        value: [],
+        validate: function (v) {
+          const ids = {};
+          return (v || []).every(function (r) { return !ruleProblem(r, ids); });
+        },
+      },
+    },
+    inputs: 0,
+    outputs: 1,
+    icon: 'font-awesome/fa-bell',
+    paletteLabel: 'alarm rules',
+    label: function () {
+      return this.name || 'alarm rules';
+    },
+    outputLabels: ['alarm raised, cleared or acknowledged'],
+    oneditprepare: function () {
+      const $list = $('#node-input-rules-list');
+      let n = 0; // unique ids for the tag fields: tagField looks its input up by id
+      // a row that the runtime would ignore gets a red border and says why on hover
+      const mark = function () {
+        const ids = {};
+        const rows = readRules();
+        $list.editableList('items').each(function (i) {
+          const row = $(this);
+          const why = ruleProblem(rows[i], ids);
+          const when = row.find('.rule-when').val();
+          row.find('.rule-limit').prop('disabled', when === 'true' || when === 'false');
+          row.css({ outline: why ? '1px solid var(--red-ui-form-input-border-error-color, #c00)' : '' }).attr('title', why);
+        });
+      };
+      $list.css('min-height', '60px').editableList({
+        sortable: true,
+        removable: true,
+        addButton: 'rule',
+        addItem: function (row, i, r) {
+          r = r || { when: '>', priority: 2 };
+          const id = 'node-input-rule-tag-' + n++;
+          const l1 = $('<div style="display:flex; gap:6px; align-items:center">').appendTo(row);
+          $('<input type="text" class="rule-tag" style="flex:1; min-width:0" title="Tag">').attr('id', id).val(r.tag || '').appendTo(l1);
+          const when = $('<select class="rule-when" style="width:70px" title="When">').appendTo(l1);
+          WHEN.forEach(function (w) { $('<option>').val(w).text(w).appendTo(when); });
+          when.val(r.when || '>');
+          $('<input type="text" class="rule-limit" placeholder="limit" style="width:70px" title="Limit">').val(r.limit == null ? '' : r.limit).appendTo(l1);
+          const l2 = $('<div style="display:flex; gap:6px; align-items:center; margin-top:4px">').appendTo(row);
+          $('<input type="text" class="rule-deadband" placeholder="deadband" style="width:80px" title="Deadband (0 = none)">').val(r.deadband == null ? '' : r.deadband).appendTo(l2);
+          $('<input type="text" class="rule-delay" placeholder="delay s" style="width:70px" title="On-delay in seconds (0 = at once)">').val(r.onDelay == null ? '' : r.onDelay).appendTo(l2);
+          const pr = $('<select class="rule-priority" style="width:120px" title="Priority">').appendTo(l2);
+          ['1 \u00b7 Critical', '2 \u00b7 Major', '3 \u00b7 Minor', '4 \u00b7 Info'].forEach(function (t, k) { $('<option>').val(k + 1).text(t).appendTo(pr); });
+          pr.val(r.priority || 2);
+          const text = $('<input type="text" class="rule-text" style="flex:1; min-width:0" title="Text">').val(r.text || '').appendTo(l2);
+          // the placeholder is the text the rule gets when this is empty
+          const hint = function () {
+            const when = row.find('.rule-when').val();
+            const lim = row.find('.rule-limit').val().trim();
+            text.attr('placeholder', (row.find('.rule-tag').val().trim() || '<tag>') + ' ' + when + (when === 'true' || when === 'false' ? '' : ' ' + lim));
+          };
+          row.on('input change', function () { hint(); mark(); });
+          hint();
+          tagField(id);
+        },
+        removeItem: function () { setTimeout(mark, 0); },
+        sortItems: function () { mark(); },
+      });
+      $list.editableList('height', 0).closest('.red-ui-editableList-container').css('height', 'auto');
+      (this.rules || []).forEach(function (r) { $list.editableList('addItem', r); });
+      mark();
+    },
+    oneditsave: function () {
+      // rows left empty are dropped; the others are kept as typed, a wrong one is flagged by `validate`
+      this.rules = readRules().filter(function (r) { return r.tag || r.limit || r.text; });
+    },
+  });
 })();
 </script>
 
@@ -229,4 +350,46 @@
   current tab (active or history) in the current order — as a CSV file (UTF-8 with a BOM, comma-separated, RFC 4180
   quoting; times in ISO 8601 UTC) and sends the export event from the node. Nothing goes to the server: the file is built
   in the browser.</p>
+</script>
+
+<script type="text/html" data-template-name="tessera-alarm-rules">
+  <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name" placeholder="alarm rules"></div>
+  <div class="form-row"><label>Rules</label><span style="opacity:.7">one row per alarm: tag, when, limit · deadband, delay, priority, text</span></div>
+  <div class="form-row node-input-rules-row"><ol id="node-input-rules-list"></ol></div>
+  <div class="form-tips">A tag can have several rules, e.g. <code>&gt; 80</code> priority 3 and <code>&gt; 90</code> priority 1. <b>Limit</b> is a number (not used for <code>true</code> / <code>false</code>); <b>deadband</b> and <b>delay</b> are numbers &ge; 0 (blank = 0). An empty <b>text</b> becomes <code>&lt;tag&gt; &lt;when&gt; &lt;limit&gt;</code>. A row outlined in red is ignored at deploy.</div>
+  <div class="form-row"><label for="node-input-topic">Topic</label><input type="text" id="node-input-topic" placeholder="the tag name"></div>
+  <div class="form-row"><label for="node-input-persist">Keep alarms after restart</label><select id="node-input-persist" style="width:180px"><option value="">Default (dashboard)</option><option value="yes">Keep</option><option value="no">Don't keep</option></select></div>
+</script>
+
+<script type="text/html" data-help-name="tessera-alarm-rules">
+  <p>Raises and clears alarms from the value of a tag, with a limit, a deadband and a delay. It needs no wire: the rules look at the tags by name.</p>
+  <h3>Rules</h3>
+  <p>One row per alarm. A tag can have several rows.</p>
+  <ul>
+    <li><b>Tag</b>: the full tag name, <code>&lt;tags node name&gt;/&lt;key&gt;</code>, e.g. <code>PLC1/Tank1_Level</code>.</li>
+    <li><b>When</b>: <code>true</code>, <code>false</code>, <code>&gt;</code>, <code>&lt;</code>, <code>&gt;=</code> or <code>&lt;=</code>. <code>true</code> / <code>false</code> match <code>true</code> or <code>1</code>, and <code>false</code> or <code>0</code>; a comparison needs a number (a numeric string is accepted). A value that is neither is not judged.</li>
+    <li><b>Limit</b>: a number, for the comparisons (blank only for <code>true</code> / <code>false</code>).</li>
+    <li><b>Deadband</b>: once raised, the value has to come back past <code>limit &minus; deadband</code> (for <code>&gt;</code>, <code>&gt;=</code>) or <code>limit + deadband</code> (for <code>&lt;</code>, <code>&lt;=</code>) to clear, so a value hovering at the limit does not chatter. Number &ge; 0, default 0.</li>
+    <li><b>On-delay</b>: seconds the condition must hold before the alarm is raised; <code>0</code> (default) is at once. If it stops being true before, nothing is raised.</li>
+    <li><b>Priority</b>: 1 Critical, 2 Major (default), 3 Minor, 4 Info. It becomes the severity <code>critical</code>, <code>major</code>, <code>minor</code> or <code>info</code>.</li>
+    <li><b>Text</b>: the alarm text. Default: <code>&lt;tag&gt; &lt;when&gt; &lt;limit&gt;</code>.</li>
+  </ul>
+  <p>The rule id is <code>&lt;tag&gt;:&lt;when&gt;&lt;limit&gt;</code>, e.g. <code>PLC1/Tank1_Level:&gt;90</code> (just <code>PLC1/P101_Run:true</code> for a <code>true</code> / <code>false</code> rule). It is the same after every deploy; two rows with the same id are not allowed. A row the editor outlines in red (no tag, unknown comparison, limit not a number, deadband or delay below 0, priority outside 1&ndash;4) is ignored when the flow is deployed, with a warning, and makes the node invalid.</p>
+  <h3>Outputs</h3>
+  <dl class="message-properties">
+    <dt>payload <span class="property-type">object</span></dt>
+    <dd><code>{ tag, rule, state, priority, severity, text, value, quality, ts, user }</code>, one message each time an alarm changes:
+      <ul>
+        <li><code>state</code>: <code>'raised'</code>, <code>'cleared'</code> or <code>'acknowledged'</code></li>
+        <li><code>rule</code>: the rule id</li>
+        <li><code>value</code> and <code>quality</code>: the tag's value and quality that decided it (both <code>null</code> for an acknowledgement)</li>
+        <li><code>ts</code>: the time in ms; <code>user</code>: <code>null</code> (who acknowledged: not available yet)</li>
+      </ul>
+    </dd>
+    <dt>topic <span class="property-type">string</span></dt>
+    <dd>The node's <b>Topic</b>, or the tag name when it is empty.</dd>
+  </dl>
+  <h3>Details</h3>
+  <p>A tag with <code>bad</code> quality (or one that went stale: <i>No data</i>) is not judged: its alarms keep their state. <code>uncertain</code> quality is judged. After a redeploy the current value of each tag is judged at once.</p>
+  <p>The alarms (active and history, the shape the alarm list uses) are kept across a Node-RED restart like a widget's last value: <b>Keep alarms after restart</b> is <i>Default (dashboard)</i>, which follows the setting of the dashboard, or <i>Keep</i> / <i>Don't keep</i> for this node. An alarm that was active stays active after a restart.</p>
 </script>

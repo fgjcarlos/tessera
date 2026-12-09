@@ -183,6 +183,8 @@ function init(RED) {
     // `meta` is { source, type, unit, description } (only the non-empty ones) for a listed tag, else {}; the fields are described at setTag.
     tags: new Map(),
     tagBindings: new Map(), // tag name -> Set of widgets bound to it (config `tag`)
+    tagWatchers: new Map(), // tag name -> Set of judge(name, tag) of the alarm rules on it (#262), called by setTag
+    alarmRules: new Map(), // tessera-alarm-rules node id -> { state, ack(which, clientId) } (#262; the alarm list's Source, #264)
     // Coalescing window for the `state` a tag feed produces (#158 S5), per widget. A state change is a few hundred
     // bytes to every browser, so a PLC that polls at 100 ms for hundreds of tags floods them. 100 ms is the poll
     // rate the issue names: an operator can't tell it from instant, and a burst in one window costs one message.
@@ -298,6 +300,7 @@ function init(RED) {
       const known = hub.tags.get(name);
       const tag = known || { value: undefined, quality, ts: 0, meta: {} };
       const shownBefore = known ? hub.shown(known) : null;
+      const qualityBefore = known ? known.quality : null;
       // exact: NaN, null and undefined differ. Only finite numbers on both sides are subject to a deadband (Number.isFinite does not coerce)
       // (true -> false, "10" -> "10.5" and null are not small moves).
       const small =
@@ -319,6 +322,15 @@ function init(RED) {
       if (valueChanged) for (const w of bound) hub.feedTag(w, name, stored);
       const shownNow = hub.shown(tag);
       if (shownNow !== shownBefore) for (const w of bound) hub.show(w, shownNow, name);
+      // #262: alarm rules subscribed to this tag judge a changed value or quality, after the widgets.
+      if (valueChanged || quality !== qualityBefore)
+        for (const judge of hub.tagWatchers.get(name) || []) {
+          try {
+            judge(name, tag);
+          } catch (err) {
+            RED.log.warn(`[tessera] alarm rules on ${name}: ${err && err.message}`); // must not stop the tag update
+          }
+        }
     },
     // Quality overlay (#158 S13): what the widgets bound to a tag show instead of its value: 'bad', 'stale' or null (nothing).
     shown: (tag) => (tag.quality === 'bad' ? 'bad' : tag.stale ? 'stale' : null),

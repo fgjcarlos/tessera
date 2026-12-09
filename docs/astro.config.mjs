@@ -48,6 +48,7 @@ export default defineConfig({
           items: [
             { label: 'Examples', slug: 'guides/examples' },
             { label: 'Tags', slug: 'guides/tags' },
+            { label: 'Alarm rules', slug: 'guides/alarm-rules' },
             { label: 'Media library', slug: 'guides/media-library' },
             { label: 'Synoptic editor', slug: 'guides/synoptic-editor' },
             { label: 'Version history', slug: 'guides/version-history' },

@@ -1,0 +1,436 @@
+'use strict';
+// #262: tessera-alarm-rules, the pure part: rule rows and the judgement of one value.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { cleanRules, judge } = require('../nodes/data.js').rules;
+
+test('cleanRules: id, default text, priority → severity; a tag can have several rules', () => {
+  const { rules, rejected } = cleanRules([
+    { tag: ' PLC1/Tank1_Level ', when: '>', limit: '80', deadband: '2', onDelay: '5', priority: '3', text: '' },
+    { tag: 'PLC1/Tank1_Level', when: '>', limit: 90, priority: 1, text: 'Tank 1 very high' },
+    { tag: 'PLC1/Pump_Fault', when: 'true', priority: 2 },
+  ]);
+  assert.equal(rejected.length, 0);
+  assert.deepEqual(rules, [
+    {
+      id: 'PLC1/Tank1_Level:>80',
+      tag: 'PLC1/Tank1_Level',
+      when: '>',
+      limit: 80,
+      deadband: 2,
+      onDelay: 5,
+      priority: 3,
+      severity: 'minor',
+      text: 'PLC1/Tank1_Level > 80',
+    },
+    {
+      id: 'PLC1/Tank1_Level:>90',
+      tag: 'PLC1/Tank1_Level',
+      when: '>',
+      limit: 90,
+      deadband: 0,
+      onDelay: 0,
+      priority: 1,
+      severity: 'critical',
+      text: 'Tank 1 very high',
+    },
+    {
+      id: 'PLC1/Pump_Fault:true',
+      tag: 'PLC1/Pump_Fault',
+      when: 'true',
+      limit: null,
+      deadband: 0,
+      onDelay: 0,
+      priority: 2,
+      severity: 'major',
+      text: 'PLC1/Pump_Fault true',
+    },
+  ]);
+});
+
+test('cleanRules: priority 4 is info; invalid rows are rejected with a reason; a duplicate id keeps the first', () => {
+  const { rules, rejected } = cleanRules([
+    { tag: 'a', when: '<=', limit: 1, priority: 4 },
+    { tag: '', when: '>', limit: 1, priority: 1 }, // no tag
+    { tag: 'b', when: '==', limit: 1, priority: 1 }, // unknown comparison
+    { tag: 'c', when: '>', limit: 'high', priority: 1 }, // limit not a number
+    { tag: 'd', when: '>', limit: 1, deadband: -1, priority: 1 },
+    { tag: 'e', when: '>', limit: 1, onDelay: -2, priority: 1 },
+    { tag: 'f', when: '>', limit: 1, priority: 5 },
+    { tag: 'a', when: '<=', limit: 1, priority: 1, text: 'second' }, // same id as the first row
+    null,
+  ]);
+  assert.deepEqual(
+    rules.map((r) => [r.id, r.severity]),
+    [['a:<=1', 'info']],
+  );
+  assert.equal(rejected.length, 8);
+  for (const r of rejected) assert.equal(typeof r.reason, 'string');
+});
+
+test('judge: comparisons on numbers (numeric strings too), anything else is not judged', () => {
+  const r = (when, limit) => ({ when, limit, deadband: 0 });
+  assert.equal(judge(r('>', 80), 81, false), true);
+  assert.equal(judge(r('>', 80), 80, false), false);
+  assert.equal(judge(r('>=', 80), 80, false), true);
+  assert.equal(judge(r('<', 10), 9.5, false), true);
+  assert.equal(judge(r('<=', 10), 10, false), true);
+  assert.equal(judge(r('>', 80), '85', false), true);
+  for (const v of [null, undefined, 'high', '', NaN, Infinity, true, {}, [90]])
+    assert.equal(judge(r('>', 80), v, false), null);
+});
+
+test('judge: true/false match true/1 and false/0, anything else is not judged', () => {
+  const t = { when: 'true', limit: null, deadband: 0 };
+  const f = { when: 'false', limit: null, deadband: 0 };
+  assert.equal(judge(t, true, false), true);
+  assert.equal(judge(t, 1, false), true);
+  assert.equal(judge(t, false, true), false);
+  assert.equal(judge(t, 0, true), false);
+  assert.equal(judge(f, false, false), true);
+  assert.equal(judge(f, 0, false), true);
+  assert.equal(judge(f, true, true), false);
+  for (const v of ['true', 2, null, 'on']) assert.equal(judge(t, v, false), null);
+});
+
+test('judge: a raised rule clears only past limit ∓ deadband (anti-chatter)', () => {
+  const hi = { when: '>', limit: 80, deadband: 2 };
+  assert.equal(judge(hi, 80.5, false), true); // raises as soon as it is over the limit
+  assert.equal(judge(hi, 79, true), true); // back under the limit, inside the deadband: still on
+  assert.equal(judge(hi, 78, true), false); // past 80 - 2: clears
+  assert.equal(judge(hi, 79, false), false); // not raised: the deadband does not raise it
+  const lo = { when: '<=', limit: 10, deadband: 1 };
+  assert.equal(judge(lo, 10, false), true);
+  assert.equal(judge(lo, 10.9, true), true);
+  assert.equal(judge(lo, 11.1, true), false);
+});
+
+// ------------------------------------------------------------------ the node, through the hub's setTag hook
+const { before, after } = require('node:test');
+const http = require('node:http');
+const { EventEmitter } = require('node:events');
+
+const types = {};
+let server;
+let hub;
+let seq = 0;
+function fakeRED() {
+  return {
+    settings: { httpNodeRoot: '/' },
+    server,
+    httpNode: { use() {}, get() {} },
+    httpAdmin: { get() {}, post() {} },
+    auth: { needsPermission: () => (_q, _s, n) => n() },
+    log: { warn() {} },
+    util: { cloneMessage: (m) => structuredClone(m) },
+    nodes: {
+      registerType: (name, ctor) => (types[name] = ctor),
+      getNode: () => undefined,
+      createNode(node, config) {
+        EventEmitter.call(node);
+        for (const k of ['on', 'emit', 'once', 'removeAllListeners', 'listeners']) node[k] = EventEmitter.prototype[k];
+        node.id = config.id;
+        node.sent = [];
+        node.send = (m) => node.sent.push(m);
+        node.status = (s) => (node.lastStatus = s);
+        node.warn = (w) => (node.warnings ||= []).push(String(w));
+        node.error = (e) => {
+          throw e;
+        };
+      },
+    },
+  };
+}
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// a context store per node id, kept across "deploys" like Node-RED's
+const contexts = new Map();
+function rules(config, { ctx = true } = {}) {
+  const id = config.id || `r${++seq}`;
+  const Ctor = types['tessera-alarm-rules'];
+  // context() is read in the constructor: put it on the prototype chain before construction
+  const proto = Object.create(Ctor.prototype);
+  if (ctx) {
+    if (!contexts.has(id)) contexts.set(id, new Map());
+    const store = contexts.get(id);
+    proto.context = () => ({
+      get: (k) => store.get(k),
+      set: (k, v, done) => (store.set(k, structuredClone(v)), done && done()),
+    });
+  }
+  const node = Object.create(proto);
+  Ctor.call(node, { id, ...config });
+  return node;
+}
+const close = (node, removed = false) => new Promise((r) => node.emit('close', removed, r));
+const engine = (node) => hub.alarmRules.get(node.id);
+const tag = (name, value, quality = 'good') => hub.setTag(name, value, quality, 0, 'test');
+
+before(async () => {
+  server = http.createServer();
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  for (const file of Object.values(require('../package.json')['node-red'].nodes)) require(`../${file}`)(fakeRED());
+  hub = globalThis[Symbol.for('@fgjcarlos/node-red-tessera/hub')].hub;
+  new types['tessera-base']({ id: 'base', title: 'Test', path: 'tessera', nav: 'sidebar' });
+});
+after(() => new Promise((r) => server.close(r)));
+
+test('node: a tag over the limit raises once, through setTag, with the full output message', async () => {
+  const n = rules({ rules: [{ tag: 'A/Level', when: '>', limit: 80, priority: 1 }] });
+  tag('A/Level', 50);
+  assert.equal(n.sent.length, 0);
+  const before = Date.now();
+  tag('A/Level', 85);
+  tag('A/Level', 86); // still over: no second raise
+  assert.equal(n.sent.length, 1);
+  const { payload, topic } = n.sent[0];
+  assert.equal(topic, 'A/Level'); // no node topic: the tag name
+  assert.ok(payload.ts >= before && payload.ts <= Date.now());
+  assert.deepEqual(
+    { ...payload, ts: 0 },
+    {
+      tag: 'A/Level',
+      rule: 'A/Level:>80',
+      state: 'raised',
+      priority: 1,
+      severity: 'critical',
+      text: 'A/Level > 80',
+      value: 85,
+      quality: 'good',
+      ts: 0,
+      user: null,
+    },
+  );
+  // the state is the alarm list's { active, history }, through applyAlarms
+  const [a] = engine(n).state.active;
+  assert.equal(a.id, 'A/Level:>80');
+  assert.equal(a.severity, 'critical');
+  assert.equal(a.cleared, false);
+  await close(n, true);
+});
+
+test('node: clears only past the deadband; the node topic wins over the tag name', async () => {
+  const n = rules({
+    topic: 'tank-alarms',
+    rules: [{ tag: 'B/Level', when: '>', limit: 80, deadband: 5, priority: 3 }],
+  });
+  tag('B/Level', 90);
+  tag('B/Level', 78); // inside 80 - 5: still raised
+  assert.deepEqual(
+    n.sent.map((m) => m.payload.state),
+    ['raised'],
+  );
+  tag('B/Level', 74);
+  assert.deepEqual(
+    n.sent.map((m) => m.payload.state),
+    ['raised', 'cleared'],
+  );
+  const cleared = n.sent[1];
+  assert.equal(cleared.topic, 'tank-alarms');
+  assert.equal(cleared.payload.value, 74);
+  assert.equal(cleared.payload.severity, 'minor');
+  assert.equal(engine(n).state.active[0].cleared, true); // cleared, not acknowledged: stays in active
+  await close(n, true);
+});
+
+test('node: several rules on one tag judge independently', async () => {
+  const n = rules({
+    rules: [
+      { tag: 'C/Level', when: '>', limit: 80, priority: 3 },
+      { tag: 'C/Level', when: '>', limit: 90, priority: 1 },
+    ],
+  });
+  tag('C/Level', 85);
+  tag('C/Level', 95);
+  tag('C/Level', 70);
+  assert.deepEqual(
+    n.sent.map((m) => [m.payload.rule, m.payload.state]),
+    [
+      ['C/Level:>80', 'raised'],
+      ['C/Level:>90', 'raised'],
+      ['C/Level:>80', 'cleared'],
+      ['C/Level:>90', 'cleared'],
+    ],
+  );
+  await close(n, true);
+});
+
+test('node: onDelay raises only if the condition holds for the delay, even with no new value', async () => {
+  const n = rules({ rules: [{ tag: 'D/Temp', when: '>', limit: 60, onDelay: 0.08, priority: 2 }] });
+  tag('D/Temp', 65);
+  assert.equal(n.sent.length, 0);
+  tag('D/Temp', 55); // back before the delay: never raised
+  await sleep(120);
+  assert.equal(n.sent.length, 0);
+  tag('D/Temp', 70);
+  tag('D/Temp', 71); // still over: the delay is not restarted
+  await sleep(40);
+  assert.equal(n.sent.length, 0);
+  await sleep(80);
+  assert.deepEqual(
+    n.sent.map((m) => [m.payload.state, m.payload.value]),
+    [['raised', 71]],
+  );
+  // clearing is immediate
+  tag('D/Temp', 50);
+  assert.deepEqual(
+    n.sent.map((m) => m.payload.state),
+    ['raised', 'cleared'],
+  );
+  await close(n, true);
+});
+
+test('node: a bad value is not judged; uncertain is', async () => {
+  const n = rules({ rules: [{ tag: 'E/Run', when: 'false', priority: 2 }] });
+  tag('E/Run', false, 'bad');
+  assert.equal(n.sent.length, 0);
+  tag('E/Run', false, 'uncertain');
+  assert.deepEqual(
+    n.sent.map((m) => [m.payload.state, m.payload.quality]),
+    [['raised', 'uncertain']],
+  );
+  tag('E/Run', true, 'bad'); // a bad value never clears either
+  assert.equal(n.sent.length, 1);
+  await close(n, true);
+});
+
+test('node: a tag that already has a value is judged at deploy; a closed node no longer judges', async () => {
+  tag('F/Level', 99);
+  const n = rules({ rules: [{ tag: 'F/Level', when: '>=', limit: 99, priority: 4 }] });
+  assert.deepEqual(
+    n.sent.map((m) => [m.payload.state, m.payload.severity]),
+    [['raised', 'info']],
+  );
+  await close(n, true);
+  assert.equal(hub.alarmRules.has(n.id), false);
+  tag('F/Level', 0);
+  assert.equal(n.sent.length, 1);
+});
+
+test('node: acknowledge emits acknowledged with value null; acked and cleared moves to history', async () => {
+  const n = rules({ rules: [{ tag: 'G/Level', when: '>', limit: 1, priority: 2 }] });
+  tag('G/Level', 5);
+  tag('G/Level', 0);
+  const acked = engine(n).ack('G/Level:>1');
+  assert.equal(acked, 1);
+  const last = n.sent.at(-1);
+  assert.deepEqual(
+    { ...last.payload, ts: 0 },
+    {
+      tag: 'G/Level',
+      rule: 'G/Level:>1',
+      state: 'acknowledged',
+      priority: 2,
+      severity: 'major',
+      text: 'G/Level > 1',
+      value: null,
+      quality: null,
+      ts: 0,
+      user: null,
+    },
+  );
+  assert.equal(engine(n).state.active.length, 0);
+  assert.equal(engine(n).state.history[0].id, 'G/Level:>1');
+  assert.equal(engine(n).ack('G/Level:>1'), 0); // nothing left to acknowledge: no message
+  assert.equal(n.sent.length, 3);
+  await close(n, true);
+});
+
+test('node: the alarm state persists (#83) and is restored on the next deploy, as saved', async () => {
+  const n = rules({ id: 'persisted', rules: [{ tag: 'H/Level', when: '>', limit: 10, priority: 1 }] });
+  tag('H/Level', 20);
+  await close(n); // a redeploy: the pending write is flushed
+  hub.tags.delete('H/Level'); // as after a restart: tag values are not kept
+  const again = rules({ id: 'persisted', rules: [{ tag: 'H/Level', when: '>', limit: 10, priority: 1 }] });
+  assert.equal(engine(again).state.active[0].id, 'H/Level:>10');
+  assert.equal(again.sent.length, 0); // no value yet: no judgement
+  tag('H/Level', 5);
+  assert.deepEqual(
+    again.sent.map((m) => m.payload.state),
+    ['cleared'],
+  );
+  await close(again, true);
+});
+
+test('node: persist "no" keeps nothing', async () => {
+  const n = rules({ id: 'volatile', persist: 'no', rules: [{ tag: 'I/Level', when: '>', limit: 10, priority: 1 }] });
+  tag('I/Level', 20);
+  await close(n);
+  assert.equal(contexts.get('volatile').get('state'), undefined);
+});
+
+test('node: invalid rows are warned about and skipped; the status counts the active alarms', async () => {
+  const n = rules({
+    rules: [
+      { tag: 'J/Level', when: '>', limit: 1, priority: 1 },
+      { tag: 'J/Level', when: '>', limit: 'x', priority: 1 },
+    ],
+  });
+  assert.equal(n.warnings.length, 1);
+  assert.match(n.warnings[0], /1 rule ignored/);
+  tag('J/Level', 2);
+  assert.match(n.lastStatus.text, /1 active/);
+  await close(n, true);
+});
+
+test('node: a restored alarm whose rule was removed clears at deploy, silently, and can still be acknowledged', async () => {
+  const n = rules({ id: 'orphan', rules: [{ tag: 'K/Level', when: '>', limit: 10, priority: 1 }] });
+  tag('K/Level', 20);
+  await close(n);
+  const again = rules({ id: 'orphan', rules: [{ tag: 'K/Level', when: '>', limit: 50, priority: 1 }] });
+  const old = engine(again).state.active.find((a) => a.id === 'K/Level:>10');
+  assert.equal(old.cleared, true);
+  assert.equal(again.sent.length, 0);
+  assert.equal(engine(again).ack('K/Level:>10'), 1);
+  // the rule is gone, but its id still names the tag: tag, priority and topic are never null (review of #262)
+  const { payload, topic } = again.sent[0];
+  assert.deepEqual(
+    [payload.rule, payload.state, payload.tag, payload.priority, payload.severity, topic],
+    ['K/Level:>10', 'acknowledged', 'K/Level', 1, 'critical', 'K/Level'],
+  );
+  await close(again, true);
+});
+
+test('hook: a throwing watcher stops neither the tag update nor another rules node on the tag', async () => {
+  const n = rules({ rules: [{ tag: 'L/Level', when: '>', limit: 1, priority: 1 }] });
+  const boom = () => {
+    throw new Error('boom');
+  };
+  hub.tagWatchers.get('L/Level').add(boom);
+  const [first] = hub.tagWatchers.get('L/Level'); // the rules node's, before the throwing one…
+  hub.tagWatchers.get('L/Level').delete(first);
+  hub.tagWatchers.get('L/Level').add(first); // …now after it
+  tag('L/Level', 5);
+  assert.equal(hub.tags.get('L/Level').value, 5);
+  assert.deepEqual(
+    n.sent.map((m) => m.payload.state),
+    ['raised'],
+  );
+  hub.tagWatchers.get('L/Level').delete(boom);
+  await close(n, true);
+});
+
+test('hook: two rules nodes on one tag both judge; closing one leaves the other and no watcher behind', async () => {
+  const a = rules({ rules: [{ tag: 'M/Level', when: '>', limit: 1, priority: 1 }] });
+  const b = rules({ rules: [{ tag: 'M/Level', when: '>', limit: 1, priority: 2 }] });
+  tag('M/Level', 5);
+  assert.equal(a.sent.length, 1);
+  assert.equal(b.sent.length, 1);
+  await close(a, true);
+  tag('M/Level', 0);
+  assert.equal(a.sent.length, 1);
+  assert.deepEqual(
+    b.sent.map((m) => m.payload.state),
+    ['raised', 'cleared'],
+  );
+  await close(b, true);
+  assert.equal(hub.tagWatchers.has('M/Level'), false);
+});
+
+test('node: the silent clear of a removed rule is persisted at deploy', async () => {
+  const n = rules({ id: 'orphan2', rules: [{ tag: 'N/Level', when: '>', limit: 10, priority: 1 }] });
+  tag('N/Level', 20);
+  await close(n);
+  const again = rules({ id: 'orphan2', rules: [] });
+  await close(again); // nothing else changed: the close flushes the pending write
+  assert.equal(contexts.get('orphan2').get('state').active[0].cleared, true);
+});

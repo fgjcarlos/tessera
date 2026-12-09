@@ -79,8 +79,224 @@ function ackAlarms(state, which, { maxHistory = 50, now = Date.now() } = {}) {
   return { state: next, acked };
 }
 
+// ------------------------------------------------------------ alarm rules (#262, design: DESIGN.md § Alarmas sobre tags)
+// A rule judges one tag: `when` is a comparison with `limit`, or the tag being true / false. Priority 1–4 is the
+// alarm list's severity. Pure functions, exported for the tests.
+const WHEN = ['true', 'false', '>', '<', '>=', '<='];
+const RULES_MAX_HISTORY = 50; // shortcut: fixed until #264 keeps the largest maxHistory of the bound alarm lists (cap 1000)
+
+// a finite number from a number or a non-blank numeric string; blank → `blank`; anything else → NaN
+function ruleNumber(v, blank) {
+  if (v === undefined || v === null || (typeof v === 'string' && v.trim() === '')) return blank;
+  const n = typeof v === 'number' || typeof v === 'string' ? Number(v) : NaN;
+  return Number.isFinite(n) ? n : NaN;
+}
+
+/** Rule rows as the editor saves them → { rules, rejected: [{ row, reason }] }. The first of two equal ids wins. */
+function cleanRules(list) {
+  const rules = [];
+  const rejected = [];
+  const ids = new Set();
+  (Array.isArray(list) ? list : []).forEach((r, i) => {
+    const reject = (reason) => rejected.push({ row: i + 1, reason });
+    if (!r || typeof r !== 'object') return reject('not a rule');
+    const tag = typeof r.tag === 'string' ? r.tag.trim() : '';
+    if (!tag) return reject('no tag');
+    const when = typeof r.when === 'string' ? r.when.trim() : '';
+    if (!WHEN.includes(when)) return reject(`unknown comparison "${when}"`);
+    const compares = when !== 'true' && when !== 'false';
+    const limit = compares ? ruleNumber(r.limit, NaN) : null;
+    if (Number.isNaN(limit)) return reject('the limit is not a number');
+    const deadband = ruleNumber(r.deadband, 0);
+    if (!(deadband >= 0)) return reject('the deadband is not a number ≥ 0');
+    const onDelay = ruleNumber(r.onDelay, 0);
+    if (!(onDelay >= 0)) return reject('the delay is not a number ≥ 0');
+    const priority = ruleNumber(r.priority, 2);
+    if (![1, 2, 3, 4].includes(priority)) return reject('the priority is not 1, 2, 3 or 4');
+    const id = `${tag}:${when}${compares ? limit : ''}`;
+    if (ids.has(id)) return reject(`a second rule ${id}`);
+    ids.add(id);
+    const text =
+      typeof r.text === 'string' && r.text.trim() ? r.text.trim() : `${tag} ${when}${compares ? ` ${limit}` : ''}`;
+    rules.push({ id, tag, when, limit, deadband, onDelay, priority, severity: SEVERITIES[priority - 1], text });
+  });
+  return { rules, rejected };
+}
+
+/**
+ * Is the alarm condition on for this value? true / false, or null when the value can't be judged (not a number for a
+ * comparison, not true/1 or false/0 for `true`/`false`). A raised rule stays on until the value is past limit ∓ deadband.
+ */
+function judge(rule, value, raised) {
+  if (rule.when === 'true' || rule.when === 'false') {
+    const b = value === true || value === 1 ? true : value === false || value === 0 ? false : null;
+    return b === null ? null : b === (rule.when === 'true');
+  }
+  const v = typeof value === 'number' ? value : typeof value === 'string' && value.trim() !== '' ? Number(value) : NaN;
+  if (!Number.isFinite(v)) return null;
+  const d = raised ? rule.deadband : 0;
+  const limit = rule.when[0] === '>' ? rule.limit - d : rule.limit + d;
+  if (rule.when === '>') return v > limit;
+  if (rule.when === '>=') return v >= limit;
+  if (rule.when === '<') return v < limit;
+  return v <= limit;
+}
+
 module.exports = function (RED) {
   const { hub, defineWidget, num, pick } = tessera(RED);
+
+  // Alarm rules (#262): not a widget. The hub's setTag calls judgeTag for the tags of its rules; the state is the alarm
+  // list's { active, history } (applyAlarms), kept with #83 like a widget's. Every raise, clear and ack is sent out.
+  function AlarmRulesNode(config) {
+    RED.nodes.createNode(this, config);
+    const node = this;
+    const { rules, rejected } = cleanRules(config.rules);
+    if (rejected.length)
+      node.warn(
+        `tessera-alarm-rules: ${rejected.length} rule${rejected.length > 1 ? 's' : ''} ignored (row ${rejected[0].row}: ${rejected[0].reason})`,
+      );
+    const byId = new Map(rules.map((r) => [r.id, r]));
+    const byTag = new Map();
+    for (const r of rules) byTag.set(r.tag, [...(byTag.get(r.tag) || []), r]);
+    const maxHistory = RULES_MAX_HISTORY;
+
+    // #83, as defineWidget: '' inherits the dashboard default, 'yes' / 'no' override it
+    const ctx = typeof node.context === 'function' ? node.context() : null;
+    const persist =
+      !!ctx && (config.persist === 'yes' ? true : config.persist === 'no' ? false : hub.app?.persistDefault !== false);
+    let state = { active: [], history: [] };
+    if (persist) {
+      const saved = ctx.get('state');
+      if (saved && Array.isArray(saved.active) && Array.isArray(saved.history)) state = saved;
+    }
+    // a restored alarm whose rule is gone could never clear: it clears now, silently (still to be acknowledged)
+    const orphans = state.active.filter((a) => !a.cleared && !byId.has(a.id)).map((a) => ({ id: a.id, active: false }));
+    if (orphans.length) state = applyAlarms(state, orphans, { maxHistory });
+
+    let persistTimer = null;
+    const writeState = (done) => {
+      clearTimeout(persistTimer);
+      persistTimer = null;
+      ctx.set('state', state, done);
+    };
+    const persistSoon = () => {
+      if (!persist || persistTimer) return;
+      persistTimer = setTimeout(() => writeState(), 5000);
+      persistTimer.unref();
+    };
+    if (orphans.length) persistSoon(); // the silent clear is kept even if nothing else changes
+    const showStatus = () => {
+      const n = state.active.filter((a) => !a.cleared).length;
+      node.status(
+        n
+          ? { fill: 'red', shape: 'dot', text: `${n} active` }
+          : { fill: 'green', shape: 'ring', text: `${rules.length} rules, none active` },
+      );
+    };
+    const entry = { state };
+    const apply = (payload) => {
+      state = entry.state = applyAlarms(state, payload, { maxHistory });
+      persistSoon();
+      showStatus();
+    };
+    const out = (r, what, value, quality, clientId) =>
+      node.send({
+        payload: {
+          tag: r.tag,
+          rule: r.id,
+          state: what,
+          priority: r.priority,
+          severity: r.severity,
+          text: r.text,
+          value,
+          quality,
+          ts: Date.now(),
+          user: null, // who acknowledged: #84
+        },
+        topic: config.topic || r.tag,
+        ...(clientId ? { _client: { id: clientId } } : {}),
+      });
+    const isUp = (id) => state.active.some((a) => a.id === id && !a.cleared);
+    const pending = new Map(); // rule id -> onDelay timer
+    const raise = (r, tag) => {
+      apply({ id: r.id, text: r.text, severity: r.severity });
+      out(r, 'raised', tag.value, tag.quality);
+    };
+    const judgeTag = (name, tag) => {
+      if (tag.quality === 'bad' || tag.stale) return; // never judged; the communication alarm is #263
+      for (const r of byTag.get(name) || []) {
+        const up = isUp(r.id);
+        const on = judge(r, tag.value, up);
+        if (on === null) continue; // not a value this rule can judge: it keeps its state
+        if (on && !up && !r.onDelay) raise(r, tag);
+        else if (on && !up && !pending.has(r.id)) {
+          const timer = setTimeout(() => {
+            pending.delete(r.id);
+            const now = hub.tags.get(name); // still on, with the value it has now
+            try {
+              if (now && now.quality !== 'bad' && !now.stale && judge(r, now.value, false) && !isUp(r.id))
+                raise(r, now);
+            } catch (err) {
+              node.error(err); // outside setTag's try: a failure here must not crash the runtime
+            }
+          }, r.onDelay * 1000);
+          pending.set(r.id, timer);
+        } else if (!on) {
+          clearTimeout(pending.get(r.id));
+          pending.delete(r.id);
+          if (up) {
+            apply({ id: r.id, active: false });
+            out(r, 'cleared', tag.value, tag.quality);
+          }
+        }
+      }
+    };
+    // Acknowledge one alarm id or '*' (the alarm list's Ack / Ack all, #264). Returns how many were acknowledged.
+    entry.ack = (which, clientId) => {
+      const { state: next, acked } = ackAlarms(state, which, { maxHistory });
+      if (!acked.length) return 0;
+      state = entry.state = next;
+      persistSoon();
+      showStatus();
+      for (const a of acked) {
+        // a removed rule's alarm: its id `<tag>:<when><limit>` still names the tag (a limit has no ':')
+        const r = byId.get(a.id) || {
+          tag: a.id.slice(0, a.id.lastIndexOf(':')),
+          id: a.id,
+          priority: SEVERITIES.indexOf(a.severity) + 1,
+          severity: a.severity,
+          text: a.text,
+        };
+        out(r, 'acknowledged', null, null, clientId);
+      }
+      return acked.length;
+    };
+
+    hub.alarmRules.set(node.id, entry);
+    for (const name of byTag.keys()) {
+      if (!hub.tagWatchers.has(name)) hub.tagWatchers.set(name, new Set());
+      hub.tagWatchers.get(name).add(judgeTag);
+    }
+    showStatus();
+    // a tag that has a value already (a redeploy) is judged now; after a restart the table is empty: no judgement yet
+    for (const name of byTag.keys()) {
+      const tag = hub.tags.get(name);
+      if (tag && tag.ts) judgeTag(name, tag);
+    }
+
+    node.on('close', (removed, done) => {
+      for (const timer of pending.values()) clearTimeout(timer);
+      for (const name of byTag.keys()) {
+        const set = hub.tagWatchers.get(name);
+        set.delete(judgeTag);
+        if (!set.size) hub.tagWatchers.delete(name);
+      }
+      if (hub.alarmRules.get(node.id) === entry) hub.alarmRules.delete(node.id);
+      if (persistTimer) return writeState(done); // #83: a write still in its throttle window is not lost
+      if (done) done();
+    });
+  }
+  RED.nodes.registerType('tessera-alarm-rules', AlarmRulesNode);
 
   // Table: rows carry server-side ids (`ids`, parallel to `rows`) so a row
   // click identifies the row whatever the browser sorted or filtered.
@@ -188,3 +404,4 @@ module.exports = function (RED) {
 
 // For tests.
 module.exports.alarms = { applyAlarms, ackAlarms, SEVERITIES };
+module.exports.rules = { cleanRules, judge };
