@@ -75,6 +75,9 @@ test('widget tags in the examples name a tessera-tags node and a tag it lists (#
   const bound = all.filter((n) => n.tag);
   assert.ok(bound.length >= 4, 'the tags example binds widgets by tag');
   for (const n of bound) assert.ok(known.has(n.tag), `${n.id}: ${n.tag} is not in a tags node's tagList`);
+  // an alarm rule names its tag the same way
+  for (const n of all.filter((n) => n.type === 'tessera-alarm-rules'))
+    for (const r of n.rules) assert.ok(known.has(r.tag), `${n.id}: rule tag ${r.tag} is not in a tags node's tagList`);
 });
 
 // ---------------------------------------------------------------------------------------------
