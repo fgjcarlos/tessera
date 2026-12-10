@@ -19,7 +19,7 @@ test('the per-base template bridge is versioned, isolated from runtime config an
   const html = read('nodes/tessera.html');
   const layout = read('ui/src/lib/layout.svelte.js');
   const runtime = read('nodes/tessera.js');
-  assert.match(html, /const BRIDGE = 33;/);
+  assert.match(html, /const BRIDGE = 34;/);
   assert.match(html, /userTemplates: \{ value: '\[\]' \}/);
   assert.match(html, /function cleanUserTemplates\(raw\)/);
   assert.match(html, /function validTemplateDocument\(doc\)/);
@@ -215,5 +215,118 @@ test('the versions handler sits behind the same origin, known-window and app-pin
     html,
     /async function versionsCall\(m\)[\s\S]*?headers: mediaHeaders\(\)[\s\S]*?adminFetch\(path, opts, 'versions'\)/,
   );
-  assert.match(html, /const BRIDGE = 33;/);
+  assert.match(html, /const BRIDGE = 34;/);
+});
+
+// ---- several dashboards (#186): a builder window sees only the base it is pinned to
+/** The source of `function name(...) { ... }` in the editor file (braces counted; none of these has one in a string). */
+function editorFunction(html, name) {
+  const start = html.indexOf(`function ${name}(`);
+  assert.ok(start >= 0, `${name} is declared`);
+  let depth = 0;
+  for (let i = html.indexOf('{', start); i < html.length; i++) {
+    if (html[i] === '{') depth++;
+    if (html[i] === '}' && --depth === 0) return html.slice(start, i + 1);
+  }
+  assert.fail(`${name} is not closed`);
+}
+
+/** A fake RED: dashboard /plant = bases a1 (pages p1, p2; widgets w1, w2) and a2 (page p4; widget w4), dashboard /lab = b1 (page p3; widget w3). */
+function twoDashboards() {
+  const configs = [
+    { id: 'a1', type: 'tessera-base', path: 'plant' },
+    { id: 'b1', type: 'tessera-base', path: 'lab' },
+    { id: 'a2', type: 'tessera-base', path: '/plant/', title: 'Second' },
+    { id: 'p1', type: 'tessera-page', base: 'a1', title: 'One' },
+    { id: 'p2', type: 'tessera-page', base: 'a1', title: 'Two' },
+    { id: 'p3', type: 'tessera-page', base: 'b1', title: 'Three' },
+    { id: 'p4', type: 'tessera-page', base: 'a2', title: 'Four' },
+  ];
+  const widgets = [
+    { id: 'w1', type: 'tessera-text', page: 'p1', _def: { defaults: {} } },
+    { id: 'w2', type: 'tessera-text', page: 'p2', _def: { defaults: {} } },
+    { id: 'w3', type: 'tessera-text', page: 'p3', _def: { defaults: {} } },
+    { id: 'w4', type: 'tessera-text', page: 'p4', _def: { defaults: {} } },
+    { id: 'x1', type: 'inject', _def: { defaults: {} } },
+  ];
+  const imported = [];
+  const RED = {
+    nodes: {
+      eachConfig: (f) => configs.forEach(f),
+      eachNode: (f) => widgets.forEach(f),
+      node: (id) => configs.find((n) => n.id === id),
+      filterLinks: () => [],
+      id: () => `new${imported.length + 1}`,
+      import: (list) => imported.push(...list),
+    },
+  };
+  return { RED, imported };
+}
+
+test('the builder state is filtered by the pinned dashboard (its path): the pages of every base on it and their widgets only', () => {
+  const html = require('node:fs').readFileSync(path.join(__dirname, '..', 'nodes/tessera.html'), 'utf8');
+  const { RED } = twoDashboards();
+  const src = `${editorFunction(html, 'dashboardBases')}\n${editorFunction(html, 'widgetState')}\n${editorFunction(html, 'pageState')}\nreturn { widgetState, pageState };`;
+  const { widgetState, pageState } = new Function(
+    'RED',
+    'isWidget',
+    'cellOf',
+    'cleanHideOn',
+    'REGION_IDS',
+    'widgetType',
+    'previewConfig',
+    'window',
+    src,
+  )(
+    RED,
+    (t) => t === 'tessera-text',
+    () => null,
+    () => [],
+    ['main'],
+    (t) => t.replace('tessera-', ''),
+    () => ({}),
+    { TesseraEditor: new Function('RED', `${editorFunction(html, 'basePath')}\nreturn { basePath };`)(RED) },
+  );
+  assert.deepEqual(Object.keys(widgetState('a1')).sort(), ['w1', 'w2', 'w4'], 'the bases of /plant share it');
+  assert.deepEqual(Object.keys(widgetState('a2')).sort(), ['w1', 'w2', 'w4']);
+  assert.deepEqual(Object.keys(widgetState('b1')), ['w3']);
+  assert.deepEqual(Object.keys(pageState('a1')).sort(), ['p1', 'p2', 'p4']);
+  assert.deepEqual(Object.keys(pageState('b1')), ['p3']);
+  assert.deepEqual(Object.keys(widgetState('nope')), [], 'an unknown dashboard sees nothing');
+  // the sidebar asks without an appId: everything, as before
+  assert.deepEqual(Object.keys(widgetState()).sort(), ['w1', 'w2', 'w3', 'w4']);
+  assert.deepEqual(Object.keys(pageState()).sort(), ['p1', 'p2', 'p3', 'p4']);
+  // the hello reply is built with the id the window is pinned to
+  assert.match(html, /widgets: widgetState\(m\.appId\), pages: pageState\(m\.appId\)/);
+});
+
+test('createPages adds pages to the pinned dashboard only: no fallback to the first base', () => {
+  const html = require('node:fs').readFileSync(path.join(__dirname, '..', 'nodes/tessera.html'), 'utf8');
+  const { RED, imported } = twoDashboards();
+  const createPages = new Function('RED', `${editorFunction(html, 'createPages')}\nreturn createPages;`)(RED);
+  const list = [{ id: 'tmp', title: 'New', path: 'new' }];
+  assert.deepEqual(createPages(list, undefined, [], false), {}, 'no appId: nothing is created');
+  assert.deepEqual(createPages(list, 'p1', [], false), {}, 'an id that is not a base: nothing is created');
+  assert.equal(imported.length, 0);
+  assert.deepEqual(createPages(list, 'b1', [], false), { tmp: 'new1' });
+  assert.equal(imported[0].base, 'b1');
+});
+
+test('the editor says when two apps share a path (dialog, sidebar) and whose settings apply, ignoring slashes and itself', () => {
+  const html = require('node:fs').readFileSync(path.join(__dirname, '..', 'nodes/tessera.html'), 'utf8');
+  const { RED } = twoDashboards();
+  const sharedPath = new Function(
+    'RED',
+    `${editorFunction(html, 'basePath')}\n${editorFunction(html, 'sharedPath')}\nreturn sharedPath;`,
+  )(RED);
+  const ids = (r) => [r.others.map((n) => n.id), r.winner && r.winner.id];
+  // b1 typed /plant: it joins a1 (first in the flow, so its settings apply) and a2
+  assert.deepEqual(ids(sharedPath('plant', 'b1')), [['a1', 'a2'], 'a1']);
+  assert.deepEqual(ids(sharedPath('/plant/', 'b1')), [['a1', 'a2'], 'a1'], 'the runtime trims the slashes too');
+  assert.deepEqual(ids(sharedPath('plant', 'a2')), [['a1'], 'a1']);
+  assert.deepEqual(ids(sharedPath('plant', 'a1')), [['a2'], 'a1'], 'a dashboard is not shared with itself');
+  assert.deepEqual(ids(sharedPath('free', 'b1')), [[], 'b1']);
+  assert.deepEqual(ids(sharedPath('', 'a1')), [[], 'a1'], 'empty is the default path, tessera');
+  assert.match(html, /id="node-config-path-clash"/);
+  assert.match(html, /window\.TesseraEditor\.sharedPath\(base\.path, base\.id\)/);
 });

@@ -46,6 +46,7 @@ Node-RED runtime                                   Navegador (SPA Svelte)
 │        │                      │
 │   hub (singleton del módulo)  │  registro de páginas/widgets, estado, clientes
 └───────────────────────────────┘
+(varios `tessera-base` = varios dashboards, cada uno en su ruta y su WS: ver «Varios dashboards (#186)»)
 ```
 
 ### Protocolo WS (JSON)
@@ -139,6 +140,36 @@ Cliente → servidor
   `path` desconocido es la primera página. El hub responde con `{t:"page"}`.
 - Lote de mensajes (batching): no se hace. Se reconsidera si un navegador en reposo supera ~50 msg/s
   (`npm run ws-size` imprime msg/s) o si la CPU del hub, no los bytes, se nota con muchos navegadores.
+
+### Varios dashboards (#186)
+
+**La ruta es el dashboard**: cada ruta `/<path>/` tiene su WebSocket `/<path>/ws`, su `app`, sus páginas, sus widgets y sus
+navegadores. Los `tessera-base` con rutas distintas son dashboards distintos; los que comparten ruta comparten dashboard
+(sus páginas se muestran juntas; es lo que hacen los ejemplos, cada uno con su base en `tessera`). El hub sigue siendo uno
+por runtime (singleton del módulo); guarda los bases en `hub.apps` (id del base → `{ app, brand }`) y `hub.owned` (ruta →
+el primer base registrado en ella, cuya `app` y `brand` usa el dashboard; si se cierra, lo toma el siguiente). No cambia
+el protocolo WS ni el contrato de mensajes.
+
+- **Pertenencia**: una página pertenece al dashboard (la ruta) de su `base`; un widget, al de su página
+  (`hub.dashOfPage`). Una página sin base, o cuyo base ya no existe, va al primer dashboard (como cuando solo había uno).
+  El `base` no viaja en `init`: `hub.pageBases` lo guarda aparte de `pages`.
+- **Socket**: el `upgrade` busca `/<path>/ws` entre las rutas con algún base y fija `ws.path` para toda la conexión; el
+  navegador sigue a la ruta, no al base (un deploy que sustituye el base conserva a sus navegadores). Una ruta que ningún
+  base tiene no se atiende (la toman otros oyentes de `upgrade`, como siempre).
+- **Alcance de los mensajes**: `init` (y el que se reprograma tras un deploy, uno por dashboard y página), `state`,
+  `props`, `append`, `sample` y los mensajes con `_client.id` de un widget llegan solo a los navegadores de su dashboard
+  (`hub.sameDash`). Un `event` de un navegador sobre un widget de otro dashboard se ignora. `notify` y `dismiss`
+  (nodos *notification*, sin página) llegan a todos; las tags, el historial, las reglas de alarma, la biblioteca de
+  medios, las extensiones y el latido son del runtime, no del dashboard.
+- **Por dashboard**: la `app` (título, tema, grid, marca, `persistDefault`: cada widget lee el de su dashboard),
+  `brand.css`, el manifest y el `index.html`, todos del primer base de la ruta. Las rutas HTTP de una ruta se montan una
+  vez y resuelven el dashboard por petición.
+- **Cierre**: una ruta sin ningún base responde 404 (nada sirve datos de un dashboard que ya no existe), sus navegadores no
+  reciben nada nuevo y se reprograma el `init` de los demás.
+- **Editor / builder**: el diálogo del base y la barra lateral dicen cuándo una ruta es compartida y los ajustes de cuál
+  se aplican (informativo, no es un error). La ventana del builder se ancla a un base con su `hello` (`windowApps`, ya
+  existía); desde #186 `state` solo trae las páginas y widgets de los bases de su ruta y las páginas nuevas se crean
+  siempre en el base al que está anclada, sin caer al primero (`BRIDGE` 34).
 
 ### Layout
 

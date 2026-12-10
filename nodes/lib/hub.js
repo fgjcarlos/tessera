@@ -24,6 +24,7 @@ const symbols = require('./symbols');
 const { WIDGET_TYPE, REGIONS, PAGE_LAYOUTS, LIMITS, cleanHideOn, cellIn, clamp, toBool } = rules;
 const REGION_IDS = Object.keys(REGIONS);
 
+const DEFAULT_APP = { title: 'tessera', theme: 'dark', path: 'tessera' }; // `hub.app` while there is no dashboard
 const DIST = path.join(__dirname, '..', '..', 'dist');
 const SW_SRC = fs.readFileSync(path.join(__dirname, 'sw.js'), 'utf8'); // browser code, stamped per request below
 
@@ -171,11 +172,15 @@ const DEAD_MS = 30000;
 
 function init(RED) {
   // ---------------------------------------------------------------- hub
-  // One app per runtime (PoC). Registry is rebuilt on each deploy as nodes
-  // are closed/created; clients receive a fresh `init` after changes settle.
+  // One dashboard per path (#186): the bases on a path share it (their pages are shown together). Registry is rebuilt
+  // on each deploy as nodes are closed/created; clients receive a fresh `init` after changes settle.
   const hub = {
-    app: { title: 'tessera', theme: 'dark', path: 'tessera' },
-    brand: '', // the brand stylesheet (nodes/lib/brand.js): custom accent ramp + style rules (font, density, radius) + the CSS hook, served at /<path>/brand.css
+    // Bases: base id -> { node, app, brand }. `app` is what `init` carries; `brand` the stylesheet (nodes/lib/brand.js)
+    // served at /<path>/brand.css. `owned`: path -> the entry whose settings the dashboard at that path uses (the first
+    // base registered on it; when it closes, the next one).
+    apps: new Map(),
+    owned: new Map(),
+    pageBases: new Map(), // page id -> its tessera-base id (kept out of `pages`: that is what init sends)
     pages: new Map(), // id -> { id, title, path, order }
     widgets: new Map(), // id -> { node, def, state }
     notifiers: new Map(), // id -> notification node handler (no page, not in init)
@@ -197,22 +202,69 @@ function init(RED) {
     coalesceMs: 100,
     seq: 0,
     initTimer: null,
+    // The first dashboard: what the single-base code (and the tests) read as `hub.app` / `hub.brand`.
+    get app() {
+      return hub.first()?.app ?? DEFAULT_APP;
+    },
+    get brand() {
+      return hub.first()?.brand ?? '';
+    },
+    first: () => hub.owned.values().next().value,
+    // Register or replace (same id: a redeploy) a base, then see which one's settings each path uses.
+    addApp(node, app, brand) {
+      if (!hub.appSeq.has(node.id)) hub.appSeq.set(node.id, hub.appSeq.size);
+      hub.apps.set(node.id, { node, app, brand });
+      hub.settle();
+      hub.scheduleInit();
+    },
+    // A closed base leaves its dashboard: a path with no base left stops serving and its clients get nothing new;
+    // another base on the same path takes over the settings.
+    dropApp(id) {
+      hub.apps.delete(id);
+      hub.settle();
+      hub.scheduleInit();
+    },
+    // First registration order, kept across a restart: a modified-nodes deploy stops and restarts only the changed
+    // base, which must not hand its path's settings to another base. Never shrinks (one number per base id ever seen).
+    appSeq: new Map(),
+    settle() {
+      hub.owned.clear();
+      const order = [...hub.apps.values()].sort((a, b) => hub.appSeq.get(a.node.id) - hub.appSeq.get(b.node.id));
+      for (const e of order) if (!hub.owned.has(e.app.path)) hub.owned.set(e.app.path, e);
+    },
+    // The dashboard (its path) a page is shown in: that of its base; a page with none, or whose base is gone, goes
+    // to the first dashboard (as when there was one).
+    dashOfPage(pageId) {
+      const e = hub.apps.get(hub.pageBases.get(pageId));
+      return e ? e.app.path : hub.first()?.app.path;
+    },
+    dashOfWidget: (w) => hub.dashOfPage(w.def.page),
+    // The settings a page's widgets answer to (persistDefault): those of its dashboard.
+    appOfPage: (pageId) => hub.owned.get(hub.dashOfPage(pageId))?.app,
+    // A socket belongs to the path it connected to, so it follows whatever base is there now (a deploy that
+    // replaces the base keeps its browsers); undefined once no base is on it.
+    dashOfClient: (ws) => (hub.owned.has(ws.path) ? ws.path : undefined),
+    // A message about widget `id` is for the clients of its dashboard only; ids that are not widgets (notifiers) pass.
+    sameDash(ws, id) {
+      const w = hub.widgets.get(id);
+      return !w || hub.dashOfWidget(w) === hub.dashOfClient(ws);
+    },
     hb: HEARTBEAT_MS, // sent in `init` (the client arms its watchdog with it); a field so a test can shorten it
     beatTimer: null, // runs while a client is connected (armBeat / disarmBeat)
 
     // `pageId` (#204): a socket that opted in to per-page state gets every widget def but the `state` of that page's
     // widgets (no `state` key on the others: null is a real state), plus `page`. Without it: today's full snapshot.
-    snapshot(pageId) {
+    snapshot(pageId, dash = hub.first()?.app.path) {
       const paged = pageId !== undefined;
       // #235: the build the browser must be running. Only once the dashboard routes exist (a reload while Node-RED boots would land on a 404).
       const entry = mounted.size ? readEntry() : undefined;
       return {
         t: 'init',
-        app: hub.app,
-        pages: [...hub.pages.values()].sort((a, b) => a.order - b.order),
-        widgets: [...hub.widgets.values()].map((w) =>
-          paged && w.def.page !== pageId ? { ...w.def } : { ...w.def, state: w.state },
-        ),
+        app: hub.owned.get(dash)?.app ?? hub.app,
+        pages: hub.pagesOf(dash),
+        widgets: [...hub.widgets.values()]
+          .filter((w) => hub.dashOfWidget(w) === dash)
+          .map((w) => (paged && w.def.page !== pageId ? { ...w.def } : { ...w.def, state: w.state })),
         ext: extSnapshot(hub.extensions),
         hb: hub.hb,
         ...(entry && { server: { entry } }),
@@ -220,10 +272,12 @@ function init(RED) {
       };
     },
     // The page a route shows: the same rule as the client (App.svelte): its path, else the first by order. null: no pages.
-    pageOf(route) {
-      const pages = [...hub.pages.values()].sort((a, b) => a.order - b.order);
+    pageOf(route, dash = hub.first()?.app.path) {
+      const pages = hub.pagesOf(dash);
       return (pages.find((p) => p.path === route) ?? pages[0])?.id ?? null;
     },
+    pagesOf: (dash) =>
+      [...hub.pages.values()].filter((p) => hub.dashOfPage(p.id) === dash).sort((a, b) => a.order - b.order),
     // The reply to a `page` message (#204): the state of every widget on the page.
     pageReply(pageId) {
       const states = {};
@@ -233,6 +287,7 @@ function init(RED) {
     // Only state/append/sample belong to a page; props, notify, dismiss go to everyone (#204 D4). A message for an id
     // that is not a widget (a notifier) passes. `_client` messages never come through here (hub.send).
     reaches(ws, obj) {
+      if (!hub.sameDash(ws, obj.id)) return false;
       if (!ws.paged || !PER_PAGE.has(obj.t)) return true;
       const w = hub.widgets.get(obj.id);
       return !w || w.def.page === ws.page;
@@ -266,20 +321,23 @@ function init(RED) {
       clearTimeout(hub.initTimer);
       hub.initTimer = setTimeout(() => {
         hub.flushPending(); // the snapshot below already carries those samples: send them once, never both (#203)
-        // One snapshot per distinct page (undefined: the full one, for sockets without `page`), shared by its sockets (#204 D9).
+        // One snapshot per distinct dashboard and page (page undefined: the full one, for sockets without `page`), shared by its sockets (#204 D9).
+        // A socket whose dashboard is gone gets nothing (#186).
         const sent = new Map();
         for (const ws of hub.clients.values()) {
-          if (ws.readyState !== 1) continue;
-          if (ws.paged && !hub.pages.has(ws.page)) ws.page = hub.pageOf(''); // the page is gone: the first one
-          const key = ws.paged ? ws.page : undefined;
-          if (!sent.has(key)) sent.set(key, JSON.stringify(hub.snapshot(key)));
+          const dash = hub.dashOfClient(ws);
+          if (ws.readyState !== 1 || !dash) continue;
+          if (ws.paged && (!hub.pages.has(ws.page) || hub.dashOfPage(ws.page) !== dash)) ws.page = hub.pageOf('', dash); // the page is gone: the first one
+          const page = ws.paged ? ws.page : undefined;
+          const key = `${dash}|${page}`;
+          if (!sent.has(key)) sent.set(key, JSON.stringify(hub.snapshot(page, dash)));
           ws.send(sent.get(key));
         }
       }, 250);
     },
     send(clientId, obj) {
       const ws = hub.clients.get(clientId);
-      if (ws && ws.readyState === 1) ws.send(JSON.stringify(obj));
+      if (ws && ws.readyState === 1 && hub.sameDash(ws, obj.id)) ws.send(JSON.stringify(obj));
     },
     broadcast(obj, exceptId) {
       const data = JSON.stringify(obj);
@@ -457,7 +515,7 @@ function init(RED) {
       const cid = msg && msg._client && msg._client.id;
       if (cid) {
         const ws = hub.clients.get(cid);
-        if (ws) send(ws);
+        if (ws && hub.sameDash(ws, sample.id)) send(ws);
         return;
       }
       for (const ws of hub.clients.values()) everyone(ws);
@@ -473,12 +531,16 @@ function init(RED) {
   // ---------------------------------------------------------- transport
   const wss = new WebSocketServer({ noServer: true });
   const nodeRoot = (RED.settings.httpNodeRoot || '/').replace(/\/$/, '');
-  const wsPath = () => `${nodeRoot}/${hub.app.path}/ws`;
 
+  // Each dashboard has its own socket at /<path>/ws; the connection belongs to that path (`ws.path`).
   function onUpgrade(req, socket, head) {
     const pathname = (req.url || '').split('?')[0];
-    if (pathname !== wsPath()) return; // let other listeners (editor comms...) handle it
-    wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, req));
+    const e = [...hub.owned.values()].find((o) => pathname === `${nodeRoot}/${o.app.path}/ws`);
+    if (!e) return; // let other listeners (editor comms...) handle it
+    wss.handleUpgrade(req, socket, head, (ws) => {
+      ws.path = e.app.path;
+      wss.emit('connection', ws, req);
+    });
   }
 
   if (RED.server) {
@@ -500,12 +562,13 @@ function init(RED) {
     // unknown route is the first page. Such a socket never gets a full `init`.
     const route = new URLSearchParams(((req && req.url) || '').split('?')[1] || '').get('page');
     ws.paged = route !== null;
-    if (ws.paged) ws.page = hub.pageOf(route);
+    const dash = hub.dashOfClient(ws);
+    if (ws.paged) ws.page = hub.pageOf(route, dash);
     hub.clients.set(clientId, ws);
     ws.seen = Date.now(); // #243: last sign of life
     hub.armBeat();
     ws.on('pong', () => (ws.seen = Date.now()));
-    ws.send(JSON.stringify({ ...hub.snapshot(ws.paged ? ws.page : undefined), clientId }));
+    ws.send(JSON.stringify({ ...hub.snapshot(ws.paged ? ws.page : undefined, dash), clientId }));
 
     ws.on('message', (raw) => {
       ws.seen = Date.now(); // any frame proves the peer is alive
@@ -520,7 +583,9 @@ function init(RED) {
         // reply; every later update of the page is written after it, on this one ordered stream.
         if (!ws.paged || typeof m.path !== 'string') return;
         hub.flushPending();
-        ws.page = hub.pageOf(m.path);
+        const dash = hub.dashOfClient(ws);
+        if (!dash) return; // nobody owns its path any more
+        ws.page = hub.pageOf(m.path, dash);
         ws.send(JSON.stringify(hub.pageReply(ws.page)));
         return;
       }
@@ -535,7 +600,7 @@ function init(RED) {
         return;
       }
       const w = hub.widgets.get(m.id);
-      if (w && w.onEvent) {
+      if (w && w.onEvent && hub.dashOfWidget(w) === hub.dashOfClient(ws)) {
         try {
           w.onEvent(m.event, m.value, clientId);
         } catch (err) {
@@ -556,147 +621,183 @@ function init(RED) {
   function mountStatic(p) {
     if (mounted.has(p)) return;
     mounted.add(p);
+    // A route answers only while a base is on its path (#186): a path no base is on (its bases were closed or moved) falls
+    // through to the 404 instead of serving a stale dashboard. The handler gets the owning entry as 4th argument.
+    const own = (fn) => (req, res, next) => {
+      const e = hub.owned.get(p);
+      return e ? fn(req, res, next, e) : next();
+    };
     // The catalog lists only the widget types whose set is enabled: tools
     // (e.g. an MCP server) must not create nodes Node-RED can't load.
-    RED.httpNode.get(`/${p}/catalog.json`, (req, res, next) => {
-      fs.readFile(path.join(DIST, 'catalog.json'), 'utf8', (err, text) => {
-        if (err) return next();
-        try {
-          res.json(withExtensions(filterCatalog(JSON.parse(text), registered), hub.extensions));
-        } catch {
-          next();
-        }
-      });
-    });
+    RED.httpNode.get(
+      `/${p}/catalog.json`,
+      own((req, res, next) => {
+        fs.readFile(path.join(DIST, 'catalog.json'), 'utf8', (err, text) => {
+          if (err) return next();
+          try {
+            res.json(withExtensions(filterCatalog(JSON.parse(text), registered), hub.extensions));
+          } catch {
+            next();
+          }
+        });
+      }),
+    );
     // Tag history (#267, part 2 of #160): ?tag=…(repeatable)&from=ms&to=ms&points=n → { tags: { name: [[ts, value, quality]] } }.
     // Only tags a tessera-history node records are answered: the query goes through that node's store, and a name
     // is never turned into a path here. Open like the dashboard itself (#84 adds the access rules).
-    RED.httpNode.get(`/${p}/history`, async (req, res) => {
-      res.set('Cache-Control', 'no-store');
-      const fail = (status, error, extra) => res.status(status).json({ error, ...extra });
-      const q = req.query;
-      const ms = (v) => (typeof v === 'string' && /^\d{1,16}$/.test(v) ? Number(v) : NaN);
-      const names = [].concat(q.tag ?? []);
-      if (!names.length || names.some((n) => typeof n !== 'string' || !n))
-        return fail(400, 'tag: at least one tag name');
-      const wanted = [...new Set(names)];
-      if (wanted.length > HISTORY_MAX_TAGS) return fail(400, `tag: at most ${HISTORY_MAX_TAGS} tags per request`);
-      const from = ms(q.from);
-      if (from !== from) return fail(400, 'from: a time in ms since the epoch is required');
-      const to = q.to === undefined ? Date.now() : ms(q.to);
-      if (to !== to) return fail(400, 'to: a time in ms since the epoch');
-      if (from > to) return fail(400, 'from must not be after to');
-      if (to - from > HISTORY_MAX_SPAN) return fail(400, 'the range is at most 366 days');
-      const asked = q.points === undefined ? HISTORY_MAX_POINTS : ms(q.points);
-      if (asked !== asked) return fail(400, 'points: a whole number');
-      const points = Math.min(HISTORY_MAX_POINTS, Math.max(3, asked)); // the store reduces to 3 rows at the least
-      try {
-        // the first node that records a tag answers for it; a tag no node records fails the request before any read
-        const owners = wanted.map((name) => [...hub.history.values()].find((e) => e.has(name)));
-        const unknown = wanted.filter((_, i) => !owners[i]);
-        if (unknown.length) return fail(404, 'tag: not recorded by any history node', { unknown });
-        const tags = Object.create(null); // a tag may be called __proto__
-        const truncated = [];
-        for (const [i, name] of wanted.entries()) {
-          // one tag at a time: a request never fans out into 50 reads of the same disk
-          const rows = reduceRows(await owners[i].query(name, from, to, points), from, to, points);
-          tags[name] = rows;
-          if (rows.truncated) truncated.push(name);
+    RED.httpNode.get(
+      `/${p}/history`,
+      own(async (req, res) => {
+        res.set('Cache-Control', 'no-store');
+        const fail = (status, error, extra) => res.status(status).json({ error, ...extra });
+        const q = req.query;
+        const ms = (v) => (typeof v === 'string' && /^\d{1,16}$/.test(v) ? Number(v) : NaN);
+        const names = [].concat(q.tag ?? []);
+        if (!names.length || names.some((n) => typeof n !== 'string' || !n))
+          return fail(400, 'tag: at least one tag name');
+        const wanted = [...new Set(names)];
+        if (wanted.length > HISTORY_MAX_TAGS) return fail(400, `tag: at most ${HISTORY_MAX_TAGS} tags per request`);
+        const from = ms(q.from);
+        if (from !== from) return fail(400, 'from: a time in ms since the epoch is required');
+        const to = q.to === undefined ? Date.now() : ms(q.to);
+        if (to !== to) return fail(400, 'to: a time in ms since the epoch');
+        if (from > to) return fail(400, 'from must not be after to');
+        if (to - from > HISTORY_MAX_SPAN) return fail(400, 'the range is at most 366 days');
+        const asked = q.points === undefined ? HISTORY_MAX_POINTS : ms(q.points);
+        if (asked !== asked) return fail(400, 'points: a whole number');
+        const points = Math.min(HISTORY_MAX_POINTS, Math.max(3, asked)); // the store reduces to 3 rows at the least
+        try {
+          // the first node that records a tag answers for it; a tag no node records fails the request before any read
+          const owners = wanted.map((name) => [...hub.history.values()].find((e) => e.has(name)));
+          const unknown = wanted.filter((_, i) => !owners[i]);
+          if (unknown.length) return fail(404, 'tag: not recorded by any history node', { unknown });
+          const tags = Object.create(null); // a tag may be called __proto__
+          const truncated = [];
+          for (const [i, name] of wanted.entries()) {
+            // one tag at a time: a request never fans out into 50 reads of the same disk
+            const rows = reduceRows(await owners[i].query(name, from, to, points), from, to, points);
+            tags[name] = rows;
+            if (rows.truncated) truncated.push(name);
+          }
+          res.json({ tags, ...(truncated.length ? { truncated } : {}) });
+        } catch (err) {
+          RED.log.warn(`[tessera] history query failed: ${(err && err.message) || err}`);
+          fail(500, 'the history could not be read');
         }
-        res.json({ tags, ...(truncated.length ? { truncated } : {}) });
-      } catch (err) {
-        RED.log.warn(`[tessera] history query failed: ${(err && err.message) || err}`);
-        fail(500, 'the history could not be read');
-      }
-    });
+      }),
+    );
     // Branding (#93): one same-origin stylesheet; `app.brand` (a hash of it) is in its URL, so a deploy refreshes it.
-    RED.httpNode.get(`/${p}/brand.css`, (req, res) => {
-      res.set({ 'Content-Type': 'text/css; charset=utf-8', 'Cache-Control': 'no-cache' }).send(hub.brand);
-    });
+    RED.httpNode.get(
+      `/${p}/brand.css`,
+      own((req, res, next, e) => {
+        res.set({ 'Content-Type': 'text/css; charset=utf-8', 'Cache-Control': 'no-cache' }).send(e.brand);
+      }),
+    );
     // Installable dashboard (#232): the manifest, built per request from the live app (icons are static files in dist/pwa/).
-    RED.httpNode.get(`/${p}/manifest.webmanifest`, (req, res) => {
-      res
-        .set({
-          'Content-Type': 'application/manifest+json',
-          'Cache-Control': 'no-cache',
-          'X-Content-Type-Options': 'nosniff',
-        })
-        .send(JSON.stringify(buildManifest(hub.app, { nodeRoot, p })));
-    });
-    // Offline shell (#233): the service worker, stamped with the build of dist/index.html (read per request, a small file).
-    RED.httpNode.get(`/${p}/sw.js`, (req, res, next) => {
-      fs.readFile(path.join(DIST, 'index.html'), 'utf8', (err, html) => {
-        if (err) return next();
+    RED.httpNode.get(
+      `/${p}/manifest.webmanifest`,
+      own((req, res, next, e) => {
         res
           .set({
-            'Content-Type': 'text/javascript; charset=utf-8',
+            'Content-Type': 'application/manifest+json',
             'Cache-Control': 'no-cache',
             'X-Content-Type-Options': 'nosniff',
           })
-          .send(stampSw(SW_SRC, html));
-      });
-    });
+          .send(JSON.stringify(buildManifest(e.app, { nodeRoot, p })));
+      }),
+    );
+    // Offline shell (#233): the service worker, stamped with the build of dist/index.html (read per request, a small file).
+    RED.httpNode.get(
+      `/${p}/sw.js`,
+      own((req, res, next) => {
+        fs.readFile(path.join(DIST, 'index.html'), 'utf8', (err, html) => {
+          if (err) return next();
+          res
+            .set({
+              'Content-Type': 'text/javascript; charset=utf-8',
+              'Cache-Control': 'no-cache',
+              'X-Content-Type-Options': 'nosniff',
+            })
+            .send(stampSw(SW_SRC, html));
+        });
+      }),
+    );
     // Extension packages' browser modules (and the files next to them): /<path>/ext/<type>/<file>
-    RED.httpNode.use(`/${p}/ext`, (req, res, next) => {
-      const m = /^\/([^/]+)(\/.*)$/.exec(req.url);
-      const ext = m && hub.extensions.get(decodeURIComponent(m[1]));
-      if (!ext) return next();
-      req.url = m[2];
-      ext.serve(req, res, next);
-    });
+    RED.httpNode.use(
+      `/${p}/ext`,
+      own((req, res, next) => {
+        const m = /^\/([^/]+)(\/.*)$/.exec(req.url);
+        const ext = m && hub.extensions.get(decodeURIComponent(m[1]));
+        if (!ext) return next();
+        req.url = m[2];
+        ext.serve(req, res, next);
+      }),
+    );
     // Synoptic symbols (#112): the index (core from the build + packs), and the packs' files from memory. Core SVGs
     // are plain files in dist/symbols/core, served by the static handler below.
-    RED.httpNode.get(`/${p}/symbols/index.json`, (req, res, next) => {
-      let core = new Map();
-      try {
-        core = symbols.loadDir(hub.symbolsCore, 'core', (m) => RED.log.warn(m)); // shortcut: re-read per request, a handful of small files
-      } catch {} // dist/ not built: only the packs
-      const list = [...symbols.entries('core', core)];
-      for (const [id, pack] of hub.symbolPacks) list.push(...symbols.entries(id, pack));
-      res.set('Cache-Control', 'no-cache').json({ symbols: list });
-    });
-    RED.httpNode.get(`/${p}/symbols/:pack/:file`, (req, res, next) => {
-      const m = /^([a-z][a-z0-9-]*)\.(svg|json)$/.exec(req.params.file);
-      const s = m && hub.symbolPacks.get(req.params.pack)?.get(m[1]);
-      if (!s) return next();
-      res
-        .set({
-          'Content-Type': m[2] === 'svg' ? 'image/svg+xml' : 'application/json; charset=utf-8',
-          'Cache-Control': 'no-cache',
-          'X-Content-Type-Options': 'nosniff',
-          'Content-Security-Policy': "default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; sandbox",
-        })
-        .send(m[2] === 'svg' ? s.svg : s.json);
-    });
+    RED.httpNode.get(
+      `/${p}/symbols/index.json`,
+      own((req, res, next) => {
+        let core = new Map();
+        try {
+          core = symbols.loadDir(hub.symbolsCore, 'core', (m) => RED.log.warn(m)); // shortcut: re-read per request, a handful of small files
+        } catch {} // dist/ not built: only the packs
+        const list = [...symbols.entries('core', core)];
+        for (const [id, pack] of hub.symbolPacks) list.push(...symbols.entries(id, pack));
+        res.set('Cache-Control', 'no-cache').json({ symbols: list });
+      }),
+    );
+    RED.httpNode.get(
+      `/${p}/symbols/:pack/:file`,
+      own((req, res, next) => {
+        const m = /^([a-z][a-z0-9-]*)\.(svg|json)$/.exec(req.params.file);
+        const s = m && hub.symbolPacks.get(req.params.pack)?.get(m[1]);
+        if (!s) return next();
+        res
+          .set({
+            'Content-Type': m[2] === 'svg' ? 'image/svg+xml' : 'application/json; charset=utf-8',
+            'Cache-Control': 'no-cache',
+            'X-Content-Type-Options': 'nosniff',
+            'Content-Security-Policy': "default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; sandbox",
+          })
+          .send(m[2] === 'svg' ? s.svg : s.json);
+      }),
+    );
     // A synoptic's diagram (#112): the clean one, from memory (w.synoptic, set by nodes/hmi.js). The id is checked by its
     // pattern and looked up in the hub, never used as a path. The URL carries a hash of the content, so it caches forever.
-    RED.httpNode.get(`/${p}/synoptic/:id.json`, (req, res) => {
-      const w = /^[A-Za-z0-9_-]{1,64}$/.test(req.params.id) ? hub.widgets.get(req.params.id) : null;
-      if (!w || !w.synoptic) return res.sendStatus(404);
-      res
-        .set({
-          'Content-Type': 'application/json; charset=utf-8',
-          'Cache-Control': req.query.v === w.synoptic.hash ? 'public, max-age=31536000, immutable' : 'no-cache',
-          'X-Content-Type-Options': 'nosniff',
-        })
-        .send(w.synoptic.json);
-    });
-    // Uploaded media (#108): the folder is per Node-RED, the route per dashboard path.
-    RED.httpNode.get(`/${p}/media/:name`, media.serve(RED));
-    const files = serveStatic(DIST, { index: 'index.html' });
-    RED.httpNode.use(`/${p}`, (req, res, next) => {
-      // the app page carries the brand stylesheet's version (#93) and the install tags (#232); a path without the slash is the static server's redirect
-      const url = req.originalUrl.split('?')[0];
-      if (url !== `${nodeRoot}/${p}/` && url !== `${nodeRoot}/${p}/index.html`) return files(req, res, next);
-      fs.readFile(path.join(DIST, 'index.html'), 'utf8', (err, html) => {
-        if (err) return next();
-        const manifest = buildManifest(hub.app, { nodeRoot, p });
+    RED.httpNode.get(
+      `/${p}/synoptic/:id.json`,
+      own((req, res) => {
+        const w = /^[A-Za-z0-9_-]{1,64}$/.test(req.params.id) ? hub.widgets.get(req.params.id) : null;
+        if (!w || !w.synoptic || hub.dashOfWidget(w) !== p) return res.sendStatus(404); // another dashboard's diagram
         res
-          .set('Cache-Control', 'no-cache')
-          .type('html')
-          .send(withInstallHtml(withBrandVersion(html, hub.app.brand ?? ''), manifest, manifestVersion(manifest)));
-      });
-    });
+          .set({
+            'Content-Type': 'application/json; charset=utf-8',
+            'Cache-Control': req.query.v === w.synoptic.hash ? 'public, max-age=31536000, immutable' : 'no-cache',
+            'X-Content-Type-Options': 'nosniff',
+          })
+          .send(w.synoptic.json);
+      }),
+    );
+    // Uploaded media (#108): the folder is per Node-RED, the route per dashboard path.
+    RED.httpNode.get(`/${p}/media/:name`, own(media.serve(RED)));
+    const files = serveStatic(DIST, { index: 'index.html' });
+    RED.httpNode.use(
+      `/${p}`,
+      own((req, res, next, e) => {
+        // the app page carries the brand stylesheet's version (#93) and the install tags (#232); a path without the slash is the static server's redirect
+        const url = req.originalUrl.split('?')[0];
+        if (url !== `${nodeRoot}/${p}/` && url !== `${nodeRoot}/${p}/index.html`) return files(req, res, next);
+        fs.readFile(path.join(DIST, 'index.html'), 'utf8', (err, html) => {
+          if (err) return next();
+          const manifest = buildManifest(e.app, { nodeRoot, p });
+          res
+            .set('Cache-Control', 'no-cache')
+            .type('html')
+            .send(withInstallHtml(withBrandVersion(html, e.app.brand ?? ''), manifest, manifestVersion(manifest)));
+        });
+      }),
+    );
     if (!fs.existsSync(path.join(DIST, 'index.html'))) {
       RED.log.warn('[tessera] dist/ not built: run `npm run build`');
     }
@@ -838,7 +939,11 @@ function init(RED) {
       const persist =
         !!ctx &&
         !(spec.stateless && spec.stateless(config)) && // a view of another node's state (the alarm list's Source, #264)
-        (config.persist === 'yes' ? true : config.persist === 'no' ? false : hub.app?.persistDefault !== false);
+        (config.persist === 'yes'
+          ? true
+          : config.persist === 'no'
+            ? false
+            : hub.appOfPage(config.page)?.persistDefault !== false);
       if (persist) {
         const saved = ctx.get('state');
         if (saved !== null && typeof saved === 'object') w.state = saved; // anything else (corrupt) is ignored

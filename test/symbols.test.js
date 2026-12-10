@@ -483,6 +483,7 @@ before(async () => {
   const t = require('../nodes/lib/hub')(RED);
   hub = t.hub;
   hub.symbolsCore = CORE; // the build copy (dist/symbols/core) may not exist when the tests run
+  hub.addApp({ id: 'b1', status() {} }, { title: 'T', path: 'tessera' }, ''); // a dashboard owns the path (#186)
   t.mountStatic('tessera');
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'tessera-symbols-'));
 });
