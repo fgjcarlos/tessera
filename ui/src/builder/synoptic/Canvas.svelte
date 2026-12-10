@@ -36,12 +36,15 @@
   //              the DataTransfer. Without it nothing drops.
   //   overlay    a snippet drawn in canvas units over the items (pipe tool, live values…): `{ k, toCanvas, items, selected }`
   //              (k = screen pixels per canvas unit). What it draws gets its own pointer events: the canvas ignores them.
+  //   tags       the tag state the canvas shows, `Svg` the component that draws an SVG image with bound elements (#115: the editor
+  //              loads the viewer's chunk and hands it over, the canvas does not import it), hl `{ id, part }`: the element of an
+  //              SVG image to highlight (the editor's list of elements)
   //   live       `{ id: evalItem result }` (live.js `evalLive`) for the items with data: drawn like the viewer does (state
   //              colour, level, text, stale and bad). The others, and all of them when it is empty, keep the design-time look.
   //              Read-only: a command item is only selected here, it never fires.
   import { untrack } from 'svelte';
   import Icon from '../../lib/Icon.svelte';
-  import { itemClass, itemStyle } from './live.js';
+  import { itemClass, itemStyle, liveParts } from './live.js';
   import { kindOf } from '../../lib/synoptic.js';
   import {
     angleTo,
@@ -59,7 +62,7 @@
     union,
   } from './geometry.js';
 
-  let { diagram, id, onedit, ondrop, overlay, live = {}, selected = $bindable([]) } = $props();
+  let { diagram, id, onedit, ondrop, overlay, live = {}, tags = {}, Svg, hl = {}, selected = $bindable([]) } = $props();
 
   const cv = $derived(diagram.canvas ?? {});
   const cw = $derived(cv.w || 1200);
@@ -523,6 +526,13 @@
                 {#if broken[it.id]}
                   <rect class="ed-box" x={it.x} y={it.y} width={it.w} height={it.h} />
                   <text class="ed-t ed-id" x={it.x + it.w / 2} y={it.y + it.h / 2} text-anchor="middle">{it.src}</text>
+                {:else if Svg && (it.parts || hl.id === it.id)}
+                  <Svg
+                    it={{ ...it, parts: liveParts(it, tags) }}
+                    url={mediaUrl(it.src)}
+                    {tags}
+                    hl={hl.id === it.id ? hl.part : ''}
+                  />
                 {:else}
                   <image
                     href={mediaUrl(it.src)}

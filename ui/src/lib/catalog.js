@@ -384,6 +384,53 @@ export const CATALOG = {
     props: { label: 'Slider', min: 0, max: 100, step: 1, unit: '' },
     sample: () => ({ value: 40 }),
   },
+  segmented: {
+    category: 'controls',
+    style: [],
+    inline: ['label'],
+    tags: ['radio', 'button group', 'auto/manual', 'segmented control', 'toggle group'],
+    label: 'Segmented',
+    icon: 'columns-3',
+    description: 'Pick one of 2–6 options as a button group',
+    size: [3, 1],
+    outputs: 1,
+    messages: {
+      input:
+        'value → selects that option (no output unless passthru); msg.options replaces the list (strings or {label, value})',
+      output: "the clicked option's value, with its type",
+    },
+    props: {
+      label: 'Mode',
+      orientation: 'horizontal',
+      options: [
+        { label: 'Auto', value: 'auto', type: 'str' },
+        { label: 'Manual', value: 'manual', type: 'str' },
+        { label: 'Off', value: 'off', type: 'str' },
+      ],
+    },
+    sample: () => ({ value: 'auto' }),
+  },
+  color: {
+    category: 'controls',
+    style: [],
+    inline: ['label'],
+    tags: ['colour', 'color picker', 'palette', 'rgb', 'hex', 'lighting'],
+    label: 'Color',
+    icon: 'palette',
+    description: 'Pick a colour from swatches or a custom picker',
+    size: [3, 1],
+    outputs: 1,
+    messages: {
+      input: "'#rrggbb' or '#rgb' → selects it (no output unless passthru); anything else is ignored",
+      output: "'#rrggbb' (lowercase) when picked",
+    },
+    props: {
+      label: 'Color',
+      swatches: '#ef4444, #f97316, #facc15, #22c55e, #06b6d4, #3b82f6, #8b5cf6, #ec4899, #ffffff',
+      custom: true,
+    },
+    sample: () => ({ value: '#3b82f6' }),
+  },
   dropdown: {
     category: 'inputs',
     style: [],
@@ -527,7 +574,7 @@ export const CATALOG = {
       input:
         'no data on msg.payload: values come only from the tags its diagram binds (tessera-tags; tags with bad or stale quality show as no data on their own symbol). The diagram\'s canvas.theme is "classic" (the Tessera look: process items in the accent, machinery in the second chart colour, a pipe\'s bore filled while it flows; the default when unset) or "isa101" (grey, colour only for what needs attention). msg.ui overrides widget props',
       output:
-        "when an operator uses a command: { item, action, value } with action set (the fixed value, or a number typed by the operator within min/max), toggle (the opposite of the tag value; refused without good data), pulse (value, then the opposite after ms, default 500, max 10000) or goto (no message); _client.id is that browser. A symbol's `click` (auto, faceplate, command or none) says what a click does: auto opens its faceplate (state, a trend of the main value since the page opened, and its command, e.g. Start/Stop) when it has bound tags, and sends its command when it has none; the faceplate sends the same { item, action, value } as the symbol's command. `click: { page: '<page id>' }` on a symbol or any block that is not a pipe (text, value, button, image) is a link instead: the click goes to that page of the dashboard (by id, so a renamed path still works), sends no message and wins over auto; a link to a page that does not exist is not clickable",
+        "when an operator uses a command: { item, action, value } (an element of an imported SVG image, an `image` item with `parts`, adds part: its element id) with action set (the fixed value, or a number typed by the operator within min/max), toggle (the opposite of the tag value; refused without good data), pulse (value, then the opposite after ms, default 500, max 10000) or goto (no message); _client.id is that browser. A symbol's `click` (auto, faceplate, command or none) says what a click does: auto opens its faceplate (state, a trend of the main value since the page opened, and its command, e.g. Start/Stop) when it has bound tags, and sends its command when it has none; the faceplate sends the same { item, action, value } as the symbol's command. `click: { page: '<page id>' }` on a symbol or any block that is not a pipe (text, value, button, image) is a link instead: the click goes to that page of the dashboard (by id, so a renamed path still works), sends no message and wins over auto; a link to a page that does not exist is not clickable",
     },
     props: { label: 'Synoptic', zoom: false },
     sample: () => ({
@@ -908,7 +955,7 @@ export function sampleFor(type, spec = {}) {
   }
   if (type === 'gauge' || type === 'slider' || type === 'progress') return { value: base };
   if (type === 'switch') return { value: !!base };
-  if (type === 'text' || type === 'status' || type === 'dropdown' || type === 'input') return { value: base };
+  if (['text', 'status', 'dropdown', 'segmented', 'color', 'input'].includes(type)) return { value: base };
   return CATALOG[type].sample();
 }
 
@@ -1247,6 +1294,32 @@ export const FIELDS = {
       sizes: { horizontal: [3, 1], vertical: [2, 3] },
     },
     { key: 'showValue', label: 'Value inside the bar', type: 'toggle', group: 'Appearance' },
+  ],
+  segmented: [
+    label,
+    icon,
+    { key: 'options', label: 'Options', type: 'options', group: 'Content' },
+    {
+      key: 'orientation',
+      label: 'Layout',
+      type: 'segmented',
+      group: 'Appearance',
+      options: [
+        { value: 'horizontal', label: 'Row' },
+        { value: 'vertical', label: 'Column' },
+      ],
+      sizes: { horizontal: [3, 1], vertical: [2, 3] },
+    },
+    topic,
+    passthru,
+  ],
+  color: [
+    label,
+    icon,
+    { key: 'swatches', label: 'Swatches', type: 'text', group: 'Content', placeholder: '#ef4444, #22c55e, #3b82f6' },
+    { key: 'custom', label: 'Allow any colour', type: 'toggle', group: 'Behaviour' },
+    topic,
+    passthru,
   ],
   dropdown: [
     label,

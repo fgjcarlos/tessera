@@ -72,6 +72,12 @@ const PAINT = new Set([
   'marker-end',
 ]);
 
+// CSS functions that fetch a resource without `url(`: image-set(), image(), cross-fade(), element() and src(), also with a
+// vendor prefix. Not allowed in a style or in any attribute value; `url(#id)` stays the one reference. `var()` is allowed (the
+// core symbols colour themselves with `var(--sym-state, …)`) because it can only name a custom property of the page: the
+// declarations that would define one (`--x: …`) are dropped, so a file cannot make one hold a URL.
+const FETCHES = /(?:image-set|image|cross-fade|element|src)\s*\(/i;
+
 const URL_RE = /url\(\s*(['"]?)([^'")]*)\1\s*\)/gi;
 const NAMED = {
   amp: '&',
@@ -133,6 +139,7 @@ function cleanStyle(v) {
   for (const decl of v.split(';')) {
     const d = decl.trim();
     if (!d || badScheme(d) || /@import|expression\(|behavior\s*:|-moz-binding/i.test(d)) continue;
+    if (FETCHES.test(d) || d.startsWith('--')) continue;
     if (!/^[-a-z]+\s*:/i.test(d) || /[<>]/.test(d)) continue;
     // Fail closed on CSS escapes (u\rl, \75rl) and comments (url/**/()): both decode to url( in the browser.
     if (/\\|\/\*/.test(d)) continue;
@@ -158,7 +165,7 @@ function attrText(el) {
       const css = cleanStyle(value);
       if (css === null) continue;
       keep = css;
-    } else if (badScheme(value)) {
+    } else if (badScheme(value) || FETCHES.test(value) || /\\.*\(/.test(value)) {
       continue;
     } else if (name === 'href') {
       if (!okHref(value)) continue;
@@ -306,4 +313,24 @@ function sanitizeSvg(input) {
   return `<svg xmlns="${SVG_NS}"${attrText(svg)}>${inner.join('')}</svg>`;
 }
 
-module.exports = { sanitizeSvg };
+/**
+ * The distinct `id` values of sanitised output (what `sanitizeSvg` returned), in document order (#115). Safe on that text
+ * only: it escapes `<`, `>`, `&` and `"` everywhere, so a tag is exactly `<name …>` and an attribute value never holds a quote.
+ */
+function svgIds(svg) {
+  const ids = new Set();
+  for (const tag of svg.matchAll(/<[A-Za-z][^<>]*>/g)) {
+    const id = /\sid="([^"]*)"/.exec(tag[0]);
+    if (id)
+      ids.add(
+        id[1]
+          .replace(/&quot;/g, '"')
+          .replace(/&lt;/g, '<')
+          .replace(/&gt;/g, '>')
+          .replace(/&amp;/g, '&'),
+      );
+  }
+  return [...ids];
+}
+
+module.exports = { sanitizeSvg, svgIds };

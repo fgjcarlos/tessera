@@ -1,0 +1,78 @@
+---
+title: Segmented
+description: Pick one of 2–6 options as a button group — Auto / Manual / Off.
+sidebar: { order: 15.3 }
+---
+
+import Demo from '../../../components/Demo.svelte';
+
+A group of 2 to 6 buttons with one selected, for choices that fit in a row: an operating mode, a speed step, a shift. Clicking a button sends its value. Options are set in the editor (label and a typed value, like the [dropdown](../dropdown/)) or sent at runtime in `msg.options`. For longer lists use the dropdown.
+
+<Demo
+  client:only="svelte"
+  type="segmented"
+  width={340}
+  props={{
+    label: 'Operating mode',
+    icon: 'settings-2',
+    options: [
+      { label: 'Auto', value: 'auto' },
+      { label: 'Manual', value: 'manual' },
+      { label: 'Off', value: 'off' },
+    ],
+  }}
+  state={{ value: 'auto' }}
+/>
+
+### Vertical, for narrow tiles
+
+<Demo
+  client:only="svelte"
+  type="segmented"
+  width={160}
+  height={3}
+  props={{
+    label: 'Fan',
+    orientation: 'vertical',
+    options: [
+      { label: 'Low', value: 1 },
+      { label: 'Medium', value: 2 },
+      { label: 'High', value: 3 },
+    ],
+  }}
+  state={{ value: 2 }}
+/>
+
+## Properties
+
+| Property | Type | Default | Description |
+|---|---|---|---|
+| `label` | string | | Title above the buttons (optional) |
+| `icon` | string | | [Lucide](https://lucide.dev/icons) icon before the label |
+| `options` | array | Auto / Manual / Off | 2 to 6 `{ label, value }` items; in the editor each value has a type: text, number or boolean |
+| `orientation` | string | `horizontal` | `horizontal` (a row) or `vertical` (stacked, for narrow tiles) |
+| `disabled` | boolean | `false` | Set with `msg.ui` to lock the selection |
+
+The editor marks the node invalid with fewer than 2 or more than 6 options. The arrow keys move the selection, like native radio buttons.
+
+## Input
+
+```js
+msg.payload = 'manual';               // select by value (no output unless "Pass input messages through")
+msg.payload = null;                   // clear the selection
+msg.options = ['Day', 'Night'];       // replace the options: strings…
+msg.options = [{ label: 'Low', value: 1 }, { label: 'High', value: 2 }]; // …or label/value
+msg.ui = { disabled: true };          // lock while a batch runs
+```
+
+`msg.options` with `msg._client` changes the options only for that browser and isn't stored.
+
+## Output
+
+When the user clicks an option:
+
+```js
+{ payload: 'manual', topic: 'mode', _client: { id: 'c7f…' } }  // the value keeps its type
+```
+
+Only values in the list are ever sent, whatever a browser asks for.

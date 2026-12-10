@@ -124,7 +124,26 @@ function rebase(cfg) {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-let base, page, stat, sw, btn, txt, led, bar, dd, numIn, codeIn, pwIn, toast, dlg, tbl, page2, bandStat, lost;
+let base,
+  page,
+  stat,
+  sw,
+  btn,
+  txt,
+  led,
+  bar,
+  dd,
+  seg,
+  color,
+  numIn,
+  codeIn,
+  pwIn,
+  toast,
+  dlg,
+  tbl,
+  page2,
+  bandStat,
+  lost;
 
 before(async () => {
   server = http.createServer();
@@ -175,6 +194,23 @@ before(async () => {
       { label: 'Broken', value: 'x', type: 'num' },
       { label: 'Empty', value: '' },
     ],
+  });
+  seg = create('tessera-segmented', {
+    page: page.id,
+    label: 'Mode',
+    topic: 'mode',
+    options: [
+      { label: 'Auto', value: 'auto', type: 'str' },
+      { label: 'Manual', value: 'manual', type: 'str' },
+      { label: 'Off', value: '0', type: 'num' },
+    ],
+  });
+  color = create('tessera-color', {
+    page: page.id,
+    label: 'Lamp',
+    topic: 'lamp',
+    swatches: '#FF0000, #00ff00, bad',
+    custom: false,
   });
   numIn = create('tessera-input', {
     page: page.id,
@@ -826,6 +862,63 @@ test('dropdown: msg.payload selects without output (unless passthru), msg.option
   const third = await client();
   assert.equal(third.inbox[0].widgets.find((w) => w.id === dd.id).props.options.length, 3);
   for (const c of [ws, later, third]) c.close();
+});
+
+test('segmented: typed options, msg.payload selects, click emits only listed values', async () => {
+  const ws = await client();
+  const s = ws.inbox[0].widgets.find((w) => w.id === seg.id);
+  assert.equal(s.type, 'segmented');
+  assert.deepEqual(s.props.options, [
+    { label: 'Auto', value: 'auto' },
+    { label: 'Manual', value: 'manual' },
+    { label: 'Off', value: 0 },
+  ]);
+  assert.equal(s.props.orientation, 'horizontal');
+  assert.deepEqual(s.state, { value: null });
+  await input(seg, { payload: 'manual' });
+  assert.ok(await ws.next((m) => m.t === 'state' && m.id === seg.id && m.state.value === 'manual'));
+  assert.equal(seg.sent.length, 0, 'input does not emit without passthru');
+  ws.sendEvent(seg.id, 'change', '0');
+  await sleep(50);
+  assert.deepEqual({ payload: seg.sent.at(-1).payload, topic: seg.sent.at(-1).topic }, { payload: 0, topic: 'mode' });
+  assert.equal(seg.sent.at(-1)._client.id, ws.clientId);
+  const before = seg.sent.length;
+  ws.sendEvent(seg.id, 'change', 'boost');
+  await sleep(50);
+  assert.equal(seg.sent.length, before, 'values outside the list are ignored');
+  await input(seg, { options: ['A', 'B'] });
+  const p = await ws.next((m) => m.t === 'props' && m.id === seg.id && m.props.options);
+  assert.deepEqual(p.props.options, [
+    { label: 'A', value: 'A' },
+    { label: 'B', value: 'B' },
+  ]);
+  ws.close();
+});
+
+test('color: payload normalized to #rrggbb, invalid ignored, events only from the swatches unless custom', async () => {
+  const ws = await client();
+  const c = ws.inbox[0].widgets.find((w) => w.id === color.id);
+  assert.equal(c.type, 'color');
+  assert.deepEqual(c.props.swatches, ['#ff0000', '#00ff00'], 'swatches parsed, lowercased, invalid dropped');
+  assert.equal(c.props.custom, false);
+  await input(color, { payload: '#0F0' });
+  assert.ok(await ws.next((m) => m.t === 'state' && m.id === color.id && m.state.value === '#00ff00'));
+  for (const bad of ['red', 12, null, '#12345']) await input(color, { payload: bad });
+  await sleep(50);
+  const later = await client();
+  assert.equal(later.inbox[0].widgets.find((w) => w.id === color.id).state.value, '#00ff00', 'invalid input ignored');
+  ws.sendEvent(color.id, 'change', '#FF0000');
+  await sleep(50);
+  assert.deepEqual(
+    { payload: color.sent.at(-1).payload, topic: color.sent.at(-1).topic },
+    { payload: '#ff0000', topic: 'lamp' },
+  );
+  const before = color.sent.length;
+  ws.sendEvent(color.id, 'change', '#123456'); // not a swatch and custom is off
+  ws.sendEvent(color.id, 'change', 'javascript:alert(1)');
+  await sleep(50);
+  assert.equal(color.sent.length, before, 'values outside the swatches are ignored');
+  for (const x of [ws, later]) x.close();
 });
 
 test('input: number mode validates on the server and emits numbers', async () => {

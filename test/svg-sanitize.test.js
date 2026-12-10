@@ -304,3 +304,135 @@ test('S8 preserve: data-part does not loosen anything else on the same element',
   const root = sanitizeSvg(`<svg ${NS} data-part="body" onload="alert(1)"><g/></svg>`);
   assert.equal(root, '<svg xmlns="http://www.w3.org/2000/svg" data-part="body"><g></g></svg>');
 });
+
+// #115 (S9): an imported SVG is inlined in the dashboard page (not shown as an <img>), so what the sanitiser lets through
+// runs with the page's privileges. Whatever hostile input goes in, the output must be inert markup.
+function assertInlinable(out, label) {
+  const at = `${label}: ${out}`;
+  noMatch(out, /<\s*(?:script|foreignObject|iframe|embed|object|style|animate|set|a|meta|link|base)\b/i, at);
+  noMatch(out, /\son[a-z]+\s*=/i, at);
+  noMatch(
+    out,
+    /xml:base|xmlns:xlink|javascript:|vbscript:|data:text|expression\(|@import|-moz-binding|behavior\s*:/i,
+    at,
+  );
+  for (const m of out.matchAll(/\s(?:xlink:)?href="([^"]*)"/g))
+    assert.match(m[1].trim(), /^(?:#|data:image\/(?:png|jpe?g|gif|webp)[;,])/i, `${at} (href ${m[1]})`);
+  for (const m of out.matchAll(/url\(\s*(?:&quot;|')?\s*([^'")&\s]*)/gi))
+    assert.match(m[1], /^#/, `${at} (url ${m[1]})`);
+  assert.equal(sanitizeSvg(out), out, `${label}: sanitising twice changes it`); // the media route can serve what is stored
+}
+
+test('S9: inlinable output: no script, handlers, foreignObject, external href, hostile style or xml:base', () => {
+  const hostile = {
+    script: '<script>alert(1)</script><SCRIPT>alert(1)</SCRIPT><svg:script>alert(1)</svg:script>',
+    handlers: '<rect onclick="a()" onmouseover="a()" ONLOAD="a()" fill="#fff"/><g onfocusin="a()"/>',
+    foreign: '<foreignObject><body onload="a()"><script>a()</script></body></foreignObject>',
+    foreignCase: '<FOREIGNOBJECT><iframe src="//evil"/></FOREIGNOBJECT>',
+    useExternal:
+      '<use href="http://evil/x.svg#a"/><use xlink:href="//evil/x.svg#a"/><use href="file:///etc/passwd#a"/>',
+    useData:
+      '<use href="data:image/svg+xml;base64,PHN2Zz48L3N2Zz4="/><use href="data:text/html,<script>a()</script>"/>',
+    imageExternal: '<image href="https://evil/p.png"/><image xlink:href="//evil/p.png"/><image href="javascript:a()"/>',
+    anchors:
+      '<a href="javascript:a()"><text>x</text></a><a xlink:href="https://evil"><rect/></a><a href="#ok"><rect/></a>',
+    xmlBase: '<g xml:base="http://evil/"><use href="a.svg#x"/></g><rect xml:base="//evil/"/>',
+    styleUrl: '<rect style="fill:url(http://evil/x#a);background:url(//evil/p.png)"/>',
+    styleHostile:
+      '<rect style="width:expression(a());behavior:url(x.htc);-moz-binding:url(x.xml#b);fill:red"/><rect style="@import url(//evil)"/>',
+    styleElement: '<style>@import url(//evil/x.css); rect{fill:url(//evil/p)}</style><defs><style>*{}</style></defs>',
+    styleEscape: '<rect style="fill:u\\72l(//evil/x)"/><rect style="fill:url/**/(//evil/x)"/>',
+    paintUrl:
+      '<rect fill="url(http://evil/x#a)" stroke="url(//evil/x)" filter="url(https://evil/f)" mask="url(x.svg#m)"/>',
+    animation:
+      '<rect><animate attributeName="href" to="javascript:a()"/><set attributeName="onclick" to="a()"/></rect><animateTransform/>',
+    titleBreakout: '<title><img src="x" onerror="a()"/></title><desc></desc><script>a()</script>',
+    cdata: '<text><![CDATA[</text><script>a()</script>]]></text>',
+    entities: '<use href="&#x6a;avascript:a()"/><use href="jav&#x61;script&colon;a()"/><a href="&#106;avascript:a()"/>',
+    unknownWrappers:
+      '<switch><iframe src="//evil"/><embed src="//evil"/><object data="//evil"/></switch><img src="x" onerror="a()"/>',
+  };
+  for (const [label, inner] of Object.entries(hostile)) assertInlinable(clean(inner), label);
+  assert.throws(
+    () => clean('<img src=x onerror=a()/>'),
+    /malformed SVG/,
+    'unquoted attributes are refused, not guessed',
+  );
+  // what is legitimate still comes through: local references and raster data URIs
+  const ok = clean(
+    '<defs><linearGradient id="g"/><clipPath id="c"/></defs><use href="#g"/><rect fill="url(#g)" style="clip-path:url(#c)"/>' +
+      '<image href="data:image/png;base64,iVBORw0KGgo="/>',
+  );
+  assertInlinable(ok, 'legitimate');
+  assert.match(ok, /<use href="#g">/);
+  assert.match(ok, /fill="url\(#g\)"/);
+  assert.match(ok, /href="data:image\/png;base64,iVBORw0KGgo="/);
+});
+
+test('S9: xml:base, xmlns:xlink and every namespaced attribute but xml:space are dropped; ids stay for binding', () => {
+  const out = sanitizeSvg(
+    `<svg ${NS} xmlns:xlink="http://www.w3.org/1999/xlink" xml:base="http://evil/" xml:space="preserve" id="root">` +
+      '<g id="tank-1" xml:base="//evil/" inkscape:label="x"><rect id="body" x="0" y="0" width="1" height="1"/></g></svg>',
+  );
+  assert.equal(
+    out,
+    '<svg xmlns="http://www.w3.org/2000/svg" xml:space="preserve" id="root"><g id="tank-1"><rect id="body" x="0" y="0" width="1" height="1"></rect></g></svg>',
+  );
+});
+
+test('S9: svgIds lists the ids of sanitised output, in document order, and text content cannot fake one', () => {
+  const { svgIds } = require('../nodes/lib/svg-sanitize');
+  const out = sanitizeSvg(
+    doc(
+      '<g id="a"><rect id="b"/></g><text id="t">x id="fake" &lt;g id="fake2"&gt;</text><path d="M0 0" id="c" fill="red"/>',
+    ),
+  );
+  assert.deepEqual(svgIds(out), ['a', 'b', 't', 'c']);
+  assert.deepEqual(svgIds(sanitizeSvg(doc('<rect/>'))), []);
+  assert.deepEqual(svgIds(sanitizeSvg(doc('<rect id="a"/><rect id="a"/>'))), ['a'], 'duplicates once');
+  assert.deepEqual(svgIds(sanitizeSvg(`<svg ${NS} id="root"><g id="x"/></svg>`)), ['root', 'x']);
+});
+
+test('S9: style strings that load a resource are dropped (image-set, custom property)', () => {
+  for (const s of [
+    "mask-image:image-set('https://e.test/x' 1x)",
+    'mask-image:image-set("https://e.test/x" 1x)',
+    'cursor:image-set("https://e.test/x" 1x),pointer',
+    "-webkit-mask-image:-webkit-image-set('https://e.test/x' 1x)",
+    "mask:image-set('https://e.test/x' 1x)",
+    "--u:'https://e.test/x';mask-image:image-set(var(--u) 1x)",
+    "background:IMAGE-SET('https://e.test/x' 1x)",
+    "mask-image:image('https://e.test/x')",
+    "mask-image:cross-fade(url(#a), 'https://e.test/x', 50%)",
+    "mask-image:element(#a);--v:'https://e.test/x'",
+    "mask-image:src('https://e.test/x')",
+  ]) {
+    for (const wrap of [
+      (v) => `<svg xmlns="http://www.w3.org/2000/svg"><rect id="a" style="${v}"/></svg>`,
+      (v) => `<svg xmlns="http://www.w3.org/2000/svg" style="${v}"><rect id="a"/></svg>`,
+    ]) {
+      const out = sanitizeSvg(wrap(s.replace(/"/g, '&quot;')));
+      assert.doesNotMatch(out, /e\.test/, s);
+      assert.doesNotMatch(out, /image-set|--u/i, s);
+    }
+  }
+  // presentation attributes that take the same functions
+  for (const a of ['mask', 'filter', 'fill', 'clip-path'])
+    assert.doesNotMatch(clean(`<rect ${a}="image-set('https://e.test/x' 1x)"/>`), /e\.test/, a);
+  assert.doesNotMatch(
+    clean('<rect stop-color="ima\\67e-set(\'https://e.test/x\' 1x)"/>'),
+    /e\.test/,
+    'CSS escape in an attribute',
+  );
+  // var() alone stays (the core symbols use it); it can only name a property of the page, and `--x:` declarations are dropped
+  assert.match(
+    clean('<rect style="fill: var(--sym-state, var(--hmi-normal)); stroke-opacity: .5"/>'),
+    /fill: var\(--sym-state, var\(--hmi-normal\)\); stroke-opacity: .5/,
+  );
+  // preserve: what is harmless stays, a same-document url() included
+  assert.match(
+    clean('<rect style="fill:red; stroke-width:2; mask:url(#m)"/>'),
+    /style="fill:red; stroke-width:2; mask:url\(#m\)"/,
+  );
+  assert.match(clean('<rect fill="url(#g)" stroke="rgb(1, 2, 3)"/>'), /fill="url\(#g\)" stroke="rgb\(1, 2, 3\)"/);
+});

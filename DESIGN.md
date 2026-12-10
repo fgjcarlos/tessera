@@ -382,6 +382,10 @@ Un `symbol` o `command` con `cmd` es clicable. El navegador envía por el
 `event` de siempre `{ t: "event", id, event: "command", value: { item, value? } }`, y **el runtime no se fía**: busca
 el elemento en el diagrama guardado, toma de ahí la acción y el valor, y emite
 `{ payload: { item, action, value }, topic: config.topic, _client: { id } }`, el contrato de salida de siempre.
+**Elemento de un SVG importado (#115).** El navegador nombra `item: "<imagen>/<id del elemento>"` (los ids de elemento no
+tienen `/`, así que no choca con ningún `item`); el runtime separa los dos, busca la parte entre las **claves propias** de
+`parts` de una `image` y toma el mando de ahí. Una parte que no existe, una que no tiene mando o un `/` en otro tipo de
+elemento se rechazan como un elemento desconocido. La salida añade `part`: `{ item, part, action, value }`.
 
 | `action` | `value` | Notas |
 |---|---|---|
@@ -513,7 +517,7 @@ sin código nuevo en el núcleo. **En v1 solo se implementa `defineSymbolPack`**
 
 1. **Hub** (`nodes/lib/hub.js`): `tags(config)` y `quality()` en `defineWidget` (una lista en vez de `config.tag`). Es
    interno, pero `defineWidget` es API pública: se documenta en la guía de paquetes.
-2. **Saneador** (`nodes/lib/svg-sanitize.js`): permitir `data-part` (hoy descarta todo `data-*`), valor `[a-z-]+`.
+2. **Saneador** (`nodes/lib/svg-sanitize.js`): permitir `data-part` (descartaba todo `data-*`), valor `[a-z-]+`. Hecho en #113, con tests. Es el vocabulario de *símbolos*: en un SVG importado (#115) el visor lo **quita** al incrustarlo (también `class`), para que un archivo ajeno no recoja el movimiento ni los estilos de los símbolos; sus elementos se enlazan por `id`, no por `data-part`. #115 añade `svgIds()` (los ids del texto ya saneado) y las pruebas de que lo incrustable es inerte.
 3. **HTTP nuevo, no WS**: `symbols/index.json`, `symbols/<pack>/…` y `synoptic/<id>.json`. `init`, `state`, `props` y
    `event` no cambian; el evento de mando es un `event` más.
 4. **#84** toca el contrato (`_client.user`) y filtrará `init`: la ruta `synoptic/<id>.json` y el `state` con tags deben
@@ -548,8 +552,22 @@ Resueltas por el propietario (antes eran preguntas abiertas):
   muestra al aplicar; solo ofrece símbolos del núcleo y de packs (no hay tipos de elemento de extensiones). Las tuberías guardan `pts` y `from`/`to`; los ids no se renumeran. El inspector de enlaces sigue
   la tabla de §3 y reutiliza el selector de tags de #158 (copiando `meta.unit`). Al pegar entre sinópticos los tags se
   conservan (son globales) y los ids que chocan se regeneran.
-- **#115**: es un elemento `image` con `parts`; usa el mismo motor de enlaces (más `rotate` y `level` como propiedades
-  de una parte), sin almacenamiento nuevo. El saneador de #108 es la única barrera; sus enlaces cuentan para el límite.
+- **#115**: es un elemento `image` con `parts: { "<id del SVG>": { bind, cmd } }`; usa el mismo motor de enlaces
+  (`evalItem`/`resolve`), sin almacenamiento nuevo. Una parte enlaza `fill`, `stroke` (el color de la regla), `show`
+  (booleano), `text`, `rotate` (grados, el valor escalado) y `level` (0–1 por `span`, recorta desde arriba) y puede
+  tener `cmd`; el mismo esquema (`PART_BINDS`, `PART_ID` en `synoptic-schema.js`) valida el editor y el runtime, y cada
+  parte cuenta como un elemento para el límite de 500 (sus etiquetas, para el de 500 etiquetas). `parts` solo en `image`
+  con `src` `.svg`. **El runtime** (`nodes/hmi.js`) lee el SVG ya saneado del almacén de medios (`media.idsOf`, que lo pasa
+  otra vez por el saneador) y descarta, con un aviso en el nodo, las partes cuyo id no está en él (`cleanDiagram(raw,
+  { partIds })`; sin la opción, el editor, no filtra); no sigue sus etiquetas. **El visor**: `SynopticSvg.svelte`, un chunk
+  propio (`Synoptic.svelte` está en 8 KB), dibuja el texto que sirve `/<path>/media/<nombre>` —nunca el JSON del diagrama ni
+  nada del navegador— incrustado (`inlineSvg`: ids con prefijo por imagen y sus referencias `href="#"`/`url(#)`, sin
+  `class` ni `data-part`) y aplica `partFx` (el motor) con estilos del propio chunk. **El editor**: *Add image* abre la
+  biblioteca de medios y añade un `image` (`newImage`); con un SVG seleccionado, `SvgParts.svelte` lista sus elementos con
+  `id` (`svgParts`, árbol), un clic lo resalta en el lienzo y el mismo panel de enlaces (`partItem`/`writePart`: la parte se
+  edita como un elemento y se vuelve a escribir) lo enlaza. El saneador de #108 es la única barrera: sus pruebas (`test/svg-sanitize.test.js`)
+  cubren script, manejadores, `foreignObject`, `href` externos, `style` hostil (también `image-set()`, `image()`, `cross-fade()`, `element()`, `src()` y las definiciones de propiedades personalizadas, con las que `var()` podría llevar una URL; `var()` solo puede nombrar propiedades de la página) y `xml:base`. La ruta de medios sirve los SVG **pasados por el saneador** (también uno colocado a mano en la carpeta; si lo rechaza, 404), el mismo texto del que `idsOf` cuenta los ids, y `inlineSvg` pone prefijo a toda referencia local sea cual sea su grafía (`URL(#a)`, `url(' #a')`, `href` con espacios delante). Receta para preparar el SVG:
+  guía *Import an SVG diagram*.
 - **#116**: la demo usa un PLC simulado y `tessera-tags` (como `examples/tessera-tags.json`); las alarmas son reglas de
   color, no #159. Docs: la referencia del formato es §1 más el manifiesto, y la guía de paquetes añade `defineSymbolPack` (`defineItem` no se documenta hasta implementarse).
   `catalog.json` gana el widget y los símbolos como adición.
