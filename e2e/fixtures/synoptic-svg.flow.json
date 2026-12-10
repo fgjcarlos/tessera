@@ -1,0 +1,317 @@
+[
+  {
+    "id": "e2e_svg_tab",
+    "type": "tab",
+    "label": "e2e synoptic svg"
+  },
+  {
+    "id": "e2e_svg_page",
+    "type": "tessera-page",
+    "base": "base",
+    "title": "SVG import",
+    "path": "svg-import",
+    "order": 18,
+    "layout": "grid",
+    "uiIcon": "factory"
+  },
+  {
+    "id": "e2e_svg_page2",
+    "type": "tessera-page",
+    "base": "base",
+    "title": "SVG import editor",
+    "path": "svg-import-editor",
+    "order": 19,
+    "layout": "grid",
+    "uiIcon": "factory"
+  },
+  {
+    "id": "e2e_svg_tags",
+    "type": "tessera-tags",
+    "z": "e2e_svg_tab",
+    "name": "SVG",
+    "x": 420,
+    "y": 100,
+    "wires": []
+  },
+  {
+    "id": "e2e_svg",
+    "type": "tessera-synoptic",
+    "z": "e2e_svg_tab",
+    "page": "e2e_svg_page",
+    "label": "Imported P&ID",
+    "topic": "svg",
+    "diagram": {
+      "v": 1,
+      "canvas": {
+        "w": 400,
+        "h": 420,
+        "grid": 10,
+        "theme": "isa101"
+      },
+      "items": [
+        {
+          "id": "pid",
+          "type": "image",
+          "src": "media/e2e-pid.svg",
+          "x": 0,
+          "y": 0,
+          "w": 400,
+          "h": 200,
+          "parts": {
+            "tank-body": {
+              "bind": {
+                "fill": {
+                  "tag": "SVG/Fill",
+                  "rules": [
+                    {
+                      "op": "ge",
+                      "v": 90,
+                      "set": {
+                        "color": "alarm"
+                      }
+                    },
+                    {
+                      "set": {
+                        "color": "ok"
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "tank-level": {
+              "bind": {
+                "level": {
+                  "tag": "SVG/Fill",
+                  "span": [0, 100]
+                }
+              }
+            },
+            "valve-disc": {
+              "bind": {
+                "fill": {
+                  "tag": "SVG/Open",
+                  "rules": [
+                    {
+                      "op": "eq",
+                      "v": true,
+                      "set": {
+                        "color": "ok"
+                      }
+                    },
+                    {
+                      "set": {
+                        "color": "muted"
+                      }
+                    }
+                  ]
+                },
+                "rotate": {
+                  "tag": "SVG/Angle",
+                  "span": [0, 90]
+                }
+              },
+              "cmd": {
+                "action": "set",
+                "value": "open"
+              }
+            },
+            "reading": {
+              "bind": {
+                "text": {
+                  "tag": "SVG/Fill",
+                  "fmt": {
+                    "dec": 0,
+                    "unit": "%"
+                  }
+                }
+              }
+            },
+            "alarm-layer": {
+              "bind": {
+                "show": {
+                  "tag": "SVG/Alarm"
+                }
+              }
+            }
+          }
+        },
+        {
+          "id": "pid2",
+          "type": "image",
+          "src": "media/e2e-pid.svg",
+          "x": 0,
+          "y": 210,
+          "w": 400,
+          "h": 200,
+          "parts": {
+            "tank-body": {
+              "bind": {
+                "fill": {
+                  "tag": "SVG/Other",
+                  "rules": [
+                    {
+                      "op": "eq",
+                      "v": 1,
+                      "set": {
+                        "color": "warn"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "x": 420,
+    "y": 160,
+    "wires": [["e2e_svg_store"]]
+  },
+  {
+    "id": "e2e_svg_ed",
+    "type": "tessera-synoptic",
+    "z": "e2e_svg_tab",
+    "page": "e2e_svg_page2",
+    "label": "Imported P&ID (editor)",
+    "topic": "svged",
+    "diagram": {
+      "v": 1,
+      "canvas": {
+        "w": 400,
+        "h": 240,
+        "grid": 10,
+        "theme": "isa101"
+      },
+      "items": [
+        {
+          "id": "pid",
+          "type": "image",
+          "src": "media/e2e-pid.svg",
+          "x": 0,
+          "y": 0,
+          "w": 400,
+          "h": 200
+        }
+      ]
+    },
+    "x": 420,
+    "y": 220,
+    "wires": [[]]
+  },
+  {
+    "id": "e2e_svg_on",
+    "type": "inject",
+    "z": "e2e_svg_tab",
+    "name": "Full, open, alarm",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "payload": "{\"Fill\":95,\"Open\":true,\"Angle\":45,\"Alarm\":true,\"Other\":0}",
+    "payloadType": "json",
+    "x": 160,
+    "y": 100,
+    "wires": [["e2e_svg_tags"]]
+  },
+  {
+    "id": "e2e_svg_off",
+    "type": "inject",
+    "z": "e2e_svg_tab",
+    "name": "Low, closed, no alarm",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "payload": "{\"Fill\":20,\"Open\":false,\"Angle\":0,\"Alarm\":false,\"Other\":1}",
+    "payloadType": "json",
+    "x": 160,
+    "y": 140,
+    "wires": [["e2e_svg_tags"]]
+  },
+  {
+    "id": "e2e_svg_reset",
+    "type": "inject",
+    "z": "e2e_svg_tab",
+    "name": "forget outputs",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "payload": "",
+    "payloadType": "date",
+    "x": 160,
+    "y": 180,
+    "wires": [["e2e_svg_forget"]]
+  },
+  {
+    "id": "e2e_svg_store",
+    "type": "function",
+    "z": "e2e_svg_tab",
+    "name": "remember outputs",
+    "func": "const all = flow.get('svgOut') || [];\nall.push({ payload: msg.payload, topic: msg.topic, client: msg._client && msg._client.id });\nflow.set('svgOut', all.slice(-20));\nreturn null;",
+    "outputs": 1,
+    "x": 660,
+    "y": 160,
+    "wires": [[]]
+  },
+  {
+    "id": "e2e_svg_forget",
+    "type": "function",
+    "z": "e2e_svg_tab",
+    "name": "forget outputs",
+    "func": "flow.set('svgOut', []);\nreturn null;",
+    "outputs": 1,
+    "x": 400,
+    "y": 180,
+    "wires": [[]]
+  },
+  {
+    "id": "e2e_svg_http_in",
+    "type": "http in",
+    "z": "e2e_svg_tab",
+    "name": "",
+    "url": "/e2e/svg-out",
+    "method": "get",
+    "upload": false,
+    "swaggerDoc": "",
+    "x": 130,
+    "y": 260,
+    "wires": [["e2e_svg_read"]]
+  },
+  {
+    "id": "e2e_svg_read",
+    "type": "function",
+    "z": "e2e_svg_tab",
+    "name": "outputs",
+    "func": "msg.payload = flow.get('svgOut') || [];\nreturn msg;",
+    "outputs": 1,
+    "x": 380,
+    "y": 260,
+    "wires": [["e2e_svg_http_out"]]
+  },
+  {
+    "id": "e2e_svg_http_out",
+    "type": "http response",
+    "z": "e2e_svg_tab",
+    "name": "",
+    "statusCode": "",
+    "headers": {},
+    "x": 610,
+    "y": 260,
+    "wires": []
+  }
+]

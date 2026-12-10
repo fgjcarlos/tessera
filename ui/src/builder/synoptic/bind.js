@@ -2,7 +2,7 @@
 // Every mutator changes the object it is given in place (the panel calls them inside `onchange`, which is one undo step);
 // `check` is the gate: an edit is tried on a copy and refused with the shared schema's own message if cleanDiagram would
 // reject the result, so the panel never hands the draft something Apply would refuse.
-import { LIMITS, cleanDiagram } from '../../lib/synoptic-schema.js';
+import { LIMITS, PART_BINDS, cleanDiagram } from '../../lib/synoptic-schema.js';
 import { clickOf, evalItem, linkOf } from '../../lib/synoptic.js';
 
 // Not exported by the schema; test/synoptic-bind.test.js keeps them in step with it.
@@ -28,10 +28,15 @@ export const clicksOf = (item) =>
   item.type === 'symbol' ? CLICKS : CLICKS.filter(([v]) => v === 'auto' || v === 'page');
 
 const FIXED = { pipe: ['flow', 'number'], value: ['value', 'text'], text: ['text', 'text'] };
+// The bindable properties of an element of an imported SVG (#115). `any`: a colour rule compares whatever the tag holds
+// (a number, a boolean or a state text), see `ruleType`.
+const PART_TYPE = { fill: 'any', stroke: 'any', show: 'boolean', text: 'text', rotate: 'number', level: 'number' };
 const STATE = ['manual', 'locked']; // optional booleans of any symbol (state signature, #113)
 
-/** What an item can bind: a symbol's manifest props plus manual/locked; the fixed one of a pipe, value or text; else none. */
+/** What an item can bind: a symbol's manifest props plus manual/locked; the fixed one of a pipe, value or text; the six of an
+ * element of an SVG image (a `part`, see `partItem`); else none. */
 export function bindable(item, manifest) {
+  if (item.type === 'part') return PART_BINDS.map((name) => ({ name, type: PART_TYPE[name] }));
   if (item.type === 'symbol') {
     const props = [...(manifest?.props ?? [])];
     for (const name of STATE) if (!props.some((p) => p.name === name)) props.push({ name, type: 'boolean' });
@@ -40,10 +45,49 @@ export function bindable(item, manifest) {
   return FIXED[item.type] ? [{ name: FIXED[item.type][0], type: FIXED[item.type][1] }] : [];
 }
 
-export const acceptsCmd = (item) => item.type === 'symbol' || item.type === 'command';
+export const acceptsCmd = (item) => item.type === 'symbol' || item.type === 'command' || item.type === 'part';
 
 const clone = (v) => JSON.parse(JSON.stringify(v));
-export const itemError = (item) => cleanDiagram({ v: 1, items: [item] }).error ?? '';
+// A part is not an item: it is checked inside an SVG image of the same id, so the schema's own messages apply to it.
+const asItem = (item) =>
+  item.type === 'part'
+    ? {
+        id: item.id,
+        type: 'image',
+        src: 'media/x.svg',
+        x: 0,
+        y: 0,
+        w: 1,
+        h: 1,
+        parts: { [item.part]: { bind: item.bind, cmd: item.cmd } },
+      }
+    : item;
+export const itemError = (item) => cleanDiagram({ v: 1, items: [asItem(item)] }).error ?? '';
+
+/**
+ * The element `part` of the SVG image `img` as the binding panel sees it: `{ id, type: 'part', part, bind, cmd }`, `bind`
+ * and `cmd` being the part's own (so the panel's edits change them in place). The panel's edits are applied to this object
+ * and `writePart` puts the result back.
+ */
+export const partItem = (img, part) => ({
+  id: img.id,
+  type: 'part',
+  part,
+  bind: img.parts?.[part]?.bind,
+  cmd: img.parts?.[part]?.cmd,
+});
+
+/** What the panel did to `view` (a `partItem`) goes back into `img.parts[view.part]`; a part left with nothing is removed. */
+export function writePart(img, view) {
+  const part = {};
+  if (view.bind && Object.keys(view.bind).length) part.bind = view.bind;
+  if (view.cmd) part.cmd = view.cmd;
+  if (Object.keys(part).length) (img.parts ??= {})[view.part] = part;
+  else if (img.parts) {
+    delete img.parts[view.part];
+    if (!Object.keys(img.parts).length) delete img.parts;
+  }
+}
 
 /** '' when `fn` applied to a copy of `item` is accepted by the schema, else why not. An item that was already invalid
  * for another reason is not blamed on this edit. */
@@ -149,9 +193,17 @@ export function setEffect(rule, key, v) {
   else rule.set[key] = v;
 }
 
-/** The type a rule compares as: the property's, except that a boolean tag (or a rule already on a boolean) on a numeric
+/** The type a rule compares as: the property's (`any`: that of the tag, else a number), except that a boolean tag (or a rule already on a boolean) on a numeric
  * property, such as a pipe's `flow`, takes boolean rules. */
 export function ruleType(type, tags, b, rule) {
+  if (type === 'any') {
+    const t = tags?.find((x) => x.name === b.tag)?.type;
+    return t === 'boolean' || typeof rule?.v === 'boolean'
+      ? 'boolean'
+      : t === 'string' || typeof rule?.v === 'string'
+        ? 'text'
+        : 'number';
+  }
   if (type !== 'number') return type;
   return typeof rule?.v === 'boolean' || tags?.find((t) => t.name === b.tag)?.type === 'boolean' ? 'boolean' : type;
 }

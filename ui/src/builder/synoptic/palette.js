@@ -83,6 +83,24 @@ export function newItem(entry, items, x, y, canvas = {}) {
   };
 }
 
+/**
+ * The new `image` item for `src` (`media/<name>`, #115): `size` ([w, h], the file's own) scaled down to fit 80 % of the
+ * canvas and placed like a symbol (centred on (x, y), on the grid, inside the canvas). Its id is the file's name made one.
+ */
+export function newImage(src, size, items, x, y, canvas = {}) {
+  const name =
+    decodeURIComponent(src.slice(6))
+      .replace(/\.[^.]*$/, '')
+      .toLowerCase()
+      .replace(/[^a-z0-9_-]+/g, '-')
+      .replace(/^[^a-z]+/, '') || 'image';
+  const [w, h] = size;
+  const k = Math.min(1, ((canvas.w || 1200) * 0.8) / w, ((canvas.h || 700) * 0.8) / h);
+  const fit = [Math.max(10, Math.round(w * k)), Math.max(10, Math.round(h * k))];
+  const { sym: _, ...item } = newItem({ id: '', name, size: fit }, items, x, y, canvas);
+  return { ...item, type: 'image', src };
+}
+
 /** Where a click-added item goes: (x, y) moved one grid step down-right while another item sits exactly there. */
 export function freeSpot(items, x, y, step = 10) {
   while (items.some((it) => it.x === x && it.y === y)) ((x += step), (y += step));

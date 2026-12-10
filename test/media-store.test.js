@@ -304,6 +304,24 @@ test('serving: a symlink planted in the folder is 404 and never listed (#108 R3)
   assert.equal(fs.existsSync(path.join(mediaDir, 'planted.png')), false);
 });
 
+test('serving (#115 B1): an SVG put in the folder by hand is served sanitised, as the ids of its parts are counted', async () => {
+  await fsp.mkdir(mediaDir, { recursive: true });
+  const hand = '<svg xmlns="http://www.w3.org/2000/svg"><rect id="a" onclick="x()"/><script>1</script></svg>';
+  await fsp.writeFile(path.join(mediaDir, 'h.svg'), hand);
+  const served = await http('GET', '/tessera/media/h.svg');
+  assert.equal(served.statusCode, 200);
+  const body = served.body.toString('utf8');
+  assert.doesNotMatch(body, /onclick|<script|x\(\)/);
+  assert.match(body, /<rect id="a">/);
+  assert.equal(Number(served.headers['Content-Length']), served.body.length, 'the length is the one sent');
+  // an SVG the sanitiser refuses is not served at all
+  await fsp.writeFile(path.join(mediaDir, 'bad.svg'), '<svg><g></svg>');
+  assert.equal((await http('GET', '/tessera/media/bad.svg')).statusCode, 404);
+  // preserve: a raster is still sent byte for byte
+  await fsp.writeFile(path.join(mediaDir, 'h.png'), PNG);
+  assert.ok((await http('GET', '/tessera/media/h.png')).body.equals(PNG));
+});
+
 test('serving: 404 outside the folder, for a dotfile or an unknown name', async () => {
   await fsp.writeFile(path.join(userDir, 'outside.png'), PNG);
   await fsp.writeFile(path.join(mediaDir, '.tmp-1'), PNG);

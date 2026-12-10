@@ -22,9 +22,12 @@
   import Layers from './Layers.svelte';
   import TagList from './TagList.svelte';
   import { MIME as TAG, parseDrag, plan, bindProps, valueFromTag, symbolFromTag, fitting, usage } from './tag-drop.js';
-  import { check, itemError } from './bind.js';
+  import { check, itemError, partItem, writePart } from './bind.js';
+  import SvgParts from './SvgParts.svelte';
+  import { openMedia } from '../../lib/media-request.svelte.js';
+  import { loadSvgText, svgSize } from '../../lib/synoptic-svg.js';
   import Arrange from './Arrange.svelte';
-  import { MIME, newItem, freeSpot, isFull } from './palette.js';
+  import { MIME, newItem, newImage, freeSpot, isFull } from './palette.js';
   import { reorder, place as placeRows, checkId, renameItem } from './layers.js';
   import { align, distribute } from './align.js';
   import { MIME as CLIP, serialize, parse, paste, remember, recall } from './clipboard.js';
@@ -338,7 +341,53 @@
     const ev = selItem ? 'select' : selected.length ? '' : 'clear';
     if (ev) untrack(() => drawerEv(ev));
   });
-  const itemValues = $derived(selItem ? valuesOf(selItem, tags) : {});
+  // #115: an image that is an SVG lists its elements; the one chosen (`part`) is what the binding panel edits and the canvas highlights
+  const isSvg = (it) => it?.type === 'image' && /\.svg$/i.test(it.src);
+  let pick = $state({ id: '', part: '' });
+  const part = $derived(isSvg(selItem) && pick.id === selItem.id ? pick.part : '');
+  const partView = $derived(part ? partItem(selItem, part) : null);
+  const hl = $derived({ id: part ? selItem.id : '', part });
+  let Svg = $state(); // the viewer's chunk for an SVG with bound elements, loaded by the first image that needs it
+  $effect(() => {
+    if (!Svg && (hl.id || items.some((it) => it.parts)))
+      import('../../widgets/SynopticSvg.svelte').then((m) => (Svg = m.default));
+  });
+  const itemValues = $derived(selItem ? valuesOf(partView ?? selItem, tags) : {});
+  // the panel's edits are applied to the part as if it were an item (one undo step), then written back into `parts`
+  function partChange(fn) {
+    const [imgId, id] = [selItem.id, part];
+    change((g) => {
+      const img = g.items.find((i) => i.id === imgId);
+      if (!img) return;
+      const view = partItem(img, id);
+      fn({ items: [view] });
+      writePart(img, view);
+    });
+  }
+  // S6: pick an image of the media library (upload it there first) and add it as an item, sized like the file
+  const mediaUrl = (src) => iconConfig.base.replace(/icons\/$/, '') + src;
+  async function placeImage(src) {
+    if (!d || isFull(d.diagram.items ?? [])) return;
+    const size = await (/\.svg$/i.test(src)
+      ? loadSvgText(mediaUrl(src), true).then(svgSize, () => null)
+      : new Promise((done) => {
+          const img = new Image();
+          img.onload = () => done([img.naturalWidth, img.naturalHeight]);
+          img.onerror = () => done(null);
+          img.src = mediaUrl(src);
+        }));
+    const at = visibleCentre();
+    let item;
+    change((g) => {
+      g.v = 1;
+      g.items = g.items ?? [];
+      item = newImage(src, size?.every((n) => n > 0) ? size : [300, 200], g.items, ...at, g.canvas);
+      [item.x, item.y] = freeSpot(g.items, item.x, item.y, g.canvas?.grid || 10);
+      g.items.push(item);
+    });
+    selected = [item.id];
+    drawerEv('reveal');
+  }
 
   const order = (mode) => selected.length && change((g) => (g.items = reorder(g.items, selected, mode)));
   const moveRows = (ids, target, above) => change((g) => (g.items = placeRows(g.items, ids, target, above)));
@@ -516,6 +565,15 @@
       ondistribute={(axis) => arrange(distribute, axis)}
     />
     <span class="sep"></span>
+    <button
+      class="icon-btn"
+      title="Add an image or SVG from the media library"
+      aria-label="Add image"
+      disabled={!d}
+      onclick={() => openMedia({ onpick: placeImage })}
+    >
+      <Icon name="image-plus" size={16} />
+    </button>
     <button
       class="icon-btn"
       class:on={piping}
@@ -697,7 +755,18 @@
         </div>
       {/if}
       {#if d}
-        <Canvas diagram={d.diagram} {id} live={shown} onedit={change} ondrop={drop} {overlay} bind:selected />
+        <Canvas
+          diagram={d.diagram}
+          {id}
+          live={shown}
+          {tags}
+          {Svg}
+          {hl}
+          onedit={change}
+          ondrop={drop}
+          {overlay}
+          bind:selected
+        />
       {:else if loadError}
         <p class="note pad" role="alert">{loadError}</p>
       {:else}
@@ -728,14 +797,19 @@
       {#if selItem}
         {#key selItem.id}
           <Pins item={selItem} live={real} {pins} onpin={pin} />
-          <BindingPanel
-            item={selItem}
-            manifest={manifestOf(selItem)}
-            tags={known}
-            pages={links}
-            value={itemValues}
-            onchange={change}
-          />
+          {#if isSvg(selItem)}
+            <SvgParts item={selItem} {part} onpart={(p) => (pick = { id: selItem.id, part: p })} />
+          {/if}
+          {#key part}
+            <BindingPanel
+              item={partView ?? selItem}
+              manifest={manifestOf(selItem)}
+              tags={known}
+              pages={links}
+              value={itemValues}
+              onchange={partView ? partChange : change}
+            />
+          {/key}
         {/key}
       {/if}
       {#if !selected.length}

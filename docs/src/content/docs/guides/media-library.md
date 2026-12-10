@@ -45,6 +45,8 @@ An **unknown** element is unwrapped, not deleted: a `<a>` (link) loses the link 
 
 The stored SVG is served with `Content-Security-Policy: default-src 'none'; script-src 'none'`, `X-Content-Type-Options: nosniff` and a `sandbox` policy, so opening the file directly shows the picture and runs nothing.
 
+An SVG you want to **bind to tags** (a P&ID you already have) is added to a synoptic and its elements are inlined from this sanitised file: see [Import an SVG diagram](/tessera/guides/svg-import/).
+
 ## Where the files are
 
 `<userDir>/tessera-media/`, next to `flows.json`: `userDir` is `~/.node-red` by default, or what `node-red -u` / `userDir` in `settings.js` says. One folder per Node-RED, shared by every dashboard on it — the names are the library's, so deleting a file that a dashboard still shows leaves a broken image there.

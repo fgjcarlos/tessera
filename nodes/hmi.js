@@ -5,17 +5,21 @@
 const crypto = require('crypto');
 const tessera = require('./lib/hub');
 const { cleanDiagram } = require('./lib/synoptic');
+const { idsOf } = require('./lib/media');
 const { KINDS, SYMBOLS, resolve } = require('./lib/shared/equipmentKinds');
 
 module.exports = function (RED) {
   const { hub, defineWidget, reading } = tessera(RED);
+
+  // #115: the parts of an SVG image are kept only if the sanitised file in the media store has an element with that id
+  const partIds = (src) => new Set(idsOf(RED.settings, src.slice(6)));
 
   // props(), tags() and setup() all need the clean diagram: validate each config once.
   const cleaned = new WeakMap();
   function clean(config) {
     let r = cleaned.get(config);
     if (!r) {
-      r = cleanDiagram(config.diagram);
+      r = cleanDiagram(config.diagram, { partIds });
       if (r.diagram) {
         r.json = JSON.stringify(r.diagram);
         r.hash = crypto.createHash('sha1').update(r.json).digest('hex').slice(0, 10);
@@ -82,19 +86,34 @@ module.exports = function (RED) {
       w.timers = new Set(); // second edges of pulses
       w.pulsing = new Set(); // items with a pulse pending: another pulse on them would interleave the edges
       if (r.error) w.node.status({ fill: 'red', shape: 'dot', text: r.error });
+      const dropped = {};
+      for (const { item, part } of r.dropped ?? []) (dropped[item] ??= []).push(part);
+      for (const [id, parts] of Object.entries(dropped))
+        w.node.warn(
+          `tessera synoptic: image ${id}: parts dropped, no element with that id in ${r.items.get(id).src}: ${parts.slice(0, 10).join(', ')}${parts.length > 10 ? ` (and ${parts.length - 10} more)` : ''}`,
+        );
       w.node.on('close', () => w.timers.forEach(clearTimeout));
     },
     input: tagInput,
     quality: tagQuality,
-    // A command (DESIGN.md §4): the browser names the item and (to ask for a number) a value; the action, the fixed
-    // value and the tag come from the stored diagram, never from the browser. `cmd.roles` is reserved for #84.
+    // A command (DESIGN.md §4): the browser names the item (`<image>/<element id>` for an element of an SVG image, #115) and
+    // (to ask for a number) a value; the action, the fixed value and the tag come from the stored diagram, never from the
+    // browser. `cmd.roles` is reserved for #84.
     event(ev, value, w, clientId) {
       if (ev !== 'command') return;
       const name = value && typeof value === 'object' ? value.item : undefined;
-      const item = typeof name === 'string' ? w.synoptic?.items.get(name) : undefined;
-      const cmd = item?.cmd;
-      if (!cmd) return refuse(w, item ? 'the item has no command' : 'unknown item', name);
-      const send = (v) => w.emit({ item: item.id, action: cmd.action, value: v }, clientId);
+      const ref = typeof name === 'string' ? name.split('/') : [];
+      const item = ref.length <= 2 ? w.synoptic?.items.get(ref[0]) : undefined;
+      let cmd = item?.cmd;
+      let why = item ? 'the item has no command' : 'unknown item';
+      let part; // an own key of the stored parts of an image, never an inherited name
+      if (item && ref.length === 2) {
+        part = item.type === 'image' && Object.hasOwn(item.parts ?? {}, ref[1]) ? ref[1] : undefined;
+        cmd = part && item.parts[part].cmd;
+        why = part ? 'the part has no command' : 'unknown part';
+      }
+      if (!cmd) return refuse(w, why, name);
+      const send = (v) => w.emit({ item: item.id, ...(part && { part }), action: cmd.action, value: v }, clientId);
       if (cmd.action === 'set') {
         let v = cmd.value;
         if (cmd.ask === 'number') {
@@ -107,12 +126,12 @@ module.exports = function (RED) {
         if (!tag || !tag.ts || hub.shown(tag)) return refuse(w, 'no good data to toggle', name);
         send(!tag.value);
       } else if (cmd.action === 'pulse') {
-        if (w.pulsing.has(item.id)) return refuse(w, 'pulse already running', name);
+        if (w.pulsing.has(name)) return refuse(w, 'pulse already running', name);
         send(cmd.value);
-        w.pulsing.add(item.id);
+        w.pulsing.add(name);
         const timer = setTimeout(() => {
           w.timers.delete(timer);
-          w.pulsing.delete(item.id);
+          w.pulsing.delete(name);
           send(!cmd.value);
         }, cmd.ms);
         timer.unref();
