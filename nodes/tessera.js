@@ -9,6 +9,7 @@ const tessera = require('./lib/hub');
 const { cleanGridConfig } = require('./lib/shared/grid');
 const { cleanNav } = require('./lib/shared/rules');
 const { cleanBrand } = require('./lib/brand');
+const { pageRoles } = require('./lib/access'); // #84
 
 // why a branding/style field was dropped (nodes/lib/brand.js), for the log
 const REJECTED_WHY = {
@@ -55,6 +56,7 @@ module.exports = function (RED) {
 
   function NruiPage(config) {
     RED.nodes.createNode(this, config);
+    const roles = pageRoles(config.roles); // #84: a page with roles is for the users that have one of them
     hub.pages.set(this.id, {
       id: this.id,
       title: config.title || 'Page',
@@ -65,6 +67,7 @@ module.exports = function (RED) {
       fit: toBool(config.fit),
       fullWidth: toBool(config.fullWidth),
       icon: config.uiIcon || '',
+      ...(roles.length && { roles }), // no key without roles: the `init` of a dashboard without them stays as it was
     });
     hub.scheduleInit();
     this.on('close', () => {
@@ -266,7 +269,7 @@ module.exports = function (RED) {
       delete out.ui;
       out.payload = value.action;
       out.topic = config.topic || out.topic;
-      out._client = { id: clientId };
+      out._client = hub.clientRef(clientId);
       node.send(out);
     };
 

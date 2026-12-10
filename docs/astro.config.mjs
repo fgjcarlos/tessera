@@ -50,6 +50,7 @@ export default defineConfig({
             { label: 'Tags', slug: 'guides/tags' },
             { label: 'Alarm rules', slug: 'guides/alarm-rules' },
             { label: 'Tag history', slug: 'guides/tag-history' },
+            { label: 'Users and roles', slug: 'guides/users-and-roles' },
             { label: 'Media library', slug: 'guides/media-library' },
             { label: 'Synoptic editor', slug: 'guides/synoptic-editor' },
             { label: 'Version history', slug: 'guides/version-history' },

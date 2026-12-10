@@ -10,7 +10,7 @@ desde el editor y fáciles de controlar desde los flows. Uso propio.
 2. **Un contrato de mensajes uniforme.** Todos los widgets entienden lo mismo:
    - `msg.payload` → valor/estado del widget
    - `msg.ui = { label, color, disabled, visible, ... }` → cambia props en runtime
-   - salida: `{ payload, topic, _client }` cuando el usuario interactúa
+   - salida: `{ payload, topic, _client }` cuando el usuario interactúa (`_client.user` con autenticación, §Usuarios y roles)
 3. **Estado en el servidor.** El runtime guarda el último estado de cada widget;
    un cliente nuevo (o que reconecta) ve lo mismo que los demás al instante.
 4. **Por cliente o broadcast.** Si un `msg` lleva `_client.id` va solo a ese
@@ -145,6 +145,32 @@ Cliente → servidor
 - Grid de 12 columnas; cada widget tiene `width` (1–12) y `height` (filas).
 - Móvil (<768 px): grid de 4 columnas, los widgets estrechos ocupan 2 y el resto 4.
 - Fase 2: editor visual de layout en el sidebar del editor de Node-RED.
+
+### Usuarios y roles (#84)
+
+Sin autenticación delante del dashboard nada cambia: `init`, `state` y las salidas son byte a byte los de siempre.
+
+- **Identidad.** Se lee una vez, en el `upgrade` del WebSocket (un `upgrade` no pasa por Express). Primera fuente que
+  responde: (1) `settings.tessera.auth(req)` → `{ name, roles }` o `null` (síncrono o `async`); si lanza o devuelve otra
+  cosa, la conexión se rechaza con 401, nunca entra como anónima; (2) `req.user` tras ejecutar `settings.httpNodeAuth`
+  (función o array: el middleware que Node-RED pone delante del dashboard; `httpNodeMiddleware` no: Node-RED lo aplica
+  solo a los nodos http-in); `name` = `username` | `name` | `id`, `roles` = `roles` | `groups`; (3) con
+  `settings.tessera.trustProxyHeaders === true`, `X-Forwarded-User` (o `X-Forwarded-Preferred-Username`) y
+  `X-Forwarded-Groups` (separados por comas). Sin usuario, el cliente es anónimo. Un tope de 10 s (`hub.authMs`) evita
+  que un hook colgado retenga el socket. El hub guarda el usuario en el socket (`ws.user`); el protocolo WS no cambia.
+- **Salidas.** `_client` es `{ id }` exacto sin usuario y `{ id, user: { name, roles } }` con él (copia nueva en cada
+  mensaje), en todo lo que construye `_client`: `w.emit`, la respuesta de una notificación y el reconocimiento de una
+  alarma (`hub.clientRef`). Un `msg` entrante con `_client.user` se ignora: solo se lee `_client.id`.
+- **Roles.** `roles` en `tessera-page` (texto separado por comas en el editor, lista en un flujo escrito a mano). Una
+  página con roles solo es de quien tenga alguno; **sin usuario no se ve** (falla cerrado). Se filtra en el servidor,
+  en un solo punto (`hub.seesPage`, `nodes/lib/access.js`): `init` (completo y paginado, que además mueve el socket a la
+  primera página visible), la respuesta a `page`, todo mensaje de un widget de una página oculta (`state`, `props`,
+  `append`, `sample`, también los dirigidos con `_client.id`), los `event` de widgets ocultos (se descartan, sin salida
+  ni cambio de estado) y la ruta `synoptic/<id>.json` (404 como un id desconocido, `Cache-Control: private, no-store`).
+  Un cambio de roles al desplegar vuelve a enviar `init` y saca a los clientes de la página. Páginas sin roles: igual
+  para todos.
+- **Fuera de alcance.** Roles por widget; `cmd.roles` de un mando del sinóptico (§4: sigue reservado); la ruta
+  `history`, `media` y `symbols`, abiertas como el dashboard (se protegen con `httpNodeAuth`).
 
 ## Fases
 
@@ -343,8 +369,8 @@ nada al flujo y no abre la ficha ni envía el mando. Si la página no está en `
 clicable (sin rol, foco ni cursor) y el editor avisa; no cae al comportamiento de `auto`. Nombre accesible: «Go to <título>».
 
 `cmd.confirm` (texto ≤ 200) pide confirmación en el navegador antes de enviar: es UX, no seguridad. **Usuarios (#84)**:
-`cmd.roles` queda reservado y se ignora; cuando exista #84, `event()` (que ya recibe `clientId`) lo comprueba en el
-servidor y `_client.user` sale en el mensaje sin cambiar este formato.
+`cmd.roles` queda reservado y se ignora (#84 filtra por página, ver «Usuarios y roles»: el sinóptico de una página con
+roles no llega a quien no la ve, ni su ruta `synoptic/<id>.json` ni sus eventos); los roles por mando son un seguimiento.
 
 ### 5. Almacenamiento
 
@@ -566,8 +592,8 @@ Los cuatro estados de inspiración ISA-18.2 ya son los campos `ack` y `cleared` 
   reconocimiento por su salida. Los mensajes del flujo a una lista enlazada se ignoran, y el editor explica por qué.
 - `ackable` y `maxHistory` se quedan en la lista. `maxHistory` fija cuánto historial muestra cada lista; el nodo de reglas
   conserva el mayor valor que pida cualquier lista enlazada, con tope en 1000.
-- **Quién reconoció:** `user` es `null` hasta que #84 (v0.10) ponga al usuario en `_client`. El campo está en el contrato
-  desde el primer día, así que nada cambia cuando llegue #84.
+- **Quién reconoció:** `payload.user` sigue siendo `null`; el usuario que reconoció va en `_client.user` de la misma salida
+  (#84, ver «Usuarios y roles»). Rellenar `payload.user` con él queda como seguimiento.
 
 ### 4. Salida al flujo
 

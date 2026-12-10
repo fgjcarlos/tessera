@@ -1,0 +1,148 @@
+---
+title: Users and roles
+description: "Know who is using the dashboard and show a page only to some users: the user in _client of every output, roles on pages enforced on the server, and recipes for basic auth, a reverse proxy (oauth2-proxy, Authelia) and a custom hook."
+---
+
+By default a dashboard is open to anyone who can reach it. Put authentication in front of it and Tessera can tell **who** is using it:
+
+- every message an operator sends carries the user: `_client: { id, user: { name, roles } }`;
+- a page can list **roles**: it, and everything on it, reaches only the users that have one of them. The server decides, not the browser.
+
+With no authentication and no roles nothing changes: `_client` is `{ id }` and every page is for everyone.
+
+## Who is the user
+
+The identity is read **once, when the browser opens its WebSocket** (an upgrade request never goes through Express, so Tessera does it itself). The first source that answers wins:
+
+| # | Source | Set in `settings.js` |
+|---|---|---|
+| 1 | Your own hook: `tessera.auth(req)` returns `{ name, roles }` or `null` | `tessera: { auth: … }` |
+| 2 | `req.user` set by the middleware in `httpNodeAuth` (a function or an array of them) | `httpNodeAuth: …` |
+| 3 | The proxy headers `X-Forwarded-User` (or `X-Forwarded-Preferred-Username`) and `X-Forwarded-Groups` (comma-separated) | `tessera: { trustProxyHeaders: true }` |
+
+No source gives a user: the browser is **anonymous**. For `req.user`, the name is `username`, else `name`, else `id`, and the roles are `roles`, else `groups` (a list of text).
+
+A hook that throws, rejects or answers something that is not `{ name, roles }` or `null`, a middleware that answers or fails, or an identity that does not answer in time **refuses the connection** (HTTP 401, or the connection is dropped: Node.js closes a waiting upgrade after about 5 seconds, before Tessera's own 10 s limit): a browser Tessera could not identify is never let in as an anonymous one.
+
+:::note
+`httpNodeMiddleware` is not used. Node-RED applies it to **http-in nodes** only, not to the dashboard, so it neither protects the dashboard nor tells Tessera who the user is. The middleware that sits in front of the dashboard is `httpNodeAuth`. The built-in `httpNodeAuth: { user, pass }` form protects the pages with one shared password: it has no user name or roles, and Express never sees the WebSocket upgrade, so use a function (recipe 1) when you want users.
+:::
+
+## Roles on pages
+
+In the page's dialog (*Roles*) write the roles that may see it, separated by commas: `operator, admin`. Empty (the default) means everyone. A value that names no role (only commas or spaces between them, or a hand-edited flow with something that is not text) hides the page from everyone: a typo never makes a page public.
+
+A user sees a page with roles only if they have **one of them**. An anonymous browser has none, so it never sees a page with roles: **it fails closed**. On the server, for a browser that cannot see a page:
+
+- the page and its widgets are not in `init` (the full one and the one per page), and a page switch to it answers with the first page it can see;
+- nothing of its widgets is sent afterwards: not `state`, `props`, `append` or samples, not even a message addressed to that browser with `msg._client.id`;
+- an event from that browser for one of its widgets is **dropped**: no output, no change of state. Hiding a tile in the browser is not security, this is;
+- the diagram of a synoptic on that page (`/<path>/synoptic/<id>.json`) answers `404`, as an unknown id does, and is never cached by a shared cache.
+
+Pages **without** roles, and notifications, are for everyone, as before. Roles are on pages only, not on single widgets: put the widgets of one audience on one page.
+
+Changing the roles of a page and deploying sends every browser a fresh `init`: one that lost the page is moved to the first page it can see. A user's own roles are read when the browser connects, so a change of roles takes effect when it reloads the dashboard.
+
+## What the flow gets
+
+```json
+{
+  "payload": true,
+  "topic": "pump",
+  "_client": { "id": "c3-lq0z1", "user": { "name": "ana", "roles": ["operator"] } }
+}
+```
+
+`user` is there only when the browser is identified; otherwise `_client` is exactly `{ id }`. It is a fresh copy on every message, so a node that edits it changes nothing else. It comes with every output a browser can cause: the widgets, a notification dialog's answer and an alarm acknowledgement. Use it to decide in the flow:
+
+```js
+// function node after a button: only admins may stop the line
+const roles = (msg._client.user && msg._client.user.roles) || [];
+return roles.includes('admin') ? msg : null;
+```
+
+Only `_client.id` is read from a message that comes **to** a widget: a `user` in it is ignored.
+
+## Recipe 1: basic auth with users and roles
+
+`httpNodeAuth` as a function checks the password and says who the user is. Node-RED runs it for every page request and Tessera runs it again when the WebSocket opens (the browser sends its credentials with it, as it does for the page).
+
+```js
+// settings.js
+const users = {
+  ana: { pass: 'change-me', roles: ['operator'] },
+  boss: { pass: 'change-me-too', roles: ['operator', 'admin'] },
+};
+module.exports = {
+  // …
+  httpNodeAuth: (req, res, next) => {
+    const cred = require('basic-auth')(req); // a Node-RED dependency; `npm i basic-auth` in the userDir if it is not found
+    const u = cred && users[cred.name];
+    if (!u || u.pass !== cred.pass) {
+      res.set('WWW-Authenticate', 'Basic realm="Dashboard"');
+      return res.sendStatus(401);
+    }
+    req.user = { username: cred.name, roles: u.roles };
+    next();
+  },
+};
+```
+
+Keep real passwords out of the file (hashes with `bcryptjs`, or read them from the environment). `httpNodeAuth` covers **everything** under `httpNodeRoot`, http-in endpoints included.
+
+## Recipe 2: a reverse proxy (oauth2-proxy, Authelia)
+
+The proxy authenticates, forwards the user and the groups in headers and Node-RED trusts them:
+
+```js
+// settings.js
+tessera: { trustProxyHeaders: true },
+```
+
+**oauth2-proxy** in reverse-proxy mode sends `X-Forwarded-User`, `X-Forwarded-Preferred-Username` and `X-Forwarded-Groups` (start it with `--reverse-proxy` and `--pass-user-headers`, and make your identity provider return the `groups` claim). **Authelia** with nginx's `auth_request` answers with `Remote-User` and `Remote-Groups`; map them to the names Tessera reads:
+
+```nginx
+location /tessera/ {
+  auth_request /authelia;
+  auth_request_set $user   $upstream_http_remote_user;
+  auth_request_set $groups $upstream_http_remote_groups;
+  proxy_set_header X-Forwarded-User   $user;
+  proxy_set_header X-Forwarded-Groups $groups;
+  proxy_pass http://127.0.0.1:1880;
+  proxy_http_version 1.1;                       # the dashboard's WebSocket
+  proxy_set_header Upgrade $http_upgrade;
+  proxy_set_header Connection "upgrade";
+}
+```
+
+Check the header names your proxy version sends. The groups become the roles, so a page with `roles: admin` is for the users in the group `admin`.
+
+:::caution
+Turn `trustProxyHeaders` on **only** when Node-RED can be reached through the proxy and nowhere else (listen on `127.0.0.1`, or firewall the port) and the proxy **overwrites** those headers. Otherwise anyone can send `X-Forwarded-Groups: admin` and become an admin.
+:::
+
+## Recipe 3: the `tessera.auth` hook
+
+For anything else (a JWT in a cookie, a token checked against your own service, a lookup in a database):
+
+```js
+// settings.js
+tessera: {
+  auth: async (req) => {
+    const token = /(?:^|; )session=([^;]+)/.exec(req.headers.cookie || '')?.[1];
+    if (!token) return null; // anonymous: pages with roles stay hidden
+    const user = await verify(token); // your code; throw to refuse the connection
+    return { name: user.email, roles: user.groups };
+  },
+},
+```
+
+`req` is the HTTP upgrade request of the WebSocket (headers, URL, remote address; no body, and no `req.user`). The hook may be `async`. `null` means anonymous and the next source is tried; throwing refuses the connection. The same hook is asked for the synoptic diagram route.
+
+## Security notes
+
+- **Fail closed.** No user, no page with roles. An identity error refuses the connection, never opens it.
+- **Server side.** The filtering is on the server for `init`, every update, every event and the diagram route. The dashboard in the browser only shows what it was sent.
+- **Trust proxy headers only behind the proxy** (see recipe 2).
+- **Not covered.** Roles guard pages and what is on them. The tag history endpoint (`/<path>/history`), the media library, the symbol packs and the app itself (title, theme, the page list of pages without roles) are as open as the dashboard: protect those with `httpNodeAuth` or the proxy. Widgets in a synoptic's *command* have no roles of their own yet.
+- **The builder shows what you can see.** The visual builder (`?edit`) is a view of the dashboard as the **logged-in dashboard user** sees it: a page whose roles that user lacks is not in it. Editing pages from the Node-RED editor is not affected, and a copy of a page made in the builder keeps its roles. Access to the editor itself is Node-RED's `adminAuth`, a separate setting.

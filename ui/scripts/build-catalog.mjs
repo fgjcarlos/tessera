@@ -151,7 +151,8 @@ export async function buildCatalog() {
         ui: 'object: overrides any widget prop at runtime, e.g. { label, disabled, color }',
         _client: '{ id }: deliver only to that browser; such messages are not stored',
       },
-      output: '{ payload, topic, _client: { id } } from input widgets; topic is the node topic',
+      output:
+        '{ payload, topic, _client: { id } } from input widgets; topic is the node topic. With authentication in front of the dashboard (#84) _client also has user: { name, roles }; without it, exactly { id }',
       state: 'the last value of each widget is stored on the server and replayed to new browsers',
     },
     app: {
@@ -178,6 +179,8 @@ export async function buildCatalog() {
     page: {
       node: 'tessera-page',
       note: 'config node: base = the tessera-base id; widgets reference it with `page`',
+      roles:
+        'optional (#84): comma-separated roles (empty, the default: everyone). A page with roles, and its widgets, reach only the users that have one of them; with no user (no authentication in front of the dashboard) nobody sees it. Enforced on the server: not in init, no updates, events from other browsers dropped',
       config: configOf(defaults['tessera-page']),
       layouts: Object.entries(TEMPLATES).map(([id, t]) => ({
         id,

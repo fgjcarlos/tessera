@@ -268,7 +268,7 @@ module.exports = function (RED) {
           user: null, // who acknowledged: #84
         },
         topic: config.topic || r.tag,
-        ...(clientId ? { _client: { id: clientId } } : {}),
+        ...(clientId ? { _client: hub.clientRef(clientId) } : {}),
       });
     const isUp = (id) => state.active.some((a) => a.id === id && !a.cleared);
     const pending = new Map(); // rule id -> onDelay timer

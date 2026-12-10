@@ -20,6 +20,7 @@ const { stampSw, entryReader } = require('./shell');
 const media = require('./media');
 const versions = require('./versions');
 const symbols = require('./symbols');
+const access = require('./access'); // #84: users and roles
 
 const { WIDGET_TYPE, REGIONS, PAGE_LAYOUTS, LIMITS, cleanHideOn, cellIn, clamp, toBool } = rules;
 const REGION_IDS = Object.keys(REGIONS);
@@ -196,23 +197,26 @@ function init(RED) {
     // rate the issue names: an operator can't tell it from instant, and a burst in one window costs one message.
     coalesceMs: 100,
     seq: 0,
+    authMs: access.DEFAULT_TIMEOUT_MS, // how long the identity of a new socket may take (#84); a field so a test can shorten it
     initTimer: null,
     hb: HEARTBEAT_MS, // sent in `init` (the client arms its watchdog with it); a field so a test can shorten it
     beatTimer: null, // runs while a client is connected (armBeat / disarmBeat)
 
     // `pageId` (#204): a socket that opted in to per-page state gets every widget def but the `state` of that page's
     // widgets (no `state` key on the others: null is a real state), plus `page`. Without it: today's full snapshot.
-    snapshot(pageId) {
+    // `view` (#84): the socket the snapshot is for; the pages it cannot see, and their widgets, are left out. Without it: all.
+    snapshot(pageId, view) {
       const paged = pageId !== undefined;
+      const hidden = view ? new Set(hub.hiddenPages(view)) : null;
       // #235: the build the browser must be running. Only once the dashboard routes exist (a reload while Node-RED boots would land on a 404).
       const entry = mounted.size ? readEntry() : undefined;
       return {
         t: 'init',
         app: hub.app,
-        pages: [...hub.pages.values()].sort((a, b) => a.order - b.order),
-        widgets: [...hub.widgets.values()].map((w) =>
-          paged && w.def.page !== pageId ? { ...w.def } : { ...w.def, state: w.state },
-        ),
+        pages: [...hub.pages.values()].filter((p) => !hidden || !hidden.has(p.id)).sort((a, b) => a.order - b.order),
+        widgets: [...hub.widgets.values()]
+          .filter((w) => !hidden || !hidden.has(w.def.page))
+          .map((w) => (paged && w.def.page !== pageId ? { ...w.def } : { ...w.def, state: w.state })),
         ext: extSnapshot(hub.extensions),
         hb: hub.hb,
         ...(entry && { server: { entry } }),
@@ -220,8 +224,10 @@ function init(RED) {
       };
     },
     // The page a route shows: the same rule as the client (App.svelte): its path, else the first by order. null: no pages.
-    pageOf(route) {
-      const pages = [...hub.pages.values()].sort((a, b) => a.order - b.order);
+    pageOf(route, view) {
+      const pages = [...hub.pages.values()]
+        .filter((p) => !view || hub.seesPage(view, p.id))
+        .sort((a, b) => a.order - b.order);
       return (pages.find((p) => p.path === route) ?? pages[0])?.id ?? null;
     },
     // The reply to a `page` message (#204): the state of every widget on the page.
@@ -230,9 +236,20 @@ function init(RED) {
       for (const w of hub.widgets.values()) if (w.def.page === pageId) states[w.def.id] = w.state;
       return { t: 'page', page: pageId, states };
     },
+    // #84 access. `ws.user` is the identity read on the upgrade (absent: anonymous); a page without roles is for everyone.
+    seesPage: (ws, pageId) => access.canSee(ws.user, hub.pages.get(pageId)?.roles),
+    // An id that is not a widget (a notifier, nothing) is not hidden by this.
+    seesWidget(ws, id) {
+      const w = hub.widgets.get(id);
+      return !w || hub.seesPage(ws, w.def.page);
+    },
+    hiddenPages: (ws) => [...hub.pages.values()].filter((p) => !hub.seesPage(ws, p.id)).map((p) => p.id),
+    // The `_client` of an output for a browser: { id }, and its user when there is one.
+    clientRef: (clientId) => access.clientRef(clientId, hub.clients.get(clientId)?.user),
     // Only state/append/sample belong to a page; props, notify, dismiss go to everyone (#204 D4). A message for an id
     // that is not a widget (a notifier) passes. `_client` messages never come through here (hub.send).
     reaches(ws, obj) {
+      if (!hub.seesWidget(ws, obj.id)) return false; // #84: nothing of a page the client cannot see
       if (!ws.paged || !PER_PAGE.has(obj.t)) return true;
       const w = hub.widgets.get(obj.id);
       return !w || w.def.page === ws.page;
@@ -266,20 +283,22 @@ function init(RED) {
       clearTimeout(hub.initTimer);
       hub.initTimer = setTimeout(() => {
         hub.flushPending(); // the snapshot below already carries those samples: send them once, never both (#203)
-        // One snapshot per distinct page (undefined: the full one, for sockets without `page`), shared by its sockets (#204 D9).
+        // One snapshot per distinct page (undefined: the full one, for sockets without `page`) and set of hidden pages
+        // (#84), shared by its sockets (#204 D9).
         const sent = new Map();
         for (const ws of hub.clients.values()) {
           if (ws.readyState !== 1) continue;
-          if (ws.paged && !hub.pages.has(ws.page)) ws.page = hub.pageOf(''); // the page is gone: the first one
-          const key = ws.paged ? ws.page : undefined;
-          if (!sent.has(key)) sent.set(key, JSON.stringify(hub.snapshot(key)));
+          // the page is gone, or the client lost it (#84): the first visible one
+          if (ws.paged && (!hub.pages.has(ws.page) || !hub.seesPage(ws, ws.page))) ws.page = hub.pageOf('', ws);
+          const key = JSON.stringify([ws.paged, ws.paged ? ws.page : null, hub.hiddenPages(ws)]);
+          if (!sent.has(key)) sent.set(key, JSON.stringify(hub.snapshot(ws.paged ? ws.page : undefined, ws)));
           ws.send(sent.get(key));
         }
       }, 250);
     },
     send(clientId, obj) {
       const ws = hub.clients.get(clientId);
-      if (ws && ws.readyState === 1) ws.send(JSON.stringify(obj));
+      if (ws && ws.readyState === 1 && hub.seesWidget(ws, obj.id)) ws.send(JSON.stringify(obj));
     },
     broadcast(obj, exceptId) {
       const data = JSON.stringify(obj);
@@ -457,7 +476,7 @@ function init(RED) {
       const cid = msg && msg._client && msg._client.id;
       if (cid) {
         const ws = hub.clients.get(cid);
-        if (ws) send(ws);
+        if (ws && hub.seesWidget(ws, w.node.id)) send(ws);
         return;
       }
       for (const ws of hub.clients.values()) everyone(ws);
@@ -478,7 +497,20 @@ function init(RED) {
   function onUpgrade(req, socket, head) {
     const pathname = (req.url || '').split('?')[0];
     if (pathname !== wsPath()) return; // let other listeners (editor comms...) handle it
-    wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, req));
+    // #84: who the browser is, before the handshake; one that cannot be told (a hook that throws, a middleware that
+    // answers) is refused, never let in as an anonymous one.
+    const quiet = () => {}; // nobody listens to the socket until the handshake starts
+    socket.on('error', quiet);
+    access.identify(req, RED.settings, { timeoutMs: hub.authMs }).then(
+      (user) => {
+        socket.off('error', quiet);
+        wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, req, user));
+      },
+      (err) => {
+        RED.log.warn(`[tessera] WebSocket refused: ${(err && err.message) || err}`);
+        socket.end('HTTP/1.1 401 Unauthorized\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
+      },
+    );
   }
 
   if (RED.server) {
@@ -488,7 +520,8 @@ function init(RED) {
     RED.server.on('upgrade', onUpgrade);
   }
 
-  wss.on('connection', (ws, req) => {
+  wss.on('connection', (ws, req, user) => {
+    if (user) ws.user = user; // #84: absent = anonymous
     const clientId = `c${++hub.seq}-${Date.now().toString(36)}`;
     // #203, temporary (one release): the SPA asks for `?v=2`; a socket without it is a tab opened before the
     // upgrade (old bundle, no `case 'sample'`) and keeps receiving the full `state` for stats. DELETE with v1.
@@ -500,12 +533,12 @@ function init(RED) {
     // unknown route is the first page. Such a socket never gets a full `init`.
     const route = new URLSearchParams(((req && req.url) || '').split('?')[1] || '').get('page');
     ws.paged = route !== null;
-    if (ws.paged) ws.page = hub.pageOf(route);
+    if (ws.paged) ws.page = hub.pageOf(route, ws);
     hub.clients.set(clientId, ws);
     ws.seen = Date.now(); // #243: last sign of life
     hub.armBeat();
     ws.on('pong', () => (ws.seen = Date.now()));
-    ws.send(JSON.stringify({ ...hub.snapshot(ws.paged ? ws.page : undefined), clientId }));
+    ws.send(JSON.stringify({ ...hub.snapshot(ws.paged ? ws.page : undefined, ws), clientId }));
 
     ws.on('message', (raw) => {
       ws.seen = Date.now(); // any frame proves the peer is alive
@@ -520,7 +553,7 @@ function init(RED) {
         // reply; every later update of the page is written after it, on this one ordered stream.
         if (!ws.paged || typeof m.path !== 'string') return;
         hub.flushPending();
-        ws.page = hub.pageOf(m.path);
+        ws.page = hub.pageOf(m.path, ws);
         ws.send(JSON.stringify(hub.pageReply(ws.page)));
         return;
       }
@@ -535,7 +568,8 @@ function init(RED) {
         return;
       }
       const w = hub.widgets.get(m.id);
-      if (w && w.onEvent) {
+      // #84: an event for a widget of a page this client cannot see is dropped here, not only hidden in the browser
+      if (w && w.onEvent && hub.seesPage(ws, w.def.page)) {
         try {
           w.onEvent(m.event, m.value, clientId);
         } catch (err) {
@@ -670,13 +704,29 @@ function init(RED) {
     });
     // A synoptic's diagram (#112): the clean one, from memory (w.synoptic, set by nodes/hmi.js). The id is checked by its
     // pattern and looked up in the hub, never used as a path. The URL carries a hash of the content, so it caches forever.
-    RED.httpNode.get(`/${p}/synoptic/:id.json`, (req, res) => {
+    RED.httpNode.get(`/${p}/synoptic/:id.json`, async (req, res) => {
       const w = /^[A-Za-z0-9_-]{1,64}$/.test(req.params.id) ? hub.widgets.get(req.params.id) : null;
       if (!w || !w.synoptic) return res.sendStatus(404);
+      // #84: the diagram of a page with roles is for those users only (Node-RED already ran httpNodeAuth on this request);
+      // a hidden one answers like an unknown id, and nothing of it may sit in a shared cache
+      const restricted = hub.pages.get(w.def.page)?.roles;
+      if (restricted) {
+        let user;
+        try {
+          user = await access.identify(req, RED.settings, { ranMiddleware: true, timeoutMs: hub.authMs });
+        } catch {
+          return res.sendStatus(401);
+        }
+        if (!access.canSee(user, restricted)) return res.sendStatus(404);
+      }
       res
         .set({
           'Content-Type': 'application/json; charset=utf-8',
-          'Cache-Control': req.query.v === w.synoptic.hash ? 'public, max-age=31536000, immutable' : 'no-cache',
+          'Cache-Control': restricted
+            ? 'private, no-store'
+            : req.query.v === w.synoptic.hash
+              ? 'public, max-age=31536000, immutable'
+              : 'no-cache',
           'X-Content-Type-Options': 'nosniff',
         })
         .send(w.synoptic.json);
@@ -866,7 +916,7 @@ function init(RED) {
         hub.deliver(msg, { t: 'state', id: node.id, state });
       };
       w.emit = (payload, clientId, extra) => {
-        node.send({ payload, topic: config.topic || undefined, _client: { id: clientId }, ...extra });
+        node.send({ payload, topic: config.topic || undefined, _client: hub.clientRef(clientId), ...extra });
       };
       // #250 (design note on #90): one generic `export` handler for every built-in widget whose props declare
       // `exportable` — the prop is the opt-in, no new spec field. The payload is built here, never trusted
