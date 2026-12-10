@@ -4,8 +4,13 @@ name: Release
 #   npm version minor        # bumps package.json and creates the tag, e.g. v0.2.0
 #   git push --follow-tags
 # Uses npm trusted publishing (OIDC): no NPM_TOKEN secret is stored.
-# One-time setup on npmjs.com → package → Settings → Trusted publishing:
+# One-time setup on npmjs.com → package → Settings → Trusted publishing, for EACH package
+# (@fgjcarlos/node-red-tessera and @fgjcarlos/tessera-mcp; a new package needs this, or a first manual publish):
 #   GitHub Actions · fgjcarlos/tessera · workflow release.yml
+# @fgjcarlos/tessera-mcp (mcp/, #86) has the version of the main package: `npm version` syncs it (root `version`
+# script), and a step below refuses a tag where the two differ. It is published right after the main package: if it
+# is not set up on npm yet, the job fails before the GitHub release; once it is, re-run the job (the publish steps
+# skip what is already on npm, and the release is still to be created).
 
 on:
   push:
@@ -28,13 +33,15 @@ jobs:
       - name: Trusted publishing needs npm ≥ 11.5
         run: npm install -g npm@latest
 
-      - name: Tag must match package.json version
+      - name: Tag must match the package.json versions (main package and mcp/)
         run: |
           expected="${GITHUB_REF_NAME#v}"
-          actual=$(node -p "require('./package.json').version")
-          if [ "$actual" != "$expected" ]; then
-            echo "package.json is $actual but the tag is $GITHUB_REF_NAME"; exit 1
-          fi
+          for pkg in package.json mcp/package.json; do
+            actual=$(node -p "require('./$pkg').version")
+            if [ "$actual" != "$expected" ]; then
+              echo "$pkg is $actual but the tag is $GITHUB_REF_NAME (npm version syncs mcp/package.json)"; exit 1
+            fi
+          done
 
       - run: npm ci
       - name: Checks (format, tests, builds)
@@ -47,6 +54,15 @@ jobs:
             echo "$name@${GITHUB_REF_NAME#v} is already on npm, skipping publish"
           else
             npm publish --provenance --access public
+          fi
+
+      - name: Publish @fgjcarlos/tessera-mcp to npm (skipped if this version is already there)
+        run: |
+          name=$(node -p "require('./mcp/package.json').name")
+          if npm view "$name@${GITHUB_REF_NAME#v}" version >/dev/null 2>&1; then
+            echo "$name@${GITHUB_REF_NAME#v} is already on npm, skipping publish"
+          else
+            npm publish --workspace mcp --provenance --access public
           fi
 
       - name: GitHub release (notes from this version's CHANGELOG.md section)

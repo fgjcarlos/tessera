@@ -1,0 +1,43 @@
+{
+  "name": "@fgjcarlos/tessera-mcp",
+  "version": "0.10.0",
+  "description": "MCP server (stdio) so AI agents can build and edit Tessera dashboards in a Node-RED instance: lists widgets, creates pages, places and wires widgets through the Node-RED Admin API.",
+  "license": "Apache-2.0",
+  "author": "fgjcarlos",
+  "homepage": "https://fgjcarlos.github.io/tessera/guides/ai-agent/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/fgjcarlos/tessera.git",
+    "directory": "mcp"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "node-red",
+    "tessera",
+    "dashboard",
+    "ai-agent"
+  ],
+  "bin": {
+    "tessera-mcp": "bin/tessera-mcp.js"
+  },
+  "main": "lib/server.js",
+  "files": [
+    "bin",
+    "lib",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "zod": "^4.6.7"
+  },
+  "bugs": {
+    "url": "https://github.com/fgjcarlos/tessera/issues"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

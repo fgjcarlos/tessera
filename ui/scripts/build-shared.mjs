@@ -10,6 +10,9 @@
 //     editor script can't require anything, and a static file keeps the Flow Library parser happy). The module
 //     goes into an IIFE that exposes only those names, so nothing else lands in the editor's scope.
 // `cjs: false` skips the CommonJS copy (a module only the editor and the tests use, #109).
+// `mcp: true` also writes the copy into mcp/lib/shared/ (the MCP server places widgets with the builder's rules, #86; the
+// package ships it, `files` has `lib`); `mcp: 'only'` writes it there and not in nodes/lib/shared/ (the main package
+// has no use for it). A module in the MCP folder needs the modules it imports there too.
 // To share another module: add it to SHARED (and the markers to the editor file if the editor needs it).
 // shortcut: handles `export const|let|function` and single-line `import { a, b } from './other.js'` between shared
 // modules (not the editor copy); extend the transform when a module needs more.
@@ -24,8 +27,12 @@ export const SHARED = [
     name: 'rules',
     from: 'ui/src/lib/rules.js',
     editor: ['WIDGET_TYPE', 'REGIONS', 'NAV_STYLES', 'cleanNav', 'DEVICES', 'cleanHideOn', 'LIMITS', 'clamp', 'cellIn'],
+    mcp: true,
   },
-  { name: 'grid', from: 'ui/src/lib/grid.js', editor: ['cleanGridConfig'] },
+  { name: 'grid', from: 'ui/src/lib/grid.js', editor: ['cleanGridConfig'], mcp: true },
+  { name: 'gridConvert', from: 'ui/src/lib/grid-convert.js', mcp: 'only' },
+  { name: 'members', from: 'ui/src/lib/members.js', mcp: 'only' },
+  { name: 'placement', from: 'ui/src/lib/placement.js', mcp: 'only' },
   { name: 'versionRestore', from: 'ui/src/lib/version-restore.js', editor: ['planRestore'], cjs: false },
   { name: 'status', from: 'ui/src/lib/status.js' },
   { name: 'options', from: 'ui/src/lib/options.js' },
@@ -53,10 +60,19 @@ function parse({ from }) {
   if ((src.match(/^import\s/gm) || []).length !== imports.length)
     throw new Error(`${from}: only single-line \`import { … } from './x.js'\` is supported by build-shared`);
   const requires = imports.map((m) => `const ${m[1]} = require('./${m[2]}');\n`).join('');
-  const names = [...src.matchAll(/^export (?:const|let|function) (\w+)/gm)].map((m) => m[1]);
+  // `export { a, b };` re-exports what an import brought in (placement.js re-exports membersOf)
+  const names = [
+    ...src.matchAll(/^export (?:const|let|function) (\w+)/gm),
+    ...[...src.matchAll(/^export \{([^}]*)\};\n/gm)].flatMap((m) => m[1].split(',').map((n) => [null, n.trim()])),
+  ].map((m) => m[1]);
   const body = src
     .replace(/^import .*\n\n?/gm, '')
+    .replace(/^export \{[^}]*\};\n\n?/gm, '')
     .replace(/^export (?=const|let|function)/gm, '')
+    // shortcut: dropping `export ` can leave a two-line arrow that Prettier (printWidth 120) puts on one line (not a ternary body, it keeps those broken); do the same so `npm run format:check` passes
+    .replace(/^(const \w+ = [^\n]*=>)\n {2}((?![^\n]* \? )[^\n]+;)$/gm, (m, a, b) =>
+      `${a} ${b}`.length <= 120 ? `${a} ${b}` : m,
+    )
     .trim();
   return { names, requires, body };
 }
@@ -69,10 +85,11 @@ export function generate() {
     const { names, requires, body } = parse(mod);
     if (mod.editor && requires) throw new Error(`${mod.from}: the editor copy can't have imports`);
     const exports = names.map((n) => `  ${n},\n`).join('');
-    if (mod.cjs !== false)
-      out[`nodes/lib/shared/${mod.name}.js`] =
-        `'use strict';\n// Generated from ${mod.from} by ui/scripts/build-shared.mjs: do not edit.\n\n${requires ? requires + '\n' : ''}${body}\n\n` +
-        `module.exports = {\n${exports}};\n`;
+    const cjs =
+      `'use strict';\n// Generated from ${mod.from} by ui/scripts/build-shared.mjs: do not edit.\n\n${requires ? requires + '\n' : ''}${body}\n\n` +
+      `module.exports = {\n${exports}};\n`;
+    if (mod.cjs !== false && mod.mcp !== 'only') out[`nodes/lib/shared/${mod.name}.js`] = cjs;
+    if (mod.mcp) out[`mcp/lib/shared/${mod.name}.js`] = cjs;
     if (!mod.editor) continue;
     const block = new RegExp(`( *)// shared:${mod.name}\\n[\\s\\S]*?\\1// /shared:${mod.name}\\n`);
     const at = html.match(block);

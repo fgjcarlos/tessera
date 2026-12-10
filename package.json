@@ -58,10 +58,12 @@
   ],
   "workspaces": [
     "ui",
-    "docs"
+    "docs",
+    "mcp"
   ],
   "scripts": {
     "prepack": "npm run build",
+    "version": "node mcp/scripts/sync-version.js && git add mcp/package.json package-lock.json",
     "build": "npm -w ui run build",
     "test": "node --test \"test/**/*.test.js\"",
     "e2e": "playwright test -c e2e/playwright.config.js",
