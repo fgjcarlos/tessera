@@ -103,7 +103,7 @@ Need something else? Write it in a [Template](https://fgjcarlos.github.io/tesser
 
 ## For AI agents
 
-Agents can build Tessera dashboards through any Node-RED MCP server: they are regular nodes. Point them to [`llms-full.txt`](https://fgjcarlos.github.io/tessera/llms-full.txt) (the whole documentation as text) and [`catalog.json`](https://fgjcarlos.github.io/tessera/catalog.json) (node types, config keys, defaults, layouts and templates). A running dashboard serves the catalog of the installed version at `/tessera/catalog.json`, without the node groups that are disabled in Manage palette.
+The [`@fgjcarlos/tessera-mcp`](https://fgjcarlos.github.io/tessera/guides/ai-agent/) server (in `mcp/`, stdio) lets Claude Code, Claude Desktop or any MCP client create pages and place, configure and wire widgets in your Node-RED, with the builder's placement rules and one checked deploy per change: `claude mcp add tessera --env TESSERA_NODE_RED_URL=http://127.0.0.1:1880 -- npx -y @fgjcarlos/tessera-mcp`. Agents can also use any other Node-RED MCP server: the widgets are regular nodes. Point them to [`llms-full.txt`](https://fgjcarlos.github.io/tessera/llms-full.txt) (the whole documentation as text) and [`catalog.json`](https://fgjcarlos.github.io/tessera/catalog.json) (node types, config keys, defaults, layouts and templates). A running dashboard serves the catalog of the installed version at `/tessera/catalog.json`, without the node groups that are disabled in Manage palette.
 
 ## Contributing
 

@@ -55,6 +55,7 @@ export default defineConfig({
             { label: 'Version history', slug: 'guides/version-history' },
             { label: 'Tablet benchmark', slug: 'guides/benchmark' },
             { label: 'Write a widget package', slug: 'guides/widget-package' },
+            { label: 'Build dashboards with an AI agent', slug: 'guides/ai-agent' },
           ],
         },
       ],
