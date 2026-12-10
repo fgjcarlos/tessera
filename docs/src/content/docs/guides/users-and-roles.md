@@ -39,6 +39,8 @@ A user sees a page with roles only if they have **one of them**. An anonymous br
 - an event from that browser for one of its widgets is **dropped**: no output, no change of state. Hiding a tile in the browser is not security, this is;
 - the diagram of a synoptic on that page (`/<path>/synoptic/<id>.json`) answers `404`, as an unknown id does, and is never cached by a shared cache.
 
+Roles apply **per dashboard**. When you run [several dashboards](/tessera/getting-started/#several-dashboards) (apps on different paths), a page belongs to one of them and its roles decide who sees it *there*: a browser only ever receives, sees and drives pages of the dashboard it connected to, minus the ones its user may not see. A user with the role on dashboard A gets A's restricted page and nothing of B; B's restricted pages stay hidden from anonymous browsers of B, and nothing in the page of one dashboard is reachable through the socket or the synoptic route of the other.
+
 Pages **without** roles, and notifications, are for everyone, as before. Roles are on pages only, not on single widgets: put the widgets of one audience on one page.
 
 Changing the roles of a page and deploying sends every browser a fresh `init`: one that lost the page is moved to the first page it can see. A user's own roles are read when the browser connects, so a change of roles takes effect when it reloads the dashboard.

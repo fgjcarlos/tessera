@@ -33,8 +33,7 @@ module.exports = function (RED) {
     // accent (a preset or a #hex), logo, logoDark, shortName and the `brand` version of the stylesheet (#93)
     const brand = cleanBrand(config);
     for (const k of brand.rejected) RED.log.warn(`[tessera] ${k} ignored (${REJECTED_WHY[k]})`);
-    hub.brand = brand.sheet;
-    hub.app = {
+    const app = {
       title: config.title || 'tessera',
       theme: config.theme || 'dark',
       ...brand.app,
@@ -48,14 +47,17 @@ module.exports = function (RED) {
       keepAwake: toBool(config.keepAwake),
       persistDefault: config.persistDefault === undefined ? true : toBool(config.persistDefault),
     };
+    // #186: the path is the dashboard; bases on one path share it, the first registered one's settings apply
+    hub.addApp(this, app, brand.sheet);
     mountStatic(p);
-    hub.scheduleInit();
+    this.on('close', () => hub.dropApp(this.id));
   }
   RED.nodes.registerType('tessera-base', NruiBase);
   registered.add('tessera-base');
 
   function NruiPage(config) {
     RED.nodes.createNode(this, config);
+    hub.pageBases.set(this.id, config.base);
     const roles = pageRoles(config.roles); // #84: a page with roles is for the users that have one of them
     hub.pages.set(this.id, {
       id: this.id,
@@ -72,6 +74,7 @@ module.exports = function (RED) {
     hub.scheduleInit();
     this.on('close', () => {
       hub.pages.delete(this.id);
+      hub.pageBases.delete(this.id);
       hub.scheduleInit();
     });
   }

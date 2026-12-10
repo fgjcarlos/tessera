@@ -24,7 +24,7 @@ If the **Examples** entry is missing, the package is not installed in that Node-
 
 ## Import several
 
-Any combination works side by side. Node-RED runs **one dashboard** (at `/tessera`), so each example adds its pages to the top bar of the same dashboard instead of making its own: ids, page paths and tag names are unique across the examples, and an automatic test checks it. Import each example once.
+Any combination works side by side. The examples all use the dashboard at `/tessera` (Node-RED can serve [several dashboards](/tessera/getting-started/#several-dashboards), each path is a dashboard, and apps on the same path share it: every example ships its own app on `/tessera`, which is how they combine), so each example adds its pages to the top bar of the same dashboard instead of making its own: ids, page paths and tag names are unique across the examples, and an automatic test checks it. Import each example once.
 
 A few examples are about a dashboard setting (the theme, the navigation, the grid). They change it on their dashboard node and say so in their comment: when you import one of them, the setting applies to every page.
 

@@ -69,11 +69,11 @@ const waitFor = async (cond, ms = 1500) => {
   }
 };
 
-/** Connect a v2 client. `headers` go on the upgrade request; `page` is the route for `page=`. A refused upgrade resolves { refused: status }. */
-function connect({ headers = {}, page } = {}) {
+/** Connect a v2 client to the dashboard at `dash`. `headers` go on the upgrade request; `page` is the route for `page=`. A refused upgrade resolves { refused: status }. */
+function connect({ headers = {}, page, dash = 'tessera' } = {}) {
   return new Promise((resolve) => {
     const query = `?v=2${page === undefined ? '' : `&page=${encodeURIComponent(page)}`}`;
-    const ws = new WebSocket(`ws://127.0.0.1:${port}/tessera/ws${query}`, { headers });
+    const ws = new WebSocket(`ws://127.0.0.1:${port}/${dash}/ws${query}`, { headers });
     sockets.add(ws);
     const inbox = [];
     ws.inbox = inbox;
@@ -573,5 +573,133 @@ test('a page whose roles name no role (a typo) is hidden from everyone, through 
   } finally {
     typo.emit('close');
     odd.emit('close');
+  }
+});
+
+// ------------------------------------------------------------------ roles per dashboard (#84 with #186)
+
+test('two dashboards with roles: a client gets only its dashboard, and of it only the pages its user may see', async () => {
+  // A (/plantx): a public page and one for `ops`. B (/labx): the same, on its own.
+  const bA = create('tessera-base', { title: 'Plant', path: 'plantx' });
+  const bB = create('tessera-base', { title: 'Lab', path: 'labx' });
+  const pubA = create('tessera-page', { base: bA.id, title: 'PubA', path: 'pub-a' });
+  const secA = create('tessera-page', { base: bA.id, title: 'SecA', path: 'sec-a', order: 1, roles: 'ops' });
+  const pubB = create('tessera-page', { base: bB.id, title: 'PubB', path: 'pub-b' });
+  const secB = create('tessera-page', { base: bB.id, title: 'SecB', path: 'sec-b', order: 1, roles: 'ops' });
+  const swPubA = create('tessera-switch', { page: pubA.id, label: 'a', topic: 'pubA' });
+  const swSecA = create('tessera-switch', { page: secA.id, label: 'a', topic: 'secA' });
+  const swPubB = create('tessera-switch', { page: pubB.id, label: 'b', topic: 'pubB' });
+  const swSecB = create('tessera-switch', { page: secB.id, label: 'b', topic: 'secB' });
+  const all = [bA, bB, pubA, secA, pubB, secB, swPubA, swSecA, swPubB, swSecB];
+  const idsA = [pubA.id, secA.id, swPubA.id, swSecA.id];
+  const idsB = [pubB.id, secB.id, swPubB.id, swSecB.id];
+  settings.tessera = { auth: asHook };
+  try {
+    await sleep(300); // the debounced init
+    const aliceA = await connect({ ...as(alice), dash: 'plantx' });
+    const anonA = await connect({ dash: 'plantx' });
+    const anonB = await connect({ dash: 'labx' });
+    const aliceB = await connect({ ...as(alice), dash: 'labx' });
+    const zedB = await connect({ ...as({ name: 'zed', roles: ['other'] }), dash: 'labx' });
+    const ofInit = (ws) => [...pageIds(ws.first), ...widgetIds(ws.first)].sort();
+
+    // init: ops on A sees A's restricted page and nothing of B; anonymous B sees B's public page only
+    assert.deepEqual(ofInit(aliceA), [...idsA].sort());
+    assert.deepEqual(ofInit(anonA), [pubA.id, swPubA.id].sort());
+    assert.deepEqual(ofInit(anonB), [pubB.id, swPubB.id].sort());
+    assert.deepEqual(ofInit(zedB), [pubB.id, swPubB.id].sort(), 'a user without the role is as an anonymous one');
+    assert.deepEqual(ofInit(aliceB), [...idsB].sort(), 'the role is checked in the dashboard the browser is on');
+    assert.equal(aliceA.first.app.path, 'plantx');
+    assert.equal(anonB.first.app.path, 'labx');
+
+    // a page switch to a page that is not allowed (other dashboard, or hidden) answers with its own first page
+    const pagedB = await connect({ dash: 'labx', page: '' });
+    pagedB.page('sec-b');
+    await pagedB.next((m) => m.t === 'page');
+    assert.equal(pagedB.inbox.findLast((m) => m.t === 'page').page, pubB.id);
+    pagedB.page('pub-a');
+    await waitFor(() => pagedB.inbox.filter((m) => m.t === 'page').length === 2);
+    assert.equal(pagedB.inbox.findLast((m) => m.t === 'page').page, pubB.id, "a page of A is not B's");
+
+    // updates: each socket gets the widgets it may see, none of the other dashboard or of a hidden page
+    for (const w of [swPubA, swSecA, swPubB, swSecB]) await input(w, { payload: true });
+    await input(swSecB, { payload: true, _client: { id: anonB.clientId } }); // addressed, but hidden
+    await input(swPubB, { payload: true, _client: { id: aliceA.clientId } }); // addressed, but another dashboard
+    await input(swSecA, { payload: true, _client: { id: anonA.clientId } }); // addressed, but hidden
+    // a props message of a public widget goes last: once it arrived, every earlier message of the socket has too
+    await input(swPubA, { ui: { label: 'end' } });
+    await input(swPubB, { ui: { label: 'end' } });
+    for (const ws of [aliceA, anonA]) await ws.next((m) => m.t === 'props' && m.id === swPubA.id);
+    for (const ws of [anonB, aliceB, zedB]) await ws.next((m) => m.t === 'props' && m.id === swPubB.id);
+    const got = (ws) =>
+      ws.inbox
+        .filter((m) => m.t === 'state')
+        .map((m) => m.id)
+        .sort();
+    assert.deepEqual(got(aliceA), [swPubA.id, swSecA.id].sort());
+    assert.deepEqual(got(anonA), [swPubA.id]);
+    assert.deepEqual(got(anonB), [swPubB.id]);
+    assert.deepEqual(got(zedB), [swPubB.id]);
+    assert.deepEqual(got(aliceB), [swPubB.id, swSecB.id].sort());
+
+    // forged events: no output for another dashboard's widget or for one on a hidden page; the allowed ones work
+    for (const [ws, id] of [
+      [anonB, swSecB.id], // hidden, its own dashboard
+      [anonB, swPubA.id], // another dashboard
+      [anonB, swSecA.id], // both
+      [zedB, swSecB.id],
+      [aliceA, swPubB.id], // has the role, but not in this dashboard
+      [aliceA, swSecB.id],
+      [anonA, swSecA.id],
+      [anonA, swPubB.id],
+    ])
+      ws.sendEvent(id, 'change', true);
+    aliceA.sendEvent(swSecA.id, 'change', true);
+    anonB.sendEvent(swPubB.id, 'change', true);
+    await waitFor(() => swSecA.sent.length === 1 && swPubB.sent.length === 1);
+    await sleep(100);
+    assert.deepEqual(
+      [swPubA, swSecB].map((n) => n.sent.length),
+      [0, 0],
+      'nothing forged got through',
+    );
+    assert.deepEqual([swSecA.sent.length, swPubB.sent.length], [1, 1]);
+    assert.deepEqual(swSecA.sent[0]._client, { id: aliceA.clientId, user: { name: 'alice', roles: ['ops'] } });
+    assert.deepEqual(swPubB.sent[0]._client, { id: anonB.clientId });
+
+    // the synoptic diagram: its own dashboard and a page the user may see, both
+    const syn = new Map([swPubA, swSecA, swPubB, swSecB].map((n, i) => [n.id, { hash: `h${i}`, json: `{"i":${i}}` }]));
+    for (const [id, d] of syn) hub.widgets.get(id).synoptic = d;
+    const get = (dash, id, user) =>
+      fetch(`http://127.0.0.1:${port}/${dash}/synoptic/${id}.json`, user ? as(user) : undefined);
+    try {
+      const own = await get('plantx', swSecA.id, alice);
+      assert.equal(own.status, 200);
+      assert.equal(own.headers.get('cache-control'), 'private, no-store');
+      assert.equal(await own.text(), '{"i":1}');
+      assert.equal((await get('plantx', swPubA.id)).status, 200, 'public page, own dashboard');
+      assert.equal((await get('labx', swPubB.id)).status, 200);
+      assert.equal((await get('plantx', swSecA.id)).status, 404, 'anonymous: the page has roles');
+      assert.equal((await get('labx', swSecB.id)).status, 404);
+      assert.equal((await get('labx', swSecB.id, { name: 'zed', roles: ['x'] })).status, 404);
+      assert.equal((await get('labx', swSecB.id, alice)).status, 200);
+      assert.equal((await get('labx', swPubA.id)).status, 404, 'a public diagram of A through B');
+      assert.equal((await get('labx', swSecA.id, alice)).status, 404, 'the role does not open another dashboard');
+      assert.equal((await get('plantx', swPubB.id, alice)).status, 404);
+    } finally {
+      for (const id of syn.keys()) delete hub.widgets.get(id).synoptic;
+    }
+
+    // a deploy that adds a role to a public page takes it from the clients of its dashboard only (fresh init), B stays
+    const pubA2 = create('tessera-page', { base: bA.id, title: 'PubA', path: 'pub-a', roles: 'admin', id: pubA.id });
+    all.push(pubA2);
+    await waitFor(() => aliceA.inbox.filter((m) => m.t === 'init').length > 1);
+    await sleep(350);
+    const last = (ws) => ws.inbox.findLast((m) => m.t === 'init');
+    assert.deepEqual(pageIds(last(aliceA)), [secA.id], 'now only the ops page');
+    assert.deepEqual(pageIds(last(anonB)), [pubB.id]);
+    assert.deepEqual(widgetIds(last(anonB)), [swPubB.id]);
+  } finally {
+    for (const n of all) n.emit('close', false, () => {});
   }
 });
