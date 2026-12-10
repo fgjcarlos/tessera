@@ -83,6 +83,8 @@ Tessera también dibuja pantallas de proceso: un sinóptico en vivo, tarjetas de
 | [Button](https://fgjcarlos.github.io/tessera/components/button/) | 4 estilos × 5 colores × 4 tamaños, iconos y confirmación |
 | [Switch](https://fgjcarlos.github.io/tessera/components/switch/) | Interruptor sincronizado entre navegadores |
 | [Slider](https://fgjcarlos.github.io/tessera/components/slider/) | Valor numérico que se envía al soltar |
+| [Segmented](https://fgjcarlos.github.io/tessera/components/segmented/) | De 2 a 6 opciones como grupo de botones (Auto / Manual / Off) |
+| [Color](https://fgjcarlos.github.io/tessera/components/color/) | Color de una paleta o del selector libre, enviado como `#rrggbb` |
 | [Dropdown](https://fgjcarlos.github.io/tessera/components/dropdown/) | Elegir un valor de una lista; búsqueda, teclado, opciones en tiempo de ejecución |
 | [Input](https://fgjcarlos.github.io/tessera/components/input/) | Campo de texto, número o contraseña con validación |
 | [Form](https://fgjcarlos.github.io/tessera/components/form/) | Varios campos enviados juntos, con validación |

@@ -74,6 +74,8 @@
       'button',
       'switch',
       'slider',
+      'segmented',
+      'color',
       'dropdown',
       'input',
       'form',
