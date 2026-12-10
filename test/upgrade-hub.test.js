@@ -24,6 +24,7 @@ function load() {
       registerType: (n, c) => (types[n] = c),
       createNode(node, config) {
         EventEmitter.call(node);
+        node.on = () => {}; // the base registers its close handler
         node.id = config.id;
       },
     },
@@ -46,7 +47,7 @@ test(
 
     // the deploy init (scheduleInit → broadcast) carries it too
     const sent = [];
-    hub.clients.set('c1', { readyState: 1, send: (m) => sent.push(JSON.parse(m)) });
+    hub.clients.set('c1', { path: 'tessera', readyState: 1, send: (m) => sent.push(JSON.parse(m)) });
     hub.scheduleInit();
     await new Promise((r) => setTimeout(r, 400));
     hub.clients.delete('c1');

@@ -63,6 +63,18 @@ The value updates live. Open the page in a second browser: both stay in sync.
 
 By default those values live in memory, so a Node-RED restart or a full deploy empties the page until new messages arrive. To keep them, set `contextStorage: { default: { module: 'localfilesystem' } }` in your `settings.js`: widgets then come back with the values they had, unless you set **Keep last value after restart** to *Don't keep* (input widgets start that way). See [Keeping values across restarts](/tessera/concepts/messages/#keeping-values-across-restarts).
 
+## Several dashboards
+
+One Node-RED can serve more than one dashboard (the plant floor and the lab, say). **The path is the dashboard**: give each **app** (`tessera-base`) its own path (`/tessera`, `/lab`…) and each one is served at `/<path>` over its own WebSocket at `/<path>/ws`.
+
+- A **page** belongs to the app chosen in its *App* field and a widget to the app of its page. A browser sees only the pages and widgets of the dashboard it opened, and a value or a button press never crosses to another dashboard.
+- **Apps on the same path share one dashboard**: the pages of all of them are shown together (this is how the [examples](/tessera/guides/examples/) combine, each with its own app on `/tessera`). The dashboard's settings (title, theme, navigation, grid, branding, *Keep last value* default) are those of the **first** app the runtime starts; when that one is removed, the next one on the path takes over. The app's dialog and the *shared path* badge in the Tessera sidebar tell you when a path is shared and whose settings apply.
+- The [builder](/tessera/builder/) edits the dashboard whose page you opened with **Edit layout**: it lists the pages and widgets of that path and adds new pages to the app it was opened from.
+- Tags, the history, alarm rules and the media library are shared by every dashboard, and so are notifications: a `tessera-notification` reaches all of them.
+- Removing the last app of a path (and deploying) takes its dashboard away: the address answers *404* and its open browsers get no more updates.
+
+Nothing changes with a single app, or with several apps on one path: they are served as before.
+
 ## Build visually
 
 Instead of configuring widgets one by one, open the [visual builder](/tessera/builder/): in the Node-RED editor, **Tessera** tab in the right sidebar → **Edit layout**. Drag widgets or a whole page template onto the page, arrange them, set their properties, then **Apply**: the new widgets appear as nodes in a **Tessera UI** flow, ready to wire.
@@ -105,6 +117,7 @@ If you import or deploy a flow that uses a node from a disabled group, Node-RED 
 
 - [Messages](/tessera/concepts/messages/): the full `msg.payload` / `msg.ui` contract.
 - [Layout](/tessera/concepts/layout/): sizing widgets on the grid (12 columns by default).
+- [Several dashboards](#several-dashboards): one app per dashboard, each at its own path.
 - [Examples](/tessera/guides/examples/): importable flows, one per feature.
 - [Components](/tessera/components/stat/): every widget with live examples.
 - [Install on a tablet](#install-on-a-tablet): add the dashboard to a home screen and open it full screen.

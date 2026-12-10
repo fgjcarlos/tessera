@@ -614,7 +614,21 @@
   })();
   // /shared:equipmentKinds
   // Shared with the other node sets: they call it from oneditprepare only.
-  window.TesseraEditor = { iconField: iconField, tagField: tagField, commonRows: commonRows, rules: { WIDGET_TYPE: WIDGET_TYPE, REGIONS: REGIONS, NAV_STYLES: NAV_STYLES, cleanNav: cleanNav, DEVICES: DEVICES, cleanHideOn: cleanHideOn, LIMITS: LIMITS, clamp: clamp, cellIn: cellIn }, equipment: { KINDS: KINDS, SYMBOLS: SYMBOLS, resolve: resolve } };
+  // Dashboards (#186): the path is the dashboard. Bases on one path share it: their pages are shown together and the
+  // settings of the first one the runtime starts apply (the first in the flow, as far as the editor can tell).
+  // -> { others: the other bases on that path, winner: the base whose settings apply }.
+  function basePath(raw) { return String(raw || 'tessera').replace(/^\/+|\/+$/g, '') || 'tessera'; }
+  function sharedPath(raw, selfId) {
+    const others = [];
+    let winner = null;
+    RED.nodes.eachConfig((n) => {
+      if (n.type !== 'tessera-base') return;
+      if (n.id === selfId) { winner = winner || n; return; }
+      if (basePath(n.path) === basePath(raw)) { others.push(n); winner = winner || n; }
+    });
+    return { others: others, winner: winner };
+  }
+  window.TesseraEditor = { basePath: basePath, sharedPath: sharedPath, iconField: iconField, tagField: tagField, commonRows: commonRows, rules: { WIDGET_TYPE: WIDGET_TYPE, REGIONS: REGIONS, NAV_STYLES: NAV_STYLES, cleanNav: cleanNav, DEVICES: DEVICES, cleanHideOn: cleanHideOn, LIMITS: LIMITS, clamp: clamp, cellIn: cellIn }, equipment: { KINDS: KINDS, SYMBOLS: SYMBOLS, resolve: resolve } };
 
   RED.nodes.registerType('tessera-base', {
     category: 'config',
@@ -675,6 +689,17 @@
         $('#node-config-input-fontFamily, #node-config-input-fontUrl').trigger('change'); // re-validate with the new font
       });
       showFont();
+      // two apps on one path (#186) are one dashboard: say whose settings win, while typing
+      const node = this;
+      const showClash = function () {
+        const raw = $('#node-config-input-path').val();
+        const shared = sharedPath(raw, node.id);
+        $('#node-config-path-clash').toggle(shared.others.length > 0).text(shared.others.length
+          ? 'Shares /' + basePath(raw) + ' with ' + shared.others.map((n) => n.title || 'tessera').join(', ') + ': their pages appear together in one dashboard, and the settings (title, theme, grid, branding) of "' + (shared.winner.title || 'tessera') + '" apply. Use a different path for a separate dashboard.'
+          : '');
+      };
+      $('#node-config-input-path').on('input', showClash);
+      showClash();
     },
   });
 
@@ -844,6 +869,7 @@
 <script type="text/html" data-template-name="tessera-base">
   <div class="form-row"><label for="node-config-input-title">Title</label><input type="text" id="node-config-input-title"></div>
   <div class="form-row"><label for="node-config-input-path">Path</label><input type="text" id="node-config-input-path" placeholder="tessera"></div>
+  <div class="form-tips" id="node-config-path-clash" style="display:none"></div>
   <div class="form-row"><label for="node-config-input-theme">Theme</label>
     <select id="node-config-input-theme"><option value="dark">Dark</option><option value="light">Light</option><option value="system">System</option></select></div>
   <div class="form-row"><label for="node-config-input-accent">Accent</label>
@@ -877,8 +903,17 @@
 </script>
 
 <script type="text/html" data-help-name="tessera-base">
-  <p>The dashboard app: its title, path, theme, navigation, grid and look. One per Node-RED instance.</p>
+  <p>A dashboard: its title, path, theme, navigation, grid and look. Add one per dashboard you want to serve.</p>
   <h3>Details</h3>
+  <p><b>Several dashboards</b>: the <b>path</b> is the dashboard. Apps (<code>tessera-base</code> nodes) with different paths
+  are separate dashboards in one Node-RED, each served at its own <code>/&lt;path&gt;/</code> with its own WebSocket,
+  pages, widgets and connected browsers; a value or a button press never crosses to another one. A page belongs to the app
+  chosen in its <i>App</i> field and a widget to its page's app. <b>Apps on the same path share one dashboard</b>: the
+  pages of all of them are shown together and the settings (title, theme, navigation, grid, branding, keep-last-value
+  default) are those of the first one the runtime starts; when that one is removed the next one takes over. The editor
+  tells you when a path is shared and whose settings apply. The builder (<b>Edit layout</b>) edits the dashboard whose page
+  it was opened from. Notifications are not part of a dashboard: they reach every one. Tags, history, alarm rules and the
+  media library are shared by all dashboards.</p>
   <p><b>Branding</b>: <code>accent</code> (a preset or a colour; readable in dark and light), <code>logo</code>,
   <code>logoDark</code>, <code>shortName</code> and an advanced <code>css</code> that is served last.</p>
   <p>The <b>logos</b> come from the dashboard's media library (pick one in the builder: <b>Edit layout</b> &rarr;
@@ -1021,6 +1056,7 @@
   // window with ?edit). It talks to this editor with postMessage:
   //   dashboard → editor  { source: 'tessera', type: 'hello' }
   //   editor → dashboard  { source: 'tessera', type: 'state', widgets, pages, apps, types }
+  //     (a hello with an appId pins the window to that dashboard, #186: widgets and pages are only the ones of that base)
   //   dashboard → editor  { source: 'tessera', type: 'apply', changes, deploy }
   //   apps[baseId].userTemplates carries that dashboard's inert, validated portable-template library.
   //   apps[baseId].userTemplatesUnreadable is true when the stored library does not validate (future version, edited by
@@ -1057,7 +1093,7 @@
   // Bump BRIDGE whenever the messages below change. The builder compares it
   // with its own: an editor tab opened before an upgrade keeps running the old
   // code until it is reloaded, and would otherwise ignore new fields silently.
-  const BRIDGE = 33;
+  const BRIDGE = 34;
   const WIDGETS = ['button', 'switch', 'slider', 'segmented', 'color', 'stat', 'gauge', 'chart', 'text', 'status', 'progress', 'dropdown', 'input', 'notification', 'table', 'form', 'alarms', 'bar', 'pie', 'state-timeline', 'datetime', 'image', 'camera', 'embed', 'template', 'section', 'synoptic', 'equipment'].map((t) => 'tessera-' + t);
   // Extension packages (#69) register their own widget types with `tessera: true`
   // in the node definition. Their widget type is the node type, unprefixed.
@@ -1248,10 +1284,22 @@
   }
   ['registry:node-set-enabled', 'registry:node-set-disabled', 'registry:node-set-removed', 'registry:node-type-added', 'registry:node-type-removed'].forEach((ev) => RED.events.on(ev, postTypes));
 
-  function widgetState() {
+  // A builder window is pinned to one dashboard (#186): the bases on its path, their pages and the widgets on them,
+  // nothing else. Without an appId (the sidebar) everything.
+  function dashboardBases(appId) {
+    const ids = new Set();
+    const me = RED.nodes.node(appId);
+    const path = me && window.TesseraEditor.basePath(me.path);
+    RED.nodes.eachConfig((n) => { if (me && n.type === 'tessera-base' && window.TesseraEditor.basePath(n.path) === path) ids.add(n.id); });
+    return ids;
+  }
+  function widgetState(appId) {
     const out = {};
+    const pageIds = new Set();
+    const bases = appId ? dashboardBases(appId) : null;
+    if (bases) RED.nodes.eachConfig((n) => { if (n.type === 'tessera-page' && bases.has(n.base)) pageIds.add(n.id); });
     RED.nodes.eachNode((n) => {
-      if (!isWidget(n.type)) return;
+      if (!isWidget(n.type) || (appId && !pageIds.has(n.page))) return;
       out[n.id] = {
         page: n.page,
         width: Number(n.width) || 3,
@@ -1542,10 +1590,11 @@
     return appId ? (apps[appId] ? { [appId]: apps[appId] } : {}) : apps;
   }
 
-  function pageState() {
+  function pageState(appId) {
     const out = {};
+    const bases = appId ? dashboardBases(appId) : null;
     RED.nodes.eachConfig((n) => {
-      if (n.type !== 'tessera-page') return;
+      if (n.type !== 'tessera-page' || (bases && !bases.has(n.base))) return;
       out[n.id] = {
         title: n.title || 'Page',
         path: n.path || n.id,
@@ -1756,12 +1805,9 @@
   function createPages(list, appId, events, wasDirty) {
     const mapping = {};
     if (!Array.isArray(list) || !list.length) return mapping;
-    let base = appId ? RED.nodes.node(appId) : null;
-    if (!base || base.type !== 'tessera-base') {
-      base = null;
-      RED.nodes.eachConfig((n) => { if (!base && n.type === 'tessera-base') base = n; });
-    }
-    if (!base) return mapping;
+    // the pinned dashboard, never another one (#186)
+    const base = appId ? RED.nodes.node(appId) : null;
+    if (!base || base.type !== 'tessera-base') return mapping;
     const pages = list.map((p) => {
       const id = RED.nodes.id();
       mapping[p.id] = id;
@@ -2152,7 +2198,7 @@
       const pinnedApp = windowApps.get(e.source);
       if (!app || app.type !== 'tessera-base' || (pinnedApp && pinnedApp !== m.appId)) return;
       windowApps.set(e.source, m.appId);
-      reply({ type: 'state', bridge: BRIDGE, widgets: widgetState(), pages: pageState(), apps: selectedAppState(m.appId), types: enabledTypes() });
+      reply({ type: 'state', bridge: BRIDGE, widgets: widgetState(m.appId), pages: pageState(m.appId), apps: selectedAppState(m.appId), types: enabledTypes() });
     }
     if (m.type === 'apply') {
       // a defined appId equal to the one this window pinned with its hello (undefined must not match an unpinned window)
@@ -2378,6 +2424,12 @@
 
       const $head = $('<div class="tessera-app-head"></div>').appendTo($app);
       $('<div class="tessera-app-title"></div>').text(base.title || 'tessera').appendTo($head);
+      const shared = window.TesseraEditor.sharedPath(base.path, base.id);
+      if (shared.others.length) {
+        $('<span class="tessera-badge"></span>').text('shared path')
+          .attr('title', 'Shares /' + window.TesseraEditor.basePath(base.path) + ' with ' + shared.others.map((n) => n.title || 'tessera').join(', ') + ': one dashboard, with the settings of "' + (shared.winner.title || 'tessera') + '". Use a different path for a separate dashboard.')
+          .appendTo($head);
+      }
       $('<button class="red-ui-button red-ui-button-small" title="Dashboard actions"><i class="fa fa-ellipsis-h"></i></button>')
         .on('click', (e) => menu(e, [
           { label: 'Edit dashboard…', onselect: () => RED.editor.editConfig('', 'tessera-base', base.id) },

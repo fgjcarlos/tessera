@@ -189,6 +189,7 @@ function load() {
       registerType: (n, c) => (types[n] = c),
       createNode(node, config) {
         EventEmitter.call(node);
+        node.on = () => {}; // the base registers its close handler
         node.id = config.id;
       },
     },

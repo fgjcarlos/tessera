@@ -116,6 +116,12 @@ function client({ legacy = false } = {}) {
   });
 }
 
+/** A deploy of the base: the old one closes, the new one starts (two bases on one path are two dashboards, #186). */
+function rebase(cfg) {
+  base.emit('close', false, () => {});
+  return (base = create('tessera-base', cfg));
+}
+
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 let base,
@@ -604,7 +610,7 @@ test('kiosk (#151): "Kiosk by default" is the only kiosk setting; page rotation 
 test('kiosk (#151): Kiosk by default, and the old nav "kiosk" is the top bar in kiosk by default', async () => {
   const keep = { ...require('../nodes/lib/hub')(fakeRED()).hub.app };
   const nav = async (cfg) => {
-    create('tessera-base', { title: 'Test', path: 'tessera', ...cfg });
+    rebase({ title: 'Test', path: 'tessera', ...cfg });
     await sleep(300);
     const ws = await client();
     const { app } = ws.inbox[0];
@@ -625,7 +631,7 @@ test('kiosk (#151): Kiosk by default, and the old nav "kiosk" is the top bar in 
 test('keep screen awake (#234): keepAwake reaches the client in init app, off by default, strings read like the other booleans', async () => {
   const keep = { ...require('../nodes/lib/hub')(fakeRED()).hub.app };
   const awake = async (cfg) => {
-    create('tessera-base', { title: 'Test', path: 'tessera', nav: 'sidebar', ...cfg });
+    rebase({ title: 'Test', path: 'tessera', nav: 'sidebar', ...cfg });
     await sleep(300);
     const ws = await client();
     const { app } = ws.inbox[0];
@@ -1530,7 +1536,7 @@ test('per-device layout (#105): hideOn, phoneOrder and phoneHeight reach init, c
 
 test('dashboard grid: gridCols, rowHeight, tabletCols and phoneCols cleaned on the base node; widths up to 48', async () => {
   const keep = { ...require('../nodes/lib/hub')(fakeRED()).hub.app };
-  create('tessera-base', {
+  rebase({
     title: 'Test',
     path: 'tessera',
     nav: 'sidebar',
@@ -1553,7 +1559,7 @@ test('dashboard grid: gridCols, rowHeight, tabletCols and phoneCols cleaned on t
   assert.equal(ws.inbox[0].widgets.find((x) => x.id === huge.id).width, 48);
   ws.close();
   // odd counts are valid now (they used to fall back to 12); out of range is clamped
-  const base = (cfg) => create('tessera-base', { title: 'Test', path: 'tessera', ...cfg });
+  const base = (cfg) => rebase({ title: 'Test', path: 'tessera', ...cfg });
   for (const [cfg, want] of [
     [{ gridCols: 16, rowHeight: 5 }, [16, 16, 0, 4]],
     [{ gridCols: '36', rowHeight: '20', tabletCols: '8', phoneCols: 6 }, [36, 20, 8, 6]],
@@ -2218,7 +2224,7 @@ test("persistence (#83): persist:'no' neither restores nor writes, and does not 
 });
 
 test('persistence (#83): persistDefault:false on the base disables keeping by default and persist:yes overrides it', async () => {
-  create('tessera-base', { title: 'Test', path: 'tessera', nav: 'sidebar', persistDefault: false });
+  rebase({ title: 'Test', path: 'tessera', nav: 'sidebar', persistDefault: false });
   const off = { id: 'persist-default-off', page: page.id, label: 'Off' };
   const on = { id: 'persist-yes', page: page.id, label: 'On', persist: 'yes' };
   try {
@@ -2239,7 +2245,7 @@ test('persistence (#83): persistDefault:false on the base disables keeping by de
     ws.close();
     drop(a2, b2);
   } finally {
-    create('tessera-base', { title: 'Test', path: 'tessera', nav: 'sidebar' }); // back to the default (keep)
+    rebase({ title: 'Test', path: 'tessera', nav: 'sidebar' }); // back to the default (keep)
   }
 });
 
@@ -2309,7 +2315,7 @@ test('persistence (#83): a context set failure during the close flush surfaces v
 });
 
 test('persistence (#83): persistDefault as a hand-edited string "false" disables keeping', async () => {
-  create('tessera-base', { title: 'Test', path: 'tessera', nav: 'sidebar', persistDefault: 'false' });
+  rebase({ title: 'Test', path: 'tessera', nav: 'sidebar', persistDefault: 'false' });
   const cfg = { id: 'persist-default-string', page: page.id, label: 'String default' };
   try {
     const n = create('tessera-stat', cfg);
@@ -2317,7 +2323,7 @@ test('persistence (#83): persistDefault as a hand-edited string "false" disables
     await closeNode(n);
     assert.equal(contextStore(cfg.id).writes, 0);
   } finally {
-    create('tessera-base', { title: 'Test', path: 'tessera', nav: 'sidebar' }); // back to the default (keep)
+    rebase({ title: 'Test', path: 'tessera', nav: 'sidebar' }); // back to the default (keep)
   }
 });
 
