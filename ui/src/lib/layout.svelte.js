@@ -80,7 +80,7 @@ const APP_KEYS = [
 ];
 const hasWindow = typeof window !== 'undefined';
 // Must match BRIDGE in nodes/tessera.html (see the note there).
-export const BRIDGE = 34;
+export const BRIDGE = 35;
 const clone = (v) => JSON.parse(JSON.stringify(v));
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -1390,6 +1390,8 @@ export function duplicatePage(id) {
       icon: g.icon,
       layout: g.layout,
       regions: clone(g.regions),
+      // #84: a copy of a page with roles keeps them: it must not open to everyone
+      ...(Array.isArray(src.roles) && src.roles.length && { roles: [...src.roles] }),
       applied: false,
     };
     layout.createdPages[copyId] = page;

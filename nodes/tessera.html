@@ -715,6 +715,7 @@
       fit: { value: false },
       fullWidth: { value: false },
       uiIcon: { value: '' },
+      roles: { value: '' },
     },
     label: function () { return this.title || 'Page'; },
     oneditprepare: function () { iconField('node-config-input-uiIcon'); },
@@ -943,6 +944,8 @@
   <div class="form-row"><label>&nbsp;</label><label for="node-config-input-fit" style="width:auto"><input type="checkbox" id="node-config-input-fit" style="width:auto"> Fit to screen (no scrolling)</label></div>
   <div class="form-row"><label>&nbsp;</label><label for="node-config-input-fullWidth" style="width:auto"><input type="checkbox" id="node-config-input-fullWidth" style="width:auto"> Full width</label></div>
   <div class="form-row"><label for="node-config-input-uiIcon">Icon</label><input type="text" id="node-config-input-uiIcon" style="width:200px"></div>
+  <div class="form-row"><label for="node-config-input-roles">Roles</label><input type="text" id="node-config-input-roles" placeholder="everyone (comma-separated: operator, admin)"></div>
+  <div class="form-tips">With <b>Roles</b>, the page and its widgets reach only the users that have one of them, and with no user (no authentication) nobody sees it. Roles need authentication in front of the dashboard (see the <i>Users and roles</i> guide in the Tessera docs).</div>
   <div class="form-tips">Region sizes are set by dragging in the layout editor (Tessera sidebar → Edit layout). <b>Process screen</b>: the first widget of the page (a synoptic, say) fills the whole area under the header, as in a SCADA; the others follow below it.</div>
 </script>
 
@@ -1093,7 +1096,7 @@
   // Bump BRIDGE whenever the messages below change. The builder compares it
   // with its own: an editor tab opened before an upgrade keeps running the old
   // code until it is reloaded, and would otherwise ignore new fields silently.
-  const BRIDGE = 34;
+  const BRIDGE = 35;
   const WIDGETS = ['button', 'switch', 'slider', 'segmented', 'color', 'stat', 'gauge', 'chart', 'text', 'status', 'progress', 'dropdown', 'input', 'notification', 'table', 'form', 'alarms', 'bar', 'pie', 'state-timeline', 'datetime', 'image', 'camera', 'embed', 'template', 'section', 'synoptic', 'equipment'].map((t) => 'tessera-' + t);
   // Extension packages (#69) register their own widget types with `tessera: true`
   // in the node definition. Their widget type is the node type, unprefixed.
@@ -1816,6 +1819,7 @@
         title: String(p.title || 'Page'), path: String(p.path || id), order: Math.round(Number(p.order) || 0),
         layout: p.layout || 'grid', regions: p.regions && typeof p.regions === 'object' ? JSON.parse(JSON.stringify(p.regions)) : {},
         fit: p.fit === true, fullWidth: p.fullWidth === true, uiIcon: p.icon || '',
+        roles: Array.isArray(p.roles) ? p.roles.filter((r) => typeof r === 'string').join(', ') : '',
       };
     });
     RED.nodes.import(pages, { generateIds: false, reimport: true, markChanged: true, applyNodeDefaults: true });

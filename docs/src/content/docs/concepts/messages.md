@@ -46,6 +46,8 @@ Input widgets emit when a user interacts:
 
 `topic` comes from the node configuration. `_client.id` identifies the browser that triggered the event.
 
+When the dashboard has [authentication in front of it](/tessera/guides/users-and-roles/), `_client` also carries the user: `{ "id": "c3-lq0z1", "user": { "name": "ana", "roles": ["operator"] } }`. Without authentication it is exactly `{ id }`.
+
 ## Replying to one browser
 
 If a message sent **to** a widget carries `_client.id`, it is delivered **only to that browser** and is not stored.
