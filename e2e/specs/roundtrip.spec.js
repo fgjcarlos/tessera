@@ -48,3 +48,30 @@ test('slider → its value reaches the flow and the widget shows it', async ({ p
   await expect(slider).toContainText('37');
   await expect.poll(lastMessages(request)).toEqual({ slider: 37 });
 });
+
+test('segmented → a click and the arrow keys send the typed option value (#91)', async ({ page, request }) => {
+  await page.goto('/tessera/#/roundtrip');
+  const group = cell(page, 'e2e_rt_segmented').getByRole('radiogroup', { name: 'Mode' });
+  const manual = group.getByRole('radio', { name: 'Manual' });
+
+  await manual.click();
+  await expect(manual).toHaveAttribute('aria-checked', 'true');
+  await expect.poll(lastMessages(request)).toEqual({ segmented: 'manual' });
+
+  await page.keyboard.press('ArrowRight');
+  await expect(group.getByRole('radio', { name: 'Off' })).toHaveAttribute('aria-checked', 'true');
+  await expect.poll(lastMessages(request)).toEqual({ segmented: 0 });
+});
+
+test('color → a swatch sends #rrggbb; no custom picker when it is off (#91)', async ({ page, request }) => {
+  await page.goto('/tessera/#/roundtrip');
+  const color = cell(page, 'e2e_rt_color');
+  await expect(color.getByRole('radio')).toHaveCount(2);
+  await expect(color.locator('input[type=color]')).toHaveCount(0);
+
+  // two clicks: the first may be the colour already selected by an earlier run (no event then)
+  await color.getByRole('radio', { name: '#22c55e' }).click();
+  await color.getByRole('radio', { name: '#ef4444' }).click();
+  await expect(color.getByRole('radio', { name: '#ef4444' })).toHaveAttribute('aria-checked', 'true');
+  await expect.poll(lastMessages(request)).toEqual({ color: '#ef4444' });
+});

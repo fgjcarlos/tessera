@@ -89,6 +89,8 @@ Tessera also draws process screens: a live synoptic, equipment cards with their 
 | [Button](https://fgjcarlos.github.io/tessera/components/button/) | 4 styles × 5 colors × 4 sizes, icons, confirmation |
 | [Switch](https://fgjcarlos.github.io/tessera/components/switch/) | On/off toggle, in sync across browsers |
 | [Slider](https://fgjcarlos.github.io/tessera/components/slider/) | Numeric input that sends on release |
+| [Segmented](https://fgjcarlos.github.io/tessera/components/segmented/) | 2–6 options as a button group (Auto / Manual / Off) |
+| [Color](https://fgjcarlos.github.io/tessera/components/color/) | Colour from swatches or a custom picker, sent as `#rrggbb` |
 | [Dropdown](https://fgjcarlos.github.io/tessera/components/dropdown/) | Pick a value from a list; search, keyboard, runtime options |
 | [Input](https://fgjcarlos.github.io/tessera/components/input/) | Text, number or password field with validation |
 | [Form](https://fgjcarlos.github.io/tessera/components/form/) | Several fields sent together, with validation |

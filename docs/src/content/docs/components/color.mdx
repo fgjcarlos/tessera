@@ -1,0 +1,52 @@
+---
+title: Color
+description: Pick a colour from a palette of swatches or a custom picker; sends '#rrggbb'.
+sidebar: { order: 15.6 }
+---
+
+import Demo from '../../../components/Demo.svelte';
+
+Picks a colour for lighting, signal lamps or themes. The swatches are a palette you choose; the last button opens the browser's own colour picker for any other colour (turn *Allow any colour* off to limit the choice to the swatches). It sends the colour as `#rrggbb`.
+
+<Demo client:only="svelte" type="color" width={340} props={{ label: 'Lamp colour', icon: 'lamp' }} state={{ value: '#3b82f6' }} />
+
+### Only the swatches
+
+<Demo
+  client:only="svelte"
+  type="color"
+  width={340}
+  props={{ label: 'Signal', swatches: '#22c55e, #facc15, #ef4444', custom: false }}
+  state={{ value: '#22c55e' }}
+/>
+
+## Properties
+
+| Property | Type | Default | Description |
+|---|---|---|---|
+| `label` | string | `Color` | Title above the swatches |
+| `icon` | string | | [Lucide](https://lucide.dev/icons) icon before the label |
+| `swatches` | string or array | 9 colours | The palette: `#rrggbb` or `#rgb` colours separated by commas (in the editor), or an array (with `msg.ui`). Anything else in the list is dropped |
+| `custom` | boolean | `true` | Shows the custom colour picker and accepts any colour |
+| `disabled` | boolean | `false` | Set with `msg.ui` to lock the choice |
+
+## Input
+
+```js
+msg.payload = '#ff8800';                  // select a colour (no output unless "Pass input messages through")
+msg.payload = '#f80';                     // short form, stored as '#ff8800'
+msg.ui = { swatches: ['#ffffff', '#ffd27f'] }; // change the palette
+msg.ui = { custom: false };               // only the swatches
+```
+
+A payload that is not a `#rgb` / `#rrggbb` colour is ignored: the value stays and nothing is passed through.
+
+## Output
+
+When the user picks a colour:
+
+```js
+{ payload: '#ff8800', topic: 'lamp', _client: { id: 'c7f…' } }  // always lowercase #rrggbb
+```
+
+With *Allow any colour* off, only the swatches are ever sent, whatever a browser asks for.
