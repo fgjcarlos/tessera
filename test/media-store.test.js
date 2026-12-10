@@ -42,7 +42,9 @@ before(async () => {
   userDir = await fsp.mkdtemp(path.join(os.tmpdir(), 'tessera-media-'));
   RED.settings.userDir = userDir;
   mediaDir = path.join(userDir, 'tessera-media');
-  require('../nodes/lib/hub')(RED).mountStatic('tessera');
+  const t = require('../nodes/lib/hub')(RED);
+  t.hub.addApp({ id: 'b1', status() {} }, { title: 'T', path: 'tessera' }, ''); // a dashboard owns the path (#186)
+  t.mountStatic('tessera');
 });
 
 after(async () => {
@@ -90,8 +92,8 @@ async function http(method, url, body) {
       },
     };
     for (const h of route.handlers) {
-      if (h.length >= 3) await new Promise((resolve) => h(req, res, resolve));
-      else await h(req, res);
+      // a handler either calls next or answers (the dashboard routes are wrapped by the hub, so their arity says nothing)
+      await new Promise((resolve, reject) => Promise.resolve(h(req, res, resolve)).then(resolve, reject));
     }
     return res;
   }
