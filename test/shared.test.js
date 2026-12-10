@@ -99,3 +99,34 @@ test('the widget type rule is one definition for the dashboard, the runtime and 
   // the editor's template validator applies that shared rule, not a private copy
   assert.match(html, /!WIDGET_TYPE\.test\(item\.type\)/);
 });
+
+test('the MCP server (#86) places widgets with generated copies of the builder modules, and only it ships them', async () => {
+  for (const [name, file] of [
+    ['placement', 'placement'],
+    ['members', 'members'],
+    ['gridConvert', 'grid-convert'],
+    ['grid', 'grid'],
+    ['rules', 'rules'],
+  ]) {
+    const esm = await import(`../ui/src/lib/${file}.js`);
+    const cjs = require(`../mcp/lib/shared/${name}.js`);
+    assert.deepEqual(Object.keys(cjs).sort(), Object.keys(esm).sort(), name);
+  }
+  const esm = await import('../ui/src/lib/placement.js');
+  const cjs = require('../mcp/lib/shared/placement.js');
+  const items = [
+    { id: 'a', col: 0, row: 0, w: 4, h: 2 },
+    { id: 'b', col: null, row: null, w: 3, h: 1 },
+    { id: 'c', col: 2, row: 1, w: 5, h: 2 },
+  ];
+  assert.deepEqual(cjs.resolve(cjs.autoPlace(items, 12), ['c'], 12), esm.resolve(esm.autoPlace(items, 12), ['c'], 12));
+  assert.deepEqual(cjs.firstFree(cjs.autoPlace(items, 12), 4, 2), esm.firstFree(esm.autoPlace(items, 12), 4, 2));
+  const grid = await import('../ui/src/lib/grid-convert.js');
+  assert.deepEqual(
+    require('../mcp/lib/shared/gridConvert.js').sizeIn([3, 3], { cols: 24, rowHeight: 44 }),
+    grid.sizeIn([3, 3], { cols: 24, rowHeight: 44 }),
+  );
+  // the main package has no use for the placement modules: they are generated into mcp/ only
+  for (const f of ['placement', 'members', 'gridConvert'])
+    assert.equal(fs.existsSync(path.join(ROOT, 'nodes/lib/shared', `${f}.js`)), false, f);
+});
