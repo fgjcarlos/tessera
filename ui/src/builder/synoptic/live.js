@@ -6,7 +6,11 @@ import { evalItem, colorVar } from '../../lib/synoptic.js';
 /** A tag entry `{ v, q? }` that says something: a value, or a bad quality (a bad tag is drawn bad, not as a placeholder). */
 export const hasData = (t) => !!t && ((t.v !== undefined && t.v !== null) || t.q === 'bad');
 
-const bindings = (it) => Object.values(it.bind ?? {}).filter((b) => typeof b?.tag === 'string' && b.tag);
+// the item's own bindings and those of the elements of an SVG image (#115)
+const bindings = (it) =>
+  [it, ...Object.values(it.parts ?? {})]
+    .flatMap((o) => Object.values(o.bind ?? {}))
+    .filter((b) => typeof b?.tag === 'string' && b.tag);
 
 /** Every tag the draft binds (commands read nothing), once, in order. */
 export const boundTags = (items) => [...new Set(items.flatMap((it) => bindings(it).map((b) => b.tag)))];
@@ -31,6 +35,12 @@ export function evalLive(items, tags) {
   for (const it of items) if (bindings(it).some((b) => hasData(tags[b.tag]))) out[it.id] = evalItem(it, tags);
   return out;
 }
+
+/** The `parts` of an SVG image that have data on at least one binding (the others keep the drawing's own look). */
+export const liveParts = (it, tags) =>
+  Object.fromEntries(
+    Object.entries(it.parts ?? {}).filter(([, p]) => Object.values(p.bind ?? {}).some((b) => hasData(tags[b?.tag]))),
+  );
 
 /** `{ prop: raw value }` of an item's bindings that have one, for the binding panel ("matches now", the range bar marker). */
 export function valuesOf(item, tags) {

@@ -8,7 +8,7 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const { sanitizeSvg } = require('./svg-sanitize');
+const { sanitizeSvg, svgIds } = require('./svg-sanitize');
 
 const FOLDER = 'tessera-media';
 const DEFAULT_MAX = 5 * 1024 * 1024;
@@ -197,7 +197,30 @@ async function read(settings, rawName) {
   // lstat, not stat: a symlink is not a file, so nothing outside the folder is ever served.
   const st = await fs.promises.lstat(file).catch(() => null);
   if (!st || !st.isFile()) throw httpError(404, 'not found');
-  return { body: await fs.promises.readFile(file), type: n.type, stat: st };
+  const raw = await fs.promises.readFile(file);
+  if (n.type !== 'svg') return { body: raw, type: n.type, stat: st };
+  // A file put in the folder by hand never went through `save`: what is served (and inlined by a synoptic, #115) is always
+  // what the sanitiser makes of it, the same text `idsOf` counts the ids of. One it refuses is not there.
+  try {
+    return { body: Buffer.from(sanitizeSvg(raw), 'utf8'), type: n.type, stat: st };
+  } catch {
+    throw httpError(404, 'not found');
+  }
+}
+
+/**
+ * The element ids of a stored SVG (#115), after passing it through the sanitiser again, so a file put in the folder by hand
+ * counts only as what would be served inlined. An empty list for anything that is not a plain SVG file of the folder.
+ */
+function idsOf(settings, rawName) {
+  const n = matchName(rawName);
+  if (!n || n.type !== 'svg') return [];
+  try {
+    const file = path.join(mediaDir(settings), n.name);
+    return fs.lstatSync(file).isFile() ? svgIds(sanitizeSvg(fs.readFileSync(file))) : [];
+  } catch {
+    return [];
+  }
 }
 
 /** The raw request body, refused as soon as it passes `limit` (never buffered past it). */
@@ -278,9 +301,9 @@ const serve = (RED) => async (req, res) => {
   res
     .set({
       'Content-Type': TYPES[file.type].mime,
-      'Content-Length': file.stat.size,
+      'Content-Length': file.body.length,
       'Cache-Control': 'no-cache',
-      ETag: `"${file.stat.size.toString(16)}-${Math.round(file.stat.mtimeMs).toString(16)}"`,
+      ETag: `"${file.body.length.toString(16)}-${Math.round(file.stat.mtimeMs).toString(16)}"`,
       'Last-Modified': file.stat.mtime.toUTCString(),
       'X-Content-Type-Options': 'nosniff',
       'Content-Security-Policy': CSP,
@@ -288,4 +311,4 @@ const serve = (RED) => async (req, res) => {
     .send(file.body);
 };
 
-module.exports = { list, upload, rename, removeOne, serve, NAME_RE };
+module.exports = { list, upload, rename, removeOne, serve, idsOf, NAME_RE };

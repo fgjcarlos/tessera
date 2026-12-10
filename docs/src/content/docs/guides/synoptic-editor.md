@@ -34,6 +34,10 @@ Ids are the symbol's name (`pump`), then `pump-2`, `pump-3`… Rename one in **L
 
 Only core and pack symbols are offered; items from extension packages are not (yet).
 
+## Import an SVG
+
+**Add image** (the picture button in the header) opens the [media library](/tessera/guides/media-library/) over the editor: pick an image and it is added at the size of the file, scaled down to fit the canvas. If it is an SVG, select it and the right pane lists its **Elements** (the ones with an `id`); click one to highlight it on the canvas and bind it like a symbol. See [Import an SVG diagram](/tessera/guides/svg-import/).
+
 ## Layers, align, copy
 
 **Layers** lists the items top first. Click to select (it stays in step with the canvas), drag a row to reorder, or use **Ctrl + ]** and **Ctrl + [** to move the selection one step forward or back (add **Shift** for the front or the back). With several items selected, the header aligns them (left, centre, right, top, middle, bottom) and distributes three or more. **Ctrl + C** and **Ctrl + V** copy and paste, also into another synoptic: ids that clash are regenerated and tags are kept, since tags are global. **Ctrl + D** duplicates one grid step away.
