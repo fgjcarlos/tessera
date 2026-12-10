@@ -10,6 +10,10 @@ const { sizeIn } = require('./shared/gridConvert.js');
 const { LIMITS, clamp, cellIn } = require('./shared/rules.js');
 
 class ToolError extends Error {}
+/** A failure the catalog may explain (unknown type, key or template): the server reads the catalog again once before giving up. */
+const failCatalog = (msg) => {
+  throw Object.assign(new ToolError(msg), { catalogMiss: true });
+};
 const fail = (msg) => {
   throw new ToolError(msg);
 };
@@ -17,6 +21,7 @@ const fail = (msg) => {
 const UI_TAB = 'Tessera UI'; // the builder's convention (catalog.builderConventions)
 const FEEDBACK = 'Feedback';
 const PROP_TO_CONFIG = { icon: 'uiIcon', iconRight: 'uiIconRight' }; // `icon` is reserved by Node-RED
+const cfgKey = (k) => (Object.hasOwn(PROP_TO_CONFIG, k) ? PROP_TO_CONFIG[k] : k); // own keys only: not constructor, toString…
 // set with their own arguments (or by the placement), never through `config`
 const MANAGED = new Set(['page', 'region', 'width', 'height', 'col', 'row', 'order']);
 const clone = (v) => JSON.parse(JSON.stringify(v));
@@ -42,7 +47,7 @@ function widgetDef(catalog, type) {
   const w = index(catalog).byType.get(t);
   if (w) return w;
   const off = (catalog.disabled ?? []).find((d) => d.type === t);
-  fail(
+  failCatalog(
     off
       ? `Widget "${t}" is in the node set "${off.set}", which is disabled in Node-RED (Manage palette): enable it first`
       : `Unknown widget type "${type}". Known types: ${catalog.widgets.map((x) => x.type).join(', ')} (list_widgets)`,
@@ -219,12 +224,12 @@ function normalizeConfig(def, input) {
   const out = {};
   for (const [k, v] of Object.entries(input)) {
     const field = def.fields.find((f) => f.prop === k || f.config === k);
-    const key = field?.config ?? PROP_TO_CONFIG[k] ?? k;
+    const key = field?.config ?? cfgKey(k);
     if (MANAGED.has(key))
       fail(`"${k}" has its own argument (page, region, width, height, col, row): leave it out of config`);
-    if (!(key in def.config)) {
+    if (!Object.hasOwn(def.config, key)) {
       const valid = Object.keys(def.config).filter((c) => !MANAGED.has(c));
-      fail(
+      failCatalog(
         `"${k}" is not a config key of ${def.node}. Valid keys: ${valid.join(', ')} (describe_widget "${def.type}")`,
       );
     }
@@ -238,8 +243,7 @@ function normalizeConfig(def, input) {
 function newNode(def, id, { page, region, size, config = {}, props = {} }) {
   const node = { id, type: def.node, name: '' };
   for (const [k, d] of Object.entries(def.config)) node[k] = clone(d.default);
-  for (const [k, v] of Object.entries(props))
-    if ((PROP_TO_CONFIG[k] ?? k) in def.config) node[PROP_TO_CONFIG[k] ?? k] = clone(v);
+  for (const [k, v] of Object.entries(props)) if (Object.hasOwn(def.config, cfgKey(k))) node[cfgKey(k)] = clone(v);
   if (def.placement !== 'none')
     Object.assign(node, { page, region, width: size[0], height: size[1], order: 9999, col: '', row: '' });
   Object.assign(node, config, { wires: def.outputs ? Array.from({ length: def.outputs }, () => []) : [] });
@@ -407,12 +411,12 @@ function createPage(flows, catalog, args, newId) {
   const base = pickBase(f, args.base);
   const tpl = args.template ? catalog.pageTemplates.find((t) => t.id === args.template) : null;
   if (args.template && !tpl)
-    fail(`Unknown template "${args.template}". Templates: ${catalog.pageTemplates.map((t) => t.id).join(', ')}`);
+    failCatalog(`Unknown template "${args.template}". Templates: ${catalog.pageTemplates.map((t) => t.id).join(', ')}`);
   const title = String(args.title ?? tpl?.label ?? '').trim();
   if (!title) fail('title is required (or pass a template, whose name is the default title)');
   const layout = tpl?.layout ?? args.layout ?? 'grid';
   if (!index(catalog).layouts.has(layout))
-    fail(`Unknown layout "${layout}". Layouts: ${[...index(catalog).layouts.keys()].join(', ')}`);
+    failCatalog(`Unknown layout "${layout}". Layouts: ${[...index(catalog).layouts.keys()].join(', ')}`);
   if (tpl && args.layout && args.layout !== tpl.layout)
     fail(`The template "${tpl.id}" uses the layout "${tpl.layout}": leave layout out`);
   const icon = args.icon ?? '';
@@ -547,6 +551,31 @@ function removeWidget(flows, catalog, args) {
   return done(flows, out, { removed: summary(node), stillWiredFrom: wiredFrom });
 }
 
+/**
+ * Node-RED wires only inside one tab, and widgets are created on "Tessera UI": to wire one to a node of another tab
+ * the widget moves there (Tessera widgets work on any tab). It only moves when it has no wires of its own (they would
+ * point across tabs); it leaves its group, as a node dragged out of it does. Nothing else is touched.
+ */
+function moveToTabOf(f, w, other, direction) {
+  const tab = (id) => f.find((n) => n.type === 'tab' && n.id === id);
+  const target =
+    tab(other.z) ??
+    fail(`Node "${other.id}" is in a subflow or a flow that is not a tab: a widget cannot be wired to it`);
+  const own = tab(w.z);
+  const label = (t, id) => `"${t?.label ?? id}"`;
+  const wired =
+    (w.wires ?? []).some((p) => p.length) ||
+    f.some((n) => n.z === w.z && (n.wires ?? []).some((p) => p.includes(w.id)));
+  if (wired)
+    fail(
+      `"${w.id}" and "${other.id}" are on different flows (tabs): ${label(own, w.z)} and ${label(target, other.z)}. The widget is already wired to nodes on ${label(own, w.z)}, so it was not moved. Node-RED wires only within one tab: remove those wires in the editor, or wire the widget to a node of its own tab`,
+    );
+  for (const g of f) if (g.type === 'group' && g.nodes?.includes(w.id)) g.nodes = g.nodes.filter((id) => id !== w.id);
+  delete w.g;
+  Object.assign(w, { z: other.z, x: (other.x ?? 0) + (direction === 'output' ? -240 : 240), y: other.y ?? 0 });
+  return { id: target.id, label: target.label };
+}
+
 function wireWidget(flows, catalog, args) {
   const f = clone(flows);
   const w = byId(f, args.widget);
@@ -566,11 +595,12 @@ function wireWidget(flows, catalog, args) {
   const [from, to] = direction === 'output' ? [w, other] : [other, w];
   const outputs = direction === 'output' ? def.outputs : (from.wires ?? []).length;
   if (port >= outputs) fail(`${from.type} (${from.id}) has ${outputs} output(s): port ${port} does not exist`);
+  const moved = w.z === other.z ? null : moveToTabOf(f, w, other, direction);
   from.wires = Array.isArray(from.wires) ? from.wires : [];
   while (from.wires.length < outputs) from.wires.push([]);
   const already = from.wires[port].includes(to.id);
   if (!already) from.wires[port].push(to.id);
-  return done(flows, f, { from: from.id, to: to.id, port, already });
+  return done(flows, f, { from: from.id, to: to.id, port, already, ...(moved && { movedToTab: moved }) });
 }
 
 module.exports = {

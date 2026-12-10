@@ -499,10 +499,17 @@ test(
       [{ type: 'gauge', page: 'p1', config: { page: 'p9' } }, /"page" has its own argument/],
       [{ type: 'gauge', page: 'p1', config: { wires: [] } }, /"wires" is not a config key/],
       [{ type: 'gauge', page: 'p1', config: { id: 'x' } }, /"id" is not a config key/],
+      ...['constructor', 'toString', 'valueOf', 'hasOwnProperty'].map((k) => [
+        { type: 'gauge', page: 'p1', config: JSON.parse(`{"${k}": 1}`) },
+        new RegExp(`"${k}" is not a config key of tessera-gauge`),
+      ]),
       [{ type: 'gauge', page: 'p1', height: 0 }, /height must be a whole number from 1 to 99/],
       [{ type: 'table', page: 'p1', config: { columns: 'a,b' } }, /columns must be an array/],
       [{ type: 'chart', page: 'p1', config: { gaps: 'yes' } }, /gaps must be true or false/],
-      [{ type: 'gauge', page: 'p1', config: 'x' }, /nvalid|config must be an object/],
+      [
+        { type: 'gauge', page: 'p1', config: 'x' },
+        /Invalid arguments for tool add_widget:.*expected record, received string at config/,
+      ],
     ];
     for (const [args, re] of errors) {
       const r = await call('add_widget', args);
@@ -816,4 +823,197 @@ test('admin: a 401 with a token set says the token lacks a permission, not that 
   await assert.rejects(withToken.deploy([], 'r'), /flows\.write/);
   const without = createAdmin({ url: 'http://nr', fetch });
   await assert.rejects(without.getFlows(), /set TESSERA_NODE_RED_TOKEN/);
+});
+
+// ------------------------------------------------------------ review follow-ups
+test(
+  'update_widget refuses inherited object keys as config, with no deploy',
+  run(
+    async ({ call, state }) => {
+      for (const k of ['constructor', 'toString', 'valueOf', 'hasOwnProperty']) {
+        const r = await call('update_widget', { id: 'a', config: JSON.parse(`{"${k}": 1}`) });
+        assert.ok(r.error, k);
+        assert.match(r.message, new RegExp(`"${k}" is not a config key of tessera-gauge`));
+      }
+      assert.equal(state.deploys.length, 0);
+    },
+    { flows: widgetFlows() },
+  ),
+);
+
+test(
+  'update_widget keeps a widget inside the grid when it grows near the right edge (the builder clamps the column)',
+  run(
+    async ({ call, node }) => {
+      const r = (await call('update_widget', { id: 'edge', width: 6 })).data;
+      assert.deepEqual([r.widget.col, r.widget.width], [6, 6]); // 9 + 6 would be 15 > 12: moved left, not cut
+      assert.ok(node('edge').col + node('edge').width <= 12);
+      const g = await call('update_widget', { id: 'edge', width: 13 });
+      assert.match(g.message, /width must be a whole number from 1 to 12/);
+      const c = await call('update_widget', { id: 'edge', col: 10, row: 0 }); // width 6 does not fit at col 10
+      assert.match(c.message, /col must be a whole number from 0 to 6/);
+    },
+    { flows: [...seed(), widget('edge', 'gauge', { width: 3, height: 3, col: 9, row: 0 })] },
+  ),
+);
+
+test('a timeout on the deploy says it may have been applied; a failed read says Cannot reach', async () => {
+  const nr = await fakeNodeRed({ flows: seed() });
+  const abort = (url, opts) => {
+    if (opts?.method === 'POST') {
+      const err = new Error('The operation was aborted due to timeout');
+      err.name = 'TimeoutError';
+      return Promise.reject(err);
+    }
+    return fetch(url, opts);
+  };
+  const admin = createAdmin({ url: nr.url, fetch: abort });
+  const { flows, rev } = await admin.getFlows();
+  await assert.rejects(
+    admin.deploy(flows, rev),
+    /deploy may have been applied.*get_dashboard.*before (retrying|repeating)/s,
+  );
+  // the body of a read that stalls (text() rejects) is a connection error too, not an unhandled one
+  const stall = async (url, opts) => ({
+    ok: true,
+    status: 200,
+    text: () => Promise.reject(Object.assign(new Error('aborted'), { name: 'AbortError' })),
+  });
+  await assert.rejects(createAdmin({ url: nr.url, fetch: stall }).getFlows(), /Cannot reach Node-RED/);
+  await nr.close();
+});
+
+test('a widget type the catalog gained after the first read is found: the catalog is read again once before failing', async () => {
+  const { realCatalog } = require('./helpers/fake-node-red.js');
+  const full = await realCatalog();
+  const old = clone(full);
+  old.widgets = old.widgets.filter((w) => w.type !== 'gauge');
+  let reads = 0;
+  const admin = {
+    getFlows: async () => ({ flows: seed(), rev: 'r1' }),
+    getCatalog: async () => (++reads === 1 ? old : full),
+    deploy: async () => 'r2',
+  };
+  const server = createServer({ admin, ids: () => `x${++counter}` });
+  const [a, b] = InMemoryTransport.createLinkedPair();
+  await server.connect(b);
+  const client = new Client({ name: 't', version: '0' });
+  await client.connect(a);
+  const call = async (name, arguments_) =>
+    JSON.parse((await client.callTool({ name, arguments: arguments_ })).content[0].text);
+  assert.ok((await call('list_widgets')).every((w) => w.type !== 'gauge'));
+  const r = await call('add_widget', { type: 'gauge', page: 'p1' }); // Tessera was upgraded meanwhile
+  assert.equal(r.widget.type, 'gauge');
+  assert.equal(reads, 2);
+  const bad = await client.callTool({ name: 'add_widget', arguments: { type: 'nope', page: 'p1' } });
+  assert.match(bad.content[0].text, /Unknown widget type "nope"/);
+  assert.equal(reads, 3); // one more read for the miss, then it fails
+  await client.close();
+});
+
+// wire_widget across tabs: Node-RED wires only inside one tab
+const otherTab = () => [{ id: 'tab2', type: 'tab', label: 'Logic', disabled: false, info: '', env: [] }];
+const tessTab = (...ids) => [
+  { id: 'ui', type: 'tab', label: 'Tessera UI', disabled: false, info: '', env: [] },
+  { id: 'gH', type: 'group', z: 'ui', name: 'Home', style: { label: true }, nodes: ids, x: 0, y: 0, w: 10, h: 10 },
+];
+const onUi = (id, type, extra = {}) => widget(id, type, { z: 'ui', g: 'gH', ...extra });
+const logic = () => ({
+  id: 'logic1',
+  type: 'function',
+  z: 'tab2',
+  name: 'logic',
+  func: '',
+  outputs: 1,
+  x: 1,
+  y: 1,
+  wires: [[]],
+});
+
+test(
+  'wire_widget to a node on another tab moves the widget to that tab when it has no wires on its own',
+  run(
+    async ({ call, node, flows }) => {
+      const userBefore = clone(
+        flows().filter((n) => (!isTessera(n) && n.id !== 'gH' && n.type !== 'tab') || n.id === 'tab2'),
+      );
+      const r = (await call('wire_widget', { widget: 'btn', node: 'logic1' })).data;
+      assert.equal(r.deployed, true);
+      assert.deepEqual(r.movedToTab, { id: 'tab2', label: 'Logic' });
+      assert.deepEqual(node('btn').wires, [['logic1']]);
+      assert.equal(node('btn').z, 'tab2');
+      assert.equal(node('btn').g, undefined); // left the Tessera UI group
+      assert.deepEqual(node('gH').nodes, ['gau']); // the group no longer lists it
+      assert.deepEqual(
+        flows()
+          .filter((n) => (!isTessera(n) && n.id !== 'gH' && n.type !== 'tab') || n.id === 'tab2')
+          .map((n) => (n.id === 'logic1' ? { ...n, wires: 0 } : n)),
+        userBefore.map((n) => (n.id === 'logic1' ? { ...n, wires: 0 } : n)),
+      ); // the user's nodes and groups are as they were
+      // an input wire works the same: the second widget joins the first on that tab
+      const g = (await call('wire_widget', { widget: 'gau', node: 'logic1' })).data;
+      assert.equal(g.movedToTab.id, 'tab2');
+      assert.deepEqual(node('logic1').wires, [['gau']]);
+      // already on the same tab: nothing moves
+      const same = (await call('wire_widget', { widget: 'gau', node: 'logic1' })).data;
+      assert.equal(same.movedToTab, undefined);
+    },
+    {
+      flows: [
+        ...seed(),
+        ...otherTab(),
+        logic(),
+        ...tessTab(['btn', 'gau']),
+        onUi('btn', 'button', { wires: [[]], width: 2 }),
+        onUi('gau', 'gauge', { width: 3, height: 3 }),
+      ].map((n) => (n.id === 'gH' ? { ...n, nodes: ['btn', 'gau'] } : n)),
+    },
+  ),
+);
+
+test(
+  'wire_widget refuses a node on another tab when the widget already has wires on its tab, and deploys nothing',
+  run(
+    async ({ call, state, flows }) => {
+      const before = clone(flows());
+      for (const args of [
+        { widget: 'btn', node: 'logic1' }, // btn → other on its own tab
+        { widget: 'gau', node: 'logic1' }, // other → gau on its own tab
+      ]) {
+        const r = await call('wire_widget', args);
+        assert.ok(r.error);
+        assert.match(
+          r.message,
+          /different flows \(tabs\).*already wired to .*Tessera UI.*Node-RED wires only within one tab/s,
+        );
+      }
+      assert.equal(state.deploys.length, 0);
+      assert.deepEqual(flows(), before);
+    },
+    {
+      flows: [
+        ...seed(),
+        ...otherTab(),
+        logic(),
+        ...tessTab(),
+        { id: 'peer', type: 'debug', z: 'ui', name: 'p', x: 1, y: 1, wires: [] },
+        onUi('btn', 'button', { wires: [['peer']] }),
+        onUi('gau', 'gauge', { width: 3, height: 3 }),
+        { id: 'src', type: 'inject', z: 'ui', name: 's', x: 1, y: 1, wires: [['gau']] },
+      ],
+    },
+  ),
+);
+
+test('config keys are looked up as own keys: an own "__proto__" or an inherited name is not a key', async () => {
+  const model = require('../mcp/lib/model.js');
+  const { realCatalog } = require('./helpers/fake-node-red.js');
+  const catalog = await realCatalog();
+  for (const k of ['__proto__', 'constructor', 'toString', 'valueOf', 'hasOwnProperty'])
+    assert.throws(
+      () =>
+        model.addWidget(seed(), catalog, { type: 'gauge', page: 'p1', config: JSON.parse(`{"${k}": 1}`) }, () => 'n1'),
+      new RegExp(`"${k}" is not a config key of tessera-gauge`),
+      k,
+    );
 });

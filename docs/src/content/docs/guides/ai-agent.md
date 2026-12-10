@@ -59,11 +59,16 @@ Restart Claude Desktop. Any other client that starts a stdio MCP server takes th
 With the default Node-RED settings (no `adminAuth`) the Admin API is open to anyone who can reach the port, and no token is needed. If you have secured it with [`adminAuth`](https://nodered.org/docs/user-guide/runtime/securing-node-red), the server needs a token with the `flows.read` and `flows.write` permissions. Ask Node-RED for one:
 
 ```bash
+read -rp 'Node-RED user: ' NR_USER
+read -rsp 'Password: ' NR_PASS; echo
 curl -s http://127.0.0.1:1880/auth/token \
   -d client_id=node-red-admin -d grant_type=password \
   -d scope='flows.read flows.write' \
-  -d username=<user> --data-urlencode password=<password>
+  --data-urlencode "username=$NR_USER" --data-urlencode "password=$NR_PASS"
+unset NR_PASS
 ```
+
+The password is typed at a prompt, so it stays out of your shell history and the process list.
 
 Put the `access_token` of the answer in `TESSERA_NODE_RED_TOKEN`. Tokens expire (a week by default, `adminAuth.sessionExpiryTime`): when the server answers *refused the flows request (401)*, get a new one. Use a user whose permissions are exactly `flows.read` and `flows.write`.
 
@@ -79,15 +84,19 @@ Put the `access_token` of the answer in `TESSERA_NODE_RED_TOKEN`. Tokens expire 
 | `add_widget` | A widget of a type on a page, with `config` validated against the catalog. Free cell, or `col`/`row`, `width`/`height` and `region`. |
 | `update_widget` | Config, size, region or cell of a Tessera widget, by node id. |
 | `remove_widget` | Deletes a Tessera widget, by node id. |
-| `wire_widget` | Connects a widget's output to a node of your flows, or a node's output to the widget's input. |
+| `wire_widget` | Connects a widget's output to a node of your flows, or a node's output to the widget's input. A node on another tab moves the widget there ([details](#wiring-across-tabs)). |
 
 Invalid input never reaches Node-RED: an unknown widget type, a config key that is not in the catalog, a number out of range, an unknown region or a cell outside the grid comes back as an error that says what is valid, and nothing is deployed.
 
 ### How widgets are placed
 
-The server uses the builder's own placement code (generated into the package from `ui/src/lib/placement.js` and `grid.js`): the catalog size, written for the 12 × 104 px grid, is scaled to **your** dashboard's grid (`gridCols`, `rowHeight`), the widget takes the first free cell reading left to right and top to bottom, and with an explicit `col` and `row` the widgets it overlaps are pushed down, never up. Widgets that had no cell (dashboards made before free placement) get the cell auto-flow showed. `order` follows the reading order, as in the builder. The answer lists the widgets that moved.
+The server uses the builder's own placement code (generated into the package from `ui/src/lib/placement.js` and `grid.js`): the catalog size, written for the 12 × 104 px grid, is scaled to **your** dashboard's grid (`gridCols`, `rowHeight`), the widget takes the first free cell reading left to right and top to bottom, and with an explicit `col` and `row` the widgets it overlaps are pushed down, never up. Widgets that had no cell (dashboards made before free placement) get the cell where they were already shown, so nothing moves. `order` follows the reading order, as in the builder. The answer lists the widgets that moved.
 
 New widgets go to a flow (tab) named **Tessera UI**, in a Node-RED group named after the page, exactly where the builder puts them; both are created when missing. Move them wherever you like afterwards.
+
+### Wiring across tabs
+
+Node-RED wires only connect nodes **on the same tab**, and `add_widget` puts widgets on *Tessera UI*, while your logic usually lives on another tab. So when you wire a widget to a node on a different tab, `wire_widget` first **moves the widget** to that node's tab (a Tessera widget works on any tab), takes it out of its *Tessera UI* group, and reports it in `movedToTab`. Your own nodes and groups are not edited, except for the wire. If the widget is already wired to nodes on its current tab, it is **not** moved: the call fails with a message saying so, and nothing is deployed. Remove those wires in the editor, or wire the widget to a node on its own tab.
 
 ## Try it
 
@@ -99,7 +108,7 @@ Open the dashboard (or the Node-RED editor: the nodes are there, in the *Tessera
 
 - **Every change is a real deploy.** The server writes your flows through the Admin API exactly as the editor's Deploy button does, and with `nodes` the nodes it changed restart. Try it on a test instance first, and back up your flows file (Node-RED keeps a single backup copy of the previous one) or keep it in git.
 - **Conflicts are refused.** Each change reads the flows with their revision and deploys with it: if you or someone else deployed in between, Node-RED answers a conflict, nothing is overwritten and the agent is told to read again.
-- **Only Tessera is touched.** The server edits `tessera-*` nodes, the *Tessera UI* flow and its page groups, and the one thing you ask `wire_widget` for: a wire (a new wire from your node to a widget is written in that node). Your other nodes, flows and settings are returned exactly as they were. `update_widget` and `remove_widget` refuse any node that is not a Tessera widget. Removing a widget does not rewrite the wires that other nodes had to it: the answer lists them (`stillWiredFrom`) and they stay, pointing at nothing, until you delete them in the editor.
+- **Only Tessera is touched.** The server edits `tessera-*` nodes, the *Tessera UI* flow and its page groups, and the one thing you ask `wire_widget` for: a wire. A wire from your node to a widget is stored in your node's own wires, so that node changes by that one wire. Your other nodes, flows and settings are returned exactly as they were. `update_widget` and `remove_widget` refuse any node that is not a Tessera widget. Removing a widget does not rewrite the wires that other nodes had to it. The answer lists them (`stillWiredFrom`). They stay, pointing at nothing, until you delete them in the editor.
 - **The token is an admin credential.** With `flows.write` an agent (and whoever controls its prompts) can deploy any flow, including function nodes: keep the token in the client's configuration, never in a prompt or a repository, and prefer a Node-RED user that has only the flow permissions.
 - **No telemetry.** The server talks only to the Node-RED URLs you configure. It makes no other network calls.
 

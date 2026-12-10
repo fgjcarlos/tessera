@@ -8,19 +8,25 @@ const TIMEOUT = 30000;
 function createAdmin({ url, token, dashboardUrl = url, deployType = 'nodes', fetch = globalThis.fetch }) {
   // `auth`: only the Admin API gets the token; catalog.json is public and its host may be another one.
   async function call(base, path, opts = {}, auth = true) {
+    // POST /flows may reach Node-RED and be applied even when the answer never arrives: say so
+    const mayHaveApplied = opts.method === 'POST';
     let res;
+    let text;
     try {
       res = await fetch(`${base}${path}`, {
         ...opts,
         headers: { ...(token && auth ? { Authorization: `Bearer ${token}` } : {}), ...opts.headers },
         signal: AbortSignal.timeout(TIMEOUT),
       });
+      text = await res.text();
     } catch (err) {
+      const why = err.cause?.code ?? err.cause?.message ?? err.message;
       throw new AdminError(
-        `Cannot reach Node-RED at ${base}${path}: ${err.cause?.code ?? err.cause?.message ?? err.message}`,
+        mayHaveApplied
+          ? `No answer from Node-RED to the deploy (${why}): the deploy may have been applied. Read the dashboard (get_dashboard) before retrying, so the change is not made twice`
+          : `Cannot reach Node-RED at ${base}${path}: ${why}`,
       );
     }
-    const text = await res.text();
     let data = null;
     try {
       data = text ? JSON.parse(text) : null;

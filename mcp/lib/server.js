@@ -19,8 +19,8 @@ function createServer({ admin, dashboardPath = '', ids = newId }) {
   const server = new McpServer({ name: 'tessera-mcp', version }, { instructions: INSTRUCTIONS });
   const catalogs = new Map();
 
-  /** The installed catalog, read once per dashboard path (from the env, or the first tessera-base). */
-  async function catalogOf(flows) {
+  /** The installed catalog, read once per dashboard path (from the env, or the first tessera-base); `fresh` reads it again. */
+  async function catalogOf(flows, fresh = false) {
     const path =
       dashboardPath ||
       flows.find((n) => n.type === 'tessera-base')?.path ||
@@ -30,7 +30,7 @@ function createServer({ admin, dashboardPath = '', ids = newId }) {
         'No dashboard to read the catalog from: there is no tessera-base in the flows. Deploy one in the Node-RED editor, or set TESSERA_DASHBOARD_PATH',
       );
     const key = String(path).replace(/^\/+|\/+$/g, '');
-    if (!catalogs.has(key)) catalogs.set(key, await admin.getCatalog(key));
+    if (fresh || !catalogs.has(key)) catalogs.set(key, await admin.getCatalog(key));
     return catalogs.get(key);
   }
 
@@ -42,14 +42,23 @@ function createServer({ admin, dashboardPath = '', ids = newId }) {
       return failure(`Unexpected error: ${err?.message ?? err}`);
     }
   };
+  /** Runs fn with the catalog; a failure the catalog explains (unknown type, key, template) may be a Tessera upgraded since the first read: read it again once and retry. */
+  const withCatalog = async (flows, fn) => {
+    try {
+      return fn(await catalogOf(flows));
+    } catch (err) {
+      if (!err.catalogMiss) throw err;
+      return fn(await catalogOf(flows, true));
+    }
+  };
   const read = (fn) => async (args) => {
     const { flows } = await admin.getFlows();
-    return fn(flows, await catalogOf(flows), args);
+    return withCatalog(flows, (catalog) => fn(flows, catalog, args));
   };
   /** Read, edit, deploy once (with the rev the flows were read at); a change that changes nothing is not deployed. */
   const change = (fn) => async (args) => {
     const { flows, rev } = await admin.getFlows();
-    const out = fn(flows, await catalogOf(flows), args, ids);
+    const out = await withCatalog(flows, (catalog) => fn(flows, catalog, args, ids));
     if (!out.changed) return { ...out.result, deployed: false };
     return { ...out.result, deployed: true, rev: await admin.deploy(out.flows, rev) };
   };
@@ -147,7 +156,7 @@ function createServer({ admin, dashboardPath = '', ids = newId }) {
   );
   tool(
     'wire_widget',
-    'Connects a widget to an existing node of the flows: its output to that node (default for widgets with an output) or that node to its input. Only adds a wire. One deploy.',
+    'Connects a widget to an existing node of the flows: its output to that node (default for widgets with an output) or that node to its input. Only adds a wire. Node-RED wires only within one tab: when the node is on another tab the widget moves to it (refused if the widget already has wires on its own tab). One deploy.',
     {
       widget: z.string().describe('node id of the Tessera widget'),
       node: z.string().describe('node id of the other node'),
