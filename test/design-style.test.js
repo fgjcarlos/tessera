@@ -303,6 +303,7 @@ test('node: a rejected style field is warned about by name, the dashboard still 
       registerType: (n, c) => (types[n] = c),
       createNode(node, config) {
         EventEmitter.call(node);
+        node.on = () => {}; // the base registers its close handler
         node.id = config.id;
       },
     },
