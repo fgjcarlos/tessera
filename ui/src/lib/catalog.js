@@ -384,6 +384,53 @@ export const CATALOG = {
     props: { label: 'Slider', min: 0, max: 100, step: 1, unit: '' },
     sample: () => ({ value: 40 }),
   },
+  segmented: {
+    category: 'controls',
+    style: [],
+    inline: ['label'],
+    tags: ['radio', 'button group', 'auto/manual', 'segmented control', 'toggle group'],
+    label: 'Segmented',
+    icon: 'columns-3',
+    description: 'Pick one of 2–6 options as a button group',
+    size: [3, 1],
+    outputs: 1,
+    messages: {
+      input:
+        'value → selects that option (no output unless passthru); msg.options replaces the list (strings or {label, value})',
+      output: "the clicked option's value, with its type",
+    },
+    props: {
+      label: 'Mode',
+      orientation: 'horizontal',
+      options: [
+        { label: 'Auto', value: 'auto', type: 'str' },
+        { label: 'Manual', value: 'manual', type: 'str' },
+        { label: 'Off', value: 'off', type: 'str' },
+      ],
+    },
+    sample: () => ({ value: 'auto' }),
+  },
+  color: {
+    category: 'controls',
+    style: [],
+    inline: ['label'],
+    tags: ['colour', 'color picker', 'palette', 'rgb', 'hex', 'lighting'],
+    label: 'Color',
+    icon: 'palette',
+    description: 'Pick a colour from swatches or a custom picker',
+    size: [3, 1],
+    outputs: 1,
+    messages: {
+      input: "'#rrggbb' or '#rgb' → selects it (no output unless passthru); anything else is ignored",
+      output: "'#rrggbb' (lowercase) when picked",
+    },
+    props: {
+      label: 'Color',
+      swatches: '#ef4444, #f97316, #facc15, #22c55e, #06b6d4, #3b82f6, #8b5cf6, #ec4899, #ffffff',
+      custom: true,
+    },
+    sample: () => ({ value: '#3b82f6' }),
+  },
   dropdown: {
     category: 'inputs',
     style: [],
@@ -908,7 +955,7 @@ export function sampleFor(type, spec = {}) {
   }
   if (type === 'gauge' || type === 'slider' || type === 'progress') return { value: base };
   if (type === 'switch') return { value: !!base };
-  if (type === 'text' || type === 'status' || type === 'dropdown' || type === 'input') return { value: base };
+  if (['text', 'status', 'dropdown', 'segmented', 'color', 'input'].includes(type)) return { value: base };
   return CATALOG[type].sample();
 }
 
@@ -1247,6 +1294,32 @@ export const FIELDS = {
       sizes: { horizontal: [3, 1], vertical: [2, 3] },
     },
     { key: 'showValue', label: 'Value inside the bar', type: 'toggle', group: 'Appearance' },
+  ],
+  segmented: [
+    label,
+    icon,
+    { key: 'options', label: 'Options', type: 'options', group: 'Content' },
+    {
+      key: 'orientation',
+      label: 'Layout',
+      type: 'segmented',
+      group: 'Appearance',
+      options: [
+        { value: 'horizontal', label: 'Row' },
+        { value: 'vertical', label: 'Column' },
+      ],
+      sizes: { horizontal: [3, 1], vertical: [2, 3] },
+    },
+    topic,
+    passthru,
+  ],
+  color: [
+    label,
+    icon,
+    { key: 'swatches', label: 'Swatches', type: 'text', group: 'Content', placeholder: '#ef4444, #22c55e, #3b82f6' },
+    { key: 'custom', label: 'Allow any colour', type: 'toggle', group: 'Behaviour' },
+    topic,
+    passthru,
   ],
   dropdown: [
     label,

@@ -1,4 +1,4 @@
-<!-- ============ node set `tessera-controls`: button, switch, slider -->
+<!-- ============ node set `tessera-controls`: button, switch, slider, segmented, color -->
 <script type="text/javascript">
 (function () {
   // Each type is registered with a literal name and an inline definition:
@@ -129,6 +129,125 @@
       commonRows(this);
     },
   });
+
+  RED.nodes.registerType('tessera-segmented', {
+    category: 'tessera',
+    color: '#2dd4bf',
+    defaults: {
+      name: { value: '' },
+      page: { value: '', type: 'tessera-page', required: true },
+      order: { value: 0 },
+      col: { value: '' },
+      row: { value: '' },
+      hideOn: { value: [] },
+      locked: { value: false },
+      phoneOrder: { value: '' },
+      phoneHeight: { value: '' },
+      width: { value: 3 },
+      height: { value: 1 },
+      label: { value: '' },
+      topic: { value: '' },
+      region: { value: 'main' },
+      persist: { value: '' },
+      tag: { value: '' },
+      options: {
+        value: [
+          { label: 'Auto', value: 'auto', type: 'str' },
+          { label: 'Manual', value: 'manual', type: 'str' },
+          { label: 'Off', value: 'off', type: 'str' },
+        ],
+        validate: function (v) {
+          return Array.isArray(v) && v.length >= 2 && v.length <= 6;
+        },
+      },
+      orientation: { value: 'horizontal' },
+      uiIcon: { value: '' },
+      passthru: { value: false },
+    },
+    inputs: 1,
+    outputs: 1,
+    icon: 'font-awesome/fa-th-large',
+    paletteLabel: 'segmented',
+    label: function () {
+      return this.name || this.label || 'segmented';
+    },
+    oneditprepare: function () {
+      commonRows(this);
+      iconField('node-input-uiIcon');
+      $('#node-input-options-list').css('min-height', '140px').editableList({
+        sortable: true,
+        removable: true,
+        addButton: 'option',
+        header: $('<div style="display:flex; gap:6px; padding:4px 8px 4px 28px; font-size:11px; opacity:.7">')
+          .append('<span style="width:42%">label</span><span>value (sent as msg.payload)</span>'),
+        addItem: function (row, i, o) {
+          o = o || {};
+          var wrap = $('<div style="display:flex; gap:6px; align-items:center">').appendTo(row);
+          $('<input type="text" class="opt-label" placeholder="label" style="width:42%">').val(o.label || '').appendTo(wrap);
+          var v = $('<input type="text" class="opt-value" style="width:52%">').appendTo(wrap);
+          v.typedInput({ default: 'str', types: ['str', 'num', 'bool'] });
+          v.typedInput('type', o.type || (typeof o.value === 'number' ? 'num' : typeof o.value === 'boolean' ? 'bool' : 'str'));
+          v.typedInput('value', o.value === undefined ? '' : String(o.value));
+        },
+      });
+      (this.options || []).forEach(function (o) { $('#node-input-options-list').editableList('addItem', o); });
+    },
+    oneditsave: function () {
+      var options = [];
+      $('#node-input-options-list').editableList('items').each(function () {
+        var r = $(this);
+        var v = r.find('.opt-value');
+        var value = v.typedInput('value');
+        if (value === '') return;
+        options.push({ label: r.find('.opt-label').val().trim(), value: value, type: v.typedInput('type') });
+      });
+      this.options = options;
+    },
+    oneditresize: function (size) {
+      var rows = $('#dialog-form>div:not(.node-input-options-row)');
+      var h = size.height;
+      rows.each(function () { h -= $(this).outerHeight(true); });
+      $('#node-input-options-list').editableList('height', Math.max(140, h - 40));
+    },
+  });
+
+  RED.nodes.registerType('tessera-color', {
+    category: 'tessera',
+    color: '#2dd4bf',
+    defaults: {
+      name: { value: '' },
+      page: { value: '', type: 'tessera-page', required: true },
+      order: { value: 0 },
+      col: { value: '' },
+      row: { value: '' },
+      hideOn: { value: [] },
+      locked: { value: false },
+      phoneOrder: { value: '' },
+      phoneHeight: { value: '' },
+      width: { value: 3 },
+      height: { value: 1 },
+      label: { value: '' },
+      topic: { value: '' },
+      region: { value: 'main' },
+      persist: { value: '' },
+      tag: { value: '' },
+      swatches: { value: '#ef4444, #f97316, #facc15, #22c55e, #06b6d4, #3b82f6, #8b5cf6, #ec4899, #ffffff' },
+      custom: { value: true },
+      uiIcon: { value: '' },
+      passthru: { value: false },
+    },
+    inputs: 1,
+    outputs: 1,
+    icon: 'font-awesome/fa-tint',
+    paletteLabel: 'color',
+    label: function () {
+      return this.name || this.label || 'color';
+    },
+    oneditprepare: function () {
+      commonRows(this);
+      iconField('node-input-uiIcon');
+    },
+  });
 })();
 </script>
 
@@ -171,4 +290,68 @@
   <div class="form-row"><label for="node-input-topic">Topic</label><input type="text" id="node-input-topic"></div>
   <div class="form-row"><label>&nbsp;</label><label for="node-input-passthru" style="width:auto"><input type="checkbox" id="node-input-passthru" style="width:auto"> Pass input messages through</label></div>
   <div data-tessera-rows></div>
+</script>
+
+<script type="text/html" data-template-name="tessera-segmented">
+  <div class="form-row"><label for="node-input-page">Page</label><input type="text" id="node-input-page"></div>
+  <div class="form-row"><label for="node-input-label">Label</label><input type="text" id="node-input-label" placeholder="optional"></div>
+  <div class="form-row"><label for="node-input-uiIcon">Icon</label><input type="text" id="node-input-uiIcon" style="width:200px"></div>
+  <div class="form-row"><label for="node-input-orientation">Layout</label><select id="node-input-orientation" style="width:180px"><option value="horizontal">Horizontal</option><option value="vertical">Vertical (narrow tiles)</option></select></div>
+  <div class="form-row node-input-options-row"><label style="width:100%">Options <small style="opacity:.7">— 2 to 6; or send <code>msg.options</code> at runtime</small></label><ol id="node-input-options-list"></ol></div>
+  <div class="form-row"><label for="node-input-topic">Topic</label><input type="text" id="node-input-topic"></div>
+  <div class="form-row"><label>&nbsp;</label><label for="node-input-passthru" style="width:auto"><input type="checkbox" id="node-input-passthru" style="width:auto"> Pass input messages through</label></div>
+  <div data-tessera-rows></div>
+</script>
+
+<script type="text/html" data-help-name="tessera-segmented">
+  <p>A group of 2 to 6 buttons, one selected: Auto / Manual / Off.</p>
+  <h3>Inputs</h3>
+  <dl class="message-properties">
+    <dt>payload <span class="property-type">any</span></dt>
+    <dd>Selects the option with this value (no output unless <i>Pass input messages through</i>). <code>null</code> clears the selection.</dd>
+    <dt class="optional">options <span class="property-type">array</span></dt>
+    <dd>Replaces the options: strings, numbers or <code>{ label, value }</code> objects. With <code>msg._client</code>, only for that browser.</dd>
+    <dt class="optional">ui <span class="property-type">object</span></dt>
+    <dd>Overrides properties, e.g. <code>{ disabled: true }</code> or <code>{ orientation: 'vertical' }</code>.</dd>
+  </dl>
+  <h3>Outputs</h3>
+  <dl class="message-properties">
+    <dt>payload <span class="property-type">any</span></dt>
+    <dd>The value of the option the user clicked, with its type (text, number or boolean).</dd>
+    <dt>topic <span class="property-type">string</span></dt><dd>The configured topic.</dd>
+    <dt>_client <span class="property-type">object</span></dt><dd><code>{ id }</code> of the browser that made the choice.</dd>
+  </dl>
+  <h3>Details</h3>
+  <p>Only values in the list are sent, whatever a browser asks. The vertical layout stacks the buttons for narrow, tall tiles.</p>
+</script>
+
+<script type="text/html" data-template-name="tessera-color">
+  <div class="form-row"><label for="node-input-page">Page</label><input type="text" id="node-input-page"></div>
+  <div class="form-row"><label for="node-input-label">Label</label><input type="text" id="node-input-label"></div>
+  <div class="form-row"><label for="node-input-uiIcon">Icon</label><input type="text" id="node-input-uiIcon" style="width:200px"></div>
+  <div class="form-row"><label for="node-input-swatches">Swatches</label><input type="text" id="node-input-swatches" placeholder="#ef4444, #22c55e, #3b82f6"></div>
+  <div class="form-row"><label>&nbsp;</label><label for="node-input-custom" style="width:auto"><input type="checkbox" id="node-input-custom" style="width:auto"> Allow any colour (custom picker)</label></div>
+  <div class="form-row"><label for="node-input-topic">Topic</label><input type="text" id="node-input-topic"></div>
+  <div class="form-row"><label>&nbsp;</label><label for="node-input-passthru" style="width:auto"><input type="checkbox" id="node-input-passthru" style="width:auto"> Pass input messages through</label></div>
+  <div data-tessera-rows></div>
+</script>
+
+<script type="text/html" data-help-name="tessera-color">
+  <p>Pick a colour from a palette of swatches, or any colour with the custom picker: lighting, signal lamps, themes.</p>
+  <h3>Inputs</h3>
+  <dl class="message-properties">
+    <dt>payload <span class="property-type">string</span></dt>
+    <dd>Selects a colour: <code>#rrggbb</code> or <code>#rgb</code> (no output unless <i>Pass input messages through</i>). Anything else is ignored.</dd>
+    <dt class="optional">ui <span class="property-type">object</span></dt>
+    <dd>Overrides properties, e.g. <code>{ swatches: ['#ff0000', '#00ff00'] }</code> or <code>{ custom: false }</code>.</dd>
+  </dl>
+  <h3>Outputs</h3>
+  <dl class="message-properties">
+    <dt>payload <span class="property-type">string</span></dt>
+    <dd>The picked colour as <code>#rrggbb</code> (lowercase).</dd>
+    <dt>topic <span class="property-type">string</span></dt><dd>The configured topic.</dd>
+    <dt>_client <span class="property-type">object</span></dt><dd><code>{ id }</code> of the browser that picked it.</dd>
+  </dl>
+  <h3>Details</h3>
+  <p>Swatches are a list of <code>#rrggbb</code> colours separated by commas. With <i>Allow any colour</i> off, only the swatches are sent, whatever a browser asks.</p>
 </script>
