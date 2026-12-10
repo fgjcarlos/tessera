@@ -5,6 +5,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Added
+
+- **Several dashboards in one Node-RED** (#186): the path is the dashboard. Apps (`tessera-base`) on different paths are separate dashboards, each served at its own `/<path>/` with its own WebSocket `/<path>/ws`, its own pages, widgets and connected browsers. A page belongs to the app of its *App* field and a widget to the app of its page; `init`, state changes, props, appends and per-client messages reach only the browsers of the widget's dashboard, an event from a browser of another dashboard is ignored, and the brand stylesheet, manifest and install page are the dashboard's own. `persistDefault` (keep the last value) is read from the widget's own app. The builder is pinned to the dashboard it was opened from: `state` lists only the pages and widgets of the apps on its path and a new page always goes to the app it was opened from (no more fallback to the first app); `BRIDGE` is now 34. Notifications, tags, history, alarm rules, the media library and extension packages stay shared by every dashboard. No WebSocket protocol or message contract change.
+- **Apps on the same path share one dashboard** (#186): several `tessera-base` nodes with one path (as every example has, so they import side by side) show the pages of all of them in one dashboard, as before; the settings (title, theme, navigation, grid, branding, *Keep last value* default) are those of the first one the runtime starts, and the next one takes over when it is removed. The app's dialog and a *shared path* badge in the Tessera sidebar say when a path is shared and whose settings apply. New *Several dashboards* section in *Getting started* and in the app node's help.
+
+### Changed
+
+- A path no `tessera-base` is on answers 404 (the dashboard page, `ws`, `catalog.json`, `history`, `brand.css`, the manifest, `sw.js`, `ext`, symbols, synoptics and media): closing an app, or moving it to another path, no longer leaves the old address serving. A single app behaves as before.
+
 ## [0.10.0] - 2026-12-09
 
 **Alarm engine & tag history.** Alarms and trends straight from tags, with no wire: a `tessera-alarm-rules` node that raises, clears and keeps the history of alarms from rules on tag values (with deadband, on-delay, ISA priorities 1–4 and communication alarms for bad or stale tags) and feeds an alarm list bound to it; a `tessera-history` node that records tags to a built-in store (or an adapter of your own), an HTTP endpoint to read them, and a chart bound to tags with a range picker that loads the history and keeps appending live values. No WebSocket protocol change.

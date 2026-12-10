@@ -111,6 +111,7 @@ test('hub: /<path>/sw.js is the worker stamped with the build of dist/index.html
       registerType: (n, c) => (types[n] = c),
       createNode(node, config) {
         EventEmitter.call(node);
+        node.on = () => {}; // the base registers its close handler
         node.id = config.id;
       },
     },
