@@ -27,8 +27,8 @@
   {
     "id": "ex_wctl_c1",
     "type": "comment",
-    "name": "Controls: buttons, switches and sliders. What they send is in the debug sidebar and in the text tile",
-    "info": "## What this shows\nThe three widgets of the *Controls* node set, with the output of each one (`{ payload, topic, _client }`) going to a *debug* node and, formatted, to the **Last message** text tile.\n\n- **Button** (`tessera-button`): styles `solid` / `soft` / `outline` / `ghost`, colours, sizes `md` to `xl`, icons (also icon-only), a payload of any type (text, JSON, timestamp, boolean) and **inline confirmation** (`confirm`). *Start cycle* shows the loading state: a *function* answers with `msg.ui = { loading: true, label: 'Running…' }` and, 3 s later, `{ loading: false }`.\n- **Switch** (`tessera-switch`): an on / off toggle that stays in sync across browsers. Setting it from the flow (`msg.payload = true`) produces **no output**, unless *Pass input messages through* is on (*Alarm horn* has it on: its inject appears in the debug sidebar, *Pump* does not).\n- **Slider** (`tessera-slider`): the value shows live while dragging and is sent **once on release**. `step` sets the decimals; *Speed* passes input through.\n\n## How to try it\nDeploy and open `/tessera/#/w-controls` in **two browser tabs**. Flip *Pump P-101* in one: the other follows. Press *Start cycle*: the button spins for 3 s and ignores presses. Press *Stop the line* and confirm. Drag a slider and release. In the editor, press the *inject* buttons: they move the switches and the speed slider from the flow, as a PLC would.",
+    "name": "Controls: buttons, switches, sliders, a segmented control and a colour picker. What they send is in the debug sidebar and in the text tile",
+    "info": "## What this shows\nThe five widgets of the *Controls* node set, with the output of each one (`{ payload, topic, _client }`) going to a *debug* node and, formatted, to the **Last message** text tile.\n\n- **Button** (`tessera-button`): styles `solid` / `soft` / `outline` / `ghost`, colours, sizes `md` to `xl`, icons (also icon-only), a payload of any type (text, JSON, timestamp, boolean) and **inline confirmation** (`confirm`). *Start cycle* shows the loading state: a *function* answers with `msg.ui = { loading: true, label: 'Running…' }` and, 3 s later, `{ loading: false }`.\n- **Switch** (`tessera-switch`): an on / off toggle that stays in sync across browsers. Setting it from the flow (`msg.payload = true`) produces **no output**, unless *Pass input messages through* is on (*Alarm horn* has it on: its inject appears in the debug sidebar, *Pump* does not).\n- **Slider** (`tessera-slider`): the value shows live while dragging and is sent **once on release**. `step` sets the decimals; *Speed* passes input through.\n- **Segmented** (`tessera-segmented`): 2 to 6 options as a button group, one selected; a click sends the option value (*Operating mode*).\n- **Color** (`tessera-color`): swatches plus a custom picker; sends `#rrggbb` (*Signal lamp*).\n\n## How to try it\nDeploy and open `/tessera/#/w-controls` in **two browser tabs**. Flip *Pump P-101* in one: the other follows. Press *Start cycle*: the button spins for 3 s and ignores presses. Press *Stop the line* and confirm. Drag a slider and release. In the editor, press the *inject* buttons: they move the switches and the speed slider from the flow, as a PLC would.",
     "x": 360,
     "y": 40,
     "wires": [],
@@ -433,6 +433,64 @@
     "y": 660,
     "wires": [["ex_wctl_dbg", "ex_wctl_last"]],
     "z": "ex_wctl_tab"
+  },
+  {
+    "id": "ex_wctl_mode",
+    "type": "tessera-segmented",
+    "name": "",
+    "page": "ex_wctl_page",
+    "topic": "mode",
+    "order": 12,
+    "width": 4,
+    "height": 1,
+    "region": "main",
+    "label": "Operating mode",
+    "uiIcon": "settings-2",
+    "passthru": false,
+    "x": 640,
+    "y": 720,
+    "wires": [["ex_wctl_dbg", "ex_wctl_last"]],
+    "z": "ex_wctl_tab",
+    "persist": "",
+    "orientation": "horizontal",
+    "options": [
+      {
+        "label": "Auto",
+        "value": "auto",
+        "type": "str"
+      },
+      {
+        "label": "Manual",
+        "value": "manual",
+        "type": "str"
+      },
+      {
+        "label": "Off",
+        "value": "off",
+        "type": "str"
+      }
+    ]
+  },
+  {
+    "id": "ex_wctl_lamp",
+    "type": "tessera-color",
+    "name": "",
+    "page": "ex_wctl_page",
+    "topic": "lamp",
+    "order": 13,
+    "width": 4,
+    "height": 1,
+    "region": "main",
+    "label": "Signal lamp",
+    "uiIcon": "lamp",
+    "passthru": false,
+    "x": 640,
+    "y": 780,
+    "wires": [["ex_wctl_dbg", "ex_wctl_last"]],
+    "z": "ex_wctl_tab",
+    "persist": "",
+    "swatches": "#22c55e, #facc15, #ef4444, #3b82f6, #ffffff",
+    "custom": true
   },
   {
     "id": "ex_wctl_lasttext",

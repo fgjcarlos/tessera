@@ -157,6 +157,17 @@ test('palette search matches names, tags and categories', async () => {
   );
 });
 
+test('segmented and color (#91): tags do not collide with switch, dropdown or status', async () => {
+  const { CATALOG } = await load();
+  const taken = new Set(['switch', 'dropdown', 'status'].flatMap((t) => CATALOG[t].tags));
+  for (const t of ['segmented', 'color'])
+    assert.deepEqual(
+      CATALOG[t].tags.filter((x) => taken.has(x)),
+      [],
+      t,
+    );
+});
+
 test('inspector schema: every widget has fields, keys map to props or node config', async () => {
   const { CATALOG, FIELDS, configKey, sharedFields } = await load();
   const types = [

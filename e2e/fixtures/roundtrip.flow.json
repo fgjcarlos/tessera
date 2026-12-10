@@ -1,5 +1,9 @@
 [
-  { "id": "e2e_rt_tab", "type": "tab", "label": "e2e round trip" },
+  {
+    "id": "e2e_rt_tab",
+    "type": "tab",
+    "label": "e2e round trip"
+  },
   {
     "id": "e2e_rt_page",
     "type": "tessera-page",
@@ -94,6 +98,60 @@
     "wires": [["e2e_rt_store"]]
   },
   {
+    "id": "e2e_rt_segmented",
+    "type": "tessera-segmented",
+    "z": "e2e_rt_tab",
+    "name": "",
+    "page": "e2e_rt_page",
+    "order": 4,
+    "width": 3,
+    "height": 1,
+    "label": "Mode",
+    "topic": "segmented",
+    "orientation": "horizontal",
+    "options": [
+      {
+        "label": "Auto",
+        "value": "auto",
+        "type": "str"
+      },
+      {
+        "label": "Manual",
+        "value": "manual",
+        "type": "str"
+      },
+      {
+        "label": "Off",
+        "value": "0",
+        "type": "num"
+      }
+    ],
+    "passthru": false,
+    "uiIcon": "",
+    "x": 400,
+    "y": 420,
+    "wires": [["e2e_rt_store"]]
+  },
+  {
+    "id": "e2e_rt_color",
+    "type": "tessera-color",
+    "z": "e2e_rt_tab",
+    "name": "",
+    "page": "e2e_rt_page",
+    "order": 5,
+    "width": 3,
+    "height": 1,
+    "label": "Lamp",
+    "topic": "color",
+    "swatches": "#22C55E, #ef4444",
+    "custom": false,
+    "passthru": false,
+    "uiIcon": "",
+    "x": 400,
+    "y": 480,
+    "wires": [["e2e_rt_store"]]
+  },
+  {
     "id": "e2e_rt_store",
     "type": "function",
     "z": "e2e_rt_tab",
@@ -109,7 +167,11 @@
     "type": "inject",
     "z": "e2e_rt_tab",
     "name": "text",
-    "props": [{ "p": "payload" }],
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
     "repeat": "",
     "crontab": "",
     "once": false,
@@ -124,7 +186,11 @@
     "type": "inject",
     "z": "e2e_rt_tab",
     "name": "reset (false)",
-    "props": [{ "p": "payload" }],
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
     "repeat": "",
     "crontab": "",
     "once": false,
@@ -132,7 +198,7 @@
     "payloadType": "bool",
     "x": 130,
     "y": 150,
-    "wires": [["e2e_rt_switch", "e2e_rt_slider", "e2e_rt_clear"]]
+    "wires": [["e2e_rt_switch", "e2e_rt_slider", "e2e_rt_clear", "e2e_rt_segmented"]]
   },
   {
     "id": "e2e_rt_clear",

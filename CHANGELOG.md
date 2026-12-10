@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Added
+
+- **Segmented control and colour picker** (#91, in the *Controls* set). `tessera-segmented`: 2 to 6 options as a button group, one selected (Auto / Manual / Off); `msg.payload` selects, a click sends the option value with its type, `msg.options` replaces the list (per browser with `msg._client`), a vertical layout for narrow tiles, arrow keys like native radios; the editor uses the dropdown's options list and marks the node invalid outside 2–6 options; only values in the list are sent. `tessera-color`: swatches from a palette (comma separated `#rrggbb` / `#rgb`, nine colours by default) plus the browser's colour picker for any other colour (*Allow any colour*, on by default); sends `'#rrggbb'` (lowercase); `msg.payload` selects a colour and anything that is not one is ignored; with the custom picker off only the swatches are sent, whatever a browser asks. Both are in the catalog (and `catalog.json`), the builder palette and inspector, the *Controls* example and the docs. No WebSocket protocol change.
+
 ## [0.10.0] - 2026-12-09
 
 **Alarm engine & tag history.** Alarms and trends straight from tags, with no wire: a `tessera-alarm-rules` node that raises, clears and keeps the history of alarms from rules on tag values (with deadband, on-delay, ISA priorities 1–4 and communication alarms for bad or stale tags) and feeds an alarm list bound to it; a `tessera-history` node that records tags to a built-in store (or an adapter of your own), an HTTP endpoint to read them, and a chart bound to tags with a range picker that loads the history and keeps appending live values. No WebSocket protocol change.
