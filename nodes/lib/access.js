@@ -150,4 +150,7 @@ const canSee = (user, roles) =>
 /** The `_client` of an output: { id } alone, plus a copy of the user when there is one. */
 const clientRef = (id, user) => (user ? { id, user: { name: user.name, roles: [...user.roles] } } : { id });
 
-module.exports = { identify, canSee, clientRef, pageRoles, toUser, DEFAULT_TIMEOUT_MS };
+/** Whether a page's roles restrict it at all (listed roles, or set but naming none: nobody). */
+const restricts = (roles) => roles === NOBODY || roles.length > 0;
+
+module.exports = { identify, canSee, clientRef, pageRoles, restricts, toUser, DEFAULT_TIMEOUT_MS };

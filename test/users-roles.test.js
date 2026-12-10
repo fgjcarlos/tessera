@@ -556,3 +556,22 @@ test('page roles: empty means everyone; a value that is set but names no role is
   }
   assert.equal(canSee(alice, pageRoles(' operator ,, admin')), true);
 });
+
+test('a page whose roles name no role (a typo) is hidden from everyone, through the page node and the hub', async () => {
+  settings.tessera = { auth: asHook };
+  const typo = create('tessera-page', { title: 'Typo', path: 'typo', order: 3, roles: ', ,' });
+  const odd = create('tessera-page', { title: 'Odd', path: 'odd', order: 4, roles: 5 });
+  try {
+    await new Promise((r) => setTimeout(r, 250)); // the debounced init
+    const anon = await connect();
+    const a = await connect(as(alice));
+    const r = await connect(as(root));
+    for (const c of [anon, a, r]) {
+      assert.equal(pageIds(c.first).includes(typo.id), false, 'typo page hidden');
+      assert.equal(pageIds(c.first).includes(odd.id), false, 'non-text roles hidden');
+    }
+  } finally {
+    typo.emit('close');
+    odd.emit('close');
+  }
+});
