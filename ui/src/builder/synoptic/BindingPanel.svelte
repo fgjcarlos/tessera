@@ -53,7 +53,7 @@
   const props = $derived(bindable(item, manifest));
   const count = $derived(Object.keys(item.bind ?? {}).length);
   const full = $derived(count >= LIMITS.bindings);
-  const GLYPH = { number: '#', text: 'Aa', boolean: '0/1' };
+  const GLYPH = { number: '#', text: 'Aa', boolean: '0/1', any: '◐' };
   const clone = (v) => JSON.parse(JSON.stringify(v));
 
   let errs = $state({}); // why the last edit of a section was refused: the schema's own message
@@ -155,7 +155,7 @@
   </div>
   {#if !props.length}
     <p class="note">
-      {item.type === 'image' ? 'An image has no bindings.' : 'This item has no bindable properties.'}
+      {item.type === 'image' ? 'An image has no bindings of its own.' : 'This item has no bindable properties.'}
     </p>
   {/if}
 
@@ -636,7 +636,7 @@
     {/key}
   {/if}
 
-  {#if item.type !== 'pipe'}
+  {#if item.type !== 'pipe' && item.type !== 'part'}
     <div class="sec">Click<span class="cnt">{clickKind(item)}</span></div>
     <div class="card" data-click>
       <div class="bb solo-top">

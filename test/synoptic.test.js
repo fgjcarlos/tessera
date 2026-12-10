@@ -849,3 +849,279 @@ test('cleanDiagram (#114): a pipe may carry pin true or false; anything else rej
   const sym = { id: 'p', type: 'symbol', sym: 'core/pump', x: 0, y: 0, w: 8, h: 9, pin: true };
   assert.equal('pin' in cleanDiagram({ v: 1, items: [sym] }).diagram.items[0], false);
 });
+
+// ------------------------------------------------------------------ #115: an image item with `parts` (an imported SVG)
+// S6–S9: `parts: { "<element id of the SVG>": { bind, cmd } }`, the same bindings and commands as symbols, validated by the
+// same schema; the runtime keeps only the ids the sanitised media file really has and resolves a part's click from the
+// stored diagram, never from the browser.
+
+const IMG = (extra = {}) => ({ id: 'img', type: 'image', src: 'media/pid.svg', x: 0, y: 0, w: 300, h: 200, ...extra });
+const PARTS = {
+  'tank-body': { bind: { fill: { tag: 'PLC1/Level', rules: [{ op: 'ge', v: 90, set: { color: 'alarm' } }] } } },
+  'valve.1': {
+    bind: { show: { tag: 'PLC1/Open' }, rotate: { tag: 'PLC1/Angle', span: [0, 90] } },
+    cmd: { action: 'toggle', tag: 'PLC1/Open', confirm: 'Move the valve?' },
+  },
+  label_1: { bind: { text: { tag: 'PLC1/Label', fmt: { unit: '%' } }, level: { tag: 'PLC1/Level', span: [0, 100] } } },
+};
+
+test('cleanDiagram (#115 S6): an image may carry parts with symbol-style bindings and commands; tags are counted', () => {
+  const r = cleanDiagram({ v: 1, items: [IMG({ parts: structuredClone(PARTS) })] });
+  assert.equal(r.error, undefined);
+  assert.deepEqual(r.diagram.items[0].parts, PARTS);
+  assert.deepEqual(r.tags.sort(), ['PLC1/Angle', 'PLC1/Label', 'PLC1/Level', 'PLC1/Open']);
+  // without parts the item is what it always was
+  assert.deepEqual(cleanDiagram({ v: 1, items: [IMG()] }).diagram.items[0], IMG());
+  assert.deepEqual(
+    cleanDiagram({ v: 1, items: [IMG({ parts: {} })] }).diagram.items[0],
+    IMG(),
+    'no parts is not stored',
+  );
+  // a part with nothing in it is not stored either; unknown keys are dropped, the input is not modified
+  const raw = { v: 1, items: [IMG({ parts: { a: { junk: 1 }, b: { bind: { fill: { tag: 'A/B' } }, junk: 2 } } })] };
+  const copy = structuredClone(raw);
+  assert.deepEqual(cleanDiagram(raw).diagram.items[0].parts, { b: { bind: { fill: { tag: 'A/B' } } } });
+  assert.deepEqual(raw, copy);
+});
+
+test('cleanDiagram (#115 S7): part ids, properties, bindings and commands are validated; the whole diagram is rejected', () => {
+  const one = (part, id = 'a') => cleanDiagram({ v: 1, items: [IMG({ parts: { [id]: part } })] });
+  for (const id of ['', '1a', 'a b', 'a"b', 'a<b', 'a#b', 'a:b', 'x'.repeat(65), '__proto__'])
+    assert.match(one({ bind: { fill: { tag: 'A/B' } } }, id).error, /item img: part id/, JSON.stringify(id));
+  for (const id of ['a', 'A1', '_x31_', 'path1234', 'g-4', 'tank.body', 'x'.repeat(64)])
+    assert.equal(one({ bind: { fill: { tag: 'A/B' } } }, id).error, undefined, id);
+  for (const p of ['colour', 'Fill', 'value', 'running', 'flow', '__proto__'])
+    assert.match(
+      one({ bind: { [p]: { tag: 'A/B' } } }).error,
+      /item img: part a binds only fill, stroke, show, text, rotate, level/,
+    );
+  for (const p of ['fill', 'stroke', 'show', 'text', 'rotate', 'level'])
+    assert.equal(one({ bind: { [p]: { tag: 'A/B' } } }).error, undefined, p);
+  assert.match(one({ bind: { fill: { tag: '' } } }).error, /item img part a bind\.fill\.tag/);
+  assert.match(one({ bind: { level: { tag: 'A/B', span: [5, 5] } } }).error, /bind\.level\.span/);
+  assert.match(one({ bind: { fill: { tag: 'A/B', rules: [{ op: 'gte', v: 1, set: {} }] } } }).error, /rules\[0\]\.op/);
+  assert.match(one({ bind: { fill: { tag: 'A/B', rules: [{ set: { color: '#f00' } }] } } }).error, /set\.color/);
+  assert.match(one({ cmd: { action: 'toggle' } }).error, /item img part a cmd\.tag is required for toggle/);
+  assert.match(one({ cmd: { action: 'explode' } }).error, /part a cmd\.action/);
+  assert.match(one('x').error, /item img: part a must be an object/);
+  assert.match(one(null).error, /item img: part a must be an object/);
+  assert.match(cleanDiagram({ v: 1, items: [IMG({ parts: [] })] }).error, /item img: parts must be an object/);
+  assert.match(cleanDiagram({ v: 1, items: [IMG({ parts: 'a' })] }).error, /item img: parts must be an object/);
+  const nine = Object.fromEntries(
+    ['fill', 'stroke', 'show', 'text', 'rotate', 'level'].map((p) => [p, { tag: 'A/B' }]),
+  );
+  assert.equal(one({ bind: nine }).error, undefined);
+  // a command with the same rules as a symbol's: the number to ask for needs its bounds
+  assert.match(one({ cmd: { action: 'set', ask: 'number' } }).error, /cmd\.min must be a number/);
+});
+
+test('cleanDiagram (#115 S6): parts are only for SVG images; the item keeps its own rules', () => {
+  assert.match(
+    cleanDiagram({ v: 1, items: [IMG({ src: 'media/photo.png', parts: { a: { bind: { fill: { tag: 'A/B' } } } } })] })
+      .error,
+    /item img: parts are only for SVG images/,
+  );
+  assert.equal(
+    cleanDiagram({ v: 1, items: [IMG({ src: 'media/PID.SVG', parts: { a: { cmd: { action: 'pulse' } } } })] }).error,
+    undefined,
+  );
+  // other item types do not carry parts: dropped like any unknown key
+  const text = { id: 't', type: 'text', x: 0, y: 0, text: 'a', parts: { a: { bind: { fill: { tag: 'A/B' } } } } };
+  assert.equal('parts' in cleanDiagram({ v: 1, items: [text] }).diagram.items[0], false);
+  // preserve: the image itself still binds nothing and has no command or click
+  assert.match(
+    cleanDiagram({ v: 1, items: [IMG({ bind: { fill: { tag: 'A/B' } } })] }).error,
+    /a image has no bindings/,
+  );
+  assert.match(
+    cleanDiagram({ v: 1, items: [IMG({ cmd: { action: 'pulse' } })] }).error,
+    /cmd is only for symbols and commands/,
+  );
+  assert.match(cleanDiagram({ v: 1, items: [IMG({ click: 'faceplate' })] }).error, /click is only for symbols/);
+});
+
+test('cleanDiagram (#115): parts count toward the item limit and their tags toward the tag limit', () => {
+  const parts = (n, tag = (i) => `A/T${i}`) =>
+    Object.fromEntries(Array.from({ length: n }, (_, i) => [`p${i}`, { bind: { fill: { tag: tag(i) } } }]));
+  assert.equal(
+    cleanDiagram({ v: 1, items: [IMG({ parts: parts(499) })] }).error,
+    undefined,
+    '1 item + 499 parts = 500',
+  );
+  assert.match(
+    cleanDiagram({ v: 1, items: [IMG({ parts: parts(500) })] }).error,
+    /^too many items: 501, limit 500 \(each part of an image counts as an item\)$/,
+  );
+  assert.match(
+    cleanDiagram({
+      v: 1,
+      items: [IMG(), ...Array.from({ length: 499 }, (_, i) => ({ id: `t${i}`, type: 'text', x: 0, y: 0, text: 'a' }))],
+    }).error ?? '',
+    /^$/,
+    'items alone: 500 is fine',
+  );
+  assert.match(
+    cleanDiagram({
+      v: 1,
+      items: [IMG({ parts: parts(250) }), IMG({ id: 'img2', parts: parts(250, (i) => `B/T${i}`) })],
+    }).error,
+    /too many items: 502, limit 500/,
+  );
+  // the same limits as everything else: the diagram size and a part's rules
+  assert.match(
+    cleanDiagram({
+      v: 1,
+      items: [
+        IMG({
+          parts: {
+            a: {
+              bind: {
+                fill: {
+                  tag: 'A/B',
+                  rules: Array.from({ length: 17 }, () => ({ op: 'ge', v: 1, set: { hide: true } })),
+                },
+              },
+            },
+          },
+        }),
+      ],
+    }).error,
+    /^too many rules in item img part a bind\.fill: 17, limit 16$/,
+  );
+});
+
+test('cleanDiagram (#115): partIds keeps only the parts the SVG has, reports the others and does not count their tags', () => {
+  const raw = {
+    v: 1,
+    items: [IMG({ parts: { ...structuredClone(PARTS), ghost: { bind: { fill: { tag: 'PLC1/Ghost' } } } } })],
+  };
+  const calls = [];
+  const r = cleanDiagram(raw, {
+    partIds: (src) => (calls.push(src), new Set(['tank-body', 'valve.1', 'label_1', 'unbound'])),
+  });
+  assert.deepEqual(calls, ['media/pid.svg']);
+  assert.deepEqual(Object.keys(r.diagram.items[0].parts), ['tank-body', 'valve.1', 'label_1']);
+  assert.deepEqual(r.dropped, [{ item: 'img', part: 'ghost' }]);
+  assert.equal(r.tags.includes('PLC1/Ghost'), false);
+  // the file is missing or unreadable (an empty set): every part goes, the image stays
+  const none = cleanDiagram(raw, { partIds: () => new Set() });
+  assert.equal('parts' in none.diagram.items[0], false);
+  assert.equal(none.dropped.length, 4);
+  assert.deepEqual(none.tags, []);
+  // nothing dropped: no `dropped` key; no option: no filtering (the editor's own validation)
+  assert.equal('dropped' in cleanDiagram(ex(), { partIds: () => new Set() }), false);
+  assert.equal('dropped' in cleanDiagram(raw), false);
+  assert.equal(Object.keys(cleanDiagram(raw).diagram.items[0].parts).length, 4);
+});
+
+test('cleanDiagram (#115): hostile __proto__ in parts pollutes nothing', () => {
+  const r = cleanDiagram(
+    JSON.parse(
+      `{"v":1,"items":[{"id":"i","type":"image","src":"media/a.svg","x":0,"y":0,"w":1,"h":1,"parts":{"__proto__":{"bind":{"fill":{"tag":"A/B"}}}}}]}`,
+    ),
+  );
+  assert.match(r.error, /part id/);
+  const ok = cleanDiagram(
+    JSON.parse(
+      `{"v":1,"items":[{"id":"i","type":"image","src":"media/a.svg","x":0,"y":0,"w":1,"h":1,"parts":{"a":{"bind":{"fill":{"tag":"A/B","__proto__":{"polluted":1}}},"__proto__":{"polluted":1}}}}]}`,
+    ),
+  );
+  assert.deepEqual(ok.diagram.items[0].parts, { a: { bind: { fill: { tag: 'A/B' } } } });
+  assert.equal({}.polluted, undefined);
+});
+
+// the runtime: a sanitised file in the media store, a node with parts bound to it
+const fs = require('node:fs');
+const os = require('node:os');
+const pathMod = require('node:path');
+const { sanitizeSvg } = require('../nodes/lib/svg-sanitize');
+let userDir;
+function putSvg(name, svg) {
+  userDir ??= fs.mkdtempSync(pathMod.join(os.tmpdir(), 'tessera-parts-'));
+  RED.settings.userDir = userDir;
+  fs.mkdirSync(pathMod.join(userDir, 'tessera-media'), { recursive: true });
+  fs.writeFileSync(pathMod.join(userDir, 'tessera-media', name), sanitizeSvg(svg));
+}
+after(() => userDir && fs.rmSync(userDir, { recursive: true, force: true }));
+const SVG =
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><g id="tank-body"><rect id="r1" width="5" height="5"/></g><path id="valve.1" d="M0 0"/><text id="label_1">x</text></svg>';
+const withParts = (extra) => ({ ...PARTS, ...extra });
+
+test('node (#115 S6/S9): parts whose id is not in the sanitised media file are dropped, with a warning; their tags are not bound', () => {
+  putSvg('pid.svg', SVG);
+  const n = syn(diagramOf([IMG({ parts: withParts({ ghost: { bind: { fill: { tag: 'PLC1/Ghost' } } } }) })]));
+  const served = hub.widgets.get(n.id).synoptic;
+  assert.deepEqual(Object.keys(JSON.parse(served.json).items[0].parts), ['tank-body', 'valve.1', 'label_1']);
+  assert.equal(bound('PLC1/Ghost'), undefined);
+  assert.ok(bound('PLC1/Level'));
+  assert.equal(n.warnings.length, 1);
+  assert.match(n.warnings[0], /image img: parts dropped, no element with that id in media\/pid\.svg: ghost$/);
+  assert.equal(n.lastStatus, undefined, 'a dropped part is a warning, not an error status');
+  n.emit('close');
+});
+
+test('node (#115): the file is missing (not uploaded yet): the image is served with no parts', () => {
+  const n = syn(diagramOf([IMG({ src: 'media/missing.svg', parts: PARTS })]));
+  const d = JSON.parse(hub.widgets.get(n.id).synoptic.json);
+  assert.equal('parts' in d.items[0], false);
+  assert.match(n.warnings[0], /missing\.svg/);
+  n.emit('close');
+});
+
+test('node (#115): a diagram with no parts reads no file and is served exactly as before', () => {
+  const n = syn(diagramOf([IMG()]));
+  assert.equal(n.warnings, undefined);
+  assert.deepEqual(JSON.parse(hub.widgets.get(n.id).synoptic.json).items[0], IMG());
+  n.emit('close');
+});
+
+test('command on a part (#115 S7): the stored command is sent, with the item and the part; nothing comes from the browser', async () => {
+  putSvg('pid.svg', SVG);
+  await input(tags, { payload: { Open: true } });
+  const n = syn(diagramOf([IMG({ parts: PARTS })]));
+  command(n, { item: 'img/valve.1', value: 'evil', action: 'set', part: 'tank-body' }, 'c9');
+  assert.deepEqual(n.sent, [
+    {
+      payload: { item: 'img', part: 'valve.1', action: 'toggle', value: false },
+      topic: 'plant',
+      _client: { id: 'c9' },
+    },
+  ]);
+  n.emit('close');
+});
+
+test('command on a part (#115): unknown part, part without a command, inherited names and a missing part are refused', () => {
+  putSvg('pid.svg', SVG);
+  const n = syn(diagramOf([IMG({ parts: PARTS })]));
+  for (const part of ['ghost', 'tank-body', 'constructor', '__proto__', 'toString', '', 'valve.1/x', 'valve.1/'])
+    command(n, { item: `img/${part}` });
+  command(n, { item: '/valve.1' });
+  command(n, { item: 'nope/valve.1' });
+  command(n, { item: 'img' }); // the image itself has no command
+  assert.deepEqual(n.sent, []);
+  assert.equal(n.warnings.length, 11);
+  assert.match(n.warnings[0], /command refused \(unknown part\): img\/ghost/);
+  assert.match(n.warnings[1], /command refused \(the part has no command\): img\/tank-body/);
+  assert.match(n.warnings[9], /command refused \(unknown item\): nope\/valve\.1/);
+  assert.match(n.warnings[10], /command refused \(the item has no command\): img$/);
+  n.emit('close');
+});
+
+test('command on a part (#115): a part dropped because the SVG has no such id cannot be commanded', () => {
+  putSvg('pid.svg', SVG);
+  const n = syn(diagramOf([IMG({ parts: withParts({ ghost: { cmd: { action: 'pulse', ms: 10 } } }) })]));
+  command(n, { item: 'img', part: 'ghost' });
+  assert.deepEqual(n.sent, []);
+  n.emit('close');
+});
+
+test('command (#115 preserve): symbols and command buttons work as before; a `/` in the name of one is refused', () => {
+  const n = syn(CMDS);
+  command(n, { item: 'set1', part: 'x', value: 'evil' });
+  assert.equal(n.sent.length, 1);
+  assert.deepEqual(n.sent[0].payload, { item: 'set1', action: 'set', value: 'auto' });
+  command(n, { item: 'set1/x' });
+  command(n, { item: 'tog1/x' });
+  assert.equal(n.sent.length, 1);
+  n.emit('close');
+});

@@ -141,7 +141,7 @@ There is no `tag` property: the tags come from the diagram. Size: 6×4 by defaul
 | `text` | Fixed text | `x`, `y`, `text`; may bind `text` |
 | `value` | A formatted number or text | `x`, `y`; binds `value` |
 | `command` | A button | `x`, `y`, `label`, `cmd` |
-| `image` | A picture of the media library | `src` (`media/<name>`), `x`, `y`, `w`, `h` |
+| `image` | A picture of the media library. If it is an SVG its elements can be bound by id, see [Imported SVG](#imported-svg) | `src` (`media/<name>`), `x`, `y`, `w`, `h`, `parts` |
 
 Every item has an `id` (`[a-z][a-z0-9_-]{0,31}`, unique).
 
@@ -172,6 +172,22 @@ A `symbol` or `command` item with a `cmd` is clickable (a symbol with bound tags
 | `goto` | Nothing: opens the page in `cmd.page` | Browser only |
 
 `cmd.confirm` (text up to 200 characters) asks for confirmation before sending. It is convenience, not security: Tessera has no users yet and `cmd.roles` is reserved. Nothing is written to a device: wire the output to the driver node you trust.
+
+### Imported SVG
+
+An `image` whose `src` is an SVG may carry `parts`, a map from an **element id of the file** to what it binds, so a diagram you already have (Inkscape, draw.io) works without the symbol library:
+
+```json
+{ "id": "pid", "type": "image", "src": "media/plant.svg", "x": 0, "y": 0, "w": 800, "h": 500,
+  "parts": {
+    "tank-1":  { "bind": { "fill": { "tag": "PLC1/Level", "rules": [{ "op": "ge", "v": 90, "set": { "color": "alarm" } }] },
+                           "level": { "tag": "PLC1/Level", "span": [0, 100] } } },
+    "valve-1": { "bind": { "show": { "tag": "PLC1/V1_Open" } },
+                 "cmd": { "action": "toggle", "tag": "PLC1/V1_Open", "confirm": "Move the valve?" } }
+  } }
+```
+
+A part binds `fill`, `stroke` (the colour of the rule that applies), `show` (a boolean), `text`, `rotate` (degrees) and `level` (0–1 by `span`, clips the element from the top), each as in [Bindings](#bindings), and may have a `cmd` ([Commands](#commands)). A part with a command is a button, and its click sends `{ item: 'pid', part: 'valve-1', action, value }`. The runtime keeps only the ids the sanitised file has. Parts count as items toward the 500-item limit. How to prepare the SVG, and the editor's list of elements: [Import an SVG diagram](/tessera/guides/svg-import/).
 
 ### Click action and faceplate
 
@@ -214,7 +230,7 @@ An operator command emits one message on the node's output, with the browser tha
 
 ```js
 {
-  payload: { item: 'pump', action: 'toggle', value: false },
+  payload: { item: 'pump', action: 'toggle', value: false },   // an element of an imported SVG adds `part: '<element id>'`
   topic: 'synoptic',                    // the node's topic
   _client: { id: 'c8f2…' }
 }
@@ -229,7 +245,7 @@ A diagram over a limit is **rejected whole** (a half-drawn plant looks like a no
 | Limit | Value |
 |---|---|
 | Serialized JSON | 256 KB |
-| Items (pipes count) | 500 |
+| Items (pipes count; so does each bound element of an imported SVG) | 500 |
 | Bindings per item / rules per binding | 8 / 16 |
 | Points per pipe | 64 |
 | Distinct tags | 500 |

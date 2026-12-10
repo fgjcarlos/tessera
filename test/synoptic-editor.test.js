@@ -137,5 +137,5 @@ test('U2: the canvas draws on its own (copied pan/zoom): it imports neither the 
   // the hooks the later units use
   for (const hook of ['onedit', 'ondrop', 'overlay', 'selected = $bindable'])
     assert.ok(canvas.includes(hook), `Canvas exposes ${hook}`);
-  assert.match(read('ui/src/builder/synoptic/Editor.svelte'), /<Canvas [^>]*onedit=\{change\}[^>]*bind:selected/);
+  assert.match(read('ui/src/builder/synoptic/Editor.svelte'), /<Canvas\s[^>]*onedit=\{change\}[^>]*bind:selected/);
 });

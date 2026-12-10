@@ -30,6 +30,10 @@ const ACTIONS = ['set', 'toggle', 'pulse', 'goto'];
 const CLICKS = ['auto', 'faceplate', 'command', 'none']; // what a click on a symbol does (#S4); `auto` is the default and is not stored
 // S5: besides these, `click: { page: '<page id>' }` (a symbol or any block that is not a pipe) goes to that page of the dashboard
 const FIXED_BINDS = { pipe: ['flow'], value: ['value'], text: ['text'], command: [], image: [] };
+// #115: an image that is an SVG may bind elements of the file by id (`parts`): colour of the fill or the stroke, `show`
+// (a boolean), the text, a rotation in degrees and a level (0–1, clips the element from the bottom), with a command each.
+export const PART_BINDS = ['fill', 'stroke', 'show', 'text', 'rotate', 'level'];
+export const PART_ID = /^[A-Za-z_][A-Za-z0-9_.-]{0,63}$/; // an XML id the editor can list and a selector-free lookup can find
 
 class DiagramError extends Error {}
 const fail = (m) => {
@@ -128,7 +132,51 @@ function cleanCmd(c, at, tags) {
   return out;
 }
 
-function cleanItem(it, i, tags) {
+// The `bind` of an item or of a part: `fixed` lists the properties it may have (no list: any valid name, a symbol's).
+function cleanBinds(bind, where, who, fixed, tags) {
+  if (!isObj(bind)) fail(`${where}: bind must be an object`);
+  const props = Object.keys(bind);
+  if (props.length > LIMITS.bindings) fail(`too many bindings in ${where}: ${props.length}, limit ${LIMITS.bindings}`);
+  const out = {};
+  for (const p of props) {
+    if (fixed ? !fixed.includes(p) : !NAME.test(p))
+      fail(
+        fixed
+          ? `${who} ${fixed.length ? `binds only ${fixed.join(', ')}` : 'has no bindings'}`
+          : `${where}: bind property "${p.slice(0, 40)}" is not a valid name`,
+      );
+    out[p] = cleanBinding(bind[p], `${where} bind.${p}`, tags);
+  }
+  return out;
+}
+
+// #115: `parts` of an SVG image → the clean ones. With `known` (the ids of the sanitised file, from the runtime) a part
+// that is not one is dropped and reported, and its tags are not counted; every part is validated either way.
+function cleanParts(raw, at, tags, it, ctx) {
+  if (!isObj(raw)) fail(`${at}: parts must be an object`);
+  if (!/\.svg$/i.test(it.src)) fail(`${at}: parts are only for SVG images`);
+  const known = ctx.partIds?.(it.src);
+  const out = {};
+  for (const [id, p] of Object.entries(raw)) {
+    if (!PART_ID.test(id) || id === '__proto__')
+      fail(`${at}: part id "${id.slice(0, 40)}" must match [A-Za-z_][A-Za-z0-9_.-]{0,63}`);
+    if (!isObj(p)) fail(`${at}: part ${id} must be an object`);
+    const own = new Set();
+    const part = {};
+    if (p.bind !== undefined) part.bind = cleanBinds(p.bind, `${at} part ${id}`, `${at}: part ${id}`, PART_BINDS, own);
+    if (p.cmd !== undefined) part.cmd = cleanCmd(p.cmd, `${at} part ${id} cmd`, own);
+    if (part.bind && !Object.keys(part.bind).length) delete part.bind;
+    if (known && !known.has(id)) ctx.dropped.push({ item: it.id, part: id });
+    else if (part.bind || part.cmd) {
+      own.forEach((t) => tags.add(t));
+      out[id] = part;
+      ctx.parts++;
+    }
+  }
+  return out;
+}
+
+function cleanItem(it, i, tags, ctx) {
   if (!isObj(it)) fail(`items[${i}] must be an object`);
   if (typeof it.id !== 'string' || !ID.test(it.id)) fail(`items[${i}].id must match [a-z][a-z0-9_-]{0,31}`);
   const at = `item ${it.id}`;
@@ -175,6 +223,10 @@ function cleanItem(it, i, tags) {
       if (!isMedia(it.src)) fail(`${at}: src must be media/<name>`);
       out.src = it.src;
       wh();
+      if (it.parts !== undefined) {
+        const parts = cleanParts(it.parts, at, tags, it, ctx);
+        if (Object.keys(parts).length) out.parts = parts;
+      }
     }
   }
   if (link)
@@ -182,22 +234,7 @@ function cleanItem(it, i, tags) {
       page: str(it.click.page, `${at}: click.page`, 200).trim() || fail(`${at}: click.page must not be empty`),
     };
   else if (it.click !== undefined && oneOf(it.click, CLICKS, `${at}: click`) !== 'auto') out.click = it.click;
-  if (it.bind !== undefined) {
-    if (!isObj(it.bind)) fail(`${at}: bind must be an object`);
-    const props = Object.keys(it.bind);
-    if (props.length > LIMITS.bindings) fail(`too many bindings in ${at}: ${props.length}, limit ${LIMITS.bindings}`);
-    out.bind = {};
-    for (const p of props) {
-      const fixed = FIXED_BINDS[type];
-      if (fixed ? !fixed.includes(p) : !NAME.test(p))
-        fail(
-          fixed
-            ? `${at}: a ${type} ${fixed.length ? `binds only ${fixed.join(', ')}` : 'has no bindings'}`
-            : `${at}: bind property "${p.slice(0, 40)}" is not a valid name`,
-        );
-      out.bind[p] = cleanBinding(it.bind[p], `${at} bind.${p}`, tags);
-    }
-  }
+  if (it.bind !== undefined) out.bind = cleanBinds(it.bind, at, `${at}: a ${type}`, FIXED_BINDS[type], tags);
   if (it.cmd !== undefined) {
     if (type !== 'symbol' && type !== 'command') fail(`${at}: cmd is only for symbols and commands`);
     out.cmd = cleanCmd(it.cmd, `${at} cmd`, tags);
@@ -223,8 +260,11 @@ function cleanCanvas(c = {}) {
  * The config `diagram` of a synoptic → `{ diagram, tags }` (the clean diagram: known keys only, defaults filled, and the
  * distinct tags of its bindings and commands) or `{ error }` with the reason. Never throws. A new node (undefined, null
  * or {}) is the empty diagram. The size limit is measured on the diagram as stored, before cleaning.
+ * `opts.partIds(src)` (the runtime's, #115) → the Set of element ids of that SVG in the media store: `parts` of an image
+ * that are not in it are dropped, and listed in `dropped` (`[{ item, part }]`, present only when there are some). Without it
+ * nothing is filtered (the builder validates the structure; the file may not be uploaded yet).
  */
-export function cleanDiagram(raw) {
+export function cleanDiagram(raw, opts = {}) {
   try {
     if (raw === undefined || raw === null || (isObj(raw) && !Object.keys(raw).length)) raw = { v: 1 };
     else if (!isObj(raw)) fail('diagram must be an object');
@@ -236,14 +276,23 @@ export function cleanDiagram(raw) {
     if (list.length > LIMITS.items) fail(`too many items: ${list.length}, limit ${LIMITS.items}`);
     const tags = new Set();
     const ids = new Set();
+    const ctx = { partIds: opts.partIds, dropped: [], parts: 0 };
     const items = list.map((it, i) => {
-      const clean = cleanItem(it, i, tags);
+      const clean = cleanItem(it, i, tags, ctx);
       if (ids.has(clean.id)) fail(`duplicate id ${clean.id}`);
       ids.add(clean.id);
       return clean;
     });
+    if (list.length + ctx.parts > LIMITS.items)
+      fail(
+        `too many items: ${list.length + ctx.parts}, limit ${LIMITS.items} (each part of an image counts as an item)`,
+      );
     if (tags.size > LIMITS.tags) fail(`too many tags: ${tags.size}, limit ${LIMITS.tags}`);
-    return { diagram: { v: 1, canvas: cleanCanvas(raw.canvas), items }, tags: [...tags] };
+    return {
+      diagram: { v: 1, canvas: cleanCanvas(raw.canvas), items },
+      tags: [...tags],
+      ...(ctx.dropped.length && { dropped: ctx.dropped }),
+    };
   } catch (err) {
     return { error: err instanceof DiagramError ? err.message : `invalid diagram: ${err.message}` };
   }

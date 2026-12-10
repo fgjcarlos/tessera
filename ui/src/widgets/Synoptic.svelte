@@ -21,13 +21,16 @@
     return diagrams.get(url).catch((e) => (diagrams.delete(url), Promise.reject(e)));
   }
 
-  // State signature B · Rail (#113, S10): its own chunk (code and CSS), requested by the first item that needs it
-  let sigChunk;
-  const loadSig = () => (sigChunk ??= import('./SynopticSignature.svelte').then((m) => m.default));
-
-  // The faceplate of a symbol (S4): its own chunk, requested by the first click (or hover or focus, so it is there by then)
-  let fpChunk;
-  const loadFp = () => (fpChunk ??= import('./SynopticFaceplate.svelte').then((m) => m.default));
+  // Chunks of their own, each requested by the first thing that needs it: the state signature B · Rail (#113, S10: an item
+  // with an alarm, locked…), the faceplate of a symbol (S4: the first click, hover or focus, so it is there by then) and an
+  // imported SVG with bound elements (#115)
+  const lazy = (load) => {
+    let chunk;
+    return () => (chunk ??= load().then((m) => m.default));
+  };
+  const loadSig = lazy(() => import('./SynopticSignature.svelte'));
+  const loadFp = lazy(() => import('./SynopticFaceplate.svelte'));
+  const loadSvg = lazy(() => import('./SynopticSvg.svelte'));
 
   const mediaUrl = (src) => `${base()}media/${encodeURIComponent(src.slice(6))}`;
 
@@ -159,6 +162,10 @@
   $effect(() => {
     if (!Sig && Object.values(sg).some(Boolean)) loadSig().then((c) => (Sig = c));
   });
+  let Svg = $state();
+  $effect(() => {
+    if (!Svg && items.some((it) => it.type === 'image')) loadSvg().then((c) => (Svg = c));
+  });
   // the box of a symbol as drawn: rotated about its center, the rail goes under what the eye sees
   function box(it) {
     const a = ((it.rot || 0) * Math.PI) / 180;
@@ -185,7 +192,6 @@
       loadSymbol(s).then((v) => (syms[s] = v));
     }
   });
-  let broken = $state({});
 
   // Per item root: --sym-state (resolved color), --sym-<prop> (0–1) and is-<prop>, is-blink, is-bad (DESIGN.md §1)
   function style(r) {
@@ -446,20 +452,8 @@
                 >
                   {it.label ?? ''}
                 </text>
-              {:else if it.type === 'image'}
-                {#if broken[it.id]}
-                  <rect class="sy-box" x={it.x} y={it.y} width={it.w} height={it.h} />
-                  <text class="sy-t sy-id" x={it.x + it.w / 2} y={it.y + it.h / 2} text-anchor="middle">{it.src}</text>
-                {:else}
-                  <image
-                    href={mediaUrl(it.src)}
-                    x={it.x}
-                    y={it.y}
-                    width={it.w}
-                    height={it.h}
-                    onerror={() => (broken[it.id] = true)}
-                  />
-                {/if}
+              {:else if it.type === 'image' && Svg}
+                <Svg {it} url={mediaUrl(it.src)} {tags} onrun={run} />
               {/if}
             </g>
             {#if Sig && g && !r.hide}
