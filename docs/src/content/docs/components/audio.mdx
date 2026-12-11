@@ -62,6 +62,8 @@ A one-off sound is **never stored**: a browser that opens or reloads later does 
 
 Pick an *alarm rules* node as **Alarm source** and a priority in **Sound from**. With no wires, every browser then loops the tone of the **most severe unacknowledged active alarm** of that priority or more severe (`critical` for priority 1, `major` for 2, `minor` for 3, `info` for 4) until those alarms are acknowledged — from an [alarm list](/tessera/components/alarms/) bound to the same node, or from the flow — or clear. A browser that connects while an alarm is unacknowledged sounds at once, once its user has enabled sound. `msg.payload` keeps working for one-off sounds on top of it.
 
+A **shelved** alarm (an operator set it aside from the [alarm list](/tessera/components/alarms/#shelving)) does not sound: the loop ignores it, and sounds again if it is unshelved while it is still unacknowledged. Shelving does not acknowledge the alarm.
+
 The source is an *alarm rules* node. An [alarm list](/tessera/components/alarms/) fed by the flow (no **Source**) keeps its alarms in the list itself, so it **cannot** drive the audio widget: use alarm rules, or send the sound yourself with `msg.payload`.
 
 ## Output

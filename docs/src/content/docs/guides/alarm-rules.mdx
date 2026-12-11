@@ -73,7 +73,7 @@ Priority 1–4 becomes the severity of the alarm list: 1 = `critical`, 2 = `majo
 
 ## The output message
 
-Each time an alarm is raised, cleared or acknowledged, the node sends:
+Each time an alarm is raised, cleared, acknowledged, shelved or unshelved, the node sends:
 
 ```json
 {
@@ -93,7 +93,7 @@ Each time an alarm is raised, cleared or acknowledged, the node sends:
 }
 ```
 
-- `state` is `raised`, `cleared` or `acknowledged`.
+- `state` is `raised`, `cleared`, `acknowledged`, `shelved` or `unshelved` (see [Shelving](#shelving)).
 - `value` and `quality` are those of the tag that decided it; for an acknowledgement both are `null`.
 - `ts` is the time in milliseconds. `user` is `null`: who acknowledged will be filled in when users exist.
 - `topic` is the node's **Topic** setting, or the tag name when it is empty.
@@ -110,6 +110,44 @@ A pending on-delay is cancelled when the tag goes `bad` or stale; it starts agai
 
 Quality `uncertain` is judged, and the alarm it raises carries "(uncertain)" in its text. After a redeploy, the value each tag has at that moment is judged at once.
 
+## Shelving
+
+An operator can **shelve** an active alarm for a while from an [alarm list](/tessera/components/alarms/#shelving) bound to the node (ISA-18.2): the list asks for a duration (15 min, 1 h, 4 h or 8 h) and a **reason**. While it is shelved the alarm is shown as shelved in the list, the [audio widget](/tessera/components/audio/) bound to the node does not sound for it and the lists do not count it as unacknowledged. Shelving does not acknowledge it.
+
+Two settings on the node:
+
+| Field | Meaning |
+|---|---|
+| **Shelve roles** | Comma-separated roles, like a page's [roles](/tessera/guides/users-and-roles/). Only users with one of them can shelve and unshelve; empty (default) is anyone who sees the page of the list. Checked on the server, with the user of the browser |
+| **Max shelve** | Hours, 8 by default. The list offers only the durations up to it and a longer request is refused. `0` turns shelving off |
+
+A shelve ends when someone unshelves it in the list, when its time runs out, or when the alarm clears (it then follows its normal life cycle). With **Keep alarms after restart** on, the time is kept: after a restart or a redeploy it is armed again from the stored moment, and one that has already passed is unshelved as soon as the node starts. A request with an empty reason, a duration the node does not offer, an unknown or cleared alarm, or from a user without the role is refused and changes nothing.
+
+Every change is sent from the output and recorded in the list's history. A shelve:
+
+```json
+{
+  "payload": {
+    "tag": "PLC1/Tank1_Level",
+    "rule": "PLC1/Tank1_Level:>90",
+    "state": "shelved",
+    "priority": 1,
+    "severity": "critical",
+    "text": "PLC1/Tank1_Level > 90",
+    "value": null,
+    "quality": null,
+    "ts": 1765290000000,
+    "user": "alice",
+    "reason": "Level sensor drifting, replaced tomorrow",
+    "until": 1765290900000
+  },
+  "topic": "PLC1/Tank1_Level",
+  "_client": { "id": "c7f…", "user": { "name": "alice", "roles": ["ops"] } }
+}
+```
+
+An `unshelved` message has the same fields. Its `reason` is `manual` (someone pressed **Unshelve**, `user` is theirs), `expired` (the time ran out, `user` is `null`, no `_client`) or `cleared` (the alarm cleared while shelved, `user` is `null`). `until` is when the shelve was to end. An alarm list not bound to a rules node offers no shelving.
+
 ## Persistence
 
 The alarms of the node (active and history) are kept across a Node-RED restart, with the same setting as widgets' last values: **Keep alarms after restart** is *Default (dashboard)*, which follows the dashboard's setting, or *Keep* / *Don't keep* for this node. An alarm that was active (a communication alarm too) stays active until the tag's next value clears it. Tag values themselves are not kept, so a rule judges nothing until its tag gets a value after the start.
@@ -122,7 +160,7 @@ Open an [alarm list](/tessera/components/alarms/) and pick the rules node in its
 [tessera-tags] ·· (by name) ·· [tessera-alarm-rules] ·· (Source) ·· [tessera-alarms]
 ```
 
-- **Ack** and **Ack all** in the list go to the rules node. It updates every list bound to it and sends the `acknowledged` message from its output; `user` stays `null` for now.
+- **Ack** and **Ack all** in the list go to the rules node. It updates every list bound to it and sends the `acknowledged` message from its output; `user` stays `null` for now. **Shelve** and **Unshelve** go there too, as [shelving](#shelving).
 - **Messages from the flow to a bound list are ignored**, since the rules node owns the alarms.
 - `maxHistory` stays per list. The rules node keeps the largest of its bound lists (50 when none, at most 1000).
 - Several lists can share one rules node, and the order you deploy them in does not matter.
