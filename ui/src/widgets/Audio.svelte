@@ -111,7 +111,7 @@
   </span>
   <div class="min-w-0 flex-1">
     <div class="truncate text-[12.5px] font-medium text-muted" data-inline="label">{p.label}</div>
-    <div class="a-text truncate" role="status" aria-live="polite">{text}</div>
+    <div class="a-text line-clamp-2" role="status" aria-live="polite">{text}</div>
   </div>
   {#if !unlocked}
     <button type="button" class="a-btn" data-fs onclick={enable}>Enable sound</button>
@@ -164,6 +164,7 @@
   .a-text {
     font-size: 15px;
     font-weight: 600;
+    line-height: 1.25;
     color: var(--fg);
   }
   .a-text::first-letter {
