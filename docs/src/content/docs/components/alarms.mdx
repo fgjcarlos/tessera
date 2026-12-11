@@ -88,6 +88,19 @@ By default your flow feeds the list. Set **Source** to a [`tessera-alarm-rules`]
 - The list keeps nothing of its own: whether the alarms survive a restart is the rules node's setting. Bind two lists (an overview and a detail page) to one node and both stay in step.
 - A **Source** that is not an alarm rules node (deleted, or another type) leaves the list empty, with a warning on the node's status.
 
+## Shelving
+
+With a **Source**, an operator can **shelve** an active alarm: set it aside for a while when it is known and being dealt with (a drifting sensor, equipment under maintenance), with a record of who did it and why. Press **Shelve** on the alarm, pick a duration and write a **reason** (required).
+
+- The durations are fixed: **15 min, 1 h, 4 h, 8 h**. The rules node's **Max shelve** (8 h by default) cuts the list: longer choices are not offered and a request over it is refused.
+- A shelved alarm stays in the list, last, marked **Shelved** with the reason, until when and by whom. It is **not counted** in the severity chips or the *Ack all* button, the [audio widget](/tessera/components/audio/) bound to the same node does not sound for it, and shelving **does not acknowledge** it: when it is unshelved it still needs an **Ack**.
+- It is unshelved with **Unshelve**, when the time runs out, or when the alarm clears (it then follows the normal life cycle: cleared, acknowledged, history).
+- Only users with one of the rules node's **Shelve roles** can shelve and unshelve (empty: anyone who sees the page). The server decides: the list cannot know the user's roles, so the form says which roles are needed and a refused request changes nothing.
+- Every shelve and unshelve is sent from the rules node (`state: 'shelved'` / `'unshelved'`, with `user`, `reason` and `until`) and shown as an entry in the **History** tab. See [Alarm rules](/tessera/guides/alarm-rules/#shelving).
+- A list **without** a Source, fed by the flow, offers no shelving, and neither does one with **Ack** turned off (`ackable: false`): a read-only list neither shelves nor unshelves.
+
+The CSV export holds the alarms; the shelve entries of the history are not in it.
+
 ## Export as CSV
 
 While **Allow CSV export** is on (the default) the header has a download button. It saves the alarms **as shown**: the tab the operator has open (*Active* or *History*), in the order on screen (severity or time) — what they see is what the file holds. The file is built in the browser, with no server round trip, so an operator can attach the shift's alarms to an incident report.

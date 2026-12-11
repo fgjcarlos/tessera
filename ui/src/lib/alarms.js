@@ -20,16 +20,17 @@ export const severity = (id) => SEVERITIES[RANK[id] ?? 1];
 export function sortAlarms(list, by = 'severity') {
   return [...list].sort(
     (a, b) =>
+      Number(!!a.shelved) - Number(!!b.shelved) || // #292: shelved alarms last
       Number(a.ack) - Number(b.ack) ||
       (by === 'severity' ? (RANK[a.severity] ?? 1) - (RANK[b.severity] ?? 1) : 0) ||
       b.time - a.time,
   );
 }
 
-/** Count per severity of the alarms that aren't cleared: { critical: 2, … }. */
+/** Count per severity of the alarms that aren't cleared or shelved (#292): { critical: 2, … }. */
 export function counts(list) {
   const out = Object.fromEntries(SEVERITIES.map((s) => [s.id, 0]));
-  for (const a of list) if (!a.cleared && a.severity in out) out[a.severity]++;
+  for (const a of list) if (!a.cleared && !a.shelved && a.severity in out) out[a.severity]++;
   return out;
 }
 

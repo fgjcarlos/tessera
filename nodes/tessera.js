@@ -118,7 +118,7 @@ module.exports = function (RED) {
         w.node.status(e ? {} : { fill: 'yellow', shape: 'ring', text: 'source is not an alarm rules node' });
         const from = w.def.props.fromPriority;
         const on = (e ? e.state.active : [])
-          .filter((a) => !a.cleared && !a.ack)
+          .filter((a) => !a.cleared && !a.ack && !a.shelved) // a shelved alarm does not sound (#292)
           .map((a) => TONE_OF_PRIORITY.indexOf(a.severity))
           .filter((i) => i >= 0 && i < from);
         const alarm = on.length ? TONE_OF_PRIORITY[Math.min(...on)] : null;

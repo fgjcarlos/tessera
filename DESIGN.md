@@ -669,7 +669,7 @@ Cada activación, normalización y reconocimiento, incluidas las alarmas de comu
 
 ### 6. Fuera de alcance de la primera versión
 
-- shelving (aplazar alarmas)
+- ~~shelving (aplazar alarmas)~~: hecho en #292, ver «Shelving» abajo
 - supresión por grupo
 - análisis de avalanchas de alarmas
 - escalado
@@ -693,6 +693,16 @@ Cada activación, normalización y reconocimiento, incluidas las alarmas de comu
    - varias listas pueden enlazarse a un mismo nodo de reglas;
    - un test e2e.
 4. **Sección de `DESIGN.md` y ejemplos:** un flujo de ejemplo con tags, reglas y la lista de alarmas.
+
+### Shelving (#292, ISA-18.2)
+
+Aplazar una alarma activa durante un tiempo, con motivo y usuario, desde una lista de alarmas enlazada (`source`) a un nodo de reglas. Sin protocolo nuevo: `shelve` / `unshelve` son `event`s de la lista, como `ack`.
+
+- **Petición**: `shelve` con `{ id, minutes, reason }` y `unshelve` con el id. La lista solo manda esto si tiene `source`; el nodo de reglas valida todo y una petición rechazada no cambia nada (estado, salida, contexto guardado): motivo vacío (se recorta, 200 caracteres), `minutes` fuera de 15 / 60 / 240 / 480 o por encima de `shelveMax` (horas, 8 por defecto, 0 = sin shelving), alarma desconocida, ya despejada o ya aplazada, o un usuario sin rol.
+- **Roles**: `shelveRoles` (lista separada por comas, como los roles de una página; vacío = cualquiera que vea la página de la lista). Se comprueba en el servidor con `canSee` (`nodes/lib/access.js`) y el usuario del socket (`hub.clients.get(clientId)?.user`). El navegador no conoce su usuario: la lista solo muestra qué roles hacen falta (`state.shelve = { choices, roles }`).
+- **Estado**: la alarma activa gana `shelved: { time, until, user, reason }` (ausente = no aplazada, así que el estado de 0.11 carga sin cambios). Aplazar no reconoce. El temporizador de `until` se rearma al arrancar desde el valor guardado; uno ya vencido desaplaza al arrancar. Una alarma que se despeja aplazada pierde el aplazamiento y sigue su ciclo normal. «Ack all» no reconoce las aplazadas.
+- **Salida y registro**: `state: 'shelved' | 'unshelved'` con los campos de siempre más `user` (nombre o `null`), `reason` (`manual`, `expired` o `cleared` al desaplazar) y `until`; el historial de la lista recibe una entrada `{ id, kind, severity, text, time, user, reason, until }` por cada cambio.
+- **Efecto**: el widget de audio enlazado y los contadores de la lista ignoran las aplazadas. No hay raíl ni toast de alarmas en el dashboard.
 
 ## Historial de tags (#160)
 

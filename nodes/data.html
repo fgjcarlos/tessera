@@ -218,6 +218,8 @@
       name: { value: '' },
       topic: { value: '' },
       persist: { value: '' },
+      shelveRoles: { value: '' },
+      shelveMax: { value: '8' },
       rules: {
         value: [],
         validate: function (v) {
@@ -233,7 +235,7 @@
     label: function () {
       return this.name || 'alarm rules';
     },
-    outputLabels: ['alarm raised, cleared or acknowledged'],
+    outputLabels: ['alarm raised, cleared, acknowledged, shelved or unshelved'],
     oneditprepare: function () {
       const $list = $('#node-input-rules-list');
       let n = 0; // unique ids for the tag fields: tagField looks its input up by id
@@ -490,6 +492,8 @@
   <div class="form-tips">A tag can have several rules, e.g. <code>&gt; 80</code> priority 3 and <code>&gt; 90</code> priority 1. <b>Limit</b> is a number (not used for <code>true</code> / <code>false</code>); <b>deadband</b> and <b>delay</b> are numbers &ge; 0 (blank = 0). An empty <b>text</b> becomes <code>&lt;tag&gt; &lt;when&gt; &lt;limit&gt;</code>. A row outlined in red is ignored at deploy.</div>
   <div class="form-row"><label for="node-input-topic">Topic</label><input type="text" id="node-input-topic" placeholder="the tag name"></div>
   <div class="form-row"><label for="node-input-persist">Keep alarms after restart</label><select id="node-input-persist" style="width:180px"><option value="">Default (dashboard)</option><option value="yes">Keep</option><option value="no">Don't keep</option></select></div>
+  <div class="form-row"><label for="node-input-shelveRoles">Shelve roles</label><input type="text" id="node-input-shelveRoles" placeholder="empty: anyone who sees the list's page"></div>
+  <div class="form-row"><label for="node-input-shelveMax">Max shelve</label><input type="number" id="node-input-shelveMax" style="width:90px" min="0" step="0.25"> <span style="opacity:.7">hours (the list offers 15 min, 1 h, 4 h and 8 h up to this)</span></div>
 </script>
 
 <script type="text/html" data-help-name="tessera-alarm-rules">
@@ -511,15 +515,22 @@
     <dt>payload <span class="property-type">object</span></dt>
     <dd><code>{ tag, rule, state, priority, severity, text, value, quality, ts, user }</code>, one message each time an alarm changes:
       <ul>
-        <li><code>state</code>: <code>'raised'</code>, <code>'cleared'</code> or <code>'acknowledged'</code></li>
+        <li><code>state</code>: <code>'raised'</code>, <code>'cleared'</code>, <code>'acknowledged'</code>, <code>'shelved'</code> or <code>'unshelved'</code></li>
         <li><code>rule</code>: the rule id</li>
         <li><code>value</code> and <code>quality</code>: the tag's value and quality that decided it (both <code>null</code> for an acknowledgement)</li>
         <li><code>ts</code>: the time in ms; <code>user</code>: <code>null</code> (who acknowledged: not available yet)</li>
+        <li>for <code>'shelved'</code> and <code>'unshelved'</code> (both with <code>value</code> and <code>quality</code> <code>null</code>) the payload also has <code>user</code> (the name of the user, or <code>null</code>), <code>reason</code> and <code>until</code> (when the shelve ends, in ms). An unshelve has the reason <code>'manual'</code> (from the list), <code>'expired'</code> (the time ran out, no user) or <code>'cleared'</code> (the alarm cleared while shelved, no user)</li>
       </ul>
     </dd>
     <dt>topic <span class="property-type">string</span></dt>
     <dd>The node's <b>Topic</b>, or the tag name when it is empty.</dd>
   </dl>
+  <h3>Shelving</h3>
+  <p>An operator can shelve an active alarm from an alarm list whose <b>Source</b> is this node: a duration (15 min, 1 h, 4 h or 8 h) and a reason are required. A shelved alarm is shown as shelved in the list and does not sound on a <i>tessera-audio</i> bound to this node or count as unacknowledged; shelving does not acknowledge it. It is unshelved from the list, when the time runs out (also after a restart when the alarms are kept) or when the alarm clears. Every shelve and unshelve is sent to the output and shown in the list's history.</p>
+  <ul>
+    <li><b>Shelve roles</b>: a comma-separated list; only users that have one of those roles (see <i>Users and roles</i>) can shelve and unshelve. Empty: anyone who sees the page of the list. Roles that name no role (e.g. <code>, ,</code>) mean nobody. The server checks it, whatever the browser shows.</li>
+    <li><b>Max shelve</b>: hours, 8 by default. The list offers only the durations up to it, and a longer request is refused. 0 turns shelving off.</li>
+  </ul>
   <h3>Details</h3>
   <p>A tag with <code>bad</code> quality (or one that went stale: <i>No data</i>) is not judged: its alarms keep their state. It raises one communication alarm instead, <code>&lt;tag&gt;:comm</code> with priority 2 and the text "<i>tag</i>: bad quality" or "<i>tag</i>: no data", cleared by the next value that is not bad. A pending on-delay is cancelled and starts again with the next value. <code>uncertain</code> quality is judged, with "(uncertain)" in the alarm text. After a redeploy the current value of each tag is judged at once.</p>
   <p>The alarms (active and history, the shape the alarm list uses) are kept across a Node-RED restart like a widget's last value: <b>Keep alarms after restart</b> is <i>Default (dashboard)</i>, which follows the setting of the dashboard, or <i>Keep</i> / <i>Don't keep</i> for this node. An alarm that was active stays active after a restart.</p>

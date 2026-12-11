@@ -5,6 +5,7 @@
 const { isDeepStrictEqual } = require('node:util');
 const tessera = require('./lib/hub');
 const historyStores = require('./lib/history-store');
+const access = require('./lib/access'); // #84 roles: who may shelve (#292)
 
 // ------------------------------------------------------------ alarm list
 // Alarms follow the usual HMI life cycle (ISA-18.2): raised → acknowledged
@@ -13,6 +14,11 @@ const historyStores = require('./lib/history-store');
 // history. Pure functions, exported for the tests.
 const SEVERITIES = ['critical', 'major', 'minor', 'info'];
 const MAX_ACTIVE = 1000;
+const SHELVE_CHOICES = [15, 60, 240, 480]; // minutes (#292): the only durations a list offers; a rules node's shelveMax cuts them
+const SHELVE_REASON_MAX = 200;
+const MAX_TIMER_MS = 2 ** 31 - 1; // a longer setTimeout fires at once: a far expiry waits in steps
+// a stored shelve is data from disk: whatever is not a finite time is no time
+const finiteOrNull = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 
 function toTime(v) {
   if (v === undefined || v === null || v === '') return null;
@@ -31,6 +37,7 @@ function applyAlarms(state, payload, { maxHistory = 50, now = Date.now() } = {})
     active.splice(active.indexOf(a), 1);
     history = [a, ...history].slice(0, maxHistory);
   };
+  const addToHistory = (entry) => (history = [entry, ...history].slice(0, maxHistory));
   const items = Array.isArray(payload) ? payload : [payload];
   for (const m of items) {
     if (!m || typeof m !== 'object' || m.id === undefined || m.id === null || m.id === '') continue;
@@ -40,6 +47,11 @@ function applyAlarms(state, payload, { maxHistory = 50, now = Date.now() } = {})
       if (!a || a.cleared) continue;
       a.cleared = true;
       a.clearTime = toTime(m.time) || now;
+      if (a.shelved) {
+        // #292: an alarm that clears while shelved follows its normal lifecycle; its shelve ends
+        addToHistory(shelfEntry(a, 'unshelved', { ...a.shelved, user: null, reason: 'cleared' }, now));
+        delete a.shelved;
+      }
       if (a.ack) toHistory(a);
     } else if (m.ack === true && m.text === undefined && m.severity === undefined) {
       if (!a || a.ack) continue;
@@ -69,9 +81,49 @@ function applyAlarms(state, payload, { maxHistory = 50, now = Date.now() } = {})
   return { active, history };
 }
 
-/** Acknowledges one alarm (id) or every unacknowledged one ('*'). Returns { state, acked }. */
+// A shelve/unshelve entry of the history (#292): it names the alarm and who, why and until when.
+const shelfEntry = (a, kind, { user, reason, until }, now) => ({
+  id: a.id,
+  kind,
+  severity: a.severity,
+  text: a.text,
+  time: now,
+  user: user ?? null,
+  reason: reason ?? null,
+  until: finiteOrNull(until),
+});
+
+/** Shelves one active alarm (#292) until `until`: { state } or null when there is no such alarm, or it is cleared or shelved. */
+function shelveAlarm(state, id, { until, reason, user }, { maxHistory = 50, now = Date.now() } = {}) {
+  const a = state.active.find((x) => x.id === id);
+  if (!a || a.cleared || a.shelved) return null;
+  const shelved = { time: now, until, user, reason };
+  return {
+    state: {
+      active: state.active.map((x) => (x === a ? { ...a, shelved } : x)),
+      history: [shelfEntry(a, 'shelved', shelved, now), ...state.history].slice(0, maxHistory),
+    },
+  };
+}
+
+/** Takes the shelve off an alarm (#292): { state } or null when it is not shelved. `reason` is 'manual' or 'expired'. */
+function unshelveAlarm(state, id, { user, reason }, { maxHistory = 50, now = Date.now() } = {}) {
+  const a = state.active.find((x) => x.id === id && x.shelved);
+  if (!a) return null;
+  const { shelved, ...rest } = a;
+  return {
+    state: {
+      active: state.active.map((x) => (x === a ? rest : x)),
+      history: [shelfEntry(a, 'unshelved', { ...shelved, user, reason }, now), ...state.history].slice(0, maxHistory),
+    },
+  };
+}
+
+/** Acknowledges one alarm (id) or every unacknowledged one ('*', shelved ones apart: they are out of sight). Returns { state, acked }. */
 function ackAlarms(state, which, { maxHistory = 50, now = Date.now() } = {}) {
-  const ids = state.active.filter((a) => !a.ack && (which === '*' || a.id === String(which))).map((a) => a.id);
+  const ids = state.active
+    .filter((a) => !a.ack && (which === '*' ? !a.shelved : a.id === String(which)))
+    .map((a) => a.id);
   const next = applyAlarms(
     state,
     ids.map((id) => ({ id, ack: true })),
@@ -198,6 +250,17 @@ module.exports = function (RED) {
         `tessera-alarm-rules: ${rejected.length} rule${rejected.length > 1 ? 's' : ''} ignored (row ${rejected[0].row}: ${rejected[0].reason})`,
       );
     const byId = new Map(rules.map((r) => [r.id, r]));
+    // #292: what a bound list may offer. shelveMax is in hours (blank or invalid: 8); the choices are the fixed ones up to it
+    const maxHours = ruleNumber(config.shelveMax, 8);
+    const shelveRoles = access.pageRoles(config.shelveRoles);
+    // roles that name nobody (`', ,'`, `5`) leave no choice: nobody may shelve, so the list offers nothing
+    const offer = {
+      choices:
+        access.restricts(shelveRoles) && !shelveRoles.length
+          ? []
+          : SHELVE_CHOICES.filter((m) => m <= (maxHours >= 0 ? maxHours : 8) * 60),
+      roles: [...shelveRoles],
+    };
     const byTag = new Map();
     for (const r of rules) byTag.set(r.tag, [...(byTag.get(r.tag) || []), r]);
     // #264: the largest maxHistory of the alarm lists bound to this node (their Source), at most 1000
@@ -240,22 +303,50 @@ module.exports = function (RED) {
     if (orphans.length) persistSoon(); // the silent clear is kept even if nothing else changes
     const showStatus = () => {
       const n = state.active.filter((a) => !a.cleared).length;
+      const shelved = state.active.filter((a) => a.shelved).length;
       node.status(
         n
-          ? { fill: 'red', shape: 'dot', text: `${n} active` }
+          ? { fill: 'red', shape: 'dot', text: `${n} active${shelved ? `, ${shelved} shelved` : ''}` }
           : { fill: 'green', shape: 'ring', text: `${rules.length} rules, none active` },
       );
     };
-    const entry = { state };
+    const entry = { state, offer };
     // each bound list shows the state again; a bound tessera-audio (#287) learns what is unacknowledged
     const notify = () => bound('alarms', 'audio').forEach((w) => w.sync());
-    const apply = (payload) => {
-      state = entry.state = applyAlarms(state, payload, { maxHistory: cap() });
+    const commit = (next) => {
+      state = entry.state = next;
       persistSoon();
       showStatus();
       notify();
     };
-    const out = (r, what, value, quality, clientId, text = r.text) =>
+    const shelfTimers = new Map(); // alarm id -> the timer of its expiry (#292)
+    const stopShelf = (id) => {
+      clearTimeout(shelfTimers.get(id));
+      shelfTimers.delete(id);
+    };
+    const apply = (payload) => {
+      const shelved = state.active.filter((a) => a.shelved);
+      commit(applyAlarms(state, payload, { maxHistory: cap() }));
+      for (const a of shelved) {
+        if (state.active.some((x) => x.id === a.id && x.shelved)) continue;
+        stopShelf(a.id); // it cleared: its shelve ended with it
+        out(ruleOf(a), 'unshelved', null, null, null, a.text, {
+          user: null,
+          reason: 'cleared',
+          until: finiteOrNull(a.shelved.until),
+        });
+      }
+    };
+    // a removed rule's alarm: its id `<tag>:<when><limit>` still names the tag (a limit has no ':')
+    const ruleOf = (a) =>
+      byId.get(a.id) || {
+        tag: a.id.slice(0, a.id.lastIndexOf(':')),
+        id: a.id,
+        priority: SEVERITIES.indexOf(a.severity) + 1,
+        severity: a.severity,
+        text: a.text,
+      };
+    const out = (r, what, value, quality, clientId, text = r.text, extra) =>
       node.send({
         payload: {
           tag: r.tag,
@@ -268,6 +359,7 @@ module.exports = function (RED) {
           quality,
           ts: Date.now(),
           user: null, // who acknowledged: #84
+          ...extra, // shelved / unshelved (#292): user, reason, until
         },
         topic: config.topic || r.tag,
         ...(clientId ? { _client: hub.clientRef(clientId) } : {}),
@@ -328,29 +420,64 @@ module.exports = function (RED) {
     entry.ack = (which, clientId) => {
       const { state: next, acked } = ackAlarms(state, which, { maxHistory: cap() });
       if (!acked.length) return 0;
-      state = entry.state = next;
-      persistSoon();
-      showStatus();
-      notify();
-      for (const a of acked) {
-        // a removed rule's alarm: its id `<tag>:<when><limit>` still names the tag (a limit has no ':')
-        const r = byId.get(a.id) || {
-          tag: a.id.slice(0, a.id.lastIndexOf(':')),
-          id: a.id,
-          priority: SEVERITIES.indexOf(a.severity) + 1,
-          severity: a.severity,
-          text: a.text,
-        };
-        out(r, 'acknowledged', null, null, clientId, a.text);
-      }
+      commit(next);
+      for (const a of acked) out(ruleOf(a), 'acknowledged', null, null, clientId, a.text);
       return acked.length;
     };
+
+    // Shelving (#292, ISA-18.2) from a bound alarm list. Every request is checked here, whatever the browser showed: the
+    // role (shelveRoles, with the connecting user), the reason, the duration and the alarm. A refused one changes nothing.
+    const mayShelve = (clientId) => access.canSee(hub.clients.get(clientId)?.user, shelveRoles);
+    const userOf = (clientId) => hub.clients.get(clientId)?.user?.name ?? null;
+    const unshelve = (id, reason, user, clientId) => {
+      const a = state.active.find((x) => x.id === id && x.shelved);
+      const next = a && unshelveAlarm(state, id, { user, reason }, { maxHistory: cap() });
+      if (!next) return false;
+      stopShelf(id);
+      commit(next.state);
+      out(ruleOf(a), 'unshelved', null, null, clientId, a.text, { user, reason, until: finiteOrNull(a.shelved.until) });
+      return true;
+    };
+    const armShelf = (id, until) => {
+      const t = setTimeout(
+        () => {
+          shelfTimers.delete(id);
+          try {
+            if (until > Date.now()) return armShelf(id, until); // woke early (a far expiry, or the timer is a ms short)
+            unshelve(id, 'expired', null);
+          } catch (err) {
+            node.error(err); // a timer is outside any input handler: a failure here must not crash the runtime
+          }
+        },
+        Math.min(Math.max(0, until - Date.now()), MAX_TIMER_MS),
+      );
+      t.unref();
+      shelfTimers.set(id, t);
+    };
+    entry.shelve = (id, minutes, reason, clientId) => {
+      const text = typeof reason === 'string' ? reason.trim().slice(0, SHELVE_REASON_MAX) : '';
+      if (!text || !offer.choices.includes(minutes) || !mayShelve(clientId)) return false;
+      const now = Date.now();
+      const user = userOf(clientId);
+      const until = now + minutes * 60000;
+      const next =
+        typeof id === 'string' && shelveAlarm(state, id, { until, reason: text, user }, { maxHistory: cap(), now });
+      if (!next) return false;
+      commit(next.state);
+      armShelf(id, until);
+      const a = state.active.find((x) => x.id === id);
+      out(ruleOf(a), 'shelved', null, null, clientId, a.text, { user, reason: text, until });
+      return true;
+    };
+    entry.unshelve = (id, clientId) => mayShelve(clientId) && unshelve(id, 'manual', userOf(clientId), clientId);
 
     hub.alarmRules.set(node.id, entry);
     for (const name of byTag.keys()) {
       if (!hub.tagWatchers.has(name)) hub.tagWatchers.set(name, new Set());
       hub.tagWatchers.get(name).add(judgeTag);
     }
+    // a persisted shelve is armed again from its stored time; one already past unshelves as soon as the node is up
+    for (const a of state.active) if (a.shelved && !a.cleared) armShelf(a.id, Number(a.shelved.until) || 0);
     showStatus();
     notify(); // lists deployed before this node (or while it was redeployed) pick it up
     // a tag that has a value already (a redeploy) is judged now; after a restart the table is empty: no judgement yet
@@ -361,6 +488,7 @@ module.exports = function (RED) {
 
     node.on('close', (removed, done) => {
       for (const timer of pending.values()) clearTimeout(timer);
+      for (const timer of shelfTimers.values()) clearTimeout(timer);
       for (const name of byTag.keys()) {
         const set = hub.tagWatchers.get(name);
         set.delete(judgeTag);
@@ -674,7 +802,7 @@ module.exports = function (RED) {
         w.node.status(e ? {} : { fill: 'yellow', shape: 'ring', text: 'source is not an alarm rules node' });
         w.setState(
           e
-            ? { active: e.state.active, history: e.state.history.slice(0, w.def.props.maxHistory) }
+            ? { active: e.state.active, history: e.state.history.slice(0, w.def.props.maxHistory), shelve: e.offer }
             : { active: [], history: [] },
         );
       };
@@ -689,6 +817,15 @@ module.exports = function (RED) {
       w.setState(applyAlarms(w.state, msg.payload, { maxHistory: w.def.props.maxHistory }), msg);
     },
     event(ev, value, w, clientId) {
+      if (ev === 'shelve' || ev === 'unshelve') {
+        // #292: only a list bound to a rules node shelves, and a read-only one (ackable off) does not, like Ack;
+        // the rules node checks the user and the request
+        const e = w.def.props.ackable && w.config.source && hub.alarmRules.get(w.config.source);
+        if (!e) return;
+        if (ev === 'shelve') e.shelve(value?.id, value?.minutes, value?.reason, clientId);
+        else e.unshelve(value, clientId);
+        return;
+      }
       if (ev !== 'ack' || !w.def.props.ackable || value === undefined || value === null) return;
       if (w.config.source) {
         // the rules node owns the alarms: it updates every bound list and emits the acknowledge
@@ -705,6 +842,6 @@ module.exports = function (RED) {
 };
 
 // For tests.
-module.exports.alarms = { applyAlarms, ackAlarms, SEVERITIES };
+module.exports.alarms = { applyAlarms, ackAlarms, shelveAlarm, unshelveAlarm, SEVERITIES };
 module.exports.rules = { cleanRules, judge };
 module.exports.history = { cleanRows };

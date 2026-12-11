@@ -14,10 +14,32 @@
   const by = $derived(sortBy ?? p.sort ?? 'severity');
   const shown = $derived(tab === 'active' ? sortAlarms(active, by) : history);
   const n = $derived(counts(active));
-  const unacked = $derived(active.filter((a) => !a.ack).length);
+  const unacked = $derived(active.filter((a) => !a.ack && !a.shelved).length);
+  const shelvedN = $derived(active.filter((a) => a.shelved).length);
   const showHistory = $derived(p.maxHistory !== 0);
 
   const ack = (id) => p.ackable !== false && !p.disabled && emit(w.id, 'ack', id);
+
+  // #292: shelving needs a list bound to a rules node (it sends `shelve`: the durations its node allows) and, like Ack, not read-only. The browser
+  // does not know the user's roles: the server decides, and the form says who may.
+  const shelve = $derived(p.ackable !== false && w.state?.shelve?.choices?.length ? w.state.shelve : null);
+  const mins = (m) => (m < 60 ? `${m} min` : `${m / 60} h`);
+  let shelving = $state(null); // id of the alarm whose form is open
+  let minutes = $state(15);
+  let reason = $state('');
+  const openShelve = (a) => {
+    shelving = a.id;
+    minutes = shelve.choices[0];
+    reason = '';
+  };
+  const sendShelve = (e) => {
+    e.preventDefault();
+    const r = reason.trim();
+    if (!r || shelving === null || p.disabled) return;
+    emit(w.id, 'shelve', { id: shelving, minutes, reason: r });
+    shelving = null;
+  };
+  const unshelve = (id) => !p.disabled && emit(w.id, 'unshelve', id);
 
   // #252 (design note on #90): the alarms as shown — current tab, current order — saved as CSV in the browser.
   // The helpers are imported on click (their own chunks, never the core or this widget's budget). Only a failed
@@ -39,7 +61,7 @@
         return;
       }
       try {
-        const { columns, rows } = build.alarmsCsv(shown);
+        const { columns, rows } = build.alarmsCsv(shown.filter((a) => !a.kind)); // the alarms, not the shelve entries
         csv.download(csv.filename(w), columns, rows);
         emit(w.id, 'export', { count: rows.length });
       } catch (e) {
@@ -66,6 +88,9 @@
           </span>
         {/if}
       {/each}
+      {#if shelvedN}
+        <span class="count shelved-n" title="{shelvedN} shelved"><Icon name="bell-off" size={12} />{shelvedN}</span>
+      {/if}
       {#if !active.length}
         <span class="count ok"><Icon name="circle-check" size={12} />All clear</span>
       {/if}
@@ -125,32 +150,62 @@
   </header>
 
   <ul class="list" aria-label={tab === 'active' ? 'Active alarms' : 'Alarm history'}>
-    {#each shown as a (a.id + ':' + a.time)}
+    {#each shown as a (a.id + ':' + a.time + (a.kind ?? ''))}
       {@const s = severity(a.severity)}
       <li
         class="row"
-        class:unacked={tab === 'active' && !a.ack}
-        class:blink={tab === 'active' && !a.ack && !a.cleared && a.severity === 'critical' && p.blink !== false}
-        class:past={tab === 'history' || a.cleared}
+        class:unacked={tab === 'active' && !a.ack && !a.shelved}
+        class:blink={tab === 'active' &&
+          !a.ack &&
+          !a.cleared &&
+          !a.shelved &&
+          a.severity === 'critical' &&
+          p.blink !== false}
+        class:past={tab === 'history' || a.cleared || a.shelved}
         style:--t={s.tone}
       >
-        <span class="sev" title={s.label}><Icon name={s.icon} size={17} /></span>
+        <span class="sev" title={a.kind ? `${a.kind}` : s.label}>
+          <Icon name={a.kind ? (a.kind === 'shelved' ? 'bell-off' : 'bell') : s.icon} size={17} />
+        </span>
         <div class="main">
-          <span class="text">{a.text}</span>
+          <span class="text">{a.kind ? `${a.kind === 'shelved' ? 'Shelved' : 'Unshelved'}: ${a.text}` : a.text}</span>
           <span class="meta">
             <span class="id">{a.id}</span>
             <span>{alarmTime(a.time)}</span>
+            {#if a.kind}
+              {#if a.kind === 'shelved'}<span>until {alarmTime(a.until)}</span>{/if}
+              <span>{a.user ? `by ${a.user}` : 'no user'}</span>
+              <span class="reason">{a.reason}</span>
+            {/if}
             {#if a.cleared}
               <span>cleared after {duration(a.clearTime - a.time)}</span>
             {/if}
             {#if a.ack && a.ackTime}<span>ack {alarmTime(a.ackTime)}</span>{/if}
+            {#if a.shelved}
+              <span>until {alarmTime(a.shelved.until)}</span>
+              <span>{a.shelved.user ? `by ${a.shelved.user}` : 'no user'}</span>
+              <span class="reason">{a.shelved.reason}</span>
+            {/if}
           </span>
         </div>
         {#if tab === 'active'}
           {#if a.cleared && !a.ack}
             <span class="badge">Cleared</span>
           {/if}
-          {#if !a.ack && p.ackable !== false}
+          {#if a.shelved}
+            <span class="badge"><Icon name="bell-off" size={12} />Shelved</span>
+            {#if shelve}
+              <button class="ack" onclick={() => unshelve(a.id)} disabled={p.disabled} aria-label="Unshelve {a.text}">
+                Unshelve
+              </button>
+            {/if}
+          {:else if !a.cleared && shelve}
+            <button class="ack" onclick={() => openShelve(a)} disabled={p.disabled} aria-label="Shelve {a.text}">
+              <Icon name="bell-off" size={14} />Shelve
+            </button>
+          {/if}
+          <!-- a shelved alarm has no Ack button until it is unshelved -->
+          {#if !a.shelved && !a.ack && p.ackable !== false}
             <button class="ack" onclick={() => ack(a.id)} disabled={p.disabled} aria-label="Acknowledge {a.text}">
               Ack
             </button>
@@ -159,6 +214,27 @@
           {/if}
         {/if}
       </li>
+      {#if tab === 'active' && shelving === a.id && shelve}
+        <li class="shelf-form">
+          <form onsubmit={sendShelve} aria-label="Shelve {a.text}">
+            <label>
+              <span>For</span>
+              <select bind:value={minutes} aria-label="Shelve for">
+                {#each shelve.choices as m (m)}<option value={m}>{mins(m)}</option>{/each}
+              </select>
+            </label>
+            <label class="grow">
+              <span>Reason</span>
+              <input type="text" bind:value={reason} maxlength="200" required aria-label="Reason" />
+            </label>
+            <button class="ack" type="submit" disabled={!reason.trim()}>Shelve</button>
+            <button class="ack cancel" type="button" onclick={() => (shelving = null)}>Cancel</button>
+            {#if shelve.roles.length}
+              <span class="hint">Only users with the role {shelve.roles.join(', ')} can shelve.</span>
+            {/if}
+          </form>
+        </li>
+      {/if}
     {:else}
       <li class="h-full min-h-[120px] flex flex-col items-center justify-center gap-2 text-[13px] text-faint">
         {#if tab === 'active'}
@@ -304,8 +380,52 @@
   .ack:hover:not(:disabled) {
     background: color-mix(in srgb, var(--t, var(--accent)) 22%, transparent);
   }
-  .ack.all {
+  .ack.all,
+  .ack.cancel {
     --t: var(--accent);
+  }
+  .count.shelved-n {
+    --t: var(--muted);
+  }
+  .reason {
+    color: var(--muted);
+  }
+  .shelf-form {
+    padding: 8px 14px 10px 16px;
+    border-bottom: 1px solid var(--line);
+    background: var(--surface-2);
+  }
+  .shelf-form form {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 8px 10px;
+  }
+  .shelf-form label {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .shelf-form label.grow {
+    flex: 1;
+    min-width: 160px;
+  }
+  .shelf-form select,
+  .shelf-form input {
+    height: 30px;
+    padding: 0 8px;
+    border-radius: var(--r-8);
+    border: 1px solid var(--line-strong);
+    background: var(--surface);
+    color: var(--fg);
+    font-size: 13px;
+  }
+  .shelf-form .hint {
+    flex-basis: 100%;
+    font-size: 12px;
+    color: var(--faint);
   }
   .ack:disabled {
     opacity: 0.45;
