@@ -16,6 +16,13 @@
   const n = $derived(counts(active));
   const unacked = $derived(active.filter((a) => !a.ack && !a.shelved).length);
   const shelvedN = $derived(active.filter((a) => a.shelved).length);
+  // #292, #294: the entries of the history that are not an alarm
+  const KINDS = {
+    shelved: { label: 'Shelved', icon: 'bell-off' },
+    unshelved: { label: 'Unshelved', icon: 'bell' },
+    escalated: { label: 'Escalated', icon: 'chevrons-up' },
+  };
+  const kindOf = (k) => KINDS[k] ?? KINDS.unshelved;
   const showHistory = $derived(p.maxHistory !== 0);
 
   const ack = (id) => p.ackable !== false && !p.disabled && emit(w.id, 'ack', id);
@@ -150,7 +157,7 @@
   </header>
 
   <ul class="list" aria-label={tab === 'active' ? 'Active alarms' : 'Alarm history'}>
-    {#each shown as a (a.id + ':' + a.time + (a.kind ?? ''))}
+    {#each shown as a (a.id + ':' + a.time + (a.kind ?? '') + (a.level ?? ''))}
       {@const s = severity(a.severity)}
       <li
         class="row"
@@ -165,14 +172,17 @@
         style:--t={s.tone}
       >
         <span class="sev" title={a.kind ? `${a.kind}` : s.label}>
-          <Icon name={a.kind ? (a.kind === 'shelved' ? 'bell-off' : 'bell') : s.icon} size={17} />
+          <Icon name={a.kind ? kindOf(a.kind).icon : s.icon} size={17} />
         </span>
         <div class="main">
-          <span class="text">{a.kind ? `${a.kind === 'shelved' ? 'Shelved' : 'Unshelved'}: ${a.text}` : a.text}</span>
+          <span class="text">{a.kind ? `${kindOf(a.kind).label}: ${a.text}` : a.text}</span>
           <span class="meta">
             <span class="id">{a.id}</span>
             <span>{alarmTime(a.time)}</span>
-            {#if a.kind}
+            {#if a.kind === 'escalated'}
+              <span>level {a.level}</span>
+              <span>after {a.elapsed} min</span>
+            {:else if a.kind}
               {#if a.kind === 'shelved'}<span>until {alarmTime(a.until)}</span>{/if}
               <span>{a.user ? `by ${a.user}` : 'no user'}</span>
               <span class="reason">{a.reason}</span>
@@ -189,6 +199,12 @@
           </span>
         </div>
         {#if tab === 'active'}
+          {#if a.level}
+            <!-- #294: the level an unacknowledged alarm reached; it stays until the alarm is gone -->
+            <span class="badge esc" title="Escalated to level {a.level}">
+              <Icon name="chevrons-up" size={12} />Level {a.level}
+            </span>
+          {/if}
           {#if a.cleared && !a.ack}
             <span class="badge">Cleared</span>
           {/if}
@@ -523,6 +539,10 @@
     font-size: 11.5px;
     font-weight: 600;
     color: var(--muted);
+  }
+  .badge.esc {
+    border-color: color-mix(in srgb, var(--alarm) 45%, transparent);
+    color: var(--alarm);
   }
   .badge.done {
     border-color: transparent;
