@@ -9,6 +9,7 @@
   import {
     play,
     unlock,
+    onState,
     isTone,
     clampRepeat,
     clampVolume,
@@ -42,10 +43,12 @@
       });
     };
     for (const e of ['click', 'keydown']) addEventListener(e, first, true);
+    const off = onState((ok) => (unlocked = ok)); // suspended later: the hint comes back
     const sync = () => ((until = silencedUntil()), (now = Date.now()));
     addEventListener(SILENCE_EVENT, sync);
     addEventListener('storage', sync);
     return () => {
+      off();
       for (const e of ['click', 'keydown']) removeEventListener(e, first, true);
       removeEventListener(SILENCE_EVENT, sync);
       removeEventListener('storage', sync);
@@ -81,6 +84,12 @@
       if (c.stop || !unlocked || quiet || typeof c.sound !== 'string') return;
       stopOne = play(c.sound, { repeat: clampRepeat(c.repeat), volume: vol });
     });
+  });
+  // silence or mute cuts what is playing now, not only what starts later (the alarm loop stops through `sounding`)
+  $effect(() => {
+    if (!quiet && unlocked) return;
+    stopOne?.();
+    stopOne = null;
   });
 
   const text = $derived(

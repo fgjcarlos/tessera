@@ -8,7 +8,7 @@ import Demo from '../../../components/Demo.svelte';
 
 Plays a sound in every browser that has the dashboard open: a **one-off sound** when your flow sends a message, and an **alarm loop** that sounds while there are unacknowledged alarms. The tones are generated in the browser (Web Audio): no audio files, no CDN, they work offline.
 
-Browsers only play sound after a click or key press on the page, so the tile shows **Enable sound** until then. Click it (or anywhere on the page) and the demo below starts to sound: a critical alarm that comes and goes, and a chime.
+Browsers only play sound after a click or key press on the page, so the tile shows **Enable sound** until then (and again if the browser later suspends audio, for example in a background tab). Click it (or anywhere on the page) and the demo below starts to sound: a critical alarm that comes and goes, and a chime.
 
 ### Alarm loop
 

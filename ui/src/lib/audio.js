@@ -31,10 +31,19 @@ export const clampVolume = (v) =>
   Number.isFinite(Number(v)) && v !== '' && v !== null ? Math.min(1, Math.max(0, Number(v))) : 1;
 
 let ctx;
+const watchers = new Set();
+/** Calls `fn(true | false)` when the context starts or stops being able to play (a backgrounded tab, Safari's interruption). */
+export function onState(fn) {
+  watchers.add(fn);
+  return () => watchers.delete(fn);
+}
 /** Creates (once) and resumes the AudioContext; resolves true when it can play. Call it from a user gesture. */
 export async function unlock() {
   try {
-    ctx ??= new (window.AudioContext || window.webkitAudioContext)();
+    if (!ctx) {
+      ctx = new (window.AudioContext || window.webkitAudioContext)();
+      ctx.onstatechange = () => watchers.forEach((fn) => fn(ctx.state === 'running'));
+    }
     await ctx.resume();
   } catch {
     return false;
@@ -70,6 +79,7 @@ export function play(sound, { repeat = 1, volume = 1 } = {}) {
   let master;
   let n = 0;
   if (isTone(sound)) {
+    ctx.resume().catch(() => {}); // it may have been suspended since the unlock; the tone waits for it
     master = ctx.createGain();
     master.gain.value = volume;
     master.connect(ctx.destination);

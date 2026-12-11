@@ -56,3 +56,41 @@ test('S6: the silence is kept per dashboard path in localStorage, expires, and c
     delete globalThis.location;
   }
 });
+
+test('S7: the browser may suspend the audio later; watchers hear it and a play resumes the context first', async () => {
+  let ctx;
+  class FakeCtx {
+    constructor() {
+      Object.assign(this, { state: 'suspended', currentTime: 0, destination: {}, resumes: 0 });
+      ctx = this;
+    }
+    async resume() {
+      this.resumes++;
+      this.state = 'running';
+      this.onstatechange?.();
+    }
+    createGain() {
+      return { gain: { setValueAtTime() {}, linearRampToValueAtTime() {} }, connect: (n) => n, disconnect() {} };
+    }
+    createOscillator() {
+      return { frequency: {}, connect: (n) => n, start() {}, stop() {} };
+    }
+  }
+  globalThis.window = { AudioContext: FakeCtx };
+  try {
+    const { unlock, onState, play } = await load();
+    const heard = [];
+    const off = onState((ok) => heard.push(ok));
+    assert.equal(await unlock(), true);
+    assert.deepEqual(heard, [true]);
+    ctx.state = 'interrupted'; // backgrounded tab, Safari interruption
+    ctx.onstatechange();
+    assert.deepEqual(heard, [true, false], 'the tile is told it cannot play');
+    const resumes = ctx.resumes;
+    play('critical')(); // the next play asks the browser to resume
+    assert.equal(ctx.resumes, resumes + 1);
+    off();
+  } finally {
+    delete globalThis.window;
+  }
+});
