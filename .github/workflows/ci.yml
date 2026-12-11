@@ -59,7 +59,8 @@ jobs:
       - name: Build dashboard app
         run: npm run build
       - name: Install Chromium
-        run: npx playwright install --with-deps chromium
+        # Some runner images start without the Ubuntu apt mirrors now and then (apt exits 100 on missing fonts): retry
+        run: for i in 1 2 3; do npx playwright install --with-deps chromium && exit 0; sleep 15; done; exit 1
       - name: End-to-end tests
         run: npm run e2e -- --shard=${{ matrix.shard }}/4
       - name: Upload screenshots and traces

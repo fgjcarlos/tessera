@@ -10,21 +10,30 @@ async function openTesseraSidebar(editor) {
     b.click(),
   );
   await editor.goto('/');
-  // The editor resets the sidebar while it loads (and show() throws before the tab exists):
-  // wait for the loading overlay to go away, then show the tab.
+  // The editor shows its first sidebar tab when its load ends, in the step that reveals the header toolbar (hidden
+  // until then on Node-RED 4 and 5; the loading overlay is no sign, it is also hidden before the load starts).
   await editor.waitForFunction(
-    () => window.RED?.sidebar && !document.querySelector('#red-ui-loading-progress')?.offsetParent,
+    () => window.RED?.sidebar && !!document.querySelector('.red-ui-header-toolbar')?.offsetParent,
   );
-  // Then retry show() until the tab is registered (it throws before) and its content is visible.
+  // Then show() it until the tab is registered (it throws before) and its content stays visible for 2 s: Node-RED
+  // (seen on 4) switches the sidebar back to Info once more after its load, and a row checked by text is still in
+  // the hidden tab, so a later click waits on a button that never shows (#319).
   await editor
-    .waitForFunction(() => {
-      try {
-        RED.sidebar.show('tessera');
-      } catch {
-        return false;
-      }
-      return !!document.querySelector('.tessera-sidebar')?.offsetParent;
-    })
+    .waitForFunction(
+      () => {
+        if (!document.querySelector('.tessera-sidebar')?.offsetParent) {
+          window.__tesseraShownAt = 0;
+          try {
+            RED.sidebar.show('tessera');
+          } catch {}
+          return false;
+        }
+        window.__tesseraShownAt ||= Date.now();
+        return Date.now() - window.__tesseraShownAt >= 2000;
+      },
+      null,
+      { polling: 100 },
+    )
     .catch((e) => {
       throw new Error(`The Tessera sidebar tab never showed in the Node-RED editor: ${e.message}`);
     });
