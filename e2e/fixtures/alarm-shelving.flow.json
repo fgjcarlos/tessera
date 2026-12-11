@@ -90,5 +90,48 @@
     "x": 640,
     "y": 100,
     "wires": [[]]
+  },
+  {
+    "id": "e2e_shelf_ops_rules",
+    "type": "tessera-alarm-rules",
+    "z": "e2e_shelf_tab",
+    "name": "E2E ops shelving rules",
+    "topic": "",
+    "persist": "no",
+    "shelveRoles": "ops",
+    "shelveMax": "1",
+    "rules": [
+      {
+        "tag": "E2ESHELF/Level",
+        "when": ">",
+        "limit": 90,
+        "deadband": 0,
+        "onDelay": 0,
+        "priority": 1,
+        "text": "E2E ops high"
+      }
+    ],
+    "x": 420,
+    "y": 220,
+    "wires": [[]]
+  },
+  {
+    "id": "e2e_shelf_ops_list",
+    "type": "tessera-alarms",
+    "z": "e2e_shelf_tab",
+    "name": "",
+    "page": "e2e_shelf_page",
+    "order": 1,
+    "col": 0,
+    "row": 5,
+    "width": 12,
+    "height": 5,
+    "region": "main",
+    "label": "Ops list (needs the role ops)",
+    "source": "e2e_shelf_ops_rules",
+    "maxHistory": 10,
+    "x": 640,
+    "y": 220,
+    "wires": [[]]
   }
 ]
