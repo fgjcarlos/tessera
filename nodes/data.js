@@ -16,6 +16,7 @@ const SEVERITIES = ['critical', 'major', 'minor', 'info'];
 const MAX_ACTIVE = 1000;
 const SHELVE_CHOICES = [15, 60, 240, 480]; // minutes (#292): the only durations a list offers; a rules node's shelveMax cuts them
 const SHELVE_REASON_MAX = 200;
+const ESCALATION_LEVELS = 3; // #294: at most 3 levels of escalation per priority
 const MAX_TIMER_MS = 2 ** 31 - 1; // a longer setTimeout fires at once: a far expiry waits in steps
 // a stored shelve is data from disk: whatever is not a finite time is no time
 const finiteOrNull = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
@@ -106,17 +107,50 @@ function shelveAlarm(state, id, { until, reason, user }, { maxHistory = 50, now 
   };
 }
 
-/** Takes the shelve off an alarm (#292): { state } or null when it is not shelved. `reason` is 'manual' or 'expired'. */
-function unshelveAlarm(state, id, { user, reason }, { maxHistory = 50, now = Date.now() } = {}) {
+// the ms a shelve held by `now`: it never counts past its `until` (a shelve that ended while Node-RED was down)
+const heldMs = ({ time, until }, now) =>
+  Math.max(0, Math.min(now, finiteOrNull(until) ?? now) - (finiteOrNull(time) ?? now));
+
+/**
+ * Takes the shelve off an alarm (#292): { state } or null when it is not shelved. `reason` is 'manual' or 'expired'.
+ * `count` (an alarm that escalates, #294) adds the time it was shelved to `shelvedMs`: that time does not count.
+ */
+function unshelveAlarm(state, id, { user, reason }, { maxHistory = 50, now = Date.now(), count = false } = {}) {
   const a = state.active.find((x) => x.id === id && x.shelved);
   if (!a) return null;
   const { shelved, ...rest } = a;
+  if (count) rest.shelvedMs = (finiteOrNull(a.shelvedMs) ?? 0) + heldMs(shelved, now);
   return {
     state: {
       active: state.active.map((x) => (x === a ? rest : x)),
       history: [shelfEntry(a, 'unshelved', { ...shelved, user, reason }, now), ...state.history].slice(0, maxHistory),
     },
   };
+}
+
+/** Escalates one alarm (#294) to `level` after `elapsed` minutes: the new state, with the entry in the history. */
+function escalateAlarm(state, id, level, elapsed, { maxHistory = 50, now = Date.now() } = {}) {
+  const a = state.active.find((x) => x.id === id);
+  const entry = { id, kind: 'escalated', severity: a.severity, text: a.text, time: now, level, elapsed };
+  return {
+    active: state.active.map((x) => (x === a ? { ...a, level } : x)),
+    history: [entry, ...state.history].slice(0, maxHistory),
+  };
+}
+
+/**
+ * The escalation levels of one priority as the editor saves them (#294): up to 3 strictly increasing positive numbers of
+ * minutes since the alarm was raised, as text ("5, 15, 30") or one number. Blank → no levels; → { minutes } or { error }.
+ */
+function cleanEscalation(v) {
+  if (v === undefined || v === null || (typeof v === 'string' && v.trim() === '')) return { minutes: [] };
+  const parts = typeof v === 'number' ? [v] : typeof v === 'string' ? v.split(',').map((x) => x.trim()) : null;
+  const minutes = parts?.map((x) => (typeof x === 'number' ? x : x === '' ? NaN : Number(x)));
+  if (!minutes?.every((m) => Number.isFinite(m) && m > 0))
+    return { error: 'the levels are not positive numbers of minutes' };
+  if (minutes.length > ESCALATION_LEVELS) return { error: `more than ${ESCALATION_LEVELS} levels` };
+  if (minutes.some((m, i) => i && m <= minutes[i - 1])) return { error: 'the levels are not increasing' };
+  return { minutes };
 }
 
 /** Acknowledges one alarm (id) or every unacknowledged one ('*', shelved ones apart: they are out of sight). Returns { state, acked }. */
@@ -250,6 +284,13 @@ module.exports = function (RED) {
         `tessera-alarm-rules: ${rejected.length} rule${rejected.length > 1 ? 's' : ''} ignored (row ${rejected[0].row}: ${rejected[0].reason})`,
       );
     const byId = new Map(rules.map((r) => [r.id, r]));
+    // #294: per priority, the ms after the alarm was raised at which each level is due; an invalid list gives none
+    const escLevels = {};
+    for (const p of [1, 2, 3, 4]) {
+      const { minutes, error } = cleanEscalation(config[`escalateP${p}`]);
+      if (error) node.warn(`tessera-alarm-rules: escalation of priority ${p} ignored (${error})`);
+      else if (minutes.length) escLevels[p] = minutes.map((m) => Math.round(m * 60000));
+    }
     // #292: what a bound list may offer. shelveMax is in hours (blank or invalid: 8); the choices are the fixed ones up to it
     const maxHours = ruleNumber(config.shelveMax, 8);
     const shelveRoles = access.pageRoles(config.shelveRoles);
@@ -318,8 +359,10 @@ module.exports = function (RED) {
       persistSoon();
       showStatus();
       notify();
+      syncEsc(); // an ack, a clear, a shelve or a re-raise changes what is due
     };
     const shelfTimers = new Map(); // alarm id -> the timer of its expiry (#292)
+    const escTimers = new Map(); // alarm id -> { t, key }: the timer of its next level (#294)
     const stopShelf = (id) => {
       clearTimeout(shelfTimers.get(id));
       shelfTimers.delete(id);
@@ -337,6 +380,60 @@ module.exports = function (RED) {
         });
       }
     };
+    // Escalation (#294): the time counts while the alarm is active, unacknowledged and not shelved. The count is
+    // time - shelvedMs, so it survives a restart with the alarm; level is how far it got. syncEsc arms one timer per
+    // alarm for its next level, and re-arms it whenever what is due changes.
+    const levelOf = (a) => (Number.isInteger(a.level) && a.level > 0 ? a.level : 0);
+    const levelsFor = (a) => escLevels[ruleOf(a).priority] || [];
+    const nextDue = (a) => {
+      const time = finiteOrNull(a.time);
+      if (a.cleared || a.ack || a.shelved || time === null || levelOf(a) >= levelsFor(a).length) return null;
+      return time + (finiteOrNull(a.shelvedMs) ?? 0) + levelsFor(a)[levelOf(a)];
+    };
+    const escalate = (id) => {
+      const a = state.active.find((x) => x.id === id);
+      const now = Date.now();
+      if (!a || !(nextDue(a) <= now)) return;
+      const counted = now - a.time - (finiteOrNull(a.shelvedMs) ?? 0);
+      // after a restart (or a late timer) several levels may be past: only the highest reached is escalated
+      const level = levelsFor(a).filter((ms) => counted >= ms).length;
+      const elapsed = Math.round(counted / 600) / 100; // minutes, 2 decimals
+      commit(escalateAlarm(state, id, level, elapsed, { maxHistory: cap(), now }));
+      out(ruleOf(a), 'escalated', null, null, null, a.text, { level, elapsed });
+    };
+    const armEsc = (id, key, due) => {
+      const t = setTimeout(
+        () => {
+          escTimers.delete(id);
+          try {
+            if (due > Date.now()) return armEsc(id, key, due); // woke early (a far level, or the timer is a ms short)
+            escalate(id);
+          } catch (err) {
+            node.error(err); // a timer is outside any input handler: a failure here must not crash the runtime
+          }
+        },
+        Math.min(Math.max(0, due - Date.now()), MAX_TIMER_MS),
+      );
+      t.unref();
+      escTimers.set(id, { t, key });
+    };
+    function syncEsc() {
+      const live = new Set();
+      for (const a of state.active) {
+        const due = nextDue(a);
+        if (due === null) continue;
+        live.add(a.id);
+        const key = `${a.time}:${levelOf(a)}:${due}`;
+        if (escTimers.get(a.id)?.key === key) continue;
+        clearTimeout(escTimers.get(a.id)?.t);
+        armEsc(a.id, key, due);
+      }
+      for (const [id, e] of escTimers)
+        if (!live.has(id)) {
+          clearTimeout(e.t);
+          escTimers.delete(id);
+        }
+    }
     // a removed rule's alarm: its id `<tag>:<when><limit>` still names the tag (a limit has no ':')
     const ruleOf = (a) =>
       byId.get(a.id) || {
@@ -431,7 +528,8 @@ module.exports = function (RED) {
     const userOf = (clientId) => hub.clients.get(clientId)?.user?.name ?? null;
     const unshelve = (id, reason, user, clientId) => {
       const a = state.active.find((x) => x.id === id && x.shelved);
-      const next = a && unshelveAlarm(state, id, { user, reason }, { maxHistory: cap() });
+      const next =
+        a && unshelveAlarm(state, id, { user, reason }, { maxHistory: cap(), count: levelsFor(a).length > 0 });
       if (!next) return false;
       stopShelf(id);
       commit(next.state);
@@ -478,6 +576,7 @@ module.exports = function (RED) {
     }
     // a persisted shelve is armed again from its stored time; one already past unshelves as soon as the node is up
     for (const a of state.active) if (a.shelved && !a.cleared) armShelf(a.id, Number(a.shelved.until) || 0);
+    syncEsc(); // a persisted alarm's next level is armed again; levels passed while down escalate as soon as the node is up
     showStatus();
     notify(); // lists deployed before this node (or while it was redeployed) pick it up
     // a tag that has a value already (a redeploy) is judged now; after a restart the table is empty: no judgement yet
@@ -489,6 +588,7 @@ module.exports = function (RED) {
     node.on('close', (removed, done) => {
       for (const timer of pending.values()) clearTimeout(timer);
       for (const timer of shelfTimers.values()) clearTimeout(timer);
+      for (const { t } of escTimers.values()) clearTimeout(t);
       for (const name of byTag.keys()) {
         const set = hub.tagWatchers.get(name);
         set.delete(judgeTag);
@@ -842,6 +942,6 @@ module.exports = function (RED) {
 };
 
 // For tests.
-module.exports.alarms = { applyAlarms, ackAlarms, shelveAlarm, unshelveAlarm, SEVERITIES };
-module.exports.rules = { cleanRules, judge };
+module.exports.alarms = { applyAlarms, ackAlarms, shelveAlarm, unshelveAlarm, escalateAlarm, SEVERITIES };
+module.exports.rules = { cleanRules, judge, cleanEscalation };
 module.exports.history = { cleanRows };
