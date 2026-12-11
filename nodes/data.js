@@ -407,7 +407,8 @@ module.exports = function (RED) {
     const escalate = (id) => {
       const a = state.active.find((x) => x.id === id);
       const now = Date.now();
-      if (!a || !(nextDue(a) <= now)) return;
+      const due = a && nextDue(a);
+      if (due == null || !(due <= now)) return; // null: cleared, acknowledged or shelved (null <= now is true in JS)
       const counted = now - a.time - heldClamp(a.shelvedMs, a, now);
       // after a restart (or a late timer) several levels may be past: only the highest reached is escalated
       const level = levelsFor(a).filter((ms) => counted >= ms).length;
