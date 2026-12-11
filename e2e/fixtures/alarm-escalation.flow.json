@@ -149,7 +149,7 @@
     "region": "main",
     "label": "Escalation list",
     "source": "e2e_esc_rules",
-    "maxHistory": 10,
+    "maxHistory": 100,
     "x": 640,
     "y": 100,
     "wires": [[]]

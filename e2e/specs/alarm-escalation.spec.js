@@ -3,7 +3,7 @@
 // Priority 2 ("slow") goes 0.03 min then 0.3 min (18 s): the test that acknowledges after level 1 has time to do so
 // and to wait past level 2's moment without racing it.
 // Fixture: e2e/fixtures/alarm-escalation.flow.json. The spec only injects values (it changes no flow); the shared
-// Node-RED may hold an alarm from a retry, so each run starts clean.
+// Node-RED may hold an alarm from a retry, so each run starts clean; the history keeps earlier runs (maxHistory 100).
 const { test, expect } = require('@playwright/test');
 
 const inject = async (request, id) => expect((await request.post(`/inject/${id}`)).ok()).toBe(true);
@@ -25,6 +25,11 @@ test('an unacknowledged alarm shows its level in the list as it escalates, and t
   request,
 }) => {
   const list = await start(page, request);
+  // the history keeps the entries of an earlier run or retry: count what this run adds
+  const escalated = list.getByText('Escalated: E2E esc high');
+  await list.getByRole('button', { name: 'History' }).click();
+  const before = await escalated.count();
+  await list.getByRole('button', { name: /^Active/ }).click();
   await inject(request, 'e2e_esc_high');
   await expect(list.getByText('E2E esc high')).toBeVisible();
   await expect(list.getByText('Level 1', { exact: true })).toBeVisible();
@@ -32,8 +37,8 @@ test('an unacknowledged alarm shows its level in the list as it escalates, and t
   await expect(list.getByText('Level 1', { exact: true })).toHaveCount(0); // the badge shows the current level
 
   await list.getByRole('button', { name: 'History' }).click();
-  await expect(list.getByText('Escalated: E2E esc high')).toHaveCount(2);
-  await expect(list.getByText('after 0.1 min')).toBeVisible();
+  await expect(escalated).toHaveCount(before + 2);
+  await expect(list.getByText('after 0.1 min').first()).toBeVisible();
   await list.getByRole('button', { name: /^Active/ }).click();
 
   // restore: back to normal clears it; acknowledge the cleared one
