@@ -108,6 +108,10 @@ function shelveAlarm(state, id, { until, reason, user }, { maxHistory = 50, now 
 }
 
 // the ms a shelve held by `now`: it never counts past its `until` (a shelve that ended while Node-RED was down)
+// escalation counters are data from disk (#294): the time held is within the alarm's life, the level is 1-3 or none
+const validLevel = (l) => Number.isInteger(l) && l >= 1 && l <= ESCALATION_LEVELS;
+const heldClamp = (ms, a, now) =>
+  Math.min(Math.max(finiteOrNull(ms) ?? 0, 0), Math.max(0, now - (finiteOrNull(a.time) ?? now)));
 const heldMs = ({ time, until }, now) =>
   Math.max(0, Math.min(now, finiteOrNull(until) ?? now) - (finiteOrNull(time) ?? now));
 
@@ -119,7 +123,7 @@ function unshelveAlarm(state, id, { user, reason }, { maxHistory = 50, now = Dat
   const a = state.active.find((x) => x.id === id && x.shelved);
   if (!a) return null;
   const { shelved, ...rest } = a;
-  if (count) rest.shelvedMs = (finiteOrNull(a.shelvedMs) ?? 0) + heldMs(shelved, now);
+  if (count) rest.shelvedMs = heldClamp((finiteOrNull(a.shelvedMs) ?? 0) + heldMs(shelved, now), a, now);
   return {
     state: {
       active: state.active.map((x) => (x === a ? rest : x)),
@@ -322,7 +326,17 @@ module.exports = function (RED) {
     let state = { active: [], history: [] };
     if (persist) {
       const saved = ctx.get('state');
-      if (saved && Array.isArray(saved.active) && Array.isArray(saved.history)) state = saved;
+      if (saved && Array.isArray(saved.active) && Array.isArray(saved.history)) {
+        const now = Date.now();
+        const sane = (a) => {
+          if (!a || typeof a !== 'object' || !('level' in a || 'shelvedMs' in a)) return a;
+          const next = { ...a };
+          if ('level' in next && !validLevel(next.level)) delete next.level;
+          if ('shelvedMs' in next) next.shelvedMs = heldClamp(next.shelvedMs, next, now);
+          return isDeepStrictEqual(next, a) ? a : next;
+        };
+        state = { ...saved, active: saved.active.map(sane) };
+      }
     }
     // a restored alarm whose rule is gone could never clear: it clears now, silently (still to be acknowledged).
     // A communication alarm (#263) belongs to a tag: it is kept while the tag has rules here.
@@ -383,18 +397,18 @@ module.exports = function (RED) {
     // Escalation (#294): the time counts while the alarm is active, unacknowledged and not shelved. The count is
     // time - shelvedMs, so it survives a restart with the alarm; level is how far it got. syncEsc arms one timer per
     // alarm for its next level, and re-arms it whenever what is due changes.
-    const levelOf = (a) => (Number.isInteger(a.level) && a.level > 0 ? a.level : 0);
+    const levelOf = (a) => (validLevel(a.level) ? a.level : 0);
     const levelsFor = (a) => escLevels[ruleOf(a).priority] || [];
     const nextDue = (a) => {
       const time = finiteOrNull(a.time);
       if (a.cleared || a.ack || a.shelved || time === null || levelOf(a) >= levelsFor(a).length) return null;
-      return time + (finiteOrNull(a.shelvedMs) ?? 0) + levelsFor(a)[levelOf(a)];
+      return time + heldClamp(a.shelvedMs, a, Date.now()) + levelsFor(a)[levelOf(a)];
     };
     const escalate = (id) => {
       const a = state.active.find((x) => x.id === id);
       const now = Date.now();
       if (!a || !(nextDue(a) <= now)) return;
-      const counted = now - a.time - (finiteOrNull(a.shelvedMs) ?? 0);
+      const counted = now - a.time - heldClamp(a.shelvedMs, a, now);
       // after a restart (or a late timer) several levels may be past: only the highest reached is escalated
       const level = levelsFor(a).filter((ms) => counted >= ms).length;
       const elapsed = Math.round(counted / 600) / 100; // minutes, 2 decimals
@@ -425,7 +439,7 @@ module.exports = function (RED) {
         live.add(a.id);
         const key = `${a.time}:${levelOf(a)}:${due}`;
         if (escTimers.get(a.id)?.key === key) continue;
-        clearTimeout(escTimers.get(a.id)?.t);
+        if (escTimers.has(a.id)) clearTimeout(escTimers.get(a.id).t);
         armEsc(a.id, key, due);
       }
       for (const [id, e] of escTimers)

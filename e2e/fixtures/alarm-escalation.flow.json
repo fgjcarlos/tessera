@@ -61,6 +61,44 @@
     "wires": [["e2e_esc_tags"]]
   },
   {
+    "id": "e2e_esc_slow_high",
+    "type": "inject",
+    "z": "e2e_esc_tab",
+    "name": "Slow 95",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "payload": "{\"Slow\":95}",
+    "payloadType": "json",
+    "x": 140,
+    "y": 180,
+    "wires": [["e2e_esc_tags"]]
+  },
+  {
+    "id": "e2e_esc_slow_low",
+    "type": "inject",
+    "z": "e2e_esc_tab",
+    "name": "Slow 10",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "payload": "{\"Slow\":10}",
+    "payloadType": "json",
+    "x": 140,
+    "y": 220,
+    "wires": [["e2e_esc_tags"]]
+  },
+  {
     "id": "e2e_esc_rules",
     "type": "tessera-alarm-rules",
     "z": "e2e_esc_tab",
@@ -78,13 +116,22 @@
         "onDelay": 0,
         "priority": 1,
         "text": "E2E esc high"
+      },
+      {
+        "tag": "E2EESC/Slow",
+        "when": ">",
+        "limit": 90,
+        "deadband": 0,
+        "onDelay": 0,
+        "priority": 2,
+        "text": "E2E esc slow"
       }
     ],
     "x": 420,
     "y": 160,
     "wires": [[]],
     "escalateP1": "0.03, 0.1",
-    "escalateP2": "",
+    "escalateP2": "0.03, 0.3",
     "escalateP3": "",
     "escalateP4": ""
   },

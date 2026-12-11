@@ -578,3 +578,183 @@ test('S7: a flow-fed list gets no escalation; the audio widget bound to the node
     for (const x of [a, flow, l, n]) await close(x, true);
   });
 });
+
+// ---------------------------------------------------------------- fix round: stored counters, comm alarms, edited config
+const seed = (id, records) =>
+  contexts.set(
+    id,
+    new Map([['state', { active: records.map((r) => ({ ...legacyRecord(r.name), ...r.extra })), history: [] }]]),
+  );
+
+test('S2/S6: a stored shelvedMs that is negative, not a number or longer than the alarm has lived is clamped: no level before the real age, elapsed never above it', async () => {
+  const cases = [
+    ['-1e15', -1e15, T0 + 5 * MIN, 5], // counts as nothing held
+    ['not a number', 'abc', T0 + 5 * MIN, 5],
+    ['NaN', NaN, T0 + 5 * MIN, 5],
+    ['longer than its life', 1e15, T0 + 7 * MIN, 5], // all of its 2 min of life held: counts from the start
+  ];
+  for (const [what, shelvedMs, at, elapsed] of cases) {
+    await mocked(T0, async () => {
+      const id = `es-n${++seq}`;
+      const name = `N${seq}`;
+      seed(id, [{ name, extra: { shelvedMs } }]);
+      hub.tags.delete(`ES/${name}`);
+      mock.timers.tick(2 * MIN); // the alarm is 2 min old when the node starts
+      const n = rules({ id, persist: 'yes', escalateP1: '5', rules: [rule(name)] });
+      mock.timers.tick(0);
+      assert.equal(n.sent.length, 0, `${what}: nothing at the start`);
+      const held = engine(n).state.active[0].shelvedMs;
+      assert.ok(held >= 0 && held <= 2 * MIN, `${what}: held ${held} is within the alarm's life`);
+      mock.timers.tick(at - Date.now() - 1);
+      assert.equal(n.sent.length, 0, `${what}: not before ${(at - T0) / MIN} min`);
+      mock.timers.tick(1);
+      assert.deepEqual(levelsOf(n), [[1, elapsed]], what);
+      assert.ok(n.sent[0].payload.elapsed * MIN <= Date.now() - T0, `${what}: elapsed is within the real age`);
+      assert.equal(n.sent[0].payload.ts, at);
+      await close(n, true);
+    });
+  }
+});
+
+test('S2/S6: a shelve of an alarm with a stored shelvedMs that is odd never counts more than the alarm has lived', async () => {
+  await mocked(T0, async () => {
+    seed('es-o', [{ name: 'O', extra: { shelvedMs: -1e15 } }]);
+    hub.tags.delete('ES/O');
+    const n = rules({ id: 'es-o', persist: 'yes', escalateP1: '5, 15', rules: [rule('O')] });
+    const l = list({ source: 'es-o' });
+    mock.timers.tick(MIN);
+    shelve(l, idOf('O'), 15); // held 15 min
+    mock.timers.tick(15 * MIN);
+    const { shelvedMs } = engine(n).state.active[0];
+    assert.equal(shelvedMs, 15 * MIN, 'the bad stored value counted as 0');
+    mock.timers.tick(4 * MIN - 1); // 1 + 4 = 5 min counted at the next ms
+    assert.equal(escalations(n).length, 0);
+    mock.timers.tick(1);
+    assert.deepEqual(levelsOf(n), [[1, 5]]);
+    for (const x of [l, n]) await close(x, true);
+  });
+});
+
+test('S2/S3: a communication alarm escalates with the config of priority 2: tag, rule <tag>:comm, priority 2, level 1, once', async () => {
+  await mocked(T0, async () => {
+    const n = rules({ id: 'es-p', escalateP2: '5', rules: [rule('P')] }); // the rule itself is priority 1: no levels
+    hub.setTag('ES/P', 1, 'bad', 0, 'test');
+    assert.deepEqual(kinds(n), ['raised']);
+    assert.equal(n.sent[0].payload.rule, 'ES/P:comm');
+    mock.timers.tick(5 * MIN - 1);
+    assert.equal(escalations(n).length, 0);
+    mock.timers.tick(1);
+    assert.deepEqual(n.sent.at(-1).payload, {
+      tag: 'ES/P',
+      rule: 'ES/P:comm',
+      state: 'escalated',
+      priority: 2,
+      severity: 'major',
+      text: 'ES/P: bad quality',
+      value: null,
+      quality: null,
+      ts: T0 + 5 * MIN,
+      user: null,
+      level: 1,
+      elapsed: 5,
+    });
+    mock.timers.tick(100 * MIN);
+    assert.equal(escalations(n).length, 1);
+    assert.equal(engine(n).state.active[0].level, 1);
+    await close(n, true);
+  });
+});
+
+test('S6: config edited between deploys: fewer levels stop at what the alarm reached, a new time applies to the next level, no config sends nothing', async () => {
+  await mocked(T0, async () => {
+    const deploy = (id, escalateP1) =>
+      rules({ id, persist: 'yes', escalateP1, rules: [rule(id.replace('es-', '').toUpperCase())] });
+    const redeploy = async (n, id, escalateP1) => {
+      await close(n);
+      hub.tags.delete(`ES/${id.replace('es-', '').toUpperCase()}`);
+      return deploy(id, escalateP1);
+    };
+    // fewer levels: the alarm is at level 2, the new list has 1 (and then 2)
+    let a = deploy('es-q1', '5, 15, 30');
+    tag('ES/Q1', 5);
+    mock.timers.tick(5 * MIN);
+    mock.timers.tick(10 * MIN);
+    assert.deepEqual(levelsOf(a), [
+      [1, 5],
+      [2, 15],
+    ]);
+    a = await redeploy(a, 'es-q1', '5');
+    mock.timers.tick(0);
+    mock.timers.tick(100 * MIN);
+    assert.equal(a.sent.length, 0, 'level 2 is past the only level now');
+    assert.equal(engine(a).state.active[0].level, 2);
+    a = await redeploy(a, 'es-q1', '5, 15');
+    mock.timers.tick(100 * MIN);
+    assert.equal(a.sent.length, 0);
+    await close(a, true);
+
+    // another time: the alarm is at level 1 and its next level moves from minute 15 to minute 20
+    let b = deploy('es-q2', '5, 15');
+    tag('ES/Q2', 5);
+    mock.timers.tick(5 * MIN);
+    assert.deepEqual(levelsOf(b), [[1, 5]]);
+    b = await redeploy(b, 'es-q2', '5, 20');
+    mock.timers.tick(15 * MIN - 1); // minute 20 of the alarm: 5 + 15 - 1
+    mock.timers.tick(0);
+    assert.equal(b.sent.length, 0, 'not at the old time');
+    mock.timers.tick(1);
+    assert.deepEqual(levelsOf(b), [[2, 20]]);
+    await close(b, true);
+
+    // config removed: nothing is sent, nothing throws, and the level reached stays on the alarm
+    let c = deploy('es-q3', '5, 15');
+    tag('ES/Q3', 5);
+    mock.timers.tick(5 * MIN);
+    c = await redeploy(c, 'es-q3', '');
+    mock.timers.tick(0);
+    mock.timers.tick(100 * MIN);
+    assert.equal(c.sent.length, 0);
+    assert.equal(engine(c).state.active[0].level, 1);
+    assert.equal(c.warnings, undefined);
+    await close(c, true);
+  });
+});
+
+test('S4/S6: a stored level that is not an integer from 1 to 3 never reaches the list and throws nothing; levels 1-3 are sent once each', async () => {
+  await mocked(T0, async () => {
+    const odd = ['2', -1, 1e9, 1.5, null, 'abc', 0, 4, {}];
+    const records = [
+      ...odd.map((level, i) => ({ name: `R${i}`, extra: { level } })),
+      { name: 'RV', extra: { level: 2 } },
+    ];
+    seed('es-r', records);
+    const all = records.map((r) => r.name);
+    for (const x of all) hub.tags.delete(`ES/${x}`);
+    const l = list({ source: 'es-r' }); // first: a list may clear a timer handle of an earlier test's mock session
+    const n = rules({ id: 'es-r', persist: 'yes', escalateP1: '5, 15, 30', rules: all.map((x) => rule(x)) });
+    const levels = () => view(l).active.map((a) => a.level);
+    assert.deepEqual(levels(), [...odd.map(() => undefined), 2], 'only a valid level is shown');
+    assert.deepEqual(view(l).active, engine(n).state.active);
+    mock.timers.tick(5 * MIN);
+    mock.timers.tick(10 * MIN);
+    mock.timers.tick(15 * MIN);
+    mock.timers.tick(600 * MIN);
+    const sent = escalations(n).map((m) => `${m.payload.tag}:${m.payload.level}`);
+    assert.equal(new Set(sent).size, sent.length, 'each level once');
+    for (const m of escalations(n)) assert.ok([1, 2, 3].includes(m.payload.level));
+    for (let i = 0; i < odd.length; i++)
+      assert.deepEqual(
+        sent.filter((x) => x.startsWith(`ES/R${i}:`)),
+        [`ES/R${i}:1`, `ES/R${i}:2`, `ES/R${i}:3`],
+        `R${i} escalates from 0`,
+      );
+    assert.deepEqual(
+      sent.filter((x) => x.startsWith('ES/RV:')),
+      ['ES/RV:3'],
+      'the valid level 2 goes on to 3',
+    );
+    assert.deepEqual(levels(), [...odd.map(() => 3), 3]);
+    for (const x of [l, n]) await close(x, true);
+    for (const rec of stored(n).active) assert.ok(rec.level === 3);
+  });
+});
