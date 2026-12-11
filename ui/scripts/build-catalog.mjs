@@ -157,7 +157,7 @@ export async function buildCatalog() {
     },
     app: {
       node: 'tessera-base',
-      note: 'one per Node-RED instance: the dashboard app, served at /<path>/',
+      note: 'the dashboard app, served at /<path>/; one per dashboard: apps on different paths are separate dashboards, apps on the same path share one (settings from the first)',
       // userTemplates is the builder's own storage (a JSON library), not config for tools to write
       config: configOf(
         Object.fromEntries(Object.entries(defaults['tessera-base']).filter(([k]) => k !== 'userTemplates')),

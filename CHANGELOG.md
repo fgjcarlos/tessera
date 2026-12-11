@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-11
+
+**Access & integration.** Several dashboards in one Node-RED (the path is the dashboard), users and roles (the user in `_client` and pages limited to roles, enforced on the server), an MCP server so AI agents build dashboards from `catalog.json` (`@fgjcarlos/tessera-mcp`, a new npm package), SVG drawings imported into the synoptic with their elements bound by id, and two new controls: a segmented button group and a colour picker. The builder ↔ editor bridge is now version 35: an editor tab opened before the upgrade asks to reload. `httpNodeAuth` functions now also guard the dashboard WebSocket (see *Changed*).
+
 ### Added
 
 - **MCP server for AI agents** (#86, `@fgjcarlos/tessera-mcp`, folder `mcp/`, a workspace published by the release workflow): a stdio [MCP](https://modelcontextprotocol.io) server so Claude Code, Claude Desktop or any MCP client can build dashboards in a Node-RED from a description. No WebSocket protocol change. New guide *Build dashboards with an AI agent*.
@@ -330,7 +334,8 @@ First public preview.
 - Documentation site with live component demos.
 - Example flow (Import → Examples) with a simulated plant.
 
-[Unreleased]: https://github.com/fgjcarlos/tessera/compare/v0.10.0...HEAD
+[Unreleased]: https://github.com/fgjcarlos/tessera/compare/v0.11.0...HEAD
+[0.11.0]: https://github.com/fgjcarlos/tessera/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/fgjcarlos/tessera/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/fgjcarlos/tessera/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/fgjcarlos/tessera/compare/v0.7.0...v0.8.0
