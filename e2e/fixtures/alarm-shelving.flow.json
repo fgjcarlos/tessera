@@ -1,0 +1,94 @@
+[
+  { "id": "e2e_shelf_tab", "type": "tab", "label": "e2e alarm shelving" },
+  {
+    "id": "e2e_shelf_page",
+    "type": "tessera-page",
+    "base": "base",
+    "title": "Alarm shelving",
+    "path": "alarm-shelving",
+    "order": 62,
+    "layout": "grid"
+  },
+  {
+    "id": "e2e_shelf_tags",
+    "type": "tessera-tags",
+    "z": "e2e_shelf_tab",
+    "name": "E2ESHELF",
+    "x": 420,
+    "y": 100,
+    "wires": []
+  },
+  {
+    "id": "e2e_shelf_high",
+    "type": "inject",
+    "z": "e2e_shelf_tab",
+    "name": "Level 95",
+    "props": [{ "p": "payload" }],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "payload": "{\"Level\":95}",
+    "payloadType": "json",
+    "x": 140,
+    "y": 100,
+    "wires": [["e2e_shelf_tags"]]
+  },
+  {
+    "id": "e2e_shelf_low",
+    "type": "inject",
+    "z": "e2e_shelf_tab",
+    "name": "Level 10",
+    "props": [{ "p": "payload" }],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "payload": "{\"Level\":10}",
+    "payloadType": "json",
+    "x": 140,
+    "y": 140,
+    "wires": [["e2e_shelf_tags"]]
+  },
+  {
+    "id": "e2e_shelf_rules",
+    "type": "tessera-alarm-rules",
+    "z": "e2e_shelf_tab",
+    "name": "E2E shelving rules",
+    "topic": "",
+    "persist": "no",
+    "shelveRoles": "",
+    "shelveMax": "1",
+    "rules": [
+      {
+        "tag": "E2ESHELF/Level",
+        "when": ">",
+        "limit": 90,
+        "deadband": 0,
+        "onDelay": 0,
+        "priority": 1,
+        "text": "E2E shelf high"
+      }
+    ],
+    "x": 420,
+    "y": 160,
+    "wires": [[]]
+  },
+  {
+    "id": "e2e_shelf_list",
+    "type": "tessera-alarms",
+    "z": "e2e_shelf_tab",
+    "name": "",
+    "page": "e2e_shelf_page",
+    "order": 0,
+    "col": 0,
+    "row": 0,
+    "width": 12,
+    "height": 5,
+    "region": "main",
+    "label": "Shelving list",
+    "source": "e2e_shelf_rules",
+    "maxHistory": 10,
+    "x": 640,
+    "y": 100,
+    "wires": [[]]
+  }
+]
