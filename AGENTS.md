@@ -52,7 +52,7 @@ Always finish with `npm run check` passing. CI runs `npm run e2e` as a separate 
 3. UI: `ui/src/widgets/<Name>.svelte` + loader entry in `ui/src/widgets/index.svelte.js`.
 4. Catalog: entry in `ui/src/lib/catalog.js` (category, tags, size, props, `messages`, sample) and inspector fields in `FIELDS` — this also feeds `catalog.json`.
 5. Docs: `docs/src/content/docs/components/<name>.mdx` with a live `<Demo>`, a properties table, input/output examples.
-6. Tests: cover input → state and event → output in `test/runtime.test.js`.
+6. Tests: cover input → state and event → output in `test/runtime.test.js`. A widget that binds no value (no `tag` default in its node) goes in `NO_TAG` in `catalog.js`, one whose state is never stored in `NO_PERSIST`; the tests read those lists and the catalog, so don't repeat them in a test. Every node type needs an example flow in `examples/` (`test/examples.test.js`).
 7. `CHANGELOG.md` entry under *Unreleased*.
 
 ## Conventions

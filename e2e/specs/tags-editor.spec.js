@@ -60,21 +60,20 @@ test('every widget type has `tag` in its defaults and a Tag field, except the bu
   page,
 }) => {
   await openTesseraSidebar(page);
-  // not widgets with a value: the app, the page, the tags node, the alarm rules (#262), the history (#266), notifications, audio (it plays sounds, it shows no value) and sections (a frame), the synoptic and the
-  // equipment widget (their tags come from the diagram and the prefix, they have no `tag`)
-  const types = await page.evaluate(() => {
-    const widgets = RED.nodes.registry
-      .getNodeTypes()
-      .filter(
-        (t) =>
-          /^tessera-/.test(t) &&
-          !/^tessera-(base|page|tags|alarm-rules|history|notification|audio|section|synoptic|equipment)$/.test(t),
-      );
-    const has = (t) => 'tag' in RED.nodes.getType(t).defaults;
-    return { without: widgets.filter((t) => !has(t)), withTag: widgets.filter(has).length };
-  });
-  expect(types.without).toEqual(['tessera-button']); // S17: no payload in, nothing to show
-  expect(types.withTag).toBe(23); // + segmented and color (#91)
+  // #324: the widgets come from the catalog, and the ones without `tag` from its NO_TAG (notifications, audio,
+  // sections, the button, the synoptic and the equipment widget); the app, page, tags, alarm rules and history nodes
+  // are not widgets
+  const { CATALOG, NO_TAG } = await import('../../ui/src/lib/catalog.js');
+  const types = await page.evaluate(
+    ({ widgets, noTag }) => {
+      const has = (t) => 'tag' in RED.nodes.getType(`tessera-${t}`).defaults;
+      return { wrong: widgets.filter((t) => has(t) === noTag.includes(t)), withTag: widgets.filter(has).length };
+    },
+    { widgets: Object.keys(CATALOG), noTag: NO_TAG },
+  );
+  expect(types.wrong).toEqual([]); // a type has `tag` in its defaults exactly when it is not in NO_TAG
+  expect(NO_TAG).toContain('button'); // S17: no payload in, nothing to show
+  expect(types.withTag).toBe(Object.keys(CATALOG).length - NO_TAG.length);
   for (const id of ['stat', 'chart', 'table', 'slider', 'input', 'image', 'template']) {
     await edit(page, `e2e_ed_${id}`);
     await expect(page.locator('#dialog-form #node-input-tag')).toBeVisible();

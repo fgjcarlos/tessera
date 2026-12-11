@@ -43,16 +43,20 @@ test('live values read short: booleans, numbers, text, null and objects', async 
   assert.ok(long.length <= 41 && long.endsWith('…'), 'long values are cut');
 });
 
-// no value to bind: a frame, a toast, a button (it ignores msg.payload, #158 S17); a synoptic takes its tags from its diagram (#112)
-const NO_TAG = ['audio', 'button', 'notification', 'section', 'synoptic', 'equipment'];
-
+// #324: no list here: the inspector has a Tag field exactly for the widgets whose editor defaults (nodes/*.html) have `tag`.
 test('the Tag field of the inspector: every widget with a `tag` in its node (not button, section, notification), a picker over free text', async () => {
-  const { FIELDS, CATALOG } = await import('../ui/src/lib/catalog.js');
-  for (const type of Object.keys(CATALOG)) {
-    const f = FIELDS[type].find((x) => x.key === 'tag');
-    if (NO_TAG.includes(type)) assert.equal(f, undefined, `${type}: no tag`);
-    else assert.deepEqual([f?.type, f?.config, f?.group], ['tag', true, 'Behaviour'], `${type}: tag picker`);
+  const { buildCatalog } = await import('../ui/scripts/build-catalog.mjs');
+  const { FIELDS, NO_TAG } = await import('../ui/src/lib/catalog.js');
+  const { widgets } = await buildCatalog();
+  for (const w of widgets) {
+    const f = FIELDS[w.type].find((x) => x.key === 'tag');
+    if (!('tag' in w.config)) assert.equal(f, undefined, `${w.type}: no tag in its node, no Tag field`);
+    else assert.deepEqual([f?.type, f?.config, f?.group], ['tag', true, 'Behaviour'], `${w.type}: tag picker`);
   }
+  // pinned: no value to bind (a frame, a toast, a sound, a button ignores msg.payload, #158 S17); a synoptic and an
+  // equipment widget take their tags from the diagram and the prefix (#112)
+  for (const t of ['button', 'section', 'notification']) assert.ok(NO_TAG.includes(t), t);
+  assert.ok(widgets.filter((w) => 'tag' in w.config).length > 20, 'most widgets bind a tag');
 });
 
 test('the bridge answers `tags` for a builder pinned to a dashboard, and BRIDGE moved with it', () => {
