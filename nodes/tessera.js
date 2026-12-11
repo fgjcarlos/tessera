@@ -92,6 +92,49 @@ module.exports = function (RED) {
     }),
   });
 
+  // Audio (#287): an alarm sound. A message plays a one-off sound (a tone name or a URL; false / 'stop' stops it). It is
+  // sent as a `cue` inside a non-stored `state` broadcast: w.state never holds it, so a reload or a new browser does not
+  // replay it. With a Source (the id of a tessera-alarm-rules node, as the alarm list's) it also sounds, as state
+  // { alarm: tone }, while an unacknowledged alarm of priority <= fromPriority is active; the rules node calls w.sync().
+  const TONE_OF_PRIORITY = ['critical', 'major', 'minor', 'info']; // = the alarm severity of priority 1..4
+  const cue = (w, c, msg) => hub.deliver(msg, { t: 'state', id: w.node.id, state: { alarm: w.state.alarm, cue: c } });
+  defineWidget('tessera-audio', {
+    props: (c) => ({
+      label: c.label || 'Alarm sound',
+      icon: c.uiIcon || '',
+      repeat: Math.min(20, Math.max(1, Math.trunc(num(c.repeat, 1)))),
+      volume: Math.min(1, Math.max(0, num(c.volume, 1))),
+      muted: c.muted === true,
+      bound: !!c.source,
+      fromPriority: Math.min(4, Math.max(1, Math.trunc(num(c.fromPriority, 2)))),
+    }),
+    initial: () => ({ alarm: null }),
+    stateless: () => true, // the alarm is a view of the rules node's state and a one-off is never kept (#83 stores nothing)
+    setup(w) {
+      const source = w.config.source;
+      if (!source) return;
+      w.sync = () => {
+        const e = hub.alarmRules.get(source);
+        w.node.status(e ? {} : { fill: 'yellow', shape: 'ring', text: 'source is not an alarm rules node' });
+        const from = w.def.props.fromPriority;
+        const on = (e ? e.state.active : [])
+          .filter((a) => !a.cleared && !a.ack)
+          .map((a) => TONE_OF_PRIORITY.indexOf(a.severity))
+          .filter((i) => i >= 0 && i < from);
+        const alarm = on.length ? TONE_OF_PRIORITY[Math.min(...on)] : null;
+        if (alarm !== w.state.alarm) w.setState({ alarm });
+      };
+      w.sync();
+    },
+    input(msg, w) {
+      const v = msg.payload;
+      if (v === false || v === 'stop') return cue(w, { stop: true }, msg);
+      if (typeof v !== 'string' || !v.trim()) return;
+      const repeat = Math.min(20, Math.max(1, Math.trunc(num(w.def.props.repeat, 1))));
+      cue(w, { sound: v.trim(), repeat }, msg);
+    },
+  });
+
   // ------------------------------------------------------------------ tags (#158)
   // An entry point for many values at once: every key of an object payload is a tag `<name>/<key>`, or
   // msg.topic + a scalar payload is one. The hub keeps the table and feeds the widgets bound to a tag. No output.

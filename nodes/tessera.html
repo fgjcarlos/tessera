@@ -756,6 +756,54 @@
     },
   });
 
+  RED.nodes.registerType('tessera-audio', {
+    category: 'tessera',
+    color: '#2dd4bf',
+    defaults: {
+      name: { value: '' },
+      page: { value: '', type: 'tessera-page', required: true },
+      order: { value: 0 },
+      col: { value: '' },
+      row: { value: '' },
+      hideOn: { value: [] },
+      locked: { value: false },
+      phoneOrder: { value: '' },
+      phoneHeight: { value: '' },
+      width: { value: 3 },
+      height: { value: 1 },
+      label: { value: '' },
+      region: { value: 'main' },
+      source: { value: '' },
+      fromPriority: { value: 2 },
+      repeat: { value: 1 },
+      volume: { value: 1 },
+      muted: { value: false },
+      uiIcon: { value: '' },
+    },
+    inputs: 1,
+    outputs: 0,
+    icon: 'font-awesome/fa-volume-up',
+    paletteLabel: 'audio',
+    label: function () {
+      return this.name || this.label || 'audio';
+    },
+    oneditprepare: function () {
+      commonRows(this);
+      iconField('node-input-uiIcon');
+      // Alarm source: the alarm rules nodes of the editor, as the alarm list's Source; an id that no longer exists stays selectable
+      var select = $('#node-input-source');
+      var found = false;
+      RED.nodes.eachNode(function (n) {
+        if (n.type !== 'tessera-alarm-rules') return;
+        if (n.id === this.source) found = true;
+        select.append($('<option>').val(n.id).text(n.name || 'alarm rules (' + n.id + ')'));
+      }.bind(this));
+      if (this.source && !found) select.append($('<option>').val(this.source).text('missing node (' + this.source + ')'));
+      select.val(this.source || '');
+      $('#node-input-source').on('change', function () { $('.tessera-audio-alarm').toggle(!!this.value); }).trigger('change');
+    },
+  });
+
   RED.nodes.registerType('tessera-tags', {
     category: 'tessera',
     color: '#2dd4bf',
@@ -972,6 +1020,48 @@
   <code>border</code> (true or false).</p>
 </script>
 
+<script type="text/html" data-template-name="tessera-audio">
+  <div class="form-row"><label for="node-input-page">Page</label><input type="text" id="node-input-page"></div>
+  <div class="form-row"><label for="node-input-label">Label</label><input type="text" id="node-input-label" placeholder="Alarm sound"></div>
+  <div class="form-row"><label for="node-input-uiIcon">Icon</label><input type="text" id="node-input-uiIcon" style="width:200px"></div>
+  <div class="form-row"><label for="node-input-source">Alarm source</label><select id="node-input-source" style="width:70%"><option value="">None (only messages)</option></select></div>
+  <div class="form-row tessera-audio-alarm"><label for="node-input-fromPriority">Sound from</label><select id="node-input-fromPriority" style="width:180px"><option value="1">1 · critical</option><option value="2">2 · major</option><option value="3">3 · minor</option><option value="4">4 · info</option></select> <span style="opacity:.7">priority, and more severe</span></div>
+  <div class="form-tips tessera-audio-alarm" style="margin-bottom:8px">Sounds in a loop while an <b>unacknowledged</b> alarm of that priority or more severe is active, with the tone of the most severe one; it goes silent when they are acknowledged or cleared.</div>
+  <div class="form-row"><label for="node-input-repeat">Repeat</label><input type="number" id="node-input-repeat" style="width:80px" min="1" max="20"> <span style="opacity:.7">times a sound from a message plays</span></div>
+  <div class="form-row"><label for="node-input-volume">Volume</label><input type="number" id="node-input-volume" style="width:80px" min="0" max="1" step="0.1"> <span style="opacity:.7">0 to 1</span></div>
+  <div class="form-row"><label>&nbsp;</label><label for="node-input-muted" style="width:auto"><input type="checkbox" id="node-input-muted" style="width:auto"> Muted</label></div>
+  <div data-tessera-rows></div>
+  <div class="form-tips">Browsers only play sound after a click or key press on the page: the tile shows <i>Enable sound</i> until then.</div>
+</script>
+
+<script type="text/html" data-help-name="tessera-audio">
+  <p>Plays a sound in the dashboard's browsers: a one-off sound from a message, and an alarm loop that follows an alarm rules node.</p>
+  <h3>Inputs</h3>
+  <dl class="message-properties">
+    <dt>payload <span class="property-type">string | boolean</span></dt>
+    <dd>
+      A built-in tone: <code>critical</code> (fast beeps), <code>major</code>, <code>minor</code>, <code>info</code> or
+      <code>chime</code>; or a URL or path to a sound file served by the flow (<code>/sounds/sirena.mp3</code>).
+      <code>false</code> or <code>'stop'</code> stops the one-off sound that is playing.
+    </dd>
+    <dt class="optional">ui <span class="property-type">object</span></dt>
+    <dd><code>volume</code> (0 to 1), <code>muted</code> (true or false) and <code>repeat</code> (times a one-off sound plays, 1 to 20).</dd>
+    <dt class="optional">_client <span class="property-type">object</span></dt>
+    <dd><code>{ id }</code>: play it in that browser only.</dd>
+  </dl>
+  <h3>Details</h3>
+  <p>The tones are generated in the browser (Web Audio): no files, no network, they work offline. A one-off sound plays
+  <i>Repeat</i> times (default 1) and is <b>not stored</b>: a browser that opens or reloads later does not hear it.</p>
+  <p><b>Alarm source</b> binds the node to an <i>alarm rules</i> node, as the alarm list's <i>Source</i>, with no wires.
+  While an unacknowledged alarm of priority <i>Sound from</i> or more severe (1 is the most severe) is active, every browser
+  loops the tone of the most severe one, until the alarms are acknowledged or clear. A browser that connects while that
+  holds sounds too. <code>msg.payload</code> keeps working for one-off sounds.
+  An alarm list fed by the flow (with no <i>Source</i>) keeps its alarms for itself and <b>cannot</b> drive this node: bind it to an alarm rules node, or send the sound with <code>msg.payload</code>.</p>
+  <p>The tile has a <b>Silence 5 min</b> button that mutes that browser only (kept in the browser, never sent to the
+  server or the flow). Until the first click or key press on the page, browsers refuse to play sound: the tile shows
+  <b>Enable sound</b>.</p>
+</script>
+
 <script type="text/html" data-template-name="tessera-tags">
   <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name" placeholder="PLC1"></div>
   <div class="form-tips">The prefix of every tag this node sets: a key <code>P101_Run</code> becomes the tag <code>PLC1/P101_Run</code>. Use one node per source (PLC, gateway).</div>
@@ -1097,7 +1187,7 @@
   // with its own: an editor tab opened before an upgrade keeps running the old
   // code until it is reloaded, and would otherwise ignore new fields silently.
   const BRIDGE = 35;
-  const WIDGETS = ['button', 'switch', 'slider', 'segmented', 'color', 'stat', 'gauge', 'chart', 'text', 'status', 'progress', 'dropdown', 'input', 'notification', 'table', 'form', 'alarms', 'bar', 'pie', 'state-timeline', 'datetime', 'image', 'camera', 'embed', 'template', 'section', 'synoptic', 'equipment'].map((t) => 'tessera-' + t);
+  const WIDGETS = ['button', 'switch', 'slider', 'segmented', 'color', 'stat', 'gauge', 'chart', 'text', 'status', 'progress', 'dropdown', 'input', 'notification', 'audio', 'table', 'form', 'alarms', 'bar', 'pie', 'state-timeline', 'datetime', 'image', 'camera', 'embed', 'template', 'section', 'synoptic', 'equipment'].map((t) => 'tessera-' + t);
   // Extension packages (#69) register their own widget types with `tessera: true`
   // in the node definition. Their widget type is the node type, unprefixed.
   const isExt = (t) => !WIDGETS.includes(t) && !!(RED.nodes.getType(t) || {}).tessera;

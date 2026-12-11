@@ -201,8 +201,9 @@ module.exports = function (RED) {
     const byTag = new Map();
     for (const r of rules) byTag.set(r.tag, [...(byTag.get(r.tag) || []), r]);
     // #264: the largest maxHistory of the alarm lists bound to this node (their Source), at most 1000
-    const boundLists = () =>
-      [...hub.widgets.values()].filter((w) => w.def.type === 'alarms' && w.config.source === node.id);
+    const bound = (...kinds) =>
+      [...hub.widgets.values()].filter((w) => kinds.includes(w.def.type) && w.config.source === node.id);
+    const boundLists = () => bound('alarms');
     const cap = () => {
       const lists = boundLists();
       return lists.length
@@ -246,7 +247,8 @@ module.exports = function (RED) {
       );
     };
     const entry = { state };
-    const notify = () => boundLists().forEach((w) => w.sync()); // each bound list shows the state again
+    // each bound list shows the state again; a bound tessera-audio (#287) learns what is unacknowledged
+    const notify = () => bound('alarms', 'audio').forEach((w) => w.sync());
     const apply = (payload) => {
       state = entry.state = applyAlarms(state, payload, { maxHistory: cap() });
       persistSoon();

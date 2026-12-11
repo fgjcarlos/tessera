@@ -66,7 +66,7 @@ test('widget fields and props map to config keys the editor defines', async () =
 });
 
 // no `tag` of their own: no value to bind (button, notification, section) or the tags come from the diagram (synoptic, #112)
-const NO_TAG = ['button', 'equipment', 'notification', 'section', 'synoptic'];
+const NO_TAG = ['audio', 'button', 'equipment', 'notification', 'section', 'synoptic'];
 
 test('tag (#158): an optional config key of every grid widget, and the tessera-tags node is described', async () => {
   const { buildCatalog } = await load();
@@ -108,7 +108,7 @@ test('tag (#158): an optional config key of every grid widget, and the tessera-t
 
 // #83: the config key `persist` is '' (inherit the dashboard default, `persistDefault` of tessera-base), 'yes' or
 // 'no'. No `persist` for a notification: it has no state of its own, it shows messages and dismisses them.
-const NO_PERSIST = ['notification'];
+const NO_PERSIST = ['audio', 'notification'];
 
 test('persist (#83): a Keep last value option on every widget, off by default for inputs', async () => {
   const { buildCatalog } = await load();
