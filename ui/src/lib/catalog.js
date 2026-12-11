@@ -753,6 +753,24 @@ export const CATALOG = {
     },
     sample: () => null,
   },
+  audio: {
+    category: 'feedback',
+    style: [],
+    inline: ['label'],
+    tags: ['sound', 'alarm', 'horn', 'siren', 'beep', 'tone', 'audio', 'speaker', 'bell', 'acknowledge'],
+    label: 'Audio',
+    icon: 'volume-2',
+    description: 'Alarm sound: tones or a sound file, with a silence button',
+    size: [3, 1],
+    outputs: 0,
+    messages: {
+      input:
+        "string → plays a one-off sound: a built-in tone (critical, major, minor, info, chime) or a URL/path served by the flow ('/sounds/sirena.mp3'); false or 'stop' stops it; msg.ui: volume (0-1), muted, repeat (times a one-off sound plays, 1-20). One-off sounds are never stored (a browser that connects later does not hear them). With config `source` set to the id of a tessera-alarm-rules node it also loops the tone of the most severe unacknowledged alarm of priority <= `fromPriority` (1-4) until they are acknowledged or clear (an alarm list fed by the flow cannot drive it)",
+      output: null,
+    },
+    props: { label: 'Alarm sound', repeat: 1, volume: 1, muted: false, fromPriority: 2 },
+    sample: () => ({ alarm: null }),
+  },
   table: {
     category: 'data',
     style: [],
@@ -1377,6 +1395,22 @@ export const FIELDS = {
     topic,
     passthru,
   ],
+  audio: [
+    label,
+    icon,
+    { key: 'repeat', label: 'Repeat a one-off sound', type: 'number', group: 'Behaviour', min: 1, max: 20, step: 1 },
+    { key: 'volume', label: 'Volume (0 to 1)', type: 'number', group: 'Behaviour', min: 0, max: 1, step: 0.1 },
+    { key: 'muted', label: 'Muted', type: 'toggle', group: 'Behaviour' },
+    {
+      key: 'fromPriority',
+      label: 'Alarm source: sound from priority (1 = most severe)',
+      type: 'number',
+      group: 'Behaviour',
+      min: 1,
+      max: 4,
+      step: 1,
+    },
+  ],
   notification: [
     {
       key: 'kind',
@@ -1582,14 +1616,14 @@ const tagField = {
 };
 // No `tag` for what shows no value (S17): a section (frame), a notification and a button ignore msg.payload, so the
 // hub does not bind them either; a synoptic takes its tags from its diagram (several, #112), an equipment widget one per signal (`tags`, else its prefix). Mirrors the `tag` default missing from their registerType in nodes/*.html.
-const NO_TAG = ['section', 'notification', 'button', 'synoptic', 'equipment'];
+const NO_TAG = ['section', 'notification', 'audio', 'button', 'synoptic', 'equipment'];
 // Added to FIELDS here, after every widget's own list is built, rather than repeated in each of them.
 for (const [type, fields] of Object.entries(FIELDS)) if (!NO_TAG.includes(type)) fields.push(tagField);
 
 // Keep the last value across a Node-RED restart (#83): a node config value, not a prop (the dashboard never reads it).
 // '' inherits the dashboard default (`persistDefault` of tessera-base), 'yes' keeps, 'no' never keeps. No option for a
-// notification: it has no state of its own. Mirrors the `persist` default of every widget's registerType in nodes/*.html.
-const NO_PERSIST = ['notification'];
+// notification or an audio widget: they have no state of their own. Mirrors the `persist` default of every widget's registerType in nodes/*.html.
+const NO_PERSIST = ['notification', 'audio'];
 const persistField = {
   key: 'persist',
   label: 'Keep last value after restart',

@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Added
+
+- **Audio widget** (#287, `tessera-audio`, category *Feedback*, in the core set): an alarm sound for the plant floor. `msg.payload` plays a one-off sound: a built-in tone (`critical` fast beeps, `major`, `minor`, `info`, `chime`, generated with Web Audio: no files, works offline) or a URL/path served by the flow; `false` or `'stop'` stops it; `msg.ui` sets `volume`, `muted` and `repeat` (times a one-off sound plays, default 1). With an **alarm source** (an alarm rules node, as the alarm list's *Source*) and *Sound from priority* N (1–4), every browser loops the tone of the most severe unacknowledged active alarm of priority ≤ N until they are acknowledged or clear, with no wires. One-off sounds are never stored (a reload or a new browser does not replay them); the alarm condition is state. The tile shows **Enable sound** until a click or key press unlocks the browser's audio, and **Silence 5 min** mutes that browser only (kept in `localStorage` per dashboard path, never sent to the server). No new WebSocket message type; all audio code is in the widget's own chunk.
+
 ## [0.11.0] - 2026-12-11
 
 **Access & integration.** Several dashboards in one Node-RED (the path is the dashboard), users and roles (the user in `_client` and pages limited to roles, enforced on the server), an MCP server so AI agents build dashboards from `catalog.json` (`@fgjcarlos/tessera-mcp`, a new npm package), SVG drawings imported into the synoptic with their elements bound by id, and two new controls: a segmented button group and a colour picker. The builder ↔ editor bridge is now version 35: an editor tab opened before the upgrade asks to reload. `httpNodeAuth` functions now also guard the dashboard WebSocket (see *Changed*).

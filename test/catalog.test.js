@@ -149,7 +149,7 @@ test('palette search matches names, tags and categories', async () => {
   assert.equal(matches('button', 'chart'), false);
   assert.deepEqual(
     grouped('alarm').map((g) => g.id),
-    ['indicators', 'data'],
+    ['indicators', 'data', 'feedback'],
   );
   assert.equal(
     grouped('').reduce((n, g) => n + g.items.length, 0),

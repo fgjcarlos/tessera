@@ -1,0 +1,73 @@
+---
+title: Audio
+description: Alarm sound for the plant floor — built-in tones or a sound file, a loop that follows the unacknowledged alarms, and a Silence button per browser.
+sidebar: { order: 27 }
+---
+
+import Demo from '../../../components/Demo.svelte';
+
+Plays a sound in every browser that has the dashboard open: a **one-off sound** when your flow sends a message, and an **alarm loop** that sounds while there are unacknowledged alarms. The tones are generated in the browser (Web Audio): no audio files, no CDN, they work offline.
+
+Browsers only play sound after a click or key press on the page, so the tile shows **Enable sound** until then (and again if the browser later suspends audio, for example in a background tab). Click it (or anywhere on the page) and the demo below starts to sound: a critical alarm that comes and goes, and a chime.
+
+### Alarm loop
+
+<Demo client:only="svelte" type="audio" width={340} props={{ label: 'Alarm horn', fromPriority: 2 }} log={false} sim={{ steps: [{ state: { alarm: null } }, { state: { alarm: 'critical' } }, { state: { alarm: 'critical' } }, { state: { alarm: null } }], every: 3000 }} />
+
+### One-off sound
+
+<Demo client:only="svelte" type="audio" width={340} props={{ label: 'Chime', repeat: 2 }} log={false} sim={{ steps: [{ state: { alarm: null, cue: { sound: 'chime', repeat: 2 } } }, { state: { alarm: null } }], every: 6000 }} />
+
+The tile's **Silence 5 min** button mutes *that browser only*, for five minutes: it shows the time left and an **End silence** button. It is kept in the browser's `localStorage` (one per dashboard path), never sent to the server or to your flow.
+
+## Tones
+
+| Name | Sound |
+|---|---|
+| `critical` | fast beeps (square wave), then a short pause |
+| `major` | two alternating notes |
+| `minor` | one slow note |
+| `info` | one short high note |
+| `chime` | three rising notes |
+
+A `msg.payload` that is not a tone name is taken as a **URL or path** to a sound file that the browser can fetch, for example one served by your flow with `httpStatic`: `'/sounds/sirena.mp3'`.
+
+## Properties
+
+Set in the node, and overridable per message with `msg.ui`:
+
+| Property | `msg.ui` key | Default | Description |
+|---|---|---|---|
+| `label` | `label` | `Alarm sound` | Name on the tile |
+| `icon` | `icon` | | [Lucide](https://lucide.dev/icons) icon of the tile when quiet |
+| `repeat` | `repeat` | `1` | Times a one-off sound plays, `1` to `20`. The alarm loop ignores it |
+| `volume` | `volume` | `1` | `0` to `1` |
+| `muted` | `muted` | `false` | Mutes the tile in every browser |
+| Alarm source | | none | The *alarm rules* node to follow, as the alarm list's **Source** (editor only) |
+| `fromPriority` | | `2` | With an alarm source: sound from this priority (ISA-18.2, `1` = most severe, `4` = least) and more severe |
+
+## Input
+
+```js
+msg.payload = 'critical';             // a built-in tone
+msg.payload = '/sounds/sirena.mp3';   // a file served by the flow
+msg.payload = false;                  // stop (also 'stop')
+msg.ui = { volume: 0.6, repeat: 3 };  // per message
+msg._client = { id: '…' };            // only that browser
+```
+
+A one-off sound is **never stored**: a browser that opens or reloads later does not hear it. `false` or `'stop'` stops the one-off sound that is playing; the alarm loop only ends when the alarms are acknowledged or clear.
+
+## Alarm source
+
+Pick an *alarm rules* node as **Alarm source** and a priority in **Sound from**. With no wires, every browser then loops the tone of the **most severe unacknowledged active alarm** of that priority or more severe (`critical` for priority 1, `major` for 2, `minor` for 3, `info` for 4) until those alarms are acknowledged — from an [alarm list](/tessera/components/alarms/) bound to the same node, or from the flow — or clear. A browser that connects while an alarm is unacknowledged sounds at once, once its user has enabled sound. `msg.payload` keeps working for one-off sounds on top of it.
+
+The source is an *alarm rules* node. An [alarm list](/tessera/components/alarms/) fed by the flow (no **Source**) keeps its alarms in the list itself, so it **cannot** drive the audio widget: use alarm rules, or send the sound yourself with `msg.payload`.
+
+## Output
+
+None.
+
+## In the builder
+
+Audio is in the palette under **Feedback**. The alarm source is picked in the node's dialog in the Node-RED editor.

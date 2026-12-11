@@ -44,7 +44,7 @@ test('live values read short: booleans, numbers, text, null and objects', async 
 });
 
 // no value to bind: a frame, a toast, a button (it ignores msg.payload, #158 S17); a synoptic takes its tags from its diagram (#112)
-const NO_TAG = ['button', 'notification', 'section', 'synoptic', 'equipment'];
+const NO_TAG = ['audio', 'button', 'notification', 'section', 'synoptic', 'equipment'];
 
 test('the Tag field of the inspector: every widget with a `tag` in its node (not button, section, notification), a picker over free text', async () => {
   const { FIELDS, CATALOG } = await import('../ui/src/lib/catalog.js');

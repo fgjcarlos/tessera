@@ -72,7 +72,7 @@ test('every grid widget node defines `locked: false` inline, notifications and c
     .slice(1)
     .map((b) => b.slice(0, b.indexOf('oneditprepare') > 0 ? b.indexOf('oneditprepare') : 4000));
   const grid = blocks.filter((b) => /^'tessera-[\w-]+'/.test(b) && /\bhideOn: \{ value: \[\] \}/.test(b));
-  assert.equal(grid.length, 27); // 26 widgets + section
+  assert.equal(grid.length, 28); // 27 widgets + section
   for (const b of grid) assert.match(b, /\blocked: \{ value: false \}/, b.slice(0, 30));
   for (const b of blocks.filter((b) => !grid.includes(b))) assert.doesNotMatch(b, /\blocked:/);
 });

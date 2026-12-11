@@ -33,7 +33,7 @@
    * height: rows (1 row = 104px)
    * width:  preview width in px
    * sim:    { base, amp, series?: string[], min?, max? } simulated live input,
-   *         or { steps: [{ value, ui? }], every? } to cycle through scripted messages,
+   *         or { steps: [{ value, ui? }], every? } to cycle through scripted messages (a step may carry the whole `state`),
    *         or { rows: [...], every? } to append table rows like a live log
    *         or { tags: [{ ...tag table }, ...], every? } to cycle through synoptic tag states (`{ name: { v, q? } }`)
    * log:    show the output msg panel (defaults to true for input widgets)
@@ -155,7 +155,12 @@
     const show = () => {
       const s = sim.steps[i++ % sim.steps.length];
       if (s.ui) dispatch({ t: 'props', id, props: s.ui });
-      dispatch({ t: 'state', id, state: 'payload' in s ? { payload: s.payload } : { value: s.value } });
+      // `state`: the whole state, a copy each time (the audio widget plays a cue once per object)
+      dispatch({
+        t: 'state',
+        id,
+        state: 'state' in s ? structuredClone(s.state) : 'payload' in s ? { payload: s.payload } : { value: s.value },
+      });
     };
     show();
     timer = setInterval(show, sim.every ?? 2500);

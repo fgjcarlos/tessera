@@ -1,0 +1,183 @@
+[
+  {
+    "id": "e2e_aud_tab",
+    "type": "tab",
+    "label": "e2e audio"
+  },
+  {
+    "id": "e2e_aud_page",
+    "type": "tessera-page",
+    "base": "base",
+    "title": "Audio",
+    "path": "audio",
+    "order": 63,
+    "layout": "grid"
+  },
+  {
+    "id": "e2e_aud_chime",
+    "type": "inject",
+    "z": "e2e_aud_tab",
+    "name": "Chime",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "payload": "chime",
+    "payloadType": "str",
+    "x": 140,
+    "y": 60,
+    "wires": [["e2e_aud_horn"]]
+  },
+  {
+    "id": "e2e_aud_file",
+    "type": "inject",
+    "z": "e2e_aud_tab",
+    "name": "File",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "payload": "/sounds/e2e.mp3",
+    "payloadType": "str",
+    "x": 140,
+    "y": 100,
+    "wires": [["e2e_aud_horn"]]
+  },
+  {
+    "id": "e2e_aud_stop",
+    "type": "inject",
+    "z": "e2e_aud_tab",
+    "name": "Stop",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "payload": "false",
+    "payloadType": "bool",
+    "x": 140,
+    "y": 140,
+    "wires": [["e2e_aud_horn"]]
+  },
+  {
+    "id": "e2e_aud_high",
+    "type": "inject",
+    "z": "e2e_aud_tab",
+    "name": "Level 95",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "payload": "{\"Level\":95}",
+    "payloadType": "json",
+    "x": 140,
+    "y": 180,
+    "wires": [["e2e_aud_tags"]]
+  },
+  {
+    "id": "e2e_aud_low",
+    "type": "inject",
+    "z": "e2e_aud_tab",
+    "name": "Level 10",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "payload": "{\"Level\":10}",
+    "payloadType": "json",
+    "x": 140,
+    "y": 220,
+    "wires": [["e2e_aud_tags"]]
+  },
+  {
+    "id": "e2e_aud_tags",
+    "type": "tessera-tags",
+    "z": "e2e_aud_tab",
+    "name": "E2EAUD",
+    "x": 420,
+    "y": 200,
+    "wires": []
+  },
+  {
+    "id": "e2e_aud_rules",
+    "type": "tessera-alarm-rules",
+    "z": "e2e_aud_tab",
+    "name": "E2E audio rules",
+    "topic": "",
+    "persist": "no",
+    "rules": [
+      {
+        "tag": "E2EAUD/Level",
+        "when": ">",
+        "limit": 90,
+        "deadband": 0,
+        "onDelay": 0,
+        "priority": 1,
+        "text": "E2E horn alarm"
+      }
+    ],
+    "x": 420,
+    "y": 240,
+    "wires": [[]]
+  },
+  {
+    "id": "e2e_aud_horn",
+    "type": "tessera-audio",
+    "z": "e2e_aud_tab",
+    "name": "",
+    "page": "e2e_aud_page",
+    "order": 0,
+    "col": 0,
+    "row": 0,
+    "width": 6,
+    "height": 1,
+    "region": "main",
+    "label": "E2E horn",
+    "source": "e2e_aud_rules",
+    "fromPriority": 2,
+    "repeat": 1,
+    "volume": 1,
+    "muted": false,
+    "x": 640,
+    "y": 100,
+    "wires": []
+  },
+  {
+    "id": "e2e_aud_list",
+    "type": "tessera-alarms",
+    "z": "e2e_aud_tab",
+    "name": "",
+    "page": "e2e_aud_page",
+    "order": 1,
+    "col": 0,
+    "row": 1,
+    "width": 6,
+    "height": 3,
+    "region": "main",
+    "label": "E2E alarms",
+    "source": "e2e_aud_rules",
+    "maxHistory": 5,
+    "x": 640,
+    "y": 160,
+    "wires": [[]]
+  }
+]

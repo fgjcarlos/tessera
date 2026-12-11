@@ -14,6 +14,7 @@ const LOADERS = {
   chart: () => import('./Chart.svelte'),
   text: () => import('./Text.svelte'),
   status: () => import('./Status.svelte'),
+  audio: () => import('./Audio.svelte'),
   progress: () => import('./Progress.svelte'),
   dropdown: () => import('./Dropdown.svelte'),
   input: () => import('./Input.svelte'),
