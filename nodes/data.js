@@ -567,22 +567,40 @@ module.exports = function (RED) {
       t.unref();
       shelfTimers.set(id, t);
     };
+    // #328: a refused request answers with its reason (a string, for the browser that sent it); a done one with true
+    const nobodyMay = access.restricts(shelveRoles) && !shelveRoles.length;
+    const notAllowed = (clientId) =>
+      nobodyMay
+        ? 'Nobody may shelve alarms here'
+        : !mayShelve(clientId) && `You need the role ${shelveRoles.join(', ')}`;
     entry.shelve = (id, minutes, reason, clientId) => {
       const text = typeof reason === 'string' ? reason.trim().slice(0, SHELVE_REASON_MAX) : '';
-      if (!text || !offer.choices.includes(minutes) || !mayShelve(clientId)) return false;
+      const a = typeof id === 'string' ? state.active.find((x) => x.id === id) : undefined;
+      const why =
+        notAllowed(clientId) ||
+        (!text && 'Write a reason') ||
+        (!offer.choices.includes(minutes) && 'That duration is not offered') ||
+        (!a && 'The alarm was not found') ||
+        (a.cleared && 'The alarm has cleared') ||
+        (a.shelved && 'The alarm is already shelved');
+      if (why) return why;
       const now = Date.now();
       const user = userOf(clientId);
       const until = now + minutes * 60000;
-      const next =
-        typeof id === 'string' && shelveAlarm(state, id, { until, reason: text, user }, { maxHistory: cap(), now });
-      if (!next) return false;
-      commit(next.state);
+      commit(shelveAlarm(state, id, { until, reason: text, user }, { maxHistory: cap(), now }).state);
       armShelf(id, until);
-      const a = state.active.find((x) => x.id === id);
       out(ruleOf(a), 'shelved', null, null, clientId, a.text, { user, reason: text, until });
       return true;
     };
-    entry.unshelve = (id, clientId) => mayShelve(clientId) && unshelve(id, 'manual', userOf(clientId), clientId);
+    entry.unshelve = (id, clientId) => {
+      const a = typeof id === 'string' ? state.active.find((x) => x.id === id) : undefined;
+      return (
+        notAllowed(clientId) ||
+        (!a && 'The alarm was not found') ||
+        (!a.shelved && 'The alarm is not shelved') ||
+        unshelve(id, 'manual', userOf(clientId), clientId)
+      );
+    };
 
     hub.alarmRules.set(node.id, entry);
     for (const name of byTag.keys()) {
@@ -935,10 +953,20 @@ module.exports = function (RED) {
       if (ev === 'shelve' || ev === 'unshelve') {
         // #292: only a list bound to a rules node shelves, and a read-only one (ackable off) does not, like Ack;
         // the rules node checks the user and the request
-        const e = w.def.props.ackable && w.config.source && hub.alarmRules.get(w.config.source);
-        if (!e) return;
-        if (ev === 'shelve') e.shelve(value?.id, value?.minutes, value?.reason, clientId);
-        else e.unshelve(value, clientId);
+        const e = w.config.source && hub.alarmRules.get(w.config.source);
+        const why = !w.def.props.ackable
+          ? 'This list is read-only'
+          : !e
+            ? 'This list cannot shelve alarms'
+            : ev === 'shelve'
+              ? e.shelve(value?.id, value?.minutes, value?.reason, clientId)
+              : e.unshelve(value, clientId);
+        // #328: the reason goes to the browser that asked and nobody else (per-client, nothing stored)
+        if (typeof why === 'string' && clientId) {
+          const id = ev === 'shelve' ? value?.id : value;
+          const refused = { id: typeof id === 'string' ? id : null, text: why };
+          hub.deliver({ _client: { id: clientId } }, { t: 'props', id: w.node.id, props: { shelveRefused: refused } });
+        }
         return;
       }
       if (ev !== 'ack' || !w.def.props.ackable || value === undefined || value === null) return;

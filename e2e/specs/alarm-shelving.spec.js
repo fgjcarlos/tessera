@@ -29,26 +29,29 @@ test('shelve with a reason and a duration, see it shelved, see it in the history
   const options = list.getByLabel('Shelve for').locator('option');
   await expect(options).toHaveText(['15 min', '1 h']);
   await list.getByLabel('Shelve for').selectOption({ label: '1 h' });
-  await list.getByLabel('Reason').fill('Sensor drifting');
+  const why = `Sensor drifting ${Date.now()}`; // unique: the shared history keeps the entries of earlier runs
+  await list.getByLabel('Reason').fill(why);
   await expect(submit).toBeEnabled();
   await submit.click();
 
   // shown as shelved: reason, who (nobody here: no authentication), no Ack, counted apart; Unshelve is offered
   await expect(list.getByText('Shelved', { exact: true })).toBeVisible();
-  await expect(list.getByText('Sensor drifting')).toBeVisible();
+  await expect(list.getByText(why)).toBeVisible();
   await expect(named(list, 'Acknowledge E2E shelf high')).toHaveCount(0);
   await expect(named(list, 'Unshelve E2E shelf high')).toBeVisible();
   await expect(list.getByTitle('1 shelved')).toBeVisible();
 
   await list.getByRole('button', { name: 'History' }).click();
-  await expect(list.getByText('Shelved: E2E shelf high')).toBeVisible();
+  // newest first: the entry of this run is the first one, never counted against earlier runs
+  await expect(list.getByRole('listitem').first()).toContainText(`Shelved: E2E shelf high`);
+  await expect(list.getByRole('listitem').first()).toContainText(why);
   await list.getByRole('button', { name: /^Active/ }).click();
 
   await named(list, 'Unshelve E2E shelf high').click();
   await expect(list.getByText('Shelved', { exact: true })).toHaveCount(0);
   await expect(named(list, 'Acknowledge E2E shelf high')).toBeVisible(); // still to be acknowledged
   await list.getByRole('button', { name: 'History' }).click();
-  await expect(list.getByText('Unshelved: E2E shelf high')).toBeVisible();
+  await expect(list.getByRole('listitem').first()).toContainText('Unshelved: E2E shelf high');
   await list.getByRole('button', { name: /^Active/ }).click();
 
   // restore: back to normal clears it; acknowledge the cleared one
@@ -79,5 +82,35 @@ test('an alarm that clears while shelved is no longer shelved and follows its no
   await expect(list.getByText('Cleared', { exact: true })).toBeVisible();
   await expect(list.getByText('Shelved', { exact: true })).toHaveCount(0);
   await named(list, 'Acknowledge E2E shelf high').click(); // not acknowledged by the shelve
+  await expect(list.getByText('All clear')).toBeVisible();
+});
+
+test('a refused shelve shows the reason next to the row and keeps the form open; the form closes when the alarm clears (#328)', async ({
+  page,
+  request,
+}) => {
+  // the second list of the fixture needs the role ops and the e2e browser has no user: every shelve is refused
+  await inject(request, 'e2e_shelf_low');
+  await page.goto('/tessera/#/alarm-shelving');
+  const list = page.locator('[data-cell="e2e_shelf_locked_list"]');
+  await expect(list).toBeVisible();
+  while ((await named(list, 'Acknowledge E2E locked high').count()) > 0)
+    await named(list, 'Acknowledge E2E locked high').click();
+  await expect(list.getByText('All clear')).toBeVisible();
+
+  await inject(request, 'e2e_shelf_high');
+  await named(list, 'Shelve E2E locked high').click();
+  await list.getByLabel('Reason').fill('Maintenance');
+  await named(list, 'Shelve').click();
+
+  await expect(list.getByRole('alert')).toHaveText('You need the role ops');
+  await expect(list.getByLabel('Reason')).toHaveValue('Maintenance'); // still open, as typed
+  await expect(list.getByText('Shelved', { exact: true })).toHaveCount(0);
+
+  await inject(request, 'e2e_shelf_low'); // the alarm clears: the form and the reason go
+  await expect(list.getByText('Cleared', { exact: true })).toBeVisible();
+  await expect(list.getByLabel('Reason')).toHaveCount(0);
+  await expect(list.getByRole('alert')).toHaveCount(0);
+  await named(list, 'Acknowledge E2E locked high').click();
   await expect(list.getByText('All clear')).toBeVisible();
 });

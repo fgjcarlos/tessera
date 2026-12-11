@@ -1,4 +1,5 @@
 <script>
+  import { untrack } from 'svelte';
   import { emit, devtools } from '../lib/store.svelte.js';
   import { layout } from '../lib/edit-state.svelte.js';
   import { SEVERITIES, severity, sortAlarms, counts, alarmTime, duration } from '../lib/alarms.js';
@@ -34,7 +35,26 @@
   let shelving = $state(null); // id of the alarm whose form is open
   let minutes = $state(15);
   let reason = $state('');
+  // #328: why the server refused the last shelve/unshelve this browser sent (a per-client `props`, never stored). It
+  // belongs to the alarm instance it was about: it goes when a new request is made, or the alarm clears or is shelved/unshelved.
+  let refusal = $state(null);
+  $effect(() => {
+    const r = p.shelveRefused;
+    if (r) untrack(() => (refusal = { id: r.id, text: r.text, shelved: !!active.find((a) => a.id === r.id)?.shelved }));
+  });
+  $effect(() => {
+    if (!refusal) return;
+    const a = active.find((x) => x.id === refusal.id);
+    if (!a || a.cleared || !!a.shelved !== refusal.shelved) refusal = null;
+  });
+  // the form stays open until the server did it (the alarm is shelved) or the alarm is gone or cleared
+  $effect(() => {
+    if (shelving === null) return;
+    const a = active.find((x) => x.id === shelving);
+    if (!a || a.cleared || a.shelved) shelving = null;
+  });
   const openShelve = (a) => {
+    refusal = null;
     shelving = a.id;
     minutes = shelve.choices[0];
     reason = '';
@@ -43,10 +63,14 @@
     e.preventDefault();
     const r = reason.trim();
     if (!r || shelving === null || p.disabled) return;
+    refusal = null;
     emit(w.id, 'shelve', { id: shelving, minutes, reason: r });
-    shelving = null;
   };
-  const unshelve = (id) => !p.disabled && emit(w.id, 'unshelve', id);
+  const unshelve = (id) => {
+    if (p.disabled) return;
+    refusal = null;
+    emit(w.id, 'unshelve', id);
+  };
 
   // #252 (design note on #90): the alarms as shown — current tab, current order — saved as CSV in the browser.
   // The helpers are imported on click (their own chunks, never the core or this widget's budget). Only a failed
@@ -230,6 +254,9 @@
           {/if}
         {/if}
       </li>
+      {#if tab === 'active' && refusal?.id === a.id}
+        <li class="refusal"><span role="alert">{refusal.text}</span></li>
+      {/if}
       {#if tab === 'active' && shelving === a.id && shelve}
         <li class="shelf-form">
           <form onsubmit={sendShelve} aria-label="Shelve {a.text}">
@@ -244,7 +271,9 @@
               <input type="text" bind:value={reason} maxlength="200" required aria-label="Reason" />
             </label>
             <button class="ack" type="submit" disabled={!reason.trim()}>Shelve</button>
-            <button class="ack cancel" type="button" onclick={() => (shelving = null)}>Cancel</button>
+            <button class="ack cancel" type="button" onclick={() => ((shelving = null), (refusal = null))}>
+              Cancel
+            </button>
             {#if shelve.roles.length}
               <span class="hint">Only users with the role {shelve.roles.join(', ')} can shelve.</span>
             {/if}
@@ -405,6 +434,13 @@
   }
   .reason {
     color: var(--muted);
+  }
+  .refusal {
+    padding: 6px 14px 6px 16px;
+    border-bottom: 1px solid var(--line);
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--alarm);
   }
   .shelf-form {
     padding: 8px 14px 10px 16px;

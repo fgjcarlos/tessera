@@ -87,8 +87,11 @@ const connect = (user) =>
     const ws = new WebSocket(`ws://127.0.0.1:${port}/tessera/ws?v=2`, { headers });
     sockets.add(ws);
     ws.on('error', () => {});
+    ws.got = []; // everything but the init (#328: the refusals are per-client `props` messages)
     ws.on('message', (raw) => {
       const m = JSON.parse(raw);
+      if (m.t !== 'init') ws.got.push(m);
+      else ws.init = raw.toString();
       if (m.t === 'init' && m.clientId && !ws.clientId) {
         ws.clientId = m.clientId;
         resolve(ws);
@@ -765,4 +768,131 @@ test('S2: closing a node whose shelve expires soon emits nothing afterwards, and
   assert.equal(n.sent.length, 0);
   assert.equal(stored(n).active[0].shelved.until, until);
   assert.equal(stored(n).history.length, 0);
+});
+
+// ---- #328: a refused shelve/unshelve tells the browser that sent it why (a per-client `props`), and nobody else
+const refusals = (ws) => ws.got.filter((m) => m.t === 'props' && 'shelveRefused' in m.props);
+const TEXT = {
+  nobody: 'Nobody may shelve alarms here',
+  role: 'You need the role ops',
+  empty: 'Write a reason',
+  duration: 'That duration is not offered',
+  missing: 'The alarm was not found',
+  cleared: 'The alarm has cleared',
+  already: 'The alarm is already shelved',
+  notShelved: 'The alarm is not shelved',
+  readOnly: 'This list is read-only',
+  unbound: 'This list cannot shelve alarms',
+};
+/** `act` is refused: the sender gets exactly { id, text } for `l` as a per-client props; `other` (same page) gets nothing; nothing changes. */
+async function refused(n, lists, l, ws, other, act, text, id = ID) {
+  const [k, o, og] = [refusals(ws).length, refusals(other).length, other.got.length];
+  await unchanged(n, lists, async () => {
+    await act();
+    await waitFor(() => refusals(ws).length > k);
+    await sleep(40);
+  });
+  const got = refusals(ws).slice(k);
+  assert.equal(got.length, 1, 'one refusal');
+  assert.deepEqual(got[0], { t: 'props', id: l.id, props: { shelveRefused: { id, text } } });
+  assert.equal(refusals(other).length, o, 'the other browser sees no refusal');
+  assert.equal(other.got.length, og, 'the other browser receives nothing at all');
+  assert.equal('shelveRefused' in widget(l).def.props, false, 'it is not stored in the widget props');
+}
+
+test('S1/S2/S4: every refusal of a shelve tells the sender its own reason, no other browser, and changes nothing', async () => {
+  const n = rules({ id: 'sh-r1', rules: [RULE, { ...RULE, tag: 'SH/R1b' }], shelveMax: '1', shelveRoles: 'ops' });
+  const l = list({ source: 'sh-r1' });
+  tag('SH/Level', 5);
+  tag('SH/R1b', 5);
+  tag('SH/R1b', 0); // cleared, not acknowledged
+  const [vic, other, ops] = [
+    await connect({ name: 'vic', roles: ['viewer'] }),
+    await connect({ name: 'zoe', roles: ['viewer'] }),
+    await connect({ name: 'olga', roles: ['ops'] }),
+  ];
+  const sh = (ws, id, m, r) => () => shelve(ws, l, id, m, r);
+  await refused(n, [l], l, vic, other, sh(vic, ID, 15, 'no role'), TEXT.role);
+  await refused(n, [l], l, vic, other, sh(vic, ID, 15, ''), TEXT.role); // the role is judged first
+  await refused(n, [l], l, ops, other, sh(ops, ID, 15, '   '), TEXT.empty);
+  await refused(n, [l], l, ops, other, sh(ops, ID, 15, 7), TEXT.empty);
+  await refused(n, [l], l, ops, other, sh(ops, ID, 240, 'too long'), TEXT.duration);
+  await refused(n, [l], l, ops, other, sh(ops, ID, '15', 'text'), TEXT.duration);
+  await refused(n, [l], l, ops, other, sh(ops, 'SH/Nope:>1', 15, 'x'), TEXT.missing, 'SH/Nope:>1');
+  await refused(n, [l], l, ops, other, sh(ops, 'SH/R1b:>1', 15, 'x'), TEXT.cleared, 'SH/R1b:>1');
+  await refused(n, [l], l, ops, other, () => fire(ops, l, 'shelve', null), TEXT.empty, null);
+  assert.equal(refusals(ops).length, 7);
+  await shelve(ops, l, ID, 15, 'fine'); // a success sends no refusal
+  assert.equal(refusals(ops).length, 7);
+  assert.equal(refusals(other).length, 0);
+  await refused(n, [l], l, ops, other, sh(ops, ID, 15, 'again'), TEXT.already);
+  const state = engine(n).state;
+  for (const x of [l, n]) await close(x, true);
+  assert.deepEqual(stored(n), state, 'the stored state is the unchanged one');
+  // a browser that arrives later is told nothing of it
+  const late = await connect({ name: 'late', roles: ['ops'] });
+  assert.equal(late.init.includes('shelveRefused'), false);
+  tag('SH/Level', 0);
+  tag('SH/R1b', 5);
+  tag('SH/R1b', 0);
+});
+
+test('S1/S2/S4: every refusal of an unshelve tells the sender its own reason, no other browser, and changes nothing', async () => {
+  const n = rules({ id: 'sh-r2', rules: [RULE, { ...RULE, tag: 'SH/R2b' }], shelveRoles: 'ops' });
+  const l = list({ source: 'sh-r2' });
+  tag('SH/Level', 5);
+  tag('SH/R2b', 5);
+  const [vic, other, ops] = [
+    await connect({ name: 'vic', roles: ['viewer'] }),
+    await connect({ name: 'zoe', roles: ['viewer'] }),
+    await connect({ name: 'olga', roles: ['ops'] }),
+  ];
+  const un = (ws, id) => () => fire(ws, l, 'unshelve', id);
+  await shelve(ops, l, ID, 15, 'held');
+  await refused(n, [l], l, vic, other, un(vic, ID), TEXT.role); // shelved, but not for this user
+  await refused(n, [l], l, ops, other, un(ops, 'SH/R2b:>1'), TEXT.notShelved, 'SH/R2b:>1');
+  await refused(n, [l], l, ops, other, un(ops, 'SH/Nope:>1'), TEXT.missing, 'SH/Nope:>1');
+  await refused(n, [l], l, ops, other, un(ops, 7), TEXT.missing, null);
+  assert.equal(refusals(ops).length, 3);
+  await fire(ops, l, 'unshelve', ID); // a success sends no refusal
+  assert.equal(refusals(ops).length, 3);
+  assert.equal(refusals(other).length, 0);
+  for (const x of [l, n]) await close(x, true);
+  tag('SH/Level', 0);
+  tag('SH/R2b', 0);
+});
+
+test('S4: a list nobody may shelve from, a read-only list and a flow-fed one each say so', async () => {
+  const nobody = rules({ id: 'sh-r3', rules: [RULE], shelveRoles: ', ,' });
+  const ln = list({ source: 'sh-r3' });
+  const ro = list({ source: 'sh-r3', ackable: false });
+  const flow = list({ source: '' });
+  tag('SH/Level', 5);
+  const [ws, other] = [await connect({ name: 'olga', roles: ['ops'] }), await connect()];
+  await refused(nobody, [ln, ro], ln, ws, other, () => shelve(ws, ln, ID, 15, 'x'), TEXT.nobody);
+  await refused(nobody, [ln, ro], ln, ws, other, () => fire(ws, ln, 'unshelve', ID), TEXT.nobody);
+  await refused(nobody, [ln, ro], ro, ws, other, () => shelve(ws, ro, ID, 15, 'x'), TEXT.readOnly);
+  await refused(nobody, [ln, ro], ro, ws, other, () => fire(ws, ro, 'unshelve', ID), TEXT.readOnly);
+  await refused(nobody, [ln, ro], flow, ws, other, () => shelve(ws, flow, ID, 15, 'x'), TEXT.unbound);
+  await refused(nobody, [ln, ro], flow, ws, other, () => fire(ws, flow, 'unshelve', ID), TEXT.unbound);
+  for (const x of [ln, ro, flow, nobody]) await close(x, true);
+  tag('SH/Level', 0);
+});
+
+test('S2: a later broadcast of props or state does not carry or wipe a refusal: it is never part of the list', async () => {
+  const n = rules({ id: 'sh-r4', rules: [RULE], shelveRoles: 'ops' });
+  const l = list({ source: 'sh-r4' });
+  tag('SH/Level', 5);
+  const [vic, other] = [await connect({ name: 'vic', roles: ['viewer'] }), await connect()];
+  await refused(n, [l], l, vic, other, () => shelve(vic, l, ID, 15, 'no role'), TEXT.role);
+  widget(l).receive({ ui: { label: 'Renamed' } });
+  await waitFor(() => other.got.some((m) => m.t === 'props' && m.props.label === 'Renamed'));
+  await sleep(40);
+  for (const ws of [vic, other])
+    for (const m of ws.got.filter((m) => m.t === 'props' && m.props.label))
+      assert.deepEqual(m.props, { label: 'Renamed' });
+  assert.equal(refusals(other).length, 0);
+  assert.equal(JSON.stringify(view(l)).includes('shelveRefused'), false);
+  for (const x of [l, n]) await close(x, true);
+  tag('SH/Level', 0);
 });
