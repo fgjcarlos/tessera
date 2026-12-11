@@ -97,7 +97,7 @@ With a **Source**, an operator can **shelve** an active alarm: set it aside for 
 - It is unshelved with **Unshelve**, when the time runs out, or when the alarm clears (it then follows the normal life cycle: cleared, acknowledged, history).
 - Only users with one of the rules node's **Shelve roles** can shelve and unshelve (empty: anyone who sees the page). The server decides: the list cannot know the user's roles, so the form says which roles are needed and a refused request changes nothing.
 - Every shelve and unshelve is sent from the rules node (`state: 'shelved'` / `'unshelved'`, with `user`, `reason` and `until`) and shown as an entry in the **History** tab. See [Alarm rules](/tessera/guides/alarm-rules/#shelving).
-- A list **without** a Source, fed by the flow, offers no shelving.
+- A list **without** a Source, fed by the flow, offers no shelving, and neither does one with **Ack** turned off (`ackable: false`): a read-only list neither shelves nor unshelves.
 
 The CSV export holds the alarms; the shelve entries of the history are not in it.
 

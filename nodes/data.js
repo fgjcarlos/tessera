@@ -16,6 +16,9 @@ const SEVERITIES = ['critical', 'major', 'minor', 'info'];
 const MAX_ACTIVE = 1000;
 const SHELVE_CHOICES = [15, 60, 240, 480]; // minutes (#292): the only durations a list offers; a rules node's shelveMax cuts them
 const SHELVE_REASON_MAX = 200;
+const MAX_TIMER_MS = 2 ** 31 - 1; // a longer setTimeout fires at once: a far expiry waits in steps
+// a stored shelve is data from disk: whatever is not a finite time is no time
+const finiteOrNull = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 
 function toTime(v) {
   if (v === undefined || v === null || v === '') return null;
@@ -85,9 +88,9 @@ const shelfEntry = (a, kind, { user, reason, until }, now) => ({
   severity: a.severity,
   text: a.text,
   time: now,
-  user,
-  reason,
-  until,
+  user: user ?? null,
+  reason: reason ?? null,
+  until: finiteOrNull(until),
 });
 
 /** Shelves one active alarm (#292) until `until`: { state } or null when there is no such alarm, or it is cleared or shelved. */
@@ -250,8 +253,12 @@ module.exports = function (RED) {
     // #292: what a bound list may offer. shelveMax is in hours (blank or invalid: 8); the choices are the fixed ones up to it
     const maxHours = ruleNumber(config.shelveMax, 8);
     const shelveRoles = access.pageRoles(config.shelveRoles);
+    // roles that name nobody (`', ,'`, `5`) leave no choice: nobody may shelve, so the list offers nothing
     const offer = {
-      choices: SHELVE_CHOICES.filter((m) => m <= (maxHours >= 0 ? maxHours : 8) * 60),
+      choices:
+        access.restricts(shelveRoles) && !shelveRoles.length
+          ? []
+          : SHELVE_CHOICES.filter((m) => m <= (maxHours >= 0 ? maxHours : 8) * 60),
       roles: [...shelveRoles],
     };
     const byTag = new Map();
@@ -326,7 +333,7 @@ module.exports = function (RED) {
         out(ruleOf(a), 'unshelved', null, null, null, a.text, {
           user: null,
           reason: 'cleared',
-          until: a.shelved.until,
+          until: finiteOrNull(a.shelved.until),
         });
       }
     };
@@ -428,7 +435,7 @@ module.exports = function (RED) {
       if (!next) return false;
       stopShelf(id);
       commit(next.state);
-      out(ruleOf(a), 'unshelved', null, null, clientId, a.text, { user, reason, until: a.shelved.until });
+      out(ruleOf(a), 'unshelved', null, null, clientId, a.text, { user, reason, until: finiteOrNull(a.shelved.until) });
       return true;
     };
     const armShelf = (id, until) => {
@@ -436,12 +443,13 @@ module.exports = function (RED) {
         () => {
           shelfTimers.delete(id);
           try {
+            if (until > Date.now()) return armShelf(id, until); // woke early (a far expiry, or the timer is a ms short)
             unshelve(id, 'expired', null);
           } catch (err) {
             node.error(err); // a timer is outside any input handler: a failure here must not crash the runtime
           }
         },
-        Math.max(0, until - Date.now()),
+        Math.min(Math.max(0, until - Date.now()), MAX_TIMER_MS),
       );
       t.unref();
       shelfTimers.set(id, t);
@@ -810,8 +818,9 @@ module.exports = function (RED) {
     },
     event(ev, value, w, clientId) {
       if (ev === 'shelve' || ev === 'unshelve') {
-        // #292: only a list bound to a rules node shelves; the rules node checks the user and the request
-        const e = w.config.source && hub.alarmRules.get(w.config.source);
+        // #292: only a list bound to a rules node shelves, and a read-only one (ackable off) does not, like Ack;
+        // the rules node checks the user and the request
+        const e = w.def.props.ackable && w.config.source && hub.alarmRules.get(w.config.source);
         if (!e) return;
         if (ev === 'shelve') e.shelve(value?.id, value?.minutes, value?.reason, clientId);
         else e.unshelve(value, clientId);

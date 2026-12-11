@@ -528,7 +528,7 @@
   <h3>Shelving</h3>
   <p>An operator can shelve an active alarm from an alarm list whose <b>Source</b> is this node: a duration (15 min, 1 h, 4 h or 8 h) and a reason are required. A shelved alarm is shown as shelved in the list and does not sound on a <i>tessera-audio</i> bound to this node or count as unacknowledged; shelving does not acknowledge it. It is unshelved from the list, when the time runs out (also after a restart when the alarms are kept) or when the alarm clears. Every shelve and unshelve is sent to the output and shown in the list's history.</p>
   <ul>
-    <li><b>Shelve roles</b>: a comma-separated list; only users that have one of those roles (see <i>Users and roles</i>) can shelve and unshelve. Empty: anyone who sees the page of the list. The server checks it, whatever the browser shows.</li>
+    <li><b>Shelve roles</b>: a comma-separated list; only users that have one of those roles (see <i>Users and roles</i>) can shelve and unshelve. Empty: anyone who sees the page of the list. Roles that name no role (e.g. <code>, ,</code>) mean nobody. The server checks it, whatever the browser shows.</li>
     <li><b>Max shelve</b>: hours, 8 by default. The list offers only the durations up to it, and a longer request is refused. 0 turns shelving off.</li>
   </ul>
   <h3>Details</h3>

@@ -20,9 +20,9 @@
 
   const ack = (id) => p.ackable !== false && !p.disabled && emit(w.id, 'ack', id);
 
-  // #292: shelving needs a list bound to a rules node (it sends `shelve`: the durations its node allows). The browser
+  // #292: shelving needs a list bound to a rules node (it sends `shelve`: the durations its node allows) and, like Ack, not read-only. The browser
   // does not know the user's roles: the server decides, and the form says who may.
-  const shelve = $derived(w.state?.shelve?.choices?.length ? w.state.shelve : null);
+  const shelve = $derived(p.ackable !== false && w.state?.shelve?.choices?.length ? w.state.shelve : null);
   const mins = (m) => (m < 60 ? `${m} min` : `${m / 60} h`);
   let shelving = $state(null); // id of the alarm whose form is open
   let minutes = $state(15);

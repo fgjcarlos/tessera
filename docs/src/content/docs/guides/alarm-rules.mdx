@@ -118,7 +118,7 @@ Two settings on the node:
 
 | Field | Meaning |
 |---|---|
-| **Shelve roles** | Comma-separated roles, like a page's [roles](/tessera/guides/users-and-roles/). Only users with one of them can shelve and unshelve; empty (default) is anyone who sees the page of the list. Checked on the server, with the user of the browser |
+| **Shelve roles** | Comma-separated roles, like a page's [roles](/tessera/guides/users-and-roles/). Only users with one of them can shelve and unshelve; empty (default) is anyone who sees the page of the list; a value that names no role (such as `, ,`) means nobody, and the list offers no shelving. Roles are exact (`Ops` is not `ops`). Checked on the server, with the user of the browser |
 | **Max shelve** | Hours, 8 by default. The list offers only the durations up to it and a longer request is refused. `0` turns shelving off |
 
 A shelve ends when someone unshelves it in the list, when its time runs out, or when the alarm clears (it then follows its normal life cycle). With **Keep alarms after restart** on, the time is kept: after a restart or a redeploy it is armed again from the stored moment, and one that has already passed is unshelved as soon as the node starts. A request with an empty reason, a duration the node does not offer, an unknown or cleared alarm, or from a user without the role is refused and changes nothing.

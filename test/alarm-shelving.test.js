@@ -573,3 +573,196 @@ test('S7: state persisted by 0.11 (no shelve fields) loads unchanged and ack, cl
   for (const x of [a, l, n]) await close(x, true);
   for (const rec of [...stored(n).active, ...stored(n).history]) assert.equal('shelved' in rec, false);
 });
+
+// ---------------------------------------------------------------- fix round: ackable, roles that name nobody, odd input, timers
+const raw = (ws, l, frame) => ws.send(JSON.stringify({ t: 'event', id: l.id, ...frame }));
+
+test('S1/S4: a read-only list (ackable off) refuses shelve and unshelve and does not offer them, like Ack', async () => {
+  const n = rules({ id: 'sh-l', rules: [RULE, { ...RULE, tag: 'SH/Ro' }] });
+  const open = list({ source: 'sh-l' });
+  const ro = list({ source: 'sh-l', ackable: false });
+  tag('SH/Level', 5);
+  tag('SH/Ro', 5);
+  const ws = await connect();
+  await shelve(ws, open, 'SH/Ro:>1', 15, 'shelved from the other list');
+  await unchanged(n, [open, ro], async () => {
+    await shelve(ws, ro, ID, 15, 'read-only list');
+    await fire(ws, ro, 'unshelve', 'SH/Ro:>1');
+  });
+  assert.equal(widget(ro).def.props.ackable, false);
+  assert.ok(engine(n).state.active.find((a) => a.id === 'SH/Ro:>1').shelved, 'still shelved');
+  const state = engine(n).state;
+  for (const x of [open, ro, n]) await close(x, true);
+  assert.deepEqual(stored(n), state, 'the stored state is the unchanged one');
+  tag('SH/Level', 0);
+  tag('SH/Ro', 0);
+});
+
+test('S4: roles that name nobody (", ,", 5) offer nothing and refuse everyone, whatever roles they carry; roles are exact', async () => {
+  const users = [
+    { name: 'a', roles: [''] },
+    { name: 'b', roles: ['Ops'] },
+    { name: 'c', roles: ['ops'] },
+    { name: 'd', roles: ['ops', 'admin'] },
+  ];
+  for (const shelveRoles of [', ,', 5]) {
+    const n = rules({ id: `sh-m${seq++}`, rules: [RULE], shelveRoles });
+    const l = list({ source: n.id });
+    tag('SH/Level', 5);
+    assert.deepEqual(view(l).shelve, { choices: [], roles: [] }, 'nothing to offer');
+    await unchanged(n, [l], async () => {
+      for (const u of users) await shelve(await connect(u), l, ID, 15, 'nobody may');
+      await shelve(await connect(), l, ID, 15, 'anonymous');
+    });
+    tag('SH/Level', 0);
+    for (const x of [l, n]) await close(x, true);
+  }
+  // ' Ops ' means the role Ops: case counts, spaces around a role do not
+  const n = rules({ id: 'sh-m-exact', rules: [RULE], shelveRoles: ' Ops ' });
+  const l = list({ source: 'sh-m-exact' });
+  tag('SH/Level', 5);
+  assert.deepEqual(view(l).shelve.roles, ['Ops']);
+  await unchanged(n, [l], async () => shelve(await connect({ name: 'c', roles: ['ops'] }), l, ID, 15, 'wrong case'));
+  await shelve(await connect({ name: 'e', roles: ['Ops '] }), l, ID, 15, 'trimmed');
+  assert.equal(engine(n).state.active[0].shelved.user, 'e');
+  tag('SH/Level', 0);
+  for (const x of [l, n]) await close(x, true);
+});
+
+test('S4: a frame that names another client or user is judged by its own socket; an unprivileged unshelve of a privileged shelve changes nothing', async () => {
+  const n = rules({ id: 'sh-n', rules: [RULE], shelveRoles: 'ops' });
+  const l = list({ source: 'sh-n' });
+  tag('SH/Level', 5);
+  const boss = await connect({ name: 'boss', roles: ['ops'] });
+  const vic = await connect({ name: 'vic', roles: ['viewer'] });
+  await unchanged(n, [l], async () => {
+    raw(vic, l, {
+      event: 'shelve',
+      value: { id: ID, minutes: 15, reason: 'spoofed' },
+      clientId: boss.clientId,
+      _client: { id: boss.clientId, user: { name: 'boss', roles: ['ops'] } },
+      user: { name: 'boss', roles: ['ops'] },
+    });
+    await fire(vic, l, 'noop');
+  });
+  await shelve(boss, l, ID, 60, 'by boss');
+  await unchanged(n, [l], async () => {
+    raw(vic, l, { event: 'unshelve', value: ID, clientId: boss.clientId, _client: { id: boss.clientId } });
+    await fire(vic, l, 'unshelve', ID);
+  });
+  assert.equal(engine(n).state.active[0].shelved.user, 'boss');
+  tag('SH/Level', 0);
+  for (const x of [l, n]) await close(x, true);
+});
+
+test('S1: odd shapes of a shelve or unshelve request leave everything unchanged and throw nothing', async () => {
+  const n = rules({ id: 'sh-o', rules: [RULE] });
+  const l = list({ source: 'sh-o' });
+  tag('SH/Level', 5);
+  const ws = await connect();
+  const ok = { id: ID, minutes: 15, reason: 'fine' };
+  await unchanged(n, [l], async () => {
+    for (const value of [
+      null,
+      'a string',
+      42,
+      [ok],
+      { ...ok, id: [ID] },
+      { ...ok, id: { toString: () => ID } },
+      { ...ok, minutes: '15' },
+      { ...ok, minutes: [15] },
+      { ...ok, minutes: 15.5 },
+      { ...ok, reason: { text: 'x' } },
+      { ...ok, reason: ['x'] },
+      { ...ok, reason: '   \n\t ' },
+      { ...ok, reason: 15 },
+    ])
+      await fire(ws, l, 'shelve', value);
+    for (const value of [null, 42, [ID], { id: ID }, { toString: () => ID }, '', 'SH/Level:>1 '])
+      await fire(ws, l, 'unshelve', value);
+  });
+  tag('SH/Level', 0);
+  for (const x of [l, n]) await close(x, true);
+});
+
+const seedShelved = (id, shelved) => {
+  const rec = {
+    id: 'SH/Seed:>1',
+    severity: 'critical',
+    text: 'Seed',
+    time: 1,
+    ack: false,
+    ackTime: null,
+    cleared: false,
+    clearTime: null,
+  };
+  contexts.set(id, new Map([['state', { active: [{ ...rec, shelved }], history: [] }]]));
+  return { id, persist: 'yes', rules: [{ ...RULE, tag: 'SH/Seed' }] };
+};
+
+test('S2: a stored shelve that is malformed (no usable time) unshelves once at the start, reason expired, until null', async () => {
+  const bad = [{ until: 'abc' }, true, 'x', {}, { until: null }, { until: [5] }, { time: 1, user: 'u', reason: 'r' }];
+  for (const [i, shelved] of bad.entries()) {
+    const n = rules(seedShelved(`sh-p${i}`, shelved));
+    await waitFor(() => n.sent.length > 0);
+    await sleep(20);
+    assert.deepEqual(kinds(n), ['unshelved'], JSON.stringify(shelved));
+    const p = n.sent[0].payload;
+    assert.deepEqual([p.reason, p.user, p.until], ['expired', null, null], JSON.stringify(shelved));
+    assert.equal('shelved' in engine(n).state.active[0], false);
+    assert.deepEqual(
+      [engine(n).state.history[0].kind, engine(n).state.history[0].until],
+      ['unshelved', null],
+      'the history entry has no undefined either',
+    );
+    await close(n, true);
+    assert.equal('shelved' in stored(n).active[0], false);
+  }
+});
+
+test('S2: a far expiry (1e20) is not cut short by the timer limit: it stays shelved, with no overflow warning', async () => {
+  const warnings = [];
+  const onWarning = (w) => warnings.push(w.name);
+  process.on('warning', onWarning);
+  const far = Date.now() + 30 * 24 * 3600 * 1000; // beyond the 24.8 days a timer holds
+  for (const until of [1e20, far]) {
+    const n = rules(seedShelved(`sh-q${until}`, { time: 1, until, user: null, reason: 'far' }));
+    await sleep(60);
+    assert.equal(n.sent.length, 0, `until ${until}`);
+    assert.equal(engine(n).state.active[0].shelved.until, until);
+    await close(n, true);
+    assert.equal(stored(n).active[0].shelved.until, until);
+  }
+  await sleep(10); // process warnings are emitted on the next tick
+  process.off('warning', onWarning);
+  assert.deepEqual(warnings, []);
+});
+
+test('S2: a far expiry waits in steps and still unshelves at its time', async () => {
+  mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 10_000_000 });
+  try {
+    const until = 10_000_000 + 30 * 24 * 3600 * 1000;
+    const n = rules(seedShelved('sh-r', { time: 1, until, user: null, reason: 'far' }));
+    mock.timers.tick(2 ** 31 - 1); // the first step wakes early and arms again
+    assert.equal(n.sent.length, 0);
+    mock.timers.tick(until - 10_000_000 - (2 ** 31 - 1) - 1);
+    assert.equal(n.sent.length, 0);
+    mock.timers.tick(1);
+    assert.deepEqual(kinds(n), ['unshelved']);
+    assert.equal(n.sent[0].payload.until, until);
+    await close(n, true);
+  } finally {
+    mock.timers.reset();
+  }
+});
+
+test('S2: closing a node whose shelve expires soon emits nothing afterwards, and the stored state stays shelved', async () => {
+  const until = Date.now() + 250;
+  const n = rules(seedShelved('sh-s', { time: 1, until, user: 'u', reason: 'soon' }));
+  assert.equal(n.sent.length, 0);
+  await close(n); // a redeploy
+  await sleep(400);
+  assert.equal(n.sent.length, 0);
+  assert.equal(stored(n).active[0].shelved.until, until);
+  assert.equal(stored(n).history.length, 0);
+});
