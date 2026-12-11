@@ -73,7 +73,7 @@ Priority 1–4 becomes the severity of the alarm list: 1 = `critical`, 2 = `majo
 
 ## The output message
 
-Each time an alarm is raised, cleared, acknowledged, shelved or unshelved, the node sends:
+Each time an alarm is raised, cleared, acknowledged, shelved, unshelved or escalated, the node sends:
 
 ```json
 {
@@ -93,7 +93,7 @@ Each time an alarm is raised, cleared, acknowledged, shelved or unshelved, the n
 }
 ```
 
-- `state` is `raised`, `cleared`, `acknowledged`, `shelved` or `unshelved` (see [Shelving](#shelving)).
+- `state` is `raised`, `cleared`, `acknowledged`, `shelved`, `unshelved` (see [Shelving](#shelving)) or `escalated` (see [Escalation](#escalation)).
 - `value` and `quality` are those of the tag that decided it; for an acknowledgement both are `null`.
 - `ts` is the time in milliseconds. `user` is `null`: who acknowledged will be filled in when users exist.
 - `topic` is the node's **Topic** setting, or the tag name when it is empty.
@@ -147,6 +147,42 @@ Every change is sent from the output and recorded in the list's history. A shelv
 ```
 
 An `unshelved` message has the same fields. Its `reason` is `manual` (someone pressed **Unshelve**, `user` is theirs), `expired` (the time ran out, `user` is `null`, no `_client`) or `cleared` (the alarm cleared while shelved, `user` is `null`). `until` is when the shelve was to end. An alarm list not bound to a rules node offers no shelving.
+
+## Escalation
+
+An alarm that stays **unacknowledged** can escalate, so that someone else hears about it: the node sends a message you can wire to mail, SMS or a pager. It is set **per priority**, in up to 3 levels:
+
+| Field | Meaning |
+|---|---|
+| **Escalate after** (priority 1 to 4) | The minutes since the alarm was raised at which each level is reached, comma-separated and increasing: `5, 15, 30` means level 1 after 5 minutes, level 2 after 15 and level 3 after 30. A fraction such as `0.5` works. Empty (default): that priority does not escalate |
+
+A list that is not valid (not numbers, zero or negative, not increasing, more than 3 levels) is marked in red in the editor and ignored when the flow is deployed, with a warning on the node: that priority does not escalate, the others are not affected. A [communication alarm](#bad-quality-and-communication-alarms) is priority 2.
+
+- **What counts.** The time counts while the alarm is active (not cleared), unacknowledged and not shelved. Acknowledging or clearing it stops the escalation. [Shelving](#shelving) pauses it and unshelving resumes from the time already counted. Raising the alarm again is a new occurrence that starts at 0.
+- **The message.** Each level is sent once, with the usual fields plus `level` (1 to 3) and `elapsed` (the minutes the alarm was unacknowledged, the shelved time excluded). `value` and `quality` are `null`, and there is no `_client`:
+
+```json
+{
+  "payload": {
+    "tag": "PLC1/Tank1_Level",
+    "rule": "PLC1/Tank1_Level:>90",
+    "state": "escalated",
+    "priority": 1,
+    "severity": "critical",
+    "text": "PLC1/Tank1_Level > 90",
+    "value": null,
+    "quality": null,
+    "ts": 1765290300000,
+    "user": null,
+    "level": 1,
+    "elapsed": 5
+  },
+  "topic": "PLC1/Tank1_Level"
+}
+```
+
+- **In the list.** A bound [alarm list](/tessera/components/alarms/#escalation) shows the level reached (*Level 2*) on the alarm, and its history has an *Escalated* entry for each level (`kind: 'escalated'`, `level`, `elapsed`). The CSV export keeps its columns. The [audio widget](/tessera/components/audio/) is not affected, and a list fed by the flow (no **Source**) has no escalation.
+- **After a restart.** With **Keep alarms after restart** on, the level and the counted time are kept with the alarm and the timers start again from them. Levels that passed while Node-RED was down are **not** sent one by one: when the node starts, only the **highest level reached** is sent, once. An alarm that stays unacknowledged goes on to the next level at its time, and one that was acknowledged or cleared in the meantime does not escalate.
 
 ## Persistence
 

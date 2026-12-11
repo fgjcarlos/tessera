@@ -101,6 +101,12 @@ With a **Source**, an operator can **shelve** an active alarm: set it aside for 
 
 The CSV export holds the alarms; the shelve entries of the history are not in it.
 
+## Escalation
+
+With a **Source**, an alarm that nobody acknowledges can escalate: the rules node's **Escalate after** fields give, per priority, up to 3 times (in minutes since the alarm was raised, e.g. `5, 15, 30`). The list shows the level the alarm reached as a **Level 1** to **Level 3** badge in the alarm's row, and the **History** tab has an *Escalated* entry for each level, with the level and the minutes it took. The badge stays after an acknowledge, as what happened to the alarm.
+
+The time counts while the alarm is unacknowledged and not shelved; acknowledging or clearing stops it, shelving pauses it. The rules node sends each level (`state: 'escalated'`, with `level` and `elapsed`) for mail, SMS and the like. A list **without** a Source has no escalation. See [Alarm rules](/tessera/guides/alarm-rules/#escalation).
+
 ## Export as CSV
 
 While **Allow CSV export** is on (the default) the header has a download button. It saves the alarms **as shown**: the tab the operator has open (*Active* or *History*), in the order on screen (severity or time) — what they see is what the file holds. The file is built in the browser, with no server round trip, so an operator can attach the shift's alarms to an incident report.
