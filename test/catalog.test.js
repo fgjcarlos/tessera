@@ -147,9 +147,13 @@ test('palette search matches names, tags and categories', async () => {
   assert.ok(matches('gauge', 'indicators'), 'category');
   assert.ok(matches('slider', 'Set Point'.replace(' ', '')), 'case-insensitive tag');
   assert.equal(matches('button', 'chart'), false);
+  // #324: the categories of the matching widgets, in palette order (a new widget tagged `alarm` must not break it)
+  const { CATEGORIES } = await load();
+  const alarm = grouped('alarm').map((g) => g.id);
+  for (const c of ['indicators', 'data']) assert.ok(alarm.includes(c), c);
   assert.deepEqual(
-    grouped('alarm').map((g) => g.id),
-    ['indicators', 'data', 'feedback'],
+    alarm,
+    CATEGORIES.map((c) => c.id).filter((id) => alarm.includes(id)),
   );
   assert.equal(
     grouped('').reduce((n, g) => n + g.items.length, 0),

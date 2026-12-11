@@ -72,7 +72,11 @@ test('every grid widget node defines `locked: false` inline, notifications and c
     .slice(1)
     .map((b) => b.slice(0, b.indexOf('oneditprepare') > 0 ? b.indexOf('oneditprepare') : 4000));
   const grid = blocks.filter((b) => /^'tessera-[\w-]+'/.test(b) && /\bhideOn: \{ value: \[\] \}/.test(b));
-  assert.equal(grid.length, 28); // 27 widgets + section
+  // #324: every catalog widget placed on the grid (it has hideOn), section included; the notification is not on it
+  const { buildCatalog } = await import('../ui/scripts/build-catalog.mjs');
+  const onGrid = (await buildCatalog()).widgets.filter((w) => 'hideOn' in w.config).map((w) => w.node);
+  assert.deepEqual(grid.map((b) => b.match(/^'([\w-]+)'/)[1]).sort(), onGrid.sort());
+  assert.ok(onGrid.includes('tessera-section') && !onGrid.includes('tessera-notification'));
   for (const b of grid) assert.match(b, /\blocked: \{ value: false \}/, b.slice(0, 30));
   for (const b of blocks.filter((b) => !grid.includes(b))) assert.doesNotMatch(b, /\blocked:/);
 });
