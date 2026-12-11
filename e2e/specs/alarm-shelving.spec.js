@@ -92,14 +92,14 @@ test('a refused shelve shows the reason next to the row and keeps the form open;
   // the second list of the fixture needs the role ops and the e2e browser has no user: every shelve is refused
   await inject(request, 'e2e_shelf_low');
   await page.goto('/tessera/#/alarm-shelving');
-  const list = page.locator('[data-cell="e2e_shelf_locked_list"]');
+  const list = page.locator('[data-cell="e2e_shelf_ops_list"]');
   await expect(list).toBeVisible();
-  while ((await named(list, 'Acknowledge E2E locked high').count()) > 0)
-    await named(list, 'Acknowledge E2E locked high').click();
+  while ((await named(list, 'Acknowledge E2E ops high').count()) > 0)
+    await named(list, 'Acknowledge E2E ops high').click();
   await expect(list.getByText('All clear')).toBeVisible();
 
   await inject(request, 'e2e_shelf_high');
-  await named(list, 'Shelve E2E locked high').click();
+  await named(list, 'Shelve E2E ops high').click();
   await list.getByLabel('Reason').fill('Maintenance');
   await named(list, 'Shelve').click();
 
@@ -111,6 +111,6 @@ test('a refused shelve shows the reason next to the row and keeps the form open;
   await expect(list.getByText('Cleared', { exact: true })).toBeVisible();
   await expect(list.getByLabel('Reason')).toHaveCount(0);
   await expect(list.getByRole('alert')).toHaveCount(0);
-  await named(list, 'Acknowledge E2E locked high').click();
+  await named(list, 'Acknowledge E2E ops high').click();
   await expect(list.getByText('All clear')).toBeVisible();
 });
