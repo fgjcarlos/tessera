@@ -26,6 +26,10 @@ test('catalog covers every node type registered in the editor, as JSON', async (
     ...c.widgets.map((w) => w.node),
   ];
   for (const k of ['rules', 'topic', 'persist']) assert.ok(k in c.alarmRules.config, `alarmRules config ${k}`);
+  for (const k of ['escalateP1', 'escalateP2', 'escalateP3', 'escalateP4'])
+    assert.deepEqual(c.alarmRules.config[k], { default: '' }); // #294
+  assert.match(c.alarmRules.escalation, /escalated/);
+  assert.match(c.alarmRules.messages.output, /escalated/);
   assert.deepEqual(c.widgets.find((w) => w.type === 'alarms').config.source, { default: '' }); // #264
   assert.match(c.alarmRules.binding, /`source`/);
   for (const k of ['rows', 'retention', 'maxSize', 'store']) assert.ok(k in c.history.config, `history config ${k}`); // #266

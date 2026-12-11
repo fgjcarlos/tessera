@@ -47,6 +47,19 @@
     return '';
   }
 
+  // Alarm rules, escalation (#294): what is wrong with the levels of one priority ("5, 15, 30"), or '' when they are fine.
+  // Mirrors cleanEscalation in data.js, which ignores (with a warning) the levels that fail it.
+  function escalationProblem(v) {
+    if (v === undefined || v === null || (typeof v === 'string' && v.trim() === '')) return '';
+    const m = String(v).split(',').map(function (x) {
+      return x.trim() === '' ? NaN : Number(x);
+    });
+    if (!m.every(function (x) { return isFinite(x) && x > 0; })) return 'the levels are not positive numbers of minutes';
+    if (m.length > 3) return 'more than 3 levels';
+    if (m.some(function (x, i) { return i && x <= m[i - 1]; })) return 'the levels are not increasing';
+    return '';
+  }
+
   // Tag history (#266): what is wrong with one row, or '' when it is fine. Mirrors cleanRows in data.js.
   function historyProblem(r, seen) {
     const num = function (v, blank) {
@@ -220,6 +233,10 @@
       persist: { value: '' },
       shelveRoles: { value: '' },
       shelveMax: { value: '8' },
+      escalateP1: { value: '', validate: function (v) { return !escalationProblem(v); } },
+      escalateP2: { value: '', validate: function (v) { return !escalationProblem(v); } },
+      escalateP3: { value: '', validate: function (v) { return !escalationProblem(v); } },
+      escalateP4: { value: '', validate: function (v) { return !escalationProblem(v); } },
       rules: {
         value: [],
         validate: function (v) {
@@ -235,7 +252,7 @@
     label: function () {
       return this.name || 'alarm rules';
     },
-    outputLabels: ['alarm raised, cleared, acknowledged, shelved or unshelved'],
+    outputLabels: ['alarm raised, cleared, acknowledged, shelved, unshelved or escalated'],
     oneditprepare: function () {
       const $list = $('#node-input-rules-list');
       let n = 0; // unique ids for the tag fields: tagField looks its input up by id
@@ -494,6 +511,12 @@
   <div class="form-row"><label for="node-input-persist">Keep alarms after restart</label><select id="node-input-persist" style="width:180px"><option value="">Default (dashboard)</option><option value="yes">Keep</option><option value="no">Don't keep</option></select></div>
   <div class="form-row"><label for="node-input-shelveRoles">Shelve roles</label><input type="text" id="node-input-shelveRoles" placeholder="empty: anyone who sees the list's page"></div>
   <div class="form-row"><label for="node-input-shelveMax">Max shelve</label><input type="number" id="node-input-shelveMax" style="width:90px" min="0" step="0.25"> <span style="opacity:.7">hours (the list offers 15 min, 1 h, 4 h and 8 h up to this)</span></div>
+  <div class="form-row"><label>Escalate after</label><span style="opacity:.7">minutes without acknowledgement, per priority</span></div>
+  <div class="form-row"><label for="node-input-escalateP1" style="padding-left:20px">1 Critical</label><input type="text" id="node-input-escalateP1" style="width:160px" placeholder="e.g. 5, 15, 30"></div>
+  <div class="form-row"><label for="node-input-escalateP2" style="padding-left:20px">2 Major</label><input type="text" id="node-input-escalateP2" style="width:160px"></div>
+  <div class="form-row"><label for="node-input-escalateP3" style="padding-left:20px">3 Minor</label><input type="text" id="node-input-escalateP3" style="width:160px"></div>
+  <div class="form-row"><label for="node-input-escalateP4" style="padding-left:20px">4 Info</label><input type="text" id="node-input-escalateP4" style="width:160px"></div>
+  <div class="form-tips">Up to 3 levels, as minutes since the alarm was raised, increasing: <code>5, 15, 30</code>. Empty: that priority does not escalate. A list that is not valid is outlined in red and ignored when the flow is deployed, with a warning.</div>
 </script>
 
 <script type="text/html" data-help-name="tessera-alarm-rules">
@@ -515,7 +538,7 @@
     <dt>payload <span class="property-type">object</span></dt>
     <dd><code>{ tag, rule, state, priority, severity, text, value, quality, ts, user }</code>, one message each time an alarm changes:
       <ul>
-        <li><code>state</code>: <code>'raised'</code>, <code>'cleared'</code>, <code>'acknowledged'</code>, <code>'shelved'</code> or <code>'unshelved'</code></li>
+        <li><code>state</code>: <code>'raised'</code>, <code>'cleared'</code>, <code>'acknowledged'</code>, <code>'shelved'</code>, <code>'unshelved'</code> or <code>'escalated'</code></li>
         <li><code>rule</code>: the rule id</li>
         <li><code>value</code> and <code>quality</code>: the tag's value and quality that decided it (both <code>null</code> for an acknowledgement)</li>
         <li><code>ts</code>: the time in ms; <code>user</code>: <code>null</code> (who acknowledged: not available yet)</li>
@@ -530,6 +553,14 @@
   <ul>
     <li><b>Shelve roles</b>: a comma-separated list; only users that have one of those roles (see <i>Users and roles</i>) can shelve and unshelve. Empty: anyone who sees the page of the list. Roles that name no role (e.g. <code>, ,</code>) mean nobody. The server checks it, whatever the browser shows.</li>
     <li><b>Max shelve</b>: hours, 8 by default. The list offers only the durations up to it, and a longer request is refused. 0 turns shelving off.</li>
+  </ul>
+  <h3>Escalation</h3>
+  <p>An alarm that stays unacknowledged can escalate, per priority, in up to 3 levels: <b>Escalate after</b> takes the minutes since the alarm was raised, e.g. <code>5, 15, 30</code> for priority 1 (a fraction such as <code>0.5</code> is allowed). Empty: that priority does not escalate. The levels must be positive and strictly increasing; a list that is not valid is ignored with a warning, and the editor marks it.</p>
+  <ul>
+    <li>The time counts while the alarm is active (not cleared), unacknowledged and not shelved. Acknowledging or clearing stops the escalation; shelving pauses it, and unshelving resumes from the time already counted. Raising the alarm again starts at 0.</li>
+    <li>Each level sends one message with <code>state: 'escalated'</code>, the usual fields and <code>level</code> (1&ndash;3) and <code>elapsed</code> (minutes unacknowledged, the shelved time excluded), for mail, SMS and the like. <code>value</code> and <code>quality</code> are <code>null</code>.</li>
+    <li>A bound alarm list shows the level reached (<i>Level 2</i>) and its history has an <i>Escalated</i> entry per level. The audio widget is not affected. A list fed by the flow does not escalate.</li>
+    <li>With <b>Keep alarms after restart</b> the level and the counted time survive a restart or a redeploy and the timers start again. Levels that passed while Node-RED was down are not sent one by one: when the node starts, only the highest level reached is sent, once.</li>
   </ul>
   <h3>Details</h3>
   <p>A tag with <code>bad</code> quality (or one that went stale: <i>No data</i>) is not judged: its alarms keep their state. It raises one communication alarm instead, <code>&lt;tag&gt;:comm</code> with priority 2 and the text "<i>tag</i>: bad quality" or "<i>tag</i>: no data", cleared by the next value that is not bad. A pending on-delay is cancelled and starts again with the next value. <code>uncertain</code> quality is judged, with "(uncertain)" in the alarm text. After a redeploy the current value of each tag is judged at once.</p>
