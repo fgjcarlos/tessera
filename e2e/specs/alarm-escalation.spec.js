@@ -15,7 +15,12 @@ async function start(page, request) {
   const list = page.locator('[data-cell="e2e_esc_list"]');
   await expect(list).toBeVisible();
   for (const name of ['Acknowledge E2E esc high', 'Acknowledge E2E esc slow'])
-    while ((await named(list, name).count()) > 0) await named(list, name).click();
+    await expect(async () => {
+      // an ack in flight removes the button between count and click: retry until none is left
+      const ack = named(list, name);
+      if (await ack.count()) await ack.click({ timeout: 1000 });
+      await expect(ack).toHaveCount(0, { timeout: 1000 });
+    }).toPass();
   await expect(list.getByText('All clear')).toBeVisible();
   return list;
 }

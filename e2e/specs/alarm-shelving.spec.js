@@ -15,8 +15,12 @@ test('shelve with a reason and a duration, see it shelved, see it in the history
   await page.goto('/tessera/#/alarm-shelving');
   const list = page.locator('[data-cell="e2e_shelf_list"]');
   await expect(list).toBeVisible();
-  while ((await named(list, 'Acknowledge E2E shelf high').count()) > 0)
-    await named(list, 'Acknowledge E2E shelf high').click();
+  await expect(async () => {
+    // an ack in flight removes the button between count and click: retry until none is left
+    const ack = named(list, 'Acknowledge E2E shelf high');
+    if (await ack.count()) await ack.click({ timeout: 1000 });
+    await expect(ack).toHaveCount(0, { timeout: 1000 });
+  }).toPass();
   await expect(list.getByText('All clear')).toBeVisible();
 
   await inject(request, 'e2e_shelf_high');
@@ -68,8 +72,12 @@ test('an alarm that clears while shelved is no longer shelved and follows its no
   await page.goto('/tessera/#/alarm-shelving');
   const list = page.locator('[data-cell="e2e_shelf_list"]');
   await expect(list).toBeVisible();
-  while ((await named(list, 'Acknowledge E2E shelf high').count()) > 0)
-    await named(list, 'Acknowledge E2E shelf high').click();
+  await expect(async () => {
+    // an ack in flight removes the button between count and click: retry until none is left
+    const ack = named(list, 'Acknowledge E2E shelf high');
+    if (await ack.count()) await ack.click({ timeout: 1000 });
+    await expect(ack).toHaveCount(0, { timeout: 1000 });
+  }).toPass();
   await expect(list.getByText('All clear')).toBeVisible();
 
   await inject(request, 'e2e_shelf_high');
@@ -94,8 +102,12 @@ test('a refused shelve shows the reason next to the row and keeps the form open;
   await page.goto('/tessera/#/alarm-shelving');
   const list = page.locator('[data-cell="e2e_shelf_ops_list"]');
   await expect(list).toBeVisible();
-  while ((await named(list, 'Acknowledge E2E ops high').count()) > 0)
-    await named(list, 'Acknowledge E2E ops high').click();
+  await expect(async () => {
+    // an ack in flight removes the button between count and click: retry until none is left
+    const ack = named(list, 'Acknowledge E2E ops high');
+    if (await ack.count()) await ack.click({ timeout: 1000 });
+    await expect(ack).toHaveCount(0, { timeout: 1000 });
+  }).toPass();
   await expect(list.getByText('All clear')).toBeVisible();
 
   await inject(request, 'e2e_shelf_high');
