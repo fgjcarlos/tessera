@@ -221,6 +221,15 @@ module.exports = function uploads(RED, hub, isOn) {
 
   // Stream the body into `fh`: at most `size` bytes, the content checked as it arrives, and a request that stops
   // early is an error too. Resolves the byte count; backpressure: the request is paused while a chunk is written.
+  // the OS may write less than asked (a disk filling up): finish the chunk, and no progress at all is a full disk
+  async function writeAll(fh, buf) {
+    for (let off = 0; off < buf.length;) {
+      const { bytesWritten } = await fh.write(buf, off, buf.length - off);
+      if (!bytesWritten) throw Object.assign(new Error('no progress writing'), { code: 'ENOSPC' });
+      off += bytesWritten;
+    }
+  }
+
   function receive(req, fh, size, ext) {
     const { kind } = TYPES[ext];
     const refuseContent = () => httpError(415, `The content of the file is not a valid .${ext}`);
@@ -261,7 +270,7 @@ module.exports = function uploads(RED, hub, isOn) {
           return finish(err instanceof TypeError ? refuseContent() : err); // the decoder throws a TypeError
         }
         req.pause();
-        writing = fh.write(chunk);
+        writing = writeAll(fh, chunk);
         writing.then(
           () => over || req.resume(),
           (err) => finish(err),

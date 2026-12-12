@@ -446,6 +446,39 @@ test('S2: a symlink in the folder path is refused: nothing is written through it
   assert.equal(a.sent.length + b.sent.length + c.sent.length, 0);
 });
 
+test('S3: a short write is completed, never a truncated file reported as saved; a write that makes no progress is a full disk', async () => {
+  const fi = fileInput();
+  const ws = await connect();
+  const orig = fsp.open;
+  let stuck = false;
+  mock.method(fsp, 'open', async (...a) => {
+    const fh = await orig.apply(fsp, a);
+    const write = fh.write.bind(fh);
+    // the OS may write less than asked (a disk filling up): at most 3 bytes a call, none once stuck
+    fh.write = async (buf, off = 0, len = buf.length - off) =>
+      stuck ? { bytesWritten: 0, buffer: buf } : write(buf, off, Math.min(3, len));
+    return fh;
+  });
+  try {
+    const t = await ticket(ws, fi, 'short.csv', CSV.length);
+    const r = await post(t.token, CSV);
+    assert.equal(r.status, 201);
+    assert.deepEqual(await fsp.readFile(fi.sent.at(-1).payload.path), CSV);
+    stuck = true;
+    const t2 = await ticket(ws, fi, 'stuck.csv', CSV.length);
+    const r2 = await post(t2.token, CSV);
+    assert.equal(r2.status, 507);
+    assert.equal(fi.sent.length, 1);
+  } finally {
+    mock.restoreAll();
+  }
+  assert.deepEqual(
+    (await walk(dirOf(fi))).filter((f) => !f.includes('short')),
+    [],
+    'no partial file',
+  );
+});
+
 test('S3: a disk that is full or a write that fails deletes the partial file and answers with the reason; the content is never logged', async () => {
   const fi = fileInput();
   const ws = await connect();
