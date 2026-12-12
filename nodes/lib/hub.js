@@ -18,6 +18,7 @@ const { withBrandVersion } = require('./brand');
 const { buildManifest, manifestVersion, withInstallHtml } = require('./manifest');
 const { stampSw, entryReader } = require('./shell');
 const media = require('./media');
+const createUploads = require('./upload'); // #288: the file input's tokens and its POST route
 const versions = require('./versions');
 const symbols = require('./symbols');
 const access = require('./access'); // #84: users and roles
@@ -659,6 +660,8 @@ function init(RED) {
 
   // Types registered by the sets that loaded (disabled sets never register).
   const registered = new Set();
+  // #288: the upload route answers only while a tessera-file-input is registered (its set is enabled)
+  hub.uploads = createUploads(RED, hub, () => registered.has('tessera-file-input'));
 
   // ------------------------------------------------------- static files
   const mounted = new Set();
@@ -842,6 +845,11 @@ function init(RED) {
     );
     // Uploaded media (#108): the folder is per Node-RED, the route per dashboard path.
     RED.httpNode.get(`/${p}/media/:name`, own(media.serve(RED)));
+    // File input uploads (#288): POST only, a one-time token from the widget is the credential (see upload.js).
+    RED.httpNode.use(
+      `/${p}/upload`,
+      own((req, res, next, e) => hub.uploads.handle(req, res, next, e)),
+    );
     const files = serveStatic(DIST, { index: 'index.html' });
     RED.httpNode.use(
       `/${p}`,

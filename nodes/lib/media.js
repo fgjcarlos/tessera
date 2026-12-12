@@ -311,4 +311,4 @@ const serve = (RED) => async (req, res) => {
     .send(file.body);
 };
 
-module.exports = { list, upload, rename, removeOne, serve, idsOf, NAME_RE };
+module.exports = { list, upload, rename, removeOne, serve, idsOf, NAME_RE, sniff, httpError }; // the last two: the file input (#288) reuses them

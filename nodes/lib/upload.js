@@ -1,0 +1,316 @@
+'use strict';
+// File input (#288): the server side of `tessera-file-input`. An operator's browser asks for a one-time token through the
+// widget's `event` (`ticket`, answered per client), then streams the raw file to POST /<path>/upload with that token.
+// The bytes never go through the flow: the file is saved in a folder of the node under `settings.userDir` and the flow gets
+// { path, size, type, name }. This is untrusted input from the plant network, so nothing is taken from the request but the
+// token and the body: the name, the size, the widget and the browser are what the token was issued for.
+//
+// Checked here, in this order: the token (unguessable, 60 s, once, bound to a widget, a browser, a name and a size),
+// that browser still seeing the page and having `uploadRoles`, the folder (relative, inside userDir, no symlinks), the size
+// while streaming (never more than was announced), the extension and the content (media.js `sniff` for the images, the
+// magic bytes of pdf and zip, valid UTF-8 without NUL for text). A refused or broken upload leaves no file.
+
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+const access = require('./access');
+const { sniff, httpError, NAME_RE } = require('./media'); // the media library's name whitelist and image signatures
+
+const TTL_MS = 60000;
+const MAX_TICKETS_CLIENT = 4; // tickets waiting to be used, per browser
+const MAX_TICKETS = 500; // all browsers
+const MAX_ACTIVE_CLIENT = 2; // uploads running at once, per browser
+const DEFAULT_EXTENSIONS = '.csv,.txt,.json,.pdf,.png,.jpg';
+const DEFAULT_MAX_MB = 10;
+const MAX_MB = 1024;
+const BASE_MAX = 48; // of the stored name; + "-" + 8 hex + "." + extension stays inside the media NAME_RE (64 + 5)
+
+const TEXT = {
+  csv: 'text/csv',
+  tsv: 'text/tab-separated-values',
+  txt: 'text/plain',
+  log: 'text/plain',
+  json: 'application/json',
+};
+const OFFICE = 'application/vnd.openxmlformats-officedocument.';
+// extension -> { kind: what the content must be, mime }. The only extensions a node can allow: one this table does not
+// know has no content check, so it is refused (a configured extension outside it is ignored).
+const TYPES = {
+  ...Object.fromEntries(Object.entries(TEXT).map(([ext, mime]) => [ext, { kind: 'text', mime }])),
+  png: { kind: 'png', mime: 'image/png' },
+  jpg: { kind: 'jpeg', mime: 'image/jpeg' },
+  jpeg: { kind: 'jpeg', mime: 'image/jpeg' },
+  gif: { kind: 'gif', mime: 'image/gif' },
+  webp: { kind: 'webp', mime: 'image/webp' },
+  pdf: { kind: 'pdf', mime: 'application/pdf' },
+  zip: { kind: 'zip', mime: 'application/zip' },
+  xlsx: { kind: 'zip', mime: `${OFFICE}spreadsheetml.sheet` },
+  docx: { kind: 'zip', mime: `${OFFICE}wordprocessingml.document` },
+};
+
+// The magic bytes of the binary kinds: the media library's images plus pdf and zip.
+function kindOf(head) {
+  if (head.subarray(0, 5).toString('latin1') === '%PDF-') return 'pdf';
+  if (head[0] === 0x50 && head[1] === 0x4b && [0x0304, 0x0506].includes((head[2] << 8) | head[3])) return 'zip';
+  return sniff(head);
+}
+
+const hash = (token) => crypto.createHash('sha256').update(token).digest('base64url');
+const extOf = (name) => {
+  const m = /\.([A-Za-z0-9]{1,5})$/.exec(name);
+  return m ? m[1].toLowerCase() : '';
+};
+
+/** The name the flow gets: what the browser sent, as one line of text (no path, no control or bidi characters). */
+const shownName = (raw) =>
+  raw
+    .split(/[\\/]/)
+    .pop()
+    .replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, '')
+    .trim()
+    .slice(0, 255);
+
+/** The name on the disk: a strict whitelist like the media library's, plus 8 random hex so it is unique and unguessable. */
+function storedBase(raw) {
+  const base = raw
+    .split(/[\\/]/)
+    .pop()
+    .replace(/\.[^.]*$/, '')
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^A-Za-z0-9_-]+/g, '_')
+    .replace(/^[^A-Za-z0-9]+/, '')
+    .slice(0, BASE_MAX);
+  return base || 'file';
+}
+
+/** The folder of a node, as segments under userDir: relative, no `..`, no drive or device characters. */
+function folderOf(raw, id) {
+  const text = typeof raw === 'string' ? raw.trim() : '';
+  const rel = text || `tessera-uploads/${String(id).replace(/[^A-Za-z0-9_-]/g, '_')}`;
+  const bad = 'The upload folder must be a path inside the Node-RED user directory';
+  if (/[\u0000-\u001f:*?"<>|]/.test(rel) || /^[\\/]/.test(rel)) return { error: bad };
+  const segs = rel.split(/[\\/]+/).filter((s) => s && s !== '.');
+  return !segs.length || segs.includes('..') ? { error: bad } : { segs };
+}
+
+/** What a node's config says: { exts, max (bytes), segs } or { error }. */
+function configOf(c, id) {
+  const asked = String(c.extensions ?? '').trim() ? String(c.extensions) : DEFAULT_EXTENSIONS;
+  const exts = [
+    ...new Set(
+      asked
+        .split(/[\s,;]+/)
+        .map((e) => e.replace(/^\./, '').toLowerCase())
+        .filter((e) => TYPES[e]),
+    ),
+  ];
+  const mb = Number(c.maxSize);
+  const max = Math.floor((Number.isFinite(mb) && mb > 0 ? Math.min(mb, MAX_MB) : DEFAULT_MAX_MB) * 1024 * 1024);
+  if (!exts.length) return { error: `No allowed extension: use ${Object.keys(TYPES).join(', ')}`, exts, max };
+  return { ...folderOf(c.folder, id), exts, max };
+}
+
+const mb = (bytes) => `${+(bytes / 1048576).toFixed(2)} MB`;
+
+module.exports = function uploads(RED, hub, isOn) {
+  const tickets = new Map(); // hash(token) -> { w, client, name, size, expires }
+  const active = new Map(); // client id -> uploads running
+  const api = { ttl: TTL_MS, configOf };
+
+  const sweep = () => {
+    const now = Date.now();
+    for (const [k, t] of tickets) if (t.expires <= now) tickets.delete(k);
+  };
+
+  /** Read the node's config once and show a bad one on the node; closing the node drops its tickets. */
+  api.configure = (w) => {
+    w.upload = configOf(w.config, w.node.id);
+    if (w.upload.error) w.node.status({ fill: 'red', shape: 'ring', text: w.upload.error });
+    w.node.on('close', () => {
+      for (const [k, t] of tickets) if (t.w === w) tickets.delete(k);
+    });
+  };
+
+  // Why this browser may not upload to this widget now, or null: the page (checked by the hub already for an event, again
+  // for the upload) and the widget's uploadRoles, like the table's editRoles.
+  function denied(w, clientId) {
+    const ws = hub.clients.get(clientId);
+    if (!ws || ws.readyState !== 1 || hub.dashOfWidget(w) !== hub.dashOfClient(ws) || !hub.seesPage(ws, w.def.page))
+      return ['This browser cannot use this page'];
+    const roles = access.pageRoles(w.config.uploadRoles);
+    if (!access.canSee(ws.user, roles)) return [`You need the role ${roles.join(', ')}`, true];
+    return null;
+  }
+
+  /** The `ticket` event: { req, name, size } -> a per-client props answer { req, token } or { req, reason, role? }. */
+  api.ticket = (w, clientId, value) => {
+    const v = value && typeof value === 'object' ? value : {};
+    const req = Number.isSafeInteger(v.req) ? v.req : 0;
+    const answer = (r) =>
+      hub.deliver({ _client: { id: clientId } }, { t: 'props', id: w.node.id, props: { ticket: r } });
+    const refuse = (reason, role) => answer({ req, reason, ...(role && { role: true }) });
+    const why = denied(w, clientId);
+    if (why) return refuse(...why);
+    const cfg = w.upload;
+    if (cfg.error) return refuse(cfg.error);
+    const { name, size } = v;
+    if (typeof name !== 'string' || !name || name.length > 255 || !Number.isSafeInteger(size) || size < 1)
+      return refuse('Choose a file that is not empty');
+    if (!cfg.exts.includes(extOf(name))) return refuse(`Only ${cfg.exts.map((e) => `.${e}`).join(', ')} files`);
+    if (size > cfg.max) return refuse(`The file is over ${mb(cfg.max)}`);
+    sweep();
+    const mine = [...tickets.values()].filter((t) => t.client === clientId).length;
+    if (mine >= MAX_TICKETS_CLIENT || tickets.size >= MAX_TICKETS) return refuse('Too many uploads at once: try again');
+    const token = crypto.randomBytes(32).toString('base64url');
+    tickets.set(hash(token), { w, client: clientId, name, size, expires: Date.now() + api.ttl });
+    answer({ req, token });
+  };
+
+  // The folder under userDir, created on demand. A symlink anywhere on the way down is refused: the folder must be where it
+  // says it is (a mount point is a symlink: point the folder at it with a real directory, see the docs).
+  async function folder(segs) {
+    const userDir = RED.settings && RED.settings.userDir;
+    if (!userDir) throw httpError(500, 'settings.userDir is not set: no place for the files');
+    let dir = path.resolve(userDir);
+    for (const seg of segs) {
+      dir = path.join(dir, seg);
+      const st = await fs.promises.lstat(dir).catch((err) => (err.code === 'ENOENT' ? null : Promise.reject(err)));
+      if (!st) await fs.promises.mkdir(dir).catch((err) => (err.code === 'EEXIST' ? null : Promise.reject(err)));
+      if (st && (st.isSymbolicLink() || !st.isDirectory())) throw httpError(500, 'The upload folder is not usable');
+    }
+    return dir;
+  }
+
+  // Stream the body into `fh`: at most `size` bytes, the content checked as it arrives, and a request that stops
+  // early is an error too. Resolves the byte count; backpressure: the request is paused while a chunk is written.
+  function receive(req, fh, size, ext) {
+    const { kind } = TYPES[ext];
+    const refuseContent = () => httpError(415, `The content of the file is not a valid .${ext}`);
+    return new Promise((resolve, reject) => {
+      let got = 0;
+      let head = Buffer.alloc(0);
+      let checked = false;
+      let over = false;
+      let writing = Promise.resolve(); // 'end' can come while the last chunk is still being written
+      const text = kind === 'text' ? new TextDecoder('utf-8', { fatal: true }) : null;
+      const finish = (err, n) => {
+        if (over) return;
+        over = true;
+        err ? reject(err) : resolve(n);
+      };
+      const verifyHead = () => {
+        checked = true;
+        if (kindOf(head) !== kind) throw refuseContent();
+      };
+      req.on('data', (chunk) => {
+        if (over) return;
+        got += chunk.length;
+        try {
+          if (got > size) throw httpError(413, 'The file is bigger than announced');
+          if (text) {
+            if (chunk.includes(0)) throw refuseContent();
+            text.decode(chunk, { stream: true });
+          } else if (!checked) {
+            head = Buffer.concat([head, chunk.subarray(0, 16 - head.length)]);
+            if (head.length >= 16) verifyHead();
+          }
+        } catch (err) {
+          return finish(err instanceof TypeError ? refuseContent() : err); // the decoder throws a TypeError
+        }
+        req.pause();
+        writing = fh.write(chunk);
+        writing.then(
+          () => over || req.resume(),
+          (err) => finish(err),
+        );
+      });
+      req.on('end', () =>
+        writing.then(() => {
+          try {
+            if (text) text.decode();
+            else if (!checked) verifyHead();
+          } catch (err) {
+            return finish(err instanceof TypeError ? refuseContent() : err);
+          }
+          finish(got === size ? null : httpError(400, 'The file is smaller than announced'), got);
+        }, finish),
+      );
+      req.on('error', (err) => finish(err));
+      req.on('close', () => req.complete || finish(httpError(400, 'The upload was interrupted')));
+    });
+  }
+
+  /** POST /<path>/upload, mounted by the hub for every dashboard path. `entry` is the dashboard that owns the path. */
+  api.handle = async (req, res, next, entry) => {
+    if (!isOn() || req.method !== 'POST' || req.url.split('?')[0] !== '/') return next();
+    // Whatever goes wrong before the body is read: close the connection after the answer, so a body that was not consumed
+    // cannot keep it busy.
+    const send = (status, error, body) => {
+      if (!req.readableEnded) res.set('Connection', 'close').on('finish', () => req.destroy());
+      res.status(status).json(error ? { error } : body);
+    };
+    const token = req.get('x-tessera-token');
+    sweep();
+    const key = typeof token === 'string' && token.length <= 128 ? hash(token) : '';
+    const t = tickets.get(key);
+    if (!t) return send(403, 'The upload link is not valid or has expired: choose the file again');
+    if ((active.get(t.client) || 0) >= MAX_ACTIVE_CLIENT)
+      return send(429, 'Too many uploads at once: wait for one to finish');
+    tickets.delete(key); // one use, whatever happens next
+    const { w } = t;
+    const cfg = w.upload;
+    if (hub.widgets.get(w.node.id) !== w || hub.dashOfWidget(w) !== entry.app.path || denied(w, t.client))
+      return send(403, 'The upload link is not valid or has expired: choose the file again');
+    if (cfg.error) return send(500, cfg.error);
+    const length = req.headers['content-length'];
+    if (length !== undefined && Number(length) !== t.size) return send(400, 'The size of the file changed');
+
+    active.set(t.client, (active.get(t.client) || 0) + 1);
+    let tmp;
+    let fh;
+    let reply;
+    try {
+      const dir = await folder(cfg.segs);
+      const ext = extOf(t.name);
+      tmp = path.join(dir, `.tmp-${crypto.randomBytes(8).toString('hex')}`);
+      fh = await fs.promises.open(tmp, 'wx', 0o600); // exclusive: never an existing file or a symlink
+      const size = await receive(req, fh, t.size, ext);
+      await fh.close();
+      fh = null;
+      // A hard link is atomic and exclusive, like the media library's save: an existing name is never overwritten.
+      let file;
+      for (let i = 0; !file; i++) {
+        const name = `${storedBase(t.name)}-${crypto.randomBytes(4).toString('hex')}.${ext}`;
+        if (!NAME_RE.test(name)) throw httpError(500, 'The file could not be saved');
+        try {
+          await fs.promises.link(tmp, path.join(dir, name));
+          file = path.join(dir, name);
+        } catch (err) {
+          if (err.code !== 'EEXIST' || i > 4) throw err;
+        }
+      }
+      const out = { path: file, size, type: TYPES[ext].mime, name: shownName(t.name) };
+      try {
+        w.emit(out, t.client);
+      } catch (err) {
+        w.node.error(err); // the file is saved: the browser is told so
+      }
+      reply = [201, undefined, { name: out.name, size, type: out.type }];
+    } catch (err) {
+      const status = Number(err.status) || (err.code === 'ENOSPC' || err.code === 'EDQUOT' ? 507 : 500);
+      if (!err.status) RED.log.error(`[tessera] file-input: upload failed (${err.code || 'error'})`); // never the name or the content
+      reply = [status, err.status ? err.message : status === 507 ? 'The disk is full' : 'The file could not be saved'];
+    } finally {
+      if (active.get(t.client) > 1) active.set(t.client, active.get(t.client) - 1);
+      else active.delete(t.client);
+      // before the answer: whoever got it finds the folder as it will stay (the partial file, or the temp name of the link, is gone)
+      if (fh) await fh.close().catch(() => {});
+      if (tmp) await fs.promises.unlink(tmp).catch(() => {});
+    }
+    send(...reply);
+  };
+
+  return api;
+};
+module.exports.configOf = configOf;

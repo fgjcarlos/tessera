@@ -21,6 +21,7 @@ const LOADERS = {
   table: () => import('./Table.svelte'),
   form: () => import('./Form.svelte'),
   datetime: () => import('./DateTime.svelte'),
+  'file-input': () => import('./FileInput.svelte'),
   image: () => import('./Image.svelte'),
   camera: () => import('./Camera.svelte'),
   embed: () => import('./Embed.svelte'),

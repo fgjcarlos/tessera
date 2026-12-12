@@ -1328,7 +1328,13 @@ test('a widget without input() ignores `tag`: the button and the section (and th
       unbound.push(type);
     w.emit('close');
   }
-  assert.deepEqual(unbound.sort(), ['tessera-button', 'tessera-equipment', 'tessera-section', 'tessera-synoptic']);
+  assert.deepEqual(unbound.sort(), [
+    'tessera-button',
+    'tessera-equipment',
+    'tessera-file-input',
+    'tessera-section',
+    'tessera-synoptic',
+  ]);
   const button = create('tessera-button', { page: page.id, tag: 'PLC1/Btn' });
   await input(tags, { payload: { Btn: 1 }, quality: 'bad' });
   assert.equal(hubRef.tagBindings.has('PLC1/Btn'), false);

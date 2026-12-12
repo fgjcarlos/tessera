@@ -504,6 +504,25 @@ export const CATALOG = {
     props: { label: 'Start date', mode: 'date', min: '', max: '', required: false },
     sample: () => ({ value: new Date().toISOString().slice(0, 10) }),
   },
+  'file-input': {
+    category: 'inputs',
+    style: [],
+    inline: ['label'],
+    tags: ['upload', 'file', 'attach', 'csv', 'pdf', 'photo', 'recipe', 'import', 'drop'],
+    label: 'File upload',
+    icon: 'upload',
+    description: 'Upload a file to the Node-RED machine, with progress, type and size limits',
+    size: [4, 2],
+    outputs: 1,
+    messages: {
+      input:
+        'none needed (msg.ui changes the label; the limits and the allowed extensions are the node config, a message cannot change them)',
+      output:
+        '{ path, size, type, name } on a saved upload: the absolute path of the file in the node folder (config `folder`, under the Node-RED userDir, default tessera-uploads/<node id>; saved with a sanitised unique name, never served back), its size in bytes, its type (a MIME type the server decides from the content) and the original name (untrusted text from the browser, cleaned; use `path`). The bytes never go through the flow. Only the config `extensions` are accepted (default .csv,.txt,.json,.pdf,.png,.jpg; of csv, tsv, txt, log, json, png, jpg, jpeg, gif, webp, pdf, zip, xlsx, docx) and the extension and the content must match; the config `maxSize` (MB, default 10) is enforced while streaming; config `uploadRoles` (empty: anyone who sees the page) limits who may upload. The browser asks for a one-time token with an event and uploads with POST /<path>/upload',
+    },
+    props: { label: 'Upload a file' },
+    sample: () => null,
+  },
   image: {
     category: 'media',
     style: ['fit'],
@@ -1349,6 +1368,46 @@ export const FIELDS = {
     topic,
     passthru,
   ],
+  // the limits and the folder are config-only: they are the server's rules, never props the browser could read or change
+  'file-input': [
+    label,
+    icon,
+    {
+      key: 'extensions',
+      label: 'Extensions',
+      type: 'text',
+      group: 'Behaviour',
+      config: true,
+      placeholder: '.csv,.txt,.json,.pdf,.png,.jpg',
+    },
+    {
+      key: 'maxSize',
+      label: 'Max size (MB)',
+      type: 'number',
+      group: 'Behaviour',
+      config: true,
+      min: 0.01,
+      max: 1024,
+      step: 1,
+    },
+    {
+      key: 'folder',
+      label: 'Folder',
+      type: 'text',
+      group: 'Behaviour',
+      config: true,
+      placeholder: 'tessera-uploads/<node id>',
+    },
+    {
+      key: 'uploadRoles',
+      label: 'Upload roles',
+      type: 'text',
+      group: 'Behaviour',
+      config: true,
+      placeholder: 'anyone',
+    },
+    topic,
+  ],
   input: [
     label,
     icon,
@@ -1636,14 +1695,14 @@ const tagField = {
 };
 // No `tag` for what shows no value (S17): a section (frame), a notification and a button ignore msg.payload, so the
 // hub does not bind them either; a synoptic takes its tags from its diagram (several, #112), an equipment widget one per signal (`tags`, else its prefix). Mirrors the `tag` default missing from their registerType in nodes/*.html.
-export const NO_TAG = ['section', 'notification', 'audio', 'button', 'synoptic', 'equipment'];
+export const NO_TAG = ['section', 'notification', 'audio', 'button', 'synoptic', 'equipment', 'file-input'];
 // Added to FIELDS here, after every widget's own list is built, rather than repeated in each of them.
 for (const [type, fields] of Object.entries(FIELDS)) if (!NO_TAG.includes(type)) fields.push(tagField);
 
 // Keep the last value across a Node-RED restart (#83): a node config value, not a prop (the dashboard never reads it).
 // '' inherits the dashboard default (`persistDefault` of tessera-base), 'yes' keeps, 'no' never keeps. No option for a
 // notification or an audio widget: they have no state of their own. Mirrors the `persist` default of every widget's registerType in nodes/*.html.
-const NO_PERSIST = ['notification', 'audio'];
+const NO_PERSIST = ['notification', 'audio', 'file-input'];
 const persistField = {
   key: 'persist',
   label: 'Keep last value after restart',

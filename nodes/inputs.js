@@ -1,11 +1,12 @@
 'use strict';
-// Node set `tessera-inputs`: dropdown, input, form, date/time picker.
+// Node set `tessera-inputs`: dropdown, input, form, date/time picker, file input.
 // See nodes/lib/hub.js for the shared hub and widget factory.
 
 const tessera = require('./lib/hub');
 
 const { normalizeOptions, sameValue } = require('./lib/shared/options');
 const { isSet, cleanFields, validateForm } = require('./lib/shared/form');
+const { configOf } = require('./lib/upload');
 
 // Date / time picker: same rules as ui/src/lib/datetime.js (test/datetime.test.js compares both).
 const DT_MODES = ['date', 'time', 'datetime', 'range'];
@@ -213,6 +214,26 @@ module.exports = function (RED) {
       // Re-check on the server: a browser can't make the node send invalid values.
       const r = validateForm(w.def.props.fields, value);
       if (r.ok) w.emit(r.value, clientId);
+    },
+  });
+
+  // File input (#288): the browser asks for a one-time token (`ticket`) and uploads with POST /<path>/upload; everything
+  // else is in nodes/lib/upload.js. The widget has no state and no wire input: msg.ui changes the props, which are hints
+  // (the server checks the node's config).
+  defineWidget('tessera-file-input', {
+    props: (c) => {
+      const cfg = configOf(c, c.id);
+      return {
+        label: c.label || 'Upload a file',
+        icon: c.uiIcon || '',
+        accept: cfg.exts.map((e) => `.${e}`),
+        maxSize: cfg.max,
+      };
+    },
+    stateless: () => true,
+    setup: (w) => hub.uploads.configure(w),
+    event(ev, value, w, clientId) {
+      if (ev === 'ticket') hub.uploads.ticket(w, clientId, value);
     },
   });
 };

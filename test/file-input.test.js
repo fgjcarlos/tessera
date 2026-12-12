@@ -1,0 +1,747 @@
+'use strict';
+// File input (#288, odd/tasks/file-input.md S1-S6), through the public interface: the widget's `ticket` event over a real
+// WebSocket (the browser's user comes from the settings.tessera.auth hook), real HTTP requests to POST /<path>/upload on a
+// real express app, a temp userDir (removed at the end) and the node's output. Untrusted input: most tests are refusals,
+// and each one also checks that nothing was left on the disk.
+const { test, before, beforeEach, after, mock } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const fsp = fs.promises;
+const os = require('node:os');
+const path = require('node:path');
+const http = require('node:http');
+const express = require('express');
+const { EventEmitter } = require('node:events');
+const WebSocket = require('ws');
+const { NAME_RE } = require('../nodes/lib/media');
+
+const types = {};
+const sockets = new Set();
+const logs = [];
+let nodeSeq = 0;
+let server;
+let port;
+let hub;
+let registered;
+let userDir;
+let outside; // a folder next to userDir: nothing may ever be written there
+const settings = {
+  httpNodeRoot: '/',
+  tessera: { auth: (req) => (req.headers['x-test-user'] ? JSON.parse(req.headers['x-test-user']) : null) },
+};
+
+function fakeRED() {
+  const app = express(); // no body parser and no static server: what the hub mounts is all there is
+  server = http.createServer(app);
+  const log =
+    (kind) =>
+    (...a) =>
+      logs.push([kind, ...a]);
+  return {
+    settings,
+    server,
+    httpNode: app,
+    httpAdmin: { get() {}, post() {} },
+    auth: { needsPermission: () => (_req, _res, next) => next() },
+    log: { warn: log('warn'), error: log('error'), info: log('info') },
+    util: { cloneMessage: (m) => structuredClone(m) },
+    nodes: {
+      registerType: (name, ctor) => (types[name] = ctor),
+      getNode: () => undefined,
+      createNode(node, config) {
+        EventEmitter.call(node);
+        for (const k of ['on', 'emit', 'once', 'removeAllListeners', 'listeners']) node[k] = EventEmitter.prototype[k];
+        node.id = config.id;
+        node.sent = [];
+        node.send = (m) => node.sent.push(m);
+        node.status = (s) => (node.lastStatus = s);
+        node.warn = () => {};
+        node.error = (e) => {
+          throw e;
+        };
+      },
+    },
+  };
+}
+
+const create = (type, config) => new types[type]({ id: `fi${++nodeSeq}`, ...config });
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const waitFor = async (cond, ms = 3000) => {
+  const end = Date.now() + ms;
+  while (!(await cond())) {
+    if (Date.now() > end) throw new Error('timeout waiting for a condition');
+    await sleep(10);
+  }
+};
+
+function connect(user) {
+  return new Promise((resolve) => {
+    const headers = user ? { 'x-test-user': JSON.stringify(user) } : {};
+    const ws = new WebSocket(`ws://127.0.0.1:${port}/tessera/ws?v=2`, { headers });
+    sockets.add(ws);
+    ws.on('error', () => {});
+    ws.inbox = [];
+    ws.on('message', (raw) => {
+      const m = JSON.parse(raw);
+      ws.inbox.push(m);
+      if (m.t === 'init' && m.clientId && !ws.clientId) {
+        ws.clientId = m.clientId;
+        ws.first = m;
+        resolve(ws);
+      }
+    });
+    ws.next = (match) => waitFor(() => ws.inbox.some(match)).then(() => ws.inbox.find(match));
+  });
+}
+
+let reqSeq = 0;
+/** The `ticket` event and the browser's answer ({ req, token } or { req, reason, role? }). */
+async function ticket(ws, node, name, size) {
+  const req = ++reqSeq;
+  ws.send(JSON.stringify({ t: 'event', id: node.id, event: 'ticket', value: { req, name, size } }));
+  return (await ws.next((m) => m.t === 'props' && m.id === node.id && m.props.ticket?.req === req)).props.ticket;
+}
+
+/**
+ * POST /tessera/upload. `body`: a Buffer (sent with its Content-Length) or an array of Buffers (chunked, no length);
+ * `headers` override. Resolves { status, json, connection }; an answer that arrives before the client stopped writing counts.
+ */
+function post(token, body, { headers = {}, url = '/tessera/upload' } = {}) {
+  const chunks = Array.isArray(body) ? body : [body];
+  const h = { ...(token === undefined ? {} : { 'x-tessera-token': token }), ...headers };
+  if (!Array.isArray(body) && !('content-length' in h)) h['content-length'] = String(body.length);
+  return new Promise((resolve, reject) => {
+    let res;
+    const req = http.request({ host: '127.0.0.1', port, path: url, method: 'POST', headers: h }, (r) => {
+      res = r;
+      let text = '';
+      r.on('data', (c) => (text += c));
+      r.on('end', () => resolve({ status: r.statusCode, json: json(text), text }));
+    });
+    req.on('error', (err) => (res ? resolve({ status: res.statusCode }) : reject(err)));
+    for (const c of chunks) req.write(c);
+    req.end();
+  });
+}
+
+const json = (text) => {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null; // an HTML 404
+  }
+};
+
+/** An upload left open after the first `part` bytes: `finish(rest)` sends the rest, `abort()` drops the connection. */
+function slowPost(token, whole, part) {
+  let req;
+  const done = new Promise((resolve, reject) => {
+    req = http.request(
+      {
+        host: '127.0.0.1',
+        port,
+        path: '/tessera/upload',
+        method: 'POST',
+        headers: { 'x-tessera-token': token, 'content-length': String(whole.length) },
+      },
+      (r) => {
+        let text = '';
+        r.on('data', (c) => (text += c));
+        r.on('end', () => resolve({ status: r.statusCode, json: json(text) }));
+      },
+    );
+    req.on('error', reject);
+    req.write(whole.subarray(0, part));
+  });
+  return {
+    done,
+    finish: () => req.end(whole.subarray(part)),
+    abort: () => {
+      req.destroy();
+      done.catch(() => {});
+    },
+  };
+}
+
+/** Every file under `dir` (relative paths), [] when it does not exist. */
+async function walk(dir, base = dir) {
+  const out = [];
+  for (const e of await fsp.readdir(dir, { withFileTypes: true }).catch(() => [])) {
+    const p = path.join(dir, e.name);
+    if (e.isDirectory()) out.push(...(await walk(p, base)));
+    else out.push(path.relative(base, p));
+  }
+  return out.sort();
+}
+const everything = () => walk(userDir);
+let baseline = []; // what the earlier tests left: a refusal must not add to it
+beforeEach(async () => (baseline = await everything()));
+const nothingWritten = async () => assert.deepEqual(await everything(), baseline);
+
+const PNG = Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), Buffer.alloc(40, 7)]);
+const JPG = Buffer.concat([Buffer.from('ffd8ffe0', 'hex'), Buffer.alloc(40, 7)]);
+const PDF = Buffer.from('%PDF-1.4\n1 0 obj\n<<>>\nendobj\n%%EOF\n');
+const ZIP = Buffer.concat([Buffer.from('504b0304', 'hex'), Buffer.alloc(40, 7)]);
+const CSV = Buffer.from('a,b\n1,2\n');
+
+const alice = { name: 'alice', roles: ['ops'] };
+const bob = { name: 'bob', roles: ['guest'] };
+let page, opsPage;
+
+before(async () => {
+  const base = await fsp.mkdtemp(path.join(os.tmpdir(), 'tessera-file-input-'));
+  userDir = path.join(base, 'user');
+  outside = path.join(base, 'outside');
+  await fsp.mkdir(userDir);
+  await fsp.mkdir(outside);
+  settings.userDir = userDir;
+  const RED = fakeRED();
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  port = server.address().port;
+  for (const file of Object.values(require('../package.json')['node-red'].nodes)) require(`../${file}`)(RED);
+  ({ hub, registered } = require('../nodes/lib/hub')(RED));
+  create('tessera-base', { title: 'Test', path: 'tessera' });
+  page = create('tessera-page', { title: 'Public', path: 'pub', order: 0 });
+  opsPage = create('tessera-page', { title: 'Ops', path: 'ops', order: 1, roles: 'ops' });
+});
+
+after(async () => {
+  for (const ws of sockets) ws.terminate();
+  await new Promise((r) => server.close(r));
+  await fsp.rm(path.dirname(userDir), { recursive: true, force: true });
+});
+
+/** A file input on the public page; `config` overrides. */
+const fileInput = (config = {}) => create('tessera-file-input', { page: page.id, topic: 'up', ...config });
+const dirOf = (node) => path.join(userDir, 'tessera-uploads', node.id);
+
+test('S1 S3 S6: a ticket, then the file: saved in the node folder under userDir, the flow gets { path, size, type, name } and _client', async () => {
+  const fi = fileInput({ label: 'Recipe' });
+  const ws = await connect(alice);
+  const t = await ticket(ws, fi, 'recipe.csv', CSV.length);
+  assert.equal(typeof t.token, 'string');
+  assert.ok(t.token.length >= 40, 'unguessable');
+  assert.deepEqual(Object.keys(t).sort(), ['req', 'token']);
+  const r = await post(t.token, CSV);
+  assert.equal(r.status, 201);
+  assert.deepEqual(r.json, { name: 'recipe.csv', size: CSV.length, type: 'text/csv' });
+  assert.equal(JSON.stringify(r.json).includes(userDir), false, 'the browser is not told where the file is');
+  const files = await walk(dirOf(fi));
+  assert.equal(files.length, 1);
+  assert.deepEqual(await fsp.readFile(path.join(dirOf(fi), files[0])), CSV);
+  assert.equal(fi.sent.length, 1);
+  const [m] = fi.sent;
+  assert.deepEqual(Object.keys(m.payload).sort(), ['name', 'path', 'size', 'type']);
+  assert.equal(m.payload.path, path.join(dirOf(fi), files[0]));
+  assert.ok(path.isAbsolute(m.payload.path));
+  assert.deepEqual(
+    [m.payload.size, m.payload.type, m.payload.name, m.topic],
+    [CSV.length, 'text/csv', 'recipe.csv', 'up'],
+  );
+  assert.deepEqual(m._client, { id: ws.clientId, user: { name: 'alice', roles: ['ops'] } });
+});
+
+test('S1: the folder is configurable, relative and inside userDir: an absolute path, "..", a drive or NUL is refused', async () => {
+  const ok = fileInput({ folder: 'incoming/recipes' });
+  const ws = await connect();
+  const t = await ticket(ws, ok, 'a.csv', CSV.length);
+  assert.equal((await post(t.token, CSV)).status, 201);
+  assert.equal((await walk(path.join(userDir, 'incoming', 'recipes'))).length, 1);
+  assert.deepEqual(await walk(path.join(userDir, 'tessera-uploads', ok.id)), []);
+  for (const folder of [
+    '/etc',
+    '/tmp/x',
+    '../outside',
+    'a/../../outside',
+    'a\\..\\..\\outside',
+    '..',
+    'C:\\x',
+    'a\0b',
+    '\\\\host\\share',
+    outside,
+  ]) {
+    const bad = fileInput({ folder });
+    assert.match(bad.lastStatus.text, /user directory/, folder);
+    const r = await ticket(ws, bad, 'a.csv', CSV.length);
+    assert.equal(r.token, undefined, folder);
+    assert.match(r.reason, /user directory/, folder);
+  }
+  assert.deepEqual(await walk(outside), []);
+});
+
+test('S1: the size limit (config, MB; 10 by default) is announced props, refused at the ticket and enforced on the stream', async () => {
+  const fi = fileInput({ maxSize: 0.001 }); // 1048 bytes
+  assert.equal(hub.widgets.get(fi.id).def.props.maxSize, 1048);
+  assert.equal(hub.widgets.get(fileInput().id).def.props.maxSize, 10 * 1024 * 1024);
+  const ws = await connect();
+  const big = Buffer.alloc(1049, 0x61);
+  const r = await ticket(ws, fi, 'big.txt', big.length);
+  assert.equal(r.token, undefined);
+  assert.match(r.reason, /^The file is over /);
+  // a flow cannot raise it for the server with msg.ui: that only changes what the browser is told
+  hub.widgets.get(fi.id).receive({ ui: { maxSize: 1e12 } });
+  assert.equal((await ticket(ws, fi, 'big.txt', big.length)).token, undefined);
+  await nothingWritten();
+  assert.equal(fi.sent.length, 0);
+});
+
+test('S1 S6: a body longer than announced is cut off with a 413 (chunked, no Content-Length) and leaves no file', async () => {
+  const fi = fileInput({ maxSize: 0.01 });
+  const ws = await connect();
+  const t = await ticket(ws, fi, 'log.txt', 100);
+  const chunks = Array.from({ length: 50 }, () => Buffer.alloc(8192, 0x61)); // 400 KB for 100 announced
+  const r = await post(t.token, chunks);
+  assert.equal(r.status, 413);
+  assert.match(r.json?.error ?? '', /bigger than announced/);
+  await nothingWritten();
+  assert.equal(fi.sent.length, 0);
+});
+
+test('S6: a Content-Length that is not the announced size is refused before the disk is touched; a short body is refused too', async () => {
+  const fi = fileInput();
+  const ws = await connect();
+  const a = await ticket(ws, fi, 'a.csv', 100);
+  const r1 = await post(a.token, CSV, { headers: { 'content-length': String(CSV.length) } }); // announced 100, sent 8
+  assert.equal(r1.status, 400);
+  await nothingWritten();
+  const b = await ticket(ws, fi, 'b.csv', 100);
+  const r2 = await post(b.token, [CSV]); // chunked: no length to check, the count at the end says it
+  assert.equal(r2.status, 400);
+  assert.match(r2.json.error, /smaller than announced/);
+  await nothingWritten();
+  assert.equal(fi.sent.length, 0);
+});
+
+test('S2: only the allow-list of the node (default .csv,.txt,.json,.pdf,.png,.jpg), and only extensions the server can check', async () => {
+  const dflt = fileInput();
+  assert.deepEqual(hub.widgets.get(dflt.id).def.props.accept, ['.csv', '.txt', '.json', '.pdf', '.png', '.jpg']);
+  const ws = await connect();
+  for (const name of ['run.exe', 'page.html', 'a.svg', 'a.csv.exe', 'noext', 'a.gif']) {
+    const r = await ticket(ws, dflt, name, 10);
+    assert.equal(r.token, undefined, name);
+    assert.match(r.reason, /Only \.csv, \.txt, \.json, \.pdf, \.png, \.jpg files/, name);
+  }
+  assert.equal((await ticket(ws, dflt, 'UPPER.CSV', 10)).token !== undefined, true, 'case does not matter');
+  // `.exe` has no content check on the server: configuring it changes nothing; a node with nothing valid says so
+  const custom = fileInput({ extensions: 'gif, .CSV exe;xlsx' });
+  assert.deepEqual(hub.widgets.get(custom.id).def.props.accept, ['.gif', '.csv', '.xlsx']);
+  assert.equal((await ticket(ws, custom, 'a.exe', 10)).token, undefined);
+  const none = fileInput({ extensions: '.exe,.sh' });
+  assert.match(none.lastStatus.text, /No allowed extension/);
+  assert.match((await ticket(ws, none, 'a.exe', 10)).reason, /No allowed extension/);
+});
+
+test('S2: the content must match the extension: magic bytes for images, pdf and zip-like, UTF-8 without NUL for text', async () => {
+  const fi = fileInput({ extensions: 'png,jpg,pdf,xlsx,csv,json,txt,gif' });
+  const ws = await connect();
+  const refused = [
+    ['image.png', JPG], // an image of another kind
+    ['image.jpg', PNG],
+    ['doc.pdf', Buffer.from('<html><script>alert(1)</script></html>')],
+    ['book.xlsx', PDF],
+    ['anim.gif', Buffer.from('<?php echo 1;')],
+    ['short.png', PNG.subarray(0, 4)], // shorter than its signature
+    ['data.csv', Buffer.from('a,b\0c\n')], // NUL
+    ['data.json', Buffer.from([0x7b, 0xff, 0xfe, 0x7d])], // not UTF-8
+    ['data.txt', Buffer.from([0xe2, 0x82])], // UTF-8 cut in the middle of a character
+    ['data.txt', PNG], // a binary file with a text extension
+  ];
+  for (const [name, body] of refused) {
+    const t = await ticket(ws, fi, name, body.length);
+    const r = await post(t.token, body);
+    assert.equal(r.status, 415, name);
+    assert.match(r.json.error, /not a valid \./, name);
+  }
+  await nothingWritten();
+  assert.equal(fi.sent.length, 0);
+  const accepted = [
+    ['image.png', PNG, 'image/png'],
+    ['image.jpg', JPG, 'image/jpeg'],
+    ['doc.pdf', PDF, 'application/pdf'],
+    ['book.xlsx', ZIP, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
+    ['data.json', Buffer.from('{"a":"ñ€"}'), 'application/json'],
+  ];
+  for (const [name, body, type] of accepted) {
+    const t = await ticket(ws, fi, name, body.length);
+    const r = await post(t.token, body);
+    assert.equal(r.status, 201, name);
+    assert.equal(r.json.type, type, name);
+  }
+  // multi-byte characters split across chunks are fine (the decoder streams)
+  const euro = Buffer.from('€€€€', 'utf8');
+  const t = await ticket(ws, fi, 'euros.txt', euro.length);
+  assert.equal((await post(t.token, [euro.subarray(0, 2), euro.subarray(2, 7), euro.subarray(7)])).status, 201);
+  assert.equal(fi.sent.length, accepted.length + 1);
+});
+
+test('S2: the stored name is sanitised (unicode, path, NUL, reserved and long names) and unique; the flow gets the cleaned original', async () => {
+  const fi = fileInput();
+  const ws = await connect();
+  const names = [
+    '../../etc/passwd.csv',
+    'a\\b\\c.csv',
+    'ünïcode ñame.csv',
+    'CON.txt',
+    'a\u0000b.csv',
+    `${'x'.repeat(250)}.csv`,
+    '.hidden.csv',
+    '日本語.csv',
+    'evil.php.csv',
+    'sp ace; rm -rf *.csv',
+    'x\u202egnp.csv',
+    'same.csv',
+    'same.csv',
+  ];
+  for (const name of names) {
+    const t = await ticket(ws, fi, name, CSV.length);
+    assert.equal((await post(t.token, CSV)).status, 201, JSON.stringify(name));
+  }
+  const files = await walk(dirOf(fi));
+  assert.equal(files.length, names.length, 'every name got its own file');
+  for (const f of files) {
+    assert.equal(path.basename(f), f, 'directly in the folder');
+    assert.match(f, NAME_RE, `${f}: the media library's name whitelist`);
+    assert.match(f, /-[0-9a-f]{8}\.csv$|-[0-9a-f]{8}\.txt$/);
+  }
+  assert.deepEqual(
+    await fsp.readdir(dirOf(fi)).then((l) => l.filter((n) => n.startsWith('.'))),
+    [],
+    'no temp file left',
+  );
+  for (const m of fi.sent) {
+    assert.doesNotMatch(m.payload.name, /[/\\\u0000-\u001f\u202e]/);
+    assert.ok(m.payload.name.length <= 255);
+    assert.equal(path.dirname(m.payload.path), dirOf(fi));
+  }
+  assert.equal(fi.sent[0].payload.name, 'passwd.csv');
+  assert.equal(fi.sent[3].payload.name, 'CON.txt');
+  assert.equal(await ticket(ws, fi, 'x'.repeat(256), 5).then((r) => r.token), undefined, 'a name over 255 characters');
+});
+
+test('S2: a symlink in the folder path is refused: nothing is written through it', async () => {
+  const ws = await connect();
+  // the whole folder is a link
+  await fsp.mkdir(path.join(userDir, 'linked'));
+  await fsp.symlink(outside, path.join(userDir, 'linked', 'target'));
+  const a = fileInput({ folder: 'linked/target' });
+  const ta = await ticket(ws, a, 'a.csv', CSV.length);
+  assert.equal((await post(ta.token, CSV)).status, 500);
+  // a link on the way down (the default tessera-uploads/ is the link)
+  await fsp.mkdir(path.join(userDir, 'real'));
+  await fsp.symlink(outside, path.join(userDir, 'real', 'link'));
+  const b = fileInput({ folder: 'real/link/deeper' });
+  const tb = await ticket(ws, b, 'a.csv', CSV.length);
+  const r = await post(tb.token, CSV);
+  assert.equal(r.status, 500);
+  assert.equal(r.json.error, 'The upload folder is not usable');
+  assert.deepEqual(await fsp.readdir(outside), []);
+  // a regular file where the folder should be
+  await fsp.writeFile(path.join(userDir, 'afile'), 'x');
+  const c = fileInput({ folder: 'afile' });
+  assert.equal((await post((await ticket(ws, c, 'a.csv', CSV.length)).token, CSV)).status, 500);
+  assert.equal(a.sent.length + b.sent.length + c.sent.length, 0);
+});
+
+test('S3: a disk that is full or a write that fails deletes the partial file and answers with the reason; the content is never logged', async () => {
+  const fi = fileInput();
+  const ws = await connect();
+  const secret = Buffer.from('TOP-SECRET-CONTENT-1234,5678\n');
+  const orig = fsp.open;
+  const open = mock.method(fsp, 'open', async (...a) => {
+    const fh = await orig.apply(fsp, a);
+    fh.write = async () => {
+      throw Object.assign(new Error('ENOSPC: no space left on device, write'), { code: 'ENOSPC' });
+    };
+    return fh;
+  });
+  const t = await ticket(ws, fi, 'secret-name.csv', secret.length);
+  const r = await post(t.token, secret);
+  assert.equal(r.status, 507);
+  assert.equal(r.json.error, 'The disk is full');
+  open.mock.restore();
+  assert.deepEqual(await walk(dirOf(fi)), [], 'the partial file is gone');
+  assert.equal(fi.sent.length, 0);
+  const logged = JSON.stringify(logs);
+  assert.equal(logged.includes('TOP-SECRET'), false);
+  assert.equal(logged.includes('secret-name'), false);
+  // any other error: a generic reason (no path, no system message)
+  mock.method(fsp, 'open', async () => {
+    throw Object.assign(new Error(`EACCES: permission denied, open '${userDir}/x'`), { code: 'EACCES' });
+  });
+  const t2 = await ticket(ws, fi, 'a.csv', CSV.length);
+  const r2 = await post(t2.token, CSV);
+  mock.restoreAll();
+  assert.equal(r2.status, 500);
+  assert.equal(r2.json.error, 'The file could not be saved');
+  assert.equal(JSON.stringify(r2).includes(userDir), false);
+});
+
+test('S3: an upload the browser drops half way leaves no file and the flow is told nothing', async () => {
+  const fi = fileInput();
+  const ws = await connect();
+  const body = Buffer.concat([CSV, Buffer.alloc(5000, 0x61)]);
+  const t = await ticket(ws, fi, 'half.csv', body.length);
+  const up = slowPost(t.token, body, 3000);
+  await waitFor(async () => (await walk(dirOf(fi))).some((f) => f.startsWith('.tmp-')));
+  up.abort();
+  await waitFor(async () => (await walk(dirOf(fi))).length === 0);
+  assert.equal(fi.sent.length, 0);
+  // and the slot of that browser is free again
+  const t2 = await ticket(ws, fi, 'ok.csv', CSV.length);
+  assert.equal((await post(t2.token, CSV)).status, 201);
+});
+
+test('S4: a page the user may not see gives no ticket (the event is dropped) and no upload', async () => {
+  const hidden = create('tessera-file-input', { page: opsPage.id });
+  const shown = fileInput();
+  const ws = await connect(bob);
+  assert.equal(
+    ws.first.widgets.some((w) => w.id === hidden.id),
+    false,
+    'not even in the init',
+  );
+  ws.send(JSON.stringify({ t: 'event', id: hidden.id, event: 'ticket', value: { req: 999, name: 'a.csv', size: 8 } }));
+  assert.ok((await ticket(ws, shown, 'a.csv', 8)).token, 'the next event on the same socket is handled');
+  assert.equal(
+    ws.inbox.some((m) => m.id === hidden.id),
+    false,
+    'the hidden widget never answered',
+  );
+  const anon = await connect();
+  anon.send(
+    JSON.stringify({ t: 'event', id: hidden.id, event: 'ticket', value: { req: 998, name: 'a.csv', size: 8 } }),
+  );
+  assert.ok((await ticket(anon, shown, 'a.csv', 8)).token);
+  assert.equal(
+    anon.inbox.some((m) => m.id === hidden.id),
+    false,
+  );
+  await nothingWritten();
+  // a user who may see it
+  const ok = await connect(alice);
+  assert.ok((await ticket(ok, hidden, 'a.csv', CSV.length)).token);
+});
+
+test('S4: uploadRoles: without the role no ticket (and the reason says which role); empty means everyone who sees the page', async () => {
+  const fi = fileInput({ uploadRoles: ' ops , admin ' });
+  const open = fileInput({ uploadRoles: '' });
+  const nobody = fileInput({ uploadRoles: ', ,' }); // set, naming no role: for nobody
+  const ws = {
+    alice: await connect(alice),
+    bob: await connect(bob),
+    anon: await connect(),
+  };
+  assert.ok((await ticket(ws.alice, fi, 'a.csv', 8)).token);
+  for (const who of ['bob', 'anon']) {
+    const r = await ticket(ws[who], fi, 'a.csv', 8);
+    assert.deepEqual(r, { req: r.req, reason: 'You need the role ops, admin', role: true }, who);
+    assert.ok((await ticket(ws[who], open, 'a.csv', 8)).token, `${who}: empty uploadRoles`);
+  }
+  assert.ok((await ticket(ws.alice, open, 'a.csv', 8)).token);
+  assert.equal((await ticket(ws.alice, nobody, 'a.csv', 8)).token, undefined);
+  await nothingWritten();
+  // the roles are not sent to the browser (nor the folder)
+  const props = ws.bob.first.widgets.find((w) => w.id === fi.id).props;
+  assert.deepEqual(Object.keys(props).sort(), ['accept', 'icon', 'label', 'maxSize']);
+});
+
+test('S6: a request without a valid token gets 403 and the disk is not touched', async () => {
+  const fi = fileInput();
+  const ws = await connect();
+  const t = await ticket(ws, fi, 'a.csv', CSV.length);
+  const attempts = [
+    [undefined, {}], // no token
+    ['', {}],
+    ['x', {}],
+    ['x'.repeat(5000), {}], // absurd
+    [t.token.slice(0, -1) + (t.token.endsWith('A') ? 'B' : 'A'), {}], // almost
+    [undefined, { url: `/tessera/upload?token=${t.token}` }], // a token in the URL is not a token
+    [undefined, { headers: { authorization: `Bearer ${t.token}`, cookie: `token=${t.token}` } }],
+  ];
+  for (const [token, opts] of attempts) {
+    const r = await post(token, CSV, opts);
+    assert.equal(r.status, 403, String(token).slice(0, 20));
+    assert.match(r.json.error, /not valid or has expired/);
+  }
+  await nothingWritten();
+  assert.equal(fi.sent.length, 0);
+  assert.equal((await post(t.token, CSV)).status, 201, 'the real token was not spent by the guesses');
+});
+
+test('S6: a token works once: a replay is refused and the file is not stored twice', async () => {
+  const fi = fileInput();
+  const ws = await connect();
+  const t = await ticket(ws, fi, 'a.csv', CSV.length);
+  assert.equal((await post(t.token, CSV)).status, 201);
+  assert.equal((await post(t.token, CSV)).status, 403);
+  assert.equal((await walk(dirOf(fi))).length, 1);
+  // a token spent on a refused upload is spent too
+  const bad = await ticket(ws, fi, 'b.png', 8);
+  assert.equal((await post(bad.token, Buffer.from('not a png'))).status, 400);
+  assert.equal((await post(bad.token, PNG)).status, 403);
+});
+
+test('S6: a token expires (60 s by default)', async () => {
+  assert.equal(hub.uploads.ttl, 60000);
+  const fi = fileInput();
+  const ws = await connect();
+  hub.uploads.ttl = 40;
+  const t = await ticket(ws, fi, 'a.csv', CSV.length);
+  hub.uploads.ttl = 60000;
+  await sleep(80);
+  const r = await post(t.token, CSV);
+  assert.equal(r.status, 403);
+  await nothingWritten();
+  const fresh = await ticket(ws, fi, 'a.csv', CSV.length); // a new ticket is as good as ever
+  assert.equal((await post(fresh.token, CSV)).status, 201);
+});
+
+test('S6: a token is bound to its browser: when that browser is gone, or loses the page, the upload is refused', async () => {
+  const fi = fileInput();
+  const ws = await connect();
+  const t = await ticket(ws, fi, 'a.csv', CSV.length);
+  ws.close();
+  await waitFor(() => !hub.clients.has(ws.clientId));
+  assert.equal((await post(t.token, CSV)).status, 403);
+  await nothingWritten();
+  // the roles are checked again when the file arrives, not only when the token was issued
+  const roled = fileInput({ uploadRoles: 'ops' });
+  const ok = await connect(alice);
+  const t2 = await ticket(ok, roled, 'a.csv', CSV.length);
+  hub.widgets.get(roled.id).config.uploadRoles = 'admin'; // a redeploy that changed the roles keeps the old node: simulate the new rule
+  assert.equal((await post(t2.token, CSV)).status, 403);
+  await nothingWritten();
+});
+
+test('S6: a token is bound to its widget: closing or replacing the node kills its tickets; the announced name and size are what is stored', async () => {
+  const fi = fileInput();
+  const other = fileInput({ folder: 'other-folder', extensions: 'csv' });
+  const ws = await connect();
+  const t = await ticket(ws, fi, 'a.csv', CSV.length);
+  // the token of `fi` never writes in the folder of `other`
+  assert.equal((await post(t.token, CSV)).status, 201);
+  assert.equal((await walk(path.join(userDir, 'other-folder'))).length, 0);
+  assert.equal((await walk(dirOf(fi))).length, 1);
+  const t2 = await ticket(ws, other, 'a.csv', CSV.length);
+  other.emit('close', false, () => {}); // the node is deployed away
+  assert.equal((await post(t2.token, CSV)).status, 403);
+  assert.equal((await walk(path.join(userDir, 'other-folder'))).length, 0);
+  // the extension announced is the one checked: a csv token does not take a png
+  const t3 = await ticket(ws, fi, 'b.csv', PNG.length);
+  const r = await post(t3.token, PNG);
+  assert.equal(r.status, 415);
+});
+
+test('S6: uploads at once per browser are capped (2 running, 4 waiting tokens) and a refused one keeps its token', async () => {
+  const fi = fileInput();
+  const ws = await connect();
+  const body = Buffer.concat([CSV, Buffer.alloc(3000, 0x61)]);
+  const tokens = [];
+  for (let i = 0; i < 4; i++) tokens.push((await ticket(ws, fi, `f${i}.csv`, body.length)).token);
+  const fifth = await ticket(ws, fi, 'f5.csv', body.length);
+  assert.equal(fifth.token, undefined);
+  assert.match(fifth.reason, /Too many uploads/);
+  const a = slowPost(tokens[0], body, 1000);
+  const b = slowPost(tokens[1], body, 1000);
+  await waitFor(async () => (await walk(dirOf(fi))).filter((f) => f.startsWith('.tmp-')).length === 2);
+  const c = await post(tokens[2], body);
+  assert.equal(c.status, 429);
+  a.finish();
+  b.finish();
+  assert.equal((await a.done).status, 201);
+  assert.equal((await b.done).status, 201);
+  assert.equal((await post(tokens[2], body)).status, 201, 'the 429 did not spend the token');
+  // another browser has its own allowance
+  const other = await connect();
+  assert.ok((await ticket(other, fi, 'x.csv', 8)).token);
+});
+
+test('S5 S6: no listing, no download, no other method: the only route is POST <path>/upload', async () => {
+  const fi = fileInput();
+  const ws = await connect();
+  const t = await ticket(ws, fi, 'a.csv', CSV.length);
+  assert.equal((await post(t.token, CSV)).status, 201);
+  const [name] = await walk(dirOf(fi));
+  const get = (url, method = 'GET') =>
+    new Promise((resolve) =>
+      http.request({ host: '127.0.0.1', port, path: url, method }, (r) => (r.resume(), resolve(r.statusCode))).end(),
+    );
+  for (const url of [
+    '/tessera/upload',
+    '/tessera/upload/',
+    `/tessera/upload/${name}`,
+    `/tessera/tessera-uploads/${fi.id}`,
+    `/tessera/tessera-uploads/${fi.id}/${name}`,
+    `/tessera-uploads/${fi.id}/${name}`,
+    '/tessera/uploads',
+  ]) {
+    for (const method of ['GET', 'PUT', 'DELETE', 'HEAD'])
+      assert.equal(await get(url, method), 404, `${method} ${url}`);
+  }
+  assert.equal((await post(t.token, CSV, { url: '/tessera/upload/extra' })).status, 404);
+  assert.equal((await post(t.token, CSV, { url: '/other/upload' })).status, 404);
+});
+
+test('S5: the route answers only while the file input is registered (its node set is enabled)', async () => {
+  const fi = fileInput();
+  const ws = await connect();
+  const t = await ticket(ws, fi, 'a.csv', CSV.length);
+  registered.delete('tessera-file-input');
+  try {
+    assert.equal((await post(t.token, CSV)).status, 404);
+    await nothingWritten();
+  } finally {
+    registered.add('tessera-file-input');
+  }
+  assert.equal((await post(t.token, CSV)).status, 201, 'and the token was not spent');
+});
+
+test('preservation: init carries the widget as a stateless def with only hints, and other widgets are untouched', async () => {
+  const fi = fileInput({
+    label: 'Upload',
+    folder: 'secret/place',
+    uploadRoles: 'ops',
+    extensions: 'csv',
+    maxSize: 2,
+    uiIcon: 'upload',
+  });
+  const input = create('tessera-input', { page: page.id, label: 'Setpoint', mode: 'number', topic: 'sp' });
+  const ws = await connect();
+  const w = ws.first.widgets.find((x) => x.id === fi.id);
+  assert.equal(w.type, 'file-input');
+  assert.deepEqual(w.props, { label: 'Upload', icon: 'upload', accept: ['.csv'], maxSize: 2 * 1024 * 1024 });
+  assert.equal(w.state === null || w.state === undefined, true);
+  assert.equal(JSON.stringify(ws.first).includes('secret/place'), false, 'the folder stays on the server');
+  // a neighbour still works: input event -> output
+  ws.send(JSON.stringify({ t: 'event', id: input.id, event: 'change', value: 42 }));
+  await waitFor(() => input.sent.length === 1);
+  assert.equal(input.sent[0].payload, 42);
+  // an event that is not `ticket` does nothing, and a ticket of the wrong shape is refused without a token
+  ws.send(JSON.stringify({ t: 'event', id: fi.id, event: 'click', value: {} }));
+  for (const value of [
+    null,
+    5,
+    'a.csv',
+    {},
+    { name: 'a.csv' },
+    { name: 'a.csv', size: -1 },
+    { name: 'a.csv', size: 1.5 },
+    { name: 'a.csv', size: 0 },
+    { name: 5, size: 3 },
+  ]) {
+    const req = ++reqSeq;
+    ws.send(
+      JSON.stringify({
+        t: 'event',
+        id: fi.id,
+        event: 'ticket',
+        value: value && typeof value === 'object' ? { req, ...value } : value,
+      }),
+    );
+    if (value && typeof value === 'object') {
+      const m = await ws.next((x) => x.props?.ticket?.req === req);
+      assert.equal(m.props.ticket.token, undefined, JSON.stringify(value));
+    }
+  }
+  await nothingWritten();
+});

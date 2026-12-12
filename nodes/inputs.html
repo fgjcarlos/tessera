@@ -1,4 +1,4 @@
-<!-- ============ node set `tessera-inputs`: dropdown, input, form, datetime -->
+<!-- ============ node set `tessera-inputs`: dropdown, input, form, datetime, file-input -->
 <script type="text/javascript">
 (function () {
   // Each type is registered with a literal name and an inline definition:
@@ -131,6 +131,43 @@
         $('.tessera-input-num').toggle(this.value === 'number');
         $('.tessera-input-text').toggle(this.value !== 'number');
       }).trigger('change');
+    },
+  });
+
+  RED.nodes.registerType('tessera-file-input', {
+    category: 'tessera',
+    color: '#2dd4bf',
+    defaults: {
+      name: { value: '' },
+      page: { value: '', type: 'tessera-page', required: true },
+      order: { value: 0 },
+      col: { value: '' },
+      row: { value: '' },
+      hideOn: { value: [] },
+      locked: { value: false },
+      phoneOrder: { value: '' },
+      phoneHeight: { value: '' },
+      width: { value: 4 },
+      height: { value: 2 },
+      label: { value: '' },
+      topic: { value: '' },
+      region: { value: 'main' },
+      folder: { value: '' },
+      extensions: { value: '.csv,.txt,.json,.pdf,.png,.jpg' },
+      maxSize: { value: 10 },
+      uploadRoles: { value: '' },
+      uiIcon: { value: '' },
+    },
+    inputs: 1,
+    outputs: 1,
+    icon: 'font-awesome/fa-upload',
+    paletteLabel: 'file input',
+    label: function () {
+      return this.name || this.label || 'file input';
+    },
+    oneditprepare: function () {
+      commonRows(this);
+      iconField('node-input-uiIcon');
     },
   });
 
@@ -395,6 +432,45 @@
   <p>Fields: <b>key</b> is the property in <code>msg.payload</code>; types are text, number (min, max), select (options separated by commas),
   toggle and date. Required fields and ranges are checked in the browser, with the error under the field, and again on the server.
   What someone types stays in their browser until they submit; <b>Cancel</b> goes back to the last values sent by the flow.</p>
+</script>
+
+<script type="text/html" data-template-name="tessera-file-input">
+  <div class="form-row"><label for="node-input-page">Page</label><input type="text" id="node-input-page"></div>
+  <div class="form-row"><label for="node-input-label">Label</label><input type="text" id="node-input-label" placeholder="Upload a file"></div>
+  <div class="form-row"><label for="node-input-uiIcon">Icon</label><input type="text" id="node-input-uiIcon" style="width:200px"></div>
+  <div class="form-row"><label for="node-input-extensions">Extensions</label><input type="text" id="node-input-extensions" placeholder=".csv,.txt,.json,.pdf,.png,.jpg"></div>
+  <div class="form-row"><label for="node-input-maxSize">Max size</label><input type="number" id="node-input-maxSize" style="width:80px" min="0.01" max="1024" step="any"> <span style="opacity:.7">MB</span></div>
+  <div class="form-row"><label for="node-input-folder">Folder</label><input type="text" id="node-input-folder" placeholder="empty: tessera-uploads/&lt;node id&gt;"></div>
+  <div class="form-tips" style="margin-bottom:8px">The folder is relative to the Node-RED user directory (no absolute path, no <code>..</code>, no symbolic link on the way). The files are saved there with a new unique name; the flow gets the path.</div>
+  <div class="form-row"><label for="node-input-uploadRoles">Upload roles</label><input type="text" id="node-input-uploadRoles" placeholder="empty: anyone who sees the page"></div>
+  <div class="form-row"><label for="node-input-topic">Topic</label><input type="text" id="node-input-topic"></div>
+  <div data-tessera-rows></div>
+</script>
+
+<script type="text/html" data-help-name="tessera-file-input">
+  <p>Lets an operator upload a file to the Node-RED machine: a recipe, a shift list, a photo of an incident, a CSV.</p>
+  <h3>Inputs</h3>
+  <dl class="message-properties">
+    <dt class="optional">ui <span class="property-type">object</span></dt>
+    <dd>Overrides the label. The limits and the allowed extensions are those of the node: a message cannot raise them.</dd>
+  </dl>
+  <h3>Outputs</h3>
+  <dl class="message-properties">
+    <dt>payload <span class="property-type">object</span></dt>
+    <dd><code>{ path, size, type, name }</code>: the absolute <code>path</code> of the saved file, its <code>size</code> in bytes, its
+    <code>type</code> (a MIME type decided by the server from the content) and its original <code>name</code> (text from the browser, cleaned: do not use it
+    as a path or in a command; use <code>path</code>). The bytes never go through the flow: read the file with a <i>file in</i> node.</dd>
+    <dt>topic <span class="property-type">string</span></dt><dd>The configured topic.</dd>
+    <dt>_client <span class="property-type">object</span></dt><dd><code>{ id }</code> of the browser, plus the user when there is one.</dd>
+  </dl>
+  <h3>Details</h3>
+  <p>Only the <b>extensions</b> listed here are accepted (default <code>.csv,.txt,.json,.pdf,.png,.jpg</code>) and only those the server can check:
+  csv, tsv, txt, log, json, png, jpg, jpeg, gif, webp, pdf, zip, xlsx and docx. The server also checks the <b>content</b>:
+  images, pdf and zip-like files must start with their signature, text files must be valid UTF-8 without NUL characters. A file that does not match is refused and not kept.</p>
+  <p>The <b>size</b> limit (10 MB by default) is enforced while the file arrives. The <b>folder</b> is under the Node-RED user directory
+  (default <code>tessera-uploads/&lt;node id&gt;</code>); files are saved with a sanitised, unique name and are never served back.
+  <b>Upload roles</b> limit who can upload, like the table's edit roles (empty: anyone who sees the page).</p>
+  <p>This widget accepts files from the network: to switch it off, disable the <i>tessera-inputs</i> node set in the palette manager. See the documentation for the attack surface.</p>
 </script>
 
 <script type="text/html" data-template-name="tessera-datetime">
