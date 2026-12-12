@@ -267,7 +267,7 @@ Two switches in the node's dialog, both off by default and both limited by **Edi
 - **Add rows** (`addRow`) puts a button in the header (its text is **Add label**, `Add` by default). It opens a blank row at the foot of the table with an editor for every [editable column](#editing-cells) — the same editors, the same rules (`editType`, `min`/`max`, `pattern`, `options`). **Enter** saves, **Esc** cancels, and so do the *Save* and *Cancel* buttons at the end of the row. An invalid value is shown like an edit (the field turns red and the message says why) and nothing is sent. A row with no value at all is not sent either.
 - **Delete rows** (`deleteRow`) adds a delete button to the [action column](#row-actions), after the configured actions, with the same inline confirmation (*Delete this row?* **Yes** **No**). A row can hide it or show it disabled with `_actions: { delete: 'hidden' | 'disabled' }`, like any action; a configured action named `delete` is replaced by it.
 
-export const batches = [
+export const stock = [
   { sku: 'A1', qty: 5, kind: 'raw' },
   { sku: 'B2', qty: 7, kind: 'done', _actions: { delete: 'hidden' } },
   { sku: 'C3', qty: 9, kind: 'raw', _actions: { delete: 'disabled' } },
@@ -291,7 +291,7 @@ export const batches = [
       { key: 'kind', title: 'Kind', editable: true, editType: 'select', options: 'raw,done' },
     ],
   }}
-  state={{ rows: batches }}
+  state={{ rows: stock }}
 />
 
 ### The message to your flow
