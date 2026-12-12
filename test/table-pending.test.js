@@ -410,6 +410,13 @@ test('S17/S18: with confirm off nothing is kept: no timer, no status, no list fo
   assert.ok(!JSON.stringify(ws.init).includes('confirmTimeout'));
 });
 
+test('S17: confirm on but no editable column: the browser gets no list, as before', async () => {
+  const ro = table({ columns: [{ key: 'sku', title: 'SKU' }] });
+  const ws = await connect();
+  await sleep(150);
+  assert.deepEqual(lists(ws, ro), []);
+});
+
 test('S17: a browser that reconnects while the server still holds its old socket is offered its edit (old) and may claim it', async () => {
   const t = table({ confirmTimeout: 0 });
   const ana = { name: 'ana', roles: [] };

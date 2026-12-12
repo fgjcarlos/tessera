@@ -1094,6 +1094,7 @@ module.exports = function (RED) {
   // after an `init` (the first of a browser, or the one sent after a deploy): the browser drops the markers not in the list
   const greet = (w, clientId) =>
     confirms(w) &&
+    w.def.props.columns.some((c) => c.editable) &&
     hub.deliver(
       { _client: { id: clientId } },
       { t: 'props', id: w.node.id, props: { pendingCells: pendingCells(w, clientId) } },
