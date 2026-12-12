@@ -1077,7 +1077,9 @@ module.exports = function (RED) {
     if (no) return refuse(...no);
     const i = w.state.ids.indexOf(id);
     if (i < 0) return refuse('The row is gone');
-    if (!actions.some((a) => a.name === name)) return refuse('Unknown action');
+    // with deleteRow on `delete` is the delete button's (a configured action of that name is not drawn): refused here too
+    if (!actions.some((a) => a.name === name) || (name === 'delete' && w.def.props.deleteRow === true))
+      return refuse('Unknown action');
     const st = actionState(w.state.rows[i], name);
     if (st) return refuse(unavailable(st));
     const ref = rowRef(w, i);

@@ -625,11 +625,6 @@
     <dt>payload <span class="property-type">object</span></dt>
     <dd>Each alarm acknowledged in the dashboard (<b>Ack</b> or <b>Ack all</b>, one message per alarm):
     <code>{ id, severity, text, time, ack, ackTime, cleared, clearTime }</code>.</dd>
-    <dt>payload <span class="property-type">object</span> (add, delete)</dt>
-    <dd><code>{ op: 'add', row }</code> with the values of the new row (an entry for every editable column, <code>null</code> when
-    left blank), or <code>{ op: 'delete', row }</code> with <code>row</code> the value of the <i>Row key</i> column (without one, the
-    index). <code>msg.op</code> holds <code>'add'</code> or <code>'delete'</code>, to route on it. The table does not change by
-    itself: send the new rows back (the flow is the source of truth).</dd>
     <dt>payload <span class="property-type">object</span> (export)</dt>
     <dd><code>{ widget, what: 'alarms', count, ts }</code> when the download button is used: the node id, the widget
     type, the number of alarms written and the server time. <code>topic</code> is the node topic.</dd>

@@ -609,3 +609,117 @@ test('S12-S16: the catalog describes the options, the add / delete output `{ op,
     ],
   );
 });
+
+test('S14: the add / delete output is described in the help of the table and in no other node', () => {
+  const html = require('node:fs').readFileSync(require('node:path').join(__dirname, '../nodes/data.html'), 'utf8');
+  const help = (type) => html.split(`data-help-name="${type}"`)[1].split('</script>')[0];
+  for (const text of ["{ op: 'add', row }", "{ op: 'delete', row }", 'msg.op'])
+    assert.ok(help('tessera-table').includes(text), `table help: ${text}`);
+  for (const other of ['tessera-alarms', 'tessera-alarm-rules', 'tessera-history'])
+    assert.equal(help(other).includes("op: 'add'"), false, `${other} help`);
+  assert.equal(html.split("op: 'add', row }").length - 1, 1, 'said once in the editor file');
+});
+
+test('S13: with deleteRow on an `action` named delete is refused like an unknown action; with it off the configured one works', async () => {
+  const actions = [{ name: 'delete', label: 'Remove' }, { name: 'restart' }];
+  const ws = await connect();
+  const on = table({ actions });
+  await fire(ws, on, 'action', { id: state(on).ids[0], action: 'delete' });
+  assert.equal(noOps(on).length, 0, 'nothing emitted');
+  assert.deepEqual(
+    answers(ws, on, 'actionResult').map((r) => [r.action, r.status, r.reason]),
+    [['delete', 'refused', 'Unknown action']],
+  );
+  await fire(ws, on, 'action', { id: state(on).ids[0], action: 'restart' });
+  assert.deepEqual(on.sent.at(-2).payload, { action: 'restart', row: 'A1' }, 'the other actions are as they were');
+  const off = table({ actions, deleteRow: false });
+  await fire(ws, off, 'action', { id: state(off).ids[0], action: 'delete' });
+  assert.deepEqual([off.sent[0].payload, off.sent[0].action], [{ action: 'delete', row: 'A1' }, 'delete']);
+});
+
+// the whole event value as JSON text: a browser is not trusted, and JSON carries what JS would not (1e999, own __proto__)
+const rawFire = (ws, t, event, json) => ws.send(`{"t":"event","id":"${t.id}","event":"${event}","value":${json}}`);
+
+test('S12/S16: add trust boundary: every malformed request is refused once, to the sender only; nothing is emitted, stored, broadcast or polluted', async () => {
+  const t = table();
+  const ws = await connect();
+  const other = await connect();
+  const was = JSON.stringify(state(t));
+  const vals = (v) => `{"values":${v}}`;
+  const bad = [
+    ...['null', '"x"', '5', '[]', 'true', '{}'], // the event value
+    ...['null', '[]', '"x"', '5', 'true'].map((v) => vals(v)), // `values` that is no object
+    vals('{}'), // nothing to add
+    ...[
+      '{"qty":{"a":1}}',
+      '{"qty":[1]}',
+      '{"sku":{"a":1}}',
+      '{"sku":["A1"]}',
+      '{"sku":{"__proto__":{"polluted":1}}}',
+    ].map(vals),
+    ...['"1e999"', '"Infinity"', '1e999', 'true', '11', '-1', '"abc"'].map((q) => vals(`{"sku":"A1","qty":${q}}`)),
+    vals('{"sku":"A1","kind":"cooked"}'),
+    vals('{"sku":"A1","day":"2026-02-30"}'),
+    vals(`{"sku":"${'A'.repeat(200000)}"}`), // too long, and not the pattern
+    vals(`{"sku":"A1${'1'.repeat(200000)}"}`),
+    vals('{"sku":"A1","note":"x"}'), // not editable
+    vals('{"sku":"A1","nope":1}'), // unknown
+    vals('{"sku":"A1","__proto__":{"polluted":1}}'),
+    vals('{"sku":"A1","constructor":{"prototype":{"polluted":1}}}'),
+    vals('{"sku":"A1","prototype":1}'),
+    '{"values":{"sku":"A1"},"__proto__":{"polluted":1}}', // the last: a good add with an own __proto__ key in the event value
+  ];
+  // the last one is a valid add with an extra own key in the event value: it must go through and pollute nothing
+  const good = bad.pop();
+  for (const json of bad) rawFire(ws, t, 'add', json);
+  await waitFor(() => results(ws, t).length >= bad.length);
+  await fire(ws, t, 'export', { count: 0 });
+  await sleep(50);
+  assert.equal({}.polluted, undefined);
+  assert.equal(ops(t, 'add').length, 0, 'nothing reaches the flow');
+  assert.equal(JSON.stringify(state(t)), was, 'nothing stored');
+  assert.equal(states(ws, t).length + states(other, t).length, 0, 'nothing broadcast');
+  assert.equal(results(other, t).length, 0, 'a bystander hears nothing');
+  assert.equal(results(ws, t).length, bad.length, 'each one answered once');
+  for (const r of results(ws, t)) {
+    assert.deepEqual([r.op, r.status, r.id], ['add', 'refused', null]);
+    assert.ok(r.reason.length < 200, 'a reason is short, never an echo of the value');
+  }
+  rawFire(ws, t, 'add', good);
+  await waitFor(() => ops(t, 'add').length === 1);
+  assert.equal(ops(t, 'add')[0].payload.row.sku, 'A1');
+  assert.equal({}.polluted, undefined);
+});
+
+test('S13/S16: delete trust boundary: an id that is no row id is refused once, to the sender only; nothing is emitted, stored or broadcast', async () => {
+  const t = table();
+  const ws = await connect();
+  const other = await connect();
+  const was = JSON.stringify(state(t));
+  const ids = [
+    '"0"',
+    'null',
+    '[0]',
+    '{}',
+    'true',
+    '0.5',
+    '-1',
+    '1e400',
+    '99999999',
+    `"${state(t).ids[0]}"`,
+    `[${state(t).ids[0]}]`,
+  ];
+  for (const id of ids) rawFire(ws, t, 'delete', `{"id":${id}}`);
+  for (const v of ['null', '"x"', '5', '[]', 'true', '{}', '{"__proto__":{"polluted":1}}']) rawFire(ws, t, 'delete', v);
+  const n = ids.length + 7;
+  await waitFor(() => results(ws, t).length >= n);
+  await fire(ws, t, 'export', { count: 0 });
+  assert.equal({}.polluted, undefined);
+  assert.equal(ops(t, 'delete').length, 0, 'nothing reaches the flow');
+  assert.equal(JSON.stringify(state(t)), was, 'nothing stored');
+  assert.equal(states(ws, t).length + states(other, t).length, 0, 'nothing broadcast');
+  assert.equal(results(other, t).length, 0);
+  assert.equal(results(ws, t).length, n, 'each one answered once');
+  for (const r of results(ws, t))
+    assert.deepEqual([r.op, r.status, r.reason], ['delete', 'refused', 'The row is gone']);
+});
