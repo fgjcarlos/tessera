@@ -983,6 +983,16 @@ module.exports = function (RED) {
     hub.deliver({ _client: { id: clientId } }, { t: 'props', id: w.node.id, props: { rowResult: result } });
   const pendingKey = (column, row) => `${column}\u0000${row}`;
   const PENDING_MAX = 1000; // edits waiting for the flow, per table
+  const PENDING_WARN = PENDING_MAX * 0.8; // the node status turns yellow from here
+  // #336: seconds an edit waits for the flow: 60 by default, 0 = never; anything that is not a number >= 0 is the default
+  const CONFIRM_DEFAULT = 60;
+  const CONFIRM_MAX = 86400;
+  function confirmMs(c) {
+    const v = c.confirmTimeout;
+    const n = typeof v === 'number' || (typeof v === 'string' && v.trim()) ? Number(v) : NaN;
+    return Math.round((Number.isFinite(n) && n >= 0 ? Math.min(n, CONFIRM_MAX) : CONFIRM_DEFAULT) * 1000);
+  }
+  const confirms = (w) => w.config.confirm === true || w.config.confirm === 'true';
   const EDIT_REASON_MAX = 200;
 
   // The value goes into the stored rows and to every browser: the flow stays the source of truth (#289).
@@ -1021,6 +1031,78 @@ module.exports = function (RED) {
   const unavailable = (state) =>
     state === 'hidden' ? 'This action is not available for this row' : 'This action is disabled for this row';
 
+  // The pending edits (#336). Every way out goes through dropPending: it stops the timer and updates the node status.
+  function pendingStatus(w) {
+    const n = w.pending.size;
+    w.node.status(
+      n
+        ? {
+            fill: n >= PENDING_WARN ? 'yellow' : 'blue',
+            shape: 'dot',
+            text: `${n} edit${n === 1 ? '' : 's'} waiting${n >= PENDING_WARN ? ` (max ${PENDING_MAX})` : ''}`,
+          }
+        : {},
+    );
+  }
+  function dropPending(w, key) {
+    clearTimeout(w.pending.get(key)?.timer);
+    w.pending.delete(key);
+    pendingStatus(w);
+  }
+  function holdPending(w, key, p) {
+    const pending = (w.pending ||= new Map());
+    clearTimeout(pending.get(key)?.timer); // the same browser replacing its own edit: the time starts again
+    const ms = confirmMs(w.config);
+    if (ms) {
+      p.timer = setTimeout(() => {
+        if (pending.get(key) !== p) return;
+        dropPending(w, key); // the cell goes back to its value (nothing was stored); the editor is told, a browser gone is not
+        editAnswer(w, p.clientId, {
+          id: p.id,
+          column: p.column,
+          status: 'rejected',
+          reason: 'The flow did not answer',
+        });
+      }, ms);
+      p.timer.unref();
+    }
+    pending.set(key, p);
+    pendingStatus(w);
+  }
+  const userOf = (clientId) => hub.clients.get(clientId)?.user?.name;
+  // What a browser is told about the edits the server holds: its own, and those of a browser of the same user that is gone
+  // (`old`: it may claim them with a `resume` event, which hands them over). No other browser's edit is named.
+  function pendingCells(w, clientId) {
+    const cells = [];
+    for (const p of w.pending?.values() ?? []) {
+      if (p.clientId === clientId) cells.push({ id: p.id, column: p.column });
+      else if (!hub.clients.has(p.clientId) && p.user === userOf(clientId))
+        cells.push({ id: p.id, column: p.column, old: true });
+    }
+    return cells;
+  }
+  // after an `init` (the first of a browser, or the one sent after a deploy): the browser drops the markers not in the list
+  const greet = (w, clientId) =>
+    confirms(w) &&
+    hub.deliver(
+      { _client: { id: clientId } },
+      { t: 'props', id: w.node.id, props: { pendingCells: pendingCells(w, clientId) } },
+    );
+  // A `resume` event: { cells: [{ id, column }] }, the edits a reconnected browser still waits for. Those whose browser
+  // is gone and was the same user become this browser's; the answer is its list of waiting edits.
+  function resumeEdits(w, v, clientId) {
+    if (!clientId || !confirms(w)) return;
+    const claimed = Array.isArray(v?.cells) ? v.cells.slice(0, PENDING_MAX) : [];
+    for (const p of w.pending?.values() ?? []) {
+      if (hub.clients.has(p.clientId) || p.user !== userOf(clientId)) continue;
+      if (claimed.some((c) => c && c.id === p.id && c.column === p.column)) p.clientId = clientId;
+    }
+    hub.deliver(
+      { _client: { id: clientId } },
+      { t: 'props', id: w.node.id, props: { pendingCells: pendingCells(w, clientId).filter((c) => !c.old) } },
+    );
+  }
+
   // An `edit` event: { id: server row id, column, value }.
   function editCell(w, v, clientId) {
     const columns = w.def.props.columns;
@@ -1041,14 +1123,14 @@ module.exports = function (RED) {
     const checked = checkCell(col, v.value);
     if (!checked.ok) return refuse(checked.error);
     const payload = { row, column: col.key, value: checked.value };
-    if (w.config.confirm === true || w.config.confirm === 'true') {
+    if (confirms(w)) {
       // pending until the flow answers (msg.edit). Another browser's edit of the same cell is waiting: not replaced
       const key = pendingKey(col.key, row);
       const old = w.pending?.get(key);
       if (old && old.clientId !== clientId && hub.clients.has(old.clientId) && w.state.ids.includes(old.id))
         return refuse('A change to this cell is waiting for confirmation');
       if (!old && (w.pending?.size ?? 0) >= PENDING_MAX) return refuse('Too many edits are waiting for the flow');
-      (w.pending ||= new Map()).set(key, { id, row, column: col.key, value: checked.value, clientId });
+      holdPending(w, key, { id, row, column: col.key, value: checked.value, clientId, user: userOf(clientId) });
       w.emit(payload, clientId, { edit: 'pending' });
       return;
     }
@@ -1165,7 +1247,7 @@ module.exports = function (RED) {
     const key = pendingKey(column, row);
     const p = w.pending?.get(key);
     if (!p) return;
-    w.pending.delete(key);
+    dropPending(w, key);
     const tell = (status, reason) =>
       editAnswer(w, p.clientId, { id: p.id, column: p.column, status, ...(reason && { reason }) });
     if (spec.action === 'reject') {
@@ -1195,7 +1277,7 @@ module.exports = function (RED) {
         p.id = ids[at];
         continue;
       }
-      w.pending.delete(key);
+      dropPending(w, key);
       editAnswer(w, p.clientId, { id: p.id, column: p.column, status: 'rejected', reason: 'The row is gone' });
     }
   }
@@ -1257,6 +1339,10 @@ module.exports = function (RED) {
       ...rowOptions(c),
     }),
     initial: () => ({ rows: [], ids: [], seq: 0 }),
+    setup(w) {
+      w.greet = (clientId) => greet(w, clientId); // #336: hub.js calls it after every init a browser gets
+      w.node.on('close', () => w.pending?.forEach((p) => clearTimeout(p.timer))); // a deploy: no timer outlives the node
+    },
     message(msg, w) {
       if (msg.ui && Array.isArray(msg.ui.columns)) {
         const columns = cleanColumns(msg.ui.columns, !nobodyEdits(w.config));
@@ -1299,6 +1385,7 @@ module.exports = function (RED) {
     },
     event(ev, value, w, clientId) {
       if (ev === 'edit') return editCell(w, value, clientId);
+      if (ev === 'resume') return resumeEdits(w, value, clientId);
       if (ev === 'action') return runAction(w, value, clientId);
       if (ev === 'add') return runAdd(w, value, clientId);
       if (ev === 'delete') return runDelete(w, value, clientId);
