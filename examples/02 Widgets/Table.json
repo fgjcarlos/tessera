@@ -2,7 +2,7 @@
   {
     "id": "ex_wtbl_tab",
     "type": "tab",
-    "label": "Table editing and actions"
+    "label": "Table editing, actions and rows"
   },
   {
     "id": "ex_wtbl_base",
@@ -263,6 +263,172 @@
     "statusType": "auto",
     "x": 920,
     "y": 440,
+    "wires": []
+  },
+  {
+    "id": "ex_wtbl_page3",
+    "type": "tessera-page",
+    "base": "ex_wtbl_base",
+    "title": "Table rows",
+    "path": "w-table-rows",
+    "order": 2,
+    "layout": "grid"
+  },
+  {
+    "id": "ex_wtbl_c3",
+    "type": "comment",
+    "z": "ex_wtbl_tab",
+    "name": "Table rows: add and delete rows, read-only",
+    "info": "## What this shows\nThe **Add rows** and **Delete rows** options of a table (`tessera-table`) and its **read-only** switch.\n\n- The *New batch* button in the header opens a blank row at the foot with an editor for every editable column, with the same rules as an edit (SKU: a letter and digits; Qty: 0 to 100). Enter saves, Esc cancels. An invalid value is shown and nothing is sent.\n- Every row has a delete button that asks inline (*Delete this row?* **Yes** / **No**). Batch *B-402* hides it and *B-403* shows it disabled with `_actions: { delete: 'hidden' | 'disabled' }`.\n- Add and delete leave the node as `{ op: 'add', row }` and `{ op: 'delete', row }` (also `msg.op`), `row` being the new values or the *Row key* value. **Nothing changes in the table by itself**: the function *the batches* keeps the rows, applies the operation and sends all of them back.\n- The *read-only* inject sends `msg.ui = { readOnly: true }`: the buttons and the editors go away and the server refuses every edit, action, add and delete. *editable again* sends `false`.\n\nOpen `/tessera/#/w-table-rows`.",
+    "x": 340,
+    "y": 500,
+    "wires": []
+  },
+  {
+    "id": "ex_wtbl_load3",
+    "type": "inject",
+    "z": "ex_wtbl_tab",
+    "name": "load the batches (once, or click)",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": true,
+    "onceDelay": "0.5",
+    "topic": "",
+    "payload": "[{\"sku\": \"B-401\", \"qty\": 12, \"kind\": \"raw\"}, {\"sku\": \"B-402\", \"qty\": 40, \"kind\": \"done\", \"_actions\": {\"delete\": \"hidden\"}}, {\"sku\": \"B-403\", \"qty\": 7, \"kind\": \"raw\", \"_actions\": {\"delete\": \"disabled\"}}]",
+    "payloadType": "json",
+    "x": 160,
+    "y": 580,
+    "wires": [["ex_wtbl_batches"]]
+  },
+  {
+    "id": "ex_wtbl_ro_on",
+    "type": "inject",
+    "z": "ex_wtbl_tab",
+    "name": "read-only",
+    "props": [
+      {
+        "p": "ui",
+        "v": "{\"readOnly\":true}",
+        "vt": "json"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": "0.5",
+    "topic": "",
+    "x": 120,
+    "y": 640,
+    "wires": [["ex_wtbl_table3"]]
+  },
+  {
+    "id": "ex_wtbl_ro_off",
+    "type": "inject",
+    "z": "ex_wtbl_tab",
+    "name": "editable again",
+    "props": [
+      {
+        "p": "ui",
+        "v": "{\"readOnly\":false}",
+        "vt": "json"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": "0.5",
+    "topic": "",
+    "x": 140,
+    "y": 700,
+    "wires": [["ex_wtbl_table3"]]
+  },
+  {
+    "id": "ex_wtbl_batches",
+    "type": "function",
+    "z": "ex_wtbl_tab",
+    "name": "the batches",
+    "func": "// The flow keeps the rows and decides what an add or a delete does; the table only shows what it is sent.\nlet rows = flow.get('rowsPage') || [];\nconst op = msg.payload && msg.payload.op;\nif (op === 'add') {\n    // a new row: the editable columns come from the form, the flow adds the rest\n    rows = rows.concat([msg.payload.row]);\n} else if (op === 'delete') {\n    rows = rows.filter((r) => r.sku !== msg.payload.row);\n} else if (Array.isArray(msg.payload)) {\n    rows = msg.payload; // the batches loaded by the inject\n} else {\n    return null; // an edit of a cell: the table already shows it\n}\nflow.set('rowsPage', rows);\nreturn { payload: rows };",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 460,
+    "y": 580,
+    "wires": [["ex_wtbl_table3"]]
+  },
+  {
+    "id": "ex_wtbl_table3",
+    "type": "tessera-table",
+    "z": "ex_wtbl_tab",
+    "name": "",
+    "page": "ex_wtbl_page3",
+    "order": 0,
+    "width": 12,
+    "height": 4,
+    "region": "main",
+    "label": "Batches (add and delete)",
+    "topic": "batch-rows",
+    "clickable": false,
+    "rowKey": "sku",
+    "confirm": false,
+    "editRoles": "",
+    "addRow": true,
+    "addLabel": "New batch",
+    "deleteRow": true,
+    "readOnly": false,
+    "columns": [
+      {
+        "key": "sku",
+        "title": "Batch",
+        "editable": true,
+        "editType": "text",
+        "pattern": "[A-Z]-[0-9]+",
+        "width": 120
+      },
+      {
+        "key": "qty",
+        "title": "Qty",
+        "format": "number",
+        "editable": true,
+        "editType": "number",
+        "min": 0,
+        "max": 100,
+        "width": 110
+      },
+      {
+        "key": "kind",
+        "title": "Kind",
+        "editable": true,
+        "editType": "select",
+        "options": "raw,done"
+      }
+    ],
+    "x": 720,
+    "y": 580,
+    "wires": [["ex_wtbl_batches", "ex_wtbl_dbg3"]]
+  },
+  {
+    "id": "ex_wtbl_dbg3",
+    "type": "debug",
+    "z": "ex_wtbl_tab",
+    "name": "add and delete",
+    "active": true,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "payload",
+    "targetType": "msg",
+    "statusVal": "",
+    "statusType": "auto",
+    "x": 940,
+    "y": 640,
     "wires": []
   }
 ]
