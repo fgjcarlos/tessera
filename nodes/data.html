@@ -112,6 +112,10 @@
       rowKey: { value: '' },
       confirm: { value: false },
       editRoles: { value: '' },
+      addRow: { value: false },
+      addLabel: { value: 'Add' },
+      deleteRow: { value: false },
+      readOnly: { value: false },
       actions: { value: [] },
       emptyText: { value: '' },
       uiIcon: { value: '' },
@@ -502,6 +506,10 @@
   <div class="form-row"><label for="node-input-rowKey">Row key</label><input type="text" id="node-input-rowKey" placeholder="column that identifies a row (editing)"></div>
   <div class="form-row"><label>&nbsp;</label><label for="node-input-confirm" style="width:auto"><input type="checkbox" id="node-input-confirm" style="width:auto"> An edit waits for the flow to confirm it</label></div>
   <div class="form-row"><label for="node-input-editRoles">Edit roles</label><input type="text" id="node-input-editRoles" placeholder="empty: anyone who sees the page"></div>
+  <div class="form-row"><label>&nbsp;</label><label for="node-input-addRow" style="width:auto"><input type="checkbox" id="node-input-addRow" style="width:auto"> Add rows (a form built from the editable columns)</label></div>
+  <div class="form-row"><label for="node-input-addLabel">Add label</label><input type="text" id="node-input-addLabel" placeholder="Add"></div>
+  <div class="form-row"><label>&nbsp;</label><label for="node-input-deleteRow" style="width:auto"><input type="checkbox" id="node-input-deleteRow" style="width:auto"> Delete rows (a button per row, with a confirmation)</label></div>
+  <div class="form-row"><label>&nbsp;</label><label for="node-input-readOnly" style="width:auto"><input type="checkbox" id="node-input-readOnly" style="width:auto"> Read-only: no edit, action, add or delete</label></div>
   <div class="form-row"><label style="width:100%">Row actions <small style="opacity:.7">— a button per row; edit roles apply</small></label><ol id="node-input-actions-list"></ol></div>
   <div class="form-tips" id="node-table-rowkey-tip" style="margin-bottom:8px">Editing applies to the columns ticked <i>editable</i>. Without a <b>Row key</b> an edit or a row action names the row by its <b>index</b>: if the flow reorders or replaces the data meanwhile, it can land on another row.</div>
   <div class="form-row"><label for="node-input-topic">Topic</label><input type="text" id="node-input-topic"></div>
@@ -516,6 +524,10 @@
     <dd>Rows as objects. In <i>replace</i> mode they replace the table; in <i>append</i> mode they are added (a single object adds one row). <code>[]</code> clears.</dd>
     <dt class="optional">ui <span class="property-type">object</span></dt>
     <dd><code>{ mode: 'append' }</code> for this and later messages, <code>{ columns: [...] }</code>, <code>{ actions: [...] }</code> (the row actions, cleaned like the dialog's), <code>{ label }</code>…</dd>
+    <dt class="optional">ui.readOnly <span class="property-type">boolean</span></dt>
+    <dd><code>msg.ui = { readOnly: true }</code> makes the table read-only (no edit, action, add or delete: the server refuses them and
+    the browsers hide the buttons), <code>false</code> gives it back; anything else is ignored. With <code>msg._client.id</code> it
+    changes that browser only (and is forgotten when it reconnects).</dd>
     <dt class="optional">edit <span class="property-type">string | object</span></dt>
     <dd>Answers an edit that is waiting (<i>An edit waits for the flow to confirm it</i>): <code>'confirm'</code> saves it,
     <code>'reject'</code> reverts it. As an object, <code>{ action: 'confirm' | 'reject', row, column, reason }</code>;
@@ -535,6 +547,11 @@
     <dd><code>{ action, row }</code> when a row action button is used: <code>action</code> is the action's <i>name</i> and
     <code>row</code> the value of the <i>Row key</i> column (without one, the index of the row). <code>msg.action</code>
     holds the name too, to route on it with a switch node. The row's data is not sent: look it up by its key.</dd>
+    <dt>payload <span class="property-type">object</span> (add, delete)</dt>
+    <dd><code>{ op: 'add', row }</code> with the values of the new row (an entry for every editable column, <code>null</code> when
+    left blank), or <code>{ op: 'delete', row }</code> with <code>row</code> the value of the <i>Row key</i> column (without one, the
+    index). <code>msg.op</code> holds <code>'add'</code> or <code>'delete'</code>, to route on it. The table does not change by
+    itself: send the new rows back (the flow is the source of truth).</dd>
     <dt>payload <span class="property-type">object</span> (export)</dt>
     <dd><code>{ widget, what: 'table', count, ts }</code> when the download button is used: the node id, the widget
     type, the number of rows written and the server time. <code>topic</code> is the node topic.</dd>
@@ -564,6 +581,13 @@
   server refuses an action its row hides or disables, an unknown action and an unknown row. <i>Edit roles</i> limits who may use the
   buttons too; a browser that may not sees no buttons. New rows while a confirmation is open close it.
   <code>_actions</code> is not a column and is not in the CSV.</p>
+  <p><b>Add and delete rows.</b> <i>Add rows</i> puts a button in the header (its text is <i>Add label</i>) that opens a blank
+  row at the foot with an editor for every editable column, checked like an edit (the server checks again); Enter saves, Esc
+  cancels, and a row with no value at all is refused. <i>Delete rows</i> adds a delete button to the action column, with the
+  inline <i>Yes</i> / <i>No</i> confirmation; a row hides or disables it with <code>_actions: { delete: 'hidden' | 'disabled' }</code>
+  (a configured action named <code>delete</code> is replaced by it). Both only send <code>{ op, row }</code> to the output: you
+  change the data. <i>Edit roles</i> limits both, and <i>Read-only</i> (or <code>msg.ui.readOnly</code>) turns off every edit,
+  action, add and delete: the buttons disappear and the server refuses them, telling the browser why.</p>
 </script>
 
 <script type="text/html" data-template-name="tessera-alarms">
@@ -601,6 +625,11 @@
     <dt>payload <span class="property-type">object</span></dt>
     <dd>Each alarm acknowledged in the dashboard (<b>Ack</b> or <b>Ack all</b>, one message per alarm):
     <code>{ id, severity, text, time, ack, ackTime, cleared, clearTime }</code>.</dd>
+    <dt>payload <span class="property-type">object</span> (add, delete)</dt>
+    <dd><code>{ op: 'add', row }</code> with the values of the new row (an entry for every editable column, <code>null</code> when
+    left blank), or <code>{ op: 'delete', row }</code> with <code>row</code> the value of the <i>Row key</i> column (without one, the
+    index). <code>msg.op</code> holds <code>'add'</code> or <code>'delete'</code>, to route on it. The table does not change by
+    itself: send the new rows back (the flow is the source of truth).</dd>
     <dt>payload <span class="property-type">object</span> (export)</dt>
     <dd><code>{ widget, what: 'alarms', count, ts }</code> when the download button is used: the node id, the widget
     type, the number of alarms written and the server time. <code>topic</code> is the node topic.</dd>
