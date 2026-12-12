@@ -31,7 +31,9 @@
   const slice = $derived(shown.slice(first, last));
 
   // #290 row action buttons: one more column at the end, its buttons in a lazy chunk (TableActions.svelte)
-  const actW = $derived((p.actions ?? []).reduce((n, a) => n + (a.icon ? 34 : 24 + a.label.length * 7) + 4, 12));
+  const actW = $derived(
+    (Array.isArray(p.actions) ? p.actions : []).reduce((n, a) => n + (a.icon ? 34 : 24 + a.label.length * 7) + 4, 12),
+  );
   const template = $derived(
     (cols.map((c) => (c.width ? `${c.width}px` : 'minmax(90px, 1fr)')).join(' ') || '1fr') +
       (actionsOn ? ` ${actW}px` : ''),
@@ -108,7 +110,9 @@
   let note = $state(null); // { text, error }: the last refusal or error, for screen readers too
   let denied = $state(false); // the server said this browser lacks the role: read-only from now on
   const canEdit = $derived(!denied && !layout.active && !devtools.mute && cols.some((c) => c.editable));
-  const actionsOn = $derived(!denied && !layout.active && !devtools.mute && !!p.actions?.length);
+  const actionsOn = $derived(
+    !denied && !layout.active && !devtools.mute && Array.isArray(p.actions) && p.actions.length > 0,
+  );
   const timers = new Set();
   $effect(() => () => timers.forEach(clearTimeout));
 

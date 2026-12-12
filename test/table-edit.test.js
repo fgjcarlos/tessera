@@ -42,7 +42,8 @@ function fakeRED() {
   };
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const waitFor = async (cond, ms = 1500) => {
+// generous: polling returns at once; a loaded machine (files in parallel, CI) needs time for 1000 ws messages
+const waitFor = async (cond, ms = 5000) => {
   const end = Date.now() + ms;
   while (!cond()) {
     if (Date.now() > end) throw new Error('timeout waiting for a condition');
