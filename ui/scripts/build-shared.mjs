@@ -43,6 +43,7 @@ export const SHARED = [
   { name: 'stat', from: 'ui/src/lib/stat.js' },
   { name: 'timeline', from: 'ui/src/lib/timeline.js' },
   { name: 'tableEdit', from: 'ui/src/lib/table-edit.js' },
+  { name: 'tableActions', from: 'ui/src/lib/table-actions.js' },
 ];
 
 const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
