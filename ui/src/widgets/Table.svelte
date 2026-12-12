@@ -111,9 +111,9 @@
     [...(scroller?.querySelectorAll('[data-edit]') ?? [])].find((b) => b.dataset.edit === key)?.focus();
   };
   function begin(i, c) {
-    const v =
-      cells[keyOf(ids[i], c.key)]?.state === 'pending' ? cells[keyOf(ids[i], c.key)].value : cell(rows[i], c.key);
-    if (cells[keyOf(ids[i], c.key)]?.state === 'pending') return; // waiting for the flow
+    const st = cells[keyOf(ids[i], c.key)];
+    if (st?.state === 'pending') return; // waiting for the flow
+    const v = cell(rows[i], c.key);
     const text = v === null || v === undefined ? '' : String(v);
     note = null;
     editing = { id: ids[i], column: c.key, text: c.editType === 'date' ? text.slice(0, 10) : text, error: '' };

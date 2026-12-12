@@ -507,8 +507,8 @@
   <p>With <i>Allow CSV export</i> on (the default) the header has a download button: it saves the rows as shown —
   the current search, sort and columns — as a CSV file (UTF-8 with a BOM, comma-separated, RFC 4180 quoting) and
   sends the export event from the node. Nothing goes to the server: the file is built in the browser.</p>
-  <p><b>Editing.</b> Tick <i>editable</i> on a column to let people change its cells (double-click, or Enter on the cell;
-  Enter saves, Esc cancels). A column has a type (text, number, select, date) and, by type, min and max, a pattern (a
+  <p><b>Editing.</b> Tick <i>editable</i> on a column to let people change its cells (click it, or Tab to it and press Enter;
+  Enter saves, Esc cancels, Tab saves and moves on). A column has a type (text, number, select, date) and, by type, min and max, a pattern (a
   regular expression the whole value must match) or options (comma-separated). The browser checks the value and the server
   checks it again: an invalid value is never sent to the flow. With <i>An edit waits for the flow to confirm it</i> the cell
   stays pending until you send <code>msg.edit</code> (see Inputs); without it the value is saved at once and the flow only
