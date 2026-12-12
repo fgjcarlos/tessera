@@ -1,0 +1,185 @@
+[
+  {
+    "id": "e2e_tbl_tab",
+    "type": "tab",
+    "label": "e2e table edit"
+  },
+  {
+    "id": "e2e_tbl_page",
+    "type": "tessera-page",
+    "base": "base",
+    "title": "Table edit",
+    "path": "tbledit",
+    "order": 74,
+    "layout": "grid"
+  },
+  {
+    "id": "e2e_tbl_feed",
+    "type": "inject",
+    "z": "e2e_tbl_tab",
+    "name": "feed two rows (replaces the table)",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": true,
+    "onceDelay": "0.3",
+    "topic": "",
+    "payload": "[{\"sku\":\"A1\",\"qty\":5,\"note\":\"AB-1\",\"mode\":\"run\"},{\"sku\":\"B2\",\"qty\":7,\"note\":\"CD-2\",\"mode\":\"stop\"}]",
+    "payloadType": "json",
+    "x": 200,
+    "y": 60,
+    "wires": [["e2e_tbl_table"]]
+  },
+  {
+    "id": "e2e_tbl_confirm",
+    "type": "inject",
+    "z": "e2e_tbl_tab",
+    "name": "confirm the edit of A1 qty",
+    "props": [
+      {
+        "p": "payload"
+      },
+      {
+        "p": "edit",
+        "v": "confirm",
+        "vt": "str"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": "0.3",
+    "topic": "",
+    "payload": "{\"row\":\"A1\",\"column\":\"qty\"}",
+    "payloadType": "json",
+    "x": 200,
+    "y": 120,
+    "wires": [["e2e_tbl_table"]]
+  },
+  {
+    "id": "e2e_tbl_reject",
+    "type": "inject",
+    "z": "e2e_tbl_tab",
+    "name": "reject the edit of B2 mode",
+    "props": [
+      {
+        "p": "payload"
+      },
+      {
+        "p": "edit",
+        "v": "{\"action\":\"reject\",\"reason\":\"Line is busy\"}",
+        "vt": "json"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": "0.3",
+    "topic": "",
+    "payload": "{\"row\":\"B2\",\"column\":\"mode\"}",
+    "payloadType": "json",
+    "x": 200,
+    "y": 180,
+    "wires": [["e2e_tbl_table"]]
+  },
+  {
+    "id": "e2e_tbl_table",
+    "type": "tessera-table",
+    "z": "e2e_tbl_tab",
+    "name": "",
+    "page": "e2e_tbl_page",
+    "order": 0,
+    "col": 0,
+    "row": 0,
+    "width": 12,
+    "height": 4,
+    "region": "main",
+    "label": "Batches",
+    "topic": "edit",
+    "rowKey": "sku",
+    "confirm": true,
+    "editRoles": "",
+    "columns": [
+      {
+        "key": "sku",
+        "title": "SKU"
+      },
+      {
+        "key": "qty",
+        "title": "Qty",
+        "format": "number",
+        "editable": true,
+        "editType": "number",
+        "min": 0,
+        "max": 100
+      },
+      {
+        "key": "note",
+        "title": "Note",
+        "editable": true,
+        "editType": "text",
+        "pattern": "[A-Z]{2}-\\d+"
+      },
+      {
+        "key": "mode",
+        "title": "Mode",
+        "editable": true,
+        "editType": "select",
+        "options": "run,stop"
+      }
+    ],
+    "x": 480,
+    "y": 120,
+    "wires": [["e2e_tbl_record"]]
+  },
+  {
+    "id": "e2e_tbl_record",
+    "type": "function",
+    "z": "e2e_tbl_tab",
+    "name": "count the edits, remember the last",
+    "func": "const s = flow.get('tbl') || { count: 0, last: null };\ns.count++;\ns.last = msg.payload;\ns.edit = msg.edit;\nflow.set('tbl', s);\nreturn null;",
+    "outputs": 1,
+    "x": 740,
+    "y": 120,
+    "wires": [[]]
+  },
+  {
+    "id": "e2e_tbl_in",
+    "type": "http in",
+    "z": "e2e_tbl_tab",
+    "name": "",
+    "url": "/e2e/tbl/last",
+    "method": "get",
+    "upload": false,
+    "swaggerDoc": "",
+    "x": 200,
+    "y": 260,
+    "wires": [["e2e_tbl_read"]]
+  },
+  {
+    "id": "e2e_tbl_read",
+    "type": "function",
+    "z": "e2e_tbl_tab",
+    "name": "count and last edit",
+    "func": "msg.payload = flow.get('tbl') || { count: 0, last: null };\nreturn msg;",
+    "outputs": 1,
+    "x": 440,
+    "y": 260,
+    "wires": [["e2e_tbl_out"]]
+  },
+  {
+    "id": "e2e_tbl_out",
+    "type": "http response",
+    "z": "e2e_tbl_tab",
+    "name": "",
+    "statusCode": "",
+    "headers": {},
+    "x": 660,
+    "y": 260,
+    "wires": []
+  }
+]
