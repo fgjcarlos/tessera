@@ -32,7 +32,10 @@
 
   // #290 row action buttons: one more column at the end, its buttons in a lazy chunk (TableActions.svelte)
   const actW = $derived(
-    (Array.isArray(p.actions) ? p.actions : []).reduce((n, a) => n + (a.icon ? 34 : 24 + a.label.length * 7) + 4, 12),
+    (Array.isArray(p.actions) ? p.actions : []).reduce(
+      (n, a) => n + (a.icon ? 34 : 24 + String(a.label ?? '').length * 7) + 4,
+      12,
+    ),
   );
   const template = $derived(
     (cols.map((c) => (c.width ? `${c.width}px` : 'minmax(90px, 1fr)')).join(' ') || '1fr') +
