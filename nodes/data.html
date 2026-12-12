@@ -109,6 +109,9 @@
       search: { value: true },
       clickable: { value: true },
       exportable: { value: true },
+      rowKey: { value: '' },
+      confirm: { value: false },
+      editRoles: { value: '' },
       emptyText: { value: '' },
       uiIcon: { value: '' },
     },
@@ -125,6 +128,11 @@
       iconField('node-input-uiIcon');
       var formats = ['text', 'number', 'date', 'badge'];
       var aligns = ['left', 'center', 'right'];
+      var editTypes = ['text', 'number', 'select', 'date'];
+      // #289: the index fallback of an edit is only a risk while there is no Row key
+      var rowKeyTip = function () { $('#node-table-rowkey-tip').toggle(!$('#node-input-rowKey').val().trim()); };
+      $('#node-input-rowKey').on('input', rowKeyTip);
+      rowKeyTip();
       $('#node-input-columns-list').css('min-height', '120px').editableList({
         sortable: true,
         removable: true,
@@ -143,6 +151,28 @@
           aligns.forEach(function (x) { $('<option>').val(x).text(x).appendTo(a); });
           a.val(c.align || (c.format === 'number' ? 'right' : 'left'));
           $('<input type="number" class="col-width" placeholder="auto" style="width:12%">').val(c.width || '').appendTo(wrap);
+          // #289: inline editing of the cells of this column
+          var ed = $('<div style="display:flex; gap:6px; align-items:center; margin-top:4px; flex-wrap:wrap">').appendTo(row);
+          $('<label style="display:flex; gap:4px; align-items:center; width:auto; margin:0"><input type="checkbox" class="col-editable" style="width:auto; margin:0"> editable</label>').appendTo(ed)
+            .find('input').prop('checked', c.editable === true);
+          var et = $('<select class="col-editType" style="width:90px">').appendTo(ed);
+          editTypes.forEach(function (x) { $('<option>').val(x).text(x).appendTo(et); });
+          et.val(c.editType || 'text');
+          $('<input type="number" class="col-min" placeholder="min" style="width:70px">').val(c.min === undefined || c.min === null ? '' : c.min).appendTo(ed);
+          $('<input type="number" class="col-max" placeholder="max" style="width:70px">').val(c.max === undefined || c.max === null ? '' : c.max).appendTo(ed);
+          $('<input type="text" class="col-pattern" placeholder="pattern (regex, whole value)" style="width:190px">').val(c.pattern || '').appendTo(ed);
+          $('<input type="text" class="col-options" placeholder="options: a,b,c" style="width:130px">').val(Array.isArray(c.options) ? c.options.join(',') : c.options || '').appendTo(ed);
+          // only what the chosen type uses stays enabled
+          var sync = function () {
+            var on = ed.find('.col-editable').prop('checked');
+            var t = et.val();
+            et.prop('disabled', !on);
+            ed.find('.col-min, .col-max').prop('disabled', !on || t !== 'number');
+            ed.find('.col-pattern').prop('disabled', !on || t !== 'text');
+            ed.find('.col-options').prop('disabled', !on || t !== 'select');
+          };
+          ed.find('.col-editable, .col-editType').on('change', sync);
+          sync();
         },
       });
       (this.columns || []).forEach(function (c) { $('#node-input-columns-list').editableList('addItem', c); });
@@ -154,13 +184,28 @@
         var key = r.find('.col-key').val().trim();
         if (!key) return;
         var width = r.find('.col-width').val();
-        columns.push({
+        var col = {
           key: key,
           title: r.find('.col-title').val().trim(),
           format: r.find('.col-format').val(),
           align: r.find('.col-align').val(),
           width: width === '' ? '' : Number(width),
-        });
+        };
+        // #289: a column that is not editable saves no edit key (the node stays as it was)
+        if (r.find('.col-editable').prop('checked')) {
+          var type = r.find('.col-editType').val();
+          col.editable = true;
+          col.editType = type;
+          if (type === 'number') {
+            var min = r.find('.col-min').val();
+            var max = r.find('.col-max').val();
+            if (min !== '') col.min = Number(min);
+            if (max !== '') col.max = Number(max);
+          }
+          if (type === 'text' && r.find('.col-pattern').val().trim()) col.pattern = r.find('.col-pattern').val().trim();
+          if (type === 'select') col.options = r.find('.col-options').val().trim();
+        }
+        columns.push(col);
       });
       this.columns = columns;
     },
@@ -418,6 +463,10 @@
   <div class="form-row"><label>&nbsp;</label><label for="node-input-clickable" style="width:auto"><input type="checkbox" id="node-input-clickable" style="width:auto"> Send the row when clicked</label></div>
   <div class="form-row"><label>&nbsp;</label><label for="node-input-exportable" style="width:auto"><input type="checkbox" id="node-input-exportable" style="width:auto"> Allow CSV export</label></div>
   <div class="form-row"><label for="node-input-emptyText">Empty text</label><input type="text" id="node-input-emptyText" placeholder="No rows yet"></div>
+  <div class="form-row"><label for="node-input-rowKey">Row key</label><input type="text" id="node-input-rowKey" placeholder="column that identifies a row (editing)"></div>
+  <div class="form-row"><label>&nbsp;</label><label for="node-input-confirm" style="width:auto"><input type="checkbox" id="node-input-confirm" style="width:auto"> An edit waits for the flow to confirm it</label></div>
+  <div class="form-row"><label for="node-input-editRoles">Edit roles</label><input type="text" id="node-input-editRoles" placeholder="empty: anyone who sees the page"></div>
+  <div class="form-tips" id="node-table-rowkey-tip" style="margin-bottom:8px">Editing applies to the columns ticked <i>editable</i>. Without a <b>Row key</b> an edit names the row by its <b>index</b>: if the flow reorders or replaces the data meanwhile, the edit can land on another row.</div>
   <div class="form-row"><label for="node-input-topic">Topic</label><input type="text" id="node-input-topic"></div>
   <div data-tessera-rows></div>
 </script>
@@ -430,11 +479,21 @@
     <dd>Rows as objects. In <i>replace</i> mode they replace the table; in <i>append</i> mode they are added (a single object adds one row). <code>[]</code> clears.</dd>
     <dt class="optional">ui <span class="property-type">object</span></dt>
     <dd><code>{ mode: 'append' }</code> for this and later messages, <code>{ columns: [...] }</code>, <code>{ label }</code>…</dd>
+    <dt class="optional">edit <span class="property-type">string | object</span></dt>
+    <dd>Answers an edit that is waiting (<i>An edit waits for the flow to confirm it</i>): <code>'confirm'</code> saves it,
+    <code>'reject'</code> reverts it. As an object, <code>{ action: 'confirm' | 'reject', row, column, reason }</code>;
+    <code>row</code> and <code>column</code> default to those of <code>msg.payload</code>, so a flow can answer with the
+    message the table sent, setting only <code>msg.edit</code>. <code>reason</code> is shown to the person who edited.
+    A message with <code>msg.edit</code> carries no rows.</dd>
   </dl>
   <h3>Outputs</h3>
   <dl class="message-properties">
     <dt>payload <span class="property-type">object</span></dt>
     <dd>The row the user clicked (or selected with Enter).</dd>
+    <dt>payload <span class="property-type">object</span> (edit)</dt>
+    <dd><code>{ row, column, value }</code> when a cell is edited: <code>row</code> is the value of the <i>Row key</i> column
+    (without one, the index of the row), <code>value</code> is typed (a number for a number column). <code>msg.edit</code> is
+    <code>'pending'</code> (waiting for your answer) or <code>'saved'</code>.</dd>
     <dt>payload <span class="property-type">object</span> (export)</dt>
     <dd><code>{ widget, what: 'table', count, ts }</code> when the download button is used: the node id, the widget
     type, the number of rows written and the server time. <code>topic</code> is the node topic.</dd>
@@ -448,6 +507,13 @@
   <p>With <i>Allow CSV export</i> on (the default) the header has a download button: it saves the rows as shown —
   the current search, sort and columns — as a CSV file (UTF-8 with a BOM, comma-separated, RFC 4180 quoting) and
   sends the export event from the node. Nothing goes to the server: the file is built in the browser.</p>
+  <p><b>Editing.</b> Tick <i>editable</i> on a column to let people change its cells (double-click, or Enter on the cell;
+  Enter saves, Esc cancels). A column has a type (text, number, select, date) and, by type, min and max, a pattern (a
+  regular expression the whole value must match) or options (comma-separated). The browser checks the value and the server
+  checks it again: an invalid value is never sent to the flow. With <i>An edit waits for the flow to confirm it</i> the cell
+  stays pending until you send <code>msg.edit</code> (see Inputs); without it the value is saved at once and the flow only
+  receives the edit. A saved value replaces the row on the server and in every browser. <i>Edit roles</i> (comma-separated)
+  limits who may edit, like <i>Shelve roles</i> of the alarm rules node. The CSV export includes the edits that are still pending.</p>
 </script>
 
 <script type="text/html" data-template-name="tessera-alarms">

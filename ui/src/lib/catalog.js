@@ -783,8 +783,9 @@ export const CATALOG = {
     outputs: 1,
     messages: {
       input:
-        'array of row objects (replace mode) or rows to add (append mode, also a single object); [] clears; msg.ui.mode / msg.ui.columns',
-      output: 'the clicked row object',
+        "array of row objects (replace mode) or rows to add (append mode, also a single object); [] clears; msg.ui.mode / msg.ui.columns (a column with `editable: true` can be edited in the browser: `editType` text, number, select or date, `min`/`max` for a number, `pattern` for text, `options` for a select). msg.edit answers an edit that waits for the flow (config `confirm` on): 'confirm' saves it, 'reject' reverts it; as an object { action: 'confirm' | 'reject', row, column, reason } where row and column default to msg.payload.row / msg.payload.column, so a flow can reply with the message the table sent. A message with msg.edit carries no rows",
+      output:
+        "the clicked row object; an edit of a cell (an editable column): { row, column, value } with msg.edit 'pending' (config `confirm` on: send msg.edit to confirm or reject) or 'saved'; `row` is the value of the config `rowKey` column or, without it, the index of the row; edits are limited to the config `editRoles`",
     },
     props: {
       label: 'Table',
