@@ -1,0 +1,142 @@
+[
+  {
+    "id": "ex_wtbl_tab",
+    "type": "tab",
+    "label": "Table editing"
+  },
+  {
+    "id": "ex_wtbl_base",
+    "type": "tessera-base",
+    "title": "Tessera examples",
+    "path": "tessera",
+    "theme": "dark",
+    "accent": "teal",
+    "nav": "topbar",
+    "gridCols": 12,
+    "rowHeight": 104
+  },
+  {
+    "id": "ex_wtbl_page",
+    "type": "tessera-page",
+    "base": "ex_wtbl_base",
+    "title": "Table editing",
+    "path": "w-table-edit",
+    "order": 0,
+    "layout": "grid"
+  },
+  {
+    "id": "ex_wtbl_c1",
+    "type": "comment",
+    "z": "ex_wtbl_tab",
+    "name": "Table editing: edit a cell, the flow confirms or rejects it",
+    "info": "## What this shows\nInline editing of the cells of a **table** (`tessera-table`).\n\n- **Click a cell** of *Qty* or *Status* (or Tab to it and press Enter), type or pick a value and press **Enter** (Esc cancels, Tab saves and moves to the next editable cell).\n- The browser checks the value against the column's rules (a number between 0 and 200; one of the listed options) and the server checks it again: a value that fails never reaches the flow.\n- The table has **An edit waits for the flow to confirm it** on: the cell shows *waiting for confirmation* and the edit leaves the node as `{ row, column, value }`, with `row` the value of the *Row key* column (`sku`) and `msg.edit = 'pending'`. The function *the line's rule* answers it by setting `msg.edit` and sending the message back: `'confirm'` saves it for every browser, `{ action: 'reject', reason }` puts the old value back and shows the reason. Try a quantity above 80.\n- With that option off the value is saved at once and the flow only receives the edit (`msg.edit = 'saved'`).\n- *Edit roles* (empty here) limits who may edit; the CSV export includes the edits still waiting for the flow.\n\nOpen `/tessera/#/w-table-edit`. Open it in a second browser to see a confirmed value arrive.",
+    "x": 340,
+    "y": 40,
+    "wires": []
+  },
+  {
+    "id": "ex_wtbl_load",
+    "type": "inject",
+    "z": "ex_wtbl_tab",
+    "name": "load the batches (once, or click)",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": true,
+    "onceDelay": "0.5",
+    "topic": "",
+    "payload": "[{\"sku\": \"A-101\", \"product\": \"Olive oil 1 L\", \"qty\": 60, \"status\": \"running\"}, {\"sku\": \"A-102\", \"product\": \"Olive oil 5 L\", \"qty\": 24, \"status\": \"hold\"}, {\"sku\": \"B-201\", \"product\": \"Sunflower 1 L\", \"qty\": 48, \"status\": \"done\"}, {\"sku\": \"B-202\", \"product\": \"Vinegar 0.5 L\", \"qty\": 36, \"status\": \"running\"}]",
+    "payloadType": "json",
+    "x": 160,
+    "y": 120,
+    "wires": [["ex_wtbl_table"]]
+  },
+  {
+    "id": "ex_wtbl_table",
+    "type": "tessera-table",
+    "z": "ex_wtbl_tab",
+    "name": "",
+    "page": "ex_wtbl_page",
+    "order": 0,
+    "width": 12,
+    "height": 4,
+    "region": "main",
+    "label": "Packing batches (edit Qty and Status)",
+    "topic": "batch-edit",
+    "clickable": false,
+    "rowKey": "sku",
+    "confirm": true,
+    "editRoles": "",
+    "columns": [
+      {
+        "key": "sku",
+        "title": "SKU",
+        "width": 100
+      },
+      {
+        "key": "product",
+        "title": "Product"
+      },
+      {
+        "key": "qty",
+        "title": "Qty",
+        "format": "number",
+        "align": "right",
+        "width": 90,
+        "editable": true,
+        "editType": "number",
+        "min": 0,
+        "max": 200
+      },
+      {
+        "key": "status",
+        "title": "Status",
+        "format": "badge",
+        "width": 130,
+        "editable": true,
+        "editType": "select",
+        "options": "running,hold,done"
+      }
+    ],
+    "x": 460,
+    "y": 120,
+    "wires": [["ex_wtbl_rule", "ex_wtbl_dbg"]]
+  },
+  {
+    "id": "ex_wtbl_rule",
+    "type": "function",
+    "z": "ex_wtbl_tab",
+    "name": "the line's rule",
+    "func": "// The rule of the line, decided by the flow: only an edit that waits for an answer is answered.\nif (msg.edit !== 'pending') return null;\nconst { column, value } = msg.payload;\n// Answer with the message the table sent, setting only msg.edit (row and column come from msg.payload).\nmsg.edit = column === 'qty' && value > 80\n    ? { action: 'reject', reason: 'The line makes 80 per hour at most' }\n    : 'confirm';\nreturn msg;",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 700,
+    "y": 180,
+    "wires": [["ex_wtbl_table"]]
+  },
+  {
+    "id": "ex_wtbl_dbg",
+    "type": "debug",
+    "z": "ex_wtbl_tab",
+    "name": "edits",
+    "active": true,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "payload",
+    "targetType": "msg",
+    "statusVal": "",
+    "statusType": "auto",
+    "x": 700,
+    "y": 120,
+    "wires": []
+  }
+]
