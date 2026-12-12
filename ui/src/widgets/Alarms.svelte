@@ -222,7 +222,7 @@
             {/if}
           </span>
         </div>
-        {#if a.firstOut === true && !a.kind}
+        {#if a.firstOut === true && a.group && !a.kind}
           <!-- #293: the first alarm of its group's burst (first-out); the history entry of that alarm keeps it -->
           <span class="badge first" title="First-out of {a.group}"><Icon name="flag" size={12} />First-out</span>
         {/if}

@@ -217,7 +217,7 @@ In a cascade of alarms the first one is usually the cause, and the operator has 
 ```
 
 - **In the list.** A bound [alarm list](/tessera/components/alarms/#first-out) marks the first-out alarm's row (*First-out*), and the alarm's entry in the **History** tab keeps the mark. The CSV export keeps its columns, and the [audio widget](/tessera/components/audio/) is not affected.
-- **After a restart.** With **Keep alarms after restart** on, the mark survives a restart or a redeploy. A group given to a rule applies to the alarms raised after the redeploy; alarms stored before keep no group. State saved by earlier versions, with no groups, loads unchanged, and with no groups nothing changes.
+- **After a restart.** With **Keep alarms after restart** on, the mark survives a restart or a redeploy. The group is set when an alarm is raised: after you change a rule's group and redeploy, an alarm that is already active keeps the `group` and `firstOut` it was raised with until it leaves the list, and the new group applies to the alarms raised after the redeploy. A [communication alarm](#bad-quality-and-communication-alarms) (`<tag>:comm`) never has a group. When the alarms are loaded, a stored mark that is not valid is dropped, only the first alarm of each group keeps `firstOut`, and a grouped alarm already cleared and acknowledged goes to the history so it cannot hold the group. State saved by earlier versions, with no groups, loads unchanged, and with no groups nothing changes.
 
 ## Persistence
 

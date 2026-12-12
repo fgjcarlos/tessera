@@ -456,6 +456,105 @@ test('S5: malformed stored values never throw and are dropped; a valid flag is k
   }
 });
 
+// a stored alarm of the K group, as a 0.13 node writes it
+const storedAt = (name, extra) => ({
+  id: idOf(name),
+  severity: 'major',
+  text: `FO ${name}`,
+  time: 5,
+  ack: false,
+  ackTime: null,
+  cleared: false,
+  clearTime: null,
+  ...extra,
+});
+const loaded = (id, state) => {
+  contexts.set(id, new Map([['state', state]]));
+  return rules({ id, persist: 'yes', rules: [rule('K1', 'G'), rule('K2', 'G'), rule('K3', 'G'), rule('K4', 'H')] });
+};
+
+test('S5: stored state with two first-outs in one group keeps exactly the first; another group keeps its own', async () => {
+  const n = loaded('fo-m', {
+    active: [
+      storedAt('K1', { group: 'G', firstOut: true }),
+      storedAt('K2', { group: 'G', firstOut: true }),
+      storedAt('K3', { group: 'G' }),
+      storedAt('K4', { group: 'H', firstOut: true }),
+    ],
+    history: [],
+  });
+  assert.deepEqual(firstOuts(n), [idOf('K1'), idOf('K4')]);
+  assert.equal(activeOf(n, 'K2').group, 'G', 'only the mark goes');
+  const second = storedAt('K2', { group: 'G', firstOut: true });
+  const m = loaded('fo-m2', {
+    active: [storedAt('K1', { group: 'G' }), second, storedAt('K3', { group: 'G', firstOut: true })],
+    history: [],
+  });
+  assert.deepEqual(firstOuts(m), [idOf('K2')], 'the first one that has the mark');
+  for (const x of [n, m]) await close(x, true);
+});
+
+test('S2/S5: a stored grouped alarm that is cleared and acknowledged is over: it moves to the history and the group starts a new burst', async () => {
+  const done = storedAt('K1', { group: 'G', firstOut: true, cleared: true, clearTime: 6, ack: true, ackTime: 7 });
+  const old = { id: 'old', severity: 'minor', text: 'x', time: 1, ack: true, ackTime: 2, cleared: true, clearTime: 3 };
+  const n = loaded('fo-n', { active: [done, storedAt('K4', { group: 'H', firstOut: true })], history: [old] });
+  assert.deepEqual(
+    engine(n).state.active.map((a) => a.id),
+    [idOf('K4')],
+  );
+  assert.deepEqual(engine(n).state.history, [done, old], 'newest first, with its flag');
+  assert.equal(n.sent.length, 0, 'loading sends nothing');
+  tag('FO/K2', 5);
+  assert.deepEqual(firstOuts(n), [idOf('K4'), idOf('K2')], 'K2 starts a new burst of G');
+  await close(n, true);
+  assert.deepEqual(stored(n).history[0], done, 'the move is written again');
+  // ungrouped alarms and 0.11/0.12 shapes are left as they were
+  const plain = storedAt('K1', { cleared: true, clearTime: 6, ack: true, ackTime: 7 });
+  hub.tags.delete('FO/K2'); // a restart forgets the tag values
+  const m = loaded('fo-n2', { active: [plain], history: [] });
+  assert.deepEqual(engine(m).state, { active: [plain], history: [] });
+  await close(m, true);
+});
+
+test('S5: a stored group is trimmed: " G " is the group of the rule "G"', async () => {
+  const n = loaded('fo-o', { active: [storedAt('K1', { group: ' G ', firstOut: true })], history: [] });
+  assert.equal(activeOf(n, 'K1').group, 'G');
+  assert.equal(activeOf(n, 'K1').firstOut, true);
+  tag('FO/K2', 5);
+  assert.equal('firstOut' in activeOf(n, 'K2'), false, 'K1 still holds the burst of G');
+  await close(n, true);
+});
+
+test('S4/S5: history entries loaded from the store are sanitised like active alarms; a valid flag in the history is kept', async () => {
+  const entry = (extra) => storedAt('K1', { cleared: true, clearTime: 6, ack: true, ackTime: 7, ...extra });
+  const n = loaded('fo-p', {
+    active: [],
+    history: [
+      entry({ firstOut: true }),
+      entry({ group: ' ', firstOut: true }),
+      entry({ group: 7, firstOut: true }),
+      entry({ group: 'G', firstOut: 'yes' }),
+      entry({ group: ' G ', firstOut: true }),
+      entry({ group: 'G', firstOut: true }),
+      { id: 'x', kind: 'escalated', level: 1, elapsed: 5, time: 4, severity: 'major', text: 'x' },
+    ],
+  });
+  assert.deepEqual(
+    engine(n).state.history.map((h) => [h.group, h.firstOut]),
+    [
+      [undefined, undefined],
+      [undefined, undefined],
+      [undefined, undefined],
+      ['G', undefined],
+      ['G', true],
+      ['G', true],
+      [undefined, undefined],
+    ],
+  );
+  assert.equal(engine(n).state.history.length, 7);
+  await close(n, true);
+});
+
 test('S1/S5: group is only read from a rules node: a flow-fed list and applyAlarms without it ignore it', () => {
   const l = list({});
   l.emit(

@@ -339,22 +339,45 @@ module.exports = function (RED) {
     const persist =
       !!ctx && (config.persist === 'yes' ? true : config.persist === 'no' ? false : hub.app?.persistDefault !== false);
     let state = { active: [], history: [] };
+    let dirty = false; // the load changed what was stored: write it again
     if (persist) {
       const saved = ctx.get('state');
       if (saved && Array.isArray(saved.active) && Array.isArray(saved.history)) {
         const now = Date.now();
-        const sane = (a) => {
-          if (!a || typeof a !== 'object' || !('level' in a || 'shelvedMs' in a || 'group' in a || 'firstOut' in a))
-            return a;
+        // #293: a first-out mark needs a group (trimmed text) and is exactly true; active alarms and the history entries
+        const markSane = (a) => {
+          if (!a || typeof a !== 'object' || !('group' in a || 'firstOut' in a)) return a;
           const next = { ...a };
-          // #293: a first-out mark needs a group (text) and is exactly true
-          if (typeof next.group !== 'string' || !next.group.trim()) delete next.group;
+          if (typeof next.group === 'string' && next.group.trim()) next.group = next.group.trim();
+          else delete next.group;
           if (!next.group || next.firstOut !== true) delete next.firstOut;
+          return isDeepStrictEqual(next, a) ? a : next;
+        };
+        const sane = (a) => {
+          if (!a || typeof a !== 'object' || !('level' in a || 'shelvedMs' in a)) return a;
+          const next = { ...a };
           if ('level' in next && !validLevel(next.level)) delete next.level;
           if ('shelvedMs' in next) next.shelvedMs = heldClamp(next.shelvedMs, next, now);
           return isDeepStrictEqual(next, a) ? a : next;
         };
-        state = { ...saved, active: saved.active.map(sane) };
+        let active = saved.active.map(sane).map(markSane);
+        let history = saved.history.map(markSane);
+        // a grouped alarm cleared and acknowledged is over: it would hold its group for ever, so it goes to the history
+        const over = active.filter((a) => a?.group && a.cleared && a.ack);
+        if (over.length) {
+          active = active.filter((a) => !over.includes(a));
+          history = [...over.reverse(), ...history].slice(0, cap());
+          dirty = true;
+        }
+        // one first-out per group: only the first stored one keeps it
+        const held = new Set();
+        active = active.map((a) => {
+          if (!a?.firstOut) return a;
+          if (!held.has(a.group)) return held.add(a.group) && a;
+          const { firstOut: _, ...rest } = a;
+          return rest;
+        });
+        state = { ...saved, active, history };
       }
     }
     // a restored alarm whose rule is gone could never clear: it clears now, silently (still to be acknowledged).
@@ -374,7 +397,7 @@ module.exports = function (RED) {
       persistTimer = setTimeout(() => writeState(), 5000);
       persistTimer.unref();
     };
-    if (orphans.length) persistSoon(); // the silent clear is kept even if nothing else changes
+    if (orphans.length || dirty) persistSoon(); // the silent clear is kept even if nothing else changes
     const showStatus = () => {
       const n = state.active.filter((a) => !a.cleared).length;
       const shelved = state.active.filter((a) => a.shelved).length;
