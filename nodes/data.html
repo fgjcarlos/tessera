@@ -515,7 +515,7 @@
     <dt>payload <span class="property-type">array | object</span></dt>
     <dd>Rows as objects. In <i>replace</i> mode they replace the table; in <i>append</i> mode they are added (a single object adds one row). <code>[]</code> clears.</dd>
     <dt class="optional">ui <span class="property-type">object</span></dt>
-    <dd><code>{ mode: 'append' }</code> for this and later messages, <code>{ columns: [...] }</code>, <code>{ label }</code>…</dd>
+    <dd><code>{ mode: 'append' }</code> for this and later messages, <code>{ columns: [...] }</code>, <code>{ actions: [...] }</code> (the row actions, cleaned like the dialog's), <code>{ label }</code>…</dd>
     <dt class="optional">edit <span class="property-type">string | object</span></dt>
     <dd>Answers an edit that is waiting (<i>An edit waits for the flow to confirm it</i>): <code>'confirm'</code> saves it,
     <code>'reject'</code> reverts it. As an object, <code>{ action: 'confirm' | 'reject', row, column, reason }</code>;

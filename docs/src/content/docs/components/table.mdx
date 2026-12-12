@@ -130,6 +130,7 @@ msg.payload = { time: Date.now(), message: 'Started' };                   // app
 msg.payload = [];                                                         // clear, in any mode
 msg.ui = { mode: 'append' };                                              // switch mode
 msg.ui = { columns: [{ key: 'batch' }, { key: 'units', format: 'number' }] };
+msg.ui = { actions: [{ name: 'stop', icon: 'square', color: 'danger' }] };   // row actions, cleaned like the node's
 ```
 
 In append mode only the new rows travel to the browsers, not the whole table.

@@ -1046,7 +1046,7 @@ module.exports = function (RED) {
   // unless it is refused (a per-client `actionResult`, like an edit). The same editRoles gate as editing.
   function runAction(w, v, clientId) {
     const actions = w.def.props.actions;
-    if (!clientId || !v || typeof v !== 'object' || !actions) return; // no actions here
+    if (!clientId || !v || typeof v !== 'object' || !Array.isArray(actions)) return; // no actions here
     const id = typeof v.id === 'number' ? v.id : null;
     const name = typeof v.action === 'string' ? v.action.slice(0, EDIT_REASON_MAX) : '';
     const refuse = (reason, role) =>
@@ -1133,6 +1133,24 @@ module.exports = function (RED) {
     return actions.length ? { actions } : {};
   }
 
+  // msg.ui.actions: cleaned like the config's. hub.js has already stored and sent the raw value (it assigns msg.ui before
+  // message() runs), so this puts the clean list (or, when msg.ui.actions is no list, the current one) back and says so.
+  function uiActions(msg, w) {
+    const perClient = !!(msg._client && msg._client.id); // a per-client msg changes that browser only
+    const isList = Array.isArray(msg.ui.actions);
+    const list = isList
+      ? nobodyEdits(w.config)
+        ? []
+        : cleanActions(msg.ui.actions)
+      : (w.actionList ?? tableActions(w.config).actions ?? []);
+    if (!perClient) {
+      if (isList) w.actionList = list;
+      if (list.length) w.def.props.actions = list;
+      else delete w.def.props.actions; // no key, like a config with no actions
+    }
+    hub.deliver(msg, { t: 'props', id: w.node.id, props: { actions: list } });
+  }
+
   defineWidget('tessera-table', {
     props: (c) => ({
       label: c.label || 'Table',
@@ -1153,6 +1171,7 @@ module.exports = function (RED) {
         if (!(msg._client && msg._client.id)) w.def.props.columns = columns; // per-client msgs aren't persisted
         hub.deliver(msg, { t: 'props', id: w.node.id, props: { columns } });
       }
+      if (msg.ui && hasOwn(msg.ui, 'actions')) uiActions(msg, w); // #290
       if (msg.edit !== undefined && msg.edit !== null) answerEdit(msg, w); // #289: confirm or reject a pending edit
     },
     input(msg, w) {

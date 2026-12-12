@@ -427,3 +427,135 @@ test('S7/S8/S9: the catalog describes the action config, the output message with
     ],
   );
 });
+
+const ui = (t, u, extra = {}) => t.emit('input', { ui: u, ...extra }, t.send, () => {});
+const actionProps = (ws, t) => ws.got.filter((m) => m.t === 'props' && m.id === t.id && 'actions' in m.props);
+
+test('S7: msg.ui.actions is cleaned like the config; a value that is not a list is ignored and the actions stay', async () => {
+  const t = table();
+  const ws = await connect();
+  const heard = async () => (await sleep(60), actionProps(ws, t).at(-1).props.actions); // the last list a browser got
+  const junk = { name: 'x', color: 'url(javascript:alert(1))', icon: '../../etc/passwd', label: 'L'.repeat(500) };
+  ui(t, { actions: [junk, { name: 'x' }, null, { name: '' }] });
+  const clean = [{ name: 'x', label: 'L'.repeat(40), icon: '', color: 'neutral', confirm: '' }];
+  assert.deepEqual(widget(t).def.props.actions, clean);
+  assert.deepEqual(await heard(), clean, 'the last thing a browser hears is the clean list');
+  await act(ws, t, 0, 'x');
+  assert.deepEqual(
+    actions(t).map((m) => m.payload),
+    [{ action: 'x', row: 'A1' }],
+  );
+  // not a list: the current actions stay, in the node and in the browsers; an action event still works
+  for (const bad of ['garbage', 5, { name: 'x' }, null, true]) {
+    ui(t, { actions: bad });
+    assert.deepEqual(widget(t).def.props.actions, clean, JSON.stringify(bad));
+    assert.deepEqual(await heard(), clean, `${JSON.stringify(bad)} leaves the browsers with the current list`);
+  }
+  await act(ws, t, 2, 'x');
+  assert.equal(actions(t).length, 2, 'the event after a bad msg.ui.actions does not throw');
+  // an empty list takes the buttons away, and the key is gone like a config with no actions
+  ui(t, { actions: [] });
+  assert.equal('actions' in widget(t).def.props, false);
+  assert.deepEqual(await heard(), []);
+  await act(ws, t, 0, 'x');
+  assert.equal(actions(t).length, 2, 'no actions: an action event is ignored');
+  // nobody may act (roles that name nobody): the list is dropped, as the config's is
+  const nobody = table({ editRoles: ', ,' });
+  ui(nobody, { actions: [{ name: 'x' }] });
+  assert.equal('actions' in widget(nobody).def.props, false);
+  // a message for one browser changes that browser only and is not stored
+  const one = table();
+  const before = JSON.stringify(widget(one).def.props.actions);
+  ui(one, { actions: [{ name: 'p', color: 'red' }] }, { _client: { id: ws.clientId } });
+  assert.equal(JSON.stringify(widget(one).def.props.actions), before);
+  await sleep(60);
+  assert.deepEqual(actionProps(ws, one).at(-1).props.actions, [
+    { name: 'p', label: 'p', icon: '', color: 'neutral', confirm: '' },
+  ]);
+});
+
+test('S9: crafted action events never pollute, throw, emit for a hidden or disabled action, or echo a long name', async () => {
+  const rows = JSON.parse(`[
+    {"sku":"A","_actions":{"__proto__":"hidden","constructor":"hidden"}},
+    {"sku":"B","_actions":["hidden","hidden"]},
+    {"sku":"C","_actions":"hidden"},
+    {"sku":"D","_actions":{"restart":"HIDDEN","details":"disabled","details":"hidden"}},
+    {"sku":"E","_actions":{"restart":"enabled","restart":"hidden","details":"disabled"}}
+  ]`);
+  const t = table({}, rows);
+  const ws = await connect();
+  const other = await connect();
+  const was = JSON.stringify(state(t));
+  const ids = state(t).ids;
+  const names = [
+    '__proto__',
+    'constructor',
+    'toString',
+    'hasOwnProperty',
+    'valueOf',
+    ['restart'],
+    { a: 1 },
+    null,
+    'x'.repeat(1e6),
+  ];
+  for (const action of names) for (const id of ids) await fire(ws, t, 'action', { id, action });
+  for (const id of [NaN, 1.5, '1', [1], {}, null, -1, 1e21, true])
+    await fire(ws, t, 'action', { id, action: 'restart' });
+  // the hidden, disabled and duplicate-key rows
+  await fire(ws, t, 'action', { id: ids[3], action: 'details' });
+  await fire(ws, t, 'action', { id: ids[4], action: 'restart' });
+  await fire(ws, t, 'action', { id: ids[4], action: 'details' });
+  ws.send(
+    `{"t":"event","id":"${t.id}","event":"action","value":{"id":${ids[4]},"action":"restart","__proto__":{"polluted":1}}}`,
+  );
+  ws.send(
+    `{"t":"event","id":"${t.id}","event":"action","value":{"id":${ids[0]},"action":"__proto__","constructor":{"prototype":{"polluted":1}}}}`,
+  );
+  await fire(ws, t, 'export', { count: 0 });
+  assert.equal({}.polluted, undefined);
+  assert.equal(actions(t).length, 0, 'nothing reaches the flow');
+  assert.equal(JSON.stringify(state(t)), was, 'nothing stored');
+  assert.equal(states(ws, t).length + states(other, t).length, 0);
+  assert.equal(results(other, t).length, 0, 'a bystander hears nothing');
+  assert.ok(results(ws, t).length > 0);
+  for (const r of results(ws, t))
+    assert.ok(String(r.action).length <= 200, `reply action ${String(r.action).length} chars`);
+  // what the data allows still goes: keys that name no action change nothing, 'HIDDEN' is not a state
+  for (const i of [0, 1, 2]) {
+    await act(ws, t, i, 'restart');
+    await act(ws, t, i, 'details');
+  }
+  await act(ws, t, 3, 'restart');
+  assert.deepEqual(
+    actions(t).map((m) => `${m.payload.row}:${m.payload.action}`),
+    ['A:restart', 'A:details', 'B:restart', 'B:details', 'C:restart', 'C:details', 'D:restart'],
+  );
+  assert.equal({}.polluted, undefined);
+});
+
+test('S11: the role match is exact: another case, a user without roles and an anonymous browser are refused', async () => {
+  const t = table({ editRoles: 'ops' });
+  const was = JSON.stringify(state(t));
+  const users = [
+    { name: 'upper', roles: ['OPS'] },
+    { name: 'other', roles: ['admin'] },
+    { name: 'none' },
+    { name: 'empty', roles: [] },
+    { name: 'str', roles: 'admin,viewer' },
+    null,
+  ];
+  for (const user of users) {
+    const ws = await connect(user ?? undefined);
+    await act(ws, t, 0, 'restart');
+    assert.deepEqual(
+      results(ws, t).map((r) => [r.status, r.reason, r.role]),
+      [['refused', 'You need the role ops', true]],
+      JSON.stringify(user),
+    );
+  }
+  assert.equal(actions(t).length, 0, 'nothing emitted');
+  assert.equal(JSON.stringify(state(t)), was);
+  const ok = await connect({ name: 'olga', roles: ['ops'] });
+  await act(ok, t, 0, 'restart');
+  assert.equal(actions(t).length, 1);
+});
