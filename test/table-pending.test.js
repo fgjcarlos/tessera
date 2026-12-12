@@ -261,7 +261,11 @@ test('S17: a browser is told which of its cells the server holds, when it connec
   await edit(ws, t, 0, 'qty', 9);
   const late = await connect();
   await waitFor(() => lists(late, t).length === 1);
-  assert.deepEqual(lists(late, t)[0], [], 'another browser’s edit is not listed for it');
+  assert.deepEqual(
+    lists(late, t)[0],
+    [{ id: state(t).ids[0], column: 'qty', old: true }],
+    'offered, not its own: on a dashboard without login every browser is the same user',
+  );
   // any widget change makes the hub send `init` again, 250 ms later: the table still holds the edit, its browser is told
   table({ confirm: false });
   await waitFor(() => lists(ws, t).length === 2);
@@ -303,14 +307,6 @@ test('S17: the same user back on a new connection gets its waiting edits (and cl
     'the answer goes to the browser that claimed it',
   );
   assert.equal(results(bob, t).length, 0);
-  // a claim for a cell that is waiting for a browser still connected changes nothing
-  const live = await connect(ana);
-  await edit(live, t, 1, 'qty', 3);
-  const mine = await connect(ana);
-  await fire(mine, t, 'resume', { cells: [{ id: state(t).ids[1], column: 'qty' }] });
-  await waitFor(() => lists(mine, t).length === 2);
-  assert.deepEqual(lists(mine, t)[1], []);
-  assert.equal(widget(t).pending.values().next().value.clientId, live.clientId);
 });
 
 test('S19: the node status says how many edits wait: blue, yellow near the cap of 1000, cleared at 0', async () => {
@@ -397,4 +393,183 @@ test('S17/S18: with confirm off nothing is kept: no timer, no status, no list fo
   assert.deepEqual(widget(on).def.props, widget(on0).def.props);
   assert.ok(!('confirmTimeout' in widget(on).def.props));
   assert.ok(!JSON.stringify(ws.init).includes('confirmTimeout'));
+});
+
+test('S17: a browser that reconnects while the server still holds its old socket is offered its edit (old) and may claim it', async () => {
+  const t = table({ confirmTimeout: 0 });
+  const ana = { name: 'ana', roles: [] };
+  const a1 = await connect(ana);
+  await edit(a1, t, 0, 'qty', 20);
+  const id = state(t).ids[0];
+  const a2 = await connect(ana); // a1 is not closed: a half-open socket is held up to the heartbeat limit
+  assert.ok(hub.clients.has(a1.clientId));
+  await waitFor(() => lists(a2, t).length);
+  assert.deepEqual(lists(a2, t)[0], [{ id, column: 'qty', old: true }], 'not freed: claimable');
+  await fire(a2, t, 'resume', { cells: [{ id, column: 'qty' }] });
+  await waitFor(() => lists(a2, t).length === 2);
+  assert.deepEqual(lists(a2, t)[1], [{ id, column: 'qty' }]);
+  await reply(t, { edit: 'confirm', payload: { row: 'A1', column: 'qty' } });
+  await waitFor(() => results(a2, t).length);
+  assert.deepEqual([results(a2, t)[0].status, results(a2, t)[0].id], ['saved', id]);
+  assert.equal(results(a1, t).length, 0, 'the answer moved to the browser that claimed it');
+  assert.equal(state(t).rows[0].qty, 20);
+});
+
+test('S17: a browser of the same user that never edited the cell may claim it, but only the answer moves: the value is the editor’s', async () => {
+  const t = table({ confirmTimeout: 0 });
+  const a1 = await connect(); // anonymous: every browser is the same user
+  const stranger = await connect();
+  await edit(a1, t, 0, 'qty', 20);
+  const id = state(t).ids[0];
+  await fire(stranger, t, 'resume', { cells: [{ id, column: 'qty', value: 99, row: 'B2' }] });
+  await waitFor(() => lists(stranger, t).length === 2);
+  assert.deepEqual(lists(stranger, t)[1], [{ id, column: 'qty' }]);
+  const [p] = widget(t).pending.values();
+  assert.deepEqual([p.value, p.row, p.column, p.id], [20, 'A1', 'qty', id], 'the pending edit itself is untouched');
+  assert.equal(state(t).rows[0].qty, 5);
+  await reply(t, { edit: 'confirm', payload: { row: 'A1', column: 'qty' } });
+  await waitFor(() => results(stranger, t).length);
+  assert.equal(state(t).rows[0].qty, 20, 'the editor’s value, not the claimant’s');
+  assert.equal(results(a1, t).length, 0);
+});
+
+test('S17: a crafted resume claims nothing, throws nothing and pollutes nothing', async () => {
+  const t = table({ confirmTimeout: 0 });
+  const ana = { name: 'ana', roles: [] };
+  const a1 = await connect(ana);
+  await edit(a1, t, 0, 'qty', 20);
+  const id = state(t).ids[0];
+  const owner = [...widget(t).pending.values()][0].clientId;
+  const a2 = await connect(ana);
+  const many = Array.from({ length: 1500 }, () => ({ id: -1, column: 'x' }));
+  many[1200] = { id, column: 'qty' }; // past the 1000 the server looks at
+  const crafted = [
+    null,
+    'x',
+    5,
+    [],
+    {},
+    { cells: null },
+    { cells: 'abc' },
+    { cells: { length: 1, 0: { id, column: 'qty' } } },
+    { cells: [null, 1, 'a', [], {}, { column: 'qty' }, { id }, { id: String(id), column: 'qty' }] },
+    {
+      cells: [
+        { id: [id], column: ['qty'] },
+        { id, column: { toString: 'qty' } },
+        { id: null, column: null },
+      ],
+    },
+    {
+      cells: [
+        { id: '__proto__', column: 'constructor' },
+        { id: 1e999, column: 'qty' },
+      ],
+    },
+    { cells: many },
+  ];
+  for (const v of crafted) await fire(a2, t, 'resume', v);
+  // keys that would walk the prototype chain, as the JSON a browser could really send
+  const raw =
+    '{"cells":[{"__proto__":{"polluted":1},"id":"1","column":"qty"},{"constructor":{"prototype":{"polluted":2}}}]}';
+  const k = t.sent.length;
+  a2.send(`{"t":"event","id":"${t.id}","event":"resume","value":${raw}}`);
+  a2.send(JSON.stringify({ t: 'event', id: t.id, event: 'export', value: { count: 0 } }));
+  await waitFor(() => t.sent.length > k);
+  assert.equal([...widget(t).pending.values()][0].clientId, owner, 'still the first browser’s');
+  assert.equal(widget(t).pending.size, 1);
+  assert.equal({}.polluted, undefined);
+  assert.equal(Object.prototype.polluted, undefined);
+  assert.ok(
+    lists(a2, t)
+      .slice(1)
+      .every((l) => l.length === 0),
+    'every reply names nothing',
+  );
+  assert.equal(edits(t).length, 1);
+});
+
+test('S17: a greet that throws is reported on the node and never reaches the connection or the timer', async () => {
+  const t = table({ confirmTimeout: 0 });
+  const errors = [];
+  t.error = (e) => errors.push(e.message);
+  widget(t).greet = () => {
+    throw new Error('boom');
+  };
+  const ws = await connect();
+  await waitFor(() => errors.length);
+  assert.equal(errors[0], 'boom');
+  await fire(ws, t, 'export', { count: 0 }); // the connection works
+  table({ confirm: false }); // a widget change: the hub sends init again, 250 ms later, and greets again
+  const first = errors.length;
+  await waitFor(() => errors.length > first); // once per connected browser
+  assert.ok(errors.every((m) => m === 'boom'));
+});
+
+test('S18: timers are unref’d, cleared when an edit is replaced, answered or the node closes', async () => {
+  const t = table({ confirmTimeout: 30 });
+  const ws = await connect();
+  const made = [];
+  const cleared = new Set();
+  const { setTimeout: set, clearTimeout: clear } = global;
+  global.setTimeout = (f, ms, ...a) => {
+    const h = set(f, ms, ...a);
+    if (ms === 30000) made.push(h);
+    return h;
+  };
+  global.clearTimeout = (h) => (cleared.add(h), clear(h));
+  try {
+    await edit(ws, t, 0, 'qty', 1);
+    await edit(ws, t, 0, 'qty', 2); // the same browser replaces its edit
+    assert.equal(made.length, 2);
+    assert.ok(cleared.has(made[0]), 'the replaced edit’s timer is cleared');
+    await reply(t, { edit: 'confirm', payload: { row: 'A1', column: 'qty' } });
+    assert.ok(cleared.has(made[1]), 'the answered edit’s timer is cleared');
+    await edit(ws, t, 1, 'qty', 3);
+    assert.equal(made.length, 3);
+    assert.ok(!cleared.has(made[2]));
+    await close(t);
+    assert.ok(cleared.has(made[2]), 'closing the node clears it');
+  } finally {
+    global.setTimeout = set;
+    global.clearTimeout = clear;
+  }
+  assert.ok(
+    made.every((h) => h.hasRef() === false),
+    'a timer never keeps the process alive',
+  );
+});
+
+test('S18: a positive confirmTimeout that rounds to 0 ms is 1 ms, not never; only 0 is never', async () => {
+  const ws = await connect();
+  const t = table({ confirmTimeout: 0.0001 });
+  const d = await delaysOf(() => edit(ws, t, 0, 'qty', 9));
+  assert.deepEqual(
+    d.filter((ms) => ms === 1),
+    [1],
+  );
+  await waitFor(() => results(ws, t).length);
+  assert.equal(results(ws, t)[0].reason, 'The flow did not answer');
+});
+
+test('S17: judgePending frees the cells the list leaves out, claims the old ones, and leaves a cell made after the latest init alone', async () => {
+  const { judgePending } = await import('../ui/src/lib/table-edit.js');
+  const cells = {
+    '1:qty': { state: 'pending', value: 1, at: 1 }, // before the latest init, held
+    '2:qty': { state: 'pending', value: 2, at: 1 }, // before it, not held: lost
+    '3:qty': { state: 'pending', value: 3, at: 1 }, // before it, held by an old socket: claim
+    '4:qty': { state: 'pending', value: 4, at: 2 }, // made after the init the list belongs to: the list may predate it
+    '5:qty': { state: 'saved', at: 1 },
+    '6:qty': { state: 'rejected', reason: 'x', at: 1 },
+  };
+  const list = [
+    { id: 1, column: 'qty' },
+    { id: 3, column: 'qty', old: true },
+  ];
+  assert.deepEqual(judgePending(cells, list, 2), { lost: ['2:qty'], claim: [{ id: 3, column: 'qty' }] });
+  // the same list once a later init has gone by: now the newer cell is judged too
+  assert.deepEqual(judgePending(cells, list, 3).lost, ['2:qty', '4:qty']);
+  assert.deepEqual(judgePending(cells, [], 2).lost, ['1:qty', '2:qty', '3:qty']);
+  assert.deepEqual(judgePending({}, list, 2), { lost: [], claim: [] });
+  assert.deepEqual(judgePending(cells, null, 2).lost, ['1:qty', '2:qty', '3:qty'], 'no list at all is an empty one');
 });

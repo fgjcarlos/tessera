@@ -132,6 +132,8 @@
     oneditprepare: function () {
       commonRows(this);
       iconField('node-input-uiIcon');
+      // #336: a node saved before the option behaves as 60 s: the dialog says so
+      if (this.confirmTimeout === undefined) $('#node-input-confirmTimeout').val(60);
       var formats = ['text', 'number', 'date', 'badge'];
       var aligns = ['left', 'center', 'right'];
       var editTypes = ['text', 'number', 'select', 'date'];

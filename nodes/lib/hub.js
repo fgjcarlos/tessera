@@ -355,7 +355,13 @@ function init(RED) {
     // #336: what a widget tells one browser about itself right after an `init` (its first, or one sent after a deploy):
     // `w.greet(clientId)`, set by the widget's `setup`, answers with a per-client message (no new message type)
     greet(clientId) {
-      for (const w of hub.widgets.values()) w.greet?.(clientId);
+      for (const w of hub.widgets.values()) {
+        try {
+          w.greet?.(clientId);
+        } catch (err) {
+          w.node.error(err); // runs inside the connection or the init timer: it must not throw there
+        }
+      }
     },
     send(clientId, obj) {
       const ws = hub.clients.get(clientId);

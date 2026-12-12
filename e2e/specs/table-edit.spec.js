@@ -211,7 +211,7 @@ test('a cell left waiting by an answer the browser never got is freed when it co
   await expect.poll(() => links.length, { timeout: 15_000 }).toBeGreaterThan(before);
   await expect(short('A1', 'qty')).toContainText('rejected: The edit was lost');
   await expect(short('A1', 'qty')).not.toContainText('waiting for confirmation');
-  await expect(table(a, 'e2e_tbl_short').getByRole('alert')).toContainText('An edit was lost');
+  await expect(table(a, 'e2e_tbl_short').getByRole('alert')).toContainText('The edit was lost');
   await short('A1', 'qty').click();
   await expect(a.getByRole('spinbutton', { name: 'Qty' })).toBeVisible();
   await a.keyboard.press('Escape');

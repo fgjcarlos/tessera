@@ -167,7 +167,7 @@
     note = null;
     const i = ids.indexOf(ed.id);
     if (i < 0 || String(cell(rows[i], ed.column) ?? '') === String(r.value ?? '')) return true; // gone, or no change
-    cells[keyOf(ed.id, ed.column)] = { state: 'pending', value: r.value };
+    cells[keyOf(ed.id, ed.column)] = { state: 'pending', value: r.value, at: gen };
     emit(w.id, 'edit', { id: ed.id, column: ed.column, value: r.value });
     return true;
   }
@@ -209,21 +209,24 @@
     });
   });
   // #336: the server's list of the edits it holds for this browser (sent after every init, and as the answer to `resume`).
-  // A pending cell that is not in it is lost (a restart, a deploy, an expiry that was missed): freed, so it never stays
-  // blocked. One flagged `old` waited for a connection of this browser that is gone: claimed, and the list comes back.
+  // A pending cell it leaves out is lost (a restart, a deploy, an expiry whose answer was missed): freed, so it never
+  // stays blocked. One flagged `old` waits on another socket of this user: claimed, and the list comes back. Only cells
+  // made before the latest init are judged (table-edit.js): the list may predate a newer edit.
+  let gen = 0; // the inits received: an init replaces `w`
+  $effect.pre(() => {
+    void w;
+    gen++;
+  });
   $effect(() => {
     const list = p.pendingCells;
     if (!list) return;
-    untrack(() => {
-      const claim = [];
-      let lost = false;
-      for (const [key, c] of Object.entries(cells)) {
-        if (c.state !== 'pending') continue;
-        const at = list.find((x) => keyOf(x.id, x.column) === key);
-        if (!at) ((cells[key] = { state: 'rejected', reason: 'The edit was lost' }), (lost = true));
-        else if (at.old) claim.push({ id: at.id, column: at.column });
-      }
-      if (lost) note = { text: 'An edit was lost: the server no longer waits for it', error: true };
+    untrack(async () => {
+      if (!Object.values(cells).some((c) => c.state === 'pending')) return;
+      const lib = await import('../lib/table-edit.js').catch(() => null);
+      if (!lib) return;
+      const { lost, claim } = lib.judgePending(cells, list, gen);
+      for (const key of lost) cells[key] = { state: 'rejected', reason: 'The edit was lost' };
+      if (lost.length) note = { text: 'The edit was lost', error: true };
       if (claim.length) emit(w.id, 'resume', { cells: claim });
     });
   });

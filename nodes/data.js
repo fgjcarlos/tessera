@@ -990,7 +990,8 @@ module.exports = function (RED) {
   function confirmMs(c) {
     const v = c.confirmTimeout;
     const n = typeof v === 'number' || (typeof v === 'string' && v.trim()) ? Number(v) : NaN;
-    return Math.round((Number.isFinite(n) && n >= 0 ? Math.min(n, CONFIRM_MAX) : CONFIRM_DEFAULT) * 1000);
+    const secs = Number.isFinite(n) && n >= 0 ? Math.min(n, CONFIRM_MAX) : CONFIRM_DEFAULT;
+    return secs > 0 ? Math.max(1, Math.round(secs * 1000)) : 0; // only 0 is never: a tiny positive value is 1 ms
   }
   const confirms = (w) => w.config.confirm === true || w.config.confirm === 'true';
   const EDIT_REASON_MAX = 200;
@@ -1070,14 +1071,15 @@ module.exports = function (RED) {
     pendingStatus(w);
   }
   const userOf = (clientId) => hub.clients.get(clientId)?.user?.name;
-  // What a browser is told about the edits the server holds: its own, and those of a browser of the same user that is gone
-  // (`old`: it may claim them with a `resume` event, which hands them over). No other browser's edit is named.
+  // What a browser is told about the edits the server holds: its own, and those of any other connection of the same user
+  // (`old`: a socket the server still holds although the browser has left it, or another tab; without a login every
+  // browser is the same user). The browser claims only the cells it has pending itself, with a `resume` event; a claim
+  // moves the answer, never the value. No other user's edit is named.
   function pendingCells(w, clientId) {
     const cells = [];
     for (const p of w.pending?.values() ?? []) {
       if (p.clientId === clientId) cells.push({ id: p.id, column: p.column });
-      else if (!hub.clients.has(p.clientId) && p.user === userOf(clientId))
-        cells.push({ id: p.id, column: p.column, old: true });
+      else if (p.user === userOf(clientId)) cells.push({ id: p.id, column: p.column, old: true });
     }
     return cells;
   }
@@ -1088,15 +1090,16 @@ module.exports = function (RED) {
       { _client: { id: clientId } },
       { t: 'props', id: w.node.id, props: { pendingCells: pendingCells(w, clientId) } },
     );
-  // A `resume` event: { cells: [{ id, column }] }, the edits a reconnected browser still waits for. Those whose browser
-  // is gone and was the same user become this browser's; the answer is its list of waiting edits.
+  // A `resume` event: { cells: [{ id, column }] }, the edits a reconnected browser still waits for. Those of the same
+  // user (any other socket) become this browser's; the answer is its list of waiting edits.
   function resumeEdits(w, v, clientId) {
     if (!clientId || !confirms(w)) return;
-    const claimed = Array.isArray(v?.cells) ? v.cells.slice(0, PENDING_MAX) : [];
-    for (const p of w.pending?.values() ?? []) {
-      if (hub.clients.has(p.clientId) || p.user !== userOf(clientId)) continue;
-      if (claimed.some((c) => c && c.id === p.id && c.column === p.column)) p.clientId = clientId;
-    }
+    const claimed = new Set();
+    for (const c of Array.isArray(v?.cells) ? v.cells.slice(0, PENDING_MAX) : [])
+      if (c && typeof c.id === 'number' && typeof c.column === 'string') claimed.add(pendingKey(c.column, c.id));
+    for (const p of w.pending?.values() ?? [])
+      if (p.clientId !== clientId && p.user === userOf(clientId) && claimed.has(pendingKey(p.column, p.id)))
+        p.clientId = clientId;
     hub.deliver(
       { _client: { id: clientId } },
       { t: 'props', id: w.node.id, props: { pendingCells: pendingCells(w, clientId).filter((c) => !c.old) } },
