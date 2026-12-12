@@ -20,6 +20,7 @@
         onDelay: r.find('.rule-delay').val().trim(),
         priority: Number(r.find('.rule-priority').val()),
         text: r.find('.rule-text').val().trim(),
+        group: r.find('.rule-group').val().trim(),
       };
     }).get();
 
@@ -288,6 +289,8 @@
           ['1 \u00b7 Critical', '2 \u00b7 Major', '3 \u00b7 Minor', '4 \u00b7 Info'].forEach(function (t, k) { $('<option>').val(k + 1).text(t).appendTo(pr); });
           pr.val(r.priority || 2);
           const text = $('<input type="text" class="rule-text" style="flex:1; min-width:0" title="Text">').val(r.text || '').appendTo(l2);
+          const l3 = $('<div style="display:flex; gap:6px; align-items:center; margin-top:4px">').appendTo(row);
+          $('<input type="text" class="rule-group" placeholder="first-out group (optional)" style="flex:1; min-width:0" title="First-out group: rules with the same text form a group; the first alarm of a burst in it is marked first-out">').val(r.group || '').appendTo(l3);
           // the placeholder is the text the rule gets when this is empty
           const hint = function () {
             const when = row.find('.rule-when').val();
@@ -504,9 +507,9 @@
 
 <script type="text/html" data-template-name="tessera-alarm-rules">
   <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name" placeholder="alarm rules"></div>
-  <div class="form-row"><label>Rules</label><span style="opacity:.7">one row per alarm: tag, when, limit · deadband, delay, priority, text</span></div>
+  <div class="form-row"><label>Rules</label><span style="opacity:.7">one row per alarm: tag, when, limit · deadband, delay, priority, text · first-out group</span></div>
   <div class="form-row node-input-rules-row"><ol id="node-input-rules-list"></ol></div>
-  <div class="form-tips">A tag can have several rules, e.g. <code>&gt; 80</code> priority 3 and <code>&gt; 90</code> priority 1. <b>Limit</b> is a number (not used for <code>true</code> / <code>false</code>); <b>deadband</b> and <b>delay</b> are numbers &ge; 0 (blank = 0). An empty <b>text</b> becomes <code>&lt;tag&gt; &lt;when&gt; &lt;limit&gt;</code>. A row outlined in red is ignored at deploy.</div>
+  <div class="form-tips">A tag can have several rules, e.g. <code>&gt; 80</code> priority 3 and <code>&gt; 90</code> priority 1. <b>Limit</b> is a number (not used for <code>true</code> / <code>false</code>); <b>deadband</b> and <b>delay</b> are numbers &ge; 0 (blank = 0). An empty <b>text</b> becomes <code>&lt;tag&gt; &lt;when&gt; &lt;limit&gt;</code>. Rules with the same <b>first-out group</b> text form a group (see the help). A row outlined in red is ignored at deploy.</div>
   <div class="form-row"><label for="node-input-topic">Topic</label><input type="text" id="node-input-topic" placeholder="the tag name"></div>
   <div class="form-row"><label for="node-input-persist">Keep alarms after restart</label><select id="node-input-persist" style="width:180px"><option value="">Default (dashboard)</option><option value="yes">Keep</option><option value="no">Don't keep</option></select></div>
   <div class="form-row"><label for="node-input-shelveRoles">Shelve roles</label><input type="text" id="node-input-shelveRoles" placeholder="empty: anyone who sees the list's page"></div>
@@ -531,6 +534,7 @@
     <li><b>On-delay</b>: seconds the condition must hold before the alarm is raised; <code>0</code> (default) is at once. If it stops being true before, nothing is raised.</li>
     <li><b>Priority</b>: 1 Critical, 2 Major (default), 3 Minor, 4 Info. It becomes the severity <code>critical</code>, <code>major</code>, <code>minor</code> or <code>info</code>.</li>
     <li><b>Text</b>: the alarm text. Default: <code>&lt;tag&gt; &lt;when&gt; &lt;limit&gt;</code>.</li>
+    <li><b>First-out group</b>: free text, trimmed; empty (default) is no group. Rules with the same text form a group, e.g. all the alarms of one boiler: see First-out below.</li>
   </ul>
   <p>The rule id is <code>&lt;tag&gt;:&lt;when&gt;&lt;limit&gt;</code>, e.g. <code>PLC1/Tank1_Level:&gt;90</code> (just <code>PLC1/P101_Run:true</code> for a <code>true</code> / <code>false</code> rule). It is the same after every deploy; two rows with the same id are not allowed. A row the editor outlines in red (no tag, unknown comparison, limit not a number, deadband or delay below 0, priority outside 1&ndash;4) is ignored when the flow is deployed, with a warning, and makes the node invalid.</p>
   <h3>Outputs</h3>
@@ -542,6 +546,7 @@
         <li><code>rule</code>: the rule id</li>
         <li><code>value</code> and <code>quality</code>: the tag's value and quality that decided it (both <code>null</code> for an acknowledgement)</li>
         <li><code>ts</code>: the time in ms; <code>user</code>: <code>null</code> (who acknowledged: not available yet)</li>
+        <li>a rule with a first-out group adds <code>group</code>, and <code>firstOut: true</code> when its alarm is the first-out of the group (see First-out)</li>
         <li>for <code>'shelved'</code> and <code>'unshelved'</code> (both with <code>value</code> and <code>quality</code> <code>null</code>) the payload also has <code>user</code> (the name of the user, or <code>null</code>), <code>reason</code> and <code>until</code> (when the shelve ends, in ms). An unshelve has the reason <code>'manual'</code> (from the list), <code>'expired'</code> (the time ran out, no user) or <code>'cleared'</code> (the alarm cleared while shelved, no user)</li>
       </ul>
     </dd>
@@ -561,6 +566,14 @@
     <li>Each level sends one message with <code>state: 'escalated'</code>, the usual fields and <code>level</code> (1&ndash;3) and <code>elapsed</code> (minutes unacknowledged, the shelved time excluded), for mail, SMS and the like. <code>value</code> and <code>quality</code> are <code>null</code>.</li>
     <li>A bound alarm list shows the level reached (<i>Level 2</i>) and its history has an <i>Escalated</i> entry per level. The audio widget is not affected. A list fed by the flow does not escalate.</li>
     <li>With <b>Keep alarms after restart</b> the level and the counted time survive a restart or a redeploy and the timers start again. Levels that passed while Node-RED was down are not sent one by one: when the node starts, only the highest level reached is sent, once.</li>
+  </ul>
+  <h3>First-out</h3>
+  <p>In a cascade of alarms, the first one is usually the cause. Give the rules of one process or machine the same <b>First-out group</b> and the alarm that is raised first in a burst is marked <i>first-out</i> until the group clears.</p>
+  <ul>
+    <li>An alarm is first-out when it is raised while no other alarm of its group is in the list: every other one is cleared and acknowledged, or there is none. Later alarms of the same burst are not. Shelving does not change it. Two alarms raised in the same evaluation (two rules of one tag): the first rule in the table wins.</li>
+    <li>The mark ends by itself when every alarm of the group is cleared and acknowledged; the next raise starts a new burst. There is no manual reset.</li>
+    <li>The output of a grouped alarm has <code>group</code>, and <code>firstOut: true</code> on the first-out one (on every message of it). The alarm in a bound list and its history entry keep the flag, and the list marks it. The CSV export keeps its columns.</li>
+    <li>With <b>Keep alarms after restart</b> the mark survives a restart or a redeploy. A rule with no group changes nothing. The group is set when the alarm is raised: after a change of a rule's group, an alarm already active keeps the group and mark it had until it leaves the list, and the new group applies to the alarms raised after the redeploy. A communication alarm (<code>&lt;tag&gt;:comm</code>) never has a group. When loading, only the first alarm of a group keeps the mark.</li>
   </ul>
   <h3>Details</h3>
   <p>A tag with <code>bad</code> quality (or one that went stale: <i>No data</i>) is not judged: its alarms keep their state. It raises one communication alarm instead, <code>&lt;tag&gt;:comm</code> with priority 2 and the text "<i>tag</i>: bad quality" or "<i>tag</i>: no data", cleared by the next value that is not bad. A pending on-delay is cancelled and starts again with the next value. <code>uncertain</code> quality is judged, with "(uncertain)" in the alarm text. After a redeploy the current value of each tag is judged at once.</p>

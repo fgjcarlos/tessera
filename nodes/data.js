@@ -29,9 +29,10 @@ function toTime(v) {
 
 /**
  * Applies one msg.payload (an alarm object or an array of them) to the state
- * `{ active, history }`. Returns the new state and the alarms acknowledged.
+ * `{ active, history }`. Returns the new state and the alarms acknowledged. `groups` (a rules node, #293): an alarm
+ * with a `group` is first-out when no other alarm of the group is in the list (a cleared one waits there for its ack).
  */
-function applyAlarms(state, payload, { maxHistory = 50, now = Date.now() } = {}) {
+function applyAlarms(state, payload, { maxHistory = 50, now = Date.now(), groups = false } = {}) {
   const active = state.active.map((a) => ({ ...a }));
   let history = state.history.slice();
   const toHistory = (a) => {
@@ -66,6 +67,7 @@ function applyAlarms(state, payload, { maxHistory = 50, now = Date.now() } = {})
     } else {
       // new, or raised again after clearing: a new occurrence; the cleared, unacknowledged one ends in history (#259)
       if (a) toHistory(a);
+      const group = groups && typeof m.group === 'string' ? m.group.trim() : '';
       active.push({
         id,
         severity: SEVERITIES.includes(m.severity) ? m.severity : 'major',
@@ -75,6 +77,7 @@ function applyAlarms(state, payload, { maxHistory = 50, now = Date.now() } = {})
         ackTime: null,
         cleared: false,
         clearTime: null,
+        ...(group && { group, ...(!active.some((x) => x.group === group) && { firstOut: true }) }),
       });
       if (active.length > MAX_ACTIVE) active.shift();
     }
@@ -205,12 +208,24 @@ function cleanRules(list) {
     if (!(onDelay >= 0)) return reject('the delay is not a number ≥ 0');
     const priority = ruleNumber(r.priority, 2);
     if (![1, 2, 3, 4].includes(priority)) return reject('the priority is not 1, 2, 3 or 4');
+    const group = typeof r.group === 'string' ? r.group.trim() : ''; // #293: the first-out group, free text
     const id = `${tag}:${when}${compares ? limit : ''}`;
     if (ids.has(id)) return reject(`a second rule ${id}`);
     ids.add(id);
     const text =
       typeof r.text === 'string' && r.text.trim() ? r.text.trim() : `${tag} ${when}${compares ? ` ${limit}` : ''}`;
-    rules.push({ id, tag, when, limit, deadband, onDelay, priority, severity: SEVERITIES[priority - 1], text });
+    rules.push({
+      id,
+      tag,
+      when,
+      limit,
+      deadband,
+      onDelay,
+      priority,
+      severity: SEVERITIES[priority - 1],
+      text,
+      ...(group && { group }),
+    });
   });
   return { rules, rejected };
 }
@@ -324,10 +339,20 @@ module.exports = function (RED) {
     const persist =
       !!ctx && (config.persist === 'yes' ? true : config.persist === 'no' ? false : hub.app?.persistDefault !== false);
     let state = { active: [], history: [] };
+    let dirty = false; // the load changed what was stored: write it again
     if (persist) {
       const saved = ctx.get('state');
       if (saved && Array.isArray(saved.active) && Array.isArray(saved.history)) {
         const now = Date.now();
+        // #293: a first-out mark needs a group (trimmed text) and is exactly true; active alarms and the history entries
+        const markSane = (a) => {
+          if (!a || typeof a !== 'object' || !('group' in a || 'firstOut' in a)) return a;
+          const next = { ...a };
+          if (typeof next.group === 'string' && next.group.trim()) next.group = next.group.trim();
+          else delete next.group;
+          if (!next.group || next.firstOut !== true) delete next.firstOut;
+          return isDeepStrictEqual(next, a) ? a : next;
+        };
         const sane = (a) => {
           if (!a || typeof a !== 'object' || !('level' in a || 'shelvedMs' in a)) return a;
           const next = { ...a };
@@ -335,7 +360,24 @@ module.exports = function (RED) {
           if ('shelvedMs' in next) next.shelvedMs = heldClamp(next.shelvedMs, next, now);
           return isDeepStrictEqual(next, a) ? a : next;
         };
-        state = { ...saved, active: saved.active.map(sane) };
+        let active = saved.active.map(sane).map(markSane);
+        let history = saved.history.map(markSane);
+        // a grouped alarm cleared and acknowledged is over: it would hold its group for ever, so it goes to the history
+        const over = active.filter((a) => a?.group && a.cleared && a.ack);
+        if (over.length) {
+          active = active.filter((a) => !over.includes(a));
+          history = [...over.reverse(), ...history].slice(0, cap());
+          dirty = true;
+        }
+        // one first-out per group: only the first stored one keeps it
+        const held = new Set();
+        active = active.map((a) => {
+          if (!a?.firstOut) return a;
+          if (!held.has(a.group)) return held.add(a.group) && a;
+          const { firstOut: _, ...rest } = a;
+          return rest;
+        });
+        state = { ...saved, active, history };
       }
     }
     // a restored alarm whose rule is gone could never clear: it clears now, silently (still to be acknowledged).
@@ -355,7 +397,7 @@ module.exports = function (RED) {
       persistTimer = setTimeout(() => writeState(), 5000);
       persistTimer.unref();
     };
-    if (orphans.length) persistSoon(); // the silent clear is kept even if nothing else changes
+    if (orphans.length || dirty) persistSoon(); // the silent clear is kept even if nothing else changes
     const showStatus = () => {
       const n = state.active.filter((a) => !a.cleared).length;
       const shelved = state.active.filter((a) => a.shelved).length;
@@ -383,11 +425,12 @@ module.exports = function (RED) {
     };
     const apply = (payload) => {
       const shelved = state.active.filter((a) => a.shelved);
-      commit(applyAlarms(state, payload, { maxHistory: cap() }));
+      commit(applyAlarms(state, payload, { maxHistory: cap(), groups: true }));
       for (const a of shelved) {
         if (state.active.some((x) => x.id === a.id && x.shelved)) continue;
         stopShelf(a.id); // it cleared: its shelve ended with it
         out(ruleOf(a), 'unshelved', null, null, null, a.text, {
+          ...markOf(a),
           user: null,
           reason: 'cleared',
           until: finiteOrNull(a.shelved.until),
@@ -414,7 +457,7 @@ module.exports = function (RED) {
       const level = levelsFor(a).filter((ms) => counted >= ms).length;
       const elapsed = Math.round(counted / 600) / 100; // minutes, 2 decimals
       commit(escalateAlarm(state, id, level, elapsed, { maxHistory: cap(), now }));
-      out(ruleOf(a), 'escalated', null, null, null, a.text, { level, elapsed });
+      out(ruleOf(a), 'escalated', null, null, null, a.text, { ...markOf(a), level, elapsed });
     };
     const armEsc = (id, key, due) => {
       const t = setTimeout(
@@ -458,6 +501,8 @@ module.exports = function (RED) {
         severity: a.severity,
         text: a.text,
       };
+    // #293: what the messages of a grouped alarm add: its group, and firstOut when it is the first-out
+    const markOf = (a) => (a?.group ? { group: a.group, ...(a.firstOut === true && { firstOut: true }) } : undefined);
     const out = (r, what, value, quality, clientId, text = r.text, extra) =>
       node.send({
         payload: {
@@ -479,8 +524,8 @@ module.exports = function (RED) {
     const isUp = (id) => state.active.some((a) => a.id === id && !a.cleared);
     const pending = new Map(); // rule id -> onDelay timer
     const raise = (r, tag, text = r.text + (tag.quality === 'uncertain' ? ' (uncertain)' : '')) => {
-      apply({ id: r.id, text, severity: r.severity });
-      out(r, 'raised', tag.value, tag.quality, null, text);
+      apply({ id: r.id, text, severity: r.severity, group: r.group });
+      out(r, 'raised', tag.value, tag.quality, null, text, markOf(state.active.find((a) => a.id === r.id)));
     };
     const textOf = (id) => (state.active.find((a) => a.id === id) || {}).text;
     const judgeTag = (name, tag) => {
@@ -521,9 +566,9 @@ module.exports = function (RED) {
           clearTimeout(pending.get(r.id));
           pending.delete(r.id);
           if (up) {
-            const text = textOf(r.id);
+            const was = state.active.find((a) => a.id === r.id);
             apply({ id: r.id, active: false });
-            out(r, 'cleared', tag.value, tag.quality, null, text);
+            out(r, 'cleared', tag.value, tag.quality, null, was.text, markOf(was));
           }
         }
       }
@@ -533,7 +578,7 @@ module.exports = function (RED) {
       const { state: next, acked } = ackAlarms(state, which, { maxHistory: cap() });
       if (!acked.length) return 0;
       commit(next);
-      for (const a of acked) out(ruleOf(a), 'acknowledged', null, null, clientId, a.text);
+      for (const a of acked) out(ruleOf(a), 'acknowledged', null, null, clientId, a.text, markOf(a));
       return acked.length;
     };
 
@@ -548,7 +593,12 @@ module.exports = function (RED) {
       if (!next) return false;
       stopShelf(id);
       commit(next.state);
-      out(ruleOf(a), 'unshelved', null, null, clientId, a.text, { user, reason, until: finiteOrNull(a.shelved.until) });
+      out(ruleOf(a), 'unshelved', null, null, clientId, a.text, {
+        ...markOf(a),
+        user,
+        reason,
+        until: finiteOrNull(a.shelved.until),
+      });
       return true;
     };
     const armShelf = (id, until) => {
@@ -589,7 +639,7 @@ module.exports = function (RED) {
       const until = now + minutes * 60000;
       commit(shelveAlarm(state, id, { until, reason: text, user }, { maxHistory: cap(), now }).state);
       armShelf(id, until);
-      out(ruleOf(a), 'shelved', null, null, clientId, a.text, { user, reason: text, until });
+      out(ruleOf(a), 'shelved', null, null, clientId, a.text, { ...markOf(a), user, reason: text, until });
       return true;
     };
     entry.unshelve = (id, clientId) => {

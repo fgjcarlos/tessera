@@ -108,6 +108,10 @@ With a **Source**, an alarm that nobody acknowledges can escalate: the rules nod
 
 The time counts while the alarm is unacknowledged and not shelved; acknowledging or clearing stops it, shelving pauses it. The rules node sends each level (`state: 'escalated'`, with `level` and `elapsed`) for mail, SMS and the like. A list **without** a Source has no escalation. See [Alarm rules](/tessera/guides/alarm-rules/#escalation).
 
+## First-out
+
+With a **Source**, an alarm of a rules node that has a **First-out group** and is the first one raised in a burst of that group shows a **First-out** badge in its row, so the operator sees the likely cause of a cascade among the alarms that follow. The mark stays until every alarm of the group is cleared and acknowledged (acknowledging or shelving the first-out alarm does not remove it), and the alarm's entry in the **History** tab keeps it. The rules node adds `group` and `firstOut: true` to the messages of the alarm. A list **without** a Source has no first-out. See [Alarm rules](/tessera/guides/alarm-rules/#first-out).
+
 ## Export as CSV
 
 While **Allow CSV export** is on (the default) the header has a download button. It saves the alarms **as shown**: the tab the operator has open (*Active* or *History*), in the order on screen (severity or time) — what they see is what the file holds. The file is built in the browser, with no server round trip, so an operator can attach the shift's alarms to an incident report.

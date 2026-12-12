@@ -45,6 +45,7 @@ One row per rule. A tag can have several rules, for example `> 80` with priority
 | **On-delay** | Seconds the condition must hold before the alarm is raised; `0` (default) is at once |
 | **Priority** | 1 Critical, 2 Major (default), 3 Minor, 4 Info |
 | **Text** | The alarm text. Default: `<tag> <when> <limit>`, e.g. `PLC1/Tank1_Level > 90` |
+| **First-out group** | Free text, trimmed; rules with the same text form a [first-out group](#first-out). Empty (default): no group |
 
 - `true` and `false` match the values `true` / `1` and `false` / `0`. A comparison needs a number (a numeric string such as `"72.5"` is accepted). A value a rule cannot judge leaves the alarm as it is.
 - The **rule id** is `<tag>:<when><limit>`, for example `PLC1/Tank1_Level:>90` (`PLC1/P101_Run:true` for a `true` rule), and it stays the same across deploys. Two rows with the same id are not allowed.
@@ -94,6 +95,7 @@ Each time an alarm is raised, cleared, acknowledged, shelved, unshelved or escal
 ```
 
 - `state` is `raised`, `cleared`, `acknowledged`, `shelved`, `unshelved` (see [Shelving](#shelving)) or `escalated` (see [Escalation](#escalation)).
+- A rule with a [first-out group](#first-out) adds `group` to its messages, and `firstOut: true` when its alarm is the group's first-out.
 - `value` and `quality` are those of the tag that decided it; for an acknowledgement both are `null`.
 - `ts` is the time in milliseconds. `user` is `null`: who acknowledged will be filled in when users exist.
 - `topic` is the node's **Topic** setting, or the tag name when it is empty.
@@ -183,6 +185,39 @@ A list that is not valid (not numbers, zero or negative, not increasing, more th
 
 - **In the list.** A bound [alarm list](/tessera/components/alarms/#escalation) shows the level reached (*Level 2*) on the alarm, and its history has an *Escalated* entry for each level (`kind: 'escalated'`, `level`, `elapsed`). The CSV export keeps its columns. The [audio widget](/tessera/components/audio/) is not affected, and a list fed by the flow (no **Source**) has no escalation.
 - **After a restart.** With **Keep alarms after restart** on, the level and the counted time are kept with the alarm and the timers start again from them. Levels that passed while Node-RED was down are **not** sent one by one: when the node starts, only the **highest level reached** is sent, once. An alarm that stays unacknowledged goes on to the next level at its time, and one that was acknowledged or cleared in the meantime does not escalate.
+
+## First-out
+
+In a cascade of alarms the first one is usually the cause, and the operator has seconds to find it among the rest. Give the rules of one process or machine the same **First-out group** text (the boiler, the line, the tank) and the alarm that is raised **first in a burst** is marked **first-out** until the group clears.
+
+- **When an alarm is first-out.** It is raised while no other alarm of its group is in the list: every other one is cleared **and** acknowledged, or there is none. The alarms raised after it, while it or another is still in the list, are not. A cleared alarm that nobody acknowledged yet still holds the burst.
+- **When it ends.** By itself, when every alarm of the group is cleared and acknowledged; the next raise starts a new burst. There is no manual reset. Acknowledging the first-out alarm does not end it, and neither does [shelving](#shelving).
+- **Two at once.** When two alarms of a group are raised in the same evaluation (two rules of one tag), the first rule in the table wins.
+- **Groups are independent**, and a rule with no group is never first-out and does not hold any group.
+- **The message.** The messages of a grouped alarm have `group`, and the first-out alarm's also `firstOut: true` (every message of it: raised, cleared, acknowledged, shelved, unshelved, escalated). Wire them to a log to record the cause of each cascade:
+
+```json
+{
+  "payload": {
+    "tag": "PLC1/Boiler_Pressure",
+    "rule": "PLC1/Boiler_Pressure:>8",
+    "state": "raised",
+    "priority": 1,
+    "severity": "critical",
+    "text": "Boiler pressure high",
+    "value": 8.4,
+    "quality": "good",
+    "ts": 1765290000000,
+    "user": null,
+    "group": "Boiler 1",
+    "firstOut": true
+  },
+  "topic": "PLC1/Boiler_Pressure"
+}
+```
+
+- **In the list.** A bound [alarm list](/tessera/components/alarms/#first-out) marks the first-out alarm's row (*First-out*), and the alarm's entry in the **History** tab keeps the mark. The CSV export keeps its columns, and the [audio widget](/tessera/components/audio/) is not affected.
+- **After a restart.** With **Keep alarms after restart** on, the mark survives a restart or a redeploy. The group is set when an alarm is raised: after you change a rule's group and redeploy, an alarm that is already active keeps the `group` and `firstOut` it was raised with until it leaves the list, and the new group applies to the alarms raised after the redeploy. A [communication alarm](#bad-quality-and-communication-alarms) (`<tag>:comm`) never has a group. When the alarms are loaded, a stored mark that is not valid is dropped, only the first alarm of each group keeps `firstOut`, and a grouped alarm already cleared and acknowledged goes to the history so it cannot hold the group. State saved by earlier versions, with no groups, loads unchanged, and with no groups nothing changes.
 
 ## Persistence
 

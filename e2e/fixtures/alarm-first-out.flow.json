@@ -1,0 +1,159 @@
+[
+  {
+    "id": "e2e_fo_tab",
+    "type": "tab",
+    "label": "e2e alarm first-out"
+  },
+  {
+    "id": "e2e_fo_page",
+    "type": "tessera-page",
+    "base": "base",
+    "title": "Alarm first-out",
+    "path": "alarm-first-out",
+    "order": 73,
+    "layout": "grid"
+  },
+  {
+    "id": "e2e_fo_tags",
+    "type": "tessera-tags",
+    "z": "e2e_fo_tab",
+    "name": "E2EFO",
+    "x": 420,
+    "y": 100,
+    "wires": []
+  },
+  {
+    "id": "e2e_fo_pump_high",
+    "type": "inject",
+    "z": "e2e_fo_tab",
+    "name": "Pump 95",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "payload": "{\"Pump\":95}",
+    "payloadType": "json",
+    "x": 140,
+    "y": 100,
+    "wires": [["e2e_fo_tags"]]
+  },
+  {
+    "id": "e2e_fo_pump_low",
+    "type": "inject",
+    "z": "e2e_fo_tab",
+    "name": "Pump 10",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "payload": "{\"Pump\":10}",
+    "payloadType": "json",
+    "x": 140,
+    "y": 140,
+    "wires": [["e2e_fo_tags"]]
+  },
+  {
+    "id": "e2e_fo_valve_high",
+    "type": "inject",
+    "z": "e2e_fo_tab",
+    "name": "Valve 95",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "payload": "{\"Valve\":95}",
+    "payloadType": "json",
+    "x": 140,
+    "y": 180,
+    "wires": [["e2e_fo_tags"]]
+  },
+  {
+    "id": "e2e_fo_valve_low",
+    "type": "inject",
+    "z": "e2e_fo_tab",
+    "name": "Valve 10",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "payload": "{\"Valve\":10}",
+    "payloadType": "json",
+    "x": 140,
+    "y": 220,
+    "wires": [["e2e_fo_tags"]]
+  },
+  {
+    "id": "e2e_fo_rules",
+    "type": "tessera-alarm-rules",
+    "z": "e2e_fo_tab",
+    "name": "E2E first-out rules",
+    "topic": "",
+    "persist": "no",
+    "shelveRoles": "",
+    "shelveMax": "8",
+    "rules": [
+      {
+        "tag": "E2EFO/Pump",
+        "when": ">",
+        "limit": 90,
+        "deadband": 0,
+        "onDelay": 0,
+        "priority": 2,
+        "text": "E2E fo pump",
+        "group": "E2E boiler"
+      },
+      {
+        "tag": "E2EFO/Valve",
+        "when": ">",
+        "limit": 90,
+        "deadband": 0,
+        "onDelay": 0,
+        "priority": 2,
+        "text": "E2E fo valve",
+        "group": "E2E boiler"
+      }
+    ],
+    "x": 420,
+    "y": 160,
+    "wires": [[]],
+    "escalateP1": "",
+    "escalateP2": "",
+    "escalateP3": "",
+    "escalateP4": ""
+  },
+  {
+    "id": "e2e_fo_list",
+    "type": "tessera-alarms",
+    "z": "e2e_fo_tab",
+    "name": "",
+    "page": "e2e_fo_page",
+    "order": 0,
+    "col": 0,
+    "row": 0,
+    "width": 12,
+    "height": 5,
+    "region": "main",
+    "label": "First-out list",
+    "source": "e2e_fo_rules",
+    "maxHistory": 100,
+    "x": 640,
+    "y": 100,
+    "wires": [[]]
+  }
+]
