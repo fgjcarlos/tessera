@@ -1,0 +1,187 @@
+[
+  {
+    "id": "e2e_trow_tab",
+    "type": "tab",
+    "label": "e2e table rows"
+  },
+  {
+    "id": "e2e_trow_page",
+    "type": "tessera-page",
+    "base": "base",
+    "title": "Table rows",
+    "path": "tblrows",
+    "order": 76,
+    "layout": "grid"
+  },
+  {
+    "id": "e2e_trow_feed",
+    "type": "inject",
+    "z": "e2e_trow_tab",
+    "name": "feed two rows (replaces the table)",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": true,
+    "onceDelay": "0.3",
+    "topic": "",
+    "payload": "[{\"sku\":\"A1\",\"qty\":5,\"kind\":\"raw\"},{\"sku\":\"B2\",\"qty\":7,\"kind\":\"done\"}]",
+    "payloadType": "json",
+    "x": 200,
+    "y": 60,
+    "wires": [["e2e_trow_keep"]]
+  },
+  {
+    "id": "e2e_trow_keep",
+    "type": "function",
+    "z": "e2e_trow_tab",
+    "name": "remember the rows",
+    "func": "flow.set('trows', msg.payload);\nreturn msg;",
+    "outputs": 1,
+    "x": 440,
+    "y": 60,
+    "wires": [["e2e_trow_table"]]
+  },
+  {
+    "id": "e2e_trow_ro_on",
+    "type": "inject",
+    "z": "e2e_trow_tab",
+    "name": "read-only on (msg.ui)",
+    "props": [
+      {
+        "p": "ui",
+        "v": "{\"readOnly\":true}",
+        "vt": "json"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": "0.3",
+    "topic": "",
+    "x": 200,
+    "y": 120,
+    "wires": [["e2e_trow_table"]]
+  },
+  {
+    "id": "e2e_trow_ro_off",
+    "type": "inject",
+    "z": "e2e_trow_tab",
+    "name": "read-only off (msg.ui)",
+    "props": [
+      {
+        "p": "ui",
+        "v": "{\"readOnly\":false}",
+        "vt": "json"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": "0.3",
+    "topic": "",
+    "x": 200,
+    "y": 180,
+    "wires": [["e2e_trow_table"]]
+  },
+  {
+    "id": "e2e_trow_table",
+    "type": "tessera-table",
+    "z": "e2e_trow_tab",
+    "name": "",
+    "page": "e2e_trow_page",
+    "order": 0,
+    "col": 0,
+    "row": 0,
+    "width": 12,
+    "height": 4,
+    "region": "main",
+    "label": "Batches",
+    "topic": "rows",
+    "rowKey": "sku",
+    "editRoles": "",
+    "clickable": false,
+    "exportable": false,
+    "search": false,
+    "addRow": true,
+    "addLabel": "New batch",
+    "deleteRow": true,
+    "columns": [
+      {
+        "key": "sku",
+        "title": "SKU",
+        "editable": true,
+        "editType": "text",
+        "pattern": "[A-Z][0-9]+"
+      },
+      {
+        "key": "qty",
+        "title": "Qty",
+        "format": "number",
+        "editable": true,
+        "editType": "number",
+        "min": 0,
+        "max": 100
+      },
+      {
+        "key": "kind",
+        "title": "Kind",
+        "editable": true,
+        "editType": "select",
+        "options": "raw,done"
+      }
+    ],
+    "x": 480,
+    "y": 120,
+    "wires": [["e2e_trow_record"]]
+  },
+  {
+    "id": "e2e_trow_record",
+    "type": "function",
+    "z": "e2e_trow_tab",
+    "name": "count the messages, remember the last, apply add and delete",
+    "func": "const s = flow.get('trow') || { count: 0, last: null };\ns.count++;\ns.last = msg.payload;\ns.op = msg.op;\nflow.set('trow', s);\nconst p = msg.payload || {};\nlet rows = flow.get('trows') || [];\nif (p.op === 'add') rows = rows.concat([p.row]);\nelse if (p.op === 'delete') rows = rows.filter((r) => r.sku !== p.row);\nelse return null;\nflow.set('trows', rows);\nreturn { payload: rows };",
+    "outputs": 1,
+    "x": 780,
+    "y": 120,
+    "wires": [["e2e_trow_table"]]
+  },
+  {
+    "id": "e2e_trow_in",
+    "type": "http in",
+    "z": "e2e_trow_tab",
+    "name": "",
+    "url": "/e2e/trow/last",
+    "method": "get",
+    "upload": false,
+    "swaggerDoc": "",
+    "x": 200,
+    "y": 260,
+    "wires": [["e2e_trow_read"]]
+  },
+  {
+    "id": "e2e_trow_read",
+    "type": "function",
+    "z": "e2e_trow_tab",
+    "name": "count and last message",
+    "func": "msg.payload = flow.get('trow') || { count: 0, last: null };\nreturn msg;",
+    "outputs": 1,
+    "x": 440,
+    "y": 260,
+    "wires": [["e2e_trow_out"]]
+  },
+  {
+    "id": "e2e_trow_out",
+    "type": "http response",
+    "z": "e2e_trow_tab",
+    "name": "",
+    "statusCode": "",
+    "headers": {},
+    "x": 660,
+    "y": 260,
+    "wires": []
+  }
+]

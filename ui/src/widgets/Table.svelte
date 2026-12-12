@@ -34,14 +34,14 @@
   const actW = $derived(
     (Array.isArray(p.actions) ? p.actions : []).reduce(
       (n, a) => n + (a.icon ? 34 : 24 + String(a.label ?? '').length * 7) + 4,
-      12,
+      p.deleteRow === true ? 50 : 12,
     ),
   );
+  const tail = $derived(Math.max(actionsOn ? actW : 0, adding ? 84 : 0)); // the last column: buttons, or Save / Cancel
   const template = $derived(
-    (cols.map((c) => (c.width ? `${c.width}px` : 'minmax(90px, 1fr)')).join(' ') || '1fr') +
-      (actionsOn ? ` ${actW}px` : ''),
+    (cols.map((c) => (c.width ? `${c.width}px` : 'minmax(90px, 1fr)')).join(' ') || '1fr') + (tail ? ` ${tail}px` : ''),
   );
-  const minWidth = $derived(cols.reduce((n, c) => n + (c.width || 90), 0) + (actionsOn ? actW : 0));
+  const minWidth = $derived(cols.reduce((n, c) => n + (c.width || 90), 0) + tail);
 
   // A new search or sort starts from the top.
   let scroller = $state();
@@ -112,10 +112,28 @@
   let editing = $state(null); // { id, column, text, error }
   let note = $state(null); // { text, error }: the last refusal or error, for screen readers too
   let denied = $state(false); // the server said this browser lacks the role: read-only from now on
-  const canEdit = $derived(!denied && !layout.active && !devtools.mute && cols.some((c) => c.editable));
-  const actionsOn = $derived(
-    !denied && !layout.active && !devtools.mute && Array.isArray(p.actions) && p.actions.length > 0,
-  );
+  // #291: read-only (the node option or msg.ui.readOnly) hides add, delete and the actions and disables editing
+  const can = $derived(!denied && !layout.active && !devtools.mute && p.readOnly !== true);
+  const canEdit = $derived(can && cols.some((c) => c.editable));
+  const actionsOn = $derived(can && ((Array.isArray(p.actions) && p.actions.length > 0) || p.deleteRow === true));
+  const addOn = $derived(can && p.addRow === true && cols.some((c) => c.editable));
+  let open = $state(false);
+  const adding = $derived(open && addOn);
+  // read-only or a refused role closes the form for good: it must not reappear blank when editing comes back
+  $effect(() => {
+    if (!addOn) open = false;
+  });
+  let AddRow = $state(null);
+  let addBtn = $state();
+  $effect(() => {
+    if (adding && !AddRow)
+      import('./TableAdd.svelte').then(
+        (m) => (AddRow = m.default),
+        () => ((open = false), (note = { text: 'The form did not load: reload the page', error: true })),
+      );
+  });
+  const stopAdd = () => ((open = false), tick().then(() => addBtn?.focus()));
+  const saveAdd = (values) => (emit(w.id, 'add', { values }), stopAdd());
   const timers = new Set();
   $effect(() => () => timers.forEach(clearTimeout));
 
@@ -199,13 +217,22 @@
         () => (note = { text: 'The action buttons did not load: reload the page', error: true }),
       );
   });
-  const runAction = (id, action) => emit(w.id, 'action', { id, action });
+  const runAction = (id, a) => emit(w.id, a.del ? 'delete' : 'action', a.del ? { id } : { id, action: a.name });
   // the server refused an action (a per-client props message): said here, and read-only when the role is missing
   $effect(() => {
     const r = p.actionResult;
     if (!r) return;
     untrack(() => {
       note = { text: `${p.actions?.find((a) => a.name === r.action)?.label ?? r.action}: ${r.reason}`, error: true };
+      if (r.role) denied = true;
+    });
+  });
+  // #291: the server refused an add or a delete
+  $effect(() => {
+    const r = p.rowResult;
+    if (!r) return;
+    untrack(() => {
+      note = { text: r.reason, error: true };
       if (r.role) denied = true;
     });
   });
@@ -228,6 +255,11 @@
           <button onclick={() => (query = '')} aria-label="Clear search"><Icon name="x" size={13} /></button>
         {/if}
       </label>
+    {/if}
+    {#if addOn}
+      <button type="button" class="add-btn" bind:this={addBtn} aria-expanded={adding} onclick={() => (open = !open)}>
+        <Icon name="plus" size={14} />{p.addLabel || 'Add'}
+      </button>
     {/if}
     {#if exportError}
       <!-- #250: 'load' = the chunk could not be fetched (the browser caches that failure: reload); 'build' = the
@@ -268,7 +300,7 @@
     </div>
   {/if}
 
-  {#if !rows.length}
+  {#if !rows.length && !adding}
     <div class="empty">
       <Icon name="table" size={22} />
       <span>{p.emptyText || 'No rows yet'}</span>
@@ -301,7 +333,7 @@
               </button>
             </div>
           {/each}
-          {#if actionsOn}<div role="columnheader" class="th"><span class="sr-only">Actions</span></div>{/if}
+          {#if tail}<div role="columnheader" class="th"><span class="sr-only">Actions</span></div>{/if}
         </div>
         <div style:height="{first * ROW}px" aria-hidden="true"></div>
         {#each slice as i, k (ids[i])}
@@ -385,14 +417,25 @@
                 {/if}
               </div>
             {/each}
-            {#if actionsOn}
+            {#if tail}
               <div role="cell" class="td">
-                {#if Actions}<Actions actions={p.actions} row={rows[i]} id={ids[i]} onrun={runAction} />{/if}
+                {#if actionsOn && Actions}
+                  <Actions actions={p.actions} del={p.deleteRow === true} row={rows[i]} id={ids[i]} onrun={runAction} />
+                {/if}
               </div>
             {/if}
           </div>
         {/each}
         <div style:height="{(shown.length - last) * ROW}px" aria-hidden="true"></div>
+        {#if adding && AddRow}
+          <AddRow
+            {cols}
+            {template}
+            onsave={saveAdd}
+            oncancel={stopAdd}
+            onnote={(text) => (note = { text, error: true })}
+          />
+        {/if}
         {#if !shown.length}
           <div class="none">No rows match “{query}”.</div>
         {/if}
@@ -478,6 +521,23 @@
   .csv-export-btn:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: -6px;
+  }
+  .add-btn {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 5px;
+    height: 30px;
+    padding: 0 10px;
+    border: 1px solid var(--accent);
+    border-radius: var(--r-8);
+    color: var(--accent);
+    font-size: 12.5px;
+    font-weight: 600;
+  }
+  .add-btn:hover,
+  .add-btn[aria-expanded='true'] {
+    background: var(--accent-soft);
   }
   .scroll {
     position: relative;

@@ -104,6 +104,10 @@ export const many = Array.from({ length: 1000 }, (_, i) => ({
 | `exportable` | boolean | `true` | Show the *Export as CSV* button in the header |
 | `emptyText` | string | `No rows yet` | Shown when there are no rows |
 | `actions` | array | none | Row action buttons: `{ name, label, icon, color, confirm }` — see [Row actions](#row-actions) |
+| `addRow` | boolean | `false` | An **Add** button in the header opens a form for a new row, see [Adding and deleting rows](#adding-and-deleting-rows) |
+| `addLabel` | string | `Add` | Text of that button (40 characters) |
+| `deleteRow` | boolean | `false` | A delete button, with a confirmation, in the action column |
+| `readOnly` | boolean | `false` | Turns off every edit, action, add and delete, see [Read-only](#read-only) |
 
 Columns:
 
@@ -131,6 +135,7 @@ msg.payload = [];                                                         // cle
 msg.ui = { mode: 'append' };                                              // switch mode
 msg.ui = { columns: [{ key: 'batch' }, { key: 'units', format: 'number' }] };
 msg.ui = { actions: [{ name: 'stop', icon: 'square', color: 'danger' }] };   // row actions, cleaned like the node's
+msg.ui = { readOnly: true };                                              // no edit, action, add or delete (false gives them back)
 ```
 
 In append mode only the new rows travel to the browsers, not the whole table.
@@ -254,6 +259,69 @@ With a `confirm` text the confirmation is **inline in the row**, over its last c
 ### Who may use them
 
 The same **Edit roles** as editing (`editRoles`, empty = anyone who sees the page) are checked on the server with the user of the [users and roles](/tessera/guides/users-and-roles/) feature. A browser without the role is refused with *You need the role ops*, nothing is sent and it is the only one told; it then shows the table without buttons until the page is reloaded. Roles that name nobody (`, ,`) show no buttons at all.
+
+## Adding and deleting rows
+
+Two switches in the node's dialog, both off by default and both limited by **Edit roles**. A table without them behaves exactly as before.
+
+- **Add rows** (`addRow`) puts a button in the header (its text is **Add label**, `Add` by default). It opens a blank row at the foot of the table with an editor for every [editable column](#editing-cells) — the same editors, the same rules (`editType`, `min`/`max`, `pattern`, `options`). **Enter** saves, **Esc** cancels, and so do the *Save* and *Cancel* buttons at the end of the row. An invalid value is shown like an edit (the field turns red and the message says why) and nothing is sent. A row with no value at all is not sent either.
+- **Delete rows** (`deleteRow`) adds a delete button to the [action column](#row-actions), after the configured actions, with the same inline confirmation (*Delete this row?* **Yes** **No**). A row can hide it or show it disabled with `_actions: { delete: 'hidden' | 'disabled' }`, like any action; a configured action named `delete` is replaced by it.
+
+export const stock = [
+  { sku: 'A1', qty: 5, kind: 'raw' },
+  { sku: 'B2', qty: 7, kind: 'done', _actions: { delete: 'hidden' } },
+  { sku: 'C3', qty: 9, kind: 'raw', _actions: { delete: 'disabled' } },
+];
+
+<Demo
+  client:only="svelte"
+  type="table"
+  height={4}
+  width={760}
+  props={{
+    label: 'Batches',
+    icon: 'package',
+    clickable: false,
+    addRow: true,
+    addLabel: 'New batch',
+    deleteRow: true,
+    columns: [
+      { key: 'sku', title: 'SKU', editable: true, editType: 'text', pattern: '[A-Z][0-9]+' },
+      { key: 'qty', title: 'Qty', format: 'number', editable: true, editType: 'number', min: 0, max: 100 },
+      { key: 'kind', title: 'Kind', editable: true, editType: 'select', options: 'raw,done' },
+    ],
+  }}
+  state={{ rows: stock }}
+/>
+
+### The message to your flow
+
+```js
+{ payload: { op: 'add', row: { sku: 'D4', qty: 3, kind: 'done' } }, op: 'add', topic: 'batches', _client: { id: 'c7f…' } }
+{ payload: { op: 'delete', row: 'B2' }, op: 'delete', topic: 'batches', _client: { id: 'c7f…' } }
+```
+
+`msg.payload.op` and `msg.op` are `'add'` or `'delete'` (route on it with a *switch* node), next to the `{ action, row }` of an action and the `{ row, column, value }` of an edit.
+
+- **add**: `row` holds **every editable column** with the value typed (a number for a number column) and `null` for one left blank. Columns that are not editable are not in it: your flow fills them (an id, a timestamp).
+- **delete**: `row` is the value of the **Row key** column, or the **index** without one, exactly as for an [action](#the-message-to-your-flow-1). A row with no key, or whose key another row shares, is refused.
+
+Nothing is stored and there is no pending state: **the flow stays the source of truth**. The table shows a new row, or loses a deleted one, only when your flow sends the rows back (see the *Table rows* page of the *Table* example). The server checks again what the browser checked: an invalid value, a column that is not editable, a column that does not exist, a row the data hides or disables the delete of, a row that is gone — all are refused, nothing reaches your flow and the person who asked is told why (and nobody else).
+
+### Who may
+
+The same **Edit roles** as editing and actions, checked on the server. A browser without the role is told *You need the role ops* and sees no Add or Delete button afterwards; roles that name nobody (`, ,`) show none at all.
+
+## Read-only
+
+**Read-only** (`readOnly`) in the node's dialog, or `msg.ui = { readOnly: true }` from the flow, turns off every edit, row action, add and delete at once: the editors, the action column and the Add button disappear, and the server refuses all four events (the person is told *The table is read-only*), so a browser that was open before cannot send them either. `msg.ui = { readOnly: false }` gives the table back.
+
+```js
+msg.ui = { readOnly: true };                                  // everybody, until you say otherwise
+msg.ui = { readOnly: true }; msg._client = { id: 'c7f…' };    // that browser only
+```
+
+With `msg._client` the switch is for that browser only; it is not stored, so a browser that reconnects (or a new one) gets the table as the node and the last global message left it. For a browser that may *never* act, use **Edit roles**. Anything but `true` or `false` is ignored and the table keeps what it had. Sorting, search, row clicks and the CSV export are not changes and keep working.
 
 ## Export as CSV
 

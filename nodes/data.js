@@ -979,6 +979,8 @@ module.exports = function (RED) {
   // the answer to the browser that edited (a per-client props message: never stored, nobody else hears it)
   const editAnswer = (w, clientId, result) =>
     hub.deliver({ _client: { id: clientId } }, { t: 'props', id: w.node.id, props: { editResult: result } });
+  const rowAnswer = (w, clientId, result) =>
+    hub.deliver({ _client: { id: clientId } }, { t: 'props', id: w.node.id, props: { rowResult: result } });
   const pendingKey = (column, row) => `${column}\u0000${row}`;
   const PENDING_MAX = 1000; // edits waiting for the flow, per table
   const EDIT_REASON_MAX = 200;
@@ -1005,6 +1007,20 @@ module.exports = function (RED) {
     return { row };
   }
 
+  // #291: why this browser may not change the table now ([reason, role?]), or null: read-only (the node option, or
+  // msg.ui.readOnly, for everybody or for this browser), or not in editRoles. One gate for edit, action, add and delete.
+  const isOn = (v) => v === true || v === 'true';
+  const globalReadOnly = (w) => w.readOnly ?? isOn(w.config.readOnly);
+  const readOnlyFor = (w, clientId) => w.roClients?.get(clientId) ?? globalReadOnly(w);
+  function blocked(w, clientId) {
+    if (readOnlyFor(w, clientId)) return ['The table is read-only'];
+    const roles = access.pageRoles(w.config.editRoles);
+    if (!access.canSee(hub.clients.get(clientId)?.user, roles)) return [`You need the role ${roles.join(', ')}`, true];
+    return null;
+  }
+  const unavailable = (state) =>
+    state === 'hidden' ? 'This action is not available for this row' : 'This action is disabled for this row';
+
   // An `edit` event: { id: server row id, column, value }.
   function editCell(w, v, clientId) {
     const columns = w.def.props.columns;
@@ -1013,9 +1029,8 @@ module.exports = function (RED) {
     const column = String(v.column).slice(0, EDIT_REASON_MAX);
     const refuse = (reason, role) =>
       editAnswer(w, clientId, { id, column, status: 'refused', reason, ...(role && { role: true }) });
-    const roles = access.pageRoles(w.config.editRoles);
-    if (!access.canSee(hub.clients.get(clientId)?.user, roles))
-      return refuse(`You need the role ${roles.join(', ')}`, true);
+    const no = blocked(w, clientId);
+    if (no) return refuse(...no);
     const col = columns.find((c) => c.key === column && c.editable);
     if (!col) return refuse('This column cannot be edited');
     const i = w.state.ids.indexOf(id);
@@ -1058,20 +1073,84 @@ module.exports = function (RED) {
           props: { actionResult: { id, action: name, status: 'refused', reason, ...(role && { role: true }) } },
         },
       );
-    const roles = access.pageRoles(w.config.editRoles);
-    if (!access.canSee(hub.clients.get(clientId)?.user, roles))
-      return refuse(`You need the role ${roles.join(', ')}`, true);
+    const no = blocked(w, clientId);
+    if (no) return refuse(...no);
     const i = w.state.ids.indexOf(id);
     if (i < 0) return refuse('The row is gone');
-    if (!actions.some((a) => a.name === name)) return refuse('Unknown action');
+    // with deleteRow on `delete` is the delete button's (a configured action of that name is not drawn): refused here too
+    if (!actions.some((a) => a.name === name) || (name === 'delete' && w.def.props.deleteRow === true))
+      return refuse('Unknown action');
     const st = actionState(w.state.rows[i], name);
-    if (st)
-      return refuse(
-        st === 'hidden' ? 'This action is not available for this row' : 'This action is disabled for this row',
-      );
+    if (st) return refuse(unavailable(st));
     const ref = rowRef(w, i);
     if (ref.reason) return refuse(ref.reason);
     w.emit({ action: name, row: ref.row }, clientId, { action: name });
+  }
+
+  // An `add` event (#291): { values: { <editable column key>: value } }. Emits { op: 'add', row } with every editable
+  // column (blank = null), each value checked by the rules of an edit. Nothing is stored: the flow sends the rows.
+  // A per-client `rowResult` says why it was refused. Ignored when the option is off.
+  function runAdd(w, v, clientId) {
+    const columns = w.def.props.columns.filter((c) => c.editable);
+    if (!clientId || w.def.props.addRow !== true || !columns.length) return;
+    const refuse = (reason, role) =>
+      rowAnswer(w, clientId, { op: 'add', id: null, status: 'refused', reason, ...(role && { role: true }) });
+    const no = blocked(w, clientId);
+    if (no) return refuse(...no);
+    const given = v && typeof v === 'object' ? v.values : null;
+    if (!given || typeof given !== 'object' || Array.isArray(given)) return refuse('Not a valid row');
+    if (Object.keys(given).some((k) => !columns.some((c) => c.key === k)))
+      return refuse('This column cannot be edited');
+    const row = {};
+    let any = false;
+    for (const col of columns) {
+      const raw = hasOwn(given, col.key) ? given[col.key] : null;
+      const blank = raw === null || raw === undefined || (typeof raw === 'string' && !raw.trim());
+      const checked = blank ? { ok: true, value: null } : checkCell(col, raw);
+      if (!checked.ok) return refuse(`${col.title || col.key}: ${checked.error}`);
+      any ||= !blank;
+      setCell(row, col.key, checked.value);
+    }
+    if (!any) return refuse('Nothing to add');
+    w.emit({ op: 'add', row }, clientId, { op: 'add' });
+  }
+
+  // A `delete` event (#291): { id: server row id }. Emits { op: 'delete', row } (rowRef, like an action); the row
+  // stays until the flow sends rows. `_actions.delete` hides or disables it per row, like any action.
+  function runDelete(w, v, clientId) {
+    if (!clientId || w.def.props.deleteRow !== true) return;
+    const id = v && typeof v === 'object' && typeof v.id === 'number' ? v.id : null;
+    const refuse = (reason, role) =>
+      rowAnswer(w, clientId, { op: 'delete', id, status: 'refused', reason, ...(role && { role: true }) });
+    const no = blocked(w, clientId);
+    if (no) return refuse(...no);
+    const i = w.state.ids.indexOf(id);
+    if (i < 0) return refuse('The row is gone');
+    const st = actionState(w.state.rows[i], 'delete');
+    if (st) return refuse(unavailable(st));
+    const ref = rowRef(w, i);
+    if (ref.reason) return refuse(ref.reason);
+    w.emit({ op: 'delete', row: ref.row }, clientId, { op: 'delete' });
+  }
+
+  // msg.ui.readOnly (#291): a boolean, for everybody or (with _client) for that browser only, which is not stored.
+  // hub.js has already stored and sent the raw value, so this puts the table's own back and tells the browsers what
+  // it is; anything that is not a boolean changes nothing.
+  function uiReadOnly(msg, w) {
+    const id = msg._client && msg._client.id;
+    if (typeof msg.ui.readOnly === 'boolean') {
+      if (id) {
+        const mine = (w.roClients ||= new Map());
+        for (const k of mine.keys()) if (!hub.clients.has(k)) mine.delete(k); // a browser that left
+        mine.set(id, msg.ui.readOnly);
+      } else {
+        w.readOnly = msg.ui.readOnly;
+        w.roClients?.clear();
+      }
+    }
+    if (globalReadOnly(w)) w.def.props.readOnly = true;
+    else delete w.def.props.readOnly; // no key, like a table that never had it
+    hub.deliver(msg, { t: 'props', id: w.node.id, props: { readOnly: readOnlyFor(w, id) } });
   }
 
   // msg.edit: 'confirm' | 'reject' | { action, row?, column?, reason? }. row and column default to msg.payload.row/.column,
@@ -1151,6 +1230,18 @@ module.exports = function (RED) {
     hub.deliver(msg, { t: 'props', id: w.node.id, props: { actions: list } });
   }
 
+  // #291: add, delete and read-only. No key at all while off (or when nobody may edit): a table without them sends
+  // the props bytes it always did
+  function rowOptions(c) {
+    const edits = !nobodyEdits(c);
+    const label = typeof c.addLabel === 'string' ? c.addLabel.trim().slice(0, 40) : '';
+    return {
+      ...(edits && isOn(c.addRow) && { addRow: true, addLabel: label || 'Add' }),
+      ...(edits && isOn(c.deleteRow) && { deleteRow: true }),
+      ...(isOn(c.readOnly) && { readOnly: true }),
+    };
+  }
+
   defineWidget('tessera-table', {
     props: (c) => ({
       label: c.label || 'Table',
@@ -1163,6 +1254,7 @@ module.exports = function (RED) {
       clickable: c.clickable !== false,
       exportable: c.exportable !== false, // #250: the CSV download button, on by default
       ...tableActions(c),
+      ...rowOptions(c),
     }),
     initial: () => ({ rows: [], ids: [], seq: 0 }),
     message(msg, w) {
@@ -1172,6 +1264,7 @@ module.exports = function (RED) {
         hub.deliver(msg, { t: 'props', id: w.node.id, props: { columns } });
       }
       if (msg.ui && hasOwn(msg.ui, 'actions')) uiActions(msg, w); // #290
+      if (msg.ui && hasOwn(msg.ui, 'readOnly')) uiReadOnly(msg, w); // #291
       if (msg.edit !== undefined && msg.edit !== null) answerEdit(msg, w); // #289: confirm or reject a pending edit
     },
     input(msg, w) {
@@ -1207,6 +1300,8 @@ module.exports = function (RED) {
     event(ev, value, w, clientId) {
       if (ev === 'edit') return editCell(w, value, clientId);
       if (ev === 'action') return runAction(w, value, clientId);
+      if (ev === 'add') return runAdd(w, value, clientId);
+      if (ev === 'delete') return runDelete(w, value, clientId);
       if (ev !== 'select' || !w.def.props.clickable) return;
       const i = w.state.ids.indexOf(Number(value));
       if (i < 0) return; // unknown or already trimmed: never emit a row the server doesn't have
