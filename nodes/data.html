@@ -111,6 +111,7 @@
       exportable: { value: true },
       rowKey: { value: '' },
       confirm: { value: false },
+      confirmTimeout: { value: 60 },
       editRoles: { value: '' },
       addRow: { value: false },
       addLabel: { value: 'Add' },
@@ -505,6 +506,7 @@
   <div class="form-row"><label for="node-input-emptyText">Empty text</label><input type="text" id="node-input-emptyText" placeholder="No rows yet"></div>
   <div class="form-row"><label for="node-input-rowKey">Row key</label><input type="text" id="node-input-rowKey" placeholder="column that identifies a row (editing)"></div>
   <div class="form-row"><label>&nbsp;</label><label for="node-input-confirm" style="width:auto"><input type="checkbox" id="node-input-confirm" style="width:auto"> An edit waits for the flow to confirm it</label></div>
+  <div class="form-row"><label for="node-input-confirmTimeout">Give up after</label><input type="number" id="node-input-confirmTimeout" style="width:100px" min="0" max="86400"> <span style="opacity:.7">seconds without an answer (0: wait for ever)</span></div>
   <div class="form-row"><label for="node-input-editRoles">Edit roles</label><input type="text" id="node-input-editRoles" placeholder="empty: anyone who sees the page"></div>
   <div class="form-row"><label>&nbsp;</label><label for="node-input-addRow" style="width:auto"><input type="checkbox" id="node-input-addRow" style="width:auto"> Add rows (a form built from the editable columns)</label></div>
   <div class="form-row"><label for="node-input-addLabel">Add label</label><input type="text" id="node-input-addLabel" placeholder="Add"></div>
@@ -570,7 +572,11 @@
   regular expression the whole value must match) or options (comma-separated). The browser checks the value and the server
   checks it again: an invalid value is never sent to the flow. With <i>An edit waits for the flow to confirm it</i> the cell
   stays pending until you send <code>msg.edit</code> (see Inputs); without it the value is saved at once and the flow only
-  receives the edit. A saved value replaces the row on the server and in every browser. <i>Edit roles</i> (comma-separated)
+  receives the edit. A pending edit that gets no answer within <i>Give up after</i> seconds (60 by default, 0 = never) is dropped:
+  the cell goes back to its value, nothing is saved and the person who edited sees <i>The flow did not answer</i>; a late
+  <code>msg.edit</code> is ignored. A browser that disconnects keeps its pending edits until then, and when it connects again it
+  learns which of them the server still holds (after a restart or a deploy none, and its cells are free again). While edits wait
+  the node status shows <i>N edits waiting</i>, yellow near the limit of 1000. A saved value replaces the row on the server and in every browser. <i>Edit roles</i> (comma-separated)
   limits who may edit, like <i>Shelve roles</i> of the alarm rules node. The CSV export includes the edits that are still pending.</p>
   <p><b>Row actions.</b> Each action adds a button to every row, in a last column: a <b>name</b> (what the flow receives),
   a <b>label</b> (the tooltip and the screen reader name), a Lucide <b>icon</b>, a <b>color</b> (neutral, accent, success,

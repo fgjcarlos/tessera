@@ -208,6 +208,25 @@
       if (r.role) denied = true;
     });
   });
+  // #336: the server's list of the edits it holds for this browser (sent after every init, and as the answer to `resume`).
+  // A pending cell that is not in it is lost (a restart, a deploy, an expiry that was missed): freed, so it never stays
+  // blocked. One flagged `old` waited for a connection of this browser that is gone: claimed, and the list comes back.
+  $effect(() => {
+    const list = p.pendingCells;
+    if (!list) return;
+    untrack(() => {
+      const claim = [];
+      let lost = false;
+      for (const [key, c] of Object.entries(cells)) {
+        if (c.state !== 'pending') continue;
+        const at = list.find((x) => keyOf(x.id, x.column) === key);
+        if (!at) ((cells[key] = { state: 'rejected', reason: 'The edit was lost' }), (lost = true));
+        else if (at.old) claim.push({ id: at.id, column: at.column });
+      }
+      if (lost) note = { text: 'An edit was lost: the server no longer waits for it', error: true };
+      if (claim.length) emit(w.id, 'resume', { cells: claim });
+    });
+  });
   // #290: the buttons' chunk loads when the table has actions; a click sends the row's server id and the action name
   let Actions = $state(null);
   $effect(() => {
