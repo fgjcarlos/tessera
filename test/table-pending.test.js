@@ -99,12 +99,14 @@ const connect = (user) =>
       }
     });
   });
-// Sends an event and waits until the hub handled it: the same socket's next `export` is answered after it.
+// Sends an event and waits until the hub handled it: the same socket's next `export` is answered after it, so its output
+// (`payload.what`) is the signal, whatever the event itself emitted.
+const exported = (t) => t.sent.filter((m) => m.payload && 'what' in m.payload).length;
 async function fire(ws, t, event, value) {
-  const k = t.sent.length;
+  const want = exported(t) + (event === 'export' ? 2 : 1);
   ws.send(JSON.stringify({ t: 'event', id: t.id, event, value }));
   ws.send(JSON.stringify({ t: 'event', id: t.id, event: 'export', value: { count: 0 } }));
-  await waitFor(() => t.sent.length > k);
+  await waitFor(() => exported(t) >= want);
 }
 const edit = (ws, t, i, column, value) => fire(ws, t, 'edit', { id: state(t).ids[i], column, value });
 const props = (ws, t, key) =>
@@ -113,6 +115,7 @@ const results = (ws, t) => props(ws, t, 'editResult');
 const lists = (ws, t) => props(ws, t, 'pendingCells');
 const states = (ws, t) => ws.got.filter((m) => m.t === 'state' && m.id === t.id);
 const edits = (t) => t.sent.filter((m) => m.payload && 'column' in m.payload);
+const said = (t, what) => edits(t).filter((m) => m.edit === what);
 /** The delays (ms) of the timers `fn` starts. */
 async function delaysOf(fn) {
   const real = global.setTimeout;
@@ -144,7 +147,7 @@ after(() => {
 });
 
 test('S18: an edit the flow never answers expires: reverted, nothing stored, the editor alone hears why, once', async () => {
-  const t = table({ confirmTimeout: 0.05 });
+  const t = table({ confirmTimeout: 0.4 });
   const ws = await connect();
   const other = await connect();
   await edit(ws, t, 0, 'qty', 20);
@@ -155,21 +158,26 @@ test('S18: an edit the flow never answers expires: reverted, nothing stored, the
   ]);
   assert.equal(widget(t).pending.size, 0, 'the entry is gone');
   assert.deepEqual(state(t).rows, ROWS(), 'nothing stored');
-  assert.equal(edits(t).length, 1, 'the flow got the edit, nothing else');
+  assert.deepEqual(
+    edits(t).map((m) => m.edit),
+    ['pending', 'expired'],
+    'the flow got the edit, then was told it expired',
+  );
   await sleep(100);
   assert.equal(results(other, t).length, 0, 'only the editor is told');
   assert.equal(states(other, t).length + states(ws, t).length, 0, 'no state change broadcast');
   assert.equal(results(ws, t).length, 1);
   // the cell can be edited again
   await edit(ws, t, 0, 'qty', 21);
-  assert.equal(edits(t).length, 2);
+  assert.equal(edits(t).length, 3);
 });
 
 test('S18: a confirm (or reject) after the expiry finds nothing waiting: ignored, nothing saved or emitted', async () => {
-  const t = table({ confirmTimeout: 0.05 });
+  const t = table({ confirmTimeout: 0.1 });
   const ws = await connect();
   await edit(ws, t, 0, 'qty', 20);
   await waitFor(() => results(ws, t).length);
+  const sent = t.sent.length; // the edit and its expiry
   await reply(t, { edit: 'confirm', payload: { row: 'A1', column: 'qty' } });
   await reply(t, { edit: { action: 'reject', row: 'A1', column: 'qty', reason: 'late' } });
   await sleep(100);
@@ -179,33 +187,38 @@ test('S18: a confirm (or reject) after the expiry finds nothing waiting: ignored
     ['rejected'],
     'only the expiry answered',
   );
-  assert.equal(edits(t).length, 1);
+  assert.equal(t.sent.length, sent, 'a late answer emits nothing');
+  assert.equal(said(t, 'expired').length, 1);
 });
 
 test('S18: a confirm in time cancels the expiry; a replaced edit starts its time again', async () => {
-  const t = table({ confirmTimeout: 0.15 });
+  const t = table({ confirmTimeout: 0.4 });
   const ws = await connect();
   await edit(ws, t, 0, 'qty', 20);
   await reply(t, { edit: 'confirm', payload: { row: 'A1', column: 'qty' } });
   await waitFor(() => results(ws, t).length);
-  await sleep(250);
+  await sleep(700);
   assert.deepEqual(
     results(ws, t).map((r) => r.status),
     ['saved'],
     'no expiry after the answer',
   );
+  assert.equal(said(t, 'expired').length, 0);
   assert.equal(state(t).rows[0].qty, 20);
   // the same browser edits the cell again before the time is up: the clock restarts, the first one does not cut it
-  await edit(ws, t, 1, 'qty', 1);
-  await sleep(100);
-  await edit(ws, t, 1, 'qty', 2);
-  await sleep(100);
-  assert.equal(widget(t).pending.size, 1, '200 ms after the first edit, 100 after the second');
-  await waitFor(() => results(ws, t).length === 2);
-  assert.equal(results(ws, t)[1].status, 'rejected');
+  const u = table({ confirmTimeout: 1 });
+  await edit(ws, u, 1, 'qty', 1); // t = 0
+  await sleep(600);
+  await edit(ws, u, 1, 'qty', 2); // t = 600: the first one would end at 1000, this one at 1600
+  await sleep(600); // t = 1200
+  assert.equal(widget(u).pending.size, 1, 'alive at 1200 ms: the first edit’s clock was replaced');
+  assert.equal(results(ws, u).length, 0);
+  await waitFor(() => results(ws, u).length === 1);
+  assert.equal(results(ws, u)[0].status, 'rejected');
+  assert.equal(said(u, 'expired').length, 1, 'one expiry for the two edits');
 });
 
-test('S18: confirmTimeout is seconds, 60 by default, 0 = never; a bad value is the default, a huge one is clamped', async () => {
+test('S18: confirmTimeout is seconds; a missing field and 0 are never; a field that is not a valid number is 60, a huge one is clamped', async () => {
   const ws = await connect();
   const delay = async (confirmTimeout) => {
     const t = table(confirmTimeout === undefined ? {} : { confirmTimeout });
@@ -213,13 +226,14 @@ test('S18: confirmTimeout is seconds, 60 by default, 0 = never; a bad value is t
     assert.equal(widget(t).pending.size, 1);
     return d.filter((ms) => ms >= 1000);
   };
-  assert.deepEqual(await delay(undefined), [60000], 'default');
+  assert.deepEqual(await delay(undefined), [], 'no field (a table made before the option): never');
   for (const bad of ['', 'abc', -5, '-1', null, NaN, {}, [], true])
     assert.deepEqual(await delay(bad), [60000], `default for ${JSON.stringify(bad)}`);
   assert.deepEqual(await delay('30'), [30000], 'a number in a string, as the editor stores it');
   assert.deepEqual(await delay(2.5), [2500]);
   assert.deepEqual(await delay(1e9), [86400000], 'clamped to a day');
   assert.deepEqual(await delay(0), [], '0: never');
+  assert.deepEqual(await delay(60), [60000]);
   assert.deepEqual(await delay('0'), [], '"0": never');
   // never: it is still waiting long after, and the flow can answer
   const t = table({ confirmTimeout: 0 });
@@ -352,7 +366,7 @@ test('S19: the node status says how many edits wait: blue, yellow near the cap o
 });
 
 test('S19: an expiry lowers the status; at 0 it is cleared', async () => {
-  const t = table({ confirmTimeout: 0.05 });
+  const t = table({ confirmTimeout: 0.5 });
   const ws = await connect();
   await edit(ws, t, 0, 'qty', 1);
   assert.equal(t.statuses.at(-1).text, '1 edit waiting');
@@ -361,14 +375,15 @@ test('S19: an expiry lowers the status; at 0 it is cleared', async () => {
 });
 
 test('S18: closing the node (a deploy) stops its timers: nobody hears an expiry after it, the status is left alone', async () => {
-  const t = table({ confirmTimeout: 0.05 });
+  const t = table({ confirmTimeout: 0.3 });
   const ws = await connect();
   await edit(ws, t, 0, 'qty', 1);
   const calls = t.statuses.length;
   await close(t);
-  await sleep(200);
+  await sleep(700);
   assert.equal(results(ws, t).length, 0);
   assert.equal(t.statuses.length, calls);
+  assert.equal(said(t, 'expired').length, 0, 'the flow is not told either');
 });
 
 test('S17/S18: with confirm off nothing is kept: no timer, no status, no list for the browser, same props', async () => {
@@ -572,4 +587,70 @@ test('S17: judgePending frees the cells the list leaves out, claims the old ones
   assert.deepEqual(judgePending(cells, [], 2).lost, ['1:qty', '2:qty', '3:qty']);
   assert.deepEqual(judgePending({}, list, 2), { lost: [], claim: [] });
   assert.deepEqual(judgePending(cells, null, 2).lost, ['1:qty', '2:qty', '3:qty'], 'no list at all is an empty one');
+});
+
+test('S18: an expiry tells the flow: one msg.edit "expired" with the shape of the pending output, even if the editor is gone', async () => {
+  const t = table({ confirmTimeout: 0.4, topic: 'batch-edit' });
+  const ws = await connect({ name: 'ana', roles: ['ops'] });
+  await edit(ws, t, 1, 'qty', 42);
+  const [pending] = said(t, 'pending');
+  assert.deepEqual(pending.payload, { row: 'B2', column: 'qty', value: 42 });
+  ws.terminate(); // the browser leaves: the expiry still has who it was
+  await waitFor(() => !hub.clients.has(ws.clientId));
+  await waitFor(() => said(t, 'expired').length);
+  await sleep(600); // and it is said once
+  const [expired] = said(t, 'expired');
+  assert.equal(said(t, 'expired').length, 1);
+  assert.deepEqual({ ...expired, edit: 'pending' }, pending, 'same payload, topic and _client; only msg.edit differs');
+  assert.deepEqual(expired._client, { id: ws.clientId, user: { name: 'ana', roles: ['ops'] } });
+  assert.equal(expired.topic, 'batch-edit');
+  assert.deepEqual(state(t).rows, ROWS(), 'nothing stored');
+});
+
+test('S18: nothing is said about an edit that was confirmed, rejected, replaced or pruned', async () => {
+  const t = table({ confirmTimeout: 0.3 });
+  const ws = await connect();
+  await edit(ws, t, 0, 'qty', 1);
+  await reply(t, { edit: 'confirm', payload: { row: 'A1', column: 'qty' } });
+  await edit(ws, t, 1, 'qty', 2);
+  await reply(t, { edit: 'reject', payload: { row: 'B2', column: 'qty' } });
+  await edit(ws, t, 0, 'qty', 3);
+  await edit(ws, t, 0, 'qty', 4); // replaced by the same browser
+  await reply(t, { edit: { action: 'reject', row: 'A1', column: 'qty' } });
+  await edit(ws, t, 1, 'qty', 5);
+  t.emit('input', { payload: [{ sku: 'Z', qty: 1 }] }, t.send, () => {}); // B2 is gone: pruned
+  assert.equal(widget(t).pending.size, 0);
+  await sleep(700);
+  assert.equal(said(t, 'expired').length, 0);
+  assert.equal(said(t, 'pending').length, 5);
+});
+
+test('S18: a table without the confirmTimeout field (made before the option) keeps waiting for ever, as before', async () => {
+  const ws = await connect();
+  const t = table({}); // no confirmTimeout key at all
+  assert.ok(!('confirmTimeout' in cfg()));
+  const d = await delaysOf(() => edit(ws, t, 0, 'qty', 7));
+  assert.deepEqual(
+    d.filter((ms) => ms >= 1000),
+    [],
+    'no timer',
+  );
+  await sleep(300);
+  assert.equal(widget(t).pending.size, 1);
+  assert.equal(results(ws, t).length, 0);
+  assert.equal(said(t, 'expired').length, 0);
+  await reply(t, { edit: 'confirm', payload: { row: 'A1', column: 'qty' } });
+  await waitFor(() => results(ws, t).length);
+  assert.equal(results(ws, t)[0].status, 'saved');
+  assert.equal(state(t).rows[0].qty, 7);
+});
+
+test('S18: the editor offers 60 s to a new node and shows 0 for one saved before the option', () => {
+  const html = require('node:fs').readFileSync(require('node:path').join(__dirname, '../nodes/data.html'), 'utf8');
+  assert.match(html, /confirmTimeout: \{ value: 60 \}/, 'a new table starts with 60');
+  assert.match(
+    html,
+    /this\.confirmTimeout === undefined\) \$\('#node-input-confirmTimeout'\)\.val\(0\)/,
+    'an old one shows 0',
+  );
 });

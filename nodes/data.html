@@ -132,8 +132,8 @@
     oneditprepare: function () {
       commonRows(this);
       iconField('node-input-uiIcon');
-      // #336: a node saved before the option behaves as 60 s: the dialog says so
-      if (this.confirmTimeout === undefined) $('#node-input-confirmTimeout').val(60);
+      // #336: a node saved before the option never gives up (a new one starts with 60): the dialog says so
+      if (this.confirmTimeout === undefined) $('#node-input-confirmTimeout').val(0);
       var formats = ['text', 'number', 'date', 'badge'];
       var aligns = ['left', 'center', 'right'];
       var editTypes = ['text', 'number', 'select', 'date'];
@@ -546,7 +546,9 @@
     <dt>payload <span class="property-type">object</span> (edit)</dt>
     <dd><code>{ row, column, value }</code> when a cell is edited: <code>row</code> is the value of the <i>Row key</i> column
     (without one, the index of the row), <code>value</code> is typed (a number for a number column). <code>msg.edit</code> is
-    <code>'pending'</code> (waiting for your answer) or <code>'saved'</code>.</dd>
+    <code>'pending'</code> (waiting for your answer), <code>'saved'</code> or <code>'expired'</code> (you did not answer
+    within <i>Give up after</i>: the same message as the <code>'pending'</code> one; the edit is dropped and a <code>'confirm'</code>
+    after it is ignored).</dd>
     <dt>payload <span class="property-type">object</span> (action)</dt>
     <dd><code>{ action, row }</code> when a row action button is used: <code>action</code> is the action's <i>name</i> and
     <code>row</code> the value of the <i>Row key</i> column (without one, the index of the row). <code>msg.action</code>
@@ -574,8 +576,9 @@
   regular expression the whole value must match) or options (comma-separated). The browser checks the value and the server
   checks it again: an invalid value is never sent to the flow. With <i>An edit waits for the flow to confirm it</i> the cell
   stays pending until you send <code>msg.edit</code> (see Inputs); without it the value is saved at once and the flow only
-  receives the edit. A pending edit that gets no answer within <i>Give up after</i> seconds (60 by default, 0 = never) is dropped:
-  the cell goes back to its value, nothing is saved and the person who edited sees <i>The flow did not answer</i>; a late
+  receives the edit. A pending edit that gets no answer within <i>Give up after</i> seconds (60 for a new table, 0 = never; a table made
+  before the option keeps waiting for ever) is dropped: the cell goes back to its value, nothing is saved, the person who
+  edited sees <i>The flow did not answer</i> and the flow gets the edit again with <code>msg.edit = 'expired'</code>; a late
   <code>msg.edit</code> is ignored. A browser that disconnects keeps its pending edits until then, and when it connects again it
   learns which of them the server still holds (after a restart or a deploy none, and its cells are free again). While edits wait
   the node status shows <i>N edits waiting</i>, yellow near the limit of 1000. A saved value replaces the row on the server and in every browser. <i>Edit roles</i> (comma-separated)

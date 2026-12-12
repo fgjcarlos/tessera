@@ -984,11 +984,13 @@ module.exports = function (RED) {
   const pendingKey = (column, row) => `${column}\u0000${row}`;
   const PENDING_MAX = 1000; // edits waiting for the flow, per table
   const PENDING_WARN = PENDING_MAX * 0.8; // the node status turns yellow from here
-  // #336: seconds an edit waits for the flow: 60 by default, 0 = never; anything that is not a number >= 0 is the default
+  // #336: seconds an edit waits for the flow, 0 = never. A node without the field (made before the option) never gives
+  // up, as it always did; a field that is not a number >= 0 is 60, the default the editor offers a new node.
   const CONFIRM_DEFAULT = 60;
   const CONFIRM_MAX = 86400;
   function confirmMs(c) {
     const v = c.confirmTimeout;
+    if (v === undefined) return 0;
     const n = typeof v === 'number' || (typeof v === 'string' && v.trim()) ? Number(v) : NaN;
     const secs = Number.isFinite(n) && n >= 0 ? Math.min(n, CONFIRM_MAX) : CONFIRM_DEFAULT;
     return secs > 0 ? Math.max(1, Math.round(secs * 1000)) : 0; // only 0 is never: a tiny positive value is 1 ms
@@ -1064,6 +1066,12 @@ module.exports = function (RED) {
           status: 'rejected',
           reason: 'The flow did not answer',
         });
+        try {
+          // the flow too, with what it got as 'pending' (the editor's `_client`, even if that browser has left)
+          w.emit({ row: p.row, column: p.column, value: p.value }, p.clientId, { edit: 'expired', _client: p.ref });
+        } catch (err) {
+          w.node.error(err); // a timer is outside any input handler: a failure here must not crash the runtime
+        }
       }, ms);
       p.timer.unref();
     }
@@ -1133,7 +1141,15 @@ module.exports = function (RED) {
       if (old && old.clientId !== clientId && hub.clients.has(old.clientId) && w.state.ids.includes(old.id))
         return refuse('A change to this cell is waiting for confirmation');
       if (!old && (w.pending?.size ?? 0) >= PENDING_MAX) return refuse('Too many edits are waiting for the flow');
-      holdPending(w, key, { id, row, column: col.key, value: checked.value, clientId, user: userOf(clientId) });
+      holdPending(w, key, {
+        id,
+        row,
+        column: col.key,
+        value: checked.value,
+        clientId,
+        user: userOf(clientId),
+        ref: hub.clientRef(clientId),
+      });
       w.emit(payload, clientId, { edit: 'pending' });
       return;
     }

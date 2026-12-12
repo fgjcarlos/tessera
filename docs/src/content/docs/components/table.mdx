@@ -104,7 +104,7 @@ export const many = Array.from({ length: 1000 }, (_, i) => ({
 | `exportable` | boolean | `true` | Show the *Export as CSV* button in the header |
 | `emptyText` | string | `No rows yet` | Shown when there are no rows |
 | `actions` | array | none | Row action buttons: `{ name, label, icon, color, confirm }` — see [Row actions](#row-actions) |
-| `confirmTimeout` | number | `60` | Node setting, not `msg.ui`: seconds an edit waits for the flow when `confirm` is on (0 = no limit), see [Edits nobody answers](#edits-nobody-answers) |
+| `confirmTimeout` | number | `60` (new nodes) | Node setting, not `msg.ui`: seconds an edit waits for the flow when `confirm` is on (0 = no limit; a table made before the option has none), see [Edits nobody answers](#edits-nobody-answers) |
 | `addRow` | boolean | `false` | An **Add** button in the header opens a form for a new row, see [Adding and deleting rows](#adding-and-deleting-rows) |
 | `addLabel` | string | `Add` | Text of that button (40 characters) |
 | `deleteRow` | boolean | `false` | A delete button, with a confirmation, in the action column |
@@ -163,7 +163,7 @@ Tick **editable** on a column (or set `editable: true` in `msg.ui.columns`) and 
 { payload: { row: 'A-101', column: 'qty', value: 48 }, topic: 'batch-edit', edit: 'pending', _client: { id: 'c7f…', user: { name: 'ana', roles: ['ops'] } } }
 ```
 
-`row` is the value of the **Row key** column (`rowKey`, e.g. `sku`). Without one, `row` is the **index** of the row in the rows the server keeps: if your flow reorders or replaces the data between the moment the person sees it and the edit, the index can point to another row, so give the table a key when the rows have one. A row with no key, or a key shared by two rows, cannot be edited and the person is told why. `value` is typed: a number for a number column, the option's value for a select. `msg.edit` is `'pending'` when the flow must answer and `'saved'` when it need not.
+`row` is the value of the **Row key** column (`rowKey`, e.g. `sku`). Without one, `row` is the **index** of the row in the rows the server keeps: if your flow reorders or replaces the data between the moment the person sees it and the edit, the index can point to another row, so give the table a key when the rows have one. A row with no key, or a key shared by two rows, cannot be edited and the person is told why. `value` is typed: a number for a number column, the option's value for a select. `msg.edit` is `'pending'` when the flow must answer, `'saved'` when it need not and `'expired'` when the flow did not answer in time (see [Edits nobody answers](#edits-nobody-answers)).
 
 ### Pending, saved, rejected
 
@@ -181,11 +181,12 @@ Tick **editable** on a column (or set `editable: true` in `msg.ui.columns`) and 
 
 ### Edits nobody answers
 
-A pending edit does not wait for ever. **Give up after** (`confirmTimeout`) is the number of seconds the flow has to answer: **60** by default, **0** to wait without limit (a value that is not a number, or is negative, is the default; the most is 86400, a day). When it runs out:
+A pending edit does not wait for ever. **Give up after** (`confirmTimeout`) is the number of seconds the flow has to answer: **60** for a new table, **0** to wait without limit (a value that is not a number, or is negative, is 60; the most is 86400, a day). **Existing tables keep waiting for ever**: a table saved before this option has no value, which means 0, and its dialog shows 0; only new tables give up after 60 s. When it runs out:
 
 - the cell goes back to its value and nothing is stored;
 - the browser that edited sees *rejected: The flow did not answer* (the same message path as a `reject`; no other browser hears of it);
-- a `confirm` or `reject` that arrives afterwards finds nothing waiting and is ignored.
+- your flow gets the edit once more, to know it is over: the same message as the `'pending'` one (`payload`, `topic`, `_client` of the person who edited, even if that browser has left) with `msg.edit = 'expired'`;
+- a `confirm` or `reject` that arrives afterwards finds nothing waiting and is **ignored**: do not count on a `confirm` sent after `'expired'` to save the value. Send the new value as rows if the flow still wants it.
 
 A browser that **disconnects keeps its pending edits**: a short network cut loses nothing, and the flow can still confirm them (the value then reaches every browser). They wait for the same time as any other, so a flow that never answers cannot fill the table's 1000 places with edits of browsers that left. When a browser connects again, and after every deploy, the server tells it which of its cells it still holds as pending, with no new WebSocket message type: any other connection of the same user (a socket the server still holds although the browser has left it, or another tab) hands its edits over to the new one, which picks up only the cells it has pending itself, and the answer reaches it. The user is the one of the login: **on a dashboard without login every browser is the same user**, so a browser that has the cell pending itself may pick up the answer of an edit that another browser made. Only the answer is routed: the value and the cell stay those of the editor. A cell the server no longer holds (after a restart or a deploy of the table, or when an answer was lost on the way) is freed and shows *rejected: The edit was lost*, so it is never stuck *waiting for confirmation*.
 
