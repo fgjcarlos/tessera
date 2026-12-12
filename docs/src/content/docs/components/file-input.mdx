@@ -60,7 +60,7 @@ The server checks **everything again**; the browser only saves a round trip.
 
 A file whose extension is not in the node's list, or whose content does not match its extension, is refused with the reason and **is not kept**. Extensions with no check here (`exe`, `html`, `svg`, `js`…) can't be allowed: list only what your flow can handle.
 
-The size is checked at three points: the browser (before sending), the request for a token (the size announced) and the stream itself, which stops at the announced size, so a lying client never makes the server buffer or store more than the limit. A file cut off half way (the browser closed, the network dropped) is deleted.
+The size is checked at three points: the browser (before sending), the request for a token (the size announced) and the stream itself, which stops at the announced size, so a lying client never makes the server buffer or store more than the limit. A file cut off half way (the browser closed, the network dropped) is deleted as soon as the connection ends, and so is the one that was being written when the disk failed. If Node-RED itself stops in the middle of an upload, the temp file (`.tmp-` and 16 hexadecimal characters, in the folder of the node) is removed the next time the node starts, once it is more than an hour old; nothing else in the folder is touched.
 
 ## Users and roles
 
@@ -80,13 +80,15 @@ What the server enforces:
 
 - **No path from the browser.** The folder is the node's; the file name is generated (`<cleaned name>-<8 random hex>.<extension>`, the letters and digits of the media library's strict name rule), so `../`, absolute paths, Unicode tricks, reserved device names, NUL characters and very long names never reach the disk, and two uploads never collide.
 - **The folder stays inside the user directory.** An absolute path, `..`, a drive or a UNC path is refused when the node starts (the node shows the error) and at every upload. A **symbolic link** anywhere on the folder's path is refused, so nothing can be redirected: to keep the files on another disk, mount the disk **at the real folder** (a mount point is not a link) instead of linking it.
-- **Limits per browser:** at most 4 tokens waiting and 2 uploads at once; one more is refused and the token is kept.
+- **Limits:** at most **4 tokens waiting per browser**, **2 uploads running at once per browser** and **500 tokens waiting in all** (the pool is shared by every browser and every upload widget). A request over a limit is refused and, for the running uploads, the token is kept. A browser's tokens are released the moment it disconnects, and a token is released when the operator cancels before the upload starts, so one visitor cannot hold the pool for the 60 seconds a token lives.
+- **A browser that goes away is not an error:** it frees its slot and its temp file, and nothing is logged as a fault of the node.
 - **Errors are plain:** a full disk or a failed write deletes the partial file and tells the operator *The disk is full* or *The file could not be saved*. Neither the file's contents nor its name are ever logged.
 
 What you must still do:
 
 - **The disk is yours.** Files stay until a flow or you delete them. Put a limit on what the flow keeps, and watch the free space: a few allowed operators can still fill a small disk.
 - **Treat the content as untrusted.** The checks make sure a `.csv` is text and a `.png` is a PNG, not that the text is a safe CSV for your spreadsheet or that the PDF is harmless. Scan or convert files before other people open them.
+- **Do not read the upload with a body parser.** The route needs the raw request. If an `httpNodeMiddleware` (for example `express.json()`) reads the body of every request, the upload is refused with *The upload was already read by another middleware* and nothing is saved: make the middleware skip `POST /<path>/upload`.
 - **Put Node-RED behind the usual protections** when it is reachable beyond the plant network: `httpNodeAuth` or a reverse proxy with the user, and a request size limit at the proxy at least as large as `maxSize`.
 - **Keep the list of extensions short**, and the roles narrow.
 

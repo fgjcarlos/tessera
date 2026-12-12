@@ -10,6 +10,7 @@ const fsp = fs.promises;
 const os = require('node:os');
 const path = require('node:path');
 const http = require('node:http');
+const net = require('node:net');
 const express = require('express');
 const { EventEmitter } = require('node:events');
 const WebSocket = require('ws');
@@ -32,6 +33,8 @@ const settings = {
 
 function fakeRED() {
   const app = express(); // no body parser and no static server: what the hub mounts is all there is
+  // ...but a body parser that someone put in front (httpNodeMiddleware): only a request that asks for it, so the others are raw
+  app.use((req, res, next) => (req.headers['x-consume'] ? express.json()(req, res, next) : next()));
   server = http.createServer(app);
   const log =
     (kind) =>
@@ -207,6 +210,7 @@ before(async () => {
 
 after(async () => {
   for (const ws of sockets) ws.terminate();
+  server.closeAllConnections(); // a request a test left hanging must not keep the suite open
   await new Promise((r) => server.close(r));
   await fsp.rm(path.dirname(userDir), { recursive: true, force: true });
 });
@@ -744,4 +748,199 @@ test('preservation: init carries the widget as a stateless def with only hints, 
     }
   }
   await nothingWritten();
+});
+
+// ---------------------------------------------------------------------------------------------------------------- fix round
+/** Send the headers of an upload (a valid token, the announced length) and drop the connection before any body. */
+function rawAbort(token, size) {
+  return new Promise((resolve) => {
+    const s = net.connect(port, '127.0.0.1', () =>
+      s.write(
+        `POST /tessera/upload HTTP/1.1\r\nHost: x\r\nx-tessera-token: ${token}\r\ncontent-length: ${size}\r\n\r\n`,
+        () => (s.destroy(), resolve()),
+      ),
+    );
+    s.on('error', () => {});
+  });
+}
+const fds = () => {
+  try {
+    return fs.readdirSync('/proc/self/fd').length;
+  } catch {
+    return null; // not Linux: the file checks still run
+  }
+};
+const temps = async (node) => (await walk(dirOf(node))).filter((f) => f.startsWith('.tmp-'));
+const errorsLogged = () => logs.filter((l) => l[0] === 'error').length;
+
+test('S3: browsers that drop right after the headers leave no temp file, no open file and no stuck slot', async () => {
+  const fi = fileInput();
+  const errors = errorsLogged();
+  const browsers = await Promise.all(Array.from({ length: 30 }, () => connect()));
+  const tokens = await Promise.all(browsers.map((ws) => ticket(ws, fi, 'a.csv', 1000)));
+  const open = fds();
+  await Promise.all(tokens.map((t) => rawAbort(t.token, 1000)));
+  await sleep(500);
+  assert.deepEqual(await temps(fi), [], 'no .tmp file');
+  if (open !== null) assert.ok(fds() <= open + 2, `file descriptors: ${open} before, ${fds()} after`);
+  assert.equal(errorsLogged(), errors, 'a client that goes away is not an error of the node');
+  assert.equal(fi.sent.length, 0);
+});
+
+test('S3 S6: aborts before the body do not use up the slots of a browser: the next upload is accepted', async () => {
+  const fi = fileInput();
+  const ws = await connect();
+  for (let i = 0; i < 10; i++) await rawAbort((await ticket(ws, fi, 'a.csv', 1000)).token, 1000);
+  await sleep(300);
+  const t = await ticket(ws, fi, 'ok.csv', CSV.length);
+  assert.equal((await post(t.token, CSV)).status, 201);
+  assert.deepEqual(await temps(fi), []);
+});
+
+test('S6: a body that something upstream already read is an error answer, not a hang; the slot is free and nothing is left', async () => {
+  const fi = fileInput();
+  const ws = await connect();
+  const json = Buffer.from('{"a":1}');
+  for (let i = 0; i < 3; i++) {
+    // 3 > the 2 uploads at once: a slot that stayed taken would answer 429
+    const t = await ticket(ws, fi, 'a.json', json.length);
+    const r = await Promise.race([
+      post(t.token, json, { headers: { 'x-consume': '1', 'content-type': 'application/json' } }),
+      sleep(2000).then(() => 'hang'),
+    ]);
+    assert.notEqual(r, 'hang');
+    assert.equal(r.status, 500);
+    assert.match(r.json.error, /body parser|already read/);
+  }
+  assert.deepEqual(await temps(fi), []);
+  assert.equal(fi.sent.length, 0);
+  const t = await ticket(ws, fi, 'ok.json', json.length);
+  assert.equal((await post(t.token, json)).status, 201);
+});
+
+test('S6: the tickets of a browser that goes away are released at once, and only its own', async () => {
+  const fi = fileInput();
+  const mine = await connect();
+  const kept = await ticket(mine, fi, 'keep.csv', CSV.length);
+  // use up the pool of tickets (500) with browsers that ask for 4 each
+  const gone = [];
+  for (;;) {
+    const ws = await connect();
+    const answers = await Promise.all([1, 2, 3, 4].map((i) => ticket(ws, fi, `f${i}.csv`, 8)));
+    if (!answers[0].token) {
+      ws.terminate();
+      break;
+    }
+    gone.push(ws);
+  }
+  const late = await connect();
+  assert.equal((await ticket(late, fi, 'a.csv', 8)).token, undefined, 'the pool is used up');
+  for (const ws of gone) ws.terminate();
+  await waitFor(() => gone.every((ws) => !hub.clients.has(ws.clientId)));
+  assert.ok((await ticket(late, fi, 'a.csv', 8)).token, 'a new browser gets a ticket the moment the others are gone');
+  assert.equal((await post(kept.token, CSV)).status, 201, 'the ticket of a browser that stayed is untouched');
+});
+
+test('S6: a cancel with the req of a ticket releases that ticket (and only for the browser that asked for it)', async () => {
+  const fi = fileInput();
+  const ws = await connect();
+  const other = await connect();
+  const first = await ticket(ws, fi, 'a.csv', 8);
+  for (let i = 0; i < 3; i++) await ticket(ws, fi, 'a.csv', 8);
+  assert.equal((await ticket(ws, fi, 'a.csv', 8)).token, undefined, '4 tickets are the most');
+  other.send(JSON.stringify({ t: 'event', id: fi.id, event: 'cancel', value: { req: first.req } }));
+  ws.send(JSON.stringify({ t: 'event', id: fi.id, event: 'cancel', value: { req: 'x' } })); // not a ticket
+  assert.equal(
+    (await ticket(ws, fi, 'a.csv', 8)).token,
+    undefined,
+    'the cancel of another browser or a bad one does nothing',
+  );
+  ws.send(JSON.stringify({ t: 'event', id: fi.id, event: 'cancel', value: { req: first.req } }));
+  const again = await ticket(ws, fi, 'a.csv', 8);
+  assert.ok(again.token, 'now there is room');
+  assert.equal((await post(first.token, CSV)).status, 403, 'and the cancelled token is dead');
+});
+
+test('S6: a name over 255 characters says so, and a request number that is not an integer is refused', async () => {
+  const fi = fileInput();
+  const ws = await connect();
+  const r = await ticket(ws, fi, `${'x'.repeat(256)}.csv`, 8);
+  assert.equal(r.token, undefined);
+  assert.match(r.reason, /name is too long/);
+  assert.match((await ticket(ws, fi, '', 8)).reason, /Choose a file/);
+  for (const req of [1.5, '7', null, -0.5, 2 ** 60]) {
+    const before = ws.inbox.length;
+    ws.send(JSON.stringify({ t: 'event', id: fi.id, event: 'ticket', value: { req, name: 'a.csv', size: 8 } }));
+    await waitFor(() => ws.inbox.length > before);
+    const m = ws.inbox.slice(before).find((x) => x.props?.ticket);
+    assert.equal(m.props.ticket.token, undefined, String(req));
+    assert.match(m.props.ticket.reason, /request/i, String(req));
+  }
+  await nothingWritten();
+});
+
+test('S3: at start a node removes the temp files of a crash (older than an hour, exact name, not a link) in its own folder', async (t) => {
+  const old = new Date(Date.now() - 2 * 3600e3);
+  const hex = (c) => `.tmp-${c.repeat(16)}`;
+  const zone = path.join(userDir, 'sweep', 'zone');
+  await fsp.mkdir(zone, { recursive: true });
+  const victim = path.join(outside, 'victim');
+  await fsp.writeFile(victim, 'x');
+  await fsp.utimes(victim, old, old);
+  const write = async (name, date) => {
+    await fsp.writeFile(path.join(zone, name), 'x');
+    await fsp.utimes(path.join(zone, name), date, date);
+  };
+  await write(hex('a'), old); // stale: goes
+  await write(hex('b'), new Date()); // fresh: an upload may be writing it
+  await write('.tmp-notmine', old); // not the pattern
+  await write('keep.csv', old); // not a temp file
+  await fsp.symlink(victim, path.join(zone, hex('c'))); // a link with the name: never followed, never touched
+  await fsp.lutimes(path.join(zone, hex('c')), old, old);
+  // a folder that is a link is not swept either: the stale file behind it is somebody else's
+  await fsp.mkdir(path.join(userDir, 'sweep', 'real'));
+  await fsp.writeFile(path.join(userDir, 'sweep', 'real', hex('d')), 'x');
+  await fsp.utimes(path.join(userDir, 'sweep', 'real', hex('d')), old, old);
+  await fsp.symlink(path.join(userDir, 'sweep', 'real'), path.join(userDir, 'sweep', 'link'));
+  fileInput({ folder: 'sweep/zone' });
+  fileInput({ folder: 'sweep/link' });
+  const missing = fileInput(); // no folder yet: starting must not create one
+  await waitFor(async () => !(await walk(zone)).includes(hex('a')));
+  await sleep(100);
+  assert.deepEqual(await walk(zone), [hex('b'), hex('c'), 'keep.csv', '.tmp-notmine'].sort());
+  assert.equal(await fsp.readFile(victim, 'utf8'), 'x');
+  assert.deepEqual(await walk(path.join(userDir, 'sweep', 'real')), [hex('d')]);
+  assert.equal(fs.existsSync(dirOf(missing)), false);
+});
+
+test('S3: a file system without hard links (FAT, some network mounts) falls back to an exclusive copy and never overwrites', async () => {
+  const fi = fileInput();
+  const ws = await connect();
+  const realCopy = fsp.copyFile;
+  const calls = [];
+  mock.method(fsp, 'link', async () => {
+    throw Object.assign(new Error('operation not permitted'), { code: 'EPERM' });
+  });
+  mock.method(fsp, 'copyFile', async (...a) => {
+    calls.push(a);
+    if (calls.length === 1) throw Object.assign(new Error('exists'), { code: 'EEXIST' }); // a name taken: another one is tried
+    return realCopy.apply(fsp, a);
+  });
+  try {
+    const t = await ticket(ws, fi, 'a.csv', CSV.length);
+    const r = await post(t.token, CSV);
+    assert.equal(r.status, 201);
+    assert.equal(calls.length, 2);
+    assert.ok(
+      calls.every((c) => c[2] === fs.constants.COPYFILE_EXCL),
+      'exclusive: never over an existing file',
+    );
+    assert.notEqual(calls[0][1], calls[1][1]);
+  } finally {
+    mock.restoreAll();
+  }
+  const files = await walk(dirOf(fi));
+  assert.equal(files.length, 1, 'the temp name is gone');
+  assert.deepEqual(await fsp.readFile(path.join(dirOf(fi), files[0])), CSV);
+  assert.equal(fi.sent[0].payload.path, path.join(dirOf(fi), files[0]));
 });

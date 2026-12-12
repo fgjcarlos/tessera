@@ -328,6 +328,7 @@ function init(RED) {
     // Node-RED shutting down) leaves nothing running. `armBeat` starts it again with the next connection.
     dropClient(clientId) {
       hub.clients.delete(clientId);
+      hub.uploads?.release(clientId); // #288: its upload tickets are of no use to anybody else
       if (hub.clients.size) return;
       clearInterval(hub.beatTimer);
       hub.beatTimer = null;

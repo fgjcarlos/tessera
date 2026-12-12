@@ -234,6 +234,7 @@ module.exports = function (RED) {
     setup: (w) => hub.uploads.configure(w),
     event(ev, value, w, clientId) {
       if (ev === 'ticket') hub.uploads.ticket(w, clientId, value);
+      else if (ev === 'cancel') hub.uploads.cancel(w, clientId, value);
     },
   });
 };

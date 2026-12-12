@@ -23,6 +23,10 @@ const MAX_ACTIVE_CLIENT = 2; // uploads running at once, per browser
 const DEFAULT_EXTENSIONS = '.csv,.txt,.json,.pdf,.png,.jpg';
 const DEFAULT_MAX_MB = 10;
 const MAX_MB = 1024;
+const STALE_TMP_MS = 3600e3; // a temp file this old belongs to a crash, not to an upload
+const NO_LINK = new Set(['EPERM', 'ENOTSUP', 'EOPNOTSUPP', 'EXDEV', 'ENOSYS']); // file systems without hard links (FAT, some network mounts)
+const BODY_READ =
+  'The upload was already read by another middleware (a body parser in httpNodeMiddleware?): the upload route needs the raw request';
 const BASE_MAX = 48; // of the stored name; + "-" + 8 hex + "." + extension stays inside the media NAME_RE (64 + 5)
 
 const TEXT = {
@@ -114,7 +118,7 @@ function configOf(c, id) {
 const mb = (bytes) => `${+(bytes / 1048576).toFixed(2)} MB`;
 
 module.exports = function uploads(RED, hub, isOn) {
-  const tickets = new Map(); // hash(token) -> { w, client, name, size, expires }
+  const tickets = new Map(); // hash(token) -> { w, client, req, name, size, expires }
   const active = new Map(); // client id -> uploads running
   const api = { ttl: TTL_MS, configOf };
 
@@ -127,9 +131,22 @@ module.exports = function uploads(RED, hub, isOn) {
   api.configure = (w) => {
     w.upload = configOf(w.config, w.node.id);
     if (w.upload.error) w.node.status({ fill: 'red', shape: 'ring', text: w.upload.error });
+    else sweepTmp(w.upload.segs);
     w.node.on('close', () => {
       for (const [k, t] of tickets) if (t.w === w) tickets.delete(k);
     });
+  };
+
+  /** A browser went away: its tickets (and only its own) are of no use any more. Running uploads go on. */
+  api.release = (clientId) => {
+    for (const [k, t] of tickets) if (t.client === clientId) tickets.delete(k);
+  };
+
+  /** The `cancel` event { req }: the browser gave up before using that ticket. */
+  api.cancel = (w, clientId, value) => {
+    const req = value && value.req;
+    if (!Number.isSafeInteger(req)) return;
+    for (const [k, t] of tickets) if (t.client === clientId && t.w === w && t.req === req) tickets.delete(k);
   };
 
   // Why this browser may not upload to this widget now, or null: the page (checked by the hub already for an event, again
@@ -146,40 +163,60 @@ module.exports = function uploads(RED, hub, isOn) {
   /** The `ticket` event: { req, name, size } -> a per-client props answer { req, token } or { req, reason, role? }. */
   api.ticket = (w, clientId, value) => {
     const v = value && typeof value === 'object' ? value : {};
-    const req = Number.isSafeInteger(v.req) ? v.req : 0;
+    const req = Number.isSafeInteger(v.req) ? v.req : 0; // a request number that is no integer is refused, answered as 0
     const answer = (r) =>
       hub.deliver({ _client: { id: clientId } }, { t: 'props', id: w.node.id, props: { ticket: r } });
     const refuse = (reason, role) => answer({ req, reason, ...(role && { role: true }) });
     const why = denied(w, clientId);
     if (why) return refuse(...why);
+    if (!Number.isSafeInteger(v.req)) return refuse('The request is not valid');
     const cfg = w.upload;
     if (cfg.error) return refuse(cfg.error);
     const { name, size } = v;
-    if (typeof name !== 'string' || !name || name.length > 255 || !Number.isSafeInteger(size) || size < 1)
-      return refuse('Choose a file that is not empty');
+    if (typeof name !== 'string' || !name) return refuse('Choose a file');
+    if (name.length > 255) return refuse('The file name is too long (255 characters at most)');
+    if (!Number.isSafeInteger(size) || size < 1) return refuse('Choose a file that is not empty');
     if (!cfg.exts.includes(extOf(name))) return refuse(`Only ${cfg.exts.map((e) => `.${e}`).join(', ')} files`);
     if (size > cfg.max) return refuse(`The file is over ${mb(cfg.max)}`);
     sweep();
     const mine = [...tickets.values()].filter((t) => t.client === clientId).length;
     if (mine >= MAX_TICKETS_CLIENT || tickets.size >= MAX_TICKETS) return refuse('Too many uploads at once: try again');
     const token = crypto.randomBytes(32).toString('base64url');
-    tickets.set(hash(token), { w, client: clientId, name, size, expires: Date.now() + api.ttl });
+    tickets.set(hash(token), { w, client: clientId, req, name, size, expires: Date.now() + api.ttl });
     answer({ req, token });
   };
 
   // The folder under userDir, created on demand. A symlink anywhere on the way down is refused: the folder must be where it
   // says it is (a mount point is a symlink: point the folder at it with a real directory, see the docs).
-  async function folder(segs) {
+  async function folder(segs, create = true) {
     const userDir = RED.settings && RED.settings.userDir;
     if (!userDir) throw httpError(500, 'settings.userDir is not set: no place for the files');
     let dir = path.resolve(userDir);
     for (const seg of segs) {
       dir = path.join(dir, seg);
       const st = await fs.promises.lstat(dir).catch((err) => (err.code === 'ENOENT' ? null : Promise.reject(err)));
+      if (!st && !create) return null;
       if (!st) await fs.promises.mkdir(dir).catch((err) => (err.code === 'EEXIST' ? null : Promise.reject(err)));
       if (st && (st.isSymbolicLink() || !st.isDirectory())) throw httpError(500, 'The upload folder is not usable');
     }
     return dir;
+  }
+
+  // At start: the temp files an earlier crash left in this node's folder (exact name, a plain file, older than an hour).
+  // A folder that does not exist is not created, a link on its way is not followed, and every error is ignored.
+  async function sweepTmp(segs) {
+    try {
+      const dir = await folder(segs, false);
+      if (!dir) return;
+      for (const e of await fs.promises.readdir(dir, { withFileTypes: true })) {
+        if (!e.isFile() || !/^\.tmp-[0-9a-f]{16}$/.test(e.name)) continue;
+        const file = path.join(dir, e.name);
+        const st = await fs.promises.lstat(file);
+        if (st.isFile() && Date.now() - st.mtimeMs > STALE_TMP_MS) await fs.promises.unlink(file);
+      }
+    } catch {
+      // nothing to sweep, or not ours to touch
+    }
   }
 
   // Stream the body into `fh`: at most `size` bytes, the content checked as it arrives, and a request that stops
@@ -187,6 +224,11 @@ module.exports = function uploads(RED, hub, isOn) {
   function receive(req, fh, size, ext) {
     const { kind } = TYPES[ext];
     const refuseContent = () => httpError(415, `The content of the file is not a valid .${ext}`);
+    const interrupted = () => httpError(400, 'The upload was interrupted');
+    // The request may have been read or dropped while the folder and the file were being opened: its events are gone then,
+    // and waiting for them would never end.
+    if (req.readableEnded || req.readableDidRead) return Promise.reject(httpError(500, BODY_READ));
+    if (req.destroyed) return Promise.reject(interrupted());
     return new Promise((resolve, reject) => {
       let got = 0;
       let head = Buffer.alloc(0);
@@ -236,9 +278,34 @@ module.exports = function uploads(RED, hub, isOn) {
           finish(got === size ? null : httpError(400, 'The file is smaller than announced'), got);
         }, finish),
       );
-      req.on('error', (err) => finish(err));
-      req.on('close', () => req.complete || finish(httpError(400, 'The upload was interrupted')));
+      req.on('error', () => finish(interrupted())); // ECONNRESET: the browser went away, not a fault of the node
+      req.on('close', () => req.readableEnded || finish(interrupted()));
     });
+  }
+
+  // The final name: a hard link is atomic and exclusive, like the media library's save, so an existing name is never
+  // overwritten. Where links are not possible (FAT, some network mounts) the same with an exclusive copy.
+  async function place(tmp, dir, original, ext) {
+    let copy = false;
+    for (let i = 0; i < 8; i++) {
+      const name = `${storedBase(original)}-${crypto.randomBytes(4).toString('hex')}.${ext}`;
+      if (!NAME_RE.test(name)) throw httpError(500, 'The file could not be saved');
+      const dest = path.join(dir, name);
+      try {
+        if (copy) await fs.promises.copyFile(tmp, dest, fs.constants.COPYFILE_EXCL);
+        else await fs.promises.link(tmp, dest);
+        return dest;
+      } catch (err) {
+        if (err.code === 'EEXIST') continue; // not ours: never touched
+        if (!copy && NO_LINK.has(err.code)) {
+          copy = true;
+          continue;
+        }
+        if (copy) await fs.promises.unlink(dest).catch(() => {}); // a copy that stopped half way is ours
+        throw err;
+      }
+    }
+    throw httpError(500, 'The file could not be saved');
   }
 
   /** POST /<path>/upload, mounted by the hub for every dashboard path. `entry` is the dashboard that owns the path. */
@@ -250,6 +317,7 @@ module.exports = function uploads(RED, hub, isOn) {
       if (!req.readableEnded) res.set('Connection', 'close').on('finish', () => req.destroy());
       res.status(status).json(error ? { error } : body);
     };
+    req.on('error', () => {}); // a browser that goes away is seen by receive(); this only keeps the event from being thrown
     const token = req.get('x-tessera-token');
     sweep();
     const key = typeof token === 'string' && token.length <= 128 ? hash(token) : '';
@@ -265,6 +333,7 @@ module.exports = function uploads(RED, hub, isOn) {
     if (cfg.error) return send(500, cfg.error);
     const length = req.headers['content-length'];
     if (length !== undefined && Number(length) !== t.size) return send(400, 'The size of the file changed');
+    if (req.readableEnded || req.readableDidRead) return send(500, BODY_READ);
 
     active.set(t.client, (active.get(t.client) || 0) + 1);
     let tmp;
@@ -278,18 +347,7 @@ module.exports = function uploads(RED, hub, isOn) {
       const size = await receive(req, fh, t.size, ext);
       await fh.close();
       fh = null;
-      // A hard link is atomic and exclusive, like the media library's save: an existing name is never overwritten.
-      let file;
-      for (let i = 0; !file; i++) {
-        const name = `${storedBase(t.name)}-${crypto.randomBytes(4).toString('hex')}.${ext}`;
-        if (!NAME_RE.test(name)) throw httpError(500, 'The file could not be saved');
-        try {
-          await fs.promises.link(tmp, path.join(dir, name));
-          file = path.join(dir, name);
-        } catch (err) {
-          if (err.code !== 'EEXIST' || i > 4) throw err;
-        }
-      }
+      const file = await place(tmp, dir, t.name, ext);
       const out = { path: file, size, type: TYPES[ext].mime, name: shownName(t.name) };
       try {
         w.emit(out, t.client);

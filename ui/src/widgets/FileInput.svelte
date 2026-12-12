@@ -51,7 +51,10 @@
     if (simulated()) return simulate();
     seq++;
     emit(w.id, 'ticket', { req: seq, name: f.name, size: f.size });
-    timer = setTimeout(() => fail('The server did not answer: try again'), 10000);
+    timer = setTimeout(() => {
+      emit(w.id, 'cancel', { req: seq }); // an answer that comes late is of no use: its ticket is released
+      fail('The server did not answer: try again');
+    }, 10000);
   }
 
   function simulate() {
@@ -100,6 +103,7 @@
   function cancel() {
     clearTimeout(timer);
     clearInterval(timer);
+    if (phase === 'asking' && !simulated()) emit(w.id, 'cancel', { req: seq }); // the ticket is not going to be used
     xhr?.abort();
     phase = 'idle';
     message = 'Cancelled';
