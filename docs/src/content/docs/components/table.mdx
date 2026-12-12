@@ -103,6 +103,7 @@ export const many = Array.from({ length: 1000 }, (_, i) => ({
 | `clickable` | boolean | `true` | Send the row when clicked (or Enter on a focused row) |
 | `exportable` | boolean | `true` | Show the *Export as CSV* button in the header |
 | `emptyText` | string | `No rows yet` | Shown when there are no rows |
+| `actions` | array | none | Row action buttons: `{ name, label, icon, color, confirm }` — see [Row actions](#row-actions) |
 
 Columns:
 
@@ -129,6 +130,7 @@ msg.payload = { time: Date.now(), message: 'Started' };                   // app
 msg.payload = [];                                                         // clear, in any mode
 msg.ui = { mode: 'append' };                                              // switch mode
 msg.ui = { columns: [{ key: 'batch' }, { key: 'units', format: 'number' }] };
+msg.ui = { actions: [{ name: 'stop', icon: 'square', color: 'danger' }] };   // row actions, cleaned like the node's
 ```
 
 In append mode only the new rows travel to the browsers, not the whole table.
@@ -180,6 +182,78 @@ The flow stays the source of truth: a later message with `msg.payload` replaces 
 ### CSV
 
 The **CSV export** includes the edits that are still waiting for the flow, as the table shows them. A rejected edit is not in the file (the old value is).
+
+## Row actions
+
+Add **Row actions** in the node's dialog (`actions`) and every row gets a button per action, in a last column: restart this line, acknowledge this order, open its details. A table with no actions behaves exactly as before.
+
+export const lines = [
+  { id: 'L-1', line: 'Line 1', status: 'running', _actions: { start: 'hidden' } },
+  { id: 'L-2', line: 'Line 2', status: 'hold', _actions: { stop: 'disabled' } },
+  { id: 'L-3', line: 'Line 3', status: 'running', _actions: { start: 'hidden' } },
+  { id: 'L-4', line: 'Line 4', status: 'done', _actions: { start: 'hidden', stop: 'hidden' } },
+];
+
+<Demo
+  client:only="svelte"
+  type="table"
+  height={3}
+  width={760}
+  props={{
+    label: 'Lines',
+    icon: 'factory',
+    clickable: false,
+    columns: [
+      { key: 'line', title: 'Line' },
+      { key: 'status', title: 'Status', format: 'badge', width: 120 },
+    ],
+    actions: [
+      { name: 'start', label: 'Start', icon: 'play', color: 'success', confirm: '' },
+      { name: 'stop', label: 'Stop', icon: 'square', color: 'danger', confirm: 'Stop this line?' },
+    ],
+  }}
+  state={{ rows: lines }}
+/>
+
+| Field | Description |
+|---|---|
+| `name` | What the flow receives as `action`. Required, unique in the table, 60 characters at most |
+| `label` | The button's tooltip and its name for screen readers (defaults to the name, 40 characters). A button with no icon shows it as text |
+| `icon` | A [Lucide](https://lucide.dev/icons) name (`play`, `rotate-ccw`); anything else shows no icon |
+| `color` | `neutral` (default) · `accent` · `success` · `warning` · `danger`. A color is a theme token, never free CSS |
+| `confirm` | Optional text. With it the button turns, in the row, into the text with **Yes** and **No**; without it the action runs at once |
+
+Entries that are not valid (no name, a name already taken, not an object) are dropped, and at most 8 actions are kept.
+
+### The message to your flow
+
+```js
+{ payload: { action: 'restart', row: 'L-2' }, action: 'restart', topic: 'line-action', _client: { id: 'c7f…', user: { name: 'ana', roles: ['ops'] } } }
+```
+
+`row` is the value of the **Row key** column, or the **index** of the row without one, exactly as for an [edit](#the-message-to-your-flow) (same warning: give the table a key). The row's data is not in the message: look it up by its key, or keep the rows in your flow as the example does. `msg.action` repeats the name so a *switch* node can route on it. There is no pending state: the table changes only when your flow sends new rows (or `msg.ui`). An action message sent back to the table's input is data like any other `msg.payload` object.
+
+### Hiding or disabling a button per row
+
+The rows say which buttons they show, with the `_actions` property:
+
+```js
+msg.payload = [
+  { id: 'L-1', status: 'running', _actions: { start: 'hidden' } },                 // no Start on this row
+  { id: 'L-2', status: 'hold',    _actions: { stop: 'disabled' } },                // Stop is shown but off
+  { id: 'L-3', status: 'running' },                                                // every action is available
+];
+```
+
+A `'hidden'` button is not drawn; a `'disabled'` one is drawn faded with a dashed border and does nothing (its tooltip says it is not available). Any other value, a name that is not an action and a row without `_actions` leave the button available. `_actions` is not a column and is not in the CSV export. **The server enforces it**: an action the row hides or disables, an action that is not configured, or a row that is no longer there is refused — nothing reaches your flow and the person who clicked is told why, so a browser cannot send what the data does not allow. When your flow replaces the rows, the buttons follow the new data; a confirmation that was open is closed.
+
+### Confirmation and keyboard
+
+With a `confirm` text the confirmation is **inline in the row**, over its last cells: *"Stop this line?"* **Yes** **No**. The focus starts on **No** (the safe answer); Tab and Shift+Tab move between the two, **Enter** answers, **Esc** is *No* and puts the focus back on the button, and so does clicking elsewhere. Every button has the label as its accessible name and tooltip, so the whole column works with the keyboard and a screen reader: Tab to a button, Enter or Space to use it. A button that was just used shows a check mark for a moment so a second click does not send twice.
+
+### Who may use them
+
+The same **Edit roles** as editing (`editRoles`, empty = anyone who sees the page) are checked on the server with the user of the [users and roles](/tessera/guides/users-and-roles/) feature. A browser without the role is refused with *You need the role ops*, nothing is sent and it is the only one told; it then shows the table without buttons until the page is reloaded. Roles that name nobody (`, ,`) show no buttons at all.
 
 ## Export as CSV
 

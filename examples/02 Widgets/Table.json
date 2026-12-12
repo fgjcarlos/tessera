@@ -2,7 +2,7 @@
   {
     "id": "ex_wtbl_tab",
     "type": "tab",
-    "label": "Table editing"
+    "label": "Table editing and actions"
   },
   {
     "id": "ex_wtbl_base",
@@ -137,6 +137,132 @@
     "statusType": "auto",
     "x": 700,
     "y": 120,
+    "wires": []
+  },
+  {
+    "id": "ex_wtbl_page2",
+    "type": "tessera-page",
+    "base": "ex_wtbl_base",
+    "title": "Table actions",
+    "path": "w-table-actions",
+    "order": 1,
+    "layout": "grid"
+  },
+  {
+    "id": "ex_wtbl_c2",
+    "type": "comment",
+    "z": "ex_wtbl_tab",
+    "name": "Table actions: a button per row, the flow decides",
+    "info": "## What this shows\nRow **action buttons** of a table (`tessera-table`, *Row actions* in its dialog).\n\n- Every row has a *Start* and a *Stop* button. *Stop* asks first: the button turns, in the row, into *Stop this batch?* with **Yes** and **No** (Esc is No).\n- A click leaves the node as `{ action, row }` (also `msg.action`), `row` being the value of the *Row key* column (`id`) and the node adding `_client`. The row's data is not sent: the function *the line* keeps the batches, changes the one that was named and sends all of them back to the table.\n- The data says which buttons a row shows: `_actions: { start: 'hidden', stop: 'disabled' }`. A running batch has no *Start* button, a batch on hold has *Stop* disabled, a done one has neither. The server refuses an action its row hides or disables, so a browser cannot send it either.\n- *Edit roles* (empty here) limits who may use the buttons; a browser that may not sees none.\n\nOpen `/tessera/#/w-table-actions`.",
+    "x": 340,
+    "y": 300,
+    "wires": []
+  },
+  {
+    "id": "ex_wtbl_load2",
+    "type": "inject",
+    "z": "ex_wtbl_tab",
+    "name": "load the batches (once, or click)",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": true,
+    "onceDelay": "0.5",
+    "topic": "",
+    "payload": "[{\"id\": \"B-301\", \"product\": \"Olive oil 1 L\", \"status\": \"running\"}, {\"id\": \"B-302\", \"product\": \"Olive oil 5 L\", \"status\": \"hold\"}, {\"id\": \"B-303\", \"product\": \"Sunflower 1 L\", \"status\": \"done\"}, {\"id\": \"B-304\", \"product\": \"Vinegar 0.5 L\", \"status\": \"hold\"}]",
+    "payloadType": "json",
+    "x": 160,
+    "y": 380,
+    "wires": [["ex_wtbl_line"]]
+  },
+  {
+    "id": "ex_wtbl_line",
+    "type": "function",
+    "z": "ex_wtbl_tab",
+    "name": "the line",
+    "func": "// The flow keeps the batches and decides what a button does; the table only shows what it is sent.\nconst actionsFor = (s) => (s === 'running' ? { start: 'hidden' } : s === 'hold' ? { stop: 'disabled' } : { start: 'hidden', stop: 'hidden' });\nlet rows = flow.get('batches');\nif (msg.action) {\n    // a button was used: { action, row } with row = the id\n    const r = (rows || []).find((x) => x.id === msg.payload.row);\n    if (!r) return null;\n    r.status = msg.action === 'start' ? 'running' : 'hold';\n} else {\n    rows = msg.payload;\n}\nrows.forEach((r) => (r._actions = actionsFor(r.status)));\nflow.set('batches', rows);\nreturn { payload: rows };",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 460,
+    "y": 380,
+    "wires": [["ex_wtbl_table2"]]
+  },
+  {
+    "id": "ex_wtbl_table2",
+    "type": "tessera-table",
+    "z": "ex_wtbl_tab",
+    "name": "",
+    "page": "ex_wtbl_page2",
+    "order": 0,
+    "width": 12,
+    "height": 4,
+    "region": "main",
+    "label": "Batches (Start and Stop)",
+    "topic": "batch-action",
+    "clickable": false,
+    "rowKey": "id",
+    "confirm": false,
+    "editRoles": "",
+    "actions": [
+      {
+        "name": "start",
+        "label": "Start",
+        "icon": "play",
+        "color": "success",
+        "confirm": ""
+      },
+      {
+        "name": "stop",
+        "label": "Stop",
+        "icon": "square",
+        "color": "danger",
+        "confirm": "Stop this batch?"
+      }
+    ],
+    "columns": [
+      {
+        "key": "id",
+        "title": "Batch",
+        "width": 100
+      },
+      {
+        "key": "product",
+        "title": "Product"
+      },
+      {
+        "key": "status",
+        "title": "Status",
+        "format": "badge",
+        "width": 130
+      }
+    ],
+    "x": 700,
+    "y": 380,
+    "wires": [["ex_wtbl_line", "ex_wtbl_dbg2"]]
+  },
+  {
+    "id": "ex_wtbl_dbg2",
+    "type": "debug",
+    "z": "ex_wtbl_tab",
+    "name": "actions",
+    "active": true,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "payload",
+    "targetType": "msg",
+    "statusVal": "",
+    "statusType": "auto",
+    "x": 920,
+    "y": 440,
     "wires": []
   }
 ]

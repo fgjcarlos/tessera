@@ -30,8 +30,18 @@
   const last = $derived(Math.min(shown.length, Math.ceil((scrollTop + viewH) / ROW) + OVERSCAN));
   const slice = $derived(shown.slice(first, last));
 
-  const template = $derived(cols.map((c) => (c.width ? `${c.width}px` : 'minmax(90px, 1fr)')).join(' ') || '1fr');
-  const minWidth = $derived(cols.reduce((n, c) => n + (c.width || 90), 0));
+  // #290 row action buttons: one more column at the end, its buttons in a lazy chunk (TableActions.svelte)
+  const actW = $derived(
+    (Array.isArray(p.actions) ? p.actions : []).reduce(
+      (n, a) => n + (a.icon ? 34 : 24 + String(a.label ?? '').length * 7) + 4,
+      12,
+    ),
+  );
+  const template = $derived(
+    (cols.map((c) => (c.width ? `${c.width}px` : 'minmax(90px, 1fr)')).join(' ') || '1fr') +
+      (actionsOn ? ` ${actW}px` : ''),
+  );
+  const minWidth = $derived(cols.reduce((n, c) => n + (c.width || 90), 0) + (actionsOn ? actW : 0));
 
   // A new search or sort starts from the top.
   let scroller = $state();
@@ -103,6 +113,9 @@
   let note = $state(null); // { text, error }: the last refusal or error, for screen readers too
   let denied = $state(false); // the server said this browser lacks the role: read-only from now on
   const canEdit = $derived(!denied && !layout.active && !devtools.mute && cols.some((c) => c.editable));
+  const actionsOn = $derived(
+    !denied && !layout.active && !devtools.mute && Array.isArray(p.actions) && p.actions.length > 0,
+  );
   const timers = new Set();
   $effect(() => () => timers.forEach(clearTimeout));
 
@@ -174,6 +187,25 @@
       }
       cells[key] = { state: 'rejected', reason: r.reason };
       note = { text: `${cols.find((c) => c.key === r.column)?.title ?? r.column}: ${r.reason}`, error: true };
+      if (r.role) denied = true;
+    });
+  });
+  // #290: the buttons' chunk loads when the table has actions; a click sends the row's server id and the action name
+  let Actions = $state(null);
+  $effect(() => {
+    if (actionsOn && !Actions)
+      import('./TableActions.svelte').then(
+        (m) => (Actions = m.default),
+        () => (note = { text: 'The action buttons did not load: reload the page', error: true }),
+      );
+  });
+  const runAction = (id, action) => emit(w.id, 'action', { id, action });
+  // the server refused an action (a per-client props message): said here, and read-only when the role is missing
+  $effect(() => {
+    const r = p.actionResult;
+    if (!r) return;
+    untrack(() => {
+      note = { text: `${p.actions?.find((a) => a.name === r.action)?.label ?? r.action}: ${r.reason}`, error: true };
       if (r.role) denied = true;
     });
   });
@@ -269,6 +301,7 @@
               </button>
             </div>
           {/each}
+          {#if actionsOn}<div role="columnheader" class="th"><span class="sr-only">Actions</span></div>{/if}
         </div>
         <div style:height="{first * ROW}px" aria-hidden="true"></div>
         {#each slice as i, k (ids[i])}
@@ -352,6 +385,11 @@
                 {/if}
               </div>
             {/each}
+            {#if actionsOn}
+              <div role="cell" class="td">
+                {#if Actions}<Actions actions={p.actions} row={rows[i]} id={ids[i]} onrun={runAction} />{/if}
+              </div>
+            {/if}
           </div>
         {/each}
         <div style:height="{(shown.length - last) * ROW}px" aria-hidden="true"></div>
@@ -496,6 +534,7 @@
     color: var(--accent);
   }
   .body {
+    position: relative;
     border-bottom: 1px solid var(--line);
     font-size: 13.5px;
   }

@@ -112,6 +112,7 @@
       rowKey: { value: '' },
       confirm: { value: false },
       editRoles: { value: '' },
+      actions: { value: [] },
       emptyText: { value: '' },
       uiIcon: { value: '' },
     },
@@ -176,6 +177,27 @@
         },
       });
       (this.columns || []).forEach(function (c) { $('#node-input-columns-list').editableList('addItem', c); });
+      // #290: row action buttons (the color is a token name, never CSS; the browser and the server clean the rest)
+      var actionColors = ['neutral', 'accent', 'success', 'warning', 'danger'];
+      $('#node-input-actions-list').css('min-height', '60px').editableList({
+        sortable: true,
+        removable: true,
+        addButton: 'action',
+        header: $('<div style="display:flex; gap:6px; padding:4px 8px 4px 28px; font-size:11px; opacity:.7">')
+          .append('<span style="width:20%">name (sent)</span><span style="width:20%">label</span><span style="width:20%">icon (lucide)</span><span style="width:14%">color</span><span>confirmation text</span>'),
+        addItem: function (row, i, a) {
+          a = a || {};
+          var wrap = $('<div style="display:flex; gap:6px; align-items:center">').appendTo(row);
+          $('<input type="text" class="act-name" placeholder="restart" style="width:20%">').val(a.name || '').appendTo(wrap);
+          $('<input type="text" class="act-label" placeholder="Restart" style="width:20%">').val(a.label || '').appendTo(wrap);
+          $('<input type="text" class="act-icon" placeholder="rotate-ccw" style="width:20%">').val(a.icon || '').appendTo(wrap);
+          var c = $('<select class="act-color" style="width:14%">').appendTo(wrap);
+          actionColors.forEach(function (x) { $('<option>').val(x).text(x).appendTo(c); });
+          c.val(actionColors.indexOf(a.color) >= 0 ? a.color : 'neutral');
+          $('<input type="text" class="act-confirm" placeholder="none: it runs at once" style="flex:1; min-width:0">').val(a.confirm || '').appendTo(wrap);
+        },
+      });
+      (this.actions || []).forEach(function (a) { $('#node-input-actions-list').editableList('addItem', a); });
     },
     oneditsave: function () {
       var columns = [];
@@ -208,6 +230,20 @@
         columns.push(col);
       });
       this.columns = columns;
+      var actions = [];
+      $('#node-input-actions-list').editableList('items').each(function () {
+        var r = $(this);
+        var name = r.find('.act-name').val().trim();
+        if (!name) return;
+        actions.push({
+          name: name,
+          label: r.find('.act-label').val().trim(),
+          icon: r.find('.act-icon').val().trim(),
+          color: r.find('.act-color').val(),
+          confirm: r.find('.act-confirm').val().trim(),
+        });
+      });
+      this.actions = actions;
     },
     oneditresize: function (size) {
       var rows = $('#dialog-form>div:not(.node-input-columns-row)');
@@ -466,7 +502,8 @@
   <div class="form-row"><label for="node-input-rowKey">Row key</label><input type="text" id="node-input-rowKey" placeholder="column that identifies a row (editing)"></div>
   <div class="form-row"><label>&nbsp;</label><label for="node-input-confirm" style="width:auto"><input type="checkbox" id="node-input-confirm" style="width:auto"> An edit waits for the flow to confirm it</label></div>
   <div class="form-row"><label for="node-input-editRoles">Edit roles</label><input type="text" id="node-input-editRoles" placeholder="empty: anyone who sees the page"></div>
-  <div class="form-tips" id="node-table-rowkey-tip" style="margin-bottom:8px">Editing applies to the columns ticked <i>editable</i>. Without a <b>Row key</b> an edit names the row by its <b>index</b>: if the flow reorders or replaces the data meanwhile, the edit can land on another row.</div>
+  <div class="form-row"><label style="width:100%">Row actions <small style="opacity:.7">— a button per row; edit roles apply</small></label><ol id="node-input-actions-list"></ol></div>
+  <div class="form-tips" id="node-table-rowkey-tip" style="margin-bottom:8px">Editing applies to the columns ticked <i>editable</i>. Without a <b>Row key</b> an edit or a row action names the row by its <b>index</b>: if the flow reorders or replaces the data meanwhile, it can land on another row.</div>
   <div class="form-row"><label for="node-input-topic">Topic</label><input type="text" id="node-input-topic"></div>
   <div data-tessera-rows></div>
 </script>
@@ -478,7 +515,7 @@
     <dt>payload <span class="property-type">array | object</span></dt>
     <dd>Rows as objects. In <i>replace</i> mode they replace the table; in <i>append</i> mode they are added (a single object adds one row). <code>[]</code> clears.</dd>
     <dt class="optional">ui <span class="property-type">object</span></dt>
-    <dd><code>{ mode: 'append' }</code> for this and later messages, <code>{ columns: [...] }</code>, <code>{ label }</code>…</dd>
+    <dd><code>{ mode: 'append' }</code> for this and later messages, <code>{ columns: [...] }</code>, <code>{ actions: [...] }</code> (the row actions, cleaned like the dialog's), <code>{ label }</code>…</dd>
     <dt class="optional">edit <span class="property-type">string | object</span></dt>
     <dd>Answers an edit that is waiting (<i>An edit waits for the flow to confirm it</i>): <code>'confirm'</code> saves it,
     <code>'reject'</code> reverts it. As an object, <code>{ action: 'confirm' | 'reject', row, column, reason }</code>;
@@ -494,6 +531,10 @@
     <dd><code>{ row, column, value }</code> when a cell is edited: <code>row</code> is the value of the <i>Row key</i> column
     (without one, the index of the row), <code>value</code> is typed (a number for a number column). <code>msg.edit</code> is
     <code>'pending'</code> (waiting for your answer) or <code>'saved'</code>.</dd>
+    <dt>payload <span class="property-type">object</span> (action)</dt>
+    <dd><code>{ action, row }</code> when a row action button is used: <code>action</code> is the action's <i>name</i> and
+    <code>row</code> the value of the <i>Row key</i> column (without one, the index of the row). <code>msg.action</code>
+    holds the name too, to route on it with a switch node. The row's data is not sent: look it up by its key.</dd>
     <dt>payload <span class="property-type">object</span> (export)</dt>
     <dd><code>{ widget, what: 'table', count, ts }</code> when the download button is used: the node id, the widget
     type, the number of rows written and the server time. <code>topic</code> is the node topic.</dd>
@@ -514,6 +555,15 @@
   stays pending until you send <code>msg.edit</code> (see Inputs); without it the value is saved at once and the flow only
   receives the edit. A saved value replaces the row on the server and in every browser. <i>Edit roles</i> (comma-separated)
   limits who may edit, like <i>Shelve roles</i> of the alarm rules node. The CSV export includes the edits that are still pending.</p>
+  <p><b>Row actions.</b> Each action adds a button to every row, in a last column: a <b>name</b> (what the flow receives),
+  a <b>label</b> (the tooltip and the screen reader name), a Lucide <b>icon</b>, a <b>color</b> (neutral, accent, success,
+  warning or danger) and an optional <b>confirmation text</b>: the button then turns, in the row, into the text with
+  <i>Yes</i> and <i>No</i> (Esc is No; the focus starts on No). A click sends <code>{ action, row }</code> to the output; nothing is
+  stored and the flow changes the data if needed. A row's data says which buttons it shows:
+  <code>_actions: { restart: 'hidden', stop: 'disabled' }</code> (any other value, or no entry, leaves the button available); the
+  server refuses an action its row hides or disables, an unknown action and an unknown row. <i>Edit roles</i> limits who may use the
+  buttons too; a browser that may not sees no buttons. New rows while a confirmation is open close it.
+  <code>_actions</code> is not a column and is not in the CSV.</p>
 </script>
 
 <script type="text/html" data-template-name="tessera-alarms">

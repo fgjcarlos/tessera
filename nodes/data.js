@@ -9,6 +9,7 @@ const historyStores = require('./lib/history-store');
 const access = require('./lib/access'); // #84 roles: who may shelve (#292), who may edit a table (#289)
 const { fieldOptions } = require('./lib/shared/form');
 const sharedCheckCell = require('./lib/shared/tableEdit').checkCell; // #289: the browser's own rules, run again on every edit
+const { cleanActions, actionState } = require('./lib/shared/tableActions'); // #290: row action buttons, the same rules in the browser
 const fullMatch = (pattern) => new RegExp(`^(?:${pattern})$`); // like an HTML pattern: the whole value
 
 // #289: the pattern of a column is the author's, the value is the browser's: a crafted value can make a pattern such
@@ -993,6 +994,17 @@ module.exports = function (RED) {
     return true;
   }
 
+  // What the flow calls row i (#289, #290): the value of the rowKey column or, without one, the index in the stored rows
+  function rowRef(w, i) {
+    const rowKey = typeof w.config.rowKey === 'string' ? w.config.rowKey.trim() : '';
+    if (!rowKey) return { row: i };
+    const keys = w.state.rows.map((r) => getCell(r, rowKey));
+    const row = keys[i];
+    if (row === null || row === undefined || row === '') return { reason: 'The row has no key' };
+    if (keys.some((k, j) => j !== i && String(k) === String(row))) return { reason: 'The row key is not unique' };
+    return { row };
+  }
+
   // An `edit` event: { id: server row id, column, value }.
   function editCell(w, v, clientId) {
     const columns = w.def.props.columns;
@@ -1008,14 +1020,9 @@ module.exports = function (RED) {
     if (!col) return refuse('This column cannot be edited');
     const i = w.state.ids.indexOf(id);
     if (i < 0) return refuse('The row is gone');
-    let row = i; // without a rowKey the flow gets the index in the stored rows
-    const rowKey = typeof w.config.rowKey === 'string' ? w.config.rowKey.trim() : '';
-    if (rowKey) {
-      const keys = w.state.rows.map((r) => getCell(r, rowKey));
-      row = keys[i];
-      if (row === null || row === undefined || row === '') return refuse('The row has no key');
-      if (keys.some((k, j) => j !== i && String(k) === String(row))) return refuse('The row key is not unique');
-    }
+    const ref = rowRef(w, i);
+    if (ref.reason) return refuse(ref.reason);
+    const row = ref.row;
     const checked = checkCell(col, v.value);
     if (!checked.ok) return refuse(checked.error);
     const payload = { row, column: col.key, value: checked.value };
@@ -1033,6 +1040,38 @@ module.exports = function (RED) {
     saveEdit(w, id, col.key, checked.value);
     w.emit(payload, clientId, { edit: 'saved' });
     editAnswer(w, clientId, { id, column: col.key, status: 'saved' });
+  }
+
+  // An `action` event (#290): { id: server row id, action: name }. Emits { action, row }; no pending state, no answer
+  // unless it is refused (a per-client `actionResult`, like an edit). The same editRoles gate as editing.
+  function runAction(w, v, clientId) {
+    const actions = w.def.props.actions;
+    if (!clientId || !v || typeof v !== 'object' || !Array.isArray(actions)) return; // no actions here
+    const id = typeof v.id === 'number' ? v.id : null;
+    const name = typeof v.action === 'string' ? v.action.slice(0, EDIT_REASON_MAX) : '';
+    const refuse = (reason, role) =>
+      hub.deliver(
+        { _client: { id: clientId } },
+        {
+          t: 'props',
+          id: w.node.id,
+          props: { actionResult: { id, action: name, status: 'refused', reason, ...(role && { role: true }) } },
+        },
+      );
+    const roles = access.pageRoles(w.config.editRoles);
+    if (!access.canSee(hub.clients.get(clientId)?.user, roles))
+      return refuse(`You need the role ${roles.join(', ')}`, true);
+    const i = w.state.ids.indexOf(id);
+    if (i < 0) return refuse('The row is gone');
+    if (!actions.some((a) => a.name === name)) return refuse('Unknown action');
+    const st = actionState(w.state.rows[i], name);
+    if (st)
+      return refuse(
+        st === 'hidden' ? 'This action is not available for this row' : 'This action is disabled for this row',
+      );
+    const ref = rowRef(w, i);
+    if (ref.reason) return refuse(ref.reason);
+    w.emit({ action: name, row: ref.row }, clientId, { action: name });
   }
 
   // msg.edit: 'confirm' | 'reject' | { action, row?, column?, reason? }. row and column default to msg.payload.row/.column,
@@ -1087,6 +1126,31 @@ module.exports = function (RED) {
     return action === 'confirm' || action === 'reject';
   };
 
+  // #290: no `actions` key at all without a valid action, or when nobody may act (same roles as editing): a table
+  // without row actions sends the props bytes it always did
+  function tableActions(c) {
+    const actions = nobodyEdits(c) ? [] : cleanActions(c.actions);
+    return actions.length ? { actions } : {};
+  }
+
+  // msg.ui.actions: cleaned like the config's. hub.js has already stored and sent the raw value (it assigns msg.ui before
+  // message() runs), so this puts the clean list (or, when msg.ui.actions is no list, the current one) back and says so.
+  function uiActions(msg, w) {
+    const perClient = !!(msg._client && msg._client.id); // a per-client msg changes that browser only
+    const isList = Array.isArray(msg.ui.actions);
+    const list = isList
+      ? nobodyEdits(w.config)
+        ? []
+        : cleanActions(msg.ui.actions)
+      : (w.actionList ?? tableActions(w.config).actions ?? []);
+    if (!perClient) {
+      if (isList) w.actionList = list;
+      if (list.length) w.def.props.actions = list;
+      else delete w.def.props.actions; // no key, like a config with no actions
+    }
+    hub.deliver(msg, { t: 'props', id: w.node.id, props: { actions: list } });
+  }
+
   defineWidget('tessera-table', {
     props: (c) => ({
       label: c.label || 'Table',
@@ -1098,6 +1162,7 @@ module.exports = function (RED) {
       emptyText: c.emptyText || '',
       clickable: c.clickable !== false,
       exportable: c.exportable !== false, // #250: the CSV download button, on by default
+      ...tableActions(c),
     }),
     initial: () => ({ rows: [], ids: [], seq: 0 }),
     message(msg, w) {
@@ -1106,6 +1171,7 @@ module.exports = function (RED) {
         if (!(msg._client && msg._client.id)) w.def.props.columns = columns; // per-client msgs aren't persisted
         hub.deliver(msg, { t: 'props', id: w.node.id, props: { columns } });
       }
+      if (msg.ui && hasOwn(msg.ui, 'actions')) uiActions(msg, w); // #290
       if (msg.edit !== undefined && msg.edit !== null) answerEdit(msg, w); // #289: confirm or reject a pending edit
     },
     input(msg, w) {
@@ -1140,6 +1206,7 @@ module.exports = function (RED) {
     },
     event(ev, value, w, clientId) {
       if (ev === 'edit') return editCell(w, value, clientId);
+      if (ev === 'action') return runAction(w, value, clientId);
       if (ev !== 'select' || !w.def.props.clickable) return;
       const i = w.state.ids.indexOf(Number(value));
       if (i < 0) return; // unknown or already trimmed: never emit a row the server doesn't have
