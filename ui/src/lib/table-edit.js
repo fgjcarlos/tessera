@@ -30,6 +30,25 @@ export function checkCell(col, raw, matches = plain) {
 /** The key of a cell in the browser's edit state: the server row id and the column. */
 export const cellKey = (id, column) => `${id}:${column}`;
 
+/**
+ * What the server's list of this browser's waiting edits (`pendingCells`) means for its pending cells
+ * (`cells[key] = { state: 'pending', at }`, `at` = how many inits the browser had received when the edit was made).
+ * Only a cell made before the latest init (`gen`) is judged: a list made before the server got a newer edit must not
+ * free it. `lost`: keys the server does not hold; `claim`: those it offers from another socket of the same user (`old`).
+ */
+export function judgePending(cells, list, gen) {
+  const held = new Map((Array.isArray(list) ? list : []).map((x) => [cellKey(x.id, x.column), x]));
+  const lost = [];
+  const claim = [];
+  for (const [key, c] of Object.entries(cells)) {
+    if (c.state !== 'pending' || !(c.at < gen)) continue;
+    const at = held.get(key);
+    if (!at) lost.push(key);
+    else if (at.old) claim.push({ id: at.id, column: at.column });
+  }
+  return { lost, claim };
+}
+
 const BAD_KEY = new Set(['__proto__', 'constructor', 'prototype']);
 // a column key "motor.temp" writes row.motor.temp (like cell() in table.js reads it)
 function setCell(row, key, value) {

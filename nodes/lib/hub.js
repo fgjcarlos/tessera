@@ -338,7 +338,7 @@ function init(RED) {
         // One snapshot per distinct dashboard, page (page undefined: the full one, for sockets without `page`) and set of
         // hidden pages (#84), shared by its sockets (#204 D9). A socket whose dashboard is gone gets nothing (#186).
         const sent = new Map();
-        for (const ws of hub.clients.values()) {
+        for (const [clientId, ws] of hub.clients) {
           const dash = hub.dashOfClient(ws);
           if (ws.readyState !== 1 || !dash) continue;
           // the page is gone, left its dashboard, or the client lost it (#84): the first one it can see
@@ -348,8 +348,20 @@ function init(RED) {
           const key = JSON.stringify([dash, page, hub.hiddenPages(ws)]);
           if (!sent.has(key)) sent.set(key, JSON.stringify(hub.snapshot(page, dash, ws)));
           ws.send(sent.get(key));
+          hub.greet(clientId);
         }
       }, 250);
+    },
+    // #336: what a widget tells one browser about itself right after an `init` (its first, or one sent after a deploy):
+    // `w.greet(clientId)`, set by the widget's `setup`, answers with a per-client message (no new message type)
+    greet(clientId) {
+      for (const w of hub.widgets.values()) {
+        try {
+          w.greet?.(clientId);
+        } catch (err) {
+          w.node.error(err); // runs inside the connection or the init timer: it must not throw there
+        }
+      }
     },
     send(clientId, obj) {
       const ws = hub.clients.get(clientId);
@@ -600,6 +612,7 @@ function init(RED) {
     hub.armBeat();
     ws.on('pong', () => (ws.seen = Date.now()));
     ws.send(JSON.stringify({ ...hub.snapshot(ws.paged ? ws.page : undefined, dash, ws), clientId }));
+    hub.greet(clientId);
 
     ws.on('message', (raw) => {
       ws.seen = Date.now(); // any frame proves the peer is alive

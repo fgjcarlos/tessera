@@ -167,7 +167,7 @@
     note = null;
     const i = ids.indexOf(ed.id);
     if (i < 0 || String(cell(rows[i], ed.column) ?? '') === String(r.value ?? '')) return true; // gone, or no change
-    cells[keyOf(ed.id, ed.column)] = { state: 'pending', value: r.value };
+    cells[keyOf(ed.id, ed.column)] = { state: 'pending', value: r.value, at: gen };
     emit(w.id, 'edit', { id: ed.id, column: ed.column, value: r.value });
     return true;
   }
@@ -206,6 +206,28 @@
       cells[key] = { state: 'rejected', reason: r.reason };
       note = { text: `${cols.find((c) => c.key === r.column)?.title ?? r.column}: ${r.reason}`, error: true };
       if (r.role) denied = true;
+    });
+  });
+  // #336: the server's list of the edits it holds for this browser (sent after every init, and as the answer to `resume`).
+  // A pending cell it leaves out is lost (a restart, a deploy, an expiry whose answer was missed): freed, so it never
+  // stays blocked. One flagged `old` waits on another socket of this user: claimed, and the list comes back. Only cells
+  // made before the latest init are judged (table-edit.js): the list may predate a newer edit.
+  let gen = 0; // the inits received: an init replaces `w`
+  $effect.pre(() => {
+    void w;
+    gen++;
+  });
+  $effect(() => {
+    const list = p.pendingCells;
+    if (!list) return;
+    untrack(async () => {
+      if (!Object.values(cells).some((c) => c.state === 'pending')) return;
+      const lib = await import('../lib/table-edit.js').catch(() => null);
+      if (!lib) return;
+      const { lost, claim } = lib.judgePending(cells, list, gen);
+      for (const key of lost) cells[key] = { state: 'rejected', reason: 'The edit was lost' };
+      if (lost.length) note = { text: 'The edit was lost', error: true };
+      if (claim.length) emit(w.id, 'resume', { cells: claim });
     });
   });
   // #290: the buttons' chunk loads when the table has actions; a click sends the row's server id and the action name
