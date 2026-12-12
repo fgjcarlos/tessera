@@ -6,8 +6,14 @@ import { checkField } from './form.js';
 
 const TEXT_MAX = 1000;
 
-/** `{ ok: true, value }` (typed) or `{ ok: false, error }` for `raw` in an editable column (as the server cleans it). */
-export function checkCell(col, raw) {
+const plain = (re, value) => re.test(value);
+
+/**
+ * `{ ok: true, value }` (typed) or `{ ok: false, error }` for `raw` in an editable column (as the server cleans it).
+ * `matches(re, value)` runs the column's pattern: the browser keeps the plain test, the server passes one with a time
+ * limit (an author's pattern such as `(a+)+` can take minutes on a crafted value).
+ */
+export function checkCell(col, raw, matches = plain) {
   if (raw !== null && typeof raw === 'object') return { ok: false, error: 'Not a valid value' };
   const r = checkField(
     { type: col.editType, options: col.options || [], min: col.min ?? null, max: col.max ?? null, required: false },
@@ -15,7 +21,7 @@ export function checkCell(col, raw) {
   );
   if (!r.ok || col.editType !== 'text') return r;
   if (r.value.length > TEXT_MAX) return { ok: false, error: 'Too long' };
-  if (col.pattern && !new RegExp(`^(?:${col.pattern})$`).test(r.value)) {
+  if (col.pattern && !matches(new RegExp(`^(?:${col.pattern})$`), r.value)) {
     return { ok: false, error: 'Does not match the format' };
   }
   return r;

@@ -437,9 +437,6 @@ test('S6: a table with no editable column behaves as before: props, state, init,
   assert.equal(JSON.stringify(w.state), was);
   assert.equal(t.sent.length, k + 1, 'only the export marker answered');
   assert.equal(results(ws, t).length, 0);
-  // msg.edit on a table with no pending edit is not data either
-  await reply(t, { edit: 'confirm', payload: { row: 'A', column: 'qty' } });
-  assert.equal(JSON.stringify(w.state), was);
 });
 
 test('S4: the CSV includes the pending edits, as the table shows them; saved and rejected cells are the stored value', async () => {
@@ -463,4 +460,106 @@ test('S4: the CSV includes the pending edits, as the table shows them; saved and
   ]);
   assert.equal(JSON.stringify(rows), was, 'the stored rows are not touched');
   assert.equal(withPending(rows, ids, {}), rows, 'nothing pending: the same rows');
+});
+
+test('S6: msg.edit that is not a confirm or reject answer is data: the rows are stored, with or without editable columns', async () => {
+  for (const [name, config] of [
+    ['an editable table', {}],
+    ['a plain table', { columns: [{ key: 'sku' }, { key: 'qty' }] }],
+  ]) {
+    const t = table(config);
+    for (const edit of ['saved', 'pending', 'anything', true, 5, { pending: true }, { action: 'nope' }]) {
+      t.emit('input', { payload: [{ sku: 'N1', qty: 1 }], edit }, t.send, () => {});
+      assert.deepEqual(state(t).rows, [{ sku: 'N1', qty: 1 }], `${name}: edit ${JSON.stringify(edit)} carries data`);
+    }
+  }
+  // the answer itself still carries no rows on an editable table, and on a plain one it is data like any other
+  const t = table();
+  const was = JSON.stringify(state(t));
+  for (const edit of ['confirm', 'reject', { action: 'confirm' }, { action: 'reject', reason: 'x' }]) {
+    t.emit('input', { payload: [{ sku: 'N1' }], edit }, t.send, () => {});
+    assert.equal(JSON.stringify(state(t)), was, `answer ${JSON.stringify(edit)} is not data`);
+  }
+  const plain = table({ columns: [{ key: 'sku' }] });
+  plain.emit('input', { payload: [{ sku: 'N1' }], edit: 'confirm' }, plain.send, () => {});
+  assert.deepEqual(state(plain).rows, [{ sku: 'N1' }]);
+});
+
+test('S1/S2: the server bounds the time a pattern may take: a catastrophic one is refused fast, a normal one still matches', async () => {
+  const { checkCell } = require('../nodes/data.js').table;
+  const { checkCell: client } = await import('../ui/src/lib/table-edit.js');
+  const col = { editType: 'text', pattern: '(a+)+' };
+  const t0 = Date.now();
+  assert.deepEqual(checkCell(col, 'a'.repeat(40) + '!'), { ok: false, error: 'Does not match the format' });
+  assert.ok(Date.now() - t0 < 500, `took ${Date.now() - t0} ms`);
+  assert.deepEqual(checkCell(col, 'aaa'), { ok: true, value: 'aaa' });
+  const normal = { editType: 'text', pattern: '[A-Z]{2}-\\d+' };
+  for (const v of ['AB-12', 'ab-12', 'AB-12x', '']) {
+    assert.deepEqual(checkCell(normal, v), client(normal, v), `server and browser agree on ${JSON.stringify(v)}`);
+  }
+  // the same bound through the event: nothing emitted or stored, and the node answers at once
+  const t = table({ columns: [{ key: 'sku' }, { key: 'note', editable: true, editType: 'text', pattern: '(a+)+' }] });
+  const ws = await connect();
+  const start = Date.now();
+  await edit(ws, t, 0, 'note', 'a'.repeat(40) + '!');
+  assert.ok(Date.now() - start < 1000);
+  assert.equal(edits(t).length, 0);
+  await waitFor(() => results(ws, t).length);
+  assert.equal(results(ws, t)[0].reason, 'Does not match the format');
+});
+
+test('S3: pending edits of rows that left the table are dropped (the editor is told); one whose row survives is kept', async () => {
+  const t = table({ confirm: true });
+  const ws = await connect();
+  const other = await connect();
+  await edit(ws, t, 0, 'qty', 11); // A1
+  await edit(ws, t, 1, 'qty', 22); // B2
+  assert.equal(widget(t).pending.size, 2);
+  // the flow replaces the rows: A1 is still there (same rowKey, a new server id), B2 is not
+  t.emit(
+    'input',
+    {
+      payload: [
+        { sku: 'A1', qty: 5 },
+        { sku: 'Z9', qty: 1 },
+      ],
+    },
+    t.send,
+    () => {},
+  );
+  assert.equal(widget(t).pending.size, 1, 'B2 is dropped');
+  await waitFor(() => results(ws, t).length === 1);
+  assert.deepEqual(
+    [results(ws, t)[0].status, results(ws, t)[0].column, results(ws, t)[0].reason],
+    ['rejected', 'qty', 'The row is gone'],
+  );
+  assert.equal(results(other, t).length, 0, 'only the editor is told');
+  await reply(t, { edit: 'confirm', payload: { row: 'A1', column: 'qty' } });
+  await waitFor(() => results(ws, t).length === 2);
+  assert.equal(results(ws, t)[1].status, 'saved');
+  assert.equal(results(ws, t)[1].id, state(t).ids[0], 'answered with the id the row has now');
+  assert.deepEqual(state(t).rows, [
+    { sku: 'A1', qty: 11 },
+    { sku: 'Z9', qty: 1 },
+  ]);
+  assert.equal(widget(t).pending.size, 0);
+  // rounds of replace and edit do not pile up, with a rowKey or with the index
+  for (const rowKey of ['sku', '']) {
+    const r = table({ confirm: true, rowKey });
+    for (let i = 0; i < 20; i++) {
+      await edit(ws, r, 0, 'qty', i);
+      r.emit('input', { payload: [{ sku: `N${i}`, qty: 1 }] }, r.send, () => {});
+    }
+    assert.ok((widget(r).pending?.size ?? 0) <= 1, `rowKey "${rowKey}": ${widget(r).pending?.size}`);
+  }
+  // and the map has a ceiling: an edit past it is refused with a reason
+  const rows = Array.from({ length: 1001 }, (_, k) => ({ sku: `K${k}`, qty: 1 }));
+  const many = table({ confirm: true, maxRows: 2000 }, rows);
+  for (const id of state(many).ids)
+    ws.send(JSON.stringify({ t: 'event', id: many.id, event: 'edit', value: { id, column: 'qty', value: 2 } }));
+  await fire(ws, many, 'export', { count: 0 });
+  assert.equal(widget(many).pending.size, 1000);
+  assert.equal(edits(many).length, 1000);
+  await waitFor(() => results(ws, many).length);
+  assert.equal(results(ws, many).at(-1).reason, 'Too many edits are waiting for the flow');
 });

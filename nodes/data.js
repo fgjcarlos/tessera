@@ -3,12 +3,35 @@
 // See nodes/lib/hub.js for the shared hub and widget factory.
 
 const { isDeepStrictEqual } = require('node:util');
+const vm = require('node:vm');
 const tessera = require('./lib/hub');
 const historyStores = require('./lib/history-store');
 const access = require('./lib/access'); // #84 roles: who may shelve (#292), who may edit a table (#289)
 const { fieldOptions } = require('./lib/shared/form');
-const { checkCell } = require('./lib/shared/tableEdit'); // #289: the browser's own rules, run again on every edit
+const sharedCheckCell = require('./lib/shared/tableEdit').checkCell; // #289: the browser's own rules, run again on every edit
 const fullMatch = (pattern) => new RegExp(`^(?:${pattern})$`); // like an HTML pattern: the whole value
+
+// #289: the pattern of a column is the author's, the value is the browser's: a crafted value can make a pattern such
+// as (a+)+ run for minutes and block the event loop. The server runs it with a time limit; one that does not finish
+// counts as not matching. One sandbox per pattern, kept (a column has one): the cache is cleared when it grows.
+const PATTERN_MS = 50;
+const sandboxes = new Map(); // source -> { context, script }
+const script = new vm.Script('re.test(value)');
+function boundedMatch(re, value) {
+  let box = sandboxes.get(re.source);
+  if (!box) {
+    if (sandboxes.size >= 200) sandboxes.clear();
+    box = vm.createContext({ re, value: '' });
+    sandboxes.set(re.source, box);
+  }
+  box.value = value;
+  try {
+    return script.runInContext(box, { timeout: PATTERN_MS });
+  } catch {
+    return false;
+  }
+}
+const checkCell = (col, raw) => sharedCheckCell(col, raw, boundedMatch);
 
 // ------------------------------------------------------------ alarm list
 // Alarms follow the usual HMI life cycle (ISA-18.2): raised → acknowledged
@@ -956,6 +979,7 @@ module.exports = function (RED) {
   const editAnswer = (w, clientId, result) =>
     hub.deliver({ _client: { id: clientId } }, { t: 'props', id: w.node.id, props: { editResult: result } });
   const pendingKey = (column, row) => `${column}\u0000${row}`;
+  const PENDING_MAX = 1000; // edits waiting for the flow, per table
   const EDIT_REASON_MAX = 200;
 
   // The value goes into the stored rows and to every browser: the flow stays the source of truth (#289).
@@ -1001,7 +1025,8 @@ module.exports = function (RED) {
       const old = w.pending?.get(key);
       if (old && old.clientId !== clientId && hub.clients.has(old.clientId) && w.state.ids.includes(old.id))
         return refuse('A change to this cell is waiting for confirmation');
-      (w.pending ||= new Map()).set(key, { id, column: col.key, value: checked.value, clientId });
+      if (!old && (w.pending?.size ?? 0) >= PENDING_MAX) return refuse('Too many edits are waiting for the flow');
+      (w.pending ||= new Map()).set(key, { id, row, column: col.key, value: checked.value, clientId });
       w.emit(payload, clientId, { edit: 'pending' });
       return;
     }
@@ -1037,6 +1062,31 @@ module.exports = function (RED) {
     tell('saved');
   }
 
+  // The rows changed (replaced, or the oldest trimmed): a pending edit follows its row when the table has a rowKey and
+  // exactly one row has that key now (the ids are new), else it is dropped and the browser that made it is told.
+  // An edit by index is dropped: the index may be another row.
+  function prunePending(w) {
+    if (!w.pending?.size) return;
+    const { ids, rows } = w.state;
+    const rowKey = typeof w.config.rowKey === 'string' ? w.config.rowKey.trim() : '';
+    const keys = rowKey ? rows.map((r) => String(getCell(r, rowKey))) : [];
+    for (const [key, p] of w.pending) {
+      if (ids.includes(p.id)) continue;
+      const at = rowKey ? keys.indexOf(String(p.row)) : -1;
+      if (at >= 0 && keys.indexOf(String(p.row), at + 1) < 0) {
+        p.id = ids[at];
+        continue;
+      }
+      w.pending.delete(key);
+      editAnswer(w, p.clientId, { id: p.id, column: p.column, status: 'rejected', reason: 'The row is gone' });
+    }
+  }
+  // msg.edit answers a pending edit (and is no data) only on a table that can be edited
+  const isEditAnswer = (e) => {
+    const action = typeof e === 'string' ? e : e && typeof e === 'object' ? e.action : undefined;
+    return action === 'confirm' || action === 'reject';
+  };
+
   defineWidget('tessera-table', {
     props: (c) => ({
       label: c.label || 'Table',
@@ -1059,7 +1109,7 @@ module.exports = function (RED) {
       if (msg.edit !== undefined && msg.edit !== null) answerEdit(msg, w); // #289: confirm or reject a pending edit
     },
     input(msg, w) {
-      if (msg.edit !== undefined && msg.edit !== null) return; // an answer to an edit, not data
+      if (isEditAnswer(msg.edit) && w.def.props.columns.some((c) => c.editable)) return; // an answer to an edit, not data
       const props = w.def.props;
       const max = props.maxRows;
       const mode = (msg.ui && msg.ui.mode) || props.mode;
@@ -1078,6 +1128,7 @@ module.exports = function (RED) {
             w.state.rows.splice(0, extra);
             w.state.ids.splice(0, extra);
           }
+          prunePending(w);
         }
         hub.deliver(msg, { t: 'append', id: w.node.id, rows: rows.slice(-max), ids: ids.slice(-max), max });
         return;
@@ -1085,6 +1136,7 @@ module.exports = function (RED) {
       // replace (and [] clears in any mode)
       const keep = rows.slice(-max);
       w.setState({ rows: keep, ids: ids.slice(-max), seq }, msg);
+      if (!perClient) prunePending(w);
     },
     event(ev, value, w, clientId) {
       if (ev === 'edit') return editCell(w, value, clientId);

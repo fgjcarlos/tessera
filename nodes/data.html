@@ -484,7 +484,7 @@
     <code>'reject'</code> reverts it. As an object, <code>{ action: 'confirm' | 'reject', row, column, reason }</code>;
     <code>row</code> and <code>column</code> default to those of <code>msg.payload</code>, so a flow can answer with the
     message the table sent, setting only <code>msg.edit</code>. <code>reason</code> is shown to the person who edited.
-    A message with <code>msg.edit</code> carries no rows.</dd>
+    On a table with an editable column, a message whose <code>msg.edit</code> is one of these answers carries no rows; any other <code>msg.edit</code> (<code>'saved'</code>, <code>'pending'</code>…) is ignored and the payload is data as usual.</dd>
   </dl>
   <h3>Outputs</h3>
   <dl class="message-properties">
