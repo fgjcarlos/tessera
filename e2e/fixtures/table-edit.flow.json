@@ -32,7 +32,7 @@
     "payloadType": "json",
     "x": 200,
     "y": 60,
-    "wires": [["e2e_tbl_table"]]
+    "wires": [["e2e_tbl_table", "e2e_tbl_short"]]
   },
   {
     "id": "e2e_tbl_confirm",
@@ -87,6 +87,32 @@
     "wires": [["e2e_tbl_table"]]
   },
   {
+    "id": "e2e_tbl_reject_note",
+    "type": "inject",
+    "z": "e2e_tbl_tab",
+    "name": "reject the edit of A1 note",
+    "props": [
+      {
+        "p": "payload"
+      },
+      {
+        "p": "edit",
+        "v": "{\"action\":\"reject\",\"reason\":\"Line is busy\"}",
+        "vt": "json"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": "0.3",
+    "topic": "",
+    "payload": "{\"row\":\"A1\",\"column\":\"note\"}",
+    "payloadType": "json",
+    "x": 200,
+    "y": 240,
+    "wires": [["e2e_tbl_table"]]
+  },
+  {
     "id": "e2e_tbl_table",
     "type": "tessera-table",
     "z": "e2e_tbl_tab",
@@ -135,6 +161,43 @@
     "x": 480,
     "y": 120,
     "wires": [["e2e_tbl_record"]]
+  },
+  {
+    "id": "e2e_tbl_short",
+    "type": "tessera-table",
+    "z": "e2e_tbl_tab",
+    "name": "",
+    "page": "e2e_tbl_page",
+    "order": 0,
+    "col": 0,
+    "row": 4,
+    "width": 12,
+    "height": 3,
+    "region": "main",
+    "label": "Short wait",
+    "topic": "edit",
+    "rowKey": "sku",
+    "confirm": true,
+    "editRoles": "",
+    "columns": [
+      {
+        "key": "sku",
+        "title": "SKU"
+      },
+      {
+        "key": "qty",
+        "title": "Qty",
+        "format": "number",
+        "editable": true,
+        "editType": "number",
+        "min": 0,
+        "max": 100
+      }
+    ],
+    "x": 480,
+    "y": 200,
+    "wires": [["e2e_tbl_record"]],
+    "confirmTimeout": 2
   },
   {
     "id": "e2e_tbl_record",
