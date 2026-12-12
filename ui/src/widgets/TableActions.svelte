@@ -7,7 +7,7 @@
   import { actionState } from '../lib/table-actions.js';
   import Icon from '../lib/Icon.svelte';
 
-  let { actions, row, id, onrun } = $props();
+  let { actions, del = false, row, id, onrun } = $props();
 
   // the colors are tokens: the config only picks a name from this set (cleanActions)
   const COLOR = {
@@ -17,7 +17,21 @@
     warning: 'var(--warn)',
     danger: 'var(--alarm)',
   };
-  const shown = $derived(actions.map((a) => [a, actionState(row, a.name)]).filter(([, s]) => s !== 'hidden'));
+  // #291: the delete button comes last; `_actions.delete` hides or disables it like any action. It replaces a configured
+  // action of the same name, and `del` makes the table send a `delete` event, not an `action`.
+  const DEL = {
+    name: 'delete',
+    label: 'Delete',
+    icon: 'trash-2',
+    color: 'danger',
+    confirm: 'Delete this row?',
+    del: true,
+  };
+  const list = $derived([
+    ...(Array.isArray(actions) ? actions.filter((a) => !del || a.name !== 'delete') : []),
+    ...(del ? [DEL] : []),
+  ]);
+  const shown = $derived(list.map((a) => [a, actionState(row, a.name)]).filter(([, s]) => s !== 'hidden'));
 
   let asking = $state(null); // the action waiting for its Yes
   let sent = $state(''); // the action just run: a short check mark instead of a double click
@@ -35,7 +49,7 @@
     sent = a.name;
     clearTimeout(timer);
     timer = setTimeout(() => (sent = ''), 600);
-    onrun(id, a.name);
+    onrun(id, a);
   }
   async function click(a, disabled) {
     if (disabled || sent === a.name) return;
