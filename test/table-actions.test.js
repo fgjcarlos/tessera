@@ -405,3 +405,25 @@ test('S9/S11: `_actions` is not a column and not in the CSV, whatever the action
     ],
   });
 });
+
+test('S7/S8/S9: the catalog describes the action config, the output message with `action` and `_actions`, and the row fields', async () => {
+  const { buildCatalog } = await import('../ui/scripts/build-catalog.mjs');
+  const t = (await buildCatalog()).widgets.find((w) => w.type === 'table');
+  assert.deepEqual(t.config.actions, { default: [] });
+  for (const word of [
+    '{ action: <name>, row }',
+    'msg.action',
+    '_actions',
+    "'hidden' | 'disabled'",
+    'confirm',
+    'editRoles',
+  ])
+    assert.ok(t.messages.output.includes(word), word);
+  assert.deepEqual(
+    t.fields.filter((f) => ['rowKey', 'editRoles'].includes(f.prop)).map((f) => [f.prop, f.type, f.configOnly]),
+    [
+      ['rowKey', 'text', true],
+      ['editRoles', 'text', true],
+    ],
+  );
+});

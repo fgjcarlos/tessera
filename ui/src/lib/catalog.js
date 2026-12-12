@@ -785,7 +785,7 @@ export const CATALOG = {
       input:
         "array of row objects (replace mode) or rows to add (append mode, also a single object); [] clears; msg.ui.mode / msg.ui.columns (a column with `editable: true` can be edited in the browser: `editType` text, number, select or date, `min`/`max` for a number, `pattern` for text, `options` for a select). msg.edit answers an edit that waits for the flow (config `confirm` on): 'confirm' saves it, 'reject' reverts it; as an object { action: 'confirm' | 'reject', row, column, reason } where row and column default to msg.payload.row / msg.payload.column, so a flow can reply with the message the table sent. On a table with an editable column a message with such a msg.edit carries no rows; any other msg.edit ('saved', 'pending'…) is ignored and msg.payload is data as usual",
       output:
-        "the clicked row object; an edit of a cell (an editable column): { row, column, value } with msg.edit 'pending' (config `confirm` on: send msg.edit to confirm or reject) or 'saved'; `row` is the value of the config `rowKey` column or, without it, the index of the row; edits are limited to the config `editRoles`",
+        "the clicked row object; an edit of a cell (an editable column): { row, column, value } with msg.edit 'pending' (config `confirm` on: send msg.edit to confirm or reject) or 'saved'; `row` is the value of the config `rowKey` column or, without it, the index of the row; edits are limited to the config `editRoles`. A row action button (config `actions`: a list of { name, label, icon (a Lucide name), color (neutral, accent, success, warning or danger), confirm (optional text: an inline Yes / No in the row) }, at most 8): { action: <name>, row } with msg.action = <name> too (the row's data is not sent: look it up by `row`); the same `row` as an edit and the same `editRoles`. A row's data says which buttons it shows: `_actions: { <name>: 'hidden' | 'disabled' }` (the server refuses those, and an unknown action)",
     },
     props: {
       label: 'Table',
@@ -1489,6 +1489,9 @@ export const FIELDS = {
     { key: 'maxRows', label: 'Max rows kept', type: 'number', group: 'Behaviour', min: 1, step: 100 },
     { key: 'clickable', label: 'Send the row when clicked', type: 'toggle', group: 'Behaviour' },
     { key: 'exportable', label: 'Allow CSV export', type: 'toggle', group: 'Behaviour' },
+    // cell edits and row actions name a row by this column; `actions` (a list) is edited in the Node-RED dialog
+    { key: 'rowKey', label: 'Row key', type: 'text', group: 'Behaviour', config: true, placeholder: 'column' },
+    { key: 'editRoles', label: 'Edit roles', type: 'text', group: 'Behaviour', config: true, placeholder: 'anyone' },
     topic,
   ],
   gauge: [label, unit, ...range, decimals, ...thresholds],
