@@ -154,8 +154,11 @@ test('msg.ui.readOnly hides Add and Delete and turns editing off; false gives th
   await expect(addButton(a)).toBeVisible();
   await expect(row(a, 'A1').getByRole('button', { name: 'Delete', exact: true })).toBeVisible();
   await expect(edits.first()).toBeVisible();
+  await addButton(a).click(); // an open form closes for good when the table turns read-only
+  await expect(form(a)).toBeVisible();
 
   await inject(request, 'e2e_trow_ro_on');
+  await expect(form(a)).toHaveCount(0);
   await expect(addButton(a)).toHaveCount(0);
   await expect(table(a).getByRole('button', { name: 'Delete', exact: true })).toHaveCount(0);
   await expect(edits).toHaveCount(0);
@@ -166,6 +169,8 @@ test('msg.ui.readOnly hides Add and Delete and turns editing off; false gives th
 
   await inject(request, 'e2e_trow_ro_off');
   await expect(addButton(a)).toBeVisible();
+  await expect(addButton(a)).toHaveAttribute('aria-expanded', 'false');
+  await expect(form(a)).toHaveCount(0);
   await expect(row(a, 'A1').getByRole('button', { name: 'Delete', exact: true })).toBeVisible();
   await expect(edits.first()).toBeVisible();
 });

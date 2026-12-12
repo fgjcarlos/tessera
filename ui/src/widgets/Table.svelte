@@ -119,6 +119,10 @@
   const addOn = $derived(can && p.addRow === true && cols.some((c) => c.editable));
   let open = $state(false);
   const adding = $derived(open && addOn);
+  // read-only or a refused role closes the form for good: it must not reappear blank when editing comes back
+  $effect(() => {
+    if (!addOn) open = false;
+  });
   let AddRow = $state(null);
   let addBtn = $state();
   $effect(() => {
