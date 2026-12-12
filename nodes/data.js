@@ -6,24 +6,9 @@ const { isDeepStrictEqual } = require('node:util');
 const tessera = require('./lib/hub');
 const historyStores = require('./lib/history-store');
 const access = require('./lib/access'); // #84 roles: who may shelve (#292), who may edit a table (#289)
-const { checkField, fieldOptions } = require('./lib/shared/form'); // #289: a cell is checked like a form field
-
-// #289: a table cell is edited under the rules of a form field (type, min/max, options) plus a pattern for text.
-const EDIT_TEXT_MAX = 1000;
+const { fieldOptions } = require('./lib/shared/form');
+const { checkCell } = require('./lib/shared/tableEdit'); // #289: the browser's own rules, run again on every edit
 const fullMatch = (pattern) => new RegExp(`^(?:${pattern})$`); // like an HTML pattern: the whole value
-// #289: the rules of a cell, the same ones the browser applies before it sends (ui/src/lib/table-edit.js). The
-// browser is not trusted: this runs again on every `edit` event. `{ ok, value }` (typed) or `{ ok: false, error }`.
-function checkCell(col, raw) {
-  if (raw !== null && typeof raw === 'object') return { ok: false, error: 'Not a valid value' };
-  const r = checkField(
-    { type: col.editType, options: col.options || [], min: col.min ?? null, max: col.max ?? null, required: false },
-    raw,
-  );
-  if (!r.ok || col.editType !== 'text') return r;
-  if (r.value.length > EDIT_TEXT_MAX) return { ok: false, error: 'Too long' };
-  if (col.pattern && !fullMatch(col.pattern).test(r.value)) return { ok: false, error: 'Does not match the format' };
-  return r;
-}
 
 // ------------------------------------------------------------ alarm list
 // Alarms follow the usual HMI life cycle (ISA-18.2): raised → acknowledged
