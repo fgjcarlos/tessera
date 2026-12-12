@@ -1,0 +1,129 @@
+[
+  {
+    "id": "e2e_tact_tab",
+    "type": "tab",
+    "label": "e2e table actions"
+  },
+  {
+    "id": "e2e_tact_page",
+    "type": "tessera-page",
+    "base": "base",
+    "title": "Table actions",
+    "path": "tblact",
+    "order": 75,
+    "layout": "grid"
+  },
+  {
+    "id": "e2e_tact_feed",
+    "type": "inject",
+    "z": "e2e_tact_tab",
+    "name": "feed three rows (replaces the table)",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": true,
+    "onceDelay": "0.3",
+    "topic": "",
+    "payload": "[{\"sku\":\"A1\",\"qty\":5},{\"sku\":\"B2\",\"qty\":7,\"_actions\":{\"restart\":\"hidden\"}},{\"sku\":\"C3\",\"qty\":9,\"_actions\":{\"restart\":\"disabled\"}}]",
+    "payloadType": "json",
+    "x": 200,
+    "y": 60,
+    "wires": [["e2e_tact_table"]]
+  },
+  {
+    "id": "e2e_tact_table",
+    "type": "tessera-table",
+    "z": "e2e_tact_tab",
+    "name": "",
+    "page": "e2e_tact_page",
+    "order": 0,
+    "col": 0,
+    "row": 0,
+    "width": 12,
+    "height": 4,
+    "region": "main",
+    "label": "Lines",
+    "topic": "act",
+    "rowKey": "sku",
+    "editRoles": "",
+    "actions": [
+      {
+        "name": "inspect",
+        "label": "Inspect",
+        "icon": "info",
+        "color": "accent"
+      },
+      {
+        "name": "restart",
+        "label": "Restart",
+        "icon": "rotate-ccw",
+        "color": "danger",
+        "confirm": "Restart the line?"
+      }
+    ],
+    "columns": [
+      {
+        "key": "sku",
+        "title": "SKU"
+      },
+      {
+        "key": "qty",
+        "title": "Qty",
+        "format": "number"
+      }
+    ],
+    "x": 480,
+    "y": 60,
+    "wires": [["e2e_tact_record"]]
+  },
+  {
+    "id": "e2e_tact_record",
+    "type": "function",
+    "z": "e2e_tact_tab",
+    "name": "count the clicks, remember the last",
+    "func": "const s = flow.get('tact') || { count: 0, last: null };\ns.count++;\ns.last = msg.payload;\ns.action = msg.action;\nflow.set('tact', s);\nreturn null;",
+    "outputs": 1,
+    "x": 740,
+    "y": 60,
+    "wires": [[]]
+  },
+  {
+    "id": "e2e_tact_in",
+    "type": "http in",
+    "z": "e2e_tact_tab",
+    "name": "",
+    "url": "/e2e/tact/last",
+    "method": "get",
+    "upload": false,
+    "swaggerDoc": "",
+    "x": 200,
+    "y": 200,
+    "wires": [["e2e_tact_read"]]
+  },
+  {
+    "id": "e2e_tact_read",
+    "type": "function",
+    "z": "e2e_tact_tab",
+    "name": "count and last action",
+    "func": "msg.payload = flow.get('tact') || { count: 0, last: null };\nreturn msg;",
+    "outputs": 1,
+    "x": 440,
+    "y": 200,
+    "wires": [["e2e_tact_out"]]
+  },
+  {
+    "id": "e2e_tact_out",
+    "type": "http response",
+    "z": "e2e_tact_tab",
+    "name": "",
+    "statusCode": "",
+    "headers": {},
+    "x": 660,
+    "y": 200,
+    "wires": []
+  }
+]
