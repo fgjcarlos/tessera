@@ -1,4 +1,5 @@
 <script>
+  import { tick, untrack } from 'svelte';
   import { emit, devtools } from '../lib/store.svelte.js';
   import { columnsFor, cell, display, badgeTone, view, tableCsv } from '../lib/table.js';
   import { layout } from '../lib/edit-state.svelte.js';
@@ -78,7 +79,11 @@
       return;
     }
     try {
-      const { columns, rows: body } = tableCsv(p, rows, { query, sort, dir });
+      // #289: the edits still waiting for the flow are in the file, as the table shows them
+      const shown = Object.values(cells).some((c) => c.state === 'pending')
+        ? (await import('../lib/table-edit.js')).withPending(rows, ids, cells)
+        : rows;
+      const { columns, rows: body } = tableCsv(p, shown, { query, sort, dir });
       csv.download(csv.filename(w), columns, body);
       emit(w.id, 'export', { count: body.length });
     } catch (e) {
@@ -88,6 +93,91 @@
       busy = false;
     }
   }
+
+  // #289 inline editing. `cells[key]` is the state of one cell of this browser: pending (sent, waiting for the flow),
+  // saved or rejected. The rules (table-edit.js) are loaded on the first commit: not in this widget's chunk. The key
+  // is the server row id and the column, the same one table-edit.js uses to lay pending edits over the CSV.
+  const keyOf = (id, column) => `${id}:${column}`;
+  let cells = $state({});
+  let editing = $state(null); // { id, column, text, error }
+  let note = $state(null); // { text, error }: the last refusal or error, for screen readers too
+  let denied = $state(false); // the server said this browser lacks the role: read-only from now on
+  const canEdit = $derived(!denied && !layout.active && !devtools.mute && cols.some((c) => c.editable));
+  const timers = new Set();
+  $effect(() => () => timers.forEach(clearTimeout));
+
+  const focusCell = async (key) => {
+    await tick();
+    [...(scroller?.querySelectorAll('[data-edit]') ?? [])].find((b) => b.dataset.edit === key)?.focus();
+  };
+  function begin(i, c) {
+    const st = cells[keyOf(ids[i], c.key)];
+    if (st?.state === 'pending') return; // waiting for the flow
+    const v = cell(rows[i], c.key);
+    const text = v === null || v === undefined ? '' : String(v);
+    note = null;
+    editing = { id: ids[i], column: c.key, text: c.editType === 'date' ? text.slice(0, 10) : text, error: '' };
+  }
+  // Validates and sends. Returns whether the editor closed. `quiet` (blur): an invalid value is dropped, not kept open.
+  async function commit(quiet = false) {
+    const ed = editing;
+    if (!ed) return false;
+    const lib = await import('../lib/table-edit.js').catch(() => null);
+    if (editing !== ed) return false; // another commit or a cancel got there first
+    const col = cols.find((c) => c.key === ed.column);
+    const r = lib ? lib.checkCell(col, ed.text) : { ok: false, error: 'The editor did not load: reload the page' };
+    if (!r.ok) {
+      note = { text: `${col.title}: ${r.error}`, error: true };
+      if (quiet) editing = null;
+      else ed.error = r.error;
+      return quiet;
+    }
+    editing = null;
+    note = null;
+    const i = ids.indexOf(ed.id);
+    if (i < 0 || String(cell(rows[i], ed.column) ?? '') === String(r.value ?? '')) return true; // gone, or no change
+    cells[keyOf(ed.id, ed.column)] = { state: 'pending', value: r.value };
+    emit(w.id, 'edit', { id: ed.id, column: ed.column, value: r.value });
+    return true;
+  }
+  function cancel() {
+    const ed = editing;
+    editing = null;
+    note = null;
+    if (ed) focusCell(keyOf(ed.id, ed.column));
+  }
+  async function editKey(e) {
+    if (e.key === 'Escape') return (e.preventDefault(), cancel());
+    if (e.key !== 'Enter' && e.key !== 'Tab') return;
+    e.preventDefault();
+    const ed = editing;
+    // Tab goes to the next editable cell (Shift+Tab the previous one) once this one is saved
+    const all = [...scroller.querySelectorAll('[data-edit], .edit-in')];
+    const at = all.indexOf(e.currentTarget);
+    const next = e.key === 'Tab' ? all[at + (e.shiftKey ? -1 : 1)]?.dataset.edit : null;
+    if (await commit()) focusCell(next ?? keyOf(ed.id, ed.column));
+  }
+  // The server's answer to this browser's edit (a per-client props message): saved, rejected or refused.
+  $effect(() => {
+    const r = p.editResult;
+    if (!r) return;
+    untrack(() => {
+      const key = keyOf(r.id, r.column);
+      if (r.status === 'saved') {
+        cells[key] = { state: 'saved' };
+        const t = setTimeout(() => {
+          timers.delete(t);
+          if (cells[key]?.state === 'saved') delete cells[key];
+        }, 2000);
+        timers.add(t);
+        return;
+      }
+      cells[key] = { state: 'rejected', reason: r.reason };
+      note = { text: `${cols.find((c) => c.key === r.column)?.title ?? r.column}: ${r.reason}`, error: true };
+      if (r.role) denied = true;
+    });
+  });
+  const STATE_TEXT = { pending: 'waiting for confirmation', saved: 'saved', rejected: 'rejected' };
 
   const TONE = { ok: 'var(--ok)', warn: 'var(--warn)', alarm: 'var(--alarm)', neutral: 'var(--muted)' };
 </script>
@@ -137,6 +227,14 @@
       </button>
     {/if}
   </header>
+
+  {#if note}
+    <div class="note" class:err={note.error} role={note.error ? 'alert' : 'status'}>
+      <Icon name="triangle-alert" size={14} />
+      <span class="truncate">{note.text}</span>
+      <button type="button" onclick={() => (note = null)} aria-label="Dismiss"><Icon name="x" size={13} /></button>
+    </div>
+  {/if}
 
   {#if !rows.length}
     <div class="empty">
@@ -189,8 +287,65 @@
             {#each cols as c (c.key)}
               {@const v = cell(rows[i], c.key)}
               {@const text = display(v, c)}
+              {@const st = cells[keyOf(ids[i], c.key)]}
               <div role="cell" class="td a-{c.align}" class:num={c.format === 'number'} title={text}>
-                {#if c.format === 'badge' && text}
+                {#if c.editable && canEdit}
+                  {#if editing && editing.id === ids[i] && editing.column === c.key}
+                    {#if c.editType === 'select'}
+                      <!-- svelte-ignore a11y_autofocus -->
+                      <select
+                        class="edit-in"
+                        aria-label={c.title}
+                        aria-invalid={editing.error ? 'true' : undefined}
+                        autofocus
+                        bind:value={editing.text}
+                        onchange={() => commit()}
+                        onkeydown={(e) => (e.stopPropagation(), editKey(e))}
+                        onclick={(e) => e.stopPropagation()}
+                      >
+                        <option value="">—</option>
+                        {#each c.options ?? [] as o (o.value)}
+                          <option value={String(o.value)}>{o.label}</option>
+                        {/each}
+                      </select>
+                    {:else}
+                      <!-- svelte-ignore a11y_autofocus -->
+                      <input
+                        class="edit-in"
+                        type={c.editType === 'number' ? 'number' : c.editType === 'date' ? 'date' : 'text'}
+                        step={c.editType === 'number' ? 'any' : undefined}
+                        min={c.editType === 'number' ? c.min : undefined}
+                        max={c.editType === 'number' ? c.max : undefined}
+                        aria-label={c.title}
+                        aria-invalid={editing.error ? 'true' : undefined}
+                        autofocus
+                        bind:value={editing.text}
+                        onkeydown={(e) => (e.stopPropagation(), editKey(e))}
+                        onclick={(e) => e.stopPropagation()}
+                        onblur={() => commit(true)}
+                      />
+                    {/if}
+                  {:else}
+                    <button
+                      type="button"
+                      class="edit-cell st-{st?.state ?? 'none'}"
+                      data-edit={keyOf(ids[i], c.key)}
+                      title={st?.reason ?? text}
+                      onclick={(e) => (e.stopPropagation(), begin(i, c))}
+                      onkeydown={(e) => e.stopPropagation()}
+                    >
+                      <span class="truncate">{st?.state === 'pending' ? display(st.value, c) : text}</span>
+                      {#if st}
+                        <Icon
+                          name={st.state === 'saved' ? 'check' : st.state === 'pending' ? 'clock' : 'triangle-alert'}
+                          size={12}
+                          class="shrink-0"
+                        />
+                        <span class="sr-only">{STATE_TEXT[st.state]}{st.reason ? `: ${st.reason}` : ''}</span>
+                      {/if}
+                    </button>
+                  {/if}
+                {:else if c.format === 'badge' && text}
                   <span class="badge" style:--b={TONE[badgeTone(v)]}>{text}</span>
                 {:else}
                   <span class="truncate">{text}</span>
@@ -391,6 +546,85 @@
     font-size: 12px;
     font-weight: 600;
     text-overflow: ellipsis;
+  }
+  /* #289: editable cells are buttons (Tab reaches them, Enter opens the editor) */
+  .edit-cell {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    justify-content: inherit;
+    min-width: 0;
+    width: 100%;
+    height: 100%;
+    padding: 0 4px;
+    margin: 0 -4px;
+    border-bottom: 1px dashed var(--line-strong);
+    color: inherit;
+    font: inherit;
+    text-align: inherit;
+    cursor: text;
+  }
+  .edit-cell:hover {
+    background: var(--surface-3);
+  }
+  .edit-cell:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+  .edit-cell.st-pending {
+    background: color-mix(in srgb, var(--warn) 14%, transparent);
+    color: var(--warn);
+    cursor: progress;
+  }
+  .edit-cell.st-saved {
+    color: var(--ok);
+  }
+  .edit-cell.st-rejected {
+    border-bottom-color: var(--alarm);
+    color: var(--alarm);
+  }
+  .edit-in {
+    width: 100%;
+    min-width: 0;
+    height: 28px;
+    padding: 0 6px;
+    border: 1px solid var(--accent);
+    border-radius: var(--r-5);
+    background: var(--surface-2);
+    color: var(--fg);
+    font: inherit;
+  }
+  .edit-in[aria-invalid='true'] {
+    border-color: var(--alarm);
+  }
+  .edit-in:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
+  .note {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px var(--pad);
+    border-top: 1px solid var(--line);
+    background: var(--surface-2);
+    font-size: 12.5px;
+    color: var(--muted);
+  }
+  .note.err {
+    color: var(--alarm);
+  }
+  .note span {
+    flex: 1;
+    min-width: 0;
+  }
+  .note button {
+    display: grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    border-radius: var(--r-5);
+    color: var(--muted);
   }
   .empty,
   .none {

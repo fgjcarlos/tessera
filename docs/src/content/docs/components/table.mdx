@@ -113,6 +113,11 @@ Columns:
 | `format` | `text` · `number` (thousands separator, `decimals`) · `date` (timestamps or ISO strings) · `badge` (green for ok/running/done, amber for warning/idle/hold, red for error/fault/stopped) |
 | `align` | `left` · `center` · `right` (numbers default to right) |
 | `width` | Pixels; empty shares the remaining space |
+| `editable` | `true` lets people edit the cells of the column, see [Editing cells](#editing-cells) |
+| `editType` | `text` (default) · `number` · `select` · `date` — what an editable column accepts |
+| `min`, `max` | Limits of a `number` column |
+| `pattern` | A regular expression the whole value of a `text` column must match (`[A-Z]{2}-\d+`). The server gives a pattern 50 ms per value: a very slow one (`(a+)+` on a long value) is refused as not matching |
+| `options` | The choices of a `select` column: `run,stop` or a list of strings or `{ label, value }` |
 
 Without configured columns, the table shows one per property of the rows (properties starting with `_` are hidden), numbers right-aligned and `status`/`state` as badges. The builder inspector suggests the keys of the current rows as columns.
 
@@ -135,6 +140,46 @@ In append mode only the new rows travel to the browsers, not the whole table.
 ```
 
 The row is identified on the server, so the message always carries the row the user clicked, whatever the browser sorted or filtered — and a browser can't make the node send a row it doesn't have.
+
+## Editing cells
+
+Tick **editable** on a column (or set `editable: true` in `msg.ui.columns`) and its cells can be edited in the browser. A table with no editable column behaves exactly as before.
+
+- **Click** an editable cell, or Tab to it and press Enter. A text, number or date field (or a list for a `select` column) opens in the cell. **Enter** saves, **Esc** cancels, **Tab** saves and moves to the next editable cell (Shift+Tab the previous one). Leaving the field with the mouse saves too, and drops a value that is not valid.
+- The browser checks the value against the column — its type, `min`/`max`, `pattern` or `options` — and shows the error under the table's title; a value that fails is never sent. **The server checks it again** with the same rules, so a browser that sends something else gets it refused: nothing reaches your flow, nothing is stored and no other browser hears of it.
+- Node settings: **Row key** (`rowKey`), **An edit waits for the flow to confirm it** (`confirm`) and **Edit roles** (`editRoles`). They are node settings, not `msg.ui`.
+
+### The message to your flow
+
+```js
+{ payload: { row: 'A-101', column: 'qty', value: 48 }, topic: 'batch-edit', edit: 'pending', _client: { id: 'c7f…', user: { name: 'ana', roles: ['ops'] } } }
+```
+
+`row` is the value of the **Row key** column (`rowKey`, e.g. `sku`). Without one, `row` is the **index** of the row in the rows the server keeps: if your flow reorders or replaces the data between the moment the person sees it and the edit, the index can point to another row, so give the table a key when the rows have one. A row with no key, or a key shared by two rows, cannot be edited and the person is told why. `value` is typed: a number for a number column, the option's value for a select. `msg.edit` is `'pending'` when the flow must answer and `'saved'` when it need not.
+
+### Pending, saved, rejected
+
+- **`confirm` on**: the cell shows the new value as *waiting for confirmation* in that browser only, and nothing is stored. Your flow answers with a message to the table's input:
+
+  ```js
+  msg.edit = 'confirm';                                           // save it
+  msg.edit = 'reject';                                            // put the old value back
+  msg.edit = { action: 'reject', reason: 'The line is busy' };    // …and say why
+  msg.edit = { action: 'confirm', row: 'A-101', column: 'qty' };  // name the cell explicitly
+  ```
+
+  `row` and `column` default to those of `msg.payload`, so the shortest answer is to send back the message the table gave you with only `msg.edit` changed (`_client` is ignored: a confirmation is for everyone). A confirmed value replaces the row the server keeps and is sent to **every** browser; a reject reaches the browser that edited and shows the reason (*Rejected* if there is none) next to the table. On a table with an editable column an answer (`msg.edit` `'confirm'`, `'reject'` or an object with that `action`) carries no rows; any other `msg.edit`, such as the `'saved'` or `'pending'` the table itself sends, is ignored and `msg.payload` is data as usual — so the table's own output can be stored and fed back. A cell another browser is waiting on, or a row that left the table meanwhile, is answered with a reason too. A pending edit waits for as long as your flow takes: nothing times out. When new rows replace the table (or the oldest are dropped), a pending edit follows its row if the table has a **Row key** and exactly one row has that key; otherwise it is dropped and the person who made it sees *The row is gone*. At most 1000 edits wait at once; past that a new one is refused.
+- **`confirm` off**: the value is saved at once and sent to every browser, and the flow only receives the edit.
+
+The flow stays the source of truth: a later message with `msg.payload` replaces the rows, edits included.
+
+### Who may edit
+
+**Edit roles** (comma-separated, empty = anyone who sees the page) are checked on the server with the user of the [users and roles](/tessera/guides/users-and-roles/) feature, like the shelve roles of alarms. A browser without the role is refused with *You need the role ops*, changes nothing and is the only one told. The browser cannot know its roles in advance: a table whose roles name nobody (`, ,`) shows no editable cell, and any other browser turns read-only the first time the server says it may not edit, until the page is reloaded.
+
+### CSV
+
+The **CSV export** includes the edits that are still waiting for the flow, as the table shows them. A rejected edit is not in the file (the old value is).
 
 ## Export as CSV
 

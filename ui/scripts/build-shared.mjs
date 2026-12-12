@@ -42,6 +42,7 @@ export const SHARED = [
   { name: 'equipmentKinds', from: 'ui/src/lib/equipment-kinds.js', editor: ['KINDS', 'SYMBOLS', 'resolve'] },
   { name: 'stat', from: 'ui/src/lib/stat.js' },
   { name: 'timeline', from: 'ui/src/lib/timeline.js' },
+  { name: 'tableEdit', from: 'ui/src/lib/table-edit.js' },
 ];
 
 const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
