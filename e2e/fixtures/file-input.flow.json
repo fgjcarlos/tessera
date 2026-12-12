@@ -1,0 +1,83 @@
+[
+  {
+    "id": "e2e_file_tab",
+    "type": "tab",
+    "label": "e2e file input"
+  },
+  {
+    "id": "e2e_file_page",
+    "type": "tessera-page",
+    "base": "base",
+    "title": "File input",
+    "path": "fileinput",
+    "order": 77,
+    "layout": "grid"
+  },
+  {
+    "id": "e2e_file_input",
+    "type": "tessera-file-input",
+    "z": "e2e_file_tab",
+    "name": "",
+    "page": "e2e_file_page",
+    "order": 0,
+    "width": 6,
+    "height": 2,
+    "region": "main",
+    "label": "Upload a recipe",
+    "topic": "e2e-upload",
+    "folder": "e2e-uploads/input",
+    "extensions": ".csv,.txt,.json,.pdf,.png,.jpg",
+    "maxSize": 0.05,
+    "uploadRoles": "",
+    "uiIcon": "",
+    "x": 200,
+    "y": 60,
+    "wires": [["e2e_file_record"]]
+  },
+  {
+    "id": "e2e_file_record",
+    "type": "function",
+    "z": "e2e_file_tab",
+    "name": "count the uploads, remember the last",
+    "func": "const s = flow.get('file') || { count: 0, last: null };\ns.count++;\ns.last = msg.payload;\ns.topic = msg.topic;\ns.client = !!(msg._client && msg._client.id);\nflow.set('file', s);\nreturn null;",
+    "outputs": 1,
+    "x": 520,
+    "y": 60,
+    "wires": [[]]
+  },
+  {
+    "id": "e2e_file_in",
+    "type": "http in",
+    "z": "e2e_file_tab",
+    "name": "",
+    "url": "/e2e/file/last",
+    "method": "get",
+    "upload": false,
+    "swaggerDoc": "",
+    "x": 200,
+    "y": 140,
+    "wires": [["e2e_file_read"]]
+  },
+  {
+    "id": "e2e_file_read",
+    "type": "function",
+    "z": "e2e_file_tab",
+    "name": "count and last upload",
+    "func": "msg.payload = flow.get('file') || { count: 0, last: null };\nreturn msg;",
+    "outputs": 1,
+    "x": 440,
+    "y": 140,
+    "wires": [["e2e_file_out"]]
+  },
+  {
+    "id": "e2e_file_out",
+    "type": "http response",
+    "z": "e2e_file_tab",
+    "name": "",
+    "statusCode": "",
+    "headers": {},
+    "x": 660,
+    "y": 140,
+    "wires": []
+  }
+]
