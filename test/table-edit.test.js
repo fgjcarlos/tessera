@@ -325,6 +325,8 @@ test('S3 (confirm off): saved at once and broadcast, the flow only receives the 
   const other = await connect();
   await edit(ws, t, 0, 'note', 'ZZ-1');
   assert.equal(state(t).rows[0].note, 'ZZ-1');
+  // the flow output is synchronous; the sockets may still be delivering under load
+  await waitFor(() => states(other, t).length && results(ws, t).length);
   assert.equal(states(other, t).at(-1).state.rows[0].note, 'ZZ-1');
   assert.equal(results(ws, t)[0].status, 'saved');
   assert.equal(edits(t).length, 1);
