@@ -46,6 +46,7 @@ One row per rule. A tag can have several rules, for example `> 80` with priority
 | **Priority** | 1 Critical, 2 Major (default), 3 Minor, 4 Info |
 | **Text** | The alarm text. Default: `<tag> <when> <limit>`, e.g. `PLC1/Tank1_Level > 90` |
 | **First-out group** | Free text, trimmed; rules with the same text form a [first-out group](#first-out). Empty (default): no group |
+| **Adjustable** | The limit, on-delay and enabled of the rule can be changed at runtime, see [Adjusting limits at runtime](#adjusting-limits-at-runtime). Off by default |
 
 - `true` and `false` match the values `true` / `1` and `false` / `0`. A comparison needs a number (a numeric string such as `"72.5"` is accepted). A value a rule cannot judge leaves the alarm as it is.
 - The **rule id** is `<tag>:<when><limit>`, for example `PLC1/Tank1_Level:>90` (`PLC1/P101_Run:true` for a `true` rule), and it stays the same across deploys. Two rows with the same id are not allowed.
@@ -74,7 +75,7 @@ Priority 1–4 becomes the severity of the alarm list: 1 = `critical`, 2 = `majo
 
 ## The output message
 
-Each time an alarm is raised, cleared, acknowledged, shelved, unshelved or escalated, the node sends:
+Each time an alarm is raised, cleared, acknowledged, shelved, unshelved or escalated, or a rule is adjusted, the node sends:
 
 ```json
 {
@@ -94,7 +95,7 @@ Each time an alarm is raised, cleared, acknowledged, shelved, unshelved or escal
 }
 ```
 
-- `state` is `raised`, `cleared`, `acknowledged`, `shelved`, `unshelved` (see [Shelving](#shelving)) or `escalated` (see [Escalation](#escalation)).
+- `state` is `raised`, `cleared`, `acknowledged`, `shelved`, `unshelved` (see [Shelving](#shelving)), `escalated` (see [Escalation](#escalation)) or `adjusted` (see [Adjusting limits at runtime](#adjusting-limits-at-runtime)).
 - A rule with a [first-out group](#first-out) adds `group` to its messages, and `firstOut: true` when its alarm is the group's first-out.
 - `value` and `quality` are those of the tag that decided it; for an acknowledgement both are `null`.
 - `ts` is the time in milliseconds. For `acknowledged`, `shelved` and `unshelved`, `user` is the name of the dashboard user who did it ([users and roles](/tessera/guides/users-and-roles/)), `null` without a login or when it was not a person (an expiry); for the other states it is `null`. Each of those three actions is also written to the [audit log](/tessera/guides/audit-log/).
@@ -222,6 +223,22 @@ In a cascade of alarms the first one is usually the cause, and the operator has 
 ## Equipment cards and synoptics
 
 An [equipment card](/tessera/components/equipment/#alarm-source) or a [synoptic](/tessera/components/synoptic/#alarm-source) can take this node as its **Alarm source**. The alarms on the tags the widget uses then show on it: the [first-out](#first-out) mark, the [escalation](#escalation) level (`L1`–`L3`) and, for a [shelved](#shelving) alarm, no urgency (no priority badge or rail) and a shelved mark, with who, until when and why in the faceplate. Nothing is wired: the widget names the node, as the alarm list does.
+
+## Adjusting limits at runtime
+
+A tag usually has a set of limits, for example a high warning, a high alarm, a low warning and a low alarm: four rules on the same tag with their priorities. When the operators have to tune those numbers, mark the rules **Adjustable** and send the changes to the node's input. The rules stay as they are in the editor and the limits live in Tessera, kept with the alarms, so the PLC does not have to hold them.
+
+```js
+msg.payload = { rule: 'PLC1/Tank1_Level:>90', limit: 85, onDelay: 10, enabled: true };
+```
+
+- `rule` is the [rule id](#the-rule-table); `limit` (a number, only for a comparison), `onDelay` (seconds ≥ 0) and `enabled` (`true` / `false`) are each optional. A request that is not valid (an unknown rule, a rule that is not adjustable, a value that is not valid) changes nothing and is reported as an error a catch node can handle.
+- The **rule id does not change**: it keeps the limit set in the editor. The default text shows the current limit (`PLC1/Tank1_Level > 85`).
+- The tag is judged again at once with the new values, with the deadband if the alarm is up. A pending on-delay starts again. `enabled: false` clears the alarm if it is active and stops judging the rule until `enabled: true`.
+- Each request sends a message with `state: 'adjusted'`, the current `limit`, `onDelay` and `enabled`, and `user` when the request came from a dashboard widget (its `msg._client`). A request with only `rule` changes nothing and sends the current values back.
+- With **Keep alarms after restart** on, the adjusted values survive a redeploy and, with a file [context store](https://nodered.org/docs/user-guide/context#saving-context-data-to-the-file-system), a restart. They are dropped when the rule is no longer adjustable or its id changes.
+
+From the dashboard, wire a [number input](/tessera/components/input/) to the node through a change node that sets `msg.payload` to `{ rule: '<id>', limit: <the value> }`. To show the current value when the dashboard starts, send `{ rule: '<id>' }` from an inject node at start and feed the `adjusted` reply back to the input. To restrict who may change limits, put the input on a page only some roles can see, or check `msg._client.user` in a function node.
 
 ## Persistence
 
