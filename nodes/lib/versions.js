@@ -255,4 +255,4 @@ function init(RED, hub) {
   );
 }
 
-module.exports = { init };
+module.exports = { init, collect };

@@ -1,0 +1,229 @@
+'use strict';
+// Audit log (#301): who changed which widget, page or dashboard setting, with before/after. Traceability only: an
+// append-only file, no hash chain, not a validated system (#318).
+// Who: Node-RED calls log.audit({ event: 'flows.set' }, req) with req.user and req.ip for every POST /flows (editor,
+// builder Apply & deploy, MCP server), inside its flows mutex and before the `flows:started` of that deploy. A log
+// handler keeps it (60 s at most: a rejected deploy never starts flows); the next `flows:started` takes it and compares
+// every dashboard with the previous state. The single-flow Admin API (flow.add / flow.update / flow.remove) is audited
+// only when it worked, just before its `flows:started` (setFlows does not await start: Node-RED 4 and 5); it replaces
+// an older flows.set, and the api.error of a rejected POST /flows (409) drops its flows.set.
+// Where: <userDir>/tessera-audit/YYYY-MM-DD.jsonl (UTC day, one JSON object per line, owner-only), and the last state
+// in state.json so a change made while Node-RED was stopped is logged at start. Settings: tessera.audit
+// { enabled (true), days (365) }.
+
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+const { EventEmitter } = require('events');
+
+const FOLDER = 'tessera-audit';
+const DEFAULT_DAYS = 365;
+const DAY_FILE = /^(\d{4}-\d{2}-\d{2})\.jsonl$/;
+// Canvas placement and wiring, not part of a dashboard; credentials are never kept (a deployed config has none).
+const IGNORED = new Set(['x', 'y', 'z', 'g', 'wires', 'credentials']);
+const SECRET_KEY = /pass(word)?|secret|token|api[-_]?key|credential|auth/i;
+const URL_USERINFO = /\b([a-z][a-z0-9+.-]*:\/\/)([^\s/@]+)@/gi;
+const URL_PARAM = /([?&])([^=&#\s]+)=([^&#\s]*)/g;
+const REDACTED = '[redacted]';
+const HASHED = /\[redacted:[0-9a-f]{16}\]/g;
+const PENDING_TTL = 60000; // a flows.set older than this was rejected (409): it is not the author of a later start
+
+function settingsOf(settings, warn) {
+  const a = (settings && settings.tessera && settings.tessera.audit) || {};
+  const days = Number(a.days);
+  const ok = Number.isFinite(days) && days >= 1;
+  if (a.days !== undefined && !ok)
+    warn(
+      `[tessera] audit log: tessera.audit.days must be a number >= 1 (got ${JSON.stringify(a.days)}), using ${DEFAULT_DAYS}`,
+    );
+  // capped: a date ~1e8 days back is out of range (toISOString throws); 100 000 days is 'for ever'
+  return { enabled: a.enabled !== false, days: ok ? Math.min(Math.floor(days), 100000) : DEFAULT_DAYS };
+}
+
+/**
+ * A copy without secrets: secret-like keys at any depth, the user:password part of URLs and secret-like query
+ * parameters, each replaced by `mark(value)`. The state keeps a salted hash there (so a changed secret is a change),
+ * the entries get `[redacted]` (see `show`).
+ */
+function redact(v, mark) {
+  if (typeof v === 'string')
+    return v
+      .replace(URL_USERINFO, (_m, scheme, info) => `${scheme}${mark(info)}@`)
+      .replace(URL_PARAM, (m, sep, k, x) => (SECRET_KEY.test(k) ? `${sep}${k}=${mark(x)}` : m));
+  if (Array.isArray(v)) return v.map((x) => redact(x, mark));
+  if (v && typeof v === 'object')
+    return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, SECRET_KEY.test(k) ? mark(x) : redact(x, mark)]));
+  return v;
+}
+
+/** What an entry shows: the hashes of the state never reach a day file. */
+const show = (v) => JSON.parse(JSON.stringify(v).replace(HASHED, REDACTED));
+
+const clean = (node, mark) => redact(Object.fromEntries(Object.entries(node).filter(([k]) => !IGNORED.has(k))), mark);
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const nameOf = (n) => n.name || n.label || n.title || '';
+
+/** `{ id: { dashboard, node } }` for every node of every dashboard, cleaned. */
+function stateOf(dashboards, mark) {
+  const out = {};
+  for (const [dashboard, nodes] of dashboards) for (const n of nodes) out[n.id] = { dashboard, node: clean(n, mark) };
+  return out;
+}
+
+/** added / changed / removed, in the order of the new config then the removed ones; only the keys that differ. */
+function diff(prev, next) {
+  const changes = [];
+  const row = (d, n, action, before, after) => ({
+    dashboard: d,
+    id: n.id,
+    type: n.type,
+    name: nameOf(n),
+    action,
+    before,
+    after,
+  });
+  for (const [id, { dashboard, node }] of Object.entries(next)) {
+    const old = prev[id];
+    if (!old) {
+      changes.push(row(dashboard, node, 'added', null, node));
+      continue;
+    }
+    const before = {};
+    const after = {};
+    for (const k of new Set([...Object.keys(old.node), ...Object.keys(node)]))
+      if (!same(old.node[k], node[k])) {
+        before[k] = k in old.node ? old.node[k] : null;
+        after[k] = k in node ? node[k] : null;
+      }
+    if (Object.keys(after).length) changes.push(row(dashboard, node, 'changed', before, after));
+  }
+  for (const [id, { dashboard, node }] of Object.entries(prev))
+    if (!next[id]) changes.push(row(dashboard, node, 'removed', node, null));
+  return changes;
+}
+
+const userOf = (u) => {
+  const name = u && (u.username || u.name || u.id);
+  return name ? { name: String(name) } : null;
+};
+
+/**
+ * Hook Node-RED's audit log and deploys, apply retention, and return `audit(entry)`: appends one entry (with its
+ * `time`) for any part of Tessera (#302 alarm acknowledgements). `audit.idle()` resolves when every write is done.
+ */
+function init(RED, { collect, isWidgetType }) {
+  const cfg = settingsOf(RED.settings, (m) => RED.log.warn(m));
+  let queue = Promise.resolve();
+  const enqueue = (fn) => {
+    const run = queue.then(fn);
+    queue = run.catch((err) => RED.log.warn(`[tessera] audit log: ${err.message}`));
+    return run;
+  };
+  const dir = () => {
+    if (!RED.settings || !RED.settings.userDir)
+      throw new Error('settings.userDir is not set: no place for the audit log');
+    return path.join(RED.settings.userDir, FOLDER);
+  };
+
+  let lastPrune = '';
+  async function prune(today) {
+    if (lastPrune === today) return;
+    lastPrune = today;
+    const oldest = new Date(Date.parse(today) - (cfg.days - 1) * 86400000).toISOString().slice(0, 10);
+    for (const f of await fs.promises.readdir(dir()).catch(() => [])) {
+      const m = DAY_FILE.exec(f);
+      if (m && m[1] < oldest)
+        await fs.promises
+          .unlink(path.join(dir(), f))
+          .catch((err) => RED.log.warn(`[tessera] audit log: could not remove ${f}: ${err.message}`));
+    }
+  }
+
+  async function append(entry) {
+    const time = new Date();
+    const today = time.toISOString().slice(0, 10);
+    await fs.promises.mkdir(dir(), { recursive: true, mode: 0o700 });
+    await prune(today);
+    const line = JSON.stringify({ time: time.toISOString(), ...entry }) + '\n';
+    await fs.promises.appendFile(path.join(dir(), `${today}.jsonl`), line, { mode: 0o600 });
+  }
+
+  const audit = (entry) => (cfg.enabled ? enqueue(() => append(entry)) : Promise.resolve());
+  audit.idle = () => queue;
+  if (!cfg.enabled) return audit;
+
+  const stateFile = () => path.join(dir(), 'state.json');
+  async function saveState(state) {
+    const tmp = path.join(dir(), `.tmp-${process.pid}-${crypto.randomBytes(6).toString('hex')}`);
+    try {
+      await fs.promises.writeFile(tmp, JSON.stringify({ salt, nodes: state }), { flag: 'wx', mode: 0o600 });
+      await fs.promises.rename(tmp, stateFile());
+    } catch (err) {
+      await fs.promises.unlink(tmp).catch(() => {});
+      throw err;
+    }
+  }
+
+  let prev = null; // the last state; null until read from state.json or until the first flows:started
+  let started = false;
+  let salt = crypto.randomBytes(32).toString('hex'); // per install, persisted in state.json
+  // A secret in the state is a salted hash (HMAC-SHA256 of its JSON, 16 hex): changing it is a change, the value is
+  // not recoverable and the hash never leaves state.json.
+  const mark = (v) =>
+    `[redacted:${crypto.createHmac('sha256', salt).update(JSON.stringify(v)).digest('hex').slice(0, 16)}]`;
+  let pending = null; // the flows.set waiting for its flows:started
+  const handler = new EventEmitter();
+  handler.on('log', (msg) => {
+    if (!msg) return;
+    const who = (deploy) => ({ user: userOf(msg.user), ip: msg.ip || null, deploy, path: msg.path, at: Date.now() });
+    if (msg.event === 'flows.set') pending = who(msg.type || null);
+    else if (/^flow\.(add|update|remove)$/.test(msg.event) && !msg.error) pending = who(msg.event);
+    else if (msg.event === 'api.error' && pending && msg.path === pending.path) pending = null; // e.g. a 409 deploy
+  });
+  if (RED.log && RED.log.addHandler) RED.log.addHandler(handler);
+
+  if (RED.events && RED.events.on)
+    RED.events.on('flows:started', (ev) => {
+      const flows = ev && ev.config && ev.config.flows;
+      if (!Array.isArray(flows)) return;
+      const who = pending && Date.now() - pending.at < PENDING_TTL ? pending : null;
+      pending = null;
+      enqueue(async () => {
+        const next = stateOf(collect(flows, isWidgetType), mark);
+        await fs.promises.mkdir(dir(), { recursive: true, mode: 0o700 });
+        const first = !started;
+        started = true;
+        if (prev === null) prev = next; // no earlier state: this start is the baseline, nothing to log
+        const changes = diff(prev, next);
+        prev = next;
+        if (changes.length)
+          await append({
+            kind: 'config',
+            source: first ? 'start' : 'deploy',
+            deploy: who ? who.deploy : null,
+            user: who ? who.user : null,
+            ip: who ? who.ip : null,
+            changes: show(changes),
+          });
+        await saveState(next);
+      });
+    });
+
+  // Earlier state (and salt) from state.json, then retention: at start too, not only when something is written.
+  // shortcut: a state.json from before salts has `[redacted]` for secrets, so each secret shows as changed once on
+  // the first start after the upgrade; non-secret keys are compared as before.
+  enqueue(async () => {
+    try {
+      const st = JSON.parse(await fs.promises.readFile(stateFile(), 'utf8'));
+      if (typeof st.salt === 'string' && st.salt) salt = st.salt;
+      prev = st.nodes || {};
+    } catch (err) {
+      if (err.code !== 'ENOENT')
+        RED.log.warn(`[tessera] audit log: state.json unreadable, starting over: ${err.message}`);
+    }
+    await prune(new Date().toISOString().slice(0, 10));
+  });
+  return audit;
+}
+
+module.exports = { init };
