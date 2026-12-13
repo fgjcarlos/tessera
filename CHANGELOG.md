@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-13
+
+**Plant operation.** Alarm handling after ISA-18.2 (shelving with reasons and roles, escalation by priority, first-out per group, an audio widget that sounds the worst unacknowledged alarm), an editable table (inline cell editing with optional confirmation by the flow, row action buttons, add and delete rows, a read-only switch, every change re-checked on the server behind edit roles) and an operator file upload widget (one-time tokens, content checks, upload roles). No new WebSocket message type; `catalog.json` changes are additive (schema 1).
+
 ### Added
 
 - **File upload widget** (#288, `tessera-file-input`, category *Inputs*, in the `tessera-inputs` set): an operator chooses or drops a file and sees progress, an error or a confirmation; the server saves it in a folder of the node under the Node-RED user directory (**Folder**, `folder`, default `tessera-uploads/<node id>`; relative only, no `..`, no symbolic link on the way) with a sanitised, unique name, and the flow gets `{ path, size, type, name }` plus `_client` (never the bytes). **Extensions** (`extensions`, default `.csv,.txt,.json,.pdf,.png,.jpg`, of csv, tsv, txt, log, json, png, jpg, jpeg, gif, webp, pdf, zip, xlsx, docx) and the content are both checked on the server (image, pdf and zip signatures; text as UTF-8 without NUL), **Max size** (`maxSize`, MB, default 10) is enforced while the file streams and a refused or broken upload leaves no file. **Upload roles** (`uploadRoles`, empty = anyone who sees the page) are checked on the server with the same helpers as the table's edit roles, and a user who may not see the page gets no token. The widget asks for a one-time token (60 s, single use, tied to the widget, the browser, the name and the size) with the existing `event` message and uploads with `POST /<path>/upload`: no new WebSocket message, no route that lists or serves files, at most 2 uploads at once per browser. Disable the `tessera-inputs` set and the route answers `404`. Docs: *Components → File upload*, with the attack surface and how to disable it. Example: *File upload*. A browser that drops before its file arrives frees its slot and temp file, its tickets are released when it disconnects or cancels (4 per browser, 2 uploads running, 500 in all), a body read by a body parser in `httpNodeMiddleware` is an error answer, stale `.tmp-` files are swept at node start, and a file system without hard links falls back to an exclusive copy
@@ -356,7 +360,8 @@ First public preview.
 - Documentation site with live component demos.
 - Example flow (Import → Examples) with a simulated plant.
 
-[Unreleased]: https://github.com/fgjcarlos/tessera/compare/v0.11.0...HEAD
+[Unreleased]: https://github.com/fgjcarlos/tessera/compare/v0.12.0...HEAD
+[0.12.0]: https://github.com/fgjcarlos/tessera/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/fgjcarlos/tessera/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/fgjcarlos/tessera/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/fgjcarlos/tessera/compare/v0.8.0...v0.9.0
