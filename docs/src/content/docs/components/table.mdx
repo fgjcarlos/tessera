@@ -120,7 +120,7 @@ Columns:
 | `align` | `left` · `center` · `right` (numbers default to right) |
 | `width` | Pixels; empty shares the remaining space |
 | `editable` | `true` lets people edit the cells of the column, see [Editing cells](#editing-cells) |
-| `editType` | `text` (default) · `number` · `select` · `date` — what an editable column accepts |
+| `editType` | `text` (default) · `number` (decimal numbers only, as in the [form](/tessera/components/form/)) · `select` · `date` — what an editable column accepts |
 | `min`, `max` | Limits of a `number` column |
 | `pattern` | A regular expression the whole value of a `text` column must match (`[A-Z]{2}-\d+`). The server gives a pattern 50 ms per value: a very slow one (`(a+)+` on a long value) is refused as not matching |
 | `options` | The choices of a `select` column: `run,stop` or a list of strings or `{ label, value }` |

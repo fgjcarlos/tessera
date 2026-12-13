@@ -64,6 +64,42 @@ test('validateForm: same verdicts in the browser and on the server', async () =>
   assert.deepEqual(ui.validateForm(fields, cases[5]).errors, { day: 'Invalid date' });
 });
 
+test('number fields: only decimal numbers, a decimal comma is a point (#335)', async () => {
+  const ui = await load();
+  const [f] = ui.cleanFields([{ key: 'n', type: 'number' }]);
+  const cases = [
+    ['12', { ok: true, value: 12 }],
+    ['-1.5', { ok: true, value: -1.5 }],
+    ['+.5', { ok: true, value: 0.5 }],
+    ['2.', { ok: true, value: 2 }],
+    ['1e3', { ok: true, value: 1000 }],
+    ['1.5E-2', { ok: true, value: 0.015 }],
+    [' 7 ', { ok: true, value: 7 }],
+    ['2,5', { ok: true, value: 2.5 }],
+    ['1,000', { ok: true, value: 1 }],
+    [3, { ok: true, value: 3 }],
+    ['0x10', { ok: false, error: 'Not a number' }],
+    ['0b11', { ok: false, error: 'Not a number' }],
+    ['0o7', { ok: false, error: 'Not a number' }],
+    ['1,000,000', { ok: false, error: 'Not a number' }],
+    ['1.000,5', { ok: false, error: 'Not a number' }],
+    ['1 000', { ok: false, error: 'Not a number' }],
+    ['Infinity', { ok: false, error: 'Not a number' }],
+    ['.', { ok: false, error: 'Not a number' }],
+    ['e5', { ok: false, error: 'Not a number' }],
+    ['1e400', { ok: false, error: 'Not a number' }],
+  ];
+  for (const [raw, want] of cases) {
+    assert.deepEqual(ui.checkField(f, raw), want, `browser ${JSON.stringify(raw)}`);
+    assert.deepEqual(server.validateForm([f], { n: raw }), ui.validateForm([f], { n: raw }), `server ${raw}`);
+  }
+  // defaults and pre-fills follow the same rule: a hex string is no number
+  assert.equal(ui.cleanFields([{ key: 'n', type: 'number', value: '0x10' }])[0].value, null);
+  assert.equal(server.cleanFields([{ key: 'n', type: 'number', value: '0x10' }])[0].value, null);
+  assert.deepEqual(ui.initialValues([f], { n: '0b11' }), { n: null });
+  assert.deepEqual(ui.initialValues([f], { n: '2,5' }), { n: 2.5 });
+});
+
 test('initialValues: pre-fill only the fields it names, coerced', async () => {
   const ui = await load();
   const fields = ui.cleanFields(FIELDS);

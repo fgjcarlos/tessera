@@ -12,6 +12,17 @@ const { toBool } = require('./rules');
 const FIELD_TYPES = ['text', 'number', 'select', 'toggle', 'date'];
 
 const isSet = (v) => v !== null && v !== undefined && v !== '';
+// A decimal number only (sign, point, exponent): Number() would also take '0x10', '0b11' or 'Infinity' (#335).
+// A comma is a decimal point (the form turns it into one as the user types), so '1,000' is 1 and '1,000,000' is no number.
+const DECIMAL = /^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i;
+const toNum = (v) => {
+  if (typeof v === 'number') return Number.isFinite(v) ? v : null;
+  const s = String(v ?? '')
+    .trim()
+    .replace(',', '.');
+  const n = DECIMAL.test(s) ? Number(s) : NaN;
+  return Number.isFinite(n) ? n : null; // '1e400' passes the pattern but is Infinity
+};
 const numOr = (v, d) => (isSet(v) && Number.isFinite(Number(v)) ? Number(v) : d);
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 // Real calendar days only: JavaScript would roll 2026-02-30 over to March.
@@ -71,7 +82,7 @@ function coerce(f, raw) {
     case 'toggle':
       return toBool(raw);
     case 'number':
-      return isSet(raw) && Number.isFinite(Number(raw)) ? Number(raw) : null;
+      return isSet(raw) ? toNum(raw) : null;
     case 'select': {
       const o = f.options.find((x) => sameValue(x.value, raw));
       return o ? o.value : null;
@@ -106,8 +117,8 @@ function checkField(f, raw) {
     case 'number': {
       const t = raw === null || raw === undefined ? '' : String(raw).trim();
       if (!t) return f.required ? { ok: false, error: 'Required' } : { ok: true, value: null };
-      const n = Number(t.replace(',', '.'));
-      if (!Number.isFinite(n)) return { ok: false, error: 'Not a number' };
+      const n = toNum(t);
+      if (n === null) return { ok: false, error: 'Not a number' };
       if (f.min !== null && n < f.min) return { ok: false, error: `Min ${f.min}` };
       if (f.max !== null && n > f.max) return { ok: false, error: `Max ${f.max}` };
       return { ok: true, value: n };
