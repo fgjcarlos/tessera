@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Fixed
+
+- **Number fields accept only decimal numbers** (#335): the form and editable table cells (checked with the same code in the browser and on the server) took `0x10` as 16, `0b11` as 3 and `Infinity` (JavaScript `Number()` rules), and `1,000,000` was not refused. Now only an optional sign, digits, one decimal point and an exponent are a number; anything else is *Not a number*, also in defaults and pre-fills. A comma is still a decimal point, and the form field turns it into a point as it is typed, so `1,000` visibly becomes `1.000` (1) instead of being read silently as 1.
+
 ## [0.12.0] - 2026-12-13
 
 **Plant operation.** Alarm handling after ISA-18.2 (shelving with reasons and roles, escalation by priority, first-out per group, an audio widget that sounds the worst unacknowledged alarm), an editable table (inline cell editing with optional confirmation by the flow, row action buttons, add and delete rows, a read-only switch, every change re-checked on the server behind edit roles) and an operator file upload widget (one-time tokens, content checks, upload roles). No new WebSocket message type; `catalog.json` changes are additive (schema 1).

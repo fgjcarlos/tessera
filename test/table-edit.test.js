@@ -158,6 +158,8 @@ test('S1/S2: the client and the server accept and refuse the same values, with t
     ['qty', 101, { ok: false, error: 'Max 100' }],
     ['qty', -1, { ok: false, error: 'Min 0' }],
     ['qty', 'abc', { ok: false, error: 'Not a number' }],
+    ['qty', '0x10', { ok: false, error: 'Not a number' }],
+    ['qty', '1,000,000', { ok: false, error: 'Not a number' }],
     ['qty', { a: 1 }, { ok: false, error: 'Not a valid value' }],
     ['note', 'AB-12', { ok: true, value: 'AB-12' }],
     ['note', 'AB-12x', { ok: false, error: 'Does not match the format' }],
