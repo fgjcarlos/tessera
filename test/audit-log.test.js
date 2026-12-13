@@ -347,3 +347,25 @@ test('S1/D7: the api.error of a rejected POST /flows (409) drops its flows.set',
   await sleep(10);
   assert.deepEqual(fields((await entries()).at(-1)), { deploy: null, user: null, ip: null });
 });
+
+test('S3: a huge tessera.audit.days (keep "for ever") keeps every file and entries are still written', async () => {
+  const { init } = require('../nodes/lib/audit');
+  const ud = await fsp.mkdtemp(path.join(os.tmpdir(), 'tessera-audit-days-'));
+  try {
+    const d = path.join(ud, 'tessera-audit');
+    await fsp.mkdir(d);
+    await fsp.writeFile(path.join(d, '2000-01-01.jsonl'), 'x\n');
+    const warns = [];
+    const log = { warn: (m) => warns.push(m), addHandler() {} };
+    const a = init(
+      { settings: { userDir: ud, tessera: { audit: { days: 999999999 } } }, events: new EventEmitter(), log },
+      { collect: () => [], isWidgetType: () => false },
+    );
+    await a({ kind: 'alarm' });
+    await a.idle();
+    assert.deepEqual(warns, []);
+    assert.deepEqual((await fsp.readdir(d)).sort(), ['2000-01-01.jsonl', `${day(Date.now())}.jsonl`]);
+  } finally {
+    await fsp.rm(ud, { recursive: true, force: true });
+  }
+});

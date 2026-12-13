@@ -36,7 +36,8 @@ function settingsOf(settings, warn) {
     warn(
       `[tessera] audit log: tessera.audit.days must be a number >= 1 (got ${JSON.stringify(a.days)}), using ${DEFAULT_DAYS}`,
     );
-  return { enabled: a.enabled !== false, days: ok ? Math.floor(days) : DEFAULT_DAYS };
+  // capped: a date ~1e8 days back is out of range (toISOString throws); 100 000 days is 'for ever'
+  return { enabled: a.enabled !== false, days: ok ? Math.min(Math.floor(days), 100000) : DEFAULT_DAYS };
 }
 
 /**
