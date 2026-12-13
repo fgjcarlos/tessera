@@ -280,7 +280,9 @@
     "wires": [["ex_place_a_run", "ex_place_line1"]],
     "x": 140,
     "y": 100,
-    "z": "ex_place_tab"
+    "z": "ex_place_tab",
+    "repeat": "",
+    "crontab": ""
   },
   {
     "id": "ex_place_say",
@@ -299,7 +301,9 @@
     "wires": [["ex_place_note"]],
     "x": 140,
     "y": 140,
-    "z": "ex_place_tab"
+    "z": "ex_place_tab",
+    "repeat": "",
+    "crontab": ""
   },
   {
     "id": "ex_place_tick",

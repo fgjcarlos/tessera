@@ -135,7 +135,9 @@
     "x": 150,
     "y": 260,
     "wires": [["ex_start_slider", "ex_start_store"]],
-    "z": "ex_start_tab"
+    "z": "ex_start_tab",
+    "repeat": "",
+    "crontab": ""
   },
   {
     "id": "ex_start_slider",

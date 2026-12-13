@@ -55,7 +55,9 @@
     "x": 130,
     "y": 120,
     "wires": [["ex_msg_slider", "ex_msg_stat"]],
-    "z": "ex_msg_tab"
+    "z": "ex_msg_tab",
+    "repeat": "",
+    "crontab": ""
   },
   {
     "id": "ex_msg_slider",
