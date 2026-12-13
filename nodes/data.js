@@ -252,6 +252,8 @@ function cleanRules(list) {
       severity: SEVERITIES[priority - 1],
       text,
       ...(group && { group }),
+      // #322: limit, delay and enabled may be changed at runtime; autoText: the text follows the limit
+      ...(r.adjustable === true && { adjustable: true, autoText: !(typeof r.text === 'string' && r.text.trim()) }),
     });
   });
   return { rules, rejected };
@@ -573,6 +575,7 @@ module.exports = function (RED) {
         out(comm, 'cleared', tag.value, tag.quality, null, text);
       }
       for (const r of byTag.get(name) || []) {
+        if (r.enabled === false) continue; // #322: switched off at runtime
         const up = isUp(r.id);
         const on = judge(r, tag.value, up);
         if (on === null) continue; // not a value this rule can judge: it keeps its state
@@ -678,6 +681,72 @@ module.exports = function (RED) {
         unshelve(id, 'manual', userOf(clientId), clientId)
       );
     };
+
+    // Runtime adjustment (#322): a rule marked adjustable takes { rule, limit?, onDelay?, enabled? } on the input. The
+    // values are kept (with the alarms, under 'adjust') until the rule is no longer adjustable or its id changes.
+    let adjusts = {};
+    const setRule = (r, v) => {
+      if ('limit' in v) r.limit = v.limit;
+      if ('onDelay' in v) r.onDelay = v.onDelay;
+      if ('enabled' in v) r.enabled = v.enabled;
+      if (r.autoText) r.text = `${r.tag} ${r.when}${r.limit === null ? '' : ` ${r.limit}`}`;
+    };
+    if (persist) {
+      const saved = ctx.get('adjust');
+      for (const [id, v] of Object.entries(saved && typeof saved === 'object' ? saved : {}))
+        if (byId.get(id)?.adjustable) setRule(byId.get(id), (adjusts[id] = v));
+      if (saved && Object.keys(saved).length !== Object.keys(adjusts).length) ctx.set('adjust', adjusts);
+    }
+    const adjustProblem = (p) => {
+      if (!p || typeof p !== 'object') return 'the payload is not { rule, limit, onDelay, enabled }';
+      const r = byId.get(p.rule);
+      if (!r) return `no rule ${p.rule}`;
+      if (!r.adjustable) return `the rule ${r.id} is not adjustable`;
+      if ('limit' in p && (r.limit === null || Number.isNaN(ruleNumber(p.limit, NaN))))
+        return r.limit === null ? `the rule ${r.id} has no limit` : 'the limit is not a number';
+      if ('onDelay' in p && !(ruleNumber(p.onDelay, NaN) >= 0)) return 'the delay is not a number ≥ 0';
+      if ('enabled' in p && typeof p.enabled !== 'boolean') return 'enabled is not true or false';
+      return '';
+    };
+    node.on('input', (msg, _send, done) => {
+      const fail = (why) => (done ? done(new Error(`tessera-alarm-rules: ${why}`)) : node.error(why, msg));
+      try {
+        const p = msg.payload;
+        const why = adjustProblem(p);
+        if (why) return fail(why);
+        const r = byId.get(p.rule);
+        const v = {};
+        if ('limit' in p) v.limit = ruleNumber(p.limit, NaN);
+        if ('onDelay' in p) v.onDelay = ruleNumber(p.onDelay, NaN);
+        if ('enabled' in p) v.enabled = p.enabled;
+        const changed = Object.keys(v).length > 0;
+        if (changed) {
+          setRule(r, v);
+          adjusts = { ...adjusts, [r.id]: { ...adjusts[r.id], ...v } };
+          if (persist) ctx.set('adjust', adjusts);
+          clearTimeout(pending.get(r.id)); // a pending on-delay starts again with the new values
+          pending.delete(r.id);
+        }
+        const user = userOf(msg._client?.id);
+        out(r, 'adjusted', null, null, null, r.text, {
+          ...(r.group && { group: r.group }),
+          user,
+          limit: r.limit,
+          onDelay: r.onDelay,
+          enabled: r.enabled !== false,
+        });
+        if (changed && r.enabled === false && isUp(r.id)) {
+          const was = state.active.find((a) => a.id === r.id);
+          apply({ id: r.id, active: false });
+          out(r, 'cleared', null, null, null, was.text, markOf(was));
+        }
+        const now = hub.tags.get(r.tag);
+        if (changed && now && now.ts) judgeTag(r.tag, now);
+        if (done) done();
+      } catch (err) {
+        fail(err.message);
+      }
+    });
 
     hub.alarmRules.set(node.id, entry);
     for (const name of byTag.keys()) {

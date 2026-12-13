@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Added
+
+- **Alarm limits adjustable at runtime** (#322): a rule of `tessera-alarm-rules` marked **Adjustable** (`adjustable` in the rule row) takes `msg.payload = { rule, limit?, onDelay?, enabled? }` on the node's new input, so operators can tune limits from the dashboard without a deploy or the PLC. The rule id does not change, the tag is judged again at once (with the deadband; a pending on-delay restarts), `enabled: false` clears an active alarm and stops judging the rule, and each request sends `state: 'adjusted'` with the current values and the `user` of the browser that sent it (a request with only `rule` just reports them). The values are kept with the alarms (**Keep alarms after restart**) and dropped when the rule is no longer adjustable. A request that is not valid changes nothing and is reported to catch nodes. Rules without the option are unchanged.
+
 ## [0.12.0] - 2026-12-13
 
 **Plant operation.** Alarm handling after ISA-18.2 (shelving with reasons and roles, escalation by priority, first-out per group, an audio widget that sounds the worst unacknowledged alarm), an editable table (inline cell editing with optional confirmation by the flow, row action buttons, add and delete rows, a read-only switch, every change re-checked on the server behind edit roles) and an operator file upload widget (one-time tokens, content checks, upload roles). No new WebSocket message type; `catalog.json` changes are additive (schema 1).

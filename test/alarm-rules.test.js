@@ -729,3 +729,124 @@ test('source: an id that is not a rules node leaves the list empty, with a statu
   assert.equal(l.sent.length, 0);
   await close(l, true);
 });
+
+// ------------------------------------------------------------------ runtime adjustment (#322)
+const adjust = (node, payload, client) =>
+  new Promise((resolve) => node.emit('input', { payload, ...(client && { _client: { id: client } }) }, null, resolve));
+const adjusted = (n) => n.sent.filter((m) => m.payload.state === 'adjusted');
+const states = (n) => n.sent.map((m) => m.payload.state);
+
+test('cleanRules: adjustable is true only when set to true', () => {
+  const { rules: r } = cleanRules([
+    { tag: 'a', when: '>', limit: 1, adjustable: true },
+    { tag: 'b', when: '>', limit: 1, adjustable: 'yes' },
+    { tag: 'c', when: '>', limit: 1 },
+  ]);
+  assert.deepEqual(
+    r.map((x) => x.adjustable),
+    [true, undefined, undefined],
+  );
+});
+
+test('adjust: a new limit judges the tag again at once, keeps the rule id and updates the default text', async () => {
+  const n = rules({ rules: [{ tag: 'AJ/L', when: '>', limit: 80, priority: 3, adjustable: true }] });
+  tag('AJ/L', 85);
+  assert.deepEqual(states(n), ['raised']);
+  const err = await adjust(n, { rule: 'AJ/L:>80', limit: 90 });
+  assert.equal(err, undefined);
+  assert.deepEqual(states(n), ['raised', 'adjusted', 'cleared']);
+  const a = adjusted(n)[0].payload;
+  assert.deepEqual(
+    { rule: a.rule, tag: a.tag, limit: a.limit, onDelay: a.onDelay, enabled: a.enabled, text: a.text, user: a.user },
+    { rule: 'AJ/L:>80', tag: 'AJ/L', limit: 90, onDelay: 0, enabled: true, text: 'AJ/L > 90', user: null },
+  );
+  tag('AJ/L', 89);
+  assert.equal(n.sent.length, 3); // under the new limit: nothing
+  tag('AJ/L', 95);
+  const raised = n.sent.at(-1).payload;
+  assert.deepEqual([raised.state, raised.rule, raised.text], ['raised', 'AJ/L:>80', 'AJ/L > 90']);
+  await close(n, true);
+});
+
+test('adjust: a rule that is not adjustable, an unknown rule or a bad value is refused and changes nothing', async () => {
+  const n = rules({
+    rules: [
+      { tag: 'AJ/R', when: '>', limit: 10, adjustable: true },
+      { tag: 'AJ/R', when: '<', limit: 0 },
+    ],
+  });
+  const refused = [
+    [{ rule: 'AJ/R:<0', limit: -5 }, /not adjustable/],
+    [{ rule: 'AJ/R:>99', limit: 5 }, /no rule/],
+    [{ limit: 5 }, /no rule/],
+    [{ rule: 'AJ/R:>10', limit: 'abc' }, /limit/],
+    [{ rule: 'AJ/R:>10', limit: '' }, /limit/],
+    [{ rule: 'AJ/R:>10', limit: 20, onDelay: -1 }, /delay/],
+    [{ rule: 'AJ/R:>10', enabled: 'no' }, /enabled/],
+  ];
+  for (const [payload, why] of refused) {
+    const err = await adjust(n, payload);
+    assert.match(String(err && err.message), why, JSON.stringify(payload));
+  }
+  assert.equal(n.sent.length, 0);
+  tag('AJ/R', 15); // still judged with the configured limit 10 (the refused limit 20 was not kept)
+  assert.deepEqual(states(n), ['raised']);
+  await close(n, true);
+});
+
+test('adjust: enabled false clears an active alarm and stops judging; true judges again', async () => {
+  const n = rules({ rules: [{ tag: 'AJ/E', when: 'true', adjustable: true }] });
+  tag('AJ/E', true);
+  await adjust(n, { rule: 'AJ/E:true', enabled: false });
+  assert.deepEqual(states(n), ['raised', 'adjusted', 'cleared']);
+  tag('AJ/E', false);
+  tag('AJ/E', true);
+  assert.equal(n.sent.length, 3); // disabled: not judged
+  await adjust(n, { rule: 'AJ/E:true', enabled: true });
+  assert.deepEqual(states(n).slice(3), ['adjusted', 'raised']);
+  await close(n, true);
+});
+
+test('adjust: a new delay applies to a pending alarm, and a rule with only `rule` reports its values', async () => {
+  const n = rules({ rules: [{ tag: 'AJ/D', when: '>', limit: 1, onDelay: 60, adjustable: true }] });
+  tag('AJ/D', 5);
+  assert.equal(n.sent.length, 0); // pending for 60 s
+  await adjust(n, { rule: 'AJ/D:>1', onDelay: 0 });
+  assert.deepEqual(states(n), ['adjusted', 'raised']);
+  await adjust(n, { rule: 'AJ/D:>1' });
+  const last = n.sent.at(-1).payload;
+  assert.deepEqual([last.state, last.limit, last.onDelay, last.enabled], ['adjusted', 1, 0, true]);
+  assert.equal(n.sent.length, 3);
+  await close(n, true);
+});
+
+test('adjust: the user who sent it, and the values are kept across a redeploy', async () => {
+  hub.clients.set('aj-c1', { user: { name: 'ana' } });
+  try {
+    const n = rules({
+      id: 'aj-keep',
+      persist: 'yes',
+      rules: [{ tag: 'AJ/K', when: '>', limit: 50, adjustable: true }],
+    });
+    await adjust(n, { rule: 'AJ/K:>50', limit: 70, onDelay: 2 }, 'aj-c1');
+    assert.equal(adjusted(n)[0].payload.user, 'ana');
+    assert.equal(adjusted(n)[0]._client, undefined); // not a message for one browser
+    await close(n);
+    const again = rules({
+      id: 'aj-keep',
+      persist: 'yes',
+      rules: [{ tag: 'AJ/K', when: '>', limit: 50, adjustable: true }],
+    });
+    await adjust(again, { rule: 'AJ/K:>50' });
+    const p = adjusted(again)[0].payload;
+    assert.deepEqual([p.limit, p.onDelay, p.text], [70, 2, 'AJ/K > 70']);
+    await close(again, true);
+    // the rule is no longer adjustable: what was kept is dropped
+    const fixed = rules({ id: 'aj-keep', persist: 'yes', rules: [{ tag: 'AJ/K', when: '>', limit: 50 }] });
+    tag('AJ/K', 60);
+    assert.deepEqual(states(fixed), ['raised']);
+    await close(fixed, true);
+  } finally {
+    hub.clients.delete('aj-c1');
+  }
+});
