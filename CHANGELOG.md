@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Added
+
+- **Audit log** (#301): every deploy that changes a dashboard (editor Deploy, builder *Apply & deploy*, the Admin API) appends one entry with the editor user (`adminAuth`, `null` without it), the IP of the request, the time and, per widget, page or dashboard node, `added` / `changed` / `removed` with only the settings that differ before and after. Taken from Node-RED's own `flows.set` audit event, so it needs no change to `settings.js`. Changes made while Node-RED was stopped are logged at start (`source: "start"`). Secret-like settings (`password`, `token`, `apiKey`…) and the user:password of URLs are written as `[redacted]`; credentials are never seen. Append-only JSON lines in `<userDir>/tessera-audit/YYYY-MM-DD.jsonl` (UTC day, owner-only), on by default; `settings.js` → `tessera: { audit: { enabled, days } }` (365 days kept). For traceability only: no cryptographic guarantee, not a validated system. Docs: *Guides → Audit log*.
+
 ## [0.12.0] - 2026-12-13
 
 **Plant operation.** Alarm handling after ISA-18.2 (shelving with reasons and roles, escalation by priority, first-out per group, an audio widget that sounds the worst unacknowledged alarm), an editable table (inline cell editing with optional confirmation by the flow, row action buttons, add and delete rows, a read-only switch, every change re-checked on the server behind edit roles) and an operator file upload widget (one-time tokens, content checks, upload roles). No new WebSocket message type; `catalog.json` changes are additive (schema 1).

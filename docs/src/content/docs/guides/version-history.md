@@ -3,7 +3,7 @@ title: Version history
 description: "Every deploy that changes a dashboard saves a version of it. Browse, name, preview and restore them from the builder: what a version holds, how restore works and undoes, the setting and the admin endpoints."
 ---
 
-Tessera keeps a history of each dashboard. A version is a snapshot of the dashboard's configuration, saved by Node-RED itself, so you can see what it looked like, give a good state a name and go back to it.
+Tessera keeps a history of each dashboard (who made each change is in the [audit log](/tessera/guides/audit-log/)). A version is a snapshot of the dashboard's configuration, saved by Node-RED itself, so you can see what it looked like, give a good state a name and go back to it.
 
 ## When a version is saved
 
