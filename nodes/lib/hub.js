@@ -20,6 +20,7 @@ const { stampSw, entryReader } = require('./shell');
 const media = require('./media');
 const createUploads = require('./upload'); // #288: the file input's tokens and its POST route
 const versions = require('./versions');
+const audit = require('./audit');
 const symbols = require('./symbols');
 const access = require('./access'); // #84: users and roles
 
@@ -930,6 +931,11 @@ function init(RED) {
 
   // Version history (#109): a snapshot of every dashboard on each deploy, and its admin endpoints.
   versions.init(RED, hub);
+  // Audit log (#301): who changed which widget, page or setting; hub.audit(entry) appends for the other parts.
+  hub.audit = audit.init(RED, {
+    collect: versions.collect,
+    isWidgetType: (t) => (typeof t === 'string' && t.startsWith('tessera-')) || hub.extensions.has(t),
+  });
 
   // --------------------------------------------------------- config nodes
 

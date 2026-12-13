@@ -10,7 +10,8 @@ const path = require('node:path');
 
 const routes = []; // { method, path, handlers }: everything the hub mounts on httpAdmin
 const RED = {
-  settings: { httpNodeRoot: '/', userDir: '', tessera: {} },
+  // the audit log (#301) also listens to deploys: off here, it has its own tests
+  settings: { httpNodeRoot: '/', userDir: '', tessera: { audit: { enabled: false } } },
   events: new EventEmitter(),
   httpNode: { get() {}, use() {} },
   httpAdmin: {},
