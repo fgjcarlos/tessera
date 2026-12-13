@@ -15,6 +15,8 @@ On **every deploy that changes a dashboard**: a **Deploy** from the Node-RED edi
 
 Node-RED tells Tessera who deployed: the user signed in to the editor (`adminAuth`) and the IP address of the request. Without `adminAuth` there is no user (`null`), and the IP is the only clue to who it was.
 
+Changes made one flow at a time through the Admin API (`POST /flow`, `PUT /flow/:id`, `DELETE /flow/:id`) are attributed too, with `deploy` set to `flow.add`, `flow.update` or `flow.remove`. If Node-RED cannot tell who did it (for example a start with no request behind it), `user` and `ip` are `null`: Tessera never reuses the user of an earlier, rejected deploy.
+
 When Node-RED **starts**, Tessera compares the dashboards with the state it saw last. A difference means the flows were changed while Node-RED was stopped (an edited `flows.json`, a restored backup): it is logged with `"source": "start"` and no user.
 
 ## Where it is
@@ -52,7 +54,7 @@ Each line is one JSON object. Files are created readable by the Node-RED user on
 | `time` | When it was written, ISO 8601 UTC |
 | `kind` | `config` for dashboard changes |
 | `source` | `deploy`, or `start` for changes found when Node-RED started |
-| `deploy` | Node-RED's deployment type: `full`, `nodes`, `flows`, `reload` (`null` at start) |
+| `deploy` | Node-RED's deployment type: `full`, `nodes`, `flows`, `reload`, or `flow.add` / `flow.update` / `flow.remove` for a single flow (`null` at start) |
 | `user` | `{ name }` of the editor user, `null` without `adminAuth` |
 | `ip` | IP address of the deploy request (`null` at start) |
 | `changes` | One item per node: `dashboard` (its `tessera-base` id), `id`, `type`, `name`, `action` (`added`, `changed`, `removed`) |
@@ -63,10 +65,11 @@ A dashboard covers the same nodes as a [version](/tessera/guides/version-history
 ## What is never written
 
 - **Credentials**: Node-RED keeps them apart and never hands them to Tessera.
-- Any setting whose name looks like a secret (`password`, `secret`, `token`, `apiKey`, `credential`, `auth`…), at any depth: written as `"[redacted]"`, so the entry still says it changed.
+- Any setting whose name looks like a secret (`password`, `secret`, `token`, `apiKey`, `credential`, `auth`…), at any depth: written as `"[redacted]"`.
 - The user and password inside a URL (`rtsp://admin:pass@10.0.0.9/…` becomes `rtsp://[redacted]@10.0.0.9/…`).
+- Query parameters of a URL whose name looks like a secret (`?token=…`, `&api_key=…`, `password=…`).
 
-The same rules apply to `state.json`.
+Changing only a secret is still logged: the entry shows `"[redacted]"` on both sides, so it says that it changed but not to what. To notice it, `state.json` keeps a salted hash of each secret (HMAC-SHA256 with a random salt stored in that same file); the value cannot be read from it and the hash is never copied to a day file.
 
 :::note[Personal data]
 User names and IP addresses identify people. Under the GDPR and similar laws, tell your users the log exists, why, and how long it is kept, and give access to it only to those who need it.
@@ -80,9 +83,9 @@ In `settings.js`:
 tessera: {
   audit: {
     enabled: true, // false: nothing is logged and no file is written
-    days: 365,     // day files older than this are deleted (at start and when the day changes)
+    days: 365,     // day files kept, today included; older ones are deleted (at start and when the day changes)
   },
 },
 ```
 
-Both are optional: the log is on by default and keeps 365 days.
+Both are optional: the log is on by default and keeps 365 days. A `days` that is not a number of at least 1 logs a warning in Node-RED and 365 is used.

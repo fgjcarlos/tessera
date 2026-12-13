@@ -217,3 +217,133 @@ test('#302 hook: hub.audit(entry) appends any entry with its time', async () => 
   assert.equal(e.kind, 'alarm');
   assert.ok(e.time);
 });
+
+// ---- T3 (verifier fixes): attribution of single-flow API changes, stale pending, secret changes, query tokens, days ----
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const CUR = () => [{ ...base, theme: 'light' }, page, { ...gauge, label: 'Temperature' }];
+const started = (flows) => RED.events.emit('flows:started', { config: { flows }, type: 'flows', diff: {} });
+const stateFile = async () => JSON.parse(await fsp.readFile(path.join(dir, 'state.json'), 'utf8'));
+const fields = (e) => ({ deploy: e.deploy, user: e.user, ip: e.ip });
+
+test('S1/D7: two single-flow changes in quick succession keep their own authors', async () => {
+  // Node-RED order: each flow.* audit just before its flows:started, the second one < 100 ms after the first
+  audit({ event: 'flow.update', id: 'tab', user: { username: 'bo' }, ip: '10.0.0.5' });
+  started([...CUR().slice(0, 2), { ...gauge, label: 'quick A' }]);
+  audit({ event: 'flow.update', id: 'tab', user: { username: 'ana' }, ip: '10.0.0.6' });
+  started([...CUR().slice(0, 2), { ...gauge, label: 'quick B' }]);
+  const [a, b] = (await entries()).slice(-2);
+  assert.deepEqual(
+    [fields(a), a.changes[0].after.label],
+    [{ deploy: 'flow.update', user: { name: 'bo' }, ip: '10.0.0.5' }, 'quick A'],
+  );
+  assert.deepEqual(
+    [fields(b), b.changes[0].after.label],
+    [{ deploy: 'flow.update', user: { name: 'ana' }, ip: '10.0.0.6' }, 'quick B'],
+  );
+});
+
+test('D7: a flows.set older than 60 s is dropped: the next flows:started has no user', async () => {
+  audit({ event: 'flows.set', type: 'full', user: { username: 'old' }, ip: '10.9.9.9' });
+  const real = Date.now;
+  Date.now = () => real() + 61000;
+  try {
+    started([...CUR().slice(0, 2), { ...gauge, label: 'expired' }]);
+  } finally {
+    Date.now = real;
+  }
+  assert.deepEqual(fields((await entries()).at(-1)), { deploy: null, user: null, ip: null });
+});
+
+test('S2/D7: changing only a secret is logged as [redacted] on both sides; no secret and no hash in a day file', async () => {
+  const cam = (password, url) => ({ id: 'w3', type: 'tessera-camera', page: 'p1', password, url });
+  const url = 'rtsp://admin:one@10.0.0.9/s';
+  const go = (c) => deploy([...CUR(), c], { user: { username: 'ana' } });
+  go(cam('hunter2', url));
+  const n = (await entries()).length;
+  go(cam('hunter2', url)); // same secret: nothing changed
+  assert.equal((await entries()).length, n);
+  go(cam('hunter3', url));
+  let all = await entries();
+  assert.equal(all.length, n + 1);
+  assert.deepEqual(all.at(-1).changes[0].before, { password: '[redacted]' });
+  assert.deepEqual(all.at(-1).changes[0].after, { password: '[redacted]' });
+  go(cam('hunter3', 'rtsp://admin:two@10.0.0.9/s'));
+  all = await entries();
+  assert.equal(all.length, n + 2);
+  assert.deepEqual(all.at(-1).changes[0].after, { url: 'rtsp://[redacted]@10.0.0.9/s' });
+  assert.deepEqual(all.at(-1).changes[0].before, { url: 'rtsp://[redacted]@10.0.0.9/s' });
+  const st = await stateFile();
+  assert.match(st.salt, /^[0-9a-f]{64}$/);
+  assert.match(st.nodes.w3.node.password, /^\[redacted:[0-9a-f]{16}\]$/);
+  for (const f of (await fsp.readdir(dir)).filter((f) => f.endsWith('.jsonl'))) {
+    const text = await fsp.readFile(path.join(dir, f), 'utf8');
+    assert.ok(!/hunter|admin:|:one@|:two@|redacted:/.test(text), `${f} holds a secret or a hash`);
+  }
+  deploy(CUR()); // back to the base state for the next tests
+});
+
+test('D6: secret-like query parameters in URLs are redacted, the others stay', async () => {
+  const cam = (u) => ({ id: 'w4', type: 'tessera-camera', page: 'p1', url: u });
+  deploy([...CUR(), cam('http://h/x?token=abc123&q=1&api_key=zzz999&Password=pw1')]);
+  let e = (await entries()).at(-1);
+  assert.equal(e.changes[0].after.url, 'http://h/x?token=[redacted]&q=1&api_key=[redacted]&Password=[redacted]');
+  const n = (await entries()).length;
+  deploy([...CUR(), cam('http://h/x?token=def456&q=1&api_key=zzz999&Password=pw1')]);
+  e = (await entries()).at(-1);
+  assert.equal((await entries()).length, n + 1, 'a changed token is a change');
+  assert.equal(e.changes[0].before.url, e.changes[0].after.url);
+  for (const f of await fsp.readdir(dir)) {
+    const text = await fsp.readFile(path.join(dir, f), 'utf8');
+    assert.ok(!/abc123|def456|zzz999|pw1/.test(text), `${f} holds a secret`);
+  }
+});
+
+test('e: an invalid tessera.audit.days warns once and keeps 365 days', async () => {
+  const { init } = require('../nodes/lib/audit');
+  for (const days of [0, 'abc', -5]) {
+    const ud = await fsp.mkdtemp(path.join(os.tmpdir(), 'tessera-audit-days-'));
+    try {
+      const d = path.join(ud, 'tessera-audit');
+      await fsp.mkdir(d);
+      await fsp.writeFile(path.join(d, `${day(Date.now() - 400 * DAY)}.jsonl`), 'x\n');
+      await fsp.writeFile(path.join(d, `${day(Date.now() - 100 * DAY)}.jsonl`), 'x\n');
+      const warns = [];
+      const log = { warn: (m) => warns.push(m), addHandler() {} };
+      const a = init(
+        { settings: { userDir: ud, tessera: { audit: { days } } }, events: new EventEmitter(), log },
+        { collect: () => [], isWidgetType: () => false },
+      );
+      await a.idle();
+      assert.equal(warns.length, 1, `${days}: ${warns.join()}`);
+      assert.match(warns[0], /days/);
+      assert.deepEqual(await fsp.readdir(d), [`${day(Date.now() - 100 * DAY)}.jsonl`]);
+    } finally {
+      await fsp.rm(ud, { recursive: true, force: true });
+    }
+  }
+});
+
+test('S1/D7: Node-RED logs flow.* BEFORE flows:started; a stale 409 flows.set is not blamed', async () => {
+  audit({ event: 'flows.set', type: 'full', user: { username: 'stale' }, ip: '10.9.9.9', path: '/flows' }); // 409
+  for (const event of ['flow.update', 'flow.add', 'flow.remove']) {
+    audit({ event, id: 'tab', user: { username: 'cy' }, ip: '10.0.0.8' });
+    started([...CUR().slice(0, 2), { ...gauge, label: event }]); // audit first, start right after (NR 4/5 order)
+    await sleep(10);
+    assert.deepEqual(fields((await entries()).at(-1)), { deploy: event, user: { name: 'cy' }, ip: '10.0.0.8' });
+  }
+});
+
+test('S1/D7: a flow.* audit with error before a start is not its author', async () => {
+  audit({ event: 'flow.update', id: 'x', error: 'not_found', user: { username: 'cy' }, ip: '10.0.0.8' });
+  started([...CUR().slice(0, 2), { ...gauge, label: 'no-author' }]);
+  await sleep(10);
+  assert.deepEqual(fields((await entries()).at(-1)), { deploy: null, user: null, ip: null });
+});
+
+test('S1/D7: the api.error of a rejected POST /flows (409) drops its flows.set', async () => {
+  audit({ event: 'flows.set', type: 'full', user: { username: 'stale' }, ip: '10.9.9.9', path: '/flows' });
+  audit({ event: 'api.error', error: 'version_mismatch', user: { username: 'stale' }, ip: '10.9.9.9', path: '/flows' });
+  started([...CUR().slice(0, 2), { ...gauge, label: 'after-409' }]);
+  await sleep(10);
+  assert.deepEqual(fields((await entries()).at(-1)), { deploy: null, user: null, ip: null });
+});
