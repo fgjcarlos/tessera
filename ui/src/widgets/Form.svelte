@@ -143,7 +143,12 @@
                 aria-invalid={!!err}
                 aria-required={f.required}
                 aria-describedby={err ? `${id}-err` : undefined}
-                oninput={(e) => set(f, e.currentTarget.value)}
+                oninput={(e) => {
+                  // a decimal comma becomes a point as it is typed: the user sees the number that will be sent (#335)
+                  if (f.type === 'number' && e.currentTarget.value.includes(','))
+                    e.currentTarget.value = e.currentTarget.value.replaceAll(',', '.');
+                  set(f, e.currentTarget.value);
+                }}
               />
             {/if}
           </div>

@@ -39,6 +39,8 @@ Each field:
 | `min`, `max` | number | Number: limits |
 | `placeholder` | string | Hint shown when empty |
 
+A number field accepts decimal numbers only: an optional sign, a decimal point and an exponent (`-1.5`, `2e3`). A comma is a decimal point and turns into one as it is typed, so `1,000` shows `1.000` and is 1; type a thousand as `1000`. Hexadecimal or binary (`0x10`, `0b11`), more than one separator (`1,000,000`) and spaces inside the number are *Not a number*. Editable table cells follow the same rule.
+
 The form fills its tile and scrolls if the fields don't fit; on wide tiles the fields flow into columns. **Enter** in a text or number field submits.
 
 ## Input
