@@ -58,6 +58,17 @@ test('example files are valid flows: unique ids, wires and pages that exist', ()
   }
 });
 
+test('every inject of an example passes the editor check: repeat is "" or seconds (a missing repeat shows the red triangle)', () => {
+  for (const f of files) {
+    for (const n of JSON.parse(fs.readFileSync(path.join(ROOT, 'examples', f), 'utf8'))) {
+      if (n.type !== 'inject') continue;
+      // the rule of repeat.validate in Node-RED's 20-inject.html
+      const ok = n.repeat === '' || (/^\d+(\.\d+)?$/.test(String(n.repeat)) && n.repeat >= 0 && n.repeat <= 2147483);
+      assert.ok(ok, `${f}: inject ${n.id} has repeat ${JSON.stringify(n.repeat)}`);
+    }
+  }
+});
+
 test('every page of an example belongs to a dashboard of the same file (an empty one makes every deploy ask to confirm)', () => {
   for (const f of files) {
     const nodes = JSON.parse(fs.readFileSync(path.join(ROOT, 'examples', f), 'utf8'));

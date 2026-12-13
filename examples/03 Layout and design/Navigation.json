@@ -314,6 +314,8 @@
     "wires": [["ex_nav_about"]],
     "x": 140,
     "y": 140,
-    "z": "ex_nav_tab"
+    "z": "ex_nav_tab",
+    "repeat": "",
+    "crontab": ""
   }
 ]

@@ -645,7 +645,9 @@
     ],
     "x": 140,
     "y": 100,
-    "z": "ex_layouts_tab"
+    "z": "ex_layouts_tab",
+    "repeat": "",
+    "crontab": ""
   },
   {
     "id": "ex_layouts_tick",

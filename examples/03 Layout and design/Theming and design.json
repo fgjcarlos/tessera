@@ -245,7 +245,9 @@
     "wires": [["ex_theming_slider", "ex_theming_stat", "ex_theming_gauge", "ex_theming_progress", "ex_theming_map"]],
     "x": 140,
     "y": 100,
-    "z": "ex_theming_tab"
+    "z": "ex_theming_tab",
+    "repeat": "",
+    "crontab": ""
   },
   {
     "id": "ex_theming_say",
@@ -264,7 +266,9 @@
     "wires": [["ex_theming_text"]],
     "x": 140,
     "y": 140,
-    "z": "ex_theming_tab"
+    "z": "ex_theming_tab",
+    "repeat": "",
+    "crontab": ""
   },
   {
     "id": "ex_theming_tick",
