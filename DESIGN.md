@@ -138,6 +138,15 @@ Cliente → servidor
 - `{t:"page", path}` — el navegador cambió de página (`path` es la ruta, `ui.route`); solo lo atiende un socket que
   se conectó con `page` (un hub anterior, o un socket sin él, lo ignora, igual que un `path` que no sea texto). Un
   `path` desconocido es la primera página. El hub responde con `{t:"page"}`.
+- `{t:"diag", lag, entry}` — diagnóstico del navegador para el *Panel doctor* (#305). `lag` es el p95 entero (ms) del
+  tiempo entre procesar un `state`, `append` o `props` y el siguiente fotograma (`requestAnimationFrame`) en la última
+  ventana; `entry` es el módulo de entrada que ejecuta la página (`assets/index-<hash>.js`, el mismo formato que
+  `server.entry`). Se envía unos 10 s después de `init` y luego cada 60 s, y nada si en la ventana no se pintó nada (ni
+  en una pestaña oculta, ni en desarrollo, donde no hay `entry`). El hub lo valida (`lag` número finito entre 0 y 60000,
+  `entry` texto de hasta 200 caracteres; si no, lo ignora), guarda solo el último en el socket (`ws.diag`), no lo
+  reenvía a nadie ni lo persiste, y lo olvida al cerrarse el socket. Lo lee `GET /tessera/doctor` (`flows.read`): lag
+  lento si p95 > 250 ms, y build antiguo si `entry` difiere del de `dist/index.html`. Un hub anterior ignora el tipo
+  desconocido; un bundle anterior no lo envía (y no tiene hallazgo).
 - Lote de mensajes (batching): no se hace. Se reconsidera si un navegador en reposo supera ~50 msg/s
   (`npm run ws-size` imprime msg/s) o si la CPU del hub, no los bytes, se nota con muchos navegadores.
 
