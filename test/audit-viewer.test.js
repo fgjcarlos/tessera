@@ -274,3 +274,14 @@ test('S3: with the audit log off the route is still behind flows.write; it lists
     routes.splice(0, reg.length);
   }
 });
+
+test('S1: a page id finds a widget edit that did not move it, by the page it is on now; a cut CSV says so', async () => {
+  const flows = [
+    { id: 'b1', type: 'tessera-base', name: 'Plant' },
+    { id: 'p2', type: 'tessera-page', base: 'b1', name: 'Line 2' },
+    { id: 'w1', type: 'tessera-gauge', page: 'p2', label: 'Temp', max: 100 },
+  ];
+  RED.events.emit('flows:started', { config: { flows }, type: 'full', diff: {} });
+  assert.deepEqual(ids(await get({ to: '2026-12-12', target: 'p2' })), ['11:p2', '10:w1', '10:w2']);
+  assert.equal((await get({ to: '2026-12-12', format: 'csv' })).headers['X-Tessera-Truncated'], 'false');
+});

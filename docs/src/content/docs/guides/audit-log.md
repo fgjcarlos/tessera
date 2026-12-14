@@ -30,9 +30,9 @@ Filter by:
 | **From**, **To** | UTC days, both included |
 | **User** | Part of the user name, any case; `-` lists the entries with no user (no `adminAuth`, changes found at start, shelve expiries) |
 | **Kind** | *Dashboard changes* (`config`) or *Alarm actions* (`alarm`) |
-| **Page or widget** | Part of a node id or name, any case. A page id also finds the widgets placed on it; for alarms it looks at the rules node, the alarm id and its text |
+| **Page or widget** | Part of a node id or name, any case. A page id also finds the widgets placed on it (the page they had in that change, or the one they are on now); for alarms it looks at the rules node, the alarm id and its text |
 
-The panel shows the newest 500 matching rows. **Export CSV** downloads all of them (up to 100 000) as `tessera-audit-<from>-<to>.csv`, the same dialect as the [dashboard exports](/tessera/components/table/#export-as-csv): UTF-8 with a BOM so Excel reads accents, a cell starting with `=`, `+`, `-` or `@` prefixed with `'` so a spreadsheet does not run it as a formula, `before` and `after` as JSON. Columns: `time, kind, action, user, ip, source, deploy, dashboard, node, type, name, alarm, before, after, reason, until`.
+The panel shows the newest 500 matching rows. **Export CSV** downloads all of them, up to the newest 100 000 (the panel says when the file was cut, and the response has `X-Tessera-Truncated: true`), as `tessera-audit-<from>-<to>.csv`, the same dialect as the [dashboard exports](/tessera/components/table/#export-as-csv): UTF-8 with a BOM so Excel reads accents, a cell starting with `=`, `+`, `-` or `@` prefixed with `'` so a spreadsheet does not run it as a formula, `before` and `after` as JSON. Columns: `time, kind, action, user, ip, source, deploy, dashboard, node, type, name, alarm, before, after, reason, until`.
 
 Only editor users allowed to deploy (Node-RED's `flows.write` permission) can read the log: with `adminAuth`, a user with `permissions: "read"` is refused by Node-RED (`401`) and the panel says *You need permission to deploy (flows.write) to read the audit log*. Without `adminAuth` anyone who can open the editor can read it, as they can deploy.
 

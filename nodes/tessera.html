@@ -2537,7 +2537,7 @@
         const $csv = $('<button type="button" class="red-ui-button"><i class="fa fa-download"></i> Export CSV</button>').appendTo($f);
         const $status = $('<p class="tessera-audit-status"></p>').appendTo($box);
         const $table = $('<table class="tessera-audit-table"><thead><tr><th>Time</th><th>User</th><th>Action</th><th>Node</th><th>Details</th></tr></thead><tbody></tbody></table>').appendTo($box);
-        $('<p class="tessera-hint">Dates are UTC days. The list shows the newest 500 rows; the CSV has all of them. <b>Page or widget</b> also finds the widgets on a page, by its id.</p>').appendTo($box);
+        $('<p class="tessera-hint">Dates are UTC days. The list shows the newest 500 rows; the CSV up to 100 000. <b>Page or widget</b> also finds the widgets on a page, by its id.</p>').appendTo($box);
         const search = async () => {
           $status.text('Loading…');
           const r = await adminFetch(auditQuery($f, false), { method: 'GET', headers: mediaHeaders(), credentials: 'same-origin' }, 'audit log')
@@ -2570,6 +2570,7 @@
           a.href = url;
           a.download = name ? name[1] : 'tessera-audit.csv';
           a.click();
+          if (res.headers.get('X-Tessera-Truncated') === 'true') $status.text('The CSV holds the newest 100 000 rows only: narrow the dates to export the rest.');
           setTimeout(() => URL.revokeObjectURL(url), 1000);
         });
         search();

@@ -165,7 +165,7 @@ function filtersOf(q) {
 }
 
 /** The rows of one entry that pass the filters (an entry of another kind, or unknown, has none). */
-function rowsOf(e, f) {
+function rowsOf(e, f, pageNow = () => null) {
   if (!e || typeof e !== 'object' || (f.kind && e.kind !== f.kind)) return [];
   const user = e.user && e.user.name != null ? String(e.user.name) : null;
   if (f.user && !(f.user === '-' ? user === null : user && user.toLowerCase().includes(f.user))) return [];
@@ -178,14 +178,15 @@ function rowsOf(e, f) {
     return [row({ ...common, node: e.node, name: e.text, alarm: e.alarm, reason: e.reason, until })];
   }
   if (e.kind !== 'config' || !Array.isArray(e.changes)) return [];
+  // a change keeps only the keys that differ: a widget edit that did not move it has its page in the current state
   const pageOf = (v) => v && v.page;
   return e.changes
-    .filter((c) => c && has(c.dashboard, c.id, c.name, pageOf(c.before), pageOf(c.after)))
+    .filter((c) => c && has(c.dashboard, c.id, c.name, pageOf(c.before), pageOf(c.after), pageNow(c.id)))
     .map((c) => row({ ...common, ...c, source: e.source, deploy: e.deploy, node: c.id }));
 }
 
 /** The rows of the day files from..to, newest first (files by day, lines from the last), up to `max` + 1. */
-async function readRows(dir, f, max) {
+async function readRows(dir, f, max, pageNow) {
   const days = (await fs.promises.readdir(dir).catch(() => []))
     .map((n) => DAY_FILE.exec(n))
     .filter((m) => m && (!f.from || m[1] >= f.from) && (!f.to || m[1] <= f.to))
@@ -204,7 +205,7 @@ async function readRows(dir, f, max) {
       } catch {
         continue; // a torn or edited line: the others are still readable
       }
-      rows.push(...rowsOf(e, f));
+      rows.push(...rowsOf(e, f, pageNow));
       if (rows.length > max) return rows.slice(0, max + 1);
     }
   }
@@ -286,6 +287,7 @@ function init(RED, { collect, isWidgetType }) {
         })
       : Promise.resolve();
   audit.idle = () => queue;
+  let pageNow = () => null; // the page of a widget in the last state seen, once there is one
 
   // #303: only editor users who may deploy read it (user names and IPs are personal data)
   if (RED.httpAdmin && RED.auth)
@@ -294,12 +296,16 @@ function init(RED, { collect, isWidgetType }) {
         const f = filtersOf(req.query || {});
         await queue; // entries queued before this request are listed
         const max = f.format === 'csv' ? CSV_ROWS : JSON_ROWS;
-        const rows = cfg.enabled ? await readRows(dir(), f, max) : []; // off: an empty list, or a CSV of the header
+        const rows = cfg.enabled ? await readRows(dir(), f, max, pageNow) : []; // off: an empty list, or a CSV of the header
         const truncated = rows.length > max;
         if (truncated) rows.length = max;
         if (f.format === 'json') return res.json({ enabled: cfg.enabled, rows, truncated });
         const name = `tessera-audit-${f.from || 'start'}-${f.to || 'now'}.csv`;
-        res.set({ 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="${name}"` });
+        res.set({
+          'Content-Type': 'text/csv; charset=utf-8',
+          'Content-Disposition': `attachment; filename="${name}"`,
+          'X-Tessera-Truncated': String(truncated), // the newest CSV_ROWS only: the dialog says so
+        });
         res.send(
           '﻿' +
             fileCsv(
@@ -329,6 +335,7 @@ function init(RED, { collect, isWidgetType }) {
   }
 
   let prev = null; // the last state; null until read from state.json or until the first flows:started
+  pageNow = (id) => (prev && prev[id] && prev[id].node.page) || null;
   let started = false;
   let salt = crypto.randomBytes(32).toString('hex'); // per install, persisted in state.json
   // A secret in the state is a salted hash (HMAC-SHA256 of its JSON, 16 hex): changing it is a change, the value is
