@@ -259,27 +259,34 @@
   }
 
   // ---------------------------------------------------------------- the More menu (#196)
-  // Schedules (#296) is a single icon like Version history: it leaves the bar at R10, into the same Panels section.
+  // Schedules (#296) is a rare action: it has no bar button (it would widen the bar and shift the rungs), only this
+  // entry in the Panels section, which it opens when the bar still shows every panel.
   const sections = $derived(
-    overflowSections(rung, {
-      count,
-      summary: count ? changeSummary() : 'No changes',
-      canApply: layout.linked && !layout.stale,
-      selection: selected.length,
-      pages,
-      page,
-      device: preview.device,
-      devices: DEVICES,
-      landscape: landscape(),
-      sample: sample.on,
-      canSettings: !!pg,
-      align: alignMenu,
-    }).map((sec) =>
-      sec.id === 'panels' && r >= 10
-        ? { ...sec, items: [...sec.items, { id: 'open-schedules', label: 'Schedules…' }] }
-        : sec,
+    withSchedules(
+      overflowSections(rung, {
+        count,
+        summary: count ? changeSummary() : 'No changes',
+        canApply: layout.linked && !layout.stale,
+        selection: selected.length,
+        pages,
+        page,
+        device: preview.device,
+        devices: DEVICES,
+        landscape: landscape(),
+        sample: sample.on,
+        canSettings: !!pg,
+        align: alignMenu,
+      }),
     ),
   );
+
+  function withSchedules(secs) {
+    const item = { id: 'open-schedules', label: 'Schedules…' };
+    const at = secs.findIndex((sec) => sec.id === 'panels');
+    if (at >= 0) return secs.map((sec, i) => (i === at ? { ...sec, items: [...sec.items, item] } : sec));
+    const after = secs.findIndex((sec) => sec.id === 'preview') + 1; // Panels sits right after Preview
+    return [...secs.slice(0, after), { id: 'panels', label: 'Panels', items: [item] }, ...secs.slice(after)];
+  }
 
   function closeOverflow(restore = false) {
     overflow = false;
@@ -515,21 +522,14 @@
         <Icon name="settings" size={15} /><Icon name="chevron-up" size={14} class="chev" />
       </button>
     </span>
-    <!-- Schedules is one icon beside Version history: it is measured with it (same rung, same chunk) -->
-    <span class="sz pair" data-chunk="versions">
+    <span class="sz" data-chunk="versions">
       <button class="tb text" type="button" title="Version history" aria-label="Version history">
         <Icon name="history" size={16} /><span>Version history</span>
       </button>
-      <button class="tb text icon" type="button" title="Schedules" aria-label="Schedules">
-        <Icon name="calendar-clock" size={16} />
-      </button>
     </span>
-    <span class="sz pair" data-chunk="versions-icon">
+    <span class="sz" data-chunk="versions-icon">
       <button class="tb text icon" type="button" title="Version history" aria-label="Version history">
         <Icon name="history" size={16} />
-      </button>
-      <button class="tb text icon" type="button" title="Schedules" aria-label="Schedules">
-        <Icon name="calendar-clock" size={16} />
       </button>
     </span>
     <span class="sz" data-chunk="device"><DeviceControls /></span>
@@ -643,17 +643,6 @@
         >
           <Icon name="history" size={16} />
           {#if r < 1}<span>Version history</span>{/if}
-        </button>
-        <button
-          class="tb text icon"
-          class:open={schedules.open}
-          onclick={() => (schedules.open ? closeSchedules() : showSchedules())}
-          title="Schedules"
-          aria-label="Schedules"
-          aria-haspopup="dialog"
-          aria-expanded={schedules.open}
-        >
-          <Icon name="calendar-clock" size={16} />
         </button>
       {/if}
 
@@ -896,9 +885,6 @@
     display: inline-flex;
     flex: none;
     align-items: center;
-  }
-  .sz.pair {
-    gap: 4px;
   }
   .toolbar {
     border-radius: 14px;
