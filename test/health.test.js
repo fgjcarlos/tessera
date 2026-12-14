@@ -166,3 +166,28 @@ test('D1: a token that is not a string is ignored with a warning: only this mach
     settings.tessera = {};
   }
 });
+
+test('S2: a wrong Bearer (httpNodeAuth owns Authorization) does not hide a right X-Tessera-Token', async () => {
+  settings.tessera = { health: { token: 's3cret-token' } };
+  try {
+    const both = (x) => get('10.0.0.5', { authorization: 'Bearer other', 'x-tessera-token': x });
+    assert.equal((await both('s3cret-token')).status, 200);
+    assert.equal((await both('nope')).status, 401);
+  } finally {
+    settings.tessera = {};
+  }
+});
+
+test('D1: a token with spaces is refused like a bad one, and a bad token warns once, not per request', async () => {
+  settings.tessera = { health: { token: 'tok en' } };
+  warnings.length = 0;
+  try {
+    assert.equal((await get('10.0.0.5', { authorization: 'Bearer tok' })).status, 401);
+    assert.equal((await get('127.0.0.1')).status, 200);
+    await get('127.0.0.1');
+    assert.equal(warnings.length, 1);
+    assert.match(warnings[0], /must be a string without spaces/);
+  } finally {
+    settings.tessera = {};
+  }
+});

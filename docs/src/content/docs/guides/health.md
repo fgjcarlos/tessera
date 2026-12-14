@@ -15,13 +15,13 @@ tessera: {
 },
 ```
 
-Then every request must carry it, as `Authorization: Bearer <token>` or as `X-Tessera-Token: <token>` (use the second when `httpNodeAuth` already takes the `Authorization` header):
+Then every request must carry it, as `Authorization: Bearer <token>` or as `X-Tessera-Token: <token>` (use the second when `httpNodeAuth` already takes the `Authorization` header; either one is enough):
 
 ```sh
 curl -H "Authorization: Bearer a-long-random-string" http://panel-07:1880/tessera/health
 ```
 
-With a token set, local requests need it too: behind a reverse proxy on the same machine every request looks local. **Without a token, a reverse proxy on the same machine opens the endpoint to everyone it lets through**: set one if you use a proxy. A token that is not a string is ignored with a warning in the Node-RED log (local requests only). One token serves every dashboard of the Node-RED; `httpNodeAuth`, when set, applies as well.
+With a token set, local requests need it too: behind a reverse proxy on the same machine every request looks local. **Without a token, a reverse proxy on the same machine opens the endpoint to everyone it lets through**: set one if you use a proxy. An empty token is the same as none. A token that is not a string, or has spaces, is ignored with one warning in the Node-RED log (local requests only). One token serves every dashboard of the Node-RED; `httpNodeAuth`, when set, applies as well.
 
 The report names no user and no IP address: the browsers are listed by their connection id only.
 

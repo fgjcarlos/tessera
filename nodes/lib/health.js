@@ -10,12 +10,17 @@ const NAMES_MAX = 100; // stale tag names listed (the count is always complete)
 const LOOPBACK = /^(127\.\d+\.\d+\.\d+|::1|::ffff:127\.\d+\.\d+\.\d+)$/;
 const digest = (s) => crypto.createHash('sha256').update(s).digest();
 
-/** The token of settings.js `tessera.health.token`: a non-empty string, else null (loopback only). `warn` names a bad one. */
+let warned; // the bad token last warned about: a monitor polls, the log gets it once
+
+/** The token of settings.js `tessera.health.token`: a non-empty string with no spaces (a header could never carry
+ * those), else null (loopback only). `warn` names a bad one once. */
 function tokenOf(settings, warn) {
   const t = settings && settings.tessera && settings.tessera.health && settings.tessera.health.token;
   if (t === undefined || t === null || t === '') return null;
-  if (typeof t === 'string') return t;
-  warn('[tessera] tessera.health.token must be a string: /health answers only on this machine');
+  if (typeof t === 'string' && /^\S+$/.test(t)) return t;
+  if (warned !== t)
+    warn('[tessera] tessera.health.token must be a string without spaces: /health answers only on this machine');
+  warned = t;
   return null;
 }
 
@@ -25,9 +30,11 @@ function tokenOf(settings, warn) {
 function allowed(req, token) {
   if (token === null) return LOOPBACK.test((req.socket && req.socket.remoteAddress) || '');
   const h = req.headers || {};
-  const bearer = /^Bearer\s+(\S+)\s*$/i.exec(h.authorization || '');
-  const given = bearer ? bearer[1] : h['x-tessera-token'];
-  return typeof given === 'string' && crypto.timingSafeEqual(digest(given), digest(token));
+  const bearer = /^Bearer\s+(\S+)\s*$/i.exec(typeof h.authorization === 'string' ? h.authorization : '');
+  // both are tried: httpNodeAuth may own the Authorization header
+  return [bearer && bearer[1], h['x-tessera-token']].some(
+    (given) => typeof given === 'string' && crypto.timingSafeEqual(digest(given), digest(token)),
+  );
 }
 
 const iso = (ms) => (ms ? new Date(ms).toISOString() : null);
