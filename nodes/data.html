@@ -492,7 +492,183 @@
       this.rows = rows;
     },
   });
+
+  // #295: the editor runs the runtime's own rules (the core's schedule helpers, generated from ui/src/lib/schedule.js)
+  const scheduleErrors = function (node) {
+    const S = window.TesseraEditor && window.TesseraEditor.schedule;
+    return S ? S.clean({ slots: node.slots, exceptions: node.exceptions }).errors : [];
+  };
+  RED.nodes.registerType('tessera-schedule', {
+    category: 'tessera',
+    color: '#2dd4bf',
+    defaults: {
+      name: { value: '' },
+      tag: { value: '' },
+      tz: {
+        value: '',
+        validate: function (v) {
+          const S = window.TesseraEditor && window.TesseraEditor.schedule;
+          return !S || S.zoneOk((v || '').trim());
+        },
+      },
+      slots: {
+        value: [],
+        validate: function () { return scheduleErrors(this).length === 0; },
+      },
+      exceptions: { value: [] },
+    },
+    inputs: 0,
+    outputs: 1,
+    icon: 'font-awesome/fa-calendar',
+    paletteLabel: 'schedule',
+    label: function () {
+      return this.name || 'schedule';
+    },
+    outputLabels: ['start and end of every slot: { event, slot, from, to }'],
+    oneditprepare: function () {
+      const DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
+      const $slots = $('#node-input-slots-list');
+      const $exc = $('#node-input-exceptions-list');
+      const read = function () {
+        return {
+          slots: $slots.editableList('items').map(function () {
+            const r = $(this);
+            return {
+              name: r.find('.sch-name').val().trim(),
+              days: DAYS.filter(function (d) { return r.find('.sch-day-' + d).prop('checked'); }),
+              start: r.find('.sch-start').val().trim(),
+              end: r.find('.sch-end').val().trim(),
+            };
+          }).get(),
+          exceptions: $exc.editableList('items').map(function () {
+            const r = $(this);
+            return {
+              from: r.find('.sch-from').val(),
+              to: r.find('.sch-to').val(),
+              start: r.find('.sch-start').val().trim(),
+              end: r.find('.sch-end').val().trim(),
+              name: r.find('.sch-name').val().trim(),
+            };
+          }).get(),
+        };
+      };
+      // what the runtime would ignore, listed under the lists
+      const mark = function () {
+        const errors = scheduleErrors(read());
+        $('#node-input-schedule-errors').text(errors.join(' · ')).toggle(errors.length > 0);
+      };
+      const time = function (cls, v, ph) {
+        return $('<input type="text" style="width:60px">').addClass(cls).attr('placeholder', ph).val(v || '');
+      };
+      $slots.css('min-height', '60px').editableList({
+        sortable: true,
+        removable: true,
+        addButton: 'slot',
+        addItem: function (row, i, s) {
+          s = s || { days: DAYS.slice(0, 5) };
+          const l1 = $('<div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap">').appendTo(row);
+          $('<input type="text" class="sch-name" placeholder="name" style="width:120px" title="Slot name: the value of the tag while it is active">').val(s.name || '').appendTo(l1);
+          DAYS.forEach(function (d) {
+            const lab = $('<label style="width:auto; margin:0; display:inline-flex; gap:2px; align-items:center">').appendTo(l1);
+            $('<input type="checkbox" style="width:auto; margin:0">').addClass('sch-day-' + d).prop('checked', (s.days || []).indexOf(d) >= 0).appendTo(lab);
+            $('<span>').text(d.charAt(0).toUpperCase() + d.slice(1, 2)).appendTo(lab);
+          });
+          time('sch-start', s.start, '06:00').attr('title', 'Start, HH:MM').appendTo(l1);
+          $('<span>').text('–').appendTo(l1);
+          time('sch-end', s.end, '14:00').attr('title', 'End, HH:MM (24:00 = midnight); an end before the start runs into the next day').appendTo(l1);
+          row.on('input change', mark);
+        },
+        removeItem: function () { setTimeout(mark, 0); },
+        sortItems: function () { mark(); },
+      });
+      $exc.css('min-height', '60px').editableList({
+        sortable: true,
+        removable: true,
+        addButton: 'exception',
+        addItem: function (row, i, e) {
+          e = e || {};
+          const l1 = $('<div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap">').appendTo(row);
+          $('<input type="date" class="sch-from" style="width:140px" title="First day">').val(e.from || '').appendTo(l1);
+          $('<input type="date" class="sch-to" style="width:140px" title="Last day (empty = the first day only)">').val(e.to || '').appendTo(l1);
+          time('sch-start', e.start, 'all day').attr('title', 'Start, HH:MM (empty with the end = the whole day)').appendTo(l1);
+          $('<span>').text('–').appendTo(l1);
+          time('sch-end', e.end, '').attr('title', 'End, HH:MM').appendTo(l1);
+          $('<input type="text" class="sch-name" placeholder="holiday" style="width:120px" title="Slot name in its span; empty = no slot (holiday)">').val(e.name || '').appendTo(l1);
+          row.on('input change', mark);
+        },
+        removeItem: function () { setTimeout(mark, 0); },
+        sortItems: function () { mark(); },
+      });
+      [$slots, $exc].forEach(function ($l) { $l.editableList('height', 0).closest('.red-ui-editableList-container').css('height', 'auto'); });
+      (this.slots || []).forEach(function (s) { $slots.editableList('addItem', s); });
+      (this.exceptions || []).forEach(function (e) { $exc.editableList('addItem', e); });
+      $('#node-input-tz').attr('placeholder', 'server: ' + Intl.DateTimeFormat().resolvedOptions().timeZone);
+      window.TesseraEditor.tagField('node-input-tag');
+      mark();
+    },
+    oneditsave: function () {
+      // rows left empty are dropped; the others are kept as typed, a wrong one is flagged by `validate`
+      const DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
+      const slots = [];
+      $('#node-input-slots-list').editableList('items').each(function () {
+        const r = $(this);
+        const s = {
+          name: r.find('.sch-name').val().trim(),
+          days: DAYS.filter(function (d) { return r.find('.sch-day-' + d).prop('checked'); }),
+          start: r.find('.sch-start').val().trim(),
+          end: r.find('.sch-end').val().trim(),
+        };
+        if (s.name || s.start || s.end) slots.push(s);
+      });
+      const exceptions = [];
+      $('#node-input-exceptions-list').editableList('items').each(function () {
+        const r = $(this);
+        const e = {
+          from: r.find('.sch-from').val(),
+          to: r.find('.sch-to').val(),
+          start: r.find('.sch-start').val().trim(),
+          end: r.find('.sch-end').val().trim(),
+          name: r.find('.sch-name').val().trim(),
+        };
+        if (e.from || e.to || e.start || e.end || e.name) exceptions.push(e);
+      });
+      this.slots = slots;
+      this.exceptions = exceptions;
+    },
+  });
 })();
+</script>
+
+<script type="text/html" data-template-name="tessera-schedule">
+  <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name" placeholder="schedule"></div>
+  <div class="form-row"><label for="node-input-tag">Tag</label><input type="text" id="node-input-tag" placeholder="e.g. Plant/Shift (empty: no tag)"></div>
+  <div class="form-row"><label for="node-input-tz">Time zone</label><input type="text" id="node-input-tz" style="width:220px"></div>
+  <div class="form-row"><label>Weekly slots</label><span style="opacity:.7">name · weekdays · start – end</span></div>
+  <div class="form-row node-input-slots-row"><ol id="node-input-slots-list"></ol></div>
+  <div class="form-row"><label>Exceptions</label><span style="opacity:.7">first day · last day · start – end · name</span></div>
+  <div class="form-row node-input-exceptions-row"><ol id="node-input-exceptions-list"></ol></div>
+  <div class="form-tips" id="node-input-schedule-errors" style="display:none; color:var(--red-ui-text-color-error, #c00)"></div>
+  <div class="form-tips">An end before the start runs into the next day (<code>22:00 – 06:00</code>). Weekly slots must not overlap. An <b>exception</b> replaces the weekly slots in its span: a planned stop (with a name) or a holiday (no name). Empty times = the whole day.</div>
+</script>
+
+<script type="text/html" data-help-name="tessera-schedule">
+  <p>Shifts, planned stops and holidays: a weekly calendar in the node's time zone. At every change it sends the end of the slot that ends and the start of the one that begins, and it keeps the active slot in a tag.</p>
+  <h3>Slots</h3>
+  <ul>
+    <li><b>Weekly slots</b>: a name, the weekdays it starts on, a start and an end (<code>HH:MM</code>, <code>24:00</code> = midnight). An end before the start runs into the next day: <code>22:00 – 06:00</code> on Friday ends on Saturday at 06:00. Slots must not overlap; one that does is ignored with a warning.</li>
+    <li><b>Exceptions</b>: a day or a range of days, optionally with a start and an end (applied to each day), and a name. In its span it replaces the weekly slots: with a name it is that slot (<i>Planned stop</i>), without one there is no slot (a holiday).</li>
+    <li><b>Time zone</b>: an IANA name such as <code>Europe/Madrid</code>; empty = the zone of the Node-RED server. Slots follow the local clock across daylight-saving changes (a night shift is an hour shorter or longer that night); a start that falls in the skipped hour starts when the clock jumps.</li>
+  </ul>
+  <h3>Outputs</h3>
+  <dl class="message-properties">
+    <dt>payload <span class="property-type">object</span></dt>
+    <dd><code>{ event, slot, from, to }</code>: <code>event</code> is <code>start</code> or <code>end</code>, <code>slot</code> its name, <code>from</code> and <code>to</code> the edges of the slot as ISO 8601 with the zone's offset (<code>2026-12-14T06:00:00+01:00</code>), <code>null</code> when no change is found.</dd>
+    <dt>topic <span class="property-type">string</span></dt>
+    <dd>The slot name.</dd>
+  </dl>
+  <p>Going from one slot to the next sends <code>end</code> then <code>start</code>; going to no slot sends only <code>end</code>. When the flow starts (deploy or restart) it sends <code>start</code> of the current slot with its real <code>from</code>, and nothing when no slot is active.</p>
+  <h3>Tag</h3>
+  <p>With a <b>Tag</b> name (<code>Plant/Shift</code>) the node keeps the active slot name in it, <code>null</code> when none: bind a text or a state timeline to it. A deleted or disabled node leaves the tag stale (<i>No data</i>).</p>
 </script>
 
 <script type="text/html" data-template-name="tessera-table">

@@ -1,0 +1,104 @@
+---
+title: Schedule
+description: "Shifts, planned stops and holidays: the tessera-schedule node, weekly slots, dated exceptions, its time zone and daylight-saving behavior, the start and end messages it sends and the tag that holds the active slot."
+---
+
+A plant panel almost always needs a calendar: which shift is running, when the planned stop starts, whether today is a holiday. Until now that lived in function nodes and timers. The `tessera-schedule` node holds it as data: **weekly slots**, **exceptions by date**, a **time zone**. It tells your flow at every change and keeps the active slot in a [tag](/tessera/guides/tags/), so a widget can show it with no wire.
+
+```
+[tessera-schedule  tag: "Plant/Shift"] ──► [your flow: reset a counter, a report, a setpoint…]
+                 ·
+                 └─ Plant/Shift = "Morning" | "Afternoon" | "Night" | null   (bound by name)
+```
+
+The node has no input: it follows the clock. It has one output and, optionally, one tag.
+
+The package ships the example **Schedule** (*Import → Examples → 04 HMI*, then open `/tessera/#/h-schedule`). It needs no device and no network: three shifts from Monday to Friday, a planned stop, a holiday, a text bound to the tag and a text that shows the last message.
+
+## Weekly slots
+
+One row per slot, in the node's **Weekly slots** list.
+
+| Field | Meaning |
+|---|---|
+| **Name** | What the slot is called (`Morning`). It is what the tag holds and what `msg.topic` carries. |
+| **Weekdays** | The days it **starts** on, `mon` to `sun`. |
+| **Start** and **End** | `HH:MM`, 24 hours. An end before the start (or equal to it) runs into the next day: `22:00` – `06:00`. `24:00` is allowed as an end. |
+
+The example's three shifts:
+
+| Slot | Days | Start | End |
+|---|---|---|---|
+| Morning | Mon–Fri | 06:00 | 14:00 |
+| Afternoon | Mon–Fri | 14:00 | 22:00 |
+| Night | Mon–Fri | 22:00 | 06:00 |
+
+- A slot belongs to the day it starts. The Friday night shift runs until Saturday 06:00; there is no slot from then until Monday 06:00, and the tag is `null`.
+- **Slots must not overlap.** The editor outlines the rows that do and marks the node invalid; at runtime the first one wins and the node logs a warning for the other.
+- Two adjacent pieces with the same name are one slot: a `Night` of `22:00 – 24:00` and another of `00:00 – 06:00` start and end once, at 22:00 and at 06:00.
+
+## Exceptions: planned stops and holidays
+
+A calendar has days that are not the usual week. An **exception** is a date, or a range of dates, that **replaces** the weekly slots in its span.
+
+| Field | Meaning |
+|---|---|
+| **First day** and **last day** | `YYYY-MM-DD`. An empty last day is the first day alone. |
+| **Start** and **End** | Optional, `HH:MM`. Empty = the whole day. The times apply to **every day of the range**. |
+| **Name** | The slot the exception is. **Empty = a holiday**: no slot at all. |
+
+- A **planned stop** has a name: from `2026-12-16` `10:00` to `12:00` named `Planned stop`, the Morning shift ends at 10:00, `Planned stop` runs until 12:00 and Morning goes on until 14:00. `from` and `to` of each message are the real edges of that piece.
+- A **holiday** has no name: `2026-12-25` with no times and no name means no slot all day. The shift that started the evening before ends at midnight and the tag is `null` until the next slot starts.
+- Outside its span an exception changes nothing.
+
+## Time zone and daylight saving
+
+**Time zone** is an IANA name such as `Europe/Madrid`. Empty means the zone of the Node-RED server. An unknown name marks the node invalid and the node does nothing (its status says so).
+
+Slots follow the **local clock**, not a fixed number of hours:
+
+- A night shift `22:00 – 06:00` is an hour **shorter** the night the clocks go forward and an hour **longer** the night they go back; it still starts at 22:00 and ends at 06:00 on the wall clock.
+- A start that falls in the skipped hour (a slot at 02:30 when the clock jumps from 02:00 to 03:00) starts when the clock jumps. When a time happens twice (the hour that repeats), the first one counts.
+
+## The output message
+
+At every change the node sends one message per event. Going from one slot to another sends `end` of the first and then `start` of the second; going to no slot (the end of the Friday night shift, the start of a holiday) sends only `end`.
+
+| Property | Value |
+|---|---|
+| `msg.payload` | `{ event, slot, from, to }`: `event` is `'start'` or `'end'`, `slot` the name, `from` and `to` the edges of that slot, as ISO 8601 with the **offset of the node's zone**. `to` (or `from`) is `null` when no change is found within about a week. |
+| `msg.topic` | The slot name. |
+
+At 14:00 on Monday 14 December 2026 in Madrid, two messages arrive:
+
+```js
+{ event: 'end', slot: 'Morning', from: '2026-12-14T06:00:00+01:00', to: '2026-12-14T14:00:00+01:00' }
+{ event: 'start', slot: 'Afternoon', from: '2026-12-14T14:00:00+01:00', to: '2026-12-14T22:00:00+01:00' }
+```
+
+The `end` message describes the slot that finished and the `start` one the slot that begins, so they meet at 14:00. `to` is the real end, earlier than planned when an exception cut the slot.
+
+## Restarts
+
+The node holds no state to save: it **calculates** the active slot from the calendar and the clock. When the flow starts (a deploy or a Node-RED restart) it sets the tag and sends `start` of the current slot, with its **real `from`** (06:00, not the time of the restart), so a restart in the middle of the Morning shift tells your flow Morning is on. When no slot is active it sends nothing.
+
+A restart in the middle of a shift does not send the `end` that happened while Node-RED was down: only the current state is sent. After a clock jump or a long sleep the node recomputes from the real time at the next change, so it never drifts.
+
+## The tag
+
+With a **Tag** name (`Plant/Shift`, a full tag name like the ones of [tags](/tessera/guides/tags/)) the node keeps the active slot name in it:
+
+- The value is the slot name, and **`null`** when there is none (outside the shifts, a holiday).
+- A widget binds to it in its own **Tag** field, with no wire: a [Text](/tessera/components/text/) shows the name, a [state timeline](/tessera/components/state-timeline/) can chart it.
+- When the node is deleted or disabled, the tag goes **stale** and widgets show *No data*; it is not left with the last shift as if it were still true.
+- The tag belongs to the schedule node: no `tessera-tags` node has to list it, and their stale sweeps never touch it. Leave **Tag** empty for a node that only sends messages; its status still shows the active slot.
+
+## The example
+
+**Schedule** (*Import → Examples → 04 HMI*, page `/tessera/#/h-schedule`):
+
+1. A `tessera-schedule` node named **Plant shifts**, with the three shifts above, the planned stop on 2026-12-16 (10:00–12:00) and the holiday on 2026-12-25, in the server's time zone and with the tag `Plant/Shift`.
+2. A [Text](/tessera/components/text/) bound to `Plant/Shift` shows the current shift.
+3. A second Text, wired to the node's output, shows the last event (`start Afternoon`), and a debug node prints every message in the sidebar.
+
+The exceptions are dated, so edit them to a date near you (a few minutes ahead, for a test) to watch the `end` and `start` of a *Planned stop*.

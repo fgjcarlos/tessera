@@ -270,6 +270,21 @@ export async function buildCatalog() {
       adapter:
         'registerHistoryStore(name, factory), from require("@fgjcarlos/node-red-tessera")(RED): factory({ userDir, retentionDays, maxMB }) returns { write(samples) with samples [{ tag, ts, value, quality }] (batched, may return a promise), query(tag, from, to, points) -> Promise of [ts, value, quality][] in [from, to], at most `points` rows (min and max per interval) for a numeric tag and every change for a state, prune(before) optional }. A write that fails after storing part of the batch can throw an error with `unwritten` (the samples left): only those are kept. A failing write shows on the node status and the samples wait in a memory buffer of at most 10000, the oldest dropped first',
     },
+    schedule: {
+      node: 'tessera-schedule',
+      note: 'optional, data set, not a widget, no input, one output: shifts, planned stops and holidays (#295). A weekly calendar plus dated exceptions in the node time zone; it sends the edges of every slot and keeps the active slot in a tag',
+      config: configOf(defaults['tessera-schedule']),
+      slots:
+        "config `slots`: [{ name, days, start, end }] (default []). name: non-empty text, the tag value while active; days: the weekdays it starts on, any of 'mon' 'tue' 'wed' 'thu' 'fri' 'sat' 'sun'; start and end: 'HH:MM' local time, end may be '24:00'; an end at or before the start runs into the next day ('22:00'-'06:00'). Weekly slots must not overlap: a slot that overlaps an earlier one, or that fails, is ignored with a warning. Adjacent spans with the same name are one slot",
+      exceptions:
+        "config `exceptions`: [{ from, to, start, end, name }] (default []). from and to: 'YYYY-MM-DD' (to empty = from), start and end: 'HH:MM' applied to each day (both empty = the whole day). In its span an exception replaces the weekly slots: name = that slot (e.g. 'Planned stop'), empty name = no slot (holiday). The first matching exception wins",
+      tz: "config `tz`: an IANA time zone ('Europe/Madrid'), empty = the server zone. Slots follow the local clock across DST changes; a start in the skipped hour starts when the clock jumps, an ambiguous one at its first occurrence. An unknown zone: the node does nothing and shows a red status",
+      messages: {
+        output:
+          "at every change: msg.payload { event: 'start' | 'end', slot, from, to } (from/to: ISO 8601 with the zone offset, e.g. '2026-12-14T06:00:00+01:00', null when no change is found), msg.topic = slot. From A to B: end A, then start B; to no slot: only end. On deploy or restart: start of the current slot with its real from (nothing when no slot is active)",
+      },
+      tag: "config `tag`: the full tag name (e.g. 'Plant/Shift', empty = none) that holds the active slot name, null when none (quality good). A deleted or disabled node leaves it stale",
+    },
     categories: CATEGORIES.map((c) => ({ id: c.id, label: c.label })),
     nodeSets: {
       note: 'Node-RED node sets: each can be disabled in Manage palette (except tessera, the core). A flow that uses a type from a disabled set stops every flow of the instance until the set is enabled again. A running dashboard serves /<path>/catalog.json without the disabled ones (listed in `disabled`).',
@@ -281,7 +296,7 @@ export async function buildCatalog() {
           ...Object.keys(CATALOG)
             .filter((t) => nodeSet(t) === name)
             .map((t) => `tessera-${t}`),
-          ...(name === 'tessera-data' ? ['tessera-alarm-rules', 'tessera-history'] : []),
+          ...(name === 'tessera-data' ? ['tessera-alarm-rules', 'tessera-history', 'tessera-schedule'] : []),
         ],
       })),
     },

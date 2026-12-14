@@ -6,6 +6,7 @@ const { isDeepStrictEqual } = require('node:util');
 const vm = require('node:vm');
 const tessera = require('./lib/hub');
 const historyStores = require('./lib/history-store');
+const schedule = require('./lib/shared/schedule'); // #295
 const access = require('./lib/access'); // #84 roles: who may shelve (#292), who may edit a table (#289)
 const { fieldOptions } = require('./lib/shared/form');
 const sharedCheckCell = require('./lib/shared/tableEdit').checkCell; // #289: the browser's own rules, run again on every edit
@@ -927,6 +928,57 @@ module.exports = function (RED) {
     });
   }
   RED.nodes.registerType('tessera-history', HistoryNode);
+
+  // Schedule (#295): shifts and planned stops. Weekly slots plus dated exceptions in the node's time zone; at every
+  // change it sends `end` of the slot that ends and `start` of the one that begins, and keeps the active slot name
+  // (null = none) in its tag. On start it sends the current slot with its real `from`: a restart is not a boundary.
+  function ScheduleNode(config) {
+    RED.nodes.createNode(this, config);
+    const node = this;
+    const tz = typeof config.tz === 'string' ? config.tz.trim() : '';
+    const tagName = typeof config.tag === 'string' ? config.tag.trim() : '';
+    const owner = `schedule:${node.id}`; // not a tags node name: their stale sweeps never touch this tag
+    let timer = null;
+    node.on('close', (removed, done) => {
+      clearTimeout(timer);
+      if (removed && tagName) hub.staleAll(owner);
+      if (done) done();
+    });
+    if (!schedule.zoneOk(tz)) {
+      node.status({ fill: 'red', shape: 'ring', text: `unknown time zone ${tz}` });
+      node.warn(`[tessera] schedule: unknown time zone "${tz}"`);
+      return;
+    }
+    const sched = schedule.clean(config);
+    for (const e of sched.errors) node.warn(`[tessera] schedule: ${e}`);
+    let current = null; // the segment being shown
+    const out = (event, s) => ({
+      topic: s.slot,
+      payload: { event, slot: s.slot, from: schedule.iso(s.from, tz), to: schedule.iso(s.to, tz) },
+    });
+    const tick = () => {
+      timer = null;
+      const now = Date.now();
+      const next = schedule.segmentAt(sched, now, tz);
+      if (!current || next.slot !== current.slot) {
+        const msgs = [];
+        if (current && current.slot !== null) msgs.push(out('end', { ...current, to: next.from ?? now }));
+        if (next.slot !== null) msgs.push(out('start', next));
+        current = next;
+        if (tagName) hub.setTag(tagName, next.slot, 'good', 0, owner);
+        node.status(
+          next.slot === null
+            ? { fill: 'grey', shape: 'ring', text: 'no slot' }
+            : { fill: 'green', shape: 'dot', text: next.slot },
+        );
+        for (const m of msgs) node.send(m);
+      } else current = next;
+      // a timer fires a little early or late, and the clock may jump: every wake recomputes from Date.now()
+      if (next.to !== null) timer = setTimeout(tick, Math.min(Math.max(next.to - now, 0) + 1, MAX_TIMER_MS));
+    };
+    tick();
+  }
+  RED.nodes.registerType('tessera-schedule', ScheduleNode);
 
   // Table: rows carry server-side ids (`ids`, parallel to `rows`) so a row
   // click identifies the row whatever the browser sorted or filtered.
