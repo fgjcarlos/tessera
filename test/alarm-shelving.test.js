@@ -323,6 +323,18 @@ test('S2/S5: the expiry unshelves by itself: reason expired, no user; the alarm 
     assert.equal('shelved' in engine(n).state.active[0], false);
     assert.equal(view(l).active[0].shelved, undefined);
     assert.equal(engine(n).state.history[0].kind, 'unshelved');
+    // #302: the expiry is in the audit log too, with no user
+    const { time, ...e } = (await auditEntries()).filter((x) => x.node === 'sh-e').at(-1);
+    assert.deepEqual(e, {
+      kind: 'alarm',
+      action: 'unshelved',
+      node: 'sh-e',
+      alarm: ID,
+      text: 'Tank high',
+      user: null,
+      reason: 'expired',
+      until,
+    });
     mock.timers.tick(60 * MIN);
     assert.equal(n.sent.length, 3, 'a timer fires once');
     // a manual unshelve cancels the timer
