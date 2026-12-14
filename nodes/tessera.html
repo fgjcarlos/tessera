@@ -2508,7 +2508,8 @@
     return 'tessera/audit?' + q.toString();
   }
   function auditError(status, error) {
-    return status === 403 ? 'You need permission to deploy (flows.write) to read the audit log.' : error;
+    // Node-RED answers 401 to a user without the permission (and to an expired session)
+    return status === 401 || status === 403 ? 'You need permission to deploy (flows.write) to read the audit log, or your editor session expired: sign in again.' : error;
   }
   function auditSummary(r) {
     const short = (v) => (v === null || v === undefined ? '' : JSON.stringify(v));
@@ -2539,7 +2540,8 @@
         $('<p class="tessera-hint">Dates are UTC days. The list shows the newest 500 rows; the CSV has all of them. <b>Page or widget</b> also finds the widgets on a page, by its id.</p>').appendTo($box);
         const search = async () => {
           $status.text('Loading…');
-          const r = await adminFetch(auditQuery($f, false), { method: 'GET', headers: mediaHeaders(), credentials: 'same-origin' }, 'audit log');
+          const r = await adminFetch(auditQuery($f, false), { method: 'GET', headers: mediaHeaders(), credentials: 'same-origin' }, 'audit log')
+            .catch((err) => ({ ok: false, error: 'the audit log request failed: ' + err.message }));
           const $rows = $table.find('tbody').empty();
           if (!r.ok) return $status.text(auditError(r.status, r.error));
           const { enabled, rows, truncated } = r.data;
@@ -2549,14 +2551,15 @@
               .append($('<td></td>').text(new Date(row.time).toLocaleString()))
               .append($('<td></td>').text(row.user || (row.ip ? row.ip : '—')))
               .append($('<td></td>').text((row.kind === 'alarm' ? 'alarm ' : '') + row.action + (row.source === 'start' ? ' (at start)' : '')))
-              .append($('<td></td>').text((row.name || row.node) + (row.type ? ' · ' + row.type.replace(/^tessera-/, '') : '')).attr('title', row.alarm || row.node || ''))
+              .append($('<td></td>').text((row.name || row.node) + (row.type ? ' · ' + String(row.type).replace(/^tessera-/, '') : '')).attr('title', row.alarm || row.node || ''))
               .append($('<td></td>').text(auditSummary(row)))
               .appendTo($rows);
           });
         };
         $f.on('submit', (e) => { e.preventDefault(); search(); });
         $csv.on('click', async () => {
-          const res = await fetch(mediaUrl(auditQuery($f, true)), { headers: mediaHeaders(), credentials: 'same-origin' });
+          const res = await fetch(mediaUrl(auditQuery($f, true)), { headers: mediaHeaders(), credentials: 'same-origin' }).catch((err) => err);
+          if (res instanceof Error) return $status.text('the export failed: ' + res.message);
           if (!res.ok) {
             const data = await res.json().catch(() => null);
             return $status.text(auditError(res.status, (data && data.error) || 'the export failed (' + res.status + ')'));

@@ -34,7 +34,7 @@ Filter by:
 
 The panel shows the newest 500 matching rows. **Export CSV** downloads all of them (up to 100 000) as `tessera-audit-<from>-<to>.csv`, the same dialect as the [dashboard exports](/tessera/components/table/#export-as-csv): UTF-8 with a BOM so Excel reads accents, a cell starting with `=`, `+`, `-` or `@` prefixed with `'` so a spreadsheet does not run it as a formula, `before` and `after` as JSON. Columns: `time, kind, action, user, ip, source, deploy, dashboard, node, type, name, alarm, before, after, reason, until`.
 
-Only editor users allowed to deploy (Node-RED's `flows.write` permission) can read the log: with `adminAuth`, a user with `permissions: "read"` gets *You need permission to deploy (flows.write) to read the audit log.* Without `adminAuth` anyone who can open the editor can read it, as they can deploy.
+Only editor users allowed to deploy (Node-RED's `flows.write` permission) can read the log: with `adminAuth`, a user with `permissions: "read"` is refused by Node-RED (`401`) and the panel says *You need permission to deploy (flows.write) to read the audit log*. Without `adminAuth` anyone who can open the editor can read it, as they can deploy.
 
 The panel reads the admin API, so a script can do the same with an access token:
 
@@ -43,7 +43,7 @@ curl -H "Authorization: Bearer $TOKEN" \
   "http://localhost:1880/tessera/audit?from=2026-12-01&to=2026-12-14&kind=config&format=csv"
 ```
 
-Without `format=csv` the answer is JSON: `{ "enabled": true, "rows": [ … ], "truncated": false }`, the same columns per row and at most 500 rows (`truncated` says there were more). A filter that is not valid (a date that is not `YYYY-MM-DD`, `from` after `to`, an unknown `kind`) is a `400` with `{ "error": "…" }`.
+Without `format=csv` the answer is JSON: `{ "enabled": true, "rows": [ … ], "truncated": false }`, the same columns per row and at most 500 rows (`truncated` says there were more). With the audit log off (`tessera.audit.enabled: false`) the JSON has `"enabled": false` and no rows, and the CSV only its header row. A filter that is not valid (a date that is not `YYYY-MM-DD`, `from` after `to`, an unknown `kind`) is a `400` with `{ "error": "…" }`.
 
 ## Where it is
 

@@ -251,3 +251,26 @@ test('D1: an entry still being written is listed; the JSON answer is capped at 5
   const csv = await get({ from: today, to: today, format: 'csv' });
   assert.equal(csv.text.split('\r\n').length, 503); // header + every row, no cap at 500
 });
+
+test('S3: with the audit log off the route is still behind flows.write; it lists nothing, the CSV is the header', async () => {
+  const reg = [];
+  const off = {
+    ...RED,
+    settings: { ...RED.settings, tessera: { audit: { enabled: false } } },
+    events: new EventEmitter(),
+    httpAdmin: { get: (p, ...handlers) => reg.push({ method: 'GET', path: p, handlers }) },
+  };
+  require('../nodes/lib/audit').init(off, { collect: () => [], isWidgetType: () => true });
+  routes.unshift(...reg); // get() takes the first /tessera/audit route
+  try {
+    assert.equal(route().handlers[0].permission, 'flows.write');
+    assert.deepEqual((await get({ to: '2026-12-12' })).body, { enabled: false, rows: [], truncated: false });
+    const csv = await get({ format: 'csv' });
+    assert.equal(
+      csv.text,
+      '﻿time,kind,action,user,ip,source,deploy,dashboard,node,type,name,alarm,before,after,reason,until',
+    );
+  } finally {
+    routes.splice(0, reg.length);
+  }
+});

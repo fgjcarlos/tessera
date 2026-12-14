@@ -62,3 +62,15 @@ test('the sidebar audit log lists the filtered entries and downloads them as CSV
   expect(lines[1]).toContain(",tessera-gauge,'=Boiler,,");
   await page.locator('#tessera-audit-close').click();
 });
+
+test('a user without the deploy permission is told why the audit log does not open', async ({ page }) => {
+  // Node-RED answers 401 when the editor user lacks flows.write
+  await page.route('**/tessera/audit?*', (r) => r.fulfill({ status: 401, body: '' }));
+  await openTesseraSidebar(page);
+  await page.locator('.tessera-sidebar').getByRole('button', { name: 'Audit log…' }).click();
+  await expect(page.locator('.tessera-audit-status')).toHaveText(
+    'You need permission to deploy (flows.write) to read the audit log, or your editor session expired: sign in again.',
+  );
+  await expect(page.locator('.tessera-audit tbody tr')).toHaveCount(0);
+  await page.locator('#tessera-audit-close').click();
+});

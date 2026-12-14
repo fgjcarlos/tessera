@@ -292,13 +292,12 @@ function init(RED, { collect, isWidgetType }) {
     RED.httpAdmin.get('/tessera/audit', RED.auth.needsPermission('flows.write'), async (req, res) => {
       try {
         const f = filtersOf(req.query || {});
-        if (!cfg.enabled) return res.json({ enabled: false, rows: [], truncated: false });
         await queue; // entries queued before this request are listed
         const max = f.format === 'csv' ? CSV_ROWS : JSON_ROWS;
-        const rows = await readRows(dir(), f, max);
+        const rows = cfg.enabled ? await readRows(dir(), f, max) : []; // off: an empty list, or a CSV of the header
         const truncated = rows.length > max;
         if (truncated) rows.length = max;
-        if (f.format === 'json') return res.json({ enabled: true, rows, truncated });
+        if (f.format === 'json') return res.json({ enabled: cfg.enabled, rows, truncated });
         const name = `tessera-audit-${f.from || 'start'}-${f.to || 'now'}.csv`;
         res.set({ 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="${name}"` });
         res.send(
