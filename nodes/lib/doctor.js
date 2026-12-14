@@ -34,16 +34,25 @@ function findings(hub, entry) {
       });
   }
   for (const w of hub.widgets.values()) {
-    const max = w.def.props.maxPoints;
-    if (w.def.type !== 'chart' || !w.state || !Array.isArray(w.state.points) || w.state.points.length < max) continue;
-    add({
-      check: 'chart-full',
-      dashboard: hub.dashOfWidget(w) ?? null,
-      widget: w.def.id,
-      page: w.def.page,
-      message: `Chart holds ${w.state.points.length} points, its maxPoints: the oldest are being dropped.`,
-      fix: 'Raise Max points in the chart, or send fewer points (one per interval instead of one per change).',
-    });
+    const chart = w.def.type === 'chart';
+    if (!chart && w.def.type !== 'state-timeline') continue;
+    const n = w.state && Array.isArray(w.state.points) ? w.state.points.length : 0;
+    if (n === 0 || n < (chart ? w.def.props.maxPoints : w.def.props.maxChanges)) continue;
+    const at = { dashboard: hub.dashOfWidget(w) ?? null, widget: w.def.id, page: w.def.page };
+    if (chart)
+      add({
+        check: 'chart-full',
+        ...at,
+        message: `Chart holds ${n} points, its maxPoints: the oldest are being dropped.`,
+        fix: 'Raise Max points in the chart, or send fewer points (one per interval instead of one per change).',
+      });
+    else
+      add({
+        check: 'timeline-full',
+        ...at,
+        message: `State timeline holds ${n} changes, its maxChanges: the oldest are being dropped.`,
+        fix: 'Raise Max changes in the state timeline, or shorten its window, or send a state only when it changes.',
+      });
   }
   for (const [id, ws] of hub.clients) {
     const d = ws.diag;

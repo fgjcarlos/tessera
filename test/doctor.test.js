@@ -147,6 +147,34 @@ test('S2/D4: a chart whose stored points reached maxPoints is a finding; below i
   assert.match(f.fix, /maxPoints|Max points/i);
 });
 
+test('#357: a state timeline holding maxChanges entries is a finding; below it, none', async () => {
+  const tl = create('tessera-state-timeline', { page: home.id, maxChanges: 3 });
+  try {
+    for (const s of ['run', 'stop']) await input(tl, { payload: s, topic: 'm1' });
+    assert.deepEqual(mine(await get(), 'timeline-full'), []);
+    await input(tl, { payload: 'run', topic: 'm1' });
+    const [f, ...rest] = mine(await get(), 'timeline-full');
+    assert.equal(rest.length, 0);
+    assert.deepEqual(f, {
+      check: 'timeline-full',
+      dashboard: 'tessera',
+      widget: tl.id,
+      page: home.id,
+      tag: null,
+      browser: null,
+      message: 'State timeline holds 3 changes, its maxChanges: the oldest are being dropped.',
+      fix: f.fix,
+    });
+    assert.match(f.fix, /^Raise Max changes/);
+    assert.deepEqual(
+      mine(await get(), 'chart-full').map((x) => x.widget),
+      [chart.id],
+    ); // the chart check is unchanged
+  } finally {
+    await new Promise((r) => tl.emit('close', true, r));
+  }
+});
+
 test('D5: a valid diag is stored on its socket (lag, entry, at) and never broadcast to the other browser', async () => {
   const before = Date.now();
   a.messages.length = b.messages.length = 0;
