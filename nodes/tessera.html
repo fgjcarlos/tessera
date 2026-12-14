@@ -2496,7 +2496,88 @@
     RED.contextMenu.show({ x: r.right - 200, y: r.bottom + 2, options: options });
   }
 
+  // ------------------------------------------------------- audit log viewer (#303)
+  // A tray over GET /tessera/audit (flows.write): filters, the newest 500 rows, and the full CSV export.
+  function auditQuery($f, csv) {
+    const q = new URLSearchParams();
+    ['from', 'to', 'user', 'kind', 'target'].forEach((k) => {
+      const v = $f.find('[name="' + k + '"]').val().trim();
+      if (v) q.set(k, v);
+    });
+    if (csv) q.set('format', 'csv');
+    return 'tessera/audit?' + q.toString();
+  }
+  function auditError(status, error) {
+    return status === 403 ? 'You need permission to deploy (flows.write) to read the audit log.' : error;
+  }
+  function auditSummary(r) {
+    const short = (v) => (v === null || v === undefined ? '' : JSON.stringify(v));
+    if (r.kind === 'alarm') return [r.reason, r.until ? 'until ' + new Date(r.until).toLocaleString() : ''].filter(Boolean).join(' · ');
+    if (r.action === 'changed') return Object.keys(r.after || {}).map((k) => k + ': ' + short(r.before[k]) + ' → ' + short(r.after[k])).join(', ');
+    return '';
+  }
+  function openAudit() {
+    const day = (ms) => new Date(ms).toISOString().slice(0, 10);
+    RED.tray.show({
+      title: 'Tessera audit log',
+      width: 900,
+      buttons: [{ id: 'tessera-audit-close', text: 'Close', click: () => RED.tray.close() }],
+      open: (tray) => {
+        const $body = tray.find('.red-ui-tray-body');
+        const $box = $('<div class="tessera-audit"></div>').appendTo($body);
+        const $f = $('<form class="tessera-audit-filters"></form>').appendTo($box);
+        const field = (label, html) => $('<label></label>').text(label).append(html).appendTo($f);
+        field('From', $('<input type="date" name="from">').val(day(Date.now() - 6 * 86400000)));
+        field('To', $('<input type="date" name="to">').val(day(Date.now())));
+        field('User', '<input type="text" name="user" maxlength="200" placeholder="any (- for none)">');
+        field('Kind', '<select name="kind"><option value="">All</option><option value="config">Dashboard changes</option><option value="alarm">Alarm actions</option></select>');
+        field('Page or widget', '<input type="text" name="target" maxlength="200" placeholder="id or name">');
+        $('<button type="submit" class="red-ui-button"><i class="fa fa-search"></i> Search</button>').appendTo($f);
+        const $csv = $('<button type="button" class="red-ui-button"><i class="fa fa-download"></i> Export CSV</button>').appendTo($f);
+        const $status = $('<p class="tessera-audit-status"></p>').appendTo($box);
+        const $table = $('<table class="tessera-audit-table"><thead><tr><th>Time</th><th>User</th><th>Action</th><th>Node</th><th>Details</th></tr></thead><tbody></tbody></table>').appendTo($box);
+        $('<p class="tessera-hint">Dates are UTC days. The list shows the newest 500 rows; the CSV has all of them. <b>Page or widget</b> also finds the widgets on a page, by its id.</p>').appendTo($box);
+        const search = async () => {
+          $status.text('Loading…');
+          const r = await adminFetch(auditQuery($f, false), { method: 'GET', headers: mediaHeaders(), credentials: 'same-origin' }, 'audit log');
+          const $rows = $table.find('tbody').empty();
+          if (!r.ok) return $status.text(auditError(r.status, r.error));
+          const { enabled, rows, truncated } = r.data;
+          $status.text(!enabled ? 'The audit log is off (tessera.audit.enabled in settings.js).' : rows.length ? rows.length + (truncated ? '+ rows: showing the newest 500, export the CSV for all.' : ' row' + (rows.length === 1 ? '' : 's')) : 'Nothing matches these filters.');
+          rows.forEach((row) => {
+            $('<tr></tr>')
+              .append($('<td></td>').text(new Date(row.time).toLocaleString()))
+              .append($('<td></td>').text(row.user || (row.ip ? row.ip : '—')))
+              .append($('<td></td>').text((row.kind === 'alarm' ? 'alarm ' : '') + row.action + (row.source === 'start' ? ' (at start)' : '')))
+              .append($('<td></td>').text((row.name || row.node) + (row.type ? ' · ' + row.type.replace(/^tessera-/, '') : '')).attr('title', row.alarm || row.node || ''))
+              .append($('<td></td>').text(auditSummary(row)))
+              .appendTo($rows);
+          });
+        };
+        $f.on('submit', (e) => { e.preventDefault(); search(); });
+        $csv.on('click', async () => {
+          const res = await fetch(mediaUrl(auditQuery($f, true)), { headers: mediaHeaders(), credentials: 'same-origin' });
+          if (!res.ok) {
+            const data = await res.json().catch(() => null);
+            return $status.text(auditError(res.status, (data && data.error) || 'the export failed (' + res.status + ')'));
+          }
+          const name = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') || '');
+          const url = URL.createObjectURL(await res.blob());
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = name ? name[1] : 'tessera-audit.csv';
+          a.click();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+        });
+        search();
+      },
+    });
+  }
+
   const $content = $('<div class="tessera-sidebar"></div>');
+  function auditButton() {
+    $('<button class="red-ui-button red-ui-button-small tessera-audit-open"><i class="fa fa-history"></i> Audit log…</button>').on('click', openAudit).appendTo($content);
+  }
   function render() {
     $content.empty();
     const bases = [];
@@ -2505,6 +2586,7 @@
     Object.values(widgetState()).forEach((w) => { counts[w.page] = (counts[w.page] || 0) + 1; });
     if (!bases.length) {
       $content.append('<p class="tessera-empty">No Tessera app yet. Add a widget node and create a page from its settings.</p>');
+      auditButton();
       return;
     }
     bases.forEach((base) => {
@@ -2581,7 +2663,8 @@
         });
       }
     });
-    $content.append('<p class="tessera-hint"><b>Edit layout</b> opens the page in the builder: drag widgets from the <b>Components</b> palette, move and resize them, change the page layout. <b>Apply</b> turns it into normal edits here (undo with Ctrl+Z); new widgets go to the <b>Tessera UI</b> flow, one group per page, ready to wire. Deploy to publish. <i class="fa fa-caret-down"></i> next to <i class="fa fa-external-link"></i> opens the dashboard as a desktop, tablet or phone preview. The <i class="fa fa-ellipsis-h"></i> menus add, edit, duplicate and delete pages; drag <i class="fa fa-bars"></i> to reorder them.</p>');
+    $content.append('<p class="tessera-hint"><b>Edit layout</b> opens the page in the builder: drag widgets from the <b>Components</b> palette, move and resize them, change the page layout. <b>Apply</b> turns it into normal edits here (undo with Ctrl+Z); new widgets go to the <b>Tessera UI</b> flow, one group per page, ready to wire. Deploy to publish. <i class="fa fa-caret-down"></i> next to <i class="fa fa-external-link"></i> opens the dashboard as a desktop, tablet or phone preview. The <i class="fa fa-ellipsis-h"></i> menus add, edit, duplicate and delete pages; drag <i class="fa fa-bars"></i> to reorder them. <b>Audit log…</b> shows who changed what and the alarm actions (users who may deploy).</p>');
+    auditButton();
   }
 
   $('<style>').text(
@@ -2601,7 +2684,15 @@
     '.tessera-badge.warn{border-color:#e8a33d;color:#c47f17;background:rgba(232,163,61,.12)}' +
     '.tessera-page-actions{display:flex;gap:4px;flex-shrink:0}' +
     '.tessera-empty,.tessera-hint{color:var(--red-ui-secondary-text-color);line-height:1.5}' +
-    '.tessera-hint{margin-top:12px;font-size:12px}'
+    '.tessera-hint{margin-top:12px;font-size:12px}' +
+    '.tessera-audit-open{margin-top:8px}' +
+    '.tessera-audit{padding:12px;font-size:13px}' +
+    '.tessera-audit-filters{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px}' +
+    '.tessera-audit-filters label{display:flex;flex-direction:column;gap:2px;margin:0;font-size:12px;width:auto}' +
+    '.tessera-audit-filters input,.tessera-audit-filters select{width:150px;margin:0}' +
+    '.tessera-audit-status{margin:10px 0 6px;color:var(--red-ui-secondary-text-color)}' +
+    '.tessera-audit-table{width:100%;border-collapse:collapse;font-size:12px}' +
+    '.tessera-audit-table th,.tessera-audit-table td{text-align:left;vertical-align:top;padding:4px 6px;border-bottom:1px solid var(--red-ui-secondary-border-color);word-break:break-word}'
   ).appendTo('head');
 
   RED.sidebar.addTab({
