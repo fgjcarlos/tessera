@@ -15,6 +15,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 - **Health endpoint** (#304): `GET /<path>/health` answers a monitor with the Tessera, Node-RED and Node.js versions, the app build, uptime, the pages, the tags of the dashboard that are stale and the browsers connected (id, page, connected, last contact; no user or IP), as JSON with `schema: 1`. Only the Node-RED machine may read it, unless settings.js sets `tessera.health.token`: then every request needs it (`Authorization: Bearer` or `X-Tessera-Token`), and a token that is not a string or has spaces refuses them all.
 
+- **Panel doctor** (#305): **Panel doctor…** in the *Tessera* sidebar lists what is wrong with the dashboards, each finding with how to fix it and a link to its widget (revealed on the canvas) or page: widgets with no tag and no input wire, widgets whose output is not wired, tags never received or stale, charts holding `maxPoints`, browsers that repaint slowly and browsers still running an older build. Runtime findings come from the admin route `GET /tessera/doctor` (`flows.read`); browsers report their repaint lag and build in a new `diag` message.
+
 ### Fixed
 
 - **Number fields accept only decimal numbers** (#335): the form and editable table cells (checked with the same code in the browser and on the server) took `0x10` as 16, `0b11` as 3 and `Infinity` (JavaScript `Number()` rules), and `1,000,000` was not refused. Now only an optional sign, digits, one decimal point and an exponent are a number; anything else is *Not a number*, also in defaults and pre-fills. A comma is still a decimal point, and the form field turns it into a point as it is typed, so `1,000` visibly becomes `1.000` (1) instead of being read silently as 1.

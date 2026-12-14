@@ -7,6 +7,7 @@ import { trimChanges } from './timeline.js';
 import { STAT_HISTORY } from './stat.js';
 import { upgradeDue } from './upgrade.js';
 import { layout } from './edit-state.svelte.js';
+import { p95, entryOf } from './diag.js';
 
 export const ui = $state({
   status: 'connecting', // 'connecting' | 'live' | 'offline'
@@ -32,6 +33,10 @@ let lastFrameAt = 0;
 let silenceLimitMs = 0;
 let watchdogTimer = null;
 let awaitingPage = false;
+// #305 panel doctor (D5): ms from handling a state/append/props to the next frame, sent as `diag` ~10 s after `init`, then every 60 s
+let lags = [];
+let lagGen = 0; // a hidden tab's frames are throttled: its samples are dropped
+let diagTimer = null;
 let serverPage = null; // #204: the page id whose state the server is sending this socket (the server's view, from `init.page`, moved on a switch); null: it sends everything
 
 /** Hooks for the docs playground (observe emitted events without a server) and the builder's Sample preview (`mute`: send nothing). */
@@ -70,8 +75,11 @@ export function attach(socket, own = null) {
   clearTimeout(watchdogTimer);
   watchdogTimer = null;
   awaitingPage = false;
+  clearTimeout(diagTimer);
+  diagTimer = null;
   const lost = () => {
     clearTimeout(watchdogTimer);
+    clearTimeout(diagTimer);
     watchdogTimer = null;
     ui.status = 'offline';
     setTimeout(() => connect(own), Math.min(5000, 300 * 2 ** retry++));
@@ -105,7 +113,25 @@ export function attach(socket, own = null) {
       watchdogTimer = setTimeout(watch, silenceLimitMs);
     }
     if (m.t === 'init' && upgraded(m.server?.entry, own)) location.reload();
-    else dispatch(m);
+    else {
+      const timed = typeof requestAnimationFrame === 'function' && /^(state|append|props)$/.test(m.t);
+      const t0 = performance.now();
+      dispatch(m);
+      if (timed) {
+        const gen = lagGen;
+        requestAnimationFrame(() => gen === lagGen && lags.length < 500 && lags.push(performance.now() - t0));
+      }
+    }
+    if (m.t === 'init' && !diagTimer)
+      diagTimer = setTimeout(function tick() {
+        const lag = p95(lags);
+        const entry = typeof document === 'undefined' ? null : entryOf(document);
+        if (lag !== null && entry && socket.readyState === 1) socket.send(JSON.stringify({ t: 'diag', lag, entry }));
+        lags = [];
+        diagTimer = setTimeout(tick, 60000);
+        diagTimer.unref?.(); // Node (the store tests) only: a tick must not keep the process alive
+      }, 10000);
+    diagTimer?.unref?.();
   };
 }
 
@@ -276,6 +302,8 @@ function switchPage() {
 if (typeof window !== 'undefined') {
   window.addEventListener('hashchange', readHash);
   window.addEventListener('visibilitychange', () => {
+    lagGen++;
+    lags = [];
     if (!document.hidden) lastFrameAt = Date.now(); // a tab waking up gets a fresh window
   });
   readHash();

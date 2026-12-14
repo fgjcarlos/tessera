@@ -1,0 +1,80 @@
+'use strict';
+// Panel doctor (#305, odd/tasks/panel-doctor.md D4/D5): the runtime checks behind GET /tessera/doctor. Pure over the hub.
+
+const SLOW_MS = 250; // p95 repaint lag above this is slow (D5)
+const LAG_MAX = 60000;
+const ENTRY_MAX = 200;
+
+/** The diag a browser sent, or null when it is not a valid one: { lag: finite 0..60000, entry: string <= 200 chars }. */
+function validDiag(m) {
+  if (!m || typeof m.lag !== 'number' || !Number.isFinite(m.lag) || m.lag < 0 || m.lag > LAG_MAX) return null;
+  if (typeof m.entry !== 'string' || m.entry.length > ENTRY_MAX) return null;
+  return { lag: m.lag, entry: m.entry };
+}
+
+/** The findings of every dashboard, sorted by dashboard, check, then message. `entry`: the build `dist/` serves (undefined: unknown). */
+function findings(hub, entry) {
+  const out = [];
+  const add = (f) => out.push({ dashboard: null, widget: null, page: null, tag: null, browser: null, ...f });
+  for (const [name, widgets] of hub.tagBindings) {
+    const tag = hub.tags.get(name);
+    if (tag && tag.seen && !tag.stale) continue; // the staleness rule of health.js
+    const never = !tag || !tag.seen;
+    for (const w of widgets)
+      add({
+        check: 'tag-stale',
+        dashboard: hub.dashOfWidget(w) ?? null,
+        widget: w.def.id,
+        page: w.def.page,
+        tag: name,
+        message: never ? `Tag "${name}" has never received a value.` : `Tag "${name}" is stale: it stopped updating.`,
+        fix: never
+          ? 'Check that the flow or driver that feeds this tag is running and publishes it (a tessera-tags node or its topic).'
+          : 'Check that the source of this tag is still sending, or raise the stale time of its tessera-tags node.',
+      });
+  }
+  for (const w of hub.widgets.values()) {
+    const max = w.def.props.maxPoints;
+    if (w.def.type !== 'chart' || !w.state || !Array.isArray(w.state.points) || w.state.points.length < max) continue;
+    add({
+      check: 'chart-full',
+      dashboard: hub.dashOfWidget(w) ?? null,
+      widget: w.def.id,
+      page: w.def.page,
+      message: `Chart holds ${w.state.points.length} points, its maxPoints: the oldest are being dropped.`,
+      fix: 'Raise Max points in the chart, or send fewer points (one per interval instead of one per change).',
+    });
+  }
+  for (const [id, ws] of hub.clients) {
+    const d = ws.diag;
+    if (!d) continue;
+    const at = { dashboard: ws.path ?? null, page: ws.page ?? null, browser: id };
+    if (d.lag > SLOW_MS)
+      add({
+        check: 'slow-repaint',
+        ...at,
+        message: `Browser ${id} repaints slowly: p95 lag ${Math.round(d.lag)} ms.`,
+        fix: 'Show fewer widgets or chart points on that page, or use a faster device for this display.',
+      });
+    if (entry && d.entry !== entry)
+      add({
+        check: 'old-build',
+        ...at,
+        message: `Browser ${id} runs ${d.entry}, not the build served now (${entry}).`,
+        fix: 'Reload the page in that browser to load the current build.',
+      });
+  }
+  const key = (f) => [f.dashboard ?? '', f.check, f.message, f.widget ?? '', f.browser ?? ''];
+  return out.sort((a, b) => {
+    const [x, y] = [key(a), key(b)];
+    for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return x[i] < y[i] ? -1 : 1;
+    return 0;
+  });
+}
+
+module.exports = {
+  SLOW_MS,
+  validDiag,
+  findings,
+  report: (hub, entry) => ({ findings: findings(hub, entry), browsers: hub.clients.size }),
+};

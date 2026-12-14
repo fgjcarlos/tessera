@@ -18,6 +18,7 @@ const { withBrandVersion } = require('./brand');
 const { buildManifest, manifestVersion, withInstallHtml } = require('./manifest');
 const { stampSw, entryReader, shellBuild } = require('./shell');
 const health = require('./health'); // #304
+const doctor = require('./doctor'); // #305
 const media = require('./media');
 const createUploads = require('./upload'); // #288: the file input's tokens and its POST route
 const versions = require('./versions');
@@ -637,6 +638,12 @@ function init(RED) {
         ws.send(JSON.stringify(hub.pageReply(ws.page)));
         return;
       }
+      if (m.t === 'diag') {
+        // #305 (D5): what this browser measured; only the last one is kept, never broadcast nor persisted
+        const d = doctor.validDiag(m);
+        if (d) ws.diag = { ...d, at: Date.now() };
+        return;
+      }
       if (m.t !== 'event') return;
       const n = hub.notifiers.get(m.id);
       if (n) {
@@ -944,6 +951,11 @@ function init(RED) {
     }));
     res.json({ total: found.length, tags });
   });
+
+  // Panel doctor (#305): what is wrong with the dashboards at runtime; the editor merges it with its own checks.
+  RED.httpAdmin.get('/tessera/doctor', RED.auth.needsPermission('flows.read'), (req, res) =>
+    res.json(doctor.report(hub, readEntry())),
+  );
 
   // Media manager (#108): the library the builder uploads images to. Write access needs flows.write, like
   // every editor action; the files are served to dashboards by the route in mountStatic, unauthenticated.
