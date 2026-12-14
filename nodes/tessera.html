@@ -1338,6 +1338,13 @@
   //     (reason) when it did not within DEPLOY_WAIT (a failed POST, a conflict dialog, a disabled Deploy button).
   //   `blocked` (up to 5 of { id, type, label }, `blockedTotal` is the count) means nodes are not properly configured: Node-RED's
   //     Deploy would stop with a modal in this tab, so nothing was deployed. The changes stay applied here (undoable).
+  //   state also carries schedules: [{ id, z, name, tag, tz, slots, exceptions }] (every tessera-schedule node, by name, #296)
+  //   dashboard → editor  { source: 'tessera', type: 'schedules', items: [{ id, name, tag, tz, slots, exceptions }], deploy }
+  //     only changed or new items; an id starting with 'new:' creates the node (no wires) on the active flow tab. Only a
+  //     window pinned by its hello (an appId, if sent, must be the pinned one). One RED.history entry for the whole message.
+  //   editor → dashboard  { source: 'tessera', type: 'schedules-applied', count, created: { 'new:…': realId }, deploying, blocked?,
+  //     blockedTotal?, rejected? } (`rejected`, a reason: a malformed batch or an unlinked window, nothing was touched), then a
+  //     fresh `state` (and `deployed` when `deploy` started one, as for `apply`).
   //   editor → dashboard  { source: 'tessera', type: 'types', types } when a node set is enabled/disabled
   //   dashboard → editor  { source: 'tessera', type: 'media', id, appId, op, name?, to?, body? } media library (#108):
   //     op is 'list', 'upload' (body: the file as an ArrayBuffer, transferred), 'rename' (to) or 'delete'; this
@@ -1363,7 +1370,7 @@
   // Bump BRIDGE whenever the messages below change. The builder compares it
   // with its own: an editor tab opened before an upgrade keeps running the old
   // code until it is reloaded, and would otherwise ignore new fields silently.
-  const BRIDGE = 35;
+  const BRIDGE = 36;
   const WIDGETS = ['button', 'switch', 'slider', 'segmented', 'color', 'stat', 'gauge', 'chart', 'text', 'status', 'progress', 'dropdown', 'input', 'notification', 'audio', 'table', 'form', 'alarms', 'bar', 'pie', 'state-timeline', 'datetime', 'file-input', 'image', 'camera', 'embed', 'template', 'section', 'synoptic', 'equipment'].map((t) => 'tessera-' + t);
   // Extension packages (#69) register their own widget types with `tessera: true`
   // in the node definition. Their widget type is the node type, unprefixed.
@@ -1877,6 +1884,111 @@
       };
     });
     return out;
+  }
+
+  // ---------------------------------------------------------- builder: schedules (#296)
+  function scheduleState() {
+    const out = [];
+    RED.nodes.eachNode((n) => {
+      if (n.type !== 'tessera-schedule') return;
+      out.push({ id: n.id, z: n.z, name: n.name || '', tag: n.tag || '', tz: n.tz || '', slots: n.slots || [], exceptions: n.exceptions || [] });
+    });
+    return out.sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+  }
+
+  // m: the message (or { appId }) the window is pinned by
+  function bridgeState(m) {
+    return { type: 'state', bridge: BRIDGE, widgets: widgetState(m.appId), pages: pageState(m.appId), apps: selectedAppState(m.appId), types: enabledTypes(), schedules: scheduleState() };
+  }
+
+  // Values as the tessera-schedule dialog stores them (data.html oneditsave): trimmed, days in week order, empty rows dropped.
+  // null = malformed (nothing is applied).
+  function cleanScheduleItem(it) {
+    const DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
+    const str = (v) => (typeof v === 'string' ? v.trim() : null);
+    const obj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+    if (!obj(it) || typeof it.id !== 'string' || !it.id) return null;
+    const out = { id: it.id };
+    for (const k of ['name', 'tag', 'tz']) {
+      if (!(k in it)) continue;
+      if ((out[k] = str(it[k])) === null) return null;
+    }
+    if ('slots' in it) {
+      if (!Array.isArray(it.slots) || !it.slots.every((s) => obj(s) && (s.days === undefined || Array.isArray(s.days)))) return null;
+      out.slots = it.slots
+        .map((s) => ({ name: str(s.name === undefined ? '' : s.name), days: DAYS.filter((d) => (s.days || []).includes(d)), start: str(s.start === undefined ? '' : s.start), end: str(s.end === undefined ? '' : s.end) }))
+        .filter((s) => s.name !== '' || s.start !== '' || s.end !== '');
+      if (out.slots.some((s) => s.name === null || s.start === null || s.end === null)) return null;
+    }
+    if ('exceptions' in it) {
+      if (!Array.isArray(it.exceptions) || !it.exceptions.every(obj)) return null;
+      out.exceptions = it.exceptions.map((e) => {
+        const r = {};
+        for (const k of ['from', 'to', 'start', 'end', 'name']) r[k] = str(e[k] === undefined ? '' : e[k]);
+        return r;
+      });
+      if (out.exceptions.some((e) => Object.values(e).includes(null))) return null;
+      out.exceptions = out.exceptions.filter((e) => Object.values(e).some((v) => v !== ''));
+    }
+    return out;
+  }
+
+  function applySchedules(m) {
+    const refuse = (reason) => ({ count: 0, created: {}, rejected: reason });
+    if (!Array.isArray(m.items)) return refuse('the schedules are not a list');
+    const items = m.items.map(cleanScheduleItem);
+    if (items.includes(null)) return refuse('a schedule is malformed');
+    const ids = items.map((it) => it.id);
+    if (new Set(ids).size !== ids.length) return refuse('a schedule is listed twice');
+    const wasDirty = RED.nodes.dirty();
+    for (const it of items) {
+      if (it.id.indexOf('new:') === 0) continue;
+      const n = RED.nodes.node(it.id);
+      if (!n || n.type !== 'tessera-schedule') return refuse('unknown schedule ' + it.id);
+    }
+    // from here on nothing fails: edits of existing nodes first, then the created ones
+    const events = [];
+    const KEYS = ['name', 'tag', 'tz', 'slots', 'exceptions'];
+    items.forEach((it) => {
+      if (it.id.indexOf('new:') === 0) return;
+      const n = RED.nodes.node(it.id);
+      const old = {};
+      KEYS.forEach((k) => {
+        if (!(k in it) || JSON.stringify(n[k]) === JSON.stringify(it[k])) return;
+        old[k] = n[k];
+        n[k] = it[k];
+      });
+      if (!Object.keys(old).length) return;
+      events.push({ t: 'edit', node: n, changes: old, changed: n.changed, dirty: wasDirty });
+      n.changed = true;
+      n.dirty = true;
+      RED.editor.validateNode(n);
+    });
+    const created = {};
+    const news = items.filter((it) => it.id.indexOf('new:') === 0);
+    if (news.length) {
+      let z = RED.workspaces.active();
+      if (!RED.nodes.workspace(z) && !RED.nodes.subflow(z)) { z = null; RED.nodes.eachWorkspace((ws) => { z = z || ws.id; }); }
+      if (z) {
+        // below everything on the tab and its groups: free of overlaps, no wires
+        let bottom = 0;
+        RED.nodes.filterNodes({ z: z }).forEach((n) => { bottom = Math.max(bottom, n.y + 30); });
+        RED.nodes.groups(z).forEach((g) => { bottom = Math.max(bottom, g.y + g.h); });
+        const toImport = news.map((it, i) => {
+          const id = RED.nodes.id();
+          created[it.id] = id;
+          return { id: id, type: 'tessera-schedule', z: z, name: it.name || '', tag: it.tag || '', tz: it.tz || '', slots: it.slots || [], exceptions: it.exceptions || [], x: 200, y: bottom + 40 + i * 60, wires: [[]] };
+        });
+        RED.nodes.import(toImport, { generateIds: false, reimport: true, markChanged: true, applyNodeDefaults: true });
+        events.push({ t: 'add', nodes: toImport.map((n) => n.id), dirty: wasDirty });
+      }
+    }
+    if (events.length) {
+      RED.history.push({ t: 'multi', events: events, dirty: wasDirty });
+      RED.nodes.dirty(true);
+      RED.view.redraw(true);
+    }
+    return { count: events.length === 0 ? 0 : events.reduce((c, ev) => c + (ev.t === 'add' ? ev.nodes.length : 1), 0), created: created };
   }
 
   function applyLayout(m) {
@@ -2469,7 +2581,26 @@
       const pinnedApp = windowApps.get(e.source);
       if (!app || app.type !== 'tessera-base' || (pinnedApp && pinnedApp !== m.appId)) return;
       windowApps.set(e.source, m.appId);
-      reply({ type: 'state', bridge: BRIDGE, widgets: widgetState(m.appId), pages: pageState(m.appId), apps: selectedAppState(m.appId), types: enabledTypes() });
+      reply(bridgeState(m));
+    }
+    if (m.type === 'schedules') {
+      const appId = windowApps.get(e.source);
+      if (!appId || (m.appId !== undefined && m.appId !== appId)) {
+        reply({ type: 'schedules-applied', count: 0, rejected: 'this builder window is not linked to the dashboard', deploying: false, created: {} });
+        return;
+      }
+      const res = applySchedules(m);
+      const sent = !res.rejected && m.deploy && RED.nodes.dirty() ? deployGuarded((r) => reply(Object.assign({ type: 'deployed' }, r))) : {};
+      if (res.count) {
+        const made = Object.keys(res.created).length;
+        RED.notify('Tessera: ' + (made ? 'created ' + made + ' schedule' + (made > 1 ? 's' : '') + ' and ' : '') + 'updated schedules' + (sent.deploying ? '. Deploying…' : sent.blocked ? '. Not deployed: some nodes are not properly configured (Search for invalid nodes). Fix them and deploy.' : '. Deploy to publish.'), sent.blocked ? 'warning' : 'success');
+      }
+      reply(Object.assign(
+        { type: 'schedules-applied', count: res.count, deploying: !!sent.deploying, created: res.created },
+        sent.blocked ? { blocked: sent.blocked, blockedTotal: sent.blockedTotal } : {},
+        res.rejected ? { rejected: res.rejected } : {}
+      ));
+      if (!res.rejected) reply(bridgeState({ appId: appId }));
     }
     if (m.type === 'apply') {
       // a defined appId equal to the one this window pinned with its hello (undefined must not match an unpinned window)
