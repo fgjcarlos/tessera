@@ -1,6 +1,6 @@
 ---
 title: Audit log
-description: "Who changed which widget, page or dashboard setting, and what it was before: an append-only log written by Node-RED on every deploy. Where it is, what an entry holds, what is never written, retention and how to turn it off."
+description: "Who changed which widget, page or dashboard setting, and what it was before: an append-only log written by Node-RED on every deploy. How to view, filter and export it, where it is, what an entry holds, what is never written, retention and how to turn it off."
 ---
 
 Tessera keeps a record of **who changed what** in your dashboards. Every deploy that changes a widget, a page or a dashboard setting adds one entry with the user, the time and, for each node, the values before and after.
@@ -18,6 +18,32 @@ Node-RED tells Tessera who deployed: the user signed in to the editor (`adminAut
 Changes made one flow at a time through the Admin API (`POST /flow`, `PUT /flow/:id`, `DELETE /flow/:id`) are attributed too, with `deploy` set to `flow.add`, `flow.update` or `flow.remove`. If Node-RED cannot tell who did it (for example a start with no request behind it), `user` and `ip` are `null`: Tessera never reuses the user of an earlier, rejected deploy.
 
 When Node-RED **starts**, Tessera compares the dashboards with the state it saw last. A difference means the flows were changed while Node-RED was stopped (an edited `flows.json`, a restored backup): it is logged with `"source": "start"` and no user.
+
+## Viewing and exporting it
+
+In the Node-RED editor, open the **Tessera** tab of the sidebar and click **Audit log…** at the bottom. A panel shows the entries of the last 7 days, newest first, one row per changed node or alarm action, with the time, the user (or the IP when there is no user), the action, the node and, for a change, each setting as `before → after`.
+
+Filter by:
+
+| Filter | |
+|---|---|
+| **From**, **To** | UTC days, both included |
+| **User** | Part of the user name, any case; `-` lists the entries with no user (no `adminAuth`, changes found at start, shelve expiries) |
+| **Kind** | *Dashboard changes* (`config`) or *Alarm actions* (`alarm`) |
+| **Page or widget** | Part of a node id or name, any case. A page id also finds the widgets placed on it (the page they had in that change, or the one they are on now); for alarms it looks at the rules node, the alarm id and its text |
+
+The panel shows the newest 500 matching rows. **Export CSV** downloads all of them, up to the newest 100 000 (the panel says when the file was cut, and the response has `X-Tessera-Truncated: true`), as `tessera-audit-<from>-<to>.csv`, the same dialect as the [dashboard exports](/tessera/components/table/#export-as-csv): UTF-8 with a BOM so Excel reads accents, a cell starting with `=`, `+`, `-` or `@` prefixed with `'` so a spreadsheet does not run it as a formula, `before` and `after` as JSON. Columns: `time, kind, action, user, ip, source, deploy, dashboard, node, type, name, alarm, before, after, reason, until`.
+
+Only editor users allowed to deploy (Node-RED's `flows.write` permission) can read the log: with `adminAuth`, a user with `permissions: "read"` is refused by Node-RED (`401`) and the panel says *You need permission to deploy (flows.write) to read the audit log*. Without `adminAuth` anyone who can open the editor can read it, as they can deploy.
+
+The panel reads the admin API, so a script can do the same with an access token:
+
+```sh
+curl -H "Authorization: Bearer $TOKEN" \
+  "http://localhost:1880/tessera/audit?from=2026-12-01&to=2026-12-14&kind=config&format=csv"
+```
+
+Without `format=csv` the answer is JSON: `{ "enabled": true, "rows": [ … ], "truncated": false }`, the same columns per row and at most 500 rows (`truncated` says there were more). With the audit log off (`tessera.audit.enabled: false`) the JSON has `"enabled": false` and no rows, and the CSV only its header row. A filter that is not valid (a date that is not `YYYY-MM-DD`, `from` after `to`, an unknown `kind`) is a `400` with `{ "error": "…" }`.
 
 ## Where it is
 

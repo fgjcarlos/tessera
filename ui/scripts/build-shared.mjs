@@ -44,6 +44,7 @@ export const SHARED = [
   { name: 'timeline', from: 'ui/src/lib/timeline.js' },
   { name: 'tableEdit', from: 'ui/src/lib/table-edit.js' },
   { name: 'tableActions', from: 'ui/src/lib/table-actions.js' },
+  { name: 'csvExport', from: 'ui/src/lib/csv-export.js' },
 ];
 
 const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
