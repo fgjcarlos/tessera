@@ -8,7 +8,8 @@
 // only when it worked, just before its `flows:started` (setFlows does not await start: Node-RED 4 and 5); it replaces
 // an older flows.set, and the api.error of a rejected POST /flows (409) drops its flows.set.
 // Where: <userDir>/tessera-audit/YYYY-MM-DD.jsonl (UTC day, one JSON object per line, owner-only), and the last state
-// in state.json so a change made while Node-RED was stopped is logged at start. Settings: tessera.audit
+// in state.json so a change made while Node-RED was stopped is logged at start. An entry that fails to append waits in
+// memory and is written before the next one; state.json follows only what was written (#351). Settings: tessera.audit
 // { enabled (true), days (365) }.
 
 const fs = require('fs');
@@ -26,6 +27,7 @@ const URL_USERINFO = /\b([a-z][a-z0-9+.-]*:\/\/)([^\s/@]+)@/gi;
 const URL_PARAM = /([?&])([^=&#\s]+)=([^&#\s]*)/g;
 const REDACTED = '[redacted]';
 const HASHED = /\[redacted:[0-9a-f]{16}\]/g;
+const MAX_BACKLOG = 1000; // entries kept in memory while the audit folder cannot be written
 const PENDING_TTL = 60000; // a flows.set older than this was rejected (409): it is not the author of a later start
 
 function settingsOf(settings, warn) {
@@ -139,16 +141,41 @@ function init(RED, { collect, isWidgetType }) {
     }
   }
 
-  async function append(entry) {
-    const time = new Date();
-    const today = time.toISOString().slice(0, 10);
+  // Entries not written yet, oldest first (#351): an append that fails (disk full, EACCES, no userDir) keeps its entry,
+  // with its own time, and every later write starts with it. In memory only: lost on a restart.
+  const backlog = [];
+  let unsaved = null; // the state to write to state.json once the backlog is written
+  function keep(entry) {
+    if (backlog.length >= MAX_BACKLOG) {
+      const lost = backlog.shift();
+      RED.log.warn(`[tessera] audit log: ${MAX_BACKLOG} entries could not be written, dropped the one of ${lost.time}`);
+    }
+    backlog.push({ time: new Date().toISOString(), ...entry });
+  }
+  async function flush() {
+    if (!backlog.length && !unsaved) return;
     await fs.promises.mkdir(dir(), { recursive: true, mode: 0o700 });
-    await prune(today);
-    const line = JSON.stringify({ time: time.toISOString(), ...entry }) + '\n';
-    await fs.promises.appendFile(path.join(dir(), `${today}.jsonl`), line, { mode: 0o600 });
+    while (backlog.length) {
+      await prune(new Date().toISOString().slice(0, 10));
+      const e = backlog[0];
+      await fs.promises.appendFile(path.join(dir(), `${e.time.slice(0, 10)}.jsonl`), JSON.stringify(e) + '\n', {
+        mode: 0o600,
+      });
+      backlog.shift();
+    }
+    if (unsaved) {
+      await saveState(unsaved);
+      unsaved = null;
+    }
   }
 
-  const audit = (entry) => (cfg.enabled ? enqueue(() => append(entry)) : Promise.resolve());
+  const audit = (entry) =>
+    cfg.enabled
+      ? enqueue(() => {
+          keep(entry);
+          return flush();
+        })
+      : Promise.resolve();
   audit.idle = () => queue;
   if (!cfg.enabled) return audit;
 
@@ -190,14 +217,14 @@ function init(RED, { collect, isWidgetType }) {
       pending = null;
       enqueue(async () => {
         const next = stateOf(collect(flows, isWidgetType), mark);
-        await fs.promises.mkdir(dir(), { recursive: true, mode: 0o700 });
         const first = !started;
         started = true;
         if (prev === null) prev = next; // no earlier state: this start is the baseline, nothing to log
         const changes = diff(prev, next);
-        prev = next;
+        prev = next; // the changes are in the backlog now: the next deploy must not take them again
+        unsaved = next;
         if (changes.length)
-          await append({
+          keep({
             kind: 'config',
             source: first ? 'start' : 'deploy',
             deploy: who ? who.deploy : null,
@@ -205,7 +232,7 @@ function init(RED, { collect, isWidgetType }) {
             ip: who ? who.ip : null,
             changes: show(changes),
           });
-        await saveState(next);
+        await flush();
       });
     });
 
