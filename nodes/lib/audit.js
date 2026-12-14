@@ -16,6 +16,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { EventEmitter } = require('events');
+const { fileCsv } = require('./shared/csvExport');
 
 const FOLDER = 'tessera-audit';
 const DEFAULT_DAYS = 365;
@@ -104,6 +105,114 @@ function diff(prev, next) {
   return changes;
 }
 
+// Viewer (#303): GET /tessera/audit, one flat row per change or alarm action, for JSON and CSV alike.
+const COLUMNS = [
+  'time',
+  'kind',
+  'action',
+  'user',
+  'ip',
+  'source',
+  'deploy',
+  'dashboard',
+  'node',
+  'type',
+  'name',
+  'alarm',
+  'before',
+  'after',
+  'reason',
+  'until',
+];
+const JSON_ROWS = 500; // what the editor dialog shows; narrow the filters or export the CSV for more
+// shortcut: a CSV of more rows is cut there (each row is read into memory), stream the files if logs ever get that big
+const CSV_ROWS = 100000;
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+function badRequest(message) {
+  const err = new Error(message);
+  err.status = 400;
+  return err;
+}
+
+/** The query of GET /tessera/audit, checked: from/to dates, user, kind, target, format. */
+function filtersOf(q) {
+  const str = (k, max = 200) => {
+    const v = q[k];
+    if (v === undefined || v === '') return '';
+    if (typeof v !== 'string') throw badRequest(`${k} must be a string`);
+    if (v.length > max) throw badRequest(`${k} is too long`);
+    return v;
+  };
+  const date = (k) => {
+    const v = str(k);
+    if (v && !(DATE.test(v) && !Number.isNaN(Date.parse(v)) && new Date(v).toISOString().startsWith(v)))
+      throw badRequest(`${k} must be a date YYYY-MM-DD`);
+    return v;
+  };
+  const f = {
+    from: date('from'),
+    to: date('to'),
+    user: str('user').toLowerCase(),
+    kind: str('kind'),
+    target: str('target').toLowerCase(),
+    format: str('format') || 'json',
+  };
+  if (f.from && f.to && f.from > f.to) throw badRequest('from is after to');
+  if (f.kind && f.kind !== 'config' && f.kind !== 'alarm') throw badRequest('kind must be config or alarm');
+  if (f.format !== 'json' && f.format !== 'csv') throw badRequest('format must be json or csv');
+  return f;
+}
+
+/** The rows of one entry that pass the filters (an entry of another kind, or unknown, has none). */
+function rowsOf(e, f) {
+  if (!e || typeof e !== 'object' || (f.kind && e.kind !== f.kind)) return [];
+  const user = e.user && e.user.name != null ? String(e.user.name) : null;
+  if (f.user && !(f.user === '-' ? user === null : user && user.toLowerCase().includes(f.user))) return [];
+  const has = (...vs) => !f.target || vs.some((v) => v != null && String(v).toLowerCase().includes(f.target));
+  const row = (r) => Object.fromEntries(COLUMNS.map((k) => [k, r[k] === undefined ? null : r[k]]));
+  const common = { time: e.time, kind: e.kind, action: e.action, user, ip: e.ip };
+  if (e.kind === 'alarm') {
+    if (!has(e.node, e.alarm, e.text)) return [];
+    const until = Number.isFinite(e.until) ? new Date(e.until).toISOString() : null;
+    return [row({ ...common, node: e.node, name: e.text, alarm: e.alarm, reason: e.reason, until })];
+  }
+  if (e.kind !== 'config' || !Array.isArray(e.changes)) return [];
+  const pageOf = (v) => v && v.page;
+  return e.changes
+    .filter((c) => c && has(c.dashboard, c.id, c.name, pageOf(c.before), pageOf(c.after)))
+    .map((c) => row({ ...common, ...c, source: e.source, deploy: e.deploy, node: c.id }));
+}
+
+/** The rows of the day files from..to, newest first (files by day, lines from the last), up to `max` + 1. */
+async function readRows(dir, f, max) {
+  const days = (await fs.promises.readdir(dir).catch(() => []))
+    .map((n) => DAY_FILE.exec(n))
+    .filter((m) => m && (!f.from || m[1] >= f.from) && (!f.to || m[1] <= f.to))
+    .map((m) => m[0])
+    .sort()
+    .reverse();
+  const rows = [];
+  for (const name of days) {
+    const text = await fs.promises.readFile(path.join(dir, name), 'utf8').catch(() => '');
+    const lines = text.split('\n');
+    for (let i = lines.length - 1; i >= 0; i--) {
+      if (!lines[i]) continue;
+      let e;
+      try {
+        e = JSON.parse(lines[i]);
+      } catch {
+        continue; // a torn or edited line: the others are still readable
+      }
+      rows.push(...rowsOf(e, f));
+      if (rows.length > max) return rows.slice(0, max + 1);
+    }
+  }
+  return rows;
+}
+
+const cell = (v) => (v === null ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v));
+
 const userOf = (u) => {
   const name = u && (u.username || u.name || u.id);
   return name ? { name: String(name) } : null;
@@ -177,6 +286,35 @@ function init(RED, { collect, isWidgetType }) {
         })
       : Promise.resolve();
   audit.idle = () => queue;
+
+  // #303: only editor users who may deploy read it (user names and IPs are personal data)
+  if (RED.httpAdmin && RED.auth)
+    RED.httpAdmin.get('/tessera/audit', RED.auth.needsPermission('flows.write'), async (req, res) => {
+      try {
+        const f = filtersOf(req.query || {});
+        if (!cfg.enabled) return res.json({ enabled: false, rows: [], truncated: false });
+        await queue; // entries queued before this request are listed
+        const max = f.format === 'csv' ? CSV_ROWS : JSON_ROWS;
+        const rows = await readRows(dir(), f, max);
+        const truncated = rows.length > max;
+        if (truncated) rows.length = max;
+        if (f.format === 'json') return res.json({ enabled: true, rows, truncated });
+        const name = `tessera-audit-${f.from || 'start'}-${f.to || 'now'}.csv`;
+        res.set({ 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="${name}"` });
+        res.send(
+          '﻿' +
+            fileCsv(
+              COLUMNS,
+              rows.map((r) => COLUMNS.map((k) => cell(r[k]))),
+            ),
+        );
+      } catch (err) {
+        const status = err.status || 500;
+        if (status === 500) RED.log.warn(`[tessera] audit log viewer: ${err.message}`);
+        res.status(status).json({ error: err.message });
+      }
+    });
+
   if (!cfg.enabled) return audit;
 
   const stateFile = () => path.join(dir(), 'state.json');
