@@ -613,6 +613,183 @@
     return { KINDS, SYMBOLS, resolve };
   })();
   // /shared:equipmentKinds
+  // shared:schedule
+  // Generated from ui/src/lib/schedule.js by ui/scripts/build-shared.mjs: do not edit.
+  const { clean, zoneOk } = (() => {
+    const DAY = 86400000;
+    const DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
+    const HORIZON = 8; // days around an instant searched for its slot's edges: more than a week, so weekly edges repeat
+    function parseHM(s, end) {
+      const m = /^(\d\d):(\d\d)$/.exec(typeof s === 'string' ? s.trim() : '');
+      if (!m) return null;
+      const v = +m[1] * 60 + +m[2];
+      return +m[2] < 60 && (v < 1440 || (end && v === 1440)) ? v : null;
+    }
+    function parseDay(s) {
+      const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(typeof s === 'string' ? s.trim() : '');
+      if (!m) return null;
+      const ms = Date.UTC(+m[1], +m[2] - 1, +m[3]);
+      const d = new Date(ms);
+      return d.getUTCMonth() === +m[2] - 1 && d.getUTCDate() === +m[3] ? ms / DAY : null;
+    }
+    const weekday = (day) => (((day + 3) % 7) + 7) % 7; // 0 = Monday (day 0 was a Thursday)
+    function zoneOk(tz) {
+      if (!tz) return true;
+      try {
+        new Intl.DateTimeFormat('en-US', { timeZone: tz });
+        return true;
+      } catch {
+        return false;
+      }
+    }
+    const formats = new Map();
+    function wall(ms, tz) {
+      let f = formats.get(tz);
+      if (!f) {
+        f = new Intl.DateTimeFormat('en-US', {
+          timeZone: tz || undefined,
+          hourCycle: 'h23',
+          year: 'numeric',
+          month: 'numeric',
+          day: 'numeric',
+          hour: 'numeric',
+          minute: 'numeric',
+          second: 'numeric',
+        });
+        formats.set(tz, f);
+      }
+      const p = {};
+      for (const { type, value } of f.formatToParts(ms)) p[type] = +value;
+      return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) + (((ms % 1000) + 1000) % 1000);
+    }
+    const offset = (ms, tz) => wall(ms, tz) - ms;
+    function instant(day, minutes, tz) {
+      const naive = day * DAY + minutes * 60000;
+      const before = offset(naive - DAY / 2, tz);
+      const after = offset(naive + DAY / 2, tz);
+      const hits = [naive - before, naive - after].filter((t) => wall(t, tz) === naive);
+      return hits.length ? Math.min(...hits) : naive - before;
+    }
+    function iso(ms, tz) {
+      if (ms === null) return null;
+      const off = Math.round(offset(ms, tz) / 60000);
+      const a = Math.abs(off);
+      const pad = (n) => String(n).padStart(2, '0');
+      return `${new Date(wall(ms, tz)).toISOString().slice(0, 19)}${off < 0 ? '-' : '+'}${pad(Math.floor(a / 60))}:${pad(a % 60)}`;
+    }
+    function clean(config) {
+      const errors = [];
+      const slots = [];
+      (Array.isArray(config && config.slots) ? config.slots : []).forEach((s, i) => {
+        const name = s && typeof s.name === 'string' ? s.name.trim() : '';
+        const days = s && Array.isArray(s.days) ? [...new Set(s.days.map((d) => DAYS.indexOf(d)))].sort() : [];
+        const start = parseHM(s && s.start);
+        const end = parseHM(s && s.end, true);
+        const bad = !name
+          ? 'has no name'
+          : !days.length || days.includes(-1)
+            ? 'has no valid days'
+            : start === null || end === null
+              ? 'has an invalid time'
+              : null;
+        if (bad) return errors.push(`slot ${i + 1} ${bad}`);
+        slots.push({ name, days, start, end });
+      });
+      for (const [a, b] of overlaps(slots)) errors.push(`slot "${slots[b].name}" overlaps "${slots[a].name}"`);
+      const drop = new Set(overlaps(slots).map(([, b]) => b));
+      const exceptions = [];
+      (Array.isArray(config && config.exceptions) ? config.exceptions : []).forEach((e, i) => {
+        const from = parseDay(e && e.from);
+        const to = e && e.to ? parseDay(e.to) : from;
+        const whole = !(e && e.start) && !(e && e.end);
+        const start = whole ? 0 : parseHM(e.start);
+        const end = whole ? 1440 : parseHM(e.end, true);
+        const bad =
+          from === null || to === null || to < from
+            ? 'has an invalid date'
+            : start === null || end === null
+              ? 'has an invalid time'
+              : null;
+        if (bad) return errors.push(`exception ${i + 1} ${bad}`);
+        const name = typeof e.name === 'string' && e.name.trim() ? e.name.trim() : null;
+        exceptions.push({ from, to, start, end, name });
+      });
+      return { slots: slots.filter((_, i) => !drop.has(i)), exceptions, errors };
+    }
+    function overlaps(slots) {
+      const spans = [];
+      slots.forEach((s, i) => {
+        const len = s.end > s.start ? s.end - s.start : s.end + 1440 - s.start;
+        for (const d of s.days) {
+          const from = d * 1440 + s.start;
+          spans.push([i, from, Math.min(from + len, 10080)]);
+          if (from + len > 10080) spans.push([i, 0, from + len - 10080]);
+        }
+      });
+      const out = [];
+      for (const [i, a0, a1] of spans)
+        for (const [j, b0, b1] of spans)
+          if (i < j && a0 < b1 && b0 < a1 && !out.some(([x, y]) => x === i && y === j)) out.push([i, j]);
+      return out.sort((x, y) => x[1] - y[1] || x[0] - y[0]);
+    }
+    const span = (day, start, end, tz) => [instant(day, start, tz), instant(end > start ? day : day + 1, end, tz)];
+    function slotAt(sched, t, tz) {
+      const today = Math.floor(wall(t, tz) / DAY);
+      for (const e of sched.exceptions)
+        for (const day of [today - 1, today]) {
+          if (day < e.from || day > e.to) continue;
+          const [a, b] = span(day, e.start, e.end, tz);
+          if (a <= t && t < b) return e.name;
+        }
+      for (const s of sched.slots)
+        for (const day of [today - 1, today]) {
+          if (!s.days.includes(weekday(day))) continue;
+          const [a, b] = span(day, s.start, s.end, tz);
+          if (a <= t && t < b) return s.name;
+        }
+      return null;
+    }
+    function edges(sched, t, tz) {
+      const today = Math.floor(wall(t, tz) / DAY);
+      const days = new Set();
+      const add = (a, b) => {
+        for (let d = a; d <= b; d++) days.add(d);
+      };
+      add(today - HORIZON, today + HORIZON);
+      for (const e of sched.exceptions) {
+        if (e.to < today - 366 || e.from > today + 366) continue;
+        add(e.from - HORIZON, e.from);
+        add(e.to, e.to + HORIZON);
+      }
+      const out = new Set();
+      for (const day of days) {
+        for (const s of sched.slots)
+          if (s.days.includes(weekday(day))) for (const x of span(day, s.start, s.end, tz)) out.add(x);
+        for (const e of sched.exceptions)
+          if (day >= e.from && day <= e.to) for (const x of span(day, e.start, e.end, tz)) out.add(x);
+      }
+      return [...out].sort((a, b) => a - b);
+    }
+    function segmentAt(sched, t, tz) {
+      const slot = slotAt(sched, t, tz);
+      const all = edges(sched, t, tz);
+      let from = null;
+      let to = null;
+      for (let i = all.length - 1; i >= 0; i--)
+        if (all[i] <= t && slotAt(sched, all[i] - 1, tz) !== slot) {
+          from = all[i];
+          break;
+        }
+      for (const x of all)
+        if (x > t && slotAt(sched, x, tz) !== slot) {
+          to = x;
+          break;
+        }
+      return { slot, from, to };
+    }
+    return { clean, zoneOk };
+  })();
+  // /shared:schedule
   // Shared with the other node sets: they call it from oneditprepare only.
   // Dashboards (#186): the path is the dashboard. Bases on one path share it: their pages are shown together and the
   // settings of the first one the runtime starts apply (the first in the flow, as far as the editor can tell).
@@ -628,7 +805,7 @@
     });
     return { others: others, winner: winner };
   }
-  window.TesseraEditor = { basePath: basePath, sharedPath: sharedPath, iconField: iconField, tagField: tagField, commonRows: commonRows, rules: { WIDGET_TYPE: WIDGET_TYPE, REGIONS: REGIONS, NAV_STYLES: NAV_STYLES, cleanNav: cleanNav, DEVICES: DEVICES, cleanHideOn: cleanHideOn, LIMITS: LIMITS, clamp: clamp, cellIn: cellIn }, equipment: { KINDS: KINDS, SYMBOLS: SYMBOLS, resolve: resolve } };
+  window.TesseraEditor = { basePath: basePath, sharedPath: sharedPath, iconField: iconField, tagField: tagField, commonRows: commonRows, rules: { WIDGET_TYPE: WIDGET_TYPE, REGIONS: REGIONS, NAV_STYLES: NAV_STYLES, cleanNav: cleanNav, DEVICES: DEVICES, cleanHideOn: cleanHideOn, LIMITS: LIMITS, clamp: clamp, cellIn: cellIn }, equipment: { KINDS: KINDS, SYMBOLS: SYMBOLS, resolve: resolve }, schedule: { clean: clean, zoneOk: zoneOk } };
 
   RED.nodes.registerType('tessera-base', {
     category: 'config',
