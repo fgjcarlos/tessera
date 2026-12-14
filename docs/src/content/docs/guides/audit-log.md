@@ -30,6 +30,8 @@ One file per day (UTC) in the Node-RED user directory:
 
 Each line is one JSON object. Files are created readable by the Node-RED user only. Tessera only appends to them: no route or node edits or deletes an entry; only retention removes whole days.
 
+If an entry cannot be written (disk full, no permission on the folder), Node-RED logs a warning and Tessera keeps the entry in memory, up to 1000 of them. The next write, of any entry, first writes the ones that waited, in order and with their own user and time; `state.json` is only updated once they are written. Entries still waiting when Node-RED stops are lost, but the changes they described are logged at the next start, with `"source": "start"` and no user.
+
 ## What an entry holds
 
 ```json
