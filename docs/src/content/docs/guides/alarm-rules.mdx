@@ -97,7 +97,7 @@ Each time an alarm is raised, cleared, acknowledged, shelved, unshelved or escal
 - `state` is `raised`, `cleared`, `acknowledged`, `shelved`, `unshelved` (see [Shelving](#shelving)) or `escalated` (see [Escalation](#escalation)).
 - A rule with a [first-out group](#first-out) adds `group` to its messages, and `firstOut: true` when its alarm is the group's first-out.
 - `value` and `quality` are those of the tag that decided it; for an acknowledgement both are `null`.
-- `ts` is the time in milliseconds. `user` is `null`: who acknowledged will be filled in when users exist.
+- `ts` is the time in milliseconds. For `acknowledged`, `shelved` and `unshelved`, `user` is the name of the dashboard user who did it ([users and roles](/tessera/guides/users-and-roles/)), `null` without a login or when it was not a person (an expiry); for the other states it is `null`. Each of those three actions is also written to the [audit log](/tessera/guides/audit-log/).
 - `topic` is the node's **Topic** setting, or the tag name when it is empty.
 
 ## Bad quality and communication alarms

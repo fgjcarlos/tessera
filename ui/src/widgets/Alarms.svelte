@@ -214,7 +214,7 @@
             {#if a.cleared}
               <span>cleared after {duration(a.clearTime - a.time)}</span>
             {/if}
-            {#if a.ack && a.ackTime}<span>ack {alarmTime(a.ackTime)}</span>{/if}
+            {#if a.ack && a.ackTime}<span>ack {alarmTime(a.ackTime)}{a.ackUser ? ` by ${a.ackUser}` : ''}</span>{/if}
             {#if a.shelved}
               <span>until {alarmTime(a.shelved.until)}</span>
               <span>{a.shelved.user ? `by ${a.shelved.user}` : 'no user'}</span>

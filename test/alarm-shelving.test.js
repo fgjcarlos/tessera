@@ -6,6 +6,9 @@ const { test, before, after, mock } = require('node:test');
 const assert = require('node:assert/strict');
 const http = require('node:http');
 const { EventEmitter } = require('node:events');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 const WebSocket = require('ws');
 
 const types = {};
@@ -13,7 +16,8 @@ let server;
 let port;
 let hub;
 let seq = 0;
-const settings = { httpNodeRoot: '/' };
+// #302: the audit log writes under userDir
+const settings = { httpNodeRoot: '/', userDir: fs.mkdtempSync(path.join(os.tmpdir(), 'tessera-shelf-')) };
 function fakeRED() {
   return {
     settings,
@@ -120,6 +124,7 @@ before(async () => {
   await sleep(300);
 });
 after(() => {
+  fs.rmSync(settings.userDir, { recursive: true, force: true });
   for (const ws of sockets) ws.terminate();
   server.closeAllConnections();
   return new Promise((r) => server.close(r));
@@ -895,4 +900,157 @@ test('S2: a later broadcast of props or state does not carry or wipe a refusal: 
   assert.equal(JSON.stringify(view(l)).includes('shelveRefused'), false);
   for (const x of [l, n]) await close(x, true);
   tag('SH/Level', 0);
+});
+
+// ---- #302: acknowledgements, shelves and unshelves carry the user and the time, in the history and the audit log
+const auditEntries = async () => {
+  await hub.audit.idle();
+  const dir = path.join(settings.userDir, 'tessera-audit');
+  const lines = [];
+  for (const f of fs.existsSync(dir)
+    ? fs
+        .readdirSync(dir)
+        .filter((f) => f.endsWith('.jsonl'))
+        .sort()
+    : [])
+    lines.push(
+      ...fs
+        .readFileSync(path.join(dir, f), 'utf8')
+        .split('\n')
+        .filter(Boolean)
+        .map((l) => JSON.parse(l)),
+    );
+  return lines.filter((e) => e.kind === 'alarm');
+};
+
+test('#302: an ack from a bound list stores the user and the time, outputs the user and is in the audit log', async () => {
+  const n = rules({ id: 'sh-au1', rules: [RULE] });
+  const l = list({ source: 'sh-au1' });
+  tag('SH/Level', 5);
+  const ws = await connect({ name: 'ana', roles: [] });
+  const k = (await auditEntries()).length;
+  const t0 = Date.now();
+  await fire(ws, l, 'ack', ID);
+  const a = engine(n).state.active[0];
+  assert.equal(a.ack, true);
+  assert.equal(a.ackUser, 'ana');
+  assert.ok(a.ackTime >= t0);
+  const m = n.sent.at(-1);
+  assert.equal(m.payload.state, 'acknowledged');
+  assert.equal(m.payload.user, 'ana');
+  tag('SH/Level', 0); // cleared and acknowledged: it moves to the history with who acknowledged it
+  assert.equal(engine(n).state.history[0].ackUser, 'ana');
+  assert.deepEqual(view(l).history, engine(n).state.history);
+  const [e, ...more] = (await auditEntries()).slice(k);
+  assert.equal(more.length, 0);
+  assert.ok(Date.parse(e.time) >= t0);
+  assert.deepEqual(
+    { ...e, time: 0 },
+    {
+      time: 0,
+      kind: 'alarm',
+      action: 'acknowledged',
+      node: 'sh-au1',
+      alarm: ID,
+      text: 'Tank high',
+      user: { name: 'ana' },
+    },
+  );
+  for (const x of [l, n]) await close(x, true);
+});
+
+test('#302: Ack all by an anonymous browser logs one entry per alarm, with no user', async () => {
+  const n = rules({ id: 'sh-au2', rules: [RULE, { ...RULE, tag: 'SH/Temp', text: 'Hot' }] });
+  const l = list({ source: 'sh-au2' });
+  tag('SH/Level', 5);
+  tag('SH/Temp', 5);
+  const ws = await connect();
+  const k = (await auditEntries()).length;
+  await fire(ws, l, 'ack', '*');
+  assert.deepEqual(
+    engine(n).state.active.map((a) => [a.ack, a.ackUser]),
+    [
+      [true, null],
+      [true, null],
+    ],
+  );
+  assert.deepEqual(
+    (await auditEntries())
+      .slice(k)
+      .map((e) => [e.action, e.alarm, e.user])
+      .sort((x, y) => x[1].localeCompare(y[1])),
+    [
+      ['acknowledged', ID, null],
+      ['acknowledged', 'SH/Temp:>1', null],
+    ],
+  );
+  for (const x of [l, n]) await close(x, true);
+  tag('SH/Level', 0);
+  tag('SH/Temp', 0);
+});
+
+test('#302: shelve and manual unshelve are in the audit log with user, reason and until', async () => {
+  const n = rules({ id: 'sh-au3', rules: [RULE] });
+  const l = list({ source: 'sh-au3' });
+  tag('SH/Level', 5);
+  const ws = await connect({ name: 'ana', roles: [] });
+  const k = (await auditEntries()).length;
+  await shelve(ws, l, ID, 15, 'sensor drift');
+  const until = engine(n).state.active[0].shelved.until;
+  await fire(ws, l, 'unshelve', ID);
+  const got = (await auditEntries()).slice(k).map(({ time, ...e }) => e);
+  assert.deepEqual(got, [
+    {
+      kind: 'alarm',
+      action: 'shelved',
+      node: 'sh-au3',
+      alarm: ID,
+      text: 'Tank high',
+      user: { name: 'ana' },
+      reason: 'sensor drift',
+      until,
+    },
+    {
+      kind: 'alarm',
+      action: 'unshelved',
+      node: 'sh-au3',
+      alarm: ID,
+      text: 'Tank high',
+      user: { name: 'ana' },
+      reason: 'manual',
+      until,
+    },
+  ]);
+  for (const x of [l, n]) await close(x, true);
+  tag('SH/Level', 0);
+});
+
+test('#302: a refused shelve or a repeated ack writes nothing to the audit log', async () => {
+  const n = rules({ id: 'sh-au4', rules: [RULE], shelveRoles: 'ops' });
+  const l = list({ source: 'sh-au4' });
+  tag('SH/Level', 5);
+  const ws = await connect({ name: 'vic', roles: [] });
+  await fire(ws, l, 'ack', ID);
+  const k = (await auditEntries()).length;
+  await shelve(ws, l, ID, 15, 'no role');
+  await fire(ws, l, 'ack', ID); // already acknowledged
+  assert.equal((await auditEntries()).length, k);
+  for (const x of [l, n]) await close(x, true);
+  tag('SH/Level', 0);
+});
+
+test('#302: an ack on a flow-fed list stores the user, emits it and is in the audit log', async () => {
+  const l = list();
+  widget(l).receive({ payload: { id: 'F1', text: 'Door open', severity: 'warning' } });
+  const ws = await connect({ name: 'bob', roles: [] });
+  const k = (await auditEntries()).length;
+  await fire(ws, l, 'ack', 'F1');
+  const out = l.sent.find((m) => m.payload && m.payload.id === 'F1');
+  assert.equal(out.payload.ackUser, 'bob');
+  assert.equal(view(l).active[0].ackUser, 'bob');
+  const got = (await auditEntries()).slice(k).map(({ time, ...e }) => e);
+  assert.deepEqual(got, [
+    { kind: 'alarm', action: 'acknowledged', node: l.id, alarm: 'F1', text: 'Door open', user: { name: 'bob' } },
+  ]);
+  await close(l, true);
 });

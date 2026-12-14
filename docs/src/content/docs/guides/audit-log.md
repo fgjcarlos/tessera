@@ -62,6 +62,26 @@ If an entry cannot be written (disk full, no permission on the folder), Node-RED
 | `changes` | One item per node: `dashboard` (its `tessera-base` id), `id`, `type`, `name`, `action` (`added`, `changed`, `removed`) |
 | `before`, `after` | For `changed`, only the settings that differ (`null` for a setting that was not set). For `added` the whole node in `after`, for `removed` its last configuration in `before` |
 
+### Alarm actions
+
+Every **Ack** (one entry per alarm for **Ack all**), **shelve** and **unshelve** from an alarm list is logged too, with the dashboard user (see [users and roles](/tessera/guides/users-and-roles/)) and the time:
+
+```json
+{ "time": "2026-12-14T08:12:40.115Z", "kind": "alarm", "action": "shelved", "node": "r1", "alarm": "Tank/Level:>90",
+  "text": "Tank high", "user": { "name": "ana" }, "reason": "sensor drift", "until": 1765700860115 }
+```
+
+| Field | |
+|---|---|
+| `kind` | `alarm` |
+| `action` | `acknowledged`, `shelved` or `unshelved` |
+| `node` | The `tessera-alarm-rules` node, or the `tessera-alarms` list when it is fed by a flow |
+| `alarm`, `text` | The alarm id and its text |
+| `user` | `{ name }` of the dashboard user, `null` without a login or for an expiry |
+| `reason`, `until` | Shelve and unshelve only: the reason (for an unshelve `manual` or `expired`) and the end of the shelve, in ms |
+
+An alarm acknowledged by a message from a flow, and a shelve ended because the alarm cleared, are not operator actions and are not logged; the alarm history shows them.
+
 A dashboard covers the same nodes as a [version](/tessera/guides/version-history/#what-a-version-holds): the `tessera-base`, its pages and the widgets on them. Moving a node on the editor canvas or rewiring it is not a dashboard change and is not logged.
 
 ## What is never written
