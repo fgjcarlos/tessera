@@ -565,7 +565,7 @@
         removable: true,
         addButton: 'slot',
         addItem: function (row, i, s) {
-          s = s || { days: DAYS.slice(0, 5) };
+          s = $.extend({ days: DAYS.slice(0, 5) }, s); // the add button passes {}
           const l1 = $('<div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap">').appendTo(row);
           $('<input type="text" class="sch-name" placeholder="name" style="width:120px" title="Slot name: the value of the tag while it is active">').val(s.name || '').appendTo(l1);
           DAYS.forEach(function (d) {

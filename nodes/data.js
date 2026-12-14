@@ -939,8 +939,19 @@ module.exports = function (RED) {
     const tagName = typeof config.tag === 'string' ? config.tag.trim() : '';
     const owner = `schedule:${node.id}`; // not a tags node name: their stale sweeps never touch this tag
     let timer = null;
+    // The first messages wait for the flow to start: sent from the constructor, they would reach no node, as the nodes
+    // wired to this one may not exist yet. The tag is set at once.
+    let held = [];
+    const release = () => {
+      const msgs = held;
+      held = null;
+      for (const m of msgs) node.send(m);
+    };
+    const started = RED.events ? (RED.events.once('flows:started', release), null) : setTimeout(release, 0);
     node.on('close', (removed, done) => {
       clearTimeout(timer);
+      clearTimeout(started);
+      if (RED.events) RED.events.removeListener('flows:started', release);
       if (removed && tagName) hub.staleAll(owner);
       if (done) done();
     });
@@ -971,7 +982,7 @@ module.exports = function (RED) {
             ? { fill: 'grey', shape: 'ring', text: 'no slot' }
             : { fill: 'green', shape: 'dot', text: next.slot },
         );
-        for (const m of msgs) node.send(m);
+        for (const m of msgs) held ? held.push(m) : node.send(m);
       } else current = next;
       // a timer fires a little early or late, and the clock may jump: every wake recomputes from Date.now()
       if (next.to !== null) timer = setTimeout(tick, Math.min(Math.max(next.to - now, 0) + 1, MAX_TIMER_MS));

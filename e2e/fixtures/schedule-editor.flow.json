@@ -1,0 +1,16 @@
+[
+  { "id": "e2e_sch_tab", "type": "tab", "label": "e2e schedule editor" },
+  {
+    "id": "e2e_sch_node",
+    "type": "tessera-schedule",
+    "z": "e2e_sch_tab",
+    "name": "Shifts",
+    "tag": "",
+    "tz": "Europe/Madrid",
+    "slots": [{ "name": "Morning", "days": ["mon", "tue", "wed", "thu", "fri"], "start": "06:00", "end": "14:00" }],
+    "exceptions": [{ "from": "2026-12-25", "to": "", "start": "", "end": "", "name": "" }],
+    "x": 200,
+    "y": 100,
+    "wires": [[]]
+  }
+]
