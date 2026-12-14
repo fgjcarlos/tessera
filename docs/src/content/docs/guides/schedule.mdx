@@ -93,6 +93,26 @@ With a **Tag** name (`Plant/Shift`, a full tag name like the ones of [tags](/tes
 - When the node is deleted or disabled, the tag goes **stale** and widgets show *No data*; it is not left with the last shift as if it were still true.
 - The tag belongs to the schedule node: no `tessera-tags` node has to list it, and their stale sweeps never touch it. Leave **Tag** empty for a node that only sends messages; its status still shows the active slot.
 
+## Edit in the builder
+
+Open the dashboard with **Edit layout** from the *Tessera* sidebar, open the **More** menu of the toolbar and choose **Schedules…** (under *Panels*). The dialog lists every `tessera-schedule` node by name, whichever flow it is in; pick one to edit it. It is global, not per page.
+
+- **Week grid**: seven columns (Mon to Sun) by 24 hours, in steps of 15 minutes. **Drag on an empty cell** to create a slot on that day, **drag the top or bottom edge** of a slot to change its start or end. **Click** a slot (or focus it with Tab and press **Enter**) to open its fields: name, days, start, end and **Delete**. **Esc** closes the fields, a second **Esc** the dialog.
+- **Overnight slots**: an end before the start runs into the next day and is drawn in both days (the part on the next day has a dashed border). Dragging either edge changes the same slot.
+- **Errors**: slots that overlap are outlined in red and every other problem (an unknown time zone, a bad time, a bad date) is listed above the week. **Apply** waits until there are none: it is the same check the node does at runtime.
+- **Exceptions**: a list below the grid, one row per exception with the first day, an optional last day, optional start and end times and a name (no name = a holiday). The **week picker** chooses the week the grid shows, and the exceptions that fall in it are drawn over the grid as hatched bands.
+- **Name, tag and time zone** (an IANA name, empty = the server's) are editable on top. **New** creates a schedule node, with no wires, on the flow tab the editor shows; wire it in Node-RED.
+- **Deleting** a schedule stays in Node-RED: select the node and delete it there.
+
+Edits are drafts, marked in the list, until you apply them:
+
+| Button | What it does |
+|---|---|
+| **Apply** | Writes the changed schedules (and the new ones) to the nodes in the Node-RED editor, as a regular edit that **Deploy** publishes. |
+| **Apply & deploy** | The same, then deploys, like the builder's own *Apply & deploy*. |
+
+Everything one Apply sends is **one undo step**: a single **Ctrl + Z** in the Node-RED editor puts every schedule it touched back (and removes the ones it created). The builder needs the editor that opened it; an editor tab opened before an upgrade of Tessera asks to reload it (F5) first.
+
 ## The example
 
 **Schedule** (*Import → Examples → 04 HMI*, page `/tessera/#/h-schedule`):
