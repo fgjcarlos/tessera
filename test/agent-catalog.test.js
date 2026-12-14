@@ -23,6 +23,7 @@ test('catalog covers every node type registered in the editor, as JSON', async (
     c.tags.node,
     c.alarmRules.node,
     c.history.node,
+    c.schedule.node,
     ...c.widgets.map((w) => w.node),
   ];
   for (const k of ['rules', 'topic', 'persist']) assert.ok(k in c.alarmRules.config, `alarmRules config ${k}`);

@@ -1,0 +1,140 @@
+[
+  {
+    "id": "ex_schedule_tab",
+    "type": "tab",
+    "label": "Schedule"
+  },
+  {
+    "id": "ex_schedule_base",
+    "type": "tessera-base",
+    "title": "Tessera examples",
+    "path": "tessera",
+    "theme": "dark",
+    "accent": "teal",
+    "nav": "topbar",
+    "gridCols": 12,
+    "rowHeight": 104
+  },
+  {
+    "id": "ex_schedule_page",
+    "type": "tessera-page",
+    "base": "ex_schedule_base",
+    "title": "Schedule",
+    "path": "h-schedule",
+    "order": 46,
+    "layout": "grid"
+  },
+  {
+    "id": "ex_schedule_c1",
+    "type": "comment",
+    "name": "Schedule: one tessera-schedule node holds three shifts, a planned stop and a holiday; it publishes the active slot as the tag Plant/Shift and sends a message at every change",
+    "info": "## What this shows\nThe `tessera-schedule` node **Plant shifts** is a weekly calendar in the server's time zone (its *Time zone* is empty). It needs no input and no simulation: it follows the clock.\n\n| What | In the node |\n| --- | --- |\n| Three **shifts**, Monday to Friday | *Morning* 06:00–14:00, *Afternoon* 14:00–22:00 and *Night* 22:00–06:00 (an end before the start runs into the next day) |\n| A **planned stop** | an exception with a name: on 2026-12-16, 10:00–12:00, *Planned stop* replaces the shift in that span |\n| A **holiday** | an exception with no name: 2026-12-25 has no slot at all |\n\nIt does two things:\n- It keeps the name of the active slot in the tag **`Plant/Shift`** (`null` when there is none: weekends, the holiday). The first text widget is bound to it with its **Tag** field, no wire.\n- At every change it sends `{ event, slot, from, to }` on its output: `end` of the slot that finishes, then `start` of the one that begins (`from` and `to` are ISO 8601 with the zone's offset). The second text widget shows the last one, and the debug node **shift events** prints each message in the sidebar. When the flow starts it sends `start` of the current slot, so a restart is never silent.\n\n## How to try it\nDeploy and open `/tessera/#/h-schedule`.\n\n1. Read the current shift in the first widget and the last event in the second one. Open the sidebar's debug tab: the `start` sent at deploy is there.\n2. The two exceptions are dated: edit the node (*Exceptions*) and move the planned stop to today, a few minutes ahead, to see `end` and `start` of *Planned stop* happen.\n3. Set a *Time zone* such as `Europe/Madrid` to run the same calendar in another zone; slots follow the local clock across daylight-saving changes.\n\nIn a real flow, wire the output to what must follow the shift (a counter reset, a report, a setpoint change). Guide: *Guides → Schedule*.",
+    "x": 440,
+    "y": 40,
+    "wires": [],
+    "z": "ex_schedule_tab"
+  },
+  {
+    "id": "ex_schedule_node",
+    "type": "tessera-schedule",
+    "name": "Plant shifts",
+    "tag": "Plant/Shift",
+    "tz": "",
+    "slots": [
+      {
+        "name": "Morning",
+        "days": ["mon", "tue", "wed", "thu", "fri"],
+        "start": "06:00",
+        "end": "14:00"
+      },
+      {
+        "name": "Afternoon",
+        "days": ["mon", "tue", "wed", "thu", "fri"],
+        "start": "14:00",
+        "end": "22:00"
+      },
+      {
+        "name": "Night",
+        "days": ["mon", "tue", "wed", "thu", "fri"],
+        "start": "22:00",
+        "end": "06:00"
+      }
+    ],
+    "exceptions": [
+      {
+        "from": "2026-12-16",
+        "to": "",
+        "start": "10:00",
+        "end": "12:00",
+        "name": "Planned stop"
+      },
+      {
+        "from": "2026-12-25",
+        "to": "",
+        "start": "",
+        "end": "",
+        "name": ""
+      }
+    ],
+    "x": 160,
+    "y": 120,
+    "wires": [["ex_schedule_dbg", "ex_schedule_last"]],
+    "z": "ex_schedule_tab"
+  },
+  {
+    "id": "ex_schedule_dbg",
+    "type": "debug",
+    "name": "shift events",
+    "active": true,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "true",
+    "targetType": "full",
+    "x": 400,
+    "y": 120,
+    "wires": [],
+    "z": "ex_schedule_tab"
+  },
+  {
+    "id": "ex_schedule_current",
+    "type": "tessera-text",
+    "page": "ex_schedule_page",
+    "region": "main",
+    "order": 0,
+    "col": 0,
+    "row": 0,
+    "width": 4,
+    "height": 1,
+    "label": "Current shift (tag Plant/Shift)",
+    "tag": "Plant/Shift",
+    "format": "{{payload}}",
+    "size": "lg",
+    "align": "left",
+    "color": "accent",
+    "x": 400,
+    "y": 180,
+    "wires": [],
+    "z": "ex_schedule_tab"
+  },
+  {
+    "id": "ex_schedule_last",
+    "type": "tessera-text",
+    "page": "ex_schedule_page",
+    "region": "main",
+    "order": 1,
+    "col": 4,
+    "row": 0,
+    "width": 4,
+    "height": 1,
+    "label": "Last event (from the output)",
+    "format": "{{payload.event}} {{payload.slot}}",
+    "size": "lg",
+    "align": "left",
+    "color": "neutral",
+    "x": 400,
+    "y": 240,
+    "wires": [],
+    "z": "ex_schedule_tab"
+  }
+]
