@@ -21,6 +21,7 @@ Only editor users who may read the flows (`flows.read`) can run the runtime chec
 | **Sends its events nowhere** | The widget has an output (a button, switch, slider, form…) and nothing is wired to it. | Wire its output to the node that should act on it. Ignore it if you only want the widget to show a value. |
 | **Tag has not received a value** (`tag-stale`) | A tag bound to a widget never got a value or has not been updated within its *stale timeout*. One finding per widget bound to it. | Check the node or device that writes the tag, and its name (see [Tags](/tessera/guides/tags/)). |
 | **Chart is full** (`chart-full`) | The chart stores as many points as its **Max points**, so the oldest are being dropped. | Raise *Max points*, or shorten the window. |
+| **State timeline is full** (`timeline-full`) | The state timeline stores as many changes as its **Max changes**, so the oldest are being dropped (the current state of each series is always kept). | Raise *Max changes*, shorten the window, or send a state only when it changes. |
 | **Slow repaint** (`slow-repaint`) | A connected browser takes more than 250 ms (p95) to paint an update. | Show fewer widgets per page, lower the chart point count or the update rate, or use a faster device. |
 | **Old build** (`old-build`) | A connected browser runs another version of the dashboard than the one Node-RED serves now (it was open during an upgrade). | Reload that browser. |
 
