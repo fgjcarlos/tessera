@@ -32,7 +32,9 @@
   import PagesPanel from './PagesPanel.svelte';
   import SettingsDialog from './SettingsDialog.svelte';
   import VersionsDialog from './VersionsDialog.svelte';
+  import ScheduleDialog from './ScheduleDialog.svelte';
   import { settings } from '../builder/settings-request.svelte.js';
+  import { schedules, openSchedules, closeSchedules } from '../builder/schedule-request.svelte.js';
   import { media } from '../lib/media-request.svelte.js';
   import { versions, openVersions, closeVersions } from '../lib/versions-request.svelte.js';
   import { previewBrand } from '../builder/brand-preview.svelte.js';
@@ -48,7 +50,7 @@
   let pagesBtn = $state();
   let helpBtn = $state();
   let restoreTo = null; // the control a surface opened from the More menu gives the focus back to
-  const SURFACES = new Set(['open-pages', 'open-settings', 'open-versions', 'help']);
+  const SURFACES = new Set(['open-pages', 'open-settings', 'open-versions', 'open-schedules', 'help']);
   const selected = $derived(layout.selected.filter((id) => widgets.some((w) => w.id === id)));
   const byId = $derived(Object.fromEntries(widgets.map((w) => [w.id, w])));
   const names = (ids) => ids.map((id) => byId[id]?.props?.label || byId[id]?.type || id);
@@ -257,6 +259,7 @@
   }
 
   // ---------------------------------------------------------------- the More menu (#196)
+  // Schedules (#296) is a single icon like Version history: it leaves the bar at R10, into the same Panels section.
   const sections = $derived(
     overflowSections(rung, {
       count,
@@ -271,7 +274,11 @@
       sample: sample.on,
       canSettings: !!pg,
       align: alignMenu,
-    }),
+    }).map((sec) =>
+      sec.id === 'panels' && r >= 10
+        ? { ...sec, items: [...sec.items, { id: 'open-schedules', label: 'Schedules…' }] }
+        : sec,
+    ),
   );
 
   function closeOverflow(restore = false) {
@@ -292,6 +299,7 @@
     'open-pages': () => showPanel('pages'),
     'open-settings': () => showSettings(),
     'open-versions': () => showVersions(),
+    'open-schedules': () => showSchedules(),
     view: () => window.open(liveHref, 'tessera-live'),
     help: () => showPanel('help'),
     arrange: (it) => ARRANGE[it.group]?.[it.index]?.[2]?.(selected),
@@ -312,6 +320,7 @@
     panel = panel === name ? null : name;
     settings.open = false;
     closeVersions();
+    closeSchedules();
     overflow = false;
   }
   // From the More menu: a surface is opened (never toggled away), and the menu yields to it. The menu
@@ -320,6 +329,7 @@
     panel = name;
     settings.open = false;
     closeVersions();
+    closeSchedules();
     overflow = false;
   }
   function closePanel(name) {
@@ -332,18 +342,28 @@
     settings.open = true;
     panel = null;
     closeVersions();
+    closeSchedules();
     overflow = false;
   }
   function showVersions() {
     openVersions();
     settings.open = false;
     panel = null;
+    closeSchedules();
+    overflow = false;
+  }
+  function showSchedules() {
+    openSchedules();
+    settings.open = false;
+    panel = null;
+    closeVersions();
     overflow = false;
   }
   function toggleSettings() {
     settings.open = !settings.open;
     panel = null;
     closeVersions();
+    closeSchedules();
     overflow = false;
   }
   function closeSettings() {
@@ -359,6 +379,7 @@
 
   function onKey(e) {
     if (media.open || versions.open) return; // these dialogs own the keyboard while they are open
+    if (schedules.open) return;
     const t = e.target;
     const typing = t?.closest?.('input, textarea, select, [contenteditable="true"]');
     const mod = e.ctrlKey || e.metaKey;
@@ -436,6 +457,7 @@
 
 <!-- outside the toolbar: its transform would make this dialog's `fixed` relative to the toolbar -->
 {#if versions.open}<VersionsDialog />{/if}
+{#if schedules.open}<ScheduleDialog />{/if}
 
 <div class="toolbar-wrap bui" style:max-width={avail ? `${avail}px` : null}>
   {#if panel === 'pages'}
@@ -493,14 +515,21 @@
         <Icon name="settings" size={15} /><Icon name="chevron-up" size={14} class="chev" />
       </button>
     </span>
-    <span class="sz" data-chunk="versions">
+    <!-- Schedules is one icon beside Version history: it is measured with it (same rung, same chunk) -->
+    <span class="sz pair" data-chunk="versions">
       <button class="tb text" type="button" title="Version history" aria-label="Version history">
         <Icon name="history" size={16} /><span>Version history</span>
       </button>
+      <button class="tb text icon" type="button" title="Schedules" aria-label="Schedules">
+        <Icon name="calendar-clock" size={16} />
+      </button>
     </span>
-    <span class="sz" data-chunk="versions-icon">
+    <span class="sz pair" data-chunk="versions-icon">
       <button class="tb text icon" type="button" title="Version history" aria-label="Version history">
         <Icon name="history" size={16} />
+      </button>
+      <button class="tb text icon" type="button" title="Schedules" aria-label="Schedules">
+        <Icon name="calendar-clock" size={16} />
       </button>
     </span>
     <span class="sz" data-chunk="device"><DeviceControls /></span>
@@ -614,6 +643,17 @@
         >
           <Icon name="history" size={16} />
           {#if r < 1}<span>Version history</span>{/if}
+        </button>
+        <button
+          class="tb text icon"
+          class:open={schedules.open}
+          onclick={() => (schedules.open ? closeSchedules() : showSchedules())}
+          title="Schedules"
+          aria-label="Schedules"
+          aria-haspopup="dialog"
+          aria-expanded={schedules.open}
+        >
+          <Icon name="calendar-clock" size={16} />
         </button>
       {/if}
 
@@ -856,6 +896,9 @@
     display: inline-flex;
     flex: none;
     align-items: center;
+  }
+  .sz.pair {
+    gap: 4px;
   }
   .toolbar {
     border-radius: 14px;
