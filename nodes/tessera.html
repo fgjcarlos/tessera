@@ -2578,9 +2578,89 @@
     });
   }
 
+  // Panel doctor (#305): the checks only the editor can make, over the flow as it is now (undeployed changes included),
+  // merged with GET /tessera/doctor (tags, charts and browsers, from the deployed flow). A widget bound to no tag and
+  // fed by no wire shows nothing; one with outputs and no wire sends its events nowhere. A widget with no `tag` in its
+  // node defaults binds no value on its own (button, section, synoptic…): not asked for one.
+  function doctorEditorFindings() {
+    const pages = {};
+    const bases = {};
+    RED.nodes.eachConfig((n) => {
+      if (n.type === 'tessera-page') pages[n.id] = n;
+      if (n.type === 'tessera-base') bases[n.id] = n;
+    });
+    const out = [];
+    RED.nodes.eachNode((n) => {
+      const page = pages[n.page];
+      const base = page && bases[page.base];
+      if (!isWidget(n.type) || n.d || (RED.nodes.workspace(n.z) || {}).disabled || !base) return;
+      const def = n._def || {};
+      const name = '"' + String(RED.utils.getNodeLabel(n, n.id)).slice(0, 80) + '" (' + widgetType(n.type) + ')';
+      const found = (check, message, fix) => out.push({ check: check, dashboard: window.TesseraEditor.basePath(base.path), widget: n.id, page: page.id, tag: null, browser: null, message: name + ' ' + message, fix: fix });
+      const bound = String(n.tag || '').trim() || (Array.isArray(n.tags) && n.tags.length);
+      if (def.defaults && 'tag' in def.defaults && !bound && !RED.nodes.filterLinks({ target: n }).length)
+        found('no-input', 'shows nothing until a message or a tag arrives: it has no tag and nothing is wired to it.', 'Set its Tag in its settings, or wire a node to its input.');
+      if ((n.outputs !== undefined ? n.outputs : def.outputs || 0) > 0 && !RED.nodes.filterLinks({ source: n }).length)
+        found('no-output', 'sends its events nowhere: nothing is wired to its output.', 'Wire its output to the node that should act on it, or ignore this if you only watch it.');
+    });
+    return out;
+  }
+  // The findings of the editor and of the route as one list grouped by dashboard (sorted by path, then in the order given).
+  function doctorGroup(findings) {
+    const groups = {};
+    findings.forEach((f) => (groups[f.dashboard] = groups[f.dashboard] || []).push(f));
+    return Object.keys(groups).sort().map((d) => ({ dashboard: d, findings: groups[d] }));
+  }
+  function doctorError(status, error) {
+    return status === 401 || status === 403 ? 'You need permission to read the flows (flows.read) to run the panel doctor, or your editor session expired: sign in again.' : error;
+  }
+  function openDoctor() {
+    RED.tray.show({
+      title: 'Tessera panel doctor',
+      width: 900,
+      buttons: [{ id: 'tessera-doctor-close', text: 'Close', click: () => RED.tray.close() }],
+      open: (tray) => {
+        const $box = $('<div class="tessera-doctor"></div>').appendTo(tray.find('.red-ui-tray-body'));
+        const $status = $('<p class="tessera-audit-status"></p>').text('Checking…').appendTo($box);
+        const $list = $('<div></div>').appendTo($box);
+        const reveal = (f) => {
+          if (f.widget && RED.nodes.node(f.widget)) return ['Show widget', () => RED.view.reveal(f.widget)];
+          if (f.page && RED.nodes.node(f.page)) return ['Open page', () => RED.editor.editConfig('', 'tessera-page', f.page)];
+          return null;
+        };
+        (async () => {
+          const found = doctorEditorFindings();
+          const r = await adminFetch('tessera/doctor', { method: 'GET', headers: mediaHeaders(), credentials: 'same-origin' }, 'panel doctor')
+            .catch((err) => ({ ok: false, error: 'the panel doctor request failed: ' + err.message }));
+          if (!r.ok) {
+            $status.text(doctorError(r.status, r.error));
+          } else {
+            const list = (r.data && r.data.findings) || [];
+            // the route already sorts its own; the editor's go after them in each dashboard
+            found.unshift(...list);
+            $status.text(found.length ? found.length + ' finding' + (found.length === 1 ? '' : 's') + '.' : 'Nothing wrong found.');
+          }
+          if (!r.ok && found.length) $status.append(' Showing the editor checks only.');
+          if (RED.nodes.dirty()) $('<p class="tessera-hint"></p>').text('The flow has changes that are not deployed: the checks on tags, charts and browsers reflect the deployed flow.').appendTo($box);
+          doctorGroup(found).forEach((g) => {
+            $('<h4 class="tessera-doctor-dashboard"></h4>').text('/' + g.dashboard).appendTo($list);
+            g.findings.forEach((f) => {
+              const $row = $('<div class="tessera-doctor-finding"></div>').attr('data-check', f.check).appendTo($list);
+              $('<div class="tessera-doctor-message"></div>').text(f.message).appendTo($row);
+              $('<div class="tessera-doctor-fix"></div>').text(f.fix).appendTo($row);
+              const link = reveal(f);
+              if (link) $('<a href="#" class="tessera-doctor-link"></a>').text(link[0]).on('click', (e) => { e.preventDefault(); RED.tray.close(link[1]); }).appendTo($row);
+            });
+          });
+        })();
+      },
+    });
+  }
+
   const $content = $('<div class="tessera-sidebar"></div>');
   function auditButton() {
     $('<button class="red-ui-button red-ui-button-small tessera-audit-open"><i class="fa fa-history"></i> Audit log…</button>').on('click', openAudit).appendTo($content);
+    $('<button class="red-ui-button red-ui-button-small tessera-audit-open"><i class="fa fa-stethoscope"></i> Panel doctor…</button>').on('click', openDoctor).appendTo($content);
   }
   function render() {
     $content.empty();
@@ -2667,7 +2747,7 @@
         });
       }
     });
-    $content.append('<p class="tessera-hint"><b>Edit layout</b> opens the page in the builder: drag widgets from the <b>Components</b> palette, move and resize them, change the page layout. <b>Apply</b> turns it into normal edits here (undo with Ctrl+Z); new widgets go to the <b>Tessera UI</b> flow, one group per page, ready to wire. Deploy to publish. <i class="fa fa-caret-down"></i> next to <i class="fa fa-external-link"></i> opens the dashboard as a desktop, tablet or phone preview. The <i class="fa fa-ellipsis-h"></i> menus add, edit, duplicate and delete pages; drag <i class="fa fa-bars"></i> to reorder them. <b>Audit log…</b> shows who changed what and the alarm actions (users who may deploy).</p>');
+    $content.append('<p class="tessera-hint"><b>Edit layout</b> opens the page in the builder: drag widgets from the <b>Components</b> palette, move and resize them, change the page layout. <b>Apply</b> turns it into normal edits here (undo with Ctrl+Z); new widgets go to the <b>Tessera UI</b> flow, one group per page, ready to wire. Deploy to publish. <i class="fa fa-caret-down"></i> next to <i class="fa fa-external-link"></i> opens the dashboard as a desktop, tablet or phone preview. The <i class="fa fa-ellipsis-h"></i> menus add, edit, duplicate and delete pages; drag <i class="fa fa-bars"></i> to reorder them. <b>Audit log…</b> shows who changed what and the alarm actions (users who may deploy). <b>Panel doctor…</b> lists what is wrong with the dashboards and how to fix it.</p>');
     auditButton();
   }
 
@@ -2689,7 +2769,11 @@
     '.tessera-page-actions{display:flex;gap:4px;flex-shrink:0}' +
     '.tessera-empty,.tessera-hint{color:var(--red-ui-secondary-text-color);line-height:1.5}' +
     '.tessera-hint{margin-top:12px;font-size:12px}' +
-    '.tessera-audit-open{margin-top:8px}' +
+    '.tessera-audit-open{margin-top:8px;margin-right:6px}' +
+    '.tessera-doctor{padding:12px;font-size:13px}' +
+    '.tessera-doctor-dashboard{margin:16px 0 6px;color:var(--red-ui-primary-text-color)}' +
+    '.tessera-doctor-finding{padding:8px 10px;margin-bottom:6px;border:1px solid var(--red-ui-secondary-border-color);border-radius:6px;background:var(--red-ui-secondary-background)}' +
+    '.tessera-doctor-fix{margin:2px 0 4px;color:var(--red-ui-secondary-text-color)}' +
     '.tessera-audit{padding:12px;font-size:13px}' +
     '.tessera-audit-filters{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px}' +
     '.tessera-audit-filters label{display:flex;flex-direction:column;gap:2px;margin:0;font-size:12px;width:auto}' +

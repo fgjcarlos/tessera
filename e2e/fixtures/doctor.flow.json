@@ -1,0 +1,39 @@
+[
+  {
+    "id": "e2e_doc_tab",
+    "type": "tab",
+    "label": "e2e doctor"
+  },
+  {
+    "id": "e2e_doc_page",
+    "type": "tessera-page",
+    "base": "base",
+    "title": "Doctor",
+    "path": "e2e-doctor",
+    "order": 44,
+    "layout": "grid"
+  },
+  {
+    "id": "e2e_doc_gauge",
+    "type": "tessera-gauge",
+    "z": "e2e_doc_tab",
+    "name": "",
+    "page": "e2e_doc_page",
+    "order": 0,
+    "col": 0,
+    "row": 0,
+    "width": 3,
+    "height": 2,
+    "label": "Doctor gauge",
+    "topic": "",
+    "min": 0,
+    "max": 100,
+    "unit": "",
+    "decimals": 0,
+    "warn": 80,
+    "alarm": 95,
+    "x": 400,
+    "y": 60,
+    "wires": []
+  }
+]

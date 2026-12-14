@@ -15,7 +15,7 @@ In the Node-RED editor, open the **Tessera** tab in the right sidebar (▦) and 
 
 The builder starts from what the Node-RED editor has, including changes you haven't deployed yet.
 
-At the bottom of the same tab, **Audit log…** shows who changed which widget, page or setting and the alarm actions, with filters and a CSV export (see the [audit log](/tessera/guides/audit-log/#viewing-and-exporting-it)).
+At the bottom of the same tab, **Audit log…** shows who changed which widget, page or setting and the alarm actions, with filters and a CSV export (see the [audit log](/tessera/guides/audit-log/#viewing-and-exporting-it)). **Panel doctor…** next to it lists what is wrong with the dashboards and how to fix it (see the [panel doctor](/tessera/guides/panel-doctor/)).
 
 ## Add widgets
 
