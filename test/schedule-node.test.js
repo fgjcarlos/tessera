@@ -7,6 +7,7 @@ const http = require('node:http');
 const { EventEmitter } = require('node:events');
 
 const types = {};
+const events = new EventEmitter(); // Node-RED's RED.events: 'flows:started' once every node of the flow exists
 let server;
 let hub;
 let seq = 0;
@@ -19,6 +20,7 @@ function fakeRED() {
     auth: { needsPermission: () => (_q, _s, n) => n() },
     log: { warn() {} },
     util: { cloneMessage: (m) => structuredClone(m) },
+    events,
     nodes: {
       registerType: (name, ctor) => (types[name] = ctor),
       getNode: () => undefined,
@@ -51,7 +53,11 @@ const SHIFTS = [
   { name: 'Night', days: WEEK, start: '22:00', end: '06:00' },
 ];
 const H = 3600000;
-const make = (config) => new types['tessera-schedule']({ id: `sch${++seq}`, tz: 'Europe/Madrid', ...config });
+const make = (config) => {
+  const n = new types['tessera-schedule']({ id: `sch${++seq}`, tz: 'Europe/Madrid', ...config });
+  events.emit('flows:started');
+  return n;
+};
 const close = (node, removed = false) => new Promise((r) => node.emit('close', removed, r));
 const payloads = (node) => node.sent.map((m) => m.payload);
 const mocked = async (local, fn) => {
@@ -206,6 +212,28 @@ test('D4: an unknown time zone sends nothing, sets no tag and says so', () =>
     assert.deepEqual(n.lastStatus, { fill: 'red', shape: 'ring', text: 'unknown time zone Mars/Olympus' });
     assert.deepEqual(n.warnings, ['[tessera] schedule: unknown time zone "Mars/Olympus"']);
     await close(n);
+  }));
+
+test('S4: the start sent on deploy waits for the flow to start (the nodes wired to it exist by then)', () =>
+  mocked('2026-12-14T10:00:00+01:00', async () => {
+    const others = events.listenerCount('flows:started'); // the hub's own
+    const n = new types['tessera-schedule']({
+      id: `sch${++seq}`,
+      tz: 'Europe/Madrid',
+      slots: SHIFTS,
+      tag: 'Plant/Early',
+    });
+    assert.deepEqual(n.sent, []);
+    assert.equal(hub.tags.get('Plant/Early').value, 'Morning'); // the tag does not wait
+    events.emit('flows:started');
+    assert.deepEqual(
+      payloads(n).map((p) => [p.event, p.slot]),
+      [['start', 'Morning']],
+    );
+    events.emit('flows:started'); // a later deploy of other flows sends nothing again
+    assert.equal(n.sent.length, 1);
+    await close(n);
+    assert.equal(events.listenerCount('flows:started'), others);
   }));
 
 test('D3: invalid entries are warned about, the valid ones still run', () =>
