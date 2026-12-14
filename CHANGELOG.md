@@ -13,7 +13,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 - **Audit log viewer** (#303): **Audit log…** at the bottom of the *Tessera* tab of the editor sidebar opens a tray that filters the audit log by date (UTC days), user (`-` for no user), kind (dashboard changes or alarm actions) and page or widget (id or name; a page id also finds the widgets on it), shows the newest 500 rows and exports every matching row as CSV (UTF-8 with BOM, cells starting with `=`, `+`, `-`, `@` neutralised like the other exports, `before`/`after` as JSON). Only editor users with `flows.write` (who may deploy) can read it. Integrators get the same rows from `GET /tessera/audit` on the admin API (`?from=&to=&user=&kind=&target=&format=csv`).
 
-- **Health endpoint** (#304): `GET /<path>/health` answers a monitor with the Tessera, Node-RED and Node.js versions, the app build, uptime, the pages, the tags of the dashboard that are stale and the browsers connected (id, page, connected, last contact; no user or IP), as JSON with `schema: 1`. Only the Node-RED machine may read it, unless settings.js sets `tessera.health.token`: then every request needs it (`Authorization: Bearer` or `X-Tessera-Token`).
+- **Health endpoint** (#304): `GET /<path>/health` answers a monitor with the Tessera, Node-RED and Node.js versions, the app build, uptime, the pages, the tags of the dashboard that are stale and the browsers connected (id, page, connected, last contact; no user or IP), as JSON with `schema: 1`. Only the Node-RED machine may read it, unless settings.js sets `tessera.health.token`: then every request needs it (`Authorization: Bearer` or `X-Tessera-Token`), and a token that is not a string or has spaces refuses them all.
 
 ### Fixed
 

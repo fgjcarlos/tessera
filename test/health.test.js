@@ -156,11 +156,11 @@ test('S2/D1/D3: with tessera.health.token a request with it is answered from any
   }
 });
 
-test('D1: a token that is not a string is ignored with a warning: only this machine', async () => {
+test('D1: a token that is not a string refuses every request, with a warning (a proxy makes every request local)', async () => {
   settings.tessera = { health: { token: 12345 } };
   try {
     assert.equal((await get('10.0.0.5', { authorization: 'Bearer 12345' })).status, 401);
-    assert.equal((await get('127.0.0.1')).status, 200);
+    assert.equal((await get('127.0.0.1')).status, 401);
     assert.ok(warnings.some((m) => m.includes('tessera.health.token must be a string')));
   } finally {
     settings.tessera = {};
@@ -178,16 +178,32 @@ test('S2: a wrong Bearer (httpNodeAuth owns Authorization) does not hide a right
   }
 });
 
-test('D1: a token with spaces is refused like a bad one, and a bad token warns once, not per request', async () => {
-  settings.tessera = { health: { token: 'tok en' } };
+test('D1: a token with spaces (a trailing newline) is a bad one, and a bad token warns once, not per request', async () => {
+  settings.tessera = { health: { token: 'tok\n' } };
   warnings.length = 0;
   try {
     assert.equal((await get('10.0.0.5', { authorization: 'Bearer tok' })).status, 401);
-    assert.equal((await get('127.0.0.1')).status, 200);
+    assert.equal((await get('127.0.0.1')).status, 401);
     await get('127.0.0.1');
     assert.equal(warnings.length, 1);
     assert.match(warnings[0], /must be a string without spaces/);
   } finally {
     settings.tessera = {};
+  }
+});
+
+test('S1: a report that fails answers 500 and logs it, it does not take Node-RED down', async () => {
+  const pagesOf = hub.pagesOf;
+  hub.pagesOf = () => {
+    throw new Error('boom');
+  };
+  warnings.length = 0;
+  try {
+    const { status, body } = await get();
+    assert.equal(status, 500);
+    assert.deepEqual(body, { error: 'the health report could not be made' });
+    assert.deepEqual(warnings, ['[tessera] health report failed: boom']);
+  } finally {
+    hub.pagesOf = pagesOf;
   }
 });

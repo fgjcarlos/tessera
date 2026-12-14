@@ -859,8 +859,14 @@ function init(RED) {
         )
           return res.set('WWW-Authenticate', 'Bearer').sendStatus(401);
         fs.readFile(path.join(DIST, 'index.html'), 'utf8', (err, html) => {
-          const nodeRed = typeof RED.version === 'function' ? RED.version() : null;
-          res.json(health.report(hub, p, { build: err ? null : shellBuild(html), nodeRed }));
+          try {
+            const nodeRed = typeof RED.version === 'function' ? RED.version() : null;
+            res.json(health.report(hub, p, { build: err ? null : shellBuild(html), nodeRed }));
+          } catch (e) {
+            // past the async read express catches nothing: a throw here would take Node-RED down
+            RED.log.warn(`[tessera] health report failed: ${(e && e.message) || e}`);
+            res.status(500).json({ error: 'the health report could not be made' });
+          }
         });
       }),
     );

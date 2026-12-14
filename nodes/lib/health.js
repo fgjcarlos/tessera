@@ -12,22 +12,24 @@ const digest = (s) => crypto.createHash('sha256').update(s).digest();
 
 let warned; // the bad token last warned about: a monitor polls, the log gets it once
 
-/** The token of settings.js `tessera.health.token`: a non-empty string with no spaces (a header could never carry
- * those), else null (loopback only). `warn` names a bad one once. */
+/** The token of settings.js `tessera.health.token`: null when none is set (loopback only), the token when it is a
+ * non-empty string with no spaces, else false: a token was meant but no header could carry it, so nobody gets in
+ * (falling back to loopback would open it through a proxy on the same machine). `warn` names a bad one once. */
 function tokenOf(settings, warn) {
   const t = settings && settings.tessera && settings.tessera.health && settings.tessera.health.token;
   if (t === undefined || t === null || t === '') return null;
   if (typeof t === 'string' && /^\S+$/.test(t)) return t;
   if (warned !== t)
-    warn('[tessera] tessera.health.token must be a string without spaces: /health answers only on this machine');
+    warn('[tessera] tessera.health.token must be a string without spaces: /health refuses every request');
   warned = t;
-  return null;
+  return false;
 }
 
 /** Whether `req` may read the report. With a token, only a request that carries it (`Authorization: Bearer` or
  * `X-Tessera-Token`), from anywhere, loopback too: behind a reverse proxy every request comes from loopback.
  * Without one, only requests from this machine. */
 function allowed(req, token) {
+  if (token === false) return false;
   if (token === null) return LOOPBACK.test((req.socket && req.socket.remoteAddress) || '');
   const h = req.headers || {};
   const bearer = /^Bearer\s+(\S+)\s*$/i.exec(typeof h.authorization === 'string' ? h.authorization : '');
