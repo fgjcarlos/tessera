@@ -59,7 +59,7 @@ function toTime(v) {
  * `{ active, history }`. Returns the new state and the alarms acknowledged. `groups` (a rules node, #293): an alarm
  * with a `group` is first-out when no other alarm of the group is in the list (a cleared one waits there for its ack).
  */
-function applyAlarms(state, payload, { maxHistory = 50, now = Date.now(), groups = false } = {}) {
+function applyAlarms(state, payload, { maxHistory = 50, now = Date.now(), groups = false, ackUser } = {}) {
   const active = state.active.map((a) => ({ ...a }));
   let history = state.history.slice();
   const toHistory = (a) => {
@@ -86,6 +86,7 @@ function applyAlarms(state, payload, { maxHistory = 50, now = Date.now(), groups
       if (!a || a.ack) continue;
       a.ack = true;
       a.ackTime = now;
+      if (ackUser !== undefined) a.ackUser = ackUser; // #302: who, from the browser that acknowledged (null: anonymous)
       if (a.cleared) toHistory(a);
     } else if (a && !a.cleared) {
       // still active: update what it says, keep its time and acknowledgement
@@ -187,17 +188,22 @@ function cleanEscalation(v) {
   return { minutes };
 }
 
-/** Acknowledges one alarm (id) or every unacknowledged one ('*', shelved ones apart: they are out of sight). Returns { state, acked }. */
-function ackAlarms(state, which, { maxHistory = 50, now = Date.now() } = {}) {
+/**
+ * Acknowledges one alarm (id) or every unacknowledged one ('*', shelved ones apart: they are out of sight), by `user`
+ * (a name, null: anonymous; #302). Returns { state, acked }.
+ */
+function ackAlarms(state, which, { maxHistory = 50, now = Date.now(), user = null } = {}) {
   const ids = state.active
     .filter((a) => !a.ack && (which === '*' ? !a.shelved : a.id === String(which)))
     .map((a) => a.id);
   const next = applyAlarms(
     state,
     ids.map((id) => ({ id, ack: true })),
-    { maxHistory, now },
+    { maxHistory, now, ackUser: user },
   );
-  const acked = state.active.filter((a) => ids.includes(a.id)).map((a) => ({ ...a, ack: true, ackTime: now }));
+  const acked = state.active
+    .filter((a) => ids.includes(a.id))
+    .map((a) => ({ ...a, ack: true, ackTime: now, ackUser: user }));
   return { state: next, acked };
 }
 
@@ -318,6 +324,12 @@ function cleanRows(list) {
 
 module.exports = function (RED) {
   const { hub, defineWidget, num, pick } = tessera(RED);
+  // #302: an operator's ack, shelve or unshelve goes to the audit log (a failed write waits there and is only warned)
+  const nameOf = (clientId) => hub.clients.get(clientId)?.user?.name ?? null;
+  const auditAlarm = (node, action, a, user, extra) =>
+    hub
+      .audit({ kind: 'alarm', action, node, alarm: a.id, text: a.text, user: user ? { name: user } : null, ...extra })
+      .catch(() => {});
 
   // Alarm rules (#262): not a widget. The hub's setTag calls judgeTag for the tags of its rules; the state is the alarm
   // list's { active, history } (applyAlarms), kept with #83 like a widget's. Every raise, clear and ack is sent out.
@@ -602,17 +614,20 @@ module.exports = function (RED) {
     };
     // Acknowledge one alarm id or '*' (the alarm list's Ack / Ack all, #264). Returns how many were acknowledged.
     entry.ack = (which, clientId) => {
-      const { state: next, acked } = ackAlarms(state, which, { maxHistory: cap() });
+      const user = nameOf(clientId);
+      const { state: next, acked } = ackAlarms(state, which, { maxHistory: cap(), user });
       if (!acked.length) return 0;
       commit(next);
-      for (const a of acked) out(ruleOf(a), 'acknowledged', null, null, clientId, a.text, markOf(a));
+      for (const a of acked) {
+        out(ruleOf(a), 'acknowledged', null, null, clientId, a.text, { ...markOf(a), user });
+        auditAlarm(node.id, 'acknowledged', a, user);
+      }
       return acked.length;
     };
 
     // Shelving (#292, ISA-18.2) from a bound alarm list. Every request is checked here, whatever the browser showed: the
     // role (shelveRoles, with the connecting user), the reason, the duration and the alarm. A refused one changes nothing.
     const mayShelve = (clientId) => access.canSee(hub.clients.get(clientId)?.user, shelveRoles);
-    const userOf = (clientId) => hub.clients.get(clientId)?.user?.name ?? null;
     const unshelve = (id, reason, user, clientId) => {
       const a = state.active.find((x) => x.id === id && x.shelved);
       const next =
@@ -620,12 +635,9 @@ module.exports = function (RED) {
       if (!next) return false;
       stopShelf(id);
       commit(next.state);
-      out(ruleOf(a), 'unshelved', null, null, clientId, a.text, {
-        ...markOf(a),
-        user,
-        reason,
-        until: finiteOrNull(a.shelved.until),
-      });
+      const until = finiteOrNull(a.shelved.until);
+      out(ruleOf(a), 'unshelved', null, null, clientId, a.text, { ...markOf(a), user, reason, until });
+      auditAlarm(node.id, 'unshelved', a, user, { reason, until });
       return true;
     };
     const armShelf = (id, until) => {
@@ -662,11 +674,12 @@ module.exports = function (RED) {
         (a.shelved && 'The alarm is already shelved');
       if (why) return why;
       const now = Date.now();
-      const user = userOf(clientId);
+      const user = nameOf(clientId);
       const until = now + minutes * 60000;
       commit(shelveAlarm(state, id, { until, reason: text, user }, { maxHistory: cap(), now }).state);
       armShelf(id, until);
       out(ruleOf(a), 'shelved', null, null, clientId, a.text, { ...markOf(a), user, reason: text, until });
+      auditAlarm(node.id, 'shelved', a, user, { reason: text, until });
       return true;
     };
     entry.unshelve = (id, clientId) => {
@@ -675,7 +688,7 @@ module.exports = function (RED) {
         notAllowed(clientId) ||
         (!a && 'The alarm was not found') ||
         (!a.shelved && 'The alarm is not shelved') ||
-        unshelve(id, 'manual', userOf(clientId), clientId)
+        unshelve(id, 'manual', nameOf(clientId), clientId)
       );
     };
 
@@ -1480,10 +1493,14 @@ module.exports = function (RED) {
         if (e) e.ack(value, clientId);
         return;
       }
-      const { state, acked } = ackAlarms(w.state, value, { maxHistory: w.def.props.maxHistory });
+      const user = nameOf(clientId);
+      const { state, acked } = ackAlarms(w.state, value, { maxHistory: w.def.props.maxHistory, user });
       if (!acked.length) return;
       w.setState(state);
-      for (const a of acked) w.emit({ ...a }, clientId);
+      for (const a of acked) {
+        w.emit({ ...a }, clientId);
+        auditAlarm(w.node.id, 'acknowledged', a, user);
+      }
     },
   });
 };

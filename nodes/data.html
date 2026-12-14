@@ -635,7 +635,8 @@
   <dl class="message-properties">
     <dt>payload <span class="property-type">object</span></dt>
     <dd>Each alarm acknowledged in the dashboard (<b>Ack</b> or <b>Ack all</b>, one message per alarm):
-    <code>{ id, severity, text, time, ack, ackTime, cleared, clearTime }</code>.</dd>
+    <code>{ id, severity, text, time, ack, ackTime, ackUser, cleared, clearTime }</code>; <code>ackUser</code> is the
+    name of the dashboard user who acknowledged it (<code>null</code> without a login).</dd>
     <dt>payload <span class="property-type">object</span> (export)</dt>
     <dd><code>{ widget, what: 'alarms', count, ts }</code> when the download button is used: the node id, the widget
     type, the number of alarms written and the server time. <code>topic</code> is the node topic.</dd>
@@ -696,7 +697,7 @@
         <li><code>state</code>: <code>'raised'</code>, <code>'cleared'</code>, <code>'acknowledged'</code>, <code>'shelved'</code>, <code>'unshelved'</code> or <code>'escalated'</code></li>
         <li><code>rule</code>: the rule id</li>
         <li><code>value</code> and <code>quality</code>: the tag's value and quality that decided it (both <code>null</code> for an acknowledgement)</li>
-        <li><code>ts</code>: the time in ms; <code>user</code>: <code>null</code> (who acknowledged: not available yet)</li>
+        <li><code>ts</code>: the time in ms; <code>user</code>: who acknowledged, shelved or unshelved it (the dashboard user's name; <code>null</code> without a login, for an expiry and for the other states)</li>
         <li>a rule with a first-out group adds <code>group</code>, and <code>firstOut: true</code> when its alarm is the first-out of the group (see First-out)</li>
         <li>for <code>'shelved'</code> and <code>'unshelved'</code> (both with <code>value</code> and <code>quality</code> <code>null</code>) the payload also has <code>user</code> (the name of the user, or <code>null</code>), <code>reason</code> and <code>until</code> (when the shelve ends, in ms). An unshelve has the reason <code>'manual'</code> (from the list), <code>'expired'</code> (the time ran out, no user) or <code>'cleared'</code> (the alarm cleared while shelved, no user)</li>
       </ul>
