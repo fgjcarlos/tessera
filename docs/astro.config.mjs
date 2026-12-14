@@ -56,6 +56,7 @@ export default defineConfig({
             { label: 'Import an SVG diagram', slug: 'guides/svg-import' },
             { label: 'Version history', slug: 'guides/version-history' },
             { label: 'Audit log', slug: 'guides/audit-log' },
+            { label: 'Health endpoint', slug: 'guides/health' },
             { label: 'Tablet benchmark', slug: 'guides/benchmark' },
             { label: 'Write a widget package', slug: 'guides/widget-package' },
             { label: 'Build dashboards with an AI agent', slug: 'guides/ai-agent' },
