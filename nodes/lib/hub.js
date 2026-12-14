@@ -16,7 +16,8 @@ const { reduce: reduceRows } = require('./history-store');
 const rules = require('./shared/rules');
 const { withBrandVersion } = require('./brand');
 const { buildManifest, manifestVersion, withInstallHtml } = require('./manifest');
-const { stampSw, entryReader } = require('./shell');
+const { stampSw, entryReader, shellBuild } = require('./shell');
+const health = require('./health'); // #304
 const media = require('./media');
 const createUploads = require('./upload'); // #288: the file input's tokens and its POST route
 const versions = require('./versions');
@@ -611,7 +612,7 @@ function init(RED) {
     const dash = hub.dashOfClient(ws);
     if (ws.paged) ws.page = hub.pageOf(route, dash, ws);
     hub.clients.set(clientId, ws);
-    ws.seen = Date.now(); // #243: last sign of life
+    ws.seen = ws.since = Date.now(); // #243: last sign of life; #304: and when it connected
     hub.armBeat();
     ws.on('pong', () => (ws.seen = Date.now()));
     ws.send(JSON.stringify({ ...hub.snapshot(ws.paged ? ws.page : undefined, dash, ws), clientId }));
@@ -843,6 +844,30 @@ function init(RED) {
             'X-Content-Type-Options': 'nosniff',
           })
           .send(w.synoptic.json);
+      }),
+    );
+    // Health and version (#304): for monitors. Only this machine, or a request with settings.js `tessera.health.token`.
+    RED.httpNode.get(
+      `/${p}/health`,
+      own((req, res) => {
+        res.set('Cache-Control', 'no-store');
+        if (
+          !health.allowed(
+            req,
+            health.tokenOf(RED.settings, (m) => RED.log.warn(m)),
+          )
+        )
+          return res.set('WWW-Authenticate', 'Bearer').sendStatus(401);
+        fs.readFile(path.join(DIST, 'index.html'), 'utf8', (err, html) => {
+          try {
+            const nodeRed = typeof RED.version === 'function' ? RED.version() : null;
+            res.json(health.report(hub, p, { build: err ? null : shellBuild(html), nodeRed }));
+          } catch (e) {
+            // past the async read express catches nothing: a throw here would take Node-RED down
+            RED.log.warn(`[tessera] health report failed: ${(e && e.message) || e}`);
+            res.status(500).json({ error: 'the health report could not be made' });
+          }
+        });
       }),
     );
     // Uploaded media (#108): the folder is per Node-RED, the route per dashboard path.
