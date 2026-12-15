@@ -204,9 +204,15 @@ Page: `/tessera/#/h-tag-history`.
 
 <Shot slug="tag-history" alt="The Tag history example on its page in the dark theme" />
 
+### Tag history SQLite
+
+The same kind of simulated PLC recorded by a `tessera-history` node whose **Store** is `sqlite`: the samples go to one SQLite file, `<userDir>/tessera-history.db`, that other tools can query. Two range charts (the last hour and the last 8 hours) load from it and keep adding live values. Needs Node.js 22.13 or later. See [Tag history → SQLite store](/tessera/guides/tag-history/#sqlite-store).
+
+Page: `/tessera/#/h-tag-history-sqlite`.
+
 ### Schedule
 
-A `tessera-schedule` node with three weekday shifts (Morning, Afternoon, Night), a **planned stop** and a **holiday** as dated exceptions, in the server's time zone. A text bound to its tag `Plant/Shift` shows the active shift (empty off shift), another shows the last `start` / `end` event, and a debug node prints them. Move the exception dates to try them. See [Schedule](/tessera/guides/schedule/).
+A `tessera-schedule` node with three weekday shifts (Morning, Afternoon, Night), a dated **planned stop** and two **yearly holidays** (`12-25`, and `12-31` to `01-01`), in the server's time zone. A text bound to its tag `Plant/Shift` shows the active shift (empty off shift), another shows the last `start` / `end` event, and a debug node prints them. Move the planned stop to today to try it. See [Schedule](/tessera/guides/schedule/).
 
 Page: `/tessera/#/h-schedule`.
 

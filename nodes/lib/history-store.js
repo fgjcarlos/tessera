@@ -1,6 +1,7 @@
 'use strict';
 // History stores (#266, part 1 of #160): the registry behind `registerHistoryStore(name, factory)` of the public API
-// and the built-in store, a folder of JSON-lines files. The built-in goes through the same registry as an extension's.
+// and the built-in store, a folder of JSON-lines files. The built-in goes through the same registry as an extension's,
+// and so does the SQLite store of history-sqlite.js (#297).
 //
 // A store is what `factory(options)` returns, `options` being { userDir, retentionDays, maxMB }:
 //   write(samples)               [{ tag, ts, value, quality }], batched; may return a promise. If it throws, the node shows
@@ -26,7 +27,8 @@ const HASH = 64; // hex digits of the sha256 that ends a long id
 const TAG_ID = /^(?:[a-z0-9_%^-]+|[a-z0-9_%^-]*~[0-9a-f]{64})$/;
 const isTagId = (name) => name.length <= ID_MAX && TAG_ID.test(name);
 
-// A registry on `globalThis` (a second copy of the package shares it, like the hub). The built-in is `built-in`.
+// A registry on `globalThis` (a second copy of the package shares it, like the hub). The package's own stores are `built-in` and `sqlite`.
+const RESERVED = ['built-in', 'sqlite']; // the stores of the package: an extension cannot replace them
 const stores = (globalThis[Symbol.for('@fgjcarlos/node-red-tessera/history-stores')] ||= new Map());
 
 function registerHistoryStore(name, factory, internal = false) {
@@ -34,7 +36,7 @@ function registerHistoryStore(name, factory, internal = false) {
     throw new Error(
       `[tessera] history store "${name}": start with a lowercase letter, then use lowercase letters, digits and dashes`,
     );
-  if (name === 'built-in' && !internal) throw new Error('[tessera] history store "built-in" is reserved');
+  if (RESERVED.includes(name) && !internal) throw new Error(`[tessera] history store "${name}" is reserved`);
   if (typeof factory !== 'function') throw new Error(`[tessera] history store ${name}: a factory function is required`);
   stores.set(name, factory); // registering a name again replaces it
 }
@@ -256,4 +258,7 @@ function createBuiltIn({ userDir, maxMB }) {
 }
 registerHistoryStore('built-in', createBuiltIn, true);
 
-module.exports = { registerHistoryStore, getHistoryStore, tagId, downsample, reduce };
+// The SQLite store (#297) is loaded when a node picks it: node:sqlite needs Node.js 22.13 or later
+registerHistoryStore('sqlite', (options) => require('./history-sqlite').createSqlite(options), true);
+
+module.exports = { registerHistoryStore, getHistoryStore, tagId, downsample, reduce, createReducer };

@@ -1,6 +1,6 @@
 ---
 title: Tag history
-description: "Record tag values over time: the tessera-history node, change and periodic rows, the built-in on-disk store with retention and a size cap, and how an extension package adds its own store."
+description: "Record tag values over time: the tessera-history node, change and periodic rows, the built-in on-disk store, the official SQLite store, retention and a size cap, and how an extension package adds its own store."
 ---
 
 A tag holds the value a device has **now**. With **tag history** you say once which tags to keep, and the `tessera-history` node records them over time: nothing to wire, nothing to write in a function node.
@@ -36,7 +36,7 @@ On the node itself:
 |---|---|---|
 | **Keep** | 30 days | History older than this is deleted. |
 | **Size cap** | 500 MB | When the history folder is bigger than this, the oldest days go first. |
-| **Store** | `built-in` | The built-in store, or the name an extension package registered ([below](#write-a-store)). |
+| **Store** | `built-in` | The built-in store, `sqlite` ([below](#sqlite-store)) or the name an extension package registered ([below](#write-a-store)). |
 
 ## What is recorded
 
@@ -80,7 +80,7 @@ The built-in store is made for **a plant's worth of tags at seconds-to-minutes r
 - it records raw samples: no averages, no totals per hour, no queries; a state tag answers at most 10 000 changes;
 - one machine, no replication; and a history of tags nobody asked for is a waste of disk, so use a `periodic` row with a long interval, or a deadband, for noisy tags.
 
-For more than that, write or install a [store](#write-a-store) that sits on a real time-series database: the node, the endpoint and the charts do not change.
+For more than that, use the [SQLite store](#sqlite-store), or write or install a [store](#write-a-store) that sits on a time-series database: the node, the endpoint and the charts do not change.
 
 ## If the store fails
 
@@ -114,6 +114,47 @@ curl -G 'http://localhost:1880/tessera/history' \
 ## Show it in a chart
 
 Give a [chart](/tessera/components/chart/#bound-to-tags) the tags and a **range** (`1h`, `8h`, `24h` or `7d`) and it loads that history from the endpoint above when the page opens and whenever the viewer picks another range (or a custom one) in the tile, then keeps adding the live values. The tags have to be recorded by a history node; one that is not stays live only and the chart says so.
+
+## SQLite store
+
+The built-in store (a folder of day files) fits one machine and a few hundred tags. For **thousands of tags kept for years**, or a history that **other tools query** (Grafana, a report, a script), set **Store** to `sqlite`: every tag goes into one SQLite database, with an index by tag and time, on the `node:sqlite` module that comes with Node.js. There is no dependency to install and nothing changes for dashboards that do not pick it: the module is not even loaded.
+
+- **Needs Node.js 22.13 or later.** (Node-RED 5 needs 22.9, so check your version: `node -v`.) On an older Node the node does not record: its status is red, *store: the sqlite store needs Node.js 22.13 or later (this is v20.x)*. Node may print an *ExperimentalWarning* for `node:sqlite` the first time it is used; it is harmless.
+- **To switch**, type `sqlite` in the **Store** field of the history node (it is offered in the list) and deploy. **History already written by the built-in store is not copied**: the charts start from what is recorded from now on. (Importing it is [#300](https://github.com/fgjcarlos/tessera/issues/300).)
+- **Range charts** work as they do with any store: they ask `GET /<path>/history` for their range (`1h`, `8h`, `24h`, `7d` or a custom one), the store reduces it to the minimum and maximum of each interval while it reads the rows (memory does not grow with the range), and the chart keeps adding the live values.
+- **Retention and the size cap** work as in the built-in store, by **whole UTC days**: **Keep** deletes the days that ended before the limit and **Size cap** deletes the oldest day (of any tag) until the database fits, but **never the current UTC day**. The size counted is the data in the database file, not the free pages a delete leaves, and not the `-wal` file next to it. The space freed goes back to the disk after each pruning. They run when the node starts and every hour, and the strictest setting of the history nodes that share the file wins.
+- Every history node of the instance writes to the **same file**, `<userDir>/tessera-history.db`, through one connection. It runs in WAL mode (`tessera-history.db-wal` and `-shm` are next to it): another tool can read it while Node-RED writes. Back it up with the SQLite backup API or `sqlite3 tessera-history.db ".backup copy.db"`, not by copying the file alone while Node-RED runs.
+- What differs from the built-in store: all tags share one file (there is no folder per tag), a batch is written in **one transaction** (all of it or none of it), and a very long range of a dense tag is read in one go that blocks Node-RED for as long as the query takes (a few hundred ms for millions of rows). Use short ranges for tags recorded every second, or ask for fewer days. Pruning is synchronous too: the hourly prune, and above all the first one after lowering **Keep** or the **Size cap** on a large file, holds Node-RED while it deletes and gives the space back.
+
+### The schema
+
+This is what other tools read. Tessera creates it when the store starts.
+
+```sql
+CREATE TABLE samples (
+  tag     TEXT    NOT NULL,   -- the tag name: 'PLC1/Tank1_Level'
+  ts      INTEGER NOT NULL,   -- milliseconds since the epoch, UTC
+  value,                      -- a number, or JSON text (see below)
+  quality TEXT                -- good | uncertain | bad | stale
+);
+CREATE INDEX samples_tag_ts ON samples (tag, ts);
+CREATE INDEX samples_ts ON samples (ts);
+```
+
+A **finite number is stored as a number**, so a numeric tag is queried as it is. **Any other value is stored as JSON text**: a string as `"run"` (with the quotes), a boolean as `true` or `false`, an object as `{"a":1}`, no value as `null`, and `NaN` or an infinite number also as `null`. A `bad` or `stale` sample keeps its value and its quality, so a query can leave the gaps out.
+
+```sql
+-- the average of a numeric tag by hour, last 24 hours
+SELECT strftime('%Y-%m-%d %H:00', ts / 1000, 'unixepoch') AS hour, avg(value)
+FROM samples
+WHERE tag = 'PLC1/Tank1_Level' AND quality = 'good' AND typeof(value) IN ('integer', 'real')
+  AND ts > (strftime('%s', 'now') - 86400) * 1000
+GROUP BY hour;
+```
+
+Do not write to the table from another tool unless you follow the same rules (`ts` in milliseconds, numbers as numbers, anything else as JSON), and never change the table or its indexes: the node would not find what it expects.
+
+The package ships the example **Tag history SQLite** (*Import → Examples → 04 HMI*): the same simulated PLC as *Tag history*, recorded with `sqlite`, and two range charts over it.
 
 ## Write a store
 
@@ -172,7 +213,7 @@ module.exports = function (RED) {
 
 Install it, put `my-store` in the **Store** field of the history node and deploy.
 
-- `name`: a lowercase letter, then lowercase letters, digits and dashes. `built-in` is reserved; registering a name again replaces it.
+- `name`: a lowercase letter, then lowercase letters, digits and dashes. `built-in` and `sqlite` are reserved; registering any other name again replaces it.
 - `write` throws or rejects when the store is down: the node keeps the batch and tries again ([above](#if-the-store-fails)).
 - `query` returns **at most `points` rows** for a numeric tag, reduced to the **minimum and maximum of each interval** (so a spike survives) plus the first `bad` or `stale` sample of it (so a gap does). A tag whose values are not numbers (a state) returns every change, unreduced.
 - `prune(before)` is called when the node starts and every hour with `now − Keep`. A store that keeps its own retention can leave it out. The size cap (**Size cap**, `maxMB` in the options) is the store's to apply, if it applies one.
@@ -183,7 +224,7 @@ Install it, put `my-store` in the **Store** field of the history node and deploy
 
 | Where | What happens |
 |---|---|
-| **Name** that is not valid, `built-in`, or a factory that is not a function | `registerHistoryStore` throws when the package loads. |
+| **Name** that is not valid, `built-in` or `sqlite`, or a factory that is not a function | `registerHistoryStore` throws when the package loads. |
 | **Store** names a store nobody registered | The node does not start recording: its status is red, *store "my-store" is not registered*, and a chart over its tags shows *No history recorded*. Install the package, or fix the name, and deploy again. |
 | The factory throws, or what it returns has no `write()` or no `query()` | The same red status with the message of the error. |
 | `write` throws or rejects | The node warns once in the log and shows the error in red with the number of samples buffered. The batch goes back to the memory buffer (at most 10 000 samples, the oldest dropped first) and is tried again every 5 seconds. When a write works the status goes green. To say that part of a batch was stored, throw an error with `unwritten`, an array of the samples that were **not**: only those are kept. |

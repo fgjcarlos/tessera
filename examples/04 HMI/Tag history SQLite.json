@@ -1,0 +1,199 @@
+[
+  {
+    "id": "ex_hsql_tab",
+    "type": "tab",
+    "label": "Tag history SQLite"
+  },
+  {
+    "id": "ex_hsql_base",
+    "type": "tessera-base",
+    "title": "Tessera examples",
+    "path": "tessera",
+    "theme": "dark",
+    "accent": "teal",
+    "nav": "topbar",
+    "gridCols": 12,
+    "rowHeight": 104
+  },
+  {
+    "id": "ex_hsql_page",
+    "type": "tessera-page",
+    "base": "ex_hsql_base",
+    "title": "Tag history SQLite",
+    "path": "h-tag-history-sqlite",
+    "order": 43,
+    "layout": "grid"
+  },
+  {
+    "id": "ex_hsql_c1",
+    "type": "comment",
+    "name": "Tag history SQLite: the tags of a simulated PLC are recorded in a SQLite database (store sqlite) and two range charts read them back",
+    "info": "## What this shows\n**Tag history** with the official **SQLite store** (`Store` = `sqlite`): the `tessera-history` node **HSQL1 history** records the tags of the simulated PLC by name into one database, `<userDir>/tessera-history.db`, instead of the day files of the built-in store. Use it for many tags kept for a long time, or when other tools read the history. The two **charts** are bound to the tags with a **range**: they load what happened before from the database and keep adding the live values.\n\n| Tag | How it is recorded |\n| --- | --- |\n| `HSQL1/Tank1_Level` (%) | row `HSQL1/*`, mode *change*: a sample at every change of value |\n| `HSQL1/Tank1_Temp` (°C) | its own row, *change* with **deadband 1** (the exact row wins over the prefix) |\n| `HSQL1/P101_Run` (boolean) | row `HSQL1/*`: a **state**, recorded at every change only |\n\nIt keeps **365 days** and at most **1000 MB** (whole UTC days, the oldest first, never today).\n\n**Needs Node.js 22.13 or later** (`node:sqlite`, nothing to install). On an older Node the history node shows a red status and records nothing.\n\n## How to try it\nDeploy and open `/tessera/#/h-tag-history-sqlite`.\n\n1. Watch the two charts: the 1-hour range has the level and the temperature, the 8-hour range only the level. Use the **range picker** in a tile header to change the range.\n2. Re-deploy (or restart Node-RED) and reload the page: the history is still there.\n3. Read the database with any SQLite tool: `sqlite3 <userDir>/tessera-history.db \"select tag, ts, value, quality from samples order by ts desc limit 10\"` (numbers are numbers, every other value is JSON text).\n\nIn a real flow, replace the simulator with your driver node (OPC UA, Modbus, MQTT...). Guide: *Guides → Tag history → SQLite store*.",
+    "x": 440,
+    "y": 40,
+    "wires": [],
+    "z": "ex_hsql_tab"
+  },
+  {
+    "id": "ex_hsql_tick",
+    "type": "inject",
+    "name": "every 2 s",
+    "props": [],
+    "repeat": "2",
+    "once": true,
+    "onceDelay": "0.5",
+    "topic": "",
+    "x": 140,
+    "y": 120,
+    "wires": [["ex_hsql_sim"]],
+    "z": "ex_hsql_tab"
+  },
+  {
+    "id": "ex_hsql_sim",
+    "type": "function",
+    "name": "simulated PLC (replace with your driver)",
+    "func": "// What a driver would send, as one object every 2 s.\nconst n = (context.get('n') || 0) + 1;\ncontext.set('n', n);\nreturn { payload: {\n  P101_Run: n % 1200 < 750,                                  // a state: recorded only when it changes\n  Tank1_Level: +(50 + Math.sin(n / 400) * 28).toFixed(1),   // 22..78 %: a sample at every change\n  Tank1_Temp: +(45 + Math.sin(n / 150) * 10 + Math.sin(n * 3) * 0.3).toFixed(1), // 35..55 °C, with a little noise the deadband swallows\n} };",
+    "outputs": 1,
+    "x": 380,
+    "y": 120,
+    "wires": [["ex_hsql_tags"]],
+    "z": "ex_hsql_tab"
+  },
+  {
+    "id": "ex_hsql_tags",
+    "type": "tessera-tags",
+    "name": "HSQL1",
+    "staleTimeout": 5,
+    "deadband": 0,
+    "aliases": [],
+    "tagList": [
+      {
+        "name": "P101_Run",
+        "type": "boolean",
+        "description": "Pump 101 running"
+      },
+      {
+        "name": "Tank1_Level",
+        "type": "number",
+        "unit": "%",
+        "description": "Main tank level"
+      },
+      {
+        "name": "Tank1_Temp",
+        "type": "number",
+        "unit": "°C",
+        "description": "Main tank temperature"
+      }
+    ],
+    "x": 640,
+    "y": 120,
+    "wires": [],
+    "z": "ex_hsql_tab"
+  },
+  {
+    "id": "ex_hsql_hist",
+    "type": "tessera-history",
+    "name": "HSQL1 history",
+    "rows": [
+      {
+        "tag": "HSQL1/*",
+        "mode": "change",
+        "deadband": "",
+        "interval": ""
+      },
+      {
+        "tag": "HSQL1/Tank1_Temp",
+        "mode": "change",
+        "deadband": "1",
+        "interval": ""
+      }
+    ],
+    "retention": 365,
+    "maxSize": 1000,
+    "store": "sqlite",
+    "x": 640,
+    "y": 200,
+    "z": "ex_hsql_tab"
+  },
+  {
+    "id": "ex_hsql_led",
+    "type": "tessera-status",
+    "page": "ex_hsql_page",
+    "region": "main",
+    "order": 0,
+    "col": 0,
+    "row": 0,
+    "width": 3,
+    "height": 1,
+    "label": "Pump P101",
+    "style": "led",
+    "tag": "HSQL1/P101_Run",
+    "x": 880,
+    "y": 200,
+    "wires": [],
+    "z": "ex_hsql_tab"
+  },
+  {
+    "id": "ex_hsql_level",
+    "type": "tessera-stat",
+    "page": "ex_hsql_page",
+    "region": "main",
+    "order": 1,
+    "col": 3,
+    "row": 0,
+    "width": 3,
+    "height": 1,
+    "label": "Tank level",
+    "unit": "%",
+    "decimals": 1,
+    "tag": "HSQL1/Tank1_Level",
+    "x": 880,
+    "y": 240,
+    "wires": [],
+    "z": "ex_hsql_tab"
+  },
+  {
+    "id": "ex_hsql_c1h",
+    "type": "tessera-chart",
+    "page": "ex_hsql_page",
+    "region": "main",
+    "order": 2,
+    "col": 0,
+    "row": 1,
+    "width": 7,
+    "height": 3,
+    "label": "Level and temperature, last hour",
+    "tags": ["HSQL1/Tank1_Level", "HSQL1/Tank1_Temp"],
+    "range": "1h",
+    "window": 3600,
+    "maxPoints": 2000,
+    "gaps": true,
+    "exportable": true,
+    "x": 880,
+    "y": 280,
+    "wires": [[]],
+    "z": "ex_hsql_tab"
+  },
+  {
+    "id": "ex_hsql_c8h",
+    "type": "tessera-chart",
+    "page": "ex_hsql_page",
+    "region": "main",
+    "order": 3,
+    "col": 7,
+    "row": 1,
+    "width": 5,
+    "height": 3,
+    "label": "Level, last 8 hours",
+    "tags": ["HSQL1/Tank1_Level"],
+    "range": "8h",
+    "window": 28800,
+    "maxPoints": 2000,
+    "gaps": true,
+    "exportable": true,
+    "x": 880,
+    "y": 320,
+    "wires": [[]],
+    "z": "ex_hsql_tab"
+  }
+]

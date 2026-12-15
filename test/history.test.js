@@ -610,7 +610,7 @@ test('node: the size cap (MB) is passed to the store, which applies it at the st
 test('registerHistoryStore: a name and a factory are required; built-in is taken; the api exposes it', () => {
   const api = require('../nodes/lib/api.js')(fakeRED());
   assert.equal(typeof api.registerHistoryStore, 'function');
-  for (const name of ['', 'My Store', 'Upper', '1x', undefined, 5, 'built-in'])
+  for (const name of ['', 'My Store', 'Upper', '1x', undefined, 5, 'built-in', 'sqlite'])
     assert.throws(() => store.registerHistoryStore(name, () => ({})), /history store/, String(name));
   assert.throws(() => api.registerHistoryStore('ok-name', 'nope'), /factory/);
   assert.throws(() => api.registerHistoryStore('ok-name'), /factory/);
@@ -967,6 +967,41 @@ test('history route: a logged numeric tag comes back reduced to min and max per 
     );
     await close(n);
   }));
+
+// a chart asks the route for its range and the live append goes on: with the SQLite store (#297) the node writes the
+// tag, the route reads it back reduced, and what is still in the buffer is in the answer too
+let hasSqlite = true;
+try {
+  require('node:sqlite');
+} catch {
+  hasSqlite = false;
+}
+test(
+  'history route with store sqlite: a recorded tag comes back over HTTP, reduced, with the buffered samples',
+  { skip: !hasSqlite && 'node:sqlite is not available on this Node.js' },
+  () =>
+    scene(async (dir) => {
+      const n = history({ rows: [{ tag: 'HQ1/level', mode: 'change' }], store: 'sqlite' });
+      assert.equal(n.lastStatus.fill, 'green');
+      for (let i = 0; i < 100; i++) {
+        mock.timers.setTime(T0 + i * 1000);
+        tag('HQ1/level', i === 50 ? 500 : i);
+      }
+      await n.entry.flush(); // written to the database, not to a day file
+      assert.equal(fs.existsSync(path.join(dir, 'tessera-history')), false);
+      assert.ok(fs.existsSync(path.join(dir, 'tessera-history.db')));
+      mock.timers.setTime(T0 + 100e3);
+      tag('HQ1/level', 7); // still in the buffer
+      const r = await get(`/tessera/history?tag=HQ1/level&from=${T0}&to=${T0 + 100e3}&points=30`);
+      assert.equal(r.status, 200);
+      const out = r.body.tags['HQ1/level'];
+      assert.ok(out.length > 3 && out.length <= 31, `rows: ${out.length}`); // 30 from the store, 1 from the buffer
+      assert.ok(out.some((x) => x[1] === 500)); // the spike survives
+      assert.deepEqual(out.at(-1), [T0 + 100e3, 7, 'good']);
+      await close(n);
+      require('../nodes/lib/history-sqlite.js').closeAll();
+    }),
+);
 
 test('history route: points is clamped to 3..1000 (a numeric tag never returns more than asked, nor more than 1000)', () =>
   scene(async (dir) => {
