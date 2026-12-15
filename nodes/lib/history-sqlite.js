@@ -112,9 +112,10 @@ function createSqlite({ userDir, maxMB } = {}, loadSqlite = load) {
       const cut = (ts) => db.prepare('DELETE FROM samples WHERE ts < ?').run(ts).changes;
       let deleted = cut(Math.min(today, Math.floor(before / DAY) * DAY));
       while (used() > maxBytes) {
-        const oldest = db.prepare('SELECT MIN(ts) ts FROM samples').get().ts;
-        const day = oldest === null ? today : Math.floor(oldest / DAY) * DAY;
-        if (day >= today) break;
+        // numeric ts only: a text ts another tool wrote would give NaN and never be cut (an endless loop)
+        const oldest = db.prepare("SELECT MIN(ts) ts FROM samples WHERE typeof(ts) IN ('integer', 'real')").get().ts;
+        const day = Number.isFinite(oldest) ? Math.floor(oldest / DAY) * DAY : today;
+        if (!(day < today)) break;
         deleted += cut(day + DAY);
       }
       if (deleted) db.exec('PRAGMA incremental_vacuum');

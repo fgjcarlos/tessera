@@ -345,3 +345,33 @@ test('text another tool wrote that is not JSON comes back as the text, the query
     [T0 + 1, 'running', 'good'],
   ]);
 });
+
+test('prune: a non-numeric ts written by another tool does not hang the size-cap loop', live, () => {
+  const { spawnSync } = require('node:child_process');
+  // a subprocess with a timeout: a regression fails instead of hanging the runner
+  const code = `
+    const path = require('node:path');
+    const { createSqlite } = require(${JSON.stringify(require.resolve('../nodes/lib/history-sqlite'))});
+    const { DatabaseSync } = require('node:sqlite');
+    const d = require('node:fs').mkdtempSync(path.join(require('node:os').tmpdir(), 'tessera-sqlite-hang-'));
+    const s = createSqlite({ userDir: d, maxMB: 1e-9 });
+    const x = new DatabaseSync(path.join(d, 'tessera-history.db'));
+    x.prepare("INSERT INTO samples VALUES ('a', 'not-a-number', 1, NULL)").run();
+    x.prepare('INSERT INTO samples VALUES (?, ?, ?, NULL)').run('a', Date.now() - 3 * 864e5, 1);
+    s.prune(Date.now());
+    const left = x.prepare('SELECT COUNT(*) n FROM samples').get().n;
+    require('node:fs').rmSync(d, { recursive: true, force: true });
+    console.log('done', left);`;
+  const r = spawnSync(process.execPath, ['--no-warnings', '-e', code], { timeout: 5000, encoding: 'utf8' });
+  assert.equal(r.status, 0, r.error ? String(r.error) : r.stderr);
+  assert.match(r.stdout, /done 1/); // the old numeric day is gone, the foreign row is left alone
+});
+
+test('prune: NaN or undefined before deletes nothing', live, async () => {
+  const dir = tmp();
+  const store = open(dir);
+  await store.write([sample('T', Date.now() - 5 * DAY, 1), sample('T', Date.now(), 2)]);
+  store.prune(NaN);
+  store.prune(undefined);
+  assert.equal(raw(dir, 'SELECT COUNT(*) n FROM samples')[0].n, 2);
+});
