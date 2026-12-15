@@ -148,3 +148,22 @@ test('S4: exceptions that fall in the week are drawn on their days; the empty on
   );
   assert.equal(G.exceptionPieces(ex, '2026-12-14')[0].name, 'Holiday');
 });
+
+test('#361: yearly exceptions are drawn in the week of any year, across the new year too', () => {
+  const ex = [{ from: '12-31', to: '01-01', name: 'Closed' }, { from: '12-25' }];
+  // 2029-12-31 is a Monday: Dec 31 and Jan 1 fall in this week, in two years
+  assert.deepEqual(
+    G.exceptionPieces(ex, '2029-12-31').map((p) => [p.i, p.day]),
+    [
+      [0, 0],
+      [0, 1],
+    ],
+  );
+  assert.deepEqual(
+    G.exceptionPieces(ex, '2034-12-25').map((p) => [p.i, p.day]),
+    [
+      [0, 6],
+      [1, 0],
+    ],
+  );
+});

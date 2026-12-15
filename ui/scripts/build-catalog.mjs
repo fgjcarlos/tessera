@@ -272,12 +272,12 @@ export async function buildCatalog() {
     },
     schedule: {
       node: 'tessera-schedule',
-      note: 'optional, data set, not a widget, no input, one output: shifts, planned stops and holidays (#295). A weekly calendar plus dated exceptions in the node time zone; it sends the edges of every slot and keeps the active slot in a tag',
+      note: 'optional, data set, not a widget, no input, one output: shifts, planned stops and holidays (#295). A weekly calendar plus dated or yearly exceptions in the node time zone; it sends the edges of every slot and keeps the active slot in a tag',
       config: configOf(defaults['tessera-schedule']),
       slots:
         "config `slots`: [{ name, days, start, end }] (default []). name: non-empty text, the tag value while active; days: the weekdays it starts on, any of 'mon' 'tue' 'wed' 'thu' 'fri' 'sat' 'sun'; start and end: 'HH:MM' local time, end may be '24:00'; an end at or before the start runs into the next day ('22:00'-'06:00'). Weekly slots must not overlap: a slot that overlaps an earlier one, or that fails, is ignored with a warning. Adjacent spans with the same name are one slot",
       exceptions:
-        "config `exceptions`: [{ from, to, start, end, name }] (default []). from and to: 'YYYY-MM-DD' (to empty = from), start and end: 'HH:MM' applied to each day (both empty = the whole day). In its span an exception replaces the weekly slots: name = that slot (e.g. 'Planned stop'), empty name = no slot (holiday). The first matching exception wins",
+        "config `exceptions`: [{ from, to, start, end, name }] (default []). from and to: 'YYYY-MM-DD' (to empty = from), or both 'MM-DD' for every year (#361: to before from crosses the new year, '02-29' only in leap years), start and end: 'HH:MM' applied to each day (both empty = the whole day). In its span an exception replaces the weekly slots: name = that slot (e.g. 'Planned stop'), empty name = no slot (holiday). The first matching exception wins",
       tz: "config `tz`: an IANA time zone ('Europe/Madrid'), empty = the server zone. Slots follow the local clock across DST changes; a start in the skipped hour starts when the clock jumps, an ambiguous one at its first occurrence. An unknown zone: the node does nothing and shows a red status",
       messages: {
         output:

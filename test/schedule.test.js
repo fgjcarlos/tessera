@@ -173,3 +173,65 @@ test('D4: time zone names are checked; empty is the server zone', () => {
   assert.equal(S.zoneOk('Europe/Madrid'), true);
   assert.equal(S.zoneOk('Mars/Olympus'), false);
 });
+
+// #361: exceptions without a year apply every year
+test('#361: a yearly holiday applies in any year, far from any written date', () => {
+  const c = { slots: SHIFTS, exceptions: [{ from: '12-25', name: '' }] };
+  for (const y of [2026, 2031, 2040]) {
+    const s = seg(c, `${y}-12-25T10:00:00+01:00`);
+    assert.equal(s.slot, null);
+    assert.equal(s.from, `${y}-12-25T00:00:00+01:00`);
+  }
+  // the edge search finds the yearly holiday ahead of a shift in another year
+  assert.equal(seg(c, '2031-12-24T23:00:00+01:00').to, '2031-12-25T00:00:00+01:00');
+  assert.equal(seg(c, '2031-12-26T10:00:00+01:00').slot, 'Morning');
+});
+
+test('#361: a yearly range may cross the new year', () => {
+  const c = {
+    slots: [{ name: 'Day', days: S.DAYS, start: '00:00', end: '24:00' }],
+    exceptions: [{ from: '12-31', to: '01-01', name: 'Closed' }],
+  };
+  assert.deepEqual(seg(c, '2035-01-01T12:00:00+01:00'), {
+    slot: 'Closed',
+    from: '2034-12-31T00:00:00+01:00',
+    to: '2035-01-02T00:00:00+01:00',
+  });
+  assert.equal(seg(c, '2035-12-31T08:00:00+01:00').slot, 'Closed');
+  assert.equal(seg(c, '2035-12-30T08:00:00+01:00').slot, 'Day');
+  assert.equal(seg(c, '2035-01-02T08:00:00+01:00').slot, 'Day');
+});
+
+test('#361: 02-29 only applies in leap years; a range drops the days a year does not have', () => {
+  const day = [{ name: 'Day', days: S.DAYS, start: '00:00', end: '24:00' }];
+  const leap = { slots: day, exceptions: [{ from: '02-29', name: 'Leap' }] };
+  assert.equal(seg(leap, '2028-02-29T12:00:00+01:00').slot, 'Leap');
+  assert.equal(seg(leap, '2027-02-28T12:00:00+01:00').slot, 'Day');
+  assert.equal(seg(leap, '2027-03-01T12:00:00+01:00').slot, 'Day');
+  const range = { slots: day, exceptions: [{ from: '02-28', to: '02-29', name: 'Off' }] };
+  assert.deepEqual(seg(range, '2027-02-28T12:00:00+01:00'), {
+    slot: 'Off',
+    from: '2027-02-28T00:00:00+01:00',
+    to: '2027-03-01T00:00:00+01:00',
+  });
+});
+
+test('#361: yearly dates are validated like full ones; from and to must be the same kind', () => {
+  const errs = (e) => S.clean({ exceptions: [e] }).errors;
+  assert.deepEqual(errs({ from: '12-25' }), []);
+  assert.deepEqual(errs({ from: '02-29' }), []);
+  assert.deepEqual(errs({ from: '12-31', to: '01-01' }), []);
+  assert.deepEqual(errs({ from: '02-30' }), ['exception 1 has an invalid date']);
+  assert.deepEqual(errs({ from: '13-01' }), ['exception 1 has an invalid date']);
+  assert.deepEqual(errs({ from: '12-24', to: '2026-12-26' }), ['exception 1 has an invalid date']);
+  assert.deepEqual(errs({ from: '2026-12-24', to: '12-26' }), ['exception 1 has an invalid date']);
+  assert.deepEqual(errs({ from: '2026-12-26', to: '2026-12-24' }), ['exception 1 has an invalid date']);
+});
+
+test('#361: yearly() converts an exception between dated and yearly', () => {
+  assert.deepEqual(S.yearly({ from: '2026-12-24', to: '2026-12-26' }, true, 2026), { from: '12-24', to: '12-26' });
+  assert.deepEqual(S.yearly({ from: '2026-12-31', to: '' }, true, 2026), { from: '12-31', to: '' });
+  assert.deepEqual(S.yearly({ from: '12-31', to: '01-01' }, false, 2026), { from: '2026-12-31', to: '2027-01-01' });
+  assert.deepEqual(S.yearly({ from: '12-25', to: '' }, false, 2030), { from: '2030-12-25', to: '' });
+  assert.deepEqual(S.yearly({ from: '', to: '' }, true, 2026), { from: '', to: '' });
+});

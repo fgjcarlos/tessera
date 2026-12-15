@@ -43,6 +43,15 @@ test('the dialog shows the stored rows, flags an overlap and a bad zone, and sav
   await expect(errors).toBeHidden();
   await added.locator('.sch-day-sat').check();
 
+  // #361: Every year turns the exception's dates into MM-DD, and back
+  const exc = page.locator('#node-input-exceptions-list > li').first();
+  await exc.locator('.sch-yearly').check();
+  await expect(exc.locator('.sch-from')).toHaveValue('12-25');
+  await exc.locator('.sch-yearly').uncheck();
+  await expect(exc.locator('.sch-from')).toHaveValue(`${new Date().getFullYear()}-12-25`);
+  await exc.locator('.sch-yearly').check();
+  await expect(errors).toBeHidden();
+
   const tz = page.locator('#node-input-tz');
   await tz.fill('Mars/Olympus');
   await tz.dispatchEvent('change'); // the editor validates a field on change or keyup, not on input
@@ -58,7 +67,7 @@ test('the dialog shows the stored rows, flags an overlap and a bad zone, and sav
       { name: 'Morning', days: ['mon', 'tue', 'wed', 'thu', 'fri'], start: '06:00', end: '14:00' },
       { name: 'Lunch', days: ['mon', 'tue', 'wed', 'thu', 'fri', 'sat'], start: '14:00', end: '14:30' },
     ],
-    exceptions: [{ from: '2026-12-25', to: '', start: '', end: '', name: '' }],
+    exceptions: [{ from: '12-25', to: '', start: '', end: '', name: '' }],
     tz: '',
     valid: true,
   });

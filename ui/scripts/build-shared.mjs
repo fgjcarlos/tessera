@@ -45,7 +45,7 @@ export const SHARED = [
   { name: 'tableEdit', from: 'ui/src/lib/table-edit.js' },
   { name: 'tableActions', from: 'ui/src/lib/table-actions.js' },
   { name: 'csvExport', from: 'ui/src/lib/csv-export.js' },
-  { name: 'schedule', from: 'ui/src/lib/schedule.js', editor: ['clean', 'zoneOk'] },
+  { name: 'schedule', from: 'ui/src/lib/schedule.js', editor: ['clean', 'zoneOk', 'yearly'] },
 ];
 
 const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');

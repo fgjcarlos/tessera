@@ -77,12 +77,16 @@ test('drag a slot, rename it, fix an overlap, add an exception, Apply, one undo'
   await dialog.getByLabel('Week shown (any day of it)').fill('2027-01-01');
   await expect(dialog.getByText('Week of 2026-12-28 – 2027-01-03')).toBeVisible();
   await expect(dialog.locator('.exc[title="Exception: New year"]')).toBeVisible();
+  // #361: Every year drops the year; the band stays, it falls in this week every year
+  await row.getByLabel('Every year').check();
+  await expect(row.getByLabel('From')).toHaveValue('01-01');
+  await expect(dialog.locator('.exc[title="Exception: New year"]')).toBeVisible();
 
   // (c) Apply: the editor node has the config, changed; one undo gives the previous one back
   await expect.poll(() => nodeOf(editor, ID)).toMatchObject({ changed: false });
   await apply.click();
   const WEEKEND = { name: 'Weekend', days: ['sat'], start: '10:00', end: '12:00' };
-  const NEWYEAR = { from: '2027-01-01', to: '', start: '', end: '', name: 'New year' };
+  const NEWYEAR = { from: '01-01', to: '', start: '', end: '', name: 'New year' };
   await expect
     .poll(() => nodeOf(editor, ID))
     .toMatchObject({
