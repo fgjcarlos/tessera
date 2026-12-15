@@ -588,8 +588,25 @@
         addItem: function (row, i, e) {
           e = e || {};
           const l1 = $('<div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap">').appendTo(row);
-          $('<input type="date" class="sch-from" style="width:140px" title="First day">').val(e.from || '').appendTo(l1);
-          $('<input type="date" class="sch-to" style="width:140px" title="Last day (empty = the first day only)">').val(e.to || '').appendTo(l1);
+          const $from = $('<input type="date" class="sch-from" style="width:140px" title="First day">').appendTo(l1);
+          const $to = $('<input type="date" class="sch-to" style="width:140px" title="Last day (empty = the first day only)">').appendTo(l1);
+          // #361: every year = dates without the year (MM-DD); a date input can't hold that, so they become text
+          const kind = function (on) {
+            [$from, $to].forEach(function ($i) { $i.attr('type', on ? 'text' : 'date').attr('placeholder', on ? 'MM-DD' : ''); });
+          };
+          const yearly = /^\s*\d\d-\d\d\s*$/.test(e.from || '');
+          kind(yearly);
+          $from.val(e.from || '');
+          $to.val(e.to || '');
+          const $every = $('<label style="width:auto; margin:0" title="Every year: the dates have no year (MM-DD); a range may cross the new year">').appendTo(l1);
+          $('<input type="checkbox" class="sch-yearly" style="width:auto; margin:0 4px 0 0">').prop('checked', yearly).appendTo($every).on('change', function () {
+            const S = window.TesseraEditor && window.TesseraEditor.schedule;
+            const v = S ? S.yearly({ from: $from.val(), to: $to.val() }, this.checked, new Date().getFullYear()) : { from: '', to: '' };
+            kind(this.checked);
+            $from.val(v.from);
+            $to.val(v.to);
+          });
+          $every.append(document.createTextNode('every year'));
           time('sch-start', e.start, 'all day').attr('title', 'Start, HH:MM (empty with the end = the whole day)').appendTo(l1);
           $('<span>').text('–').appendTo(l1);
           time('sch-end', e.end, '').attr('title', 'End, HH:MM').appendTo(l1);
@@ -645,10 +662,10 @@
   <div class="form-row"><label for="node-input-tz">Time zone</label><input type="text" id="node-input-tz" style="width:220px"></div>
   <div class="form-row"><label>Weekly slots</label><span style="opacity:.7">name · weekdays · start – end</span></div>
   <div class="form-row node-input-slots-row"><ol id="node-input-slots-list"></ol></div>
-  <div class="form-row"><label>Exceptions</label><span style="opacity:.7">first day · last day · start – end · name</span></div>
+  <div class="form-row"><label>Exceptions</label><span style="opacity:.7">first day · last day · every year · start – end · name</span></div>
   <div class="form-row node-input-exceptions-row"><ol id="node-input-exceptions-list"></ol></div>
   <div class="form-tips" id="node-input-schedule-errors" style="display:none; color:var(--red-ui-text-color-error, #c00)"></div>
-  <div class="form-tips">An end before the start runs into the next day (<code>22:00 – 06:00</code>). Weekly slots must not overlap. An <b>exception</b> replaces the weekly slots in its span: a planned stop (with a name) or a holiday (no name). Empty times = the whole day.</div>
+  <div class="form-tips">An end before the start runs into the next day (<code>22:00 – 06:00</code>). Weekly slots must not overlap. An <b>exception</b> replaces the weekly slots in its span: a planned stop (with a name) or a holiday (no name). Empty times = the whole day. <i>Every year</i> drops the year (<code>12-25</code>) for fixed holidays.</div>
 </script>
 
 <script type="text/html" data-help-name="tessera-schedule">
@@ -656,7 +673,7 @@
   <h3>Slots</h3>
   <ul>
     <li><b>Weekly slots</b>: a name, the weekdays it starts on, a start and an end (<code>HH:MM</code>, <code>24:00</code> = midnight). An end before the start runs into the next day: <code>22:00 – 06:00</code> on Friday ends on Saturday at 06:00. Slots must not overlap; one that does is ignored with a warning.</li>
-    <li><b>Exceptions</b>: a day or a range of days, optionally with a start and an end (applied to each day), and a name. In its span it replaces the weekly slots: with a name it is that slot (<i>Planned stop</i>), without one there is no slot (a holiday).</li>
+    <li><b>Exceptions</b>: a day or a range of days, optionally with a start and an end (applied to each day), and a name. In its span it replaces the weekly slots: with a name it is that slot (<i>Planned stop</i>), without one there is no slot (a holiday). <i>Every year</i> writes the dates without the year (<code>12-25</code>, or <code>12-31</code> – <code>01-01</code> across the new year) and the exception applies every year; <code>02-29</code> only in leap years.</li>
     <li><b>Time zone</b>: an IANA name such as <code>Europe/Madrid</code>; empty = the zone of the Node-RED server. Slots follow the local clock across daylight-saving changes (a night shift is an hour shorter or longer that night); a start that falls in the skipped hour starts when the clock jumps.</li>
   </ul>
   <h3>Outputs</h3>

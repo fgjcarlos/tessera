@@ -3,7 +3,7 @@
 // (shell/ScheduleDialog.svelte) only renders these results. Slots and exceptions are the node's own shape: days
 // 'mon'…'sun', times 'HH:MM' ('24:00' as an end), exception dates 'YYYY-MM-DD'. Builder chunk only.
 
-import { DAYS, parseHM, parseDay, overlaps } from './schedule.js';
+import { DAYS, parseHM, parseDay, parseSpan, occurrences, overlaps } from './schedule.js';
 
 export const STEP = 15;
 export const DAY_MIN = 1440;
@@ -132,17 +132,18 @@ export function exceptionPieces(exceptions, monday) {
   const out = [];
   if (mon === null) return out;
   exceptions.forEach((e, i) => {
-    const from = parseDay(e?.from);
-    const to = e?.to ? parseDay(e.to) : from;
+    const dates = parseSpan(e?.from, e?.to);
     const whole = !e?.start && !e?.end;
     const start = whole ? 0 : parseHM(e?.start);
     const end = whole ? DAY_MIN : parseHM(e?.end, true);
-    if (from === null || to === null || to < from || start === null || end === null) return;
+    if (dates === null || start === null || end === null) return;
     const name = typeof e.name === 'string' ? e.name.trim() : '';
+    const spans = occurrences(dates, mon - 1, mon + 6); // a yearly exception: this week's year (or two)
+    const inside = (n) => spans.some(([from, to]) => n >= from && n <= to);
     for (let day = 0; day < 7; day++) {
       const n = mon + day;
-      if (end <= start && end > 0 && n - 1 >= from && n - 1 <= to) out.push({ i, day, from: 0, to: end, name });
-      if (n >= from && n <= to) out.push({ i, day, from: start, to: end > start ? end : DAY_MIN, name });
+      if (end <= start && end > 0 && inside(n - 1)) out.push({ i, day, from: 0, to: end, name });
+      if (inside(n)) out.push({ i, day, from: start, to: end > start ? end : DAY_MIN, name });
     }
   });
   return out;

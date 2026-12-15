@@ -1,6 +1,6 @@
 ---
 title: Schedule
-description: "Shifts, planned stops and holidays: the tessera-schedule node, weekly slots, dated exceptions, its time zone and daylight-saving behavior, the start and end messages it sends and the tag that holds the active slot."
+description: "Shifts, planned stops and holidays: the tessera-schedule node, weekly slots, dated and yearly exceptions, its time zone and daylight-saving behavior, the start and end messages it sends and the tag that holds the active slot."
 ---
 
 A plant panel almost always needs a calendar: which shift is running, when the planned stop starts, whether today is a holiday. Until now that lived in function nodes and timers. The `tessera-schedule` node holds it as data: **weekly slots**, **exceptions by date**, a **time zone**. It tells your flow at every change and keeps the active slot in a [tag](/tessera/guides/tags/), so a widget can show it with no wire.
@@ -44,11 +44,13 @@ A calendar has days that are not the usual week. An **exception** is a date, or 
 | Field | Meaning |
 |---|---|
 | **First day** and **last day** | `YYYY-MM-DD`. An empty last day is the first day alone. |
+| **Every year** | The dates leave out the year, `MM-DD`, and the exception applies **every year**: a fixed holiday is written once. A range may cross the new year (`12-31` to `01-01`); `02-29` only applies in leap years. |
 | **Start** and **End** | Optional, `HH:MM`. Empty = the whole day. The times apply to **every day of the range**. |
 | **Name** | The slot the exception is. **Empty = a holiday**: no slot at all. |
 
 - A **planned stop** has a name: from `2026-12-16` `10:00` to `12:00` named `Planned stop`, the Morning shift ends at 10:00, `Planned stop` runs until 12:00 and Morning goes on until 14:00. `from` and `to` of each message are the real edges of that piece.
 - A **holiday** has no name: `2026-12-25` with no times and no name means no slot all day. The shift that started the evening before ends at midnight and the tag is `null` until the next slot starts.
+- A **yearly holiday** has no year: `12-25` is Christmas every year, `12-31` to `01-01` the turn of every year. Movable holidays (Easter) change date every year: write them dated.
 - Outside its span an exception changes nothing.
 
 ## Time zone and daylight saving
@@ -100,7 +102,7 @@ Open the dashboard with **Edit layout** from the *Tessera* sidebar, open the **M
 - **Week grid**: seven columns (Mon to Sun) by 24 hours, in steps of 15 minutes. **Drag on an empty cell** to create a slot on that day, **drag the top or bottom edge** of a slot to change its start or end. **Click** a slot (or focus it with Tab and press **Enter**) to open its fields: name, days, start, end and **Delete**. **Esc** closes the fields, a second **Esc** the dialog.
 - **Overnight slots**: an end before the start runs into the next day and is drawn in both days (the part on the next day has a dashed border). Dragging either edge changes the same slot.
 - **Errors**: slots that overlap are outlined in red and every other problem (an unknown time zone, a bad time, a bad date) is listed above the week. **Apply** waits until there are none: it is the same check the node does at runtime.
-- **Exceptions**: a list below the grid, one row per exception with the first day, an optional last day, optional start and end times and a name (no name = a holiday). The **week picker** chooses the week the grid shows, and the exceptions that fall in it are drawn over the grid as hatched bands.
+- **Exceptions**: a list below the grid, one row per exception with the first day, an optional last day, **Every year** (the dates become `MM-DD`), optional start and end times and a name (no name = a holiday). The **week picker** chooses the week the grid shows, and the exceptions that fall in it are drawn over the grid as hatched bands.
 - **Name, tag and time zone** (an IANA name, empty = the server's) are editable on top. **New** creates a schedule node, with no wires, on the flow tab the editor shows; wire it in Node-RED.
 - **Deleting** a schedule stays in Node-RED: select the node and delete it there.
 
@@ -117,8 +119,8 @@ Everything one Apply sends is **one undo step**: a single **Ctrl + Z** in the No
 
 **Schedule** (*Import → Examples → 04 HMI*, page `/tessera/#/h-schedule`):
 
-1. A `tessera-schedule` node named **Plant shifts**, with the three shifts above, the planned stop on 2026-12-16 (10:00–12:00) and the holiday on 2026-12-25, in the server's time zone and with the tag `Plant/Shift`.
+1. A `tessera-schedule` node named **Plant shifts**, with the three shifts above, the planned stop on 2026-12-16 (10:00–12:00) and two yearly holidays (`12-25`, and `12-31` to `01-01`), in the server's time zone and with the tag `Plant/Shift`.
 2. A [Text](/tessera/components/text/) bound to `Plant/Shift` shows the current shift.
 3. A second Text, wired to the node's output, shows the last event (`start Afternoon`), and a debug node prints every message in the sidebar.
 
-The exceptions are dated, so edit them to a date near you (a few minutes ahead, for a test) to watch the `end` and `start` of a *Planned stop*.
+The holidays come back every year; the planned stop is dated, so edit it to a date near you (a few minutes ahead, for a test) to watch the `end` and `start` of a *Planned stop*.

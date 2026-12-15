@@ -615,7 +615,7 @@
   // /shared:equipmentKinds
   // shared:schedule
   // Generated from ui/src/lib/schedule.js by ui/scripts/build-shared.mjs: do not edit.
-  const { clean, zoneOk } = (() => {
+  const { clean, zoneOk, yearly } = (() => {
     const DAY = 86400000;
     const DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
     const HORIZON = 8; // days around an instant searched for its slot's edges: more than a week, so weekly edges repeat
@@ -631,6 +631,50 @@
       const ms = Date.UTC(+m[1], +m[2] - 1, +m[3]);
       const d = new Date(ms);
       return d.getUTCMonth() === +m[2] - 1 && d.getUTCDate() === +m[3] ? ms / DAY : null;
+    }
+    function parseMonthDay(s) {
+      const m = /^(\d\d)-(\d\d)$/.exec(typeof s === 'string' ? s.trim() : '');
+      return m && parseDay(`2000-${m[1]}-${m[2]}`) !== null ? [+m[1], +m[2]] : null;
+    }
+    function parseSpan(fromText, toText) {
+      const toT = toText || fromText;
+      const a = parseMonthDay(fromText);
+      const b = parseMonthDay(toT);
+      if (a && b) return { yearly: [...a, ...b] };
+      const from = parseDay(fromText);
+      const to = parseDay(toT);
+      return from !== null && to !== null && to >= from ? { from, to } : null;
+    }
+    function dayIn(y, m, d, start) {
+      const n = Date.UTC(y, m - 1, d) / DAY;
+      return new Date(n * DAY).getUTCDate() === d || start ? n : n - 1;
+    }
+    function occurrences(span, lo, hi) {
+      if (!span.yearly) return span.from <= hi && span.to >= lo ? [[span.from, span.to]] : [];
+      const [fm, fd, tm, td] = span.yearly;
+      const cross = tm * 100 + td < fm * 100 + fd;
+      const year = (n) => new Date(n * DAY).getUTCFullYear();
+      const out = [];
+      for (let y = year(lo) - 1; y <= year(hi); y++) {
+        const from = dayIn(y, fm, fd, true);
+        const to = dayIn(cross ? y + 1 : y, tm, td, false);
+        if (from <= to && from <= hi && to >= lo) out.push([from, to]);
+      }
+      return out;
+    }
+    function yearly(e, on, year) {
+      const from = (e && e.from) || '';
+      const to = (e && e.to) || '';
+      if (on) {
+        const md = (s) => (parseDay(s) !== null ? s.trim().slice(5) : s);
+        return { from: md(from), to: md(to) };
+      }
+      const a = parseMonthDay(from);
+      const b = parseMonthDay(to);
+      return {
+        from: a ? `${year}-${from.trim()}` : from,
+        to: b ? `${a && b[0] * 100 + b[1] < a[0] * 100 + a[1] ? year + 1 : year}-${to.trim()}` : to,
+      };
     }
     const weekday = (day) => (((day + 3) % 7) + 7) % 7; // 0 = Monday (day 0 was a Thursday)
     function zoneOk(tz) {
@@ -699,20 +743,14 @@
       const drop = new Set(overlaps(slots).map(([, b]) => b));
       const exceptions = [];
       (Array.isArray(config && config.exceptions) ? config.exceptions : []).forEach((e, i) => {
-        const from = parseDay(e && e.from);
-        const to = e && e.to ? parseDay(e.to) : from;
+        const dates = parseSpan(e && e.from, e && e.to);
         const whole = !(e && e.start) && !(e && e.end);
         const start = whole ? 0 : parseHM(e.start);
         const end = whole ? 1440 : parseHM(e.end, true);
-        const bad =
-          from === null || to === null || to < from
-            ? 'has an invalid date'
-            : start === null || end === null
-              ? 'has an invalid time'
-              : null;
+        const bad = dates === null ? 'has an invalid date' : start === null || end === null ? 'has an invalid time' : null;
         if (bad) return errors.push(`exception ${i + 1} ${bad}`);
         const name = typeof e.name === 'string' && e.name.trim() ? e.name.trim() : null;
-        exceptions.push({ from, to, start, end, name });
+        exceptions.push({ ...dates, start, end, name });
       });
       return { slots: slots.filter((_, i) => !drop.has(i)), exceptions, errors };
     }
@@ -736,11 +774,12 @@
     function slotAt(sched, t, tz) {
       const today = Math.floor(wall(t, tz) / DAY);
       for (const e of sched.exceptions)
-        for (const day of [today - 1, today]) {
-          if (day < e.from || day > e.to) continue;
-          const [a, b] = span(day, e.start, e.end, tz);
-          if (a <= t && t < b) return e.name;
-        }
+        for (const [from, to] of occurrences(e, today - 1, today))
+          for (const day of [today - 1, today]) {
+            if (day < from || day > to) continue;
+            const [a, b] = span(day, e.start, e.end, tz);
+            if (a <= t && t < b) return e.name;
+          }
       for (const s of sched.slots)
         for (const day of [today - 1, today]) {
           if (!s.days.includes(weekday(day))) continue;
@@ -756,17 +795,19 @@
         for (let d = a; d <= b; d++) days.add(d);
       };
       add(today - HORIZON, today + HORIZON);
-      for (const e of sched.exceptions) {
-        if (e.to < today - 366 || e.from > today + 366) continue;
-        add(e.from - HORIZON, e.from);
-        add(e.to, e.to + HORIZON);
-      }
+      const near = []; // [from, to, exception]: the occurrences within a year of t
+      for (const e of sched.exceptions)
+        for (const [from, to] of occurrences(e, today - 366, today + 366)) {
+          near.push([from, to, e]);
+          add(from - HORIZON, from);
+          add(to, to + HORIZON);
+        }
       const out = new Set();
       for (const day of days) {
         for (const s of sched.slots)
           if (s.days.includes(weekday(day))) for (const x of span(day, s.start, s.end, tz)) out.add(x);
-        for (const e of sched.exceptions)
-          if (day >= e.from && day <= e.to) for (const x of span(day, e.start, e.end, tz)) out.add(x);
+        for (const [from, to, e] of near)
+          if (day >= from && day <= to) for (const x of span(day, e.start, e.end, tz)) out.add(x);
       }
       return [...out].sort((a, b) => a - b);
     }
@@ -787,7 +828,7 @@
         }
       return { slot, from, to };
     }
-    return { clean, zoneOk };
+    return { clean, zoneOk, yearly };
   })();
   // /shared:schedule
   // Shared with the other node sets: they call it from oneditprepare only.
@@ -805,7 +846,7 @@
     });
     return { others: others, winner: winner };
   }
-  window.TesseraEditor = { basePath: basePath, sharedPath: sharedPath, iconField: iconField, tagField: tagField, commonRows: commonRows, rules: { WIDGET_TYPE: WIDGET_TYPE, REGIONS: REGIONS, NAV_STYLES: NAV_STYLES, cleanNav: cleanNav, DEVICES: DEVICES, cleanHideOn: cleanHideOn, LIMITS: LIMITS, clamp: clamp, cellIn: cellIn }, equipment: { KINDS: KINDS, SYMBOLS: SYMBOLS, resolve: resolve }, schedule: { clean: clean, zoneOk: zoneOk } };
+  window.TesseraEditor = { basePath: basePath, sharedPath: sharedPath, iconField: iconField, tagField: tagField, commonRows: commonRows, rules: { WIDGET_TYPE: WIDGET_TYPE, REGIONS: REGIONS, NAV_STYLES: NAV_STYLES, cleanNav: cleanNav, DEVICES: DEVICES, cleanHideOn: cleanHideOn, LIMITS: LIMITS, clamp: clamp, cellIn: cellIn }, equipment: { KINDS: KINDS, SYMBOLS: SYMBOLS, resolve: resolve }, schedule: { clean: clean, zoneOk: zoneOk, yearly: yearly } };
 
   RED.nodes.registerType('tessera-base', {
     category: 'config',

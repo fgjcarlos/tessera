@@ -28,7 +28,7 @@
     "id": "ex_schedule_c1",
     "type": "comment",
     "name": "Schedule: one tessera-schedule node holds three shifts, a planned stop and a holiday; it publishes the active slot as the tag Plant/Shift and sends a message at every change",
-    "info": "## What this shows\nThe `tessera-schedule` node **Plant shifts** is a weekly calendar in the server's time zone (its *Time zone* is empty). It needs no input and no simulation: it follows the clock.\n\n| What | In the node |\n| --- | --- |\n| Three **shifts**, Monday to Friday | *Morning* 06:00–14:00, *Afternoon* 14:00–22:00 and *Night* 22:00–06:00 (an end before the start runs into the next day) |\n| A **planned stop** | an exception with a name: on 2026-12-16, 10:00–12:00, *Planned stop* replaces the shift in that span |\n| A **holiday** | an exception with no name: 2026-12-25 has no slot at all |\n\nIt does two things:\n- It keeps the name of the active slot in the tag **`Plant/Shift`** (`null` when there is none: weekends, the holiday). The first text widget is bound to it with its **Tag** field, no wire.\n- At every change it sends `{ event, slot, from, to }` on its output: `end` of the slot that finishes, then `start` of the one that begins (`from` and `to` are ISO 8601 with the zone's offset). The second text widget shows the last one, and the debug node **shift events** prints each message in the sidebar. When the flow starts it sends `start` of the current slot, so a restart is never silent.\n\n## How to try it\nDeploy and open `/tessera/#/h-schedule`.\n\n1. Read the current shift in the first widget and the last event in the second one. Open the sidebar's debug tab: the `start` sent at deploy is there.\n2. The two exceptions are dated: edit the node (*Exceptions*) and move the planned stop to today, a few minutes ahead, to see `end` and `start` of *Planned stop* happen.\n3. Set a *Time zone* such as `Europe/Madrid` to run the same calendar in another zone; slots follow the local clock across daylight-saving changes.\n\nIn a real flow, wire the output to what must follow the shift (a counter reset, a report, a setpoint change). Guide: *Guides → Schedule*.",
+    "info": "## What this shows\nThe `tessera-schedule` node **Plant shifts** is a weekly calendar in the server's time zone (its *Time zone* is empty). It needs no input and no simulation: it follows the clock.\n\n| What | In the node |\n| --- | --- |\n| Three **shifts**, Monday to Friday | *Morning* 06:00–14:00, *Afternoon* 14:00–22:00 and *Night* 22:00–06:00 (an end before the start runs into the next day) |\n| A **planned stop** | an exception with a name: on 2026-12-16, 10:00–12:00, *Planned stop* replaces the shift in that span |\n| **Holidays** | exceptions with no name and no year, so they apply every year: 12-25, and 12-31 to 01-01 across the new year, have no slot at all |\n\nIt does two things:\n- It keeps the name of the active slot in the tag **`Plant/Shift`** (`null` when there is none: weekends, the holiday). The first text widget is bound to it with its **Tag** field, no wire.\n- At every change it sends `{ event, slot, from, to }` on its output: `end` of the slot that finishes, then `start` of the one that begins (`from` and `to` are ISO 8601 with the zone's offset). The second text widget shows the last one, and the debug node **shift events** prints each message in the sidebar. When the flow starts it sends `start` of the current slot, so a restart is never silent.\n\n## How to try it\nDeploy and open `/tessera/#/h-schedule`.\n\n1. Read the current shift in the first widget and the last event in the second one. Open the sidebar's debug tab: the `start` sent at deploy is there.\n2. The planned stop is dated: edit the node (*Exceptions*) and move it to today, a few minutes ahead, to see `end` and `start` of *Planned stop* happen.\n3. Set a *Time zone* such as `Europe/Madrid` to run the same calendar in another zone; slots follow the local clock across daylight-saving changes.\n\nIn a real flow, wire the output to what must follow the shift (a counter reset, a report, a setpoint change). Guide: *Guides → Schedule*.",
     "x": 440,
     "y": 40,
     "wires": [],
@@ -69,8 +69,15 @@
         "name": "Planned stop"
       },
       {
-        "from": "2026-12-25",
+        "from": "12-25",
         "to": "",
+        "start": "",
+        "end": "",
+        "name": ""
+      },
+      {
+        "from": "12-31",
+        "to": "01-01",
         "start": "",
         "end": "",
         "name": ""

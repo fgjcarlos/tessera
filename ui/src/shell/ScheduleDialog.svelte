@@ -4,9 +4,10 @@
   // Apply sends them to the Node-RED editor as one undoable edit. The grid math is lib/schedule-grid.js; the engine's own
   // rules (clean, overlaps, zoneOk) are lib/schedule.js. Builder chunk only: the toolbar renders it.
   import { onMount, tick } from 'svelte';
+  import { SvelteSet } from 'svelte/reactivity';
   import Icon from '../lib/Icon.svelte';
   import { layout } from '../lib/layout.svelte.js';
-  import { DAYS } from '../lib/schedule.js';
+  import { DAYS, yearly } from '../lib/schedule.js';
   import {
     snap,
     minToY,
@@ -151,6 +152,18 @@
 
   // ---------------------------------------------------------------- week and exceptions
   const setWeek = (text) => (schedules.week = weekStart(text) ?? schedules.week);
+  // #361: an exception is yearly while its dates have no year; rows switched on stay so while being typed
+  const yearlyRows = new SvelteSet();
+  const isYearly = (ex) => yearlyRows.has(ex) || /^\s*\d\d-\d\d\s*$/.test(ex.from || '');
+  function setYearly(ex, on) {
+    const v = yearly(ex, on, new Date().getFullYear());
+    if (on && !v.from) v.from = schedules.week.slice(5);
+    if (!on && isYearly({ from: v.from })) v.from = ''; // a yearly text that isn't a date can't become one
+    if (on) yearlyRows.add(ex);
+    else yearlyRows.delete(ex);
+    ex.from = v.from;
+    ex.to = v.to;
+  }
   const addException = () => d.exceptions.push({ from: schedules.week, to: '', start: '', end: '', name: '' });
 
   function onkeydown(ev) {
@@ -399,8 +412,21 @@
         <div class="exrows">
           {#each d.exceptions as ex, i (i)}
             <div class="exrow" class:inweek={inWeek.has(i)}>
-              <label>From <input type="date" bind:value={ex.from} /></label>
-              <label>To <input type="date" bind:value={ex.to} /></label>
+              {#if isYearly(ex)}
+                <label>From <input type="text" bind:value={ex.from} placeholder="MM-DD" /></label>
+                <label>To <input type="text" bind:value={ex.to} placeholder="MM-DD" /></label>
+              {:else}
+                <label>From <input type="date" bind:value={ex.from} /></label>
+                <label>To <input type="date" bind:value={ex.to} /></label>
+              {/if}
+              <label title="The dates have no year (MM-DD): the exception applies every year">
+                Every year
+                <input
+                  type="checkbox"
+                  checked={isYearly(ex)}
+                  onchange={(ev) => setYearly(ex, ev.currentTarget.checked)}
+                />
+              </label>
               <label>Start <input type="text" bind:value={ex.start} placeholder="HH:MM" inputmode="numeric" /></label>
               <label>End <input type="text" bind:value={ex.end} placeholder="HH:MM" inputmode="numeric" /></label>
               <label class="wide">Name <input type="text" bind:value={ex.name} maxlength="80" /></label>
