@@ -331,3 +331,17 @@ test('prune: the size cap stops as soon as the database fits', live, async () =>
   assert.ok(days >= 1 && days < 4, `days left: ${days}`); // some went, the newest stayed
   assert.equal(raw(dir, 'SELECT MAX(ts) m FROM samples')[0].m, today - DAY + 2999);
 });
+
+test('text another tool wrote that is not JSON comes back as the text, the query does not fail', live, async () => {
+  const dir = tmp();
+  const store = open(dir);
+  await store.write([sample('X', T0, 'ok')]);
+  const { DatabaseSync } = require('node:sqlite');
+  const db = new DatabaseSync(path.join(dir, 'tessera-history.db'));
+  db.prepare('INSERT INTO samples (tag, ts, value, quality) VALUES (?, ?, ?, ?)').run('X', T0 + 1, 'running', 'good');
+  db.close();
+  assert.deepEqual(await store.query('X', T0 - 1, T0 + 10), [
+    [T0, 'ok', 'good'],
+    [T0 + 1, 'running', 'good'],
+  ]);
+});

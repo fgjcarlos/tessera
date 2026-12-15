@@ -58,7 +58,15 @@ function connect(file, loadSqlite) {
 // A finite number stays a number (other tools can query a numeric tag as it is); anything else is JSON text, so a text
 // value is always JSON. NaN and Infinity become null, as in the built-in store (JSON has no such numbers).
 const encode = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : (JSON.stringify(v) ?? 'null'));
-const decode = (v) => (typeof v === 'string' ? JSON.parse(v) : v);
+// text that is not JSON (written by another tool) is the text itself, not a failed query
+const decode = (v) => {
+  if (typeof v !== 'string') return v;
+  try {
+    return JSON.parse(v);
+  } catch {
+    return v;
+  }
+};
 
 /** `loadSqlite` is a seam for the tests: what `require('node:sqlite')` is. */
 function createSqlite({ userDir, maxMB } = {}, loadSqlite = load) {
