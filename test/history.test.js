@@ -1721,3 +1721,34 @@ test('sqlite prune(before, beforeOf): each tag by its own cutoff, whole UTC days
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('node: a tag is kept for the longest Keep of the nodes that record it, so another node never cuts it shorter', () =>
+  scene(async () => {
+    const pruned = [];
+    store.registerHistoryStore('shared-store', () => ({
+      write() {},
+      query: async () => [],
+      prune: (before, beforeOf) => pruned.push([before, beforeOf]),
+    }));
+    const a = history({ rows: [{ tag: 'KS/long', keep: 400 }], store: 'shared-store', retention: 30 });
+    await a.entry.lastPrune;
+    const b = history({ rows: [{ tag: 'KS/other' }], store: 'shared-store', retention: 10 });
+    await b.entry.lastPrune;
+    const [before, beforeOf] = pruned.at(-1); // b's prune
+    assert.equal(before, T0 - 400 * DAY);
+    assert.deepEqual(['KS/long', 'KS/other', 'KS/nobody'].map(beforeOf), [
+      T0 - 400 * DAY,
+      T0 - 10 * DAY,
+      T0 - 10 * DAY,
+    ]);
+    await close(a);
+    await close(b);
+  }));
+
+test('built-in prune: a NaN or missing before deletes nothing (only the size cap acts)', () =>
+  scene(async (dir) => {
+    const old = seedDay(dir, 'KN2/a', T0 - 50 * DAY, 10);
+    await builtIn(dir).prune(NaN);
+    await builtIn(dir).prune(undefined, () => NaN);
+    assert.equal(fs.existsSync(old), true);
+  }));

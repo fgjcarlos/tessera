@@ -888,16 +888,20 @@ module.exports = function (RED) {
       buffered: () => buf.length,
       flush,
       aggOf: (tag) => (rowFor(tag) || {}).agg || 'minmax',
-      // the store's own retention; for the built-in one also the size cap. #299: beforeOf(tag) is the cutoff of the
-      // tag's row Keep; `before` is the earliest of all, so a store that does not know beforeOf deletes nothing kept
+      keepOf: (tag) => (rowFor(tag) ? rowFor(tag).keep || retentionDays : 0), // days, 0 = not recorded here
+      longest: Math.max(retentionDays, ...rows.map((r) => r.keep || 0)),
+      // the store's own retention; for the built-in one also the size cap. #299: a tag is kept for the longest Keep of
+      // the history nodes that record it (another node sharing the store must not cut it shorter), a tag no node records
+      // for this node's Keep; `before` is the earliest cutoff of all, so a store that does not know beforeOf keeps them
       prune: () =>
         (entry.lastPrune = Promise.resolve()
           .then(() => {
             if (!store.prune) return;
             const now = Date.now();
-            const cutoff = (row) => now - ((row && row.keep) || retentionDays) * DAY;
-            const before = Math.min(cutoff(null), ...rows.map(cutoff));
-            return store.prune(before, (tag) => cutoff(rowFor(tag)));
+            const nodes = [...hub.history.values()];
+            const days = (tag) => Math.max(0, ...nodes.map((e) => e.keepOf(tag))) || retentionDays;
+            const before = now - Math.max(...nodes.map((e) => e.longest)) * DAY;
+            return store.prune(before, (tag) => now - days(tag) * DAY);
           })
           .catch((err) => node.warn(`tessera-history: pruning failed: ${(err && err.message) || err}`))),
       // what a chart asks for (#267): the store's rows plus the samples of this tag still in the buffer (waiting for a
