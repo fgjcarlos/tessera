@@ -120,7 +120,7 @@ Give a [chart](/tessera/components/chart/#bound-to-tags) the tags and a **range*
 The built-in store (a folder of day files) fits one machine and a few hundred tags. For **thousands of tags kept for years**, or a history that **other tools query** (Grafana, a report, a script), set **Store** to `sqlite`: every tag goes into one SQLite database, with an index by tag and time, on the `node:sqlite` module that comes with Node.js. There is no dependency to install and nothing changes for dashboards that do not pick it: the module is not even loaded.
 
 - **Needs Node.js 22.13 or later.** (Node-RED 5 needs 22.9, so check your version: `node -v`.) On an older Node the node does not record: its status is red, *store: the sqlite store needs Node.js 22.13 or later (this is v20.x)*. Node may print an *ExperimentalWarning* for `node:sqlite` the first time it is used; it is harmless.
-- **To switch**, type `sqlite` in the **Store** field of the history node (it is offered in the list) and deploy. **History already written by the built-in store is not copied**: the charts start from what is recorded from now on. (Importing it is [#300](https://github.com/fgjcarlos/tessera/issues/300).)
+- **To switch**, type `sqlite` in the **Store** field of the history node (it is offered in the list) and deploy. History already written by the built-in store stays in its folder: [copy it](#move-the-built-in-history) with `tessera-history-migrate`.
 - **Range charts** work as they do with any store: they ask `GET /<path>/history` for their range (`1h`, `8h`, `24h`, `7d` or a custom one), the store reduces it to the minimum and maximum of each interval while it reads the rows (memory does not grow with the range), and the chart keeps adding the live values.
 - **Retention and the size cap** work as in the built-in store, by **whole UTC days**: **Keep** deletes the days that ended before the limit and **Size cap** deletes the oldest day (of any tag) until the database fits, but **never the current UTC day**. The size counted is the data in the database file, not the free pages a delete leaves, and not the `-wal` file next to it. The space freed goes back to the disk after each pruning. They run when the node starts and every hour, and the strictest setting of the history nodes that share the file wins.
 - Every history node of the instance writes to the **same file**, `<userDir>/tessera-history.db`, through one connection. It runs in WAL mode (`tessera-history.db-wal` and `-shm` are next to it): another tool can read it while Node-RED writes. Back it up with the SQLite backup API or `sqlite3 tessera-history.db ".backup copy.db"`, not by copying the file alone while Node-RED runs.
@@ -155,6 +155,38 @@ GROUP BY hour;
 Do not write to the table from another tool unless you follow the same rules (`ts` in milliseconds, numbers as numbers, anything else as JSON), and never change the table or its indexes: the node would not find what it expects.
 
 The package ships the example **Tag history SQLite** (*Import → Examples → 04 HMI*): the same simulated PLC as *Tag history*, recorded with `sqlite`, and two range charts over it.
+
+### Move the built-in history
+
+`tessera-history-migrate` comes with the package and copies the day files of the built-in store (`<userDir>/tessera-history`) into the SQLite store, or into [another store](#write-a-store). The order below leaves **no gap and no duplicate**:
+
+1. Set **Store** to `sqlite` in every `tessera-history` node and deploy. From now on the new samples go to SQLite; the built-in folder is no longer written.
+2. In the Node-RED user directory, with Node-RED running or not, run:
+
+   ```sh
+   cd ~/.node-red
+   npx tessera-history-migrate
+   ```
+
+   ```text
+   Plant/Tank1_Level: 86400 samples
+   Plant/Pump1_Running: 12 samples
+
+   Copied 86412 samples of 2 tags into "sqlite".
+   ```
+
+3. Check the range charts, then delete `~/.node-red/tessera-history` (nothing prunes it once no node uses it).
+
+For each tag it copies only what is **older than the first sample SQLite already has**, newest day first, one transaction a day. Running it again copies nothing, and a run that stops halfway (a full disk) is finished by running it again. **Keep** and **Size cap** apply to what it copies at the next pruning (when the node starts and every hour): days older than **Keep** are deleted then.
+
+| Option | |
+| --- | --- |
+| `--user-dir <dir>` | The Node-RED user directory. Default `~/.node-red`. |
+| `--to <store>` | A store of the package. Default `sqlite`. |
+| `--store-module <file>` | A file whose `module.exports` is a store factory, `(options) => store` ([Write a store](#write-a-store)): a store of an extension package or one for your database. It gets `{ userDir }`. |
+| `--help` | The usage. |
+
+A tag whose name is longer than about 200 characters is kept by the built-in store under a hash, so its name is not known: it is reported as `skipped <folder>` and not copied. An error (an unknown store, a history folder it cannot read, a failed write) ends the run with exit code 1 and the reason: check that it printed *Copied …* before deleting anything. `--to` and `--store-module` are not used together.
 
 ## Write a store
 
