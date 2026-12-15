@@ -315,10 +315,18 @@ function cleanRows(list) {
       if (mode === 'periodic') return reject('the interval is not a number \u2265 1 (seconds)');
       interval = 10;
     }
+    // #299: its own Keep (days, blank = the node's) and how a long range is reduced
+    let keep = null;
+    if (!(r.keep == null || (typeof r.keep === 'string' && !r.keep.trim()))) {
+      keep = ruleNumber(r.keep, NaN);
+      if (!(keep > 0)) return reject('keep is not a number of days > 0');
+    }
+    const agg = typeof r.agg === 'string' && r.agg.trim() ? r.agg.trim() : 'minmax';
+    if (!historyStores.AGGS.includes(agg)) return reject(`unknown aggregation "${agg}"`);
     const key = `${prefix}:${tag}`;
     if (seen.has(key)) return reject(`a second row for ${tag}${prefix ? '*' : ''}`);
     seen.add(key);
-    rows.push({ tag, prefix, mode, deadband, interval });
+    rows.push({ tag, prefix, mode, deadband, interval, keep, agg });
   });
   return { rows, rejected };
 }
@@ -879,20 +887,32 @@ module.exports = function (RED) {
       has: (tag) => !!rowFor(tag),
       buffered: () => buf.length,
       flush,
-      // the store's own retention; for the built-in one also the size cap
+      aggOf: (tag) => (rowFor(tag) || {}).agg || 'minmax',
+      keepOf: (tag) => (rowFor(tag) ? rowFor(tag).keep || retentionDays : 0), // days, 0 = not recorded here
+      longest: Math.max(retentionDays, ...rows.map((r) => r.keep || 0)),
+      // the store's own retention; for the built-in one also the size cap. #299: a tag is kept for the longest Keep of
+      // the history nodes that record it (another node sharing the store must not cut it shorter), a tag no node records
+      // for this node's Keep; `before` is the earliest cutoff of all, so a store that does not know beforeOf keeps them
       prune: () =>
         (entry.lastPrune = Promise.resolve()
-          .then(() => store.prune && store.prune(Date.now() - retentionDays * DAY))
+          .then(() => {
+            if (!store.prune) return;
+            const now = Date.now();
+            const nodes = [...hub.history.values()];
+            const days = (tag) => Math.max(0, ...nodes.map((e) => e.keepOf(tag))) || retentionDays;
+            const before = now - Math.max(...nodes.map((e) => e.longest)) * DAY;
+            return store.prune(before, (tag) => now - days(tag) * DAY);
+          })
           .catch((err) => node.warn(`tessera-history: pruning failed: ${(err && err.message) || err}`))),
       // what a chart asks for (#267): the store's rows plus the samples of this tag still in the buffer (waiting for a
       // write or put back after a failed one). An in-flight write is waited for first; a sample the store also has is
       // not repeated (a write may start while the store reads).
-      async query(tag, from, to, points) {
+      async query(tag, from, to, points, agg) {
         while (busy) await busy;
         const mine = buf
           .filter((s) => s.tag === tag && s.ts >= from && s.ts <= to)
           .map((s) => [s.ts, s.value, s.quality]);
-        const rows = await store.query(tag, from, to, points);
+        const rows = await store.query(tag, from, to, points, agg);
         if (!Array.isArray(rows)) throw new TypeError('the store query must return an array of rows');
         if (!mine.length) return rows;
         const key = (r) => JSON.stringify([r[0], r[1], r[2]]);

@@ -25,8 +25,10 @@ One row per tag, in the *Data* set's **tag history** node.
 | **Mode** | `change` (default) records a sample when the value changes. `periodic` records the current value every *interval*. |
 | **Deadband** | `change` only. A number is recorded only when it moves **more than** this from the last recorded value; blank or `0` records every change. A value that is not a number records every change. |
 | **Interval** | `periodic` only: seconds, at least 1 (blank = 10). |
+| **Keep** | Days of history for the tags of this row; blank = the node's **Keep**. A row can keep more or less than the node: a fast tag a week, a counter two years. |
+| **Long ranges as** | How a chart over a long range gets these tags when there are more samples than it can draw: **min and max** of each interval (default, a spike survives), or one **average**, **minimum** or **maximum** per interval. See the [endpoint](#http-endpoint). |
 
-A tag matched by two rows uses the exact tag row, then the longest prefix, so one tag is never recorded twice. A row the editor outlines in red (no tag, a `*` that is not the final `/*`, unknown mode, deadband below 0, interval below 1, a second row for the same tag) is ignored at deploy, with a warning.
+A tag matched by two rows uses the exact tag row, then the longest prefix, so one tag is never recorded twice. A row the editor outlines in red (no tag, a `*` that is not the final `/*`, unknown mode, deadband below 0, interval below 1, a **Keep** that is not a number above 0, a second row for the same tag) is ignored at deploy, with a warning.
 
 The deadband is compared with the last value **recorded**, not the last one seen, so a slow ramp of small steps still produces samples.
 
@@ -34,7 +36,7 @@ On the node itself:
 
 | Field | Default | Meaning |
 |---|---|---|
-| **Keep** | 30 days | History older than this is deleted. |
+| **Keep** | 30 days | History older than this is deleted, for the tags whose row leaves its own **Keep** blank. |
 | **Size cap** | 500 MB | When the history folder is bigger than this, the oldest days go first. |
 | **Store** | `built-in` | The built-in store, `sqlite` ([below](#sqlite-store)) or the name an extension package registered ([below](#write-a-store)). |
 
@@ -59,13 +61,14 @@ It needs no dependency and no connection, works offline and survives restarts. I
 - One folder per tag, so reading one tag for a week opens only that tag's seven files.
 - `tag-id` is the tag name made safe for a file name: lowercase letters, digits, `_` and `-` as they are, a capital letter as `^` and its lowercase letter, anything else as `%xx` for each byte of its UTF-8. `PLC1/Tank1_Level` is `^p^l^c1%2f^tank1_^level`. A name whose id would pass 200 bytes (a file name is limited to 255) keeps a readable start, then `~` and the SHA-256 of the whole name. Two names never share an id, not even on a disk that ignores case.
 - Samples wait in memory and are **appended every 5 seconds, or at 500 samples, and when Node-RED stops**. A hard crash loses at most that buffer.
-- Retention and the size cap ([below](#retention-and-the-size-cap)) run **when Node-RED starts and every hour** and delete **whole day files** only, so no file is ever rewritten. Several history nodes share the folder: the strictest setting wins. If two history nodes record the same tag, both write into the same file, so every line is duplicated: give a tag to one node.
+- Retention and the size cap ([below](#retention-and-the-size-cap)) run **when Node-RED starts and every hour** and delete **whole day files** only, so no file is ever rewritten. Several history nodes share the folder: the smallest **Size cap** wins, and a tag is kept for the longest **Keep** of the nodes that record it. If two history nodes record the same tag, both write into the same file, so every line is duplicated: give a tag to one node.
 
 ### Retention and the size cap
 
 Both are done by the store, once when Node-RED starts and then every hour, with the **Keep** and **Size cap** of the node (a blank, zero or negative number uses the default: 30 days, 500 MB).
 
 - **Keep**: a day file is deleted when its whole UTC day ended before *now minus Keep*. With 7 days, yesterday's file stays until its day is 7 days old: you keep **at least** the days you asked for, up to one more.
+- **Keep of a row**: its tags are pruned by the row's days, the others by the node's. A tag recorded by two history nodes is kept for the **longer** Keep of the two; a tag no node records any more (old history), by the Keep of the node that prunes. The built-in and `sqlite` stores do it per tag; a store that does not know about it (an extension written before) gets the **longest** Keep for every tag, so it never deletes what a row keeps. A tag whose name is longer than about 200 characters is kept by the built-in store under a hash: it gets that longest Keep too. The size cap does not look at rows: the oldest day goes first, whatever its row keeps.
 - **Size cap**: while the total size of all the day files is over the cap, the **oldest day goes first, across every tag**, until it fits. The file of the **current UTC day is never deleted**, so today's history can pass the cap until midnight.
 - Only `<tag-id>/<YYYY-MM-DD>.jsonl` files in folders the store named itself are touched; anything else you put in `tessera-history/` is left alone. A tag whose last file is deleted loses its folder.
 - A deleted day is gone from the charts at once (they read the files), and it cannot be recovered: copy the folder if you need a backup, there is no other export format.
@@ -106,8 +109,9 @@ curl -G 'http://localhost:1880/tessera/history' \
 | `from`    | required, in milliseconds since the epoch                                                                                                |
 | `to`      | in milliseconds since the epoch, default now; `from` must not be after `to` and the range is at most 366 days                            |
 | `points`  | a whole number, at most 1000 per tag (also the default), at least 3 (smaller numbers are raised)                                         |
+| `agg`     | how a number tag is reduced: `minmax`, `avg`, `min` or `max`. Default: the **Long ranges as** of the tag's row                           |
 
-- Each tag answers `[ts, value, quality]` rows, oldest first. A **number** tag is reduced to at most `points` rows: the **minimum and maximum of each interval** are kept, so a spike survives, and so does the first `bad` or stale sample of an interval, so a gap does. The intervals span `from` to `to`, so ask for the range you will draw. A **state** tag (values that are not numbers) returns its **changes**: a row whose value and quality equal the row before it is left out. At most **10 000** rows of a tag come back; when there were more, the answer has `"truncated": ["<tag>", …]` listing the tags that were cut (it is left out when none was) and keeps the oldest rows, so ask for a shorter range. A tag with both kinds of value returns both, by time. The built-in store reads its files one line at a time while it reduces, so a long range does not need more memory than a short one. What is still in the node's memory buffer is included, also while the store is failing: the answer waits for a write in flight, then adds the samples of that tag the node still holds.
+- Each tag answers `[ts, value, quality]` rows, oldest first. A **number** tag is reduced to at most `points` rows: the **minimum and maximum of each interval** are kept, so a spike survives, and so does the first `bad` or stale sample of an interval, so a gap does. With `agg=avg`, `min` or `max` each interval gives **one** row (so there are twice as many intervals): `avg` at the mean time of its samples with their mean value (`uncertain` when one of them is), `min` or `max` the sample itself; the first `bad` or stale sample is kept as well. The intervals span `from` to `to`, so ask for the range you will draw. A **state** tag (values that are not numbers) returns its **changes**: a row whose value and quality equal the row before it is left out. At most **10 000** rows of a tag come back; when there were more, the answer has `"truncated": ["<tag>", …]` listing the tags that were cut (it is left out when none was) and keeps the oldest rows, so ask for a shorter range. A tag with both kinds of value returns both, by time. The built-in store reads its files one line at a time while it reduces, so a long range does not need more memory than a short one. What is still in the node's memory buffer is included, also while the store is failing: the answer waits for a write in flight, then adds the samples of that tag the node still holds.
 - Only tags that a history node records are answered. If **any** requested tag is not recorded, the whole request is a `404` with `{ "error", "unknown": [names] }` and nothing is read, so the route cannot be used to read other files. A tag recorded by two history nodes is answered by the **first node** that records it (the other one writes the same samples again, see above). A bad or missing parameter is a `400` with `{ "error" }`; a store that fails is a `500` with a short message (the cause is in the Node-RED log).
 - The route has the same access as the dashboard: none until the access rules of the dashboard arrive. Answers are never cached (`Cache-Control: no-store`).
 
@@ -122,7 +126,7 @@ The built-in store (a folder of day files) fits one machine and a few hundred ta
 - **Needs Node.js 22.13 or later.** (Node-RED 5 needs 22.9, so check your version: `node -v`.) On an older Node the node does not record: its status is red, *store: the sqlite store needs Node.js 22.13 or later (this is v20.x)*. Node may print an *ExperimentalWarning* for `node:sqlite` the first time it is used; it is harmless.
 - **To switch**, type `sqlite` in the **Store** field of the history node (it is offered in the list) and deploy. History already written by the built-in store stays in its folder: [copy it](#move-the-built-in-history) with `tessera-history-migrate`.
 - **Range charts** work as they do with any store: they ask `GET /<path>/history` for their range (`1h`, `8h`, `24h`, `7d` or a custom one), the store reduces it to the minimum and maximum of each interval while it reads the rows (memory does not grow with the range), and the chart keeps adding the live values.
-- **Retention and the size cap** work as in the built-in store, by **whole UTC days**: **Keep** deletes the days that ended before the limit and **Size cap** deletes the oldest day (of any tag) until the database fits, but **never the current UTC day**. The size counted is the data in the database file, not the free pages a delete leaves, and not the `-wal` file next to it. The space freed goes back to the disk after each pruning. They run when the node starts and every hour, and the strictest setting of the history nodes that share the file wins.
+- **Retention and the size cap** work as in the built-in store, by **whole UTC days**: **Keep** deletes the days that ended before the limit and **Size cap** deletes the oldest day (of any tag) until the database fits, but **never the current UTC day**. The size counted is the data in the database file, not the free pages a delete leaves, and not the `-wal` file next to it. The space freed goes back to the disk after each pruning. They run when the node starts and every hour, and with several history nodes on the file the smallest **Size cap** wins and a tag is kept for the longest **Keep** of the nodes that record it.
 - Every history node of the instance writes to the **same file**, `<userDir>/tessera-history.db`, through one connection. It runs in WAL mode (`tessera-history.db-wal` and `-shm` are next to it): another tool can read it while Node-RED writes. Back it up with the SQLite backup API or `sqlite3 tessera-history.db ".backup copy.db"`, not by copying the file alone while Node-RED runs.
 - What differs from the built-in store: all tags share one file (there is no folder per tag), a batch is written in **one transaction** (all of it or none of it), and a very long range of a dense tag is read in one go that blocks Node-RED for as long as the query takes (a few hundred ms for millions of rows). Use short ranges for tags recorded every second, or ask for fewer days. Pruning is synchronous too: the hourly prune, and above all the first one after lowering **Keep** or the **Size cap** on a large file, holds Node-RED while it deletes and gives the space back.
 
@@ -200,8 +204,8 @@ module.exports = function (RED) {
   registerHistoryStore('my-store', (options) => ({
     // options: { userDir, retentionDays, maxMB }
     write(samples) {},               // [{ tag, ts, value, quality }], batched; may return a promise
-    query(tag, from, to, points) {}, // → Promise<[ts, value, quality][]> in [from, to] ms, oldest first
-    prune(before) {},                // optional: delete what is older than `before` (ms)
+    query(tag, from, to, points, agg) {}, // → Promise<[ts, value, quality][]> in [from, to] ms, oldest first
+    prune(before, beforeOf) {},           // optional: delete what is older than `before` (ms)
   }));
 };
 ```
@@ -248,7 +252,8 @@ Install it, put `my-store` in the **Store** field of the history node and deploy
 - `name`: a lowercase letter, then lowercase letters, digits and dashes. `built-in` and `sqlite` are reserved; registering any other name again replaces it.
 - `write` throws or rejects when the store is down: the node keeps the batch and tries again ([above](#if-the-store-fails)).
 - `query` returns **at most `points` rows** for a numeric tag, reduced to the **minimum and maximum of each interval** (so a spike survives) plus the first `bad` or `stale` sample of it (so a gap does). A tag whose values are not numbers (a state) returns every change, unreduced.
-- `prune(before)` is called when the node starts and every hour with `now − Keep`. A store that keeps its own retention can leave it out. The size cap (**Size cap**, `maxMB` in the options) is the store's to apply, if it applies one.
+- `agg` (`minmax`, `avg`, `min` or `max`) is how the tag's row asks to reduce; a store that ignores it answers min and max, and the chart shows that.
+- `prune(before, beforeOf)` is called when the node starts and every hour with `now − Keep`. When rows have their own **Keep**, `before` is the earliest cutoff of all (the longest Keep) and `beforeOf(tag)` the cutoff of that tag: use it if you can, or prune by `before` and keep a little more. A store that keeps its own retention can leave it out. The size cap (**Size cap**, `maxMB` in the options) is the store's to apply, if it applies one.
 - A `query` is not obliged to reduce: whatever it returns goes through the same reduction as the built-in store's (at most `points` rows, minimum and maximum per interval, state changes, at most 10 000 of them), so every store answers the same way. A store that reduces in the database spares the transfer.
 - The samples of a tag still in the node's memory buffer are added to the answer: a store does not have to be up to date to the second.
 

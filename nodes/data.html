@@ -77,6 +77,9 @@
     if (mode !== 'change' && mode !== 'periodic') return 'unknown mode';
     if (!(num(r.deadband, 0) >= 0)) return 'the deadband is not a number \u2265 0';
     if (mode === 'periodic' && !(num(r.interval, 10) >= 1)) return 'the interval is not a number \u2265 1 (seconds)';
+    if (!(num(r.keep, 1) > 0)) return 'keep is not a number of days > 0';
+    const agg = typeof r.agg === 'string' && r.agg.trim() ? r.agg.trim() : 'minmax';
+    if (['minmax', 'avg', 'min', 'max'].indexOf(agg) < 0) return 'unknown aggregation';
     const key = prefix + ':' + name;
     if (seen[key]) return 'a second row for ' + tag;
     seen[key] = true;
@@ -436,6 +439,8 @@
             mode: r.find('.hist-mode').val(),
             deadband: r.find('.hist-deadband').val().trim(),
             interval: r.find('.hist-interval').val().trim(),
+            keep: r.find('.hist-keep').val().trim(),
+            agg: r.find('.hist-agg').val(),
           };
         }).get();
       };
@@ -466,6 +471,13 @@
           mode.val(r.mode || 'change');
           $('<input type="text" class="hist-deadband" placeholder="deadband" style="width:80px" title="Change mode: record only when the value moves more than this (blank = every change)">').val(r.deadband == null ? '' : r.deadband).appendTo(l1);
           $('<input type="text" class="hist-interval" placeholder="s" style="width:60px" title="Periodic mode: seconds between samples (at least 1, blank = 10)">').val(r.interval == null ? '' : r.interval).appendTo(l1);
+          const l2 = $('<div style="display:flex; gap:6px; align-items:center; margin-top:4px">').appendTo(row);
+          $('<span style="opacity:.7">keep</span>').appendTo(l2);
+          $('<input type="text" class="hist-keep" placeholder="node" style="width:60px" title="Days of history for these tags (blank = the node\'s Keep)">').val(r.keep == null ? '' : r.keep).appendTo(l2);
+          $('<span style="opacity:.7">days · long ranges as</span>').appendTo(l2);
+          const agg = $('<select class="hist-agg" style="width:110px" title="How a chart over a long range reduces these tags">').appendTo(l2);
+          [['minmax', 'min and max'], ['avg', 'average'], ['min', 'minimum'], ['max', 'maximum']].forEach(function (a) { $('<option>').val(a[0]).text(a[1]).appendTo(agg); });
+          agg.val(r.agg || 'minmax');
           row.on('input change', mark);
           tagField(id);
         },
@@ -486,8 +498,10 @@
           mode: r.find('.hist-mode').val(),
           deadband: r.find('.hist-deadband').val().trim(),
           interval: r.find('.hist-interval').val().trim(),
+          keep: r.find('.hist-keep').val().trim(),
+          agg: r.find('.hist-agg').val(),
         };
-        if (row.tag || row.deadband || row.interval) rows.push(row);
+        if (row.tag || row.deadband || row.interval || row.keep) rows.push(row);
       });
       this.rows = rows;
     },
@@ -927,7 +941,7 @@
 
 <script type="text/html" data-template-name="tessera-history">
   <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name" placeholder="tag history"></div>
-  <div class="form-row"><label>Tags</label><span style="opacity:.7">one row per tag or <code>prefix/*</code>: mode · deadband · interval (s)</span></div>
+  <div class="form-row"><label>Tags</label><span style="opacity:.7">one row per tag or <code>prefix/*</code>: mode · deadband · interval (s), then keep (days) and how long ranges are reduced</span></div>
   <div class="form-row node-input-rows-row"><ol id="node-input-rows-list"></ol></div>
   <div class="form-tips">The <b>deadband</b> is for <code>change</code> rows, the <b>interval</b> for <code>periodic</code> ones. A row outlined in red is ignored at deploy.</div>
   <div class="form-row"><label for="node-input-retention">Keep</label><input type="number" id="node-input-retention" style="width:90px" min="1"> <span style="opacity:.7">days</span></div>
@@ -944,11 +958,13 @@
     <li><b>Mode</b>: <code>change</code> (default) records a sample when the value changes; <code>periodic</code> records the current value every <b>interval</b> seconds.</li>
     <li><b>Deadband</b> (<code>change</code>): a number is recorded only when it moves more than this from the last recorded one; blank or 0 records every change. A value that is not a number records every change.</li>
     <li><b>Interval</b> (<code>periodic</code>): seconds, at least 1; blank = 10.</li>
+    <li><b>Keep</b>: days of history for the tags of this row; blank = the node's <b>Keep</b>. A row can keep more or less than the node.</li>
+    <li><b>Long ranges as</b>: how a chart over a long range gets the tag when there are more samples than points: <i>min and max</i> of each interval (default, a spike survives), or one <i>average</i>, <i>minimum</i> or <i>maximum</i> per interval. A bad or stale period is kept either way. <code>GET /&lt;path&gt;/history?agg=</code> can ask for another one.</li>
   </ul>
   <p>Each sample is <code>[ts, value, quality]</code>. A period in which the tag is <code>bad</code> or stale (<i>No data</i>) is recorded as a sample with that quality (<code>bad</code> or <code>stale</code>), so a trend can show the gap. A row the editor outlines in red is ignored when the flow is deployed, with a warning.</p>
   <h3>Storage</h3>
   <ul>
-    <li><b>Keep</b>: days of history, 30 by default. <b>Size cap</b>: MB for the whole history folder, 500 by default; when it is full the oldest days go first, but never a file of the current UTC day. Both delete whole day files, when the node starts and every hour. History nodes share one folder: the strictest setting wins. Two history nodes that record the same tag write every sample twice.</li>
+    <li><b>Keep</b>: days of history, 30 by default, for the tags whose row leaves its own <b>Keep</b> blank. <b>Size cap</b>: MB for the whole history folder, 500 by default; when it is full the oldest days go first, but never a file of the current UTC day. Both delete whole day files, when the node starts and every hour. History nodes share one folder: the smallest <b>Size cap</b> wins, and a tag is kept for the longest <b>Keep</b> of the nodes that record it. Two history nodes that record the same tag write every sample twice.</li>
     <li><b>Store</b>: <code>built-in</code> (default), <code>sqlite</code> or the name an extension package registered with <code>registerHistoryStore</code>.</li>
   </ul>
   <p>The built-in store writes <code>&lt;userDir&gt;/tessera-history/&lt;tag-id&gt;/&lt;YYYY-MM-DD&gt;.jsonl</code>, one <code>[ts, value, quality]</code> per line, UTC days. Samples are written every 5 seconds, at 500 samples, and when Node-RED stops; a hard crash loses at most that buffer. It is not meant for thousands of tags faster than once a second: use <code>sqlite</code> or an adapter for that.</p>

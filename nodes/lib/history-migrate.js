@@ -7,30 +7,10 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { tagId } = require('./history-store');
+const { tagName } = require('./history-store');
 
 const DAY = 864e5;
 const DAY_FILE = /^(\d{4}-\d{2}-\d{2})\.jsonl$/;
-
-// A folder name back to its tag name (the inverse of tagId), or null: a long name kept only as a hash, or not ours
-function tagName(id) {
-  if (id.includes('~')) return null;
-  const bytes = [];
-  for (let i = 0; i < id.length; i++) {
-    const ch = id[i];
-    if (ch === '^' && /[a-z]/.test(id[i + 1] || '')) bytes.push(...Buffer.from(id[++i].toUpperCase()));
-    else if (ch === '%' && /^[0-9a-f]{2}$/.test(id.slice(i + 1, i + 3))) {
-      bytes.push(parseInt(id.slice(i + 1, i + 3), 16));
-      i += 2;
-    } else bytes.push(...Buffer.from(ch));
-  }
-  const name = Buffer.from(bytes).toString('utf8');
-  try {
-    return tagId(name) === id ? name : null;
-  } catch {
-    return null;
-  }
-}
 
 const dayOf = (file) => {
   const m = DAY_FILE.exec(file);
@@ -100,4 +80,4 @@ async function migrate({ userDir, store, onTag = () => {} }) {
   return report;
 }
 
-module.exports = { migrate, tagName };
+module.exports = { migrate };
