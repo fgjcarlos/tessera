@@ -315,10 +315,18 @@ function cleanRows(list) {
       if (mode === 'periodic') return reject('the interval is not a number \u2265 1 (seconds)');
       interval = 10;
     }
+    // #299: its own Keep (days, blank = the node's) and how a long range is reduced
+    let keep = null;
+    if (!(r.keep == null || (typeof r.keep === 'string' && !r.keep.trim()))) {
+      keep = ruleNumber(r.keep, NaN);
+      if (!(keep > 0)) return reject('keep is not a number of days > 0');
+    }
+    const agg = typeof r.agg === 'string' && r.agg.trim() ? r.agg.trim() : 'minmax';
+    if (!historyStores.AGGS.includes(agg)) return reject(`unknown aggregation "${agg}"`);
     const key = `${prefix}:${tag}`;
     if (seen.has(key)) return reject(`a second row for ${tag}${prefix ? '*' : ''}`);
     seen.add(key);
-    rows.push({ tag, prefix, mode, deadband, interval });
+    rows.push({ tag, prefix, mode, deadband, interval, keep, agg });
   });
   return { rows, rejected };
 }
@@ -879,20 +887,28 @@ module.exports = function (RED) {
       has: (tag) => !!rowFor(tag),
       buffered: () => buf.length,
       flush,
-      // the store's own retention; for the built-in one also the size cap
+      aggOf: (tag) => (rowFor(tag) || {}).agg || 'minmax',
+      // the store's own retention; for the built-in one also the size cap. #299: beforeOf(tag) is the cutoff of the
+      // tag's row Keep; `before` is the earliest of all, so a store that does not know beforeOf deletes nothing kept
       prune: () =>
         (entry.lastPrune = Promise.resolve()
-          .then(() => store.prune && store.prune(Date.now() - retentionDays * DAY))
+          .then(() => {
+            if (!store.prune) return;
+            const now = Date.now();
+            const cutoff = (row) => now - ((row && row.keep) || retentionDays) * DAY;
+            const before = Math.min(cutoff(null), ...rows.map(cutoff));
+            return store.prune(before, (tag) => cutoff(rowFor(tag)));
+          })
           .catch((err) => node.warn(`tessera-history: pruning failed: ${(err && err.message) || err}`))),
       // what a chart asks for (#267): the store's rows plus the samples of this tag still in the buffer (waiting for a
       // write or put back after a failed one). An in-flight write is waited for first; a sample the store also has is
       // not repeated (a write may start while the store reads).
-      async query(tag, from, to, points) {
+      async query(tag, from, to, points, agg) {
         while (busy) await busy;
         const mine = buf
           .filter((s) => s.tag === tag && s.ts >= from && s.ts <= to)
           .map((s) => [s.ts, s.value, s.quality]);
-        const rows = await store.query(tag, from, to, points);
+        const rows = await store.query(tag, from, to, points, agg);
         if (!Array.isArray(rows)) throw new TypeError('the store query must return an array of rows');
         if (!mine.length) return rows;
         const key = (r) => JSON.stringify([r[0], r[1], r[2]]);

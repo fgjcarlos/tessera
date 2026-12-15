@@ -98,25 +98,36 @@ function createSqlite({ userDir, maxMB } = {}, loadSqlite = load) {
     // The rows go through the reducer as they are read (iterate), so memory is O(points) however long the range.
     // shortcut: the read is synchronous (DatabaseSync): a very long range of a dense tag holds the event loop for as
     // long as the query takes; upgrade to a worker thread when that shows.
-    async query(tag, from, to, points) {
+    async query(tag, from, to, points, agg) {
       if (!Number.isFinite(from) || !Number.isFinite(to)) throw new TypeError('history: from and to are numbers (ms)');
-      const reducer = createReducer(from, to, points);
+      const reducer = createReducer(from, to, points, agg);
       for (const r of select.iterate(tag, from, to)) reducer.add([r.ts, decode(r.value), r.quality]);
       return reducer.result();
     },
 
     // Retention in whole UTC days, like the built-in store (the day of `before` stays whole), then the size cap: the
     // oldest day of any tag goes first, never the current UTC day. Freed pages go back to the disk at the end.
-    prune(before) {
+    // #299: with beforeOf, each tag by its own cutoff.
+    prune(before, beforeOf) {
       const today = Math.floor(Date.now() / DAY) * DAY;
+      const day = (ts) => Math.min(today, Math.floor(ts / DAY) * DAY);
       const cut = (ts) => db.prepare('DELETE FROM samples WHERE ts < ?').run(ts).changes;
-      let deleted = cut(Math.min(today, Math.floor(before / DAY) * DAY));
+      let deleted = 0;
+      if (typeof beforeOf !== 'function') deleted = cut(day(before));
+      else {
+        const cutTag = db.prepare('DELETE FROM samples WHERE tag = ? AND ts < ?');
+        for (const { tag } of db.prepare('SELECT DISTINCT tag FROM samples').all()) {
+          const own = beforeOf(tag);
+          const ts = day(Number.isFinite(own) ? own : before);
+          if (Number.isFinite(ts)) deleted += cutTag.run(tag, ts).changes;
+        }
+      }
       while (used() > maxBytes) {
         // numeric ts only: a text ts another tool wrote would give NaN and never be cut (an endless loop)
         const oldest = db.prepare("SELECT MIN(ts) ts FROM samples WHERE typeof(ts) IN ('integer', 'real')").get().ts;
-        const day = Number.isFinite(oldest) ? Math.floor(oldest / DAY) * DAY : today;
-        if (!(day < today)) break;
-        deleted += cut(day + DAY);
+        const first = Number.isFinite(oldest) ? Math.floor(oldest / DAY) * DAY : today;
+        if (!(first < today)) break;
+        deleted += cut(first + DAY);
       }
       if (deleted) db.exec('PRAGMA incremental_vacuum');
     },

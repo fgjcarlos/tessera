@@ -225,10 +225,10 @@ test('cleanRows: tag or prefix/*, mode, deadband, interval with defaults', () =>
   ]);
   assert.deepEqual(rejected, []);
   assert.deepEqual(rows, [
-    { tag: 'PLC1/Level', prefix: false, mode: 'change', deadband: 0.5, interval: 10 },
-    { tag: 'PLC2/', prefix: true, mode: 'change', deadband: 0, interval: 10 },
-    { tag: 'PLC1/Temp', prefix: false, mode: 'periodic', deadband: 0, interval: 30 },
-    { tag: 'PLC1/Flow', prefix: false, mode: 'periodic', deadband: 0, interval: 10 },
+    { tag: 'PLC1/Level', prefix: false, mode: 'change', deadband: 0.5, interval: 10, keep: null, agg: 'minmax' },
+    { tag: 'PLC2/', prefix: true, mode: 'change', deadband: 0, interval: 10, keep: null, agg: 'minmax' },
+    { tag: 'PLC1/Temp', prefix: false, mode: 'periodic', deadband: 0, interval: 30, keep: null, agg: 'minmax' },
+    { tag: 'PLC1/Flow', prefix: false, mode: 'periodic', deadband: 0, interval: 10, keep: null, agg: 'minmax' },
   ]);
 });
 
@@ -1570,6 +1570,154 @@ test('built-in query: an unreadable day file rejects; a file pruned meanwhile is
       fs.promises.readdir = readdir;
     }
   } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// ================================================================== per tag: Keep and aggregation (#299)
+test('cleanRows: keep (days, blank = the node Keep) and agg (minmax by default, avg, min, max) per row', () => {
+  const { rows, rejected } = cleanRows([
+    { tag: 'K/a', keep: '7', agg: 'avg' },
+    { tag: 'K/b', keep: ' ', agg: '' },
+    { tag: 'K/c', keep: 365, agg: 'max' },
+    { tag: 'K/d', agg: 'min' },
+    { tag: 'K/e', keep: '0' },
+    { tag: 'K/f', keep: 'x' },
+    { tag: 'K/g', agg: 'median' },
+  ]);
+  assert.deepEqual(
+    rows.map((r) => [r.tag, r.keep, r.agg]),
+    [
+      ['K/a', 7, 'avg'],
+      ['K/b', null, 'minmax'],
+      ['K/c', 365, 'max'],
+      ['K/d', null, 'min'],
+    ],
+  );
+  assert.deepEqual(
+    rejected.map((r) => [r.row, r.reason]),
+    [
+      [5, 'keep is not a number of days > 0'],
+      [6, 'keep is not a number of days > 0'],
+      [7, 'unknown aggregation "median"'],
+    ],
+  );
+});
+
+test('reduce with agg: avg, min or max give one row per interval (a gap still survives); minmax is the default', () => {
+  const rows = Array.from({ length: 1000 }, (_, i) => [i * 1000, i, 'good']);
+  rows[150] = [150000, 0, 'bad'];
+  const reduce = (agg) => store.reduce(rows, 0, 999000, 10, agg);
+  // 10 points: 5 intervals of 199.8 s, one value row each (and the first bad row of its interval)
+  const avg = reduce('avg');
+  assert.equal(avg.length, 6);
+  const first = rows.slice(0, 200).filter((r) => r[2] !== 'bad');
+  const mean = (k) => first.reduce((n, r) => n + r[k], 0) / first.length;
+  assert.deepEqual(avg[0], [Math.round(mean(0)), mean(1), 'good']);
+  assert.deepEqual(avg[1], [150000, 0, 'bad']);
+  assert.deepEqual(reduce('min')[0], [0, 0, 'good']);
+  assert.deepEqual(reduce('max').slice(0, 2), [
+    [150000, 0, 'bad'],
+    [199000, 199, 'good'],
+  ]);
+  assert.equal(reduce('min').length, 6);
+  assert.deepEqual(reduce('minmax'), store.reduce(rows, 0, 999000, 10));
+  // an uncertain sample in an interval makes its average uncertain; fewer rows than points stay as stored
+  const some = rows.map((r, i) => (i === 3 ? [r[0], r[1], 'uncertain'] : r));
+  assert.equal(store.reduce(some, 0, 999000, 10, 'avg')[0][2], 'uncertain');
+  assert.equal(store.reduce(rows, 0, 999000, 5000, 'avg').length, 1000);
+});
+
+test('history route: agg comes from the row, ?agg= overrides it, a bad one is a 400; the store is asked with it', () =>
+  scene(async (dir) => {
+    const asked = [];
+    store.registerHistoryStore('agg-store', (o) => {
+      const s = store.getHistoryStore('built-in')(o);
+      return { write: s.write, query: (...a) => (asked.push(a[4]), s.query(...a)) };
+    });
+    const n = history({
+      rows: [
+        { tag: 'AG/avg', agg: 'avg' },
+        { tag: 'AG/*', mode: 'change' },
+      ],
+      store: 'agg-store',
+    });
+    await builtIn(dir).write([...rowsOf('AG/avg', 1000, (i) => i), ...rowsOf('AG/env', 1000, (i) => i)]);
+    const q = (t, extra = '') => get(`/tessera/history?tag=${t}&${range('&points=10' + extra, 1000e3)}`);
+    assert.equal((await q('AG/avg')).body.tags['AG/avg'].length, 5); // one row per interval
+    assert.equal((await q('AG/env')).body.tags['AG/env'].length, 6); // min and max of 3 intervals
+    assert.equal((await q('AG/env', '&agg=max')).body.tags['AG/env'].length, 5);
+    assert.deepEqual(asked, ['avg', 'minmax', 'max']);
+    const bad = await q('AG/env', '&agg=median');
+    assert.equal(bad.status, 400);
+    assert.deepEqual(bad.body, { error: 'agg: minmax, avg, min or max' });
+    await close(n);
+  }));
+
+test('built-in prune(before, beforeOf): each tag by its own cutoff; a hashed name or no beforeOf uses before', () =>
+  scene(async (dir) => {
+    const s = builtIn(dir);
+    const long = 'L/'.padEnd(300, 'x');
+    const a10 = seedDay(dir, 'KP/a', T0 - 10 * DAY, 10);
+    const a3 = seedDay(dir, 'KP/a', T0 - 3 * DAY, 10);
+    const b40 = seedDay(dir, 'KP/b', T0 - 40 * DAY, 10);
+    const l40 = seedDay(dir, long, T0 - 40 * DAY, 10);
+    const cut = { 'KP/a': T0 - 5 * DAY, 'KP/b': T0 - 60 * DAY };
+    await s.prune(T0 - 60 * DAY, (t) => cut[t]);
+    assert.deepEqual(
+      [a10, a3, b40, l40].map((f) => fs.existsSync(f)),
+      [false, true, true, true],
+    );
+    await s.prune(T0 - 30 * DAY); // no beforeOf: every tag by before
+    assert.deepEqual(
+      [a3, b40, l40].map((f) => fs.existsSync(f)),
+      [true, false, false],
+    );
+  }));
+
+test('node: a row Keep prunes its tags by it; before is the earliest cutoff, so a store without beforeOf keeps them', () =>
+  scene(async () => {
+    const pruned = [];
+    store.registerHistoryStore('keep-store', () => ({
+      write() {},
+      query: async () => [],
+      prune: (before, beforeOf) => pruned.push([before, beforeOf]),
+    }));
+    const a = history({
+      rows: [
+        { tag: 'KN/short', keep: 2 },
+        { tag: 'KN/*', mode: 'change' },
+      ],
+      store: 'keep-store',
+      retention: 30,
+    });
+    await a.entry.lastPrune;
+    const [[before, beforeOf]] = pruned;
+    assert.equal(before, T0 - 30 * DAY);
+    assert.deepEqual(['KN/short', 'KN/other', 'Elsewhere'].map(beforeOf), [T0 - 2 * DAY, T0 - 30 * DAY, T0 - 30 * DAY]);
+    await close(a);
+    const b = history({ rows: [{ tag: 'KN/long', keep: 400 }], store: 'keep-store', retention: 30 });
+    await b.entry.lastPrune;
+    assert.equal(pruned[1][0], T0 - 400 * DAY);
+    await close(b);
+  }));
+
+test('sqlite prune(before, beforeOf): each tag by its own cutoff, whole UTC days', { skip: !hasSqlite }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tessera-keep-sqlite-'));
+  try {
+    const db = store.getHistoryStore('sqlite')({ userDir: dir, maxMB: 500 });
+    const s = (t, ts) => ({ tag: t, ts, value: 1, quality: 'good' });
+    const now = Date.now();
+    await db.write([s('a', now - 10 * DAY), s('a', now - 3 * DAY), s('b', now - 40 * DAY)]);
+    const cut = { a: now - 5 * DAY, b: now - 60 * DAY };
+    await db.prune(now - 60 * DAY, (t) => cut[t]);
+    const ts = async (t) => (await db.query(t, 0, now, 0)).map((r) => r[0]);
+    assert.deepEqual(await ts('a'), [now - 3 * DAY]);
+    assert.deepEqual(await ts('b'), [now - 40 * DAY]);
+    await db.prune(now - 30 * DAY);
+    assert.deepEqual(await ts('b'), []);
+  } finally {
+    require('../nodes/lib/history-sqlite.js').closeAll();
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });

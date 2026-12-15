@@ -11,7 +11,7 @@ const { isDeepStrictEqual } = require('util');
 const fs = require('fs');
 const { WebSocketServer } = require('ws');
 const serveStatic = require('serve-static');
-const { reduce: reduceRows } = require('./history-store');
+const { reduce: reduceRows, AGGS } = require('./history-store');
 // Generated from ui/src/lib/rules.js (ui/scripts/build-shared.mjs).
 const rules = require('./shared/rules');
 const { withBrandVersion } = require('./brand');
@@ -724,6 +724,7 @@ function init(RED) {
         const asked = q.points === undefined ? HISTORY_MAX_POINTS : ms(q.points);
         if (asked !== asked) return fail(400, 'points: a whole number');
         const points = Math.min(HISTORY_MAX_POINTS, Math.max(3, asked)); // the store reduces to 3 rows at the least
+        if (q.agg !== undefined && !AGGS.includes(q.agg)) return fail(400, 'agg: minmax, avg, min or max');
         try {
           // the first node that records a tag answers for it; a tag no node records fails the request before any read
           const owners = wanted.map((name) => [...hub.history.values()].find((e) => e.has(name)));
@@ -733,7 +734,8 @@ function init(RED) {
           const truncated = [];
           for (const [i, name] of wanted.entries()) {
             // one tag at a time: a request never fans out into 50 reads of the same disk
-            const rows = reduceRows(await owners[i].query(name, from, to, points), from, to, points);
+            const agg = q.agg ?? owners[i].aggOf?.(name) ?? 'minmax'; // #299: the row's, unless asked
+            const rows = reduceRows(await owners[i].query(name, from, to, points, agg), from, to, points, agg);
             tags[name] = rows;
             if (rows.truncated) truncated.push(name);
           }
