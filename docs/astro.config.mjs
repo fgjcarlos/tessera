@@ -40,6 +40,7 @@ export default defineConfig({
             { label: 'Messages', slug: 'concepts/messages' },
             { label: 'Layout', slug: 'concepts/layout' },
             { label: 'Theming', slug: 'concepts/theming' },
+            { label: 'What Tessera is not', slug: 'what-tessera-is-not' },
           ],
         },
         { label: 'Components', items: [{ autogenerate: { directory: 'components' } }] },
