@@ -207,3 +207,44 @@ test('CLI: --help prints the usage, exit 0', () => {
   assert.equal(r.status, 0);
   assert.match(r.stdout, /^Usage: tessera-history-migrate/);
 });
+
+test('a history folder that cannot be read is an error, not an empty history', async () => {
+  const dir = tmp();
+  fs.writeFileSync(path.join(dir, 'tessera-history'), 'not a folder');
+  await assert.rejects(migrate({ userDir: dir, store: memory() }), { code: 'ENOTDIR' });
+});
+
+test('into the real sqlite store with samples already in it: only what is older is copied', live, async () => {
+  const dir = tmp();
+  const samples = await seed(dir);
+  const db = historyStore.getHistoryStore('sqlite')({ userDir: dir });
+  await db.write([sample('Plant/Tank1 Level', T0 - DAY + 1000, 11), sample('Pump Ñ', T0 - 2 * DAY + 2000, true)]);
+  await migrate({ userDir: dir, store: db });
+  const all = (tag) => db.query(tag, 0, T0 + DAY, 0);
+  assert.deepEqual(
+    (await all('Plant/Tank1 Level')).map((r) => r[0]),
+    samples
+      .filter((s) => s.tag === 'Plant/Tank1 Level' && s.ts <= T0 - DAY + 1000)
+      .map((s) => s.ts)
+      .sort((a, b) => a - b),
+  );
+  assert.deepEqual(
+    (await all('Pump Ñ')).map((r) => r[0]),
+    samples
+      .filter((s) => s.tag === 'Pump Ñ' && s.ts <= T0 - 2 * DAY + 2000)
+      .map((s) => s.ts)
+      .sort((a, b) => a - b),
+  );
+});
+
+test('CLI: --to and --store-module together, or an option named like an Object property, is an error', () => {
+  for (const [args, message] of [
+    [['--to', 'sqlite', '--store-module', 'x.js'], /--to and --store-module cannot be used together/],
+    [['--constructor', 'x'], /unknown option --constructor/],
+  ]) {
+    const r = run(...args);
+    assert.equal(r.status, 1);
+    assert.equal(r.stdout, '');
+    assert.match(r.stderr, message);
+  }
+});

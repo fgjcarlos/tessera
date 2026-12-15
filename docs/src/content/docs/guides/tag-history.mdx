@@ -186,7 +186,7 @@ For each tag it copies only what is **older than the first sample SQLite already
 | `--store-module <file>` | A file whose `module.exports` is a store factory, `(options) => store` ([Write a store](#write-a-store)): a store of an extension package or one for your database. It gets `{ userDir }`. |
 | `--help` | The usage. |
 
-A tag whose name is longer than about 200 characters is kept by the built-in store under a hash, so its name is not known: it is reported as `skipped <folder>` and not copied. An error (an unknown store, a failed write) ends the run with exit code 1 and the reason.
+A tag whose name is longer than about 200 characters is kept by the built-in store under a hash, so its name is not known: it is reported as `skipped <folder>` and not copied. An error (an unknown store, a history folder it cannot read, a failed write) ends the run with exit code 1 and the reason: check that it printed *Copied …* before deleting anything. `--to` and `--store-module` are not used together.
 
 ## Write a store
 

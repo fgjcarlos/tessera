@@ -37,7 +37,12 @@ const dayOf = (file) => {
   const t = m ? Date.parse(m[1]) : NaN;
   return Number.isFinite(t) && `${new Date(t).toISOString().slice(0, 10)}.jsonl` === file ? t : NaN;
 };
-const ls = (dir) => fs.promises.readdir(dir, { withFileTypes: true }).catch(() => []);
+// only a missing folder is empty: one that cannot be read fails the run (a "0 copied" would invite deleting it)
+const ls = (dir) =>
+  fs.promises.readdir(dir, { withFileTypes: true }).catch((err) => {
+    if (err.code === 'ENOENT') return [];
+    throw err;
+  });
 
 /**
  * `store`: what a store factory returns (`write`, `query`). `onTag(name, copied)` is called after each tag.
@@ -60,7 +65,8 @@ async function migrate({ userDir, store, onTag = () => {} }) {
     if (!days.length) continue;
     report.tags++;
 
-    // the first sample the store has, looked for day by day over the days the built-in store holds
+    // the first sample the store has, looked for day by day over the days the built-in store holds (one query of the
+    // whole span could be large); points 0 = the rows as stored, so rows[0] is the earliest
     let cutoff = Infinity;
     for (let day = days[0]; day <= days[days.length - 1]; day += DAY) {
       const rows = await store.query(tag, day, day + DAY - 1, 0);

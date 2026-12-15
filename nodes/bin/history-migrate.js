@@ -34,10 +34,12 @@ for (let i = 0; i < args.length; i++) {
     process.stdout.write(USAGE);
     process.exit(0);
   }
-  if (!args[i].startsWith('--') || !(name in opts)) fail(`unknown option ${args[i]}`);
+  if (!args[i].startsWith('--') || !Object.hasOwn(opts, name)) fail(`unknown option ${args[i]}`);
   if (i + 1 >= args.length || args[i + 1].startsWith('--')) fail(`--${name} needs a value`);
   opts[name] = args[++i];
 }
+
+if (opts['store-module'] && args.includes('--to')) fail('--to and --store-module cannot be used together');
 
 async function main() {
   const userDir = path.resolve(opts['user-dir']);
