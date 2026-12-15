@@ -30,6 +30,9 @@
     "kiosk"
   ],
   "main": "nodes/lib/api.js",
+  "bin": {
+    "tessera-history-migrate": "nodes/bin/history-migrate.js"
+  },
   "exports": {
     ".": "./nodes/lib/api.js",
     "./package.json": "./package.json"
