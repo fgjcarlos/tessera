@@ -32,7 +32,9 @@
   import PagesPanel from './PagesPanel.svelte';
   import SettingsDialog from './SettingsDialog.svelte';
   import VersionsDialog from './VersionsDialog.svelte';
+  import ScheduleDialog from './ScheduleDialog.svelte';
   import { settings } from '../builder/settings-request.svelte.js';
+  import { schedules, openSchedules, closeSchedules } from '../builder/schedule-request.svelte.js';
   import { media } from '../lib/media-request.svelte.js';
   import { versions, openVersions, closeVersions } from '../lib/versions-request.svelte.js';
   import { previewBrand } from '../builder/brand-preview.svelte.js';
@@ -48,7 +50,7 @@
   let pagesBtn = $state();
   let helpBtn = $state();
   let restoreTo = null; // the control a surface opened from the More menu gives the focus back to
-  const SURFACES = new Set(['open-pages', 'open-settings', 'open-versions', 'help']);
+  const SURFACES = new Set(['open-pages', 'open-settings', 'open-versions', 'open-schedules', 'help']);
   const selected = $derived(layout.selected.filter((id) => widgets.some((w) => w.id === id)));
   const byId = $derived(Object.fromEntries(widgets.map((w) => [w.id, w])));
   const names = (ids) => ids.map((id) => byId[id]?.props?.label || byId[id]?.type || id);
@@ -257,22 +259,34 @@
   }
 
   // ---------------------------------------------------------------- the More menu (#196)
+  // Schedules (#296) is a rare action: it has no bar button (it would widen the bar and shift the rungs), only this
+  // entry in the Panels section, which it opens when the bar still shows every panel.
   const sections = $derived(
-    overflowSections(rung, {
-      count,
-      summary: count ? changeSummary() : 'No changes',
-      canApply: layout.linked && !layout.stale,
-      selection: selected.length,
-      pages,
-      page,
-      device: preview.device,
-      devices: DEVICES,
-      landscape: landscape(),
-      sample: sample.on,
-      canSettings: !!pg,
-      align: alignMenu,
-    }),
+    withSchedules(
+      overflowSections(rung, {
+        count,
+        summary: count ? changeSummary() : 'No changes',
+        canApply: layout.linked && !layout.stale,
+        selection: selected.length,
+        pages,
+        page,
+        device: preview.device,
+        devices: DEVICES,
+        landscape: landscape(),
+        sample: sample.on,
+        canSettings: !!pg,
+        align: alignMenu,
+      }),
+    ),
   );
+
+  function withSchedules(secs) {
+    const item = { id: 'open-schedules', label: 'Schedules…' };
+    const at = secs.findIndex((sec) => sec.id === 'panels');
+    if (at >= 0) return secs.map((sec, i) => (i === at ? { ...sec, items: [...sec.items, item] } : sec));
+    const after = secs.findIndex((sec) => sec.id === 'preview') + 1; // Panels sits right after Preview
+    return [...secs.slice(0, after), { id: 'panels', label: 'Panels', items: [item] }, ...secs.slice(after)];
+  }
 
   function closeOverflow(restore = false) {
     overflow = false;
@@ -292,6 +306,7 @@
     'open-pages': () => showPanel('pages'),
     'open-settings': () => showSettings(),
     'open-versions': () => showVersions(),
+    'open-schedules': () => showSchedules(),
     view: () => window.open(liveHref, 'tessera-live'),
     help: () => showPanel('help'),
     arrange: (it) => ARRANGE[it.group]?.[it.index]?.[2]?.(selected),
@@ -312,6 +327,7 @@
     panel = panel === name ? null : name;
     settings.open = false;
     closeVersions();
+    closeSchedules();
     overflow = false;
   }
   // From the More menu: a surface is opened (never toggled away), and the menu yields to it. The menu
@@ -320,6 +336,7 @@
     panel = name;
     settings.open = false;
     closeVersions();
+    closeSchedules();
     overflow = false;
   }
   function closePanel(name) {
@@ -332,18 +349,28 @@
     settings.open = true;
     panel = null;
     closeVersions();
+    closeSchedules();
     overflow = false;
   }
   function showVersions() {
     openVersions();
     settings.open = false;
     panel = null;
+    closeSchedules();
+    overflow = false;
+  }
+  function showSchedules() {
+    openSchedules();
+    settings.open = false;
+    panel = null;
+    closeVersions();
     overflow = false;
   }
   function toggleSettings() {
     settings.open = !settings.open;
     panel = null;
     closeVersions();
+    closeSchedules();
     overflow = false;
   }
   function closeSettings() {
@@ -359,6 +386,7 @@
 
   function onKey(e) {
     if (media.open || versions.open) return; // these dialogs own the keyboard while they are open
+    if (schedules.open) return;
     const t = e.target;
     const typing = t?.closest?.('input, textarea, select, [contenteditable="true"]');
     const mod = e.ctrlKey || e.metaKey;
@@ -436,6 +464,7 @@
 
 <!-- outside the toolbar: its transform would make this dialog's `fixed` relative to the toolbar -->
 {#if versions.open}<VersionsDialog />{/if}
+{#if schedules.open}<ScheduleDialog />{/if}
 
 <div class="toolbar-wrap bui" style:max-width={avail ? `${avail}px` : null}>
   {#if panel === 'pages'}

@@ -80,7 +80,7 @@ const APP_KEYS = [
 ];
 const hasWindow = typeof window !== 'undefined';
 // Must match BRIDGE in nodes/tessera.html (see the note there).
-export const BRIDGE = 35;
+export const BRIDGE = 36;
 const clone = (v) => JSON.parse(JSON.stringify(v));
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -1559,6 +1559,51 @@ export function apply(deploy = false) {
   });
 }
 
+// ------------------------------------------------------------ schedules (#296)
+// The `tessera-schedule` nodes as the editor has them (its `state.schedules`, sorted by name), and the answer to the
+// last `schedules` message (`reply`, read by the dialog's store to clear what was applied). The edits themselves are
+// drafts in builder/schedule-request.svelte.js: they leave only through applySchedules().
+export const scheduleBase = $state({ items: [], reply: null });
+let sentSchedules = [];
+let schedulesReplies = 0;
+
+/** Send the changed or new schedules ({ id, name, tag, tz, slots, exceptions }; `new:…` ids create nodes) as one edit. */
+export function applySchedules(items, deploy = false) {
+  if (!layout.linked || layout.stale || !items.length) return false;
+  sentSchedules = clone(items);
+  post({ type: 'schedules', appId: ui.app?.id, items: sentSchedules, deploy }); // the copy: a draft's proxies can't be cloned
+  return true;
+}
+
+function onSchedulesApplied(m) {
+  const sent = sentSchedules;
+  sentSchedules = [];
+  if (m.rejected || !m.count) {
+    flash(
+      m.rejected
+        ? `Node-RED rejected the schedules: ${String(m.rejected).slice(0, 200)}. Your changes are kept.`
+        : 'The Node-RED editor did not apply any schedule. Reload the editor (F5) and try again; your changes are kept.',
+      8000,
+    );
+    return;
+  }
+  const created = m.created ?? {};
+  // until the editor's fresh `state` arrives, show what was sent under its real ids
+  const items = scheduleBase.items.filter((s) => !sent.some((x) => (created[x.id] ?? x.id) === s.id));
+  for (const x of sent) items.push({ ...x, id: created[x.id] ?? x.id });
+  scheduleBase.items = items.sort((a, b) => String(a.name).localeCompare(String(b.name)));
+  scheduleBase.reply = { n: ++schedulesReplies, created, sent };
+  layout.undeployed = true;
+  if (m.deploying) deployingSince = Date.now();
+  if (hasBlocked(m)) flash(blockedText(m), 20000, true);
+  else
+    flash(
+      m.deploying
+        ? 'Schedules applied and deploying…'
+        : `Applied ${m.count} schedule${m.count === 1 ? '' : 's'} to Node-RED. Deploy to publish.`,
+    );
+}
+
 /** Talk to the editor again (after it was reloaded) without losing unapplied edits. */
 export function relink() {
   layout.relinking = true;
@@ -1601,6 +1646,7 @@ function onState(m) {
   if (unreadableLibrary[ui.app?.id]) notifyUnreadableLibrary();
   if (Array.isArray(m.types)) layout.types = m.types;
   layout.stale = m.bridge !== BRIDGE;
+  if (Array.isArray(m.schedules)) scheduleBase.items = m.schedules;
   if (layout.relinking) {
     // Only refresh what the editor has; the drafts keep the user's pending edits.
     layout.relinking = false;
@@ -1764,6 +1810,7 @@ if (layout.active && hasWindow) {
     if (!m || m.source !== 'tessera' || e.origin !== location.origin || e.source !== editor) return;
     if (m.type === 'state') onState(m);
     if (m.type === 'applied') onApplied(m);
+    if (m.type === 'schedules-applied') onSchedulesApplied(m);
     if (m.type === 'deployed') onDeployed(m);
     if (m.type === 'media') onMediaReply(m);
     if (m.type === 'tags') onTagsReply(m);

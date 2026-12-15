@@ -1,0 +1,16 @@
+[
+  { "id": "e2e_sbd_tab", "type": "tab", "label": "e2e schedule builder" },
+  {
+    "id": "e2e_sbd_a",
+    "type": "tessera-schedule",
+    "z": "e2e_sbd_tab",
+    "name": "e2e sbd Alpha",
+    "tag": "sbd.alpha",
+    "tz": "Europe/Madrid",
+    "slots": [{ "name": "Morning", "days": ["mon", "tue", "wed", "thu", "fri"], "start": "06:00", "end": "14:00" }],
+    "exceptions": [{ "from": "2026-12-25", "to": "", "start": "", "end": "", "name": "" }],
+    "x": 200,
+    "y": 100,
+    "wires": [[]]
+  }
+]

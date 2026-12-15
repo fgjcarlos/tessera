@@ -1,0 +1,29 @@
+[
+  { "id": "e2e_sb_tab", "type": "tab", "label": "e2e schedule bridge" },
+  {
+    "id": "e2e_sb_a",
+    "type": "tessera-schedule",
+    "z": "e2e_sb_tab",
+    "name": "e2e sb Alpha",
+    "tag": "sb.alpha",
+    "tz": "Europe/Madrid",
+    "slots": [{ "name": "Morning", "days": ["mon", "tue", "wed", "thu", "fri"], "start": "06:00", "end": "14:00" }],
+    "exceptions": [{ "from": "2026-12-25", "to": "", "start": "", "end": "", "name": "" }],
+    "x": 200,
+    "y": 100,
+    "wires": [[]]
+  },
+  {
+    "id": "e2e_sb_b",
+    "type": "tessera-schedule",
+    "z": "e2e_sb_tab",
+    "name": "e2e sb Beta",
+    "tag": "",
+    "tz": "",
+    "slots": [{ "name": "Night", "days": ["sat", "sun"], "start": "22:00", "end": "06:00" }],
+    "exceptions": [],
+    "x": 200,
+    "y": 160,
+    "wires": [[]]
+  }
+]
