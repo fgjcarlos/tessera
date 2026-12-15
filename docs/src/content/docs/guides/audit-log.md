@@ -6,7 +6,7 @@ description: "Who changed which widget, page or dashboard setting, and what it w
 Tessera keeps a record of **who changed what** in your dashboards. Every deploy that changes a widget, a page or a dashboard setting adds one entry with the user, the time and, for each node, the values before and after.
 
 :::caution[For traceability, not a validated system]
-The audit log is a plain append-only file with no cryptographic guarantee: anyone with access to the Node-RED machine can read, edit or delete it. Tessera is not a validated system and is not compliant with 21 CFR Part 11 or EU GMP Annex 11 on its own.
+The audit log is a plain append-only file with no cryptographic guarantee: anyone with access to the Node-RED machine can read, edit or delete it. Tessera is not a validated system and is not compliant with 21 CFR Part 11 or EU GMP Annex 11 on its own. See [what Tessera is not](/tessera/what-tessera-is-not/).
 :::
 
 ## When an entry is written
