@@ -850,3 +850,48 @@ test('adjust: the user who sent it, and the values are kept across a redeploy', 
     hub.clients.delete('aj-c1');
   }
 });
+
+test('adjust: the list gets the limit in force (cond), also in an active alarm; a cleared one keeps its own', async () => {
+  const n = rules({
+    id: 'aj-cond',
+    rules: [
+      { tag: 'AJ/C', when: '>', limit: 70, text: 'Level high', adjustable: true },
+      { tag: 'AJ/C', when: '>=', limit: 70, adjustable: true },
+      { tag: 'AJ/C', when: '>', limit: 10 },
+    ],
+  });
+  const shown = () => hub.alarmRules.get('aj-cond').state.active.map((a) => [a.id, a.text, a.cond]);
+  await adjust(n, { rule: 'AJ/C:>70', limit: 40 });
+  tag('AJ/C', 75);
+  assert.deepEqual(shown(), [
+    ['AJ/C:>70', 'Level high', 'AJ/C > 40'],
+    ['AJ/C:>=70', 'AJ/C >= 70', 'AJ/C >= 70'],
+    ['AJ/C:>10', 'AJ/C > 10', undefined], // not adjustable: as before
+  ]);
+  const { time } = hub.alarmRules.get('aj-cond').state.active[0];
+  await adjust(n, { rule: 'AJ/C:>70', limit: 50 }); // still up: the same occurrence, with the new limit
+  await adjust(n, { rule: 'AJ/C:>=70', limit: 60 });
+  assert.deepEqual(shown().slice(0, 2), [
+    ['AJ/C:>70', 'Level high', 'AJ/C > 50'],
+    ['AJ/C:>=70', 'AJ/C >= 60', 'AJ/C >= 60'],
+  ]);
+  assert.equal(hub.alarmRules.get('aj-cond').state.active[0].time, time);
+  assert.equal(states(n).filter((s) => s === 'raised').length, 3);
+  await adjust(n, { rule: 'AJ/C:>70', limit: 90 }); // clears it: it was raised with 50, not with 90
+  const a = hub.alarmRules.get('aj-cond').state.active[0];
+  assert.deepEqual([a.cleared, a.cond], [true, 'AJ/C > 50']);
+  await close(n, true);
+});
+
+test('adjust: a kept alarm whose rule is no longer adjustable loses the adjusted limit', async () => {
+  const row = { tag: 'AJ/N', when: '>', limit: 50 };
+  const n = rules({ id: 'aj-nocond', persist: 'yes', rules: [{ ...row, adjustable: true }] });
+  await adjust(n, { rule: 'AJ/N:>50', limit: 40 });
+  tag('AJ/N', 60);
+  assert.equal(hub.alarmRules.get('aj-nocond').state.active[0].text, 'AJ/N > 40');
+  await close(n);
+  const again = rules({ id: 'aj-nocond', persist: 'yes', rules: [row] });
+  const [a] = hub.alarmRules.get('aj-nocond').state.active;
+  assert.deepEqual([a.text, a.cond, a.cleared], ['AJ/N > 50', undefined, false]);
+  await close(again, true);
+});

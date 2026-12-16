@@ -201,7 +201,8 @@
         <div class="main">
           <span class="text">{a.kind ? `${kindOf(a.kind).label}: ${a.text}` : a.text}</span>
           <span class="meta">
-            <span class="id">{a.id}</span>
+            <!-- #322: a rule adjusted at runtime shows the limit in force; its id keeps the one of the editor -->
+            <span class="id" title={a.id}>{a.cond ?? a.id}</span>
             <span>{alarmTime(a.time)}</span>
             {#if a.kind === 'escalated'}
               <span>level {a.level}</span>
