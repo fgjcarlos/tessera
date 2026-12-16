@@ -1399,16 +1399,23 @@ module.exports = function (RED) {
     const { ids, rows } = w.state;
     const rowKey = typeof w.config.rowKey === 'string' ? w.config.rowKey.trim() : '';
     const keys = rowKey ? rows.map((r) => String(getCell(r, rowKey))) : [];
+    const moved = new Map(); // clientId → [{ from, id, column }]
     for (const [key, p] of w.pending) {
       if (ids.includes(p.id)) continue;
       const at = rowKey ? keys.indexOf(String(p.row)) : -1;
       if (at >= 0 && keys.indexOf(String(p.row), at + 1) < 0) {
+        if (!moved.has(p.clientId)) moved.set(p.clientId, []);
+        moved.get(p.clientId).push({ from: p.id, id: ids[at], column: p.column });
         p.id = ids[at];
         continue;
       }
       dropPending(w, key);
       editAnswer(w, p.clientId, { id: p.id, column: p.column, status: 'rejected', reason: 'The row is gone' });
     }
+    // #334: the browser that made a kept edit keys its pending marker by the row id: it is told the new one
+    for (const [clientId, list] of moved)
+      if (clientId)
+        hub.deliver({ _client: { id: clientId } }, { t: 'props', id: w.node.id, props: { pendingMoved: list } });
   }
   // msg.edit answers a pending edit (and is no data) only on a table that can be edited
   const isEditAnswer = (e) => {

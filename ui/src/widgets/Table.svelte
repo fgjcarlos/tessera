@@ -230,6 +230,20 @@
       if (claim.length) emit(w.id, 'resume', { cells: claim });
     });
   });
+  // #334: the flow replaced the rows and a pending edit followed its row (rowKey) to a new server id: the marker, the
+  // CSV and the edit guard follow it too
+  $effect(() => {
+    const list = p.pendingMoved;
+    if (!Array.isArray(list)) return;
+    untrack(() => {
+      for (const m of list) {
+        const from = keyOf(m.from, m.column);
+        if (cells[from]?.state !== 'pending') continue;
+        cells[keyOf(m.id, m.column)] = cells[from];
+        delete cells[from];
+      }
+    });
+  });
   // #290: the buttons' chunk loads when the table has actions; a click sends the row's server id and the action name
   let Actions = $state(null);
   $effect(() => {

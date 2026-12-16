@@ -520,6 +520,7 @@ test('S3: pending edits of rows that left the table are dropped (the editor is t
   await edit(ws, t, 0, 'qty', 11); // A1
   await edit(ws, t, 1, 'qty', 22); // B2
   assert.equal(widget(t).pending.size, 2);
+  const oldA1 = state(t).ids[0];
   // the flow replaces the rows: A1 is still there (same rowKey, a new server id), B2 is not
   t.emit(
     'input',
@@ -539,6 +540,11 @@ test('S3: pending edits of rows that left the table are dropped (the editor is t
     ['rejected', 'qty', 'The row is gone'],
   );
   assert.equal(results(other, t).length, 0, 'only the editor is told');
+  // #334: the editor is told the new id of its kept edit, so it keeps the marker (and the CSV, and the edit guard)
+  const moved = (c) => c.got.filter((m) => m.t === 'props' && m.id === t.id && m.props.pendingMoved);
+  await waitFor(() => moved(ws).length === 1);
+  assert.deepEqual(moved(ws)[0].props, { pendingMoved: [{ from: oldA1, id: state(t).ids[0], column: 'qty' }] });
+  assert.equal(moved(other).length, 0, 'only the editor is told the new id');
   await reply(t, { edit: 'confirm', payload: { row: 'A1', column: 'qty' } });
   await waitFor(() => results(ws, t).length === 2);
   assert.equal(results(ws, t)[1].status, 'saved');
