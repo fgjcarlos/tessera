@@ -17,7 +17,9 @@
     themeOf,
     stateTone,
     tagFor,
+    engineState,
   } from '../lib/equipment.js';
+  import Icon from '../lib/Icon.svelte';
   import EquipmentGlyph from '../lib/EquipmentGlyph.svelte';
   import EquipmentBar from '../lib/EquipmentBar.svelte';
   import EquipmentTrend from '../lib/EquipmentTrend.svelte';
@@ -30,7 +32,10 @@
   const title = $derived(p.label || prefix.split('/').pop() || table.label);
   // the tags by signal name
   const tags = $derived(Object.fromEntries(Object.keys(sigs).map((k) => [k, w.state?.tags?.[tagFor(p, k)]])));
-  const sum = $derived(summarize(p.kind, sigs, tags, table.primary));
+  // #332: the alarm engine's view (only with a Source): shelved signals stop counting, first-out and level marks
+  const eng = $derived(engineState(w.state?.alarms, p, sigs));
+  const sum = $derived(summarize(p.kind, sigs, tags, table.primary, eng?.shelved));
+  const shelvedNames = $derived(Object.keys(eng?.shelved ?? {}).map((k) => sigs[k].label));
   const prim = $derived(sigs[table.primary]);
   const pev = $derived(sum.evals[table.primary]);
   const alarm = $derived(sum.kind === 'alarm');
@@ -116,6 +121,17 @@
     <span class="state">{sum.text}{sum.count > 1 ? ` +${sum.count - 1}` : ''}</span>
     {#if alarm}
       <span class="pri" aria-label="Priority {sum.pri}" style:color={priFg(sum.pri)}>P{sum.pri}</span>
+    {/if}
+    {#if eng?.level}
+      <span class="lvl" title="Escalated to level {eng.level}" aria-label="Level {eng.level}">L{eng.level}</span>
+    {/if}
+    {#if eng?.firstOut}
+      <span class="mk first" title="First-out"><Icon name="flag" size={12} />First-out</span>
+    {/if}
+    {#if shelvedNames.length}
+      <span class="mk" title="Shelved: {shelvedNames.join(', ')}" aria-label="Shelved: {shelvedNames.join(', ')}">
+        <Icon name="bell-off" size={12} />
+      </span>
     {/if}
   </header>
   <div class="body">
@@ -232,6 +248,34 @@
     background: var(--c);
     font-size: 10.5px;
     font-weight: 700;
+  }
+  .lvl,
+  .mk {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 3px;
+    height: 20px;
+    padding: 0 6px;
+    border: 1px solid var(--line-strong);
+    border-radius: 999px;
+    font-size: 10.5px;
+    font-weight: 650;
+    color: var(--muted);
+  }
+  .lvl {
+    border-color: color-mix(in srgb, var(--alarm) 45%, transparent);
+    color: var(--alarm);
+  }
+  .mk.first {
+    border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+    background: color-mix(in srgb, var(--accent) 12%, transparent);
+    color: var(--accent);
+  }
+  .mk:not(.first) {
+    padding: 0 4px;
+    border-color: transparent;
+    color: var(--faint);
   }
   .body {
     display: flex;

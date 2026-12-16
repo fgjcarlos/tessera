@@ -1,0 +1,264 @@
+[
+  {
+    "id": "e2e_hae_tab",
+    "type": "tab",
+    "label": "e2e hmi alarm engine"
+  },
+  {
+    "id": "e2e_hae_page",
+    "type": "tessera-page",
+    "base": "base",
+    "title": "HMI alarm engine",
+    "path": "hmi-alarm-engine",
+    "order": 78,
+    "layout": "grid"
+  },
+  {
+    "id": "e2e_hae_tags",
+    "type": "tessera-tags",
+    "z": "e2e_hae_tab",
+    "name": "E2EAE",
+    "x": 420,
+    "y": 100,
+    "wires": []
+  },
+  {
+    "id": "e2e_hae_ok",
+    "type": "inject",
+    "z": "e2e_hae_tab",
+    "name": "normal",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "payload": "{\"T1/O2\":9.1,\"T2/O2\":9.1,\"Pump\":0}",
+    "payloadType": "json",
+    "x": 140,
+    "y": 100,
+    "wires": [["e2e_hae_tags"]]
+  },
+  {
+    "id": "e2e_hae_t1_low",
+    "type": "inject",
+    "z": "e2e_hae_tab",
+    "name": "T1 O2 5.8",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "payload": "{\"T1/O2\":5.8}",
+    "payloadType": "json",
+    "x": 140,
+    "y": 140,
+    "wires": [["e2e_hae_tags"]]
+  },
+  {
+    "id": "e2e_hae_t2_low",
+    "type": "inject",
+    "z": "e2e_hae_tab",
+    "name": "T2 O2 5.8",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "payload": "{\"T2/O2\":5.8}",
+    "payloadType": "json",
+    "x": 140,
+    "y": 180,
+    "wires": [["e2e_hae_tags"]]
+  },
+  {
+    "id": "e2e_hae_pump_alarm",
+    "type": "inject",
+    "z": "e2e_hae_tab",
+    "name": "Pump alarm",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "payload": "{\"Pump\":1}",
+    "payloadType": "json",
+    "x": 140,
+    "y": 220,
+    "wires": [["e2e_hae_tags"]]
+  },
+  {
+    "id": "e2e_hae_rules",
+    "type": "tessera-alarm-rules",
+    "z": "e2e_hae_tab",
+    "name": "E2E engine rules",
+    "topic": "",
+    "persist": "no",
+    "shelveRoles": "",
+    "shelveMax": "1",
+    "rules": [
+      {
+        "tag": "E2EAE/T1/O2",
+        "when": "<",
+        "limit": 6,
+        "deadband": 0,
+        "onDelay": 0,
+        "priority": 2,
+        "text": "E2E engine T1",
+        "group": "E2E engine"
+      },
+      {
+        "tag": "E2EAE/T2/O2",
+        "when": "<",
+        "limit": 6,
+        "deadband": 0,
+        "onDelay": 0,
+        "priority": 2,
+        "text": "E2E engine T2",
+        "group": "E2E engine"
+      },
+      {
+        "tag": "E2EAE/Pump",
+        "when": ">",
+        "limit": 0,
+        "deadband": 0,
+        "onDelay": 0,
+        "priority": 2,
+        "text": "E2E engine pump",
+        "group": "E2E engine"
+      }
+    ],
+    "x": 420,
+    "y": 160,
+    "wires": [[]],
+    "escalateP1": "",
+    "escalateP2": "0.1",
+    "escalateP3": "",
+    "escalateP4": ""
+  },
+  {
+    "id": "e2e_hae_t1",
+    "type": "tessera-equipment",
+    "z": "e2e_hae_tab",
+    "page": "e2e_hae_page",
+    "label": "T-1",
+    "kind": "culture-tank",
+    "prefix": "E2EAE/T1",
+    "source": "e2e_hae_rules",
+    "limits": {},
+    "topic": "",
+    "order": 0,
+    "col": 0,
+    "row": 0,
+    "width": 3,
+    "height": 2,
+    "region": "main",
+    "x": 560,
+    "y": 100,
+    "wires": [[]]
+  },
+  {
+    "id": "e2e_hae_t2",
+    "type": "tessera-equipment",
+    "z": "e2e_hae_tab",
+    "page": "e2e_hae_page",
+    "label": "T-2",
+    "kind": "culture-tank",
+    "prefix": "E2EAE/T2",
+    "source": "e2e_hae_rules",
+    "limits": {},
+    "topic": "",
+    "order": 1,
+    "col": 3,
+    "row": 0,
+    "width": 3,
+    "height": 2,
+    "region": "main",
+    "x": 560,
+    "y": 140,
+    "wires": [[]]
+  },
+  {
+    "id": "e2e_hae_syn",
+    "type": "tessera-synoptic",
+    "z": "e2e_hae_tab",
+    "page": "e2e_hae_page",
+    "label": "Plant",
+    "topic": "",
+    "source": "e2e_hae_rules",
+    "zoom": false,
+    "diagram": {
+      "v": 1,
+      "canvas": {
+        "w": 200,
+        "h": 140,
+        "grid": 10,
+        "theme": "isa101"
+      },
+      "items": [
+        {
+          "id": "feed",
+          "type": "symbol",
+          "sym": "core/pump",
+          "x": 60,
+          "y": 20,
+          "w": 80,
+          "h": 90,
+          "bind": {
+            "alarm": {
+              "tag": "E2EAE/Pump",
+              "rules": [
+                {
+                  "op": "ge",
+                  "v": 1,
+                  "set": {
+                    "color": "alarm-2"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "order": 2,
+    "col": 6,
+    "row": 0,
+    "width": 6,
+    "height": 3,
+    "region": "main",
+    "x": 560,
+    "y": 220,
+    "wires": [[]]
+  },
+  {
+    "id": "e2e_hae_list",
+    "type": "tessera-alarms",
+    "z": "e2e_hae_tab",
+    "name": "",
+    "page": "e2e_hae_page",
+    "order": 3,
+    "col": 0,
+    "row": 3,
+    "width": 12,
+    "height": 5,
+    "region": "main",
+    "label": "Engine list",
+    "source": "e2e_hae_rules",
+    "maxHistory": 20,
+    "x": 760,
+    "y": 100,
+    "wires": [[]]
+  }
+]

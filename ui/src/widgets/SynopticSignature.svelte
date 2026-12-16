@@ -4,7 +4,8 @@
   //   alarm   four segments, lit = urgency (P1 4 … P4 1); unacknowledged: solid and chasing, acknowledged: outlined, still
   //   bad     dashed empty rail   stale  fading dots   manual  solid rail and an M   locked  solid rail with end stops
   //   fault   solid red rail, an octagon ✖ badge on the corner and the word (the contour and tint are tokens.css)
-  let { kind, pri = 0, unack = false, stale = false, x, y, w, h, style = '' } = $props();
+  //   #332 marks (`engine` from engineOf: small chips on the top edge): L<n> escalation level, 1st first-out, ‖ shelved (no urgency)
+  let { kind, pri = 0, unack = false, stale = false, engine, x, y, w, h, style = '' } = $props();
   const label = {
     fault: 'Fault',
     bad: 'No data',
@@ -12,6 +13,12 @@
     manual: 'Manual mode',
     locked: 'Interlocked',
   };
+  const chips = $derived([
+    ...(engine?.level ? [{ t: `L${engine.level}`, l: `Escalation level ${engine.level}` }] : []),
+    ...(engine?.firstOut ? [{ t: '1st', l: 'First-out' }] : []),
+    ...(engine?.shelved ? [{ t: 'sh', l: 'Shelved' }] : []),
+  ]);
+  const marks = $derived(chips.map((c) => c.l).join(', '));
   const top = $derived(y + h + 5);
   const seg = $derived(Math.max(2, (w - 14) / 4));
   const k = $derived(Math.max(0.6, Math.min(1, Math.min(w, h) / 80))); // the badge shrinks with a small symbol
@@ -22,10 +29,16 @@
   class:ack={!unack}
   class:still={stale}
   {style}
-  role="img"
-  aria-label={kind === 'alarm' ? `Alarm priority ${pri}, ${unack ? 'unacknowledged' : 'acknowledged'}` : label[kind]}
+  role={kind === 'marks' ? undefined : 'img'}
+  aria-label={kind === 'alarm'
+    ? `Alarm priority ${pri}, ${unack ? 'unacknowledged' : 'acknowledged'}`
+    : kind === 'marks'
+      ? undefined
+      : label[kind]}
 >
-  {#if kind === 'fault'}
+  {#if kind === 'marks'}
+    <!-- marks only -->
+  {:else if kind === 'fault'}
     <rect class="flt" x={x + 4} y={top} width={w - 8} height="3.5" rx="1.75" />
     <g class="bdg" transform="translate({x + w - 2} {y + 6}) scale({k})">
       <polygon points="-3.8,-9.2 3.8,-9.2 9.2,-3.8 9.2,3.8 3.8,9.2 -3.8,9.2 -9.2,3.8 -9.2,-3.8" />
@@ -52,10 +65,44 @@
     {/each}
   {/if}
 </g>
+{#if chips.length}
+  <g class="mk" role="img" aria-label={marks}>
+    {#each chips as c, i (c.t)}
+      <g transform="translate({x + 2 + i * 26} {y - 13})">
+        <rect class="chip" class:sh={c.t === 'sh'} width="24" height="11" rx="3" />
+        {#if c.t === 'sh'}
+          <path class="pause" d="M9.5 3V8M14.5 3V8" />
+        {:else}
+          <text class="ct" x="12" y="5.8" text-anchor="middle" dominant-baseline="central">{c.t}</text>
+        {/if}
+      </g>
+    {/each}
+  </g>
+{/if}
 
 <style>
-  .r {
+  .r,
+  .mk {
     pointer-events: none;
+  }
+  .chip {
+    fill: var(--surface);
+    stroke: var(--line-strong);
+    stroke-width: 1;
+  }
+  .chip.sh {
+    stroke-dasharray: 2 2;
+  }
+  .ct {
+    fill: var(--fg);
+    font-size: 8px;
+    font-weight: 700;
+  }
+  .pause {
+    fill: none;
+    stroke: var(--muted);
+    stroke-width: 1.6;
+    stroke-linecap: round;
   }
   .on {
     fill: var(--sym-state);

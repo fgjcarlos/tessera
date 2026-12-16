@@ -293,3 +293,82 @@ test('T4b: the viewer stretches shapes without a non-uniform stroke, and eases n
   assert.match(src, /data-part='needle'[\s\S]{0,400}rotate\s+0?\.\d+s/);
   assert.match(src, /data-part='slide'[\s\S]{0,400}translate\s+0?\.\d+s/);
 });
+
+// #332 T3 (S3-S5): the alarm-engine state the runtime puts in `state.alarms` ({ tag: [{ id, severity, ack, cleared, firstOut?,
+// shelved?: { user, reason, until }, level? }] }), read per item over the tags it binds.
+const eAlarm = { alarm: { tag: 'A', rules: [{ op: 'ge', v: 1, set: { color: 'alarm-2', blink: true } }] } };
+const eItem = { id: 'p', type: 'symbol', bind: { ...eAlarm, running: { tag: 'R' } } };
+const eng = (o) => ({ id: 'x', severity: 'major', ack: false, cleared: false, ...o });
+const shelf = { user: 'ana', reason: 'maintenance', until: 1700000000000 };
+const eTags = tags({ A: 1, R: true });
+
+test('S4 shelved: every live engine alarm of the item shelved drops the alarm from the signature, the rules stay', async () => {
+  const { engineOf, evalItem, signature } = await load();
+  assert.equal(signature(evalItem(eItem, eTags, {})), 'alarm');
+  const alarms = { A: [eng({ shelved: shelf }), eng({ id: 'y', shelved: shelf }), eng({ id: 'c', cleared: true })] };
+  const r = evalItem(eItem, eTags, alarms);
+  assert.equal(r.engine.shelved, true);
+  assert.deepEqual(
+    r.engine.list.filter((a) => a.shelved).map((a) => [a.id, a.shelved]),
+    [
+      ['x', shelf],
+      ['y', shelf],
+    ],
+  );
+  assert.deepEqual(
+    [r.pri, r.blink, signature(r)],
+    [undefined, undefined, 'marks'],
+    'no urgency: only the mark is left',
+  );
+  assert.equal(r.color, 'alarm-2', 'the colors the rules set are the drawing');
+  // one live alarm not shelved: it still counts
+  const some = evalItem(eItem, eTags, { A: [eng({ shelved: shelf }), eng({ id: 'y' })] });
+  assert.deepEqual([some.engine, some.pri, some.blink, signature(some)], [undefined, 2, true, 'alarm']);
+  // a shelve with nobody and no end is still shelved
+  assert.equal(engineOf({ A: [eng({ shelved: { user: null, reason: null, until: null } })] }, eItem).shelved, true);
+  // other signature states are not touched by a shelved alarm
+  const man = { ...eItem, bind: { ...eAlarm, manual: { tag: 'M' } } };
+  assert.equal(signature(evalItem(man, tags({ A: 1, M: true }), alarms)), 'manual');
+});
+
+test('S3 first-out: any engine alarm on the item tags with firstOut; only the tags the item binds count', async () => {
+  const { engineOf, evalItem, signature } = await load();
+  assert.equal(engineOf({ A: [eng(), eng({ id: 'y', firstOut: true })] }, eItem).firstOut, true);
+  assert.equal(engineOf({ A: [eng()] }, eItem), undefined, 'a plain engine alarm has no mark');
+  assert.equal(engineOf({ R: [eng({ firstOut: true })] }, eItem).firstOut, true, 'any bound tag');
+  assert.equal(engineOf({ Z: [eng({ firstOut: true })] }, eItem), undefined, 'a tag the item does not bind');
+  // with no alarm priority the mark alone asks for the signature chunk; with one it rides on the alarm
+  assert.equal(
+    signature(
+      evalItem({ id: 'q', type: 'symbol', bind: { running: { tag: 'R' } } }, eTags, { R: [eng({ firstOut: true })] }),
+    ),
+    'marks',
+  );
+  assert.equal(signature(evalItem(eItem, eTags, { A: [eng({ firstOut: true })] })), 'alarm');
+});
+
+test('S5 level: the highest level of the non-shelved engine alarms; none without one', async () => {
+  const { engineOf } = await load();
+  const lv = (a) => engineOf(a, eItem)?.level;
+  assert.equal(lv({ A: [eng({ level: 2 }), eng({ id: 'y', level: 3, shelved: shelf }), eng({ id: 'z' })] }), 2);
+  assert.equal(lv({ A: [eng({ level: 2 })], R: [eng({ id: 'y', level: 4 })] }), 4);
+  assert.equal(lv({ A: [eng()] }), undefined);
+  assert.equal(lv({ A: [eng({ level: 3, shelved: shelf })] }), undefined, 'a shelved item has no level');
+});
+
+test('no Source (no state.alarms): nothing changes', async () => {
+  const { engineOf, evalItem, signature } = await load();
+  for (const a of [undefined, null, {}, { A: [] }]) assert.equal(engineOf(a, eItem), undefined);
+  assert.equal(engineOf({ A: [eng({ firstOut: true })] }, { id: 'q', type: 'symbol' }), undefined, 'no bindings');
+  const none = evalItem(eItem, eTags);
+  for (const a of [undefined, {}]) assert.deepEqual(evalItem(eItem, eTags, a), none);
+  assert.deepEqual([none.engine, none.pri, none.blink, signature(none)], [undefined, 2, true, 'alarm']);
+  assert.equal(signature(evalItem({ id: 'q', type: 'symbol' }, tags({}))), undefined);
+});
+
+test('the signature chunk and faceplate read the engine state', () => {
+  const fs = require('node:fs');
+  const read = (f) => fs.readFileSync(require.resolve(`../ui/src/widgets/${f}`), 'utf8');
+  assert.match(read('Synoptic.svelte'), /evalItem\(it, tags, w\.state\?\.alarms\)/);
+  assert.match(read('SynopticFaceplate.svelte'), /engineOf\(/);
+});

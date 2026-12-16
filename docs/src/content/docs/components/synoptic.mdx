@@ -119,6 +119,7 @@ The viewer frames **what is drawn** plus a small margin, so the size of the canv
 | `topic` | string | | Sent as `msg.topic` by the commands |
 | `zoom` | boolean | `false` | Zoom and pan controls: the buttons, wheel, pinch, drag and double-click to fit. Off: the diagram stays fitted to the tile. Nodes saved before the option are off. `msg.ui.zoom` changes it |
 | `diagram` | object | empty | The diagram, see below. It is a JSON **object** in the node's config (not a string) |
+| `source` | node id | none | A [`tessera-alarm-rules`](/tessera/guides/alarm-rules/) node (**Alarm source** in the editor): the symbols show the first-out, shelved and escalation level of the alarms on the tags they bind. See [Alarm source](#alarm-source) |
 
 There is no `tag` property: the tags come from the diagram. Size: 6×4 by default.
 
@@ -212,6 +213,16 @@ The trend has no server history: it shows the values the browser has received **
   bind: { running: { tag: 'PLC1/P101_Run' }, value: { tag: 'PLC1/P101_Flow', fmt: { dec: 1, unit: 'm³/h' } } },
   cmd: { action: 'toggle', tag: 'PLC1/P101_Run' } }
 ```
+
+## Alarm source
+
+Set **Alarm source** (`source`) to a [`tessera-alarm-rules`](/tessera/guides/alarm-rules/) node and the symbols show what only that node knows about the alarms on **the tags they bind** (an item with no bound tag, or a pipe, shows nothing of it):
+
+- **First-out.** The symbol whose tags hold the [first-out](/tessera/guides/alarm-rules/#first-out) alarm of a group shows a **1st** chip on its top edge (*First-out* for a screen reader) and the faceplate says **First-out** next to its state, until the group clears and is acknowledged.
+- **Shelved stops counting, with a mark.** A symbol whose alarms are all [shelved](/tessera/guides/alarm-rules/#shelving) is out of the urgency: its **rail** goes, it stops blinking and the faceplate state loses its priority. The drawing keeps the colours its rules set. A dashed **‖** chip marks it as shelved, and its faceplate has a *Shelved* section with **who** shelved the alarm, **until when** and **why**. When the alarm is unshelved or cleared, the symbol counts again.
+- **Level badge.** An [escalated](/tessera/guides/alarm-rules/#escalation) alarm shows an **L1** to **L3** chip (the highest level of the alarms that are not shelved), also in the faceplate header. It is absent until the first escalation.
+
+Nothing changes without a source. The rules node pushes this state to the widget over the existing `state` message and does not keep it. The diagram itself does not change: the priority, `blink` and colours still come from your rules on the tags.
 
 ## Tags
 

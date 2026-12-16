@@ -96,6 +96,7 @@ The `culture-tank` template is the fish culture tank, with dissolved oxygen as t
 | `limits` | object | `{}` | Per-signal overrides of a **template's** limits: `{ "Level": { "lo": 25, "hi": null, "band": [40, 80] } }`. A number sets, `null` switches a limit off, `min` and `max` need numbers. Ignored when the node has its own `signals` |
 | `theme` | string | `classic` | `classic` (the Tessera look) or `isa101`. Nodes saved before the option are `classic` |
 | `topic` | string | | Sent as `msg.topic` by the commands (default: the command signal's tag) |
+| `source` | node id | none | A [`tessera-alarm-rules`](/tessera/guides/alarm-rules/) node (**Alarm source** in the editor): the card shows the first-out mark, the shelved mark and the escalation level of the alarms on its tags. See [Alarm source](#alarm-source) |
 
 There is no single `tag` property. Size: 3×2 by default. `msg.ui` changes any property.
 
@@ -153,6 +154,16 @@ Aquaculture extras, kept as separate templates:
 | `texts` | `[off, on]` text of an on/off signal |
 | `fault` | On/off only: a true value is a priority 1 alarm |
 | `role` | `main` (the big reading; default: the first number) or `command` (on/off only: Start and Stop act on it) |
+
+## Alarm source
+
+By default the card judges its signals only by their own limits. Set **Alarm source** (`source`) to a [`tessera-alarm-rules`](/tessera/guides/alarm-rules/) node and the card also shows what only that node knows about the alarms on **its tags** (the signals' tags, by prefix or one by one):
+
+- **First-out.** The card whose tags hold the [first-out](/tessera/guides/alarm-rules/#first-out) alarm of a group shows a **First-out** mark in its header, until the group clears and is acknowledged. The cards of the alarms that follow have none.
+- **Shelved stops counting, with a mark.** A signal whose alarms are all [shelved](/tessera/guides/alarm-rules/#shelving) no longer weighs in the card's urgency: no **P** badge, no alarm border or colour because of it (the other signals still count). The card shows a discreet **shelved** mark (a bell with a bar; its tooltip names the signals), and the faceplate lists each shelved signal with **who** shelved it, **until when** and **why**. When the alarm is unshelved or cleared, the signal counts again.
+- **Level badge.** An alarm that [escalates](/tessera/guides/alarm-rules/#escalation) shows **L1** to **L3** next to the priority, the highest level of the alarms that are not shelved. It is absent until the first escalation.
+
+Nothing changes without a source, and a card shows only the alarms of its own tags. The rules node pushes this state to the card, over the existing `state` message, and does not keep it: it is a view of the node's alarms.
 
 ## Commands
 
