@@ -599,3 +599,81 @@ test('generic tank and compressor (S3): their own limits raise the alarms, Level
   s = summarize('compressor', c, { Pressure: { v: 7 }, Temp: { v: 105 }, Run: { v: true } });
   assert.deepEqual([s.kind, s.pri, s.key], ['alarm', 3, 'Temp'], 'over hi 100 °C');
 });
+
+// ---- #332 alarm-engine state (state.alarms: { <tag>: [{ id, severity, ack, cleared, firstOut?, shelved?, level? }] })
+const eng = (id, extra = {}) => ({ id, severity: 'major', ack: false, cleared: false, ...extra });
+const SHELF = { user: 'ana', reason: 'sensor drift', until: 1_900_000_000_000 };
+
+test('engine (S4): a signal whose engine alarms are all shelved stops counting in the urgency and carries its shelf; a live one still counts', async () => {
+  const { signalsFor, summarize, engineState } = await load();
+  const defs = signalsFor('culture-tank', {});
+  const p = { prefix: 'tank1' };
+  const tags = { O2: { v: 5 }, Temp: { v: 14 }, Level: { v: 96 } }; // O2 low low (2), Level high high (2)
+  const alarms = {
+    'tank1/Level': [eng('a', { shelved: SHELF }), eng('b', { cleared: true })],
+    'tank1/O2': [eng('c', { shelved: SHELF }), eng('d')],
+  };
+  const e = engineState(alarms, p, defs);
+  assert.deepEqual(Object.keys(e.shelved), ['Level'], 'cleared ones do not count; O2 has a live unshelved alarm');
+  assert.deepEqual(e.shelved.Level, SHELF);
+  const s = summarize('culture-tank', defs, tags, undefined, e.shelved);
+  assert.deepEqual([s.kind, s.pri, s.key, s.count], ['alarm', 2, 'O2', 1]);
+  assert.deepEqual(s.evals.Level.shelved, SHELF);
+  assert.equal(s.evals.Level.pri, 0);
+  assert.equal(s.evals.Level.limit, 'hihi', 'the limit is still judged, only its weight goes');
+  // everything shelved: normal, no urgency
+  const all = engineState(
+    { 'tank1/Level': [eng('a', { shelved: SHELF })], 'tank1/O2': [eng('c', { shelved: SHELF })] },
+    p,
+    defs,
+  );
+  const n = summarize('culture-tank', defs, tags, undefined, all.shelved);
+  assert.deepEqual([n.kind, n.pri, n.count, n.text], ['normal', 0, 0, 'Normal']);
+  // per-signal tags and a shelf without a user
+  const own = engineState(
+    { 'plant/lvl': [eng('a', { shelved: { reason: 'x', until: 1 } })] },
+    { tags: { Level: 'plant/lvl' } },
+    defs,
+  );
+  assert.deepEqual(Object.keys(own.shelved), ['Level']);
+});
+
+test('engine (S3): firstOut on any alarm of the equipment tags is the first-out mark', async () => {
+  const { signalsFor, engineState } = await load();
+  const defs = signalsFor('pump', {});
+  const p = { prefix: 'p1' };
+  assert.equal(engineState({ 'p1/Fault': [eng('a', { firstOut: true })] }, p, defs).firstOut, true);
+  assert.equal(
+    engineState({ 'p1/Fault': [eng('a')], 'p1/Speed': [eng('b', { firstOut: false })] }, p, defs).firstOut,
+    false,
+  );
+  assert.equal(
+    engineState({ 'other/Fault': [eng('a', { firstOut: true })] }, p, defs).firstOut,
+    false,
+    'a tag the equipment does not use',
+  );
+});
+
+test('engine (S5): the level is the highest of the non-shelved alarms of its tags, 0 for none', async () => {
+  const { signalsFor, engineState } = await load();
+  const defs = signalsFor('pump', {});
+  const p = { prefix: 'p1' };
+  const alarms = {
+    'p1/Fault': [eng('a', { level: 2 }), eng('b', { level: 3, shelved: SHELF })],
+    'p1/Speed': [eng('c', { level: 1 })],
+  };
+  assert.equal(engineState(alarms, p, defs).level, 2);
+  assert.equal(engineState({ 'p1/Fault': [eng('a')] }, p, defs).level, 0);
+  assert.equal(engineState({ 'p1/Fault': [eng('a', { level: 4, shelved: SHELF })] }, p, defs).level, 0);
+});
+
+test('engine: without a source (no state.alarms) nothing changes', async () => {
+  const { signalsFor, summarize, engineState } = await load();
+  const defs = signalsFor('culture-tank', {});
+  assert.equal(engineState(undefined, { prefix: 'tank1' }, defs), null);
+  const tags = { O2: { v: 5 }, Level: { v: 96 } };
+  assert.deepEqual(summarize('culture-tank', defs, tags, undefined, undefined), summarize('culture-tank', defs, tags));
+  assert.deepEqual(summarize('culture-tank', defs, tags, undefined, {}), summarize('culture-tank', defs, tags));
+  const s = summarize('culture-tank', defs, tags);
+  assert.deepEqual([s.pri, s.count, 'shelved' in s.evals.O2], [2, 2, false]);
+});

@@ -2,6 +2,7 @@
   // The faceplate of an equipment card (HMI spike #118): a modal dialog with the values, limits and larger trends of
   // every signal and, with a command signal (a pump's Run), Start and Stop (each confirmed). The rest has no commands. Loaded on the first click.
   import { onMount, tick } from 'svelte';
+  import { alarmTime } from '../lib/alarms.js';
   import { emit } from '../lib/store.svelte.js';
   import { portal } from '../lib/portal.js';
   import Icon from '../lib/Icon.svelte';
@@ -20,6 +21,12 @@
       .filter(([, e]) => e.pri)
       .sort((a, b) => a[1].pri - b[1].pri)
       .map(([k, e]) => ({ k, e, d: sigs[k] })),
+  );
+  // #332: signals the alarm engine has shelved: out of the urgency, listed with who, until when and why
+  const shelved = $derived(
+    Object.entries(sum.evals)
+      .filter(([, e]) => e.shelved)
+      .map(([k, e]) => ({ k, d: sigs[k], s: e.shelved })),
   );
   const running = $derived(sum.evals[table.command]?.v);
   const lk = $derived(sigs.Level ? 'Level' : sigs.Position ? 'Position' : undefined);
@@ -142,7 +149,20 @@
           </div>
         {/each}
       </section>
-    {:else if sum.kind === 'bad' || sum.kind === 'stale'}
+    {/if}
+    {#if shelved.length}
+      <section class="al nq" role="status">
+        {#each shelved as a (a.k)}
+          <div>
+            <b class="sh"><Icon name="bell-off" size={13} />{a.d.label} shelved</b>
+            <small>
+              by {a.s.user || 'nobody'} · until {alarmTime(a.s.until)}{a.s.reason ? ` · ${a.s.reason}` : ''}
+            </small>
+          </div>
+        {/each}
+      </section>
+    {/if}
+    {#if !alarms.length && (sum.kind === 'bad' || sum.kind === 'stale')}
       <section class="al nq" role="status">
         <b>{sum.kind === 'bad' ? 'No data' : 'Stale'}</b>
         <small>
@@ -329,6 +349,11 @@
     border-style: dashed;
     border-color: var(--line-strong);
     background: var(--surface-2);
+  }
+  .al .sh {
+    display: flex;
+    align-items: center;
+    gap: 5px;
   }
   .pri {
     display: inline-flex;

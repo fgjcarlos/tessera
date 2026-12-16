@@ -60,10 +60,16 @@ export function evalSignal(def, tag) {
 /**
  * The whole equipment from its tags by signal name: `kind` alarm (worst priority, the first in table order among
  * equals), bad (the primary has no good data, or nothing has), stale, or normal; `text` is the state in words
- * (Running or Stopped when it has a `Run` signal). `primary` defaults to the template's.
+ * (Running or Stopped when it has a `Run` signal). `primary` defaults to the template's. `shelved` (`engineState().shelved`,
+ * #332) names signals whose engine alarms are all shelved: they keep their limit but weigh nothing (`pri` 0) and carry the shelf.
  */
-export function summarize(kind, defs, tags, primary = resolve(kind).primary) {
-  const evals = Object.fromEntries(Object.entries(defs).map(([key, d]) => [key, evalSignal(d, tags?.[key])]));
+export function summarize(kind, defs, tags, primary = resolve(kind).primary, shelved) {
+  const evals = Object.fromEntries(
+    Object.entries(defs).map(([key, d]) => {
+      const e = evalSignal(d, tags?.[key]);
+      return [key, shelved?.[key] ? { ...e, pri: 0, shelved: shelved[key] } : e];
+    }),
+  );
   let worst = null;
   let count = 0;
   for (const [key, e] of Object.entries(evals)) {
@@ -81,6 +87,27 @@ export function summarize(kind, defs, tags, primary = resolve(kind).primary) {
     return { ...base, kind: 'bad', text: 'No data' };
   if (prim.status === 'stale') return { ...base, kind: 'stale', text: 'Stale' };
   return { ...base, kind: 'normal', text: evals.Run ? (evals.Run.v ? 'Running' : 'Stopped') : 'Normal' };
+}
+
+/**
+ * What the alarm engine says about the equipment (#332), from `state.alarms` (`{ <tag>: [alarm] }`, only with a Source; else
+ * null): `shelved` by signal name (the shelf `{ user?, reason, until }`) for the signals with live engine alarms that are all
+ * shelved, `firstOut` (any alarm of its tags), `level` (highest of the non-shelved ones, 0 for none).
+ */
+export function engineState(alarms, p, defs) {
+  if (!alarms) return null;
+  const out = { shelved: {}, firstOut: false, level: 0 };
+  for (const key of Object.keys(defs)) {
+    const list = alarms[tagFor(p, key)] ?? [];
+    const live = list.filter((a) => !a.cleared);
+    // shortcut: with several shelved alarms on one tag the first one's shelf is shown, not each
+    if (live.length && live.every((a) => a.shelved)) out.shelved[key] = live[0].shelved;
+    for (const a of list) {
+      if (a.firstOut === true) out.firstOut = true;
+      if (!a.shelved && a.level > out.level) out.level = a.level;
+    }
+  }
+  return out;
 }
 
 /** A value for display: its decimals, `—` for no value, the on/off text of a boolean. */
