@@ -115,6 +115,7 @@ function applyAlarms(state, payload, { maxHistory = 50, now = Date.now(), groups
         ackTime: null,
         cleared: false,
         clearTime: null,
+        ...(groups && m.cond && { cond: m.cond }), // #322: only a rules node sets it, as the group
         ...(group && { group, ...(!active.some((x) => x.group === group) && { firstOut: true }) }),
       });
       if (active.length > MAX_ACTIVE) active.shift();
@@ -129,6 +130,7 @@ const shelfEntry = (a, kind, { user, reason, until }, now) => ({
   kind,
   severity: a.severity,
   text: a.text,
+  ...(a.cond && { cond: a.cond }),
   time: now,
   user: user ?? null,
   reason: reason ?? null,
@@ -179,7 +181,8 @@ function unshelveAlarm(state, id, { user, reason }, { maxHistory = 50, now = Dat
 /** Escalates one alarm (#294) to `level` after `elapsed` minutes: the new state, with the entry in the history. */
 function escalateAlarm(state, id, level, elapsed, { maxHistory = 50, now = Date.now() } = {}) {
   const a = state.active.find((x) => x.id === id);
-  const entry = { id, kind: 'escalated', severity: a.severity, text: a.text, time: now, level, elapsed };
+  const cond = a.cond && { cond: a.cond };
+  const entry = { id, kind: 'escalated', severity: a.severity, text: a.text, ...cond, time: now, level, elapsed };
   return {
     active: state.active.map((x) => (x === a ? { ...a, level } : x)),
     history: capHistory([entry, ...state.history], maxHistory),
@@ -587,8 +590,11 @@ module.exports = function (RED) {
       });
     const isUp = (id) => state.active.some((a) => a.id === id && !a.cleared);
     const pending = new Map(); // rule id -> onDelay timer
-    const raise = (r, tag, text = r.text + (tag.quality === 'uncertain' ? ' (uncertain)' : '')) => {
-      apply({ id: r.id, text, severity: r.severity, group: r.group });
+    // #322: what an adjustable rule compares with now; the list shows it instead of the id, which keeps the editor's limit
+    const condOf = (r) => (r.adjustable && r.limit !== null ? `${r.tag} ${r.when} ${r.limit}` : undefined);
+    const UNCERTAIN = ' (uncertain)';
+    const raise = (r, tag, text = r.text + (tag.quality === 'uncertain' ? UNCERTAIN : '')) => {
+      apply({ id: r.id, text, severity: r.severity, group: r.group, cond: condOf(r) });
       out(r, 'raised', tag.value, tag.quality, null, text, markOf(state.active.find((a) => a.id === r.id)));
     };
     const textOf = (id) => (state.active.find((a) => a.id === id) || {}).text;
@@ -718,6 +724,20 @@ module.exports = function (RED) {
       );
     };
 
+    // #322: the alarms still up follow the limit their rule has now, in `cond` and in a default text (which is the same);
+    // one that cleared keeps the limit it was raised with
+    const relabel = () => {
+      const active = state.active.map((a) => {
+        const r = a.cleared ? null : byId.get(a.id);
+        const cond = r && condOf(r);
+        if (!r || cond === a.cond) return a;
+        const { cond: was, ...rest } = a;
+        if (was && a.text === was) rest.text = r.text;
+        else if (was && a.text === was + UNCERTAIN) rest.text = r.text + UNCERTAIN;
+        return { ...rest, ...(cond && { cond }) };
+      });
+      if (active.some((a, i) => a !== state.active[i])) commit({ ...state, active });
+    };
     // Runtime adjustment (#322): a rule marked adjustable takes { rule, limit?, onDelay?, enabled? } on the input. The
     // values are kept (with the alarms, under 'adjust') until the rule is no longer adjustable or its id changes.
     let adjusts = {};
@@ -778,6 +798,7 @@ module.exports = function (RED) {
         }
         const now = hub.tags.get(r.tag);
         if (changed && now && now.ts) judgeTag(r.tag, now);
+        if (changed) relabel();
         if (done) done();
       } catch (err) {
         fail(err.message);
@@ -799,6 +820,7 @@ module.exports = function (RED) {
       const tag = hub.tags.get(name);
       if (tag && tag.ts) judgeTag(name, tag);
     }
+    relabel(); // a kept alarm whose rule is no longer adjustable (or became so) says the limit it has now
 
     node.on('close', (removed, done) => {
       for (const timer of pending.values()) clearTimeout(timer);
