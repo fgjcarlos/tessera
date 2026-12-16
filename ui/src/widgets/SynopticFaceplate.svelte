@@ -116,10 +116,10 @@
       <section class="shv" aria-label="Shelved">
         {#each [...new Map(e.list.map((a) => [a.id, a])).values()].filter((a) => a.shelved) as a (a.id)}
           <p>
-            <b>Shelved</b> by {s.user ?? 'nobody'}{s.until
-              ? ` until ${alarmTime(s.until)}`
-              : ' with no end time'}{s.reason ? ` · ${s.reason}` : ''}
-            <small>{s.id}</small>
+            <b>Shelved</b> by {a.shelved.user ?? 'nobody'}{a.shelved.until
+              ? ` until ${alarmTime(a.shelved.until)}`
+              : ' with no end time'}{a.shelved.reason ? ` · ${a.shelved.reason}` : ''}
+            <small>{a.id}</small>
           </p>
         {/each}
       </section>
