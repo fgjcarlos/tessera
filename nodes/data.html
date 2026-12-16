@@ -815,7 +815,7 @@
   <div class="form-row"><label for="node-input-source">Source</label><select id="node-input-source" style="width:70%"><option value="">None (fed by the flow)</option></select></div>
   <div class="form-tips" style="margin-bottom:8px">With a <b>Source</b> the list shows the alarms of that alarm rules node, and <i>Ack</i> goes to it: <b>messages from the flow are ignored</b>.</div>
   <div class="form-row"><label for="node-input-sort">Sort by</label><select id="node-input-sort" style="width:180px"><option value="severity">severity, then time</option><option value="time">time (newest first)</option></select></div>
-  <div class="form-row"><label for="node-input-maxHistory">History</label><input type="number" id="node-input-maxHistory" style="width:90px" min="0" max="1000"> <span style="opacity:.7">cleared alarms kept (0: no history)</span></div>
+  <div class="form-row"><label for="node-input-maxHistory">History</label><input type="number" id="node-input-maxHistory" style="width:90px" min="0" max="1000"> <span style="opacity:.7">cleared alarms kept, and as many shelve/escalation entries (0: no history)</span></div>
   <div class="form-row"><label>&nbsp;</label><label for="node-input-ackable" style="width:auto"><input type="checkbox" id="node-input-ackable" style="width:auto"> Acknowledge from the dashboard</label></div>
   <div class="form-row"><label>&nbsp;</label><label for="node-input-blink" style="width:auto"><input type="checkbox" id="node-input-blink" style="width:auto"> Blink unacknowledged critical alarms</label></div>
   <div class="form-row"><label>&nbsp;</label><label for="node-input-exportable" style="width:auto"><input type="checkbox" id="node-input-exportable" style="width:auto"> Allow CSV export</label></div>
@@ -860,7 +860,8 @@
   Unacknowledged alarms are listed first; critical ones blink until acknowledged.</p>
   <p>With <i>Allow CSV export</i> on (the default) the header has a download button: it saves the alarms as shown — the
   current tab (active or history) in the current order — as a CSV file (UTF-8 with a BOM, comma-separated, RFC 4180
-  quoting; times in ISO 8601 UTC) and sends the export event from the node. Nothing goes to the server: the file is built
+  quoting; times in ISO 8601 UTC), with the shelve and escalation entries of the history in trailing columns
+  (<code>ackUser, kind, user, reason, until, level, elapsed</code>), and sends the export event from the node. Nothing goes to the server: the file is built
   in the browser.</p>
 </script>
 
@@ -931,7 +932,7 @@
   <ul>
     <li>An alarm is first-out when it is raised while no other alarm of its group is in the list: every other one is cleared and acknowledged, or there is none. Later alarms of the same burst are not. Shelving does not change it. Two alarms raised in the same evaluation (two rules of one tag): the first rule in the table wins.</li>
     <li>The mark ends by itself when every alarm of the group is cleared and acknowledged; the next raise starts a new burst. There is no manual reset.</li>
-    <li>The output of a grouped alarm has <code>group</code>, and <code>firstOut: true</code> on the first-out one (on every message of it). The alarm in a bound list and its history entry keep the flag, and the list marks it. The CSV export keeps its columns.</li>
+    <li>The output of a grouped alarm has <code>group</code>, and <code>firstOut: true</code> on the first-out one (on every message of it). The alarm in a bound list and its history entry keep the flag, and the list marks it. The CSV export has no first-out column.</li>
     <li>With <b>Keep alarms after restart</b> the mark survives a restart or a redeploy. A rule with no group changes nothing. The group is set when the alarm is raised: after a change of a rule's group, an alarm already active keeps the group and mark it had until it leaves the list, and the new group applies to the alarms raised after the redeploy. A communication alarm (<code>&lt;tag&gt;:comm</code>) never has a group. When loading, only the first alarm of a group keeps the mark.</li>
   </ul>
   <h3>Details</h3>

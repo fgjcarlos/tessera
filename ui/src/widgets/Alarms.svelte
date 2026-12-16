@@ -92,7 +92,7 @@
         return;
       }
       try {
-        const { columns, rows } = build.alarmsCsv(shown.filter((a) => !a.kind)); // the alarms, not the shelve entries
+        const { columns, rows } = build.alarmsCsv(shown); // the events of the history too (#329)
         csv.download(csv.filename(w), columns, rows);
         emit(w.id, 'export', { count: rows.length });
       } catch (e) {

@@ -4,7 +4,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 
-const { applyAlarms, ackAlarms } = require('../nodes/data.js').alarms;
+const { applyAlarms, ackAlarms, shelveAlarm, unshelveAlarm, escalateAlarm } = require('../nodes/data.js').alarms;
 const EMPTY = { active: [], history: [] };
 const ids = (list) => list.map((a) => a.id);
 
@@ -132,16 +132,26 @@ test('CSV export (#252): fixed columns, ISO UTC times, true/false text, the list
   const acked = { id: 'T1', severity: 'minor', text: 'High temp', time: t - 60000, ack: true, ackTime: t + 1000 };
   const cleared = { ...acked, id: 'V1', cleared: true, clearTime: t + 2000 };
   const out = alarmsCsv(sortAlarms([acked, unacked], 'severity'));
-  assert.deepEqual(out.columns, ['time', 'severity', 'id', 'text', 'ack', 'ackTime', 'cleared', 'clearTime']);
+  // #329: the first 8 columns keep their place; the new ones are at the end
+  assert.deepEqual(out.columns.slice(0, 8), [
+    'time',
+    'severity',
+    'id',
+    'text',
+    'ack',
+    'ackTime',
+    'cleared',
+    'clearTime',
+  ]);
   assert.deepEqual(
-    out.rows,
+    out.rows.map((r) => r.slice(0, 8)),
     [
       ['2026-12-09T14:03:22.500Z', 'critical', 'P1', 'Pump, "A" overload', 'false', '', 'false', ''],
       ['2026-12-09T14:02:22.500Z', 'minor', 'T1', 'High temp', 'true', '2026-12-09T14:03:23.500Z', 'false', ''],
     ],
     'the order given is the order exported; an alarm without cleared/clearTime is false and empty',
   );
-  assert.deepEqual(alarmsCsv([cleared]).rows[0].slice(6), ['true', '2026-12-09T14:03:24.500Z']);
+  assert.deepEqual(alarmsCsv([cleared]).rows[0].slice(6, 8), ['true', '2026-12-09T14:03:24.500Z']);
   // as shown: nothing shown, header only; a bad time is an empty cell, never a throw
   assert.deepEqual(alarmsCsv([]).rows, []);
   assert.deepEqual(
@@ -152,6 +162,67 @@ test('CSV export (#252): fixed columns, ISO UTC times, true/false text, the list
   const { serialize } = await import('../ui/src/lib/csv-export.js');
   assert.equal(
     serialize(out.columns, out.rows).split('\r\n')[1],
-    '2026-12-09T14:03:22.500Z,critical,P1,"Pump, ""A"" overload",false,,false,',
+    '2026-12-09T14:03:22.500Z,critical,P1,"Pump, ""A"" overload",false,,false,,,,,,,,',
   );
+});
+
+test('history cap (#329): shelve and escalation entries have their own maxHistory, apart from the alarms', () => {
+  let s = EMPTY;
+  for (const id of ['A', 'B', 'C']) {
+    s = applyAlarms(s, { id, severity: 'major' }, { maxHistory: 2 });
+    s = applyAlarms(s, { id, active: false }, { maxHistory: 2 });
+    s = ackAlarms(s, id, { maxHistory: 2 }).state;
+  }
+  assert.deepEqual(ids(s.history), ['C', 'B'], 'alarms: the newest 2');
+  s = applyAlarms(s, { id: 'N', severity: 'major' }, { maxHistory: 2 });
+  for (let i = 0; i < 5; i++) {
+    s = shelveAlarm(s, 'N', { until: 9e12, reason: 'r' + i, user: 'u' }, { maxHistory: 2 }).state;
+    s = unshelveAlarm(s, 'N', { user: 'u', reason: 'manual' }, { maxHistory: 2 }).state;
+  }
+  s = escalateAlarm(s, 'N', 1, 5, { maxHistory: 2 });
+  assert.deepEqual(
+    s.history.map((h) => h.kind ?? h.id),
+    ['escalated', 'unshelved', 'C', 'B'],
+    'a noisy alarm keeps the newest 2 events and pushes no alarm out',
+  );
+  assert.deepEqual(escalateAlarm(s, 'N', 2, 9, { maxHistory: 0 }).history, [], '0: no history at all');
+});
+
+test('CSV export (#329): event entries and ackUser in trailing columns', async () => {
+  const { alarmsCsv } = await import('../ui/src/lib/alarms-csv.js');
+  const t = Date.UTC(2026, 11, 9, 14, 3, 22, 500);
+  const out = alarmsCsv([
+    {
+      id: 'P1',
+      kind: 'shelved',
+      severity: 'major',
+      text: 'Pump',
+      time: t,
+      user: 'ana',
+      reason: 'maint',
+      until: t + 60000,
+    },
+    { id: 'P1', kind: 'escalated', severity: 'major', text: 'Pump', time: t, level: 2, elapsed: 15 },
+    { id: 'T1', severity: 'minor', text: 'Temp', time: t, ack: true, ackTime: t, ackUser: 'bob' },
+  ]);
+  assert.deepEqual(out.columns.slice(8), ['ackUser', 'kind', 'user', 'reason', 'until', 'level', 'elapsed']);
+  assert.deepEqual(out.rows[0], [
+    '2026-12-09T14:03:22.500Z',
+    'major',
+    'P1',
+    'Pump',
+    'false',
+    '',
+    'false',
+    '',
+    '',
+    'shelved',
+    'ana',
+    'maint',
+    '2026-12-09T14:04:22.500Z',
+    '',
+    '',
+  ]);
+  assert.deepEqual(out.rows[1].slice(8), ['', 'escalated', '', '', '', '2', '15']);
+  assert.deepEqual(out.rows[2].slice(8), ['bob', '', '', '', '', '', ''], 'an alarm row: ackUser, no event fields');
 });

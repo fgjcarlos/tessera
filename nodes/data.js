@@ -55,6 +55,14 @@ function toTime(v) {
   return Number.isFinite(t) ? t : null;
 }
 
+// #329: the history keeps up to `max` alarms and, apart, up to `max` event entries (shelved, unshelved, escalated):
+// a noisy alarm shelved and escalated many times pushes no real alarm out. Newest first, order kept.
+function capHistory(history, max) {
+  let alarms = 0;
+  let events = 0;
+  return history.filter((h) => (h?.kind ? ++events : ++alarms) <= max);
+}
+
 /**
  * Applies one msg.payload (an alarm object or an array of them) to the state
  * `{ active, history }`. Returns the new state and the alarms acknowledged. `groups` (a rules node, #293): an alarm
@@ -65,9 +73,9 @@ function applyAlarms(state, payload, { maxHistory = 50, now = Date.now(), groups
   let history = state.history.slice();
   const toHistory = (a) => {
     active.splice(active.indexOf(a), 1);
-    history = [a, ...history].slice(0, maxHistory);
+    history = capHistory([a, ...history], maxHistory);
   };
-  const addToHistory = (entry) => (history = [entry, ...history].slice(0, maxHistory));
+  const addToHistory = (entry) => (history = capHistory([entry, ...history], maxHistory));
   const items = Array.isArray(payload) ? payload : [payload];
   for (const m of items) {
     if (!m || typeof m !== 'object' || m.id === undefined || m.id === null || m.id === '') continue;
@@ -134,7 +142,7 @@ function shelveAlarm(state, id, { until, reason, user }, { maxHistory = 50, now 
   return {
     state: {
       active: state.active.map((x) => (x === a ? { ...a, shelved } : x)),
-      history: [shelfEntry(a, 'shelved', shelved, now), ...state.history].slice(0, maxHistory),
+      history: capHistory([shelfEntry(a, 'shelved', shelved, now), ...state.history], maxHistory),
     },
   };
 }
@@ -159,7 +167,10 @@ function unshelveAlarm(state, id, { user, reason }, { maxHistory = 50, now = Dat
   return {
     state: {
       active: state.active.map((x) => (x === a ? rest : x)),
-      history: [shelfEntry(a, 'unshelved', { ...shelved, user, reason }, now), ...state.history].slice(0, maxHistory),
+      history: capHistory(
+        [shelfEntry(a, 'unshelved', { ...shelved, user, reason }, now), ...state.history],
+        maxHistory,
+      ),
     },
   };
 }
@@ -170,7 +181,7 @@ function escalateAlarm(state, id, level, elapsed, { maxHistory = 50, now = Date.
   const entry = { id, kind: 'escalated', severity: a.severity, text: a.text, time: now, level, elapsed };
   return {
     active: state.active.map((x) => (x === a ? { ...a, level } : x)),
-    history: [entry, ...state.history].slice(0, maxHistory),
+    history: capHistory([entry, ...state.history], maxHistory),
   };
 }
 
@@ -414,7 +425,7 @@ module.exports = function (RED) {
         const over = active.filter((a) => a?.group && a.cleared && a.ack);
         if (over.length) {
           active = active.filter((a) => !over.includes(a));
-          history = [...over.reverse(), ...history].slice(0, cap());
+          history = capHistory([...over.reverse(), ...history], cap());
           dirty = true;
         }
         // one first-out per group: only the first stored one keeps it
@@ -1535,7 +1546,7 @@ module.exports = function (RED) {
         w.node.status(e ? {} : { fill: 'yellow', shape: 'ring', text: 'source is not an alarm rules node' });
         w.setState(
           e
-            ? { active: e.state.active, history: e.state.history.slice(0, w.def.props.maxHistory), shelve: e.offer }
+            ? { active: e.state.active, history: capHistory(e.state.history, w.def.props.maxHistory), shelve: e.offer }
             : { active: [], history: [] },
         );
       };
@@ -1589,7 +1600,7 @@ module.exports = function (RED) {
 };
 
 // For tests.
-module.exports.alarms = { applyAlarms, ackAlarms, shelveAlarm, unshelveAlarm, escalateAlarm, SEVERITIES };
+module.exports.alarms = { capHistory, applyAlarms, ackAlarms, shelveAlarm, unshelveAlarm, escalateAlarm, SEVERITIES };
 module.exports.rules = { cleanRules, judge, cleanEscalation };
 module.exports.history = { cleanRows };
 module.exports.table = { checkCell };
