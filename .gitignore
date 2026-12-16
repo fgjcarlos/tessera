@@ -4,6 +4,7 @@ dev/*.backup
 dev/.flows*
 dev/lib
 dev/context
+dev/tessera-versions
 dist
 docs/dist
 docs/.astro
