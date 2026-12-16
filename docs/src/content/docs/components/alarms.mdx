@@ -41,7 +41,7 @@ Raising a cleared alarm again (same `id`) starts a new occurrence. This is the u
 | `label` | string | `Alarms` | Title at the top |
 | `icon` | string | | [Lucide](https://lucide.dev/icons) icon before the title |
 | `sort` | `severity` · `time` | `severity` | Order of the list (people can switch it); unacknowledged alarms always come first |
-| `maxHistory` | number | `50` | Cleared alarms kept in the History tab; `0` hides the tab |
+| `maxHistory` | number | `50` | Cleared alarms kept in the History tab, and apart as many shelve and escalation entries; `0` hides the tab |
 | `ackable` | boolean | `true` | Show **Ack** and **Ack all**; off for a read-only list |
 | `blink` | boolean | `true` | Blink unacknowledged critical alarms (never with *reduce motion*) |
 | `exportable` | boolean | `true` | Show the *Export as CSV* button in the header |
@@ -100,7 +100,7 @@ With a **Source**, an operator can **shelve** an active alarm: set it aside for 
 - Every shelve and unshelve is sent from the rules node (`state: 'shelved'` / `'unshelved'`, with `user`, `reason` and `until`) and shown as an entry in the **History** tab. See [Alarm rules](/tessera/guides/alarm-rules/#shelving).
 - A list **without** a Source, fed by the flow, offers no shelving, and neither does one with **Ack** turned off (`ackable: false`): a read-only list neither shelves nor unshelves.
 
-The CSV export holds the alarms; the shelve entries of the history are not in it.
+The shelve entries are kept apart from the alarms: the History tab holds up to **History length** alarms and as many shelve and escalation entries, so an alarm shelved many times pushes no alarm out. The CSV export of the History tab includes them (see [Export as CSV](#export-as-csv)).
 
 ## Escalation
 
@@ -116,15 +116,19 @@ With a **Source**, an alarm of a rules node that has a **First-out group** and i
 
 While **Allow CSV export** is on (the default) the header has a download button. It saves the alarms **as shown**: the tab the operator has open (*Active* or *History*), in the order on screen (severity or time) — what they see is what the file holds. The file is built in the browser, with no server round trip, so an operator can attach the shift's alarms to an incident report.
 
-The columns are always the same, one per field of the alarm:
+The columns are always the same, one per field of the alarm, then who acknowledged and the fields of the history's shelve and escalation entries:
 
 ```csv
-time,severity,id,text,ack,ackTime,cleared,clearTime
-2026-12-09T10:00:00.000Z,critical,P-101,Pump P-101 overload trip,false,,false,
-2026-12-09T09:00:00.000Z,major,C-2,Compressor C-2 low pressure,true,2026-12-09T09:05:00.000Z,true,2026-12-09T09:30:00.000Z
+time,severity,id,text,ack,ackTime,cleared,clearTime,ackUser,kind,user,reason,until,level,elapsed
+2026-12-09T10:00:00.000Z,critical,P-101,Pump P-101 overload trip,false,,false,,,,,,,,
+2026-12-09T09:00:00.000Z,major,C-2,Compressor C-2 low pressure,true,2026-12-09T09:05:00.000Z,true,2026-12-09T09:30:00.000Z,ana,,,,,,
+2026-12-09T08:00:00.000Z,major,C-2,Compressor C-2 low pressure,false,,false,,,shelved,ana,maintenance,2026-12-09T09:00:00.000Z,,
+2026-12-09T07:00:00.000Z,minor,T-1,High temperature,false,,false,,,escalated,,,,2,15
 ```
 
-`time`, `ackTime` and `clearTime` are ISO 8601 in UTC, empty when the alarm has not been acknowledged or cleared (the list itself shows relative local times such as *14:03:22*, which would lose the date in a report). `ack` and `cleared` are `true` or `false`; `severity` is the id (`critical`, `major`, `minor`, `info`). Unacknowledged and acknowledged alarms are listed together, as on screen.
+`ackUser` is the dashboard user who acknowledged (empty without a login). An alarm row leaves `kind` to `elapsed` empty; a history entry has `kind` `shelved`, `unshelved` or `escalated`: a shelve has `user`, `reason` and `until` (when it ends), an escalation `level` (1–3) and `elapsed` (minutes). The first eight columns keep their place, so a sheet that reads them by position still works.
+
+`time`, `ackTime`, `clearTime` and `until` are ISO 8601 in UTC, empty when the alarm has not been acknowledged or cleared (the list itself shows relative local times such as *14:03:22*, which would lose the date in a report). `ack` and `cleared` are `true` or `false`; `severity` is the id (`critical`, `major`, `minor`, `info`). Unacknowledged and acknowledged alarms are listed together, as on screen.
 
 The file is named `tessera-alarms-20261209-140322.csv` (`tessera-<type>-<YYYYMMDD-HHmmss>.csv`, from the local clock) and is UTF-8 **with a BOM** so Excel opens accents, comma-separated (RFC 4180 quoting, `\r\n` between rows, no trailing line break). Alarm text a spreadsheet would run as a formula (starting with `=`, `+`, `-`, `@`, a tab or a carriage return) is saved with a leading `'`, so it opens as text. Excel's list separator follows the locale: in a comma-decimal locale (Spain, Germany) a double-click may not split the columns; open the file with *Data → From Text/CSV* and pick the comma.
 

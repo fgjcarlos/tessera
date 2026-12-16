@@ -8,11 +8,15 @@ const fs = require('node:fs');
 const cell = (page, id) => page.locator(`[data-cell="e2e_csva_${id}"]`);
 const exportBtn = (page) => page.getByRole('button', { name: 'Export as CSV' });
 const ISO = '\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d\\.\\d{3}Z';
-const HEADER = 'time,severity,id,text,ack,ackTime,cleared,clearTime';
-const A1 = '2026-12-09T10:00:00.000Z,critical,A1,"Pump, ""A"" overload",false,,false,';
-const B1 = '2026-12-09T14:00:00.000Z,minor,B1,High temp,false,,false,';
-const M1 = new RegExp(`^2026-12-09T13:00:00\\.000Z,info,M1,Mixer service,true,${ISO},false,$`);
-const H1 = new RegExp(`^2026-12-09T09:00:00\\.000Z,major,H1,Line stopped,true,${ISO},true,2026-12-09T09:30:00\\.000Z$`);
+// #329: ackUser and the history's event fields trail the first 8 columns; an alarm fed by the flow leaves them empty
+const HEADER = 'time,severity,id,text,ack,ackTime,cleared,clearTime,ackUser,kind,user,reason,until,level,elapsed';
+const NO_EVENT = ',,,,,,,';
+const A1 = '2026-12-09T10:00:00.000Z,critical,A1,"Pump, ""A"" overload",false,,false,' + NO_EVENT;
+const B1 = '2026-12-09T14:00:00.000Z,minor,B1,High temp,false,,false,' + NO_EVENT;
+const M1 = new RegExp(`^2026-12-09T13:00:00\\.000Z,info,M1,Mixer service,true,${ISO},false,${NO_EVENT}$`);
+const H1 = new RegExp(
+  `^2026-12-09T09:00:00\\.000Z,major,H1,Line stopped,true,${ISO},true,2026-12-09T09:30:00\\.000Z${NO_EVENT}$`,
+);
 
 async function saved(page, click) {
   const [download] = await Promise.all([page.waitForEvent('download'), click()]);

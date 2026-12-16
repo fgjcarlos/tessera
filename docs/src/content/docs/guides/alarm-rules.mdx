@@ -183,7 +183,7 @@ A list that is not valid (not numbers, zero or negative, not increasing, more th
 }
 ```
 
-- **In the list.** A bound [alarm list](/tessera/components/alarms/#escalation) shows the level reached (*Level 2*) on the alarm, and its history has an *Escalated* entry for each level (`kind: 'escalated'`, `level`, `elapsed`). The CSV export keeps its columns. The [audio widget](/tessera/components/audio/) is not affected, and a list fed by the flow (no **Source**) has no escalation.
+- **In the list.** A bound [alarm list](/tessera/components/alarms/#escalation) shows the level reached (*Level 2*) on the alarm, and its history has an *Escalated* entry for each level (`kind: 'escalated'`, `level`, `elapsed`). The list's CSV export includes these entries (`kind`, `level`, `elapsed`). The [audio widget](/tessera/components/audio/) is not affected, and a list fed by the flow (no **Source**) has no escalation.
 - **After a restart.** With **Keep alarms after restart** on, the level and the counted time are kept with the alarm and the timers start again from them. Levels that passed while Node-RED was down are **not** sent one by one: when the node starts, only the **highest level reached** is sent, once. An alarm that stays unacknowledged goes on to the next level at its time, and one that was acknowledged or cleared in the meantime does not escalate.
 
 ## First-out
@@ -216,7 +216,7 @@ In a cascade of alarms the first one is usually the cause, and the operator has 
 }
 ```
 
-- **In the list.** A bound [alarm list](/tessera/components/alarms/#first-out) marks the first-out alarm's row (*First-out*), and the alarm's entry in the **History** tab keeps the mark. The CSV export keeps its columns, and the [audio widget](/tessera/components/audio/) is not affected.
+- **In the list.** A bound [alarm list](/tessera/components/alarms/#first-out) marks the first-out alarm's row (*First-out*), and the alarm's entry in the **History** tab keeps the mark. The CSV export has no first-out column, and the [audio widget](/tessera/components/audio/) is not affected.
 - **After a restart.** With **Keep alarms after restart** on, the mark survives a restart or a redeploy. The group is set when an alarm is raised: after you change a rule's group and redeploy, an alarm that is already active keeps the `group` and `firstOut` it was raised with until it leaves the list, and the new group applies to the alarms raised after the redeploy. A [communication alarm](#bad-quality-and-communication-alarms) (`<tag>:comm`) never has a group. When the alarms are loaded, a stored mark that is not valid is dropped, only the first alarm of each group keeps `firstOut`, and a grouped alarm already cleared and acknowledged goes to the history so it cannot hold the group. State saved by earlier versions, with no groups, loads unchanged, and with no groups nothing changes.
 
 ## Persistence
