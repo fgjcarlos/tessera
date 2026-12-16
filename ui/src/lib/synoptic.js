@@ -53,9 +53,10 @@ export function resolve(b, tags) {
  * the motion: a bound number (`speed`, else `flow`) by its span, else 1 while running, open or flowing; 0 when stale.
  * State signature (#113): `pri` is the N of an `alarm-N` color (1–4, never on a bad item), `off` is a bound `running` or
  * `open` that is `false` (stopped: a boolean, not just absent), or, on a pipe, a bound `flow` that is not on (a boolean
- * false or a number at 0; no data is not stopped).
+ * false or a number at 0; no data is not stopped). `alarms` is the widget's `state.alarms` (`engineOf`): `engine` is the
+ * item's alarm-engine state, only when it has marks (S3-S5).
  */
-export function evalItem(item, tags) {
+export function evalItem(item, tags, alarms) {
   const props = {};
   const out = { bad: false, stale: false, props };
   for (const [name, b] of Object.entries(item.bind ?? {})) {
@@ -72,6 +73,9 @@ export function evalItem(item, tags) {
   const { speed, flow, running, open } = props;
   const pri = /^alarm-([1-4])$/.exec(out.color);
   if (pri && !out.bad) out.pri = +pri[1];
+  // #332: with a Source, the engine marks; an item whose engine alarms are all shelved does not count in the urgency (no
+  // priority, no blink; the colors its rules set are the drawing and stay)
+  if ((out.engine = engineOf(alarms, item))?.shelved) out.pri = out.blink = undefined;
   out.off =
     [running, open].some((r) => r && !r.bad && r.x === false) ||
     (item.type === 'pipe' && !!flow && !flow.bad && !flow.on);
@@ -82,7 +86,8 @@ export function evalItem(item, tags) {
 /**
  * What an item needs from the state signature (rail under the symbol, drawn by the lazy chunk): the first of `alarm`
  * (a priority), `fault` (the `fault` binding is on: octagon badge, solid rail and the word), `locked`, `manual` (the
- * optional bindings of that name), `stale`, `bad`; `undefined` when there is none.
+ * optional bindings of that name), `stale`, `bad`, `marks` (only the alarm-engine marks of `r.engine`, #332); `undefined`
+ * when there is none.
  */
 export const signature = (r) =>
   r.pri
@@ -97,7 +102,30 @@ export const signature = (r) =>
             ? 'stale'
             : r.bad
               ? 'bad'
-              : undefined;
+              : r.engine
+                ? 'marks'
+                : undefined;
+
+/**
+ * The alarm-engine state of an item (#332 S3-S5): `alarms` is the widget's `state.alarms` (`{ tag: [{ id, severity, ack,
+ * cleared, firstOut?, shelved?: { user, reason, until }, level? }] }`, only with a Source) read over the tags the item
+ * binds → `{ firstOut, shelved, list, level }`, or `undefined` when none of its tags has an engine alarm with a mark (and without a
+ * Source: nothing changes; two bindings of one tag list its alarms twice). `shelved`: it has alarms not cleared and every one is shelved (ISA-18.2: it stops counting
+ * in the urgency); `list`: its engine alarms (the faceplate says who shelved which); `level`: the highest of the non-shelved
+ * alarms.
+ */
+export function engineOf(alarms, item) {
+  const list = Object.values(item.bind ?? {}).flatMap((b) => alarms?.[b.tag] ?? []);
+  const live = list.filter((a) => !a.cleared);
+  const level = Math.max(0, ...list.map((a) => (a.shelved ? 0 : a.level || 0)));
+  const e = {
+    firstOut: list.some((a) => a.firstOut),
+    shelved: !!live.length && live.every((a) => a.shelved),
+    list,
+    level: level || undefined,
+  };
+  return e.firstOut || e.shelved || e.level ? e : undefined;
+}
 
 // The class of a symbol in the Tessera look (canvas.theme classic): machinery takes --sy-machine, shapes are neutral, the rest
 // (vessels, valves, exchanger, instruments: `process`) the process hue. By name, any pack; `test/synoptic-style.test.js` checks it

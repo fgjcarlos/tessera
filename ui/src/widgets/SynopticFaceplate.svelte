@@ -7,6 +7,8 @@
   import { portal } from '../lib/portal.js';
   import Icon from '../lib/Icon.svelte';
   import { faceplateOf } from '../lib/synoptic-faceplate.js';
+  import { engineOf } from '../lib/synoptic.js';
+  import { alarmTime } from '../lib/alarms.js';
   import { HISTORY_SPAN } from '../lib/samples.js';
   import EquipmentTrend from '../lib/EquipmentTrend.svelte';
 
@@ -21,7 +23,9 @@
     const id = setInterval(() => (now = Date.now()), 2000);
     return () => clearInterval(id);
   });
-  const tone = $derived(m.state.pri ? `var(--hmi-alarm-${m.state.pri})` : 'var(--muted)');
+  // #332: the alarm-engine state of the item's tags (only with a Source); a shelved alarm does not count in the urgency
+  const e = $derived(engineOf(w.state?.alarms, it));
+  const tone = $derived(m.state.pri && !e?.shelved ? `var(--hmi-alarm-${m.state.pri})` : 'var(--muted)');
 
   // Commands: the operator confirms in the dialog; the runtime takes the action, tag and value from the stored diagram.
   let ask = $state(null); // { b, v }: the button being confirmed, and the number typed for it
@@ -81,7 +85,12 @@
     <header>
       <div class="ti">
         <h2 id="sfp-t-{w.id}-{it.id}">{m.title}</h2>
-        <p><span class="st" data-kind={m.state.kind}>{m.state.text}</span> · {m.sub}</p>
+        <p>
+          <span class="st" data-kind={m.state.kind}>{m.state.text}</span>
+          {#if e?.level}<span class="bd" title="Escalation level">L{e.level}</span>{/if}
+          {#if e?.firstOut}<span class="bd" title="First alarm of its group's burst">First-out</span>{/if}
+          · {m.sub}
+        </p>
       </div>
       <button class="x" type="button" aria-label="Close faceplate" onclick={onclose}>
         <Icon name="x" size={16} />
@@ -100,6 +109,19 @@
           color="var(--accent)"
         />
         <p class="cap">Since this page opened · kept in this browser, a reload starts it again</p>
+      </section>
+    {/if}
+
+    {#if e?.shelved}
+      <section class="shv" aria-label="Shelved">
+        {#each [...new Map(e.list.map((a) => [a.id, a])).values()].filter((a) => a.shelved) as a (a.id)}
+          <p>
+            <b>Shelved</b> by {s.user ?? 'nobody'}{s.until
+              ? ` until ${alarmTime(s.until)}`
+              : ' with no end time'}{s.reason ? ` · ${s.reason}` : ''}
+            <small>{s.id}</small>
+          </p>
+        {/each}
       </section>
     {/if}
 
@@ -203,6 +225,34 @@
   .st {
     font-weight: 650;
     color: var(--c);
+  }
+  .bd {
+    margin: 0 2px;
+    padding: 1px 6px;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--r-6);
+    font-size: 10.5px;
+    font-weight: 650;
+    color: var(--fg);
+  }
+  .shv {
+    padding: 8px 10px;
+    border: 1px dashed var(--line-strong);
+    border-radius: var(--r-8);
+    background: var(--surface-2);
+  }
+  .shv p {
+    margin: 0;
+    font-size: 12.5px;
+    color: var(--muted);
+  }
+  .shv b {
+    color: var(--fg);
+  }
+  .shv small {
+    display: block;
+    font-size: 11px;
+    color: var(--faint);
   }
   .x {
     display: grid;

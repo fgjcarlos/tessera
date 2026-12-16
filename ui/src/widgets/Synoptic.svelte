@@ -136,7 +136,7 @@
   // S2: the viewer shows what is drawn plus a margin (the canvas size does not matter); stored geometry only, so values do not move it
   const vb = $derived(frame(d));
   const tags = $derived(w.state?.tags ?? {});
-  const ev = $derived(Object.fromEntries(items.map((it) => [it.id, evalItem(it, tags)])));
+  const ev = $derived(Object.fromEntries(items.map((it) => [it.id, evalItem(it, tags, w.state?.alarms)])));
   // Pipes are drawn in their own layers under everything else: all the walls, then all the bores (tees and crossings join
   // without a wall line through the bore), then the flow dots. Belts and signal lines go below.
   const pipes = $derived(items.filter((it) => it.type === 'pipe' && (it.kind ?? 'pipe') === 'pipe'));
@@ -459,6 +459,7 @@
             {#if Sig && g && !r.hide}
               <Sig
                 kind={g}
+                engine={r.engine}
                 pri={r.pri}
                 unack={!!r.blink}
                 stale={r.stale}
