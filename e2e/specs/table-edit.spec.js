@@ -67,6 +67,39 @@ test('an edit is pending until the flow confirms it, then it is saved in every b
   await expect(cell(late, 'A1', 'qty')).toHaveText('42');
 });
 
+test('a pending edit survives a rows refresh: the marker, the CSV and the edit guard follow the row (#334)', async ({
+  browser,
+  request,
+}) => {
+  const a = await open(browser);
+  const base = (await flow(request)).count;
+  await cell(a, 'A1', 'qty').click();
+  const input = a.getByRole('spinbutton', { name: 'Qty' });
+  await input.fill('43');
+  await input.press('Enter');
+  await expect(cell(a, 'A1', 'qty')).toContainText('waiting for confirmation');
+  await received(request, base, 1);
+
+  // the flow sends the rows again: new server ids, A1 kept by its rowKey
+  await inject(request, 'e2e_tbl_feed');
+  await expect(cell(a, 'A1', 'qty')).toContainText('43');
+  await expect(cell(a, 'A1', 'qty')).toContainText('waiting for confirmation');
+  // the export still has the pending value
+  const [download] = await Promise.all([
+    a.waitForEvent('download'),
+    table(a).getByRole('button', { name: 'Export as CSV' }).click(),
+  ]);
+  const csv = require('fs').readFileSync(await download.path(), 'utf8');
+  expect(csv.split('\r\n').find((l) => l.startsWith('A1,'))).toMatch(/^A1,43,/);
+  // and the cell cannot be edited again while the flow holds the first edit
+  await cell(a, 'A1', 'qty').click();
+  await expect(a.getByRole('spinbutton', { name: 'Qty' })).toHaveCount(0);
+
+  await inject(request, 'e2e_tbl_confirm');
+  await expect(cell(a, 'A1', 'qty')).not.toContainText('waiting for confirmation');
+  await expect(cell(a, 'A1', 'qty')).toContainText('43');
+});
+
 test('a rejection puts the old value back and shows its reason', async ({ browser, request }) => {
   const a = await open(browser);
   const b = await open(browser);
