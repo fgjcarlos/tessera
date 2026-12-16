@@ -466,9 +466,11 @@ module.exports = function (RED) {
           : { fill: 'green', shape: 'ring', text: `${rules.length} rules, none active` },
       );
     };
-    const entry = { state, offer };
+    // #332: an active alarm names its rule, not its tag: the tag of a rule id, or of a communication alarm
+    const tagOf = (id) => byId.get(id)?.tag ?? (id.endsWith(':comm') ? id.slice(0, -':comm'.length) : undefined);
+    const entry = { state, offer, tagOf };
     // each bound list shows the state again; a bound tessera-audio (#287) learns what is unacknowledged
-    const notify = () => bound('alarms', 'audio').forEach((w) => w.sync());
+    const notify = () => bound('alarms', 'audio', 'equipment', 'synoptic').forEach((w) => w.sync?.());
     const commit = (next) => {
       state = entry.state = next;
       persistSoon();

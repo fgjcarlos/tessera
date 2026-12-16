@@ -7,6 +7,29 @@ const tessera = require('./lib/hub');
 const { cleanDiagram } = require('./lib/synoptic');
 const { idsOf } = require('./lib/media');
 const { KINDS, SYMBOLS, resolve } = require('./lib/shared/equipmentKinds');
+const { isDeepStrictEqual } = require('util');
+
+// #332: the engine state of the active alarms of a rules node on `tags`, per tag: only what the alarm list does not
+// need the rules node for (who and why of a shelve, first-out, escalation level), never the text or the times.
+function engineView(active, tagOf, tags) {
+  const mine = new Set(tags);
+  const out = {};
+  for (const a of active) {
+    const tag = tagOf(a.id);
+    if (!mine.has(tag)) continue;
+    const { user = null, reason = null, until = null } = a.shelved || {};
+    (out[tag] ??= []).push({
+      id: a.id,
+      severity: a.severity,
+      ack: !!a.ack,
+      cleared: !!a.cleared,
+      ...(a.firstOut === true && { firstOut: true }),
+      ...(a.shelved && { shelved: { user, reason, until } }),
+      ...(a.level && { level: a.level }),
+    });
+  }
+  return out;
+}
 
 module.exports = function (RED) {
   const { hub, defineWidget, reading } = tessera(RED);
@@ -55,7 +78,8 @@ module.exports = function (RED) {
   // topic = tag name. Both fill `state.tags` as { name: { v, q } } (q only while it is bad or stale).
   function tagInput(msg, w) {
     if (!w.fromTag) return;
-    w.setState({ tags: { ...w.state.tags, [msg.topic]: { ...w.state.tags[msg.topic], v: msg.payload } } }, msg);
+    const tags = { ...w.state.tags, [msg.topic]: { ...w.state.tags[msg.topic], v: msg.payload } };
+    w.setState({ ...w.state, tags }, msg); // the engine state (`alarms`, #332) stays
   }
   function tagQuality(w, name, q) {
     const { q: _, ...rest } = w.state.tags[name] || {};
@@ -63,8 +87,30 @@ module.exports = function (RED) {
     const all = { ...w.state.tags };
     if (Object.keys(next).length) all[name] = next;
     else delete all[name];
-    w.state = { tags: all };
+    w.state = { ...w.state, tags: all };
     hub.coalesce(w);
+  }
+
+  // #332: with a Source (a tessera-alarm-rules node) the rules node calls w.sync whenever its state changes and at its
+  // start, as for a bound alarm list; `alarms` is a view of it (a stored one is replaced at once). No Source: no `alarms`.
+  function engineLink(w, tags) {
+    const source = w.config.source;
+    let missing = false;
+    w.sync = () => {
+      const e = source && hub.alarmRules.get(source);
+      if (source && missing !== !e) {
+        missing = !e;
+        w.node.status(e ? {} : { fill: 'yellow', shape: 'ring', text: 'source is not an alarm rules node' });
+      }
+      const { alarms: was, ...rest } = w.state;
+      if (!source) {
+        if (was !== undefined) w.state = rest;
+        return;
+      }
+      const alarms = e ? engineView(e.state.active, e.tagOf, tags) : {};
+      if (!isDeepStrictEqual(alarms, was)) w.setState({ ...rest, alarms });
+    };
+    w.sync();
   }
 
   // The only data path is the tag table: tags come from the diagram (bind and cmd), no `tag` of its own.
@@ -93,6 +139,7 @@ module.exports = function (RED) {
           `tessera synoptic: image ${id}: parts dropped, no element with that id in ${r.items.get(id).src}: ${parts.slice(0, 10).join(', ')}${parts.length > 10 ? ` (and ${parts.length - 10} more)` : ''}`,
         );
       w.node.on('close', () => w.timers.forEach(clearTimeout));
+      engineLink(w, r.tags || []);
     },
     input: tagInput,
     quality: tagQuality,
@@ -253,6 +300,10 @@ module.exports = function (RED) {
       const { prefix, tags, bad } = eq(w.config);
       bad.forEach((b) => w.node.warn(`tessera equipment: signal dropped (${b})`));
       if (!prefix && !Object.keys(tags).length) w.node.status({ fill: 'red', shape: 'ring', text: 'no tags' });
+      engineLink(
+        w,
+        Object.keys(eq(w.config).view.defs).map((sig) => tagOf(w.config, sig)),
+      );
     },
     input: tagInput,
     quality: tagQuality,
@@ -270,3 +321,4 @@ module.exports = function (RED) {
     },
   });
 };
+module.exports.engine = { engineView };

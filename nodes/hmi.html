@@ -5,6 +5,19 @@
   // the Node-RED Flow Library parses this file statically to list the nodes.
   // Shared helpers live in the core set's file (tessera.html).
   const commonRows = (node, opts) => window.TesseraEditor.commonRows(node, opts);
+  // Alarm source (#332), as the alarm list's Source: the alarm rules nodes of the editor; an id that no longer exists
+  // stays selectable, so it is not lost
+  const alarmSource = (node) => {
+    const select = $('#node-input-source');
+    let found = false;
+    RED.nodes.eachNode((n) => {
+      if (n.type !== 'tessera-alarm-rules') return;
+      if (n.id === node.source) found = true;
+      select.append($('<option>').val(n.id).text(n.name || 'alarm rules (' + n.id + ')'));
+    });
+    if (node.source && !found) select.append($('<option>').val(node.source).text('missing node (' + node.source + ')'));
+    select.val(node.source || '');
+  };
   RED.nodes.registerType('tessera-synoptic', {
     category: 'tessera',
     color: '#2dd4bf',
@@ -26,6 +39,7 @@
       persist: { value: '' },
       diagram: { value: {} },
       zoom: { value: false },
+      source: { value: '' },
     },
     inputs: 1,
     outputs: 1,
@@ -39,6 +53,7 @@
     // just shows the node in red when it runs.
     oneditprepare: function () {
       commonRows(this, { name: false }); // its Name row sits after Topic
+      alarmSource(this);
       const node = this;
       const $status = $('#node-input-diagram-status');
       const show = (text, bad) => $status.css('color', bad ? 'var(--red-ui-text-color-error, #c00)' : '').text(text);
@@ -127,6 +142,7 @@
       tags: { value: {} },
       signals: { value: [] },
       limits: { value: {} },
+      source: { value: '' },
     },
     inputs: 1,
     outputs: 1,
@@ -137,6 +153,7 @@
     },
     oneditprepare: function () {
       commonRows(this, { name: false }); // its Name row sits after Topic
+      alarmSource(this);
       // The template (kind), the symbol and the signals table (S2). The templates are the shared table of
       // ui/src/lib/equipment-kinds.js (TesseraEditor.equipment): the rows are the signals of the template, or the node's own.
       const node = this;
@@ -288,12 +305,18 @@
   <div class="form-row"><label for="node-input-topic">Topic</label><input type="text" id="node-input-topic" placeholder="msg.topic of the commands"></div>
   <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
   <div class="form-row"><label>&nbsp;</label><label for="node-input-zoom" style="width:auto"><input type="checkbox" id="node-input-zoom" style="width:auto"> Zoom and pan controls</label></div>
+  <div class="form-row"><label for="node-input-source">Alarm source</label><select id="node-input-source" style="width:70%"><option value="">None</option></select></div>
   <div class="form-row" style="margin-bottom:4px"><label style="width:auto">Diagram (JSON)</label> <span id="node-input-diagram-status" style="opacity:.85"></span></div>
   <div class="form-row node-text-editor-row"><div style="height:250px;min-height:150px" class="node-text-editor" id="node-input-diagram-editor"></div></div>
 </script>
 
 <script type="text/html" data-help-name="tessera-synoptic">
   <p>A live process diagram (SCADA/HMI style): symbols, pipes, texts, values and command buttons on a zoomable canvas, bound to the tags of a <i>tessera-tags</i> node.</p>
+  <h3>Alarm source</h3>
+  <p>Optional: a <i>tessera-alarm-rules</i> node. The alarms it raises on the tags of this widget show what only the
+  rules node knows: a <b>First-out</b> mark on the first alarm of a burst, a <b>shelved</b> alarm stops counting (its
+  rule is out of the urgency, with a discreet shelved mark; the faceplate says who and until when) and the
+  <b>escalation level</b> (<code>L1</code>&ndash;<code>L3</code>) next to the priority. Without a source nothing changes.</p>
   <h3>Inputs</h3>
   <dl class="message-properties">
     <dt class="optional">ui <span class="property-type">object</span></dt>
@@ -328,6 +351,7 @@
   <div class="form-row"><label for="node-input-kind">Template</label><select id="node-input-kind" style="width:200px"></select></div>
   <div class="form-row"><label for="node-input-symbol-pick">Symbol</label><select id="node-input-symbol-pick" style="width:200px"></select></div>
   <div class="form-row"><label for="node-input-prefix">Tag prefix</label><input type="text" id="node-input-prefix" placeholder="RAS1/T101"></div>
+  <div class="form-row"><label for="node-input-source">Alarm source</label><select id="node-input-source" style="width:70%"><option value="">None</option></select></div>
   <div class="form-row" style="margin-bottom:4px"><label style="width:auto">Signals</label></div>
   <div style="overflow-x:auto;margin-bottom:6px"><table id="node-input-signal-rows" style="border-collapse:collapse"></table></div>
   <div class="form-row"><button type="button" class="red-ui-button" id="node-input-signal-add"><i class="fa fa-plus"></i> add signal</button></div>
@@ -342,6 +366,11 @@
 
 <script type="text/html" data-help-name="tessera-equipment">
   <p>A card for one piece of equipment: its library symbol, analog bars with limit ticks, inline trends and a faceplate that opens when the card is clicked.</p>
+  <h3>Alarm source</h3>
+  <p>Optional: a <i>tessera-alarm-rules</i> node. The alarms it raises on the tags of this widget show what only the
+  rules node knows: a <b>First-out</b> mark on the first alarm of a burst, a <b>shelved</b> alarm stops counting (its
+  rule is out of the urgency, with a discreet shelved mark; the faceplate says who and until when) and the
+  <b>escalation level</b> (<code>L1</code>&ndash;<code>L3</code>) next to the priority. Without a source nothing changes.</p>
   <h3>Template, symbol and signals</h3>
   <p>The <b>template</b> fills the symbol and the signals; both stay editable. The <b>symbol</b> is one of the equipment symbols of the synoptic library (the tank and pump are drawn in the card, the others load on demand and follow the state: a <code>Level</code> or <code>Position</code> signal fills it, a running <code>Run</code> signal turns its rotor). The <b>signals table</b> has, for each signal, a name (the key of its tag), label, unit, type (number or on/off), scale and limits (or the texts of an on/off signal and whether a true value is a fault), a role and its tag. <i>main</i> is the big reading (else the first number); <i>command</i> marks the on/off signal that Start and Stop act on. Editing the table saves it as the node's own <code>signals</code> and the template only names the equipment (an empty table follows the template). Changing the template asks before it replaces what you edited.</p>
   <ul>
