@@ -285,3 +285,52 @@ test('a browser whose connection dropped gets the answer to its waiting edit onc
   await expect(cell(a, 'A1', 'qty')).toContainText('44');
   await expect(cell(a, 'A1', 'qty')).not.toContainText('waiting for confirmation');
 });
+
+test('a browser away while the rows were replaced keeps its waiting edit when it is back (#371)', async ({
+  browser,
+  request,
+}) => {
+  const ctx = await browser.newContext();
+  contexts.push(ctx);
+  const a = await ctx.newPage();
+  const links = []; // the server side of every connection the page opened
+  let away = false;
+  let missed = 0;
+  await a.routeWebSocket(/\/tessera\/ws(\?.*)?$/, (ws) => {
+    const server = ws.connectToServer();
+    links.push(server);
+    ws.onMessage((m) => server.send(m));
+    // while away, nothing reaches the page (the rows refresh and its pendingMoved included)
+    server.onMessage((m) => (away ? String(m).includes('"e2e_tbl_table"') && missed++ : ws.send(m)));
+  });
+  await a.goto('/tessera/#/tbledit');
+  await expect(cell(a, 'A1', 'qty')).toHaveText('5');
+  const base = (await flow(request)).count;
+
+  await cell(a, 'A1', 'qty').click();
+  const input = a.getByRole('spinbutton', { name: 'Qty' });
+  await input.fill('45');
+  await input.press('Enter');
+  await received(request, base, 1);
+  await expect(cell(a, 'A1', 'qty')).toContainText('waiting for confirmation');
+
+  // the flow sends the rows again (new server ids, A1 kept by its rowKey) while the page hears nothing, then it reconnects
+  away = true;
+  await inject(request, 'e2e_tbl_feed');
+  await expect.poll(() => missed).toBeGreaterThan(0);
+  away = false;
+  const before = links.length;
+  await links[0].close();
+  await expect.poll(() => links.length, { timeout: 15_000 }).toBeGreaterThan(before);
+
+  // not lost: the marker and the edit guard follow the row
+  await expect(cell(a, 'A1', 'qty')).toContainText('45');
+  await expect(cell(a, 'A1', 'qty')).toContainText('waiting for confirmation');
+  await expect(table(a).getByRole('alert')).toHaveCount(0);
+  await cell(a, 'A1', 'qty').click();
+  await expect(a.getByRole('spinbutton', { name: 'Qty' })).toHaveCount(0);
+
+  await inject(request, 'e2e_tbl_confirm');
+  await expect(cell(a, 'A1', 'qty')).toContainText('45');
+  await expect(cell(a, 'A1', 'qty')).not.toContainText('waiting for confirmation');
+});

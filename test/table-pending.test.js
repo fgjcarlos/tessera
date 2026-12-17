@@ -588,11 +588,11 @@ test('S17: judgePending frees the cells the list leaves out, claims the old ones
     { id: 1, column: 'qty' },
     { id: 3, column: 'qty', old: true },
   ];
-  assert.deepEqual(judgePending(cells, list, 2), { lost: ['2:qty'], claim: [{ id: 3, column: 'qty' }] });
+  assert.deepEqual(judgePending(cells, list, 2), { lost: ['2:qty'], claim: [{ id: 3, column: 'qty' }], moved: [] });
   // the same list once a later init has gone by: now the newer cell is judged too
   assert.deepEqual(judgePending(cells, list, 3).lost, ['2:qty', '4:qty']);
   assert.deepEqual(judgePending(cells, [], 2).lost, ['1:qty', '2:qty', '3:qty']);
-  assert.deepEqual(judgePending({}, list, 2), { lost: [], claim: [] });
+  assert.deepEqual(judgePending({}, list, 2), { lost: [], claim: [], moved: [] });
   assert.deepEqual(judgePending(cells, null, 2).lost, ['1:qty', '2:qty', '3:qty'], 'no list at all is an empty one');
 });
 
@@ -660,4 +660,54 @@ test('S18: the editor offers 60 s to a new node and shows 0 for one saved before
     /this\.confirmTimeout === undefined\) \$\('#node-input-confirmTimeout'\)\.val\(0\)/,
     'an old one shows 0',
   );
+});
+
+test('#371: a browser offline while the rows were replaced gets its edit back under the new row id, with the ids it had', async () => {
+  const { judgePending } = await import('../ui/src/lib/table-edit.js');
+  const t = table({ confirmTimeout: 0 });
+  const ana = { name: 'ana', roles: [] };
+  const a1 = await connect(ana);
+  await edit(a1, t, 0, 'qty', 20);
+  const oldId = state(t).ids[0];
+  a1.terminate(); // never gets the pendingMoved of the refresh below
+  await waitFor(() => !hub.clients.has(a1.clientId));
+  await reply(t, { payload: ROWS() }); // new ids, A1 kept by its rowKey
+  const newId = state(t).ids[0];
+  assert.notEqual(newId, oldId);
+  const a2 = await connect(ana);
+  await waitFor(() => lists(a2, t).length);
+  assert.deepEqual(lists(a2, t)[0], [{ id: newId, column: 'qty', old: true, from: [oldId] }]);
+  // the browser still keys its cell by the old id: moved and claimed, not lost
+  const cells = { [`${oldId}:qty`]: { state: 'pending', value: 20, at: 1 } };
+  assert.deepEqual(judgePending(cells, lists(a2, t)[0], 2), {
+    lost: [],
+    claim: [{ id: newId, column: 'qty' }],
+    moved: [{ from: `${oldId}:qty`, to: `${newId}:qty` }],
+  });
+  await fire(a2, t, 'resume', { cells: [{ id: newId, column: 'qty' }] });
+  await waitFor(() => lists(a2, t).length === 2);
+  await reply(t, { edit: 'confirm', payload: { row: 'A1', column: 'qty' } });
+  await waitFor(() => results(a2, t).length);
+  assert.deepEqual([results(a2, t)[0].status, results(a2, t)[0].id], ['saved', newId], 'the confirm reaches it');
+  assert.equal(state(t).rows[0].qty, 20);
+});
+
+test('#371: an edit keeps at most the last 10 ids it had; one never moved has no `from`', async () => {
+  const t = table({ confirmTimeout: 0 });
+  const a = await connect();
+  await edit(a, t, 0, 'qty', 20);
+  await waitFor(() => results(a, t).length === 0 && edits(t).length === 1);
+  const had = [state(t).ids[0]];
+  for (let i = 0; i < 12; i++) {
+    await reply(t, { payload: ROWS() });
+    had.push(state(t).ids[0]);
+  }
+  const b = await connect();
+  await waitFor(() => lists(b, t).length);
+  assert.deepEqual(lists(b, t)[0], [{ id: had.at(-1), column: 'qty', old: true, from: had.slice(-11, -1) }]);
+  const t2 = table({ confirmTimeout: 0 });
+  await edit(a, t2, 0, 'qty', 9);
+  const c = await connect();
+  await waitFor(() => lists(c, t2).length);
+  assert.deepEqual(lists(c, t2)[0], [{ id: state(t2).ids[0], column: 'qty', old: true }]);
 });
