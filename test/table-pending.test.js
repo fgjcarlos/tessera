@@ -110,7 +110,7 @@ async function fire(ws, t, event, value) {
 }
 const edit = (ws, t, i, column, value, token) =>
   fire(ws, t, 'edit', { id: state(t).ids[i], column, value, ...(token && { token }) });
-const TOKEN = 'k3J9xQ2mZ8pL4vR7tY1wN6bC'; // #343: what a browser sends with its edit, to claim it later
+const TOKEN = 'Test_Token_For_Claims_01'; // #343: what a browser sends with its edit (a fake, readable value)
 const answers = (ws, t) => props(ws, t, 'pendingResumed'); // the reply to `resume`
 const props = (ws, t, key) =>
   ws.got.filter((m) => m.t === 'props' && m.id === t.id && key in m.props).map((m) => m.props[key]);
