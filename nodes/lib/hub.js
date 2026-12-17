@@ -25,6 +25,9 @@ const versions = require('./versions');
 const audit = require('./audit');
 const symbols = require('./symbols');
 const access = require('./access'); // #84: users and roles
+// #342: how long a base closed by a redeploy keeps serving its path while Node-RED starts the flows again.
+// shortcut: fixed 10 s, a flow that takes longer to start shows 404s in between; raise it or wait for flows:started if seen
+const REDEPLOY_GRACE_MS = 10_000;
 
 const { WIDGET_TYPE, REGIONS, PAGE_LAYOUTS, LIMITS, cleanHideOn, cellIn, clamp, toBool } = rules;
 const REGION_IDS = Object.keys(REGIONS);
@@ -219,14 +222,31 @@ function init(RED) {
     // Register or replace (same id: a redeploy) a base, then see which one's settings each path uses.
     addApp(node, app, brand) {
       if (!hub.appSeq.has(node.id)) hub.appSeq.set(node.id, hub.appSeq.size);
+      clearTimeout(hub.lingering.get(node.id)?.timer);
+      hub.lingering.delete(node.id);
       hub.apps.set(node.id, { node, app, brand });
       hub.settle();
       hub.scheduleInit();
     },
     // A closed base leaves its dashboard: a path with no base left stops serving and its clients get nothing new;
     // another base on the same path takes over the settings.
-    dropApp(id) {
+    // #342: a redeploy (`removed` false) closes every node before it creates them again; until the base is back (or
+    // REDEPLOY_GRACE_MS) its path keeps serving the assets, media and files a browser asks for in between, not a 404.
+    // A removed base frees its path at once.
+    dropApp(id, removed = true) {
+      const e = hub.apps.get(id);
       hub.apps.delete(id);
+      clearTimeout(hub.lingering.get(id)?.timer);
+      hub.lingering.delete(id);
+      if (e && !removed) {
+        const timer = setTimeout(() => {
+          if (hub.lingering.get(id)?.timer !== timer) return;
+          hub.lingering.delete(id);
+          hub.settle();
+        }, REDEPLOY_GRACE_MS);
+        timer.unref?.();
+        hub.lingering.set(id, { e, timer });
+      }
       hub.settle();
       hub.scheduleInit();
     },
@@ -237,7 +257,9 @@ function init(RED) {
       hub.owned.clear();
       const order = [...hub.apps.values()].sort((a, b) => hub.appSeq.get(a.node.id) - hub.appSeq.get(b.node.id));
       for (const e of order) if (!hub.owned.has(e.app.path)) hub.owned.set(e.app.path, e);
+      for (const { e } of hub.lingering.values()) if (!hub.owned.has(e.app.path)) hub.owned.set(e.app.path, e); // never over a live base
     },
+    lingering: new Map(), // base id -> { e, timer }: closed by a redeploy, not yet back (#342)
     // The dashboard (its path) a page is shown in: that of its base; a page with none, or whose base is gone, goes
     // to the first dashboard (as when there was one).
     dashOfPage(pageId) {
