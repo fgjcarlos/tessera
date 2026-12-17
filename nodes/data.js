@@ -1092,6 +1092,8 @@ module.exports = function (RED) {
     hub.deliver({ _client: { id: clientId } }, { t: 'props', id: w.node.id, props: { rowResult: result } });
   const pendingKey = (column, row) => `${column}\u0000${row}`;
   const PENDING_MAX = 1000; // edits waiting for the flow, per table
+  // shortcut: a browser offline across more rows refreshes than this calls its edit lost (it still holds), raise if seen
+  const PENDING_FROM_MAX = 10;
   const PENDING_WARN = PENDING_MAX * 0.8; // the node status turns yellow from here
   // #336: seconds an edit waits for the flow, 0 = never. A node without the field (made before the option) never gives
   // up, as it always did; a field that is not a number >= 0 is 60, the default the editor offers a new node.
@@ -1195,8 +1197,10 @@ module.exports = function (RED) {
   function pendingCells(w, clientId) {
     const cells = [];
     for (const p of w.pending?.values() ?? []) {
-      if (p.clientId === clientId) cells.push({ id: p.id, column: p.column });
-      else if (p.user === userOf(clientId)) cells.push({ id: p.id, column: p.column, old: true });
+      // #371 `from`: the ids the edit had before a rows refresh, for a browser that missed its `pendingMoved`
+      const from = p.from && { from: p.from };
+      if (p.clientId === clientId) cells.push({ id: p.id, column: p.column, ...from });
+      else if (p.user === userOf(clientId)) cells.push({ id: p.id, column: p.column, old: true, ...from });
     }
     return cells;
   }
@@ -1406,6 +1410,7 @@ module.exports = function (RED) {
       if (at >= 0 && keys.indexOf(String(p.row), at + 1) < 0) {
         if (!moved.has(p.clientId)) moved.set(p.clientId, []);
         moved.get(p.clientId).push({ from: p.id, id: ids[at], column: p.column });
+        p.from = [...(p.from ?? []), p.id].slice(-PENDING_FROM_MAX);
         p.id = ids[at];
         continue;
       }

@@ -224,7 +224,12 @@
       if (!Object.values(cells).some((c) => c.state === 'pending')) return;
       const lib = await import('../lib/table-edit.js').catch(() => null);
       if (!lib) return;
-      const { lost, claim } = lib.judgePending(cells, list, gen);
+      const { lost, claim, moved } = lib.judgePending(cells, list, gen);
+      // #371: the rows were replaced while this browser was away: its cell follows the row's new id
+      for (const m of moved) {
+        cells[m.to] = cells[m.from];
+        delete cells[m.from];
+      }
       for (const key of lost) cells[key] = { state: 'rejected', reason: 'The edit was lost' };
       if (lost.length) note = { text: 'The edit was lost', error: true };
       if (claim.length) emit(w.id, 'resume', { cells: claim });

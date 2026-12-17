@@ -37,19 +37,32 @@ const cellKey = (id, column) => `${id}:${column}`;
  * What the server's list of this browser's waiting edits (`pendingCells`) means for its pending cells
  * (`cells[key] = { state: 'pending', at }`, `at` = how many inits the browser had received when the edit was made).
  * Only a cell made before the latest init (`gen`) is judged: a list made before the server got a newer edit must not
- * free it. `lost`: keys the server does not hold; `claim`: those it offers from another socket of the same user (`old`).
+ * free it. `lost`: keys the server does not hold; `claim`: those it offers from another socket of the same user (`old`);
+ * `moved`: keys of edits whose row got a new id while the browser was away (#371, the ids it had are in `from`).
  */
 function judgePending(cells, list, gen) {
-  const held = new Map((Array.isArray(list) ? list : []).map((x) => [cellKey(x.id, x.column), x]));
+  const items = Array.isArray(list) ? list : [];
+  const held = new Map(items.map((x) => [cellKey(x.id, x.column), x]));
+  for (const x of items)
+    for (const f of Array.isArray(x.from) ? x.from : []) {
+      const key = cellKey(f, x.column);
+      if (!held.has(key)) held.set(key, x);
+    }
   const lost = [];
   const claim = [];
+  const moved = [];
   for (const [key, c] of Object.entries(cells)) {
     if (c.state !== 'pending' || !(c.at < gen)) continue;
     const at = held.get(key);
-    if (!at) lost.push(key);
-    else if (at.old) claim.push({ id: at.id, column: at.column });
+    if (!at) {
+      lost.push(key);
+      continue;
+    }
+    const to = cellKey(at.id, at.column);
+    if (to !== key) moved.push({ from: key, to });
+    if (at.old) claim.push({ id: at.id, column: at.column });
   }
-  return { lost, claim };
+  return { lost, claim, moved };
 }
 
 const BAD_KEY = new Set(['__proto__', 'constructor', 'prototype']);
