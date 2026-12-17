@@ -231,19 +231,15 @@ function init(RED) {
     // A closed base leaves its dashboard: a path with no base left stops serving and its clients get nothing new;
     // another base on the same path takes over the settings.
     // #342: a redeploy (`removed` false) closes every node before it creates them again; until the base is back (or
-    // REDEPLOY_GRACE_MS) its path keeps serving the assets, media and files a browser asks for in between, not a 404.
-    // A removed base frees its path at once.
+    // REDEPLOY_GRACE_MS) its path keeps serving over HTTP (hub.served: the assets, media and files a browser asks for in
+    // between, not a 404). Sockets and inits see only live bases (hub.owned), as before. A removed base frees it at once.
     dropApp(id, removed = true) {
       const e = hub.apps.get(id);
       hub.apps.delete(id);
       clearTimeout(hub.lingering.get(id)?.timer);
       hub.lingering.delete(id);
       if (e && !removed) {
-        const timer = setTimeout(() => {
-          if (hub.lingering.get(id)?.timer !== timer) return;
-          hub.lingering.delete(id);
-          hub.settle();
-        }, REDEPLOY_GRACE_MS);
+        const timer = setTimeout(() => hub.lingering.delete(id), REDEPLOY_GRACE_MS);
         timer.unref?.();
         hub.lingering.set(id, { e, timer });
       }
@@ -257,9 +253,16 @@ function init(RED) {
       hub.owned.clear();
       const order = [...hub.apps.values()].sort((a, b) => hub.appSeq.get(a.node.id) - hub.appSeq.get(b.node.id));
       for (const e of order) if (!hub.owned.has(e.app.path)) hub.owned.set(e.app.path, e);
-      for (const { e } of hub.lingering.values()) if (!hub.owned.has(e.app.path)) hub.owned.set(e.app.path, e); // never over a live base
     },
     lingering: new Map(), // base id -> { e, timer }: closed by a redeploy, not yet back (#342)
+    // The entry whose dashboard an HTTP request to path `p` gets: the live owner, else a base closed by a redeploy
+    // (the first registered one), never over a live base
+    served(p) {
+      const live = hub.owned.get(p);
+      if (live) return live;
+      const gone = [...hub.lingering.values()].map((l) => l.e).filter((e) => e.app.path === p);
+      return gone.sort((a, b) => hub.appSeq.get(a.node.id) - hub.appSeq.get(b.node.id))[0];
+    },
     // The dashboard (its path) a page is shown in: that of its base; a page with none, or whose base is gone, goes
     // to the first dashboard (as when there was one).
     dashOfPage(pageId) {
@@ -703,8 +706,9 @@ function init(RED) {
     mounted.add(p);
     // A route answers only while a base is on its path (#186): a path no base is on (its bases were closed or moved) falls
     // through to the 404 instead of serving a stale dashboard. The handler gets the owning entry as 4th argument.
-    const own = (fn) => (req, res, next) => {
-      const e = hub.owned.get(p);
+    // #342: through a redeploy too (hub.served); `live`: only while a base is on the path (the health report)
+    const own = (fn, live) => (req, res, next) => {
+      const e = live ? hub.owned.get(p) : hub.served(p);
       return e ? fn(req, res, next, e) : next();
     };
     // The catalog lists only the widget types whose set is enabled: tools
@@ -899,7 +903,7 @@ function init(RED) {
             res.status(500).json({ error: 'the health report could not be made' });
           }
         });
-      }),
+      }, true),
     );
     // Uploaded media (#108): the folder is per Node-RED, the route per dashboard path.
     RED.httpNode.get(`/${p}/media/:name`, own(media.serve(RED)));

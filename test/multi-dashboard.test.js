@@ -319,25 +319,58 @@ const closeAs = (node, removed) =>
     setImmediate(resolve);
   });
 
-test('#342: a redeploy keeps serving the path between the base closing and coming back; a removal frees it at once', async () => {
+test('#342: a redeploy keeps serving the path over HTTP between the base closing and coming back; a removal frees it at once', async () => {
   const b = create('tessera-base', { id: 'rd1', title: 'Before', path: 'rd' });
   // a full deploy: closed (removed false) and created again a moment later
   await closeAs(b, false);
-  assert.equal(hub.owned.get('rd')?.app.title, 'Before', 'still served while Node-RED starts the flows again: no 404');
+  assert.equal(route('/rd/manifest.webmanifest').next, false, 'still served while Node-RED starts the flows: no 404');
+  assert.equal(hub.served('rd')?.app.title, 'Before');
+  assert.equal(hub.owned.has('rd'), false, 'sockets and inits see no live base');
   const b2 = create('tessera-base', { id: 'rd1', title: 'After', path: 'rd' });
-  assert.equal(hub.owned.get('rd').app.title, 'After', 'the new base takes over as soon as it registers');
-  // removed (deleted, or its flow): the path stops serving at once, as before
+  assert.equal(hub.served('rd').app.title, 'After', 'the new base takes over as soon as it registers');
+  // removed (deleted, or its flow disabled): the path stops serving at once, as before
   await closeAs(b2, true);
-  assert.equal(hub.owned.has('rd'), false);
+  assert.equal(route('/rd/manifest.webmanifest').next, true);
+  assert.equal(hub.served('rd'), undefined);
 });
 
-test('#342: a base closed for a redeploy that never comes back stops serving after a grace time; another base on the path wins at once', async () => {
+test('#342: a connected browser gets no empty init and no new socket is taken while its base is closed for a redeploy', async () => {
+  const b = create('tessera-base', { id: 'z1b', title: 'Z', path: 'z1' });
+  const pg = create('tessera-page', { id: 'z1p', base: 'z1b', title: 'Pg', path: 'pg' });
+  await sleep(300);
+  const c = await client('z1');
+  c.inbox.length = 0;
+  await closeAs(pg, false);
+  await closeAs(b, false);
+  await sleep(700); // longer than the init debounce
+  assert.deepEqual(c.inbox, [], 'a redeploy gap sends nothing (as before)');
+  assert.equal(route('/z1/manifest.webmanifest').next, false, 'the path is still served over HTTP');
+  await assert.rejects(client('z1'), /timed out|socket hang up|closed/i, 'a new socket waits for the base, as before');
+  const b2 = create('tessera-base', { id: 'z1b', title: 'Z', path: 'z1' });
+  await closeAs(b2, true);
+});
+
+test('#342: the health report answers only while a base is live on the path', async () => {
+  const b = create('tessera-base', { id: 'hl1', title: 'H', path: 'hl' });
+  await closeAs(b, false);
+  assert.equal(hub.served('hl')?.app.title, 'H');
+  assert.equal(
+    route('/hl/health').next,
+    true,
+    'a 404 during the gap, as before (no report of a base that is not there)',
+  );
+  const b2 = create('tessera-base', { id: 'hl1', title: 'H', path: 'hl' });
+  await closeAs(b2, true);
+});
+
+test('#342: a base closed for a redeploy that never comes back stops serving after a grace time; it never hides a live base', async () => {
   const real = global.setTimeout;
   const timers = [];
-  global.setTimeout = (fn, ms) => {
-    const t = real(() => {}, 0);
+  // only the grace timer is held back: the init debounce and the rest run as usual
+  global.setTimeout = (fn, ms, ...args) => {
+    if (!(ms >= 5000)) return real(fn, ms, ...args);
     timers.push({ fn, ms });
-    return t;
+    return real(() => {}, 0);
   };
   let b;
   try {
@@ -346,19 +379,20 @@ test('#342: a base closed for a redeploy that never comes back stops serving aft
   } finally {
     global.setTimeout = real;
   }
-  assert.equal(hub.owned.get('gr')?.app.title, 'Gone');
-  const grace = timers.find((t) => t.ms >= 5000);
-  assert.ok(grace, 'a grace timer is set');
-  grace.fn();
-  assert.equal(hub.owned.has('gr'), false, 'after the grace time the path is free (a 404)');
-  // a lingering base never hides a live one on the same path
+  assert.equal(hub.served('gr')?.app.title, 'Gone');
+  assert.equal(timers.length, 1, 'one grace timer is set');
+  timers[0].fn();
+  assert.equal(hub.served('gr'), undefined, 'after the grace time the path is free (a 404)');
+  assert.equal(route('/gr/manifest.webmanifest').next, true);
+  // two bases on one path: a closed one never hides the live one, and fills in when that one is removed
   const s1 = create('tessera-base', { id: 'gs1', title: 'First', path: 'gs' });
   const s2 = create('tessera-base', { id: 'gs2', title: 'Second', path: 'gs' });
   await closeAs(s1, false);
-  assert.equal(hub.owned.get('gs').app.title, 'Second');
+  assert.equal(hub.served('gs').app.title, 'Second');
   await closeAs(s2, true);
-  assert.equal(hub.owned.get('gs')?.app.title, 'First', 'the stopped one fills in until it is back or its time is up');
+  assert.equal(hub.served('gs')?.app.title, 'First', 'the stopped one fills in until it is back or its time is up');
+  assert.equal(hub.owned.has('gs'), false);
   const s1b = create('tessera-base', { id: 'gs1', title: 'First', path: 'gs' });
   await closeAs(s1b, true);
-  assert.equal(hub.owned.has('gs'), false);
+  assert.equal(hub.served('gs'), undefined);
 });
