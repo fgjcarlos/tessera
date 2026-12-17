@@ -30,17 +30,27 @@ function checkCell(col, raw, matches = plain) {
   return r;
 }
 
+/**
+ * #343: a random token (128 bits, hex) for one edit, only this browser knows it: the key to claim the answer of the edit
+ * from a new connection. getRandomValues, not randomUUID: plant dashboards are often plain http (no secure context).
+ */
+const newToken = () =>
+  Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
+
 /** The key of a cell in the browser's edit state: the server row id and the column. */
 const cellKey = (id, column) => `${id}:${column}`;
 
 /**
- * What the server's list of this browser's waiting edits (`pendingCells`) means for its pending cells
- * (`cells[key] = { state: 'pending', at }`, `at` = how many inits the browser had received when the edit was made).
- * Only a cell made before the latest init (`gen`) is judged: a list made before the server got a newer edit must not
- * free it. `lost`: keys the server does not hold; `claim`: those it offers from another socket of the same user (`old`);
- * `moved`: keys of edits whose row got a new id while the browser was away (#371, the ids it had are in `from`).
+ * What a server list of this browser's waiting edits means for its pending cells
+ * (`cells[key] = { state: 'pending', at, token }`, `at` = how many inits the browser had received when the edit was made).
+ * Only a cell made before the latest init (`gen`) is judged. `moved`: keys of edits whose row got a new id while the
+ * browser was away (#371, the ids it had are in `from`).
+ * A greet (`final` false, `pendingCells`) may predate an edit still on its way (#343): it frees nothing; `claim` is
+ * what to ask about with `resume`, the cells it offers from another socket (`old`) and those it leaves out, with their
+ * tokens. The reply to that (`final` true, `pendingResumed`) includes every edit sent before it: `lost` is what it
+ * leaves out.
  */
-function judgePending(cells, list, gen) {
+function judgePending(cells, list, gen, final) {
   const items = Array.isArray(list) ? list : [];
   const held = new Map(items.map((x) => [cellKey(x.id, x.column), x]));
   for (const x of items)
@@ -54,15 +64,32 @@ function judgePending(cells, list, gen) {
   for (const [key, c] of Object.entries(cells)) {
     if (c.state !== 'pending' || !(c.at < gen)) continue;
     const at = held.get(key);
-    if (!at) {
-      lost.push(key);
+    const token = c.token && { token: c.token };
+    if (!at || (final && at.old)) {
+      if (final) lost.push(key);
+      else
+        claim.push({ id: Number(key.slice(0, key.indexOf(':'))), column: key.slice(key.indexOf(':') + 1), ...token });
       continue;
     }
     const to = cellKey(at.id, at.column);
     if (to !== key) moved.push({ from: key, to });
-    if (at.old) claim.push({ id: at.id, column: at.column });
+    if (at.old) claim.push({ id: at.id, column: at.column, ...token });
   }
   return { lost, claim, moved };
+}
+
+/**
+ * judgePending applied to the browser's `cells` (changed in place): a moved cell follows its row's new id (#371), a lost
+ * one is freed. Returns `{ lost, claim }`.
+ */
+function settlePending(cells, list, gen, final) {
+  const { lost, claim, moved } = judgePending(cells, list, gen, final);
+  for (const m of moved) {
+    cells[m.to] = cells[m.from];
+    delete cells[m.from];
+  }
+  for (const key of lost) cells[key] = { state: 'rejected', reason: 'The edit was lost' };
+  return { lost, claim };
 }
 
 const BAD_KEY = new Set(['__proto__', 'constructor', 'prototype']);
@@ -94,7 +121,9 @@ function withPending(rows, ids, cells) {
 
 module.exports = {
   checkCell,
+  newToken,
   cellKey,
   judgePending,
+  settlePending,
   withPending,
 };

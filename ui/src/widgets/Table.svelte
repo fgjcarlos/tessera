@@ -167,8 +167,9 @@
     note = null;
     const i = ids.indexOf(ed.id);
     if (i < 0 || String(cell(rows[i], ed.column) ?? '') === String(r.value ?? '')) return true; // gone, or no change
-    cells[keyOf(ed.id, ed.column)] = { state: 'pending', value: r.value, at: gen };
-    emit(w.id, 'edit', { id: ed.id, column: ed.column, value: r.value });
+    const token = lib.newToken(); // #343: the key to claim the answer from a new connection
+    cells[keyOf(ed.id, ed.column)] = { state: 'pending', value: r.value, at: gen, token };
+    emit(w.id, 'edit', { id: ed.id, column: ed.column, value: r.value, token });
     return true;
   }
   function cancel() {
@@ -210,30 +211,29 @@
   });
   // #336: the server's list of the edits it holds for this browser (sent after every init, and as the answer to `resume`).
   // A pending cell it leaves out is lost (a restart, a deploy, an expiry whose answer was missed): freed, so it never
-  // stays blocked. One flagged `old` waits on another socket of this user: claimed, and the list comes back. Only cells
-  // made before the latest init are judged (table-edit.js): the list may predate a newer edit.
+  // stays blocked. One flagged `old` waits on another socket of this user: claimed with its token. Only cells made
+  // before the latest init are judged (table-edit.js).
   let gen = 0; // the inits received: an init replaces `w`
   $effect.pre(() => {
     void w;
     gen++;
   });
-  $effect(() => {
-    const list = p.pendingCells;
-    if (!list) return;
+  // #343: the greet (pendingCells) may predate an edit on its way: what it leaves out or offers is asked about with
+  // `resume`, and only the reply (pendingResumed, after every edit this socket sent) frees a cell
+  const judge = (list, final) =>
     untrack(async () => {
       if (!Object.values(cells).some((c) => c.state === 'pending')) return;
       const lib = await import('../lib/table-edit.js').catch(() => null);
       if (!lib) return;
-      const { lost, claim, moved } = lib.judgePending(cells, list, gen);
-      // #371: the rows were replaced while this browser was away: its cell follows the row's new id
-      for (const m of moved) {
-        cells[m.to] = cells[m.from];
-        delete cells[m.from];
-      }
-      for (const key of lost) cells[key] = { state: 'rejected', reason: 'The edit was lost' };
+      const { lost, claim } = lib.settlePending(cells, list, gen, final);
       if (lost.length) note = { text: 'The edit was lost', error: true };
       if (claim.length) emit(w.id, 'resume', { cells: claim });
     });
+  $effect(() => {
+    if (p.pendingCells) judge(p.pendingCells, false);
+  });
+  $effect(() => {
+    if (p.pendingResumed) judge(p.pendingResumed, true);
   });
   // #334: the flow replaced the rows and a pending edit followed its row (rowKey) to a new server id: the marker, the
   // CSV and the edit guard follow it too

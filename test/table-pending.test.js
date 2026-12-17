@@ -108,7 +108,10 @@ async function fire(ws, t, event, value) {
   ws.send(JSON.stringify({ t: 'event', id: t.id, event: 'export', value: { count: 0 } }));
   await waitFor(() => exported(t) >= want);
 }
-const edit = (ws, t, i, column, value) => fire(ws, t, 'edit', { id: state(t).ids[i], column, value });
+const edit = (ws, t, i, column, value, token) =>
+  fire(ws, t, 'edit', { id: state(t).ids[i], column, value, ...(token && { token }) });
+const TOKEN = 'Test_Token_For_Claims_01'; // #343: what a browser sends with its edit (a fake, readable value)
+const answers = (ws, t) => props(ws, t, 'pendingResumed'); // the reply to `resume`
 const props = (ws, t, key) =>
   ws.got.filter((m) => m.t === 'props' && m.id === t.id && key in m.props).map((m) => m.props[key]);
 const results = (ws, t) => props(ws, t, 'editResult');
@@ -296,7 +299,7 @@ test('S17: the same user back on a new connection gets its waiting edits (and cl
   const t = table({ confirmTimeout: 0 });
   const ana = { name: 'ana', roles: [] };
   const a1 = await connect(ana);
-  await edit(a1, t, 0, 'qty', 20);
+  await edit(a1, t, 0, 'qty', 20, TOKEN);
   const id = state(t).ids[0];
   a1.terminate();
   await waitFor(() => !hub.clients.has(a1.clientId));
@@ -305,14 +308,14 @@ test('S17: the same user back on a new connection gets its waiting edits (and cl
   await waitFor(() => lists(a2, t).length && lists(bob, t).length);
   assert.deepEqual(lists(a2, t)[0], [{ id, column: 'qty', old: true }], 'offered, not yet its own');
   assert.deepEqual(lists(bob, t)[0], [], 'a different user is offered nothing');
-  // bob claims it anyway: nothing changes hands
-  await fire(bob, t, 'resume', { cells: [{ id, column: 'qty' }] });
-  await waitFor(() => lists(bob, t).length === 2);
-  assert.deepEqual(lists(bob, t)[1], []);
-  // ana claims it: now it is hers
-  await fire(a2, t, 'resume', { cells: [{ id, column: 'qty' }, { id: 'x' }, null, 7] });
-  await waitFor(() => lists(a2, t).length === 2);
-  assert.deepEqual(lists(a2, t)[1], [{ id, column: 'qty' }]);
+  // bob claims it anyway, even with the token: nothing changes hands
+  await fire(bob, t, 'resume', { cells: [{ id, column: 'qty', token: TOKEN }] });
+  await waitFor(() => answers(bob, t).length);
+  assert.deepEqual(answers(bob, t)[0], []);
+  // ana claims it with its token: now it is hers
+  await fire(a2, t, 'resume', { cells: [{ id, column: 'qty', token: TOKEN }, { id: 'x' }, null, 7] });
+  await waitFor(() => answers(a2, t).length);
+  assert.deepEqual(answers(a2, t)[0], [{ id, column: 'qty' }]);
   await reply(t, { edit: 'confirm', payload: { row: 'A1', column: 'qty' } });
   await waitFor(() => results(a2, t).length);
   assert.deepEqual(
@@ -421,15 +424,15 @@ test('S17: a browser that reconnects while the server still holds its old socket
   const t = table({ confirmTimeout: 0 });
   const ana = { name: 'ana', roles: [] };
   const a1 = await connect(ana);
-  await edit(a1, t, 0, 'qty', 20);
+  await edit(a1, t, 0, 'qty', 20, TOKEN);
   const id = state(t).ids[0];
   const a2 = await connect(ana); // a1 is not closed: a half-open socket is held up to the heartbeat limit
   assert.ok(hub.clients.has(a1.clientId));
   await waitFor(() => lists(a2, t).length);
   assert.deepEqual(lists(a2, t)[0], [{ id, column: 'qty', old: true }], 'not freed: claimable');
-  await fire(a2, t, 'resume', { cells: [{ id, column: 'qty' }] });
-  await waitFor(() => lists(a2, t).length === 2);
-  assert.deepEqual(lists(a2, t)[1], [{ id, column: 'qty' }]);
+  await fire(a2, t, 'resume', { cells: [{ id, column: 'qty', token: TOKEN }] });
+  await waitFor(() => answers(a2, t).length);
+  assert.deepEqual(answers(a2, t)[0], [{ id, column: 'qty' }]);
   await reply(t, { edit: 'confirm', payload: { row: 'A1', column: 'qty' } });
   await waitFor(() => results(a2, t).length);
   assert.deepEqual([results(a2, t)[0].status, results(a2, t)[0].id], ['saved', id]);
@@ -437,29 +440,67 @@ test('S17: a browser that reconnects while the server still holds its old socket
   assert.equal(state(t).rows[0].qty, 20);
 });
 
-test('S17: a browser of the same user that never edited the cell may claim it, but only the answer moves: the value is the editor’s', async () => {
+test("#343: a browser of the same user without the edit's token claims nothing: the answer stays with the editor", async () => {
   const t = table({ confirmTimeout: 0 });
   const a1 = await connect(); // anonymous: every browser is the same user
   const stranger = await connect();
-  await edit(a1, t, 0, 'qty', 20);
+  await edit(a1, t, 0, 'qty', 20, TOKEN);
   const id = state(t).ids[0];
-  await fire(stranger, t, 'resume', { cells: [{ id, column: 'qty', value: 99, row: 'B2' }] });
-  await waitFor(() => lists(stranger, t).length === 2);
-  assert.deepEqual(lists(stranger, t)[1], [{ id, column: 'qty' }]);
+  const tries = [
+    { id, column: 'qty' },
+    { id, column: 'qty', token: '' },
+    { id, column: 'qty', token: TOKEN.slice(1) },
+    { id, column: 'qty', token: TOKEN.toLowerCase() },
+    { id, column: 'qty', token: [TOKEN] },
+    { id, column: 'qty', token: { toString: () => TOKEN } },
+  ];
+  for (const c of tries) await fire(stranger, t, 'resume', { cells: [c] });
+  await waitFor(() => answers(stranger, t).length === tries.length);
+  assert.ok(
+    answers(stranger, t).every((l) => l.length === 0),
+    'every reply names nothing',
+  );
   const [p] = widget(t).pending.values();
-  assert.deepEqual([p.value, p.row, p.column, p.id], [20, 'A1', 'qty', id], 'the pending edit itself is untouched');
-  assert.equal(state(t).rows[0].qty, 5);
+  assert.equal(p.clientId, a1.clientId, 'still the editor’s');
   await reply(t, { edit: 'confirm', payload: { row: 'A1', column: 'qty' } });
-  await waitFor(() => results(stranger, t).length);
-  assert.equal(state(t).rows[0].qty, 20, 'the editor’s value, not the claimant’s');
-  assert.equal(results(a1, t).length, 0);
+  await waitFor(() => results(a1, t).length);
+  assert.equal(results(a1, t)[0].status, 'saved', 'the editor hears the answer');
+  assert.equal(results(stranger, t).length, 0);
+  assert.equal(state(t).rows[0].qty, 20);
+});
+
+test('#343: an edit without a valid token is kept and answered, but no other connection can claim it', async () => {
+  for (const token of [undefined, 'short', 'x'.repeat(65), 'bad token with spaces!!', 42]) {
+    const t = table({ confirmTimeout: 0 });
+    const ana = { name: 'ana', roles: [] };
+    const a1 = await connect(ana);
+    await fire(a1, t, 'edit', { id: state(t).ids[0], column: 'qty', value: 20, token });
+    assert.equal(said(t, 'pending').length, 1, 'the edit reaches the flow');
+    const a2 = await connect(ana);
+    await fire(a2, t, 'resume', { cells: [{ id: state(t).ids[0], column: 'qty', token }] });
+    await waitFor(() => answers(a2, t).length);
+    assert.deepEqual(answers(a2, t)[0], [], String(token));
+    assert.equal([...widget(t).pending.values()][0].clientId, a1.clientId);
+  }
+});
+
+test('#343: an edit the greet missed (in flight across an init) is in the reply to a later resume on the same socket', async () => {
+  const t = table({ confirmTimeout: 0 });
+  const a = await connect();
+  await waitFor(() => lists(a, t).length);
+  assert.deepEqual(lists(a, t)[0], [], 'the greet was built before the edit');
+  await edit(a, t, 0, 'qty', 20, TOKEN);
+  await fire(a, t, 'resume', { cells: [{ id: state(t).ids[0], column: 'qty', token: TOKEN }] });
+  await waitFor(() => answers(a, t).length);
+  assert.deepEqual(answers(a, t)[0], [{ id: state(t).ids[0], column: 'qty' }], 'held: not lost');
+  assert.equal(lists(a, t).length, 1, 'the reply is not a greet');
 });
 
 test('S17: a crafted resume claims nothing, throws nothing and pollutes nothing', async () => {
   const t = table({ confirmTimeout: 0 });
   const ana = { name: 'ana', roles: [] };
   const a1 = await connect(ana);
-  await edit(a1, t, 0, 'qty', 20);
+  await edit(a1, t, 0, 'qty', 20, TOKEN); // claimable with the token: none of the crafted ones carries it
   const id = state(t).ids[0];
   const owner = [...widget(t).pending.values()][0].clientId;
   const a2 = await connect(ana);
@@ -503,9 +544,7 @@ test('S17: a crafted resume claims nothing, throws nothing and pollutes nothing'
   assert.equal({}.polluted, undefined);
   assert.equal(Object.prototype.polluted, undefined);
   assert.ok(
-    lists(a2, t)
-      .slice(1)
-      .every((l) => l.length === 0),
+    answers(a2, t).every((l) => l.length === 0),
     'every reply names nothing',
   );
   assert.equal(edits(t).length, 1);
@@ -574,26 +613,42 @@ test('S18: a positive confirmTimeout that rounds to 0 ms is 1 ms, not never; onl
   assert.equal(results(ws, t)[0].reason, 'The flow did not answer');
 });
 
-test('S17: judgePending frees the cells the list leaves out, claims the old ones, and leaves a cell made after the latest init alone', async () => {
+test('S17/#343: judgePending asks about the cells a greet leaves out or offers as old; only the reply to that frees them', async () => {
   const { judgePending } = await import('../ui/src/lib/table-edit.js');
   const cells = {
-    '1:qty': { state: 'pending', value: 1, at: 1 }, // before the latest init, held
-    '2:qty': { state: 'pending', value: 2, at: 1 }, // before it, not held: lost
-    '3:qty': { state: 'pending', value: 3, at: 1 }, // before it, held by an old socket: claim
-    '4:qty': { state: 'pending', value: 4, at: 2 }, // made after the init the list belongs to: the list may predate it
+    '1:qty': { state: 'pending', value: 1, at: 1, token: 't1' }, // before the latest init, held
+    '2:qty': { state: 'pending', value: 2, at: 1, token: 't2' }, // before it, not held: asked, then lost
+    '3:qty': { state: 'pending', value: 3, at: 1, token: 't3' }, // before it, held by an old socket: claimed
+    '4:qty': { state: 'pending', value: 4, at: 2, token: 't4' }, // made after the init the list belongs to
     '5:qty': { state: 'saved', at: 1 },
     '6:qty': { state: 'rejected', reason: 'x', at: 1 },
+    '7:qty': { state: 'pending', value: 7, at: 1 }, // no token (never sent with one): asked without
   };
   const list = [
     { id: 1, column: 'qty' },
     { id: 3, column: 'qty', old: true },
   ];
-  assert.deepEqual(judgePending(cells, list, 2), { lost: ['2:qty'], claim: [{ id: 3, column: 'qty' }], moved: [] });
-  // the same list once a later init has gone by: now the newer cell is judged too
-  assert.deepEqual(judgePending(cells, list, 3).lost, ['2:qty', '4:qty']);
-  assert.deepEqual(judgePending(cells, [], 2).lost, ['1:qty', '2:qty', '3:qty']);
-  assert.deepEqual(judgePending({}, list, 2), { lost: [], claim: [], moved: [] });
-  assert.deepEqual(judgePending(cells, null, 2).lost, ['1:qty', '2:qty', '3:qty'], 'no list at all is an empty one');
+  // a greet: nothing is lost yet, the server is asked about what it did not list as this browser's
+  assert.deepEqual(judgePending(cells, list, 2, false), {
+    lost: [],
+    claim: [
+      { id: 2, column: 'qty', token: 't2' },
+      { id: 3, column: 'qty', token: 't3' },
+      { id: 7, column: 'qty' },
+    ],
+    moved: [],
+  });
+  // the reply to that question: what it leaves out is lost; it never offers old cells
+  assert.deepEqual(judgePending(cells, [{ id: 1, column: 'qty' }], 2, true), {
+    lost: ['2:qty', '3:qty', '7:qty'],
+    claim: [],
+    moved: [],
+  });
+  assert.deepEqual(judgePending(cells, [{ id: 1, column: 'qty' }], 3, true).lost, ['2:qty', '3:qty', '4:qty', '7:qty']);
+  assert.deepEqual(judgePending(cells, [], 2, true).lost, ['1:qty', '2:qty', '3:qty', '7:qty']);
+  assert.deepEqual(judgePending({}, list, 2, true), { lost: [], claim: [], moved: [] });
+  assert.deepEqual(judgePending(cells, null, 2, true).lost, ['1:qty', '2:qty', '3:qty', '7:qty'], 'no list is empty');
+  assert.deepEqual(judgePending(cells, null, 2, false).lost, [], 'a greet never frees');
 });
 
 test('S18: an expiry tells the flow: one msg.edit "expired" with the shape of the pending output, even if the editor is gone', async () => {
@@ -667,7 +722,7 @@ test('#371: a browser offline while the rows were replaced gets its edit back un
   const t = table({ confirmTimeout: 0 });
   const ana = { name: 'ana', roles: [] };
   const a1 = await connect(ana);
-  await edit(a1, t, 0, 'qty', 20);
+  await edit(a1, t, 0, 'qty', 20, TOKEN);
   const oldId = state(t).ids[0];
   a1.terminate(); // never gets the pendingMoved of the refresh below
   await waitFor(() => !hub.clients.has(a1.clientId));
@@ -678,14 +733,15 @@ test('#371: a browser offline while the rows were replaced gets its edit back un
   await waitFor(() => lists(a2, t).length);
   assert.deepEqual(lists(a2, t)[0], [{ id: newId, column: 'qty', old: true, from: [oldId] }]);
   // the browser still keys its cell by the old id: moved and claimed, not lost
-  const cells = { [`${oldId}:qty`]: { state: 'pending', value: 20, at: 1 } };
-  assert.deepEqual(judgePending(cells, lists(a2, t)[0], 2), {
+  const cells = { [`${oldId}:qty`]: { state: 'pending', value: 20, at: 1, token: TOKEN } };
+  assert.deepEqual(judgePending(cells, lists(a2, t)[0], 2, false), {
     lost: [],
-    claim: [{ id: newId, column: 'qty' }],
+    claim: [{ id: newId, column: 'qty', token: TOKEN }],
     moved: [{ from: `${oldId}:qty`, to: `${newId}:qty` }],
   });
-  await fire(a2, t, 'resume', { cells: [{ id: newId, column: 'qty' }] });
-  await waitFor(() => lists(a2, t).length === 2);
+  await fire(a2, t, 'resume', { cells: [{ id: newId, column: 'qty', token: TOKEN }] });
+  await waitFor(() => answers(a2, t).length);
+  assert.deepEqual(answers(a2, t)[0], [{ id: newId, column: 'qty', from: [oldId] }]);
   await reply(t, { edit: 'confirm', payload: { row: 'A1', column: 'qty' } });
   await waitFor(() => results(a2, t).length);
   assert.deepEqual([results(a2, t)[0].status, results(a2, t)[0].id], ['saved', newId], 'the confirm reaches it');
@@ -710,4 +766,70 @@ test('#371: an edit keeps at most the last 10 ids it had; one never moved has no
   const c = await connect();
   await waitFor(() => lists(c, t2).length);
   assert.deepEqual(lists(c, t2)[0], [{ id: state(t2).ids[0], column: 'qty', old: true }]);
+});
+
+test("#343/#371: settlePending moves a cell to its row's new id and frees a lost one, in place; a greet frees nothing", async () => {
+  const { settlePending, newToken } = await import('../ui/src/lib/table-edit.js');
+  const cells = {
+    '1:qty': { state: 'pending', value: 1, at: 1, token: 'a' },
+    '2:qty': { state: 'pending', value: 2, at: 1, token: 'b' },
+  };
+  const list = [{ id: 9, column: 'qty', from: [1] }];
+  assert.deepEqual(settlePending(cells, list, 2, false), { lost: [], claim: [{ id: 2, column: 'qty', token: 'b' }] });
+  assert.deepEqual(Object.keys(cells), ['2:qty', '9:qty'], 'moved, the other still pending');
+  assert.equal(cells['2:qty'].state, 'pending');
+  assert.deepEqual(settlePending(cells, [{ id: 9, column: 'qty' }], 2, true), { lost: ['2:qty'], claim: [] });
+  assert.deepEqual(cells['2:qty'], { state: 'rejected', reason: 'The edit was lost' });
+  assert.deepEqual(cells['9:qty'], { state: 'pending', value: 1, at: 1, token: 'a' });
+  const t = newToken();
+  assert.match(t, /^[0-9a-f]{32}$/, 'a token the server accepts');
+  assert.notEqual(newToken(), t);
+});
+
+const everything = (...wss) => JSON.stringify(wss.map((w) => [w.init, w.got]));
+test('#343: the token never leaves the editor: no message, flow output or stored state carries it', async () => {
+  const t = table({ confirmTimeout: 0 });
+  const ana = { name: 'ana', roles: [] };
+  const a1 = await connect(ana);
+  const a2 = await connect(ana);
+  const bob = await connect({ name: 'bob', roles: [] });
+  await edit(a1, t, 0, 'qty', 20, TOKEN);
+  const id = state(t).ids[0];
+  await fire(bob, t, 'resume', { cells: [{ id, column: 'qty', token: TOKEN }] });
+  await reply(t, { payload: ROWS() });
+  await fire(a2, t, 'resume', { cells: [{ id: state(t).ids[0], column: 'qty', token: TOKEN }] });
+  await reply(t, { edit: 'confirm', payload: { row: 'A1', column: 'qty' } });
+  await waitFor(() => results(a2, t).length);
+  for (const x of [
+    everything(a1, a2, bob),
+    JSON.stringify(t.sent),
+    JSON.stringify(state(t)),
+    JSON.stringify(widget(t).def),
+  ])
+    assert.ok(!x.includes(TOKEN));
+});
+
+test('#343: a token claims only its own cell, and a re-edit invalidates the old token', async () => {
+  const t = table({ confirmTimeout: 0 });
+  const a1 = await connect();
+  const a2 = await connect();
+  const T2 = 'Z'.repeat(20);
+  await edit(a1, t, 0, 'qty', 20, TOKEN);
+  await edit(a1, t, 1, 'qty', 21, T2);
+  const [i0, i1] = state(t).ids;
+  await fire(a2, t, 'resume', {
+    cells: [
+      { id: i0, column: 'qty', token: T2 },
+      { id: i1, column: 'qty', token: TOKEN },
+    ],
+  });
+  await waitFor(() => answers(a2, t).length);
+  assert.deepEqual(answers(a2, t)[0], []);
+  await edit(a1, t, 0, 'qty', 22, T2 + 'b');
+  await fire(a2, t, 'resume', { cells: [{ id: i0, column: 'qty', token: TOKEN }] });
+  await waitFor(() => answers(a2, t).length === 2);
+  assert.deepEqual(answers(a2, t)[1], [], "the replaced edit's token is dead");
+  await fire(a2, t, 'resume', { cells: [{ id: i0, column: 'qty', token: T2 + 'b' }] });
+  await waitFor(() => answers(a2, t).length === 3);
+  assert.deepEqual(answers(a2, t)[2], [{ id: i0, column: 'qty' }]);
 });

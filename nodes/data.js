@@ -4,6 +4,7 @@
 
 const { isDeepStrictEqual } = require('node:util');
 const vm = require('node:vm');
+const crypto = require('node:crypto');
 const tessera = require('./lib/hub');
 const historyStores = require('./lib/history-store');
 const schedule = require('./lib/shared/schedule'); // #295
@@ -1212,21 +1213,33 @@ module.exports = function (RED) {
       { _client: { id: clientId } },
       { t: 'props', id: w.node.id, props: { pendingCells: pendingCells(w, clientId) } },
     );
-  // A `resume` event: { cells: [{ id, column }] }, the edits a reconnected browser still waits for. Those of the same
-  // user (any other socket) become this browser's; the answer is its list of waiting edits.
+  // A `resume` event: { cells: [{ id, column, token }] }, the edits a browser still waits for after a greet. An edit
+  // on another socket of the same user becomes this browser's only with the token it was made with (#343: the editor
+  // alone knows it). The answer (`pendingResumed`, apart from the greet) is its list of waiting edits: on one socket
+  // the hub handles events in order, so it includes every edit this browser sent before asking.
   function resumeEdits(w, v, clientId) {
     if (!clientId || !confirms(w)) return;
-    const claimed = new Set();
+    const claimed = new Map();
     for (const c of Array.isArray(v?.cells) ? v.cells.slice(0, PENDING_MAX) : [])
-      if (c && typeof c.id === 'number' && typeof c.column === 'string') claimed.add(pendingKey(c.column, c.id));
+      if (c && typeof c.id === 'number' && typeof c.column === 'string' && validToken(c.token))
+        claimed.set(pendingKey(c.column, c.id), c.token);
     for (const p of w.pending?.values() ?? [])
-      if (p.clientId !== clientId && p.user === userOf(clientId) && claimed.has(pendingKey(p.column, p.id)))
+      if (
+        p.clientId !== clientId &&
+        p.user === userOf(clientId) &&
+        p.token &&
+        sameToken(claimed.get(pendingKey(p.column, p.id)), p.token)
+      )
         p.clientId = clientId;
     hub.deliver(
       { _client: { id: clientId } },
-      { t: 'props', id: w.node.id, props: { pendingCells: pendingCells(w, clientId).filter((c) => !c.old) } },
+      { t: 'props', id: w.node.id, props: { pendingResumed: pendingCells(w, clientId).filter((c) => !c.old) } },
     );
   }
+  // #343: the token a browser makes for each edit (random, never sent to anyone else), the key to claim it
+  const validToken = (t) => typeof t === 'string' && /^[A-Za-z0-9_-]{16,64}$/.test(t);
+  const sameToken = (a, b) =>
+    typeof a === 'string' && a.length === b.length && crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
 
   // An `edit` event: { id: server row id, column, value }.
   function editCell(w, v, clientId) {
@@ -1263,6 +1276,7 @@ module.exports = function (RED) {
         clientId,
         user: userOf(clientId),
         ref: hub.clientRef(clientId),
+        ...(validToken(v.token) && { token: v.token }),
       });
       w.emit(payload, clientId, { edit: 'pending' });
       return;
