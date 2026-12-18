@@ -94,6 +94,52 @@ test('an invalid value shows its error like an edit and never reaches the flow; 
   await expect(row(a, 'E5')).toBeVisible();
 });
 
+// #340: a refusal the browser could not foresee (here a proxy turns the first add's Qty into 500, as a rule changed on
+// the server would) reopens the form with what was typed, the refused field marked and focused
+test('a server refusal reopens the form with the typed values and the field marked; a later Add starts blank', async ({
+  browser,
+  request,
+}) => {
+  const ctx = await browser.newContext();
+  contexts.push(ctx);
+  const a = await ctx.newPage();
+  let tamper = true;
+  await a.routeWebSocket(/\/tessera\/ws(\?.*)?$/, (ws) => {
+    const server = ws.connectToServer();
+    ws.onMessage((m) => {
+      const msg = JSON.parse(m);
+      if (tamper && msg.t === 'event' && msg.event === 'add') ((tamper = false), (msg.value.values.qty = 500));
+      server.send(JSON.stringify(msg));
+    });
+    server.onMessage((m) => ws.send(m));
+  });
+  await a.goto('/tessera/#/tblrows');
+  await expect(row(a, 'B2')).toBeVisible();
+  const base = (await flow(request)).count;
+
+  await addButton(a).click();
+  await fill(a, 'H8', '5', 'done');
+  await form(a).getByRole('button', { name: 'Save' }).click();
+  await expect(table(a).getByRole('alert')).toContainText('Qty: Max 100');
+  await expect(form(a)).toBeVisible();
+  await expect(form(a).getByRole('textbox', { name: 'SKU' })).toHaveValue('H8');
+  await expect(form(a).getByRole('combobox', { name: 'Kind' })).toHaveValue('done');
+  const qty = form(a).getByRole('spinbutton', { name: 'Qty' });
+  await expect(qty).toHaveValue('5');
+  await expect(qty).toHaveAttribute('aria-invalid', 'true');
+  await expect(qty).toBeFocused();
+
+  await qty.fill('6');
+  await qty.press('Enter');
+  const got = await received(request, base, 1); // the refused add never reached the flow
+  expect(got.last).toEqual({ op: 'add', row: { sku: 'H8', qty: 6, kind: 'done' } });
+  await expect(row(a, 'H8')).toBeVisible();
+
+  await addButton(a).click(); // the values do not come back once sent
+  await expect(form(a).getByRole('textbox', { name: 'SKU' })).toHaveValue('');
+  await expect(form(a).getByRole('spinbutton', { name: 'Qty' })).not.toHaveAttribute('aria-invalid', 'true');
+});
+
 test('Cancel and Escape close the form without sending anything', async ({ browser, request }) => {
   const a = await open(browser);
   const base = (await flow(request)).count;

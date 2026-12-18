@@ -2,16 +2,26 @@
   // The "add row" form of the table (#291), a lazy chunk: a blank row at the foot of the grid with the editable columns'
   // editors (same kinds as the cell editor of Table.svelte) and the #289 cell rules (checkCell; the server checks again).
   // Enter saves, Esc cancels. A blank column is null; a row with no value at all is not sent. Nothing is stored here: the
-  // flow answers by sending rows.
-  import { onMount } from 'svelte';
+  // flow answers by sending rows. #340: `kept` (the parent's) holds the values sent and the rows shown then; a refusal
+  // (`kept.bad`, set by the parent) reopens the form with them until the rows refresh, its column marked and focused and
+  // the reason under the column's title, like the browser's own check. A form opened by hand starts blank.
+  import { onMount, untrack } from 'svelte';
   import { checkCell } from '../lib/table-edit.js';
   import Icon from '../lib/Icon.svelte';
 
-  let { cols, template, onsave, oncancel, onnote } = $props();
-  let values = $state({});
-  let bad = $state({});
+  let { cols, rows, template, kept, onsave, oncancel, onnote } = $props();
+  const [start, col] = untrack(() => {
+    const r = kept.bad;
+    kept.bad = null;
+    if (!r || kept.rows !== rows) return [{}];
+    const c = cols.find((c) => c.key === r.column);
+    if (c) onnote(`${c.title}: ${r.reason}`);
+    return [kept.values, c];
+  });
+  let values = $state(start);
+  let bad = $state(col ? { [col.key]: true } : {});
   let root = $state();
-  onMount(() => root?.querySelector('input,select')?.focus());
+  onMount(() => (root?.querySelector('[aria-invalid]') ?? root?.querySelector('input,select'))?.focus());
 
   function save() {
     const out = {};
@@ -31,6 +41,7 @@
     bad = errors;
     if (!said && Object.values(out).every((v) => v === null)) said = 'Nothing to add';
     if (said) return onnote(said);
+    Object.assign(kept, { values: { ...values }, rows });
     onsave(out);
   }
   const onkey = (e) => {
