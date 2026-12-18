@@ -37,7 +37,7 @@
       p.deleteRow === true ? 50 : 12,
     ),
   );
-  const tail = $derived(Math.max(actionsOn ? actW : 0, adding ? 84 : 0)); // the last column: buttons, or Save / Cancel
+  const tail = $derived(Math.max(actionsOn && Actions ? actW : 0, adding ? 84 : 0)); // the last column: buttons, or Save / Cancel
   const template = $derived(
     (cols.map((c) => (c.width ? `${c.width}px` : 'minmax(90px, 1fr)')).join(' ') || '1fr') + (tail ? ` ${tail}px` : ''),
   );
@@ -250,12 +250,14 @@
     });
   });
   // #290: the buttons' chunk loads when the table has actions; a click sends the row's server id and the action name
+  // #338: the column shows once the chunk is in; one that did not load (flaky network) is tried again with the next
+  // props (every init gives new ones: a reconnect, a deploy)
   let Actions = $state(null);
   $effect(() => {
-    if (actionsOn && !Actions)
+    if (p && actionsOn && !Actions)
       import('./TableActions.svelte').then(
         (m) => (Actions = m.default),
-        () => (note = { text: 'The action buttons did not load: reload the page', error: true }),
+        () => (note = { text: 'The actions did not load: reload the page', error: true }),
       );
   });
   const runAction = (id, a) => emit(w.id, a.del ? 'delete' : 'action', a.del ? { id } : { id, action: a.name });
@@ -645,10 +647,12 @@
   .body.click {
     cursor: pointer;
   }
-  .body.click:hover {
+  .body.click:hover,
+  .edit-cell:hover {
     background: var(--surface-3);
   }
-  .body:focus-visible {
+  .body:focus-visible,
+  .edit-cell:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: -2px;
   }
@@ -703,13 +707,6 @@
     font: inherit;
     text-align: inherit;
     cursor: text;
-  }
-  .edit-cell:hover {
-    background: var(--surface-3);
-  }
-  .edit-cell:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: -2px;
   }
   .edit-cell.st-pending {
     background: color-mix(in srgb, var(--warn) 14%, transparent);

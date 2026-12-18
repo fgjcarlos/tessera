@@ -474,6 +474,55 @@ test('S7: msg.ui.actions is cleaned like the config; a value that is not a list 
   ]);
 });
 
+test('#338: msg.ui is cleaned before it is stored or sent: one frame per change, none for an unchanged list', async () => {
+  const t = table();
+  const ws = await connect();
+  const frames = async () => (await sleep(60), ws.got.filter((m) => m.t === 'props' && m.id === t.id));
+  const clean = [{ name: 'x', label: 'L'.repeat(40), icon: '', color: 'neutral', confirm: '' }];
+  const raw = [{ name: 'x', color: 'url(javascript:alert(1))', label: 'L'.repeat(500) }];
+  let seen = (await frames()).length;
+  const fresh = async () => {
+    const all = await frames();
+    const out = all.slice(seen);
+    seen = all.length;
+    return out.map((m) => m.props);
+  };
+  ui(t, { actions: raw });
+  assert.deepEqual(
+    await fresh(),
+    [{ actions: clean }],
+    'one frame, with the clean list only (the raw one is never sent)',
+  );
+  ui(t, { actions: raw });
+  assert.deepEqual(await fresh(), [], 'the same list again: no frame');
+  ui(t, { actions: raw, label: 'Orders' });
+  assert.deepEqual(await fresh(), [{ label: 'Orders' }], 'the other msg.ui keys still go, without the unchanged list');
+  assert.equal(widget(t).def.props.label, 'Orders');
+  for (const bad of ['garbage', 5, null]) ui(t, { actions: bad });
+  assert.deepEqual(await fresh(), [], 'not a list: the actions stay and nothing is sent');
+  assert.deepEqual(widget(t).def.props.actions, clean);
+  ui(t, { actions: [] });
+  assert.deepEqual(await fresh(), [{ actions: [] }]);
+  assert.equal('actions' in widget(t).def.props, false, 'no key, like a config with no actions');
+  ui(t, { actions: [] });
+  assert.deepEqual(await fresh(), [], 'still none: no frame');
+  // for one browser: always sent (it may hold a list of its own), never stored
+  ui(t, { actions: raw }, { _client: { id: ws.clientId } });
+  assert.deepEqual(await fresh(), [{ actions: clean }]);
+  assert.equal('actions' in widget(t).def.props, false);
+  // columns and readOnly: one frame each, never the raw value first
+  ui(t, { columns: [{ key: 'qty', junk: 1 }] });
+  const [cols] = await fresh();
+  assert.deepEqual(Object.keys(cols), ['columns']);
+  assert.deepEqual(cols.columns, widget(t).def.props.columns);
+  assert.equal('junk' in cols.columns[0], false);
+  ui(t, { readOnly: 'yes' });
+  assert.deepEqual(await fresh(), [{ readOnly: false }], 'a readOnly that is no boolean is not stored or sent raw');
+  assert.equal('readOnly' in widget(t).def.props, false);
+  ui(t, { readOnly: true });
+  assert.deepEqual(await fresh(), [{ readOnly: true }]);
+});
+
 test('S9: crafted action events never pollute, throw, emit for a hidden or disabled action, or echo a long name', async () => {
   const rows = JSON.parse(`[
     {"sku":"A","_actions":{"__proto__":"hidden","constructor":"hidden"}},

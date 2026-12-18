@@ -1449,22 +1449,22 @@ module.exports = function (RED) {
     return actions.length ? { actions } : {};
   }
 
-  // msg.ui.actions: cleaned like the config's. hub.js has already stored and sent the raw value (it assigns msg.ui before
-  // message() runs), so this puts the clean list (or, when msg.ui.actions is no list, the current one) back and says so.
-  function uiActions(msg, w) {
+  // #338: msg.ui as hub.js stores and sends it. columns and actions are cleaned like the config's; an action list equal
+  // to the current one is left out (a flow may send it with every data message); readOnly is sent by uiReadOnly alone
+  function cleanUi(raw, msg, w) {
+    const ui = { ...raw };
     const perClient = !!(msg._client && msg._client.id); // a per-client msg changes that browser only
-    const isList = Array.isArray(msg.ui.actions);
-    const list = isList
-      ? nobodyEdits(w.config)
-        ? []
-        : cleanActions(msg.ui.actions)
-      : (w.actionList ?? tableActions(w.config).actions ?? []);
-    if (!perClient) {
-      if (isList) w.actionList = list;
-      if (list.length) w.def.props.actions = list;
-      else delete w.def.props.actions; // no key, like a config with no actions
+    if (Array.isArray(raw.columns)) ui.columns = cleanColumns(raw.columns, !nobodyEdits(w.config));
+    if (hasOwn(raw, 'actions')) {
+      const isList = Array.isArray(raw.actions);
+      const current = w.actionList ?? tableActions(w.config).actions ?? [];
+      const list = !isList ? current : nobodyEdits(w.config) ? [] : cleanActions(raw.actions);
+      if (!perClient && isList) w.actionList = list;
+      if (perClient || JSON.stringify(list) !== JSON.stringify(current)) ui.actions = list;
+      else delete ui.actions;
     }
-    hub.deliver(msg, { t: 'props', id: w.node.id, props: { actions: list } });
+    delete ui.readOnly;
+    return ui;
   }
 
   // #291: add, delete and read-only. No key at all while off (or when nobody may edit): a table without them sends
@@ -1498,13 +1498,9 @@ module.exports = function (RED) {
       w.greet = (clientId) => greet(w, clientId); // #336: hub.js calls it after every init a browser gets
       w.node.on('close', () => w.pending?.forEach((p) => clearTimeout(p.timer))); // a deploy: no timer outlives the node
     },
+    cleanUi,
     message(msg, w) {
-      if (msg.ui && Array.isArray(msg.ui.columns)) {
-        const columns = cleanColumns(msg.ui.columns, !nobodyEdits(w.config));
-        if (!(msg._client && msg._client.id)) w.def.props.columns = columns; // per-client msgs aren't persisted
-        hub.deliver(msg, { t: 'props', id: w.node.id, props: { columns } });
-      }
-      if (msg.ui && hasOwn(msg.ui, 'actions')) uiActions(msg, w); // #290
+      if (msg.ui && hasOwn(msg.ui, 'actions') && !w.def.props.actions?.length) delete w.def.props.actions; // #290: no key
       if (msg.ui && hasOwn(msg.ui, 'readOnly')) uiReadOnly(msg, w); // #291
       if (msg.edit !== undefined && msg.edit !== null) answerEdit(msg, w); // #289: confirm or reject a pending edit
     },
