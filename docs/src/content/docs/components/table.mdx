@@ -244,6 +244,8 @@ export const lines = [
 
 Entries that are not valid (no name, a name already taken, not an object) are dropped, and at most 8 actions are kept.
 
+`msg.ui.actions` is cleaned the same way before it is stored or sent, and a list equal to the current one sends nothing, so a flow can send it with every data message. If the buttons' code cannot be downloaded (a flaky network), the action column is left out and the table says so; it tries again the next time the browser reconnects or the table's settings change. Some browsers (Chromium-based ones, at the time of writing) remember the failed download until the page is reloaded, so the note says to reload.
+
 ### The message to your flow
 
 ```js

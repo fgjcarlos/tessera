@@ -1150,8 +1150,9 @@ function init(RED) {
       // a message from a wire or from the tag table
       w.receive = (msg) => {
         if (msg.ui && typeof msg.ui === 'object') {
-          if (!(msg._client && msg._client.id)) Object.assign(w.def.props, msg.ui); // per-client msgs aren't persisted
-          hub.deliver(msg, { t: 'props', id: node.id, props: msg.ui });
+          const ui = spec.cleanUi ? spec.cleanUi(msg.ui, msg, w) : msg.ui; // #338: cleaned before it is stored or sent
+          if (!(msg._client && msg._client.id)) Object.assign(w.def.props, ui); // per-client msgs aren't persisted
+          if (!spec.cleanUi || Object.keys(ui).length) hub.deliver(msg, { t: 'props', id: node.id, props: ui });
         }
         if (spec.message) spec.message(msg, w); // widget-specific msg properties (msg.options…)
         if (spec.input && Object.prototype.hasOwnProperty.call(msg, 'payload')) {
