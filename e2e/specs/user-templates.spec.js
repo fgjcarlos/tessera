@@ -58,6 +58,7 @@ test('user page templates and selected blocks save, insert, export and import', 
   await expect(builder).toHaveURL(/#\/renamed-page$/);
   await builder.evaluate(() => (location.hash = '#/overview'));
   await expect(builder).toHaveURL(/#\/overview$/);
+  await expect(builder.locator('[data-cell]').first()).toBeVisible(); // count() does not wait for the page
 
   const beforeInsert = await builder.locator('[data-cell]').count();
   // #196: at 1280 a selection moves Pages into the More menu, and the panel covers the canvas while it
@@ -169,6 +170,7 @@ test('saved templates: palette insert, rename trims and resets, delete clears th
   context,
 }) => {
   const builder = await openBuilder(editor, context);
+  await expect(builder.locator('[data-cell]').first()).toBeVisible(); // count() does not wait: the page may not be drawn yet
   const before = await builder.locator('[data-cell]').count();
   await builder.locator('[data-cell]').first().click();
   await openPages(builder);
