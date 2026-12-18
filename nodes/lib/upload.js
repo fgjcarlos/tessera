@@ -8,7 +8,9 @@
 // Checked here, in this order: the token (unguessable, 60 s, once, bound to a widget, a browser, a name and a size),
 // that browser still seeing the page and having `uploadRoles`, the folder (relative, inside userDir, no symlinks), the size
 // while streaming (never more than was announced), the extension and the content (media.js `sniff` for the images, the
-// magic bytes of pdf and zip, valid UTF-8 without NUL for text). A refused or broken upload leaves no file.
+// magic bytes of pdf and zip, valid UTF-8 without NUL for text), then the completed file (upload-check.js, #345: JSON parses,
+// no markup in csv/tsv, the end marker of png, jpeg, gif, webp and pdf, `[Content_Types].xml` in office files). A refused or
+// broken upload leaves no file.
 //
 // Limits (#345): on the node, an optional folder quota (MB and files, checked at the ticket and again before the file is
 // placed) and a rate of tickets per user per minute; in this module, a cap on uploads running in all and on tickets waiting
@@ -19,6 +21,7 @@ const path = require('path');
 const crypto = require('crypto');
 const access = require('./access');
 const { sniff, httpError, NAME_RE } = require('./media'); // the media library's name whitelist and image signatures
+const { valid } = require('./upload-check');
 
 const TTL_MS = 60000;
 const MAX_TICKETS_CLIENT = 4; // tickets waiting to be used, per browser
@@ -447,6 +450,9 @@ module.exports = function uploads(RED, hub, isOn) {
       const size = await receive(req, fh, t.size, ext);
       await fh.close();
       fh = null;
+      // what needs the whole file or its end (JSON parses, no markup in CSV, the end of images and pdf, the zip directory of
+      // office files), before anything is placed: a refused file is the temp file, deleted below
+      if (!(await valid(tmp, ext, size))) throw httpError(415, `The content of the file is not a valid .${ext}`);
       // the quota again, now that the size is real and other uploads may have finished: the check and the placement go
       // together, so the folder never goes over (a refused file is the temp file, deleted below)
       const file = await exclusive(dir, async () => {

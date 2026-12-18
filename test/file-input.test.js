@@ -181,10 +181,50 @@ let baseline = []; // what the earlier tests left: a refusal must not add to it
 beforeEach(async () => (baseline = await everything()));
 const nothingWritten = async () => assert.deepEqual(await everything(), baseline);
 
-const PNG = Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), Buffer.alloc(40, 7)]);
-const JPG = Buffer.concat([Buffer.from('ffd8ffe0', 'hex'), Buffer.alloc(40, 7)]);
+// Minimal valid files (#345): each ends the way its format says (the checks look at the end of the file)
+const PNG = Buffer.concat([
+  Buffer.from('89504e470d0a1a0a', 'hex'),
+  Buffer.alloc(40, 7),
+  Buffer.from('0000000049454e44ae426082', 'hex'),
+]);
+const JPG = Buffer.concat([Buffer.from('ffd8ffe0', 'hex'), Buffer.alloc(40, 7), Buffer.from('ffd9', 'hex')]);
+const GIF = Buffer.concat([Buffer.from('GIF89a'), Buffer.alloc(20, 7), Buffer.from([0x3b])]);
+const WEBP = (() => {
+  const b = Buffer.concat([Buffer.from('RIFF\0\0\0\0WEBPVP8 '), Buffer.alloc(24, 7)]);
+  b.writeUInt32LE(b.length - 8, 4);
+  return b;
+})();
 const PDF = Buffer.from('%PDF-1.4\n1 0 obj\n<<>>\nendobj\n%%EOF\n');
-const ZIP = Buffer.concat([Buffer.from('504b0304', 'hex'), Buffer.alloc(40, 7)]);
+// A zip with the given entry names (stored, empty): local headers, central directory, end record. Hand made on purpose.
+const zipOf = (names, comment = '') => {
+  const local = [];
+  const central = [];
+  let off = 0;
+  for (const n of names) {
+    const name = Buffer.from(n);
+    const lh = Buffer.alloc(30);
+    lh.writeUInt32LE(0x04034b50, 0);
+    lh.writeUInt16LE(name.length, 26);
+    const ch = Buffer.alloc(46);
+    ch.writeUInt32LE(0x02014b50, 0);
+    ch.writeUInt16LE(name.length, 28);
+    ch.writeUInt32LE(off, 42);
+    local.push(lh, name);
+    central.push(ch, name);
+    off += lh.length + name.length;
+  }
+  const cd = Buffer.concat(central);
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0);
+  end.writeUInt16LE(names.length, 8);
+  end.writeUInt16LE(names.length, 10);
+  end.writeUInt32LE(cd.length, 12);
+  end.writeUInt32LE(off, 16);
+  end.writeUInt16LE(Buffer.byteLength(comment), 20);
+  return Buffer.concat([...local, cd, end, Buffer.from(comment)]);
+};
+const XLSX = zipOf(['xl/workbook.xml', '[Content_Types].xml']);
+const ZIP = zipOf(['[Content_Types].xml', 'word/document.xml']);
 const CSV = Buffer.from('a,b\n1,2\n');
 
 const alice = { name: 'alice', roles: ['ops'] };
@@ -362,7 +402,7 @@ test('S2: the content must match the extension: magic bytes for images, pdf and 
     ['image.png', PNG, 'image/png'],
     ['image.jpg', JPG, 'image/jpeg'],
     ['doc.pdf', PDF, 'application/pdf'],
-    ['book.xlsx', ZIP, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
+    ['book.xlsx', XLSX, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
     ['data.json', Buffer.from('{"a":"ñ€"}'), 'application/json'],
   ];
   for (const [name, body, type] of accepted) {
@@ -376,6 +416,89 @@ test('S2: the content must match the extension: magic bytes for images, pdf and 
   const t = await ticket(ws, fi, 'euros.txt', euro.length);
   assert.equal((await post(t.token, [euro.subarray(0, 2), euro.subarray(2, 7), euro.subarray(7)])).status, 201);
   assert.equal(fi.sent.length, accepted.length + 1);
+});
+
+test('S2: content checks on the whole file (#345): the attack examples are refused with a 415, leave nothing on the disk and reach no flow', async () => {
+  const fi = fileInput({ extensions: 'json,csv,tsv,txt,png,jpg,gif,webp,pdf,xlsx,docx,zip' });
+  const ws = await connect();
+  const refused = [
+    ['page.json', Buffer.from('<html><script>alert(1)</script></html>')], // HTML text as .json
+    ['cut.json', Buffer.from('{"a":1')], // not complete JSON
+    ['empty.json', Buffer.from(' ')],
+    ['markup.csv', Buffer.from('a,b\n<script>alert(1)</script>,2\n')], // markup in .csv
+    ['markup.csv', Buffer.from('a,b\n<!--x-->,2\n')],
+    ['markup.csv', Buffer.from('a,b\n</td>,2\n')],
+    ['markup.csv', Buffer.from('<?xml version="1.0"?>\n')],
+    ['markup.tsv', Buffer.from('a\tb\n<svg onload=1>\t2\n')],
+    ['evil.png', Buffer.concat([PNG.subarray(0, 48), Buffer.from('<script>alert(1)</script>')])], // PNG header + script
+    ['noend.png', PNG.subarray(0, 48)], // no IEND
+    ['trail.png', Buffer.concat([PNG, Buffer.from('x')])], // data after IEND
+    ['evil.jpg', Buffer.concat([JPG.subarray(0, 44), Buffer.from('<script>alert(1)</script>')])],
+    ['noend.jpg', JPG.subarray(0, 44)],
+    ['zeros.jpg', Buffer.concat([JPG.subarray(0, 44), Buffer.alloc(2000)])], // padding is only allowed after FFD9, and a little
+    ['evil.gif', Buffer.concat([GIF.subarray(0, 26), Buffer.from('<script>alert(1)</script>')])],
+    ['noend.gif', GIF.subarray(0, 26)],
+    ['long.webp', Buffer.concat([WEBP, Buffer.from('<script>alert(1)</script>')])], // RIFF size does not match
+    ['short.webp', WEBP.subarray(0, WEBP.length - 4)],
+    ['zip.pdf', Buffer.concat([Buffer.from('%PDF-1.4\n'), XLSX])], // PDF header + zip body, no %%EOF
+    ['noeof.pdf', Buffer.from('%PDF-1.4\n1 0 obj\n<<>>\nendobj\n')],
+    ['old.pdf', Buffer.concat([Buffer.from('%PDF-1.4\n%%EOF\n'), Buffer.alloc(1100, 0x20)])], // %%EOF out of the last 1024 bytes
+    ['junk.xlsx', Buffer.concat([Buffer.from('504b0304', 'hex'), Buffer.from('junk junk junk')])], // PK\x03\x04 + junk
+    ['junk.docx', Buffer.concat([Buffer.from('504b0304', 'hex'), Buffer.from('junk junk junk')])],
+    ['nomime.xlsx', zipOf(['xl/workbook.xml'])], // a zip, but no [Content_Types].xml
+    ['nomime.docx', zipOf(['word/document.xml', 'content_types.xml'])],
+    ['junk.zip', Buffer.concat([Buffer.from('504b0304', 'hex'), Buffer.from('junk junk junk')])],
+    ['cut.xlsx', XLSX.subarray(0, XLSX.length - 10)], // end record cut off
+  ];
+  for (const [name, body] of refused) {
+    const t = await ticket(ws, fi, name, body.length);
+    const r = await post(t.token, body);
+    assert.equal(r.status, 415, name);
+    assert.deepEqual(r.json, { error: `The content of the file is not a valid .${name.split('.').pop()}` }, name);
+  }
+  await nothingWritten();
+  assert.equal(fi.sent.length, 0);
+});
+
+test('S2: valid files of every type (#345) still pass the content checks and arrive with their type', async () => {
+  const fi = fileInput({ extensions: 'json,csv,tsv,txt,log,png,jpg,jpeg,gif,webp,pdf,xlsx,docx,zip' });
+  const ws = await connect();
+  const OFFICE = 'application/vnd.openxmlformats-officedocument.';
+  const accepted = [
+    ['a.json', Buffer.from('﻿{"a":[1,2,{"b":null}],"c":"ñ<b>"}'), 'application/json'], // BOM and markup inside a string are fine in JSON
+    ['b.json', Buffer.from('[1, 2]\n'), 'application/json'],
+    ['a.csv', Buffer.from('a,b\n1,2\n3 < 4,a<=b\n"x < y",5 <5\n'), 'text/csv'], // `<` that does not open a tag
+    ['a.tsv', Buffer.from('a\tb\n1 <2\t3>\n'), 'text/tab-separated-values'],
+    ['a.txt', Buffer.from('<html> is fine in a text file'), 'text/plain'],
+    ['a.log', Buffer.from('2024 <warn> x\n'), 'text/plain'],
+    ['a.png', PNG, 'image/png'],
+    ['a.jpg', JPG, 'image/jpeg'],
+    ['b.jpeg', Buffer.concat([JPG, Buffer.alloc(100)]), 'image/jpeg'], // zero padding after FFD9
+    ['a.gif', GIF, 'image/gif'],
+    ['a.webp', WEBP, 'image/webp'],
+    ['a.pdf', PDF, 'application/pdf'],
+    [
+      'b.pdf',
+      Buffer.concat([Buffer.from('%PDF-1.7\n'), Buffer.alloc(3000, 0x20), Buffer.from('trailer\n%%EOF')]),
+      'application/pdf',
+    ],
+    ['a.xlsx', XLSX, `${OFFICE}spreadsheetml.sheet`],
+    ['a.docx', ZIP, `${OFFICE}wordprocessingml.document`],
+    ['b.docx', zipOf(['[Content_Types].xml'], 'a comment'), `${OFFICE}wordprocessingml.document`], // end record before a comment
+    ['a.zip', zipOf(['x.txt']), 'application/zip'],
+  ];
+  for (const [name, body, type] of accepted) {
+    const t = await ticket(ws, fi, name, body.length);
+    const r = await post(t.token, body);
+    assert.equal(r.status, 201, name);
+    assert.equal(r.json.type, type, name);
+  }
+  assert.equal(fi.sent.length, accepted.length);
+  // a CSV whose `<` falls at the end of one chunk and whose letter at the start of the next is still markup
+  const split = [Buffer.from('a,b\n1,<'), Buffer.from('script>\n')];
+  const t = await ticket(ws, fi, 'split.csv', 15);
+  assert.equal((await post(t.token, split)).status, 415);
+  assert.equal(fi.sent.length, accepted.length);
 });
 
 test('S2: the stored name is sanitised (unicode, path, NUL, reserved and long names) and unique; the flow gets the cleaned original', async () => {

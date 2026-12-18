@@ -471,7 +471,10 @@
   <h3>Details</h3>
   <p>Only the <b>extensions</b> listed here are accepted (default <code>.csv,.txt,.json,.pdf,.png,.jpg</code>) and only those the server can check:
   csv, tsv, txt, log, json, png, jpg, jpeg, gif, webp, pdf, zip, xlsx and docx. The server also checks the <b>content</b>:
-  images, pdf and zip-like files must start with their signature, text files must be valid UTF-8 without NUL characters. A file that does not match is refused and not kept.</p>
+  images, pdf and zip-like files must start with their signature, text files must be valid UTF-8 without NUL characters. Once the file has arrived it is checked as a whole:
+  json must parse, csv and tsv must have no markup (<code>&lt;</code> followed by a letter, <code>/</code>, <code>!</code> or <code>?</code>), png must end with its IEND chunk, jpeg with FFD9
+  (zero padding after it is accepted), gif with its trailer, webp must have the right RIFF size, pdf must have <code>%%EOF</code> in its last 1024 bytes, and xlsx and docx must list
+  <code>[Content_Types].xml</code> in the zip directory (nothing is unpacked). A file that does not match is refused and not kept.</p>
   <p>The <b>size</b> limit (10 MB by default) is enforced while the file arrives. The <b>folder</b> is under the Node-RED user directory
   (default <code>tessera-uploads/&lt;node id&gt;</code>); files are saved with a sanitised, unique name and are never served back.
   <b>Upload roles</b> limit who can upload, like the table's edit roles (empty: anyone who sees the page).</p>

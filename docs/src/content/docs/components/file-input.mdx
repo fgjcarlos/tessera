@@ -56,10 +56,20 @@ The server checks **everything again**; the browser only saves a round trip.
 
 | Extension | The content must be |
 |---|---|
-| `csv` `tsv` `txt` `log` `json` | valid UTF-8 without NUL characters (a UTF-16 file or a binary file with a text name is refused) |
-| `png` `jpg` `jpeg` `gif` `webp` | the signature of that image format (the same rules as the [media library](/tessera/guides/media-library/)) |
-| `pdf` | starts with `%PDF-` |
-| `zip` `xlsx` `docx` | starts with the zip signature |
+| `txt` `log` | valid UTF-8 without NUL characters (a UTF-16 file or a binary file with a text name is refused) |
+| `json` | valid UTF-8 and **parse as JSON** (a JSON file is read whole, up to the size limit of the node) |
+| `csv` `tsv` | valid UTF-8 without NUL characters and **without markup**: a `<` followed by a letter, `/`, `!` or `?` anywhere in the file refuses it (`a < b` is fine, `<script>` and `<!--` are not) |
+| `png` | the PNG signature and it **ends with the `IEND` chunk** (nothing after it) |
+| `jpg` `jpeg` | the JPEG signature and it **ends with `FFD9`** (up to 1 KB of zero padding after it is accepted, some cameras and scanners add it) |
+| `gif` | the GIF signature and it **ends with the `;` trailer** (byte `0x3B`) |
+| `webp` | the WebP signature and the **RIFF size matches the size of the file** |
+| `pdf` | starts with `%PDF-` and has **`%%EOF` in its last 1024 bytes** |
+| `xlsx` `docx` | the zip signature, a zip **end record** at the end of the file and **`[Content_Types].xml` in the central directory** (the list of files is read, nothing is unpacked) |
+| `zip` | the zip signature and a zip end record at the end of the file |
+
+These checks run on the **complete file before it is saved**, reading only its end (or, for a zip, its file list, 8 MB at most); a file that fails is deleted and the flow is told nothing. The answer is `415` and *The content of the file is not a valid .json* (with the extension of the file).
+
+They make a mismatch between the name and the content much harder, not impossible: a file can still have the right end and a harmless-looking start and be something else (for example a zip with a comment that ends in `%%EOF` and a `%PDF-` prefix passes as `.pdf`), a JSON or a CSV can hold values your flow must not trust, and nothing looks inside the compressed parts of an office file.
 
 A file whose extension is not in the node's list, or whose content does not match its extension, is refused with the reason and **is not kept**. Extensions with no check here (`exe`, `html`, `svg`, `js`…) can't be allowed: list only what your flow can handle.
 
@@ -99,7 +109,7 @@ What the server enforces:
 What you must still do:
 
 - **The disk is yours.** Files stay until a flow or you delete them. Set a folder quota and a rate on the node, delete what the flow no longer needs, and watch the free space: a few allowed operators can still fill a small disk.
-- **Treat the content as untrusted.** The checks make sure a `.csv` is text and a `.png` is a PNG, not that the text is a safe CSV for your spreadsheet or that the PDF is harmless. Scan or convert files before other people open them.
+- **Treat the content as untrusted.** The checks make sure a `.csv` is text without markup and a `.png` is a complete PNG, not that the text is a safe CSV for your spreadsheet (a cell that starts with `=` is still a formula) or that the PDF or the office file is harmless. Scan or convert files before other people open them.
 - **Do not read the upload with a body parser.** The route needs the raw request. If an `httpNodeMiddleware` (for example `express.json()`) reads the body of every request, the upload is refused with *The upload was already read by another middleware* and nothing is saved: make the middleware skip `POST /<path>/upload`.
 - **Put Node-RED behind the usual protections** when it is reachable beyond the plant network: `httpNodeAuth` or a reverse proxy with the user, and a request size limit at the proxy at least as large as `maxSize`.
 - **Keep the list of extensions short**, and the roles narrow.
