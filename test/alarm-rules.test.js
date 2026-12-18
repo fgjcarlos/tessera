@@ -851,7 +851,7 @@ test('adjust: the user who sent it, and the values are kept across a redeploy', 
   }
 });
 
-test('adjust: the list gets the limit in force (cond), also in an active alarm; a cleared one keeps its own', async () => {
+test('adjust: the list gets the limit in force (cond) of every rule, also in an active alarm; a cleared one keeps its own', async () => {
   const n = rules({
     id: 'aj-cond',
     rules: [
@@ -866,7 +866,7 @@ test('adjust: the list gets the limit in force (cond), also in an active alarm; 
   assert.deepEqual(shown(), [
     ['AJ/C:>70', 'Level high', 'AJ/C > 40'],
     ['AJ/C:>=70', 'AJ/C >= 70', 'AJ/C >= 70'],
-    ['AJ/C:>10', 'AJ/C > 10', undefined], // not adjustable: as before
+    ['AJ/C:>10', 'AJ/C > 10', 'AJ/C > 10'], // not adjustable: its condition too, so every row reads the same
   ]);
   const { time } = hub.alarmRules.get('aj-cond').state.active[0];
   await adjust(n, { rule: 'AJ/C:>70', limit: 50 }); // still up: the same occurrence, with the new limit
@@ -892,6 +892,6 @@ test('adjust: a kept alarm whose rule is no longer adjustable loses the adjusted
   await close(n);
   const again = rules({ id: 'aj-nocond', persist: 'yes', rules: [row] });
   const [a] = hub.alarmRules.get('aj-nocond').state.active;
-  assert.deepEqual([a.text, a.cond, a.cleared], ['AJ/N > 50', undefined, false]);
+  assert.deepEqual([a.text, a.cond, a.cleared], ['AJ/N > 50', 'AJ/N > 50', false]); // the editor's limit again
   await close(again, true);
 });

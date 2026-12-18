@@ -590,8 +590,9 @@ module.exports = function (RED) {
       });
     const isUp = (id) => state.active.some((a) => a.id === id && !a.cleared);
     const pending = new Map(); // rule id -> onDelay timer
-    // #322: what an adjustable rule compares with now; the list shows it instead of the id, which keeps the editor's limit
-    const condOf = (r) => (r.adjustable && r.limit !== null ? `${r.tag} ${r.when} ${r.limit}` : undefined);
+    // #322: what a rule compares with now; the list shows it instead of the id (which keeps the editor's limit when the
+    // rule is adjustable), for every rule so the rows read the same
+    const condOf = (r) => (r.limit !== null ? `${r.tag} ${r.when} ${r.limit}` : undefined);
     const UNCERTAIN = ' (uncertain)';
     const raise = (r, tag, text = r.text + (tag.quality === 'uncertain' ? UNCERTAIN : '')) => {
       apply({ id: r.id, text, severity: r.severity, group: r.group, cond: condOf(r) });
@@ -730,7 +731,8 @@ module.exports = function (RED) {
       const active = state.active.map((a) => {
         const r = a.cleared ? null : byId.get(a.id);
         const cond = r && condOf(r);
-        if (!r || cond === a.cond) return a;
+        // an alarm stored without `cond` (before #322) keeps showing its id unless its rule is adjustable: state loads unchanged
+        if (!r || cond === a.cond || (!a.cond && !r.adjustable)) return a;
         const { cond: was, ...rest } = a;
         if (was && a.text === was) rest.text = r.text;
         else if (was && a.text === was + UNCERTAIN) rest.text = r.text + UNCERTAIN;
@@ -783,7 +785,7 @@ module.exports = function (RED) {
           clearTimeout(pending.get(r.id)); // a pending on-delay starts again with the new values
           pending.delete(r.id);
         }
-        const user = userOf(msg._client?.id);
+        const user = nameOf(msg._client?.id);
         out(r, 'adjusted', null, null, null, r.text, {
           ...(r.group && { group: r.group }),
           user,

@@ -201,7 +201,7 @@
         <div class="main">
           <span class="text">{a.kind ? `${kindOf(a.kind).label}: ${a.text}` : a.text}</span>
           <span class="meta">
-            <!-- #322: a rule adjusted at runtime shows the limit in force; its id keeps the one of the editor -->
+            <!-- #322: an alarm of a rules node shows its condition (the limit in force when adjusted); the id is the tooltip -->
             <span class="id" title={a.id}>{a.cond ?? a.id}</span>
             <span>{alarmTime(a.time)}</span>
             {#if a.kind === 'escalated'}
