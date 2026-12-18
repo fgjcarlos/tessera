@@ -50,7 +50,10 @@ module.exports = function (RED) {
     // #186: the path is the dashboard; bases on one path share it, the first registered one's settings apply
     hub.addApp(this, app, brand.sheet);
     mountStatic(p);
-    this.on('close', () => hub.dropApp(this.id));
+    this.on('close', (removed, done) => {
+      hub.dropApp(this.id, removed);
+      done?.();
+    });
   }
   RED.nodes.registerType('tessera-base', NruiBase);
   registered.add('tessera-base');

@@ -149,6 +149,12 @@ function useFlow(test, { fixture, each = false } = {}) {
 const watchErrors = (problems) => (page, where) => {
   page.on('console', (m) => m.type() === 'error' && problems.push(`${where} console: ${m.text()}`));
   page.on('pageerror', (e) => problems.push(`${where} pageerror: ${e.message}`));
+  // #342: the console line of a failed load has no URL; this names it (same "status of N (Text)" wording)
+  page.on(
+    'response',
+    (r) =>
+      r.status() >= 400 && problems.push(`${where} response: ${r.url()}: status of ${r.status()} (${r.statusText()})`),
+  );
 };
 
 // The layout of a page (every cell's box inside its board) and the comparison used by the specs that
