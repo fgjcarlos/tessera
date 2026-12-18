@@ -233,7 +233,7 @@ module.exports = function (RED) {
     stateless: () => true,
     setup: (w) => hub.uploads.configure(w),
     event(ev, value, w, clientId) {
-      if (ev === 'ticket') hub.uploads.ticket(w, clientId, value);
+      if (ev === 'ticket') hub.uploads.ticket(w, clientId, value).catch((err) => w.node.error(err));
       else if (ev === 'cancel') hub.uploads.cancel(w, clientId, value);
     },
   });

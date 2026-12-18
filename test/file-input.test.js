@@ -855,6 +855,7 @@ test('S6: the tickets of a browser that goes away are released at once, and only
   const fi = fileInput();
   const mine = await connect();
   const kept = await ticket(mine, fi, 'keep.csv', CSV.length);
+  hub.uploads.limits.ipTickets = Infinity; // every test browser is 127.0.0.1: this test is about the shared pool
   // use up the pool of tickets (500) with browsers that ask for 4 each
   const gone = [];
   for (;;) {
@@ -870,6 +871,7 @@ test('S6: the tickets of a browser that goes away are released at once, and only
   assert.equal((await ticket(late, fi, 'a.csv', 8)).token, undefined, 'the pool is used up');
   for (const ws of gone) ws.terminate();
   await waitFor(() => gone.every((ws) => !hub.clients.has(ws.clientId)));
+  hub.uploads.limits.ipTickets = 16;
   assert.ok((await ticket(late, fi, 'a.csv', 8)).token, 'a new browser gets a ticket the moment the others are gone');
   assert.equal((await post(kept.token, CSV)).status, 201, 'the ticket of a browser that stayed is untouched');
 });
@@ -976,4 +978,159 @@ test('S3: a file system without hard links (FAT, some network mounts) falls back
   assert.equal(files.length, 1, 'the temp name is gone');
   assert.deepEqual(await fsp.readFile(path.join(dirOf(fi), files[0])), CSV);
   assert.equal(fi.sent[0].payload.path, path.join(dirOf(fi), files[0]));
+});
+
+// ---- #345: quota, rate and global caps (odd/tasks/upload-limits-checks.md S1 S3 S4) ----
+
+/** Drop every browser and wait until the hub has forgotten them: their tickets (and the IP's count) are gone with them. */
+async function dropAll() {
+  for (const ws of sockets) ws.terminate();
+  await waitFor(() => hub.clients.size === 0);
+}
+const txt = (n) => Buffer.alloc(n, 0x61);
+
+test('S1: a folder quota in MB: refused at the ticket counting the announced size, with the reason; nothing is written', async () => {
+  await dropAll(); // the tickets that earlier tests left count for this IP
+  const fi = fileInput({ quotaSize: 1 }); // 1048576 bytes
+  const ws = await connect();
+  const part = txt(400000);
+  for (const name of ['a.txt', 'b.txt'])
+    assert.equal((await post((await ticket(ws, fi, name, part.length)).token, part)).status, 201);
+  const before = await walk(dirOf(fi));
+  const r = await ticket(ws, fi, 'c.txt', part.length); // 800000 stored + 400000 announced > 1 MB
+  assert.deepEqual(r, { req: r.req, reason: 'The upload folder is full (1 MB at most)' });
+  assert.ok((await ticket(ws, fi, 'small.txt', 200000)).token, 'what still fits is accepted');
+  assert.deepEqual(await walk(dirOf(fi)), before);
+  assert.equal(fi.sent.length, 2);
+});
+
+test('S1: a folder quota in files counts what is in the folder (also files the node did not save), per node', async () => {
+  await dropAll(); // the tickets that earlier tests left count for this IP
+  const fi = fileInput({ quotaFiles: 2 });
+  await fsp.mkdir(dirOf(fi), { recursive: true });
+  await fsp.writeFile(path.join(dirOf(fi), 'old.txt'), 'x');
+  const other = fileInput({ quotaFiles: 2 });
+  const ws = await connect();
+  assert.equal((await post((await ticket(ws, fi, 'a.txt', 4)).token, txt(4))).status, 201);
+  const r = await ticket(ws, fi, 'b.txt', 4);
+  assert.deepEqual(r, { req: r.req, reason: 'The upload folder is full (2 files at most)' });
+  assert.ok((await ticket(ws, other, 'a.txt', 4)).token, 'another node has its own folder');
+  assert.equal((await walk(dirOf(fi))).length, 2);
+  assert.equal(fi.sent.length, 1);
+});
+
+test('S1: the quota is checked again before the file is placed: a refused file is deleted and the flow is told nothing', async () => {
+  await dropAll(); // the tickets that earlier tests left count for this IP
+  const fi = fileInput({ quotaFiles: 1 });
+  const ws = await connect();
+  const a = await ticket(ws, fi, 'a.txt', 4);
+  const b = await ticket(ws, fi, 'b.txt', 4); // both fit when asked: the folder is empty
+  assert.equal((await post(a.token, txt(4))).status, 201);
+  const r = await post(b.token, txt(4));
+  assert.equal(r.status, 507);
+  assert.deepEqual(r.json, { error: 'The upload folder is full (1 file at most)' });
+  assert.equal((await walk(dirOf(fi))).length, 1, 'no temp file and no second file');
+  assert.equal(fi.sent.length, 1);
+  // two uploads at once for the last place: only one gets it
+  const racing = fileInput({ quotaSize: 1 });
+  const part = txt(600000);
+  const tokens = [
+    (await ticket(ws, racing, 'a.txt', part.length)).token,
+    (await ticket(ws, racing, 'b.txt', part.length)).token,
+  ];
+  const res = await Promise.all(tokens.map((t) => post(t, part)));
+  assert.deepEqual(res.map((x) => x.status).sort(), [201, 507]);
+  assert.equal((await walk(dirOf(racing))).length, 1);
+  assert.equal(racing.sent.length, 1);
+});
+
+test('S1: a rate of uploads per minute per user (the authenticated user, else the IP), refused with a reason; a minute later it is free', async (t) => {
+  await dropAll();
+  const fi = fileInput({ ratePerMin: 2 });
+  const a1 = await connect(alice);
+  const bobWs = await connect(bob);
+  const anon1 = await connect();
+  const anon2 = await connect();
+  const limit = { reason: 'Too many uploads: 2 a minute at most, try again later' };
+  assert.ok((await ticket(a1, fi, 'a.txt', 4)).token);
+  assert.ok((await ticket(a1, fi, 'b.txt', 4)).token);
+  const r = await ticket(a1, fi, 'c.txt', 4);
+  assert.deepEqual(r, { req: r.req, ...limit });
+  const a2 = await connect(alice); // the same user in another browser: the same allowance
+  assert.equal((await ticket(a2, fi, 'c.txt', 4)).reason, limit.reason);
+  assert.ok((await ticket(bobWs, fi, 'a.txt', 4)).token, 'another user has its own');
+  assert.ok((await ticket(anon1, fi, 'a.txt', 4)).token);
+  assert.ok((await ticket(anon2, fi, 'b.txt', 4)).token);
+  assert.equal((await ticket(anon1, fi, 'c.txt', 4)).reason, limit.reason, 'without a user the IP is the user');
+  assert.equal(
+    (await ticket(a1, fi, 'bad.exe', 4)).reason !== limit.reason,
+    true,
+    'a refused ticket is not counted twice',
+  );
+  const now = Date.now();
+  t.mock.method(Date, 'now', () => now + 61000);
+  assert.ok((await ticket(a1, fi, 'd.txt', 4)).token, 'the minute is rolling');
+  await nothingWritten();
+  assert.equal(fi.sent.length, 0);
+});
+
+test('S4: at most 16 uploads run at once in all (any browser): the next is refused with a reason and keeps its token', async () => {
+  await dropAll();
+  const fi = fileInput();
+  const body = Buffer.concat([CSV, txt(3000)]);
+  const running = [];
+  for (let i = 0; i < 8; i++) {
+    const ws = await connect(); // 2 running per browser: 16 need 8 browsers
+    for (let j = 0; j < 2; j++)
+      running.push(slowPost((await ticket(ws, fi, `f${j}.csv`, body.length)).token, body, 1000));
+  }
+  await waitFor(async () => (await walk(dirOf(fi))).filter((f) => f.startsWith('.tmp-')).length === 16);
+  const extra = await connect();
+  const t = (await ticket(extra, fi, 'x.csv', body.length)).token;
+  const r = await post(t, body);
+  assert.equal(r.status, 429);
+  assert.deepEqual(r.json, { error: 'Too many uploads at once: try again' });
+  assert.equal((await walk(dirOf(fi))).length, 16, 'only the 16 temp files');
+  for (const u of running) u.finish();
+  for (const u of running) assert.equal((await u.done).status, 201);
+  assert.equal((await post(t, body)).status, 201, 'the 429 did not spend the token');
+  assert.equal(fi.sent.length, 17);
+});
+
+test('S3: at most 16 tickets waiting per IP (all its browsers): refused with a reason, freed when a browser leaves', async () => {
+  await dropAll();
+  const fi = fileInput();
+  const first = [];
+  for (let i = 0; i < 4; i++) {
+    const ws = await connect();
+    first.push(ws);
+    for (let j = 0; j < 4; j++) assert.ok((await ticket(ws, fi, `f${j}.csv`, 8)).token, `browser ${i} ticket ${j}`);
+  }
+  const late = await connect(); // a fifth browser of the same IP
+  const r = await ticket(late, fi, 'a.csv', 8);
+  assert.deepEqual(r, { req: r.req, reason: 'Too many uploads at once: try again' });
+  first[0].terminate();
+  await waitFor(() => !hub.clients.has(first[0].clientId));
+  assert.ok((await ticket(late, fi, 'a.csv', 8)).token, 'the tickets of a browser that left are free');
+  await nothingWritten();
+  assert.equal(fi.sent.length, 0);
+});
+
+test('preservation: no quota and no rate configured (empty or 0) behaves as before, and the limits are not props', async () => {
+  await dropAll();
+  for (const config of [
+    {},
+    { quotaSize: '', quotaFiles: '', ratePerMin: '' },
+    { quotaSize: 0, quotaFiles: 0, ratePerMin: 0 },
+  ]) {
+    const fi = fileInput(config);
+    assert.deepEqual(Object.keys(hub.widgets.get(fi.id).def.props).sort(), ['accept', 'icon', 'label', 'maxSize']);
+    const ws = await connect(alice);
+    for (let i = 0; i < 5; i++)
+      assert.equal((await post((await ticket(ws, fi, `f${i}.txt`, 4)).token, txt(4))).status, 201);
+    assert.equal((await walk(dirOf(fi))).length, 5);
+    assert.equal(fi.sent.length, 5);
+    ws.terminate();
+    await waitFor(() => hub.clients.size === 0);
+  }
 });
