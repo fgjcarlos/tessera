@@ -57,7 +57,7 @@ The server checks **everything again**; the browser only saves a round trip.
 | Extension | The content must be |
 |---|---|
 | `txt` `log` | valid UTF-8 without NUL characters (a UTF-16 file or a binary file with a text name is refused) |
-| `json` | valid UTF-8 and **parse as JSON** (a JSON file is read whole, up to the size limit of the node) |
+| `json` | valid UTF-8 and **parse as JSON** (a JSON file is read whole, one at a time: keep the size limit of a node that takes JSON small, since parsing a big file holds the whole file in memory and blocks Node-RED while it runs) |
 | `csv` `tsv` | valid UTF-8 without NUL characters and **without markup**: a `<` followed by a letter, `/`, `!` or `?` anywhere in the file refuses it (`a < b` is fine, `<script>` and `<!--` are not) |
 | `png` | the PNG signature and it **ends with the `IEND` chunk** (nothing after it) |
 | `jpg` `jpeg` | the JPEG signature and it **ends with `FFD9`** (up to 1 KB of zero padding after it is accepted, some cameras and scanners add it) |
@@ -79,7 +79,7 @@ The size is checked at three points: the browser (before sending), the request f
 
 Three optional settings keep a few operators from filling the disk (empty or `0` = no limit, and nothing changes):
 
-- **`quotaSize`** and **`quotaFiles`** limit what the **folder of the node** holds: the total size and the number of files, counting every file in it, also the ones a flow or you put there. A file that would go over is refused with the reason (*The upload folder is full (50 MB at most)* or *The upload folder is full (20 files at most)*). It is checked when the token is asked for, counting the size the browser announced, and **again just before the file is saved**, one upload at a time per folder, so two uploads at once cannot both take the last place; a refused file is deleted and the flow is told nothing. Tessera never deletes uploaded files: your flow must, or the quota will stay full.
+- **`quotaSize`** and **`quotaFiles`** limit what the **folder of the node** holds: the total size and the number of files, counting the files directly in it (not subfolders or links), also the ones a flow or you put there; uploads still under way count once they are saved. A file that would go over is refused with the reason (*The upload folder is full (50 MB at most)* or *The upload folder is full (20 files at most)*). It is checked when the token is asked for, counting the size the browser announced, and **again just before the file is saved**, one upload at a time per folder, so two uploads at once cannot both take the last place; a refused file is deleted and the flow is told nothing. Tessera never deletes uploaded files: your flow must, or the quota will stay full.
 - **`ratePerMin`** limits how many uploads a user may start in a rolling minute (a token granted counts; a refused request does not). The *user* is the signed-in user of [users and roles](/tessera/guides/users-and-roles/) when there is one, so the same person in two browsers shares one allowance; without one it is the IP address of the browser. Over the rate the operator sees *Too many uploads: 5 a minute at most, try again later*.
 
 Whatever the node says, the server also keeps **16 uploads running at once** in all, and **16 tokens waiting per IP address**; over them the answer is *Too many uploads at once: try again*. The IP is the address of the connection: behind a reverse proxy every browser has the proxy's address, so these two limits are then shared by all of them.

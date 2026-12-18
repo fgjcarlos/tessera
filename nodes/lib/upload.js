@@ -198,6 +198,18 @@ module.exports = function uploads(RED, hub, isOn) {
     return used;
   }
 
+  // Ticket requests that arrive together share one read of a folder (each read is a readdir plus a stat per file).
+  const scans = new Map(); // folder key -> the read under way
+  function scan(segs) {
+    const key = segs.join('/');
+    if (!scans.has(key))
+      scans.set(
+        key,
+        usage(segs).finally(() => scans.delete(key)),
+      );
+    return scans.get(key);
+  }
+
   // The quota reason for adding one file of `size` bytes to a folder that holds `used`, or ''.
   function overQuota(cfg, used, size) {
     if (cfg.quotaFiles && used.files + 1 > cfg.quotaFiles)
@@ -237,10 +249,41 @@ module.exports = function uploads(RED, hub, isOn) {
     if (!Number.isSafeInteger(size) || size < 1) return refuse('Choose a file that is not empty');
     if (!cfg.exts.includes(extOf(name))) return refuse(`Only ${cfg.exts.map((e) => `.${e}`).join(', ')} files`);
     if (size > cfg.max) return refuse(`The file is over ${mb(cfg.max)}`);
+    // the caps and the rate: { ws, ip, now } or a refusal. Checked before the folder is read (cheap first: a refused
+    // ticket costs no scan) and again, then recorded, after it
+    const limits = (record) => {
+      sweep();
+      const ws = hub.clients.get(clientId);
+      const ip = ipOf(ws);
+      let mine = 0;
+      let fromIp = 0;
+      for (const t of tickets.values()) {
+        if (t.client === clientId) mine++;
+        if (t.ip === ip) fromIp++;
+      }
+      if (mine >= MAX_TICKETS_CLIENT || tickets.size >= MAX_TICKETS || fromIp >= api.limits.ipTickets)
+        return { reason: BUSY };
+      const now = Date.now();
+      if (cfg.ratePerMin) {
+        const who = ws.user ? `user:${ws.user.name}` : `ip:${ip}`;
+        for (const [k, list] of cfg.hits) {
+          const recent = list.filter((ts) => ts > now - RATE_WINDOW_MS);
+          if (recent.length) cfg.hits.set(k, recent);
+          else cfg.hits.delete(k);
+        }
+        const recent = cfg.hits.get(who) || [];
+        if (recent.length >= cfg.ratePerMin)
+          return { reason: `Too many uploads: ${cfg.ratePerMin} a minute at most, try again later` };
+        if (record) cfg.hits.set(who, [...recent, now]);
+      }
+      return { ip, now };
+    };
+    let ok = limits(false);
+    if (ok.reason) return refuse(ok.reason);
     if (cfg.quotaBytes || cfg.quotaFiles) {
       let why;
       try {
-        why = overQuota(cfg, await usage(cfg.segs), size);
+        why = overQuota(cfg, await scan(cfg.segs), size);
       } catch (err) {
         return refuse(err.status ? err.message : 'The upload folder is not usable');
       }
@@ -248,31 +291,10 @@ module.exports = function uploads(RED, hub, isOn) {
       const gone = denied(w, clientId); // the browser may have left while the folder was read
       if (gone) return refuse(...gone);
     }
-    // from here on without waiting: the caps and the rate are checked and the ticket is stored in one step
-    sweep();
-    const ws = hub.clients.get(clientId);
-    const ip = ipOf(ws);
-    let mine = 0;
-    let fromIp = 0;
-    for (const t of tickets.values()) {
-      if (t.client === clientId) mine++;
-      if (t.ip === ip) fromIp++;
-    }
-    if (mine >= MAX_TICKETS_CLIENT || tickets.size >= MAX_TICKETS || fromIp >= api.limits.ipTickets)
-      return refuse(BUSY);
-    const now = Date.now();
-    const who = ws.user ? `user:${ws.user.name}` : `ip:${ip}`;
-    if (cfg.ratePerMin) {
-      for (const [k, list] of cfg.hits) {
-        const recent = list.filter((ts) => ts > now - RATE_WINDOW_MS);
-        if (recent.length) cfg.hits.set(k, recent);
-        else cfg.hits.delete(k);
-      }
-      const recent = cfg.hits.get(who) || [];
-      if (recent.length >= cfg.ratePerMin)
-        return refuse(`Too many uploads: ${cfg.ratePerMin} a minute at most, try again later`);
-      cfg.hits.set(who, [...recent, now]);
-    }
+    // from here on without waiting: the caps and the rate are checked again and the ticket is stored in one step
+    ok = limits(true);
+    if (ok.reason) return refuse(ok.reason);
+    const { ip, now } = ok;
     const token = crypto.randomBytes(32).toString('base64url');
     tickets.set(hash(token), { w, client: clientId, ip, req, name, size, expires: now + api.ttl });
     answer({ req, token });

@@ -1127,6 +1127,18 @@ test('S1: a folder quota in MB: refused at the ticket counting the announced siz
   assert.equal(fi.sent.length, 2);
 });
 
+test('S1 S3: with a quota, the cheap caps come before the folder is read: a browser over its tickets is refused without a scan', async (t) => {
+  await dropAll(); // the tickets that earlier tests left count for this IP
+  const fi = fileInput({ quotaFiles: 100 });
+  const ws = await connect();
+  for (const name of ['a.txt', 'b.txt', 'c.txt', 'd.txt']) assert.ok((await ticket(ws, fi, name, 4)).token);
+  await fsp.mkdir(dirOf(fi), { recursive: true });
+  await fsp.chmod(dirOf(fi), 0); // a scan now fails: a refusal that names the caps proves none ran
+  t.after(() => fsp.chmod(dirOf(fi), 0o755));
+  const r = await ticket(ws, fi, 'e.txt', 4);
+  assert.deepEqual(r, { req: r.req, reason: 'Too many uploads at once: try again' });
+});
+
 test('S1: a folder quota in files counts what is in the folder (also files the node did not save), per node', async () => {
   await dropAll(); // the tickets that earlier tests left count for this IP
   const fi = fileInput({ quotaFiles: 2 });
