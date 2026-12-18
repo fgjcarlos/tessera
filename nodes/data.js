@@ -1318,12 +1318,20 @@ module.exports = function (RED) {
 
   // An `add` event (#291): { values: { <editable column key>: value } }. Emits { op: 'add', row } with every editable
   // column (blank = null), each value checked by the rules of an edit. Nothing is stored: the flow sends the rows.
-  // A per-client `rowResult` says why it was refused. Ignored when the option is off.
+  // A per-client `rowResult` says why it was refused, with the `column` of a refused value (#340: the browser shows the
+  // reason next to that field, under its own title). Ignored when the option is off.
   function runAdd(w, v, clientId) {
     const columns = w.def.props.columns.filter((c) => c.editable);
     if (!clientId || w.def.props.addRow !== true || !columns.length) return;
-    const refuse = (reason, role) =>
-      rowAnswer(w, clientId, { op: 'add', id: null, status: 'refused', reason, ...(role && { role: true }) });
+    const refuse = (reason, role, column) =>
+      rowAnswer(w, clientId, {
+        op: 'add',
+        id: null,
+        status: 'refused',
+        reason,
+        ...(role && { role: true }),
+        ...(column && { column }),
+      });
     const no = blocked(w, clientId);
     if (no) return refuse(...no);
     const given = v && typeof v === 'object' ? v.values : null;
@@ -1336,7 +1344,7 @@ module.exports = function (RED) {
       const raw = hasOwn(given, col.key) ? given[col.key] : null;
       const blank = raw === null || raw === undefined || (typeof raw === 'string' && !raw.trim());
       const checked = blank ? { ok: true, value: null } : checkCell(col, raw);
-      if (!checked.ok) return refuse(`${col.title || col.key}: ${checked.error}`);
+      if (!checked.ok) return refuse(checked.error, false, col.key);
       any ||= !blank;
       setCell(row, col.key, checked.value);
     }

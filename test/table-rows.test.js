@@ -212,13 +212,14 @@ test('S12: add is refused with a reason, and changes nothing, for an invalid val
   assert.equal(states(ws, t).length + states(other, t).length, 0, 'nothing broadcast');
   assert.equal(results(other, t).length, 0, 'the other browser hears nothing');
   assert.deepEqual(
-    results(ws, t).map((r) => [r.op, r.status, r.reason]),
+    // #340: a field's refusal names its column (the browser shows the reason next to it, with its own title)
+    results(ws, t).map((r) => [r.op, r.status, r.reason, ...(r.column ? [r.column] : [])]),
     [
-      ['add', 'refused', 'Qty: Max 10'],
-      ['add', 'refused', 'SKU: Does not match the format'],
-      ['add', 'refused', 'kind: Not an option'],
-      ['add', 'refused', 'Day: Invalid date'],
-      ['add', 'refused', 'Qty: Not a valid value'],
+      ['add', 'refused', 'Max 10', 'qty'],
+      ['add', 'refused', 'Does not match the format', 'sku'],
+      ['add', 'refused', 'Not an option', 'kind'],
+      ['add', 'refused', 'Invalid date', 'day'],
+      ['add', 'refused', 'Not a valid value', 'qty'],
       ['add', 'refused', 'This column cannot be edited'],
       ['add', 'refused', 'This column cannot be edited'],
       ['add', 'refused', 'This column cannot be edited'],
@@ -245,8 +246,8 @@ test('S12: add checks a text pattern with a time limit, like an edit: a crafted 
   await waitFor(() => results(ws, t).length); // the answer travels over the socket
   assert.equal(ops(t, 'add').length, 0);
   assert.deepEqual(
-    results(ws, t).map((r) => r.reason),
-    ['SKU: Does not match the format'],
+    results(ws, t).map((r) => [r.reason, r.column]),
+    [['Does not match the format', 'sku']],
   );
   await add(ws, t, { sku: 'aaa' });
   assert.equal(ops(t, 'add').length, 1);

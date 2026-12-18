@@ -134,6 +134,7 @@
   });
   const stopAdd = () => ((open = false), tick().then(() => addBtn?.focus()));
   const saveAdd = (values) => (emit(w.id, 'add', { values }), stopAdd());
+  const kept = {}; // #340: the form's last values, for a refused add to reopen with (TableAdd.svelte)
   const timers = new Set();
   $effect(() => () => timers.forEach(clearTimeout));
 
@@ -172,6 +173,15 @@
     emit(w.id, 'edit', { id: ed.id, column: ed.column, value: r.value, token });
     return true;
   }
+  // the editor (its input or select) is a lazy chunk, loaded on the first edit (TableEdit.svelte)
+  let Edit = $state(null);
+  $effect(() => {
+    if (editing && !Edit)
+      import('./TableEdit.svelte').then(
+        (m) => (Edit = m.default),
+        () => ((editing = null), (note = { text: 'The editor did not load: reload the page', error: true })),
+      );
+  });
   function cancel() {
     const ed = editing;
     editing = null;
@@ -277,6 +287,7 @@
     untrack(() => {
       note = { text: r.reason, error: true };
       if (r.role) denied = true;
+      else if (r.op === 'add') ((kept.bad = r), (open = true)); // #340: the form comes back to fix what was refused
     });
   });
   const STATE_TEXT = { pending: 'waiting for confirmation', saved: 'saved', rejected: 'rejected' };
@@ -398,41 +409,8 @@
               {@const st = cells[keyOf(ids[i], c.key)]}
               <div role="cell" class="td a-{c.align}" class:num={c.format === 'number'} title={text}>
                 {#if c.editable && canEdit}
-                  {#if editing && editing.id === ids[i] && editing.column === c.key}
-                    {#if c.editType === 'select'}
-                      <!-- svelte-ignore a11y_autofocus -->
-                      <select
-                        class="edit-in"
-                        aria-label={c.title}
-                        aria-invalid={editing.error ? 'true' : undefined}
-                        autofocus
-                        bind:value={editing.text}
-                        onchange={() => commit()}
-                        onkeydown={(e) => (e.stopPropagation(), editKey(e))}
-                        onclick={(e) => e.stopPropagation()}
-                      >
-                        <option value="">—</option>
-                        {#each c.options ?? [] as o (o.value)}
-                          <option value={String(o.value)}>{o.label}</option>
-                        {/each}
-                      </select>
-                    {:else}
-                      <!-- svelte-ignore a11y_autofocus -->
-                      <input
-                        class="edit-in"
-                        type={c.editType === 'number' ? 'number' : c.editType === 'date' ? 'date' : 'text'}
-                        step={c.editType === 'number' ? 'any' : undefined}
-                        min={c.editType === 'number' ? c.min : undefined}
-                        max={c.editType === 'number' ? c.max : undefined}
-                        aria-label={c.title}
-                        aria-invalid={editing.error ? 'true' : undefined}
-                        autofocus
-                        bind:value={editing.text}
-                        onkeydown={(e) => (e.stopPropagation(), editKey(e))}
-                        onclick={(e) => e.stopPropagation()}
-                        onblur={() => commit(true)}
-                      />
-                    {/if}
+                  {#if Edit && editing && editing.id === ids[i] && editing.column === c.key}
+                    <Edit {c} bind:ed={editing} {commit} {editKey} />
                   {:else}
                     <button
                       type="button"
@@ -474,6 +452,8 @@
           <AddRow
             {cols}
             {template}
+            {rows}
+            {kept}
             onsave={saveAdd}
             oncancel={stopAdd}
             onnote={(text) => (note = { text, error: true })}
@@ -719,24 +699,6 @@
   .edit-cell.st-rejected {
     border-bottom-color: var(--alarm);
     color: var(--alarm);
-  }
-  .edit-in {
-    width: 100%;
-    min-width: 0;
-    height: 28px;
-    padding: 0 6px;
-    border: 1px solid var(--accent);
-    border-radius: var(--r-5);
-    background: var(--surface-2);
-    color: var(--fg);
-    font: inherit;
-  }
-  .edit-in[aria-invalid='true'] {
-    border-color: var(--alarm);
-  }
-  .edit-in:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 1px;
   }
   .note {
     display: flex;
