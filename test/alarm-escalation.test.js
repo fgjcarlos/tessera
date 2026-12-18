@@ -145,6 +145,7 @@ test('S1/S3/S4/S5: three levels of cumulative minutes, each once: the output, th
       kind: 'escalated',
       severity: 'critical',
       text: 'Tank high',
+      cond: 'ES/A > 1', // #322: the rule's condition, which the list shows
       time: T0 + 5 * MIN,
       level: 1,
       elapsed: 5,

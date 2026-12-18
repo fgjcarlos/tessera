@@ -118,7 +118,8 @@
         "onDelay": "",
         "priority": 3,
         "text": "Tank 1 level high",
-        "group": "Tank 1"
+        "group": "Tank 1",
+        "adjustable": true
       },
       {
         "tag": "HALR1/Furnace1_Temp",
@@ -141,7 +142,7 @@
     ],
     "x": 640,
     "y": 200,
-    "wires": [["ex_halr_dbg"]],
+    "wires": [["ex_halr_dbg", "ex_halr_back"]],
     "z": "ex_halr_tab"
   },
   {
@@ -302,6 +303,99 @@
     "x": 880,
     "y": 480,
     "wires": [[]],
+    "z": "ex_halr_tab"
+  },
+  {
+    "id": "ex_halr_c2",
+    "type": "comment",
+    "name": "Adjustable limit (#322): the operator changes the high limit of Tank 1 from the dashboard; the rule is marked adjustable",
+    "info": "",
+    "x": 470,
+    "y": 560,
+    "wires": [],
+    "z": "ex_halr_tab"
+  },
+  {
+    "id": "ex_halr_limit",
+    "type": "tessera-input",
+    "name": "",
+    "page": "ex_halr_page",
+    "topic": "",
+    "region": "main",
+    "order": 6,
+    "col": 0,
+    "row": 3,
+    "width": 3,
+    "height": 1,
+    "label": "Tank 1 high limit",
+    "mode": "number",
+    "placeholder": "",
+    "unit": "%",
+    "min": 40,
+    "max": 77,
+    "step": 1,
+    "required": true,
+    "pattern": "",
+    "patternMessage": "",
+    "sendOn": "enter",
+    "uiIcon": "sliders-horizontal",
+    "passthru": false,
+    "x": 180,
+    "y": 620,
+    "wires": [["ex_halr_toRule"]],
+    "z": "ex_halr_tab"
+  },
+  {
+    "id": "ex_halr_toRule",
+    "type": "function",
+    "name": "→ { rule, limit }",
+    "func": "msg.payload = { rule: 'HALR1/Tank1_Level:>70', limit: msg.payload };\nreturn msg;",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 400,
+    "y": 620,
+    "wires": [["ex_halr_rules"]],
+    "z": "ex_halr_tab"
+  },
+  {
+    "id": "ex_halr_ask",
+    "type": "inject",
+    "name": "current limit at start",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": true,
+    "onceDelay": "1",
+    "topic": "",
+    "payload": "{\"rule\":\"HALR1/Tank1_Level:>70\"}",
+    "payloadType": "json",
+    "x": 200,
+    "y": 680,
+    "wires": [["ex_halr_rules"]],
+    "z": "ex_halr_tab"
+  },
+  {
+    "id": "ex_halr_back",
+    "type": "function",
+    "name": "adjusted → input",
+    "func": "const p = msg.payload;\nif (p.state !== 'adjusted' || p.rule !== 'HALR1/Tank1_Level:>70') return null;\nreturn { payload: p.limit };",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 880,
+    "y": 620,
+    "wires": [["ex_halr_limit"]],
     "z": "ex_halr_tab"
   }
 ]

@@ -115,6 +115,7 @@ function applyAlarms(state, payload, { maxHistory = 50, now = Date.now(), groups
         ackTime: null,
         cleared: false,
         clearTime: null,
+        ...(groups && m.cond && { cond: m.cond }), // #322: only a rules node sets it, as the group
         ...(group && { group, ...(!active.some((x) => x.group === group) && { firstOut: true }) }),
       });
       if (active.length > MAX_ACTIVE) active.shift();
@@ -129,6 +130,7 @@ const shelfEntry = (a, kind, { user, reason, until }, now) => ({
   kind,
   severity: a.severity,
   text: a.text,
+  ...(a.cond && { cond: a.cond }),
   time: now,
   user: user ?? null,
   reason: reason ?? null,
@@ -179,7 +181,8 @@ function unshelveAlarm(state, id, { user, reason }, { maxHistory = 50, now = Dat
 /** Escalates one alarm (#294) to `level` after `elapsed` minutes: the new state, with the entry in the history. */
 function escalateAlarm(state, id, level, elapsed, { maxHistory = 50, now = Date.now() } = {}) {
   const a = state.active.find((x) => x.id === id);
-  const entry = { id, kind: 'escalated', severity: a.severity, text: a.text, time: now, level, elapsed };
+  const cond = a.cond && { cond: a.cond };
+  const entry = { id, kind: 'escalated', severity: a.severity, text: a.text, ...cond, time: now, level, elapsed };
   return {
     active: state.active.map((x) => (x === a ? { ...a, level } : x)),
     history: capHistory([entry, ...state.history], maxHistory),
@@ -271,6 +274,8 @@ function cleanRules(list) {
       severity: SEVERITIES[priority - 1],
       text,
       ...(group && { group }),
+      // #322: limit, delay and enabled may be changed at runtime; autoText: the text follows the limit
+      ...(r.adjustable === true && { adjustable: true, autoText: !(typeof r.text === 'string' && r.text.trim()) }),
     });
   });
   return { rules, rejected };
@@ -585,8 +590,12 @@ module.exports = function (RED) {
       });
     const isUp = (id) => state.active.some((a) => a.id === id && !a.cleared);
     const pending = new Map(); // rule id -> onDelay timer
-    const raise = (r, tag, text = r.text + (tag.quality === 'uncertain' ? ' (uncertain)' : '')) => {
-      apply({ id: r.id, text, severity: r.severity, group: r.group });
+    // #322: what a rule compares with now; the list shows it instead of the id (which keeps the editor's limit when the
+    // rule is adjustable), for every rule so the rows read the same
+    const condOf = (r) => (r.limit !== null ? `${r.tag} ${r.when} ${r.limit}` : undefined);
+    const UNCERTAIN = ' (uncertain)';
+    const raise = (r, tag, text = r.text + (tag.quality === 'uncertain' ? UNCERTAIN : '')) => {
+      apply({ id: r.id, text, severity: r.severity, group: r.group, cond: condOf(r) });
       out(r, 'raised', tag.value, tag.quality, null, text, markOf(state.active.find((a) => a.id === r.id)));
     };
     const textOf = (id) => (state.active.find((a) => a.id === id) || {}).text;
@@ -608,6 +617,7 @@ module.exports = function (RED) {
         out(comm, 'cleared', tag.value, tag.quality, null, text);
       }
       for (const r of byTag.get(name) || []) {
+        if (r.enabled === false) continue; // #322: switched off at runtime
         const up = isUp(r.id);
         const on = judge(r, tag.value, up);
         if (on === null) continue; // not a value this rule can judge: it keeps its state
@@ -715,6 +725,88 @@ module.exports = function (RED) {
       );
     };
 
+    // #322: the alarms still up follow the limit their rule has now, in `cond` and in a default text (which is the same);
+    // one that cleared keeps the limit it was raised with
+    const relabel = () => {
+      const active = state.active.map((a) => {
+        const r = a.cleared ? null : byId.get(a.id);
+        const cond = r && condOf(r);
+        // an alarm stored without `cond` (before #322) keeps showing its id unless its rule is adjustable: state loads unchanged
+        if (!r || cond === a.cond || (!a.cond && !r.adjustable)) return a;
+        const { cond: was, ...rest } = a;
+        if (was && a.text === was) rest.text = r.text;
+        else if (was && a.text === was + UNCERTAIN) rest.text = r.text + UNCERTAIN;
+        return { ...rest, ...(cond && { cond }) };
+      });
+      if (active.some((a, i) => a !== state.active[i])) commit({ ...state, active });
+    };
+    // Runtime adjustment (#322): a rule marked adjustable takes { rule, limit?, onDelay?, enabled? } on the input. The
+    // values are kept (with the alarms, under 'adjust') until the rule is no longer adjustable or its id changes.
+    let adjusts = {};
+    const setRule = (r, v) => {
+      if ('limit' in v) r.limit = v.limit;
+      if ('onDelay' in v) r.onDelay = v.onDelay;
+      if ('enabled' in v) r.enabled = v.enabled;
+      if (r.autoText) r.text = `${r.tag} ${r.when}${r.limit === null ? '' : ` ${r.limit}`}`;
+    };
+    if (persist) {
+      const saved = ctx.get('adjust');
+      for (const [id, v] of Object.entries(saved && typeof saved === 'object' ? saved : {}))
+        if (byId.get(id)?.adjustable) setRule(byId.get(id), (adjusts[id] = v));
+      if (saved && Object.keys(saved).length !== Object.keys(adjusts).length) ctx.set('adjust', adjusts);
+    }
+    const adjustProblem = (p) => {
+      if (!p || typeof p !== 'object') return 'the payload is not { rule, limit, onDelay, enabled }';
+      const r = byId.get(p.rule);
+      if (!r) return `no rule ${p.rule}`;
+      if (!r.adjustable) return `the rule ${r.id} is not adjustable`;
+      if ('limit' in p && (r.limit === null || Number.isNaN(ruleNumber(p.limit, NaN))))
+        return r.limit === null ? `the rule ${r.id} has no limit` : 'the limit is not a number';
+      if ('onDelay' in p && !(ruleNumber(p.onDelay, NaN) >= 0)) return 'the delay is not a number ≥ 0';
+      if ('enabled' in p && typeof p.enabled !== 'boolean') return 'enabled is not true or false';
+      return '';
+    };
+    node.on('input', (msg, _send, done) => {
+      const fail = (why) => (done ? done(new Error(`tessera-alarm-rules: ${why}`)) : node.error(why, msg));
+      try {
+        const p = msg.payload;
+        const why = adjustProblem(p);
+        if (why) return fail(why);
+        const r = byId.get(p.rule);
+        const v = {};
+        if ('limit' in p) v.limit = ruleNumber(p.limit, NaN);
+        if ('onDelay' in p) v.onDelay = ruleNumber(p.onDelay, NaN);
+        if ('enabled' in p) v.enabled = p.enabled;
+        const changed = Object.keys(v).length > 0;
+        if (changed) {
+          setRule(r, v);
+          adjusts = { ...adjusts, [r.id]: { ...adjusts[r.id], ...v } };
+          if (persist) ctx.set('adjust', adjusts);
+          clearTimeout(pending.get(r.id)); // a pending on-delay starts again with the new values
+          pending.delete(r.id);
+        }
+        const user = nameOf(msg._client?.id);
+        out(r, 'adjusted', null, null, null, r.text, {
+          ...(r.group && { group: r.group }),
+          user,
+          limit: r.limit,
+          onDelay: r.onDelay,
+          enabled: r.enabled !== false,
+        });
+        if (changed && r.enabled === false && isUp(r.id)) {
+          const was = state.active.find((a) => a.id === r.id);
+          apply({ id: r.id, active: false });
+          out(r, 'cleared', null, null, null, was.text, markOf(was));
+        }
+        const now = hub.tags.get(r.tag);
+        if (changed && now && now.ts) judgeTag(r.tag, now);
+        if (changed) relabel();
+        if (done) done();
+      } catch (err) {
+        fail(err.message);
+      }
+    });
+
     hub.alarmRules.set(node.id, entry);
     for (const name of byTag.keys()) {
       if (!hub.tagWatchers.has(name)) hub.tagWatchers.set(name, new Set());
@@ -730,6 +822,7 @@ module.exports = function (RED) {
       const tag = hub.tags.get(name);
       if (tag && tag.ts) judgeTag(name, tag);
     }
+    relabel(); // a kept alarm whose rule is no longer adjustable (or became so) says the limit it has now
 
     node.on('close', (removed, done) => {
       for (const timer of pending.values()) clearTimeout(timer);

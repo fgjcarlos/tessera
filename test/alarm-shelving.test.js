@@ -180,6 +180,7 @@ test('S1/S5: an operator shelves an active alarm with a duration and a reason: t
     kind: 'shelved',
     severity: 'critical',
     text: 'Tank high',
+    cond: 'SH/Level > 1', // #322: the rule's condition, which the list shows
     time: shelved.shelved.time,
     user: 'alice',
     reason: 'Sensor drifting',
