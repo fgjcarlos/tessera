@@ -142,13 +142,13 @@
   border-color: color-mix(in srgb, var(--c) 30%, var(--line));
   box-shadow:
     inset 3px 0 0 color-mix(in srgb, var(--c) 70%, transparent),
-    var(--shadow);
+    var(--tile-shadow, var(--shadow));
 }
 .tile.eq.alarm[data-eq] {
   box-shadow:
     inset 3px 0 0 var(--c),
     inset 0 0 0 1px color-mix(in srgb, var(--c) 50%, transparent),
-    var(--shadow);
+    var(--tile-shadow, var(--shadow));
 }
 [data-eq] .row .rl::before {
   content: '';
@@ -294,9 +294,17 @@
   }
 }
 
+/* The card look (#385): the dashboard's Style setting only overrides the three tokens (brand.css); unset = Outlined. */
 .tile {
-  background: var(--surface);
-  border: 1px solid var(--line);
+  background: var(--tile-bg, var(--surface));
+  border: var(--tile-border, 1px solid var(--line));
   border-radius: var(--r-14);
-  box-shadow: var(--shadow);
+  box-shadow: var(--tile-shadow, var(--shadow));
+}
+/* panels over a scrim are never transparent, whatever the card */
+.tile.sy-dlg,
+.tile.fp {
+  --tile-bg: var(--surface);
+  --tile-border: 1px solid var(--line);
+  --tile-shadow: var(--shadow);
 }

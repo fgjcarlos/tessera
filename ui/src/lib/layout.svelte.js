@@ -75,12 +75,12 @@ const APP_KEYS = [
   'tabletCols',
   'phoneCols',
   ...BRAND_KEYS, // branding (#93)
-  ...DESIGN_KEYS, // font, density, corner radius (#165)
+  ...DESIGN_KEYS, // font, density, corner radius (#165), card (#385)
   'userTemplates',
 ];
 const hasWindow = typeof window !== 'undefined';
 // Must match BRIDGE in nodes/tessera.html (see the note there).
-export const BRIDGE = 36;
+export const BRIDGE = 37;
 const clone = (v) => JSON.parse(JSON.stringify(v));
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 

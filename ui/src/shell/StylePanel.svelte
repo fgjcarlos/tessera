@@ -1,5 +1,5 @@
 <script>
-  // Dashboard style (#165) in the builder's settings dialog: the font, the density and the corner radius. Each is a
+  // Dashboard style (#165) in the builder's settings dialog: the font, the density, the corner radius and the card. Each is a
   // draft edit (one undo step) that Apply writes to tessera-base, like the branding. The font file and its name are
   // text: a value the runtime would drop is not taken (the field says why and keeps the draft's value), as in BrandingPanel.
   import { ui } from '../lib/store.svelte.js';
@@ -23,6 +23,11 @@
     ['small', 'Small', 3],
     ['', 'Normal', 7],
     ['large', 'Large', 12],
+  ];
+  const CARD = [
+    ['', 'Outlined'],
+    ['flat', 'Flat'],
+    ['none', 'None'],
   ];
   /** font stack of a chip, each label in its own font ('' = System: the dashboard's default stack) */
   const stack = (v) => (v === 'custom' ? undefined : v === '' ? STYLE.base : STYLE.fonts[v]);
@@ -71,7 +76,7 @@
             disabled={!id}
             onclick={() => pick(field, v)}
           >
-            <!-- the shape of the choice: stripes for the density, a corner for the radius -->
+            <!-- the shape of the choice: stripes for the density, a card for the card, a corner for the radius -->
             <svg viewBox="0 0 48 32" width="17" height="11" aria-hidden="true">
               {#if field === 'density'}
                 {#each Array.from({ length: v === 'compact' ? 4 : 3 }) as _, i (i)}
@@ -83,6 +88,19 @@
                     rx="2"
                   />
                 {/each}
+              {:else if field === 'card'}
+                <rect
+                  x="3"
+                  y="3"
+                  width="42"
+                  height="26"
+                  rx="5"
+                  fill={v === 'flat' ? 'currentColor' : 'none'}
+                  fill-opacity=".35"
+                  stroke={v === 'flat' ? 'none' : 'currentColor'}
+                  stroke-width="4"
+                  stroke-dasharray={v === 'none' ? '5 4' : undefined}
+                />
               {:else}
                 <rect x="3" y="3" width="42" height="26" {rx} fill="none" stroke="currentColor" stroke-width="4" />
               {/if}
@@ -141,6 +159,7 @@
 
   {@render seg('density', 'Density', DENSITY, 'Tighter paddings, gaps and heights. Normal is today’s look.')}
   {@render seg('radius', 'Corner radius', RADIUS, 'Dashboard only, not this editor. Normal is today’s look.')}
+  {@render seg('card', 'Card', CARD, 'The look of the widget tiles. Outlined (border and shadow) is today’s look.')}
 </div>
 
 <style>

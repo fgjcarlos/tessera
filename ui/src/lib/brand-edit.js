@@ -9,7 +9,7 @@ export const MAX_SHORT = 30;
 /** The branding keys of tessera-base the builder edits (title and accent are app keys too). */
 export const BRAND_KEYS = ['logo', 'logoDark', 'shortName', 'css'];
 /** The style keys (#165) of tessera-base the builder edits: '' is the default look (nothing is served for it). */
-export const DESIGN_KEYS = ['font', 'fontFamily', 'fontUrl', 'density', 'radius'];
+export const DESIGN_KEYS = ['font', 'fontFamily', 'fontUrl', 'density', 'radius', 'card'];
 
 /** Draft defaults for the branding fields of an app (`ui.app` or the editor's state). */
 export const pickBrand = (a) => ({
@@ -49,6 +49,12 @@ export const STYLE = {
   },
   density: { compact: { '--pad-k': '.625', '--gap-k': '.67', '--ctl-k': '.82' } },
   radius: { none: '0', small: '.45', large: '1.55' },
+  // The tile's three tokens (#385; .tile reads them in ui/src/tokens.css). '' = Outlined: --surface, a 1px --line border
+  // and --shadow, which emit nothing. `none` for the border, not a transparent 1px one: .tile.eq tints border-color.
+  card: {
+    flat: { '--tile-bg': 'var(--surface)', '--tile-border': 'none', '--tile-shadow': 'none' },
+    none: { '--tile-bg': 'transparent', '--tile-border': 'none', '--tile-shadow': 'none' },
+  },
 };
 /** The font chips of the dialog: [draft value, label]. */
 export const FONT_CHIPS = [
@@ -60,6 +66,7 @@ export const FONT_CHIPS = [
   ['custom', 'Custom (woff2)'],
 ];
 const RADIUS_LABELS = { none: 'No', small: 'Small', large: 'Large' };
+const CARD_LABELS = { flat: 'Flat', none: 'No' }; // '' = Outlined
 
 /** A same-origin .woff2 path, '' for anything else (it goes into a stylesheet: an allow-list). */
 export function cleanFontUrl(v) {
@@ -107,16 +114,24 @@ export function cleanStyle(config) {
     );
   const radius = pick('radius', STYLE.radius);
   if (radius) css.push(`:root{--radius-k:${radius}}`);
+  const card = pick('card', STYLE.card);
+  if (card)
+    css.push(
+      `:root{${Object.entries(card)
+        .map(([k, v]) => `${k}:${v}`)
+        .join(';')}}`,
+    );
   return { css, rejected };
 }
 
 /** The dashboard's own wrappers in App.svelte (the builder's panels are outside them). */
 export const CANVAS = '.chrome-side,.chrome-top';
-const GROUPS = { font: ['font', 'fontFamily', 'fontUrl'], density: ['density'], radius: ['radius'] };
+const GROUPS = { font: ['font', 'fontFamily', 'fontUrl'], density: ['density'], radius: ['radius'], card: ['card'] };
 const RESET = {
   font: `${CANVAS}{font-family:var(--font-sans);--font-sans:${STYLE.base}}`,
   density: ':root{--pad-k:1;--gap-k:1;--ctl-k:1}',
   radius: ':root{--radius-k:1}',
+  card: ':root{--tile-bg:var(--surface);--tile-border:1px solid var(--line);--tile-shadow:var(--shadow)}',
 };
 
 /**
@@ -147,14 +162,23 @@ export function fontStack(d) {
   const fonts = cleanStyle({ font: d?.font, fontFamily: d?.fontFamily, fontUrl: d?.fontUrl }).css;
   return fonts.at(-1)?.match(/^:root\{--font-sans:(.*)\}$/)?.[1] ?? STYLE.base;
 }
-/** The size factors a draft's density and radius give (the sample's own variables). */
+/** The size factors and tile look a draft's density, radius and card give (the sample's own variables). */
 export function factors(d) {
   const dens =
     typeof d?.density === 'string' && Object.hasOwn(STYLE.density, d.density) ? STYLE.density[d.density] : {};
   const radius = typeof d?.radius === 'string' && Object.hasOwn(STYLE.radius, d.radius) ? STYLE.radius[d.radius] : '1';
-  return { radius, pad: dens['--pad-k'] ?? '1', gap: dens['--gap-k'] ?? '1', ctl: dens['--ctl-k'] ?? '1' };
+  const card = typeof d?.card === 'string' && Object.hasOwn(STYLE.card, d.card) ? d.card : '';
+  return {
+    radius,
+    pad: dens['--pad-k'] ?? '1',
+    gap: dens['--gap-k'] ?? '1',
+    ctl: dens['--ctl-k'] ?? '1',
+    // the sample's own tile (--surface-2 on the panel's --surface): Flat has no border, None no fill either
+    bg: card === 'none' ? 'transparent' : 'var(--surface-2)',
+    border: card ? 'none' : '1px solid var(--line)',
+  };
 }
-/** One line for the sample: "Serif · Compact · Large corners". */
+/** One line for the sample: "Serif · Compact · Large corners · Flat cards". */
 export function styleCaption(d) {
   const chip = FONT_CHIPS.find(([v]) => v === d?.font);
   const font =
@@ -165,7 +189,8 @@ export function styleCaption(d) {
       : (chip && chip[1]) || 'System';
   const radius =
     typeof d?.radius === 'string' && Object.hasOwn(STYLE.radius, d.radius) ? RADIUS_LABELS[d.radius] : 'Normal';
-  return `${font} · ${factors(d).pad === '1' ? 'Normal' : 'Compact'} · ${radius} corners`;
+  const card = typeof d?.card === 'string' && Object.hasOwn(STYLE.card, d.card) ? CARD_LABELS[d.card] : 'Outlined';
+  return `${font} · ${factors(d).pad === '1' ? 'Normal' : 'Compact'} · ${radius} corners · ${card} cards`;
 }
 
 const ERRORS = {
@@ -179,6 +204,7 @@ const ERRORS = {
   font: 'Pick one of the fonts.',
   density: 'Pick Compact or Normal.',
   radius: 'Pick None, Small, Normal or Large.',
+  card: 'Pick Outlined, Flat or None.',
 };
 ERRORS.logoDark = ERRORS.logo;
 
@@ -200,6 +226,7 @@ export function checkBrand(key, raw) {
   else if (key === 'font') value = v === '' || v === 'custom' || Object.hasOwn(STYLE.fonts, v) ? v : null;
   else if (key === 'density') value = v === '' || Object.hasOwn(STYLE.density, v) ? v : null;
   else if (key === 'radius') value = v === '' || Object.hasOwn(STYLE.radius, v) ? v : null;
+  else if (key === 'card') value = v === '' || Object.hasOwn(STYLE.card, v) ? v : null;
   else throw new Error(`not a branding field: ${key}`);
   return value === null ? { error: ERRORS[key] } : { value };
 }

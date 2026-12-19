@@ -1,4 +1,4 @@
-// #165: font, density and corner radius of tessera-base reach the dashboard as `:root` tokens in brand.css.
+// #165, #385: font, density, corner radius and card of tessera-base reach the dashboard as `:root` tokens in brand.css.
 // The spec deploys its own dashboard over the shared flows (useFlow restores them): default look first, then
 // radius none + compact + serif, then back to the default (nothing stays after a deploy without the settings).
 const { test, expect } = require('@playwright/test');
@@ -97,6 +97,7 @@ const look = (page) =>
       buttonRadius: cs(btn).borderRadius,
       font: cs(document.body).fontFamily,
       pad: cs(tile).paddingLeft,
+      card: { bg: cs(tile).backgroundColor, border: cs(tile).borderTopStyle, shadow: cs(tile).boxShadow },
     };
   });
 
@@ -130,6 +131,36 @@ test.describe('dashboard style', () => {
       // back to the defaults: today's look again
       await deployFlows(request, flow({}));
       await expect.poll(async () => (await look(page)).radius).toBe('14px');
+      expect(await look(page)).toEqual(before);
+      await page.close();
+    });
+  }
+
+  for (const theme of ['dark', 'light']) {
+    test(`${theme}: card none is a transparent tile with no border or shadow, flat keeps the surface; Outlined is today's`, async ({
+      browser,
+      request,
+    }) => {
+      await deployFlows(request, flow({}));
+      const page = await open(browser, theme);
+      const before = await look(page);
+      expect(before.card.border).toBe('solid');
+      expect(before.card.bg).not.toBe('rgba(0, 0, 0, 0)');
+      expect(before.card.shadow).not.toBe('none');
+
+      await deployFlows(request, flow({ card: 'none' }));
+      await expect.poll(async () => (await look(page)).card.border).toBe('none');
+      expect((await look(page)).card).toEqual({ bg: 'rgba(0, 0, 0, 0)', border: 'none', shadow: 'none' });
+      expect(await (await request.get('/tessera/brand.css')).text()).toBe(
+        ':root{--tile-bg:transparent;--tile-border:none;--tile-shadow:none}',
+      );
+
+      await deployFlows(request, flow({ card: 'flat' }));
+      await expect.poll(async () => (await look(page)).card.shadow).toBe('none');
+      expect((await look(page)).card).toEqual({ bg: before.card.bg, border: 'none', shadow: 'none' });
+
+      await deployFlows(request, flow({}));
+      await expect.poll(async () => (await look(page)).card.border).toBe('solid');
       expect(await look(page)).toEqual(before);
       await page.close();
     });

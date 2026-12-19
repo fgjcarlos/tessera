@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Added
+
+- **Dashboard style: card look** (#385): a new **Card** setting in *Dashboard settings → Appearance → Style* (and in the `tessera-base` dialog, next to Corner radius) sets the look of the widget tiles: **Outlined** (today's look: surface, border and shadow), **Flat** (surface, no border, no shadow) or **None** (transparent, no border, no shadow). Like the other style settings it is a `:root` token rule (`--tile-bg`, `--tile-border`, `--tile-shadow`) and Outlined adds nothing to the stylesheet, so a dashboard that does not set it renders exactly as before. The builder previews it on the canvas and in the sample; the confirmation dialogs and faceplates keep their own surface. `catalog.json` lists the new `card` key (additive, schema 1). The builder ↔ editor bridge is now version 37: an editor tab open before the upgrade asks to reload.
+
 ### Fixed
 
 - Synoptic editor: the rules of a **Value** block follow its tag, so a number tag gets every operator (`>`, `≥`, `<`, `≤`, not only `=` and `≠`) and the rule value is stored as a number. A rule saved before with a number typed as text (`"50"`) now matches a number tag without editing it. The range bar is only drawn for a property with a span (#381).
