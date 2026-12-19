@@ -30,7 +30,7 @@ For finer steps, pick another grid for the whole dashboard: in the builder, open
 | **Extra fine** | 48 | 20 px (four rows and their gaps = one normal row) |
 | Custom | any whole number from **4 to 48** | **16–240 px** |
 
-The gap between cells is 16 px up to 24 columns and **8 px above**. Values outside the range are clamped (a hand-edited `gridCols: 16` is a valid 16-column grid; only a value that is not a number falls back to 12).
+The gap between cells is 16 px up to 24 columns and **8 px above** (12 px on phones), with the default *Gap* of the dashboard's [Style](/tessera/builder/#style-font-density-and-corner-radius): *Tight* halves it and *None* removes it. Values outside the range are clamped (a hand-edited `gridCols: 16` is a valid 16-column grid; only a value that is not a number falls back to 12).
 
 Changing the grid in the builder **converts every widget** (size and cell) and every region's minimum height, so pages keep their look; it's one undo step. Between Normal, Fine and Extra fine the conversion is exact (Normal ↔ Extra fine: 4 rows of 20 px and 3 gaps of 8 px are the 104 px of a normal row); for other counts (12 → 10, say) sizes and cells are rounded and what then overlaps is pushed down. The *app* config node (`gridCols`, `rowHeight`, `tabletCols`, `phoneCols`) has the same settings, but there they're just numbers: the widgets aren't converted.
 
