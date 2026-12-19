@@ -50,9 +50,77 @@ test('presets and the gap rule (#148): 16 px up to 24 columns, 8 px above', () =
       ['Extra fine', 48, 20],
     ],
   );
-  assert.deepEqual([4, 12, 24, 25, 36, 48].map(G.gapOf), [16, 16, 16, 8, 8, 8]);
+  assert.deepEqual(
+    [4, 12, 24, 25, 36, 48].map((c) => G.gapOf(c)),
+    [16, 16, 16, 8, 8, 8],
+  );
   assert.equal(G.presetOf({ cols: 48, rowHeight: 20 }), 'xfine');
   assert.equal(G.presetOf({ cols: 36, rowHeight: 20 }), null);
+});
+
+test('gapOf (#385): Normal 16/8 px, Tight half, None 0; an unknown gap is Normal; phones 12/6/0', () => {
+  const cols = [4, 12, 24, 25, 36, 48];
+  assert.deepEqual(
+    cols.map((c) => G.gapOf(c, '')),
+    [16, 16, 16, 8, 8, 8],
+  );
+  assert.deepEqual(
+    cols.map((c) => G.gapOf(c, 'tight')),
+    [8, 8, 8, 4, 4, 4],
+  );
+  assert.deepEqual(
+    cols.map((c) => G.gapOf(c, 'none')),
+    [0, 0, 0, 0, 0, 0],
+  );
+  for (const bad of ['wide', 'None', 0, null, 5, {}, 'toString']) assert.equal(G.gapOf(12, bad), 16, String(bad));
+  assert.deepEqual(
+    ['', 'tight', 'none', 'x'].map((g) => G.phoneGapOf(g)),
+    [12, 6, 0, 12],
+  );
+  assert.deepEqual(['', 'tight', 'none', 'x'].map(G.cleanGap), ['', 'tight', 'none', '']);
+  assert.equal(G.cleanGap(undefined), '');
+  assert.equal(G.cleanGap('toString'), '');
+});
+
+test('cleanGridConfig (#385) carries a validated gap next to the grid keys', () => {
+  assert.deepEqual(G.cleanGridConfig({}), { gridCols: 12, rowHeight: 104, tabletCols: 0, phoneCols: 4, gap: '' });
+  for (const gap of ['', 'tight', 'none']) assert.equal(G.cleanGridConfig({ gap }).gap, gap);
+  for (const gap of [undefined, null, 'Tight', 'wide', 1, true, [], 'toString'])
+    assert.equal(G.cleanGridConfig({ gap }).gap, '', String(gap));
+});
+
+test('convert (#385): a custom gap changes the measure, Normal stays as it was; presets are exact only with Normal', () => {
+  const { normal, fine, xfine } = G.GRIDS;
+  const none = (g) => ({ ...g, gap: 'none' });
+  const tight = (g) => ({ ...g, gap: 'tight' });
+  // '' (or no gap key) is exactly the old conversion
+  assert.deepEqual(G.convert({ width: 6, height: 1, col: 3, row: 2 }, { ...normal, gap: '' }, fine), {
+    width: 12,
+    height: 2,
+    col: 6,
+    row: 4,
+  });
+  // gap 0: a row is its own height, so 104 px = 104/44 fine rows: the round trip is no longer exact
+  const g = { width: 6, height: 1, col: 3, row: 2 };
+  const f = G.convert(g, none(normal), none(fine));
+  assert.deepEqual(f, { width: 12, height: 2, col: 6, row: 5 }); // 2·104/44 = 4.7 → 5 rows down; 104/44 = 2.4 → 2 rows
+  // and a Fine row (44 px) is 0.42 of a Normal row (104 px): there and back it is no longer the same widget
+  const small = { width: 2, height: 1, col: 2, row: 3 };
+  const there = G.convert(small, none(fine), none(normal));
+  assert.deepEqual(there, { width: 1, height: 1, col: 1, row: 1 });
+  assert.deepEqual(G.convert(there, none(normal), none(fine)), { width: 2, height: 2, col: 2, row: 2 });
+  // tight (8 px, 4 above 24 columns): Normal ↔ Extra fine measure with the smaller gap, 4
+  assert.deepEqual(G.convert({ width: 5, height: 1, col: 3, row: 1 }, tight(normal), tight(xfine)), {
+    width: 20,
+    height: 5,
+    col: 12,
+    row: 5,
+  }); // (104+4)/(20+4) = 4.5 → 5 rows
+  assert.deepEqual(G.sizeIn([3, 1], none(G.GRIDS.xfine)), [12, 5]); // 104/20 = 5.2 → 5
+  assert.equal(G.rowsIn(2, none(normal), none(fine)), 5);
+  // a gap that is the same on both sides never moves a widget in a same-size conversion
+  for (const gap of ['', 'tight', 'none'])
+    assert.deepEqual(G.convert(g, { ...normal, gap }, { ...normal, gap }), g, gap);
 });
 
 test('convert: normal → fine keeps the place on screen, and back', () => {
@@ -176,9 +244,15 @@ test('phoneSpan (#148): compact widgets take half the phone columns, the rest al
   // 48 columns: 4 rows of 20 + gaps of 8 are the 104 px of one Normal row
   assert.equal(G.phoneSpan({ width: 12, height: 4 }, 48, 20, 4, true), 2);
   assert.equal(G.phoneSpan({ width: 12, height: 5 }, 48, 20, 4, true), 4);
+  // gap (#385): the 120 px limit counts rows with the dashboard's gap; no gap argument = Normal
+  assert.equal(G.phoneSpan({ width: 3, height: 1 }, 12, 104, 4, true, ''), 2);
+  assert.equal(G.phoneSpan({ width: 3, height: 1 }, 12, 110, 4, true), 4); // 110 + 16 > 120
+  assert.equal(G.phoneSpan({ width: 3, height: 1 }, 12, 110, 4, true, 'none'), 2); // 110 + 0
+  assert.equal(G.phoneSpan({ width: 3, height: 1 }, 12, 112, 4, true, 'tight'), 2); // 112 + 8
+  assert.equal(G.phoneSpan({ width: 3, height: 1 }, 12, 116, 4, true, 'tight'), 4); // 116 + 8 > 120
 });
 
-test('the three cleaners (grid.js, its generated runtime copy, the generated editor copy) agree on edge values, for each of the four keys (#148)', () => {
+test('the three cleaners (grid.js, its generated runtime copy, the generated editor copy) agree on edge values, for each of the five keys (#148, #385)', () => {
   const html = require('node:fs').readFileSync(require('node:path').join(__dirname, '../nodes/tessera.html'), 'utf8');
   const src = html.match(/\/\/ shared:grid\n([\s\S]*?)\/\/ \/shared:grid/)[1];
   const editor = new Function(`${src}; return cleanGridConfig;`)();
@@ -215,8 +289,8 @@ test('the three cleaners (grid.js, its generated runtime copy, the generated edi
     [],
     {},
   ];
-  for (const key of ['gridCols', 'rowHeight', 'tabletCols', 'phoneCols'])
-    for (const v of values) {
+  for (const key of ['gridCols', 'rowHeight', 'tabletCols', 'phoneCols', 'gap'])
+    for (const v of [...values, 'tight', 'none', 'Tight', 'toString']) {
       const cfg = { [key]: v };
       const one = G.cleanGrid(cfg.gridCols, cfg.rowHeight);
       const want = {
@@ -224,6 +298,7 @@ test('the three cleaners (grid.js, its generated runtime copy, the generated edi
         rowHeight: one.rowHeight,
         tabletCols: G.cleanTablet(cfg.tabletCols),
         phoneCols: G.cleanPhone(cfg.phoneCols),
+        gap: G.cleanGap(cfg.gap),
       };
       const label = `${key}=${typeof v === 'object' ? JSON.stringify(v) : String(v)}`;
       assert.deepEqual(runtime(cfg), want, `runtime ${label}`);

@@ -32,7 +32,7 @@ test('every field the dialog edits belongs to exactly one known tab', () => {
   assert.equal(S.tabOf('theme'), 'appearance');
   assert.equal(S.tabOf('logoDark'), 'appearance');
   assert.equal(S.tabOf('css'), 'advanced');
-  for (const f of ['font', 'fontFamily', 'fontUrl', 'density', 'radius', 'card'])
+  for (const f of ['font', 'fontFamily', 'fontUrl', 'density', 'radius', 'card', 'gap'])
     assert.equal(S.tabOf(f), 'appearance', f);
 });
 

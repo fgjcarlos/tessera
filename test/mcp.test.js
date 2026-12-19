@@ -394,6 +394,19 @@ test(
 );
 
 test(
+  'add_widget measures rows with the dashboard gap (#385): None changes the scaled size, Normal does not',
+  run(
+    async ({ call }) => {
+      const a = (await call('add_widget', { type: 'gauge', page: 'p1' })).data.widget;
+      // 3 rows of 104 px with no gap = 312 px = 7.1 rows of 44 (6 with the 16 px gap)
+      assert.deepEqual([a.width, a.height], [6, 7]);
+      assert.deepEqual((await call('list_pages', {})).data.bases[0].grid, { cols: 24, rowHeight: 44, gap: 'none' });
+    },
+    { flows: [...userNodes(), base({ gridCols: 24, rowHeight: 44, gap: 'none' }), page()] },
+  ),
+);
+
+test(
   'add_widget at a cell keeps it and pushes what it overlaps down, as the builder does',
   run(
     async ({ call, node }) => {

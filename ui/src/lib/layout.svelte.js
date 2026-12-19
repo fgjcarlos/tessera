@@ -55,10 +55,10 @@ import {
   instantiateTemplate,
 } from './user-templates.js';
 
-/** The dashboard grid being edited (#74): { cols, rowHeight }. */
+/** The dashboard grid being edited (#74, #385): { cols, rowHeight, gap }. */
 const grid = () => {
   const a = appGeom(ui.app);
-  return { cols: a.gridCols, rowHeight: a.rowHeight };
+  return { cols: a.gridCols, rowHeight: a.rowHeight, gap: a.gap };
 };
 import { layout, geom, pageGeom, appGeom, gridOf } from './edit-state.svelte.js';
 
@@ -74,6 +74,7 @@ const APP_KEYS = [
   'rowHeight',
   'tabletCols',
   'phoneCols',
+  'gap', // between widgets (#385): drafted and applied with the grid, no brand rule
   ...BRAND_KEYS, // branding (#93)
   ...DESIGN_KEYS, // font, density, corner radius (#165), card (#385)
   'userTemplates',
@@ -725,7 +726,7 @@ export function append(pageId, newIds) {
  */
 export function changeGrid(appId, next) {
   const from = grid();
-  const to = cleanGrid(next.gridCols ?? from.cols, next.rowHeight ?? from.rowHeight);
+  const to = { ...cleanGrid(next.gridCols ?? from.cols, next.rowHeight ?? from.rowHeight), gap: from.gap }; // a gap change needs no conversion: changeApp
   if (!appId || (to.cols === from.cols && to.rowHeight === from.rowHeight)) return;
   step(`grid:${appId}`, () => {
     const pages = pageList();

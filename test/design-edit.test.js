@@ -287,30 +287,45 @@ test('the sample: font stack, factors and caption for a draft', () => {
     brand.STYLE.base,
   ); // rejected
   const look = { bg: 'var(--surface-2)', border: '1px solid var(--line)' }; // the sample's own tile
-  assert.deepEqual(B.factors(BASE), { radius: '1', pad: '1', gap: '1', ctl: '1', ...look });
+  assert.deepEqual(B.factors(BASE), { radius: '1', pad: '1', gap: '1', ctl: '1', cell: '1', ...look });
   assert.deepEqual(B.factors({ ...BASE, density: 'compact', radius: 'large' }), {
     radius: '1.55',
     pad: '.625',
     gap: '.67',
     ctl: '.82',
+    cell: '1',
     ...look,
   });
+  // the gap between widgets (#385) is its own factor: half for Tight, none for None, a rejected value is Normal
+  assert.equal(B.factors({ ...BASE, gap: 'tight' }).cell, '.5');
+  assert.equal(B.factors({ ...BASE, gap: 'none' }).cell, '0');
+  assert.equal(B.factors({ ...BASE, gap: 'wide' }).cell, '1');
+  assert.equal(B.factors({ ...BASE, gap: 'toString' }).cell, '1');
   assert.deepEqual(B.factors({ ...BASE, card: 'flat' }), { ...B.factors(BASE), border: 'none' });
   assert.deepEqual(B.factors({ ...BASE, card: 'none' }), { ...B.factors(BASE), bg: 'transparent', border: 'none' });
   assert.deepEqual(B.factors({ ...BASE, card: 'round' }), B.factors(BASE)); // rejected: the default
-  assert.equal(B.styleCaption(BASE), 'System · Normal · Normal corners · Outlined cards');
+  assert.equal(B.styleCaption(BASE), 'System · Normal · Normal corners · Outlined cards · Normal gap');
   assert.equal(
     B.styleCaption({ ...BASE, font: 'serif', density: 'compact', radius: 'large' }),
-    'Serif · Compact · Large corners · Outlined cards',
+    'Serif · Compact · Large corners · Outlined cards · Normal gap',
   );
   assert.equal(
     B.styleCaption({ ...BASE, font: 'mono', radius: 'none', card: 'none' }),
-    'Monospace · Normal · No corners · No cards',
+    'Monospace · Normal · No corners · No cards · Normal gap',
   );
-  assert.equal(B.styleCaption({ ...BASE, card: 'flat' }), 'System · Normal · Normal corners · Flat cards');
+  assert.equal(
+    B.styleCaption({ ...BASE, card: 'none', gap: 'none', radius: 'none' }),
+    'System · Normal · No corners · No cards · No gap',
+  );
+  assert.equal(
+    B.styleCaption({ ...BASE, gap: 'tight' }),
+    'System · Normal · Normal corners · Outlined cards · Tight gap',
+  );
+  assert.equal(B.styleCaption({ ...BASE, gap: 'x' }), 'System · Normal · Normal corners · Outlined cards · Normal gap');
+  assert.equal(B.styleCaption({ ...BASE, card: 'flat' }), 'System · Normal · Normal corners · Flat cards · Normal gap');
   assert.equal(
     B.styleCaption({ ...BASE, font: 'custom', fontFamily: 'Plant Sans', fontUrl: '/p.woff2' }),
-    'Custom (Plant Sans) · Normal · Normal corners · Outlined cards',
+    'Custom (Plant Sans) · Normal · Normal corners · Outlined cards · Normal gap',
   );
 });
 
@@ -320,7 +335,17 @@ test('the builder drafts, sends and the editor reports every style key; the brid
   const appKeys = layout.match(/const APP_KEYS = \[([\s\S]*?)\]/)[1];
   assert.match(appKeys, /\.\.\.DESIGN_KEYS/);
   assert.match(layout, /\.\.\.pickDesign\(a\)/, 'pickApp drafts the style fields');
+  // the gap (#385) is a grid key: the builder drafts and sends it, the editor reports and applies it with the grid
+  assert.match(appKeys, /'gap'/, 'the builder sends gap');
+  assert.match(layout, /\.\.\.gridOf\(a\)/, 'pickApp drafts the grid keys, gap among them');
+  assert.ok('gap' in require('../nodes/lib/shared/grid.js').cleanGridConfig({}), 'gap is a grid key');
   const state = html.match(/function appState\(\) \{([\s\S]*?)\n {2}\}/)[1];
+  assert.match(state, /\.\.\.cleanGridConfig\(n\)/, 'appState reports the grid keys (gap among them)');
+  assert.match(
+    html,
+    /const grid = cleanGridConfig\(apps\[id\]\);[\s\S]*?Object\.keys\(grid\)\.forEach/,
+    'applyLayout writes every grid key',
+  );
   for (const k of B.DESIGN_KEYS) assert.match(state, new RegExp(`\\b${k}\\b`), `appState reports ${k}`);
   const applying = html.match(/const BRAND_APPLY = \[([^\]]+)\]/)[1];
   for (const k of B.DESIGN_KEYS) assert.match(applying, new RegExp(`'${k}'`), `applyLayout takes ${k}`);

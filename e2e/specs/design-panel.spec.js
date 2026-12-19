@@ -49,6 +49,7 @@ const look = (builder) =>
       font: cs(document.querySelector('main')).fontFamily,
       chromeFont: cs(document.querySelector('[role=dialog]')).fontFamily,
       chromeRadius: cs(document.querySelector('[role=dialog]')).borderRadius,
+      gap: cs(document.querySelector('[data-region="main"]')).columnGap,
       card: { bg: cs(tile).backgroundColor, border: cs(tile).borderTopStyle, shadow: cs(tile).boxShadow },
       dialogBg: cs(document.querySelector('[role=dialog]')).backgroundColor,
     };
@@ -81,6 +82,7 @@ test('Serif + Compact + None: the canvas previews them (not the builder panels),
   await choose(settings, 'Density', 'Compact');
   await choose(settings, 'Corner radius', 'None');
   await choose(settings, 'Card', 'None');
+  await choose(settings, 'Gap', 'None');
 
   await expect.poll(async () => (await look(builder)).radius).toBe('0px');
   const after = await look(builder);
@@ -88,6 +90,8 @@ test('Serif + Compact + None: the canvas previews them (not the builder panels),
   expect(before.card.border).toBe('solid');
   expect(after.card).toEqual({ bg: 'rgba(0, 0, 0, 0)', border: 'none', shadow: 'none' });
   expect(after.dialogBg).toBe(before.dialogBg);
+  expect(before.gap).toBe('16px');
+  expect(after.gap).toBe('0px'); // Gap None (#385): the canvas board has no gap
   expect(after.font).toMatch(/^Charter/);
   expect(parseFloat(after.pad)).toBeLessThan(parseFloat(before.pad));
   // the builder's own panels are untouched
@@ -97,7 +101,7 @@ test('Serif + Compact + None: the canvas previews them (not the builder panels),
   // the chart axes were redrawn with the font
   await expect.poll(() => builder.evaluate(() => window.__fonts.some((f) => /^11px Charter/.test(f)))).toBe(true);
   // the sample and its caption follow the draft
-  await expect(settings.locator('[data-style-caption]')).toHaveText('Serif · Compact · No corners · No cards');
+  await expect(settings.locator('[data-style-caption]')).toHaveText('Serif · Compact · No corners · No cards · No gap');
   await expect(settings.locator('[data-style-sample] .s-tile').first()).toHaveCSS('border-radius', '0px');
   await expect(settings.locator('[data-style-sample] .s-tile').first()).toHaveCSS('border-top-style', 'none');
   await expect(settings.locator('[data-style-sample] .s-tile').first()).toHaveCSS(
@@ -105,15 +109,17 @@ test('Serif + Compact + None: the canvas previews them (not the builder panels),
     'rgba(0, 0, 0, 0)',
   );
   // changes: a dot per control, the tab's badge, the toolbar
-  for (const f of ['font', 'density', 'radius', 'card'])
+  for (const f of ['font', 'density', 'radius', 'card', 'gap'])
     await expect(settings.locator(`[data-changed="${f}"]`)).toHaveCount(1);
-  await expect(settings.getByRole('tab', { name: /Appearance/ }).locator('.badge')).toHaveText('4');
+  await expect(settings.getByRole('tab', { name: /Appearance/ }).locator('.badge')).toHaveText('5');
   await expect(builder.getByText('1 changed')).toBeVisible();
   await expect(group(settings, 'Density')).toHaveAccessibleDescription(
     /Tighter paddings.*Changed since the last apply/,
   );
 
   // undo, one control at a time
+  await undo(builder).click();
+  await expect.poll(async () => (await look(builder)).gap).toBe('16px');
   await undo(builder).click();
   await expect.poll(async () => (await look(builder)).card.border).toBe('solid');
   await undo(builder).click();
@@ -130,16 +136,17 @@ test('Serif + Compact + None: the canvas previews them (not the builder panels),
   await choose(settings, 'Density', 'Compact');
   await choose(settings, 'Corner radius', 'None');
   await choose(settings, 'Card', 'Flat');
+  await choose(settings, 'Gap', 'Tight');
   await builder.getByRole('button', { name: 'Apply', exact: true }).click();
   await expect(builder.getByText('Applied to Node-RED')).toBeVisible();
   await expect(builder.getByText('No changes')).toBeVisible();
   const node = () => editor.evaluate(() => RED.nodes.node('base'));
-  expect(await node()).toMatchObject({ font: 'serif', density: 'compact', radius: 'none', card: 'flat' });
+  expect(await node()).toMatchObject({ font: 'serif', density: 'compact', radius: 'none', card: 'flat', gap: 'tight' });
   expect(await editor.evaluate(() => RED.nodes.dirty())).toBe(true);
   await expect(group(settings, 'Font').getByRole('radio', { name: 'Serif' })).toHaveAttribute('aria-checked', 'true');
   await editor.evaluate(() => RED.history.pop());
   const back = await node();
-  expect([back.font, back.density, back.radius, back.card].map((v) => v || '')).toEqual(['', '', '', '']);
+  expect([back.font, back.density, back.radius, back.card, back.gap].map((v) => v || '')).toEqual(['', '', '', '', '']);
 });
 
 test('the chips show each font in its own stack; Normal radius and density are the way back', async ({
@@ -246,7 +253,7 @@ test('a custom font: invalid files are "Not applied" and never previewed; a vali
     )
     .toBe(true);
   await expect(settings.locator('[data-style-caption]')).toHaveText(
-    'Custom (Plant Sans) · Normal · Normal corners · Outlined cards',
+    'Custom (Plant Sans) · Normal · Normal corners · Outlined cards · Normal gap',
   );
   for (const f of ['font', 'fontFamily', 'fontUrl'])
     await expect(settings.locator(`[data-changed="${f}"]`)).toHaveCount(1);

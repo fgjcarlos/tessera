@@ -6,7 +6,7 @@
   import { preload } from '../widgets/index.svelte.js';
   import { layout, geom, pageGeom, appGeom } from '../lib/edit-state.svelte.js';
   import { ui } from '../lib/store.svelte.js';
-  import { gapOf, tabletSpan, phoneSpan } from '../lib/grid.js';
+  import { gapOf, phoneGapOf, tabletSpan, phoneSpan } from '../lib/grid.js';
   import { phoneRanks, phoneItem } from '../lib/device.js';
   import { REGIONS, template, gridStyle, regionFor, isScreen } from '../lib/regions.js';
 
@@ -63,13 +63,21 @@
   const ROW = $derived(app.rowHeight);
   const tc = $derived(app.tabletCols || app.gridCols);
   const flowRanks = $derived(tc === app.gridCols ? {} : rank(true));
-  // rows a section header takes where rows are halves (widgets/Section.svelte): about 28 px or more, for either gap (12, 16)
-  const hdrRows = $derived(Math.max(1, Math.ceil(88 / (ROW + 16))));
+  // the gap between cells (#385), one source for the CSS (--cell-gap* below) and the JS: the desktop grid's, a tablet's own
+  // columns (at most 16, so never the fine gap) and a phone's
+  const gapPx = $derived({
+    desktop: gapOf(app.gridCols, app.gap),
+    tablet: gapOf(app.tabletCols, app.gap),
+    phone: phoneGapOf(app.gap),
+  });
+  // rows a section header takes where rows are halves (widgets/Section.svelte): about 28 px or more; measured with the
+  // tablet flow's gap (16 px Normal, the larger of the two: a phone's is 12)
+  const hdrRows = $derived(Math.max(1, Math.ceil((2 * (28 + gapPx.tablet)) / (ROW + gapPx.tablet))));
 
   // Mobile (phoneCols columns, 4 by default): narrow, compact widgets (a quarter of the grid, one
   // 104 px row or less) take half; the rest full width.
   const compact = new Set(['stat', 'switch', 'button']);
-  const spanSm = (w, g) => phoneSpan(g, app.gridCols, ROW, app.phoneCols, compact.has(w.type));
+  const spanSm = (w, g) => phoneSpan(g, app.gridCols, ROW, app.phoneCols, compact.has(w.type), app.gap);
 
   const minHeight = (id) => {
     let n = pg.regions?.[id]?.minRows ?? 0;
@@ -77,7 +85,7 @@
     // (not in the phone preview, where the desktop rows don't apply)
     if (editing && !stacked(id) && !fit && device !== 'phone')
       n = Math.max(n, ...byRegion[id].map(({ g }) => (g.row ?? -1) + g.height + 1));
-    return !fit && n ? `${n * ROW + (n - 1) * gapOf(app.gridCols)}px` : undefined;
+    return !fit && n ? `${n * ROW + (n - 1) * gapPx.desktop}px` : undefined;
   };
 
   // Set once: App only mounts the page view in edit mode after the builder has loaded.
@@ -179,6 +187,9 @@
   style:--tablet-cols={tc}
   style:--phone-cols={app.phoneCols}
   style:--row-h="{ROW}px"
+  style:--cell-gap="{gapPx.desktop}px"
+  style:--cell-gap-t="{gapPx.tablet}px"
+  style:--cell-gap-sm="{gapPx.phone}px"
   style:--hs={hdrRows}
 >
   {#each regionIds as id (id)}
@@ -339,14 +350,14 @@
     }
   }
   /* tablet (768–1023 px, #148): its own columns, widths scaled to them. With a count of its own (.tflow)
-     the widgets auto-flow in reading order and the gap is 16 px; following the desktop grid they keep their
+     the widgets auto-flow in reading order and the gap is the one of a grid up to 24 columns (--cell-gap-t, 16 px Normal); following the desktop grid they keep their
      cells and its gap. builder/DeviceFrame.svelte repeats this for the tablet preview. */
   @media (min-width: 768px) and (max-width: 1023px) {
     .board {
       --bcols: var(--tablet-cols);
     }
     .tflow .board {
-      --bgap: 16px;
+      --bgap: var(--cell-gap-t, 16px);
     }
     .cell {
       --wd: var(--w-tb);

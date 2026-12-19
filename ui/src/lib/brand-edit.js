@@ -2,6 +2,8 @@
 // only (the dashboard core must not grow). The rules mirror nodes/lib/brand.js (the runtime) and the editor bridge
 // in nodes/tessera.html; test/brand-edit.test.js checks that the three agree.
 
+import { cleanGap } from './grid.js';
+
 export const PRESETS = ['teal', 'blue', 'violet', 'amber'];
 export const MAX_CSS = 50000;
 export const MAX_URL = 2000;
@@ -67,6 +69,9 @@ export const FONT_CHIPS = [
 ];
 const RADIUS_LABELS = { none: 'No', small: 'Small', large: 'Large' };
 const CARD_LABELS = { flat: 'Flat', none: 'No' }; // '' = Outlined
+// the gap between widgets (#385) is a grid key (grid.js), not a stylesheet rule: the sample's factor and the caption only
+const GAP_CELL = { '': '1', tight: '.5', none: '0' };
+const GAP_LABELS = { '': 'Normal', tight: 'Tight', none: 'No' };
 
 /** A same-origin .woff2 path, '' for anything else (it goes into a stylesheet: an allow-list). */
 export function cleanFontUrl(v) {
@@ -173,12 +178,13 @@ export function factors(d) {
     pad: dens['--pad-k'] ?? '1',
     gap: dens['--gap-k'] ?? '1',
     ctl: dens['--ctl-k'] ?? '1',
+    cell: GAP_CELL[cleanGap(d?.gap)],
     // the sample's own tile (--surface-2 on the panel's --surface): Flat has no border, None no fill either
     bg: card === 'none' ? 'transparent' : 'var(--surface-2)',
     border: card ? 'none' : '1px solid var(--line)',
   };
 }
-/** One line for the sample: "Serif · Compact · Large corners · Flat cards". */
+/** One line for the sample: "Serif · Compact · Large corners · Flat cards · Tight gap". */
 export function styleCaption(d) {
   const chip = FONT_CHIPS.find(([v]) => v === d?.font);
   const font =
@@ -190,7 +196,7 @@ export function styleCaption(d) {
   const radius =
     typeof d?.radius === 'string' && Object.hasOwn(STYLE.radius, d.radius) ? RADIUS_LABELS[d.radius] : 'Normal';
   const card = typeof d?.card === 'string' && Object.hasOwn(STYLE.card, d.card) ? CARD_LABELS[d.card] : 'Outlined';
-  return `${font} · ${factors(d).pad === '1' ? 'Normal' : 'Compact'} · ${radius} corners · ${card} cards`;
+  return `${font} · ${factors(d).pad === '1' ? 'Normal' : 'Compact'} · ${radius} corners · ${card} cards · ${GAP_LABELS[cleanGap(d?.gap)]} gap`;
 }
 
 const ERRORS = {

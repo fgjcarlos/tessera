@@ -76,7 +76,7 @@
   @media (max-width: 767px) {
     :global(.board.framed) {
       --k: 2;
-      --g: 12px;
+      --g: var(--cell-gap-sm, 12px);
       --sf: none;
       --sh: flex;
       --sb: none;
@@ -93,7 +93,7 @@
   @media (min-width: 768px) and (max-width: 1023px) {
     :global(.tflow .board.framed) {
       --k: 2;
-      --g: 16px;
+      --g: var(--cell-gap-t, 16px);
       --sf: none;
       --sh: flex;
       --sb: none;

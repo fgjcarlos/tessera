@@ -126,6 +126,18 @@ test('the MCP server (#86) places widgets with generated copies of the builder m
     require('../mcp/lib/shared/gridConvert.js').sizeIn([3, 3], { cols: 24, rowHeight: 44 }),
     grid.sizeIn([3, 3], { cols: 24, rowHeight: 44 }),
   );
+  // the gap (#385) is in the generated copies too: same answers as the source for every gap
+  const g0 = await import('../ui/src/lib/grid.js');
+  const mg = require('../mcp/lib/shared/grid.js');
+  const mc = require('../mcp/lib/shared/gridConvert.js');
+  for (const gap of ['', 'tight', 'none', 'x'])
+    for (const cols of [4, 24, 25, 48]) assert.equal(mg.gapOf(cols, gap), g0.gapOf(cols, gap), `${cols} ${gap}`);
+  const wide = { cols: 24, rowHeight: 44, gap: 'none' };
+  assert.deepEqual(mc.sizeIn([3, 3], wide), grid.sizeIn([3, 3], wide));
+  assert.deepEqual(
+    mc.convert({ width: 3, height: 3, col: 1, row: 1 }, g0.GRIDS.normal, wide),
+    grid.convert({ width: 3, height: 3, col: 1, row: 1 }, g0.GRIDS.normal, wide),
+  );
   // the main package has no use for the placement modules: they are generated into mcp/ only
   for (const f of ['placement', 'members', 'gridConvert'])
     assert.equal(fs.existsSync(path.join(ROOT, 'nodes/lib/shared', `${f}.js`)), false, f);

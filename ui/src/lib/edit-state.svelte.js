@@ -3,7 +3,7 @@
 // purpose: everything else about the builder (lib/layout.svelte.js, the
 // catalog, the panels) is loaded on demand, only in edit mode (?edit).
 
-import { cleanGrid } from './grid.js';
+import { cleanGrid, cleanGap } from './grid.js';
 
 const hasWindow = typeof window !== 'undefined';
 
@@ -85,15 +85,19 @@ export function appGeom(app) {
     title: d?.title ?? app?.title ?? 'tessera',
     theme: d?.theme ?? app?.theme ?? 'dark',
     accent: d?.accent ?? app?.accent ?? 'teal',
-    ...gridOf({ gridCols: d?.gridCols ?? app?.gridCols, rowHeight: d?.rowHeight ?? app?.rowHeight }),
+    ...gridOf({
+      gridCols: d?.gridCols ?? app?.gridCols,
+      rowHeight: d?.rowHeight ?? app?.rowHeight,
+      gap: d?.gap ?? app?.gap,
+    }),
     // per-device columns (#148), cleaned by the runtime and the builder: 0 = the tablet follows the desktop grid
     tabletCols: d?.tabletCols ?? app?.tabletCols ?? 0,
     phoneCols: d?.phoneCols ?? app?.phoneCols ?? 4,
   };
 }
 
-/** The dashboard grid (#74, #148) as { gridCols, rowHeight }, cleaned. */
+/** The dashboard grid (#74, #148, #385) as { gridCols, rowHeight, gap }, cleaned. */
 export function gridOf(a) {
   const g = cleanGrid(a?.gridCols, a?.rowHeight);
-  return { gridCols: g.cols, rowHeight: g.rowHeight };
+  return { gridCols: g.cols, rowHeight: g.rowHeight, gap: cleanGap(a?.gap) };
 }

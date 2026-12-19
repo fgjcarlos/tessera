@@ -234,11 +234,11 @@
   @container device (min-width: 768px) and (max-width: 1023px) {
     :global(.device-frame .board) {
       --bcols: var(--tablet-cols) !important;
-      --bgap: calc(16px - 8px * clamp(0, var(--grid-cols, 12) - 24, 1)) !important; /* gapOf(): 8 px above 24 columns */
+      --bgap: var(--cell-gap, 16px) !important; /* gapOf(cols, gap): the page sets it (PageView) */
       gap: var(--bgap) !important;
     }
     :global(.device-frame .tflow .board) {
-      --bgap: 16px !important;
+      --bgap: var(--cell-gap-t, 16px) !important;
     }
     :global(.device-frame .board:not(.stack)) {
       grid-template-columns: repeat(var(--bcols), minmax(0, 1fr)) !important;
@@ -266,7 +266,7 @@
     /* sections (#106, D8) in a tablet flow: PageView's header and block */
     :global(.device-frame .tflow .board.framed) {
       --k: 2 !important;
-      --g: 16px !important;
+      --g: var(--cell-gap-t, 16px) !important;
       --sf: none !important;
       --sh: flex !important;
       --sb: none !important;
@@ -317,7 +317,7 @@
       display: none !important;
     }
     :global(.device-frame .board) {
-      gap: 12px !important;
+      gap: var(--cell-gap-sm, 12px) !important;
     }
     :global(.device-frame .board:not(.stack)) {
       grid-template-columns: repeat(var(--phone-cols, 4), minmax(0, 1fr)) !important;
@@ -331,7 +331,7 @@
     /* sections (#106, D8): a header followed by its members, rows are halves (PageView) */
     :global(.device-frame .board.framed) {
       --k: 2 !important;
-      --g: 12px !important;
+      --g: var(--cell-gap-sm, 12px) !important;
       --sf: none !important;
       --sh: flex !important;
       --sb: none !important;
