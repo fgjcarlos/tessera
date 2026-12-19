@@ -31,7 +31,7 @@ test('what an item can bind: the manifest props plus manual/locked; the fixed on
   const own = { props: [{ name: 'manual', type: 'boolean' }] };
   assert.equal(bindable(tank(), own).filter((p) => p.name === 'manual').length, 1, 'not listed twice');
   assert.deepEqual(bindable({ type: 'pipe' }), [{ name: 'flow', type: 'number' }], 'flow may be numeric (#113 speed)');
-  assert.deepEqual(bindable({ type: 'value' }), [{ name: 'value', type: 'text' }]);
+  assert.deepEqual(bindable({ type: 'value' }), [{ name: 'value', type: 'any' }], '#381: rules follow the tag type');
   assert.deepEqual(bindable({ type: 'text' }), [{ name: 'text', type: 'text' }]);
   assert.deepEqual(bindable({ type: 'command' }), []);
   assert.deepEqual(bindable({ type: 'image' }), []);

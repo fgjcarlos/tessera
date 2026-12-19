@@ -166,7 +166,8 @@
         {@const m = match(p)}
         {@const field = tagField(p.name, (name) => bindTag(p, name))}
         {@const kind = ruleType(p.type, tags, b)}
-        {@const segs = kind === 'number' ? rangeSegments(b) : []}
+        {@const bar = kind === 'number' && p.type === 'number'}
+        {@const segs = bar ? rangeSegments(b) : []}
         <div class="card" data-prop={p.name}>
           <div class="bh">
             <span class="ty">{GLYPH[p.type] ?? '·'}</span>
@@ -393,7 +394,7 @@
               </div>
             {/each}
 
-            {#if kind === 'number'}
+            {#if bar}
               <div class="range" aria-label="Rules over the span of {p.name}" role="group">
                 <div class="bar">
                   <div class="segs">
