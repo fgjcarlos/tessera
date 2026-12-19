@@ -120,10 +120,11 @@ const STYLE = {
   density: { compact: { '--pad-k': '.625', '--gap-k': '.67', '--ctl-k': '.82' } }, // '' = normal: all 1
   radius: { none: '0', small: '.45', large: '1.55' }, // '' = normal: 1
   // The tile's three tokens (#385; .tile reads them in ui/src/tokens.css). '' = Outlined: --surface, a 1px --line border
-  // and --shadow, which emit nothing. `none` for the border, not a transparent 1px one: .tile.eq tints border-color.
+  // and --shadow, which emit nothing. `none` for the border, not a transparent 1px one: .tile.eq tints border-color. An
+  // empty shadow, not `none`: .tile.eq lists the token after its status stripe, and `none` in a list drops it all.
   card: {
-    flat: { '--tile-bg': 'var(--surface)', '--tile-border': 'none', '--tile-shadow': 'none' },
-    none: { '--tile-bg': 'transparent', '--tile-border': 'none', '--tile-shadow': 'none' },
+    flat: { '--tile-bg': 'var(--surface)', '--tile-border': 'none', '--tile-shadow': '0 0 #0000' },
+    none: { '--tile-bg': 'transparent', '--tile-border': 'none', '--tile-shadow': '0 0 #0000' },
   },
 };
 

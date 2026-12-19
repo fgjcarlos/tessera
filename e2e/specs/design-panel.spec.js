@@ -88,7 +88,7 @@ test('Serif + Compact + None: the canvas previews them (not the builder panels),
   const after = await look(builder);
   // Card None: the tile is transparent, with no border and no shadow; the builder's own dialog is untouched
   expect(before.card.border).toBe('solid');
-  expect(after.card).toEqual({ bg: 'rgba(0, 0, 0, 0)', border: 'none', shadow: 'none' });
+  expect(after.card).toEqual({ bg: 'rgba(0, 0, 0, 0)', border: 'none', shadow: 'rgba(0, 0, 0, 0) 0px 0px 0px 0px' });
   expect(after.dialogBg).toBe(before.dialogBg);
   expect(before.gap).toBe('16px');
   expect(after.gap).toBe('0px'); // Gap None (#385): the canvas board has no gap

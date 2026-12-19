@@ -150,14 +150,36 @@ test.describe('dashboard style', () => {
 
       await deployFlows(request, flow({ card: 'none' }));
       await expect.poll(async () => (await look(page)).card.border).toBe('none');
-      expect((await look(page)).card).toEqual({ bg: 'rgba(0, 0, 0, 0)', border: 'none', shadow: 'none' });
+      // an empty shadow, not `none` (equipment tiles list the token after their status stripe)
+      expect((await look(page)).card).toEqual({
+        bg: 'rgba(0, 0, 0, 0)',
+        border: 'none',
+        shadow: 'rgba(0, 0, 0, 0) 0px 0px 0px 0px',
+      });
       expect(await (await request.get('/tessera/brand.css')).text()).toBe(
-        ':root{--tile-bg:transparent;--tile-border:none;--tile-shadow:none}',
+        ':root{--tile-bg:transparent;--tile-border:none;--tile-shadow:0 0 #0000}',
       );
 
       await deployFlows(request, flow({ card: 'flat' }));
-      await expect.poll(async () => (await look(page)).card.shadow).toBe('none');
-      expect((await look(page)).card).toEqual({ bg: before.card.bg, border: 'none', shadow: 'none' });
+      await expect.poll(async () => (await look(page)).card.bg).toBe(before.card.bg);
+      expect((await look(page)).card).toEqual({
+        bg: before.card.bg,
+        border: 'none',
+        shadow: 'rgba(0, 0, 0, 0) 0px 0px 0px 0px',
+      });
+      // an equipment tile keeps its status stripe and alarm ring on a flat card
+      const eq = await page.evaluate(() =>
+        ['tile eq', 'tile eq alarm'].map((c) => {
+          const el = Object.assign(document.createElement('div'), { className: c });
+          el.dataset.eq = '';
+          el.style.setProperty('--c', 'red'); // the status colour the equipment widget sets
+          document.body.append(el);
+          const s = getComputedStyle(el).boxShadow;
+          el.remove();
+          return s;
+        }),
+      );
+      for (const s of eq) expect(s).toContain('inset');
 
       await deployFlows(request, flow({}));
       await expect.poll(async () => (await look(page)).card.border).toBe('solid');

@@ -74,11 +74,11 @@ test('card: flat and none are one :root rule of the three tile tokens; Outlined 
   // 1px border: .tile.eq tints border-color, which must not show on a card that has no border)
   assert.equal(
     cleanBrand({ card: 'flat' }).sheet,
-    ':root{--tile-bg:var(--surface);--tile-border:none;--tile-shadow:none}',
+    ':root{--tile-bg:var(--surface);--tile-border:none;--tile-shadow:0 0 #0000}',
   );
   assert.equal(
     cleanBrand({ card: 'none' }).sheet,
-    ':root{--tile-bg:transparent;--tile-border:none;--tile-shadow:none}',
+    ':root{--tile-bg:transparent;--tile-border:none;--tile-shadow:0 0 #0000}',
   );
   assert.equal(cleanBrand({ card: '' }).sheet, '');
   assert.deepEqual(cleanBrand({ card: 'none' }).rejected, []);
@@ -86,7 +86,7 @@ test('card: flat and none are one :root rule of the three tile tokens; Outlined 
   // after density and radius, before the author's css
   assert.equal(
     cleanBrand({ radius: 'none', card: 'none', css: '.a{}' }).sheet,
-    ':root{--radius-k:0}\n:root{--tile-bg:transparent;--tile-border:none;--tile-shadow:none}\n.a{}',
+    ':root{--radius-k:0}\n:root{--tile-bg:transparent;--tile-border:none;--tile-shadow:0 0 #0000}\n.a{}',
   );
 });
 

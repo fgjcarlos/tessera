@@ -54,8 +54,8 @@ export const STYLE = {
   // The tile's three tokens (#385; .tile reads them in ui/src/tokens.css). '' = Outlined: --surface, a 1px --line border
   // and --shadow, which emit nothing. `none` for the border, not a transparent 1px one: .tile.eq tints border-color.
   card: {
-    flat: { '--tile-bg': 'var(--surface)', '--tile-border': 'none', '--tile-shadow': 'none' },
-    none: { '--tile-bg': 'transparent', '--tile-border': 'none', '--tile-shadow': 'none' },
+    flat: { '--tile-bg': 'var(--surface)', '--tile-border': 'none', '--tile-shadow': '0 0 #0000' },
+    none: { '--tile-bg': 'transparent', '--tile-border': 'none', '--tile-shadow': '0 0 #0000' },
   },
 };
 /** The font chips of the dialog: [draft value, label]. */

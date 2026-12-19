@@ -268,7 +268,7 @@
     </label>
     <p class="hint">
       Changing the desktop grid converts every widget so pages keep their look. A tablet or phone with its own columns
-      lays widgets out in reading order. Above 24 columns the gap is 8 px.
+      lays widgets out in reading order. Above 24 columns the Normal gap is 8 px.
     </p>
   </div>
 

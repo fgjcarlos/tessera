@@ -210,7 +210,7 @@ test('the preview: the rules the runtime serves, the font on the dashboard only 
     `${CANVAS}{font-family:var(--font-sans);--font-sans:${brand.STYLE.fonts.serif}}`,
     ':root{--pad-k:.625;--gap-k:.67;--ctl-k:.82}',
     ':root{--radius-k:0}',
-    ':root{--tile-bg:transparent;--tile-border:none;--tile-shadow:none}',
+    ':root{--tile-bg:transparent;--tile-border:none;--tile-shadow:0 0 #0000}',
   ]);
   // density and radius are the very rules of the sheet
   const sheet = brand.cleanBrand(d).sheet.split('\n');
@@ -237,7 +237,7 @@ test('the preview: a custom font is the same @font-face (same-origin path); an i
 
 test('the preview: back to Normal overrides what the baseline had, in the changed group only', () => {
   const was = { ...BASE, font: 'mono', density: 'compact', radius: 'large', card: 'flat' };
-  const flat = ':root{--tile-bg:var(--surface);--tile-border:none;--tile-shadow:none}';
+  const flat = ':root{--tile-bg:var(--surface);--tile-border:none;--tile-shadow:0 0 #0000}';
   const mono = `${CANVAS}{font-family:var(--font-sans);--font-sans:${brand.STYLE.fonts.mono}}`;
   const compact = ':root{--pad-k:.625;--gap-k:.67;--ctl-k:.82}';
   assert.equal(B.previewStyle({ ...was, radius: '' }, was), [mono, compact, ':root{--radius-k:1}', flat].join('\n'));
@@ -256,7 +256,7 @@ test('the preview: back to Normal overrides what the baseline had, in the change
       mono,
       compact,
       ':root{--radius-k:1.55}',
-      ':root{--tile-bg:transparent;--tile-border:none;--tile-shadow:none}',
+      ':root{--tile-bg:transparent;--tile-border:none;--tile-shadow:0 0 #0000}',
     ].join('\n'),
   );
   assert.equal(
