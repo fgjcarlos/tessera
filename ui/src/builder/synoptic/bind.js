@@ -27,7 +27,8 @@ export const CLICKS = [
 export const clicksOf = (item) =>
   item.type === 'symbol' ? CLICKS : CLICKS.filter(([v]) => v === 'auto' || v === 'page');
 
-const FIXED = { pipe: ['flow', 'number'], value: ['value', 'text'], text: ['text', 'text'] };
+// A value block's rules follow its tag (#381): a number tag gets every operator, a text one = and ≠.
+const FIXED = { pipe: ['flow', 'number'], value: ['value', 'any'], text: ['text', 'text'] };
 // The bindable properties of an element of an imported SVG (#115). `any`: a colour rule compares whatever the tag holds
 // (a number, a boolean or a state text), see `ruleType`.
 const PART_TYPE = { fill: 'any', stroke: 'any', show: 'boolean', text: 'text', rotate: 'number', level: 'number' };
@@ -193,16 +194,15 @@ export function setEffect(rule, key, v) {
   else rule.set[key] = v;
 }
 
-/** The type a rule compares as: the property's (`any`: that of the tag, else a number), except that a boolean tag (or a rule already on a boolean) on a numeric
- * property, such as a pipe's `flow`, takes boolean rules. */
+/** The type a rule compares as: the property's (`any`: that of the tag, else a number; a number saved as text is a number
+ * unless the tag is text, #381), except that a boolean tag (or a rule already on a boolean) on a numeric property, such as
+ * a pipe's `flow`, takes boolean rules. */
 export function ruleType(type, tags, b, rule) {
   if (type === 'any') {
     const t = tags?.find((x) => x.name === b.tag)?.type;
-    return t === 'boolean' || typeof rule?.v === 'boolean'
-      ? 'boolean'
-      : t === 'string' || typeof rule?.v === 'string'
-        ? 'text'
-        : 'number';
+    const v = rule?.v;
+    const text = typeof v === 'string' && (t === 'string' || !v.trim() || !isFinite(v));
+    return t === 'boolean' || typeof v === 'boolean' ? 'boolean' : t === 'string' || text ? 'text' : 'number';
   }
   if (type !== 'number') return type;
   return typeof rule?.v === 'boolean' || tags?.find((t) => t.name === b.tag)?.type === 'boolean' ? 'boolean' : type;

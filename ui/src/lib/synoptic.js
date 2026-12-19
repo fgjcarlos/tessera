@@ -37,7 +37,10 @@ export function resolve(b, tags) {
   const unit = b.fmt?.unit;
   const shown = fmt(x, b.fmt?.dec) + (unit ? (/^[%°]/.test(unit) ? '' : ' ') + unit : '');
   out.text = shown;
-  const rule = b.rules?.find((r) => !r.op || CMP[r.op]?.(x, r.v)); // no op: the else
+  // no op: the else; a number saved as text (#381) compares as a number with a number tag
+  const rule = b.rules?.find(
+    (r) => !r.op || CMP[r.op]?.(x, typeof x == 'number' && r.v?.trim?.() && isFinite(r.v) ? +r.v : r.v),
+  );
   if (rule) {
     const { color, blink, hide, text } = rule.set ?? {};
     Object.assign(out, { color, blink, hide });

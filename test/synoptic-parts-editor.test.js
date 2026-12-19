@@ -101,6 +101,11 @@ test('ruleType: `any` (fill, stroke) compares as the tag is: boolean, text or nu
   assert.equal(ruleType('any', tags, { tag: 'unknown' }), 'number');
   assert.equal(ruleType('any', tags, { tag: 'N' }, { v: true }), 'boolean', 'a rule already on a boolean');
   assert.equal(ruleType('any', tags, { tag: 'N' }, { v: 'RUN' }), 'text');
+  // #381: a number saved as text before the value block followed the tag type is a number again, unless the tag is text
+  assert.equal(ruleType('any', tags, { tag: 'N' }, { v: '50' }), 'number');
+  assert.equal(ruleType('any', tags, { tag: 'unknown' }, { v: '-2.5' }), 'number');
+  assert.equal(ruleType('any', tags, { tag: 'S' }, { v: '50' }), 'text');
+  assert.equal(ruleType('any', tags, { tag: 'N' }, { v: '' }), 'text');
   assert.equal(ruleType('number', tags, { tag: 'S' }), 'number', 'preserve');
   assert.equal(ruleType('number', tags, { tag: 'B' }), 'boolean', 'preserve');
   assert.equal(ruleType('text', tags, { tag: 'B' }), 'text', 'preserve');

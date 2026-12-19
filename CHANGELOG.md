@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Fixed
+
+- Synoptic editor: the rules of a **Value** block follow its tag, so a number tag gets every operator (`>`, `≥`, `<`, `≤`, not only `=` and `≠`) and the rule value is stored as a number. A rule saved before with a number typed as text (`"50"`) now matches a number tag without editing it. The range bar is only drawn for a property with a span (#381).
+
 ## [0.13.0] - 2026-12-18
 
 **Data, shifts & trust.** The panel becomes the source of truth for the shift and can pass an audit: a shift and calendar node (`tessera-schedule`, with a visual editor in the builder and yearly holidays), tag history per tag with an official SQLite store and a migration tool for external backends, an audit log of who changed what (widgets, pages, settings and alarm actions) with a viewer that filters and exports, a health endpoint and a *Panel doctor* that lists what is wrong. Alarm limits, delays and the enabled flag of a rule can be adjusted at runtime from the dashboard, and the alarm list shows each rule's condition. File uploads get a folder quota, a rate, global caps and whole-file content checks; the editable table is hardened (pending edits across refreshes and reconnects, the add form keeps its values on a refusal). One new optional WebSocket message from the browser (`diag`, for the doctor; an older hub ignores it); `catalog.json` changes are additive (schema 1).
