@@ -105,7 +105,8 @@ test('ruleType: `any` (fill, stroke) compares as the tag is: boolean, text or nu
   assert.equal(ruleType('any', tags, { tag: 'N' }, { v: '50' }), 'number');
   assert.equal(ruleType('any', tags, { tag: 'unknown' }, { v: '-2.5' }), 'number');
   assert.equal(ruleType('any', tags, { tag: 'S' }, { v: '50' }), 'text');
-  assert.equal(ruleType('any', tags, { tag: 'N' }, { v: '' }), 'text');
+  assert.equal(ruleType('any', tags, { tag: 'N' }, { v: '' }), 'number', 'the old empty default rule of a value block');
+  assert.equal(ruleType('any', tags, { tag: 'S' }, { v: '' }), 'text');
   assert.equal(ruleType('number', tags, { tag: 'S' }), 'number', 'preserve');
   assert.equal(ruleType('number', tags, { tag: 'B' }), 'boolean', 'preserve');
   assert.equal(ruleType('text', tags, { tag: 'B' }), 'text', 'preserve');

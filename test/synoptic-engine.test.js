@@ -86,6 +86,17 @@ test('#381: a rule value saved as numeric text compares as a number with a numbe
     [hit('eq', '', 0), hit('eq', 'RUN', 0), hit('eq', '50', '50'), hit('eq', '50', '050')],
     [false, false, true, false],
   );
+  assert.deepEqual(
+    [
+      hit('eq', ' 50 ', 50),
+      hit('eq', '1e2', 100),
+      hit('eq', 'Infinity', Infinity),
+      hit('eq', '  ', 0),
+      hit('eq', '50abc', 50),
+    ],
+    [true, true, false, false, false],
+  );
+  assert.equal(hit('gt', '6', '50'), false, 'a text tag compares as text ("50" < "6"), not as a number');
 });
 
 test('rules: first match wins, a rule without op is the else, no match means no effect', async () => {

@@ -201,7 +201,7 @@ export function ruleType(type, tags, b, rule) {
   if (type === 'any') {
     const t = tags?.find((x) => x.name === b.tag)?.type;
     const v = rule?.v;
-    const text = typeof v === 'string' && (t === 'string' || !v.trim() || !isFinite(v));
+    const text = typeof v === 'string' && (t === 'string' || (v.trim() && !isFinite(v)));
     return t === 'boolean' || typeof v === 'boolean' ? 'boolean' : t === 'string' || text ? 'text' : 'number';
   }
   if (type !== 'number') return type;
