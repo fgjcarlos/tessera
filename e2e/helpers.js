@@ -61,7 +61,11 @@ async function settledBox(locator, { expect }) {
 // that goes on right away gets that late `init`, built from the server state, over whatever it
 // did meanwhile (a stale value over a fresh local change). So: listen on the dashboard socket and
 // wait for the first `init` after the deploy that lists exactly the widgets of `flows`.
-async function deployFlows(request, flows) {
+// #392: Node-RED takes a node without x/y for a config node, and a config node with a property
+// equal to its own id (e.g. label) aborts the whole flow start ("Circular config node dependency").
+// The editor always sets x/y, so widgets written without them get one here.
+async function deployFlows(request, nodes) {
+  const flows = nodes.map((n) => (typeof n.page === 'string' && !('x' in n) ? { ...n, x: 0, y: 0 } : n));
   const widgets = (list) =>
     list
       .map((w) => w.id ?? w)
