@@ -21,8 +21,9 @@ const fixture = [
   { id: 'e2e_gd_tab', type: 'tab', label: 'e2e gap dialog' },
   { id: 'e2e_gd_base', type: 'tessera-base', title: 'Gap dialog', path: 'tessera' },
   { id: 'e2e_gd_page', type: 'tessera-page', base: 'e2e_gd_base', title: 'Alpha', path: 'a', order: 0, layout: 'grid' },
-  stat('e2e_gd_one', 0, 'One'),
-  stat('e2e_gd_two', 1, 'Two'),
+  // #392: labels equal to the node ids, which stopped the flow start before deployFlows set x/y
+  stat('e2e_gd_one', 0, 'e2e_gd_one'),
+  stat('e2e_gd_two', 1, 'e2e_gd_two'),
 ];
 const baseGap = async (request) => (await flows(request)).find((n) => n.id === 'e2e_gd_base').gap;
 
