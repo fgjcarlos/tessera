@@ -126,6 +126,24 @@ test('rules: add goes before the else, one else at most and last, remove, move; 
   assert.equal(addElse(full), false, 'else is refused at the limit too');
 });
 
+// #390: a binding without a span (Value block, imported-SVG fill/stroke) starts from the value it shows now, else 0
+test('a number rule without a span starts at the current value (else 0); with a span, at its middle', async () => {
+  const { defaultRule, addRule } = await load();
+  const warn = (v) => ({ op: 'ge', v, set: { color: 'warn' } });
+  assert.deepEqual(defaultRule('number', {}, 42.5), warn(42.5));
+  assert.deepEqual(defaultRule('number', {}, 1 / 3), warn(0.333333)); // rounded like the span's middle
+  assert.deepEqual(defaultRule('number', {}, -7), warn(-7));
+  for (const unknown of [undefined, null, NaN, Infinity, '12', true])
+    assert.deepEqual(defaultRule('number', {}, unknown), warn(0));
+  assert.deepEqual(defaultRule('number', { span: [0, 200] }, 42.5), warn(100), 'a span still wins');
+  assert.deepEqual(defaultRule('boolean', {}, 42.5), { op: 'eq', v: true, set: { color: 'alarm' } });
+  const b = { tag: 'level' };
+  assert.equal(addRule(b, 'number', 17), true);
+  assert.deepEqual(b.rules, [warn(17)]);
+  assert.equal(addRule(b, 'number'), true);
+  assert.deepEqual(b.rules[1], warn(0));
+});
+
 test('default rule by type, effects (a falsy value clears) and the rule value from its field', async () => {
   const { defaultRule, setEffect, ruleValue } = await load();
   assert.deepEqual(defaultRule('boolean', {}), { op: 'eq', v: true, set: { color: 'alarm' } });

@@ -252,7 +252,7 @@
                 title="Add rule"
                 aria-label="Add rule to {p.name}"
                 disabled={(b.rules?.length ?? 0) >= LIMITS.rules}
-                onclick={() => edit(p.name, (it) => addRule(it.bind[p.name], kind))}
+                onclick={() => edit(p.name, (it) => addRule(it.bind[p.name], kind, match(p)?.x))}
               >
                 <Icon name="plus" size={14} />
               </button>
