@@ -1835,10 +1835,12 @@
     );
   }
   // Same bounds as the dashboard grid (cleanGridConfig): the values must survive cleaning unchanged.
+  // `gap` is optional (#390): absent means Normal.
   function validTemplateGrid(g) {
-    if (!exactShape(g, ['cols', 'rowHeight'], ['cols', 'rowHeight'])) return false;
-    const c = cleanGridConfig({ gridCols: g.cols, rowHeight: g.rowHeight });
-    return c.gridCols === g.cols && c.rowHeight === g.rowHeight;
+    if (!exactShape(g, ['cols', 'rowHeight', 'gap'], ['cols', 'rowHeight'])) return false;
+    const gap = Object.prototype.hasOwnProperty.call(g, 'gap') ? g.gap : '';
+    const c = cleanGridConfig({ gridCols: g.cols, rowHeight: g.rowHeight, gap });
+    return c.gridCols === g.cols && c.rowHeight === g.rowHeight && c.gap === gap;
   }
   function validTemplateDocument(doc) {
     if (!exactShape(doc, ['schema', 'version', 'kind', 'layout', 'grid', 'items'], ['schema', 'version', 'kind', 'layout', 'grid', 'items']) ||
