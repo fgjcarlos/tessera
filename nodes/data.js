@@ -258,6 +258,22 @@ function cleanRules(list) {
     const priority = ruleNumber(r.priority, 2);
     if (![1, 2, 3, 4].includes(priority)) return reject('the priority is not 1, 2, 3 or 4');
     const group = typeof r.group === 'string' ? r.group.trim() : ''; // #293: the first-out group, free text
+    // #380: "only while" conditions on other tags, all of them (AND); each true for its own delay (s) before it counts
+    if (r.while != null && !Array.isArray(r.while)) return reject('the conditions are not a list');
+    const conds = [];
+    for (const [k, c] of (r.while || []).entries()) {
+      const why = (reason) => reject(`condition ${k + 1}: ${reason}`);
+      if (!c || typeof c !== 'object') return why('not a condition');
+      const ctag = typeof c.tag === 'string' ? c.tag.trim() : '';
+      if (!ctag) return why('no tag');
+      const cwhen = typeof c.when === 'string' ? c.when.trim() : '';
+      if (!WHEN.includes(cwhen)) return why(`unknown comparison "${cwhen}"`);
+      const climit = cwhen !== 'true' && cwhen !== 'false' ? ruleNumber(c.limit, NaN) : null;
+      if (Number.isNaN(climit)) return why('the limit is not a number');
+      const delay = ruleNumber(c.delay, 0);
+      if (!(delay >= 0)) return why('the delay is not a number ≥ 0');
+      conds.push({ tag: ctag, when: cwhen, limit: climit, delay });
+    }
     const id = `${tag}:${when}${compares ? limit : ''}`;
     if (ids.has(id)) return reject(`a second rule ${id}`);
     ids.add(id);
@@ -274,6 +290,7 @@ function cleanRules(list) {
       severity: SEVERITIES[priority - 1],
       text,
       ...(group && { group }),
+      ...(conds.length && { while: conds }),
       // #322: limit, delay and enabled may be changed at runtime; autoText: the text follows the limit
       ...(r.adjustable === true && { adjustable: true, autoText: !(typeof r.text === 'string' && r.text.trim()) }),
     });
@@ -592,13 +609,110 @@ module.exports = function (RED) {
     const pending = new Map(); // rule id -> onDelay timer
     // #322: what a rule compares with now; the list shows it instead of the id (which keeps the editor's limit when the
     // rule is adjustable), for every rule so the rows read the same
-    const condOf = (r) => (r.limit !== null ? `${r.tag} ${r.when} ${r.limit}` : undefined);
+    // #380: with conditions, `<main> · while <cond> and <cond>`, a condition with its delay as `for N s`
+    const said = (c) => `${c.tag} ${c.when}${c.limit === null ? '' : ` ${c.limit}`}`;
+    const condOf = (r) =>
+      r.while
+        ? `${said(r)} · while ${r.while.map((c) => said(c) + (c.delay ? ` for ${c.delay} s` : '')).join(' and ')}`
+        : r.limit !== null
+          ? said(r)
+          : undefined;
     const UNCERTAIN = ' (uncertain)';
     const raise = (r, tag, text = r.text + (tag.quality === 'uncertain' ? UNCERTAIN : '')) => {
       apply({ id: r.id, text, severity: r.severity, group: r.group, cond: condOf(r) });
       out(r, 'raised', tag.value, tag.quality, null, text, markOf(state.active.find((a) => a.id === r.id)));
     };
     const textOf = (id) => (state.active.find((a) => a.id === id) || {}).text;
+    // #380: the "only while" conditions. `since` keeps when each one was last seen turning true (by tag, comparison and
+    // limit, shared by the rules that have it); a bad, stale or missing value leaves it as it was.
+    const since = new Map();
+    const keyOf = (c) => `${c.tag}\u0000${c.when}${c.limit === null ? '' : c.limit}`;
+    const byCond = new Map(); // condition tag -> the rules that have a condition on it
+    for (const r of rules)
+      for (const c of r.while || [])
+        if (!byCond.get(c.tag)?.includes(r)) byCond.set(c.tag, [...(byCond.get(c.tag) || []), r]);
+    const judgeable = (t) => t && t.ts && t.quality !== 'bad' && !t.stale;
+    const seeCond = (c, t, at) => {
+      const on = judgeable(t) ? judge(c, t.value, false) : null;
+      if (on === false) since.delete(keyOf(c));
+      else if (on && !since.has(keyOf(c))) since.set(keyOf(c), at);
+    };
+    // 'open' (every condition held for its delay), 'unknown' (one can't be judged, none is off) or the ms until it opens
+    // (Infinity: one is off)
+    const gateOf = (r, now = Date.now()) => {
+      let unknown = false;
+      let wait = 0;
+      for (const c of r.while || []) {
+        const t = hub.tags.get(c.tag);
+        const on = judgeable(t) ? judge(c, t.value, false) : null;
+        if (on === false) return Infinity;
+        if (on === null || !since.has(keyOf(c))) unknown = true;
+        else wait = Math.max(wait, since.get(keyOf(c)) + c.delay * 1000 - now);
+      }
+      return wait > 0 ? wait : unknown ? 'unknown' : 'open';
+    };
+    const gateTimers = new Map(); // rule id -> the timer that judges it again when its conditions have held long enough
+    const stopGate = (id) => {
+      clearTimeout(gateTimers.get(id));
+      gateTimers.delete(id);
+    };
+    // judge a rule again with its tag's value now, when it has one that can be judged
+    const rejudge = (r) => {
+      const t = hub.tags.get(r.tag);
+      if (judgeable(t)) judgeRule(r, t);
+    };
+    const clearRule = (r, tag) => {
+      clearTimeout(pending.get(r.id));
+      pending.delete(r.id);
+      if (isUp(r.id)) {
+        const was = state.active.find((a) => a.id === r.id);
+        apply({ id: r.id, active: false });
+        out(r, 'cleared', tag.value, tag.quality, null, was.text, markOf(was));
+      }
+    };
+    function judgeRule(r, tag) {
+      if (r.enabled === false) return; // #322: switched off at runtime
+      const up = isUp(r.id);
+      const on = judge(r, tag.value, up);
+      if (on === null) return; // not a value this rule can judge: it keeps its state
+      const gate = on ? gateOf(r) : 'open';
+      if (on && gate === 'unknown') return; // #380: a condition that can't be judged holds the state
+      stopGate(r.id);
+      if (typeof gate === 'number' && gate !== Infinity) {
+        const timer = setTimeout(() => {
+          gateTimers.delete(r.id);
+          try {
+            rejudge(r);
+          } catch (err) {
+            node.error(err); // a timer is outside any input handler: a failure here must not crash the runtime
+          }
+        }, gate);
+        timer.unref?.();
+        gateTimers.set(r.id, timer);
+      }
+      // still counting a condition's delay: nothing new is raised, but an active alarm (kept across a restart) is held
+      if (on && up && gate !== 'open' && gate !== Infinity) return;
+      if (!on || gate !== 'open') return clearRule(r, tag);
+      if (!up && !r.onDelay) raise(r, tag);
+      else if (!up && !pending.has(r.id)) {
+        const timer = setTimeout(() => {
+          pending.delete(r.id);
+          const now = hub.tags.get(r.tag); // still on, with the value it has now
+          try {
+            if (judgeable(now) && judge(r, now.value, false) && gateOf(r) === 'open' && !isUp(r.id)) raise(r, now);
+          } catch (err) {
+            node.error(err); // outside setTag's try: a failure here must not crash the runtime
+          }
+        }, r.onDelay * 1000);
+        pending.set(r.id, timer);
+      }
+    }
+    // the watcher of every tag this node reads: a rule's own tag, and (#380) the tags of the conditions
+    const watch = (name, tag) => {
+      for (const r of byCond.get(name) || []) for (const c of r.while) if (c.tag === name) seeCond(c, tag, Date.now());
+      if (byTag.has(name)) judgeTag(name, tag);
+      for (const r of byCond.get(name) || []) if (r.tag !== name) rejudge(r);
+    };
     const judgeTag = (name, tag) => {
       if (!tag.ts) return; // no value since the start (a restart, or a declared tag): nothing is judged (#263)
       // #263: a bad or stale tag never raises or clears a process alarm; it raises one communication alarm
@@ -616,34 +730,7 @@ module.exports = function (RED) {
         apply({ id: comm.id, active: false });
         out(comm, 'cleared', tag.value, tag.quality, null, text);
       }
-      for (const r of byTag.get(name) || []) {
-        if (r.enabled === false) continue; // #322: switched off at runtime
-        const up = isUp(r.id);
-        const on = judge(r, tag.value, up);
-        if (on === null) continue; // not a value this rule can judge: it keeps its state
-        if (on && !up && !r.onDelay) raise(r, tag);
-        else if (on && !up && !pending.has(r.id)) {
-          const timer = setTimeout(() => {
-            pending.delete(r.id);
-            const now = hub.tags.get(name); // still on, with the value it has now
-            try {
-              if (now && now.quality !== 'bad' && !now.stale && judge(r, now.value, false) && !isUp(r.id))
-                raise(r, now);
-            } catch (err) {
-              node.error(err); // outside setTag's try: a failure here must not crash the runtime
-            }
-          }, r.onDelay * 1000);
-          pending.set(r.id, timer);
-        } else if (!on) {
-          clearTimeout(pending.get(r.id));
-          pending.delete(r.id);
-          if (up) {
-            const was = state.active.find((a) => a.id === r.id);
-            apply({ id: r.id, active: false });
-            out(r, 'cleared', tag.value, tag.quality, null, was.text, markOf(was));
-          }
-        }
-      }
+      for (const r of byTag.get(name) || []) judgeRule(r, tag);
     };
     // Acknowledge one alarm id or '*' (the alarm list's Ack / Ack all, #264). Returns how many were acknowledged.
     entry.ack = (which, clientId) => {
@@ -808,10 +895,13 @@ module.exports = function (RED) {
     });
 
     hub.alarmRules.set(node.id, entry);
-    for (const name of byTag.keys()) {
+    const watched = new Set([...byTag.keys(), ...byCond.keys()]);
+    for (const name of watched) {
       if (!hub.tagWatchers.has(name)) hub.tagWatchers.set(name, new Set());
-      hub.tagWatchers.get(name).add(judgeTag);
+      hub.tagWatchers.get(name).add(watch);
     }
+    // #380: a condition already true at deploy counts from the tag's last change
+    for (const r of rules) for (const c of r.while || []) seeCond(c, hub.tags.get(c.tag), hub.tags.get(c.tag)?.ts);
     // a persisted shelve is armed again from its stored time; one already past unshelves as soon as the node is up
     for (const a of state.active) if (a.shelved && !a.cleared) armShelf(a.id, Number(a.shelved.until) || 0);
     syncEsc(); // a persisted alarm's next level is armed again; levels passed while down escalate as soon as the node is up
@@ -826,11 +916,12 @@ module.exports = function (RED) {
 
     node.on('close', (removed, done) => {
       for (const timer of pending.values()) clearTimeout(timer);
+      for (const timer of gateTimers.values()) clearTimeout(timer);
       for (const timer of shelfTimers.values()) clearTimeout(timer);
       for (const { t } of escTimers.values()) clearTimeout(t);
-      for (const name of byTag.keys()) {
+      for (const name of watched) {
         const set = hub.tagWatchers.get(name);
-        set.delete(judgeTag);
+        set.delete(watch);
         if (!set.size) hub.tagWatchers.delete(name);
       }
       if (hub.alarmRules.get(node.id) === entry) hub.alarmRules.delete(node.id);

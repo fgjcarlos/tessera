@@ -138,6 +138,23 @@
         "onDelay": "",
         "priority": 4,
         "text": "Pump P101 stopped"
+      },
+      {
+        "tag": "HALR1/Tank1_Level",
+        "when": "<",
+        "limit": "30",
+        "deadband": "",
+        "onDelay": "",
+        "priority": 3,
+        "text": "Tank 1 low while P101 runs",
+        "while": [
+          {
+            "tag": "HALR1/P101_Run",
+            "when": "true",
+            "limit": "",
+            "delay": "2"
+          }
+        ]
       }
     ],
     "x": 640,

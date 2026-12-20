@@ -12,7 +12,17 @@
   const readRules = () =>
     $('#node-input-rules-list').editableList('items').map(function () {
       const r = $(this);
-      return {
+      // #380: the "only while" conditions, saved only when there are some
+      const conds = r.find('.rule-cond').map(function () {
+        const c = $(this);
+        return {
+          tag: c.find('.cond-tag').val().trim(),
+          when: c.find('.cond-when').val(),
+          limit: c.find('.cond-limit').val().trim(),
+          delay: c.find('.cond-delay').val().trim(),
+        };
+      }).get();
+      return Object.assign(conds.length ? { while: conds } : {}, {
         tag: r.find('.rule-tag').val().trim(),
         when: r.find('.rule-when').val(),
         limit: r.find('.rule-limit').val().trim(),
@@ -22,7 +32,7 @@
         text: r.find('.rule-text').val().trim(),
         group: r.find('.rule-group').val().trim(),
         adjustable: r.find('.rule-adjust').prop('checked'),
-      };
+      });
     }).get();
 
   // Alarm rules (#262): what is wrong with one rule row, or '' when it is fine. Mirrors cleanRules in data.js, which
@@ -43,6 +53,18 @@
     if (!(num(r.deadband, 0) >= 0)) return 'the deadband is not a number \u2265 0';
     if (!(num(r.onDelay, 0) >= 0)) return 'the delay is not a number \u2265 0';
     if ([1, 2, 3, 4].indexOf(num(r.priority, 2)) < 0) return 'the priority is not 1, 2, 3 or 4';
+    if (r.while != null && !Array.isArray(r.while)) return 'the conditions are not a list';
+    const conds = r.while || [];
+    for (let k = 0; k < conds.length; k++) {
+      const c = conds[k];
+      const at = 'condition ' + (k + 1) + ': ';
+      if (!c || typeof c !== 'object') return at + 'not a condition';
+      if (!(typeof c.tag === 'string' && c.tag.trim())) return at + 'no tag';
+      const cwhen = typeof c.when === 'string' ? c.when.trim() : '';
+      if (WHEN.indexOf(cwhen) < 0) return at + 'unknown comparison';
+      if (cwhen !== 'true' && cwhen !== 'false' && isNaN(num(c.limit, NaN))) return at + 'the limit is not a number';
+      if (!(num(c.delay, 0) >= 0)) return at + 'the delay is not a number ≥ 0';
+    }
     const id = tag + ':' + when + (compares ? limit : '');
     if (ids[id]) return 'a second rule ' + id;
     ids[id] = true;
@@ -359,6 +381,10 @@
           const why = ruleProblem(rows[i], ids);
           const when = row.find('.rule-when').val();
           row.find('.rule-limit').prop('disabled', when === 'true' || when === 'false');
+          row.find('.rule-cond').each(function () {
+            const w = $(this).find('.cond-when').val();
+            $(this).find('.cond-limit').prop('disabled', w === 'true' || w === 'false');
+          });
           row.css({ outline: why ? '1px solid var(--red-ui-form-input-border-error-color, #c00)' : '' }).attr('title', why);
         });
       };
@@ -385,6 +411,32 @@
           const l3 = $('<div style="display:flex; gap:6px; align-items:center; margin-top:4px">').appendTo(row);
           $('<input type="text" class="rule-group" placeholder="first-out group (optional)" style="flex:1; min-width:0" title="First-out group: rules with the same text form a group; the first alarm of a burst in it is marked first-out">').val(r.group || '').appendTo(l3);
           $('<label style="width:auto; margin:0; white-space:nowrap" title="Adjustable: the limit, delay and enabled can be changed at runtime through the input">').append($('<input type="checkbox" class="rule-adjust" style="width:auto; margin:0 4px 0 0">').prop('checked', r.adjustable === true)).append('adjustable').appendTo(l3);
+          // #380: "only while" conditions on other tags, all of them (AND), each true for its delay before it counts
+          const conds = $('<div class="rule-conds">').appendTo(row);
+          const addCond = function (c) {
+            c = c || { when: 'true' };
+            const cid = 'node-input-rule-tag-' + n++;
+            const line = $('<div class="rule-cond" style="display:flex; gap:6px; align-items:center; margin-top:4px">').appendTo(conds);
+            $('<span style="width:70px; text-align:right; white-space:nowrap">').text('only while').appendTo(line);
+            $('<input type="text" class="cond-tag" style="flex:1; min-width:0" title="Tag of the condition">').attr('id', cid).val(c.tag || '').appendTo(line);
+            const cw = $('<select class="cond-when" style="width:70px" title="When">').appendTo(line);
+            WHEN.forEach(function (w) { $('<option>').val(w).text(w).appendTo(cw); });
+            cw.val(c.when || 'true');
+            $('<input type="text" class="cond-limit" placeholder="limit" style="width:70px" title="Limit">').val(c.limit == null ? '' : c.limit).appendTo(line);
+            $('<input type="text" class="cond-delay" placeholder="for s" style="width:60px" title="Seconds the condition must hold before it counts (0 = at once)">').val(c.delay == null ? '' : c.delay).appendTo(line);
+            $('<a href="#" class="red-ui-button red-ui-button-small" title="Remove this condition"><i class="fa fa-times"></i></a>').on('click', function (e) {
+              e.preventDefault();
+              line.remove();
+              mark();
+            }).appendTo(line);
+            tagField(cid);
+          };
+          $('<a href="#" class="red-ui-button red-ui-button-small" style="white-space:nowrap" title="Raise this alarm only while another tag meets a condition, e.g. the machine is running"><i class="fa fa-plus"></i> only while</a>').on('click', function (e) {
+            e.preventDefault();
+            addCond();
+            mark();
+          }).appendTo(l3);
+          (r.while || []).forEach(addCond);
           // the placeholder is the text the rule gets when this is empty
           const hint = function () {
             const when = row.find('.rule-when').val();
@@ -899,8 +951,9 @@
     <li><b>Text</b>: the alarm text. Default: <code>&lt;tag&gt; &lt;when&gt; &lt;limit&gt;</code>.</li>
     <li><b>First-out group</b>: free text, trimmed; empty (default) is no group. Rules with the same text form a group, e.g. all the alarms of one boiler: see First-out below.</li>
     <li><b>Adjustable</b>: the limit, on-delay and enabled of the rule can be changed at runtime through the input: see Adjusting at runtime below. Off by default.</li>
+    <li><b>Only while</b> (optional, any number): a condition on another tag, with its own <b>When</b>, <b>Limit</b> and a delay in seconds (<b>for s</b>, default 0). The alarm is raised only while every condition holds, each one for its delay, e.g. a low pressure only while <code>PLC1/P101_Run</code> is <code>true</code> for 30 s. A condition that stops holding clears the alarm; a condition whose tag has a bad or stale value (or none yet) neither raises nor clears it. The rule's on-delay counts once the conditions hold.</li>
   </ul>
-  <p>The rule id is <code>&lt;tag&gt;:&lt;when&gt;&lt;limit&gt;</code>, e.g. <code>PLC1/Tank1_Level:&gt;90</code> (just <code>PLC1/P101_Run:true</code> for a <code>true</code> / <code>false</code> rule). It is the same after every deploy; two rows with the same id are not allowed. A row the editor outlines in red (no tag, unknown comparison, limit not a number, deadband or delay below 0, priority outside 1&ndash;4) is ignored when the flow is deployed, with a warning, and makes the node invalid.</p>
+  <p>The rule id is <code>&lt;tag&gt;:&lt;when&gt;&lt;limit&gt;</code>, e.g. <code>PLC1/Tank1_Level:&gt;90</code> (just <code>PLC1/P101_Run:true</code> for a <code>true</code> / <code>false</code> rule). It is the same after every deploy; two rows with the same id are not allowed. A row the editor outlines in red (no tag, unknown comparison, limit not a number, deadband or delay below 0, priority outside 1&ndash;4, or the same in one of its conditions) is ignored when the flow is deployed, with a warning, and makes the node invalid.</p>
   <h3>Input</h3>
   <dl class="message-properties">
     <dt>payload <span class="property-type">object</span></dt>

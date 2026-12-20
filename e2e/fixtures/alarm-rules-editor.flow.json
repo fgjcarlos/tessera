@@ -1,0 +1,23 @@
+[
+  { "id": "e2e_arc_tab", "type": "tab", "label": "e2e alarm rules editor" },
+  {
+    "id": "e2e_arc_node",
+    "type": "tessera-alarm-rules",
+    "z": "e2e_arc_tab",
+    "name": "Conditions",
+    "persist": "no",
+    "rules": [
+      {
+        "tag": "e2eArc/Pressure",
+        "when": "<",
+        "limit": "2",
+        "priority": 2,
+        "text": "",
+        "while": [{ "tag": "e2eArc/Run", "when": "true", "limit": "", "delay": "30" }]
+      }
+    ],
+    "x": 200,
+    "y": 100,
+    "wires": [[]]
+  }
+]

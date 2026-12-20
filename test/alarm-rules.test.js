@@ -895,3 +895,230 @@ test('adjust: a kept alarm whose rule is no longer adjustable loses the adjusted
   assert.deepEqual([a.text, a.cond, a.cleared], ['AJ/N > 50', 'AJ/N > 50', false]); // the editor's limit again
   await close(again, true);
 });
+
+// ------------------------------------------------------------------ #380: "Only while" conditions on other tags (AND)
+test('cleanRules (#380): conditions are cleaned, kept only when there are some, and do not change the id', () => {
+  const { rules, rejected } = cleanRules([
+    {
+      tag: 'W/P',
+      when: '<',
+      limit: '2',
+      while: [
+        { tag: ' W/Run ', when: 'true', limit: '9', delay: '30' },
+        { tag: 'W/Speed', when: '>', limit: '100', delay: '' },
+      ],
+    },
+    { tag: 'W/T', when: '<', limit: 5, while: [] },
+  ]);
+  assert.equal(rejected.length, 0);
+  assert.equal(rules[0].id, 'W/P:<2');
+  assert.deepEqual(rules[0].while, [
+    { tag: 'W/Run', when: 'true', limit: null, delay: 30 },
+    { tag: 'W/Speed', when: '>', limit: 100, delay: 0 },
+  ]);
+  assert.equal('while' in rules[1], false);
+});
+
+test('cleanRules (#380): a wrong condition rejects its rule, naming the condition', () => {
+  const row = (c) => ({ tag: 'W/P', when: '<', limit: 2, while: [{ tag: 'W/Run', when: 'true' }, c] });
+  const { rules, rejected } = cleanRules([
+    row({ tag: '', when: 'true' }),
+    row({ tag: 'X', when: '==' }),
+    row({ tag: 'X', when: '>', limit: 'high' }),
+    row({ tag: 'X', when: 'true', delay: -1 }),
+    row(null),
+    { tag: 'W/Q', when: '<', limit: 2, while: 'W/Run' },
+  ]);
+  assert.equal(rules.length, 0);
+  assert.deepEqual(
+    rejected.map((r) => r.reason),
+    [
+      'condition 2: no tag',
+      'condition 2: unknown comparison "=="',
+      'condition 2: the limit is not a number',
+      'condition 2: the delay is not a number ≥ 0',
+      'condition 2: not a condition',
+      'the conditions are not a list',
+    ],
+  );
+});
+
+test('node (#380): a rule raises only while its condition holds; the condition going off clears it', async () => {
+  const n = rules({
+    rules: [{ tag: 'W1/P', when: '<', limit: 2, priority: 1, while: [{ tag: 'W1/Run', when: 'true' }] }],
+  });
+  const sent = () => n.sent.map((m) => [m.payload.rule, m.payload.state, m.payload.value]);
+  tag('W1/Run', false);
+  tag('W1/P', 1); // low, but the machine is stopped: normal
+  assert.deepEqual(sent(), []);
+  tag('W1/Run', true); // it starts: the low pressure is an alarm now, with the pressure as its value
+  assert.deepEqual(sent(), [['W1/P:<2', 'raised', 1]]);
+  tag('W1/Run', false); // it stops: the alarm clears
+  assert.deepEqual(sent().slice(1), [['W1/P:<2', 'cleared', 1]]);
+  tag('W1/Run', true);
+  tag('W1/P', 3); // the main condition back to normal clears it too
+  assert.deepEqual(
+    sent()
+      .slice(2)
+      .map((s) => s[1]),
+    ['raised', 'cleared'],
+  );
+  await close(n, true);
+  assert.equal(hub.tagWatchers.has('W1/Run'), false); // no watcher left behind on the condition's tag
+});
+
+test('node (#380): every condition must hold (AND); a comparison condition works like a rule', async () => {
+  const n = rules({
+    rules: [
+      {
+        tag: 'W2/T',
+        when: '>',
+        limit: 80,
+        while: [
+          { tag: 'W2/Run', when: 'true' },
+          { tag: 'W2/Speed', when: '>=', limit: 100 },
+        ],
+      },
+    ],
+  });
+  tag('W2/T', 90);
+  tag('W2/Run', true);
+  tag('W2/Speed', 50);
+  assert.equal(n.sent.length, 0);
+  tag('W2/Speed', 100);
+  assert.deepEqual(
+    n.sent.map((m) => m.payload.state),
+    ['raised'],
+  );
+  await close(n, true);
+});
+
+test('node (#380): a condition counts after its own delay; off before it, nothing is raised', async () => {
+  const n = rules({
+    rules: [{ tag: 'W3/P', when: '<', limit: 2, while: [{ tag: 'W3/Run', when: 'true', delay: 0.08 }] }],
+  });
+  tag('W3/P', 1);
+  tag('W3/Run', true);
+  await sleep(40);
+  tag('W3/Run', false); // stopped before its delay: never raised
+  await sleep(80);
+  assert.equal(n.sent.length, 0);
+  tag('W3/Run', true);
+  await sleep(40);
+  assert.equal(n.sent.length, 0);
+  await sleep(80); // raised once the machine has run for the delay, with no new value
+  assert.deepEqual(
+    n.sent.map((m) => m.payload.state),
+    ['raised'],
+  );
+  await close(n, true);
+});
+
+test('node (#380): the rule on-delay counts once the conditions hold; a condition going off cancels it', async () => {
+  const n = rules({
+    rules: [{ tag: 'W4/P', when: '<', limit: 2, onDelay: 0.06, while: [{ tag: 'W4/Run', when: 'true' }] }],
+  });
+  tag('W4/Run', true);
+  tag('W4/P', 1);
+  await sleep(30);
+  tag('W4/Run', false);
+  await sleep(60);
+  assert.equal(n.sent.length, 0);
+  tag('W4/Run', true);
+  await sleep(90);
+  assert.deepEqual(
+    n.sent.map((m) => m.payload.state),
+    ['raised'],
+  );
+  await close(n, true);
+});
+
+test('node (#380): a bad, stale or missing condition holds the state; it raises no comm alarm of its own', async () => {
+  const n = rules({
+    rules: [{ tag: 'W5/P', when: '<', limit: 2, while: [{ tag: 'W5/Run', when: 'true' }] }],
+  });
+  const states = () => n.sent.map((m) => [m.payload.rule, m.payload.state]);
+  tag('W5/P', 1); // no value for the condition yet: not raised
+  assert.deepEqual(states(), []);
+  tag('W5/Run', true);
+  assert.deepEqual(states(), [['W5/P:<2', 'raised']]);
+  tag('W5/Run', false, 'bad'); // not known: the alarm stays
+  hub.markStale('W5/Run', hub.tags.get('W5/Run'));
+  assert.deepEqual(states(), [['W5/P:<2', 'raised']]);
+  tag('W5/P', 3); // the main condition back to normal still clears it
+  assert.deepEqual(states().slice(1), [['W5/P:<2', 'cleared']]);
+  tag('W5/P', 1); // and while the condition is not known, nothing new is raised
+  assert.equal(n.sent.length, 2);
+  tag('W5/Run', true); // known again
+  assert.deepEqual(states().slice(2), [['W5/P:<2', 'raised']]);
+  await close(n, true);
+});
+
+test('node (#380): the condition line names the conditions; the main tag may also be a condition of another rule', async () => {
+  const n = rules({
+    id: 'w6',
+    rules: [
+      {
+        tag: 'W6/P',
+        when: '<',
+        limit: 2,
+        adjustable: true,
+        while: [
+          { tag: 'W6/Run', when: 'true', delay: 30 },
+          { tag: 'W6/Speed', when: '>', limit: 100 },
+        ],
+      },
+      { tag: 'W6/Run', when: 'false', while: [{ tag: 'W6/Speed', when: '>', limit: 100 }] },
+    ],
+  });
+  tag('W6/Speed', 120);
+  tag('W6/Run', false);
+  const [a] = engine(n).state.active;
+  assert.deepEqual([a.id, a.cond], ['W6/Run:false', 'W6/Run false · while W6/Speed > 100']);
+  assert.equal(engine(n).state.active.length, 1);
+  await close(n, true);
+  for (const t of ['W6/P', 'W6/Run', 'W6/Speed']) assert.equal(hub.tagWatchers.has(t), false);
+});
+
+test('adjust (#380): only the main limit is adjustable; the condition line follows it', async () => {
+  const n = rules({
+    id: 'w7',
+    rules: [{ tag: 'W7/P', when: '<', limit: 2, adjustable: true, while: [{ tag: 'W7/Run', when: 'true', delay: 0 }] }],
+  });
+  tag('W7/Run', true);
+  tag('W7/P', 2.5);
+  await new Promise((r) => n.emit('input', { payload: { rule: 'W7/P:<2', limit: 3 } }, () => {}, r));
+  const [a] = engine(n).state.active;
+  assert.deepEqual([a.id, a.text, a.cond], ['W7/P:<2', 'W7/P < 3', 'W7/P < 3 · while W7/Run true']);
+  await close(n, true);
+});
+
+test('node (#380): after a restart an active alarm is held, not cleared, while a delayed condition counts again', async () => {
+  const cfg = {
+    id: 'rs380',
+    rules: [{ tag: 'RS3/P', when: '<', limit: 2, while: [{ tag: 'RS3/Run', when: 'true', delay: 0.1 }] }],
+  };
+  const n = rules(cfg);
+  tag('RS3/Run', true);
+  await sleep(150);
+  tag('RS3/P', 1);
+  assert.equal(engine(n).state.active[0].cleared, false);
+  await close(n, false);
+  hub.tags.delete('RS3/P');
+  hub.tags.delete('RS3/Run'); // a restart: the tag table is empty
+  const m = rules(cfg);
+  tag('RS3/P', 1);
+  tag('RS3/Run', true);
+  await sleep(150); // the delay passes: still the same alarm, never cleared or raised again
+  assert.deepEqual(
+    m.sent.map((x) => x.payload.state),
+    [],
+  );
+  assert.equal(engine(m).state.active[0].cleared, false);
+  tag('RS3/Run', false); // the condition off still clears it
+  assert.deepEqual(
+    m.sent.map((x) => x.payload.state),
+    ['cleared'],
+  );
+  await close(m, true);
+});
