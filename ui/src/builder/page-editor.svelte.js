@@ -83,9 +83,9 @@ export function createPageEditor(ctx) {
     const cs = getComputedStyle(board);
     const cols = cs.gridTemplateColumns.split(' ').length;
     // a gap of 0 is a gap (#385): only a missing one ('normal') falls back
-    const px = (v, def) => (Number.isFinite(parseFloat(v)) ? parseFloat(v) : def);
-    const colGap = px(cs.columnGap, gapOf(grid().gridCols, grid().gap));
-    const rowGap = px(cs.rowGap, colGap);
+    const numberOr = (v, def) => (Number.isFinite(parseFloat(v)) ? parseFloat(v) : def);
+    const colGap = numberOr(cs.columnGap, gapOf(grid().gridCols, grid().gap));
+    const rowGap = numberOr(cs.rowGap, colGap);
     const colW = (board.clientWidth - colGap * (cols - 1)) / cols;
     let rowH = grid().rowHeight;
     if (ctx.pg.fit) {

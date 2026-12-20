@@ -70,8 +70,9 @@
     tablet: gapOf(app.tabletCols, app.gap),
     phone: phoneGapOf(app.gap),
   });
-  // rows a section header takes where rows are halves (widgets/Section.svelte): about 28 px or more; measured with the
-  // tablet flow's gap (16 px Normal, the larger of the two: a phone's is 12)
+  // rows a section header takes where rows are halves (widgets/Section.svelte): its ~28 px plus one gap, counted in
+  // half rows (hence 2 ×). Measured with the tablet gap, the larger of tablet and phone (16 vs 12 px at Normal), so the
+  // header never comes out a row short on either
   const hdrRows = $derived(Math.max(1, Math.ceil((2 * (28 + gapPx.tablet)) / (ROW + gapPx.tablet))));
 
   // Mobile (phoneCols columns, 4 by default): narrow, compact widgets (a quarter of the grid, one

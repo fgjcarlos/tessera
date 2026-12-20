@@ -32,8 +32,9 @@ export const cleanGap = (v) => (v === 'tight' || v === 'none' ? v : '');
 /** px between cells: 16 up to 24 columns, 8 above (a finer grid needs a finer gap); Tight is half, None is 0. */
 export const gapOf = (cols, gap = '') => GAP_PX[cleanGap(gap)] / (cols > 24 ? 2 : 1);
 
+const PHONE_K = 0.75; // a phone's cells sit closer: 12 px for the 16 px Normal
 /** px between cells on a phone: 12 (Normal), 6 (Tight), 0 (None). */
-export const phoneGapOf = (gap = '') => GAP_PX[cleanGap(gap)] * 0.75;
+export const phoneGapOf = (gap = '') => GAP_PX[cleanGap(gap)] * PHONE_K;
 
 const whole = (v, min, max, def) => {
   const n = Math.round(Number(v));
