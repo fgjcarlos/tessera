@@ -14,6 +14,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   - The layout needs it as a number, so it goes to the dashboard as `app.gap` next to `gridCols` (an optional key, not a protocol change; `catalog.json` lists `gap`, schema 1), and one `--cell-gap` per device, set by the page, replaces the 16/8/12 px that CSS and JS repeated.
   - The builder drags, resizes and drops on the right cell at any gap (a 0 gap was read as 16 px before). MCP: `add_widget` scales the catalog size with the dashboard's gap.
 
+### Changed
+
+- Saved page and block templates no longer store a `section` reference on the widgets inside a section: membership comes from where they sit, as everywhere else in the builder, which already ignored the stored one. Templates saved before still load (#185).
+
 ### Fixed
 
 - Builder: with **Gap: None** the grid guides keep a 1 px line between cells, so you still see where a drop or a resize lands (they drew one continuous tint). Only in edit mode; the dashboard is unchanged (#390).

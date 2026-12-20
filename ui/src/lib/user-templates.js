@@ -4,6 +4,7 @@ import { REGIONS, template, regionFor } from './regions.js';
 import { WIDGET_TYPE, PAGE_LAYOUTS, LIMITS, DEVICES, cleanHideOn } from './rules.js';
 import { membersOf } from './members.js';
 import { cleanGap, cleanGrid } from './grid.js';
+import { FIELD_TYPES as FORM_FIELD_TYPES } from './form.js';
 import { convert, rowsIn } from './grid-convert.js';
 
 export const USER_TEMPLATE_SCHEMA = 'tessera-user-template';
@@ -39,7 +40,7 @@ const fail = (message) => {
 /** Capture all placeable widgets on a page, recording the dashboard `grid` ({ cols, rowHeight }) their geometry is in. */
 export function capturePage({ layout, widgets, grid }) {
   if (!PAGE_LAYOUTS.includes(layout)) fail('unknown page layout');
-  return capture('page', layout, widgets, null, grid);
+  return capture('page', layout, sourceItems(widgets, layout, grid), grid);
 }
 
 /** Capture a selection; selecting a section also includes its geometrically-contained members (the shared placement rule). */
@@ -53,7 +54,7 @@ export function captureBlock(widgets, selectedIds, grid) {
   }
   const picked = items.filter((item) => selected.has(item.id));
   if (picked.length !== selected.size) fail('selection contains an unknown or unplaceable widget');
-  return capture('block', null, picked, null, grid);
+  return capture('block', null, picked, grid);
 }
 
 /**
@@ -222,17 +223,11 @@ export function instantiateTemplate(value, makeId, to = null) {
   });
 }
 
-function capture(kind, layout, widgets, selected, grid) {
-  const source = sourceItems(widgets, layout, grid).filter((item) => !selected || selected.has(item.id));
+/** `source`: widgets already through sourceItems. Section membership is not stored: it is geometric (#185). */
+function capture(kind, layout, source, grid) {
   if (!source.length) fail('no placeable widgets to capture');
   const local = new Map(source.map((item, index) => [item.id, `i${index}`]));
   const items = source.map((item) => {
-    const section = source.find(
-      (candidate) =>
-        candidate.type === 'section' &&
-        candidate.id !== item.id &&
-        sectionMembers(source, candidate).some((m) => m.id === item.id),
-    );
     const props = {};
     for (const [key, value] of Object.entries(item.props)) {
       if (key === 'topic' || key === 'locked' || (item.type === 'template' && key === 'template')) continue;
@@ -252,7 +247,6 @@ function capture(kind, layout, widgets, selected, grid) {
       phoneOrder: item.phoneOrder,
       phoneHeight: item.phoneHeight,
       props: portableProps(item.type, props),
-      ...(section ? { section: local.get(section.id) } : {}),
       ...(item.type === 'template' ? { sourceOmitted: true, omittedProps: [...OMITTED_SOURCE] } : {}),
     };
   });
@@ -469,7 +463,7 @@ function validFormField(value) {
   if (
     !plain(value) ||
     typeof value.key !== 'string' ||
-    !['text', 'number', 'select', 'date', 'toggle'].includes(value.type) ||
+    !FORM_FIELD_TYPES.includes(value.type) ||
     (value.label !== undefined && typeof value.label !== 'string') ||
     (value.required !== undefined && typeof value.required !== 'boolean') ||
     (value.options !== undefined &&
