@@ -390,13 +390,16 @@ export function captureUserTemplate(pageId, selectedIds = null) {
     return { ...w, ...geom(w), props };
   });
   return selectedIds !== null
-    ? captureBlock(widgets, selectedIds, grid())
-    : capturePage({ layout: layoutOf(pageId), widgets, grid: grid() });
+    ? captureBlock(widgets, selectedIds, cellGrid())
+    : capturePage({ layout: layoutOf(pageId), widgets, grid: cellGrid() });
 }
+
+/** The grid of a portable template: { cols, rowHeight } only (its schema has no gap, #385). */
+const cellGrid = () => ({ cols: grid().cols, rowHeight: grid().rowHeight });
 
 /** Insert an already validated portable document with fresh builder ids. */
 function insertPortable(doc, pageId, exact = false) {
-  const source = instantiateTemplate(doc, () => tempId(), grid()); // converted from the template's grid, as paste does
+  const source = instantiateTemplate(doc, () => tempId(), cellGrid()); // converted from the template's grid, as paste does
   const targetLayout = layoutOf(pageId);
   const allowed = regionsOf(targetLayout);
   const mapped = source.map((item) => ({
