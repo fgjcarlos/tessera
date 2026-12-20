@@ -578,6 +578,10 @@ test('a 24-column template converts back to 12 columns, and a round trip keeps t
 test('documents record a Tight or None gap, leave Normal out, and convert with the gaps of both grids', () => {
   const widgets = source().widgets;
   assert.deepEqual(U.captureBlock(widgets, ['editor-section'], { ...G, gap: '' }).grid, G);
+  assert.deepEqual(U.capturePage({ layout: 'grid', widgets, grid: { ...G, gap: 'tight' } }).grid, {
+    ...G,
+    gap: 'tight',
+  });
   const none = U.captureBlock(widgets, ['editor-section'], { ...G, gap: 'none' });
   assert.deepEqual(none.grid, { ...G, gap: 'none' });
   assert.deepEqual(U.parseTemplate(U.serializeTemplate(none)).grid, { ...G, gap: 'none' });

@@ -17,7 +17,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 ### Fixed
 
 - Builder: with **Gap: None** the grid guides keep a 1 px line between cells, so you still see where a drop or a resize lands (they drew one continuous tint). Only in edit mode; the dashboard is unchanged (#390).
-- Saved page and block templates record the dashboard's gap when it is **Tight** or **None** (`grid.gap`, optional; Normal is left out, so those files read as before in older versions) and convert with it when inserted into a dashboard with another grid (they were converted as if both gaps were Normal) (#390).
+- Saved page and block templates record the dashboard's gap when it is **Tight** or **None** (`grid.gap`, optional; Normal is left out, so those files read as before in older versions) and convert with it when inserted into a dashboard with another grid (they were converted as if both gaps were Normal) (#390). Going back to an older version with such a template saved makes the saved-template library unreadable there until it is removed.
 - Synoptic editor: a new number rule on a **Value** block or an imported SVG's fill or stroke, which have no span, starts at `≥` the value the item shows now (`0` when there is none) instead of `≥ 0.5` (#390).
 - Synoptic editor: the rules of a **Value** block follow its tag, so a number tag gets every operator (`>`, `≥`, `<`, `≤`, not only `=` and `≠`) and the rule value is stored as a number. A rule saved before with a number typed as text (`"50"`) now matches a number tag without editing it. The range bar is only drawn for a property with a span (#381).
 
