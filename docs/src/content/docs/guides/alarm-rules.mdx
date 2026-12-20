@@ -18,7 +18,7 @@ It works on [tags](/tessera/guides/tags/): the rules look at tags **by name**, s
 The package ships the example **Alarm rules** (*Import → Examples → 04 HMI*, then open `/tessera/#/h-alarm-rules`). It needs no device and no network. These are its steps, so you can repeat them with your own tags:
 
 1. **Tags.** A [`tessera-tags`](/tessera/guides/tags/) node named `HALR1` receives the values of the (simulated) PLC and lists its tags: `HALR1/Tank1_Level`, `HALR1/Furnace1_Temp` and `HALR1/P101_Run`. Its **No data after** time (5 s) is what turns a silent source into a [communication alarm](#bad-quality-and-communication-alarms).
-2. **Rules.** Add a `tessera-alarm-rules` node and a row per [rule](#the-rule-table), choosing the tag from the list. The example uses four:
+2. **Rules.** Add a `tessera-alarm-rules` node and a row per [rule](#the-rule-table), choosing the tag from the list. The example uses five:
 
    | Tag | When | Limit | Deadband | On-delay | Priority |
    |---|---|---|---|---|---|
@@ -26,8 +26,9 @@ The package ships the example **Alarm rules** (*Import → Examples → 04 HMI*,
    | `HALR1/Tank1_Level` | `>` | 70 | 5 | | 3 Minor |
    | `HALR1/Furnace1_Temp` | `>` | 140 | | 4 s | 2 Major |
    | `HALR1/P101_Run` | `false` | | | | 4 Info |
+   | `HALR1/Tank1_Level` | `<` | 30 | | | 3 Minor |
 
-   The two level rules show [priorities](#priority-and-severity) and the [deadband](#deadband-and-on-delay): the minor alarm stays raised until the level is back below 65 %. The furnace rule shows the on-delay (4 s above 140 °C before it is raised) and the pump rule is a boolean one. No wire joins the tags node and the rules node.
+   The two level rules show [priorities](#priority-and-severity) and the [deadband](#deadband-and-on-delay): the minor alarm stays raised until the level is back below 65 %. The furnace rule shows the on-delay (4 s above 140 °C before it is raised) and the pump rule is a boolean one. The low-level rule has an [Only while](#only-while-conditions-on-other-tags) condition, `HALR1/P101_Run` `true` for 2 s: a low tank is an alarm only while the pump runs. No wire joins the tags node and the rules node.
 3. **Alarm list.** Add an [alarm list](/tessera/components/alarms/) to the page and pick the rules node in its **Source** field, as [explained below](#show-the-alarms-in-an-alarm-list). It shows the active alarms and the history; **Ack** in the list goes to the rules node.
 4. **The output.** The rules node has one output: it sends the [message](#the-output-message) of every raise, clear and acknowledgement. The example wires it to a debug node; in your flow, wire what must act (an e-mail, a buzzer, a log).
 5. **Try it.** Watch the alarms rise and clear by themselves, then press **Stop PLC**: after 5 s each tag goes stale and a [communication alarm](#bad-quality-and-communication-alarms) appears. **Start PLC** clears them.
@@ -47,10 +48,11 @@ One row per rule. A tag can have several rules, for example `> 80` with priority
 | **Text** | The alarm text. Default: `<tag> <when> <limit>`, e.g. `PLC1/Tank1_Level > 90` |
 | **First-out group** | Free text, trimmed; rules with the same text form a [first-out group](#first-out). Empty (default): no group |
 | **Adjustable** | The limit, on-delay and enabled of the rule can be changed at runtime, see [Adjusting limits at runtime](#adjusting-limits-at-runtime). Off by default |
+| **Only while** | Optional conditions on other tags, added with the **+ only while** button: see [Only while](#only-while-conditions-on-other-tags) |
 
 - `true` and `false` match the values `true` / `1` and `false` / `0`. A comparison needs a number (a numeric string such as `"72.5"` is accepted). A value a rule cannot judge leaves the alarm as it is.
 - The **rule id** is `<tag>:<when><limit>`, for example `PLC1/Tank1_Level:>90` (`PLC1/P101_Run:true` for a `true` rule), and it stays the same across deploys. Two rows with the same id are not allowed.
-- The dialog outlines in red a row Tessera would ignore (no tag, unknown comparison, limit that is not a number, deadband or delay below 0, priority outside 1–4) and the node is marked invalid. At deploy such a row is skipped with a warning in the Node-RED log.
+- The dialog outlines in red a row Tessera would ignore (no tag, unknown comparison, limit that is not a number, deadband or delay below 0, priority outside 1–4, or the same in one of its conditions) and the node is marked invalid. At deploy such a row is skipped with a warning in the Node-RED log.
 
 ## Deadband and on-delay
 
@@ -68,6 +70,28 @@ Take the rule `PLC1/Tank1_Level > 90`, deadband `2`, on-delay `5`:
 | 25 s | 87.9 | Past `88`: **cleared** |
 
 The deadband works the other way for `<` and `<=`: they clear above `limit + deadband`. The delay is only for raising; clearing is not delayed.
+
+## Only while: conditions on other tags
+
+Some values are only wrong while something else is true: a low pressure is an alarm while the pump runs, and normal while it is stopped. Add one or more **only while** conditions to the rule with the **+ only while** button. Each one has a tag, a **When**, a **Limit** (for the comparisons) and **for s**, the seconds it must hold before it counts (default 0).
+
+Take the rule `PLC1/Pressure < 2`, only while `PLC1/P101_Run true` for 30 s:
+
+| Time | Pump | Pressure | What happens |
+|---|---|---|---|
+| 0 s | stopped | 0.4 | Normal: the condition does not hold |
+| 10 s | starts | 0.5 | The pump's 30 s start counting |
+| 40 s | running | 1.2 | The pump has run for 30 s: **raised** |
+| 60 s | running | 2.5 | Pressure back to normal: **cleared** |
+| 80 s | running | 1.5 | **Raised** again (the pump is still running) |
+| 90 s | stops | 1.5 | The condition stops holding: **cleared** |
+
+- All the conditions of a rule must hold (AND). For "this **or** that", write two rules.
+- The rule's own on-delay counts once its conditions hold, so the two delays add up.
+- A condition whose tag has a [bad or stale](#bad-quality-and-communication-alarms) value, or no value yet, holds the alarm as it is: it is neither raised nor cleared because of it, and no communication alarm is raised for that tag (give the tag a rule of its own for that). The rule's own tag going back to normal still clears it.
+- A condition already true when the flow is deployed counts from the tag's last change. After a restart the delay counts again from the first value; an alarm kept across the restart stays active meanwhile.
+- The rule id stays `<tag>:<when><limit>` of the rule's own condition, so adding a condition keeps its alarms, [adjusted values](#adjusting-limits-at-runtime), shelving and first-out. Only the rule's own limit can be adjusted.
+- The alarm list shows the conditions in the alarm's condition line, e.g. `PLC1/Pressure < 2 · while PLC1/P101_Run true for 30 s`.
 
 ## Priority and severity
 
