@@ -166,6 +166,7 @@ test('builder at gap None: a resize and a move land on the cell the pointer is o
   await page.waitForTimeout(400);
   // and the tiles still touch where the move left them
   const m = await measure(page);
-  expect(m.a.t).toBeCloseTo(m.d.b + 2 * 104, 0); // Alpha is on row 4, Delta's row (1) ends where row 2 starts
+  // Alpha (row 5) starts exactly two 104 px rows below Delta's bottom: with no gap, nothing sits between rows
+  expect(m.a.t).toBeCloseTo(m.d.b + 2 * 104, 0);
   expect(m.rowGap).toBe(0);
 });
