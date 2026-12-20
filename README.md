@@ -47,6 +47,8 @@ npm install @fgjcarlos/node-red-tessera
 
 Or search for `@fgjcarlos/node-red-tessera` in Node-RED's **Manage palette → Install**. You'll find a **tessera** category in the palette and a demo flow in **Import → Examples**. Don't need every widget? Disable whole groups (charts, data, inputs…) in **Manage palette** to keep the palette tidy ([how](https://fgjcarlos.github.io/tessera/getting-started/#choose-whats-in-your-palette)).
 
+Coming from the deprecated **node-red-dashboard** (D1)? It can stay installed while you move one tab at a time: [Migrate from Dashboard 1](https://fgjcarlos.github.io/tessera/guides/migrate-from-dashboard-1/) maps all 21 of its nodes.
+
 ## Quick start
 
 **See it running:** import **Menu → Import → Examples → @fgjcarlos/node-red-tessera → tessera-demo**, deploy and open `http://localhost:1880/tessera`. It simulates a small plant: live values, a chart, controls, a batches table, a production page with notifications and a shift page with bar and pie charts, an alarm list and a template, and a media & forms page with a pre-filled form, an image, a camera and an embedded page (all served by the flow itself, so it works offline).
