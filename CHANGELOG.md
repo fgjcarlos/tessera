@@ -13,6 +13,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - **Dashboard style: gap between widgets** (#385): a new **Gap** setting next to Card: **Normal** (today's 16 px, 8 px above 24 columns, 12 px on phones), **Tight** (half) or **None** (0). With Card and Corner radius at None the widgets touch edge to edge on desktop, tablet and phone. The grid presets convert exactly only with Normal; with another gap the conversion rounds. A dashboard that does not set it is laid out as before.
   - The layout needs it as a number, so it goes to the dashboard as `app.gap` next to `gridCols` (an optional key, not a protocol change; `catalog.json` lists `gap`, schema 1), and one `--cell-gap` per device, set by the page, replaces the 16/8/12 px that CSS and JS repeated.
   - The builder drags, resizes and drops on the right cell at any gap (a 0 gap was read as 16 px before). MCP: `add_widget` scales the catalog size with the dashboard's gap.
+- **Example: Equipment zones** (#387): *Import → Examples → 04 HMI → Equipment zones*. A `function` node turns each position into a zone (polygons in the plan's coordinates) and keeps the latest zone of every piece of equipment, shown in a table column and on a floor-plan synoptic with a count and a list per zone. It covers the indoor case of #320 without a map; markers do not move to live coordinates.
 
 ### Changed
 

@@ -250,6 +250,14 @@ Page: `/tessera/#/h-aquaculture`.
 
 <Shot slug="aquaculture-equipment" alt="The Aquaculture equipment example on its page in the dark theme" />
 
+### Equipment zones
+
+Which **zone** each piece of equipment is in, from its position: a `function` node holds the zones as polygons in the plan's coordinates (point in polygon), keeps the latest zone of every piece of equipment and feeds a **table** column and a **synoptic** of the floor plan (each zone with a count and the list of what is in it, bound to tags). The comment explains how to put your own plan behind it (`canvas.bg` from the [media library](/tessera/guides/media-library/)). The markers stay in their zone: a live position on a plan or a map is not covered yet.
+
+Page: `/tessera/#/h-equipment-zones`.
+
+<Shot slug="equipment-zones" alt="The Equipment zones example on its page in the dark theme" />
+
 ## Complete apps
 
 Three full applications that combine the features the way a real project would: a Process-screen overview, equipment cards, alarms, trends and controls, all fed by a simulated plant (a function node you replace with your PLC driver). Each one has a short video of what it is for. Random faults clear by themselves after a while, so a demo never stays down. Each app has eight or so pages: on a narrow window the top bar folds them into a menu.
