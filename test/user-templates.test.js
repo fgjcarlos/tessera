@@ -68,18 +68,24 @@ test('capturePage keeps layout, widget props and geometry but never exports edit
   assert.deepEqual(U.parseTemplate(U.serializeTemplate(out)), out);
 });
 
-test('captureBlock closes a selected section over its members and instantiation remaps local membership ids', () => {
+// #185: membership is geometric (members.js), so documents no longer store a `section` ref; older ones that carry it
+// still validate, and their ref is still remapped
+test('captureBlock closes a selected section over its members and stores no section ref; old refs are remapped', () => {
   const input = source();
   const block = U.captureBlock(input.widgets, ['editor-section'], G);
   assert.equal(block.kind, 'block');
   assert.equal(block.items.length, 2);
-  assert.equal(block.items[1].section, block.items[0].id);
+  assert.ok(block.items.every((item) => !('section' in item)));
+  assert.doesNotMatch(U.serializeTemplate(block), /"section":/);
   const made = U.instantiateTemplate(block, (key) => `new-${key}`);
   assert.deepEqual(
     made.map(({ id }) => id),
     ['new-i0', 'new-i1'],
   );
-  assert.equal(made[1].section, 'new-i0');
+  assert.ok(made.every((item) => !('section' in item)));
+  const old = { ...block, items: [block.items[0], { ...block.items[1], section: block.items[0].id }] };
+  assert.equal(U.validateTemplate(old).items[1].section, 'i0');
+  assert.equal(U.instantiateTemplate(old, (key) => `new-${key}`)[1].section, 'new-i0');
 });
 
 test('custom-code placeholders instantiate as inert, replaceable text widgets', () => {
@@ -559,7 +565,6 @@ test('instantiate converts 12 -> 24 columns like the clipboard (widths, cols, ro
     [6, 2, 4, 6],
   ]);
   assert.equal(made[1].phoneHeight, 4);
-  assert.equal(made[1].section, 'i0');
 });
 
 test('a 24-column template converts back to 12 columns, and a round trip keeps the geometry', () => {
