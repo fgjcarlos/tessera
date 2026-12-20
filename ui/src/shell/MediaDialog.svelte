@@ -415,6 +415,10 @@
     display: flex;
     flex-direction: column;
     gap: 4px;
+    /* builder panel: the dashboard's card look (previewed on :root) is not for it */
+    --tile-bg: var(--surface);
+    --tile-border: 1px solid var(--line);
+    --tile-shadow: var(--shadow);
   }
   .card {
     display: flex;

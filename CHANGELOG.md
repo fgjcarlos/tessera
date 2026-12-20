@@ -5,6 +5,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Added
+
+- **Dashboard style: card look** (#385): a new **Card** setting in *Dashboard settings → Appearance → Style* (and in the `tessera-base` dialog, next to Corner radius) sets the look of the widget tiles: **Outlined** (today's look: surface, border and shadow), **Flat** (surface, no border, no shadow) or **None** (transparent). A dashboard that does not set it renders exactly as before.
+  - Like the other style settings it is a `:root` token rule (`--tile-bg`, `--tile-border`, `--tile-shadow`), and Outlined adds nothing to the stylesheet. Confirmation dialogs and faceplates keep their own surface; equipment tiles keep their status stripe and alarm ring.
+  - `catalog.json` lists the new `card` key (additive, schema 1). The builder ↔ editor bridge is now version 37: an editor tab open before the upgrade asks to reload.
+- **Dashboard style: gap between widgets** (#385): a new **Gap** setting next to Card: **Normal** (today's 16 px, 8 px above 24 columns, 12 px on phones), **Tight** (half) or **None** (0). With Card and Corner radius at None the widgets touch edge to edge on desktop, tablet and phone. The grid presets convert exactly only with Normal; with another gap the conversion rounds. A dashboard that does not set it is laid out as before.
+  - The layout needs it as a number, so it goes to the dashboard as `app.gap` next to `gridCols` (an optional key, not a protocol change; `catalog.json` lists `gap`, schema 1), and one `--cell-gap` per device, set by the page, replaces the 16/8/12 px that CSS and JS repeated.
+  - The builder drags, resizes and drops on the right cell at any gap (a 0 gap was read as 16 px before). MCP: `add_widget` scales the catalog size with the dashboard's gap.
+
 ### Fixed
 
 - Synoptic editor: the rules of a **Value** block follow its tag, so a number tag gets every operator (`>`, `≥`, `<`, `≤`, not only `=` and `≠`) and the rule value is stored as a number. A rule saved before with a number typed as text (`"50"`) now matches a number tag without editing it. The range bar is only drawn for a property with a span (#381).

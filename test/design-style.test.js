@@ -13,7 +13,7 @@ const { cleanBrand } = brand;
 const ROOT = path.join(__dirname, '..');
 const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
 
-const NEW_KEYS = ['font', 'fontFamily', 'fontUrl', 'density', 'radius'];
+const NEW_KEYS = ['font', 'fontFamily', 'fontUrl', 'density', 'radius', 'card', 'gap'];
 const STACKS = {
   humanist: "Seravek, 'Gill Sans Nova', Ubuntu, Calibri, 'DejaVu Sans', source-sans-pro, sans-serif",
   geometric: "Avenir, Montserrat, Corbel, 'URW Gothic', source-sans-pro, sans-serif",
@@ -23,7 +23,7 @@ const STACKS = {
 const TODAY = "'Inter Variable', ui-sans-serif, system-ui, sans-serif";
 
 test('defaults emit nothing: the sheet and its hash are what they were before the style fields', () => {
-  for (const cfg of [{}, { accent: 'blue' }, { font: '', density: '', radius: '' }]) {
+  for (const cfg of [{}, { accent: 'blue' }, { font: '', density: '', radius: '', card: '' }]) {
     assert.equal(cleanBrand(cfg).sheet, '');
     assert.equal(cleanBrand(cfg).app.brand, '');
     assert.deepEqual(cleanBrand(cfg).rejected, []);
@@ -37,6 +37,7 @@ test('defaults emit nothing: the sheet and its hash are what they were before th
     fontUrl: 'ignored',
     density: '',
     radius: '',
+    card: '',
   });
   assert.equal(same.sheet, before.sheet);
   assert.equal(same.app.brand, before.app.brand);
@@ -68,6 +69,83 @@ test('density and radius factors', () => {
   assert.deepEqual(brand.STYLE.density, { compact: { '--pad-k': '.625', '--gap-k': '.67', '--ctl-k': '.82' } });
 });
 
+test('card: flat and none are one :root rule of the three tile tokens; Outlined emits nothing', () => {
+  // flat keeps the surface; none is transparent; neither has a border or a shadow (`none`, not a transparent
+  // 1px border: .tile.eq tints border-color, which must not show on a card that has no border)
+  assert.equal(
+    cleanBrand({ card: 'flat' }).sheet,
+    ':root{--tile-bg:var(--surface);--tile-border:none;--tile-shadow:0 0 #0000}',
+  );
+  assert.equal(
+    cleanBrand({ card: 'none' }).sheet,
+    ':root{--tile-bg:transparent;--tile-border:none;--tile-shadow:0 0 #0000}',
+  );
+  assert.equal(cleanBrand({ card: '' }).sheet, '');
+  assert.deepEqual(cleanBrand({ card: 'none' }).rejected, []);
+  assert.deepEqual(Object.keys(brand.STYLE.card), ['flat', 'none']);
+  // after density and radius, before the author's css
+  assert.equal(
+    cleanBrand({ radius: 'none', card: 'none', css: '.a{}' }).sheet,
+    ':root{--radius-k:0}\n:root{--tile-bg:transparent;--tile-border:none;--tile-shadow:0 0 #0000}\n.a{}',
+  );
+});
+
+test('.tile reads the card tokens with today’s look as the fallback, and the overlays keep their panel look', () => {
+  const css = read('ui/src/tokens.css');
+  const tile = css.match(/\n\.tile \{([^}]*)\}/)[1];
+  assert.match(tile, /background:\s*var\(--tile-bg, var\(--surface\)\);/);
+  assert.match(tile, /border:\s*var\(--tile-border, 1px solid var\(--line\)\);/);
+  assert.match(tile, /box-shadow:\s*var\(--tile-shadow, var\(--shadow\)\);/);
+  // the equipment tiles' own shadows follow the card, so a flat/none card has none
+  const eq = [...css.matchAll(/\.tile\.eq[^{]*\{[^}]*\}/g)].map((m) => m[0]);
+  assert.equal(eq.length, 2);
+  for (const rule of eq) {
+    assert.match(rule, /var\(--tile-shadow, var\(--shadow\)\);/);
+    assert.doesNotMatch(rule, /[^,]\s+var\(--shadow\)/);
+  }
+  // confirm dialogs and faceplates sit on a scrim: they are never transparent
+  assert.match(css, /\.tile\.sy-dlg,\s*\.tile\.fp \{[^}]*--tile-bg:\s*var\(--surface\)/);
+});
+
+test('the gap between widgets (#385) is not a brand rule: it travels in app, so the stylesheet stays empty', () => {
+  for (const gap of ['', 'tight', 'none', 'wide']) {
+    const b = cleanBrand({ gap });
+    assert.equal(b.sheet, '', gap);
+    assert.deepEqual(b.rejected, [], gap);
+    assert.equal(b.app.gap, undefined, gap);
+  }
+});
+
+test('the cell gap is one token, --cell-gap, that the page sets from app.gap; no stylesheet repeats the 16 / 8 / 12 px', () => {
+  const css = read('ui/src/tokens.css');
+  const board = css.match(/\n\.board \{([^}]*)\}/)[1];
+  assert.match(board, /gap:\s*var\(--cell-gap-sm, 12px\);/); // phones: today's 12 px when nothing sets it
+  assert.match(css, /--bgap:\s*var\(--cell-gap, 16px\);/);
+  assert.doesNotMatch(css, /clamp\(0, var\(--grid-cols/, 'the 16/8 formula is gapOf() now');
+  const frame = read('ui/src/builder/DeviceFrame.svelte');
+  assert.doesNotMatch(frame, /clamp\(0, var\(--grid-cols/);
+  assert.doesNotMatch(frame, /--bgap:\s*16px/);
+  assert.doesNotMatch(frame, /gap:\s*12px/);
+  assert.doesNotMatch(frame, /--g:\s*(12|16)px/);
+  const section = read('ui/src/widgets/Section.svelte');
+  assert.doesNotMatch(section, /--g:\s*(12|16)px/);
+  const view = read('ui/src/shell/PageView.svelte');
+  assert.doesNotMatch(view, /--bgap:\s*16px/);
+  assert.match(view, /style:--cell-gap="\{/);
+  assert.match(view, /style:--cell-gap-t="\{/);
+  assert.match(view, /style:--cell-gap-sm="\{/);
+  // the region spacing of the page (16 px, 44 / 32 px when editing) is not the cell gap: it stays
+  assert.match(view, /\.page-grid \{[^}]*gap: 16px;/);
+});
+
+test('the builder measures a board with a gap of 0 as 0, and falls back only when the browser gives none (#385)', () => {
+  const ed = read('ui/src/builder/page-editor.svelte.js');
+  assert.doesNotMatch(ed, /parseFloat\(cs\.(column|row)Gap\) \|\|/, '`|| gapOf(...)` turns 0 into 16');
+  assert.match(ed, /Number\.isFinite\(parseFloat\(v\)\)/);
+  assert.doesNotMatch(ed, /gapOf\(grid\(\)\.gridCols\)/, 'every gapOf call passes the dashboard gap');
+  assert.doesNotMatch(read('ui/src/shell/PageView.svelte'), /gapOf\(app\.gridCols\)/);
+});
+
 test('unknown values are the default and are listed in rejected', () => {
   for (const [k, v] of [
     ['font', 'comic'],
@@ -78,6 +156,10 @@ test('unknown values are the default and are listed in rejected', () => {
     ['radius', 'round'],
     ['radius', 'normal'],
     ['radius', 0],
+    ['card', 'outlined'],
+    ['card', 'round'],
+    ['card', 'Flat'],
+    ['card', 0],
   ]) {
     const b = cleanBrand({ [k]: v });
     assert.equal(b.sheet, '', `${k}=${v}`);
@@ -393,4 +475,35 @@ test('fontUrl: hostile vectors rejected, accepted ones stay same-origin and insi
       ),
     );
   }
+});
+
+test('catalog.json lists the card key of tessera-base and explains its values', async () => {
+  const { buildCatalog } = await import('../ui/scripts/build-catalog.mjs');
+  const c = await buildCatalog();
+  assert.deepEqual(c.app.config.card, { default: '' });
+  assert.match(c.app.branding, /card[^.]*flat[^.]*none/);
+  assert.match(c.app.branding, /--tile-bg, --tile-border, --tile-shadow/);
+});
+
+test('catalog.json lists the gap key of tessera-base and the builder conventions explain it (#385)', async () => {
+  const { buildCatalog } = await import('../ui/scripts/build-catalog.mjs');
+  const c = JSON.parse(JSON.stringify(await buildCatalog()));
+  assert.equal(c.schemaVersion, 1);
+  assert.deepEqual(c.app.config.gap, { default: '' });
+  const text = JSON.stringify(c);
+  assert.match(text, /gap[^.]*tight[^.]*none/);
+  assert.match(text, /16 px up to 24 columns and 8 px above/); // Normal is what it said
+  assert.match(text, /app\.gap|init/);
+});
+
+test('editor: the gap is a select next to Corner radius and Card, Normal first, and the help explains it (#385)', () => {
+  const html = read('nodes/tessera.html');
+  const tpl = html.match(/data-template-name="tessera-base">([\s\S]*?)<\/script>/)[1];
+  assert.match(
+    tpl,
+    /<select id="node-config-input-gap"[^>]*><option value="">Normal<\/option><option value="tight">Tight<\/option><option value="none">None<\/option><\/select>/,
+  );
+  assert.ok(tpl.indexOf('node-config-input-card') < tpl.indexOf('node-config-input-gap'));
+  assert.ok(tpl.indexOf('node-config-input-gap') < tpl.indexOf('node-config-input-nav'));
+  assert.match(html, /<code>gap<\/code>[^<]*\(?[^<]*<code>tight<\/code>/); // the help
 });

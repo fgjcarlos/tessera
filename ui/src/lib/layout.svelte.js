@@ -55,10 +55,10 @@ import {
   instantiateTemplate,
 } from './user-templates.js';
 
-/** The dashboard grid being edited (#74): { cols, rowHeight }. */
+/** The dashboard grid being edited (#74, #385): { cols, rowHeight, gap }. */
 const grid = () => {
   const a = appGeom(ui.app);
-  return { cols: a.gridCols, rowHeight: a.rowHeight };
+  return { cols: a.gridCols, rowHeight: a.rowHeight, gap: a.gap };
 };
 import { layout, geom, pageGeom, appGeom, gridOf } from './edit-state.svelte.js';
 
@@ -74,13 +74,14 @@ const APP_KEYS = [
   'rowHeight',
   'tabletCols',
   'phoneCols',
+  'gap', // between widgets (#385): drafted and applied with the grid, no brand rule
   ...BRAND_KEYS, // branding (#93)
-  ...DESIGN_KEYS, // font, density, corner radius (#165)
+  ...DESIGN_KEYS, // font, density, corner radius (#165), card (#385)
   'userTemplates',
 ];
 const hasWindow = typeof window !== 'undefined';
 // Must match BRIDGE in nodes/tessera.html (see the note there).
-export const BRIDGE = 36;
+export const BRIDGE = 37;
 const clone = (v) => JSON.parse(JSON.stringify(v));
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -389,13 +390,16 @@ export function captureUserTemplate(pageId, selectedIds = null) {
     return { ...w, ...geom(w), props };
   });
   return selectedIds !== null
-    ? captureBlock(widgets, selectedIds, grid())
-    : capturePage({ layout: layoutOf(pageId), widgets, grid: grid() });
+    ? captureBlock(widgets, selectedIds, cellGrid())
+    : capturePage({ layout: layoutOf(pageId), widgets, grid: cellGrid() });
 }
+
+/** The grid of a portable template: { cols, rowHeight } only (its schema has no gap, #385). */
+const cellGrid = () => ({ cols: grid().cols, rowHeight: grid().rowHeight });
 
 /** Insert an already validated portable document with fresh builder ids. */
 function insertPortable(doc, pageId, exact = false) {
-  const source = instantiateTemplate(doc, () => tempId(), grid()); // converted from the template's grid, as paste does
+  const source = instantiateTemplate(doc, () => tempId(), cellGrid()); // converted from the template's grid, as paste does
   const targetLayout = layoutOf(pageId);
   const allowed = regionsOf(targetLayout);
   const mapped = source.map((item) => ({
@@ -725,7 +729,7 @@ export function append(pageId, newIds) {
  */
 export function changeGrid(appId, next) {
   const from = grid();
-  const to = cleanGrid(next.gridCols ?? from.cols, next.rowHeight ?? from.rowHeight);
+  const to = { ...cleanGrid(next.gridCols ?? from.cols, next.rowHeight ?? from.rowHeight), gap: from.gap }; // a gap change needs no conversion: changeApp
   if (!appId || (to.cols === from.cols && to.rowHeight === from.rowHeight)) return;
   step(`grid:${appId}`, () => {
     const pages = pageList();

@@ -78,6 +78,7 @@ const ENUMS = [
   'none',
   'small',
   'large',
+  'flat',
   'normal',
   'system',
   ' serif',
@@ -103,9 +104,12 @@ test('the style rules the builder previews are the ones the runtime serves, what
   const grid = [];
   for (const font of ENUMS)
     for (const density of ENUMS)
-      for (const radius of ENUMS) grid.push({ font, density, radius, fontFamily: 'Plant Sans', fontUrl: '/f/p.woff2' });
+      for (const radius of ENUMS)
+        for (const card of ENUMS)
+          grid.push({ font, density, radius, card, fontFamily: 'Plant Sans', fontUrl: '/f/p.woff2' });
   for (const fontFamily of FAMILIES)
-    for (const fontUrl of URLS) grid.push({ font: 'custom', fontFamily, fontUrl, density: 'compact', radius: 'none' });
+    for (const fontUrl of URLS)
+      grid.push({ font: 'custom', fontFamily, fontUrl, density: 'compact', radius: 'none', card: 'flat' });
   grid.push({}, { font: undefined });
   for (const cfg of grid) {
     const run = brand.cleanBrand(cfg);
@@ -124,7 +128,7 @@ test('the style rules the builder previews are the ones the runtime serves, what
 });
 
 test('a form value is kept only when the runtime would keep it as it is', () => {
-  for (const k of ['font', 'density', 'radius'])
+  for (const k of ['font', 'density', 'radius', 'card'])
     for (const v of ENUMS) {
       const r = B.checkBrand(k, v);
       const table = k === 'font' ? { ...brand.STYLE.fonts, custom: 1 } : brand.STYLE[k];
@@ -161,7 +165,14 @@ test('the editor bridge applies exactly what the builder form accepts, and refus
 });
 
 test('draft defaults: a dashboard without style drafts empty fields; anything but a string is empty', () => {
-  assert.deepEqual(B.pickDesign({}), { font: '', fontFamily: '', fontUrl: '', density: '', radius: '' });
+  assert.deepEqual(B.pickDesign({}), {
+    font: '',
+    fontFamily: '',
+    fontUrl: '',
+    density: '',
+    radius: '',
+    card: '',
+  });
   assert.deepEqual(
     B.pickDesign({
       font: 'custom',
@@ -169,6 +180,7 @@ test('draft defaults: a dashboard without style drafts empty fields; anything bu
       fontUrl: '/p.woff2',
       density: 'compact',
       radius: 'none',
+      card: 'flat',
       title: 'T',
     }),
     {
@@ -177,12 +189,13 @@ test('draft defaults: a dashboard without style drafts empty fields; anything bu
       fontUrl: '/p.woff2',
       density: 'compact',
       radius: 'none',
+      card: 'flat',
     },
   );
 });
 
 const CANVAS = '.chrome-side,.chrome-top';
-const BASE = { font: '', fontFamily: '', fontUrl: '', density: '', radius: '' };
+const BASE = { font: '', fontFamily: '', fontUrl: '', density: '', radius: '', card: '' };
 
 test('the preview: nothing while the draft is the default and unchanged (the author hook still shows)', () => {
   assert.equal(B.previewStyle(BASE, BASE), '');
@@ -191,12 +204,13 @@ test('the preview: nothing while the draft is the default and unchanged (the aut
 });
 
 test('the preview: the rules the runtime serves, the font on the dashboard only (not the builder chrome)', () => {
-  const d = { ...BASE, font: 'serif', density: 'compact', radius: 'none' };
+  const d = { ...BASE, font: 'serif', density: 'compact', radius: 'none', card: 'none' };
   const css = B.previewStyle(d, BASE).split('\n');
   assert.deepEqual(css, [
     `${CANVAS}{font-family:var(--font-sans);--font-sans:${brand.STYLE.fonts.serif}}`,
     ':root{--pad-k:.625;--gap-k:.67;--ctl-k:.82}',
     ':root{--radius-k:0}',
+    ':root{--tile-bg:transparent;--tile-border:none;--tile-shadow:0 0 #0000}',
   ]);
   // density and radius are the very rules of the sheet
   const sheet = brand.cleanBrand(d).sheet.split('\n');
@@ -222,19 +236,41 @@ test('the preview: a custom font is the same @font-face (same-origin path); an i
 });
 
 test('the preview: back to Normal overrides what the baseline had, in the changed group only', () => {
-  const was = { ...BASE, font: 'mono', density: 'compact', radius: 'large' };
+  const was = { ...BASE, font: 'mono', density: 'compact', radius: 'large', card: 'flat' };
+  const flat = ':root{--tile-bg:var(--surface);--tile-border:none;--tile-shadow:0 0 #0000}';
   const mono = `${CANVAS}{font-family:var(--font-sans);--font-sans:${brand.STYLE.fonts.mono}}`;
   const compact = ':root{--pad-k:.625;--gap-k:.67;--ctl-k:.82}';
-  assert.equal(B.previewStyle({ ...was, radius: '' }, was), [mono, compact, ':root{--radius-k:1}'].join('\n'));
+  assert.equal(B.previewStyle({ ...was, radius: '' }, was), [mono, compact, ':root{--radius-k:1}', flat].join('\n'));
+  assert.equal(
+    B.previewStyle({ ...was, card: '' }, was),
+    [
+      mono,
+      compact,
+      ':root{--radius-k:1.55}',
+      ':root{--tile-bg:var(--surface);--tile-border:1px solid var(--line);--tile-shadow:var(--shadow)}',
+    ].join('\n'),
+  );
+  assert.equal(
+    B.previewStyle({ ...was, card: 'none' }, was),
+    [
+      mono,
+      compact,
+      ':root{--radius-k:1.55}',
+      ':root{--tile-bg:transparent;--tile-border:none;--tile-shadow:0 0 #0000}',
+    ].join('\n'),
+  );
   assert.equal(
     B.previewStyle({ ...was, density: '' }, was),
-    [mono, ':root{--pad-k:1;--gap-k:1;--ctl-k:1}', ':root{--radius-k:1.55}'].join('\n'),
+    [mono, ':root{--pad-k:1;--gap-k:1;--ctl-k:1}', ':root{--radius-k:1.55}', flat].join('\n'),
   );
   assert.equal(
     B.previewStyle({ ...was, font: '' }, was),
-    [`${CANVAS}{font-family:var(--font-sans);--font-sans:${brand.STYLE.base}}`, compact, ':root{--radius-k:1.55}'].join(
-      '\n',
-    ),
+    [
+      `${CANVAS}{font-family:var(--font-sans);--font-sans:${brand.STYLE.base}}`,
+      compact,
+      ':root{--radius-k:1.55}',
+      flat,
+    ].join('\n'),
   );
   assert.equal(B.previewStyle({ ...BASE, radius: '' }, { ...BASE, radius: 'small' }), ':root{--radius-k:1}');
 });
@@ -250,22 +286,46 @@ test('the sample: font stack, factors and caption for a draft', () => {
     B.fontStack({ ...BASE, font: 'custom', fontFamily: 'Plant Sans', fontUrl: 'https://x/p.woff2' }),
     brand.STYLE.base,
   ); // rejected
-  assert.deepEqual(B.factors(BASE), { radius: '1', pad: '1', gap: '1', ctl: '1' });
+  const look = { bg: 'var(--surface-2)', border: '1px solid var(--line)' }; // the sample's own tile
+  assert.deepEqual(B.factors(BASE), { radius: '1', pad: '1', gap: '1', ctl: '1', cell: '1', ...look });
   assert.deepEqual(B.factors({ ...BASE, density: 'compact', radius: 'large' }), {
     radius: '1.55',
     pad: '.625',
     gap: '.67',
     ctl: '.82',
+    cell: '1',
+    ...look,
   });
-  assert.equal(B.styleCaption(BASE), 'System · Normal · Normal corners');
+  // the gap between widgets (#385) is its own factor: half for Tight, none for None, a rejected value is Normal
+  assert.equal(B.factors({ ...BASE, gap: 'tight' }).cell, '.5');
+  assert.equal(B.factors({ ...BASE, gap: 'none' }).cell, '0');
+  assert.equal(B.factors({ ...BASE, gap: 'wide' }).cell, '1');
+  assert.equal(B.factors({ ...BASE, gap: 'toString' }).cell, '1');
+  assert.deepEqual(B.factors({ ...BASE, card: 'flat' }), { ...B.factors(BASE), border: 'none' });
+  assert.deepEqual(B.factors({ ...BASE, card: 'none' }), { ...B.factors(BASE), bg: 'transparent', border: 'none' });
+  assert.deepEqual(B.factors({ ...BASE, card: 'round' }), B.factors(BASE)); // rejected: the default
+  assert.equal(B.styleCaption(BASE), 'System · Normal · Normal corners · Outlined cards · Normal gap');
   assert.equal(
     B.styleCaption({ ...BASE, font: 'serif', density: 'compact', radius: 'large' }),
-    'Serif · Compact · Large corners',
+    'Serif · Compact · Large corners · Outlined cards · Normal gap',
   );
-  assert.equal(B.styleCaption({ ...BASE, font: 'mono', radius: 'none' }), 'Monospace · Normal · No corners');
+  assert.equal(
+    B.styleCaption({ ...BASE, font: 'mono', radius: 'none', card: 'none' }),
+    'Monospace · Normal · No corners · No cards · Normal gap',
+  );
+  assert.equal(
+    B.styleCaption({ ...BASE, card: 'none', gap: 'none', radius: 'none' }),
+    'System · Normal · No corners · No cards · No gap',
+  );
+  assert.equal(
+    B.styleCaption({ ...BASE, gap: 'tight' }),
+    'System · Normal · Normal corners · Outlined cards · Tight gap',
+  );
+  assert.equal(B.styleCaption({ ...BASE, gap: 'x' }), 'System · Normal · Normal corners · Outlined cards · Normal gap');
+  assert.equal(B.styleCaption({ ...BASE, card: 'flat' }), 'System · Normal · Normal corners · Flat cards · Normal gap');
   assert.equal(
     B.styleCaption({ ...BASE, font: 'custom', fontFamily: 'Plant Sans', fontUrl: '/p.woff2' }),
-    'Custom (Plant Sans) · Normal · Normal corners',
+    'Custom (Plant Sans) · Normal · Normal corners · Outlined cards · Normal gap',
   );
 });
 
@@ -275,13 +335,23 @@ test('the builder drafts, sends and the editor reports every style key; the brid
   const appKeys = layout.match(/const APP_KEYS = \[([\s\S]*?)\]/)[1];
   assert.match(appKeys, /\.\.\.DESIGN_KEYS/);
   assert.match(layout, /\.\.\.pickDesign\(a\)/, 'pickApp drafts the style fields');
+  // the gap (#385) is a grid key: the builder drafts and sends it, the editor reports and applies it with the grid
+  assert.match(appKeys, /'gap'/, 'the builder sends gap');
+  assert.match(layout, /\.\.\.gridOf\(a\)/, 'pickApp drafts the grid keys, gap among them');
+  assert.ok('gap' in require('../nodes/lib/shared/grid.js').cleanGridConfig({}), 'gap is a grid key');
   const state = html.match(/function appState\(\) \{([\s\S]*?)\n {2}\}/)[1];
+  assert.match(state, /\.\.\.cleanGridConfig\(n\)/, 'appState reports the grid keys (gap among them)');
+  assert.match(
+    html,
+    /const grid = cleanGridConfig\(apps\[id\]\);[\s\S]*?Object\.keys\(grid\)\.forEach/,
+    'applyLayout writes every grid key',
+  );
   for (const k of B.DESIGN_KEYS) assert.match(state, new RegExp(`\\b${k}\\b`), `appState reports ${k}`);
   const applying = html.match(/const BRAND_APPLY = \[([^\]]+)\]/)[1];
   for (const k of B.DESIGN_KEYS) assert.match(applying, new RegExp(`'${k}'`), `applyLayout takes ${k}`);
   const bridge = (s) => Number(s.match(/BRIDGE = (\d+);/)[1]);
   assert.equal(bridge(layout), bridge(html), 'both ends have the same BRIDGE');
-  assert.ok(bridge(html) >= 25, 'BRIDGE bumped for the style keys');
+  assert.ok(bridge(html) >= 37, 'BRIDGE bumped for the card key: a stale editor tab would drop it silently');
 });
 
 test('the dashboard canvas classes the font preview is scoped to exist in App.svelte; the core has no style editing code', () => {

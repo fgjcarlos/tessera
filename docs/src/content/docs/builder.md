@@ -183,7 +183,7 @@ The **Settings** button in the toolbar (*Dashboard settings*) opens one dialog w
 | --- | --- | --- |
 | **Layout** | the page's template (seven: grid, sidebars, bands, columns), *Fit to screen* and *Full width*; the grid preset, columns and row height, and the columns of the Tablet and Phone previews | the page (*This page*); the grid and the devices (*All pages*) |
 | **Navigation** | the navigation style (top bar, sidebar, sidebar + top bar) and *Kiosk by default* (full screen) | *All pages* |
-| **Appearance** | the **theme**, the **accent**, the branding (**title**, **short name** and **logos**) and the **style**: **font**, **density** and **corner radius** | *Dashboard* |
+| **Appearance** | the **theme**, the **accent**, the branding (**title**, **short name** and **logos**) and the **style**: **font**, **density**, **corner radius**, **card** and **gap** | *Dashboard* |
 | **Advanced** | the **custom CSS** (unsupported) | *Dashboard* |
 
 A label next to each group says what it changes: *This page*, *All pages* or *Dashboard*. Details in [Layout](/tessera/concepts/layout/).
@@ -210,13 +210,15 @@ Like any other change these are drafts: undo, redo and *Revert* work on them, an
 
 *The Style group, with a non-default choice: the sample at the bottom follows it.*
 
-The *Style* group at the end of the *Appearance* tab has three controls, each a row of buttons:
+The *Style* group at the end of the *Appearance* tab has five controls, each a row of buttons:
 
 - **Font**: System, Humanist, Geometric, Serif, Monospace (each button is drawn in its own stack) or **Custom (woff2)**, which asks for a **Family name** and a **Font file** (a path that starts with `/`, such as `/fonts/plant.woff2`, served by Node-RED through `httpStatic`; one the runtime would drop is flagged *Not applied* with the reason and never previewed).
 - **Density**: Normal or Compact.
 - **Corner radius**: None, Small, Normal or Large.
+- **Card**: the look of the widget tiles. **Outlined** (today's look: a border and a shadow), **Flat** (the same surface, no border, no shadow) or **None** (transparent, no border, no shadow, so the widgets sit straight on the page). The builder's selection outline stays visible on a *None* card.
+- **Gap**: the space between widgets. **Normal** (today's look: 16 px, 8 px above 24 columns, 12 px on phones), **Tight** (half of it) or **None** (0, so with *Card* **None** and *Corner radius* **None** the widgets touch edge to edge on desktop, tablet and phone). Dragging, resizing and dropping in the builder follow the gap you chose. The grid presets (*Normal*, *Fine*, *Extra fine*) convert exactly only with a **Normal** gap: with another one, changing the grid rounds sizes and cells a little.
 
-A sample tile pinned at the bottom of the tab shows the draft, and the canvas previews it too. The preview is **only the dashboard**: the palette, the inspector, the toolbar and the dialog keep their own look, also when a font is already deployed. **Normal** (and **System**) is today's look; picking it again takes the setting back to the default. They are drafts like the branding (undo, redo, *Revert*, a dot per changed control, and **Apply** writes them to `tessera-base` as one undoable edit). See [Font, density and corner radius](/tessera/concepts/theming/#font-density-and-corner-radius).
+A sample tile pinned at the bottom of the tab shows the draft, and the canvas previews it too. The preview is **only the dashboard**: the palette, the inspector, the toolbar and the dialog keep their own look, also when a font is already deployed. **Normal**, **Outlined** and **System** are today's look; picking it again takes the setting back to the default. They are drafts like the branding (undo, redo, *Revert*, a dot per changed control, and **Apply** writes them to `tessera-base` as one undoable edit). See [Font, density and corner radius](/tessera/concepts/theming/#font-density-and-corner-radius).
 
 ## Preview on tablet and phone
 

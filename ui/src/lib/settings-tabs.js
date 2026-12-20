@@ -30,6 +30,8 @@ const TAB = {
   fontUrl: 'appearance',
   density: 'appearance',
   radius: 'appearance',
+  card: 'appearance',
+  gap: 'appearance', // between widgets (#385)
   css: 'advanced',
 };
 export const FIELDS = Object.keys(TAB);

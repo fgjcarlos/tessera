@@ -82,8 +82,10 @@ export function createPageEditor(ctx) {
   function metrics(board) {
     const cs = getComputedStyle(board);
     const cols = cs.gridTemplateColumns.split(' ').length;
-    const colGap = parseFloat(cs.columnGap) || gapOf(grid().gridCols);
-    const rowGap = parseFloat(cs.rowGap) || colGap;
+    // a gap of 0 is a gap (#385): only a missing one ('normal') falls back
+    const numberOr = (v, def) => (Number.isFinite(parseFloat(v)) ? parseFloat(v) : def);
+    const colGap = numberOr(cs.columnGap, gapOf(grid().gridCols, grid().gap));
+    const rowGap = numberOr(cs.rowGap, colGap);
     const colW = (board.clientWidth - colGap * (cols - 1)) / cols;
     let rowH = grid().rowHeight;
     if (ctx.pg.fit) {
@@ -431,7 +433,7 @@ export function createPageEditor(ctx) {
     track(
       (ev) => {
         const ROW = grid().rowHeight;
-        const GAP = gapOf(grid().gridCols);
+        const GAP = gapOf(grid().gridCols, grid().gap);
         const rows = Math.max(0, Math.min(60, Math.round((h0 + ev.clientY - y0 + GAP) / (ROW + GAP))));
         if (rows !== (ctx.pg.regions?.[id]?.minRows ?? 0)) setRegion(ctx.page.id, id, { minRows: rows || undefined });
         s.regionDrag = { id, kind: 'height', text: rowsText(rows) };

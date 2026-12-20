@@ -864,6 +864,7 @@
       fontUrl: { value: '', validate: function (v) { var f = typeof $ === 'function' && $('#node-config-input-font'); var u = String(v || '').trim(); return (f && f.length ? f.val() : this.font) !== 'custom' || (u.length <= 2000 && u.slice(0, 2) !== '//' && /^[A-Za-z0-9._~\/%+@-]*[A-Za-z0-9_~%+@-]\.woff2$/i.test(u)); } },
       density: { value: '' },
       radius: { value: '' },
+      card: { value: '' },
       css: { value: '' },
       nav: { value: 'topbar' },
       kioskDefault: { value: false },
@@ -873,6 +874,7 @@
       rowHeight: { value: 104 },
       tabletCols: { value: 0 },
       phoneCols: { value: 4 },
+      gap: { value: '' },
       // Builder-only portable templates. Stored in the flow, never sent to the runtime.
       userTemplates: { value: '[]' },
     },
@@ -1156,7 +1158,11 @@
     <select id="node-config-input-density" style="width:200px"><option value="">Normal</option><option value="compact">Compact</option></select></div>
   <div class="form-row"><label for="node-config-input-radius">Corner radius</label>
     <select id="node-config-input-radius" style="width:200px"><option value="none">None</option><option value="small">Small</option><option value="">Normal</option><option value="large">Large</option></select></div>
-  <div class="form-tips"><b>Style.</b> Font, density and corner radius change the dashboard only, not the builder. <b>Normal</b> (and <b>System</b>) is today's look and adds nothing to the stylesheet. A custom font is a <code>.woff2</code> file served by Node-RED, with a path that starts with <code>/</code> (<code>/fonts/plant.woff2</code>, from <code>httpStatic</code>): a relative path resolves against the dashboard path and usually 404s. Same origin, never a third-party font service, so it works offline. Anything else is ignored and logged.</div>
+  <div class="form-row"><label for="node-config-input-card">Card</label>
+    <select id="node-config-input-card" style="width:200px"><option value="">Outlined</option><option value="flat">Flat</option><option value="none">None</option></select></div>
+  <div class="form-row"><label for="node-config-input-gap">Gap</label>
+    <select id="node-config-input-gap" style="width:200px"><option value="">Normal</option><option value="tight">Tight</option><option value="none">None</option></select></div>
+  <div class="form-tips"><b>Style.</b> Font, density, corner radius, card (the look of the widget tiles: <b>Outlined</b> has a border and a shadow, <b>Flat</b> has neither, <b>None</b> is also transparent) and gap (the space between widgets: <b>Normal</b> is 16 px, <b>Tight</b> half, <b>None</b> 0) change the dashboard only, not the builder. <b>Normal</b> (and <b>System</b>, <b>Outlined</b>) is today's look and adds nothing to the stylesheet. The grid presets convert exactly only with a Normal gap. A custom font is a <code>.woff2</code> file served by Node-RED, with a path that starts with <code>/</code> (<code>/fonts/plant.woff2</code>, from <code>httpStatic</code>): a relative path resolves against the dashboard path and usually 404s. Same origin, never a third-party font service, so it works offline. Anything else is ignored and logged.</div>
   <div class="form-row"><label for="node-config-input-nav">Navigation</label>
     <select id="node-config-input-nav"><option value="topbar">Top bar</option><option value="sidebar">Sidebar</option><option value="sidebar-topbar">Sidebar + top bar</option></select></div>
   <div class="form-row"><label>&nbsp;</label><label for="node-config-input-kioskDefault" style="width:auto"><input type="checkbox" id="node-config-input-kioskDefault" style="width:auto"> Kiosk by default: full screen on the first click (<code>?kiosk=0</code> turns it off on a screen)</label></div>
@@ -1166,7 +1172,7 @@
   <div class="form-row"><label for="node-config-input-tabletCols">Tablet</label><input type="number" id="node-config-input-tabletCols" min="0" max="16" style="width:70px"> columns (4–16; 0 = the desktop grid) &nbsp; <label for="node-config-input-phoneCols" style="width:auto">Phone</label> <input type="number" id="node-config-input-phoneCols" min="2" max="8" style="width:70px"> columns (2–8)</div>
   <div class="form-row"><label for="node-config-input-css" style="vertical-align:top">Custom CSS</label><textarea id="node-config-input-css" rows="4" spellcheck="false" style="width:70%;font-family:monospace" placeholder="advanced, unsupported"></textarea></div>
   <div class="form-tips"><b>Branding.</b> The accent is a preset or any colour: the dashboard derives the soft background and text-on-accent colours so they stay readable (WCAG AA) in dark and light, so a very light or very dark colour is shown adjusted. Logos are picked from the dashboard's media library (<b>Edit layout</b> &rarr; <b>Dashboard settings</b> &rarr; <b>Appearance</b>, stored as <code>media/&lt;name&gt;</code>), a path served by Node-RED (<code>/logo.svg</code>, <code>httpStatic</code>) or an <code>http(s)</code> URL; the title is its alt text. <b>Custom CSS</b> is served as a stylesheet after the theme: it can restyle anything, may break between versions and is not supported.</div>
-  <div class="form-tips">Widget sizes and positions are in grid cells. Change the grid from the builder (<b>Edit layout</b> → layout picker → <i>Grid</i>) to convert them so pages keep their look; here they are kept as numbers. Above 24 columns the gap between cells is 8 px instead of 16. A tablet with its own column count lays widgets out in reading order, scaled to it; phones always do.</div>
+  <div class="form-tips">Widget sizes and positions are in grid cells. Change the grid from the builder (<b>Edit layout</b> → layout picker → <i>Grid</i>) to convert them so pages keep their look; here they are kept as numbers. Above 24 columns the gap between cells is 8 px instead of 16 (Normal; the Gap setting above makes it half or none). A tablet with its own column count lays widgets out in reading order, scaled to it; phones always do.</div>
 </script>
 
 <script type="text/html" data-help-name="tessera-base">
@@ -1188,9 +1194,13 @@
   <code>media/&lt;name&gt;</code>), from a path served by Node-RED (<code>/logo.svg</code> with <code>httpStatic</code> in
   <code>settings.js</code>) or from an <code>http(s)</code> URL. Anything else is ignored and logged.</p>
   <p><b>Style</b>: <code>font</code> (System, Humanist, Geometric, Serif, Monospace: system fonts, nothing is downloaded;
-  or Custom), <code>density</code> (Normal or Compact) and <code>radius</code> (None, Small, Normal or Large) are applied as
+  or Custom), <code>density</code> (Normal or Compact), <code>radius</code> (None, Small, Normal or Large) and <code>card</code> (Outlined, Flat or None) are applied as
   tokens on <code>:root</code> in the brand stylesheet, before your custom CSS. They affect the dashboard, not the builder.
-  Normal is today's look and adds nothing.</p>
+  Normal and Outlined are today's look and add nothing.</p>
+  <p><b>Gap</b> (<code>gap</code>: Normal, <code>tight</code> or <code>none</code>) is the space between widgets: Normal is 16 px (8 px above 24 columns,
+  12 px on phones), Tight is half of it and None is 0, so with the card set to None and the corners to None the widgets touch edge to edge.
+  Unlike the style settings it is not a stylesheet rule: it goes to the dashboard with the grid, because the layout needs it as a number.
+  The grid presets (Normal 12 × 104, Fine 24 × 44, Extra fine 48 × 20) convert exactly only with a Normal gap; with another one the conversion rounds.</p>
   <p>A <b>custom font</b> needs a <code>.woff2</code> file served by Node-RED itself (set <code>httpStatic</code> in
   <code>settings.js</code>), as a same-origin path that starts with <code>/</code>, such as <code>/fonts/plant.woff2</code> (a relative path resolves against the dashboard path and usually 404s), and a family name (up to 60
   letters, digits, spaces, <code>-</code> or <code>_</code>). Full URLs, queries and any other character are ignored and
@@ -1411,7 +1421,7 @@
   // Bump BRIDGE whenever the messages below change. The builder compares it
   // with its own: an editor tab opened before an upgrade keeps running the old
   // code until it is reloaded, and would otherwise ignore new fields silently.
-  const BRIDGE = 36;
+  const BRIDGE = 37;
   const WIDGETS = ['button', 'switch', 'slider', 'segmented', 'color', 'stat', 'gauge', 'chart', 'text', 'status', 'progress', 'dropdown', 'input', 'notification', 'audio', 'table', 'form', 'alarms', 'bar', 'pie', 'state-timeline', 'datetime', 'file-input', 'image', 'camera', 'embed', 'template', 'section', 'synoptic', 'equipment'].map((t) => 'tessera-' + t);
   // Extension packages (#69) register their own widget types with `tessera: true`
   // in the node definition. Their widget type is the node type, unprefixed.
@@ -1437,7 +1447,11 @@
       xfine: { label: 'Extra fine', cols: 48, rowHeight: 20 }, // 4 rows + 3 gaps of 8 px = 104 px
     };
     const BASE = GRIDS.normal;
-    const gapOf = (cols) => (cols > 24 ? 8 : 16);
+    const GAP_PX = { '': 16, tight: 8, none: 0 };
+    const cleanGap = (v) => (v === 'tight' || v === 'none' ? v : '');
+    const gapOf = (cols, gap = '') => GAP_PX[cleanGap(gap)] / (cols > 24 ? 2 : 1);
+    const PHONE_K = 0.75; // a phone's cells sit closer: 12 px for the 16 px Normal
+    const phoneGapOf = (gap = '') => GAP_PX[cleanGap(gap)] * PHONE_K;
     const whole = (v, min, max, def) => {
       const n = Math.round(Number(v));
       return n > 0 ? Math.min(max, Math.max(min, n)) : def;
@@ -1450,11 +1464,17 @@
     const cleanPhone = (v) => whole(v, PHONE_MIN, PHONE_MAX, 4);
     const cleanGridConfig = (c) => {
       const { cols, rowHeight } = cleanGrid(c.gridCols, c.rowHeight);
-      return { gridCols: cols, rowHeight, tabletCols: cleanTablet(c.tabletCols), phoneCols: cleanPhone(c.phoneCols) };
+      return {
+        gridCols: cols,
+        rowHeight,
+        tabletCols: cleanTablet(c.tabletCols),
+        phoneCols: cleanPhone(c.phoneCols),
+        gap: cleanGap(c.gap),
+      };
     };
     const tabletSpan = (width, cols, tablet) => Math.min(tablet, Math.max(1, Math.round((width * tablet) / cols)));
-    const phoneSpan = (g, cols, row, phone, compact) =>
-      compact && g.width * 4 <= cols && g.height * (row + gapOf(cols)) <= 120 ? phone >> 1 : phone;
+    const phoneSpan = (g, cols, row, phone, compact, gap) =>
+      compact && g.width * 4 <= cols && g.height * (row + gapOf(cols, gap)) <= 120 ? phone >> 1 : phone;
     return { cleanGridConfig };
   })();
   // /shared:grid
@@ -1540,7 +1560,7 @@
     };
     // style (#165): the tables of nodes/lib/brand.js (STYLE); the font file is an allow-list, it ends up in a stylesheet
     const FONTS = ['', 'humanist', 'geometric', 'serif', 'mono', 'custom'];
-    const ENUMS = { font: FONTS, density: ['', 'compact'], radius: ['', 'none', 'small', 'large'] };
+    const ENUMS = { font: FONTS, density: ['', 'compact'], radius: ['', 'none', 'small', 'large'], card: ['', 'flat', 'none'] };
     const fontUrl = (u) => u.length <= 2000 && u.slice(0, 2) !== '//' && /^[A-Za-z0-9._~\/%+@-]*[A-Za-z0-9_~%+@-]\.woff2$/i.test(u);
     function check(key, raw) {
       if (typeof raw !== 'string') return null; // never a field cleared by a wrong type
@@ -1895,6 +1915,7 @@
         fontUrl: n.fontUrl || '',
         density: n.density || '',
         radius: n.radius || '',
+        card: n.card || '',
         ...cleanGridConfig(n),
         userTemplates: stored || [],
         userTemplatesUnreadable: stored === null,
@@ -2160,7 +2181,7 @@
         n.theme = apps[id].theme;
       }
       // branding (#93): the same rules as the runtime; a value it would drop is not written
-      const BRAND_APPLY = ['accent', 'title', 'logo', 'logoDark', 'shortName', 'css', 'font', 'fontFamily', 'fontUrl', 'density', 'radius'];
+      const BRAND_APPLY = ['accent', 'title', 'logo', 'logoDark', 'shortName', 'css', 'font', 'fontFamily', 'fontUrl', 'density', 'radius', 'card'];
       BRAND_APPLY.forEach((k) => {
         if (!(k in apps[id])) return;
         const v = BRAND.check(k, apps[id][k]);

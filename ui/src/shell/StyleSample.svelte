@@ -1,5 +1,5 @@
 <script>
-  // A small live sample of the draft font, density and corner radius (#165), pinned at the bottom of the Appearance
+  // A small live sample of the draft font, density, corner radius (#165), card and gap (#385), pinned at the bottom of the Appearance
   // tab. It reads its own factors (the same ones the runtime serves), so it shows the draft whatever the canvas wears.
   import { ui } from '../lib/store.svelte.js';
   import { layout } from '../lib/layout.svelte.js';
@@ -16,7 +16,10 @@
   style:--s-rk={f.radius}
   style:--s-pk={f.pad}
   style:--s-gk={f.gap}
+  style:--s-cg={f.cell}
   style:--s-ck={f.ctl}
+  style:--s-bg={f.bg}
+  style:--s-bd={f.border}
   style:--s-font={fontStack(d)}
 >
   <div class="s-sample" inert aria-hidden="true" data-style-sample>
@@ -50,7 +53,7 @@
   .s-sample {
     display: grid;
     grid-template-columns: 1fr 1.15fr 1fr;
-    gap: calc(12px * var(--s-gk));
+    gap: calc(12px * var(--s-gk) * var(--s-cg));
     font-family: var(--s-font);
     color: var(--fg);
   }
@@ -62,8 +65,8 @@
     min-width: 0;
     padding: calc(16px * var(--s-pk));
     border-radius: calc(14px * var(--s-rk));
-    background: var(--surface-2);
-    border: 1px solid var(--line);
+    background: var(--s-bg);
+    border: var(--s-bd);
   }
   .s-lab {
     font-size: 12.5px;

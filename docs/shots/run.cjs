@@ -29,10 +29,20 @@ const withBrand = (theme) =>
       : n,
   );
 
-// The style example (#165): a serif font (a system stack that renders distinctly on Linux), compact spacing and a large radius.
+// The style example (#165, #385): a serif font (a system stack that renders distinctly on Linux), compact spacing, a large
+// radius, flat cards and a tight gap.
 const withStyle = FLOW.map((n) =>
   n.type === 'tessera-base'
-    ? { ...n, nav: 'topbar', theme: 'dark', font: 'serif', density: 'compact', radius: 'large' }
+    ? {
+        ...n,
+        nav: 'topbar',
+        theme: 'dark',
+        font: 'serif',
+        density: 'compact',
+        radius: 'large',
+        card: 'flat',
+        gap: 'tight',
+      }
     : n,
 );
 
@@ -143,7 +153,7 @@ async function dashboardShots(context, api, base) {
     await page.close();
   }
 
-  // style: serif + compact + large corners (dark theme)
+  // style: serif + compact + large corners + flat cards + tight gap (dark theme)
   await deployFlows(api, withStyle);
   page = await context.newPage();
   await page.setViewportSize(desktop);
@@ -375,6 +385,8 @@ async function builderShots(context, api, base) {
     ['Font', 'Serif'],
     ['Density', 'Compact'],
     ['Corner radius', 'Large'],
+    ['Card', 'Flat'],
+    ['Gap', 'Tight'],
   ])
     await dialog
       .getByRole('radiogroup', { name: group, exact: true })

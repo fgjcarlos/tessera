@@ -119,6 +119,13 @@ const STYLE = {
   },
   density: { compact: { '--pad-k': '.625', '--gap-k': '.67', '--ctl-k': '.82' } }, // '' = normal: all 1
   radius: { none: '0', small: '.45', large: '1.55' }, // '' = normal: 1
+  // The tile's three tokens (#385; .tile reads them in ui/src/tokens.css). '' = Outlined: --surface, a 1px --line border
+  // and --shadow, which emit nothing. `none` for the border, not a transparent 1px one: .tile.eq tints border-color. An
+  // empty shadow, not `none`: .tile.eq lists the token after its status stripe, and `none` in a list drops it all.
+  card: {
+    flat: { '--tile-bg': 'var(--surface)', '--tile-border': 'none', '--tile-shadow': '0 0 #0000' },
+    none: { '--tile-bg': 'transparent', '--tile-border': 'none', '--tile-shadow': '0 0 #0000' },
+  },
 };
 
 /**
@@ -139,7 +146,7 @@ function cleanFontFamily(v) {
   return /^[A-Za-z0-9 _-]{1,60}$/.test(f) ? f : '';
 }
 
-/** The style rules (font, density, radius) of a tessera-base config: { css: [rule…], rejected: [field…] }. */
+/** The style rules (font, density, radius, card) of a tessera-base config: { css: [rule…], rejected: [field…] }. */
 function cleanStyle(config) {
   const css = [];
   const rejected = [];
@@ -172,6 +179,13 @@ function cleanStyle(config) {
     );
   const radius = pick('radius', STYLE.radius);
   if (radius) css.push(`:root{--radius-k:${radius}}`);
+  const card = pick('card', STYLE.card);
+  if (card)
+    css.push(
+      `:root{${Object.entries(card)
+        .map(([k, v]) => `${k}:${v}`)
+        .join(';')}}`,
+    );
   return { css, rejected };
 }
 

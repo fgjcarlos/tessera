@@ -40,7 +40,7 @@ A deploy that changes any of this updates open dashboards without a reload (the 
 
 ## Font, density and corner radius
 
-Three more settings on the **app** config node (and in the builder's *Dashboard settings → Appearance → Style*) change how the whole dashboard looks, with no per-widget work. Each one is optional: **Normal is today's look**, a dashboard without them renders exactly as before and the stylesheet gets nothing for it.
+Five more settings on the **app** config node (and in the builder's *Dashboard settings → Appearance → Style*) change how the whole dashboard looks, with no per-widget work. Each one is optional: **Normal is today's look**, a dashboard without them renders exactly as before and the stylesheet gets nothing for it.
 
 | Field (`tessera-base`) | Values | What it does |
 |---|---|---|
@@ -48,6 +48,8 @@ Three more settings on the **app** config node (and in the builder's *Dashboard 
 | **Family name**, **Font file** (`fontFamily`, `fontUrl`) | text, a `.woff2` path | Only for `custom`: the name you give the font and the file. |
 | **Density** (`density`) | Normal (empty), `compact` | Compact tightens the paddings, gaps and control heights (to 62.5%, 67% and 82% of Normal). |
 | **Corner radius** (`radius`) | None, Small, Normal (empty), Large | Scales the corners of tiles, widgets, controls, dialogs and notifications (0, 45%, 100%, 155% of Normal). |
+| **Card** (`card`) | Outlined (empty), `flat`, `none` | The look of the widget tiles: Outlined has a border and a shadow (today's look), Flat has the surface only, None is transparent as well. Confirmation dialogs and faceplates always keep their surface. |
+| **Gap** (`gap`) | Normal (empty), `tight`, `none` | The space between widgets: Normal is 16 px (8 px above 24 columns, 12 px on phones), Tight is half of it, None is 0. It is not a stylesheet rule: the dashboard gets it with the grid (`app.gap`, next to `gridCols`), because the layout and the builder measure with it. The grid presets (Normal, Fine, Extra fine) convert exactly only with a Normal gap; with another gap the conversion rounds. |
 
 **Fonts.** Humanist, geometric, serif and monospace are system font stacks: nothing is downloaded, each machine shows the first font of the stack it has (so the look differs a little between Windows, macOS and Linux, and a stack can fall back to the default sans on a machine that has none of its fonts). The *Custom* option takes a `.woff2` file of your own. There is no Google Fonts or any other third-party font service: dashboards often run offline, and the file always comes from the Node-RED that serves the dashboard.
 
@@ -82,6 +84,7 @@ tessera: { versionsMax: 50 }, // unnamed versions kept per dashboard, 50 by defa
 |---|---|
 | `--font-sans` | the dashboard font stack |
 | `--radius-k` | factor of every corner radius (1 = Normal, `0` = none) |
+| `--tile-bg`, `--tile-border`, `--tile-shadow` | background, border and shadow of a tile (`.tile`); unset = Outlined, today's look |
 | `--pad-k`, `--gap-k` | factors of paddings and of gaps (1 = Normal) |
 | `--ctl-k` | factor of the height of buttons and fields (1 = Normal) |
 

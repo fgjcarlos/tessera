@@ -6,10 +6,11 @@ const { gapOf, GRIDS, BASE } = require('./grid');
 // Grid conversions (#74, #148), builder only: kept apart from grid.js so the
 // dashboard's core bundle doesn't carry them. See grid.js.
 // rows: n rows (a span) or the n rows above a widget (its row) are n·(row + gap) px; the gap depends
-// on the column count (gapOf). With two gaps, both grids are measured with the smaller one, so the
-// conversion is symmetrical and Normal (104 px) ↔ Extra fine (4 rows of 20 + 3 gaps of 8) is exact.
+// on the column count and the dashboard's gap setting (gapOf; a grid is { cols, rowHeight, gap? }). With two gaps,
+// both grids are measured with the smaller one, so the conversion is symmetrical and, with Normal, Normal (104 px)
+// ↔ Extra fine (4 rows of 20 + 3 gaps of 8) is exact. With another gap the presets are not exact: it rounds.
 const ratio = (n, from, to) => {
-  const g = Math.min(gapOf(from.cols), gapOf(to.cols));
+  const g = Math.min(gapOf(from.cols, from.gap), gapOf(to.cols, to.gap));
   return Math.round((n * (from.rowHeight + g)) / (to.rowHeight + g));
 };
 const spanRows = (n, from, to) => Math.max(1, ratio(n, from, to));

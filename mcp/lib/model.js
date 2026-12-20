@@ -77,7 +77,8 @@ function pickBase(flows, ref) {
 function gridOf(flows, base) {
   const app = basesOf(flows).find((b) => basePath(b) === basePath(base)) ?? base;
   const g = cleanGridConfig(app);
-  return { cols: g.gridCols, rowHeight: g.rowHeight };
+  // the gap (#385) only when set: a Normal dashboard answers exactly as before
+  return { cols: g.gridCols, rowHeight: g.rowHeight, ...(g.gap ? { gap: g.gap } : {}) };
 }
 
 function pickPage(flows, ref, baseRef) {

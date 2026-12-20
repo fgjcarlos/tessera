@@ -21,6 +21,7 @@ const REJECTED_WHY = {
     'custom font: a path served by Node-RED ending in .woff2, e.g. /fonts/plant.woff2; no URL, query or special characters',
   density: 'compact or empty',
   radius: 'none, small, large or empty',
+  card: 'flat, none or empty',
 };
 REJECTED_WHY.logoDark = REJECTED_WHY.logo;
 

@@ -26,8 +26,18 @@ const GRIDS = {
 /** The grid the catalog's default sizes are written in. */
 const BASE = GRIDS.normal;
 
-/** px between cells: 16 up to 24 columns, 8 above (a finer grid needs a finer gap). */
-const gapOf = (cols) => (cols > 24 ? 8 : 16);
+// The gap between widgets (#385): '' Normal, tight (half), none. One table for JS and CSS (the page sets --cell-gap*).
+const GAP_PX = { '': 16, tight: 8, none: 0 };
+
+/** The gap setting of a config: '' (Normal), 'tight' or 'none'; anything else is Normal. */
+const cleanGap = (v) => (v === 'tight' || v === 'none' ? v : '');
+
+/** px between cells: 16 up to 24 columns, 8 above (a finer grid needs a finer gap); Tight is half, None is 0. */
+const gapOf = (cols, gap = '') => GAP_PX[cleanGap(gap)] / (cols > 24 ? 2 : 1);
+
+const PHONE_K = 0.75; // a phone's cells sit closer: 12 px for the 16 px Normal
+/** px between cells on a phone: 12 (Normal), 6 (Tight), 0 (None). */
+const phoneGapOf = (gap = '') => GAP_PX[cleanGap(gap)] * PHONE_K;
 
 const whole = (v, min, max, def) => {
   const n = Math.round(Number(v));
@@ -46,10 +56,16 @@ const cleanTablet = (v) => whole(v, TABLET_MIN, TABLET_MAX, 0);
 /** Phone columns: 2–8, default 4. */
 const cleanPhone = (v) => whole(v, PHONE_MIN, PHONE_MAX, 4);
 
-/** The grid keys of a tessera-base config (runtime and editor): { gridCols, rowHeight, tabletCols, phoneCols }. */
+/** The grid keys of a tessera-base config (runtime and editor): { gridCols, rowHeight, tabletCols, phoneCols, gap }. */
 const cleanGridConfig = (c) => {
   const { cols, rowHeight } = cleanGrid(c.gridCols, c.rowHeight);
-  return { gridCols: cols, rowHeight, tabletCols: cleanTablet(c.tabletCols), phoneCols: cleanPhone(c.phoneCols) };
+  return {
+    gridCols: cols,
+    rowHeight,
+    tabletCols: cleanTablet(c.tabletCols),
+    phoneCols: cleanPhone(c.phoneCols),
+    gap: cleanGap(c.gap),
+  };
 };
 
 /** A width of `cols` desktop columns on a tablet of `tablet` columns (round, 1..tablet). */
@@ -59,8 +75,8 @@ const tabletSpan = (width, cols, tablet) => Math.min(tablet, Math.max(1, Math.ro
  * Columns of a phone grid (`phone` of them) a widget takes: narrow, compact widgets (a quarter of
  * the desktop grid, one 104 px row or less) take half, the rest the full width.
  */
-const phoneSpan = (g, cols, row, phone, compact) =>
-  compact && g.width * 4 <= cols && g.height * (row + gapOf(cols)) <= 120 ? phone >> 1 : phone;
+const phoneSpan = (g, cols, row, phone, compact, gap) =>
+  compact && g.width * 4 <= cols && g.height * (row + gapOf(cols, gap)) <= 120 ? phone >> 1 : phone;
 
 module.exports = {
   COLS_MIN,
@@ -73,7 +89,9 @@ module.exports = {
   PHONE_MAX,
   GRIDS,
   BASE,
+  cleanGap,
   gapOf,
+  phoneGapOf,
   cleanGrid,
   cleanTablet,
   cleanPhone,

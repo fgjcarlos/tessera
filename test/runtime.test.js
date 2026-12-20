@@ -1552,8 +1552,10 @@ test('dashboard grid: gridCols, rowHeight, tabletCols and phoneCols cleaned on t
     const a = ws.inbox[0].app;
     return [a.gridCols, a.rowHeight, a.tabletCols, a.phoneCols];
   };
+  const gap = () => ws.inbox[0].app.gap;
   // no per-device keys (a dashboard from before #148): the tablet follows the desktop grid, phones have 4 columns
   assert.deepEqual(grid(), [24, 44, 0, 4]);
+  assert.equal(gap(), '', 'no gap key (a dashboard from before #385): Normal, an optional key of app');
   const w = ws.inbox[0].widgets.find((x) => x.id === wide.id);
   assert.deepEqual([w.width, w.col], [20, 4]);
   assert.equal(ws.inbox[0].widgets.find((x) => x.id === huge.id).width, 48);
@@ -1571,6 +1573,21 @@ test('dashboard grid: gridCols, rowHeight, tabletCols and phoneCols cleaned on t
     await sleep(300);
     ws = await client();
     assert.deepEqual(grid(), want, JSON.stringify(cfg));
+    ws.close();
+  }
+  // the gap between widgets (#385) travels in app next to gridCols; anything unknown is Normal
+  for (const [cfg, want] of [
+    [{ gap: 'tight' }, 'tight'],
+    [{ gap: 'none', gridCols: 48 }, 'none'],
+    [{ gap: 'wide' }, ''],
+    [{ gap: 'None' }, ''],
+    [{ gap: 5 }, ''],
+    [{ gap: '' }, ''],
+  ]) {
+    base(cfg);
+    await sleep(300);
+    ws = await client();
+    assert.equal(gap(), want, JSON.stringify(cfg));
     ws.close();
   }
   Object.assign(require('../nodes/lib/hub')(fakeRED()).hub.app, keep); // back to the shared base
@@ -1621,6 +1638,7 @@ test('the generated copies of the grid clean-up (runtime, editor) agree with ui/
         rowHeight: one.rowHeight,
         tabletCols: G.cleanTablet(g),
         phoneCols: G.cleanPhone(g),
+        gap: '',
       };
       assert.deepEqual(runtime({ gridCols: g, rowHeight: r, tabletCols: g, phoneCols: g }), want, `runtime ${g} ${r}`);
       assert.deepEqual(editor({ gridCols: g, rowHeight: r, tabletCols: g, phoneCols: g }), want, `editor ${g} ${r}`);
