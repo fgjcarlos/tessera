@@ -145,22 +145,25 @@ export function setFmt(b, key, v) {
 
 const isElse = (r) => !r.op;
 
-/** A rule to start from, by property type. */
-export function defaultRule(type, b) {
+/**
+ * A rule to start from, by property type. A number starts at the middle of the span; without one (a Value block, an
+ * imported SVG's fill/stroke) at `x`, the value the binding shows now (scaled), else 0 (#390).
+ */
+export function defaultRule(type, b, x) {
   if (type === 'boolean') return { op: 'eq', v: true, set: { color: 'alarm' } };
   if (type === 'number') {
-    const [min, max] = b.span ?? [0, 1];
-    return { op: 'ge', v: +((min + max) / 2).toPrecision(6), set: { color: 'warn' } };
+    const v = b.span ? (b.span[0] + b.span[1]) / 2 : Number.isFinite(x) ? x : 0;
+    return { op: 'ge', v: +v.toPrecision(6), set: { color: 'warn' } };
   }
   return { op: 'eq', v: '', set: { color: 'warn' } };
 }
 
-/** Add a rule before the closing "else" (which always stays last). False at the limit. */
-export function addRule(b, type) {
+/** Add a rule before the closing "else" (which always stays last; `x` as in defaultRule). False at the limit. */
+export function addRule(b, type, x) {
   b.rules ??= [];
   const rules = b.rules; // read back (see setTag): a splice on the raw array leaves the reactive array's length stale
   if (rules.length >= LIMITS.rules) return false;
-  rules.splice(rules.length && isElse(rules.at(-1)) ? rules.length - 1 : rules.length, 0, defaultRule(type, b));
+  rules.splice(rules.length && isElse(rules.at(-1)) ? rules.length - 1 : rules.length, 0, defaultRule(type, b, x));
   return true;
 }
 

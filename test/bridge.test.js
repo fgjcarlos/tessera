@@ -66,6 +66,14 @@ test('editor nested-document structure matches the T1 model shape and page layou
   const docKeys = (source, re) => [...source.match(re)[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
   assert.deepEqual(docKeys(html, /exactShape\(doc, \[([^\]]*)\]/), docKeys(model, /!exactKeys\(value, \[([^\]]*)\]/));
   assert.match(html, /!validTemplateGrid\(doc\.grid\)/);
+  // the grid's keys too, gap optional (#390): a template saved on a Tight or None dashboard must pass the editor
+  const gridKeys = (source, re) => [...source.match(re)[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
+  assert.deepEqual(
+    gridKeys(html, /exactShape\(g, \[([^\]]*)\]/),
+    gridKeys(model, /!exactKeys\(value, \[('cols'[^\]]*)\]/),
+  );
+  assert.match(html, /const gap = Object\.prototype\.hasOwnProperty\.call\(g, 'gap'\) \? g\.gap : '';/);
+  assert.match(html, /c\.rowHeight === g\.rowHeight && c\.gap === gap;/);
   assert.match(html, /item\.col \+ item\.width > doc\.grid\.cols/);
 });
 

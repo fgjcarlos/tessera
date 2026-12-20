@@ -200,7 +200,8 @@ test('editor: add an image from the library, list the elements, highlight one, b
     await expect(ed.locator(`[data-prop="${p}"]`)).toBeVisible();
   await expect(ed.locator('[data-click]')).toHaveCount(0);
 
-  // bind the fill of the body to a tag the draft alone holds: it has data (95), a rule recolours it on the canvas, live
+  // bind the fill of the body to a tag the draft alone holds: it has data (95), a rule recolours it on the canvas, live;
+  // with no span the first rule starts at that value, ≥ 95 (#390)
   await list.locator('[data-el="tank-body"]').click();
   const fill = ed.getByLabel('Tag of fill');
   await fill.fill('SVG/Fill');
@@ -235,7 +236,7 @@ test('editor: add an image from the library, list the elements, highlight one, b
   await expect
     .poll(async () => (await flows(request)).find((n) => n.id === NODE_ID).diagram.items[0].parts, { timeout: 15_000 })
     .toEqual({
-      'tank-body': { bind: { fill: { tag: 'SVG/Fill', rules: [{ op: 'ge', v: 0.5, set: { color: 'alarm' } }] } } },
+      'tank-body': { bind: { fill: { tag: 'SVG/Fill', rules: [{ op: 'ge', v: 95, set: { color: 'alarm' } }] } } },
       'valve-disc': { cmd: { action: 'pulse', value: true, ms: 500, confirm: 'Open the valve?' } },
     });
   expect(problems).toEqual([]);

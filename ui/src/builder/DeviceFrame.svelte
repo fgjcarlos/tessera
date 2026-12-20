@@ -163,18 +163,19 @@
       /* column guides: each tile is one column plus its gap */
       background-image: linear-gradient(
         to right,
-        color-mix(in srgb, var(--accent) 6%, transparent) 0 calc(100% - var(--bgap)),
+        color-mix(in srgb, var(--accent) 6%, transparent) 0 calc(100% - max(var(--bgap), 1px)),
         transparent 0
       );
       background-size: calc((100% + var(--bgap)) / var(--bcols)) 100%;
     }
-    /* row guides: the page background over each row gap */
+    /* row guides: the page background over each row gap; guides keep at least a 1 px line, so cells stay apart at
+       Gap None (#390) */
     :global(.board.editing:not(.stack):not(.fill)) {
       background-image:
-        linear-gradient(to bottom, transparent 0 var(--row-h), var(--bg) var(--row-h) calc(var(--row-h) + var(--bgap))),
+        linear-gradient(to bottom, transparent 0 calc(var(--row-h) + var(--bgap) - max(var(--bgap), 1px)), var(--bg) 0),
         linear-gradient(
           to right,
-          color-mix(in srgb, var(--accent) 6%, transparent) 0 calc(100% - var(--bgap)),
+          color-mix(in srgb, var(--accent) 6%, transparent) 0 calc(100% - max(var(--bgap), 1px)),
           transparent 0
         );
       background-size:
@@ -279,17 +280,17 @@
     :global(.device-frame .board.editing:not(.stack)) {
       background-image: linear-gradient(
         to right,
-        color-mix(in srgb, var(--accent) 6%, transparent) 0 calc(100% - var(--bgap)),
+        color-mix(in srgb, var(--accent) 6%, transparent) 0 calc(100% - max(var(--bgap), 1px)),
         transparent 0
       ) !important;
       background-size: calc((100% + var(--bgap)) / var(--bcols)) 100% !important;
     }
     :global(.device-frame .board.editing:not(.stack):not(.fill)) {
       background-image:
-        linear-gradient(to bottom, transparent 0 var(--row-h), var(--bg) var(--row-h) calc(var(--row-h) + var(--bgap))),
+        linear-gradient(to bottom, transparent 0 calc(var(--row-h) + var(--bgap) - max(var(--bgap), 1px)), var(--bg) 0),
         linear-gradient(
           to right,
-          color-mix(in srgb, var(--accent) 6%, transparent) 0 calc(100% - var(--bgap)),
+          color-mix(in srgb, var(--accent) 6%, transparent) 0 calc(100% - max(var(--bgap), 1px)),
           transparent 0
         ) !important;
       background-size:

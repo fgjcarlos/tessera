@@ -116,6 +116,15 @@ test('the gap between widgets (#385) is not a brand rule: it travels in app, so 
   }
 });
 
+// #390: the builder's guides leave the gap unpainted; at Gap None that is 0 px, so they keep at least a 1 px line
+test('the builder grid guides keep a 1 px line between cells when the gap is 0', () => {
+  const frame = read('ui/src/builder/DeviceFrame.svelte');
+  assert.doesNotMatch(frame, /calc\(100% - var\(--bgap\)\)/, 'column guides: the tint must stop at least 1 px short');
+  assert.doesNotMatch(frame, /var\(--bg\) var\(--row-h\)/, 'row guides: the line must not start at the row edge');
+  assert.equal(frame.match(/calc\(100% - max\(var\(--bgap\), 1px\)\)/g)?.length, 4); // edit + preview, each twice
+  assert.equal(frame.match(/calc\(var\(--row-h\) \+ var\(--bgap\) - max\(var\(--bgap\), 1px\)\)/g)?.length, 2);
+});
+
 test('the cell gap is one token, --cell-gap, that the page sets from app.gap; no stylesheet repeats the 16 / 8 / 12 px', () => {
   const css = read('ui/src/tokens.css');
   const board = css.match(/\n\.board \{([^}]*)\}/)[1];

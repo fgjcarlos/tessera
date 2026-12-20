@@ -574,6 +574,30 @@ test('a 24-column template converts back to 12 columns, and a round trip keeps t
   assert.deepEqual(geometry(U.instantiateTemplate(at24, (id) => id, G)), geometry(original.items));
 });
 
+// #390: the dashboard's gap travels with the grid (optional; Normal is left out, so those documents read as before)
+test('documents record a Tight or None gap, leave Normal out, and convert with the gaps of both grids', () => {
+  const widgets = source().widgets;
+  assert.deepEqual(U.captureBlock(widgets, ['editor-section'], { ...G, gap: '' }).grid, G);
+  assert.deepEqual(U.capturePage({ layout: 'grid', widgets, grid: { ...G, gap: 'tight' } }).grid, {
+    ...G,
+    gap: 'tight',
+  });
+  const none = U.captureBlock(widgets, ['editor-section'], { ...G, gap: 'none' });
+  assert.deepEqual(none.grid, { ...G, gap: 'none' });
+  assert.deepEqual(U.parseTemplate(U.serializeTemplate(none)).grid, { ...G, gap: 'none' });
+  assert.deepEqual(U.validateTemplate({ ...none, grid: { ...G, gap: '' } }).grid, G);
+  // 3 rows of 104 at 12 columns: with a 16 px gap on both sides 6 rows of 44 at 24 columns, measured without one 7
+  const heights = (doc, to) => U.instantiateTemplate(doc, (id) => id, to).map((item) => item.height);
+  const normal = U.captureBlock(widgets, ['editor-section'], G);
+  assert.deepEqual(heights(normal, G24), [6, 2]);
+  assert.deepEqual(heights(normal, { ...G24, gap: 'none' }), [7, 2]);
+  assert.deepEqual(heights(none, G24), [7, 2]);
+  assert.deepEqual(heights(none, G), [3, 1], 'same cells: nothing to convert');
+  for (const gap of ['wide', 'Tight', 0, null, true])
+    assert.throws(() => U.validateTemplate({ ...none, grid: { ...G, gap } }), /invalid grid/, JSON.stringify(gap));
+  assert.throws(() => U.instantiateTemplate(none, (id) => id, { ...G, gap: 'wide' }), /invalid grid/);
+});
+
 test('conversion clamps wide items to a narrower target grid', () => {
   const wide = U.captureBlock(
     [{ id: 'w', type: 'text', width: 24, height: 1, col: 0, row: 0, region: 'main', props: { label: 'Wide' } }],

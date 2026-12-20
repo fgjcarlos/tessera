@@ -3,7 +3,7 @@ import { CATALOG, FIELDS } from './catalog.js';
 import { REGIONS, template, regionFor } from './regions.js';
 import { WIDGET_TYPE, PAGE_LAYOUTS, LIMITS, DEVICES, cleanHideOn } from './rules.js';
 import { membersOf } from './members.js';
-import { cleanGrid } from './grid.js';
+import { cleanGap, cleanGrid } from './grid.js';
 import { convert, rowsIn } from './grid-convert.js';
 
 export const USER_TEMPLATE_SCHEMA = 'tessera-user-template';
@@ -259,13 +259,22 @@ function capture(kind, layout, widgets, selected, grid) {
   return validateTemplate({ schema: USER_TEMPLATE_SCHEMA, version: USER_TEMPLATE_VERSION, kind, layout, grid, items });
 }
 
-/** The grid object as the dashboard config cleans it ({ cols, rowHeight }, same bounds); anything else is invalid. */
+/**
+ * The grid object as the dashboard config cleans it ({ cols, rowHeight, gap? }, same bounds); anything else is invalid.
+ * `gap` (#390) is optional: Normal ('' or absent) is left out, so those documents stay readable by older versions.
+ */
 function checkedGrid(value) {
-  if (!plain(value) || !exactKeys(value, ['cols', 'rowHeight']) || !own(value, 'cols') || !own(value, 'rowHeight'))
+  if (
+    !plain(value) ||
+    !exactKeys(value, ['cols', 'rowHeight', 'gap']) ||
+    !own(value, 'cols') ||
+    !own(value, 'rowHeight')
+  )
     fail('invalid grid');
   const clean = cleanGrid(value.cols, value.rowHeight);
-  if (clean.cols !== value.cols || clean.rowHeight !== value.rowHeight) fail('invalid grid');
-  return clean;
+  const gap = own(value, 'gap') ? value.gap : '';
+  if (clean.cols !== value.cols || clean.rowHeight !== value.rowHeight || cleanGap(gap) !== gap) fail('invalid grid');
+  return gap ? { ...clean, gap } : clean;
 }
 
 /** Widgets as the builder shows them: regions the layout lacks fall back (`regionFor`), stack regions keep no cells, placed widgets fit the grid. */
