@@ -49,6 +49,7 @@ export default defineConfig({
           items: [
             { label: 'Examples', slug: 'guides/examples' },
             { label: 'Migrate from Dashboard 1', slug: 'guides/migrate-from-dashboard-1' },
+            { label: 'Migrate from Dashboard 2', slug: 'guides/migrate-from-dashboard-2' },
             { label: 'Convert a Dashboard flow', slug: 'guides/convert-dashboard-flow' },
             { label: 'Tags', slug: 'guides/tags' },
             { label: 'Alarm rules', slug: 'guides/alarm-rules' },

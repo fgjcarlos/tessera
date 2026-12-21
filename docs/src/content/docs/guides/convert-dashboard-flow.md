@@ -92,4 +92,4 @@ The skeleton places every widget in a 12-column grid, in group order. Open the b
 4. **Rewrite templates** by hand.
 5. **Replace or remove** every kept node, then uninstall the old dashboard package when nothing uses it.
 
-For what each Dashboard 1 node becomes and where the two differ on purpose, see [Migrate from Dashboard 1](/tessera/guides/migrate-from-dashboard-1/).
+For what each node becomes and where the two differ on purpose, see [Migrate from Dashboard 1](/tessera/guides/migrate-from-dashboard-1/) and [Migrate from Dashboard 2](/tessera/guides/migrate-from-dashboard-2/).
