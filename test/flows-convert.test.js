@@ -8,6 +8,7 @@ const os = require('node:os');
 const { spawnSync } = require('node:child_process');
 
 const { convert, detectDialect, buildReportMarkdown } = require('../nodes/lib/flows-convert.js');
+const { fakeNodeRed } = require('./helpers/fake-node-red.js');
 
 const FIXTURES = path.join(__dirname, 'fixtures', 'convert');
 const BIN = path.join(__dirname, '..', 'nodes', 'bin', 'flows-convert.js');
@@ -481,14 +482,65 @@ test('typeless nodes pass through', () => {
 });
 
 // --- ui-theme / ui-link handling ---
-test('ui-theme kept + marked with correct reason', () => {
+test('ui-theme nothing references is removed + reported (Node-RED never starts a flow with an unregistered type)', () => {
   const result = convert(loadFixture('d2-real.json'));
-  const theme = result.flows.find((n) => n.id === 'real_theme');
-  assert.ok(theme, 'ui-theme should be kept');
-  assert.equal(theme.type, 'ui-theme');
-  const marker = result.flows.find((n) => n.type === 'comment' && n.id?.startsWith('cvm_real_theme'));
-  assert.ok(marker, 'ui-theme should have marker comment');
-  assert.match(marker.info, /orphaned config/);
+  assert.equal(
+    result.flows.find((n) => n.id === 'real_theme'),
+    undefined,
+  );
+  assert.equal(
+    result.flows.find((n) => n.type === 'comment' && n.id?.startsWith('cvm_real_theme')),
+    undefined,
+  );
+  const entry = result.report.nodes.find((n) => n.id === 'real_theme');
+  assert.equal(entry.action, 'removed');
+  assert.match(entry.reason, /unreferenced config node/);
+  assert.equal(result.report.configRemoved, 1);
+  assert.equal(result.report.keptUnconverted, 0);
+});
+
+test('ui-theme a remaining node still references stays kept + marked', () => {
+  const input = [
+    { id: 'b', type: 'ui-base', name: 'B' },
+    { id: 'th', type: 'ui-theme', name: 'T' },
+    { id: 'p', type: 'ui-page', name: 'P', path: 'p', order: 1, theme: 'th' },
+    { id: 'x', type: 'my-plugin', z: 'z', theme: 'th', x: 0, y: 0, wires: [] },
+  ];
+  const result = convert(input, { from: 'd2' });
+  assert.ok(
+    result.flows.find((n) => n.id === 'th'),
+    'referenced ui-theme kept',
+  );
+  assert.ok(
+    result.flows.find((n) => n.type === 'comment' && n.id?.startsWith('cvm_th')),
+    'marker comment',
+  );
+  assert.equal(result.report.nodes.find((n) => n.id === 'th').action, 'kept');
+  assert.equal(result.report.configRemoved, 0);
+  assert.equal(result.exitCode, 2);
+});
+
+const textWith = (format) => [
+  { id: 'b', type: 'ui-base', name: 'B' },
+  { id: 'p', type: 'ui-page', name: 'P', path: 'p', order: 1 },
+  { id: 'g', type: 'ui-group', page: 'p', width: 6, order: 1 },
+  { id: 't', type: 'ui-text', z: 'z', g: 'g', value: 'payload', valueType: 'msg', format, x: 0, y: 0, wires: [] },
+];
+
+test("format rewrite: a filter with an argument is stripped whole ({{msg.payload | number:1}} → '')", () => {
+  const result = convert(textWith('{{msg.payload | number:1}}'), { from: 'd2' });
+  assert.equal(result.flows.find((n) => n.id === 't').format, '');
+  assert.ok(result.report.losses.some((l) => /filter stripped/.test(JSON.stringify(l))));
+});
+
+test('format rewrite: {{msg.payload.x | number:2}} → {{payload.x}}', () => {
+  const result = convert(textWith('{{msg.payload.temp | number:2}}'), { from: 'd2' });
+  assert.equal(result.flows.find((n) => n.id === 't').format, '{{payload.temp}}');
+});
+
+test('format rewrite: {{msg.payload}} inside text → {{payload}}', () => {
+  const result = convert(textWith('T: {{msg.payload}} °C'), { from: 'd2' });
+  assert.equal(result.flows.find((n) => n.id === 't').format, 'T: {{payload}} °C');
 });
 
 // --- Multi-base page.ui ---
@@ -548,7 +600,7 @@ test('wires-logic: inject → button → function → text → debug chain prese
 // --- D2 real fixture ---
 test('d2-real: converts successfully with real upstream values', () => {
   const result = convert(loadFixture('d2-real.json'));
-  assert.equal(result.exitCode, 2, 'partial: ui-theme kept');
+  assert.equal(result.exitCode, 0, 'full: the unreferenced ui-theme is removed');
   assert.ok(result.report.converted > 0);
   // Gauge with real gauge-half (hyphen) converts
   const gauge = result.flows.find((n) => n.id === 'real_gauge1');
@@ -768,6 +820,18 @@ test('runtime smoke: converted d2-real flow loads through fake Node-RED harness'
   assert.ok(bases.length >= 1, 'at least one tessera-base');
   assert.ok(pages.length >= 1, 'at least one tessera-page');
   assert.ok(widgets.length >= 1, 'at least one tessera widget');
+
+  // Node-RED holds every flow while a node type is unregistered: nothing Dashboard-only may survive a full
+  // conversion, and every tessera-* type must be one the package registers.
+  const nr = await fakeNodeRed({ flows: result.flows });
+  const res = await fetch(`${nr.url}/tessera/catalog.json`);
+  const catalog = await res.json();
+  await nr.close();
+  const registered = new Set([catalog.app.node, catalog.page.node, ...catalog.widgets.map((w) => w.node)]);
+  for (const n of result.flows) {
+    assert.ok(!/^ui[-_]/.test(n.type), `Dashboard type ${n.type} (${n.id}) left in a full conversion`);
+    if (n.type.startsWith('tessera-')) assert.ok(registered.has(n.type), `${n.type} is not a registered node`);
+  }
 
   // Every widget has a page reference that resolves
   const pageIds = new Set(pages.map((p) => p.id));

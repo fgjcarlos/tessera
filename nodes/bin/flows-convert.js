@@ -149,7 +149,7 @@ if (failed) {
               if (n.action === 'kept') {
                 process.stderr.write(`kept ${n.id} (${n.type}): ${n.reason}\n`);
               } else if (n.action === 'removed') {
-                process.stderr.write(`removed ${n.id} (${n.type}): spacer\n`);
+                process.stderr.write(`removed ${n.id} (${n.type}): ${n.reason}\n`);
               }
             }
             const baseInfo = result.report.baseConverted

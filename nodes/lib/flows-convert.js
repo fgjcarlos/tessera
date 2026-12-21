@@ -168,15 +168,15 @@ function rewriteFormat(fmt) {
   if (!fmt) return { value: '', losses: [] };
   const losses = [];
   let out = String(fmt);
-  // {{msg.payload}} → '' (Tessera default renders raw value)
-  if (out === '{{msg.payload}}') return { value: '', losses: [] };
-  // {{msg.payload.x}} → {{payload.x}}
-  out = out.replace(/\{\{msg\.payload\.([^}]+)\}\}/g, '{{payload.$1}}');
-  // Strip Angular/Vue filters | number, | date, etc.
+  // Strip Angular/Vue filters first (| number, | number:1, | date('x')) so the payload rewrites below see clean tags
   if (/\|\s*\w+/.test(out)) {
-    out = out.replace(/\|\s*\w+(\([^)]*\))?/g, '');
+    out = out.replace(/\s*\|\s*\w+(?::[^}|]*)?(\([^)]*\))?\s*(?=\}\}|\|)/g, '');
     losses.push('filter stripped');
   }
+  // {{msg.payload}} alone → '' (Tessera default renders raw value)
+  if (out.trim() === '{{msg.payload}}') return { value: '', losses };
+  // {{msg.payload.x}} → {{payload.x}}, {{msg.payload}} → {{payload}}
+  out = out.replace(/\{\{\s*msg\.payload((?:\.[^}\s]+)?)\s*\}\}/g, '{{payload$1}}');
   // FIX: report any remaining non-payload {{…}} even when unchanged
   if (/\{\{msg\.[^}]*\}\}/.test(out)) {
     losses.push('template syntax may need review');
@@ -702,8 +702,18 @@ function convert(input, options = {}) {
     }
   }
 
-  // Other D2 config nodes (ui-theme, ui-link): keep + mark + note
+  // Other D2 config nodes (ui-theme, ui-link): an unregistered type stops Node-RED starting any flow, so one that no
+  // remaining node references is removed + reported; a referenced one is kept + marked.
   for (const o of otherD2) {
+    const passThrough = nodes.filter((n) => !/^ui[-_]/.test(n.type || ''));
+    const referenced = [...output, ...otherDialect, ...passThrough].some((n) =>
+      Object.entries(n).some(([k, v]) => k !== 'id' && (v === o.id || (Array.isArray(v) && v.includes(o.id)))),
+    );
+    if (!referenced) {
+      report.configRemoved++;
+      report.nodes.push({ id: o.id, type: o.type, action: 'removed', reason: 'unreferenced config node' });
+      continue;
+    }
     output.push(cloneDeep(o));
     const cid = uniqueCommentId(`cvm_${o.id}`);
     output.push({
@@ -711,12 +721,12 @@ function convert(input, options = {}) {
       type: 'comment',
       z: o.z,
       name: `NOT CONVERTED: ${o.type} (${o.name || ''})`,
-      info: `orphaned config node\nOriginal node kept unchanged. See the Tessera converter report on this tab.`,
+      info: `config node still referenced\nOriginal node kept unchanged. See the Tessera converter report on this tab.`,
       x: o.x,
       y: (o.y || 0) - 40,
       wires: [],
     });
-    report.nodes.push({ id: o.id, type: o.type, action: 'kept', reason: 'orphaned config node' });
+    report.nodes.push({ id: o.id, type: o.type, action: 'kept', reason: 'config node still referenced' });
     report.keptUnconverted++;
   }
 
@@ -825,6 +835,7 @@ function emptyReport() {
     converted: 0,
     keptUnconverted: 0,
     spacersRemoved: 0,
+    configRemoved: 0,
     groupsDissolved: 0,
     pagesGenerated: 0,
     baseGenerated: 0,
@@ -871,6 +882,7 @@ function buildReportMarkdown(report) {
   lines.push(`- Converted: ${report.converted}`);
   lines.push(`- Kept unconverted: ${report.keptUnconverted}`);
   lines.push(`- Spacers removed: ${report.spacersRemoved}`);
+  if (report.configRemoved) lines.push(`- Config nodes removed: ${report.configRemoved}`);
   lines.push(`- Groups dissolved: ${report.groupsDissolved}`);
   lines.push(`- Pages generated: ${report.pagesGenerated}`);
   if (report.baseConverted) {
