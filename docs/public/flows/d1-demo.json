@@ -532,7 +532,7 @@
     "type": "function",
     "z": "ex_d1demo_tab",
     "name": "output by shift",
-    "func": "// One message per series: the bars are the categories of the payload object.\nreturn { topic: 'Output', payload: { 'Shift A': 42, 'Shift B': 57, 'Shift C': 38 } };",
+    "func": "// One message per bar: a D1 bar chart takes a number, and msg.topic names the bar.\nreturn [[\n  { topic: 'Shift A', payload: 42 },\n  { topic: 'Shift B', payload: 57 },\n  { topic: 'Shift C', payload: 38 },\n]];",
     "outputs": 1,
     "x": 260,
     "y": 400,

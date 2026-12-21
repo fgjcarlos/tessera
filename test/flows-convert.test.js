@@ -3769,6 +3769,27 @@ test('the D1 demo example converts fully: exit 0, no D1 node left, ids and wires
     if (n.wires?.length) assert.deepEqual(result.flows.find((m) => m.id === n.id)?.wires, n.wires, `wires of ${n.id}`);
 });
 
+test('the D1 demo pair feeds its charts in the format of each dashboard', () => {
+  const read = (...p) => JSON.parse(fs.readFileSync(path.join(__dirname, '..', ...p), 'utf8'));
+  const before = read('docs', 'public', 'flows', 'd1-demo.json');
+  const after = read('examples', '07 Migration', 'Migrated Dashboard 1.json');
+  const run = (flows, id, msg) =>
+    new Function('msg', 'flow', flows.find((n) => n.id === id).func)(msg, { get() {}, set() {} });
+
+  // D1's bar chart only takes a number per message, named by msg.topic
+  const bars = run(before, 'ex_d1demo_shiftfn', {})[0];
+  assert.equal(bars.length, 3);
+  for (const m of bars) assert.ok(typeof m.payload === 'number' && m.topic, 'one named number per bar');
+  // Tessera's takes the same figures as one object
+  assert.deepEqual(
+    run(after, 'ex_d1demo_shiftfn', {}).payload,
+    Object.fromEntries(bars.map((m) => [m.topic, m.payload])),
+  );
+  // the slider's _client must not reach the chart: the point would not be stored
+  const point = run(after, 'ex_d1demo_set', { payload: 80, topic: 'setpoint', _client: { id: 'a' } });
+  assert.deepEqual(point, { payload: 80, topic: 'Setpoint' });
+});
+
 // --- bar and pie have no time window: only tessera-chart has a `window` default (surfaced by #310) ---
 test('D1 chart bar/pie: no window key, removeOlder reported as loss; line keeps its window', () => {
   const c = conv1(
