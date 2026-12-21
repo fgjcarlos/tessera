@@ -3753,3 +3753,31 @@ test('d2-tail with --sections frames each dissolved named group, and only those'
   );
   assert.deepEqual(sections.map((s) => s.label).sort(), ['Files', 'Mode']);
 });
+
+// --- bar and pie have no time window: only tessera-chart has a `window` default (surfaced by #310) ---
+test('D1 chart bar/pie: no window key, removeOlder reported as loss; line keeps its window', () => {
+  const c = conv1(
+    { id: 'bar', type: 'ui_chart', chartType: 'bar', removeOlder: 1, removeOlderUnit: '3600' },
+    { id: 'pie', type: 'ui_chart', chartType: 'pie', removeOlder: 2, removeOlderUnit: '60' },
+    { id: 'line', type: 'ui_chart', chartType: 'line', removeOlder: 10, removeOlderUnit: '60' },
+  );
+  assert.equal(c.result.exitCode, 0);
+  assert.equal(c.byId('bar').type, 'tessera-bar');
+  assert.equal(c.byId('pie').type, 'tessera-pie');
+  assert.ok(!('window' in c.byId('bar')), 'bar must not carry window');
+  assert.ok(!('window' in c.byId('pie')), 'pie must not carry window');
+  assert.equal(c.byId('line').window, 600, 'the line chart keeps its window');
+  assert.match(c.losses('bar').join('\n'), /removeOlder/);
+  assert.match(c.losses('pie').join('\n'), /removeOlder/);
+});
+
+test('D2 chart bar/doughnut: no window key; line keeps it', () => {
+  const c = conv(
+    { id: 'bar', type: 'ui-chart', chartType: 'bar', removeOlder: 1, removeOlderUnit: '3600' },
+    { id: 'don', type: 'ui-chart', chartType: 'doughnut', removeOlder: 1, removeOlderUnit: '3600' },
+    { id: 'line', type: 'ui-chart', chartType: 'line', removeOlder: 10, removeOlderUnit: '60' },
+  );
+  assert.ok(!('window' in c.byId('bar')), 'bar must not carry window');
+  assert.ok(!('window' in c.byId('don')), 'pie must not carry window');
+  assert.equal(c.byId('line').window, 600);
+});
