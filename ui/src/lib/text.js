@@ -46,8 +46,8 @@ function inline(s) {
 }
 
 /**
- * Minimal Markdown → HTML: **bold**, *italic*, `code`, [links](https://…),
- * `-`/`*` and `1.` lists, paragraphs and line breaks. Input is escaped first,
+ * Minimal Markdown → HTML: `#`-`###` headings (deeper fold into h3), **bold**,
+ * *italic*, `code`, [links](https://…), `-`/`*` and `1.` lists, paragraphs and line breaks. Input is escaped first,
  * so the output never contains HTML from the message.
  */
 export function markdown(src) {
@@ -67,7 +67,13 @@ export function markdown(src) {
     const bullet = /^[-*]\s+(.*)$/.exec(line);
     const ordered = /^\d+[.)]\s+(.*)$/.exec(line);
     const item = bullet ?? ordered;
-    if (item) {
+    const heading = /^(#{1,6})\s+(.+)$/.exec(line);
+    if (heading) {
+      flushPara();
+      flushList();
+      const level = Math.min(heading[1].length, 3);
+      blocks.push(`<h${level}>${inline(heading[2])}</h${level}>`);
+    } else if (item) {
       const tag = bullet ? 'ul' : 'ol';
       flushPara();
       if (list?.tag !== tag) flushList();

@@ -44,3 +44,30 @@ test('markdown never lets HTML or script links through', async () => {
   assert.ok(!/href="[^"]*"[^>]*onmouseover/.test(out), out);
   assert.ok(out.includes('&lt;img'), out);
 });
+
+test('markdown: #, ## and ### render as h1-h3; deeper levels fold into h3', async () => {
+  const { markdown } = await load();
+  assert.equal(markdown('# One'), '<h1>One</h1>');
+  assert.equal(markdown('## Two'), '<h2>Two</h2>');
+  assert.equal(markdown('### Three'), '<h3>Three</h3>');
+  assert.equal(markdown('#### Four\n###### Six'), '<h3>Four</h3><h3>Six</h3>');
+  assert.equal(markdown('## **Bold** `x`'), '<h2><strong>Bold</strong> <code>x</code></h2>');
+});
+
+test('markdown: a heading closes the paragraph or list around it', async () => {
+  const { markdown } = await load();
+  assert.equal(markdown('# Title\nbody text\n- a\n- b'), '<h1>Title</h1><p>body text</p><ul><li>a</li><li>b</li></ul>');
+  assert.equal(markdown('intro\n## Next\n- a\n### Last'), '<p>intro</p><h2>Next</h2><ul><li>a</li></ul><h3>Last</h3>');
+});
+
+test('markdown: # mid-line, without a space or with no text stays literal', async () => {
+  const { markdown } = await load();
+  assert.equal(markdown('issue # 4 and #5'), '<p>issue # 4 and #5</p>');
+  assert.equal(markdown('#tag'), '<p>#tag</p>');
+  assert.equal(markdown('#'), '<p>#</p>');
+});
+
+test('markdown headings keep the escaping (no raw HTML)', async () => {
+  const { markdown } = await load();
+  assert.equal(markdown('# <b>x</b> & "y"'), '<h1>&lt;b&gt;x&lt;/b&gt; &amp; &quot;y&quot;</h1>');
+});

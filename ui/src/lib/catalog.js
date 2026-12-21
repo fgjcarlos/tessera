@@ -1118,7 +1118,7 @@ export const FIELDS = {
     { ...label, placeholder: 'optional' },
     icon,
     { key: 'format', label: 'Format', type: 'text', group: 'Content', placeholder: '{{payload}} °C' },
-    { key: 'markdown', label: 'Markdown (bold, links, lists)', type: 'toggle', group: 'Content' },
+    { key: 'markdown', label: 'Markdown (headings, bold, links, lists)', type: 'toggle', group: 'Content' },
     { key: 'size', label: 'Size', type: 'segmented', group: 'Appearance', options: SIZES },
     { key: 'align', label: 'Align', type: 'segmented', group: 'Appearance', options: ALIGNS },
     { key: 'color', label: 'Color', type: 'swatch', group: 'Appearance', options: COLORS },
