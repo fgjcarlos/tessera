@@ -22,6 +22,7 @@ const CATALOG_SIZE = {
   datetime: [3, 1],
   dropdown: [3, 1],
   form: [6, 4],
+  table: [12, 4],
 };
 
 // --- Dialect detection ---
@@ -606,6 +607,84 @@ function convertD2Form(node, pageId, report) {
   };
 }
 
+// --- ui-table ---
+const TABLE_FORMATS = ['text', 'number', 'date', 'badge']; // nodes/data.html column formats
+const ALIGNS = ['left', 'center', 'right'];
+
+function convertD2Table(node, pageId, report) {
+  const columns = [];
+  // autocols (default true) → [] = Tessera derives the columns from the rows
+  if (node.autocols === false || node.autocols === 'false') {
+    for (const c of Array.isArray(node.columns) ? node.columns : []) {
+      const key = c && typeof c.key === 'string' ? c.key.trim() : '';
+      if (!key) {
+        loss(report, node, `column "${(c && c.title) || ''}" without a key dropped`);
+        continue;
+      }
+      const col = { key, title: c.title ? String(c.title) : key };
+      if (c.keyType !== undefined && c.keyType !== 'key') {
+        loss(report, node, `column "${key}": keyType "${c.keyType}" copied as a plain key`);
+      }
+      if (TABLE_FORMATS.includes(c.type)) col.format = c.type;
+      else if (c.type) loss(report, node, `column "${key}": type "${c.type}" not migrated (shown as text)`);
+      if (ALIGNS.includes(c.align)) col.align = c.align;
+      else if (c.align) loss(report, node, `column "${key}": align "${c.align}" not migrated`);
+      const w = Number(c.width);
+      if (Number.isFinite(w) && w > 0 && c.width !== '') col.width = w;
+      else if (c.width !== undefined && c.width !== '')
+        loss(report, node, `column "${key}": width "${c.width}" not migrated`);
+      columns.push(col);
+    }
+  }
+  const sel = node.selectionType ?? 'none';
+  if (sel === 'checkbox') loss(report, node, 'checkbox selection not migrated');
+  if (node.uniqueKey) loss(report, node, 'uniqueKey not migrated');
+  const { value: uiIcon, losses } = mapIcon(node.icon);
+  for (const l of losses) loss(report, node, l);
+  return {
+    type: 'tessera-table',
+    page: pageId,
+    label: node.label || node.name || '',
+    columns,
+    mode: node.action === 'append' ? 'append' : 'replace',
+    maxRows: numOr(node.maxrows, 0) > 0 ? Math.round(Number(node.maxrows)) : 500,
+    search: !(node.showSearch === false || node.showSearch === 'false'),
+    clickable: sel === 'click',
+    uiIcon,
+    _target: 'table',
+  };
+}
+
+// --- ui-notification (off-grid: no page, region or geometry) ---
+const NOTE_POSITIONS = ['top-right', 'top-left', 'top-center', 'bottom-right', 'bottom-left', 'bottom-center'];
+
+function notificationReason(node) {
+  return isOn(node.showInput) ? 'showInput (text input in the notification) has no Tessera equivalent' : null;
+}
+
+function convertD2Notification(node, pageId, report) {
+  loss(report, node, 'off-grid: the notification has no page/placement in Tessera (it is global)');
+  let position = String(node.position ?? 'top right')
+    .trim()
+    .replace(/\s+/g, '-');
+  if (!NOTE_POSITIONS.includes(position)) {
+    loss(report, node, `position "${node.position}" has no Tessera value (using top-right)`);
+    position = 'top-right';
+  }
+  const t = numOr(node.displayTime, 3);
+  if (node.displayTime !== undefined && node.displayTime !== '' && !Number.isFinite(Number(node.displayTime))) {
+    loss(report, node, `displayTime "${node.displayTime}" is not a number (using 3)`);
+  }
+  const out = { type: 'tessera-notification', kind: 'toast', timeout: Math.max(0, t), position };
+  if (isOn(node.allowConfirm)) {
+    out.kind = 'dialog';
+    out.okLabel = node.confirmText || 'OK';
+  }
+  if (isOn(node.allowDismiss) || node.dismissText) loss(report, node, 'allowDismiss/dismissText not migrated');
+  if (node.colorDefault === false && node.color) loss(report, node, 'color not migrated (token-only)');
+  return out;
+}
+
 const D2_BREADTH = {
   'ui-switch': { reason: switchReason, convert: convertD2Switch },
   'ui-slider': { reason: badTopicType, convert: convertD2Slider },
@@ -613,6 +692,8 @@ const D2_BREADTH = {
   'ui-text-input': { reason: textInputReason, convert: convertD2TextInput },
   'ui-dropdown': { reason: dropdownReason, convert: convertD2Dropdown },
   'ui-form': { reason: formReason, convert: convertD2Form },
+  'ui-table': { reason: () => null, convert: convertD2Table },
+  'ui-notification': { reason: notificationReason, convert: convertD2Notification, offGrid: true },
 };
 
 // Dispatch for the breadth widgets: null when unconvertible (nothing recorded).
@@ -866,8 +947,9 @@ function convert(input, options = {}) {
   const convertedWidgets = [];
   for (const w of widgets) {
     const gid = w.g || w.group;
+    const offGrid = Boolean(D2_BREADTH[w.type] && D2_BREADTH[w.type].offGrid);
     const pageId = groupToPage.get(gid);
-    if (!pageId) {
+    if (!pageId && !offGrid) {
       // Widget's group not found → keep + mark
       output.push(cloneDeep(w));
       const cid = uniqueCommentId(`cvm_${w.id}`);
@@ -902,7 +984,20 @@ function convert(input, options = {}) {
       converted = convertD2Breadth(w, pageId, report);
     }
 
-    if (converted) {
+    if (converted && offGrid) {
+      // Off-grid (notification): no page, region or geometry
+      output.push({
+        id: w.id,
+        z: w.z,
+        x: w.x,
+        y: w.y,
+        wires: cloneDeep(w.wires || []),
+        name: w.name || '',
+        ...converted,
+      });
+      report.converted++;
+      report.nodes.push({ id: w.id, type: w.type, action: 'converted', reason: '' });
+    } else if (converted) {
       // FIX: preserve id, z, x, y, wires, width, height, order for geometry packing
       const out = {
         id: w.id,
