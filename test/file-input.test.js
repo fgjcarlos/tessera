@@ -178,7 +178,17 @@ async function walk(dir, base = dir) {
 }
 const everything = () => walk(userDir);
 let baseline = []; // what the earlier tests left: a refusal must not add to it
-beforeEach(async () => (baseline = await everything()));
+/** Drop every browser and wait until the hub has forgotten them: their tickets (and the IP's count) are gone with them. */
+async function dropAll() {
+  for (const ws of sockets) ws.terminate();
+  await waitFor(() => hub.clients.size === 0);
+}
+// Every test browser is 127.0.0.1, which may hold 16 waiting tickets: start each test without the ones earlier tests
+// left, or a test can be refused a ticket (BUSY) depending on what ran before it and how fast.
+beforeEach(async () => {
+  await dropAll();
+  baseline = await everything();
+});
 const nothingWritten = async () => assert.deepEqual(await everything(), baseline);
 
 // Minimal valid files (#345): each ends the way its format says (the checks look at the end of the file)
@@ -1105,15 +1115,9 @@ test('S3: a file system without hard links (FAT, some network mounts) falls back
 
 // ---- #345: quota, rate and global caps (odd/tasks/upload-limits-checks.md S1 S3 S4) ----
 
-/** Drop every browser and wait until the hub has forgotten them: their tickets (and the IP's count) are gone with them. */
-async function dropAll() {
-  for (const ws of sockets) ws.terminate();
-  await waitFor(() => hub.clients.size === 0);
-}
 const txt = (n) => Buffer.alloc(n, 0x61);
 
 test('S1: a folder quota in MB: refused at the ticket counting the announced size, with the reason; nothing is written', async () => {
-  await dropAll(); // the tickets that earlier tests left count for this IP
   const fi = fileInput({ quotaSize: 1 }); // 1048576 bytes
   const ws = await connect();
   const part = txt(400000);
@@ -1128,7 +1132,6 @@ test('S1: a folder quota in MB: refused at the ticket counting the announced siz
 });
 
 test('S1 S3: with a quota, the cheap caps come before the folder is read: a browser over its tickets is refused without a scan', async (t) => {
-  await dropAll(); // the tickets that earlier tests left count for this IP
   const fi = fileInput({ quotaFiles: 100 });
   const ws = await connect();
   for (const name of ['a.txt', 'b.txt', 'c.txt', 'd.txt']) assert.ok((await ticket(ws, fi, name, 4)).token);
@@ -1140,7 +1143,6 @@ test('S1 S3: with a quota, the cheap caps come before the folder is read: a brow
 });
 
 test('S1: a folder quota in files counts what is in the folder (also files the node did not save), per node', async () => {
-  await dropAll(); // the tickets that earlier tests left count for this IP
   const fi = fileInput({ quotaFiles: 2 });
   await fsp.mkdir(dirOf(fi), { recursive: true });
   await fsp.writeFile(path.join(dirOf(fi), 'old.txt'), 'x');
@@ -1155,7 +1157,6 @@ test('S1: a folder quota in files counts what is in the folder (also files the n
 });
 
 test('S1: the quota is checked again before the file is placed: a refused file is deleted and the flow is told nothing', async () => {
-  await dropAll(); // the tickets that earlier tests left count for this IP
   const fi = fileInput({ quotaFiles: 1 });
   const ws = await connect();
   const a = await ticket(ws, fi, 'a.txt', 4);
@@ -1180,7 +1181,6 @@ test('S1: the quota is checked again before the file is placed: a refused file i
 });
 
 test('S1: a rate of uploads per minute per user (the authenticated user, else the IP), refused with a reason; a minute later it is free', async (t) => {
-  await dropAll();
   const fi = fileInput({ ratePerMin: 2 });
   const a1 = await connect(alice);
   const bobWs = await connect(bob);
@@ -1210,7 +1210,6 @@ test('S1: a rate of uploads per minute per user (the authenticated user, else th
 });
 
 test('S4: at most 16 uploads run at once in all (any browser): the next is refused with a reason and keeps its token', async () => {
-  await dropAll();
   const fi = fileInput();
   const body = Buffer.concat([CSV, txt(3000)]);
   const running = [];
@@ -1233,7 +1232,6 @@ test('S4: at most 16 uploads run at once in all (any browser): the next is refus
 });
 
 test('S3: at most 16 tickets waiting per IP (all its browsers): refused with a reason, freed when a browser leaves', async () => {
-  await dropAll();
   const fi = fileInput();
   const first = [];
   for (let i = 0; i < 4; i++) {
@@ -1252,7 +1250,6 @@ test('S3: at most 16 tickets waiting per IP (all its browsers): refused with a r
 });
 
 test('preservation: no quota and no rate configured (empty or 0) behaves as before, and the limits are not props', async () => {
-  await dropAll();
   for (const config of [
     {},
     { quotaSize: '', quotaFiles: '', ratePerMin: '' },
