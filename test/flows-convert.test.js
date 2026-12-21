@@ -651,6 +651,31 @@ test('d2-real: converts successfully with real upstream values', () => {
   assert.equal(gauge.type, 'tessera-gauge');
   // Spacer removed
   assert.equal(result.report.spacersRemoved, 1);
+  // S2 breadth widgets in upstream shape all convert
+  const expected = {
+    real_switch1: 'tessera-switch',
+    real_slider1: 'tessera-slider',
+    real_num1: 'tessera-input',
+    real_tin1: 'tessera-input',
+    real_color1: 'tessera-color',
+    real_date1: 'tessera-datetime',
+    real_dd1: 'tessera-dropdown',
+    real_form1: 'tessera-form',
+    real_table1: 'tessera-table',
+    real_progress1: 'tessera-progress',
+    real_gauge3: 'tessera-progress',
+    real_chart2: 'tessera-chart',
+    real_notif1: 'tessera-notification',
+  };
+  for (const [id, type] of Object.entries(expected)) {
+    assert.equal(result.flows.find((n) => n.id === id)?.type, type, id);
+  }
+  const form = result.flows.find((n) => n.id === 'real_form1');
+  assert.deepEqual(
+    form.fields.map((f) => f.type),
+    ['text', 'number', 'select', 'toggle'],
+  );
+  assert.equal(result.flows.find((n) => n.id === 'real_notif1').page, undefined, 'notification is off-grid');
 });
 
 // --- Report ---
