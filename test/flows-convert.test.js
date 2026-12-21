@@ -520,6 +520,27 @@ test('ui-theme a remaining node still references stays kept + marked', () => {
   assert.equal(result.exitCode, 2);
 });
 
+test('ui-theme referenced only by a kept ui-link stays kept, whatever the input order', () => {
+  const input = [
+    { id: 'b', type: 'ui-base', name: 'B' },
+    { id: 'th', type: 'ui-theme', name: 'T' },
+    { id: 'lk', type: 'ui-link', name: 'L', theme: 'th' },
+    { id: 'x', type: 'my-plugin', z: 'z', link: 'lk', x: 0, y: 0, wires: [] },
+  ];
+  for (const nodes of [input, [...input].reverse()]) {
+    const result = convert(nodes, { from: 'd2' });
+    assert.ok(
+      result.flows.find((n) => n.id === 'lk'),
+      'referenced ui-link kept',
+    );
+    assert.ok(
+      result.flows.find((n) => n.id === 'th'),
+      'ui-theme the kept ui-link references kept',
+    );
+    assert.equal(result.report.configRemoved, 0);
+  }
+});
+
 const textWith = (format) => [
   { id: 'b', type: 'ui-base', name: 'B' },
   { id: 'p', type: 'ui-page', name: 'P', path: 'p', order: 1 },
@@ -536,6 +557,12 @@ test("format rewrite: a filter with an argument is stripped whole ({{msg.payload
 test('format rewrite: {{msg.payload.x | number:2}} → {{payload.x}}', () => {
   const result = convert(textWith('{{msg.payload.temp | number:2}}'), { from: 'd2' });
   assert.equal(result.flows.find((n) => n.id === 't').format, '{{payload.temp}}');
+});
+
+test('format rewrite: a plain pipe is not a filter and reports no loss', () => {
+  const result = convert(textWith('a | b'), { from: 'd2' });
+  assert.equal(result.flows.find((n) => n.id === 't').format, 'a | b');
+  assert.ok(!result.report.losses.some((l) => /filter stripped/.test(JSON.stringify(l))));
 });
 
 test('format rewrite: {{msg.payload}} inside text → {{payload}}', () => {

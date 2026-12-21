@@ -169,8 +169,9 @@ function rewriteFormat(fmt) {
   const losses = [];
   let out = String(fmt);
   // Strip Angular/Vue filters first (| number, | number:1, | date('x')) so the payload rewrites below see clean tags
-  if (/\|\s*\w+/.test(out)) {
-    out = out.replace(/\s*\|\s*\w+(?::[^}|]*)?(\([^)]*\))?\s*(?=\}\}|\|)/g, '');
+  const stripped = out.replace(/\s*\|\s*\w+(?::[^}|]*)?(\([^)]*\))?\s*(?=\}\}|\|)/g, '');
+  if (stripped !== out) {
+    out = stripped;
     losses.push('filter stripped');
   }
   // {{msg.payload}} alone → '' (Tessera default renders raw value)
@@ -704,12 +705,24 @@ function convert(input, options = {}) {
 
   // Other D2 config nodes (ui-theme, ui-link): an unregistered type stops Node-RED starting any flow, so one that no
   // remaining node references is removed + reported; a referenced one is kept + marked.
+  // Kept set is a fixpoint: a config node only another kept config node references is kept too (order-independent).
+  const refs = (n, id) =>
+    Object.entries(n).some(([k, v]) => k !== 'id' && (v === id || (Array.isArray(v) && v.includes(id))));
+  const passThrough = nodes.filter((n) => !/^ui[-_]/.test(n.type || ''));
+  const holders = [...output, ...otherDialect, ...passThrough];
+  const keptConfig = new Set();
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const o of otherD2) {
+      if (keptConfig.has(o.id)) continue;
+      if (holders.some((n) => refs(n, o.id)) || otherD2.some((c) => keptConfig.has(c.id) && refs(c, o.id))) {
+        keptConfig.add(o.id);
+        grew = true;
+      }
+    }
+  }
   for (const o of otherD2) {
-    const passThrough = nodes.filter((n) => !/^ui[-_]/.test(n.type || ''));
-    const referenced = [...output, ...otherDialect, ...passThrough].some((n) =>
-      Object.entries(n).some(([k, v]) => k !== 'id' && (v === o.id || (Array.isArray(v) && v.includes(o.id)))),
-    );
-    if (!referenced) {
+    if (!keptConfig.has(o.id)) {
       report.configRemoved++;
       report.nodes.push({ id: o.id, type: o.type, action: 'removed', reason: 'unreferenced config node' });
       continue;
