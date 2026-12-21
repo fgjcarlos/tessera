@@ -1,0 +1,61 @@
+[
+  {
+    "id": "d2base1",
+    "type": "ui-base",
+    "name": "Test",
+    "path": "/dashboard"
+  },
+  {
+    "id": "d2page1",
+    "type": "ui-page",
+    "name": "Page",
+    "path": "page",
+    "order": 1
+  },
+  {
+    "id": "d2group1",
+    "type": "ui-group",
+    "name": "Group",
+    "page": "d2page1",
+    "width": 6,
+    "order": 1
+  },
+  {
+    "id": "d2switch1",
+    "type": "ui-switch",
+    "z": "tab1",
+    "g": "d2group1",
+    "name": "Switch",
+    "label": "Switch",
+    "onvalue": true,
+    "onvalueType": "bool",
+    "offvalue": false,
+    "offvalueType": "bool",
+    "x": 100,
+    "y": 100,
+    "wires": [[]]
+  },
+  {
+    "id": "d2slider1",
+    "type": "ui-slider",
+    "z": "tab1",
+    "g": "d2group1",
+    "name": "Slider",
+    "label": "Slider",
+    "min": 0,
+    "max": 100,
+    "x": 100,
+    "y": 150,
+    "wires": [[]]
+  },
+  {
+    "id": "d2spacer1",
+    "type": "ui-spacer",
+    "z": "tab1",
+    "g": "d2group1",
+    "name": "spacer",
+    "x": 100,
+    "y": 200,
+    "wires": []
+  }
+]

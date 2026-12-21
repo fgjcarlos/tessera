@@ -31,7 +31,8 @@
   ],
   "main": "nodes/lib/api.js",
   "bin": {
-    "tessera-history-migrate": "nodes/bin/history-migrate.js"
+    "tessera-history-migrate": "nodes/bin/history-migrate.js",
+    "tessera-flows-convert": "nodes/bin/flows-convert.js"
   },
   "exports": {
     ".": "./nodes/lib/api.js",

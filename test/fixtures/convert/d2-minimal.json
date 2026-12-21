@@ -1,0 +1,104 @@
+[
+  {
+    "id": "d2base1",
+    "type": "ui-base",
+    "name": "My Dashboard",
+    "path": "/dashboard",
+    "theme": "default"
+  },
+  {
+    "id": "d2page1",
+    "type": "ui-page",
+    "name": "Home",
+    "path": "home",
+    "order": 1,
+    "layout": "grid"
+  },
+  {
+    "id": "d2group1",
+    "type": "ui-group",
+    "name": "Controls",
+    "page": "d2page1",
+    "width": 6,
+    "order": 1
+  },
+  {
+    "id": "d2text1",
+    "type": "ui-text",
+    "z": "tab1",
+    "g": "d2group1",
+    "name": "Status",
+    "label": "Status",
+    "value": "payload",
+    "valueType": "msg",
+    "format": "{{msg.payload}}",
+    "x": 100,
+    "y": 100,
+    "wires": []
+  },
+  {
+    "id": "d2md1",
+    "type": "ui-markdown",
+    "z": "tab1",
+    "g": "d2group1",
+    "name": "Info",
+    "label": "Info",
+    "value": "payload",
+    "valueType": "msg",
+    "format": "# Hello",
+    "x": 100,
+    "y": 150,
+    "wires": []
+  },
+  {
+    "id": "d2btn1",
+    "type": "ui-button",
+    "z": "tab1",
+    "g": "d2group1",
+    "name": "Start",
+    "label": "Start",
+    "payload": "start",
+    "payloadType": "str",
+    "topic": "cmd",
+    "topicType": "str",
+    "x": 100,
+    "y": 200,
+    "wires": [[]]
+  },
+  {
+    "id": "d2chart1",
+    "type": "ui-chart",
+    "z": "tab1",
+    "g": "d2group1",
+    "name": "Trend",
+    "label": "Trend",
+    "chartType": "line",
+    "x": 100,
+    "y": 250,
+    "wires": [[]]
+  },
+  {
+    "id": "d2gauge1",
+    "type": "ui-gauge",
+    "z": "tab1",
+    "g": "d2group1",
+    "name": "Temp",
+    "title": "Temperature",
+    "gtype": "gauge_half",
+    "min": 0,
+    "max": 100,
+    "units": "°C",
+    "x": 100,
+    "y": 300,
+    "wires": []
+  },
+  {
+    "id": "inject1",
+    "type": "inject",
+    "z": "tab1",
+    "name": "tick",
+    "x": 50,
+    "y": 100,
+    "wires": [["d2text1"]]
+  }
+]
