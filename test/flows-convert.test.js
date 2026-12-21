@@ -2173,3 +2173,233 @@ test('S3 runtime smoke: converted d1-minimal loads through the fake Node-RED har
     if (n.type.startsWith('tessera-')) assert.ok(registered.has(n.type), `${n.type} is not a registered node`);
   }
 });
+
+// --- T2: ui_gauge ---
+const D1_COLORS = ['#00b500', '#e6e600', '#ca3838'];
+
+test('S3 gauge: gage → tessera-gauge: title → label, label → unit, min/max copied, 12x3 geometry, no loss', () => {
+  const c = conv1({
+    id: 'ga',
+    type: 'ui_gauge',
+    gtype: 'gage',
+    title: 'Temp',
+    label: '°C',
+    min: '5',
+    max: '50',
+    format: '{{value}}',
+    colors: D1_COLORS,
+    seg1: '',
+    seg2: '',
+    wires: [['ga']],
+  });
+  const n = c.byId('ga');
+  assert.deepEqual([n.type, n.label, n.unit, n.min, n.max], ['tessera-gauge', 'Temp', '°C', 5, 50]);
+  assert.equal(n.warn, undefined);
+  assert.equal(n.alarm, undefined);
+  assert.deepEqual([n.z, n.wires], ['z', [['ga']]]);
+  assertGridGeometry(n);
+  assert.deepEqual([n.width, n.height], [12, 3]);
+  assert.deepEqual(c.losses('ga'), []);
+});
+
+test('S3 gauge: absent gtype is gage; absent min/max are 0/10 (D-6)', () => {
+  const n = conv1({ id: 'ga', type: 'ui_gauge' }).byId('ga');
+  assert.deepEqual([n.type, n.min, n.max, n.label, n.unit], ['tessera-gauge', 0, 10, '', '']);
+  const e = conv1({ id: 'ga', type: 'ui_gauge', min: '', max: '' }).byId('ga');
+  assert.deepEqual([e.min, e.max], [0, 10]);
+});
+
+test('S3 gauge: seg1/seg2 → warn/alarm when numeric; custom sector colours are reported', () => {
+  const both = conv1({ id: 'ga', type: 'ui_gauge', seg1: '60', seg2: 80 }).byId('ga');
+  assert.deepEqual([both.warn, both.alarm], [60, 80]);
+  const one = conv1({ id: 'ga', type: 'ui_gauge', seg1: '', seg2: '90' }).byId('ga');
+  assert.deepEqual([one.warn, one.alarm], [undefined, 90]);
+  const c = conv1({ id: 'ga', type: 'ui_gauge', colors: ['#ca3838', '#e6e600', '#00b500'] });
+  assert.deepEqual(c.losses('ga'), ['sector colours not migrated (Tessera zones use fixed colours)']);
+  const upper = D1_COLORS.map((x) => x.toUpperCase());
+  assert.deepEqual(conv1({ id: 'ga', type: 'ui_gauge', colors: upper }).losses('ga'), []);
+});
+
+test('S3 gauge: a format other than {{value}} is reported', () => {
+  assert.deepEqual(conv1({ id: 'ga', type: 'ui_gauge', format: '{{value}} %' }).losses('ga'), ['format not migrated']);
+  assert.deepEqual(conv1({ id: 'ga', type: 'ui_gauge', format: '' }).losses('ga'), []);
+});
+
+test('S3 gauge: donut → tessera-pie donut:true with a loss (min/max meaningless); geometry 4x3 clamped to the group', () => {
+  const c = conv1({
+    id: 'gd',
+    type: 'ui_gauge',
+    gtype: 'donut',
+    title: 'Share',
+    label: '%',
+    width: 4,
+    height: 5,
+    min: 0,
+    max: 100,
+  });
+  const n = c.byId('gd');
+  assert.deepEqual([n.type, n.donut, n.label, n.unit], ['tessera-pie', true, 'Share', '%']);
+  assert.equal(n.min, undefined);
+  assert.deepEqual(c.losses('gd'), ['donut gauge shown as a pie: min/max not migrated']);
+  assertGridGeometry(n);
+  assert.deepEqual([n.width, n.height], [4, 2]);
+  assert.equal(conv1({ id: 'gd', type: 'ui_gauge', gtype: 'donut' }).byId('gd').height, 3);
+});
+
+test('S3 gauge: wave → vertical tessera-progress with min/max/label/unit and 2x3 catalog height', () => {
+  const c = conv1({ id: 'gw', type: 'ui_gauge', gtype: 'wave', title: 'Tank', label: 'l', min: 1, max: '20' });
+  const n = c.byId('gw');
+  assert.deepEqual(
+    [n.type, n.orientation, n.label, n.unit, n.min, n.max],
+    ['tessera-progress', 'vertical', 'Tank', 'l', 1, 20],
+  );
+  assertGridGeometry(n);
+  assert.equal(n.height, 3);
+  assert.deepEqual(c.losses('gw'), []);
+  assert.deepEqual(conv1({ id: 'gw', type: 'ui_gauge', gtype: 'wave', seg1: '3' }).losses('gw'), [
+    'sectors (seg1/seg2) not migrated',
+  ]);
+  assert.deepEqual(conv1({ id: 'gd', type: 'ui_gauge', gtype: 'donut', seg2: '3' }).losses('gd'), [
+    'donut gauge shown as a pie: min/max not migrated',
+    'sectors (seg1/seg2) not migrated',
+  ]);
+});
+
+test('S3 gauge: compass and unknown gtypes stay unconverted with marker + report, no losses', () => {
+  const c = conv1({ id: 'gc', type: 'ui_gauge', gtype: 'compass' }, { id: 'gx', type: 'ui_gauge', gtype: 'speedo' });
+  assertKept(c, 'gc', 'ui_gauge', /compass gauge has no Tessera equivalent/);
+  assertKept(c, 'gx', 'ui_gauge', /gtype "speedo" has no Tessera widget/);
+  assert.deepEqual(c.losses('gc'), []);
+  assert.equal(c.byId('g').type, 'ui_group');
+});
+
+// --- T2: ui_chart ---
+test('S3 chart: line → tessera-chart, label copied, default window 1 × 3600 s, upstream defaults lose nothing', () => {
+  const c = conv1({
+    id: 'ch',
+    type: 'ui_chart',
+    chartType: 'line',
+    label: 'Trend',
+    legend: 'false',
+    xformat: 'HH:mm:ss',
+    interpolate: 'linear',
+    ymin: '',
+    ymax: '',
+    removeOlder: 1,
+    removeOlderUnit: '3600',
+    wires: [[], []],
+  });
+  const n = c.byId('ch');
+  assert.deepEqual([n.type, n.label, n.window], ['tessera-chart', 'Trend', 3600]);
+  assert.deepEqual(n.wires, [[], []]);
+  assertGridGeometry(n);
+  assert.deepEqual([n.width, n.height], [12, 3]);
+  assert.deepEqual(c.losses('ch'), []);
+  assert.equal(conv1({ id: 'ch', type: 'ui_chart' }).byId('ch').type, 'tessera-chart');
+});
+
+test('S3 chart: removeOlder × removeOlderUnit → window seconds; non-numeric → 300 + loss; absent → 300 silently', () => {
+  const win = (extra) => conv1({ id: 'ch', type: 'ui_chart', ...extra });
+  assert.equal(win({ removeOlder: 10, removeOlderUnit: '60' }).byId('ch').window, 600);
+  assert.equal(win({ removeOlder: '2', removeOlderUnit: '86400' }).byId('ch').window, 172800);
+  assert.equal(win({ removeOlder: 1, removeOlderUnit: '604800' }).byId('ch').window, 604800);
+  const bad = win({ removeOlder: 'abc', removeOlderUnit: '3600' });
+  assert.equal(bad.byId('ch').window, 300);
+  assert.deepEqual(bad.losses('ch'), ['removeOlder/unit not numeric, using default window']);
+  assert.equal(win({ removeOlder: 5, removeOlderUnit: 'hours' }).byId('ch').window, 300);
+  const none = win({});
+  assert.equal(none.byId('ch').window, 300);
+  assert.deepEqual(none.losses('ch'), []);
+});
+
+test('S3 chart: bar → tessera-bar, horizontalBar → bar orientation horizontal, pie → pie donut:false', () => {
+  const c = conv1(
+    { id: 'b1', type: 'ui_chart', chartType: 'bar', label: 'B' },
+    { id: 'b2', type: 'ui_chart', chartType: 'horizontalBar', label: 'H' },
+    { id: 'pi', type: 'ui_chart', chartType: 'pie', label: 'P' },
+  );
+  assert.deepEqual([c.byId('b1').type, c.byId('b1').orientation, c.byId('b1').label], ['tessera-bar', undefined, 'B']);
+  assert.deepEqual([c.byId('b2').type, c.byId('b2').orientation], ['tessera-bar', 'horizontal']);
+  assert.deepEqual([c.byId('pi').type, c.byId('pi').donut, c.byId('pi').label], ['tessera-pie', false, 'P']);
+  for (const id of ['b1', 'b2', 'pi']) assertGridGeometry(c.byId(id));
+  assert.equal(c.byId('pi').height, 3);
+  assert.equal(c.result.exitCode, 0);
+});
+
+test('S3 chart: polar-area, radar and unknown chart types stay unconverted with marker + report, no losses', () => {
+  const c = conv1(
+    { id: 'c1', type: 'ui_chart', chartType: 'polar-area', ymin: '1' },
+    { id: 'c2', type: 'ui_chart', chartType: 'radar' },
+    { id: 'c3', type: 'ui_chart', chartType: 'scatter' },
+  );
+  assertKept(c, 'c1', 'ui_chart', /chartType "polar-area" has no Tessera widget/);
+  assertKept(c, 'c2', 'ui_chart', /chartType "radar" has no Tessera widget/);
+  assertKept(c, 'c3', 'ui_chart', /chartType "scatter" has no Tessera widget/);
+  assert.deepEqual(c.losses('c1'), []);
+});
+
+test('S3 chart: legend true, xformat ≠ default, interpolate ≠ linear, ymin/ymax are reported (D-7)', () => {
+  const c = conv1({
+    id: 'ch',
+    type: 'ui_chart',
+    legend: 'true',
+    xformat: 'mm:ss',
+    interpolate: 'bezier',
+    ymin: '0',
+    ymax: 100,
+  });
+  assert.deepEqual(c.losses('ch'), [
+    'legend not migrated',
+    'xformat "mm:ss" not migrated',
+    'interpolate "bezier" not migrated',
+    'ymin/ymax not migrated',
+  ]);
+  assert.deepEqual(conv1({ id: 'c2', type: 'ui_chart', ymax: '5' }).losses('c2'), ['ymin/ymax not migrated']);
+  assert.deepEqual(conv1({ id: 'c3', type: 'ui_chart', legend: true }).losses('c3'), ['legend not migrated']);
+  assert.deepEqual(conv1({ id: 'c4', type: 'ui_chart', ymin: 0 }).losses('c4'), ['ymin/ymax not migrated']);
+});
+
+// --- T2: ui_template ---
+test('S3 template: local → tessera-template with the source as template, format html, prominent loss, 12x3', () => {
+  const src = '<div class="x">{{msg.payload}}</div>';
+  const c = conv1({
+    id: 'tp',
+    type: 'ui_template',
+    name: 'tile',
+    templateScope: 'local',
+    format: src,
+    wires: [['tp']],
+  });
+  const n = c.byId('tp');
+  assert.deepEqual([n.type, n.template, n.format, n.name], ['tessera-template', src, 'html', 'tile']);
+  assert.deepEqual([n.z, n.wires], ['z', [['tp']]]);
+  assertGridGeometry(n);
+  assert.deepEqual([n.width, n.height], [12, 3]);
+  assert.deepEqual(c.losses('tp'), ['AngularJS markup must be rewritten by hand']);
+  assert.equal(c.result.exitCode, 0);
+  const noScope = conv1({ id: 't2', type: 'ui_template', format: '<b>x</b>' });
+  assert.equal(noScope.byId('t2').type, 'tessera-template', 'absent scope is local');
+  assert.equal(conv1({ id: 't3', type: 'ui_template' }).byId('t3').template, '');
+});
+
+test('S3 template: fwdInMessages (pass-through) is reported when on', () => {
+  const on = conv1({ id: 'tp', type: 'ui_template', fwdInMessages: true });
+  assert.deepEqual(on.losses('tp'), [
+    'AngularJS markup must be rewritten by hand',
+    'fwdInMessages not migrated (Tessera templates send their own messages)',
+  ]);
+  assert.deepEqual(conv1({ id: 'tp', type: 'ui_template', fwdInMessages: false }).losses('tp'), [
+    'AngularJS markup must be rewritten by hand',
+  ]);
+});
+
+test('S3 template: global scope stays unconverted (also without a group) with a Custom CSS hint, no losses', () => {
+  const c = conv1(
+    { id: 'tg', type: 'ui_template', templateScope: 'global', format: '<style>body{}</style>', fwdInMessages: true },
+    { id: 'tn', type: 'ui_template', templateScope: 'global', group: '' },
+  );
+  assertKept(c, 'tg', 'ui_template', /global-scope template .* Custom CSS/);
+  assertKept(c, 'tn', 'ui_template', /global-scope template .* Custom CSS/);
+  assert.deepEqual(c.losses('tg'), []);
+  assert.equal(c.byId('tg').format, '<style>body{}</style>', 'kept verbatim');
+});

@@ -335,6 +335,18 @@ function convertD2Button(node, pageId, report) {
   };
 }
 
+// removeOlder × removeOlderUnit (a seconds multiplier string) → window seconds; absent = default 300; not numeric =
+// default + loss. Same in both dialects.
+function chartWindow(node, report) {
+  if (node.removeOlder && node.removeOlderUnit) {
+    const count = Number(node.removeOlder);
+    const unitSeconds = Number(node.removeOlderUnit);
+    if (Number.isFinite(count) && Number.isFinite(unitSeconds) && unitSeconds > 0) return count * unitSeconds;
+    report.losses.push({ id: node.id, what: 'removeOlder/unit not numeric, using default window' });
+  }
+  return 300;
+}
+
 function convertD2Chart(node, pageId, report) {
   const chartType = node.chartType || 'line';
   let target;
@@ -352,17 +364,7 @@ function convertD2Chart(node, pageId, report) {
   } else {
     return null; // scatter/histogram: unconverted
   }
-  // FIX: removeOlderUnit is numeric string (seconds), not word
-  let window = 300;
-  if (node.removeOlder && node.removeOlderUnit) {
-    const count = Number(node.removeOlder);
-    const unitSeconds = Number(node.removeOlderUnit);
-    if (Number.isFinite(count) && Number.isFinite(unitSeconds) && unitSeconds > 0) {
-      window = count * unitSeconds;
-    } else {
-      report.losses.push({ id: node.id, what: 'removeOlder/unit not numeric, using default window' });
-    }
-  }
+  const window = chartWindow(node, report);
   if (chartType === 'area') report.losses.push({ id: node.id, what: 'area reported as line' });
   // Tessera plots `tags`; it has no series-by-topic (399-mapping.md, correction 5). Upstream default category: 'topic'.
   report.losses.push({
@@ -770,9 +772,95 @@ function convertD1Text(node, pageId, report) {
   };
 }
 
+const D1_GAUGE_COLORS = '#00b500,#e6e600,#ca3838'; // upstream default sector colours, green → yellow → red
+const D1_GAUGE_TARGETS = { gage: 'gauge', donut: 'pie', wave: 'progress' };
+
+function d1GaugeReason(node) {
+  const gtype = node.gtype || 'gage';
+  if (gtype === 'compass') return 'compass gauge has no Tessera equivalent';
+  return Object.hasOwn(D1_GAUGE_TARGETS, gtype) ? null : `gtype "${gtype}" has no Tessera widget`;
+}
+
+function convertD1Gauge(node, pageId, report) {
+  const gtype = node.gtype || 'gage';
+  const out = {
+    type: `tessera-${D1_GAUGE_TARGETS[gtype]}`,
+    page: pageId,
+    label: node.title || node.name || '',
+    unit: node.label || '',
+  };
+  if (node.format && node.format !== '{{value}}') loss(report, node, 'format not migrated');
+  const colors = Array.isArray(node.colors) ? node.colors.join(',').toLowerCase() : D1_GAUGE_COLORS;
+  if (colors !== D1_GAUGE_COLORS) loss(report, node, 'sector colours not migrated (Tessera zones use fixed colours)');
+  const [seg1, seg2] = [numOr(node.seg1, null), numOr(node.seg2, null)];
+  if (gtype === 'gage') {
+    Object.assign(out, { min: numOr(node.min, 0), max: numOr(node.max, 10), _target: 'gauge' });
+    if (seg1 !== null) out.warn = seg1;
+    if (seg2 !== null) out.alarm = seg2;
+  } else {
+    if (gtype === 'donut') {
+      Object.assign(out, { donut: true, _target: 'pie' });
+      loss(report, node, 'donut gauge shown as a pie: min/max not migrated');
+    } else {
+      Object.assign(out, { min: numOr(node.min, 0), max: numOr(node.max, 10), orientation: 'vertical' });
+      out._target = 'progressV';
+    }
+    if (seg1 !== null || seg2 !== null) loss(report, node, 'sectors (seg1/seg2) not migrated');
+  }
+  return out;
+}
+
+// upstream chartType → [target, extra fields]; radar and polar-area have no Tessera chart
+const D1_CHARTS = {
+  line: ['chart', {}],
+  bar: ['bar', {}],
+  horizontalBar: ['bar', { orientation: 'horizontal' }],
+  pie: ['pie', { donut: false }],
+};
+const d1ChartReason = (node) => {
+  const t = node.chartType || 'line';
+  return Object.hasOwn(D1_CHARTS, t) ? null : `chartType "${t}" has no Tessera widget`;
+};
+
+function convertD1Chart(node, pageId, report) {
+  const [target, extra] = D1_CHARTS[node.chartType || 'line'];
+  if (isOn(node.legend)) loss(report, node, 'legend not migrated');
+  if (node.xformat && node.xformat !== 'HH:mm:ss') loss(report, node, `xformat "${node.xformat}" not migrated`);
+  if (node.interpolate && node.interpolate !== 'linear') {
+    loss(report, node, `interpolate "${node.interpolate}" not migrated`);
+  }
+  const set = (v) => v !== undefined && v !== null && v !== '';
+  if (set(node.ymin) || set(node.ymax)) loss(report, node, 'ymin/ymax not migrated');
+  return {
+    type: `tessera-${target}`,
+    page: pageId,
+    label: node.label || node.name || '',
+    window: chartWindow(node, report),
+    ...extra,
+    _target: target,
+  };
+}
+
+// Only the local scope converts: a global template is injected site-wide, outside any widget.
+const d1TemplateReason = (node) =>
+  node.templateScope === 'global'
+    ? 'global-scope template (injected into the whole page, outside any widget) cannot be converted; move its CSS to the dashboard Custom CSS setting'
+    : null;
+
+function convertD1Template(node, pageId, report) {
+  loss(report, node, 'AngularJS markup must be rewritten by hand');
+  if (isOn(node.fwdInMessages)) {
+    loss(report, node, 'fwdInMessages not migrated (Tessera templates send their own messages)');
+  }
+  return { type: 'tessera-template', page: pageId, template: node.format || '', format: 'html', _target: 'template' };
+}
+
 // Same shape as D2_BREADTH: `reason(node)` null = convertible; `offGrid` = no page/geometry.
 const D1_WIDGETS = {
   ui_text: { reason: () => null, convert: convertD1Text },
+  ui_gauge: { reason: d1GaugeReason, convert: convertD1Gauge },
+  ui_chart: { reason: d1ChartReason, convert: convertD1Chart },
+  ui_template: { reason: d1TemplateReason, convert: convertD1Template },
 };
 
 // Widget table entry of either dialect (their type names never collide).
