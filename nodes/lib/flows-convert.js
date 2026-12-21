@@ -1,8 +1,9 @@
 'use strict';
 
 // Converter: Dashboard 1/2 flows.json → Tessera skeleton (#309).
-// Pure logic, no I/O. Slice S1: D2 core dialect only (ui-base, ui-page, ui-group,
-// ui-spacer, ui-text, ui-markdown, ui-button, ui-chart, ui-gauge).
+// Pure logic, no I/O. D2 dialect only: S1 core (ui-base, ui-page, ui-group, ui-spacer, ui-text, ui-markdown,
+// ui-button, ui-chart, ui-gauge) and S2 breadth (switch, slider, number/text input, dropdown, form, table,
+// notification, progress, gauge tank/battery, chart area).
 
 // --- Catalog sizes (target widget default [width, height]) ---
 // From ui/src/lib/catalog.js, verified at 84aebf3.
@@ -15,6 +16,15 @@ const CATALOG_SIZE = {
   bar: [6, 3],
   pie: [4, 3],
   button: [3, 1],
+  switch: [3, 1],
+  slider: [3, 1],
+  input: [3, 1],
+  color: [3, 1],
+  datetime: [3, 1],
+  dropdown: [3, 1],
+  form: [6, 4],
+  table: [12, 4],
+  progressV: [2, 3], // vertical progress (tank/battery), catalog.js
 };
 
 // --- Dialect detection ---
@@ -169,8 +179,9 @@ function rewriteFormat(fmt) {
   const losses = [];
   let out = String(fmt);
   // Strip Angular/Vue filters first (| number, | number:1, | date('x')) so the payload rewrites below see clean tags
-  if (/\|\s*\w+/.test(out)) {
-    out = out.replace(/\s*\|\s*\w+(?::[^}|]*)?(\([^)]*\))?\s*(?=\}\}|\|)/g, '');
+  const stripped = out.replace(/\s*\|\s*\w+(?::[^}|]*)?(\([^)]*\))?\s*(?=\}\}|\|)/g, '');
+  if (stripped !== out) {
+    out = stripped;
     losses.push('filter stripped');
   }
   // {{msg.payload}} alone → '' (Tessera default renders raw value)
@@ -270,16 +281,16 @@ function convertD2Markdown(node, pageId, report) {
 }
 
 function convertD2Button(node, pageId, report) {
+  // Typed values: unsupported types → unconverted (checked first: an unconverted node records no losses)
+  const unsupported = ['flow', 'global', 'env', 'jsonata'];
+  if (unsupported.includes(node.payloadType) || unsupported.includes(node.topicType)) {
+    return null;
+  }
   const { value: icon, losses } = mapIcon(node.icon);
   for (const l of losses) report.losses.push({ id: node.id, what: l });
   if (node.emulateClick) report.losses.push({ id: node.id, what: 'emulateClick not migrated' });
   if (node.pointerdownPayload || node.pointerupPayload) {
     report.losses.push({ id: node.id, what: 'pointerdown/up payloads not migrated' });
-  }
-  // Typed values: unsupported types → unconverted
-  const unsupported = ['flow', 'global', 'env', 'jsonata'];
-  if (unsupported.includes(node.payloadType) || unsupported.includes(node.topicType)) {
-    return null;
   }
   // FIX: copy payload verbatim (default ''), don't fabricate 'clicked'
   // FIX: tessera-button has no topicType field, so don't copy it
@@ -299,7 +310,7 @@ function convertD2Chart(node, pageId, report) {
   const chartType = node.chartType || 'line';
   let target;
   let extra = {};
-  if (chartType === 'line') {
+  if (chartType === 'line' || chartType === 'area') {
     target = 'chart';
   } else if (chartType === 'bar') {
     target = 'bar';
@@ -310,8 +321,7 @@ function convertD2Chart(node, pageId, report) {
     target = 'pie';
     extra.donut = true;
   } else {
-    // FIX: defer area/scatter/histogram to S2
-    return null; // unconverted
+    return null; // scatter/histogram: unconverted
   }
   // FIX: removeOlderUnit is numeric string (seconds), not word
   let window = 300;
@@ -324,9 +334,12 @@ function convertD2Chart(node, pageId, report) {
       report.losses.push({ id: node.id, what: 'removeOlder/unit not numeric, using default window' });
     }
   }
-  if (node.category && node.category !== 'topic') {
-    report.losses.push({ id: node.id, what: `category "${node.category}" → topic (series-by-topic)` });
-  }
+  if (chartType === 'area') report.losses.push({ id: node.id, what: 'area reported as line' });
+  // Tessera plots `tags`; it has no series-by-topic (399-mapping.md, correction 5). Upstream default category: 'topic'.
+  report.losses.push({
+    id: node.id,
+    what: `category "${node.category || 'topic'}": series-by-topic not supported (Tessera plots tags)`,
+  });
   return {
     type: `tessera-${target}`,
     page: pageId,
@@ -338,30 +351,378 @@ function convertD2Chart(node, pageId, report) {
   };
 }
 
-// FIX: accept gauge-half (hyphen, the real upstream default), defer tank/battery to S2
+// Upstream ui-gauge defaults (399-mapping.md): 0–10 for half/34/tile, 0–100 for tank/battery.
 function convertD2Gauge(node, pageId, report) {
   const gtype = node.gtype || 'gauge-half';
   let target;
+  let defaultMax = 10;
   if (gtype === 'gauge-half' || gtype === 'gauge_half' || gtype === 'gauge-34') {
     target = 'gauge';
   } else if (gtype === 'gauge-tile') {
     target = 'stat';
+  } else if (gtype === 'gauge-tank' || gtype === 'gauge-battery') {
+    target = 'progressV';
+    defaultMax = 100;
   } else {
-    // FIX: defer gauge-tank/battery to S2
     return null; // unconverted
   }
   if (node.segments && node.segments.length) {
     report.losses.push({ id: node.id, what: 'segments not migrated' });
   }
+  if (gtype === 'gauge-battery') {
+    report.losses.push({ id: node.id, what: 'battery shape reported as a vertical progress bar' });
+  }
   return {
-    type: `tessera-${target}`,
+    type: target === 'progressV' ? 'tessera-progress' : `tessera-${target}`,
     page: pageId,
     label: node.title || node.name || '',
     unit: node.units || '',
-    min: node.min ?? 0,
-    max: node.max ?? 100,
+    min: numOr(node.min, 0),
+    max: numOr(node.max, defaultMax),
+    ...(target === 'progressV' ? { orientation: 'vertical' } : {}),
     _target: target,
   };
+}
+
+// --- D2 breadth widgets (S2) ---
+// Each entry: `reason(node)` returns why the node cannot convert (null = convertible), `convert` builds the target.
+// The widget dispatch, isConvertibleD2Core (group dissolution) and getUnconvertedReason all read this one table, so
+// they cannot disagree. Losses are recorded only once the node is known to convert.
+const UNSUPPORTED_TYPED = ['flow', 'global', 'env', 'jsonata'];
+// Upstream stores booleans as true/'true' (and 'always' for thumbLabel); absent = not on.
+const isOn = (v) => v === true || v === 'true' || v === 'always';
+// Number, or the upstream default when the source field is absent/empty/not numeric.
+const numOr = (v, d) => (v === undefined || v === null || v === '' || !Number.isFinite(Number(v)) ? d : Number(v));
+const loss = (report, node, what) => report.losses.push({ id: node.id, what });
+
+const badTopicType = (node) =>
+  UNSUPPORTED_TYPED.includes(node.topicType) ? `unsupported topicType "${node.topicType}"` : null;
+
+// topic: copied when it is a string; a msg.<prop> topic has no Tessera equivalent (it sends the configured topic).
+function d2Topic(node, report) {
+  if (node.topicType === 'msg') {
+    loss(
+      report,
+      node,
+      `topic is msg.${node.topic || 'topic'} upstream; Tessera sends the configured topic (not migrated)`,
+    );
+    return '';
+  }
+  return node.topic || '';
+}
+
+// Fields every input-like widget shares.
+function d2Common(node, pageId, report, target) {
+  return {
+    page: pageId,
+    label: node.label || node.name || '',
+    topic: d2Topic(node, report),
+    passthru: node.passthru === true || node.passthru === 'true',
+    _target: target,
+  };
+}
+
+// Tessera sends on enter only: report the other upstream triggers.
+function reportSendOn(node, report) {
+  if (node.sendOnBlur !== false || isOn(node.sendOnDelay) || node.sendOnEnter === false) {
+    loss(report, node, 'sendOnBlur/sendOnDelay/delay not migrated (Tessera sends on enter)');
+  }
+}
+
+function switchReason(node) {
+  const on = node.onvalue ?? true;
+  const off = node.offvalue ?? false;
+  const onOk = (node.onvalueType ?? 'bool') === 'bool' && (on === true || on === 'true');
+  const offOk = (node.offvalueType ?? 'bool') === 'bool' && (off === false || off === 'false');
+  if (!onOk || !offOk) return 'custom on/off values need a change node (only bool true/false converts)';
+  return badTopicType(node);
+}
+
+function convertD2Switch(node, pageId, report) {
+  if (isOn(node.decouple)) loss(report, node, 'decouple not migrated');
+  if (node.onicon || node.officon || node.oncolor || node.offcolor) {
+    loss(report, node, 'on/off icons and colours not migrated');
+  }
+  const { value: uiIcon, losses } = mapIcon(node.icon);
+  for (const l of losses) loss(report, node, l);
+  return { type: 'tessera-switch', ...d2Common(node, pageId, report, 'switch'), uiIcon };
+}
+
+function convertD2Slider(node, pageId, report) {
+  // Tessera's slider emits on release only; 'all' (the upstream default) also emits while dragging.
+  if ((node.outs ?? 'all') === 'all') loss(report, node, 'outs "all": Tessera emits on release only');
+  if (isOn(node.showTicks) || isOn(node.thumbLabel) || isOn(node.showTextField)) {
+    loss(report, node, 'ticks / thumb label / text field not migrated');
+  }
+  return {
+    type: 'tessera-slider',
+    ...d2Common(node, pageId, report, 'slider'),
+    min: numOr(node.min, 0),
+    max: numOr(node.max, 10),
+    step: numOr(node.step, 1),
+    unit: '',
+  };
+}
+
+function convertD2NumberInput(node, pageId, report) {
+  reportSendOn(node, report);
+  const { value: uiIcon, losses } = mapIcon(node.icon);
+  for (const l of losses) loss(report, node, l);
+  return {
+    type: 'tessera-input',
+    ...d2Common(node, pageId, report, 'input'),
+    mode: 'number',
+    min: numOr(node.min, 0),
+    max: numOr(node.max, 10),
+    step: numOr(node.step, 1),
+    sendOn: 'enter',
+    uiIcon,
+  };
+}
+
+// ui-text-input modes → target widget (+ target mode)
+const TEXT_INPUT_MODES = {
+  text: ['input', 'text'],
+  password: ['input', 'password'],
+  number: ['input', 'number'],
+  email: ['input', 'text', 'email mode → text (no validation)'],
+  tel: ['input', 'text', 'tel mode → text (no validation)'],
+  color: ['color', null],
+  date: ['datetime', 'date'],
+  time: ['datetime', 'time'],
+  'datetime-local': ['datetime', 'datetime'],
+};
+
+function textInputReason(node) {
+  const mode = node.mode ?? 'text';
+  if (!Object.hasOwn(TEXT_INPUT_MODES, mode)) return `mode "${mode}" has no Tessera widget`;
+  return badTopicType(node);
+}
+
+function convertD2TextInput(node, pageId, report) {
+  const [target, mode, modeLoss] = TEXT_INPUT_MODES[node.mode ?? 'text'];
+  if (modeLoss) loss(report, node, modeLoss);
+  reportSendOn(node, report);
+  const { value: uiIcon, losses } = mapIcon(node.icon);
+  for (const l of losses) loss(report, node, l);
+  const out = { type: `tessera-${target}`, ...d2Common(node, pageId, report, target), uiIcon };
+  if (mode) out.mode = mode;
+  if (target === 'input') out.sendOn = 'enter';
+  return out;
+}
+
+function dropdownReason(node) {
+  if (isOn(node.multiple)) return 'multiple selection has no Tessera equivalent';
+  return badTopicType(node);
+}
+
+const OPTION_TYPES = ['str', 'num', 'bool'];
+
+function convertD2Dropdown(node, pageId, report) {
+  const options = (Array.isArray(node.options) ? node.options : [])
+    .filter((o) => o && typeof o === 'object')
+    .map((o) => ({
+      label: o.label === undefined || o.label === '' ? String(o.value ?? '') : String(o.label),
+      value: o.value ?? '',
+      type: OPTION_TYPES.includes(o.type) ? o.type : 'str',
+    }));
+  if (isOn(node.chips)) loss(report, node, 'chips not migrated');
+  if (isOn(node.clearable)) loss(report, node, 'clearable not migrated');
+  if (isOn(node.typeIsComboBox)) loss(report, node, 'combo box (free typing) not migrated');
+  if (node.payload) loss(report, node, 'initial payload not migrated');
+  const { value: uiIcon, losses } = mapIcon(node.icon);
+  for (const l of losses) loss(report, node, l);
+  return { type: 'tessera-dropdown', ...d2Common(node, pageId, report, 'dropdown'), options, uiIcon };
+}
+
+// ui-form field type → Tessera form field type (null = no mapping). The note stored options as {value,...}; verified
+// upstream is {key,label,type,required,rows} (399-mapping.md).
+const FORM_TYPES = {
+  text: 'text',
+  multiline: 'text',
+  email: 'text',
+  password: 'text',
+  number: 'number',
+  checkbox: 'toggle',
+  switch: 'toggle',
+  date: 'date',
+  dropdown: 'select',
+};
+const FORM_FIELD_LOSS = {
+  multiline: 'multiline → text (rows lost)',
+  email: 'email → text (no validation)',
+  password: 'password → text (not masked)',
+};
+
+// Choices of a dropdown field: upstream ui_form.html saves `dropdownOptions` as one flat entry per choice,
+// { dropdown: <field key>, value, label }. No readable choice means the whole form stays unconverted.
+function dropdownChoices(node, key) {
+  const d = node.dropdownOptions;
+  const list = Array.isArray(d) ? d.filter((x) => x && typeof x === 'object' && x.dropdown === key) : null;
+  if (!Array.isArray(list)) return [];
+  return list
+    .map((o) => (o && typeof o === 'object' ? { value: o.value, label: o.label } : { value: o, label: undefined }))
+    .filter((o) => o.value !== undefined && o.value !== null && o.value !== '')
+    .map((o) =>
+      o.label === undefined || o.label === '' || String(o.label) === String(o.value)
+        ? String(o.value)
+        : { label: String(o.label), value: o.value },
+    );
+}
+
+function formReason(node) {
+  const opts = Array.isArray(node.options) ? node.options : [];
+  for (const f of opts) {
+    const key = f && typeof f.key === 'string' ? f.key.trim() : '';
+    if (!key) return 'a form field has no key';
+    if (!Object.hasOwn(FORM_TYPES, f.type)) return `form field "${key}" type "${f.type}" has no Tessera field type`;
+    if (f.type === 'dropdown' && !dropdownChoices(node, key).length) {
+      return `form field "${key}" is a dropdown whose choices cannot be read`;
+    }
+  }
+  return badTopicType(node);
+}
+
+function convertD2Form(node, pageId, report) {
+  const formValue = node.formValue && typeof node.formValue === 'object' ? node.formValue : {};
+  const fields = (Array.isArray(node.options) ? node.options : []).map((f) => {
+    const key = f.key.trim();
+    const out = {
+      key,
+      label: f.label ? String(f.label) : key,
+      type: FORM_TYPES[f.type],
+      required: f.required === true || f.required === 'true',
+    };
+    if (FORM_FIELD_LOSS[f.type]) loss(report, node, `field "${key}": ${FORM_FIELD_LOSS[f.type]}`);
+    if (out.type === 'select') out.options = dropdownChoices(node, key);
+    if (formValue[key] !== undefined && formValue[key] !== null) out.value = formValue[key];
+    return out;
+  });
+  const { value: uiIcon, losses } = mapIcon(node.icon);
+  for (const l of losses) loss(report, node, l);
+  return {
+    type: 'tessera-form',
+    ...d2Common(node, pageId, report, 'form'),
+    fields,
+    submitLabel: node.submit ?? 'submit',
+    cancelLabel: node.cancel ?? 'cancel',
+    resetOnSubmit: node.resetOnSubmit === undefined ? true : isOn(node.resetOnSubmit),
+    uiIcon,
+  };
+}
+
+// --- ui-table ---
+const TABLE_FORMATS = ['text', 'number', 'date', 'badge']; // nodes/data.html column formats
+const ALIGNS = ['left', 'center', 'right'];
+
+function convertD2Table(node, pageId, report) {
+  const columns = [];
+  // autocols (default true) → [] = Tessera derives the columns from the rows
+  if (node.autocols === false || node.autocols === 'false') {
+    for (const c of Array.isArray(node.columns) ? node.columns : []) {
+      const key = c && typeof c.key === 'string' ? c.key.trim() : '';
+      if (!key) {
+        loss(report, node, `column "${(c && c.title) || ''}" without a key dropped`);
+        continue;
+      }
+      const col = { key, title: c.title ? String(c.title) : key };
+      if (c.keyType !== undefined && c.keyType !== 'key') {
+        loss(report, node, `column "${key}": keyType "${c.keyType}" copied as a plain key`);
+      }
+      if (TABLE_FORMATS.includes(c.type)) col.format = c.type;
+      else if (c.type) loss(report, node, `column "${key}": type "${c.type}" not migrated (shown as text)`);
+      if (ALIGNS.includes(c.align)) col.align = c.align;
+      else if (c.align) loss(report, node, `column "${key}": align "${c.align}" not migrated`);
+      const w = Number(c.width);
+      if (Number.isFinite(w) && w > 0 && c.width !== '') col.width = w;
+      else if (c.width !== undefined && c.width !== '')
+        loss(report, node, `column "${key}": width "${c.width}" not migrated`);
+      columns.push(col);
+    }
+  }
+  const sel = node.selectionType ?? 'none';
+  if (sel === 'checkbox') loss(report, node, 'checkbox selection not migrated');
+  if (node.uniqueKey) loss(report, node, 'uniqueKey not migrated');
+  const { value: uiIcon, losses } = mapIcon(node.icon);
+  for (const l of losses) loss(report, node, l);
+  return {
+    type: 'tessera-table',
+    page: pageId,
+    label: node.label || node.name || '',
+    columns,
+    mode: node.action === 'append' ? 'append' : 'replace',
+    maxRows: numOr(node.maxrows, 0) > 0 ? Math.round(Number(node.maxrows)) : 500,
+    search: !(node.showSearch === false || node.showSearch === 'false'),
+    clickable: sel === 'click',
+    uiIcon,
+    _target: 'table',
+  };
+}
+
+// --- ui-notification (off-grid: no page, region or geometry) ---
+const NOTE_POSITIONS = ['top-right', 'top-left', 'top-center', 'bottom-right', 'bottom-left', 'bottom-center'];
+
+function notificationReason(node) {
+  return isOn(node.showInput) ? 'showInput (text input in the notification) has no Tessera equivalent' : null;
+}
+
+function convertD2Notification(node, pageId, report) {
+  loss(report, node, 'off-grid: the notification has no page/placement in Tessera (it is global)');
+  let position = String(node.position ?? 'top right')
+    .trim()
+    .replace(/\s+/g, '-');
+  if (!NOTE_POSITIONS.includes(position)) {
+    loss(report, node, `position "${node.position}" has no Tessera value (using top-right)`);
+    position = 'top-right';
+  }
+  const t = numOr(node.displayTime, 3);
+  if (node.displayTime !== undefined && node.displayTime !== '' && !Number.isFinite(Number(node.displayTime))) {
+    loss(report, node, `displayTime "${node.displayTime}" is not a number (using 3)`);
+  }
+  const out = { type: 'tessera-notification', kind: 'toast', timeout: Math.max(0, t), position };
+  if (isOn(node.allowConfirm)) {
+    out.kind = 'dialog';
+    out.okLabel = node.confirmText || 'OK';
+  }
+  if (isOn(node.allowDismiss) || node.dismissText) loss(report, node, 'allowDismiss/dismissText not migrated');
+  if (node.colorDefault === false && node.color) loss(report, node, 'color not migrated (token-only)');
+  return out;
+}
+
+// --- ui-progress ---
+function convertD2Progress(node, pageId, report) {
+  if (node.color) loss(report, node, 'color not migrated (token-only)');
+  const { value: uiIcon, losses } = mapIcon(node.icon);
+  for (const l of losses) loss(report, node, l);
+  return {
+    type: 'tessera-progress',
+    page: pageId,
+    label: node.label || node.name || '',
+    unit: '',
+    min: numOr(node.min, 0),
+    max: numOr(node.max, 100),
+    orientation: 'horizontal',
+    uiIcon,
+    _target: 'progress',
+  };
+}
+
+const D2_BREADTH = {
+  'ui-switch': { reason: switchReason, convert: convertD2Switch },
+  'ui-slider': { reason: badTopicType, convert: convertD2Slider },
+  'ui-number-input': { reason: badTopicType, convert: convertD2NumberInput },
+  'ui-text-input': { reason: textInputReason, convert: convertD2TextInput },
+  'ui-dropdown': { reason: dropdownReason, convert: convertD2Dropdown },
+  'ui-form': { reason: formReason, convert: convertD2Form },
+  'ui-table': { reason: () => null, convert: convertD2Table },
+  'ui-progress': { reason: () => null, convert: convertD2Progress },
+  'ui-notification': { reason: notificationReason, convert: convertD2Notification, offGrid: true },
+};
+
+// Dispatch for the breadth widgets: null when unconvertible (nothing recorded).
+function convertD2Breadth(node, pageId, report) {
+  const e = D2_BREADTH[node.type];
+  return e && !e.reason(node) ? e.convert(node, pageId, report) : null;
 }
 
 // --- Main conversion ---
@@ -609,8 +970,9 @@ function convert(input, options = {}) {
   const convertedWidgets = [];
   for (const w of widgets) {
     const gid = w.g || w.group;
+    const offGrid = Boolean(D2_BREADTH[w.type] && D2_BREADTH[w.type].offGrid);
     const pageId = groupToPage.get(gid);
-    if (!pageId) {
+    if (!pageId && !offGrid) {
       // Widget's group not found → keep + mark
       output.push(cloneDeep(w));
       const cid = uniqueCommentId(`cvm_${w.id}`);
@@ -641,9 +1003,24 @@ function convert(input, options = {}) {
       converted = convertD2Chart(w, pageId, report);
     } else if (t === 'ui-gauge') {
       converted = convertD2Gauge(w, pageId, report);
+    } else if (Object.hasOwn(D2_BREADTH, t)) {
+      converted = convertD2Breadth(w, pageId, report);
     }
 
-    if (converted) {
+    if (converted && offGrid) {
+      // Off-grid (notification): no page, region or geometry
+      output.push({
+        id: w.id,
+        z: w.z,
+        x: w.x,
+        y: w.y,
+        wires: cloneDeep(w.wires || []),
+        name: w.name || '',
+        ...converted,
+      });
+      report.converted++;
+      report.nodes.push({ id: w.id, type: w.type, action: 'converted', reason: '' });
+    } else if (converted) {
       // FIX: preserve id, z, x, y, wires, width, height, order for geometry packing
       const out = {
         id: w.id,
@@ -658,28 +1035,12 @@ function convert(input, options = {}) {
         _idx: widgets.indexOf(w),
         _target: converted._target,
       };
-      // Copy group ref for geometry packing, will be removed after
-      if (groupsToDissolve.has(gid)) {
-        out._groupForPacking = gid;
-      } else {
-        // Group kept: widget stays in group, no geometry packing
-        out.g = gid;
-        out.group = gid;
-      }
+      // Every converted grid widget is packed on its page, whether its group is dissolved or kept (a kept group only
+      // holds the unconverted nodes; a Tessera widget with just g/group would not render).
+      out._groupForPacking = gid;
       Object.assign(out, converted);
       out.name = w.name || '';
-      if (groupsToDissolve.has(gid)) {
-        convertedWidgets.push(out);
-      } else {
-        // Widget in kept group: push directly, no geometry
-        output.push(out);
-        delete out._sourceWidth;
-        delete out._sourceHeight;
-        delete out._sourceOrder;
-        delete out._idx;
-        delete out._target;
-        delete out._groupForPacking;
-      }
+      convertedWidgets.push(out);
       report.converted++;
       report.nodes.push({ id: w.id, type: w.type, action: 'converted', reason: '' });
     } else {
@@ -704,12 +1065,24 @@ function convert(input, options = {}) {
 
   // Other D2 config nodes (ui-theme, ui-link): an unregistered type stops Node-RED starting any flow, so one that no
   // remaining node references is removed + reported; a referenced one is kept + marked.
+  // Kept set is a fixpoint: a config node only another kept config node references is kept too (order-independent).
+  const refs = (n, id) =>
+    Object.entries(n).some(([k, v]) => k !== 'id' && (v === id || (Array.isArray(v) && v.includes(id))));
+  const passThrough = nodes.filter((n) => !/^ui[-_]/.test(n.type || ''));
+  const holders = [...output, ...otherDialect, ...passThrough];
+  const keptConfig = new Set();
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const o of otherD2) {
+      if (keptConfig.has(o.id)) continue;
+      if (holders.some((n) => refs(n, o.id)) || otherD2.some((c) => keptConfig.has(c.id) && refs(c, o.id))) {
+        keptConfig.add(o.id);
+        grew = true;
+      }
+    }
+  }
   for (const o of otherD2) {
-    const passThrough = nodes.filter((n) => !/^ui[-_]/.test(n.type || ''));
-    const referenced = [...output, ...otherDialect, ...passThrough].some((n) =>
-      Object.entries(n).some(([k, v]) => k !== 'id' && (v === o.id || (Array.isArray(v) && v.includes(o.id)))),
-    );
-    if (!referenced) {
+    if (!keptConfig.has(o.id)) {
       report.configRemoved++;
       report.nodes.push({ id: o.id, type: o.type, action: 'removed', reason: 'unreferenced config node' });
       continue;
@@ -848,6 +1221,7 @@ function emptyReport() {
 // Check if a D2 widget is in the S1 core convertible set
 function isConvertibleD2Core(w) {
   const t = w.type;
+  if (Object.hasOwn(D2_BREADTH, t)) return !D2_BREADTH[t].reason(w);
   if (t === 'ui-text') return checkValueRule(w);
   if (t === 'ui-markdown') return true;
   if (t === 'ui-button') {
@@ -856,17 +1230,18 @@ function isConvertibleD2Core(w) {
   }
   if (t === 'ui-chart') {
     const ct = w.chartType || 'line';
-    return ct === 'line' || ct === 'bar' || ct === 'pie' || ct === 'doughnut';
+    return ct === 'line' || ct === 'area' || ct === 'bar' || ct === 'pie' || ct === 'doughnut';
   }
   if (t === 'ui-gauge') {
     const gt = w.gtype || 'gauge-half';
-    return gt === 'gauge-half' || gt === 'gauge_half' || gt === 'gauge-34' || gt === 'gauge-tile';
+    return ['gauge-half', 'gauge_half', 'gauge-34', 'gauge-tile', 'gauge-tank', 'gauge-battery'].includes(gt);
   }
   return false;
 }
 
 function getUnconvertedReason(w) {
   const t = w.type;
+  if (Object.hasOwn(D2_BREADTH, t)) return D2_BREADTH[t].reason(w) || `D2 widget "${t}" could not be converted`;
   if (t === 'ui-text') return 'non-default value/valueType (requires payload+msg)';
   if (t === 'ui-chart') return `chartType "${w.chartType}" not in S1 core`;
   if (t === 'ui-gauge') return `gtype "${w.gtype}" not in S1 core`;
