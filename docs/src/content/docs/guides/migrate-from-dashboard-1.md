@@ -90,7 +90,7 @@ This is the one node with no replacement, because Tessera's protocol has no serv
 
 | `ui_ui_control` | Tessera |
 |---|---|
-| Switch the tab a browser shows | Not available. The browser chooses its page (`?page=<path>` when it opens, or the navigation) |
+| Switch the tab a browser shows | Not available. The browser chooses its page (open `/tessera/#/<page-path>` to land on a page, or use the navigation) |
 | Refresh the page | Not available |
 | Show, hide, enable or disable tabs | Page [roles](/tessera/guides/users-and-roles/) decide who sees a page, per user, not per message |
 | Show, hide, open or close groups | `msg.ui` on a widget, which every widget accepts |
