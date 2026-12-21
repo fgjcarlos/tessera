@@ -72,4 +72,4 @@ The option **Keep last value after restart** on each widget picks *Default (dash
 
 Large state, chart points and alarm lists above all, is written at most every few seconds, and a pending write is flushed when you deploy or stop Node-RED, so a fast feed does not keep the disk busy.
 
-Only the value that arrived as `msg.payload` persists: a `msg.ui` change is not saved, and a message with `_client.id` is never stored. Turning persistence off stops writing but does not clear what was stored: turn it back on and the last saved value comes back.
+Only the value that arrived as `msg.payload` persists: a `msg.ui` change is not saved, and a message with `_client.id` is never stored. Turning persistence off stops writing but does not clear what was stored: turn it back on and the last saved value comes back. Deleting the widget deletes its stored value; disabling it does not. A stored value that does not have the shape the widget writes is ignored, with a warning in the log.

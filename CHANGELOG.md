@@ -22,10 +22,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Changed
 
+- **The dashboard's WebSocket refuses pages of other sites**: any site open in an operator's browser could connect to a dashboard that browser reaches, read it and send its events. The page's host must now be the one in the request's `Host` or `X-Forwarded-Host`. **If your dashboard is behind a proxy that does not forward the host, it stays offline after the upgrade**: add `proxy_set_header Host $host;` (nginx) or list its address in `tessera: { allowedOrigins: ['https://hmi.example.com'] }` in `settings.js`; the log names the origin refused.
+- A message from a browser is limited to 5 MB (it was 100 MB); `tessera: { messageMaxSize: <bytes> }` in `settings.js` changes it. File uploads are not affected.
 - Saved page and block templates no longer store a `section` reference on the widgets inside a section: membership comes from where they sit, as everywhere else in the builder, which already ignored the stored one. Templates saved before still load (#185).
 
 ### Fixed
 
+- Notification: a dialog sent to one browser (`_client.id`) could be answered by another one that guessed its key. Keys are now random; a browser that reconnects can still answer the dialog it has open.
+- Kept values (#230): a widget or an alarm rules node deleted with a write pending no longer leaves its value in the context store (disabling it still keeps it); a stored value of the wrong shape is ignored with a warning instead of reaching every browser; a message without data (only `msg.ui`) no longer writes the unchanged value again.
 - Converter: D1 and D2 bar and pie charts no longer carry a `window` key. Only `tessera-chart` has a time window; `window` is not a bar or pie setting (the examples battery rejected it). The dropped `removeOlder` is reported as a lossy property (#310).
 - Builder: with **Gap: None** the grid guides keep a 1 px line between cells, so you still see where a drop or a resize lands (they drew one continuous tint). Only in edit mode; the dashboard is unchanged (#390).
 - Saved page and block templates record the dashboard's gap when it is **Tight** or **None** (`grid.gap`, optional; Normal is left out, so those files read as before in older versions) and convert with it when inserted into a dashboard with another grid (they were converted as if both gaps were Normal) (#390). Going back to an older version with such a template saved makes the saved-template library unreadable there until it is removed.

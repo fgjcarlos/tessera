@@ -2,6 +2,7 @@
 // Node set `tessera` (always on): the app (tessera-base), pages and notifications.
 // See nodes/lib/hub.js for the shared hub and widget factory.
 
+const { randomUUID } = require('node:crypto');
 const tessera = require('./lib/hub');
 
 // The grid (#74, #148): 4–48 columns, rows of 16–240 px, tablet 4–16 (0 = follow the desktop grid), phone 2–8.
@@ -252,7 +253,6 @@ module.exports = function (RED) {
     RED.nodes.createNode(this, config);
     const node = this;
     const open = new Map(); // key -> original msg, for dialogs awaiting an answer
-    let seq = 0;
 
     function text(payload) {
       if (payload === null || payload === undefined) return '';
@@ -275,7 +275,9 @@ module.exports = function (RED) {
       const ui = msg.ui && typeof msg.ui === 'object' ? msg.ui : {};
       const pickUi = (k, list, dflt) => pick(ui[k] !== undefined ? ui[k] : config[k], list, dflt);
       const kind = pickUi('kind', ['toast', 'dialog'], 'toast');
-      const key = `${node.id}:${++seq}`;
+      // Random: whoever knows the key can answer the dialog, so only the browsers it is sent to may know it. Not tied to
+      // `_client.id`, which changes when that browser reconnects with the dialog still open.
+      const key = `${node.id}:${randomUUID()}`;
       const note = {
         t: 'notify',
         id: node.id,

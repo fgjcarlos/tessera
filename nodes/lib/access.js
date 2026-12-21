@@ -153,4 +153,38 @@ const clientRef = (id, user) => (user ? { id, user: { name: user.name, roles: [.
 /** Whether a page's roles restrict it at all (listed roles, or set but naming none: nobody). */
 const restricts = (roles) => roles === NOBODY || roles.length > 0;
 
-module.exports = { identify, canSee, clientRef, pageRoles, restricts, toUser, DEFAULT_TIMEOUT_MS };
+const hostOf = (v) => {
+  try {
+    return new URL(v).hostname;
+  } catch {
+    return '';
+  }
+};
+
+/**
+ * May the page that opens this WebSocket do it? Browsers let any site open a socket to any host and always say which site
+ * it is (`Origin`), so without this a page open in an operator's browser could read and drive a dashboard it reaches.
+ * Allowed: no Origin (not a browser), the host the request was sent to (`Host`, or `X-Forwarded-Host` behind a proxy: a
+ * page cannot set either), or an origin in `settings.tessera.allowedOrigins` ('*' = any). Ports are not compared: a proxy
+ * often drops them from Host, and services on one host are the same site for a browser's cookies anyway.
+ */
+function originAllowed(req, settings) {
+  const h = (req && req.headers) || {};
+  if (h.origin === undefined) return true;
+  const allowed = names(settings && settings.tessera && settings.tessera.allowedOrigins);
+  if (allowed.includes('*') || allowed.some((o) => o.replace(/\/+$/, '').toLowerCase() === h.origin.toLowerCase()))
+    return true;
+  const from = hostOf(h.origin);
+  return !!from && [h.host, ...names(h['x-forwarded-host'])].some((v) => v && hostOf(`http://${v}`) === from);
+}
+
+module.exports = {
+  identify,
+  canSee,
+  clientRef,
+  originAllowed,
+  pageRoles,
+  restricts,
+  toUser,
+  DEFAULT_TIMEOUT_MS,
+};

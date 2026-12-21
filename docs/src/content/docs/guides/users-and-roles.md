@@ -111,6 +111,7 @@ location /tessera/ {
   proxy_set_header X-Forwarded-User   $user;
   proxy_set_header X-Forwarded-Groups $groups;
   proxy_pass http://127.0.0.1:1880;
+  proxy_set_header Host $host;                  # the dashboard checks it, see below
   proxy_http_version 1.1;                       # the dashboard's WebSocket
   proxy_set_header Upgrade $http_upgrade;
   proxy_set_header Connection "upgrade";
@@ -122,6 +123,19 @@ Check the header names your proxy version sends. The groups become the roles, so
 :::caution
 Turn `trustProxyHeaders` on **only** when Node-RED can be reached through the proxy and nowhere else (listen on `127.0.0.1`, or firewall the port) and the proxy **overwrites** those headers. Otherwise anyone can send `X-Forwarded-Groups: admin` and become an admin.
 :::
+
+## Which sites can open the dashboard's WebSocket
+
+A browser lets any web page open a WebSocket to any address it can reach, so Tessera refuses (`403`) a socket opened by a page of another site. A page is of the same site when its host is the one the request was sent to (the `Host` header, or `X-Forwarded-Host`); ports are not compared, and clients that are not browsers send no `Origin` and are not affected.
+
+Behind a proxy that does not forward the host the dashboard stays *offline* and the Node-RED log says which origin was refused. Forward it (`proxy_set_header Host $host;` in nginx) or list the address operators type:
+
+```js
+// settings.js
+tessera: { allowedOrigins: ['https://hmi.example.com'] }, // '*' accepts any site: no protection
+```
+
+A browser message is limited to 5 MB; change it with `tessera: { messageMaxSize: <bytes> }`. Uploaded files do not count, they have [their own limits](/tessera/components/file-input/).
 
 ## Recipe 3: the `tessera.auth` hook
 
