@@ -964,7 +964,7 @@ function convertD1Toast(node, pageId, report) {
   if (node.position === 'dialog') {
     out.kind = 'dialog';
     out.okLabel = node.ok || 'OK';
-    if (node.cancel) out.cancelLabel = node.cancel; // empty = Tessera's default
+    out.cancelLabel = node.cancel || ''; // empty hides the button; explicit so the editor does not fill in 'Cancel'
   } else {
     out.position = String(node.position ?? 'top right').replace(' ', '-');
   }

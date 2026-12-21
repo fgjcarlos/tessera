@@ -2990,12 +2990,12 @@ test('S3 toast: a non-numeric displayTime → 3 + loss', () => {
   assert.deepEqual(c.losses('ts'), [OFF_GRID, 'displayTime "soon" is not a number (using 3)']);
 });
 
-test('S3 toast: position dialog → kind dialog, ok → okLabel, cancel → cancelLabel (empty cancel → the default); no position', () => {
+test('S3 toast: position dialog → kind dialog, ok → okLabel, cancel → cancelLabel (empty cancel → empty label, no Cancel button); no position', () => {
   const n = conv1(toast({ position: 'dialog', ok: 'Yes', cancel: 'No' })).byId('ts');
   assert.deepEqual([n.kind, n.okLabel, n.cancelLabel, n.position], ['dialog', 'Yes', 'No', undefined]);
   noGrid1(n);
   const d = conv1(toast({ position: 'dialog', ok: '', cancel: '' })).byId('ts');
-  assert.deepEqual([d.kind, d.okLabel, d.cancelLabel], ['dialog', 'OK', undefined]);
+  assert.deepEqual([d.kind, d.okLabel, d.cancelLabel], ['dialog', 'OK', '']);
 });
 
 test('S3 toast: prompt (takes typed input) and unknown positions stay unconverted (no losses)', () => {
@@ -3110,4 +3110,63 @@ test('S3 table: identity and wires are kept (the table outputs row clicks); no d
   const n = c.byId('tb');
   assert.deepEqual([n.z, n.x, n.y, n.wires], ['z', 5, 6, [['tx']]]);
   assert.ok(c.byId('tx'));
+});
+
+// --- D1 real fixture (upstream node-red-dashboard defaults) ---
+test('d1-real: upstream-default D1 flow converts partially with a truthful report', () => {
+  const result = convert(loadFixture('d1-real.json'));
+  assert.equal(result.exitCode, 2);
+  const kept = Object.fromEntries(result.report.nodes.filter((n) => n.action === 'kept').map((n) => [n.id, n.type]));
+  assert.deepEqual(kept, {
+    d1_grp1: 'ui_group',
+    d1_grp2: 'ui_group',
+    d1_compass: 'ui_gauge',
+    d1_radar: 'ui_chart',
+    d1_tplg: 'ui_template',
+    d1_week: 'ui_text_input',
+    d1_prompt: 'ui_toast',
+  });
+  // Kept groups carry no marker (design amendment, as in D2); every kept widget does.
+  for (const id of Object.keys(kept).filter((k) => kept[k] !== 'ui_group')) {
+    assert.ok(
+      result.flows.find((n) => n.type === 'comment' && n.id.startsWith(`cvm_${id}`)),
+      `marker for ${id}`,
+    );
+  }
+  const expected = {
+    d1_base: 'tessera-base',
+    d1_home: 'tessera-page',
+    d1_text: 'tessera-text',
+    d1_gauge: 'tessera-gauge',
+    d1_donut: 'tessera-pie',
+    d1_wave: 'tessera-progress',
+    d1_chart: 'tessera-chart',
+    d1_hbar: 'tessera-bar',
+    d1_tpl: 'tessera-template',
+    d1_table: 'tessera-table',
+    d1_btn: 'tessera-button',
+    d1_switch: 'tessera-switch',
+    d1_slider: 'tessera-slider',
+    d1_num: 'tessera-input',
+    d1_tin: 'tessera-input',
+    d1_dd: 'tessera-dropdown',
+    d1_date: 'tessera-datetime',
+    d1_color: 'tessera-color',
+    d1_form: 'tessera-form',
+    d1_toast: 'tessera-notification',
+    d1_dialog: 'tessera-notification',
+  };
+  for (const [id, type] of Object.entries(expected)) {
+    assert.equal(result.flows.find((n) => n.id === id)?.type, type, id);
+  }
+  assert.equal(result.report.converted, Object.keys(expected).length, 'base and page count as converted, as in D2');
+  assert.equal(result.flows.find((n) => n.id === 'd1_base').theme, 'dark', 'theme-dark migrated');
+  assert.deepEqual(result.flows.find((n) => n.id === 'd1_func').wires, [['d1_text', 'd1_gauge', 'd1_chart']]);
+});
+
+test('d1-real without the unconvertible nodes converts fully (exit 0)', () => {
+  const drop = new Set(['d1_compass', 'd1_radar', 'd1_tplg', 'd1_week', 'd1_prompt']);
+  const result = convert(loadFixture('d1-real.json').filter((n) => !drop.has(n.id)));
+  assert.equal(result.exitCode, 0);
+  assert.ok(!result.flows.some((n) => /^ui[-_]/.test(n.type)), 'no Dashboard type left');
 });
