@@ -1,8 +1,9 @@
 'use strict';
 
 // Converter: Dashboard 1/2 flows.json → Tessera skeleton (#309).
-// Pure logic, no I/O. Slice S1: D2 core dialect only (ui-base, ui-page, ui-group,
-// ui-spacer, ui-text, ui-markdown, ui-button, ui-chart, ui-gauge).
+// Pure logic, no I/O. D2 dialect only: S1 core (ui-base, ui-page, ui-group, ui-spacer, ui-text, ui-markdown,
+// ui-button, ui-chart, ui-gauge) and S2 breadth (switch, slider, number/text input, dropdown, form, table,
+// notification, progress, gauge tank/battery, chart area).
 
 // --- Catalog sizes (target widget default [width, height]) ---
 // From ui/src/lib/catalog.js, verified at 84aebf3.
@@ -1041,28 +1042,12 @@ function convert(input, options = {}) {
         _idx: widgets.indexOf(w),
         _target: converted._target,
       };
-      // Copy group ref for geometry packing, will be removed after
-      if (groupsToDissolve.has(gid)) {
-        out._groupForPacking = gid;
-      } else {
-        // Group kept: widget stays in group, no geometry packing
-        out.g = gid;
-        out.group = gid;
-      }
+      // Every converted grid widget is packed on its page, whether its group is dissolved or kept (a kept group only
+      // holds the unconverted nodes; a Tessera widget with just g/group would not render).
+      out._groupForPacking = gid;
       Object.assign(out, converted);
       out.name = w.name || '';
-      if (groupsToDissolve.has(gid)) {
-        convertedWidgets.push(out);
-      } else {
-        // Widget in kept group: push directly, no geometry
-        output.push(out);
-        delete out._sourceWidth;
-        delete out._sourceHeight;
-        delete out._sourceOrder;
-        delete out._idx;
-        delete out._target;
-        delete out._groupForPacking;
-      }
+      convertedWidgets.push(out);
       report.converted++;
       report.nodes.push({ id: w.id, type: w.type, action: 'converted', reason: '' });
     } else {

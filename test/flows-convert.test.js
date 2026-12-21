@@ -1684,3 +1684,67 @@ test('S2 chart (preserved): bar/pie/doughnut still convert', () => {
   );
   assert.deepEqual([c.byId('cp').donut, c.byId('cd').donut], [false, true]);
 });
+
+// --- T7: converted widgets inside a KEPT group render (page + geometry) ---
+test('S2 T7: a converted widget in a kept group gets page + packed geometry, no g/group', () => {
+  const c = conv(
+    { id: 'sw', type: 'ui-switch', onvalue: 'ON', onvalueType: 'str' },
+    { id: 'sl', type: 'ui-slider', outs: 'end', wires: [['dbg']] },
+    { id: 'tx', type: 'ui-text', value: 'payload', valueType: 'msg' },
+  );
+  assert.ok(c.byId('g'), 'group kept: the custom switch stays');
+  assert.equal(c.byId('g').type, 'ui-group');
+  assert.equal(c.byId('sw').type, 'ui-switch');
+  for (const id of ['sl', 'tx']) {
+    const n = c.byId(id);
+    assert.ok(n.type.startsWith('tessera-'), id);
+    assertGridGeometry(n);
+  }
+  assert.deepEqual(c.byId('sl').wires, [['dbg']]);
+  const [a, b] = [c.byId('sl'), c.byId('tx')];
+  assert.ok(
+    a.col + a.width <= b.col || b.col + b.width <= a.col || a.row + a.height <= b.row || b.row + b.height <= a.row,
+    'no overlap',
+  );
+  assert.equal(c.result.exitCode, 2);
+  assert.equal(c.result.report.converted, 4, 'base + page + 2 widgets');
+});
+
+test('S2 T7: kept-group widgets are packed per page with dissolved-group ones (no overlaps, reading order)', () => {
+  const flow = d2Flow(
+    { id: 'sw', type: 'ui-switch', onvalue: 'ON', onvalueType: 'str', g: 'g' },
+    { id: 'sl', type: 'ui-slider', g: 'g' },
+    { id: 'tx', type: 'ui-text', value: 'payload', valueType: 'msg', g: 'g2' },
+  );
+  flow.splice(3, 0, { id: 'g2', type: 'ui-group', page: 'p', width: 12, order: 2 });
+  flow[2].width = 6;
+  const result = convert(flow, { from: 'd2' });
+  const ws = ['sl', 'tx'].map((id) => result.flows.find((n) => n.id === id));
+  assert.ok(
+    result.flows.find((n) => n.id === 'g'),
+    'g kept',
+  );
+  assert.equal(
+    result.flows.find((n) => n.id === 'g2'),
+    undefined,
+    'g2 dissolved',
+  );
+  for (const w of ws) assert.equal(w.page, 'p');
+  assert.ok(ws[0].row < ws[1].row || ws[0].col < ws[1].col);
+  assert.deepEqual(
+    ws.map((w) => w.order),
+    [0, 1],
+  );
+});
+
+test('S2 T7: output stays deterministic and report counts match with a kept group', () => {
+  const widgets = [
+    { id: 'sw', type: 'ui-switch', onvalue: 'ON', onvalueType: 'str' },
+    { id: 'sl', type: 'ui-slider' },
+  ];
+  const a = JSON.stringify(convert(d2Flow(...widgets), { from: 'd2' }));
+  const b = JSON.stringify(convert(d2Flow(...widgets), { from: 'd2' }));
+  assert.equal(a, b);
+  const r = convert(d2Flow(...widgets), { from: 'd2' }).report;
+  assert.equal(r.converted, r.nodes.filter((n) => n.action === 'converted').length);
+});
