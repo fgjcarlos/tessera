@@ -3754,6 +3754,21 @@ test('d2-tail with --sections frames each dissolved named group, and only those'
   assert.deepEqual(sections.map((s) => s.label).sort(), ['Files', 'Mode']);
 });
 
+// --- The shipped D1 demo: the before/after pair of #310 (docs/public/flows/d1-demo.json) ---
+test('the D1 demo example converts fully: exit 0, no D1 node left, ids and wires kept', () => {
+  const before = JSON.parse(
+    fs.readFileSync(path.join(__dirname, '..', 'docs', 'public', 'flows', 'd1-demo.json'), 'utf8'),
+  );
+  const result = convert(before, { from: 'd1' });
+  assert.equal(result.exitCode, 0, 'every node of the demo must convert');
+  assert.ok(!result.flows.some((n) => n.type.startsWith('ui_')), 'a D1 node survived the conversion');
+  const beforeIds = new Set(before.map((n) => n.id));
+  for (const n of result.flows)
+    assert.ok(beforeIds.has(n.id) || n.type === 'comment', `unexpected new id ${n.id} (${n.type})`);
+  for (const n of before)
+    if (n.wires?.length) assert.deepEqual(result.flows.find((m) => m.id === n.id)?.wires, n.wires, `wires of ${n.id}`);
+});
+
 // --- bar and pie have no time window: only tessera-chart has a `window` default (surfaced by #310) ---
 test('D1 chart bar/pie: no window key, removeOlder reported as loss; line keeps its window', () => {
   const c = conv1(

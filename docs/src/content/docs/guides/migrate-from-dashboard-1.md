@@ -112,6 +112,10 @@ To do this for every tab at once, run the [converter](/tessera/guides/convert-da
 
 ![The Tessera tab in the Node-RED editor sidebar: the dashboard with its pages, each with an Edit layout button, an open-dashboard button and a menu](/tessera/img/editor-sidebar.jpg)
 
+## A complete case
+
+The example **Migrated Dashboard 1** (*Import → Examples → 07 Migration*) is this guide's recipe applied to a whole flow: the classic D1 demo, converted with the [converter](/tessera/guides/convert-dashboard-flow/) and cleaned up in the builder. Download the **before** flow ([d1-demo.json](/tessera/flows/d1-demo.json)), run the converter on it, and compare both side by side. The example's comment and its kept *Tessera converter report* list what changed and what was fixed by hand.
+
 ## Theming
 
 D1's *Site* and *Theme* tabs become settings on the `tessera-base` node, in the builder under **Dashboard settings → Appearance** ([Theming](/tessera/concepts/theming/)):

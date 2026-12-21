@@ -93,3 +93,7 @@ The skeleton places every widget in a 12-column grid, in group order. Open the b
 5. **Replace or remove** every kept node, then uninstall the old dashboard package when nothing uses it.
 
 For what each node becomes and where the two differ on purpose, see [Migrate from Dashboard 1](/tessera/guides/migrate-from-dashboard-1/) and [Migrate from Dashboard 2](/tessera/guides/migrate-from-dashboard-2/).
+
+:::tip[See a complete case]
+The example **Migrated Dashboard 1** (*Import → Examples → 07 Migration*) is the classic D1 demo converted with this command and cleaned up in the builder. Its [before flow](/tessera/flows/d1-demo.json) is a download: convert it yourself and compare. See [Migrate from Dashboard 1 → A complete case](/tessera/guides/migrate-from-dashboard-1/#a-complete-case).
+:::
