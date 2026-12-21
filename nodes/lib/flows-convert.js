@@ -1,9 +1,10 @@
 'use strict';
 
 // Converter: Dashboard 1/2 flows.json → Tessera skeleton (#309).
-// Pure logic, no I/O. D2 dialect only: S1 core (ui-base, ui-page, ui-group, ui-spacer, ui-text, ui-markdown,
-// ui-button, ui-chart, ui-gauge) and S2 breadth (switch, slider, number/text input, dropdown, form, table,
-// notification, progress, gauge tank/battery, chart area).
+// Pure logic, no I/O. D2: S1 core (ui-base, ui-page, ui-group, ui-spacer, ui-text, ui-markdown, ui-button, ui-chart,
+// ui-gauge) and S2 breadth (switch, slider, number/text input, dropdown, form, table, notification, progress, gauge
+// tank/battery, chart area). D1 (S3, #400): ui_base/ui_tab/ui_group/ui_spacer and the D1_WIDGETS table, on the same
+// engine; the per-dialect differences are in DIALECTS.
 
 // --- Catalog sizes (target widget default [width, height]) ---
 // From ui/src/lib/catalog.js, verified at 84aebf3.
@@ -25,6 +26,34 @@ const CATALOG_SIZE = {
   form: [6, 4],
   table: [12, 4],
   progressV: [2, 3], // vertical progress (tank/battery), catalog.js
+  template: [6, 3],
+};
+
+// Per-dialect node types and geometry. `rowScale`: Tessera rows per source height unit (D1 rows are 48 px, Tessera's
+// 104 px; D2's pixel row height is unverified, so it stays 1:1).
+const DIALECTS = {
+  d1: {
+    base: 'ui_base',
+    page: 'ui_tab',
+    group: 'ui_group',
+    spacer: 'ui_spacer',
+    widget: /^ui_/,
+    other: /^ui-/,
+    otherName: 'd2',
+    groupPage: 'tab',
+    rowScale: 48 / 104,
+  },
+  d2: {
+    base: 'ui-base',
+    page: 'ui-page',
+    group: 'ui-group',
+    spacer: 'ui-spacer',
+    widget: /^ui-/,
+    other: /^ui_/,
+    otherName: 'd1',
+    groupPage: 'page',
+    rowScale: 1,
+  },
 };
 
 // --- Dialect detection ---
@@ -80,9 +109,9 @@ function cloneDeep(x) {
 
 // --- Geometry packing ---
 // Groups sorted by order; widgets within group sorted by order.
-// Target grid: 12 columns, rowHeight 104 px. D2: 1:1 height map (approximation).
+// Target grid: 12 columns, rowHeight 104 px. Heights: `rowScale` per dialect (D1 48/104, D2 1:1 approximation).
 // FIX: -1 or missing order sorts LAST (note §3.4 line 69).
-function packPage(groups, widgetsByGroup, catalogSize) {
+function packPage(groups, widgetsByGroup, catalogSize, rowScale = 1) {
   const placed = [];
   let cursorCol = 0;
   let cursorRow = 0;
@@ -130,7 +159,7 @@ function packPage(groups, widgetsByGroup, catalogSize) {
         ww = gw; // auto = group width
       }
       if (w._sourceHeight > 0) {
-        wh = Math.max(1, Math.round(w._sourceHeight));
+        wh = Math.max(1, Math.round(w._sourceHeight * rowScale));
       } else {
         wh = target[1];
       }
@@ -306,6 +335,18 @@ function convertD2Button(node, pageId, report) {
   };
 }
 
+// removeOlder × removeOlderUnit (a seconds multiplier string) → window seconds; absent = default 300; not numeric =
+// default + loss. Same in both dialects.
+function chartWindow(node, report) {
+  if (node.removeOlder && node.removeOlderUnit) {
+    const count = Number(node.removeOlder);
+    const unitSeconds = Number(node.removeOlderUnit);
+    if (Number.isFinite(count) && Number.isFinite(unitSeconds) && unitSeconds > 0) return count * unitSeconds;
+    report.losses.push({ id: node.id, what: 'removeOlder/unit not numeric, using default window' });
+  }
+  return 300;
+}
+
 function convertD2Chart(node, pageId, report) {
   const chartType = node.chartType || 'line';
   let target;
@@ -323,17 +364,7 @@ function convertD2Chart(node, pageId, report) {
   } else {
     return null; // scatter/histogram: unconverted
   }
-  // FIX: removeOlderUnit is numeric string (seconds), not word
-  let window = 300;
-  if (node.removeOlder && node.removeOlderUnit) {
-    const count = Number(node.removeOlder);
-    const unitSeconds = Number(node.removeOlderUnit);
-    if (Number.isFinite(count) && Number.isFinite(unitSeconds) && unitSeconds > 0) {
-      window = count * unitSeconds;
-    } else {
-      report.losses.push({ id: node.id, what: 'removeOlder/unit not numeric, using default window' });
-    }
-  }
+  const window = chartWindow(node, report);
   if (chartType === 'area') report.losses.push({ id: node.id, what: 'area reported as line' });
   // Tessera plots `tags`; it has no series-by-topic (399-mapping.md, correction 5). Upstream default category: 'topic'.
   report.losses.push({
@@ -719,10 +750,296 @@ const D2_BREADTH = {
   'ui-notification': { reason: notificationReason, convert: convertD2Notification, offGrid: true },
 };
 
-// Dispatch for the breadth widgets: null when unconvertible (nothing recorded).
-function convertD2Breadth(node, pageId, report) {
-  const e = D2_BREADTH[node.type];
+// --- D1 widgets (S3, #400; field map in odd/tasks/400-mapping.md) ---
+const D1_TEXT_ALIGN = { 'row-center': 'center', 'col-center': 'center', 'row-right': 'right' };
+
+function convertD1Text(node, pageId, report) {
+  const { value: format, losses } = rewriteFormat(node.format);
+  for (const l of losses) loss(report, node, l);
+  if (node.color) loss(report, node, 'color not migrated (token-only)');
+  if (isOn(node.style)) loss(report, node, 'style not migrated');
+  if (node.font) loss(report, node, 'font not migrated');
+  const fs = numOr(node.fontSize, 16);
+  return {
+    type: 'tessera-text',
+    page: pageId,
+    label: node.label || node.name || '',
+    format,
+    markdown: false,
+    align: D1_TEXT_ALIGN[node.layout] || 'left',
+    size: fs >= 24 ? 'lg' : fs <= 12 ? 'sm' : 'md',
+    _target: 'text',
+  };
+}
+
+const D1_GAUGE_COLORS = '#00b500,#e6e600,#ca3838'; // upstream default sector colours, green → yellow → red
+const D1_GAUGE_TARGETS = { gage: 'gauge', donut: 'pie', wave: 'progress' };
+
+function d1GaugeReason(node) {
+  const gtype = node.gtype || 'gage';
+  if (gtype === 'compass') return 'compass gauge has no Tessera equivalent';
+  return Object.hasOwn(D1_GAUGE_TARGETS, gtype) ? null : `gtype "${gtype}" has no Tessera widget`;
+}
+
+function convertD1Gauge(node, pageId, report) {
+  const gtype = node.gtype || 'gage';
+  const out = {
+    type: `tessera-${D1_GAUGE_TARGETS[gtype]}`,
+    page: pageId,
+    label: node.title || node.name || '',
+    unit: node.label || '',
+  };
+  if (node.format && node.format !== '{{value}}') loss(report, node, 'format not migrated');
+  const colors = Array.isArray(node.colors) ? node.colors.join(',').toLowerCase() : D1_GAUGE_COLORS;
+  if (colors !== D1_GAUGE_COLORS) loss(report, node, 'sector colours not migrated (Tessera zones use fixed colours)');
+  const [seg1, seg2] = [numOr(node.seg1, null), numOr(node.seg2, null)];
+  if (gtype === 'gage') {
+    Object.assign(out, { min: numOr(node.min, 0), max: numOr(node.max, 10), _target: 'gauge' });
+    if (seg1 !== null) out.warn = seg1;
+    if (seg2 !== null) out.alarm = seg2;
+  } else {
+    if (gtype === 'donut') {
+      Object.assign(out, { donut: true, _target: 'pie' });
+      loss(report, node, 'donut gauge shown as a pie: min/max not migrated');
+    } else {
+      Object.assign(out, { min: numOr(node.min, 0), max: numOr(node.max, 10), orientation: 'vertical' });
+      out._target = 'progressV';
+    }
+    if (seg1 !== null || seg2 !== null) loss(report, node, 'sectors (seg1/seg2) not migrated');
+  }
+  return out;
+}
+
+// upstream chartType → [target, extra fields]; radar and polar-area have no Tessera chart
+const D1_CHARTS = {
+  line: ['chart', {}],
+  bar: ['bar', {}],
+  horizontalBar: ['bar', { orientation: 'horizontal' }],
+  pie: ['pie', { donut: false }],
+};
+const d1ChartReason = (node) => {
+  const t = node.chartType || 'line';
+  return Object.hasOwn(D1_CHARTS, t) ? null : `chartType "${t}" has no Tessera widget`;
+};
+
+function convertD1Chart(node, pageId, report) {
+  const [target, extra] = D1_CHARTS[node.chartType || 'line'];
+  if (isOn(node.legend)) loss(report, node, 'legend not migrated');
+  if (node.xformat && node.xformat !== 'HH:mm:ss') loss(report, node, `xformat "${node.xformat}" not migrated`);
+  if (node.interpolate && node.interpolate !== 'linear') {
+    loss(report, node, `interpolate "${node.interpolate}" not migrated`);
+  }
+  const set = (v) => v !== undefined && v !== null && v !== '';
+  if (set(node.ymin) || set(node.ymax)) loss(report, node, 'ymin/ymax not migrated');
+  return {
+    type: `tessera-${target}`,
+    page: pageId,
+    label: node.label || node.name || '',
+    window: chartWindow(node, report),
+    ...extra,
+    _target: target,
+  };
+}
+
+// Only the local scope converts: a global template is injected site-wide, outside any widget.
+const d1TemplateReason = (node) =>
+  node.templateScope === 'global'
+    ? 'global-scope template (injected into the whole page, outside any widget) cannot be converted; move its CSS to the dashboard Custom CSS setting'
+    : null;
+
+function convertD1Template(node, pageId, report) {
+  loss(report, node, 'AngularJS markup must be rewritten by hand');
+  if (isOn(node.fwdInMessages)) {
+    loss(report, node, 'fwdInMessages not migrated (Tessera templates send their own messages)');
+  }
+  return { type: 'tessera-template', page: pageId, template: node.format || '', format: 'html', _target: 'template' };
+}
+
+// --- D1 controls (T3). The D2 converters are reused where D1 has the same fields. ---
+const d1ButtonReason = (node) =>
+  UNSUPPORTED_TYPED.includes(node.payloadType) ? `unsupported payloadType "${node.payloadType}"` : badTopicType(node);
+
+function convertD1Button(node, pageId, report) {
+  const topic = d2Topic(node, report); // D1's default topic is msg.topic: reported, not copied
+  const { value: uiIcon, losses } = mapIcon(node.icon);
+  for (const l of losses) loss(report, node, l);
+  if (node.color || node.bgcolor) loss(report, node, 'colours not migrated (token-only)');
+  if (isOn(node.passthru)) loss(report, node, 'passthru not migrated');
+  if (node.tooltip) loss(report, node, 'tooltip not migrated');
+  return {
+    type: 'tessera-button',
+    page: pageId,
+    label: node.label || node.name || '',
+    payload: node.payload ?? '',
+    payloadType: node.payloadType || 'str',
+    topic,
+    uiIcon,
+    _target: 'button',
+  };
+}
+
+function convertD1Numeric(node, pageId, report) {
+  const common = d2Common(node, pageId, report, 'input');
+  if (isOn(node.wrap)) loss(report, node, 'wrap not migrated');
+  if (node.format && node.format !== '{{value}}') loss(report, node, 'format not migrated');
+  return {
+    type: 'tessera-input',
+    ...common,
+    mode: 'number',
+    min: numOr(node.min, 0),
+    max: numOr(node.max, 10),
+    step: numOr(node.step, 1),
+    sendOn: 'enter',
+  };
+}
+
+// D1 has no sendOnDelay: its `delay` (ms) is the send-while-typing trigger, which the shared D2 report covers.
+const convertD1TextInput = (node, pageId, report) =>
+  convertD2TextInput({ ...node, sendOnDelay: numOr(node.delay, 0) > 0 }, pageId, report);
+
+const convertD1Dropdown = (node, pageId, report) => ({
+  ...convertD2Dropdown(node, pageId, report),
+  placeholder: node.place ?? '',
+});
+
+function convertD1DatePicker(node, pageId, report) {
+  const common = d2Common(node, pageId, report, 'datetime');
+  loss(report, node, 'output is epoch milliseconds in D1; Tessera sends YYYY-MM-DD (msg.timestamp carries the number)');
+  return { type: 'tessera-datetime', ...common, mode: 'date' };
+}
+
+function convertD1Colour(node, pageId, report) {
+  const common = d2Common(node, pageId, report, 'color');
+  if (node.outformat === 'object') {
+    loss(report, node, 'outformat "object" not migrated (Tessera sends a #rrggbb string)');
+  }
+  if (node.format && node.format !== 'hex') {
+    loss(report, node, `format "${node.format}" not migrated (Tessera sends #rrggbb)`);
+  }
+  return { type: 'tessera-color', ...common };
+}
+
+// --- D1 form, toast and table (T4) ---
+// D1 form fields are keyed by `value` (D2: `key`), and an empty formValue entry is a placeholder, not a default.
+const d1FormAsD2 = (node) => ({
+  ...node,
+  options: (Array.isArray(node.options) ? node.options : []).map((f) =>
+    f && typeof f === 'object' ? { ...f, key: f.value } : f,
+  ),
+  formValue: Object.fromEntries(
+    Object.entries(node.formValue && typeof node.formValue === 'object' ? node.formValue : {}).filter(
+      ([, v]) => v !== '',
+    ),
+  ),
+});
+
+// A D1 form has no dropdown field type (D2's would need its own choices list).
+function d1FormReason(node) {
+  const opts = Array.isArray(node.options) ? node.options : [];
+  const dd = opts.find((f) => f && f.type === 'dropdown');
+  if (dd) return `form field "${dd.value}" type "dropdown" has no Tessera field type`;
+  return formReason(d1FormAsD2(node));
+}
+
+const D1_TOAST_CORNERS = ['top right', 'top left', 'bottom right', 'bottom left'];
+
+function d1ToastReason(node) {
+  const pos = node.position ?? 'top right';
+  if (pos === 'prompt') return 'prompt dialog (takes typed input) has no Tessera equivalent';
+  return pos === 'dialog' || D1_TOAST_CORNERS.includes(pos) ? null : `position "${pos}" has no Tessera equivalent`;
+}
+
+function convertD1Toast(node, pageId, report) {
+  loss(report, node, 'off-grid: the notification has no page/placement in Tessera (it is global)');
+  if (node.displayTime !== undefined && node.displayTime !== '' && !Number.isFinite(Number(node.displayTime))) {
+    loss(report, node, `displayTime "${node.displayTime}" is not a number (using 3)`);
+  }
+  if (node.highlight) loss(report, node, 'highlight colour not migrated');
+  if (isOn(node.raw)) loss(report, node, 'raw HTML not migrated');
+  if (node.sendall === false || node.sendall === 'false') {
+    loss(report, node, 'sendall false (only the originating client): use msg._client');
+  }
+  if (node.topic) loss(report, node, 'topic (toast title) not migrated');
+  const out = { type: 'tessera-notification', kind: 'toast', timeout: Math.max(0, numOr(node.displayTime, 3)) };
+  if (node.position === 'dialog') {
+    out.kind = 'dialog';
+    out.okLabel = node.ok || 'OK';
+    out.cancelLabel = node.cancel || ''; // empty hides the button; explicit so the editor does not fill in 'Cancel'
+  } else {
+    out.position = String(node.position ?? 'top right').replace(' ', '-');
+  }
+  return out;
+}
+
+// Tabulator formatters have no Tessera counterpart (its formats are text, number, date, badge): only plaintext is exact.
+function convertD1Table(node, pageId, report) {
+  const columns = [];
+  for (const c of Array.isArray(node.columns) ? node.columns : []) {
+    const key = c && typeof c.field === 'string' ? c.field.trim() : '';
+    if (!key) {
+      loss(report, node, `column "${(c && c.title) || ''}" without a field dropped`);
+      continue;
+    }
+    const col = { key, title: c.title ? String(c.title) : key };
+    if (c.formatter && c.formatter !== 'plaintext') {
+      loss(report, node, `column "${key}": formatter "${c.formatter}" not migrated (shown as text)`);
+    }
+    if (ALIGNS.includes(c.align)) col.align = c.align;
+    else if (c.align) loss(report, node, `column "${key}": align "${c.align}" not migrated`);
+    const w = Number(c.width);
+    if (Number.isFinite(w) && w > 0 && c.width !== '') col.width = w;
+    else if (c.width !== undefined && c.width !== '')
+      loss(report, node, `column "${key}": width "${c.width}" not migrated`);
+    columns.push(col);
+  }
+  return {
+    type: 'tessera-table',
+    page: pageId,
+    label: node.label || node.name || '',
+    columns,
+    mode: 'replace',
+    maxRows: 500,
+    clickable: isOn(node.cts) || numOr(node.outputs, 0) > 0,
+    _target: 'table',
+  };
+}
+
+// Same shape as D2_BREADTH: `reason(node)` null = convertible; `offGrid` = no page/geometry.
+const D1_WIDGETS = {
+  ui_text: { reason: () => null, convert: convertD1Text },
+  ui_gauge: { reason: d1GaugeReason, convert: convertD1Gauge },
+  ui_chart: { reason: d1ChartReason, convert: convertD1Chart },
+  ui_template: { reason: d1TemplateReason, convert: convertD1Template },
+  ui_button: { reason: d1ButtonReason, convert: convertD1Button },
+  ui_switch: { reason: switchReason, convert: convertD2Switch },
+  ui_slider: { reason: badTopicType, convert: convertD2Slider },
+  ui_numeric: { reason: badTopicType, convert: convertD1Numeric },
+  ui_text_input: { reason: textInputReason, convert: convertD1TextInput },
+  ui_dropdown: { reason: dropdownReason, convert: convertD1Dropdown },
+  ui_date_picker: { reason: badTopicType, convert: convertD1DatePicker },
+  ui_colour_picker: { reason: badTopicType, convert: convertD1Colour },
+  ui_form: { reason: d1FormReason, convert: (node, pageId, report) => convertD2Form(d1FormAsD2(node), pageId, report) },
+  ui_toast: { reason: d1ToastReason, convert: convertD1Toast, offGrid: true },
+  ui_table: { reason: () => null, convert: convertD1Table },
+};
+
+// Widget table entry of either dialect (their type names never collide).
+const tableEntry = (t) =>
+  Object.hasOwn(D1_WIDGETS, t) ? D1_WIDGETS[t] : Object.hasOwn(D2_BREADTH, t) ? D2_BREADTH[t] : undefined;
+
+// Dispatch for the table widgets: null when unconvertible (nothing recorded).
+function convertFromTable(node, pageId, report) {
+  const e = tableEntry(node.type);
   return e && !e.reason(node) ? e.convert(node, pageId, report) : null;
+}
+
+// ui_base theme (D-3): dark/light as such, unset = D1's light default, anything else light + loss.
+function d1Theme(b, report) {
+  const name = b.theme && b.theme.name;
+  if (name === 'dark' || name === 'theme-dark') return 'dark';
+  if (!name || name === 'light' || name === 'theme-light') return 'light';
+  loss(report, b, `theme "${name}" not migrated (using light)`);
+  return 'light';
 }
 
 // --- Main conversion ---
@@ -759,16 +1076,12 @@ function convert(input, options = {}) {
   }
 
   const dialect = from === 'auto' ? detected : from;
-  if (dialect !== 'd2') {
-    return {
-      flows: null,
-      report,
-      exitCode: 1,
-      error: `dialect "${dialect}" not implemented in this slice (S1: d2 only; d1 in S3)`,
-    };
+  if (!Object.hasOwn(DIALECTS, dialect)) {
+    return { flows: null, report, exitCode: 1, error: `unknown dialect "${dialect}" (use auto, d1 or d2)` };
   }
+  const dlg = DIALECTS[dialect];
+  const d1 = dialect === 'd1';
 
-  // S1: D2 core only
   const output = [];
   const existingIds = new Set(nodes.map((n) => n.id).filter(Boolean));
   const commentIds = new Set();
@@ -783,14 +1096,14 @@ function convert(input, options = {}) {
     return id;
   }
 
-  // Collect D2 nodes by role
+  // Collect the dialect's nodes by role
   const bases = [];
   const pages = [];
   const groups = [];
   const widgets = [];
   const spacers = [];
   const otherD2 = []; // ui-theme, ui-link
-  const otherDialect = []; // D1 nodes when --from d2
+  const otherDialect = []; // the other dialect's nodes
 
   for (const n of nodes) {
     const t = n.type;
@@ -798,13 +1111,13 @@ function convert(input, options = {}) {
       // FIX: pass through typeless nodes (note §3.2 byte-identical)
       continue; // will be handled in pass-through
     }
-    if (t === 'ui-base') bases.push(n);
-    else if (t === 'ui-page') pages.push(n);
-    else if (t === 'ui-group') groups.push(n);
-    else if (t === 'ui-spacer') spacers.push(n);
-    else if (t === 'ui-theme' || t === 'ui-link') otherD2.push(n);
-    else if (/^ui-/.test(t)) widgets.push(n);
-    else if (/^ui_/.test(t)) otherDialect.push(n); // D1 nodes under --from d2
+    if (t === dlg.base) bases.push(n);
+    else if (t === dlg.page) pages.push(n);
+    else if (t === dlg.group) groups.push(n);
+    else if (t === dlg.spacer) spacers.push(n);
+    else if (!d1 && (t === 'ui-theme' || t === 'ui-link')) otherD2.push(n);
+    else if (dlg.widget.test(t)) widgets.push(n);
+    else if (dlg.other.test(t)) otherDialect.push(n);
   }
 
   // Spacers: removed + reported
@@ -823,17 +1136,17 @@ function convert(input, options = {}) {
     output.push({
       id: b.id,
       type: 'tessera-base',
-      title: b.name || title,
+      title: (d1 ? b.site && b.site.name : b.name) || title,
       path,
-      theme: 'dark',
+      theme: d1 ? d1Theme(b, report) : 'dark',
       nav: 'topbar',
       gridCols: 12,
       rowHeight: 104,
     });
     report.baseConverted = 1;
     report.converted++;
-    report.nodes.push({ id: b.id, type: 'ui-base', action: 'converted', reason: '' });
-    if (b.theme || b.style) {
+    report.nodes.push({ id: b.id, type: b.type, action: 'converted', reason: '' });
+    if (!d1 && (b.theme || b.style)) {
       report.losses.push({ id: b.id, what: 'theme/style not migrated (defaults to dark)' });
     }
     // FIX: duplicate bases kept + marked + reported
@@ -854,7 +1167,7 @@ function convert(input, options = {}) {
         wires: [],
       });
       report.keptUnconverted++;
-      report.nodes.push({ id: dup.id, type: 'ui-base', action: 'kept', reason: 'duplicate base' });
+      report.nodes.push({ id: dup.id, type: dup.type, action: 'kept', reason: 'duplicate base' });
     }
   } else {
     baseId = uniqueCommentId('cvb_base');
@@ -864,7 +1177,7 @@ function convert(input, options = {}) {
       type: 'tessera-base',
       title,
       path,
-      theme: 'dark',
+      theme: d1 ? 'light' : 'dark', // D1's default theme is light
       nav: 'topbar',
       gridCols: 12,
       rowHeight: 104,
@@ -907,10 +1220,14 @@ function convert(input, options = {}) {
     if (p.theme) {
       report.losses.push({ id: p.id, what: 'page theme ref dropped' });
     }
+    if (d1) {
+      if (p.icon) loss(report, p, `icon "${p.icon}" not migrated`);
+      if (isOn(p.hidden) || isOn(p.disabled)) loss(report, p, 'hidden/disabled not migrated');
+    }
     output.push(pageNode);
     report.pagesGenerated++;
     report.converted++;
-    report.nodes.push({ id: p.id, type: 'ui-page', action: 'converted', reason: '' });
+    report.nodes.push({ id: p.id, type: p.type, action: 'converted', reason: '' });
   }
 
   // Groups: DESIGN AMENDMENT — dissolve only if ALL widgets convert
@@ -930,11 +1247,20 @@ function convert(input, options = {}) {
   const groupsToKeep = new Set();
   for (const g of groups) {
     const wg = groupWidgets.get(g.id) || [];
-    const allConvertible = wg.every((w) => isConvertibleD2Core(w));
+    const allConvertible = wg.every((w) => isConvertible(w));
     if (allConvertible) {
       groupsToDissolve.add(g.id);
     } else {
       groupsToKeep.add(g.id);
+    }
+  }
+
+  // D1 group losses (D-1, D-5): over-wide groups are clamped, hidden/disabled/title flags are not migrated
+  if (d1) {
+    for (const g of groups) {
+      if (Number(g.width) > 12) loss(report, g, `group width ${Number(g.width)} clamped to 12`);
+      if (g.disp === false || g.disp === 'false') loss(report, g, 'group title hidden');
+      if (isOn(g.hidden) || isOn(g.disabled)) loss(report, g, 'hidden/disabled not migrated');
     }
   }
 
@@ -943,7 +1269,7 @@ function convert(input, options = {}) {
     if (groupsToDissolve.has(g.id)) {
       const wg = groupWidgets.get(g.id) || [];
       report.groupsDissolved++;
-      report.nodes.push({ id: g.id, type: 'ui-group', action: 'dissolved', reason: `${wg.length} widgets` });
+      report.nodes.push({ id: g.id, type: g.type, action: 'dissolved', reason: `${wg.length} widgets` });
       if (g.height) {
         report.losses.push({ id: g.id, what: 'group height ignored' });
       }
@@ -952,7 +1278,7 @@ function convert(input, options = {}) {
       output.push(cloneDeep(g));
       report.nodes.push({
         id: g.id,
-        type: 'ui-group',
+        type: g.type,
         action: 'kept',
         reason: 'group kept: referenced by unconverted nodes',
       });
@@ -963,17 +1289,19 @@ function convert(input, options = {}) {
   // Map group → page
   const groupToPage = new Map();
   for (const g of groups) {
-    groupToPage.set(g.id, pageMap.get(g.page));
+    groupToPage.set(g.id, pageMap.get(g[dlg.groupPage]));
   }
 
-  // Widgets: convert D2 core subset
+  // Widgets
   const convertedWidgets = [];
   for (const w of widgets) {
     const gid = w.g || w.group;
-    const offGrid = Boolean(D2_BREADTH[w.type] && D2_BREADTH[w.type].offGrid);
+    const offGrid = Boolean(tableEntry(w.type) && tableEntry(w.type).offGrid);
     const pageId = groupToPage.get(gid);
     if (!pageId && !offGrid) {
-      // Widget's group not found → keep + mark
+      // Widget's group not found → keep + mark. A D1 node that cannot convert anyway (ui_ui_control, ui_event…)
+      // has no group: say why it is kept instead.
+      const noGroupReason = d1 && !isConvertible(w) ? getUnconvertedReason(w) : 'group not found';
       output.push(cloneDeep(w));
       const cid = uniqueCommentId(`cvm_${w.id}`);
       output.push({
@@ -981,13 +1309,13 @@ function convert(input, options = {}) {
         type: 'comment',
         z: w.z,
         name: `NOT CONVERTED: ${w.type} (${w.name || w.label || ''})`,
-        info: `group "${gid}" not found\nOriginal node kept unchanged. See the Tessera converter report on this tab.`,
+        info: `${d1 ? noGroupReason : `group "${gid}" not found`}\nOriginal node kept unchanged. See the Tessera converter report on this tab.`,
         x: w.x,
         y: (w.y || 0) - 40,
         wires: [],
       });
       report.keptUnconverted++;
-      report.nodes.push({ id: w.id, type: w.type, action: 'kept', reason: 'group not found' });
+      report.nodes.push({ id: w.id, type: w.type, action: 'kept', reason: noGroupReason });
       continue;
     }
 
@@ -1003,8 +1331,8 @@ function convert(input, options = {}) {
       converted = convertD2Chart(w, pageId, report);
     } else if (t === 'ui-gauge') {
       converted = convertD2Gauge(w, pageId, report);
-    } else if (Object.hasOwn(D2_BREADTH, t)) {
-      converted = convertD2Breadth(w, pageId, report);
+    } else if (tableEntry(t)) {
+      converted = convertFromTable(w, pageId, report);
     }
 
     if (converted && offGrid) {
@@ -1103,7 +1431,7 @@ function convert(input, options = {}) {
     report.keptUnconverted++;
   }
 
-  // Other dialect nodes (D1 under --from d2): keep + mark + note
+  // Other dialect nodes: keep + mark + note
   for (const o of otherDialect) {
     output.push(cloneDeep(o));
     const cid = uniqueCommentId(`cvm_${o.id}`);
@@ -1112,7 +1440,7 @@ function convert(input, options = {}) {
       type: 'comment',
       z: o.z,
       name: `NOT CONVERTED: ${o.type} (${o.name || ''})`,
-      info: `other dashboard dialect; run again with --from d1\nOriginal node kept unchanged. See the Tessera converter report on this tab.`,
+      info: `other dashboard dialect; run again with --from ${dlg.otherName}\nOriginal node kept unchanged. See the Tessera converter report on this tab.`,
       x: o.x,
       y: (o.y || 0) - 40,
       wires: [],
@@ -1121,7 +1449,7 @@ function convert(input, options = {}) {
       id: o.id,
       type: o.type,
       action: 'kept',
-      reason: 'other dashboard dialect; run again with --from d1',
+      reason: `other dashboard dialect; run again with --from ${dlg.otherName}`,
     });
     report.keptUnconverted++;
   }
@@ -1138,7 +1466,7 @@ function convert(input, options = {}) {
 
   for (const [pageId, groupWidgetsMap] of widgetsPerPage) {
     const pageGroups = groups.filter((g) => groupWidgetsMap.has(g.id)).map((g, idx) => ({ ...g, _idx: idx }));
-    const placed = packPage(pageGroups, groupWidgetsMap, CATALOG_SIZE);
+    const placed = packPage(pageGroups, groupWidgetsMap, CATALOG_SIZE, dlg.rowScale);
     for (const p of placed) {
       const w = p.node;
       w.col = p.col;
@@ -1218,9 +1546,10 @@ function emptyReport() {
   };
 }
 
-// Check if a D2 widget is in the S1 core convertible set
-function isConvertibleD2Core(w) {
+// Is this widget (either dialect) convertible? Lockstep with the dispatch in convert() and getUnconvertedReason().
+function isConvertible(w) {
   const t = w.type;
+  if (Object.hasOwn(D1_WIDGETS, t)) return !D1_WIDGETS[t].reason(w);
   if (Object.hasOwn(D2_BREADTH, t)) return !D2_BREADTH[t].reason(w);
   if (t === 'ui-text') return checkValueRule(w);
   if (t === 'ui-markdown') return true;
@@ -1241,6 +1570,8 @@ function isConvertibleD2Core(w) {
 
 function getUnconvertedReason(w) {
   const t = w.type;
+  if (Object.hasOwn(D1_WIDGETS, t)) return D1_WIDGETS[t].reason(w) || `D1 widget "${t}" could not be converted`;
+  if (/^ui_/.test(t)) return `D1 widget "${t}" has no Tessera equivalent`;
   if (Object.hasOwn(D2_BREADTH, t)) return D2_BREADTH[t].reason(w) || `D2 widget "${t}" could not be converted`;
   if (t === 'ui-text') return 'non-default value/valueType (requires payload+msg)';
   if (t === 'ui-chart') return `chartType "${w.chartType}" not in S1 core`;

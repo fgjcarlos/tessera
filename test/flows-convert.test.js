@@ -1769,3 +1769,1404 @@ test('S2 T7: output stays deterministic and report counts match with a kept grou
   const r = convert(d2Flow(...widgets), { from: 'd2' }).report;
   assert.equal(r.converted, r.nodes.filter((n) => n.action === 'converted').length);
 });
+
+// ======================================================================================================
+// S3 (#400): Dashboard 1 dialect
+// ======================================================================================================
+// One base, one tab "P", one 12-wide group "g"; each widget gets z/group/x/y/wires unless it sets them.
+const d1Flow = (...widgets) => [
+  { id: 'b', type: 'ui_base', site: { name: 'B' }, theme: { name: 'theme-light' } },
+  { id: 'p', type: 'ui_tab', name: 'P', order: 1 },
+  { id: 'g', type: 'ui_group', tab: 'p', width: 12, order: 1 },
+  ...widgets.map((w, i) => ({ z: 'z', group: 'g', x: 10 + i, y: 20, wires: [[]], ...w })),
+];
+const wrap = (result) => ({
+  result,
+  byId: (id) => result.flows.find((n) => n.id === id),
+  losses: (id) => result.report.losses.filter((l) => l.id === id).map((l) => l.what),
+});
+const conv1 = (...widgets) => wrap(convert(d1Flow(...widgets), { from: 'd1' }));
+const convFlow1 = (flow, opts = { from: 'd1' }) => wrap(convert(flow, opts));
+
+// --- T1: engine, base, tabs, groups, geometry ---
+test('S3 detection: a pure ui_* flow converts under auto (picks d1) and under --from d1', () => {
+  const auto = convert(d1Flow({ id: 't', type: 'ui_text', format: '{{msg.payload}}' }));
+  assert.equal(auto.exitCode, 0);
+  assert.equal(auto.error, undefined);
+  assert.equal(auto.flows.find((n) => n.id === 't').type, 'tessera-text');
+  assert.deepEqual(
+    auto.flows,
+    convert(d1Flow({ id: 't', type: 'ui_text', format: '{{msg.payload}}' }), { from: 'd1' }).flows,
+  );
+});
+
+test('S3 detection: a mixed flow still exits 1 under auto; unknown --from is a fatal error', () => {
+  assert.equal(convert(loadFixture('mixed.json')).exitCode, 1);
+  const r = convert(d1Flow(), { from: 'd3' });
+  assert.equal(r.exitCode, 1);
+  assert.match(r.error, /unknown dialect "d3"/);
+});
+
+test('S3 other dialect: --from d1 keeps D2 nodes + markers naming --from d2; --from d2 still names --from d1', () => {
+  const c = convFlow1(loadFixture('mixed.json'), { from: 'd1' });
+  assert.equal(c.result.exitCode, 2);
+  assert.equal(c.byId('d2base1').type, 'ui-base');
+  assert.match(
+    c.result.flows.find((n) => n.id === 'cvm_d2btn1').info,
+    /other dashboard dialect; run again with --from d2/,
+  );
+  assert.equal(
+    c.result.report.nodes.find((n) => n.id === 'd2btn1').reason,
+    'other dashboard dialect; run again with --from d2',
+  );
+  assert.equal(c.byId('d1base1').type, 'tessera-base');
+  const d2 = convFlow1(loadFixture('mixed.json'), { from: 'd2' });
+  assert.match(d2.result.flows.find((n) => n.id === 'cvm_d1base1').info, /run again with --from d1/);
+});
+
+test('S3 base: ui_base → tessera-base keeping its id; title from site.name, else --title; path from --path', () => {
+  const c = convFlow1(d1Flow(), { from: 'd1', path: 'dash', title: 'Fallback' });
+  const base = c.byId('b');
+  assert.deepEqual(base, {
+    id: 'b',
+    type: 'tessera-base',
+    title: 'B',
+    path: 'dash',
+    theme: 'light',
+    nav: 'topbar',
+    gridCols: 12,
+    rowHeight: 104,
+  });
+  assert.equal(c.result.report.baseConverted, 1);
+  const noName = d1Flow();
+  noName[0].site = {};
+  assert.equal(convFlow1(noName, { from: 'd1', title: 'Fallback' }).byId('b').title, 'Fallback');
+  const noSite = d1Flow();
+  delete noSite[0].site;
+  assert.equal(convFlow1(noSite, { from: 'd1', title: 'Fallback' }).byId('b').title, 'Fallback');
+});
+
+test('S3 base: theme dark/theme-dark → dark; light/theme-light/unset → light; no loss', () => {
+  for (const [name, want] of [
+    ['dark', 'dark'],
+    ['theme-dark', 'dark'],
+    ['light', 'light'],
+    ['theme-light', 'light'],
+    [undefined, 'light'],
+  ]) {
+    const flow = d1Flow();
+    flow[0].theme = name === undefined ? {} : { name };
+    const c = convFlow1(flow);
+    assert.equal(c.byId('b').theme, want, String(name));
+    assert.deepEqual(c.losses('b'), [], String(name));
+  }
+  const noTheme = d1Flow();
+  delete noTheme[0].theme;
+  assert.equal(convFlow1(noTheme).byId('b').theme, 'light');
+});
+
+test('S3 base: theme-custom (and an unknown name) → light + loss', () => {
+  for (const name of ['theme-custom', 'theme-mystery']) {
+    const flow = d1Flow();
+    flow[0].theme = { name };
+    const c = convFlow1(flow);
+    assert.equal(c.byId('b').theme, 'light');
+    assert.deepEqual(c.losses('b'), [`theme "${name}" not migrated (using light)`]);
+  }
+});
+
+test('S3 base: no ui_base → a base is generated with the default light theme', () => {
+  const flow = d1Flow().slice(1);
+  const c = convFlow1(flow, { from: 'd1', title: 'T' });
+  const base = c.result.flows.find((n) => n.type === 'tessera-base');
+  assert.equal(base.title, 'T');
+  assert.equal(base.theme, 'light');
+  assert.equal(c.result.report.baseGenerated, 1);
+  assert.equal(c.byId('p').base, base.id);
+});
+
+test('S3 tab: ui_tab → tessera-page keeping id; title, order, grid layout, base link; icon dropped + loss', () => {
+  const flow = d1Flow();
+  flow[1] = { id: 'p', type: 'ui_tab', name: 'Plant', icon: 'dashboard', order: 4, disabled: false, hidden: false };
+  const c = convFlow1(flow);
+  assert.deepEqual(c.byId('p'), {
+    id: 'p',
+    type: 'tessera-page',
+    base: 'b',
+    title: 'Plant',
+    path: 'plant',
+    order: 4,
+    layout: 'grid',
+    regions: {},
+  });
+  assert.deepEqual(c.losses('p'), ['icon "dashboard" not migrated']);
+  assert.equal(c.result.report.pagesGenerated, 1);
+  assert.deepEqual(
+    c.result.report.nodes.find((n) => n.id === 'p'),
+    { id: 'p', type: 'ui_tab', action: 'converted', reason: '' },
+  );
+  const noIcon = d1Flow();
+  delete noIcon[1].icon;
+  assert.deepEqual(convFlow1(noIcon).losses('p'), []);
+});
+
+test('S3 tab: path is the slug of the name, deduped with -2, -3 in source order', () => {
+  const flow = d1Flow();
+  flow.splice(
+    2,
+    0,
+    { id: 'p2', type: 'ui_tab', name: 'home', order: 2 },
+    { id: 'p3', type: 'ui_tab', name: 'Home!', order: 3 },
+    { id: 'p4', type: 'ui_tab', name: 'Ünïcode  tab', order: 4 },
+  );
+  flow[1].name = 'Home';
+  const c = convFlow1(flow);
+  assert.deepEqual(
+    ['p', 'p2', 'p3', 'p4'].map((id) => c.byId(id).path),
+    ['home', 'home-2', 'home-3', 'n-code-tab'],
+  );
+});
+
+test('S3 tab/group: hidden or disabled are reported (widgets still convert); disp:false reports the title only', () => {
+  const flow = d1Flow({ id: 't', type: 'ui_text' });
+  flow[1].hidden = true;
+  flow[2].disabled = 'true';
+  const c = convFlow1(flow);
+  assert.equal(c.byId('t').type, 'tessera-text');
+  assert.deepEqual(c.losses('p'), ['hidden/disabled not migrated']);
+  assert.deepEqual(c.losses('g'), ['hidden/disabled not migrated']);
+  const d = d1Flow({ id: 't', type: 'ui_text' });
+  d[2].disp = false;
+  assert.deepEqual(convFlow1(d).losses('g'), ['group title hidden']);
+  const ok = d1Flow({ id: 't', type: 'ui_text' });
+  Object.assign(ok[2], { disp: true, hidden: false, disabled: false });
+  Object.assign(ok[1], { hidden: false, disabled: false });
+  assert.deepEqual(convFlow1(ok).losses('g'), []);
+  assert.deepEqual(convFlow1(ok).losses('p'), []);
+});
+
+test('S3 group: dissolved via group.tab, reported with its widget count; widgets get page = the group tab', () => {
+  const flow = [
+    { id: 'b', type: 'ui_base' },
+    { id: 'p1', type: 'ui_tab', name: 'One', order: 1 },
+    { id: 'p2', type: 'ui_tab', name: 'Two', order: 2 },
+    { id: 'g1', type: 'ui_group', tab: 'p1', width: 6, order: 1 },
+    { id: 'g2', type: 'ui_group', tab: 'p2', width: 6, order: 1 },
+    { id: 'a', type: 'ui_text', group: 'g1', z: 'z', x: 1, y: 2, wires: [] },
+    { id: 'c', type: 'ui_text', group: 'g2', z: 'z', x: 1, y: 2, wires: [] },
+    { id: 'd', type: 'ui_text', group: 'g2', z: 'z', x: 1, y: 2, wires: [] },
+  ];
+  const c = convFlow1(flow);
+  assert.equal(c.byId('g1'), undefined);
+  assert.equal(c.byId('g2'), undefined);
+  assert.equal(c.result.report.groupsDissolved, 2);
+  assert.deepEqual(
+    c.result.report.nodes.find((n) => n.id === 'g2'),
+    { id: 'g2', type: 'ui_group', action: 'dissolved', reason: '2 widgets' },
+  );
+  assert.deepEqual(
+    ['a', 'c', 'd'].map((id) => c.byId(id).page),
+    ['p1', 'p2', 'p2'],
+  );
+  assert.equal(c.result.exitCode, 0);
+});
+
+test('S3 group: a widget whose group has no tab (or no group) is kept + marked "group not found"', () => {
+  const flow = d1Flow({ id: 'a', type: 'ui_text' }, { id: 'o', type: 'ui_text', group: 'nope' });
+  flow[2].tab = 'missing';
+  const c = convFlow1(flow);
+  assertKept(c, 'o', 'ui_text', /group not found/);
+  assertKept(c, 'a', 'ui_text', /group not found/);
+});
+
+test('S3 group: width > 12 is clamped to 12 with a loss line; widths ≤ 12 add none', () => {
+  const flow = d1Flow({ id: 't', type: 'ui_text', width: 14 });
+  flow[2].width = '14';
+  const c = convFlow1(flow);
+  assert.deepEqual(c.losses('g'), ['group width 14 clamped to 12']);
+  assert.equal(c.byId('t').width, 12);
+  assert.equal(c.byId('t').col, 0);
+  const ok = convFlow1(d1Flow({ id: 't', type: 'ui_text' }));
+  assert.deepEqual(ok.losses('g'), []);
+  const noWidth = d1Flow({ id: 't', type: 'ui_text' });
+  delete noWidth[2].width;
+  const n = convFlow1(noWidth);
+  assert.equal(n.byId('t').width, 6, 'a group without width is 6 wide');
+  assert.deepEqual(n.losses('g'), []);
+});
+
+test('S3 geometry: D1 heights scale with the 48 px unit (round(h × 48 / 104), min 1); 0/absent → catalog height', () => {
+  const heights = [1, 2, 3, 5, 6, 9, 0, undefined, '4'];
+  const c = conv1(...heights.map((h, i) => ({ id: `t${i}`, type: 'ui_text', width: 12, height: h })));
+  assert.deepEqual(
+    heights.map((_, i) => c.byId(`t${i}`).height),
+    [1, 1, 1, 2, 3, 4, 1, 1, 2],
+  );
+  for (let i = 0; i < heights.length; i++) assertGridGeometry(c.byId(`t${i}`));
+});
+
+test('S3 geometry: widths clamp to the group width, 0 = group width, rows wrap and never overlap', () => {
+  const flow = d1Flow(
+    { id: 'a', type: 'ui_text', order: 1, width: 4, height: 2 },
+    { id: 'b2', type: 'ui_text', order: 2, width: 4, height: 2 },
+    { id: 'c', type: 'ui_text', order: 3, width: 8, height: 2 },
+    { id: 'd', type: 'ui_text', order: 4, width: 0, height: 0 },
+  );
+  const c = convFlow1(flow);
+  const pos = (id) => ['col', 'row', 'width', 'height', 'order'].map((k) => c.byId(id)[k]);
+  assert.deepEqual(pos('a'), [0, 0, 4, 1, 0]);
+  assert.deepEqual(pos('b2'), [4, 0, 4, 1, 1]);
+  assert.deepEqual(pos('c'), [0, 1, 8, 1, 2]);
+  assert.deepEqual(pos('d'), [0, 2, 12, 1, 3]);
+});
+
+test('S3 geometry: D2 heights stay 1:1 (the 48 px unit is D1 only)', () => {
+  const c = conv({ id: 't', type: 'ui-text', value: 'payload', valueType: 'msg', width: 12, height: 6 });
+  assert.equal(c.byId('t').height, 6);
+});
+
+test('S3 spacer: ui_spacer is removed and reported', () => {
+  const c = conv1({ id: 't', type: 'ui_text' }, { id: 'sp', type: 'ui_spacer', width: 3, height: 1 });
+  assert.equal(c.byId('sp'), undefined);
+  assert.equal(c.result.report.spacersRemoved, 1);
+  assert.deepEqual(
+    c.result.report.nodes.find((n) => n.id === 'sp'),
+    { id: 'sp', type: 'ui_spacer', action: 'removed', reason: 'spacer (no ports)' },
+  );
+  assert.equal(c.result.exitCode, 0);
+});
+
+test('S3 unknown D1 widgets: a grouped one is kept with its reason and keeps its group; an ungrouped one says why', () => {
+  const c = conv1(
+    { id: 't', type: 'ui_text' },
+    { id: 'au', type: 'ui_audio' },
+    { id: 'uc', type: 'ui_ui_control', group: undefined, wires: [['t']] },
+  );
+  assertKept(c, 'au', 'ui_audio', /D1 widget "ui_audio" has no Tessera equivalent/);
+  assertKept(c, 'uc', 'ui_ui_control', /D1 widget "ui_ui_control" has no Tessera equivalent/);
+  assert.equal(c.byId('g').type, 'ui_group', 'the group holding an unconverted widget is kept');
+  assert.equal(c.byId('t').type, 'tessera-text');
+  assertGridGeometry(c.byId('t'));
+});
+
+// --- T1: ui_text (the widget the engine tests ride on) ---
+test('S3 text: ui_text → tessera-text, identity/wires kept, label + format rewritten, geometry 12x1', () => {
+  const c = conv1(
+    {
+      id: 't',
+      type: 'ui_text',
+      name: 'lvl',
+      label: 'Level',
+      format: '{{msg.payload.level}} %',
+      layout: 'row-spread',
+      fontSize: 16,
+      wires: [['t2']],
+    },
+    { id: 't2', type: 'ui_text' },
+  );
+  const n = c.byId('t');
+  assert.equal(n.type, 'tessera-text');
+  assert.deepEqual(
+    [n.label, n.format, n.markdown, n.align, n.size, n.name],
+    ['Level', '{{payload.level}} %', false, 'left', 'md', 'lvl'],
+  );
+  assert.deepEqual([n.z, n.x, n.y, n.wires], ['z', 10, 20, [['t2']]]);
+  assert.equal(n.uiIcon, undefined);
+  assertGridGeometry(n);
+  assert.deepEqual(c.losses('t'), []);
+  assert.equal(c.byId('t2').format, '', 'absent format renders the raw value');
+});
+
+test('S3 text: {{msg.payload}} → empty format; filters stripped + reported; other msg.* reported', () => {
+  assert.equal(conv1({ id: 't', type: 'ui_text', format: '{{msg.payload}}' }).byId('t').format, '');
+  const f = conv1({ id: 't', type: 'ui_text', format: '{{msg.payload | number:1}}' });
+  assert.equal(f.byId('t').format, '');
+  assert.deepEqual(f.losses('t'), ['filter stripped']);
+  const m = conv1({ id: 't', type: 'ui_text', format: '{{msg.topic}}: {{msg.payload}}' });
+  assert.equal(m.byId('t').format, '{{msg.topic}}: {{payload}}');
+  assert.deepEqual(m.losses('t'), ['template syntax may need review']);
+});
+
+test('S3 text: layout → align (left/center/right), fontSize → size', () => {
+  const align = (layout) => conv1({ id: 't', type: 'ui_text', layout }).byId('t').align;
+  assert.deepEqual(['row-left', 'row-spread', 'row-center', 'col-center', 'row-right', undefined].map(align), [
+    'left',
+    'left',
+    'center',
+    'center',
+    'right',
+    'left',
+  ]);
+  const size = (fontSize) => conv1({ id: 't', type: 'ui_text', fontSize }).byId('t').size;
+  assert.deepEqual([12, '10', 16, '16', undefined, 24, '30'].map(size), ['sm', 'sm', 'md', 'md', 'md', 'lg', 'lg']);
+});
+
+test('S3 text: colour, style and font are reported only when set', () => {
+  const c = conv1({ id: 't', type: 'ui_text', color: '#f00', style: true, font: 'Arial' });
+  assert.deepEqual(c.losses('t'), ['color not migrated (token-only)', 'style not migrated', 'font not migrated']);
+  assert.deepEqual(conv1({ id: 't', type: 'ui_text', color: '', style: false, font: '' }).losses('t'), []);
+});
+
+// --- T1: d1-minimal fixture + invariants ---
+test('S3 d1-minimal: converts under auto with exit 0, two pages, packed groups, spacer removed', () => {
+  const c = convFlow1(loadFixture('d1-minimal.json'), {});
+  assert.equal(c.result.exitCode, 0);
+  const base = c.byId('d1base1');
+  assert.deepEqual([base.type, base.title, base.theme], ['tessera-base', 'D1 Minimal', 'dark']);
+  assert.deepEqual(
+    ['d1tab1', 'd1tab2'].map((id) => [c.byId(id).type, c.byId(id).path, c.byId(id).base]),
+    [
+      ['tessera-page', 'home', 'd1base1'],
+      ['tessera-page', 'details', 'd1base1'],
+    ],
+  );
+  const pos = (id) => ['page', 'col', 'row', 'width', 'height', 'order'].map((k) => c.byId(id)[k]);
+  assert.deepEqual(pos('d1txt1'), ['d1tab1', 0, 0, 6, 1, 0]);
+  assert.deepEqual(pos('d1txt2'), ['d1tab1', 0, 1, 3, 1, 2]);
+  assert.deepEqual(pos('d1txt3'), ['d1tab1', 6, 0, 6, 1, 1]);
+  assert.deepEqual(pos('d1txt4'), ['d1tab2', 0, 0, 12, 1, 0]);
+  assert.equal(c.byId('d1txt2').format, '{{payload.flow}} l/s');
+  assert.equal(c.byId('d1txt2').align, 'center');
+  assert.equal(c.result.report.groupsDissolved, 3);
+  assert.equal(c.result.report.spacersRemoved, 1);
+  assert.equal(c.result.report.converted, 1 + 2 + 4);
+  assert.equal(c.byId('d1sp1'), undefined);
+  assert.equal(c.result.flows.filter((n) => /^ui_/.test(n.type)).length, 0);
+});
+
+test('S3 invariants (d1-minimal): non-dashboard nodes untouched, no dangling wires, pages resolve, deterministic', () => {
+  const input = loadFixture('d1-minimal.json');
+  const before = JSON.stringify(input);
+  const a = convert(input, { from: 'd1' });
+  assert.equal(JSON.stringify(input), before, 'input not mutated');
+  assert.equal(JSON.stringify(a.flows), JSON.stringify(convert(loadFixture('d1-minimal.json')).flows));
+  const byId = new Map(a.flows.map((n) => [n.id, n]));
+  for (const src of input.filter((n) => !/^ui_/.test(n.type))) assert.deepEqual(byId.get(src.id), src);
+  for (const n of a.flows)
+    for (const out of n.wires || []) for (const t of out) assert.ok(byId.has(t), `dangling ${t}`);
+  for (const n of a.flows) if (n.page) assert.equal(byId.get(n.page).type, 'tessera-page');
+  for (const w of input.filter((n) => n.type === 'ui_text')) {
+    const o = byId.get(w.id);
+    assert.deepEqual([o.z, o.x, o.y, o.wires], [w.z, w.x, w.y, w.wires]);
+  }
+  assert.equal(a.report.converted, a.report.nodes.filter((n) => n.action === 'converted').length);
+});
+
+test('S3 CLI: --from d1 and auto convert d1-minimal (exit 0), byte-identical across runs; usage names d1', () => {
+  const file = path.join(FIXTURES, 'd1-minimal.json');
+  const r = run(file, '--from', 'd1');
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(run(file).stdout, r.stdout);
+  assert.equal(JSON.parse(r.stdout).filter((n) => n.type === 'tessera-page').length, 2);
+  assert.match(run('--help').stdout, /--from <auto\|d1\|d2>/);
+  assert.equal(run(file, '--from', 'd3').status, 1);
+});
+
+test('S3 runtime smoke: converted d1-minimal loads through the fake Node-RED harness with registered types only', async () => {
+  const result = convert(loadFixture('d1-minimal.json'));
+  const nr = await fakeNodeRed({ flows: result.flows });
+  const catalog = await (await fetch(`${nr.url}/tessera/catalog.json`)).json();
+  await nr.close();
+  const registered = new Set([catalog.app.node, catalog.page.node, ...catalog.widgets.map((w) => w.node)]);
+  for (const n of result.flows) {
+    assert.ok(!/^ui[-_]/.test(n.type), `Dashboard type ${n.type} (${n.id}) left in a full conversion`);
+    if (n.type.startsWith('tessera-')) assert.ok(registered.has(n.type), `${n.type} is not a registered node`);
+  }
+});
+
+// --- T2: ui_gauge ---
+const D1_COLORS = ['#00b500', '#e6e600', '#ca3838'];
+
+test('S3 gauge: gage → tessera-gauge: title → label, label → unit, min/max copied, 12x3 geometry, no loss', () => {
+  const c = conv1({
+    id: 'ga',
+    type: 'ui_gauge',
+    gtype: 'gage',
+    title: 'Temp',
+    label: '°C',
+    min: '5',
+    max: '50',
+    format: '{{value}}',
+    colors: D1_COLORS,
+    seg1: '',
+    seg2: '',
+    wires: [['ga']],
+  });
+  const n = c.byId('ga');
+  assert.deepEqual([n.type, n.label, n.unit, n.min, n.max], ['tessera-gauge', 'Temp', '°C', 5, 50]);
+  assert.equal(n.warn, undefined);
+  assert.equal(n.alarm, undefined);
+  assert.deepEqual([n.z, n.wires], ['z', [['ga']]]);
+  assertGridGeometry(n);
+  assert.deepEqual([n.width, n.height], [12, 3]);
+  assert.deepEqual(c.losses('ga'), []);
+});
+
+test('S3 gauge: absent gtype is gage; absent min/max are 0/10 (D-6)', () => {
+  const n = conv1({ id: 'ga', type: 'ui_gauge' }).byId('ga');
+  assert.deepEqual([n.type, n.min, n.max, n.label, n.unit], ['tessera-gauge', 0, 10, '', '']);
+  const e = conv1({ id: 'ga', type: 'ui_gauge', min: '', max: '' }).byId('ga');
+  assert.deepEqual([e.min, e.max], [0, 10]);
+});
+
+test('S3 gauge: seg1/seg2 → warn/alarm when numeric; custom sector colours are reported', () => {
+  const both = conv1({ id: 'ga', type: 'ui_gauge', seg1: '60', seg2: 80 }).byId('ga');
+  assert.deepEqual([both.warn, both.alarm], [60, 80]);
+  const one = conv1({ id: 'ga', type: 'ui_gauge', seg1: '', seg2: '90' }).byId('ga');
+  assert.deepEqual([one.warn, one.alarm], [undefined, 90]);
+  const c = conv1({ id: 'ga', type: 'ui_gauge', colors: ['#ca3838', '#e6e600', '#00b500'] });
+  assert.deepEqual(c.losses('ga'), ['sector colours not migrated (Tessera zones use fixed colours)']);
+  const upper = D1_COLORS.map((x) => x.toUpperCase());
+  assert.deepEqual(conv1({ id: 'ga', type: 'ui_gauge', colors: upper }).losses('ga'), []);
+});
+
+test('S3 gauge: a format other than {{value}} is reported', () => {
+  assert.deepEqual(conv1({ id: 'ga', type: 'ui_gauge', format: '{{value}} %' }).losses('ga'), ['format not migrated']);
+  assert.deepEqual(conv1({ id: 'ga', type: 'ui_gauge', format: '' }).losses('ga'), []);
+});
+
+test('S3 gauge: donut → tessera-pie donut:true with a loss (min/max meaningless); geometry 4x3 clamped to the group', () => {
+  const c = conv1({
+    id: 'gd',
+    type: 'ui_gauge',
+    gtype: 'donut',
+    title: 'Share',
+    label: '%',
+    width: 4,
+    height: 5,
+    min: 0,
+    max: 100,
+  });
+  const n = c.byId('gd');
+  assert.deepEqual([n.type, n.donut, n.label, n.unit], ['tessera-pie', true, 'Share', '%']);
+  assert.equal(n.min, undefined);
+  assert.deepEqual(c.losses('gd'), ['donut gauge shown as a pie: min/max not migrated']);
+  assertGridGeometry(n);
+  assert.deepEqual([n.width, n.height], [4, 2]);
+  assert.equal(conv1({ id: 'gd', type: 'ui_gauge', gtype: 'donut' }).byId('gd').height, 3);
+});
+
+test('S3 gauge: wave → vertical tessera-progress with min/max/label/unit and 2x3 catalog height', () => {
+  const c = conv1({ id: 'gw', type: 'ui_gauge', gtype: 'wave', title: 'Tank', label: 'l', min: 1, max: '20' });
+  const n = c.byId('gw');
+  assert.deepEqual(
+    [n.type, n.orientation, n.label, n.unit, n.min, n.max],
+    ['tessera-progress', 'vertical', 'Tank', 'l', 1, 20],
+  );
+  assertGridGeometry(n);
+  assert.equal(n.height, 3);
+  assert.deepEqual(c.losses('gw'), []);
+  assert.deepEqual(conv1({ id: 'gw', type: 'ui_gauge', gtype: 'wave', seg1: '3' }).losses('gw'), [
+    'sectors (seg1/seg2) not migrated',
+  ]);
+  assert.deepEqual(conv1({ id: 'gd', type: 'ui_gauge', gtype: 'donut', seg2: '3' }).losses('gd'), [
+    'donut gauge shown as a pie: min/max not migrated',
+    'sectors (seg1/seg2) not migrated',
+  ]);
+});
+
+test('S3 gauge: compass and unknown gtypes stay unconverted with marker + report, no losses', () => {
+  const c = conv1({ id: 'gc', type: 'ui_gauge', gtype: 'compass' }, { id: 'gx', type: 'ui_gauge', gtype: 'speedo' });
+  assertKept(c, 'gc', 'ui_gauge', /compass gauge has no Tessera equivalent/);
+  assertKept(c, 'gx', 'ui_gauge', /gtype "speedo" has no Tessera widget/);
+  assert.deepEqual(c.losses('gc'), []);
+  assert.equal(c.byId('g').type, 'ui_group');
+});
+
+// --- T2: ui_chart ---
+test('S3 chart: line → tessera-chart, label copied, default window 1 × 3600 s, upstream defaults lose nothing', () => {
+  const c = conv1({
+    id: 'ch',
+    type: 'ui_chart',
+    chartType: 'line',
+    label: 'Trend',
+    legend: 'false',
+    xformat: 'HH:mm:ss',
+    interpolate: 'linear',
+    ymin: '',
+    ymax: '',
+    removeOlder: 1,
+    removeOlderUnit: '3600',
+    wires: [[], []],
+  });
+  const n = c.byId('ch');
+  assert.deepEqual([n.type, n.label, n.window], ['tessera-chart', 'Trend', 3600]);
+  assert.deepEqual(n.wires, [[], []]);
+  assertGridGeometry(n);
+  assert.deepEqual([n.width, n.height], [12, 3]);
+  assert.deepEqual(c.losses('ch'), []);
+  assert.equal(conv1({ id: 'ch', type: 'ui_chart' }).byId('ch').type, 'tessera-chart');
+});
+
+test('S3 chart: removeOlder × removeOlderUnit → window seconds; non-numeric → 300 + loss; absent → 300 silently', () => {
+  const win = (extra) => conv1({ id: 'ch', type: 'ui_chart', ...extra });
+  assert.equal(win({ removeOlder: 10, removeOlderUnit: '60' }).byId('ch').window, 600);
+  assert.equal(win({ removeOlder: '2', removeOlderUnit: '86400' }).byId('ch').window, 172800);
+  assert.equal(win({ removeOlder: 1, removeOlderUnit: '604800' }).byId('ch').window, 604800);
+  const bad = win({ removeOlder: 'abc', removeOlderUnit: '3600' });
+  assert.equal(bad.byId('ch').window, 300);
+  assert.deepEqual(bad.losses('ch'), ['removeOlder/unit not numeric, using default window']);
+  assert.equal(win({ removeOlder: 5, removeOlderUnit: 'hours' }).byId('ch').window, 300);
+  const none = win({});
+  assert.equal(none.byId('ch').window, 300);
+  assert.deepEqual(none.losses('ch'), []);
+});
+
+test('S3 chart: bar → tessera-bar, horizontalBar → bar orientation horizontal, pie → pie donut:false', () => {
+  const c = conv1(
+    { id: 'b1', type: 'ui_chart', chartType: 'bar', label: 'B' },
+    { id: 'b2', type: 'ui_chart', chartType: 'horizontalBar', label: 'H' },
+    { id: 'pi', type: 'ui_chart', chartType: 'pie', label: 'P' },
+  );
+  assert.deepEqual([c.byId('b1').type, c.byId('b1').orientation, c.byId('b1').label], ['tessera-bar', undefined, 'B']);
+  assert.deepEqual([c.byId('b2').type, c.byId('b2').orientation], ['tessera-bar', 'horizontal']);
+  assert.deepEqual([c.byId('pi').type, c.byId('pi').donut, c.byId('pi').label], ['tessera-pie', false, 'P']);
+  for (const id of ['b1', 'b2', 'pi']) assertGridGeometry(c.byId(id));
+  assert.equal(c.byId('pi').height, 3);
+  assert.equal(c.result.exitCode, 0);
+});
+
+test('S3 chart: polar-area, radar and unknown chart types stay unconverted with marker + report, no losses', () => {
+  const c = conv1(
+    { id: 'c1', type: 'ui_chart', chartType: 'polar-area', ymin: '1' },
+    { id: 'c2', type: 'ui_chart', chartType: 'radar' },
+    { id: 'c3', type: 'ui_chart', chartType: 'scatter' },
+  );
+  assertKept(c, 'c1', 'ui_chart', /chartType "polar-area" has no Tessera widget/);
+  assertKept(c, 'c2', 'ui_chart', /chartType "radar" has no Tessera widget/);
+  assertKept(c, 'c3', 'ui_chart', /chartType "scatter" has no Tessera widget/);
+  assert.deepEqual(c.losses('c1'), []);
+});
+
+test('S3 chart: legend true, xformat ≠ default, interpolate ≠ linear, ymin/ymax are reported (D-7)', () => {
+  const c = conv1({
+    id: 'ch',
+    type: 'ui_chart',
+    legend: 'true',
+    xformat: 'mm:ss',
+    interpolate: 'bezier',
+    ymin: '0',
+    ymax: 100,
+  });
+  assert.deepEqual(c.losses('ch'), [
+    'legend not migrated',
+    'xformat "mm:ss" not migrated',
+    'interpolate "bezier" not migrated',
+    'ymin/ymax not migrated',
+  ]);
+  assert.deepEqual(conv1({ id: 'c2', type: 'ui_chart', ymax: '5' }).losses('c2'), ['ymin/ymax not migrated']);
+  assert.deepEqual(conv1({ id: 'c3', type: 'ui_chart', legend: true }).losses('c3'), ['legend not migrated']);
+  assert.deepEqual(conv1({ id: 'c4', type: 'ui_chart', ymin: 0 }).losses('c4'), ['ymin/ymax not migrated']);
+});
+
+// --- T2: ui_template ---
+test('S3 template: local → tessera-template with the source as template, format html, prominent loss, 12x3', () => {
+  const src = '<div class="x">{{msg.payload}}</div>';
+  const c = conv1({
+    id: 'tp',
+    type: 'ui_template',
+    name: 'tile',
+    templateScope: 'local',
+    format: src,
+    wires: [['tp']],
+  });
+  const n = c.byId('tp');
+  assert.deepEqual([n.type, n.template, n.format, n.name], ['tessera-template', src, 'html', 'tile']);
+  assert.deepEqual([n.z, n.wires], ['z', [['tp']]]);
+  assertGridGeometry(n);
+  assert.deepEqual([n.width, n.height], [12, 3]);
+  assert.deepEqual(c.losses('tp'), ['AngularJS markup must be rewritten by hand']);
+  assert.equal(c.result.exitCode, 0);
+  const noScope = conv1({ id: 't2', type: 'ui_template', format: '<b>x</b>' });
+  assert.equal(noScope.byId('t2').type, 'tessera-template', 'absent scope is local');
+  assert.equal(conv1({ id: 't3', type: 'ui_template' }).byId('t3').template, '');
+});
+
+test('S3 template: fwdInMessages (pass-through) is reported when on', () => {
+  const on = conv1({ id: 'tp', type: 'ui_template', fwdInMessages: true });
+  assert.deepEqual(on.losses('tp'), [
+    'AngularJS markup must be rewritten by hand',
+    'fwdInMessages not migrated (Tessera templates send their own messages)',
+  ]);
+  assert.deepEqual(conv1({ id: 'tp', type: 'ui_template', fwdInMessages: false }).losses('tp'), [
+    'AngularJS markup must be rewritten by hand',
+  ]);
+});
+
+test('S3 template: global scope stays unconverted (also without a group) with a Custom CSS hint, no losses', () => {
+  const c = conv1(
+    { id: 'tg', type: 'ui_template', templateScope: 'global', format: '<style>body{}</style>', fwdInMessages: true },
+    { id: 'tn', type: 'ui_template', templateScope: 'global', group: '' },
+  );
+  assertKept(c, 'tg', 'ui_template', /global-scope template .* Custom CSS/);
+  assertKept(c, 'tn', 'ui_template', /global-scope template .* Custom CSS/);
+  assert.deepEqual(c.losses('tg'), []);
+  assert.equal(c.byId('tg').format, '<style>body{}</style>', 'kept verbatim');
+});
+
+// --- T3: ui_button ---
+test('S3 button: → tessera-button with label, typed payload, topic, mapped icon; identity/wires kept; 12x1', () => {
+  const c = conv1({
+    id: 'bt',
+    type: 'ui_button',
+    name: 'go',
+    label: 'Start',
+    payload: '42',
+    payloadType: 'num',
+    topic: 'cmd',
+    topicType: 'str',
+    icon: 'fa-play',
+    color: '',
+    bgcolor: '',
+    tooltip: '',
+    passthru: false,
+    wires: [['bt']],
+  });
+  const n = c.byId('bt');
+  assert.deepEqual(
+    [n.type, n.label, n.payload, n.payloadType, n.topic, n.uiIcon, n.name],
+    ['tessera-button', 'Start', '42', 'num', 'cmd', 'play', 'go'],
+  );
+  assert.deepEqual([n.z, n.x, n.y, n.wires], ['z', 10, 20, [['bt']]]);
+  assertGridGeometry(n);
+  assert.deepEqual([n.width, n.height], [12, 1]);
+  assert.deepEqual(c.losses('bt'), []);
+  assert.equal(c.result.exitCode, 0);
+});
+
+test('S3 button: absent payload stays empty (no fabricated "clicked"), payloadType defaults to str', () => {
+  const n = conv1({ id: 'bt', type: 'ui_button', payload: '' }).byId('bt');
+  assert.deepEqual([n.payload, n.payloadType, n.topic, n.uiIcon], ['', 'str', '', '']);
+  assert.equal(conv1({ id: 'b2', type: 'ui_button' }).byId('b2').payload, '');
+});
+
+test('S3 button: the D1 default topic (msg.topic) is not copied and is reported', () => {
+  const c = conv1({ id: 'bt', type: 'ui_button', topic: 'topic', topicType: 'msg' });
+  assert.equal(c.byId('bt').topic, '');
+  assert.deepEqual(c.losses('bt'), ['topic is msg.topic upstream; Tessera sends the configured topic (not migrated)']);
+});
+
+test('S3 button: colours, tooltip, pass-through and an unmapped icon are reported only when set', () => {
+  const c = conv1({
+    id: 'bt',
+    type: 'ui_button',
+    icon: 'ac_unit',
+    color: '#fff',
+    bgcolor: '#000',
+    tooltip: 'Go',
+    passthru: true,
+  });
+  assert.equal(c.byId('bt').uiIcon, '');
+  assert.deepEqual(c.losses('bt'), [
+    'icon "ac_unit" not mapped',
+    'colours not migrated (token-only)',
+    'passthru not migrated',
+    'tooltip not migrated',
+  ]);
+  assert.deepEqual(conv1({ id: 'b2', type: 'ui_button', bgcolor: '#000' }).losses('b2'), [
+    'colours not migrated (token-only)',
+  ]);
+});
+
+test('S3 button: payloadType/topicType flow, global, env or jsonata stay unconverted (no losses)', () => {
+  const c = conv1(
+    ...['flow', 'global', 'env', 'jsonata'].map((t, i) => ({
+      id: `p${i}`,
+      type: 'ui_button',
+      payload: 'x',
+      payloadType: t,
+      icon: 'fa-bolt',
+    })),
+    { id: 'tt', type: 'ui_button', topic: 'a', topicType: 'flow' },
+  );
+  for (const [i, t] of ['flow', 'global', 'env', 'jsonata'].entries()) {
+    assertKept(c, `p${i}`, 'ui_button', new RegExp(`unsupported payloadType "${t}"`));
+  }
+  assertKept(c, 'tt', 'ui_button', /unsupported topicType "flow"/);
+  assert.deepEqual(c.losses('p0'), []);
+});
+
+// --- T3: ui_switch ---
+test('S3 switch: bool on/off → tessera-switch (label, topic, passthru), 12x1, no loss', () => {
+  const c = conv1({
+    id: 'sw',
+    type: 'ui_switch',
+    label: 'Pump',
+    topic: 'pump',
+    topicType: 'str',
+    passthru: true,
+    decouple: 'false',
+    onvalue: true,
+    onvalueType: 'bool',
+    offvalue: false,
+    offvalueType: 'bool',
+    wires: [['sw']],
+  });
+  const n = c.byId('sw');
+  assert.deepEqual([n.type, n.label, n.topic, n.passthru, n.wires], ['tessera-switch', 'Pump', 'pump', true, [['sw']]]);
+  assertGridGeometry(n);
+  assert.deepEqual([n.width, n.height], [12, 1]);
+  assert.deepEqual(c.losses('sw'), []);
+  assert.equal(
+    conv1({ id: 's2', type: 'ui_switch', onvalue: 'true', offvalue: 'false' }).byId('s2').type,
+    'tessera-switch',
+  );
+});
+
+test('S3 switch: custom on/off values and unsupported topicType stay unconverted (no losses)', () => {
+  const c = conv1(
+    { id: 's1', type: 'ui_switch', onvalue: 'ON', onvalueType: 'str', offvalue: 'OFF', offvalueType: 'str' },
+    { id: 's2', type: 'ui_switch', onvalue: 1, onvalueType: 'num', offvalue: false, offvalueType: 'bool' },
+    { id: 's3', type: 'ui_switch', onvalue: true, onvalueType: 'bool', offvalue: 0, offvalueType: 'num' },
+    { id: 's4', type: 'ui_switch', topic: 'x', topicType: 'global' },
+  );
+  for (const id of ['s1', 's2', 's3']) assertKept(c, id, 'ui_switch', /only bool true\/false converts/);
+  assertKept(c, 's4', 'ui_switch', /topicType "global"/);
+  assert.deepEqual(c.losses('s1'), []);
+});
+
+test('S3 switch: decouple "true" and on/off icons/colours are reported; decouple "false" is not', () => {
+  const c = conv1({ id: 's1', type: 'ui_switch', decouple: 'true', onicon: 'fa-bolt', oncolor: '#0f0' });
+  assert.deepEqual(c.losses('s1'), ['decouple not migrated', 'on/off icons and colours not migrated']);
+  assert.deepEqual(conv1({ id: 's2', type: 'ui_switch', decouple: 'false' }).losses('s2'), []);
+});
+
+// --- T3: ui_slider ---
+test('S3 slider: min/max/step/label/topic/passthru → tessera-slider; outs "all" reports emit-on-release', () => {
+  const c = conv1({
+    id: 'sl',
+    type: 'ui_slider',
+    label: 'Speed',
+    min: '5',
+    max: '50',
+    step: '5',
+    outs: 'all',
+    topic: 'speed',
+    topicType: 'str',
+    passthru: true,
+  });
+  const n = c.byId('sl');
+  assert.deepEqual(
+    [n.type, n.label, n.min, n.max, n.step, n.topic, n.passthru, n.unit],
+    ['tessera-slider', 'Speed', 5, 50, 5, 'speed', true, ''],
+  );
+  assertGridGeometry(n);
+  assert.deepEqual([n.width, n.height], [12, 1]);
+  assert.deepEqual(c.losses('sl'), ['outs "all": Tessera emits on release only']);
+});
+
+test('S3 slider: outs "end" has no loss; absent min/max/step use the upstream defaults 0/10/1', () => {
+  const n = conv1({ id: 'sl', type: 'ui_slider', outs: 'end' });
+  assert.deepEqual([n.byId('sl').min, n.byId('sl').max, n.byId('sl').step], [0, 10, 1]);
+  assert.deepEqual(n.losses('sl'), []);
+  assert.deepEqual(conv1({ id: 's2', type: 'ui_slider', min: '', max: '' }).byId('s2').max, 10);
+  assertKept(
+    conv1({ id: 's3', type: 'ui_slider', topic: 'a', topicType: 'env' }),
+    's3',
+    'ui_slider',
+    /topicType "env"/,
+  );
+});
+
+// --- T3: ui_numeric ---
+test('S3 numeric: → tessera-input mode number with min/max/step, passthru, send on enter, 12x1', () => {
+  const c = conv1({
+    id: 'nu',
+    type: 'ui_numeric',
+    label: 'Setpoint',
+    min: '1',
+    max: '99',
+    step: '0.5',
+    format: '{{value}}',
+    wrap: false,
+    passthru: true,
+    topic: 'sp',
+    wires: [['nu']],
+  });
+  const n = c.byId('nu');
+  assert.deepEqual(
+    [n.type, n.mode, n.label, n.min, n.max, n.step, n.passthru, n.sendOn, n.topic],
+    ['tessera-input', 'number', 'Setpoint', 1, 99, 0.5, true, 'enter', 'sp'],
+  );
+  assert.deepEqual(n.wires, [['nu']]);
+  assertGridGeometry(n);
+  assert.deepEqual([n.width, n.height], [12, 1]);
+  assert.deepEqual(c.losses('nu'), []);
+  const d = conv1({ id: 'n2', type: 'ui_numeric' }).byId('n2');
+  assert.deepEqual([d.min, d.max, d.step], [0, 10, 1]);
+});
+
+test('S3 numeric: wrap and a format other than {{value}} are reported', () => {
+  const c = conv1({ id: 'nu', type: 'ui_numeric', wrap: true, format: '{{value}} rpm' });
+  assert.deepEqual(c.losses('nu'), ['wrap not migrated', 'format not migrated']);
+  assert.deepEqual(conv1({ id: 'n2', type: 'ui_numeric', wrap: 'false', format: '' }).losses('n2'), []);
+  assertKept(
+    conv1({ id: 'n3', type: 'ui_numeric', topic: 'a', topicType: 'jsonata' }),
+    'n3',
+    'ui_numeric',
+    /topicType "jsonata"/,
+  );
+});
+
+// --- T3: ui_text_input ---
+const SEND_LOSS = 'sendOnBlur/sendOnDelay/delay not migrated (Tessera sends on enter)';
+
+test('S3 text_input: text/password/number → tessera-input with the same mode and sendOn enter', () => {
+  const c = conv1(
+    ...['text', 'password', 'number'].map((mode) => ({
+      id: mode,
+      type: 'ui_text_input',
+      mode,
+      label: 'L',
+      topic: 't',
+      topicType: 'str',
+      passthru: true,
+      sendOnBlur: false,
+      delay: 0,
+    })),
+  );
+  for (const mode of ['text', 'password', 'number']) {
+    const n = c.byId(mode);
+    assert.deepEqual(
+      [n.type, n.mode, n.sendOn, n.label, n.topic, n.passthru],
+      ['tessera-input', mode, 'enter', 'L', 't', true],
+    );
+    assertGridGeometry(n);
+    assert.deepEqual([n.width, n.height], [12, 1]);
+    assert.deepEqual(c.losses(mode), []);
+  }
+  assert.equal(conv1({ id: 'x', type: 'ui_text_input', sendOnBlur: false, delay: 0 }).byId('x').mode, 'text');
+});
+
+test('S3 text_input: email and tel → text mode + loss', () => {
+  const c = conv1(
+    { id: 'e', type: 'ui_text_input', mode: 'email', sendOnBlur: false, delay: 0 },
+    { id: 't', type: 'ui_text_input', mode: 'tel', sendOnBlur: false, delay: 0 },
+  );
+  assert.deepEqual([c.byId('e').type, c.byId('e').mode], ['tessera-input', 'text']);
+  assert.deepEqual(c.losses('e'), ['email mode → text (no validation)']);
+  assert.deepEqual([c.byId('t').type, c.byId('t').mode], ['tessera-input', 'text']);
+  assert.deepEqual(c.losses('t'), ['tel mode → text (no validation)']);
+});
+
+test('S3 text_input: color → tessera-color; date/time/datetime-local → tessera-datetime date/time/datetime', () => {
+  const c = conv1(
+    ...['color', 'date', 'time', 'datetime-local'].map((mode) => ({
+      id: mode,
+      type: 'ui_text_input',
+      mode,
+      label: 'L',
+      sendOnBlur: false,
+      delay: 0,
+    })),
+  );
+  assert.deepEqual(
+    [c.byId('color').type, c.byId('color').mode, c.byId('color').sendOn],
+    ['tessera-color', undefined, undefined],
+  );
+  assert.deepEqual([c.byId('date').type, c.byId('date').mode], ['tessera-datetime', 'date']);
+  assert.deepEqual([c.byId('time').type, c.byId('time').mode], ['tessera-datetime', 'time']);
+  assert.deepEqual([c.byId('datetime-local').type, c.byId('datetime-local').mode], ['tessera-datetime', 'datetime']);
+  for (const id of ['color', 'date', 'time', 'datetime-local']) {
+    assertGridGeometry(c.byId(id));
+    assert.deepEqual(c.losses(id), []);
+  }
+});
+
+test('S3 text_input: sendOnBlur (default true, also absent) is ALWAYS reported; delay only when > 0 (D-8)', () => {
+  assert.deepEqual(conv1({ id: 'a', type: 'ui_text_input', sendOnBlur: true, delay: 0 }).losses('a'), [SEND_LOSS]);
+  assert.deepEqual(conv1({ id: 'b', type: 'ui_text_input', delay: 0 }).losses('b'), [SEND_LOSS]);
+  assert.deepEqual(conv1({ id: 'c', type: 'ui_text_input', sendOnBlur: false, delay: 300 }).losses('c'), [SEND_LOSS]);
+  assert.deepEqual(conv1({ id: 'd', type: 'ui_text_input', sendOnBlur: false, delay: '250' }).losses('d'), [SEND_LOSS]);
+  assert.deepEqual(conv1({ id: 'e', type: 'ui_text_input', sendOnBlur: false, delay: 0 }).losses('e'), []);
+  assert.deepEqual(conv1({ id: 'f', type: 'ui_text_input', sendOnBlur: false }).losses('f'), []);
+  assert.deepEqual(conv1({ id: 'g', type: 'ui_text_input', mode: 'color', delay: 300 }).losses('g'), [SEND_LOSS]);
+});
+
+test('S3 text_input: week, month and unknown modes stay unconverted; unsupported topicType too (no losses)', () => {
+  const c = conv1(
+    { id: 'w', type: 'ui_text_input', mode: 'week' },
+    { id: 'm', type: 'ui_text_input', mode: 'month' },
+    { id: 'u', type: 'ui_text_input', mode: 'url' },
+    { id: 't', type: 'ui_text_input', topic: 'a', topicType: 'flow' },
+  );
+  assertKept(c, 'w', 'ui_text_input', /mode "week" has no Tessera widget/);
+  assertKept(c, 'm', 'ui_text_input', /mode "month" has no Tessera widget/);
+  assertKept(c, 'u', 'ui_text_input', /mode "url" has no Tessera widget/);
+  assertKept(c, 't', 'ui_text_input', /topicType "flow"/);
+  assert.deepEqual(c.losses('w'), []);
+});
+
+// --- T3: ui_dropdown ---
+test('S3 dropdown: options {label,value,type} → tessera-dropdown, place → placeholder, 12x1', () => {
+  const c = conv1({
+    id: 'dd',
+    type: 'ui_dropdown',
+    label: 'Mode',
+    place: 'Pick one',
+    multiple: false,
+    payload: '',
+    topic: 'mode',
+    topicType: 'str',
+    passthru: true,
+    options: [
+      { label: 'Auto', value: 'auto', type: 'str' },
+      { label: 'Level', value: 3, type: 'num' },
+      { label: '', value: 'raw' },
+      { label: 'On', value: true, type: 'bool' },
+      null,
+    ],
+    wires: [['dd']],
+  });
+  const n = c.byId('dd');
+  assert.deepEqual(
+    [n.type, n.label, n.placeholder, n.topic, n.passthru],
+    ['tessera-dropdown', 'Mode', 'Pick one', 'mode', true],
+  );
+  assert.deepEqual(n.options, [
+    { label: 'Auto', value: 'auto', type: 'str' },
+    { label: 'Level', value: 3, type: 'num' },
+    { label: 'raw', value: 'raw', type: 'str' },
+    { label: 'On', value: true, type: 'bool' },
+  ]);
+  assert.deepEqual(n.wires, [['dd']]);
+  assertGridGeometry(n);
+  assert.deepEqual([n.width, n.height], [12, 1]);
+  assert.deepEqual(c.losses('dd'), []);
+  const d = conv1({ id: 'd2', type: 'ui_dropdown' }).byId('d2');
+  assert.deepEqual([d.options, d.placeholder], [[], '']);
+});
+
+test('S3 dropdown: multiple:true stays unconverted; a non-empty initial payload is reported', () => {
+  assertKept(
+    conv1({ id: 'dd', type: 'ui_dropdown', multiple: true }),
+    'dd',
+    'ui_dropdown',
+    /multiple selection has no Tessera equivalent/,
+  );
+  assertKept(conv1({ id: 'd2', type: 'ui_dropdown', multiple: 'true' }), 'd2', 'ui_dropdown', /multiple selection/);
+  assertKept(
+    conv1({ id: 'd3', type: 'ui_dropdown', topic: 'a', topicType: 'env' }),
+    'd3',
+    'ui_dropdown',
+    /topicType "env"/,
+  );
+  assert.deepEqual(conv1({ id: 'd4', type: 'ui_dropdown', payload: 'auto' }).losses('d4'), [
+    'initial payload not migrated',
+  ]);
+});
+
+// --- T3: ui_date_picker ---
+test('S3 date_picker: → tessera-datetime mode date, passthru kept, always reports the output format change', () => {
+  const c = conv1({
+    id: 'dp',
+    type: 'ui_date_picker',
+    label: 'Day',
+    passthru: true,
+    topic: 'day',
+    topicType: 'str',
+    wires: [['dp']],
+  });
+  const n = c.byId('dp');
+  assert.deepEqual(
+    [n.type, n.mode, n.label, n.passthru, n.topic, n.wires],
+    ['tessera-datetime', 'date', 'Day', true, 'day', [['dp']]],
+  );
+  assertGridGeometry(n);
+  assert.deepEqual([n.width, n.height], [12, 1]);
+  assert.deepEqual(c.losses('dp'), [
+    'output is epoch milliseconds in D1; Tessera sends YYYY-MM-DD (msg.timestamp carries the number)',
+  ]);
+});
+
+// --- T3: ui_colour_picker ---
+test('S3 colour_picker: string outformat, hex format → tessera-color with no loss', () => {
+  const c = conv1({
+    id: 'cp',
+    type: 'ui_colour_picker',
+    label: 'Tint',
+    format: 'hex',
+    outformat: 'string',
+    showPicker: true,
+    passthru: true,
+    wires: [['cp']],
+  });
+  const n = c.byId('cp');
+  assert.deepEqual([n.type, n.label, n.passthru, n.wires], ['tessera-color', 'Tint', true, [['cp']]]);
+  assertGridGeometry(n);
+  assert.deepEqual([n.width, n.height], [12, 1]);
+  assert.deepEqual(c.losses('cp'), []);
+  assert.deepEqual(conv1({ id: 'c2', type: 'ui_colour_picker' }).losses('c2'), []);
+});
+
+test('S3 colour_picker: outformat object and a non-hex format still convert, with loss lines', () => {
+  const c = conv1({ id: 'cp', type: 'ui_colour_picker', format: 'rgb', outformat: 'object' });
+  assert.equal(c.byId('cp').type, 'tessera-color');
+  assert.deepEqual(c.losses('cp'), [
+    'outformat "object" not migrated (Tessera sends a #rrggbb string)',
+    'format "rgb" not migrated (Tessera sends #rrggbb)',
+  ]);
+  assert.equal(c.result.exitCode, 0);
+  assertKept(
+    conv1({ id: 'c3', type: 'ui_colour_picker', topic: 'a', topicType: 'flow' }),
+    'c3',
+    'ui_colour_picker',
+    /topicType "flow"/,
+  );
+});
+
+test('S3 T3: converted controls keep group packing deterministic, no overlaps and no dangling wires', () => {
+  const widgets = [
+    'ui_button',
+    'ui_switch',
+    'ui_slider',
+    'ui_numeric',
+    'ui_text_input',
+    'ui_dropdown',
+    'ui_date_picker',
+    'ui_colour_picker',
+  ].map((type, i) => ({ id: `w${i}`, type, width: 6, height: 1, order: i + 1, wires: [['w0']] }));
+  const a = conv1(...widgets);
+  const b = conv1(...widgets);
+  assert.equal(JSON.stringify(a.result.flows), JSON.stringify(b.result.flows));
+  const grid = widgets.map((w) => a.byId(w.id));
+  assert.deepEqual(
+    grid.map((n) => [n.col, n.row]),
+    [
+      [0, 0],
+      [6, 0],
+      [0, 1],
+      [6, 1],
+      [0, 2],
+      [6, 2],
+      [0, 3],
+      [6, 3],
+    ],
+  );
+  const ids = new Set(a.result.flows.map((n) => n.id));
+  for (const n of a.result.flows) for (const out of n.wires || []) for (const t of out) assert.ok(ids.has(t), t);
+  assert.equal(a.result.report.converted, a.result.report.nodes.filter((n) => n.action === 'converted').length);
+});
+
+// --- T4: ui_form ---
+const noGrid1 = (n) => {
+  for (const k of ['page', 'region', 'col', 'row', 'width', 'height', 'order', 'g', 'group', '_target']) {
+    assert.equal(n[k], undefined, `${n.id}.${k}`);
+  }
+};
+
+test('S3 form: options are keyed by `value` (not `key`); text/multiline/email/password → text, number, checkbox/switch → toggle, date', () => {
+  const c = conv1({
+    id: 'fm',
+    type: 'ui_form',
+    label: 'Order',
+    submit: 'Send',
+    cancel: 'Clear',
+    formValue: {},
+    options: [
+      { value: 'name', label: 'Name', type: 'text', required: true, rows: null },
+      { value: 'bio', label: 'Bio', type: 'multiline', required: false, rows: 3 },
+      { value: 'mail', label: '', type: 'email', required: false },
+      { value: 'pw', label: 'Password', type: 'password', required: 'true' },
+      { value: 'age', label: 'Age', type: 'number', required: false },
+      { value: 'ok', label: 'OK?', type: 'checkbox', required: false },
+      { value: 'on', label: 'On', type: 'switch', required: false },
+      { value: 'dob', label: 'Born', type: 'date', required: false, key: 'ignored' },
+    ],
+    wires: [['fm']],
+  });
+  const n = c.byId('fm');
+  assert.deepEqual([n.type, n.label, n.submitLabel, n.cancelLabel], ['tessera-form', 'Order', 'Send', 'Clear']);
+  assert.deepEqual(
+    n.fields.map((f) => [f.key, f.label, f.type, f.required]),
+    [
+      ['name', 'Name', 'text', true],
+      ['bio', 'Bio', 'text', false],
+      ['mail', 'mail', 'text', false],
+      ['pw', 'Password', 'text', true],
+      ['age', 'Age', 'number', false],
+      ['ok', 'OK?', 'toggle', false],
+      ['on', 'On', 'toggle', false],
+      ['dob', 'Born', 'date', false],
+    ],
+  );
+  assert.deepEqual(n.wires, [['fm']]);
+  assertGridGeometry(n);
+  assert.deepEqual([n.width, n.height], [12, 4]);
+  assert.deepEqual(c.losses('fm'), [
+    'field "bio": multiline → text (rows lost)',
+    'field "mail": email → text (no validation)',
+    'field "pw": password → text (not masked)',
+  ]);
+  assert.equal(c.result.exitCode, 0);
+});
+
+test('S3 form: formValue becomes field defaults (empty ones are skipped); absent submit/cancel use the defaults', () => {
+  const c = conv1({
+    id: 'fm',
+    type: 'ui_form',
+    formValue: { name: 'Ann', age: 7, ok: false, bio: '' },
+    options: [
+      { value: 'name', label: 'Name', type: 'text' },
+      { value: 'age', label: 'Age', type: 'number' },
+      { value: 'ok', label: 'OK', type: 'checkbox' },
+      { value: 'bio', label: 'Bio', type: 'text' },
+    ],
+  });
+  const f = Object.fromEntries(c.byId('fm').fields.map((x) => [x.key, x]));
+  assert.deepEqual([f.name.value, f.age.value, f.ok.value, f.bio.value], ['Ann', 7, false, undefined]);
+  assert.deepEqual([c.byId('fm').submitLabel, c.byId('fm').cancelLabel], ['submit', 'cancel']);
+  assert.deepEqual(conv1({ id: 'f2', type: 'ui_form' }).byId('f2').fields, []);
+});
+
+test('S3 form: an unknown field type, a dropdown field or a field without value → whole form unconverted (no losses)', () => {
+  const field = (type, extra) => ({ value: 'k', label: 'K', type, ...extra });
+  const c = conv1(
+    { id: 'f1', type: 'ui_form', options: [field('text'), field('time')] },
+    { id: 'f2', type: 'ui_form', options: [field('dropdown')] },
+    { id: 'f3', type: 'ui_form', options: [field('text', { value: '' })] },
+    { id: 'f4', type: 'ui_form', options: [field('multiline')], topic: 'x', topicType: 'flow' },
+  );
+  assertKept(c, 'f1', 'ui_form', /form field "k" type "time" has no Tessera field type/);
+  assertKept(c, 'f2', 'ui_form', /form field "k" type "dropdown" has no Tessera field type/);
+  assertKept(c, 'f3', 'ui_form', /a form field has no key/);
+  assertKept(c, 'f4', 'ui_form', /topicType "flow"/);
+  assert.deepEqual(c.losses('f1'), []);
+  assert.deepEqual(c.losses('f4'), []);
+});
+
+// --- T4: ui_toast ---
+const toast = (extra = {}) => ({
+  id: 'ts',
+  type: 'ui_toast',
+  position: 'top right',
+  displayTime: '3',
+  ok: 'OK',
+  cancel: '',
+  highlight: '',
+  sendall: true,
+  raw: false,
+  topic: '',
+  outputs: 0,
+  wires: [],
+  ...extra,
+});
+const OFF_GRID = 'off-grid: the notification has no page/placement in Tessera (it is global)';
+
+test('S3 toast: defaults → tessera-notification toast, 3 s, top-right, off-grid (no page/geometry), only the placement loss', () => {
+  const c = conv1(toast());
+  const n = c.byId('ts');
+  assert.deepEqual(
+    [n.type, n.kind, n.timeout, n.position, n.z, n.wires],
+    ['tessera-notification', 'toast', 3, 'top-right', 'z', []],
+  );
+  noGrid1(n);
+  assert.deepEqual(c.losses('ts'), [OFF_GRID]);
+  assert.deepEqual(
+    c.result.report.nodes.find((x) => x.id === 'ts'),
+    { id: 'ts', type: 'ui_toast', action: 'converted', reason: '' },
+  );
+  assert.equal(c.result.exitCode, 0);
+});
+
+test('S3 toast: the four corner positions are hyphenated; displayTime string → seconds', () => {
+  for (const [from, to] of [
+    ['top right', 'top-right'],
+    ['top left', 'top-left'],
+    ['bottom right', 'bottom-right'],
+    ['bottom left', 'bottom-left'],
+  ]) {
+    const n = conv1(toast({ position: from, displayTime: '7' })).byId('ts');
+    assert.deepEqual([n.kind, n.position, n.timeout], ['toast', to, 7]);
+  }
+  assert.equal(conv1(toast({ displayTime: '0' })).byId('ts').timeout, 0);
+  assert.equal(conv1(toast({ displayTime: 4.5 })).byId('ts').timeout, 4.5);
+  assert.equal(conv1(toast({ position: undefined, displayTime: undefined })).byId('ts').timeout, 3);
+});
+
+test('S3 toast: a non-numeric displayTime → 3 + loss', () => {
+  const c = conv1(toast({ displayTime: 'soon' }));
+  assert.equal(c.byId('ts').timeout, 3);
+  assert.deepEqual(c.losses('ts'), [OFF_GRID, 'displayTime "soon" is not a number (using 3)']);
+});
+
+test('S3 toast: position dialog → kind dialog, ok → okLabel, cancel → cancelLabel (empty cancel → empty label, no Cancel button); no position', () => {
+  const n = conv1(toast({ position: 'dialog', ok: 'Yes', cancel: 'No' })).byId('ts');
+  assert.deepEqual([n.kind, n.okLabel, n.cancelLabel, n.position], ['dialog', 'Yes', 'No', undefined]);
+  noGrid1(n);
+  const d = conv1(toast({ position: 'dialog', ok: '', cancel: '' })).byId('ts');
+  assert.deepEqual([d.kind, d.okLabel, d.cancelLabel], ['dialog', 'OK', '']);
+});
+
+test('S3 toast: prompt (takes typed input) and unknown positions stay unconverted (no losses)', () => {
+  const c = conv1(toast({ id: 'p1', position: 'prompt' }), toast({ id: 'p2', position: 'center' }));
+  assertKept(c, 'p1', 'ui_toast', /prompt dialog \(takes typed input\) has no Tessera equivalent/);
+  assertKept(c, 'p2', 'ui_toast', /position "center" has no Tessera equivalent/);
+  assert.deepEqual(c.losses('p1'), []);
+});
+
+test('S3 toast: highlight, raw true, sendall false and a topic are reported only when set', () => {
+  const c = conv1(toast({ highlight: 'red', raw: true, sendall: false, topic: 'Alarm' }));
+  assert.deepEqual(c.losses('ts'), [
+    OFF_GRID,
+    'highlight colour not migrated',
+    'raw HTML not migrated',
+    'sendall false (only the originating client): use msg._client',
+    'topic (toast title) not migrated',
+  ]);
+  assert.deepEqual(conv1(toast({ raw: 'false', sendall: 'true' })).losses('ts'), [OFF_GRID]);
+  assert.deepEqual(conv1(toast({ sendall: undefined, raw: undefined })).losses('ts'), [OFF_GRID]);
+});
+
+test('S3 toast: it has no group, so it does not keep an otherwise convertible group', () => {
+  const c = conv1({ id: 'tx', type: 'ui_text' }, toast({ group: undefined }));
+  assert.equal(c.byId('g'), undefined);
+  assert.equal(c.result.report.groupsDissolved, 1);
+  assert.equal(c.result.exitCode, 0);
+  const flow = d1Flow(toast({ group: undefined }));
+  assert.equal(convFlow1(flow).byId('p').type, 'tessera-page');
+});
+
+// --- T4: ui_table ---
+test('S3 table: columns {field,title,width,align,formatter} → {key,title,align,width}; plaintext adds no format', () => {
+  const c = conv1({
+    id: 'tb',
+    type: 'ui_table',
+    name: 'Orders',
+    columns: [
+      { field: 'id', title: 'ID', width: '60', align: 'right', formatter: 'plaintext', formatterParams: {} },
+      { field: 'name', title: '', width: '', align: 'left', formatter: '' },
+      { field: 'qty', title: 'Qty', align: 'center' },
+    ],
+    outputs: 0,
+    cts: false,
+    wires: [[]],
+  });
+  const n = c.byId('tb');
+  assert.deepEqual(
+    [n.type, n.label, n.mode, n.maxRows, n.clickable],
+    ['tessera-table', 'Orders', 'replace', 500, false],
+  );
+  assert.deepEqual(n.columns, [
+    { key: 'id', title: 'ID', align: 'right', width: 60 },
+    { key: 'name', title: 'name', align: 'left' },
+    { key: 'qty', title: 'Qty', align: 'center' },
+  ]);
+  assertGridGeometry(n);
+  assert.deepEqual([n.width, n.height], [12, 4]);
+  assert.deepEqual(c.losses('tb'), []);
+  assert.equal(c.result.exitCode, 0);
+});
+
+test('S3 table: other formatters, unusable widths/aligns and field-less columns are dropped + reported', () => {
+  const c = conv1({
+    id: 'tb',
+    type: 'ui_table',
+    columns: [
+      { field: 'ok', title: 'OK', formatter: 'tickCross', formatterParams: { crossElement: false } },
+      { field: 'pct', title: 'Pct', width: '30%', align: 'justify' },
+      { field: '', title: 'Ghost' },
+      { title: 'NoField' },
+      null,
+    ],
+  });
+  assert.deepEqual(c.byId('tb').columns, [
+    { key: 'ok', title: 'OK' },
+    { key: 'pct', title: 'Pct' },
+  ]);
+  assert.deepEqual(c.losses('tb'), [
+    'column "ok": formatter "tickCross" not migrated (shown as text)',
+    'column "pct": align "justify" not migrated',
+    'column "pct": width "30%" not migrated',
+    'column "Ghost" without a field dropped',
+    'column "NoField" without a field dropped',
+    'column "" without a field dropped',
+  ]);
+});
+
+test('S3 table: empty or absent columns stay [] (automatic); cts or outputs > 0 → clickable', () => {
+  assert.deepEqual(conv1({ id: 't1', type: 'ui_table', columns: [] }).byId('t1').columns, []);
+  assert.deepEqual(conv1({ id: 't2', type: 'ui_table' }).byId('t2').columns, []);
+  assert.equal(conv1({ id: 't3', type: 'ui_table', cts: true }).byId('t3').clickable, true);
+  assert.equal(conv1({ id: 't4', type: 'ui_table', outputs: 1 }).byId('t4').clickable, true);
+  assert.equal(conv1({ id: 't5', type: 'ui_table', outputs: '1', cts: 'false' }).byId('t5').clickable, true);
+  assert.equal(conv1({ id: 't6', type: 'ui_table', outputs: 0, cts: false }).byId('t6').clickable, false);
+});
+
+test('S3 table: width/height 0 = group width × catalog height; explicit ones use the D1 unit (height 8 → 4)', () => {
+  const c = conv1(
+    { id: 'a', type: 'ui_table', width: 0, height: 0, order: 1 },
+    { id: 'b2', type: 'ui_table', width: 6, height: 8, order: 2 },
+  );
+  assert.deepEqual([c.byId('a').width, c.byId('a').height], [12, 4]);
+  assert.deepEqual([c.byId('b2').width, c.byId('b2').height], [6, 4]);
+});
+
+test('S3 table: identity and wires are kept (the table outputs row clicks); no dangling wires', () => {
+  const c = conv1(
+    { id: 'tb', type: 'ui_table', outputs: 1, cts: true, x: 5, y: 6, wires: [['tx']] },
+    { id: 'tx', type: 'ui_text' },
+  );
+  const n = c.byId('tb');
+  assert.deepEqual([n.z, n.x, n.y, n.wires], ['z', 5, 6, [['tx']]]);
+  assert.ok(c.byId('tx'));
+});
+
+// --- D1 real fixture (upstream node-red-dashboard defaults) ---
+test('d1-real: upstream-default D1 flow converts partially with a truthful report', () => {
+  const result = convert(loadFixture('d1-real.json'));
+  assert.equal(result.exitCode, 2);
+  const kept = Object.fromEntries(result.report.nodes.filter((n) => n.action === 'kept').map((n) => [n.id, n.type]));
+  assert.deepEqual(kept, {
+    d1_grp1: 'ui_group',
+    d1_grp2: 'ui_group',
+    d1_compass: 'ui_gauge',
+    d1_radar: 'ui_chart',
+    d1_tplg: 'ui_template',
+    d1_week: 'ui_text_input',
+    d1_prompt: 'ui_toast',
+  });
+  // Kept groups carry no marker (design amendment, as in D2); every kept widget does.
+  for (const id of Object.keys(kept).filter((k) => kept[k] !== 'ui_group')) {
+    assert.ok(
+      result.flows.find((n) => n.type === 'comment' && n.id.startsWith(`cvm_${id}`)),
+      `marker for ${id}`,
+    );
+  }
+  const expected = {
+    d1_base: 'tessera-base',
+    d1_home: 'tessera-page',
+    d1_text: 'tessera-text',
+    d1_gauge: 'tessera-gauge',
+    d1_donut: 'tessera-pie',
+    d1_wave: 'tessera-progress',
+    d1_chart: 'tessera-chart',
+    d1_hbar: 'tessera-bar',
+    d1_tpl: 'tessera-template',
+    d1_table: 'tessera-table',
+    d1_btn: 'tessera-button',
+    d1_switch: 'tessera-switch',
+    d1_slider: 'tessera-slider',
+    d1_num: 'tessera-input',
+    d1_tin: 'tessera-input',
+    d1_dd: 'tessera-dropdown',
+    d1_date: 'tessera-datetime',
+    d1_color: 'tessera-color',
+    d1_form: 'tessera-form',
+    d1_toast: 'tessera-notification',
+    d1_dialog: 'tessera-notification',
+  };
+  for (const [id, type] of Object.entries(expected)) {
+    assert.equal(result.flows.find((n) => n.id === id)?.type, type, id);
+  }
+  assert.equal(result.report.converted, Object.keys(expected).length, 'base and page count as converted, as in D2');
+  assert.equal(result.flows.find((n) => n.id === 'd1_base').theme, 'dark', 'theme-dark migrated');
+  assert.deepEqual(result.flows.find((n) => n.id === 'd1_func').wires, [['d1_text', 'd1_gauge', 'd1_chart']]);
+});
+
+test('d1-real without the unconvertible nodes converts fully (exit 0)', () => {
+  const drop = new Set(['d1_compass', 'd1_radar', 'd1_tplg', 'd1_week', 'd1_prompt']);
+  const result = convert(loadFixture('d1-real.json').filter((n) => !drop.has(n.id)));
+  assert.equal(result.exitCode, 0);
+  assert.ok(!result.flows.some((n) => /^ui[-_]/.test(n.type)), 'no Dashboard type left');
+});
