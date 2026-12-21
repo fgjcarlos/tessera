@@ -27,6 +27,9 @@ const CATALOG_SIZE = {
   table: [12, 4],
   progressV: [2, 3], // vertical progress (tank/battery), catalog.js
   template: [6, 3],
+  segmented: [3, 1],
+  segmentedV: [3, 3], // vertical list (radio group with one column): about 3 rows for up to 6 options
+  'file-input': [4, 2],
 };
 
 // Per-dialect node types and geometry. `rowScale`: Tessera rows per source height unit (D1 rows are 48 px, Tessera's
@@ -247,6 +250,7 @@ Object.assign(ICON_MAP, {
   'mdi:water': 'droplet',
   'mdi:flash': 'zap',
   'mdi:cog': 'settings',
+  paperclip: 'paperclip', // upstream file input default
 });
 
 function mapIcon(icon) {
@@ -422,6 +426,7 @@ function convertD2Gauge(node, pageId, report) {
 const UNSUPPORTED_TYPED = ['flow', 'global', 'env', 'jsonata'];
 // Upstream stores booleans as true/'true' (and 'always' for thumbLabel); absent = not on.
 const isOn = (v) => v === true || v === 'true' || v === 'always';
+const isOff = (v) => v === false || v === 'false';
 // Number, or the upstream default when the source field is absent/empty/not numeric.
 const numOr = (v, d) => (v === undefined || v === null || v === '' || !Number.isFinite(Number(v)) ? d : Number(v));
 const loss = (report, node, what) => report.losses.push({ id: node.id, what });
@@ -738,6 +743,143 @@ function convertD2Progress(node, pageId, report) {
   };
 }
 
+// --- D2 long tail (S4, #401): radio/button group → segmented, file input, audio ---
+// Options of a radio group (`type`) or button group (`valueType`). Both editors store the value already typed; D2 emits
+// the plain option value, which is what tessera-segmented emits, so the payload needs no loss line.
+function segmentedOptions(node, typeKey) {
+  return (Array.isArray(node.options) ? node.options : []).map((o) => {
+    const src = o && typeof o === 'object' ? o : { value: o };
+    return { label: String(src.label ?? ''), value: src.value, type: src[typeKey] ?? 'str', src };
+  });
+}
+
+// tessera-segmented takes 2 to 6 options of type str/num/bool with a value (its runtime drops the rest).
+const segmentedReason = (typeKey) => (node) => {
+  const opts = segmentedOptions(node, typeKey);
+  if (opts.length < 2 || opts.length > 6) {
+    return `${opts.length} option${opts.length === 1 ? '' : 's'}: Tessera segmented takes 2 to 6`;
+  }
+  for (const o of opts) {
+    const who = `option "${o.label || o.value}"`;
+    if (!SEG_TYPES.includes(o.type)) {
+      return `${who}: ${typeKey} "${o.type}" has no Tessera option type (str, num or bool)`;
+    }
+    if (o.value === undefined || o.value === null || o.value === '') {
+      return `${who}: empty value (Tessera drops options without a value)`;
+    }
+    if (o.type === 'num' && (typeof o.value === 'boolean' || !Number.isFinite(Number(o.value)))) {
+      return `${who}: value "${o.value}" is not a number`;
+    }
+    if (o.type === 'bool' && ![true, false, 'true', 'false'].includes(o.value)) {
+      return `${who}: value "${o.value}" is not true or false`;
+    }
+  }
+  return badTopicType(node);
+};
+const SEG_TYPES = ['str', 'num', 'bool'];
+
+function segmentedBase(node, pageId, report, typeKey) {
+  return {
+    type: 'tessera-segmented',
+    ...d2Common(node, pageId, report, 'segmented'),
+    options: segmentedOptions(node, typeKey).map(({ label, value, type }) => ({ label, value, type })),
+    orientation: 'horizontal',
+  };
+}
+
+// Radio group: one column is a vertical list, which reads closest as a vertical segmented control (and gets its own
+// taller catalog size); several columns become one horizontal row.
+function convertD2Radio(node, pageId, report) {
+  const out = segmentedBase(node, pageId, report, 'type');
+  const columns = numOr(node.columns, 1);
+  if (columns > 1)
+    loss(report, node, `columns ${columns}: the option grid is not migrated (shown as one horizontal row)`);
+  else Object.assign(out, { orientation: 'vertical', _target: 'segmentedV' });
+  return out;
+}
+
+function convertD2ButtonGroup(node, pageId, report) {
+  const out = segmentedBase(node, pageId, report, 'valueType');
+  const opts = segmentedOptions(node, 'valueType');
+  if (opts.some((o) => o.src.icon)) {
+    loss(report, node, 'option icons not migrated (Tessera has one icon for the whole widget)');
+  }
+  if (node.useThemeColors === false && opts.some((o) => o.src.color)) {
+    loss(report, node, 'option colours not migrated (token-only)');
+  }
+  if (node.rounded === false) loss(report, node, 'rounded false: square corners not migrated');
+  return out;
+}
+
+// Extensions tessera-file-input can check (mirrors the TYPES table of nodes/lib/upload.js; a test checks upload.js accepts every one).
+const FILE_EXTENSIONS = [
+  'csv',
+  'tsv',
+  'txt',
+  'log',
+  'json',
+  'png',
+  'jpg',
+  'jpeg',
+  'gif',
+  'webp',
+  'pdf',
+  'zip',
+  'xlsx',
+  'docx',
+];
+const FILE_DEFAULT = '.csv,.txt,.json,.pdf,.png,.jpg';
+
+const fileInputReason = (node) =>
+  isOn(node.allowMultiple)
+    ? 'allowMultiple: several files per upload has no Tessera equivalent (one file per upload)'
+    : badTopicType(node);
+
+// D2 sends the file data (msg.payload) and msg.file {name,size,type}; Tessera saves the upload and sends the file's
+// location, so downstream nodes change: always reported.
+function convertD2FileInput(node, pageId, report) {
+  loss(
+    report,
+    node,
+    "output is the saved file's { path, size, type, name } in msg.payload, not the file data (msg.payload buffer and msg.file): downstream nodes must read the file at msg.payload.path",
+  );
+  const tokens = String(node.accept ?? '')
+    .split(/[\s,]+/)
+    .filter(Boolean);
+  const exts = [];
+  for (const t of tokens) {
+    const ext = t.toLowerCase();
+    if (/^\.[a-z0-9]+$/.test(ext) && FILE_EXTENSIONS.includes(ext.slice(1))) {
+      if (!exts.includes(ext)) exts.push(ext);
+    } else {
+      const why = ext.startsWith('.') ? 'Tessera cannot check that extension' : 'Tessera accepts file extensions only';
+      loss(report, node, `accept "${t}" not migrated (${why})`);
+    }
+  }
+  if (!tokens.length) {
+    loss(report, node, `accept empty (any file): Tessera accepts only its default extensions (${FILE_DEFAULT})`);
+  } else if (!exts.length) {
+    loss(report, node, `no usable accept entry: Tessera default extensions (${FILE_DEFAULT})`);
+  }
+  const { value: uiIcon, losses } = mapIcon(node.icon);
+  for (const l of losses) loss(report, node, l);
+  return {
+    type: 'tessera-file-input',
+    page: pageId,
+    label: node.label || node.name || '',
+    topic: d2Topic(node, report),
+    uiIcon,
+    ...(exts.length ? { extensions: exts.join(',') } : {}),
+    _target: 'file-input',
+  };
+}
+
+// Audio (D-1): never converted. D1 is text-to-speech only; D2 plays a file only on msg.playback 'play' (or speaks).
+const AUDIO_TTS = 'text-to-speech has no Tessera equivalent (tessera-audio plays tones or URLs)';
+const AUDIO_SRC =
+  "plays only on msg.playback 'play'; tessera-audio plays on arrival — replace by hand with tessera-audio";
+const neverConverts = () => null; // `reason` is always set, so the dispatch never gets here
+
 const D2_BREADTH = {
   'ui-switch': { reason: switchReason, convert: convertD2Switch },
   'ui-slider': { reason: badTopicType, convert: convertD2Slider },
@@ -748,6 +890,10 @@ const D2_BREADTH = {
   'ui-table': { reason: () => null, convert: convertD2Table },
   'ui-progress': { reason: () => null, convert: convertD2Progress },
   'ui-notification': { reason: notificationReason, convert: convertD2Notification, offGrid: true },
+  'ui-radio-group': { reason: segmentedReason('type'), convert: convertD2Radio },
+  'ui-button-group': { reason: segmentedReason('valueType'), convert: convertD2ButtonGroup },
+  'ui-file-input': { reason: fileInputReason, convert: convertD2FileInput },
+  'ui-audio': { reason: (node) => (node.mode === 'tts' ? AUDIO_TTS : AUDIO_SRC), convert: neverConverts },
 };
 
 // --- D1 widgets (S3, #400; field map in odd/tasks/400-mapping.md) ---
@@ -1021,6 +1167,7 @@ const D1_WIDGETS = {
   ui_form: { reason: d1FormReason, convert: (node, pageId, report) => convertD2Form(d1FormAsD2(node), pageId, report) },
   ui_toast: { reason: d1ToastReason, convert: convertD1Toast, offGrid: true },
   ui_table: { reason: () => null, convert: convertD1Table },
+  ui_audio: { reason: () => `D1 widget "ui_audio" has no Tessera equivalent: ${AUDIO_TTS}`, convert: neverConverts },
 };
 
 // Widget table entry of either dialect (their type names never collide).
@@ -1057,6 +1204,7 @@ function convert(input, options = {}) {
   const from = options.from || 'auto';
   const path = options.path || 'tessera';
   const title = options.title || 'Tessera';
+  const sections = options.sections === true;
 
   const nodes = input.filter((n) => n != null && typeof n === 'object');
   const report = emptyReport();
@@ -1071,7 +1219,9 @@ function convert(input, options = {}) {
       flows: null,
       report,
       exitCode: 1,
-      error: 'mixed Dashboard 1 and 2 nodes found; specify --from d1 or --from d2',
+      error:
+        'mixed Dashboard 1 and 2 nodes found; specify --from d1 or --from d2 ' +
+        '(a mixed flow can be converted once per dialect: run it with --from d1 and again with --from d2)',
     };
   }
 
@@ -1467,8 +1617,18 @@ function convert(input, options = {}) {
   for (const [pageId, groupWidgetsMap] of widgetsPerPage) {
     const pageGroups = groups.filter((g) => groupWidgetsMap.has(g.id)).map((g, idx) => ({ ...g, _idx: idx }));
     const placed = packPage(pageGroups, groupWidgetsMap, CATALOG_SIZE, dlg.rowScale);
+    const frames = new Map(); // dissolved group id → bounding box of its packed widgets (--sections)
     for (const p of placed) {
       const w = p.node;
+      const gid = w._groupForPacking;
+      if (sections && groupsToDissolve.has(gid)) {
+        const f = frames.get(gid) || { first: w, col: p.col, row: p.row, right: 0, bottom: 0 };
+        f.col = Math.min(f.col, p.col);
+        f.row = Math.min(f.row, p.row);
+        f.right = Math.max(f.right, p.col + p.width);
+        f.bottom = Math.max(f.bottom, p.row + p.height);
+        frames.set(gid, f);
+      }
       w.col = p.col;
       w.row = p.row;
       w.width = p.width;
@@ -1486,6 +1646,47 @@ function convert(input, options = {}) {
       delete w._groupOrder;
       delete w._innerOrder;
       output.push(w);
+    }
+
+    // --sections: a frame per named group, exactly the box of its widgets (a section frames the widgets whose whole
+    // rectangle lies inside it, ui/src/lib/members.js). A hidden group title gives a section without a label.
+    if (frames.size) {
+      const frameNodes = [];
+      for (const g of pageGroups) {
+        const f = frames.get(g.id);
+        if (!f || !String(g.name ?? '').trim()) continue;
+        const id = uniqueCommentId(`cvs_${g.id}`);
+        frameNodes.push({
+          id,
+          type: 'tessera-section',
+          z: f.first.z,
+          x: f.first.x,
+          y: (f.first.y || 0) - 40,
+          name: '',
+          wires: [],
+          page: pageId,
+          label: isOff(g.showTitle) || isOff(g.disp) ? '' : String(g.name),
+          col: f.col,
+          row: f.row,
+          width: f.right - f.col,
+          height: f.bottom - f.row,
+          order: 0,
+          region: 'main',
+        });
+        report.nodes.push({
+          id,
+          type: 'tessera-section',
+          action: 'generated',
+          reason: `section for group "${g.name}" (${g.id})`,
+        });
+      }
+      // reading order over the widgets and the frames (a frame before the widgets that start in its corner)
+      const isFrame = (n) => n.type === 'tessera-section';
+      const ordered = [...placed.map((p) => p.node), ...frameNodes].sort(
+        (a, b) => a.row - b.row || a.col - b.col || isFrame(b) - isFrame(a),
+      );
+      ordered.forEach((n, i) => (n.order = i));
+      output.push(...frameNodes);
     }
   }
 
@@ -1590,6 +1791,8 @@ function buildReportMarkdown(report) {
   lines.push(`- Spacers removed: ${report.spacersRemoved}`);
   if (report.configRemoved) lines.push(`- Config nodes removed: ${report.configRemoved}`);
   lines.push(`- Groups dissolved: ${report.groupsDissolved}`);
+  const sectionCount = report.nodes.filter((n) => n.type === 'tessera-section').length;
+  if (sectionCount) lines.push(`- Sections generated: ${sectionCount}`);
   lines.push(`- Pages generated: ${report.pagesGenerated}`);
   if (report.baseConverted) {
     lines.push(`- Base converted: ${report.baseConverted}`);

@@ -3170,3 +3170,586 @@ test('d1-real without the unconvertible nodes converts fully (exit 0)', () => {
   assert.equal(result.exitCode, 0);
   assert.ok(!result.flows.some((n) => /^ui[-_]/.test(n.type)), 'no Dashboard type left');
 });
+
+// --- S4 T2 (#401): radio/button group → segmented, file input, audio ---
+const SEG_OPTS = [
+  { label: 'Auto', value: 'auto', type: 'str' },
+  { label: 'Two', value: 2, type: 'num' },
+  { label: 'On', value: true, type: 'bool' },
+];
+const quiet = { topic: 'sel', topicType: 'str' }; // a str topic: no topic loss
+
+test('S4 radio: ui-radio-group → tessera-segmented keeping id/wires, options, topic, passthru; columns 1 → vertical', () => {
+  const c = conv({
+    id: 'r1',
+    type: 'ui-radio-group',
+    name: 'Mode',
+    label: 'Pick',
+    columns: 1,
+    passthru: true,
+    options: SEG_OPTS,
+    ...quiet,
+    wires: [['x']],
+  });
+  const n = c.byId('r1');
+  assert.equal(n.type, 'tessera-segmented');
+  assert.equal(n.label, 'Pick');
+  assert.equal(n.name, 'Mode');
+  assert.deepEqual(n.options, SEG_OPTS);
+  assert.equal(n.orientation, 'vertical');
+  assert.equal(n.passthru, true);
+  assert.equal(n.topic, 'sel');
+  assert.deepEqual(n.wires, [['x']]);
+  assert.equal(n.height, 3, 'a vertical list gets 3 rows');
+  assertGridGeometry(n);
+  assert.deepEqual(c.losses('r1'), []);
+  assert.equal(c.result.exitCode, 0);
+});
+
+test('S4 radio: columns > 1 → horizontal (catalog 3x1 height) + loss; missing columns/type default to 1 and str', () => {
+  const c = conv(
+    { id: 'r2', type: 'ui-radio-group', columns: 3, options: [{ value: 'a', label: 'A' }, { value: 'b' }], ...quiet },
+    { id: 'r3', type: 'ui-radio-group', options: [{ value: 'a' }, { value: 'b' }], ...quiet },
+  );
+  const n = c.byId('r2');
+  assert.equal(n.orientation, 'horizontal');
+  assert.equal(n.height, 1);
+  assert.deepEqual(n.options, [
+    { label: 'A', value: 'a', type: 'str' },
+    { label: '', value: 'b', type: 'str' },
+  ]);
+  assert.deepEqual(c.losses('r2'), ['columns 3: the option grid is not migrated (shown as one horizontal row)']);
+  assert.equal(c.byId('r3').orientation, 'vertical');
+  assert.deepEqual(c.losses('r3'), []);
+});
+
+test('S4 radio: a msg topic is reported like every widget (default topic/topicType)', () => {
+  const c = conv({ id: 'r4', type: 'ui-radio-group', options: SEG_OPTS, topic: 'topic', topicType: 'msg' });
+  assert.equal(c.byId('r4').type, 'tessera-segmented');
+  assert.ok(c.losses('r4').some((w) => /topic is msg\.topic upstream/.test(w)));
+});
+
+test('S4 segmented: option count and value types decide, each with a precise reason; the group is kept', () => {
+  const opts = (n) => Array.from({ length: n }, (_, i) => ({ label: `L${i}`, value: `v${i}`, type: 'str' }));
+  const cases = [
+    ['one', { type: 'ui-radio-group', options: opts(1) }, /1 option: Tessera segmented takes 2 to 6/],
+    ['seven', { type: 'ui-radio-group', options: opts(7) }, /7 options: Tessera segmented takes 2 to 6/],
+    ['none', { type: 'ui-button-group', options: [] }, /0 options: Tessera segmented takes 2 to 6/],
+    [
+      'json',
+      { type: 'ui-button-group', options: [{ label: 'A', value: '{}', valueType: 'json' }, ...opts(1)] },
+      /option "A": valueType "json" has no Tessera option type \(str, num or bool\)/,
+    ],
+    [
+      'empty',
+      { type: 'ui-radio-group', options: [{ label: 'A', value: '', type: 'str' }, ...opts(1)] },
+      /option "A": empty value \(Tessera drops options without a value\)/,
+    ],
+    [
+      'nan',
+      { type: 'ui-radio-group', options: [{ label: 'N', value: 'abc', type: 'num' }, ...opts(1)] },
+      /option "N": value "abc" is not a number/,
+    ],
+    [
+      'bool',
+      { type: 'ui-button-group', options: [{ label: 'B', value: 'maybe', valueType: 'bool' }, ...opts(1)] },
+      /option "B": value "maybe" is not true or false/,
+    ],
+    ['topic', { type: 'ui-radio-group', options: opts(2), topicType: 'flow' }, /unsupported topicType "flow"/],
+  ];
+  for (const [name, node, re] of cases) {
+    const c = conv({ id: 'x', ...node }, { id: 't', type: 'ui-markdown', content: 'hi' });
+    assertKept(c, 'x', node.type, re);
+    assert.equal(c.byId('g').type, 'ui-group', `${name}: group kept`);
+    assert.equal(c.byId('t').type, 'tessera-text', `${name}: sibling still converts`);
+    assert.deepEqual(c.losses('x'), [], `${name}: an unconverted node records no losses`);
+  }
+});
+
+test('S4 segmented: exactly 2 and 6 options convert', () => {
+  const opts = (n) => Array.from({ length: n }, (_, i) => ({ label: `L${i}`, value: `v${i}`, type: 'str' }));
+  const c = conv(
+    { id: 'two', type: 'ui-radio-group', options: opts(2), ...quiet },
+    { id: 'six', type: 'ui-button-group', options: opts(6).map((o) => ({ ...o, valueType: 'str' })), ...quiet },
+  );
+  assert.equal(c.byId('two').type, 'tessera-segmented');
+  assert.equal(c.byId('six').type, 'tessera-segmented');
+  assert.equal(c.byId('six').options.length, 6);
+});
+
+test('S4 button-group: → tessera-segmented (horizontal, 3x1 height); valueType → type; label default kept', () => {
+  const c = conv({
+    id: 'bg',
+    type: 'ui-button-group',
+    label: 'button group',
+    passthru: 'true',
+    options: [
+      { label: 'One', icon: '', value: '1', valueType: 'num', color: '#009192' },
+      { label: 'Yes', icon: '', value: 'true', valueType: 'bool', color: '#f00' },
+      { label: 'Txt', value: 'txt' },
+    ],
+    useThemeColors: true,
+    rounded: true,
+    ...quiet,
+  });
+  const n = c.byId('bg');
+  assert.equal(n.type, 'tessera-segmented');
+  assert.equal(n.orientation, 'horizontal');
+  assert.equal(n.height, 1);
+  assert.equal(n.passthru, true);
+  assert.equal(n.label, 'button group');
+  assert.deepEqual(n.options, [
+    { label: 'One', value: '1', type: 'num' },
+    { label: 'Yes', value: 'true', type: 'bool' },
+    { label: 'Txt', value: 'txt', type: 'str' },
+  ]);
+  assertGridGeometry(n);
+  assert.deepEqual(c.losses('bg'), [], 'theme colours and rounded corners (the defaults) lose nothing');
+});
+
+test('S4 button-group: option icons, custom colours and square corners are reported only when set', () => {
+  const base = { type: 'ui-button-group', ...quiet };
+  const c = conv(
+    {
+      id: 'i',
+      ...base,
+      options: [
+        { label: 'A', icon: 'home', value: 'a', valueType: 'str' },
+        { label: 'B', value: 'b', valueType: 'str' },
+      ],
+    },
+    {
+      id: 'k',
+      ...base,
+      useThemeColors: false,
+      options: [
+        { label: 'A', value: 'a', valueType: 'str', color: '#f00' },
+        { label: 'B', value: 'b', valueType: 'str', color: '#0f0' },
+      ],
+    },
+    {
+      id: 'r',
+      ...base,
+      rounded: false,
+      options: [
+        { label: 'A', value: 'a', valueType: 'str' },
+        { label: 'B', value: 'b', valueType: 'str' },
+      ],
+    },
+  );
+  assert.deepEqual(c.losses('i'), ['option icons not migrated (Tessera has one icon for the whole widget)']);
+  assert.deepEqual(c.losses('k'), ['option colours not migrated (token-only)']);
+  assert.deepEqual(c.losses('r'), ['rounded false: square corners not migrated']);
+});
+
+test('S4 D1: a ui_radio-group stays an unknown ui_ node (no D1 mapping)', () => {
+  const c = conv1({ id: 'rg', type: 'ui_radio-group' }, { id: 't', type: 'ui_text' });
+  assertKept(c, 'rg', 'ui_radio-group', /D1 widget "ui_radio-group" has no Tessera equivalent/);
+});
+
+const FILE_LOSS =
+  /saved file's \{ path, size, type, name \} in msg\.payload.*not the file data.*read the file at msg\.payload\.path/;
+
+test('S4 file-input: → tessera-file-input; accept → extensions; icon mapped; always the output-contract loss', () => {
+  const c = conv({
+    id: 'f1',
+    type: 'ui-file-input',
+    name: 'Up',
+    label: 'Upload a file',
+    icon: 'mdi:cog',
+    accept: '.CSV, .pdf  .csv',
+    allowMultiple: false,
+    topic: 'file',
+    topicType: 'str',
+    wires: [['x']],
+  });
+  const n = c.byId('f1');
+  assert.equal(n.type, 'tessera-file-input');
+  assert.equal(n.label, 'Upload a file');
+  assert.equal(n.name, 'Up');
+  assert.equal(n.uiIcon, 'settings');
+  assert.equal(n.extensions, '.csv,.pdf');
+  assert.equal(n.topic, 'file');
+  assert.deepEqual(n.wires, [['x']]);
+  assert.equal(n.height, 2);
+  assertGridGeometry(n);
+  const l = c.losses('f1');
+  assert.equal(l.length, 1, l.join('|'));
+  assert.match(l[0], FILE_LOSS);
+  assert.equal(c.result.exitCode, 0);
+});
+
+test('S4 file-input: MIME patterns, unsupported extensions and an empty accept keep the Tessera default + loss', () => {
+  const c = conv(
+    { id: 'm', type: 'ui-file-input', accept: 'image/*,.pdf', topicType: 'str' },
+    { id: 'o', type: 'ui-file-input', accept: 'image/*', topicType: 'str' },
+    { id: 'x', type: 'ui-file-input', accept: '.xml,.json', topicType: 'str' },
+    { id: 'e', type: 'ui-file-input', accept: '', topicType: 'str' },
+  );
+  assert.equal(c.byId('m').extensions, '.pdf');
+  assert.deepEqual(c.losses('m').slice(1), ['accept "image/*" not migrated (Tessera accepts file extensions only)']);
+  assert.equal(c.byId('o').extensions, undefined, 'Tessera default');
+  assert.deepEqual(c.losses('o').slice(1), [
+    'accept "image/*" not migrated (Tessera accepts file extensions only)',
+    'no usable accept entry: Tessera default extensions (.csv,.txt,.json,.pdf,.png,.jpg)',
+  ]);
+  assert.equal(c.byId('x').extensions, '.json');
+  assert.deepEqual(c.losses('x').slice(1), ['accept ".xml" not migrated (Tessera cannot check that extension)']);
+  assert.equal(c.byId('e').extensions, undefined);
+  assert.deepEqual(c.losses('e').slice(1), [
+    'accept empty (any file): Tessera accepts only its default extensions (.csv,.txt,.json,.pdf,.png,.jpg)',
+  ]);
+  for (const id of ['m', 'o', 'x', 'e']) assert.match(c.losses(id)[0], FILE_LOSS);
+});
+
+test('S4 file-input: unmapped icon and a msg topic are reported; allowMultiple stays unconverted', () => {
+  const c = conv(
+    { id: 'f2', type: 'ui-file-input', icon: 'paperclip2', accept: '.csv', topic: 'topic', topicType: 'msg' },
+    { id: 'f3', type: 'ui-file-input', allowMultiple: true },
+    { id: 'f4', type: 'ui-file-input', allowMultiple: 'true' },
+    { id: 'f5', type: 'ui-file-input', topicType: 'flow' },
+  );
+  assert.ok(c.losses('f2').includes('icon "paperclip2" not mapped'));
+  assert.ok(c.losses('f2').some((w) => /topic is msg\.topic upstream/.test(w)));
+  assertKept(c, 'f3', 'ui-file-input', /allowMultiple: several files per upload has no Tessera equivalent/);
+  assertKept(c, 'f4', 'ui-file-input', /allowMultiple/);
+  assertKept(c, 'f5', 'ui-file-input', /unsupported topicType "flow"/);
+});
+
+test('S4 file-input: the upstream default icon (paperclip) maps to the same Lucide name', () => {
+  const c = conv({ id: 'f', type: 'ui-file-input', icon: 'paperclip', accept: '.csv', topicType: 'str' });
+  assert.equal(c.byId('f').uiIcon, 'paperclip');
+  assert.equal(c.losses('f').length, 1);
+});
+
+test('S4 audio (D-1): D2 ui-audio stays unconverted in both modes, D1 ui_audio too, each with a precise reason', () => {
+  const tts = /text-to-speech has no Tessera equivalent \(tessera-audio plays tones or URLs\)/;
+  const c = conv(
+    { id: 'a1', type: 'ui-audio', mode: 'tts' },
+    { id: 'a2', type: 'ui-audio', mode: 'src', src: 'x.mp3' },
+    { id: 'a3', type: 'ui-audio' },
+    { id: 't', type: 'ui-markdown', content: 'hi' },
+  );
+  const src = /plays only on msg\.playback 'play'; tessera-audio plays on arrival — replace by hand with tessera-audio/;
+  assertKept(c, 'a1', 'ui-audio', tts);
+  assertKept(c, 'a2', 'ui-audio', src);
+  assertKept(c, 'a3', 'ui-audio', src);
+  assert.equal(c.byId('g').type, 'ui-group');
+  assert.equal(c.byId('t').type, 'tessera-text');
+  const d1 = conv1({ id: 'au', type: 'ui_audio', voice: 'en-US', always: true }, { id: 't', type: 'ui_text' });
+  assertKept(d1, 'au', 'ui_audio', tts);
+  assertKept(d1, 'au', 'ui_audio', /D1 widget "ui_audio" has no Tessera equivalent/);
+});
+
+test('S4 audio: an ungrouped D1 ui_audio says why too', () => {
+  const c = conv1({ id: 't', type: 'ui_text' }, { id: 'au', type: 'ui_audio', group: undefined });
+  assertKept(c, 'au', 'ui_audio', /text-to-speech has no Tessera equivalent/);
+});
+
+test('S4 segmented/file-input/audio kept nodes keep the conversion of their neighbours byte-stable (PRESERVE)', () => {
+  const text = { id: 't', type: 'ui_text', format: 'x' };
+  const alone = convert(d1Flow(text), { from: 'd1' }).flows.find((n) => n.id === 't');
+  const withAudio = convert(d1Flow(text, { id: 'au', type: 'ui_audio' }), { from: 'd1' }).flows.find(
+    (n) => n.id === 't',
+  );
+  assert.deepEqual(withAudio, alone);
+  const c = conv(
+    { id: 'sw', type: 'ui-switch', topicType: 'str' },
+    { id: 'tx', type: 'ui-text', value: 'payload', valueType: 'msg' },
+  );
+  assert.equal(c.byId('sw').type, 'tessera-switch');
+  assert.equal(c.byId('tx').type, 'tessera-text');
+});
+
+test('S4 file-input: the extensions the converter accepts are the ones the upload runtime can check', () => {
+  const { configOf } = require('../nodes/lib/upload.js');
+  const all = '.csv,.tsv,.txt,.log,.json,.png,.jpg,.jpeg,.gif,.webp,.pdf,.zip,.xlsx,.docx';
+  const c = conv({ id: 'f', type: 'ui-file-input', accept: all, topicType: 'str' });
+  assert.equal(c.byId('f').extensions, all);
+  assert.equal(configOf({ extensions: c.byId('f').extensions }, 'f').exts.length, all.split(',').length);
+});
+
+// --- S4 T3 (#401): --sections, mixed-dialect hint ---
+const secFlow = (groups, widgets) => [
+  { id: 'b', type: 'ui-base', name: 'B' },
+  { id: 'p', type: 'ui-page', name: 'P', path: 'p', order: 1 },
+  ...groups.map((g) => ({ type: 'ui-group', page: 'p', ...g })),
+  ...widgets.map((w, i) => ({ z: 'z', x: 10 + i, y: 100, wires: [[]], ...w })),
+];
+const md = (id, g, width) => ({ id, type: 'ui-markdown', content: id, g, width });
+const secConv = (groups, widgets, opts = {}) =>
+  wrap(convert(secFlow(groups, widgets), { from: 'd2', sections: true, ...opts }));
+const sectionsOf = (c) => c.result.flows.filter((n) => n.type === 'tessera-section');
+const rectOf = (n) => ({ col: n.col, row: n.row, width: n.width, height: n.height });
+const THREE_GROUPS = [
+  { id: 'g1', name: 'Left', width: 6, order: 1 },
+  { id: 'g2', name: 'Right', width: 6, order: 2 },
+  { id: 'g3', name: 'Below', width: 12, order: 3 },
+];
+const THREE_WIDGETS = [md('t1', 'g1', 3), md('t2', 'g1', 3), md('t3', 'g1', 3), md('r1', 'g2', 2), md('b1', 'g3', 12)];
+
+test('S4 sections: one tessera-section per named dissolved group, framing exactly the packed rectangle of its widgets', () => {
+  const c = secConv(THREE_GROUPS, THREE_WIDGETS);
+  assert.deepEqual(
+    sectionsOf(c).map((s) => s.id),
+    ['cvs_g1', 'cvs_g2', 'cvs_g3'],
+  );
+  assert.deepEqual(rectOf(c.byId('cvs_g1')), { col: 0, row: 0, width: 6, height: 2 });
+  assert.deepEqual(
+    rectOf(c.byId('cvs_g2')),
+    { col: 6, row: 0, width: 2, height: 1 },
+    'the widgets, not the group width',
+  );
+  assert.deepEqual(rectOf(c.byId('cvs_g3')), { col: 0, row: 2, width: 12, height: 1 });
+  assert.equal(c.result.report.groupsDissolved, 3);
+  assert.equal(c.result.exitCode, 0);
+});
+
+test('S4 sections: node shape (label = group name, page, region main, canvas position from its first widget, no wires)', () => {
+  const s = secConv(THREE_GROUPS, THREE_WIDGETS).byId('cvs_g1');
+  assert.deepEqual(
+    { ...s, order: undefined },
+    {
+      id: 'cvs_g1',
+      type: 'tessera-section',
+      z: 'z',
+      x: 10,
+      y: 60,
+      name: '',
+      wires: [],
+      page: 'p',
+      label: 'Left',
+      col: 0,
+      row: 0,
+      width: 6,
+      height: 2,
+      order: undefined,
+      region: 'main',
+    },
+  );
+});
+
+test('S4 sections: every section frames exactly its own widgets (membersOf rule), sections never overlap, orders stay unique', async () => {
+  const { membersOf } = await import('../ui/src/lib/members.js');
+  const c = secConv(THREE_GROUPS, THREE_WIDGETS);
+  const widgets = c.result.flows.filter((n) => n.type === 'tessera-text');
+  const items = widgets.map((n) => ({ id: n.id, col: n.col, row: n.row, w: n.width, h: n.height }));
+  const secs = sectionsOf(c);
+  assert.equal(secs.length, 3);
+  const expected = { cvs_g1: ['t1', 't2', 't3'], cvs_g2: ['r1'], cvs_g3: ['b1'] };
+  for (const s of secs) {
+    const members = membersOf(items, { col: s.col, row: s.row, w: s.width, h: s.height }).map((m) => m.id);
+    assert.deepEqual(members.sort(), expected[s.id], s.id);
+    for (const m of widgets.filter((w) => expected[s.id].includes(w.id)))
+      assert.ok(s.order < m.order, `${s.id} under ${m.id}`);
+  }
+  for (const [i, a] of secs.entries()) {
+    for (const b of secs.slice(i + 1)) {
+      const apart =
+        a.col + a.width <= b.col || b.col + b.width <= a.col || a.row + a.height <= b.row || b.row + b.height <= a.row;
+      assert.ok(apart, `${a.id} and ${b.id} overlap`);
+    }
+  }
+  const orders = [...widgets, ...secs].map((n) => n.order).sort((x, y) => x - y);
+  assert.deepEqual(
+    orders,
+    orders.map((_, i) => i),
+  );
+});
+
+test('S4 sections: widget geometry is the same as without the flag (sections only add nodes; orders are renumbered around them)', () => {
+  const plain = secConv(THREE_GROUPS, THREE_WIDGETS, { sections: false });
+  const withSec = secConv(THREE_GROUPS, THREE_WIDGETS);
+  for (const id of ['t1', 't2', 't3', 'r1', 'b1']) {
+    const { order: _a, ...a } = plain.byId(id);
+    const { order: _b, ...b } = withSec.byId(id);
+    assert.deepEqual(b, a, id);
+  }
+  assert.equal(plain.result.flows.length + 3, withSec.result.flows.length);
+});
+
+test('S4 sections: groups without a name, with unconverted widgets or without widgets get none; kept groups stay as before', () => {
+  const c = secConv(
+    [
+      { id: 'a', name: '', width: 6, order: 1 },
+      { id: 'b2', name: '   ', width: 6, order: 2 },
+      { id: 'k', name: 'Kept', width: 6, order: 3 },
+      { id: 'e', name: 'Empty', width: 6, order: 4 },
+      { id: 'n', width: 6, order: 5 },
+      { id: 'ok', name: 'Ok', width: 6, order: 6 },
+    ],
+    [
+      md('ta', 'a'),
+      md('tb', 'b2'),
+      md('tk', 'k'),
+      { id: 'au', type: 'ui-audio', g: 'k' },
+      md('tn', 'n'),
+      md('tok', 'ok'),
+    ],
+  );
+  assert.deepEqual(
+    sectionsOf(c).map((s) => s.id),
+    ['cvs_ok'],
+  );
+  assert.equal(c.byId('k').type, 'ui-group', 'the kept group is untouched');
+  assert.equal(c.byId('tk').type, 'tessera-text', 'its converted widget is still packed');
+  assert.equal(c.result.exitCode, 2);
+});
+
+test('S4 sections: hidden group title → a section without a label (D2 showTitle/disp, D1 disp); the frame still groups', () => {
+  const c = secConv(
+    [
+      { id: 'a', name: 'A', width: 6, order: 1, showTitle: false },
+      { id: 'b2', name: 'B', width: 6, order: 2, disp: 'false' },
+      { id: 'c2', name: 'C', width: 6, order: 3, showTitle: true },
+    ],
+    [md('ta', 'a'), md('tb', 'b2'), md('tc', 'c2')],
+  );
+  assert.deepEqual(
+    ['cvs_a', 'cvs_b2', 'cvs_c2'].map((id) => c.byId(id).label),
+    ['', '', 'C'],
+  );
+  const d1 = convFlow1(
+    [
+      { id: 'b', type: 'ui_base', site: { name: 'B' } },
+      { id: 'p', type: 'ui_tab', name: 'P', order: 1 },
+      { id: 'g1', type: 'ui_group', name: 'Motors', tab: 'p', width: 6, order: 1, disp: true },
+      { id: 'g2', type: 'ui_group', name: 'Quiet', tab: 'p', width: 6, order: 2, disp: false },
+      { id: 'g3', type: 'ui_group', name: '', tab: 'p', width: 6, order: 3 },
+      { id: 'x1', type: 'ui_text', z: 'z', group: 'g1', width: 6, x: 5, y: 6, wires: [] },
+      { id: 'x2', type: 'ui_text', z: 'z', group: 'g2', width: 6, x: 5, y: 6, wires: [] },
+      { id: 'x3', type: 'ui_text', z: 'z', group: 'g3', width: 6, x: 5, y: 6, wires: [] },
+    ],
+    { from: 'd1', sections: true },
+  );
+  assert.deepEqual(
+    d1.result.flows.filter((n) => n.type === 'tessera-section').map((n) => [n.id, n.label, n.col, n.width]),
+    [
+      ['cvs_g1', 'Motors', 0, 6],
+      ['cvs_g2', '', 6, 6],
+    ],
+  );
+});
+
+test('S4 sections: report line per section, a count in the Markdown, ids stay unique, other pages get their own', () => {
+  const flow = secFlow(THREE_GROUPS, THREE_WIDGETS);
+  flow.push({ id: 'cvs_g1', type: 'inject', z: 'z' }); // takes the deterministic id
+  flow.push(
+    { id: 'p2', type: 'ui-page', name: 'P2', path: 'p2', order: 2 },
+    { id: 'g9', type: 'ui-group', page: 'p2', name: 'Second', width: 6 },
+    { ...md('s1', 'g9', 6), z: 'z' },
+  );
+  const c = wrap(convert(flow, { from: 'd2', sections: true }));
+  assert.equal(c.byId('cvs_g1').type, 'inject', 'the existing node keeps its id');
+  const ids = sectionsOf(c).map((s) => s.id);
+  assert.deepEqual(ids, ['cvs_g1_2', 'cvs_g2', 'cvs_g3', 'cvs_g9']);
+  assert.equal(c.byId('cvs_g9').page, 'p2');
+  assert.deepEqual(
+    c.result.report.nodes.find((n) => n.id === 'cvs_g1_2'),
+    {
+      id: 'cvs_g1_2',
+      type: 'tessera-section',
+      action: 'generated',
+      reason: 'section for group "Left" (g1)',
+    },
+  );
+  assert.equal(c.result.report.nodes.filter((n) => n.type === 'tessera-section').length, 4);
+  assert.match(buildReportMarkdown(c.result.report), /- Sections generated: 4/);
+});
+
+test('S4 sections: off by default and with sections:false the output is the same, and no section or report line appears', () => {
+  for (const name of ['d1-minimal.json', 'd2-minimal.json', 'd1-real.json', 'd2-real.json']) {
+    const flow = loadFixture(name);
+    const plain = convert(flow);
+    assert.deepEqual(convert(flow, { sections: false }), plain, name);
+    assert.ok(!plain.flows.some((n) => n.type === 'tessera-section'), name);
+    assert.ok(!plain.report.nodes.some((n) => n.action === 'generated'), name);
+    assert.doesNotMatch(buildReportMarkdown(plain.report), /Sections generated/);
+    const on = convert(flow, { sections: true });
+    assert.equal(on.exitCode, plain.exitCode, name);
+    assert.equal(on.report.converted, plain.report.converted, name);
+    if (name.includes('minimal'))
+      assert.ok(
+        on.flows.some((n) => n.type === 'tessera-section'),
+        name,
+      );
+  }
+});
+
+test('S4 CLI --sections: a boolean flag (no value, any position) adds the sections; the other options still need a value', () => {
+  const input = path.join(FIXTURES, 'd2-minimal.json');
+  const parse = (r) => JSON.parse(r.stdout);
+  const plain = run(input);
+  assert.ok(!parse(plain).some((n) => n.type === 'tessera-section'));
+  for (const args of [
+    ['--sections', input],
+    [input, '--sections'],
+    ['--from', 'd2', '--sections', input],
+  ]) {
+    const r = run(...args);
+    assert.equal(r.status, plain.status, args.join(' '));
+    const secs = parse(r).filter((n) => n.type === 'tessera-section');
+    assert.ok(secs.length > 0, args.join(' '));
+    assert.match(r.stderr, /sections: \d+/);
+  }
+  assert.doesNotMatch(plain.stderr, /sections:/);
+  assert.deepEqual(
+    parse(run('--sections', input)).filter((n) => n.type !== 'tessera-section' && n.type !== 'comment').length,
+    parse(plain).filter((n) => n.type !== 'comment').length,
+  );
+});
+
+test('S4 CLI: options other than --sections keep their value rule and errors; --help documents --sections', () => {
+  const input = path.join(FIXTURES, 'd2-minimal.json');
+  for (const opt of ['--out', '--from', '--report', '--path', '--title']) {
+    const r = run(input, opt);
+    assert.equal(r.status, 1, opt);
+    assert.match(r.stderr, new RegExp(`tessera-flows-convert: ${opt} needs a value\n`), opt);
+  }
+  const r = run('--sections', '--bogus', input);
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /unknown option --bogus/);
+  const help = run('--help');
+  assert.equal(help.status, 0);
+  assert.match(help.stdout, /--sections\s+add a tessera-section for each named group/);
+});
+
+test('S4 mixed (D-2): the exit-1 message keeps its text and says a mixed flow converts once per dialect; usage mentions it', () => {
+  const result = convert(loadFixture('mixed.json'));
+  assert.equal(result.exitCode, 1);
+  assert.ok(
+    result.error.startsWith('mixed Dashboard 1 and 2 nodes found; specify --from d1 or --from d2'),
+    'the old text stays as the prefix',
+  );
+  assert.match(
+    result.error,
+    /a mixed flow can be converted once per dialect: run it with --from d1 and again with --from d2/,
+  );
+  const r = run(path.join(FIXTURES, 'mixed.json'));
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /once per dialect/);
+  assert.match(run('--help').stdout, /once per dialect/);
+});
+
+// --- D2 long-tail fixture (upstream FlowFuse editor defaults) ---
+test('d2-tail: radio, button group and file input convert; audio and its group stay kept', () => {
+  const result = convert(loadFixture('d2-tail.json'));
+  assert.equal(result.exitCode, 2);
+  const kept = Object.fromEntries(result.report.nodes.filter((n) => n.action === 'kept').map((n) => [n.id, n.type]));
+  assert.deepEqual(kept, { tail_g3: 'ui-group', tail_audio: 'ui-audio' });
+  const type = (id) => result.flows.find((n) => n.id === id)?.type;
+  assert.deepEqual(['tail_md', 'tail_radio', 'tail_bgrp', 'tail_file'].map(type), [
+    'tessera-text',
+    'tessera-segmented',
+    'tessera-segmented',
+    'tessera-file-input',
+  ]);
+  assert.deepEqual(result.flows.find((n) => n.id === 'tail_radio').wires, [['tail_debug']]);
+});
+
+test('d2-tail with --sections frames each dissolved named group, and only those', () => {
+  const sections = convert(loadFixture('d2-tail.json'), { sections: true }).flows.filter(
+    (n) => n.type === 'tessera-section',
+  );
+  assert.deepEqual(sections.map((s) => s.label).sort(), ['Files', 'Mode']);
+});

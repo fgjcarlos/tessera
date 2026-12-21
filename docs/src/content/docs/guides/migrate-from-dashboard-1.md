@@ -11,6 +11,10 @@ It assumes you know your D1 flow. If you are new to Tessera, read [Getting start
 
 Tessera is a separate set of nodes with its own path: D1 serves its dashboard at `/ui`, Tessera at the **Path** of its `tessera-base` node (`/tessera` by default). Install Tessera next to `node-red-dashboard`, build one page, compare it with the D1 tab in another browser window, and only then unwire the old nodes. Nothing is shared between them: no state, no theme, no socket.
 
+:::tip[Skip the manual work]
+[Convert a Dashboard flow](/tessera/guides/convert-dashboard-flow/) turns an exported D1 flow into Tessera nodes in one command, keeping your wires. This guide still explains what each node becomes and what to fix after.
+:::
+
 :::note
 Your flow logic does not move. The nodes that read a PLC, compute and decide stay as they are; only the widget nodes at the end of each wire change.
 :::
@@ -96,6 +100,8 @@ This is the one node with no replacement, because Tessera's protocol has no serv
 If your flow switched tabs to drive an operator through a sequence, rework it as one page whose content changes, or give the operator the link.
 
 ## Migrating one tab
+
+To do this for every tab at once, run the [converter](/tessera/guides/convert-dashboard-flow/) and go straight to steps 5 and 6. By hand:
 
 1. **Add a `tessera-base`** with its path, theme and navigation, if you do not have one yet. One is enough for the whole dashboard.
 2. **Add a `tessera-page`** for the tab. Give it the layout that fits the screen it runs on ([Layout](/tessera/concepts/layout/)).

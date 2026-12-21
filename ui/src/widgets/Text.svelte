@@ -69,15 +69,38 @@
     white-space: normal;
     line-height: 1.45;
   }
-  .rich :global(p) {
+  .rich :global(p),
+  .rich :global(h1),
+  .rich :global(h2),
+  .rich :global(h3) {
     margin: 0;
   }
-  .rich :global(p + p),
-  .rich :global(p + ul),
-  .rich :global(p + ol),
-  .rich :global(ul + p),
-  .rich :global(ol + p) {
+  .rich > :global(* + *) {
     margin-top: 0.4em;
+  }
+  /* Headings step up the widget's own scale (14/18/24/32), capped at 32: no new sizes. */
+  .rich :global(:is(h1, h2, h3)) {
+    font-weight: 650;
+    line-height: 1.2;
+  }
+  .t-sm :global(h1),
+  .t-md :global(h2) {
+    font-size: 24px;
+  }
+  .t-sm :global(h2),
+  .t-md :global(h3) {
+    font-size: 18px;
+  }
+  .t-sm :global(h3) {
+    font-size: 14px;
+  }
+  .t-md :global(h1),
+  .t-lg :global(:is(h1, h2)),
+  .t-xl :global(:is(h1, h2, h3)) {
+    font-size: 32px;
+  }
+  .t-lg :global(h3) {
+    font-size: 24px;
   }
   .rich :global(ul),
   .rich :global(ol) {

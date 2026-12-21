@@ -1,0 +1,238 @@
+[
+  {
+    "id": "tail_tab",
+    "type": "tab",
+    "label": "D2 long tail",
+    "disabled": false,
+    "info": "Node configs use the editor defaults of FlowFuse/node-red-dashboard main nodes/widgets/ui_*.html and nodes/config/ui_group.html (Apache-2.0)."
+  },
+  {
+    "id": "tail_base",
+    "type": "ui-base",
+    "name": "Line 2",
+    "path": "/dashboard",
+    "includeClientData": true,
+    "acceptsClientConfig": ["ui-notification", "ui-control"],
+    "showPathInSidebar": false,
+    "navigationStyle": "default",
+    "titleBarStyle": "default"
+  },
+  {
+    "id": "tail_theme",
+    "type": "ui-theme",
+    "name": "Default Theme",
+    "colors": {
+      "surface": "#ffffff",
+      "primary": "#0094CE",
+      "bgPage": "#eeeeee",
+      "groupBg": "#ffffff",
+      "groupOutline": "#cccccc"
+    },
+    "sizes": {
+      "pagePadding": "12px",
+      "groupGap": "12px",
+      "groupBorderRadius": "4px",
+      "widgetGap": "12px"
+    }
+  },
+  {
+    "id": "tail_page",
+    "type": "ui-page",
+    "name": "Operator",
+    "ui": "tail_base",
+    "path": "/operator",
+    "icon": "home",
+    "layout": "grid",
+    "theme": "tail_theme",
+    "order": 1,
+    "className": "",
+    "visible": "true",
+    "disabled": "false"
+  },
+  {
+    "id": "tail_g1",
+    "type": "ui-group",
+    "name": "Mode",
+    "page": "tail_page",
+    "width": "6",
+    "height": "1",
+    "order": 1,
+    "showTitle": true,
+    "className": "",
+    "visible": "true",
+    "disabled": "false",
+    "groupType": "default"
+  },
+  {
+    "id": "tail_g2",
+    "type": "ui-group",
+    "name": "Files",
+    "page": "tail_page",
+    "width": "6",
+    "height": "1",
+    "order": 2,
+    "showTitle": true,
+    "className": "",
+    "visible": "true",
+    "disabled": "false",
+    "groupType": "default"
+  },
+  {
+    "id": "tail_g3",
+    "type": "ui-group",
+    "name": "Sound",
+    "page": "tail_page",
+    "width": "6",
+    "height": "1",
+    "order": 3,
+    "showTitle": true,
+    "className": "",
+    "visible": "true",
+    "disabled": "false",
+    "groupType": "default"
+  },
+  {
+    "id": "tail_md",
+    "type": "ui-markdown",
+    "z": "tail_tab",
+    "name": "",
+    "group": "tail_g1",
+    "order": 1,
+    "width": 0,
+    "height": 0,
+    "x": 300,
+    "y": 40,
+    "className": "",
+    "content": "# Line 2\n## Mode\nPick a **mode**:\n- Auto\n- Manual\n### Notes\n#5 stays literal",
+    "wires": [[]]
+  },
+  {
+    "id": "tail_radio",
+    "type": "ui-radio-group",
+    "z": "tail_tab",
+    "name": "",
+    "group": "tail_g1",
+    "order": 2,
+    "width": 0,
+    "height": 0,
+    "x": 300,
+    "y": 80,
+    "className": "",
+    "label": "Mode",
+    "columns": 1,
+    "passthru": false,
+    "options": [
+      {
+        "label": "Auto",
+        "value": "auto",
+        "type": "str"
+      },
+      {
+        "label": "Manual",
+        "value": "manual",
+        "type": "str"
+      },
+      {
+        "label": "Off",
+        "value": "off",
+        "type": "str"
+      }
+    ],
+    "payload": "",
+    "topic": "topic",
+    "topicType": "msg",
+    "wires": [["tail_debug"]]
+  },
+  {
+    "id": "tail_bgrp",
+    "type": "ui-button-group",
+    "z": "tail_tab",
+    "name": "",
+    "group": "tail_g1",
+    "order": 3,
+    "width": 6,
+    "height": 1,
+    "x": 300,
+    "y": 120,
+    "className": "",
+    "label": "Speed",
+    "rounded": true,
+    "useThemeColors": true,
+    "passthru": false,
+    "options": [
+      {
+        "label": "Low",
+        "icon": "",
+        "value": "1",
+        "valueType": "num",
+        "color": "#009933"
+      },
+      {
+        "label": "High",
+        "icon": "",
+        "value": "2",
+        "valueType": "num",
+        "color": "#999999"
+      }
+    ],
+    "topic": "topic",
+    "topicType": "msg",
+    "wires": [["tail_debug"]]
+  },
+  {
+    "id": "tail_file",
+    "type": "ui-file-input",
+    "z": "tail_tab",
+    "name": "",
+    "group": "tail_g2",
+    "order": 1,
+    "width": 0,
+    "height": 0,
+    "x": 300,
+    "y": 160,
+    "className": "",
+    "label": "Recipe",
+    "icon": "paperclip",
+    "allowMultiple": false,
+    "accept": ".csv,.json",
+    "topic": "topic",
+    "topicType": "msg",
+    "wires": [["tail_debug"]]
+  },
+  {
+    "id": "tail_audio",
+    "type": "ui-audio",
+    "z": "tail_tab",
+    "name": "",
+    "group": "tail_g3",
+    "order": 1,
+    "width": 0,
+    "height": 0,
+    "x": 300,
+    "y": 200,
+    "className": "",
+    "mode": "src",
+    "src": "",
+    "autoplay": "off",
+    "loop": "off",
+    "muted": "off",
+    "voice": "",
+    "ui": "",
+    "wires": [[]]
+  },
+  {
+    "id": "tail_debug",
+    "type": "debug",
+    "z": "tail_tab",
+    "name": "out",
+    "active": true,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "payload",
+    "targetType": "msg",
+    "x": 520,
+    "y": 100,
+    "wires": []
+  }
+]
