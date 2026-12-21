@@ -368,7 +368,10 @@ function convertD2Chart(node, pageId, report) {
   } else {
     return null; // scatter/histogram: unconverted
   }
-  const window = chartWindow(node, report);
+  // Only tessera-chart has a time window; bar and pie drop removeOlder (reported as a loss).
+  const window = target === 'chart' ? chartWindow(node, report) : undefined;
+  if (target !== 'chart' && node.removeOlder)
+    report.losses.push({ id: node.id, what: 'removeOlder/unit not migrated (no time window on this widget)' });
   if (chartType === 'area') report.losses.push({ id: node.id, what: 'area reported as line' });
   // Tessera plots `tags`; it has no series-by-topic (399-mapping.md, correction 5). Upstream default category: 'topic'.
   report.losses.push({
@@ -380,7 +383,7 @@ function convertD2Chart(node, pageId, report) {
     page: pageId,
     label: node.label || node.name || '',
     unit: node.unit || '',
-    window,
+    ...(window !== undefined ? { window } : {}),
     ...extra,
     _target: target,
   };
@@ -977,14 +980,17 @@ function convertD1Chart(node, pageId, report) {
   }
   const set = (v) => v !== undefined && v !== null && v !== '';
   if (set(node.ymin) || set(node.ymax)) loss(report, node, 'ymin/ymax not migrated');
-  return {
+  const out = {
     type: `tessera-${target}`,
     page: pageId,
     label: node.label || node.name || '',
-    window: chartWindow(node, report),
     ...extra,
     _target: target,
   };
+  // Only tessera-chart has a time window; bar and pie drop removeOlder (reported as a loss).
+  if (target === 'chart') out.window = chartWindow(node, report);
+  else if (set(node.removeOlder)) loss(report, node, 'removeOlder/unit not migrated (no time window on this widget)');
+  return out;
 }
 
 // Only the local scope converts: a global template is injected site-wide, outside any widget.

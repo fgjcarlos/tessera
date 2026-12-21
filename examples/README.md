@@ -16,6 +16,7 @@ Node-RED lists only `*.json` files under `examples/` and its subfolders (this RE
 | `04 HMI`                | tags and CSV, alarm rules, schedule, synoptic, equipment templates |
 | `05 Complete apps`      | full applications that combine features                            |
 | `06 Benchmark`          | fixtures to measure Tessera on a real device (docs: *Guides → Tablet benchmark*) |
+| `07 Migration`          | the classic Dashboard 1 demo converted to Tessera: the before/after of the migration guide and converter |
 
 The name is a short Title Case phrase of what it shows (`Message contract`, not `msg-demo`). The files at the root (`tessera-demo.json`, `equipment-demo.json`, `tessera-tags.json`, `tags-sample.csv`) predate this layout: the e2e specs and the docs load them by path, so they stay where they are, are exempt from the naming and id-prefix rules and are listed in the docs under _Earlier examples_.
 

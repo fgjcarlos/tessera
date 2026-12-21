@@ -3753,3 +3753,67 @@ test('d2-tail with --sections frames each dissolved named group, and only those'
   );
   assert.deepEqual(sections.map((s) => s.label).sort(), ['Files', 'Mode']);
 });
+
+// --- The shipped D1 demo: the before/after pair of #310 (docs/public/flows/d1-demo.json) ---
+test('the D1 demo example converts fully: exit 0, no D1 node left, ids and wires kept', () => {
+  const before = JSON.parse(
+    fs.readFileSync(path.join(__dirname, '..', 'docs', 'public', 'flows', 'd1-demo.json'), 'utf8'),
+  );
+  const result = convert(before, { from: 'd1' });
+  assert.equal(result.exitCode, 0, 'every node of the demo must convert');
+  assert.ok(!result.flows.some((n) => n.type.startsWith('ui_')), 'a D1 node survived the conversion');
+  const beforeIds = new Set(before.map((n) => n.id));
+  for (const n of result.flows)
+    assert.ok(beforeIds.has(n.id) || n.type === 'comment', `unexpected new id ${n.id} (${n.type})`);
+  for (const n of before)
+    if (n.wires?.length) assert.deepEqual(result.flows.find((m) => m.id === n.id)?.wires, n.wires, `wires of ${n.id}`);
+});
+
+test('the D1 demo pair feeds its charts in the format of each dashboard', () => {
+  const read = (...p) => JSON.parse(fs.readFileSync(path.join(__dirname, '..', ...p), 'utf8'));
+  const before = read('docs', 'public', 'flows', 'd1-demo.json');
+  const after = read('examples', '07 Migration', 'Migrated Dashboard 1.json');
+  const run = (flows, id, msg) =>
+    new Function('msg', 'flow', flows.find((n) => n.id === id).func)(msg, { get() {}, set() {} });
+
+  // D1's bar chart only takes a number per message, named by msg.topic
+  const bars = run(before, 'ex_d1demo_shiftfn', {})[0];
+  assert.equal(bars.length, 3);
+  for (const m of bars) assert.ok(typeof m.payload === 'number' && m.topic, 'one named number per bar');
+  // Tessera's takes the same figures as one object
+  assert.deepEqual(
+    run(after, 'ex_d1demo_shiftfn', {}).payload,
+    Object.fromEntries(bars.map((m) => [m.topic, m.payload])),
+  );
+  // the slider's _client must not reach the chart: the point would not be stored
+  const point = run(after, 'ex_d1demo_set', { payload: 80, topic: 'setpoint', _client: { id: 'a' } });
+  assert.deepEqual(point, { payload: 80, topic: 'Setpoint' });
+});
+
+// --- bar and pie have no time window: only tessera-chart has a `window` default (surfaced by #310) ---
+test('D1 chart bar/pie: no window key, removeOlder reported as loss; line keeps its window', () => {
+  const c = conv1(
+    { id: 'bar', type: 'ui_chart', chartType: 'bar', removeOlder: 1, removeOlderUnit: '3600' },
+    { id: 'pie', type: 'ui_chart', chartType: 'pie', removeOlder: 2, removeOlderUnit: '60' },
+    { id: 'line', type: 'ui_chart', chartType: 'line', removeOlder: 10, removeOlderUnit: '60' },
+  );
+  assert.equal(c.result.exitCode, 0);
+  assert.equal(c.byId('bar').type, 'tessera-bar');
+  assert.equal(c.byId('pie').type, 'tessera-pie');
+  assert.ok(!('window' in c.byId('bar')), 'bar must not carry window');
+  assert.ok(!('window' in c.byId('pie')), 'pie must not carry window');
+  assert.equal(c.byId('line').window, 600, 'the line chart keeps its window');
+  assert.match(c.losses('bar').join('\n'), /removeOlder/);
+  assert.match(c.losses('pie').join('\n'), /removeOlder/);
+});
+
+test('D2 chart bar/doughnut: no window key; line keeps it', () => {
+  const c = conv(
+    { id: 'bar', type: 'ui-chart', chartType: 'bar', removeOlder: 1, removeOlderUnit: '3600' },
+    { id: 'don', type: 'ui-chart', chartType: 'doughnut', removeOlder: 1, removeOlderUnit: '3600' },
+    { id: 'line', type: 'ui-chart', chartType: 'line', removeOlder: 10, removeOlderUnit: '60' },
+  );
+  assert.ok(!('window' in c.byId('bar')), 'bar must not carry window');
+  assert.ok(!('window' in c.byId('don')), 'pie must not carry window');
+  assert.equal(c.byId('line').window, 600);
+});

@@ -302,6 +302,20 @@ Only the measurement panel, on one page, to import next to another flow (the dem
 
 Page: `/tessera/#/benchmark-panel`.
 
+## Migration
+
+In the editor menu they are in the folder `07 Migration`.
+
+### Migrated Dashboard 1
+
+The classic Dashboard 1 demo converted to Tessera: the **after** side of a complete before/after case. The four D1 groups became sections, the donut gauge a pie, the wave gauge a horizontal progress, the `ui_template` banner was rewritten by hand, and the layout was trimmed in the builder. The example keeps the *Tessera converter report* comment, and its own comment lists what the cleanup changed. See [Migrate from Dashboard 1](/tessera/guides/migrate-from-dashboard-1/) and [Convert a Dashboard flow](/tessera/guides/convert-dashboard-flow/).
+
+Page: `/tessera/#/d1-demo`.
+
+<Shot slug="migrated-dashboard-1" alt="The Migrated Dashboard 1 example on its page in the dark theme" />
+
+The **before** flow is a download: [d1-demo.json](/tessera/flows/d1-demo.json) (Dashboard 1 `ui_*` nodes; it needs `node-red-dashboard` installed to run as it is, or convert it first). Run the converter on it and compare both side by side.
+
 ## Earlier examples
 
 Four files that predate the groups, at the top level of the examples menu. They are used by the docs and the tests, so their names stay.
