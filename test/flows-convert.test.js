@@ -3342,7 +3342,7 @@ test('S4 button-group: option icons, custom colours and square corners are repor
   assert.deepEqual(c.losses('r'), ['rounded false: square corners not migrated']);
 });
 
-test('S4 button-group D1-less: a D1 radio/button group stays an unknown ui_ node (no D1 mapping)', () => {
+test('S4 D1: a ui_radio-group stays an unknown ui_ node (no D1 mapping)', () => {
   const c = conv1({ id: 'rg', type: 'ui_radio-group' }, { id: 't', type: 'ui_text' });
   assertKept(c, 'rg', 'ui_radio-group', /D1 widget "ui_radio-group" has no Tessera equivalent/);
 });
@@ -3447,9 +3447,12 @@ test('S4 audio: an ungrouped D1 ui_audio says why too', () => {
 });
 
 test('S4 segmented/file-input/audio kept nodes keep the conversion of their neighbours byte-stable (PRESERVE)', () => {
-  const before = convert(d1Flow({ id: 't', type: 'ui_text', format: 'x' }), { from: 'd1' });
-  const after = convert(d1Flow({ id: 't', type: 'ui_text', format: 'x' }), { from: 'd1' });
-  assert.deepEqual(after.flows, before.flows);
+  const text = { id: 't', type: 'ui_text', format: 'x' };
+  const alone = convert(d1Flow(text), { from: 'd1' }).flows.find((n) => n.id === 't');
+  const withAudio = convert(d1Flow(text, { id: 'au', type: 'ui_audio' }), { from: 'd1' }).flows.find(
+    (n) => n.id === 't',
+  );
+  assert.deepEqual(withAudio, alone);
   const c = conv(
     { id: 'sw', type: 'ui-switch', topicType: 'str' },
     { id: 'tx', type: 'ui-text', value: 'payload', valueType: 'msg' },

@@ -811,7 +811,7 @@ function convertD2ButtonGroup(node, pageId, report) {
   return out;
 }
 
-// Extensions tessera-file-input can check (the TYPES table of nodes/lib/upload.js; a test keeps them in step).
+// Extensions tessera-file-input can check (mirrors the TYPES table of nodes/lib/upload.js; a test checks upload.js accepts every one).
 const FILE_EXTENSIONS = [
   'csv',
   'tsv',
