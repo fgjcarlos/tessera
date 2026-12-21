@@ -3727,3 +3727,26 @@ test('S4 mixed (D-2): the exit-1 message keeps its text and says a mixed flow co
   assert.match(r.stderr, /once per dialect/);
   assert.match(run('--help').stdout, /once per dialect/);
 });
+
+// --- D2 long-tail fixture (upstream FlowFuse editor defaults) ---
+test('d2-tail: radio, button group and file input convert; audio and its group stay kept', () => {
+  const result = convert(loadFixture('d2-tail.json'));
+  assert.equal(result.exitCode, 2);
+  const kept = Object.fromEntries(result.report.nodes.filter((n) => n.action === 'kept').map((n) => [n.id, n.type]));
+  assert.deepEqual(kept, { tail_g3: 'ui-group', tail_audio: 'ui-audio' });
+  const type = (id) => result.flows.find((n) => n.id === id)?.type;
+  assert.deepEqual(['tail_md', 'tail_radio', 'tail_bgrp', 'tail_file'].map(type), [
+    'tessera-text',
+    'tessera-segmented',
+    'tessera-segmented',
+    'tessera-file-input',
+  ]);
+  assert.deepEqual(result.flows.find((n) => n.id === 'tail_radio').wires, [['tail_debug']]);
+});
+
+test('d2-tail with --sections frames each dissolved named group, and only those', () => {
+  const sections = convert(loadFixture('d2-tail.json'), { sections: true }).flows.filter(
+    (n) => n.type === 'tessera-section',
+  );
+  assert.deepEqual(sections.map((s) => s.label).sort(), ['Files', 'Mode']);
+});
