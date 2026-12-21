@@ -1185,3 +1185,221 @@ test('S2 button (preserved): an unconvertible button records no losses', () => {
   assertKept(c, 'bt', 'ui-button', /unsupported/);
   assert.deepEqual(c.losses('bt'), []);
 });
+
+// --- T2: ui-dropdown ---
+test('S2 dropdown: options [{value,label}] → [{label,value,type}], label, passthru, geometry', () => {
+  const c = conv({
+    id: 'dd',
+    type: 'ui-dropdown',
+    label: 'Mode',
+    passthru: true,
+    topic: 'mode',
+    topicType: 'str',
+    options: [
+      { label: 'Auto', value: 'auto', type: 'str' },
+      { label: 'Two', value: '2', type: 'num' },
+      { label: 'No type', value: 'x' },
+    ],
+  });
+  const n = c.byId('dd');
+  assert.equal(n.type, 'tessera-dropdown');
+  assert.equal(n.label, 'Mode');
+  assert.equal(n.topic, 'mode');
+  assert.equal(n.passthru, true);
+  assert.deepEqual(n.options, [
+    { label: 'Auto', value: 'auto', type: 'str' },
+    { label: 'Two', value: '2', type: 'num' },
+    { label: 'No type', value: 'x', type: 'str' },
+  ]);
+  assertGridGeometry(n);
+  assert.equal(c.result.exitCode, 0);
+  assert.deepEqual(c.losses('dd'), []);
+});
+
+test('S2 dropdown: missing label falls back to the value; no options → empty list', () => {
+  const c = conv({ id: 'dd', type: 'ui-dropdown', options: [{ value: 'a' }] }, { id: 'd2', type: 'ui-dropdown' });
+  assert.deepEqual(c.byId('dd').options, [{ label: 'a', value: 'a', type: 'str' }]);
+  assert.deepEqual(c.byId('d2').options, []);
+});
+
+test('S2 dropdown: multiple:true stays unconverted with marker + report', () => {
+  const c = conv({ id: 'dd', type: 'ui-dropdown', multiple: true, chips: true, options: [] });
+  assertKept(c, 'dd', 'ui-dropdown', /multiple/);
+  assert.deepEqual(c.losses('dd'), []);
+});
+
+test('S2 dropdown: multiple:false converts; chips/clearable/comboBox reported only when on', () => {
+  const off = conv({
+    id: 'dd',
+    type: 'ui-dropdown',
+    multiple: false,
+    chips: false,
+    clearable: false,
+    typeIsComboBox: false,
+  });
+  assert.equal(off.byId('dd').type, 'tessera-dropdown');
+  assert.deepEqual(off.losses('dd'), []);
+  const on = conv({ id: 'dd', type: 'ui-dropdown', chips: true, clearable: true, typeIsComboBox: true });
+  const l = on.losses('dd');
+  for (const w of ['chips', 'clearable', 'combo'])
+    assert.ok(
+      l.some((x) => x.includes(w)),
+      `${w}: ${l.join('|')}`,
+    );
+});
+
+test('S2 dropdown: a non-empty initial payload is reported', () => {
+  const c = conv({ id: 'dd', type: 'ui-dropdown', payload: 'auto' });
+  assert.ok(c.losses('dd').some((w) => /payload/.test(w)));
+});
+
+// --- T2: ui-form ---
+const formField = (o) => ({ key: 'k', label: 'K', type: 'text', required: false, rows: null, ...o });
+
+test('S2 form: field types map (text/multiline/email/password→text, number, checkbox/switch→toggle, date)', () => {
+  const c = conv({
+    id: 'f1',
+    type: 'ui-form',
+    label: 'Settings',
+    submit: 'Send',
+    cancel: 'Back',
+    resetOnSubmit: true,
+    options: [
+      formField({ key: 'a', label: 'A', type: 'text', required: true }),
+      formField({ key: 'b', type: 'multiline', rows: 3 }),
+      formField({ key: 'c', type: 'email' }),
+      formField({ key: 'd', type: 'password' }),
+      formField({ key: 'e', type: 'number' }),
+      formField({ key: 'f', type: 'checkbox' }),
+      formField({ key: 'g', type: 'switch' }),
+      formField({ key: 'h', type: 'date' }),
+    ],
+  });
+  const n = c.byId('f1');
+  assert.equal(n.type, 'tessera-form');
+  assert.equal(n.label, 'Settings');
+  assert.equal(n.submitLabel, 'Send');
+  assert.equal(n.cancelLabel, 'Back');
+  assert.equal(n.resetOnSubmit, true);
+  assert.deepEqual(
+    n.fields.map((f) => [f.key, f.type, f.required]),
+    [
+      ['a', 'text', true],
+      ['b', 'text', false],
+      ['c', 'text', false],
+      ['d', 'text', false],
+      ['e', 'number', false],
+      ['f', 'toggle', false],
+      ['g', 'toggle', false],
+      ['h', 'date', false],
+    ],
+  );
+  assert.equal(n.fields[0].label, 'A');
+  assertGridGeometry(n);
+  assert.equal(n.width, 12, 'no source width → the group width');
+  assert.equal(n.height, 4);
+  const l = c.losses('f1');
+  assert.ok(
+    l.some((w) => /rows/.test(w) && /\bb\b/.test(w)),
+    l.join('|'),
+  );
+  assert.ok(
+    l.some((w) => /email/.test(w) && /\bc\b/.test(w)),
+    l.join('|'),
+  );
+  assert.ok(
+    l.some((w) => /password/.test(w) && /\bd\b/.test(w)),
+    l.join('|'),
+  );
+});
+
+test('S2 form: absent submit/cancel/resetOnSubmit use the upstream defaults', () => {
+  const n = conv({ id: 'f1', type: 'ui-form', options: [formField({})] }).byId('f1');
+  assert.equal(n.submitLabel, 'submit');
+  assert.equal(n.cancelLabel, 'cancel');
+  assert.equal(n.resetOnSubmit, true);
+});
+
+test('S2 form: formValue becomes field defaults', () => {
+  const n = conv({
+    id: 'f1',
+    type: 'ui-form',
+    formValue: { a: 'x', e: 5, f: true },
+    options: [
+      formField({ key: 'a' }),
+      formField({ key: 'e', type: 'number' }),
+      formField({ key: 'f', type: 'checkbox' }),
+      formField({ key: 'z' }),
+    ],
+  }).byId('f1');
+  assert.deepEqual(
+    n.fields.map((f) => f.value),
+    ['x', 5, true, undefined],
+  );
+});
+
+test('S2 form: dropdown field with readable choices (dropdownOptions) → select with options', () => {
+  const c = conv({
+    id: 'f1',
+    type: 'ui-form',
+    options: [formField({ key: 'm', type: 'dropdown' })],
+    dropdownOptions: [{ key: 'm', options: [{ value: 'a', label: 'Alpha' }, { value: 'b', label: 'b' }, 'c'] }],
+  });
+  const f = c.byId('f1').fields[0];
+  assert.equal(f.type, 'select');
+  assert.deepEqual(f.options, [{ label: 'Alpha', value: 'a' }, 'b', 'c']);
+  assert.deepEqual(c.losses('f1'), []);
+});
+
+test('S2 form: dropdown choices also read from a map keyed by field key', () => {
+  const f = conv({
+    id: 'f1',
+    type: 'ui-form',
+    options: [formField({ key: 'm', type: 'dropdown' })],
+    dropdownOptions: { m: [{ value: 'a' }, { value: 'b' }] },
+  }).byId('f1').fields[0];
+  assert.deepEqual(f.options, ['a', 'b']);
+});
+
+test('S2 form: dropdown without readable choices → whole form unconverted', () => {
+  const c = conv({
+    id: 'f1',
+    type: 'ui-form',
+    options: [formField({ key: 'ok' }), formField({ key: 'm', type: 'dropdown' })],
+    dropdownOptions: [],
+  });
+  assertKept(c, 'f1', 'ui-form', /dropdown/);
+  assert.deepEqual(c.losses('f1'), []);
+});
+
+test('S2 form: multiselect or time field → whole form unconverted', () => {
+  assertKept(
+    conv({
+      id: 'f1',
+      type: 'ui-form',
+      options: [formField({ key: 'a' }), formField({ key: 'm', type: 'multiselect' })],
+    }),
+    'f1',
+    'ui-form',
+    /multiselect/,
+  );
+  assertKept(
+    conv({ id: 'f2', type: 'ui-form', options: [formField({ key: 't', type: 'time' })] }),
+    'f2',
+    'ui-form',
+    /time/,
+  );
+});
+
+test('S2 form: a field without key → whole form unconverted', () => {
+  assertKept(conv({ id: 'f1', type: 'ui-form', options: [formField({ key: '' })] }), 'f1', 'ui-form', /key/);
+});
+
+test('S2 form: unconvertible form keeps its group; convertible widgets next to it still render', () => {
+  const c = conv(
+    { id: 'f1', type: 'ui-form', options: [formField({ type: 'time' })] },
+    { id: 'dd', type: 'ui-dropdown', options: [] },
+  );
+  assert.ok(c.byId('g'), 'group kept because the form stays');
+  assert.equal(c.byId('dd').type, 'tessera-dropdown');
+});

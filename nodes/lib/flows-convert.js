@@ -20,6 +20,8 @@ const CATALOG_SIZE = {
   input: [3, 1],
   color: [3, 1],
   datetime: [3, 1],
+  dropdown: [3, 1],
+  form: [6, 4],
 };
 
 // --- Dialect detection ---
@@ -497,11 +499,120 @@ function convertD2TextInput(node, pageId, report) {
   return out;
 }
 
+function dropdownReason(node) {
+  if (isOn(node.multiple)) return 'multiple selection has no Tessera equivalent';
+  return badTopicType(node);
+}
+
+const OPTION_TYPES = ['str', 'num', 'bool'];
+
+function convertD2Dropdown(node, pageId, report) {
+  const options = (Array.isArray(node.options) ? node.options : [])
+    .filter((o) => o && typeof o === 'object')
+    .map((o) => ({
+      label: o.label === undefined || o.label === '' ? String(o.value ?? '') : String(o.label),
+      value: o.value ?? '',
+      type: OPTION_TYPES.includes(o.type) ? o.type : 'str',
+    }));
+  if (isOn(node.chips)) loss(report, node, 'chips not migrated');
+  if (isOn(node.clearable)) loss(report, node, 'clearable not migrated');
+  if (isOn(node.typeIsComboBox)) loss(report, node, 'combo box (free typing) not migrated');
+  if (node.payload) loss(report, node, 'initial payload not migrated');
+  const { value: uiIcon, losses } = mapIcon(node.icon);
+  for (const l of losses) loss(report, node, l);
+  return { type: 'tessera-dropdown', ...d2Common(node, pageId, report, 'dropdown'), options, uiIcon };
+}
+
+// ui-form field type → Tessera form field type (null = no mapping). The note stored options as {value,...}; verified
+// upstream is {key,label,type,required,rows} (399-mapping.md).
+const FORM_TYPES = {
+  text: 'text',
+  multiline: 'text',
+  email: 'text',
+  password: 'text',
+  number: 'number',
+  checkbox: 'toggle',
+  switch: 'toggle',
+  date: 'date',
+  dropdown: 'select',
+};
+const FORM_FIELD_LOSS = {
+  multiline: 'multiline → text (rows lost)',
+  email: 'email → text (no validation)',
+  password: 'password → text (not masked)',
+};
+
+// Choices of a dropdown field. Where upstream keeps them is Unverified (candidate: `dropdownOptions`), so two shapes
+// are read — a map keyed by field key, and a list of { key, options: [...] } entries — and nothing readable means the
+// whole form stays unconverted. Entries are strings or { value, label }.
+function dropdownChoices(node, key) {
+  const d = node.dropdownOptions;
+  let list;
+  if (Array.isArray(d)) {
+    const e = d.find((x) => x && typeof x === 'object' && x.key === key);
+    list = e && e.options;
+  } else if (d && typeof d === 'object') {
+    list = d[key];
+  }
+  if (!Array.isArray(list)) return [];
+  return list
+    .map((o) => (o && typeof o === 'object' ? { value: o.value, label: o.label } : { value: o, label: undefined }))
+    .filter((o) => o.value !== undefined && o.value !== null && o.value !== '')
+    .map((o) =>
+      o.label === undefined || o.label === '' || String(o.label) === String(o.value)
+        ? String(o.value)
+        : { label: String(o.label), value: o.value },
+    );
+}
+
+function formReason(node) {
+  const opts = Array.isArray(node.options) ? node.options : [];
+  for (const f of opts) {
+    const key = f && typeof f.key === 'string' ? f.key.trim() : '';
+    if (!key) return 'a form field has no key';
+    if (!Object.hasOwn(FORM_TYPES, f.type)) return `form field "${key}" type "${f.type}" has no Tessera field type`;
+    if (f.type === 'dropdown' && !dropdownChoices(node, key).length) {
+      return `form field "${key}" is a dropdown whose choices cannot be read`;
+    }
+  }
+  return badTopicType(node);
+}
+
+function convertD2Form(node, pageId, report) {
+  const formValue = node.formValue && typeof node.formValue === 'object' ? node.formValue : {};
+  const fields = (Array.isArray(node.options) ? node.options : []).map((f) => {
+    const key = f.key.trim();
+    const out = {
+      key,
+      label: f.label ? String(f.label) : key,
+      type: FORM_TYPES[f.type],
+      required: f.required === true || f.required === 'true',
+    };
+    if (FORM_FIELD_LOSS[f.type]) loss(report, node, `field "${key}": ${FORM_FIELD_LOSS[f.type]}`);
+    if (out.type === 'select') out.options = dropdownChoices(node, key);
+    if (formValue[key] !== undefined && formValue[key] !== null) out.value = formValue[key];
+    return out;
+  });
+  const { value: uiIcon, losses } = mapIcon(node.icon);
+  for (const l of losses) loss(report, node, l);
+  return {
+    type: 'tessera-form',
+    ...d2Common(node, pageId, report, 'form'),
+    fields,
+    submitLabel: node.submit ?? 'submit',
+    cancelLabel: node.cancel ?? 'cancel',
+    resetOnSubmit: node.resetOnSubmit === undefined ? true : isOn(node.resetOnSubmit),
+    uiIcon,
+  };
+}
+
 const D2_BREADTH = {
   'ui-switch': { reason: switchReason, convert: convertD2Switch },
   'ui-slider': { reason: badTopicType, convert: convertD2Slider },
   'ui-number-input': { reason: badTopicType, convert: convertD2NumberInput },
   'ui-text-input': { reason: textInputReason, convert: convertD2TextInput },
+  'ui-dropdown': { reason: dropdownReason, convert: convertD2Dropdown },
+  'ui-form': { reason: formReason, convert: convertD2Form },
 };
 
 // Dispatch for the breadth widgets: null when unconvertible (nothing recorded).
