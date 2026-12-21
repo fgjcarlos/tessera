@@ -17,6 +17,41 @@ const loadFixture = (name) => JSON.parse(fs.readFileSync(path.join(FIXTURES, nam
 
 const run = (...args) => spawnSync(process.execPath, ['--no-warnings', BIN, ...args], { encoding: 'utf8' });
 
+// --- S2 breadth helpers ---
+// One base, one page "p", one 12-wide group "g"; each widget gets z/g/x/y/wires unless it sets them.
+const d2Flow = (...widgets) => [
+  { id: 'b', type: 'ui-base', name: 'B' },
+  { id: 'p', type: 'ui-page', name: 'P', path: 'p', order: 1 },
+  { id: 'g', type: 'ui-group', page: 'p', width: 12, order: 1 },
+  ...widgets.map((w, i) => ({ z: 'z', g: 'g', x: 10 + i, y: 20, wires: [[]], ...w })),
+];
+const conv = (...widgets) => {
+  const result = convert(d2Flow(...widgets), { from: 'd2' });
+  const byId = (id) => result.flows.find((n) => n.id === id);
+  const losses = (id) => result.report.losses.filter((l) => l.id === id).map((l) => l.what);
+  return { result, byId, losses };
+};
+// Asserts the widget stayed verbatim, got a cvm_ marker and a `kept` report entry with the reason.
+const assertKept = ({ result, byId }, id, type, reasonRe) => {
+  const kept = byId(id);
+  assert.ok(kept && kept.type === type, `${id} should be kept as ${type}`);
+  const marker = result.flows.find((n) => n.type === 'comment' && n.id === `cvm_${id}`);
+  assert.ok(marker, `marker comment missing for ${id}`);
+  assert.match(marker.info, reasonRe);
+  const entry = result.report.nodes.find((n) => n.id === id);
+  assert.equal(entry.action, 'kept');
+  assert.match(entry.reason, reasonRe);
+  assert.equal(result.exitCode, 2);
+};
+const assertGridGeometry = (n, page = 'p') => {
+  assert.equal(n.page, page);
+  assert.equal(n.region, 'main');
+  for (const k of ['col', 'row', 'width', 'height', 'order']) assert.ok(Number.isInteger(n[k]), `${n.id}.${k}`);
+  assert.equal(n.g, undefined);
+  assert.equal(n.group, undefined);
+  assert.equal(n._target, undefined);
+};
+
 // --- Dialect detection ---
 test('detectDialect: D2 markers (ui-base, ui-page, ui-*)', () => {
   assert.equal(detectDialect([{ type: 'ui-base' }]), 'd2');
@@ -210,17 +245,11 @@ test('D2 core: ui-chart removeOlder × removeOlderUnit (numeric strings)', () =>
   assert.equal(chart.window, 3600, '1 × 3600 = 3600 seconds');
 });
 
-test('D2 core: ui-chart area/scatter/histogram → unconverted (S2 scope)', () => {
-  const input = [
-    { id: 'b', type: 'ui-base', name: 'B' },
-    { id: 'p', type: 'ui-page', name: 'P', path: 'p', order: 1 },
-    { id: 'g', type: 'ui-group', page: 'p', width: 6, order: 1 },
-    { id: 'c1', type: 'ui-chart', z: 'z', g: 'g', chartType: 'area', x: 0, y: 0, wires: [[]] },
-  ];
-  const result = convert(input, { from: 'd2' });
-  const kept = result.flows.find((n) => n.id === 'c1');
-  assert.ok(kept, 'area chart should be kept unconverted (S2 scope)');
-  assert.equal(kept.type, 'ui-chart');
+test('D2 core: ui-chart scatter/histogram → unconverted', () => {
+  for (const chartType of ['scatter', 'histogram']) {
+    const c = conv({ id: 'c1', type: 'ui-chart', chartType });
+    assertKept(c, 'c1', 'ui-chart', new RegExp(chartType));
+  }
 });
 
 test('D2 core: ui-gauge (gauge-half) → tessera-gauge', () => {
@@ -239,19 +268,6 @@ test('D2 core: ui-gauge (gauge-tile) → tessera-stat', () => {
   const stat = result.flows.find((n) => n.id === 'real_gauge2');
   assert.ok(stat);
   assert.equal(stat.type, 'tessera-stat');
-});
-
-test('D2 core: ui-gauge (gauge-tank) → unconverted (S2 scope)', () => {
-  const input = [
-    { id: 'b', type: 'ui-base', name: 'B' },
-    { id: 'p', type: 'ui-page', name: 'P', path: 'p', order: 1 },
-    { id: 'g', type: 'ui-group', page: 'p', width: 6, order: 1 },
-    { id: 'g1', type: 'ui-gauge', z: 'z', g: 'g', gtype: 'gauge-tank', x: 0, y: 0, wires: [] },
-  ];
-  const result = convert(input, { from: 'd2' });
-  const kept = result.flows.find((n) => n.id === 'g1');
-  assert.ok(kept, 'gauge-tank should be kept unconverted (S2 scope)');
-  assert.equal(kept.type, 'ui-gauge');
 });
 
 // --- Identity and wires ---
@@ -879,41 +895,6 @@ test('runtime smoke: converted d2-real flow loads through fake Node-RED harness'
     }
   }
 });
-
-// --- S2 breadth helpers ---
-// One base, one page "p", one 12-wide group "g"; each widget gets z/g/x/y/wires unless it sets them.
-const d2Flow = (...widgets) => [
-  { id: 'b', type: 'ui-base', name: 'B' },
-  { id: 'p', type: 'ui-page', name: 'P', path: 'p', order: 1 },
-  { id: 'g', type: 'ui-group', page: 'p', width: 12, order: 1 },
-  ...widgets.map((w, i) => ({ z: 'z', g: 'g', x: 10 + i, y: 20, wires: [[]], ...w })),
-];
-const conv = (...widgets) => {
-  const result = convert(d2Flow(...widgets), { from: 'd2' });
-  const byId = (id) => result.flows.find((n) => n.id === id);
-  const losses = (id) => result.report.losses.filter((l) => l.id === id).map((l) => l.what);
-  return { result, byId, losses };
-};
-// Asserts the widget stayed verbatim, got a cvm_ marker and a `kept` report entry with the reason.
-const assertKept = ({ result, byId }, id, type, reasonRe) => {
-  const kept = byId(id);
-  assert.ok(kept && kept.type === type, `${id} should be kept as ${type}`);
-  const marker = result.flows.find((n) => n.type === 'comment' && n.id === `cvm_${id}`);
-  assert.ok(marker, `marker comment missing for ${id}`);
-  assert.match(marker.info, reasonRe);
-  const entry = result.report.nodes.find((n) => n.id === id);
-  assert.equal(entry.action, 'kept');
-  assert.match(entry.reason, reasonRe);
-  assert.equal(result.exitCode, 2);
-};
-const assertGridGeometry = (n, page = 'p') => {
-  assert.equal(n.page, page);
-  assert.equal(n.region, 'main');
-  for (const k of ['col', 'row', 'width', 'height', 'order']) assert.ok(Number.isInteger(n[k]), `${n.id}.${k}`);
-  assert.equal(n.g, undefined);
-  assert.equal(n.group, undefined);
-  assert.equal(n._target, undefined);
-};
 
 // --- T1: ui-switch ---
 test('S2 switch: bool on/off → tessera-switch with grid geometry, ids/wires kept', () => {
@@ -1591,4 +1572,115 @@ test('S2 T3: no dangling references; converted node counts match the report', ()
   const ids = new Set(c.result.flows.map((n) => n.id));
   for (const n of c.result.flows) for (const out of n.wires || []) for (const t of out) assert.ok(ids.has(t), t);
   assert.equal(c.result.report.converted, c.result.report.nodes.filter((n) => n.action === 'converted').length);
+});
+
+// --- T4: ui-progress ---
+test('S2 progress: → tessera-progress 0–100, label, grid geometry 3x1; color reported', () => {
+  const c = conv({ id: 'pr', type: 'ui-progress', label: 'Fill', color: '#f00', wires: [] });
+  const n = c.byId('pr');
+  assert.equal(n.type, 'tessera-progress');
+  assert.equal(n.label, 'Fill');
+  assert.deepEqual([n.min, n.max], [0, 100]);
+  assert.equal(n.orientation, 'horizontal');
+  assertGridGeometry(n);
+  assert.deepEqual([n.width, n.height], [12, 1]);
+  assert.ok(c.losses('pr').some((w) => /color/.test(w)));
+  assert.deepEqual(conv({ id: 'p2', type: 'ui-progress' }).losses('p2'), []);
+});
+
+// --- T4: ui-gauge tank / battery ---
+test('S2 gauge: tank → tessera-progress vertical, 0–100 default, title/units, geometry 2x3', () => {
+  const c = conv({ id: 'gt', type: 'ui-gauge', gtype: 'gauge-tank', title: 'Tank', units: '%' });
+  const n = c.byId('gt');
+  assert.equal(n.type, 'tessera-progress');
+  assert.equal(n.orientation, 'vertical');
+  assert.equal(n.label, 'Tank');
+  assert.equal(n.unit, '%');
+  assert.deepEqual([n.min, n.max], [0, 100]);
+  assertGridGeometry(n);
+  assert.equal(n.height, 3);
+  assert.deepEqual(c.losses('gt'), []);
+});
+
+test('S2 gauge: battery → vertical progress + loss; explicit min/max and segments', () => {
+  const c = conv({
+    id: 'gb',
+    type: 'ui-gauge',
+    gtype: 'gauge-battery',
+    min: 10,
+    max: 20,
+    segments: [{ from: 0, color: '#f00' }],
+  });
+  const n = c.byId('gb');
+  assert.deepEqual([n.type, n.orientation, n.min, n.max], ['tessera-progress', 'vertical', 10, 20]);
+  const l = c.losses('gb');
+  assert.ok(
+    l.some((w) => /battery/.test(w)),
+    l.join('|'),
+  );
+  assert.ok(
+    l.some((w) => /segments/.test(w)),
+    l.join('|'),
+  );
+});
+
+test('S2 gauge: absent max uses the upstream default per gtype (half/34/tile 10, tank/battery 100)', () => {
+  const c = conv(
+    { id: 'ga', type: 'ui-gauge', gtype: 'gauge-half' },
+    { id: 'gb2', type: 'ui-gauge', gtype: 'gauge-34' },
+    { id: 'gc', type: 'ui-gauge', gtype: 'gauge-tile' },
+    { id: 'gd', type: 'ui-gauge' },
+    { id: 'ge', type: 'ui-gauge', gtype: 'gauge-tank' },
+  );
+  assert.deepEqual(
+    ['ga', 'gb2', 'gc', 'gd', 'ge'].map((id) => c.byId(id).max),
+    [10, 10, 10, 10, 100],
+  );
+  assert.deepEqual(
+    ['ga', 'gb2', 'gc', 'gd', 'ge'].map((id) => c.byId(id).min),
+    [0, 0, 0, 0, 0],
+  );
+  assert.equal(c.byId('gc').type, 'tessera-stat');
+});
+
+test('S2 gauge: an unknown gtype stays unconverted', () => {
+  assertKept(conv({ id: 'gx', type: 'ui-gauge', gtype: 'gauge-weird' }), 'gx', 'ui-gauge', /gauge-weird/);
+});
+
+// --- T4: ui-chart area / category ---
+test('S2 chart: area → tessera-chart + loss "area reported as line"', () => {
+  const c = conv({ id: 'ca', type: 'ui-chart', chartType: 'area', label: 'Trend' });
+  const n = c.byId('ca');
+  assert.equal(n.type, 'tessera-chart');
+  assert.equal(n.label, 'Trend');
+  assertGridGeometry(n);
+  assert.ok(c.losses('ca').includes('area reported as line'));
+});
+
+test('S2 chart: line has no area loss; category (default topic) is reported as no series-by-topic', () => {
+  const c = conv({ id: 'cl', type: 'ui-chart', chartType: 'line' });
+  assert.ok(!c.losses('cl').includes('area reported as line'));
+  const l = c.losses('cl');
+  assert.ok(
+    l.some((w) => /category "topic"/.test(w) && /series/.test(w)),
+    l.join('|'),
+  );
+  assert.ok(
+    conv({ id: 'cm', type: 'ui-chart', category: 'room' })
+      .losses('cm')
+      .some((w) => /category "room"/.test(w)),
+  );
+});
+
+test('S2 chart (preserved): bar/pie/doughnut still convert', () => {
+  const c = conv(
+    { id: 'cb', type: 'ui-chart', chartType: 'bar' },
+    { id: 'cp', type: 'ui-chart', chartType: 'pie' },
+    { id: 'cd', type: 'ui-chart', chartType: 'doughnut' },
+  );
+  assert.deepEqual(
+    ['cb', 'cp', 'cd'].map((id) => c.byId(id).type),
+    ['tessera-bar', 'tessera-pie', 'tessera-pie'],
+  );
+  assert.deepEqual([c.byId('cp').donut, c.byId('cd').donut], [false, true]);
 });

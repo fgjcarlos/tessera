@@ -23,6 +23,7 @@ const CATALOG_SIZE = {
   dropdown: [3, 1],
   form: [6, 4],
   table: [12, 4],
+  progressV: [2, 3], // vertical progress (tank/battery), catalog.js
 };
 
 // --- Dialect detection ---
@@ -308,7 +309,7 @@ function convertD2Chart(node, pageId, report) {
   const chartType = node.chartType || 'line';
   let target;
   let extra = {};
-  if (chartType === 'line') {
+  if (chartType === 'line' || chartType === 'area') {
     target = 'chart';
   } else if (chartType === 'bar') {
     target = 'bar';
@@ -319,8 +320,7 @@ function convertD2Chart(node, pageId, report) {
     target = 'pie';
     extra.donut = true;
   } else {
-    // FIX: defer area/scatter/histogram to S2
-    return null; // unconverted
+    return null; // scatter/histogram: unconverted
   }
   // FIX: removeOlderUnit is numeric string (seconds), not word
   let window = 300;
@@ -333,9 +333,12 @@ function convertD2Chart(node, pageId, report) {
       report.losses.push({ id: node.id, what: 'removeOlder/unit not numeric, using default window' });
     }
   }
-  if (node.category && node.category !== 'topic') {
-    report.losses.push({ id: node.id, what: `category "${node.category}" → topic (series-by-topic)` });
-  }
+  if (chartType === 'area') report.losses.push({ id: node.id, what: 'area reported as line' });
+  // Tessera plots `tags`; it has no series-by-topic (399-mapping.md, correction 5). Upstream default category: 'topic'.
+  report.losses.push({
+    id: node.id,
+    what: `category "${node.category || 'topic'}": series-by-topic not supported (Tessera plots tags)`,
+  });
   return {
     type: `tessera-${target}`,
     page: pageId,
@@ -347,28 +350,35 @@ function convertD2Chart(node, pageId, report) {
   };
 }
 
-// FIX: accept gauge-half (hyphen, the real upstream default), defer tank/battery to S2
+// Upstream ui-gauge defaults (399-mapping.md): 0–10 for half/34/tile, 0–100 for tank/battery.
 function convertD2Gauge(node, pageId, report) {
   const gtype = node.gtype || 'gauge-half';
   let target;
+  let defaultMax = 10;
   if (gtype === 'gauge-half' || gtype === 'gauge_half' || gtype === 'gauge-34') {
     target = 'gauge';
   } else if (gtype === 'gauge-tile') {
     target = 'stat';
+  } else if (gtype === 'gauge-tank' || gtype === 'gauge-battery') {
+    target = 'progressV';
+    defaultMax = 100;
   } else {
-    // FIX: defer gauge-tank/battery to S2
     return null; // unconverted
   }
   if (node.segments && node.segments.length) {
     report.losses.push({ id: node.id, what: 'segments not migrated' });
   }
+  if (gtype === 'gauge-battery') {
+    report.losses.push({ id: node.id, what: 'battery shape reported as a vertical progress bar' });
+  }
   return {
-    type: `tessera-${target}`,
+    type: target === 'progressV' ? 'tessera-progress' : `tessera-${target}`,
     page: pageId,
     label: node.title || node.name || '',
     unit: node.units || '',
-    min: node.min ?? 0,
-    max: node.max ?? 100,
+    min: numOr(node.min, 0),
+    max: numOr(node.max, defaultMax),
+    ...(target === 'progressV' ? { orientation: 'vertical' } : {}),
     _target: target,
   };
 }
@@ -685,6 +695,24 @@ function convertD2Notification(node, pageId, report) {
   return out;
 }
 
+// --- ui-progress ---
+function convertD2Progress(node, pageId, report) {
+  if (node.color) loss(report, node, 'color not migrated (token-only)');
+  const { value: uiIcon, losses } = mapIcon(node.icon);
+  for (const l of losses) loss(report, node, l);
+  return {
+    type: 'tessera-progress',
+    page: pageId,
+    label: node.label || node.name || '',
+    unit: '',
+    min: numOr(node.min, 0),
+    max: numOr(node.max, 100),
+    orientation: 'horizontal',
+    uiIcon,
+    _target: 'progress',
+  };
+}
+
 const D2_BREADTH = {
   'ui-switch': { reason: switchReason, convert: convertD2Switch },
   'ui-slider': { reason: badTopicType, convert: convertD2Slider },
@@ -693,6 +721,7 @@ const D2_BREADTH = {
   'ui-dropdown': { reason: dropdownReason, convert: convertD2Dropdown },
   'ui-form': { reason: formReason, convert: convertD2Form },
   'ui-table': { reason: () => null, convert: convertD2Table },
+  'ui-progress': { reason: () => null, convert: convertD2Progress },
   'ui-notification': { reason: notificationReason, convert: convertD2Notification, offGrid: true },
 };
 
@@ -1223,11 +1252,11 @@ function isConvertibleD2Core(w) {
   }
   if (t === 'ui-chart') {
     const ct = w.chartType || 'line';
-    return ct === 'line' || ct === 'bar' || ct === 'pie' || ct === 'doughnut';
+    return ct === 'line' || ct === 'area' || ct === 'bar' || ct === 'pie' || ct === 'doughnut';
   }
   if (t === 'ui-gauge') {
     const gt = w.gtype || 'gauge-half';
-    return gt === 'gauge-half' || gt === 'gauge_half' || gt === 'gauge-34' || gt === 'gauge-tile';
+    return ['gauge-half', 'gauge_half', 'gauge-34', 'gauge-tile', 'gauge-tank', 'gauge-battery'].includes(gt);
   }
   return false;
 }
