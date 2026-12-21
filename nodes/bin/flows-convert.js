@@ -10,14 +10,13 @@ const { convert, buildReportMarkdown } = require('../lib/flows-convert');
 
 const USAGE = `Usage: tessera-flows-convert <input.json|-> [options]
 
-Converts a Dashboard 2 (ui-*) flow into a Tessera skeleton.
-D2 dialect only. D1 support coming in S3.
+Converts a Dashboard 1 (ui_*) or Dashboard 2 (ui-*) flow into a Tessera skeleton.
 
 Arguments:
   <input.json|->         input flow file, or - for stdin
 
 Options:
-  --from <auto|d2>       source dialect (default: auto; d1 not yet implemented)
+  --from <auto|d1|d2>    source dialect (default: auto; a mixed flow needs an explicit d1 or d2)
   --out <file>           output file (default: stdout as pure JSON)
   --report <file>        write the full Markdown report to this file
   --path <segment>       dashboard mount segment (default: tessera)

@@ -1769,3 +1769,407 @@ test('S2 T7: output stays deterministic and report counts match with a kept grou
   const r = convert(d2Flow(...widgets), { from: 'd2' }).report;
   assert.equal(r.converted, r.nodes.filter((n) => n.action === 'converted').length);
 });
+
+// ======================================================================================================
+// S3 (#400): Dashboard 1 dialect
+// ======================================================================================================
+// One base, one tab "P", one 12-wide group "g"; each widget gets z/group/x/y/wires unless it sets them.
+const d1Flow = (...widgets) => [
+  { id: 'b', type: 'ui_base', site: { name: 'B' }, theme: { name: 'theme-light' } },
+  { id: 'p', type: 'ui_tab', name: 'P', order: 1 },
+  { id: 'g', type: 'ui_group', tab: 'p', width: 12, order: 1 },
+  ...widgets.map((w, i) => ({ z: 'z', group: 'g', x: 10 + i, y: 20, wires: [[]], ...w })),
+];
+const wrap = (result) => ({
+  result,
+  byId: (id) => result.flows.find((n) => n.id === id),
+  losses: (id) => result.report.losses.filter((l) => l.id === id).map((l) => l.what),
+});
+const conv1 = (...widgets) => wrap(convert(d1Flow(...widgets), { from: 'd1' }));
+const convFlow1 = (flow, opts = { from: 'd1' }) => wrap(convert(flow, opts));
+
+// --- T1: engine, base, tabs, groups, geometry ---
+test('S3 detection: a pure ui_* flow converts under auto (picks d1) and under --from d1', () => {
+  const auto = convert(d1Flow({ id: 't', type: 'ui_text', format: '{{msg.payload}}' }));
+  assert.equal(auto.exitCode, 0);
+  assert.equal(auto.error, undefined);
+  assert.equal(auto.flows.find((n) => n.id === 't').type, 'tessera-text');
+  assert.deepEqual(
+    auto.flows,
+    convert(d1Flow({ id: 't', type: 'ui_text', format: '{{msg.payload}}' }), { from: 'd1' }).flows,
+  );
+});
+
+test('S3 detection: a mixed flow still exits 1 under auto; unknown --from is a fatal error', () => {
+  assert.equal(convert(loadFixture('mixed.json')).exitCode, 1);
+  const r = convert(d1Flow(), { from: 'd3' });
+  assert.equal(r.exitCode, 1);
+  assert.match(r.error, /unknown dialect "d3"/);
+});
+
+test('S3 other dialect: --from d1 keeps D2 nodes + markers naming --from d2; --from d2 still names --from d1', () => {
+  const c = convFlow1(loadFixture('mixed.json'), { from: 'd1' });
+  assert.equal(c.result.exitCode, 2);
+  assert.equal(c.byId('d2base1').type, 'ui-base');
+  assert.match(
+    c.result.flows.find((n) => n.id === 'cvm_d2btn1').info,
+    /other dashboard dialect; run again with --from d2/,
+  );
+  assert.equal(
+    c.result.report.nodes.find((n) => n.id === 'd2btn1').reason,
+    'other dashboard dialect; run again with --from d2',
+  );
+  assert.equal(c.byId('d1base1').type, 'tessera-base');
+  const d2 = convFlow1(loadFixture('mixed.json'), { from: 'd2' });
+  assert.match(d2.result.flows.find((n) => n.id === 'cvm_d1base1').info, /run again with --from d1/);
+});
+
+test('S3 base: ui_base → tessera-base keeping its id; title from site.name, else --title; path from --path', () => {
+  const c = convFlow1(d1Flow(), { from: 'd1', path: 'dash', title: 'Fallback' });
+  const base = c.byId('b');
+  assert.deepEqual(base, {
+    id: 'b',
+    type: 'tessera-base',
+    title: 'B',
+    path: 'dash',
+    theme: 'light',
+    nav: 'topbar',
+    gridCols: 12,
+    rowHeight: 104,
+  });
+  assert.equal(c.result.report.baseConverted, 1);
+  const noName = d1Flow();
+  noName[0].site = {};
+  assert.equal(convFlow1(noName, { from: 'd1', title: 'Fallback' }).byId('b').title, 'Fallback');
+  const noSite = d1Flow();
+  delete noSite[0].site;
+  assert.equal(convFlow1(noSite, { from: 'd1', title: 'Fallback' }).byId('b').title, 'Fallback');
+});
+
+test('S3 base: theme dark/theme-dark → dark; light/theme-light/unset → light; no loss', () => {
+  for (const [name, want] of [
+    ['dark', 'dark'],
+    ['theme-dark', 'dark'],
+    ['light', 'light'],
+    ['theme-light', 'light'],
+    [undefined, 'light'],
+  ]) {
+    const flow = d1Flow();
+    flow[0].theme = name === undefined ? {} : { name };
+    const c = convFlow1(flow);
+    assert.equal(c.byId('b').theme, want, String(name));
+    assert.deepEqual(c.losses('b'), [], String(name));
+  }
+  const noTheme = d1Flow();
+  delete noTheme[0].theme;
+  assert.equal(convFlow1(noTheme).byId('b').theme, 'light');
+});
+
+test('S3 base: theme-custom (and an unknown name) → light + loss', () => {
+  for (const name of ['theme-custom', 'theme-mystery']) {
+    const flow = d1Flow();
+    flow[0].theme = { name };
+    const c = convFlow1(flow);
+    assert.equal(c.byId('b').theme, 'light');
+    assert.deepEqual(c.losses('b'), [`theme "${name}" not migrated (using light)`]);
+  }
+});
+
+test('S3 base: no ui_base → a base is generated with the default light theme', () => {
+  const flow = d1Flow().slice(1);
+  const c = convFlow1(flow, { from: 'd1', title: 'T' });
+  const base = c.result.flows.find((n) => n.type === 'tessera-base');
+  assert.equal(base.title, 'T');
+  assert.equal(base.theme, 'light');
+  assert.equal(c.result.report.baseGenerated, 1);
+  assert.equal(c.byId('p').base, base.id);
+});
+
+test('S3 tab: ui_tab → tessera-page keeping id; title, order, grid layout, base link; icon dropped + loss', () => {
+  const flow = d1Flow();
+  flow[1] = { id: 'p', type: 'ui_tab', name: 'Plant', icon: 'dashboard', order: 4, disabled: false, hidden: false };
+  const c = convFlow1(flow);
+  assert.deepEqual(c.byId('p'), {
+    id: 'p',
+    type: 'tessera-page',
+    base: 'b',
+    title: 'Plant',
+    path: 'plant',
+    order: 4,
+    layout: 'grid',
+    regions: {},
+  });
+  assert.deepEqual(c.losses('p'), ['icon "dashboard" not migrated']);
+  assert.equal(c.result.report.pagesGenerated, 1);
+  assert.deepEqual(
+    c.result.report.nodes.find((n) => n.id === 'p'),
+    { id: 'p', type: 'ui_tab', action: 'converted', reason: '' },
+  );
+  const noIcon = d1Flow();
+  delete noIcon[1].icon;
+  assert.deepEqual(convFlow1(noIcon).losses('p'), []);
+});
+
+test('S3 tab: path is the slug of the name, deduped with -2, -3 in source order', () => {
+  const flow = d1Flow();
+  flow.splice(
+    2,
+    0,
+    { id: 'p2', type: 'ui_tab', name: 'home', order: 2 },
+    { id: 'p3', type: 'ui_tab', name: 'Home!', order: 3 },
+    { id: 'p4', type: 'ui_tab', name: 'Ünïcode  tab', order: 4 },
+  );
+  flow[1].name = 'Home';
+  const c = convFlow1(flow);
+  assert.deepEqual(
+    ['p', 'p2', 'p3', 'p4'].map((id) => c.byId(id).path),
+    ['home', 'home-2', 'home-3', 'n-code-tab'],
+  );
+});
+
+test('S3 tab/group: hidden or disabled are reported (widgets still convert); disp:false reports the title only', () => {
+  const flow = d1Flow({ id: 't', type: 'ui_text' });
+  flow[1].hidden = true;
+  flow[2].disabled = 'true';
+  const c = convFlow1(flow);
+  assert.equal(c.byId('t').type, 'tessera-text');
+  assert.deepEqual(c.losses('p'), ['hidden/disabled not migrated']);
+  assert.deepEqual(c.losses('g'), ['hidden/disabled not migrated']);
+  const d = d1Flow({ id: 't', type: 'ui_text' });
+  d[2].disp = false;
+  assert.deepEqual(convFlow1(d).losses('g'), ['group title hidden']);
+  const ok = d1Flow({ id: 't', type: 'ui_text' });
+  Object.assign(ok[2], { disp: true, hidden: false, disabled: false });
+  Object.assign(ok[1], { hidden: false, disabled: false });
+  assert.deepEqual(convFlow1(ok).losses('g'), []);
+  assert.deepEqual(convFlow1(ok).losses('p'), []);
+});
+
+test('S3 group: dissolved via group.tab, reported with its widget count; widgets get page = the group tab', () => {
+  const flow = [
+    { id: 'b', type: 'ui_base' },
+    { id: 'p1', type: 'ui_tab', name: 'One', order: 1 },
+    { id: 'p2', type: 'ui_tab', name: 'Two', order: 2 },
+    { id: 'g1', type: 'ui_group', tab: 'p1', width: 6, order: 1 },
+    { id: 'g2', type: 'ui_group', tab: 'p2', width: 6, order: 1 },
+    { id: 'a', type: 'ui_text', group: 'g1', z: 'z', x: 1, y: 2, wires: [] },
+    { id: 'c', type: 'ui_text', group: 'g2', z: 'z', x: 1, y: 2, wires: [] },
+    { id: 'd', type: 'ui_text', group: 'g2', z: 'z', x: 1, y: 2, wires: [] },
+  ];
+  const c = convFlow1(flow);
+  assert.equal(c.byId('g1'), undefined);
+  assert.equal(c.byId('g2'), undefined);
+  assert.equal(c.result.report.groupsDissolved, 2);
+  assert.deepEqual(
+    c.result.report.nodes.find((n) => n.id === 'g2'),
+    { id: 'g2', type: 'ui_group', action: 'dissolved', reason: '2 widgets' },
+  );
+  assert.deepEqual(
+    ['a', 'c', 'd'].map((id) => c.byId(id).page),
+    ['p1', 'p2', 'p2'],
+  );
+  assert.equal(c.result.exitCode, 0);
+});
+
+test('S3 group: a widget whose group has no tab (or no group) is kept + marked "group not found"', () => {
+  const flow = d1Flow({ id: 'a', type: 'ui_text' }, { id: 'o', type: 'ui_text', group: 'nope' });
+  flow[2].tab = 'missing';
+  const c = convFlow1(flow);
+  assertKept(c, 'o', 'ui_text', /group not found/);
+  assertKept(c, 'a', 'ui_text', /group not found/);
+});
+
+test('S3 group: width > 12 is clamped to 12 with a loss line; widths ≤ 12 add none', () => {
+  const flow = d1Flow({ id: 't', type: 'ui_text', width: 14 });
+  flow[2].width = '14';
+  const c = convFlow1(flow);
+  assert.deepEqual(c.losses('g'), ['group width 14 clamped to 12']);
+  assert.equal(c.byId('t').width, 12);
+  assert.equal(c.byId('t').col, 0);
+  const ok = convFlow1(d1Flow({ id: 't', type: 'ui_text' }));
+  assert.deepEqual(ok.losses('g'), []);
+  const noWidth = d1Flow({ id: 't', type: 'ui_text' });
+  delete noWidth[2].width;
+  const n = convFlow1(noWidth);
+  assert.equal(n.byId('t').width, 6, 'a group without width is 6 wide');
+  assert.deepEqual(n.losses('g'), []);
+});
+
+test('S3 geometry: D1 heights scale with the 48 px unit (round(h × 48 / 104), min 1); 0/absent → catalog height', () => {
+  const heights = [1, 2, 3, 5, 6, 9, 0, undefined, '4'];
+  const c = conv1(...heights.map((h, i) => ({ id: `t${i}`, type: 'ui_text', width: 12, height: h })));
+  assert.deepEqual(
+    heights.map((_, i) => c.byId(`t${i}`).height),
+    [1, 1, 1, 2, 3, 4, 1, 1, 2],
+  );
+  for (let i = 0; i < heights.length; i++) assertGridGeometry(c.byId(`t${i}`));
+});
+
+test('S3 geometry: widths clamp to the group width, 0 = group width, rows wrap and never overlap', () => {
+  const flow = d1Flow(
+    { id: 'a', type: 'ui_text', order: 1, width: 4, height: 2 },
+    { id: 'b2', type: 'ui_text', order: 2, width: 4, height: 2 },
+    { id: 'c', type: 'ui_text', order: 3, width: 8, height: 2 },
+    { id: 'd', type: 'ui_text', order: 4, width: 0, height: 0 },
+  );
+  const c = convFlow1(flow);
+  const pos = (id) => ['col', 'row', 'width', 'height', 'order'].map((k) => c.byId(id)[k]);
+  assert.deepEqual(pos('a'), [0, 0, 4, 1, 0]);
+  assert.deepEqual(pos('b2'), [4, 0, 4, 1, 1]);
+  assert.deepEqual(pos('c'), [0, 1, 8, 1, 2]);
+  assert.deepEqual(pos('d'), [0, 2, 12, 1, 3]);
+});
+
+test('S3 geometry: D2 heights stay 1:1 (the 48 px unit is D1 only)', () => {
+  const c = conv({ id: 't', type: 'ui-text', value: 'payload', valueType: 'msg', width: 12, height: 6 });
+  assert.equal(c.byId('t').height, 6);
+});
+
+test('S3 spacer: ui_spacer is removed and reported', () => {
+  const c = conv1({ id: 't', type: 'ui_text' }, { id: 'sp', type: 'ui_spacer', width: 3, height: 1 });
+  assert.equal(c.byId('sp'), undefined);
+  assert.equal(c.result.report.spacersRemoved, 1);
+  assert.deepEqual(
+    c.result.report.nodes.find((n) => n.id === 'sp'),
+    { id: 'sp', type: 'ui_spacer', action: 'removed', reason: 'spacer (no ports)' },
+  );
+  assert.equal(c.result.exitCode, 0);
+});
+
+test('S3 unknown D1 widgets: a grouped one is kept with its reason and keeps its group; an ungrouped one says why', () => {
+  const c = conv1(
+    { id: 't', type: 'ui_text' },
+    { id: 'au', type: 'ui_audio' },
+    { id: 'uc', type: 'ui_ui_control', group: undefined, wires: [['t']] },
+  );
+  assertKept(c, 'au', 'ui_audio', /D1 widget "ui_audio" has no Tessera equivalent/);
+  assertKept(c, 'uc', 'ui_ui_control', /D1 widget "ui_ui_control" has no Tessera equivalent/);
+  assert.equal(c.byId('g').type, 'ui_group', 'the group holding an unconverted widget is kept');
+  assert.equal(c.byId('t').type, 'tessera-text');
+  assertGridGeometry(c.byId('t'));
+});
+
+// --- T1: ui_text (the widget the engine tests ride on) ---
+test('S3 text: ui_text → tessera-text, identity/wires kept, label + format rewritten, geometry 12x1', () => {
+  const c = conv1(
+    {
+      id: 't',
+      type: 'ui_text',
+      name: 'lvl',
+      label: 'Level',
+      format: '{{msg.payload.level}} %',
+      layout: 'row-spread',
+      fontSize: 16,
+      wires: [['t2']],
+    },
+    { id: 't2', type: 'ui_text' },
+  );
+  const n = c.byId('t');
+  assert.equal(n.type, 'tessera-text');
+  assert.deepEqual(
+    [n.label, n.format, n.markdown, n.align, n.size, n.name],
+    ['Level', '{{payload.level}} %', false, 'left', 'md', 'lvl'],
+  );
+  assert.deepEqual([n.z, n.x, n.y, n.wires], ['z', 10, 20, [['t2']]]);
+  assert.equal(n.uiIcon, undefined);
+  assertGridGeometry(n);
+  assert.deepEqual(c.losses('t'), []);
+  assert.equal(c.byId('t2').format, '', 'absent format renders the raw value');
+});
+
+test('S3 text: {{msg.payload}} → empty format; filters stripped + reported; other msg.* reported', () => {
+  assert.equal(conv1({ id: 't', type: 'ui_text', format: '{{msg.payload}}' }).byId('t').format, '');
+  const f = conv1({ id: 't', type: 'ui_text', format: '{{msg.payload | number:1}}' });
+  assert.equal(f.byId('t').format, '');
+  assert.deepEqual(f.losses('t'), ['filter stripped']);
+  const m = conv1({ id: 't', type: 'ui_text', format: '{{msg.topic}}: {{msg.payload}}' });
+  assert.equal(m.byId('t').format, '{{msg.topic}}: {{payload}}');
+  assert.deepEqual(m.losses('t'), ['template syntax may need review']);
+});
+
+test('S3 text: layout → align (left/center/right), fontSize → size', () => {
+  const align = (layout) => conv1({ id: 't', type: 'ui_text', layout }).byId('t').align;
+  assert.deepEqual(['row-left', 'row-spread', 'row-center', 'col-center', 'row-right', undefined].map(align), [
+    'left',
+    'left',
+    'center',
+    'center',
+    'right',
+    'left',
+  ]);
+  const size = (fontSize) => conv1({ id: 't', type: 'ui_text', fontSize }).byId('t').size;
+  assert.deepEqual([12, '10', 16, '16', undefined, 24, '30'].map(size), ['sm', 'sm', 'md', 'md', 'md', 'lg', 'lg']);
+});
+
+test('S3 text: colour, style and font are reported only when set', () => {
+  const c = conv1({ id: 't', type: 'ui_text', color: '#f00', style: true, font: 'Arial' });
+  assert.deepEqual(c.losses('t'), ['color not migrated (token-only)', 'style not migrated', 'font not migrated']);
+  assert.deepEqual(conv1({ id: 't', type: 'ui_text', color: '', style: false, font: '' }).losses('t'), []);
+});
+
+// --- T1: d1-minimal fixture + invariants ---
+test('S3 d1-minimal: converts under auto with exit 0, two pages, packed groups, spacer removed', () => {
+  const c = convFlow1(loadFixture('d1-minimal.json'), {});
+  assert.equal(c.result.exitCode, 0);
+  const base = c.byId('d1base1');
+  assert.deepEqual([base.type, base.title, base.theme], ['tessera-base', 'D1 Minimal', 'dark']);
+  assert.deepEqual(
+    ['d1tab1', 'd1tab2'].map((id) => [c.byId(id).type, c.byId(id).path, c.byId(id).base]),
+    [
+      ['tessera-page', 'home', 'd1base1'],
+      ['tessera-page', 'details', 'd1base1'],
+    ],
+  );
+  const pos = (id) => ['page', 'col', 'row', 'width', 'height', 'order'].map((k) => c.byId(id)[k]);
+  assert.deepEqual(pos('d1txt1'), ['d1tab1', 0, 0, 6, 1, 0]);
+  assert.deepEqual(pos('d1txt2'), ['d1tab1', 0, 1, 3, 1, 2]);
+  assert.deepEqual(pos('d1txt3'), ['d1tab1', 6, 0, 6, 1, 1]);
+  assert.deepEqual(pos('d1txt4'), ['d1tab2', 0, 0, 12, 1, 0]);
+  assert.equal(c.byId('d1txt2').format, '{{payload.flow}} l/s');
+  assert.equal(c.byId('d1txt2').align, 'center');
+  assert.equal(c.result.report.groupsDissolved, 3);
+  assert.equal(c.result.report.spacersRemoved, 1);
+  assert.equal(c.result.report.converted, 1 + 2 + 4);
+  assert.equal(c.byId('d1sp1'), undefined);
+  assert.equal(c.result.flows.filter((n) => /^ui_/.test(n.type)).length, 0);
+});
+
+test('S3 invariants (d1-minimal): non-dashboard nodes untouched, no dangling wires, pages resolve, deterministic', () => {
+  const input = loadFixture('d1-minimal.json');
+  const before = JSON.stringify(input);
+  const a = convert(input, { from: 'd1' });
+  assert.equal(JSON.stringify(input), before, 'input not mutated');
+  assert.equal(JSON.stringify(a.flows), JSON.stringify(convert(loadFixture('d1-minimal.json')).flows));
+  const byId = new Map(a.flows.map((n) => [n.id, n]));
+  for (const src of input.filter((n) => !/^ui_/.test(n.type))) assert.deepEqual(byId.get(src.id), src);
+  for (const n of a.flows)
+    for (const out of n.wires || []) for (const t of out) assert.ok(byId.has(t), `dangling ${t}`);
+  for (const n of a.flows) if (n.page) assert.equal(byId.get(n.page).type, 'tessera-page');
+  for (const w of input.filter((n) => n.type === 'ui_text')) {
+    const o = byId.get(w.id);
+    assert.deepEqual([o.z, o.x, o.y, o.wires], [w.z, w.x, w.y, w.wires]);
+  }
+  assert.equal(a.report.converted, a.report.nodes.filter((n) => n.action === 'converted').length);
+});
+
+test('S3 CLI: --from d1 and auto convert d1-minimal (exit 0), byte-identical across runs; usage names d1', () => {
+  const file = path.join(FIXTURES, 'd1-minimal.json');
+  const r = run(file, '--from', 'd1');
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(run(file).stdout, r.stdout);
+  assert.equal(JSON.parse(r.stdout).filter((n) => n.type === 'tessera-page').length, 2);
+  assert.match(run('--help').stdout, /--from <auto\|d1\|d2>/);
+  assert.equal(run(file, '--from', 'd3').status, 1);
+});
+
+test('S3 runtime smoke: converted d1-minimal loads through the fake Node-RED harness with registered types only', async () => {
+  const result = convert(loadFixture('d1-minimal.json'));
+  const nr = await fakeNodeRed({ flows: result.flows });
+  const catalog = await (await fetch(`${nr.url}/tessera/catalog.json`)).json();
+  await nr.close();
+  const registered = new Set([catalog.app.node, catalog.page.node, ...catalog.widgets.map((w) => w.node)]);
+  for (const n of result.flows) {
+    assert.ok(!/^ui[-_]/.test(n.type), `Dashboard type ${n.type} (${n.id}) left in a full conversion`);
+    if (n.type.startsWith('tessera-')) assert.ok(registered.has(n.type), `${n.type} is not a registered node`);
+  }
+});
