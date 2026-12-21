@@ -855,12 +855,84 @@ function convertD1Template(node, pageId, report) {
   return { type: 'tessera-template', page: pageId, template: node.format || '', format: 'html', _target: 'template' };
 }
 
+// --- D1 controls (T3). The D2 converters are reused where D1 has the same fields. ---
+const d1ButtonReason = (node) =>
+  UNSUPPORTED_TYPED.includes(node.payloadType) ? `unsupported payloadType "${node.payloadType}"` : badTopicType(node);
+
+function convertD1Button(node, pageId, report) {
+  const topic = d2Topic(node, report); // D1's default topic is msg.topic: reported, not copied
+  const { value: uiIcon, losses } = mapIcon(node.icon);
+  for (const l of losses) loss(report, node, l);
+  if (node.color || node.bgcolor) loss(report, node, 'colours not migrated (token-only)');
+  if (isOn(node.passthru)) loss(report, node, 'passthru not migrated');
+  if (node.tooltip) loss(report, node, 'tooltip not migrated');
+  return {
+    type: 'tessera-button',
+    page: pageId,
+    label: node.label || node.name || '',
+    payload: node.payload ?? '',
+    payloadType: node.payloadType || 'str',
+    topic,
+    uiIcon,
+    _target: 'button',
+  };
+}
+
+function convertD1Numeric(node, pageId, report) {
+  const common = d2Common(node, pageId, report, 'input');
+  if (isOn(node.wrap)) loss(report, node, 'wrap not migrated');
+  if (node.format && node.format !== '{{value}}') loss(report, node, 'format not migrated');
+  return {
+    type: 'tessera-input',
+    ...common,
+    mode: 'number',
+    min: numOr(node.min, 0),
+    max: numOr(node.max, 10),
+    step: numOr(node.step, 1),
+    sendOn: 'enter',
+  };
+}
+
+// D1 has no sendOnDelay: its `delay` (ms) is the send-while-typing trigger, which the shared D2 report covers.
+const convertD1TextInput = (node, pageId, report) =>
+  convertD2TextInput({ ...node, sendOnDelay: numOr(node.delay, 0) > 0 }, pageId, report);
+
+const convertD1Dropdown = (node, pageId, report) => ({
+  ...convertD2Dropdown(node, pageId, report),
+  placeholder: node.place ?? '',
+});
+
+function convertD1DatePicker(node, pageId, report) {
+  const common = d2Common(node, pageId, report, 'datetime');
+  loss(report, node, 'output is epoch milliseconds in D1; Tessera sends YYYY-MM-DD (msg.timestamp carries the number)');
+  return { type: 'tessera-datetime', ...common, mode: 'date' };
+}
+
+function convertD1Colour(node, pageId, report) {
+  const common = d2Common(node, pageId, report, 'color');
+  if (node.outformat === 'object') {
+    loss(report, node, 'outformat "object" not migrated (Tessera sends a #rrggbb string)');
+  }
+  if (node.format && node.format !== 'hex') {
+    loss(report, node, `format "${node.format}" not migrated (Tessera sends #rrggbb)`);
+  }
+  return { type: 'tessera-color', ...common };
+}
+
 // Same shape as D2_BREADTH: `reason(node)` null = convertible; `offGrid` = no page/geometry.
 const D1_WIDGETS = {
   ui_text: { reason: () => null, convert: convertD1Text },
   ui_gauge: { reason: d1GaugeReason, convert: convertD1Gauge },
   ui_chart: { reason: d1ChartReason, convert: convertD1Chart },
   ui_template: { reason: d1TemplateReason, convert: convertD1Template },
+  ui_button: { reason: d1ButtonReason, convert: convertD1Button },
+  ui_switch: { reason: switchReason, convert: convertD2Switch },
+  ui_slider: { reason: badTopicType, convert: convertD2Slider },
+  ui_numeric: { reason: badTopicType, convert: convertD1Numeric },
+  ui_text_input: { reason: textInputReason, convert: convertD1TextInput },
+  ui_dropdown: { reason: dropdownReason, convert: convertD1Dropdown },
+  ui_date_picker: { reason: badTopicType, convert: convertD1DatePicker },
+  ui_colour_picker: { reason: badTopicType, convert: convertD1Colour },
 };
 
 // Widget table entry of either dialect (their type names never collide).
