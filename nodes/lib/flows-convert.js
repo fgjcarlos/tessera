@@ -15,6 +15,11 @@ const CATALOG_SIZE = {
   bar: [6, 3],
   pie: [4, 3],
   button: [3, 1],
+  switch: [3, 1],
+  slider: [3, 1],
+  input: [3, 1],
+  color: [3, 1],
+  datetime: [3, 1],
 };
 
 // --- Dialect detection ---
@@ -271,16 +276,16 @@ function convertD2Markdown(node, pageId, report) {
 }
 
 function convertD2Button(node, pageId, report) {
+  // Typed values: unsupported types → unconverted (checked first: an unconverted node records no losses)
+  const unsupported = ['flow', 'global', 'env', 'jsonata'];
+  if (unsupported.includes(node.payloadType) || unsupported.includes(node.topicType)) {
+    return null;
+  }
   const { value: icon, losses } = mapIcon(node.icon);
   for (const l of losses) report.losses.push({ id: node.id, what: l });
   if (node.emulateClick) report.losses.push({ id: node.id, what: 'emulateClick not migrated' });
   if (node.pointerdownPayload || node.pointerupPayload) {
     report.losses.push({ id: node.id, what: 'pointerdown/up payloads not migrated' });
-  }
-  // Typed values: unsupported types → unconverted
-  const unsupported = ['flow', 'global', 'env', 'jsonata'];
-  if (unsupported.includes(node.payloadType) || unsupported.includes(node.topicType)) {
-    return null;
   }
   // FIX: copy payload verbatim (default ''), don't fabricate 'clicked'
   // FIX: tessera-button has no topicType field, so don't copy it
@@ -363,6 +368,146 @@ function convertD2Gauge(node, pageId, report) {
     max: node.max ?? 100,
     _target: target,
   };
+}
+
+// --- D2 breadth widgets (S2) ---
+// Each entry: `reason(node)` returns why the node cannot convert (null = convertible), `convert` builds the target.
+// The widget dispatch, isConvertibleD2Core (group dissolution) and getUnconvertedReason all read this one table, so
+// they cannot disagree. Losses are recorded only once the node is known to convert.
+const UNSUPPORTED_TYPED = ['flow', 'global', 'env', 'jsonata'];
+// Upstream stores booleans as true/'true' (and 'always' for thumbLabel); absent = not on.
+const isOn = (v) => v === true || v === 'true' || v === 'always';
+// Number, or the upstream default when the source field is absent/empty/not numeric.
+const numOr = (v, d) => (v === undefined || v === null || v === '' || !Number.isFinite(Number(v)) ? d : Number(v));
+const loss = (report, node, what) => report.losses.push({ id: node.id, what });
+
+const badTopicType = (node) =>
+  UNSUPPORTED_TYPED.includes(node.topicType) ? `unsupported topicType "${node.topicType}"` : null;
+
+// topic: copied when it is a string; a msg.<prop> topic has no Tessera equivalent (it sends the configured topic).
+function d2Topic(node, report) {
+  if (node.topicType === 'msg') {
+    loss(
+      report,
+      node,
+      `topic is msg.${node.topic || 'topic'} upstream; Tessera sends the configured topic (not migrated)`,
+    );
+    return '';
+  }
+  return node.topic || '';
+}
+
+// Fields every input-like widget shares.
+function d2Common(node, pageId, report, target) {
+  return {
+    page: pageId,
+    label: node.label || node.name || '',
+    topic: d2Topic(node, report),
+    passthru: node.passthru === true || node.passthru === 'true',
+    _target: target,
+  };
+}
+
+// Tessera sends on enter only: report the other upstream triggers.
+function reportSendOn(node, report) {
+  if (node.sendOnBlur !== false || isOn(node.sendOnDelay) || node.sendOnEnter === false) {
+    loss(report, node, 'sendOnBlur/sendOnDelay/delay not migrated (Tessera sends on enter)');
+  }
+}
+
+function switchReason(node) {
+  const on = node.onvalue ?? true;
+  const off = node.offvalue ?? false;
+  const onOk = (node.onvalueType ?? 'bool') === 'bool' && (on === true || on === 'true');
+  const offOk = (node.offvalueType ?? 'bool') === 'bool' && (off === false || off === 'false');
+  if (!onOk || !offOk) return 'custom on/off values need a change node (only bool true/false converts)';
+  return badTopicType(node);
+}
+
+function convertD2Switch(node, pageId, report) {
+  if (isOn(node.decouple)) loss(report, node, 'decouple not migrated');
+  if (node.onicon || node.officon || node.oncolor || node.offcolor) {
+    loss(report, node, 'on/off icons and colours not migrated');
+  }
+  const { value: uiIcon, losses } = mapIcon(node.icon);
+  for (const l of losses) loss(report, node, l);
+  return { type: 'tessera-switch', ...d2Common(node, pageId, report, 'switch'), uiIcon };
+}
+
+function convertD2Slider(node, pageId, report) {
+  // Tessera's slider emits on release only; 'all' (the upstream default) also emits while dragging.
+  if ((node.outs ?? 'all') === 'all') loss(report, node, 'outs "all": Tessera emits on release only');
+  if (isOn(node.showTicks) || isOn(node.thumbLabel) || isOn(node.showTextField)) {
+    loss(report, node, 'ticks / thumb label / text field not migrated');
+  }
+  return {
+    type: 'tessera-slider',
+    ...d2Common(node, pageId, report, 'slider'),
+    min: numOr(node.min, 0),
+    max: numOr(node.max, 10),
+    step: numOr(node.step, 1),
+    unit: '',
+  };
+}
+
+function convertD2NumberInput(node, pageId, report) {
+  reportSendOn(node, report);
+  const { value: uiIcon, losses } = mapIcon(node.icon);
+  for (const l of losses) loss(report, node, l);
+  return {
+    type: 'tessera-input',
+    ...d2Common(node, pageId, report, 'input'),
+    mode: 'number',
+    min: numOr(node.min, 0),
+    max: numOr(node.max, 10),
+    step: numOr(node.step, 1),
+    sendOn: 'enter',
+    uiIcon,
+  };
+}
+
+// ui-text-input modes → target widget (+ target mode)
+const TEXT_INPUT_MODES = {
+  text: ['input', 'text'],
+  password: ['input', 'password'],
+  number: ['input', 'number'],
+  email: ['input', 'text', 'email mode → text (no validation)'],
+  tel: ['input', 'text', 'tel mode → text (no validation)'],
+  color: ['color', null],
+  date: ['datetime', 'date'],
+  time: ['datetime', 'time'],
+  'datetime-local': ['datetime', 'datetime'],
+};
+
+function textInputReason(node) {
+  const mode = node.mode ?? 'text';
+  if (!Object.hasOwn(TEXT_INPUT_MODES, mode)) return `mode "${mode}" has no Tessera widget`;
+  return badTopicType(node);
+}
+
+function convertD2TextInput(node, pageId, report) {
+  const [target, mode, modeLoss] = TEXT_INPUT_MODES[node.mode ?? 'text'];
+  if (modeLoss) loss(report, node, modeLoss);
+  reportSendOn(node, report);
+  const { value: uiIcon, losses } = mapIcon(node.icon);
+  for (const l of losses) loss(report, node, l);
+  const out = { type: `tessera-${target}`, ...d2Common(node, pageId, report, target), uiIcon };
+  if (mode) out.mode = mode;
+  if (target === 'input') out.sendOn = 'enter';
+  return out;
+}
+
+const D2_BREADTH = {
+  'ui-switch': { reason: switchReason, convert: convertD2Switch },
+  'ui-slider': { reason: badTopicType, convert: convertD2Slider },
+  'ui-number-input': { reason: badTopicType, convert: convertD2NumberInput },
+  'ui-text-input': { reason: textInputReason, convert: convertD2TextInput },
+};
+
+// Dispatch for the breadth widgets: null when unconvertible (nothing recorded).
+function convertD2Breadth(node, pageId, report) {
+  const e = D2_BREADTH[node.type];
+  return e && !e.reason(node) ? e.convert(node, pageId, report) : null;
 }
 
 // --- Main conversion ---
@@ -642,6 +787,8 @@ function convert(input, options = {}) {
       converted = convertD2Chart(w, pageId, report);
     } else if (t === 'ui-gauge') {
       converted = convertD2Gauge(w, pageId, report);
+    } else if (Object.hasOwn(D2_BREADTH, t)) {
+      converted = convertD2Breadth(w, pageId, report);
     }
 
     if (converted) {
@@ -861,6 +1008,7 @@ function emptyReport() {
 // Check if a D2 widget is in the S1 core convertible set
 function isConvertibleD2Core(w) {
   const t = w.type;
+  if (Object.hasOwn(D2_BREADTH, t)) return !D2_BREADTH[t].reason(w);
   if (t === 'ui-text') return checkValueRule(w);
   if (t === 'ui-markdown') return true;
   if (t === 'ui-button') {
@@ -880,6 +1028,7 @@ function isConvertibleD2Core(w) {
 
 function getUnconvertedReason(w) {
   const t = w.type;
+  if (Object.hasOwn(D2_BREADTH, t)) return D2_BREADTH[t].reason(w) || `D2 widget "${t}" could not be converted`;
   if (t === 'ui-text') return 'non-default value/valueType (requires payload+msg)';
   if (t === 'ui-chart') return `chartType "${w.chartType}" not in S1 core`;
   if (t === 'ui-gauge') return `gtype "${w.gtype}" not in S1 core`;
