@@ -554,18 +554,11 @@ const FORM_FIELD_LOSS = {
   password: 'password → text (not masked)',
 };
 
-// Choices of a dropdown field. Where upstream keeps them is Unverified (candidate: `dropdownOptions`), so two shapes
-// are read — a map keyed by field key, and a list of { key, options: [...] } entries — and nothing readable means the
-// whole form stays unconverted. Entries are strings or { value, label }.
+// Choices of a dropdown field: upstream ui_form.html saves `dropdownOptions` as one flat entry per choice,
+// { dropdown: <field key>, value, label }. No readable choice means the whole form stays unconverted.
 function dropdownChoices(node, key) {
   const d = node.dropdownOptions;
-  let list;
-  if (Array.isArray(d)) {
-    const e = d.find((x) => x && typeof x === 'object' && x.key === key);
-    list = e && e.options;
-  } else if (d && typeof d === 'object') {
-    list = d[key];
-  }
+  const list = Array.isArray(d) ? d.filter((x) => x && typeof x === 'object' && x.dropdown === key) : null;
   if (!Array.isArray(list)) return [];
   return list
     .map((o) => (o && typeof o === 'object' ? { value: o.value, label: o.label } : { value: o, label: undefined }))

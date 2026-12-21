@@ -1319,27 +1319,23 @@ test('S2 form: formValue becomes field defaults', () => {
   );
 });
 
-test('S2 form: dropdown field with readable choices (dropdownOptions) → select with options', () => {
+test('S2 form: dropdown choices from upstream dropdownOptions [{dropdown, value, label}] → select options', () => {
+  // Upstream ui_form.html oneditsave: one flat entry per choice, `dropdown` = the field key.
   const c = conv({
     id: 'f1',
     type: 'ui-form',
-    options: [formField({ key: 'm', type: 'dropdown' })],
-    dropdownOptions: [{ key: 'm', options: [{ value: 'a', label: 'Alpha' }, { value: 'b', label: 'b' }, 'c'] }],
+    options: [formField({ key: 'm', type: 'dropdown' }), formField({ key: 'n', type: 'dropdown' })],
+    dropdownOptions: [
+      { dropdown: 'm', value: 'a', label: 'Alpha' },
+      { dropdown: 'n', value: 'x', label: '' },
+      { dropdown: 'm', value: 'b', label: 'b' },
+    ],
   });
-  const f = c.byId('f1').fields[0];
-  assert.equal(f.type, 'select');
-  assert.deepEqual(f.options, [{ label: 'Alpha', value: 'a' }, 'b', 'c']);
+  const [m, n] = c.byId('f1').fields;
+  assert.equal(m.type, 'select');
+  assert.deepEqual(m.options, [{ label: 'Alpha', value: 'a' }, 'b']);
+  assert.deepEqual(n.options, ['x']);
   assert.deepEqual(c.losses('f1'), []);
-});
-
-test('S2 form: dropdown choices also read from a map keyed by field key', () => {
-  const f = conv({
-    id: 'f1',
-    type: 'ui-form',
-    options: [formField({ key: 'm', type: 'dropdown' })],
-    dropdownOptions: { m: [{ value: 'a' }, { value: 'b' }] },
-  }).byId('f1').fields[0];
-  assert.deepEqual(f.options, ['a', 'b']);
 });
 
 test('S2 form: dropdown without readable choices → whole form unconverted', () => {
