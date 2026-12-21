@@ -10,13 +10,14 @@ const { convert, buildReportMarkdown } = require('../lib/flows-convert');
 
 const USAGE = `Usage: tessera-flows-convert <input.json|-> [options]
 
-Converts a Dashboard 1 (ui_*) or Dashboard 2 (ui-*) flow into a Tessera skeleton.
+Converts a Dashboard 2 (ui-*) flow into a Tessera skeleton.
+S1 slice: D2 core dialect only. D1 support coming in S3.
 
 Arguments:
   <input.json|->         input flow file, or - for stdin
 
 Options:
-  --from <auto|d1|d2>    source dialect (default: auto)
+  --from <auto|d2>       source dialect (default: auto; d1 not yet implemented)
   --out <file>           output file (default: stdout as pure JSON)
   --report <file>        write the full Markdown report to this file
   --path <segment>       dashboard mount segment (default: tessera)
@@ -31,7 +32,8 @@ Exit codes:
 
 function fail(message, code = 1) {
   process.stderr.write(`tessera-flows-convert: ${message}\n\n${USAGE}`);
-  process.exit(code);
+  process.exitCode = code;
+  return;
 }
 
 const opts = {
@@ -43,6 +45,7 @@ const opts = {
 };
 const args = process.argv.slice(2);
 let inputPath = null;
+let failed = false;
 
 for (let i = 0; i < args.length; i++) {
   const a = args[i];
@@ -52,88 +55,117 @@ for (let i = 0; i < args.length; i++) {
   }
   if (a.startsWith('--')) {
     const name = a.slice(2);
-    if (!Object.hasOwn(opts, name)) fail(`unknown option ${a}`);
-    if (i + 1 >= args.length || args[i + 1].startsWith('--')) fail(`${a} needs a value`);
+    if (!Object.hasOwn(opts, name)) {
+      fail(`unknown option ${a}`);
+      failed = true;
+      break;
+    }
+    if (i + 1 >= args.length || args[i + 1].startsWith('--')) {
+      fail(`${a} needs a value`);
+      failed = true;
+      break;
+    }
     opts[name] = args[++i];
   } else if (inputPath === null) {
     inputPath = a;
   } else {
     fail(`unexpected argument ${a}`);
+    failed = true;
+    break;
   }
 }
 
-if (!inputPath) fail('input file required (or - for stdin)');
-
-// Read input
-let inputText;
-try {
-  if (inputPath === '-') {
-    inputText = fs.readFileSync(0, 'utf8');
-  } else {
-    inputText = fs.readFileSync(path.resolve(inputPath), 'utf8');
-  }
-} catch (err) {
-  fail(`cannot read input: ${err.message}`);
+if (!failed && !inputPath) {
+  fail('input file required (or - for stdin)');
+  failed = true;
 }
 
-// Parse JSON
-let input;
-try {
-  input = JSON.parse(inputText);
-} catch (err) {
-  fail(`invalid JSON: ${err.message}`);
-}
-
-if (!Array.isArray(input)) {
-  fail('input must be a JSON array of nodes');
-}
-
-// Convert
-const result = convert(input, {
-  from: opts.from,
-  path: opts.path,
-  title: opts.title,
-});
-
-if (result.exitCode === 1) {
-  fail(result.error);
-}
-
-// Write output
-const outputJson = JSON.stringify(result.flows, null, 2);
-try {
-  if (opts.out) {
-    fs.writeFileSync(path.resolve(opts.out), outputJson, 'utf8');
-  } else {
-    process.stdout.write(outputJson);
-  }
-} catch (err) {
-  fail(`cannot write output: ${err.message}`);
-}
-
-// Report
-const reportMd = buildReportMarkdown(result.report);
-if (opts.report) {
+if (failed) {
+  // Let stderr drain, then exit
+  process.exitCode = process.exitCode || 1;
+} else {
+  // Read input
+  let inputText;
   try {
-    fs.writeFileSync(path.resolve(opts.report), reportMd, 'utf8');
+    if (inputPath === '-') {
+      inputText = fs.readFileSync(0, 'utf8');
+    } else {
+      inputText = fs.readFileSync(path.resolve(inputPath), 'utf8');
+    }
   } catch (err) {
-    fail(`cannot write report: ${err.message}`);
+    fail(`cannot read input: ${err.message}`);
+  }
+
+  if (!failed) {
+    // Parse JSON
+    let input;
+    try {
+      input = JSON.parse(inputText);
+    } catch (err) {
+      fail(`invalid JSON: ${err.message}`);
+    }
+
+    if (!failed) {
+      if (!Array.isArray(input)) {
+        fail('input must be a JSON array of nodes');
+      } else {
+        // Convert
+        const result = convert(input, {
+          from: opts.from,
+          path: opts.path,
+          title: opts.title,
+        });
+
+        if (result.exitCode === 1) {
+          fail(result.error);
+        } else {
+          // Write output
+          const outputJson = JSON.stringify(result.flows, null, 2);
+          try {
+            if (opts.out) {
+              fs.writeFileSync(path.resolve(opts.out), outputJson, 'utf8');
+            } else {
+              // FIX: use writeSync to avoid truncation from process.exit after async write
+              fs.writeSync(1, outputJson);
+            }
+          } catch (err) {
+            fail(`cannot write output: ${err.message}`);
+          }
+
+          if (!failed) {
+            // Report
+            const reportMd = buildReportMarkdown(result.report);
+            if (opts.report) {
+              try {
+                fs.writeFileSync(path.resolve(opts.report), reportMd, 'utf8');
+              } catch (err) {
+                // FIX: non-fatal report write failure — output was already written
+                process.stderr.write(`tessera-flows-convert: warning: cannot write report: ${err.message}\n`);
+              }
+            }
+
+            // Stderr summary
+            for (const n of result.report.nodes) {
+              if (n.action === 'kept') {
+                process.stderr.write(`kept ${n.id} (${n.type}): ${n.reason}\n`);
+              } else if (n.action === 'removed') {
+                process.stderr.write(`removed ${n.id} (${n.type}): spacer\n`);
+              }
+            }
+            const baseInfo = result.report.baseConverted
+              ? `base: ${result.report.baseConverted} converted`
+              : `base: ${result.report.baseGenerated} generated`;
+            process.stderr.write(
+              `\nConverted: ${result.report.converted}, kept: ${result.report.keptUnconverted}, ` +
+                `spacers: ${result.report.spacersRemoved}, groups: ${result.report.groupsDissolved}, ` +
+                `pages: ${result.report.pagesGenerated}, ${baseInfo}\n`,
+            );
+            process.stderr.write(`Exit code: ${result.exitCode} (${result.exitCode === 0 ? 'full' : 'partial'})\n`);
+
+            process.exitCode = result.exitCode;
+          }
+        }
+      }
+    }
   }
 }
-
-// Stderr summary
-for (const n of result.report.nodes) {
-  if (n.action === 'kept') {
-    process.stderr.write(`kept ${n.id} (${n.type}): ${n.reason}\n`);
-  } else if (n.action === 'removed') {
-    process.stderr.write(`removed ${n.id} (${n.type}): spacer\n`);
-  }
-}
-process.stderr.write(
-  `\nConverted: ${result.report.converted}, kept: ${result.report.keptUnconverted}, ` +
-    `spacers: ${result.report.spacersRemoved}, groups: ${result.report.groupsDissolved}, ` +
-    `pages: ${result.report.pagesGenerated}, base: ${result.report.baseGenerated}\n`,
-);
-process.stderr.write(`Exit code: ${result.exitCode} (${result.exitCode === 0 ? 'full' : 'partial'})\n`);
-
-process.exit(result.exitCode);

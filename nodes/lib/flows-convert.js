@@ -22,6 +22,7 @@ function detectDialect(nodes) {
   let d1 = false;
   let d2 = false;
   for (const n of nodes) {
+    if (!n || typeof n !== 'object') continue;
     const t = n.type;
     if (!t) continue;
     if (t === 'ui_base' || t === 'ui_tab' || t === 'ui_group' || /^ui_/.test(t)) d1 = true;
@@ -70,23 +71,25 @@ function cloneDeep(x) {
 // --- Geometry packing ---
 // Groups sorted by order; widgets within group sorted by order.
 // Target grid: 12 columns, rowHeight 104 px. D2: 1:1 height map (approximation).
+// FIX: -1 or missing order sorts LAST (note §3.4 line 69).
 function packPage(groups, widgetsByGroup, catalogSize) {
   const placed = [];
-  let order = 0;
   let cursorCol = 0;
   let cursorRow = 0;
   let bandHeight = 0;
 
   // Sort groups by order (stable; -1 or missing sorts last)
   const sortedGroups = [...groups].sort((a, b) => {
-    const ao = a.order ?? 1e9;
-    const bo = b.order ?? 1e9;
+    const ao = a.order === -1 || a.order == null ? 1e9 : a.order;
+    const bo = b.order === -1 || b.order == null ? 1e9 : b.order;
     if (ao !== bo) return ao - bo;
-    return a._idx - b._idx;
+    return (a._idx || 0) - (b._idx || 0);
   });
 
   for (const group of sortedGroups) {
-    const gw = clamp(group.width || 6, 1, 12);
+    // FIX: coerce group width to integer
+    const rawWidth = Number(group.width);
+    const gw = clamp(Number.isFinite(rawWidth) && rawWidth > 0 ? Math.round(rawWidth) : 6, 1, 12);
     if (cursorCol + gw > 12) {
       cursorCol = 0;
       cursorRow += bandHeight;
@@ -95,12 +98,12 @@ function packPage(groups, widgetsByGroup, catalogSize) {
     const groupCol = cursorCol;
     const groupRow = cursorRow;
 
-    // Widgets within group
+    // Widgets within group - FIX: use _idx for deterministic tie-break
     const widgets = (widgetsByGroup.get(group.id) || []).sort((a, b) => {
-      const ao = a.order ?? 1e9;
-      const bo = b.order ?? 1e9;
+      const ao = a.order === -1 || a.order == null ? 1e9 : a.order;
+      const bo = b.order === -1 || b.order == null ? 1e9 : b.order;
       if (ao !== bo) return ao - bo;
-      return a._idx - b._idx;
+      return (a._idx || 0) - (b._idx || 0);
     });
 
     let gc = 0;
@@ -109,8 +112,18 @@ function packPage(groups, widgetsByGroup, catalogSize) {
 
     for (const w of widgets) {
       const target = catalogSize[w._target] || [3, 1];
-      let ww = w.width > 0 ? clamp(w.width, 1, gw) : gw;
-      let wh = w.height > 0 ? Math.max(1, Math.round(w.height)) : target[1];
+      // FIX: preserve source width/height if present, else use catalog defaults
+      let ww, wh;
+      if (w._sourceWidth > 0) {
+        ww = clamp(Math.round(w._sourceWidth), 1, gw);
+      } else {
+        ww = gw; // auto = group width
+      }
+      if (w._sourceHeight > 0) {
+        wh = Math.max(1, Math.round(w._sourceHeight));
+      } else {
+        wh = target[1];
+      }
 
       if (gc + ww > gw) {
         gc = 0;
@@ -124,7 +137,9 @@ function packPage(groups, widgetsByGroup, catalogSize) {
         row: groupRow + gr,
         width: ww,
         height: wh,
-        order: order++,
+        // FIX: order assigned later in global row-major pass
+        _groupOrder: sortedGroups.indexOf(group),
+        _innerOrder: widgets.indexOf(w),
       });
 
       gc += ww;
@@ -135,10 +150,20 @@ function packPage(groups, widgetsByGroup, catalogSize) {
     cursorCol += gw;
   }
 
+  // FIX: assign global row-major order across the whole page (note §3.4 step 5)
+  placed.sort((a, b) => {
+    if (a.row !== b.row) return a.row - b.row;
+    return a.col - b.col;
+  });
+  for (let i = 0; i < placed.length; i++) {
+    placed[i].order = i;
+  }
+
   return placed;
 }
 
 // --- Format rewrite for text widgets ---
+// FIX: {{msg.payload.x}} → {{payload.x}} (not {{x}})
 function rewriteFormat(fmt) {
   if (!fmt) return { value: '', losses: [] };
   const losses = [];
@@ -146,23 +171,23 @@ function rewriteFormat(fmt) {
   // {{msg.payload}} → '' (Tessera default renders raw value)
   if (out === '{{msg.payload}}') return { value: '', losses: [] };
   // {{msg.payload.x}} → {{payload.x}}
-  out = out.replace(/\{\{msg\.payload\.([^}]+)\}\}/g, '{{$1}}');
+  out = out.replace(/\{\{msg\.payload\.([^}]+)\}\}/g, '{{payload.$1}}');
   // Strip Angular/Vue filters | number, | date, etc.
   if (/\|\s*\w+/.test(out)) {
     out = out.replace(/\|\s*\w+(\([^)]*\))?/g, '');
     losses.push('filter stripped');
   }
-  // Anything else: keep + report
-  if (/\{\{[^}]*\}\}/.test(out) && out !== fmt) {
-    losses.push('template syntax may need review');
-  } else if (out !== fmt && !losses.length) {
+  // FIX: report any remaining non-payload {{…}} even when unchanged
+  if (/\{\{msg\.[^}]*\}\}/.test(out)) {
     losses.push('template syntax may need review');
   }
   return { value: out, losses };
 }
 
 // --- Icon best-effort map (Material/MDI → Lucide) ---
-const ICON_MAP = {
+// FIX: use Object.hasOwn to avoid prototype chain issues
+const ICON_MAP = Object.create(null);
+Object.assign(ICON_MAP, {
   'fa-thermometer': 'thermometer',
   'fa-tint': 'droplet',
   'fa-bolt': 'zap',
@@ -182,33 +207,39 @@ const ICON_MAP = {
   'mdi:water': 'droplet',
   'mdi:flash': 'zap',
   'mdi:cog': 'settings',
-};
+});
 
 function mapIcon(icon) {
   if (!icon) return { value: '', losses: [] };
-  const mapped = ICON_MAP[icon];
-  if (mapped) return { value: mapped, losses: [] };
+  if (Object.hasOwn(ICON_MAP, icon)) return { value: ICON_MAP[icon], losses: [] };
   return { value: '', losses: [`icon "${icon}" not mapped`] };
 }
 
 // --- D2 widget converters (S1 core subset) ---
+// FIX: value rule requires BOTH value:'payload' AND valueType:'msg'
+function checkValueRule(node) {
+  return node.value === 'payload' && node.valueType === 'msg';
+}
+
 function convertD2Text(node, pageId, report) {
   // Only if value:'payload' + valueType:'msg' (defaults)
-  if (node.value !== 'payload' && node.valueType !== 'msg') {
-    if (node.value && node.value !== 'payload') {
-      return null; // unconverted
-    }
-  }
-  if (node.valueType && node.valueType !== 'msg') {
-    return null;
+  if (!checkValueRule(node)) {
+    return null; // unconverted
   }
   const { value: format, losses } = rewriteFormat(node.format);
   for (const l of losses) report.losses.push({ id: node.id, what: l });
   const { value: icon, losses: iconLosses } = mapIcon(node.icon);
   for (const l of iconLosses) report.losses.push({ id: node.id, what: l });
-  // Layout/style/font/color → best-effort align/size
-  const align = node.layout === 'center' ? 'center' : node.layout === 'right' ? 'right' : 'left';
-  const size = node.fontSize === 'large' ? 'lg' : node.fontSize === 'small' ? 'sm' : 'md';
+  // FIX: parse row-* layout and numeric fontSize
+  let align = 'left';
+  if (node.layout === 'row-center') align = 'center';
+  else if (node.layout === 'row-right') align = 'right';
+  let size = 'md';
+  const fs = Number(node.fontSize);
+  if (Number.isFinite(fs)) {
+    if (fs >= 24) size = 'lg';
+    else if (fs <= 12) size = 'sm';
+  }
   if (node.color) report.losses.push({ id: node.id, what: 'color not migrated (token-only)' });
   if (node.style) report.losses.push({ id: node.id, what: 'style not migrated' });
   return {
@@ -224,18 +255,15 @@ function convertD2Text(node, pageId, report) {
   };
 }
 
+// FIX: ui-markdown reads content (not format), and it's static (no value rule)
 function convertD2Markdown(node, pageId, report) {
-  if (node.value !== 'payload' && node.valueType !== 'msg') {
-    if (node.value && node.value !== 'payload') return null;
-  }
-  if (node.valueType && node.valueType !== 'msg') return null;
-  const { value: format, losses } = rewriteFormat(node.format);
-  for (const l of losses) report.losses.push({ id: node.id, what: l });
+  // Markdown content is static, stored in node.content
+  const content = node.content || '';
   return {
     type: 'tessera-text',
     page: pageId,
     label: node.label || node.name || '',
-    format,
+    format: content,
     markdown: true,
     _target: 'text',
   };
@@ -253,14 +281,15 @@ function convertD2Button(node, pageId, report) {
   if (unsupported.includes(node.payloadType) || unsupported.includes(node.topicType)) {
     return null;
   }
+  // FIX: copy payload verbatim (default ''), don't fabricate 'clicked'
+  // FIX: tessera-button has no topicType field, so don't copy it
   return {
     type: 'tessera-button',
     page: pageId,
     label: node.label || node.name || '',
-    payload: node.payload ?? 'clicked',
+    payload: node.payload || '',
     payloadType: node.payloadType || 'str',
     topic: node.topic || '',
-    topicType: node.topicType || 'str',
     uiIcon: icon,
     _target: 'button',
   };
@@ -270,9 +299,8 @@ function convertD2Chart(node, pageId, report) {
   const chartType = node.chartType || 'line';
   let target;
   let extra = {};
-  if (chartType === 'line' || chartType === 'area') {
+  if (chartType === 'line') {
     target = 'chart';
-    if (chartType === 'area') report.losses.push({ id: node.id, what: 'area rendered as line' });
   } else if (chartType === 'bar') {
     target = 'bar';
   } else if (chartType === 'pie') {
@@ -282,14 +310,19 @@ function convertD2Chart(node, pageId, report) {
     target = 'pie';
     extra.donut = true;
   } else {
-    return null; // scatter, histogram → unconverted
+    // FIX: defer area/scatter/histogram to S2
+    return null; // unconverted
   }
-  // removeOlder → window (seconds)
+  // FIX: removeOlderUnit is numeric string (seconds), not word
   let window = 300;
   if (node.removeOlder && node.removeOlderUnit) {
-    const mult = { seconds: 1, minutes: 60, hours: 3600, days: 86400 };
-    const u = mult[node.removeOlderUnit];
-    if (u) window = Number(node.removeOlder) * u;
+    const count = Number(node.removeOlder);
+    const unitSeconds = Number(node.removeOlderUnit);
+    if (Number.isFinite(count) && Number.isFinite(unitSeconds) && unitSeconds > 0) {
+      window = count * unitSeconds;
+    } else {
+      report.losses.push({ id: node.id, what: 'removeOlder/unit not numeric, using default window' });
+    }
   }
   if (node.category && node.category !== 'topic') {
     report.losses.push({ id: node.id, what: `category "${node.category}" → topic (series-by-topic)` });
@@ -305,19 +338,17 @@ function convertD2Chart(node, pageId, report) {
   };
 }
 
+// FIX: accept gauge-half (hyphen, the real upstream default), defer tank/battery to S2
 function convertD2Gauge(node, pageId, report) {
-  const gtype = node.gtype || 'gauge_half';
+  const gtype = node.gtype || 'gauge-half';
   let target;
-  let extra = {};
-  if (gtype === 'gauge_half' || gtype === 'gauge-34') {
+  if (gtype === 'gauge-half' || gtype === 'gauge_half' || gtype === 'gauge-34') {
     target = 'gauge';
   } else if (gtype === 'gauge-tile') {
     target = 'stat';
-  } else if (gtype === 'gauge-tank' || gtype === 'gauge-battery') {
-    target = 'progress';
-    extra.orientation = 'vertical';
   } else {
-    return null;
+    // FIX: defer gauge-tank/battery to S2
+    return null; // unconverted
   }
   if (node.segments && node.segments.length) {
     report.losses.push({ id: node.id, what: 'segments not migrated' });
@@ -329,28 +360,28 @@ function convertD2Gauge(node, pageId, report) {
     unit: node.units || '',
     min: node.min ?? 0,
     max: node.max ?? 100,
-    ...extra,
     _target: target,
   };
 }
 
 // --- Main conversion ---
 function convert(input, options = {}) {
+  // FIX: guard non-object elements
+  if (!Array.isArray(input)) {
+    return { flows: null, report: emptyReport(), exitCode: 1, error: 'input must be an array' };
+  }
+  for (let i = 0; i < input.length; i++) {
+    if (input[i] != null && typeof input[i] !== 'object') {
+      return { flows: null, report: emptyReport(), exitCode: 1, error: `element ${i} is not an object` };
+    }
+  }
+
   const from = options.from || 'auto';
   const path = options.path || 'tessera';
   const title = options.title || 'Tessera';
 
-  const nodes = Array.isArray(input) ? input : [];
-  const report = {
-    converted: 0,
-    keptUnconverted: 0,
-    spacersRemoved: 0,
-    groupsDissolved: 0,
-    pagesGenerated: 0,
-    baseGenerated: 0,
-    nodes: [],
-    losses: [],
-  };
+  const nodes = input.filter((n) => n != null && typeof n === 'object');
+  const report = emptyReport();
 
   // Detect dialect
   const detected = detectDialect(nodes);
@@ -368,7 +399,12 @@ function convert(input, options = {}) {
 
   const dialect = from === 'auto' ? detected : from;
   if (dialect !== 'd2') {
-    return { flows: null, report, exitCode: 1, error: `dialect "${dialect}" not implemented in this slice` };
+    return {
+      flows: null,
+      report,
+      exitCode: 1,
+      error: `dialect "${dialect}" not implemented in this slice (S1: d2 only; d1 in S3)`,
+    };
   }
 
   // S1: D2 core only
@@ -392,17 +428,22 @@ function convert(input, options = {}) {
   const groups = [];
   const widgets = [];
   const spacers = [];
-  const otherD2 = [];
+  const otherD2 = []; // ui-theme, ui-link
+  const otherDialect = []; // D1 nodes when --from d2
 
   for (const n of nodes) {
     const t = n.type;
-    if (!t) continue;
+    if (!t || t === '') {
+      // FIX: pass through typeless nodes (note §3.2 byte-identical)
+      continue; // will be handled in pass-through
+    }
     if (t === 'ui-base') bases.push(n);
     else if (t === 'ui-page') pages.push(n);
     else if (t === 'ui-group') groups.push(n);
     else if (t === 'ui-spacer') spacers.push(n);
-    else if (/^ui-/.test(t)) widgets.push(n);
     else if (t === 'ui-theme' || t === 'ui-link') otherD2.push(n);
+    else if (/^ui-/.test(t)) widgets.push(n);
+    else if (/^ui_/.test(t)) otherDialect.push(n); // D1 nodes under --from d2
   }
 
   // Spacers: removed + reported
@@ -413,9 +454,11 @@ function convert(input, options = {}) {
 
   // Base: convert first (or synthesize)
   let baseId;
+  const baseMap = new Map(); // ui-base id → tessera-base id
   if (bases.length > 0) {
     const b = bases[0];
     baseId = b.id;
+    baseMap.set(b.id, b.id);
     output.push({
       id: b.id,
       type: 'tessera-base',
@@ -426,19 +469,35 @@ function convert(input, options = {}) {
       gridCols: 12,
       rowHeight: 104,
     });
-    report.baseGenerated = 1;
+    report.baseConverted = 1;
     report.converted++;
     report.nodes.push({ id: b.id, type: 'ui-base', action: 'converted', reason: '' });
     if (b.theme || b.style) {
       report.losses.push({ id: b.id, what: 'theme/style not migrated (defaults to dark)' });
     }
+    // FIX: duplicate bases kept + marked + reported
     for (let i = 1; i < bases.length; i++) {
-      report.nodes.push({ id: bases[i].id, type: 'ui-base', action: 'kept', reason: 'duplicate base' });
-      output.push(cloneDeep(bases[i]));
+      const dup = bases[i];
+      // Map duplicate bases so pages can reference them via page.ui
+      baseMap.set(dup.id, dup.id);
+      output.push(cloneDeep(dup));
+      const cid = uniqueCommentId(`cvm_${dup.id}`);
+      output.push({
+        id: cid,
+        type: 'comment',
+        z: dup.z,
+        name: `NOT CONVERTED: ${dup.type} (${dup.name || ''})`,
+        info: `duplicate base\nOriginal node kept unchanged. See the Tessera converter report on this tab.`,
+        x: dup.x,
+        y: (dup.y || 0) - 40,
+        wires: [],
+      });
       report.keptUnconverted++;
+      report.nodes.push({ id: dup.id, type: 'ui-base', action: 'kept', reason: 'duplicate base' });
     }
   } else {
     baseId = uniqueCommentId('cvb_base');
+    baseMap.set('synthetic', baseId);
     output.push({
       id: baseId,
       type: 'tessera-base',
@@ -453,10 +512,11 @@ function convert(input, options = {}) {
   }
 
   // Pages: map ui-page → tessera-page
+  // FIX: honor page.ui for multi-base
   const pageMap = new Map(); // ui-page id → tessera-page id
   const usedPaths = new Set();
   for (const p of pages) {
-    let pagePath = slugify(p.path || p.name);
+    let pagePath = slugify(p.path && p.path !== -1 ? p.path : p.name);
     if (usedPaths.has(pagePath)) {
       let n = 2;
       while (usedPaths.has(`${pagePath}-${n}`)) n++;
@@ -465,10 +525,12 @@ function convert(input, options = {}) {
     usedPaths.add(pagePath);
     const pageId = p.id;
     pageMap.set(p.id, pageId);
+    // FIX: honor page.ui to pick the right base
+    const targetBaseId = baseMap.get(p.ui) || baseId;
     const pageNode = {
       id: pageId,
       type: 'tessera-page',
-      base: baseId,
+      base: targetBaseId,
       title: p.name || 'Page',
       path: pagePath,
       order: p.order ?? 0,
@@ -490,25 +552,64 @@ function convert(input, options = {}) {
     report.nodes.push({ id: p.id, type: 'ui-page', action: 'converted', reason: '' });
   }
 
-  // Groups: dissolve, collect widgets per group
-  const widgetsByGroup = new Map();
-  const groupToPage = new Map(); // group id → page id
+  // Groups: DESIGN AMENDMENT — dissolve only if ALL widgets convert
+  // First pass: identify which groups have all widgets convertible
+  const groupWidgets = new Map(); // group id → [widget nodes]
   for (const g of groups) {
-    report.groupsDissolved++;
-    report.nodes.push({ id: g.id, type: 'ui-group', action: 'dissolved', reason: '' });
-    widgetsByGroup.set(g.id, []);
-    groupToPage.set(g.id, pageMap.get(g.page));
+    groupWidgets.set(g.id, []);
   }
-  for (const g of groups) {
-    if (g.height) {
-      report.losses.push({ id: g.id, what: 'group height ignored' });
+  for (const w of widgets) {
+    const gid = w.g || w.group;
+    if (groupWidgets.has(gid)) {
+      groupWidgets.get(gid).push(w);
     }
+  }
+
+  const groupsToDissolve = new Set();
+  const groupsToKeep = new Set();
+  for (const g of groups) {
+    const wg = groupWidgets.get(g.id) || [];
+    const allConvertible = wg.every((w) => isConvertibleD2Core(w));
+    if (allConvertible) {
+      groupsToDissolve.add(g.id);
+    } else {
+      groupsToKeep.add(g.id);
+    }
+  }
+
+  // Dissolved groups: report with widget count
+  for (const g of groups) {
+    if (groupsToDissolve.has(g.id)) {
+      const wg = groupWidgets.get(g.id) || [];
+      report.groupsDissolved++;
+      report.nodes.push({ id: g.id, type: 'ui-group', action: 'dissolved', reason: `${wg.length} widgets` });
+      if (g.height) {
+        report.losses.push({ id: g.id, what: 'group height ignored' });
+      }
+    } else if (groupsToKeep.has(g.id)) {
+      // Kept verbatim
+      output.push(cloneDeep(g));
+      report.nodes.push({
+        id: g.id,
+        type: 'ui-group',
+        action: 'kept',
+        reason: 'group kept: referenced by unconverted nodes',
+      });
+      report.keptUnconverted++;
+    }
+  }
+
+  // Map group → page
+  const groupToPage = new Map();
+  for (const g of groups) {
+    groupToPage.set(g.id, pageMap.get(g.page));
   }
 
   // Widgets: convert D2 core subset
   const convertedWidgets = [];
   for (const w of widgets) {
-    const pageId = groupToPage.get(w.g || w.group);
+    const gid = w.g || w.group;
+    const pageId = groupToPage.get(gid);
     if (!pageId) {
       // Widget's group not found → keep + mark
       output.push(cloneDeep(w));
@@ -518,7 +619,7 @@ function convert(input, options = {}) {
         type: 'comment',
         z: w.z,
         name: `NOT CONVERTED: ${w.type} (${w.name || w.label || ''})`,
-        info: `group "${w.group}" not found\nOriginal node kept unchanged. See the Tessera converter report on this tab.`,
+        info: `group "${gid}" not found\nOriginal node kept unchanged. See the Tessera converter report on this tab.`,
         x: w.x,
         y: (w.y || 0) - 40,
         wires: [],
@@ -543,22 +644,48 @@ function convert(input, options = {}) {
     }
 
     if (converted) {
-      // Keep id, z, x, y, wires, g/group; rewrite type + config
-      const out = cloneDeep(w);
-      for (const k of Object.keys(out)) {
-        if (!['id', 'z', 'x', 'y', 'wires', 'name', 'type', 'g', 'group'].includes(k)) {
-          delete out[k];
-        }
+      // FIX: preserve id, z, x, y, wires, width, height, order for geometry packing
+      const out = {
+        id: w.id,
+        z: w.z,
+        x: w.x,
+        y: w.y,
+        wires: cloneDeep(w.wires || []),
+        name: w.name || '',
+        _sourceWidth: w.width,
+        _sourceHeight: w.height,
+        _sourceOrder: w.order,
+        _idx: widgets.indexOf(w),
+        _target: converted._target,
+      };
+      // Copy group ref for geometry packing, will be removed after
+      if (groupsToDissolve.has(gid)) {
+        out._groupForPacking = gid;
+      } else {
+        // Group kept: widget stays in group, no geometry packing
+        out.g = gid;
+        out.group = gid;
       }
       Object.assign(out, converted);
       out.name = w.name || '';
-      convertedWidgets.push(out);
+      if (groupsToDissolve.has(gid)) {
+        convertedWidgets.push(out);
+      } else {
+        // Widget in kept group: push directly, no geometry
+        output.push(out);
+        delete out._sourceWidth;
+        delete out._sourceHeight;
+        delete out._sourceOrder;
+        delete out._idx;
+        delete out._target;
+        delete out._groupForPacking;
+      }
       report.converted++;
       report.nodes.push({ id: w.id, type: w.type, action: 'converted', reason: '' });
     } else {
       // Unconverted: keep verbatim + marker comment
       output.push(cloneDeep(w));
-      const reason = `D2 widget "${t}" not in S1 core subset`;
+      const reason = getUnconvertedReason(w);
       const cid = uniqueCommentId(`cvm_${w.id}`);
       output.push({
         id: cid,
@@ -575,26 +702,60 @@ function convert(input, options = {}) {
     }
   }
 
-  // Other D2 config nodes (ui-theme, ui-link): keep + note
+  // Other D2 config nodes (ui-theme, ui-link): keep + mark + note
   for (const o of otherD2) {
     output.push(cloneDeep(o));
+    const cid = uniqueCommentId(`cvm_${o.id}`);
+    output.push({
+      id: cid,
+      type: 'comment',
+      z: o.z,
+      name: `NOT CONVERTED: ${o.type} (${o.name || ''})`,
+      info: `orphaned config node\nOriginal node kept unchanged. See the Tessera converter report on this tab.`,
+      x: o.x,
+      y: (o.y || 0) - 40,
+      wires: [],
+    });
     report.nodes.push({ id: o.id, type: o.type, action: 'kept', reason: 'orphaned config node' });
     report.keptUnconverted++;
   }
 
-  // Geometry packing per page
+  // Other dialect nodes (D1 under --from d2): keep + mark + note
+  for (const o of otherDialect) {
+    output.push(cloneDeep(o));
+    const cid = uniqueCommentId(`cvm_${o.id}`);
+    output.push({
+      id: cid,
+      type: 'comment',
+      z: o.z,
+      name: `NOT CONVERTED: ${o.type} (${o.name || ''})`,
+      info: `other dashboard dialect; run again with --from d1\nOriginal node kept unchanged. See the Tessera converter report on this tab.`,
+      x: o.x,
+      y: (o.y || 0) - 40,
+      wires: [],
+    });
+    report.nodes.push({
+      id: o.id,
+      type: o.type,
+      action: 'kept',
+      reason: 'other dashboard dialect; run again with --from d1',
+    });
+    report.keptUnconverted++;
+  }
+
+  // Geometry packing per page (only for widgets in dissolved groups)
   const widgetsPerPage = new Map();
   for (const w of convertedWidgets) {
-    const gid = w.g || w.group; // original group id
+    const gid = w._groupForPacking;
     if (!widgetsPerPage.has(w.page)) widgetsPerPage.set(w.page, new Map());
     const pageMap2 = widgetsPerPage.get(w.page);
     if (!pageMap2.has(gid)) pageMap2.set(gid, []);
     pageMap2.get(gid).push(w);
   }
 
-  for (const [pageId, groupWidgets] of widgetsPerPage) {
-    const pageGroups = groups.filter((g) => groupWidgets.has(g.id)).map((g, idx) => ({ ...g, _idx: idx }));
-    const placed = packPage(pageGroups, groupWidgets, CATALOG_SIZE);
+  for (const [pageId, groupWidgetsMap] of widgetsPerPage) {
+    const pageGroups = groups.filter((g) => groupWidgetsMap.has(g.id)).map((g, idx) => ({ ...g, _idx: idx }));
+    const placed = packPage(pageGroups, groupWidgetsMap, CATALOG_SIZE);
     for (const p of placed) {
       const w = p.node;
       w.col = p.col;
@@ -607,14 +768,25 @@ function convert(input, options = {}) {
       delete w.g;
       delete w._target;
       delete w._idx;
+      delete w._sourceWidth;
+      delete w._sourceHeight;
+      delete w._sourceOrder;
+      delete w._groupForPacking;
+      delete w._groupOrder;
+      delete w._innerOrder;
       output.push(w);
     }
   }
 
   // Non-dashboard nodes: pass through byte-identical
+  // FIX: include typeless/empty-type nodes
   for (const n of nodes) {
     const t = n.type;
-    if (!t) continue;
+    if (!t || t === '') {
+      // Pass through typeless nodes
+      output.push(cloneDeep(n));
+      continue;
+    }
     const isDashboard = /^ui-/.test(t) || /^ui_/.test(t);
     if (!isDashboard) {
       output.push(cloneDeep(n));
@@ -648,6 +820,49 @@ function convert(input, options = {}) {
   return { flows: output, report, exitCode };
 }
 
+function emptyReport() {
+  return {
+    converted: 0,
+    keptUnconverted: 0,
+    spacersRemoved: 0,
+    groupsDissolved: 0,
+    pagesGenerated: 0,
+    baseGenerated: 0,
+    baseConverted: 0,
+    nodes: [],
+    losses: [],
+  };
+}
+
+// Check if a D2 widget is in the S1 core convertible set
+function isConvertibleD2Core(w) {
+  const t = w.type;
+  if (t === 'ui-text') return checkValueRule(w);
+  if (t === 'ui-markdown') return true;
+  if (t === 'ui-button') {
+    const unsupported = ['flow', 'global', 'env', 'jsonata'];
+    return !unsupported.includes(w.payloadType) && !unsupported.includes(w.topicType);
+  }
+  if (t === 'ui-chart') {
+    const ct = w.chartType || 'line';
+    return ct === 'line' || ct === 'bar' || ct === 'pie' || ct === 'doughnut';
+  }
+  if (t === 'ui-gauge') {
+    const gt = w.gtype || 'gauge-half';
+    return gt === 'gauge-half' || gt === 'gauge_half' || gt === 'gauge-34' || gt === 'gauge-tile';
+  }
+  return false;
+}
+
+function getUnconvertedReason(w) {
+  const t = w.type;
+  if (t === 'ui-text') return 'non-default value/valueType (requires payload+msg)';
+  if (t === 'ui-chart') return `chartType "${w.chartType}" not in S1 core`;
+  if (t === 'ui-gauge') return `gtype "${w.gtype}" not in S1 core`;
+  if (t === 'ui-button') return 'unsupported payloadType/topicType';
+  return `D2 widget "${t}" not in S1 core subset`;
+}
+
 function buildReportMarkdown(report) {
   const lines = [];
   lines.push('# Tessera converter report');
@@ -658,7 +873,12 @@ function buildReportMarkdown(report) {
   lines.push(`- Spacers removed: ${report.spacersRemoved}`);
   lines.push(`- Groups dissolved: ${report.groupsDissolved}`);
   lines.push(`- Pages generated: ${report.pagesGenerated}`);
-  lines.push(`- Base generated: ${report.baseGenerated}`);
+  if (report.baseConverted) {
+    lines.push(`- Base converted: ${report.baseConverted}`);
+  }
+  if (report.baseGenerated) {
+    lines.push(`- Base generated: ${report.baseGenerated}`);
+  }
   lines.push('');
   lines.push('## Nodes');
   lines.push('| id | type | action | reason |');

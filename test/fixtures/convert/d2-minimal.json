@@ -1,5 +1,10 @@
 [
   {
+    "id": "tab1",
+    "type": "tab",
+    "label": "Main"
+  },
+  {
     "id": "d2base1",
     "type": "ui-base",
     "name": "My Dashboard",
@@ -12,7 +17,8 @@
     "name": "Home",
     "path": "home",
     "order": 1,
-    "layout": "grid"
+    "layout": "grid",
+    "ui": "d2base1"
   },
   {
     "id": "d2group1",
@@ -21,6 +27,14 @@
     "page": "d2page1",
     "width": 6,
     "order": 1
+  },
+  {
+    "id": "d2group2",
+    "type": "ui-group",
+    "name": "Secondary",
+    "page": "d2page1",
+    "width": 6,
+    "order": 2
   },
   {
     "id": "d2text1",
@@ -32,6 +46,9 @@
     "value": "payload",
     "valueType": "msg",
     "format": "{{msg.payload}}",
+    "width": 2,
+    "height": 1,
+    "order": 0,
     "x": 100,
     "y": 100,
     "wires": []
@@ -43,9 +60,10 @@
     "g": "d2group1",
     "name": "Info",
     "label": "Info",
-    "value": "payload",
-    "valueType": "msg",
-    "format": "# Hello",
+    "content": "# Hello",
+    "width": 4,
+    "height": 2,
+    "order": 1,
     "x": 100,
     "y": 150,
     "wires": []
@@ -60,7 +78,9 @@
     "payload": "start",
     "payloadType": "str",
     "topic": "cmd",
-    "topicType": "str",
+    "width": 2,
+    "height": 1,
+    "order": 2,
     "x": 100,
     "y": 200,
     "wires": [[]]
@@ -69,10 +89,15 @@
     "id": "d2chart1",
     "type": "ui-chart",
     "z": "tab1",
-    "g": "d2group1",
+    "g": "d2group2",
     "name": "Trend",
     "label": "Trend",
     "chartType": "line",
+    "removeOlder": "1",
+    "removeOlderUnit": "3600",
+    "width": 6,
+    "height": 3,
+    "order": 0,
     "x": 100,
     "y": 250,
     "wires": [[]]
@@ -81,13 +106,16 @@
     "id": "d2gauge1",
     "type": "ui-gauge",
     "z": "tab1",
-    "g": "d2group1",
+    "g": "d2group2",
     "name": "Temp",
     "title": "Temperature",
-    "gtype": "gauge_half",
+    "gtype": "gauge-half",
     "min": 0,
     "max": 100,
     "units": "°C",
+    "width": 3,
+    "height": 3,
+    "order": 1,
     "x": 100,
     "y": 300,
     "wires": []
