@@ -568,7 +568,10 @@ test('S3: pending edits of rows that left the table are dropped (the editor is t
   const many = table({ confirm: true, maxRows: 2000 }, rows);
   for (const id of state(many).ids)
     ws.send(JSON.stringify({ t: 'event', id: many.id, event: 'edit', value: { id, column: 'qty', value: 2 } }));
-  await fire(ws, many, 'export', { count: 0 });
+  // one socket, in order: the export answer comes after every edit above. Wait for it, not for the first output (an
+  // edit sends one too, so `fire` could return with edits still to come)
+  ws.send(JSON.stringify({ t: 'event', id: many.id, event: 'export', value: { count: 0 } }));
+  await waitFor(() => many.sent.some((m) => m.payload?.what));
   assert.equal(widget(many).pending.size, 1000);
   assert.equal(edits(many).length, 1000);
   await waitFor(() => results(ws, many).length);
