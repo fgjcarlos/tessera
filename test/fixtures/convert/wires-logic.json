@@ -1,0 +1,91 @@
+[
+  {
+    "id": "wl_tab1",
+    "type": "tab",
+    "label": "Wires"
+  },
+  {
+    "id": "wl_base",
+    "type": "ui-base",
+    "name": "Wire Test"
+  },
+  {
+    "id": "wl_page1",
+    "type": "ui-page",
+    "name": "Page",
+    "path": "page",
+    "order": 1,
+    "ui": "wl_base"
+  },
+  {
+    "id": "wl_group1",
+    "type": "ui-group",
+    "name": "G",
+    "page": "wl_page1",
+    "width": 12,
+    "order": 1
+  },
+  {
+    "id": "wl_inject",
+    "type": "inject",
+    "z": "wl_tab1",
+    "name": "start",
+    "x": 50,
+    "y": 100,
+    "wires": [["wl_btn1"]]
+  },
+  {
+    "id": "wl_btn1",
+    "type": "ui-button",
+    "z": "wl_tab1",
+    "g": "wl_group1",
+    "name": "Go",
+    "label": "Go",
+    "payload": "go",
+    "payloadType": "str",
+    "topic": "",
+    "width": 3,
+    "height": 1,
+    "order": 0,
+    "x": 200,
+    "y": 100,
+    "wires": [["wl_func"]]
+  },
+  {
+    "id": "wl_func",
+    "type": "function",
+    "z": "wl_tab1",
+    "name": "process",
+    "func": "return msg;",
+    "outputs": 1,
+    "x": 400,
+    "y": 100,
+    "wires": [["wl_text1"]]
+  },
+  {
+    "id": "wl_text1",
+    "type": "ui-text",
+    "z": "wl_tab1",
+    "g": "wl_group1",
+    "name": "Result",
+    "label": "Result",
+    "value": "payload",
+    "valueType": "msg",
+    "format": "{{msg.payload}}",
+    "width": 6,
+    "height": 1,
+    "order": 1,
+    "x": 600,
+    "y": 100,
+    "wires": [["wl_debug"]]
+  },
+  {
+    "id": "wl_debug",
+    "type": "debug",
+    "z": "wl_tab1",
+    "name": "out",
+    "x": 800,
+    "y": 100,
+    "wires": []
+  }
+]

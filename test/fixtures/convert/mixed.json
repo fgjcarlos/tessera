@@ -1,0 +1,46 @@
+[
+  {
+    "id": "d2base1",
+    "type": "ui-base",
+    "name": "Mixed",
+    "path": "/dashboard"
+  },
+  {
+    "id": "d2page1",
+    "type": "ui-page",
+    "name": "Page",
+    "path": "page",
+    "order": 1
+  },
+  {
+    "id": "d2group1",
+    "type": "ui-group",
+    "name": "Group",
+    "page": "d2page1",
+    "width": 6,
+    "order": 1
+  },
+  {
+    "id": "d2btn1",
+    "type": "ui-button",
+    "z": "tab1",
+    "g": "d2group1",
+    "name": "Btn",
+    "label": "Btn",
+    "payload": "x",
+    "payloadType": "str",
+    "x": 100,
+    "y": 100,
+    "wires": [[]]
+  },
+  {
+    "id": "d1base1",
+    "type": "ui_base",
+    "name": "D1 Base"
+  },
+  {
+    "id": "d1tab1",
+    "type": "ui_tab",
+    "name": "D1 Tab"
+  }
+]
