@@ -919,6 +919,91 @@ function convertD1Colour(node, pageId, report) {
   return { type: 'tessera-color', ...common };
 }
 
+// --- D1 form, toast and table (T4) ---
+// D1 form fields are keyed by `value` (D2: `key`), and an empty formValue entry is a placeholder, not a default.
+const d1FormAsD2 = (node) => ({
+  ...node,
+  options: (Array.isArray(node.options) ? node.options : []).map((f) =>
+    f && typeof f === 'object' ? { ...f, key: f.value } : f,
+  ),
+  formValue: Object.fromEntries(
+    Object.entries(node.formValue && typeof node.formValue === 'object' ? node.formValue : {}).filter(
+      ([, v]) => v !== '',
+    ),
+  ),
+});
+
+// A D1 form has no dropdown field type (D2's would need its own choices list).
+function d1FormReason(node) {
+  const opts = Array.isArray(node.options) ? node.options : [];
+  const dd = opts.find((f) => f && f.type === 'dropdown');
+  if (dd) return `form field "${dd.value}" type "dropdown" has no Tessera field type`;
+  return formReason(d1FormAsD2(node));
+}
+
+const D1_TOAST_CORNERS = ['top right', 'top left', 'bottom right', 'bottom left'];
+
+function d1ToastReason(node) {
+  const pos = node.position ?? 'top right';
+  if (pos === 'prompt') return 'prompt dialog (takes typed input) has no Tessera equivalent';
+  return pos === 'dialog' || D1_TOAST_CORNERS.includes(pos) ? null : `position "${pos}" has no Tessera equivalent`;
+}
+
+function convertD1Toast(node, pageId, report) {
+  loss(report, node, 'off-grid: the notification has no page/placement in Tessera (it is global)');
+  if (node.displayTime !== undefined && node.displayTime !== '' && !Number.isFinite(Number(node.displayTime))) {
+    loss(report, node, `displayTime "${node.displayTime}" is not a number (using 3)`);
+  }
+  if (node.highlight) loss(report, node, 'highlight colour not migrated');
+  if (isOn(node.raw)) loss(report, node, 'raw HTML not migrated');
+  if (node.sendall === false || node.sendall === 'false') {
+    loss(report, node, 'sendall false (only the originating client): use msg._client');
+  }
+  if (node.topic) loss(report, node, 'topic (toast title) not migrated');
+  const out = { type: 'tessera-notification', kind: 'toast', timeout: Math.max(0, numOr(node.displayTime, 3)) };
+  if (node.position === 'dialog') {
+    out.kind = 'dialog';
+    out.okLabel = node.ok || 'OK';
+    if (node.cancel) out.cancelLabel = node.cancel; // empty = Tessera's default
+  } else {
+    out.position = String(node.position ?? 'top right').replace(' ', '-');
+  }
+  return out;
+}
+
+// Tabulator formatters have no Tessera counterpart (its formats are text, number, date, badge): only plaintext is exact.
+function convertD1Table(node, pageId, report) {
+  const columns = [];
+  for (const c of Array.isArray(node.columns) ? node.columns : []) {
+    const key = c && typeof c.field === 'string' ? c.field.trim() : '';
+    if (!key) {
+      loss(report, node, `column "${(c && c.title) || ''}" without a field dropped`);
+      continue;
+    }
+    const col = { key, title: c.title ? String(c.title) : key };
+    if (c.formatter && c.formatter !== 'plaintext') {
+      loss(report, node, `column "${key}": formatter "${c.formatter}" not migrated (shown as text)`);
+    }
+    if (ALIGNS.includes(c.align)) col.align = c.align;
+    else if (c.align) loss(report, node, `column "${key}": align "${c.align}" not migrated`);
+    const w = Number(c.width);
+    if (Number.isFinite(w) && w > 0 && c.width !== '') col.width = w;
+    else if (c.width !== undefined && c.width !== '')
+      loss(report, node, `column "${key}": width "${c.width}" not migrated`);
+    columns.push(col);
+  }
+  return {
+    type: 'tessera-table',
+    page: pageId,
+    label: node.label || node.name || '',
+    columns,
+    mode: 'replace',
+    maxRows: 500,
+    clickable: isOn(node.cts) || numOr(node.outputs, 0) > 0,
+    _target: 'table',
+  };
+}
+
 // Same shape as D2_BREADTH: `reason(node)` null = convertible; `offGrid` = no page/geometry.
 const D1_WIDGETS = {
   ui_text: { reason: () => null, convert: convertD1Text },
@@ -933,6 +1018,9 @@ const D1_WIDGETS = {
   ui_dropdown: { reason: dropdownReason, convert: convertD1Dropdown },
   ui_date_picker: { reason: badTopicType, convert: convertD1DatePicker },
   ui_colour_picker: { reason: badTopicType, convert: convertD1Colour },
+  ui_form: { reason: d1FormReason, convert: (node, pageId, report) => convertD2Form(d1FormAsD2(node), pageId, report) },
+  ui_toast: { reason: d1ToastReason, convert: convertD1Toast, offGrid: true },
+  ui_table: { reason: () => null, convert: convertD1Table },
 };
 
 // Widget table entry of either dialect (their type names never collide).

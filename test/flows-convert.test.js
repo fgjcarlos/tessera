@@ -2847,3 +2847,267 @@ test('S3 T3: converted controls keep group packing deterministic, no overlaps an
   for (const n of a.result.flows) for (const out of n.wires || []) for (const t of out) assert.ok(ids.has(t), t);
   assert.equal(a.result.report.converted, a.result.report.nodes.filter((n) => n.action === 'converted').length);
 });
+
+// --- T4: ui_form ---
+const noGrid1 = (n) => {
+  for (const k of ['page', 'region', 'col', 'row', 'width', 'height', 'order', 'g', 'group', '_target']) {
+    assert.equal(n[k], undefined, `${n.id}.${k}`);
+  }
+};
+
+test('S3 form: options are keyed by `value` (not `key`); text/multiline/email/password → text, number, checkbox/switch → toggle, date', () => {
+  const c = conv1({
+    id: 'fm',
+    type: 'ui_form',
+    label: 'Order',
+    submit: 'Send',
+    cancel: 'Clear',
+    formValue: {},
+    options: [
+      { value: 'name', label: 'Name', type: 'text', required: true, rows: null },
+      { value: 'bio', label: 'Bio', type: 'multiline', required: false, rows: 3 },
+      { value: 'mail', label: '', type: 'email', required: false },
+      { value: 'pw', label: 'Password', type: 'password', required: 'true' },
+      { value: 'age', label: 'Age', type: 'number', required: false },
+      { value: 'ok', label: 'OK?', type: 'checkbox', required: false },
+      { value: 'on', label: 'On', type: 'switch', required: false },
+      { value: 'dob', label: 'Born', type: 'date', required: false, key: 'ignored' },
+    ],
+    wires: [['fm']],
+  });
+  const n = c.byId('fm');
+  assert.deepEqual([n.type, n.label, n.submitLabel, n.cancelLabel], ['tessera-form', 'Order', 'Send', 'Clear']);
+  assert.deepEqual(
+    n.fields.map((f) => [f.key, f.label, f.type, f.required]),
+    [
+      ['name', 'Name', 'text', true],
+      ['bio', 'Bio', 'text', false],
+      ['mail', 'mail', 'text', false],
+      ['pw', 'Password', 'text', true],
+      ['age', 'Age', 'number', false],
+      ['ok', 'OK?', 'toggle', false],
+      ['on', 'On', 'toggle', false],
+      ['dob', 'Born', 'date', false],
+    ],
+  );
+  assert.deepEqual(n.wires, [['fm']]);
+  assertGridGeometry(n);
+  assert.deepEqual([n.width, n.height], [12, 4]);
+  assert.deepEqual(c.losses('fm'), [
+    'field "bio": multiline → text (rows lost)',
+    'field "mail": email → text (no validation)',
+    'field "pw": password → text (not masked)',
+  ]);
+  assert.equal(c.result.exitCode, 0);
+});
+
+test('S3 form: formValue becomes field defaults (empty ones are skipped); absent submit/cancel use the defaults', () => {
+  const c = conv1({
+    id: 'fm',
+    type: 'ui_form',
+    formValue: { name: 'Ann', age: 7, ok: false, bio: '' },
+    options: [
+      { value: 'name', label: 'Name', type: 'text' },
+      { value: 'age', label: 'Age', type: 'number' },
+      { value: 'ok', label: 'OK', type: 'checkbox' },
+      { value: 'bio', label: 'Bio', type: 'text' },
+    ],
+  });
+  const f = Object.fromEntries(c.byId('fm').fields.map((x) => [x.key, x]));
+  assert.deepEqual([f.name.value, f.age.value, f.ok.value, f.bio.value], ['Ann', 7, false, undefined]);
+  assert.deepEqual([c.byId('fm').submitLabel, c.byId('fm').cancelLabel], ['submit', 'cancel']);
+  assert.deepEqual(conv1({ id: 'f2', type: 'ui_form' }).byId('f2').fields, []);
+});
+
+test('S3 form: an unknown field type, a dropdown field or a field without value → whole form unconverted (no losses)', () => {
+  const field = (type, extra) => ({ value: 'k', label: 'K', type, ...extra });
+  const c = conv1(
+    { id: 'f1', type: 'ui_form', options: [field('text'), field('time')] },
+    { id: 'f2', type: 'ui_form', options: [field('dropdown')] },
+    { id: 'f3', type: 'ui_form', options: [field('text', { value: '' })] },
+    { id: 'f4', type: 'ui_form', options: [field('multiline')], topic: 'x', topicType: 'flow' },
+  );
+  assertKept(c, 'f1', 'ui_form', /form field "k" type "time" has no Tessera field type/);
+  assertKept(c, 'f2', 'ui_form', /form field "k" type "dropdown" has no Tessera field type/);
+  assertKept(c, 'f3', 'ui_form', /a form field has no key/);
+  assertKept(c, 'f4', 'ui_form', /topicType "flow"/);
+  assert.deepEqual(c.losses('f1'), []);
+  assert.deepEqual(c.losses('f4'), []);
+});
+
+// --- T4: ui_toast ---
+const toast = (extra = {}) => ({
+  id: 'ts',
+  type: 'ui_toast',
+  position: 'top right',
+  displayTime: '3',
+  ok: 'OK',
+  cancel: '',
+  highlight: '',
+  sendall: true,
+  raw: false,
+  topic: '',
+  outputs: 0,
+  wires: [],
+  ...extra,
+});
+const OFF_GRID = 'off-grid: the notification has no page/placement in Tessera (it is global)';
+
+test('S3 toast: defaults → tessera-notification toast, 3 s, top-right, off-grid (no page/geometry), only the placement loss', () => {
+  const c = conv1(toast());
+  const n = c.byId('ts');
+  assert.deepEqual(
+    [n.type, n.kind, n.timeout, n.position, n.z, n.wires],
+    ['tessera-notification', 'toast', 3, 'top-right', 'z', []],
+  );
+  noGrid1(n);
+  assert.deepEqual(c.losses('ts'), [OFF_GRID]);
+  assert.deepEqual(
+    c.result.report.nodes.find((x) => x.id === 'ts'),
+    { id: 'ts', type: 'ui_toast', action: 'converted', reason: '' },
+  );
+  assert.equal(c.result.exitCode, 0);
+});
+
+test('S3 toast: the four corner positions are hyphenated; displayTime string → seconds', () => {
+  for (const [from, to] of [
+    ['top right', 'top-right'],
+    ['top left', 'top-left'],
+    ['bottom right', 'bottom-right'],
+    ['bottom left', 'bottom-left'],
+  ]) {
+    const n = conv1(toast({ position: from, displayTime: '7' })).byId('ts');
+    assert.deepEqual([n.kind, n.position, n.timeout], ['toast', to, 7]);
+  }
+  assert.equal(conv1(toast({ displayTime: '0' })).byId('ts').timeout, 0);
+  assert.equal(conv1(toast({ displayTime: 4.5 })).byId('ts').timeout, 4.5);
+  assert.equal(conv1(toast({ position: undefined, displayTime: undefined })).byId('ts').timeout, 3);
+});
+
+test('S3 toast: a non-numeric displayTime → 3 + loss', () => {
+  const c = conv1(toast({ displayTime: 'soon' }));
+  assert.equal(c.byId('ts').timeout, 3);
+  assert.deepEqual(c.losses('ts'), [OFF_GRID, 'displayTime "soon" is not a number (using 3)']);
+});
+
+test('S3 toast: position dialog → kind dialog, ok → okLabel, cancel → cancelLabel (empty cancel → the default); no position', () => {
+  const n = conv1(toast({ position: 'dialog', ok: 'Yes', cancel: 'No' })).byId('ts');
+  assert.deepEqual([n.kind, n.okLabel, n.cancelLabel, n.position], ['dialog', 'Yes', 'No', undefined]);
+  noGrid1(n);
+  const d = conv1(toast({ position: 'dialog', ok: '', cancel: '' })).byId('ts');
+  assert.deepEqual([d.kind, d.okLabel, d.cancelLabel], ['dialog', 'OK', undefined]);
+});
+
+test('S3 toast: prompt (takes typed input) and unknown positions stay unconverted (no losses)', () => {
+  const c = conv1(toast({ id: 'p1', position: 'prompt' }), toast({ id: 'p2', position: 'center' }));
+  assertKept(c, 'p1', 'ui_toast', /prompt dialog \(takes typed input\) has no Tessera equivalent/);
+  assertKept(c, 'p2', 'ui_toast', /position "center" has no Tessera equivalent/);
+  assert.deepEqual(c.losses('p1'), []);
+});
+
+test('S3 toast: highlight, raw true, sendall false and a topic are reported only when set', () => {
+  const c = conv1(toast({ highlight: 'red', raw: true, sendall: false, topic: 'Alarm' }));
+  assert.deepEqual(c.losses('ts'), [
+    OFF_GRID,
+    'highlight colour not migrated',
+    'raw HTML not migrated',
+    'sendall false (only the originating client): use msg._client',
+    'topic (toast title) not migrated',
+  ]);
+  assert.deepEqual(conv1(toast({ raw: 'false', sendall: 'true' })).losses('ts'), [OFF_GRID]);
+  assert.deepEqual(conv1(toast({ sendall: undefined, raw: undefined })).losses('ts'), [OFF_GRID]);
+});
+
+test('S3 toast: it has no group, so it does not keep an otherwise convertible group', () => {
+  const c = conv1({ id: 'tx', type: 'ui_text' }, toast({ group: undefined }));
+  assert.equal(c.byId('g'), undefined);
+  assert.equal(c.result.report.groupsDissolved, 1);
+  assert.equal(c.result.exitCode, 0);
+  const flow = d1Flow(toast({ group: undefined }));
+  assert.equal(convFlow1(flow).byId('p').type, 'tessera-page');
+});
+
+// --- T4: ui_table ---
+test('S3 table: columns {field,title,width,align,formatter} → {key,title,align,width}; plaintext adds no format', () => {
+  const c = conv1({
+    id: 'tb',
+    type: 'ui_table',
+    name: 'Orders',
+    columns: [
+      { field: 'id', title: 'ID', width: '60', align: 'right', formatter: 'plaintext', formatterParams: {} },
+      { field: 'name', title: '', width: '', align: 'left', formatter: '' },
+      { field: 'qty', title: 'Qty', align: 'center' },
+    ],
+    outputs: 0,
+    cts: false,
+    wires: [[]],
+  });
+  const n = c.byId('tb');
+  assert.deepEqual(
+    [n.type, n.label, n.mode, n.maxRows, n.clickable],
+    ['tessera-table', 'Orders', 'replace', 500, false],
+  );
+  assert.deepEqual(n.columns, [
+    { key: 'id', title: 'ID', align: 'right', width: 60 },
+    { key: 'name', title: 'name', align: 'left' },
+    { key: 'qty', title: 'Qty', align: 'center' },
+  ]);
+  assertGridGeometry(n);
+  assert.deepEqual([n.width, n.height], [12, 4]);
+  assert.deepEqual(c.losses('tb'), []);
+  assert.equal(c.result.exitCode, 0);
+});
+
+test('S3 table: other formatters, unusable widths/aligns and field-less columns are dropped + reported', () => {
+  const c = conv1({
+    id: 'tb',
+    type: 'ui_table',
+    columns: [
+      { field: 'ok', title: 'OK', formatter: 'tickCross', formatterParams: { crossElement: false } },
+      { field: 'pct', title: 'Pct', width: '30%', align: 'justify' },
+      { field: '', title: 'Ghost' },
+      { title: 'NoField' },
+      null,
+    ],
+  });
+  assert.deepEqual(c.byId('tb').columns, [
+    { key: 'ok', title: 'OK' },
+    { key: 'pct', title: 'Pct' },
+  ]);
+  assert.deepEqual(c.losses('tb'), [
+    'column "ok": formatter "tickCross" not migrated (shown as text)',
+    'column "pct": align "justify" not migrated',
+    'column "pct": width "30%" not migrated',
+    'column "Ghost" without a field dropped',
+    'column "NoField" without a field dropped',
+    'column "" without a field dropped',
+  ]);
+});
+
+test('S3 table: empty or absent columns stay [] (automatic); cts or outputs > 0 → clickable', () => {
+  assert.deepEqual(conv1({ id: 't1', type: 'ui_table', columns: [] }).byId('t1').columns, []);
+  assert.deepEqual(conv1({ id: 't2', type: 'ui_table' }).byId('t2').columns, []);
+  assert.equal(conv1({ id: 't3', type: 'ui_table', cts: true }).byId('t3').clickable, true);
+  assert.equal(conv1({ id: 't4', type: 'ui_table', outputs: 1 }).byId('t4').clickable, true);
+  assert.equal(conv1({ id: 't5', type: 'ui_table', outputs: '1', cts: 'false' }).byId('t5').clickable, true);
+  assert.equal(conv1({ id: 't6', type: 'ui_table', outputs: 0, cts: false }).byId('t6').clickable, false);
+});
+
+test('S3 table: width/height 0 = group width × catalog height; explicit ones use the D1 unit (height 8 → 4)', () => {
+  const c = conv1(
+    { id: 'a', type: 'ui_table', width: 0, height: 0, order: 1 },
+    { id: 'b2', type: 'ui_table', width: 6, height: 8, order: 2 },
+  );
+  assert.deepEqual([c.byId('a').width, c.byId('a').height], [12, 4]);
+  assert.deepEqual([c.byId('b2').width, c.byId('b2').height], [6, 4]);
+});
+
+test('S3 table: identity and wires are kept (the table outputs row clicks); no dangling wires', () => {
+  const c = conv1(
+    { id: 'tb', type: 'ui_table', outputs: 1, cts: true, x: 5, y: 6, wires: [['tx']] },
+    { id: 'tx', type: 'ui_text' },
+  );
+  const n = c.byId('tb');
+  assert.deepEqual([n.z, n.x, n.y, n.wires], ['z', 5, 6, [['tx']]]);
+  assert.ok(c.byId('tx'));
+});
