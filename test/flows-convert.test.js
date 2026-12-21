@@ -3170,3 +3170,298 @@ test('d1-real without the unconvertible nodes converts fully (exit 0)', () => {
   assert.equal(result.exitCode, 0);
   assert.ok(!result.flows.some((n) => /^ui[-_]/.test(n.type)), 'no Dashboard type left');
 });
+
+// --- S4 T2 (#401): radio/button group → segmented, file input, audio ---
+const SEG_OPTS = [
+  { label: 'Auto', value: 'auto', type: 'str' },
+  { label: 'Two', value: 2, type: 'num' },
+  { label: 'On', value: true, type: 'bool' },
+];
+const quiet = { topic: 'sel', topicType: 'str' }; // a str topic: no topic loss
+
+test('S4 radio: ui-radio-group → tessera-segmented keeping id/wires, options, topic, passthru; columns 1 → vertical', () => {
+  const c = conv({
+    id: 'r1',
+    type: 'ui-radio-group',
+    name: 'Mode',
+    label: 'Pick',
+    columns: 1,
+    passthru: true,
+    options: SEG_OPTS,
+    ...quiet,
+    wires: [['x']],
+  });
+  const n = c.byId('r1');
+  assert.equal(n.type, 'tessera-segmented');
+  assert.equal(n.label, 'Pick');
+  assert.equal(n.name, 'Mode');
+  assert.deepEqual(n.options, SEG_OPTS);
+  assert.equal(n.orientation, 'vertical');
+  assert.equal(n.passthru, true);
+  assert.equal(n.topic, 'sel');
+  assert.deepEqual(n.wires, [['x']]);
+  assert.equal(n.height, 3, 'a vertical list gets 3 rows');
+  assertGridGeometry(n);
+  assert.deepEqual(c.losses('r1'), []);
+  assert.equal(c.result.exitCode, 0);
+});
+
+test('S4 radio: columns > 1 → horizontal (catalog 3x1 height) + loss; missing columns/type default to 1 and str', () => {
+  const c = conv(
+    { id: 'r2', type: 'ui-radio-group', columns: 3, options: [{ value: 'a', label: 'A' }, { value: 'b' }], ...quiet },
+    { id: 'r3', type: 'ui-radio-group', options: [{ value: 'a' }, { value: 'b' }], ...quiet },
+  );
+  const n = c.byId('r2');
+  assert.equal(n.orientation, 'horizontal');
+  assert.equal(n.height, 1);
+  assert.deepEqual(n.options, [
+    { label: 'A', value: 'a', type: 'str' },
+    { label: '', value: 'b', type: 'str' },
+  ]);
+  assert.deepEqual(c.losses('r2'), ['columns 3: the option grid is not migrated (shown as one horizontal row)']);
+  assert.equal(c.byId('r3').orientation, 'vertical');
+  assert.deepEqual(c.losses('r3'), []);
+});
+
+test('S4 radio: a msg topic is reported like every widget (default topic/topicType)', () => {
+  const c = conv({ id: 'r4', type: 'ui-radio-group', options: SEG_OPTS, topic: 'topic', topicType: 'msg' });
+  assert.equal(c.byId('r4').type, 'tessera-segmented');
+  assert.ok(c.losses('r4').some((w) => /topic is msg\.topic upstream/.test(w)));
+});
+
+test('S4 segmented: option count and value types decide, each with a precise reason; the group is kept', () => {
+  const opts = (n) => Array.from({ length: n }, (_, i) => ({ label: `L${i}`, value: `v${i}`, type: 'str' }));
+  const cases = [
+    ['one', { type: 'ui-radio-group', options: opts(1) }, /1 option: Tessera segmented takes 2 to 6/],
+    ['seven', { type: 'ui-radio-group', options: opts(7) }, /7 options: Tessera segmented takes 2 to 6/],
+    ['none', { type: 'ui-button-group', options: [] }, /0 options: Tessera segmented takes 2 to 6/],
+    [
+      'json',
+      { type: 'ui-button-group', options: [{ label: 'A', value: '{}', valueType: 'json' }, ...opts(1)] },
+      /option "A": valueType "json" has no Tessera option type \(str, num or bool\)/,
+    ],
+    [
+      'empty',
+      { type: 'ui-radio-group', options: [{ label: 'A', value: '', type: 'str' }, ...opts(1)] },
+      /option "A": empty value \(Tessera drops options without a value\)/,
+    ],
+    [
+      'nan',
+      { type: 'ui-radio-group', options: [{ label: 'N', value: 'abc', type: 'num' }, ...opts(1)] },
+      /option "N": value "abc" is not a number/,
+    ],
+    [
+      'bool',
+      { type: 'ui-button-group', options: [{ label: 'B', value: 'maybe', valueType: 'bool' }, ...opts(1)] },
+      /option "B": value "maybe" is not true or false/,
+    ],
+    ['topic', { type: 'ui-radio-group', options: opts(2), topicType: 'flow' }, /unsupported topicType "flow"/],
+  ];
+  for (const [name, node, re] of cases) {
+    const c = conv({ id: 'x', ...node }, { id: 't', type: 'ui-markdown', content: 'hi' });
+    assertKept(c, 'x', node.type, re);
+    assert.equal(c.byId('g').type, 'ui-group', `${name}: group kept`);
+    assert.equal(c.byId('t').type, 'tessera-text', `${name}: sibling still converts`);
+    assert.deepEqual(c.losses('x'), [], `${name}: an unconverted node records no losses`);
+  }
+});
+
+test('S4 segmented: exactly 2 and 6 options convert', () => {
+  const opts = (n) => Array.from({ length: n }, (_, i) => ({ label: `L${i}`, value: `v${i}`, type: 'str' }));
+  const c = conv(
+    { id: 'two', type: 'ui-radio-group', options: opts(2), ...quiet },
+    { id: 'six', type: 'ui-button-group', options: opts(6).map((o) => ({ ...o, valueType: 'str' })), ...quiet },
+  );
+  assert.equal(c.byId('two').type, 'tessera-segmented');
+  assert.equal(c.byId('six').type, 'tessera-segmented');
+  assert.equal(c.byId('six').options.length, 6);
+});
+
+test('S4 button-group: → tessera-segmented (horizontal, 3x1 height); valueType → type; label default kept', () => {
+  const c = conv({
+    id: 'bg',
+    type: 'ui-button-group',
+    label: 'button group',
+    passthru: 'true',
+    options: [
+      { label: 'One', icon: '', value: '1', valueType: 'num', color: '#009192' },
+      { label: 'Yes', icon: '', value: 'true', valueType: 'bool', color: '#f00' },
+      { label: 'Txt', value: 'txt' },
+    ],
+    useThemeColors: true,
+    rounded: true,
+    ...quiet,
+  });
+  const n = c.byId('bg');
+  assert.equal(n.type, 'tessera-segmented');
+  assert.equal(n.orientation, 'horizontal');
+  assert.equal(n.height, 1);
+  assert.equal(n.passthru, true);
+  assert.equal(n.label, 'button group');
+  assert.deepEqual(n.options, [
+    { label: 'One', value: '1', type: 'num' },
+    { label: 'Yes', value: 'true', type: 'bool' },
+    { label: 'Txt', value: 'txt', type: 'str' },
+  ]);
+  assertGridGeometry(n);
+  assert.deepEqual(c.losses('bg'), [], 'theme colours and rounded corners (the defaults) lose nothing');
+});
+
+test('S4 button-group: option icons, custom colours and square corners are reported only when set', () => {
+  const base = { type: 'ui-button-group', ...quiet };
+  const c = conv(
+    {
+      id: 'i',
+      ...base,
+      options: [
+        { label: 'A', icon: 'home', value: 'a', valueType: 'str' },
+        { label: 'B', value: 'b', valueType: 'str' },
+      ],
+    },
+    {
+      id: 'k',
+      ...base,
+      useThemeColors: false,
+      options: [
+        { label: 'A', value: 'a', valueType: 'str', color: '#f00' },
+        { label: 'B', value: 'b', valueType: 'str', color: '#0f0' },
+      ],
+    },
+    {
+      id: 'r',
+      ...base,
+      rounded: false,
+      options: [
+        { label: 'A', value: 'a', valueType: 'str' },
+        { label: 'B', value: 'b', valueType: 'str' },
+      ],
+    },
+  );
+  assert.deepEqual(c.losses('i'), ['option icons not migrated (Tessera has one icon for the whole widget)']);
+  assert.deepEqual(c.losses('k'), ['option colours not migrated (token-only)']);
+  assert.deepEqual(c.losses('r'), ['rounded false: square corners not migrated']);
+});
+
+test('S4 button-group D1-less: a D1 radio/button group stays an unknown ui_ node (no D1 mapping)', () => {
+  const c = conv1({ id: 'rg', type: 'ui_radio-group' }, { id: 't', type: 'ui_text' });
+  assertKept(c, 'rg', 'ui_radio-group', /D1 widget "ui_radio-group" has no Tessera equivalent/);
+});
+
+const FILE_LOSS =
+  /saved file's \{ path, size, type, name \} in msg\.payload.*not the file data.*read the file at msg\.payload\.path/;
+
+test('S4 file-input: → tessera-file-input; accept → extensions; icon mapped; always the output-contract loss', () => {
+  const c = conv({
+    id: 'f1',
+    type: 'ui-file-input',
+    name: 'Up',
+    label: 'Upload a file',
+    icon: 'mdi:cog',
+    accept: '.CSV, .pdf  .csv',
+    allowMultiple: false,
+    topic: 'file',
+    topicType: 'str',
+    wires: [['x']],
+  });
+  const n = c.byId('f1');
+  assert.equal(n.type, 'tessera-file-input');
+  assert.equal(n.label, 'Upload a file');
+  assert.equal(n.name, 'Up');
+  assert.equal(n.uiIcon, 'settings');
+  assert.equal(n.extensions, '.csv,.pdf');
+  assert.equal(n.topic, 'file');
+  assert.deepEqual(n.wires, [['x']]);
+  assert.equal(n.height, 2);
+  assertGridGeometry(n);
+  const l = c.losses('f1');
+  assert.equal(l.length, 1, l.join('|'));
+  assert.match(l[0], FILE_LOSS);
+  assert.equal(c.result.exitCode, 0);
+});
+
+test('S4 file-input: MIME patterns, unsupported extensions and an empty accept keep the Tessera default + loss', () => {
+  const c = conv(
+    { id: 'm', type: 'ui-file-input', accept: 'image/*,.pdf', topicType: 'str' },
+    { id: 'o', type: 'ui-file-input', accept: 'image/*', topicType: 'str' },
+    { id: 'x', type: 'ui-file-input', accept: '.xml,.json', topicType: 'str' },
+    { id: 'e', type: 'ui-file-input', accept: '', topicType: 'str' },
+  );
+  assert.equal(c.byId('m').extensions, '.pdf');
+  assert.deepEqual(c.losses('m').slice(1), ['accept "image/*" not migrated (Tessera accepts file extensions only)']);
+  assert.equal(c.byId('o').extensions, undefined, 'Tessera default');
+  assert.deepEqual(c.losses('o').slice(1), [
+    'accept "image/*" not migrated (Tessera accepts file extensions only)',
+    'no usable accept entry: Tessera default extensions (.csv,.txt,.json,.pdf,.png,.jpg)',
+  ]);
+  assert.equal(c.byId('x').extensions, '.json');
+  assert.deepEqual(c.losses('x').slice(1), ['accept ".xml" not migrated (Tessera cannot check that extension)']);
+  assert.equal(c.byId('e').extensions, undefined);
+  assert.deepEqual(c.losses('e').slice(1), [
+    'accept empty (any file): Tessera accepts only its default extensions (.csv,.txt,.json,.pdf,.png,.jpg)',
+  ]);
+  for (const id of ['m', 'o', 'x', 'e']) assert.match(c.losses(id)[0], FILE_LOSS);
+});
+
+test('S4 file-input: unmapped icon and a msg topic are reported; allowMultiple stays unconverted', () => {
+  const c = conv(
+    { id: 'f2', type: 'ui-file-input', icon: 'paperclip2', accept: '.csv', topic: 'topic', topicType: 'msg' },
+    { id: 'f3', type: 'ui-file-input', allowMultiple: true },
+    { id: 'f4', type: 'ui-file-input', allowMultiple: 'true' },
+    { id: 'f5', type: 'ui-file-input', topicType: 'flow' },
+  );
+  assert.ok(c.losses('f2').includes('icon "paperclip2" not mapped'));
+  assert.ok(c.losses('f2').some((w) => /topic is msg\.topic upstream/.test(w)));
+  assertKept(c, 'f3', 'ui-file-input', /allowMultiple: several files per upload has no Tessera equivalent/);
+  assertKept(c, 'f4', 'ui-file-input', /allowMultiple/);
+  assertKept(c, 'f5', 'ui-file-input', /unsupported topicType "flow"/);
+});
+
+test('S4 file-input: the upstream default icon (paperclip) maps to the same Lucide name', () => {
+  const c = conv({ id: 'f', type: 'ui-file-input', icon: 'paperclip', accept: '.csv', topicType: 'str' });
+  assert.equal(c.byId('f').uiIcon, 'paperclip');
+  assert.equal(c.losses('f').length, 1);
+});
+
+test('S4 audio (D-1): D2 ui-audio stays unconverted in both modes, D1 ui_audio too, each with a precise reason', () => {
+  const tts = /text-to-speech has no Tessera equivalent \(tessera-audio plays tones or URLs\)/;
+  const c = conv(
+    { id: 'a1', type: 'ui-audio', mode: 'tts' },
+    { id: 'a2', type: 'ui-audio', mode: 'src', src: 'x.mp3' },
+    { id: 'a3', type: 'ui-audio' },
+    { id: 't', type: 'ui-markdown', content: 'hi' },
+  );
+  const src = /plays only on msg\.playback 'play'; tessera-audio plays on arrival — replace by hand with tessera-audio/;
+  assertKept(c, 'a1', 'ui-audio', tts);
+  assertKept(c, 'a2', 'ui-audio', src);
+  assertKept(c, 'a3', 'ui-audio', src);
+  assert.equal(c.byId('g').type, 'ui-group');
+  assert.equal(c.byId('t').type, 'tessera-text');
+  const d1 = conv1({ id: 'au', type: 'ui_audio', voice: 'en-US', always: true }, { id: 't', type: 'ui_text' });
+  assertKept(d1, 'au', 'ui_audio', tts);
+  assertKept(d1, 'au', 'ui_audio', /D1 widget "ui_audio" has no Tessera equivalent/);
+});
+
+test('S4 audio: an ungrouped D1 ui_audio says why too', () => {
+  const c = conv1({ id: 't', type: 'ui_text' }, { id: 'au', type: 'ui_audio', group: undefined });
+  assertKept(c, 'au', 'ui_audio', /text-to-speech has no Tessera equivalent/);
+});
+
+test('S4 segmented/file-input/audio kept nodes keep the conversion of their neighbours byte-stable (PRESERVE)', () => {
+  const before = convert(d1Flow({ id: 't', type: 'ui_text', format: 'x' }), { from: 'd1' });
+  const after = convert(d1Flow({ id: 't', type: 'ui_text', format: 'x' }), { from: 'd1' });
+  assert.deepEqual(after.flows, before.flows);
+  const c = conv(
+    { id: 'sw', type: 'ui-switch', topicType: 'str' },
+    { id: 'tx', type: 'ui-text', value: 'payload', valueType: 'msg' },
+  );
+  assert.equal(c.byId('sw').type, 'tessera-switch');
+  assert.equal(c.byId('tx').type, 'tessera-text');
+});
+
+test('S4 file-input: the extensions the converter accepts are the ones the upload runtime can check', () => {
+  const { configOf } = require('../nodes/lib/upload.js');
+  const all = '.csv,.tsv,.txt,.log,.json,.png,.jpg,.jpeg,.gif,.webp,.pdf,.zip,.xlsx,.docx';
+  const c = conv({ id: 'f', type: 'ui-file-input', accept: all, topicType: 'str' });
+  assert.equal(c.byId('f').extensions, all);
+  assert.equal(configOf({ extensions: c.byId('f').extensions }, 'f').exts.length, all.split(',').length);
+});

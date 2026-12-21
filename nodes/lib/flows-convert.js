@@ -27,6 +27,9 @@ const CATALOG_SIZE = {
   table: [12, 4],
   progressV: [2, 3], // vertical progress (tank/battery), catalog.js
   template: [6, 3],
+  segmented: [3, 1],
+  segmentedV: [3, 3], // vertical list (radio group with one column): about 3 rows for up to 6 options
+  'file-input': [4, 2],
 };
 
 // Per-dialect node types and geometry. `rowScale`: Tessera rows per source height unit (D1 rows are 48 px, Tessera's
@@ -247,6 +250,7 @@ Object.assign(ICON_MAP, {
   'mdi:water': 'droplet',
   'mdi:flash': 'zap',
   'mdi:cog': 'settings',
+  paperclip: 'paperclip', // upstream file input default
 });
 
 function mapIcon(icon) {
@@ -738,6 +742,143 @@ function convertD2Progress(node, pageId, report) {
   };
 }
 
+// --- D2 long tail (S4, #401): radio/button group → segmented, file input, audio ---
+// Options of a radio group (`type`) or button group (`valueType`). Both editors store the value already typed; D2 emits
+// the plain option value, which is what tessera-segmented emits, so the payload needs no loss line.
+function segmentedOptions(node, typeKey) {
+  return (Array.isArray(node.options) ? node.options : []).map((o) => {
+    const src = o && typeof o === 'object' ? o : { value: o };
+    return { label: String(src.label ?? ''), value: src.value, type: src[typeKey] ?? 'str', src };
+  });
+}
+
+// tessera-segmented takes 2 to 6 options of type str/num/bool with a value (its runtime drops the rest).
+const segmentedReason = (typeKey) => (node) => {
+  const opts = segmentedOptions(node, typeKey);
+  if (opts.length < 2 || opts.length > 6) {
+    return `${opts.length} option${opts.length === 1 ? '' : 's'}: Tessera segmented takes 2 to 6`;
+  }
+  for (const o of opts) {
+    const who = `option "${o.label || o.value}"`;
+    if (!SEG_TYPES.includes(o.type)) {
+      return `${who}: ${typeKey} "${o.type}" has no Tessera option type (str, num or bool)`;
+    }
+    if (o.value === undefined || o.value === null || o.value === '') {
+      return `${who}: empty value (Tessera drops options without a value)`;
+    }
+    if (o.type === 'num' && (typeof o.value === 'boolean' || !Number.isFinite(Number(o.value)))) {
+      return `${who}: value "${o.value}" is not a number`;
+    }
+    if (o.type === 'bool' && ![true, false, 'true', 'false'].includes(o.value)) {
+      return `${who}: value "${o.value}" is not true or false`;
+    }
+  }
+  return badTopicType(node);
+};
+const SEG_TYPES = ['str', 'num', 'bool'];
+
+function segmentedBase(node, pageId, report, typeKey) {
+  return {
+    type: 'tessera-segmented',
+    ...d2Common(node, pageId, report, 'segmented'),
+    options: segmentedOptions(node, typeKey).map(({ label, value, type }) => ({ label, value, type })),
+    orientation: 'horizontal',
+  };
+}
+
+// Radio group: one column is a vertical list, which reads closest as a vertical segmented control (and gets its own
+// taller catalog size); several columns become one horizontal row.
+function convertD2Radio(node, pageId, report) {
+  const out = segmentedBase(node, pageId, report, 'type');
+  const columns = numOr(node.columns, 1);
+  if (columns > 1)
+    loss(report, node, `columns ${columns}: the option grid is not migrated (shown as one horizontal row)`);
+  else Object.assign(out, { orientation: 'vertical', _target: 'segmentedV' });
+  return out;
+}
+
+function convertD2ButtonGroup(node, pageId, report) {
+  const out = segmentedBase(node, pageId, report, 'valueType');
+  const opts = segmentedOptions(node, 'valueType');
+  if (opts.some((o) => o.src.icon)) {
+    loss(report, node, 'option icons not migrated (Tessera has one icon for the whole widget)');
+  }
+  if (node.useThemeColors === false && opts.some((o) => o.src.color)) {
+    loss(report, node, 'option colours not migrated (token-only)');
+  }
+  if (node.rounded === false) loss(report, node, 'rounded false: square corners not migrated');
+  return out;
+}
+
+// Extensions tessera-file-input can check (the TYPES table of nodes/lib/upload.js; a test keeps them in step).
+const FILE_EXTENSIONS = [
+  'csv',
+  'tsv',
+  'txt',
+  'log',
+  'json',
+  'png',
+  'jpg',
+  'jpeg',
+  'gif',
+  'webp',
+  'pdf',
+  'zip',
+  'xlsx',
+  'docx',
+];
+const FILE_DEFAULT = '.csv,.txt,.json,.pdf,.png,.jpg';
+
+const fileInputReason = (node) =>
+  isOn(node.allowMultiple)
+    ? 'allowMultiple: several files per upload has no Tessera equivalent (one file per upload)'
+    : badTopicType(node);
+
+// D2 sends the file data (msg.payload) and msg.file {name,size,type}; Tessera saves the upload and sends the file's
+// location, so downstream nodes change: always reported.
+function convertD2FileInput(node, pageId, report) {
+  loss(
+    report,
+    node,
+    "output is the saved file's { path, size, type, name } in msg.payload, not the file data (msg.payload buffer and msg.file): downstream nodes must read the file at msg.payload.path",
+  );
+  const tokens = String(node.accept ?? '')
+    .split(/[\s,]+/)
+    .filter(Boolean);
+  const exts = [];
+  for (const t of tokens) {
+    const ext = t.toLowerCase();
+    if (/^\.[a-z0-9]+$/.test(ext) && FILE_EXTENSIONS.includes(ext.slice(1))) {
+      if (!exts.includes(ext)) exts.push(ext);
+    } else {
+      const why = ext.startsWith('.') ? 'Tessera cannot check that extension' : 'Tessera accepts file extensions only';
+      loss(report, node, `accept "${t}" not migrated (${why})`);
+    }
+  }
+  if (!tokens.length) {
+    loss(report, node, `accept empty (any file): Tessera accepts only its default extensions (${FILE_DEFAULT})`);
+  } else if (!exts.length) {
+    loss(report, node, `no usable accept entry: Tessera default extensions (${FILE_DEFAULT})`);
+  }
+  const { value: uiIcon, losses } = mapIcon(node.icon);
+  for (const l of losses) loss(report, node, l);
+  return {
+    type: 'tessera-file-input',
+    page: pageId,
+    label: node.label || node.name || '',
+    topic: d2Topic(node, report),
+    uiIcon,
+    ...(exts.length ? { extensions: exts.join(',') } : {}),
+    _target: 'file-input',
+  };
+}
+
+// Audio (D-1): never converted. D1 is text-to-speech only; D2 plays a file only on msg.playback 'play' (or speaks).
+const AUDIO_TTS = 'text-to-speech has no Tessera equivalent (tessera-audio plays tones or URLs)';
+const AUDIO_SRC =
+  "plays only on msg.playback 'play'; tessera-audio plays on arrival — replace by hand with tessera-audio";
+const neverConverts = () => null; // `reason` is always set, so the dispatch never gets here
+
 const D2_BREADTH = {
   'ui-switch': { reason: switchReason, convert: convertD2Switch },
   'ui-slider': { reason: badTopicType, convert: convertD2Slider },
@@ -748,6 +889,10 @@ const D2_BREADTH = {
   'ui-table': { reason: () => null, convert: convertD2Table },
   'ui-progress': { reason: () => null, convert: convertD2Progress },
   'ui-notification': { reason: notificationReason, convert: convertD2Notification, offGrid: true },
+  'ui-radio-group': { reason: segmentedReason('type'), convert: convertD2Radio },
+  'ui-button-group': { reason: segmentedReason('valueType'), convert: convertD2ButtonGroup },
+  'ui-file-input': { reason: fileInputReason, convert: convertD2FileInput },
+  'ui-audio': { reason: (node) => (node.mode === 'tts' ? AUDIO_TTS : AUDIO_SRC), convert: neverConverts },
 };
 
 // --- D1 widgets (S3, #400; field map in odd/tasks/400-mapping.md) ---
@@ -1021,6 +1166,7 @@ const D1_WIDGETS = {
   ui_form: { reason: d1FormReason, convert: (node, pageId, report) => convertD2Form(d1FormAsD2(node), pageId, report) },
   ui_toast: { reason: d1ToastReason, convert: convertD1Toast, offGrid: true },
   ui_table: { reason: () => null, convert: convertD1Table },
+  ui_audio: { reason: () => `D1 widget "ui_audio" has no Tessera equivalent: ${AUDIO_TTS}`, convert: neverConverts },
 };
 
 // Widget table entry of either dialect (their type names never collide).
