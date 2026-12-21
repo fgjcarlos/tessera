@@ -47,7 +47,7 @@ npm install @fgjcarlos/node-red-tessera
 
 Or search for `@fgjcarlos/node-red-tessera` in Node-RED's **Manage palette → Install**. You'll find a **tessera** category in the palette and a demo flow in **Import → Examples**. Don't need every widget? Disable whole groups (charts, data, inputs…) in **Manage palette** to keep the palette tidy ([how](https://fgjcarlos.github.io/tessera/getting-started/#choose-whats-in-your-palette)).
 
-Coming from the deprecated **node-red-dashboard** (D1)? It can stay installed while you move one tab at a time: [Migrate from Dashboard 1](https://fgjcarlos.github.io/tessera/guides/migrate-from-dashboard-1/) maps all 21 of its nodes.
+Coming from the deprecated **node-red-dashboard** (D1)? It can stay installed while you move one tab at a time: [Migrate from Dashboard 1](https://fgjcarlos.github.io/tessera/guides/migrate-from-dashboard-1/) maps all 21 of its nodes. Coming from **@flowfuse/node-red-dashboard** (D2)? [Migrate from Dashboard 2](https://fgjcarlos.github.io/tessera/guides/migrate-from-dashboard-2/) maps its nodes and the message differences.
 
 ## Quick start
 
