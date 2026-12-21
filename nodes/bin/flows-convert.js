@@ -21,7 +21,11 @@ Options:
   --report <file>        write the full Markdown report to this file
   --path <segment>       dashboard mount segment (default: tessera)
   --title <name>         dashboard title (default: source site name, else "Tessera")
+  --sections             add a tessera-section for each named group (default: groups are only dissolved)
   --help                 this text
+
+A mixed flow (Dashboard 1 and 2 nodes) can be converted once per dialect: run it with --from d1 and again
+with --from d2; each run keeps and marks the other dialect's nodes.
 
 Exit codes:
   0  full conversion (every dashboard node converted; spacer removals do not count)
@@ -41,6 +45,7 @@ const opts = {
   report: null,
   path: 'tessera',
   title: 'Tessera',
+  sections: false, // a boolean flag: the only option without a value
 };
 const args = process.argv.slice(2);
 let inputPath = null;
@@ -58,6 +63,10 @@ for (let i = 0; i < args.length; i++) {
       fail(`unknown option ${a}`);
       failed = true;
       break;
+    }
+    if (typeof opts[name] === 'boolean') {
+      opts[name] = true;
+      continue;
     }
     if (i + 1 >= args.length || args[i + 1].startsWith('--')) {
       fail(`${a} needs a value`);
@@ -113,6 +122,7 @@ if (failed) {
           from: opts.from,
           path: opts.path,
           title: opts.title,
+          sections: opts.sections,
         });
 
         if (result.exitCode === 1) {
@@ -157,6 +167,9 @@ if (failed) {
             process.stderr.write(
               `\nConverted: ${result.report.converted}, kept: ${result.report.keptUnconverted}, ` +
                 `spacers: ${result.report.spacersRemoved}, groups: ${result.report.groupsDissolved}, ` +
+                (opts.sections
+                  ? `sections: ${result.report.nodes.filter((n) => n.type === 'tessera-section').length}, `
+                  : '') +
                 `pages: ${result.report.pagesGenerated}, ${baseInfo}\n`,
             );
             process.stderr.write(`Exit code: ${result.exitCode} (${result.exitCode === 0 ? 'full' : 'partial'})\n`);

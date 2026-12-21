@@ -426,6 +426,7 @@ function convertD2Gauge(node, pageId, report) {
 const UNSUPPORTED_TYPED = ['flow', 'global', 'env', 'jsonata'];
 // Upstream stores booleans as true/'true' (and 'always' for thumbLabel); absent = not on.
 const isOn = (v) => v === true || v === 'true' || v === 'always';
+const isOff = (v) => v === false || v === 'false';
 // Number, or the upstream default when the source field is absent/empty/not numeric.
 const numOr = (v, d) => (v === undefined || v === null || v === '' || !Number.isFinite(Number(v)) ? d : Number(v));
 const loss = (report, node, what) => report.losses.push({ id: node.id, what });
@@ -1203,6 +1204,7 @@ function convert(input, options = {}) {
   const from = options.from || 'auto';
   const path = options.path || 'tessera';
   const title = options.title || 'Tessera';
+  const sections = options.sections === true;
 
   const nodes = input.filter((n) => n != null && typeof n === 'object');
   const report = emptyReport();
@@ -1217,7 +1219,9 @@ function convert(input, options = {}) {
       flows: null,
       report,
       exitCode: 1,
-      error: 'mixed Dashboard 1 and 2 nodes found; specify --from d1 or --from d2',
+      error:
+        'mixed Dashboard 1 and 2 nodes found; specify --from d1 or --from d2 ' +
+        '(a mixed flow can be converted once per dialect: run it with --from d1 and again with --from d2)',
     };
   }
 
@@ -1613,8 +1617,18 @@ function convert(input, options = {}) {
   for (const [pageId, groupWidgetsMap] of widgetsPerPage) {
     const pageGroups = groups.filter((g) => groupWidgetsMap.has(g.id)).map((g, idx) => ({ ...g, _idx: idx }));
     const placed = packPage(pageGroups, groupWidgetsMap, CATALOG_SIZE, dlg.rowScale);
+    const frames = new Map(); // dissolved group id → bounding box of its packed widgets (--sections)
     for (const p of placed) {
       const w = p.node;
+      const gid = w._groupForPacking;
+      if (sections && groupsToDissolve.has(gid)) {
+        const f = frames.get(gid) || { first: w, col: p.col, row: p.row, right: 0, bottom: 0 };
+        f.col = Math.min(f.col, p.col);
+        f.row = Math.min(f.row, p.row);
+        f.right = Math.max(f.right, p.col + p.width);
+        f.bottom = Math.max(f.bottom, p.row + p.height);
+        frames.set(gid, f);
+      }
       w.col = p.col;
       w.row = p.row;
       w.width = p.width;
@@ -1632,6 +1646,47 @@ function convert(input, options = {}) {
       delete w._groupOrder;
       delete w._innerOrder;
       output.push(w);
+    }
+
+    // --sections: a frame per named group, exactly the box of its widgets (a section frames the widgets whose whole
+    // rectangle lies inside it, ui/src/lib/members.js). A hidden group title gives a section without a label.
+    if (frames.size) {
+      const frameNodes = [];
+      for (const g of pageGroups) {
+        const f = frames.get(g.id);
+        if (!f || !String(g.name ?? '').trim()) continue;
+        const id = uniqueCommentId(`cvs_${g.id}`);
+        frameNodes.push({
+          id,
+          type: 'tessera-section',
+          z: f.first.z,
+          x: f.first.x,
+          y: (f.first.y || 0) - 40,
+          name: '',
+          wires: [],
+          page: pageId,
+          label: isOff(g.showTitle) || isOff(g.disp) ? '' : String(g.name),
+          col: f.col,
+          row: f.row,
+          width: f.right - f.col,
+          height: f.bottom - f.row,
+          order: 0,
+          region: 'main',
+        });
+        report.nodes.push({
+          id,
+          type: 'tessera-section',
+          action: 'generated',
+          reason: `section for group "${g.name}" (${g.id})`,
+        });
+      }
+      // reading order over the widgets and the frames (a frame before the widgets that start in its corner)
+      const isFrame = (n) => n.type === 'tessera-section';
+      const ordered = [...placed.map((p) => p.node), ...frameNodes].sort(
+        (a, b) => a.row - b.row || a.col - b.col || isFrame(b) - isFrame(a),
+      );
+      ordered.forEach((n, i) => (n.order = i));
+      output.push(...frameNodes);
     }
   }
 
@@ -1736,6 +1791,8 @@ function buildReportMarkdown(report) {
   lines.push(`- Spacers removed: ${report.spacersRemoved}`);
   if (report.configRemoved) lines.push(`- Config nodes removed: ${report.configRemoved}`);
   lines.push(`- Groups dissolved: ${report.groupsDissolved}`);
+  const sectionCount = report.nodes.filter((n) => n.type === 'tessera-section').length;
+  if (sectionCount) lines.push(`- Sections generated: ${sectionCount}`);
   lines.push(`- Pages generated: ${report.pagesGenerated}`);
   if (report.baseConverted) {
     lines.push(`- Base converted: ${report.baseConverted}`);

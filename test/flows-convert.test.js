@@ -3465,3 +3465,265 @@ test('S4 file-input: the extensions the converter accepts are the ones the uploa
   assert.equal(c.byId('f').extensions, all);
   assert.equal(configOf({ extensions: c.byId('f').extensions }, 'f').exts.length, all.split(',').length);
 });
+
+// --- S4 T3 (#401): --sections, mixed-dialect hint ---
+const secFlow = (groups, widgets) => [
+  { id: 'b', type: 'ui-base', name: 'B' },
+  { id: 'p', type: 'ui-page', name: 'P', path: 'p', order: 1 },
+  ...groups.map((g) => ({ type: 'ui-group', page: 'p', ...g })),
+  ...widgets.map((w, i) => ({ z: 'z', x: 10 + i, y: 100, wires: [[]], ...w })),
+];
+const md = (id, g, width) => ({ id, type: 'ui-markdown', content: id, g, width });
+const secConv = (groups, widgets, opts = {}) =>
+  wrap(convert(secFlow(groups, widgets), { from: 'd2', sections: true, ...opts }));
+const sectionsOf = (c) => c.result.flows.filter((n) => n.type === 'tessera-section');
+const rectOf = (n) => ({ col: n.col, row: n.row, width: n.width, height: n.height });
+const THREE_GROUPS = [
+  { id: 'g1', name: 'Left', width: 6, order: 1 },
+  { id: 'g2', name: 'Right', width: 6, order: 2 },
+  { id: 'g3', name: 'Below', width: 12, order: 3 },
+];
+const THREE_WIDGETS = [md('t1', 'g1', 3), md('t2', 'g1', 3), md('t3', 'g1', 3), md('r1', 'g2', 2), md('b1', 'g3', 12)];
+
+test('S4 sections: one tessera-section per named dissolved group, framing exactly the packed rectangle of its widgets', () => {
+  const c = secConv(THREE_GROUPS, THREE_WIDGETS);
+  assert.deepEqual(
+    sectionsOf(c).map((s) => s.id),
+    ['cvs_g1', 'cvs_g2', 'cvs_g3'],
+  );
+  assert.deepEqual(rectOf(c.byId('cvs_g1')), { col: 0, row: 0, width: 6, height: 2 });
+  assert.deepEqual(
+    rectOf(c.byId('cvs_g2')),
+    { col: 6, row: 0, width: 2, height: 1 },
+    'the widgets, not the group width',
+  );
+  assert.deepEqual(rectOf(c.byId('cvs_g3')), { col: 0, row: 2, width: 12, height: 1 });
+  assert.equal(c.result.report.groupsDissolved, 3);
+  assert.equal(c.result.exitCode, 0);
+});
+
+test('S4 sections: node shape (label = group name, page, region main, canvas position from its first widget, no wires)', () => {
+  const s = secConv(THREE_GROUPS, THREE_WIDGETS).byId('cvs_g1');
+  assert.deepEqual(
+    { ...s, order: undefined },
+    {
+      id: 'cvs_g1',
+      type: 'tessera-section',
+      z: 'z',
+      x: 10,
+      y: 60,
+      name: '',
+      wires: [],
+      page: 'p',
+      label: 'Left',
+      col: 0,
+      row: 0,
+      width: 6,
+      height: 2,
+      order: undefined,
+      region: 'main',
+    },
+  );
+});
+
+test('S4 sections: every section frames exactly its own widgets (membersOf rule), sections never overlap, orders stay unique', async () => {
+  const { membersOf } = await import('../ui/src/lib/members.js');
+  const c = secConv(THREE_GROUPS, THREE_WIDGETS);
+  const widgets = c.result.flows.filter((n) => n.type === 'tessera-text');
+  const items = widgets.map((n) => ({ id: n.id, col: n.col, row: n.row, w: n.width, h: n.height }));
+  const secs = sectionsOf(c);
+  assert.equal(secs.length, 3);
+  const expected = { cvs_g1: ['t1', 't2', 't3'], cvs_g2: ['r1'], cvs_g3: ['b1'] };
+  for (const s of secs) {
+    const members = membersOf(items, { col: s.col, row: s.row, w: s.width, h: s.height }).map((m) => m.id);
+    assert.deepEqual(members.sort(), expected[s.id], s.id);
+    for (const m of widgets.filter((w) => expected[s.id].includes(w.id)))
+      assert.ok(s.order < m.order, `${s.id} under ${m.id}`);
+  }
+  for (const [i, a] of secs.entries()) {
+    for (const b of secs.slice(i + 1)) {
+      const apart =
+        a.col + a.width <= b.col || b.col + b.width <= a.col || a.row + a.height <= b.row || b.row + b.height <= a.row;
+      assert.ok(apart, `${a.id} and ${b.id} overlap`);
+    }
+  }
+  const orders = [...widgets, ...secs].map((n) => n.order).sort((x, y) => x - y);
+  assert.deepEqual(
+    orders,
+    orders.map((_, i) => i),
+  );
+});
+
+test('S4 sections: widget geometry is the same as without the flag (sections only add nodes; orders are renumbered around them)', () => {
+  const plain = secConv(THREE_GROUPS, THREE_WIDGETS, { sections: false });
+  const withSec = secConv(THREE_GROUPS, THREE_WIDGETS);
+  for (const id of ['t1', 't2', 't3', 'r1', 'b1']) {
+    const { order: _a, ...a } = plain.byId(id);
+    const { order: _b, ...b } = withSec.byId(id);
+    assert.deepEqual(b, a, id);
+  }
+  assert.equal(plain.result.flows.length + 3, withSec.result.flows.length);
+});
+
+test('S4 sections: groups without a name, with unconverted widgets or without widgets get none; kept groups stay as before', () => {
+  const c = secConv(
+    [
+      { id: 'a', name: '', width: 6, order: 1 },
+      { id: 'b2', name: '   ', width: 6, order: 2 },
+      { id: 'k', name: 'Kept', width: 6, order: 3 },
+      { id: 'e', name: 'Empty', width: 6, order: 4 },
+      { id: 'n', width: 6, order: 5 },
+      { id: 'ok', name: 'Ok', width: 6, order: 6 },
+    ],
+    [
+      md('ta', 'a'),
+      md('tb', 'b2'),
+      md('tk', 'k'),
+      { id: 'au', type: 'ui-audio', g: 'k' },
+      md('tn', 'n'),
+      md('tok', 'ok'),
+    ],
+  );
+  assert.deepEqual(
+    sectionsOf(c).map((s) => s.id),
+    ['cvs_ok'],
+  );
+  assert.equal(c.byId('k').type, 'ui-group', 'the kept group is untouched');
+  assert.equal(c.byId('tk').type, 'tessera-text', 'its converted widget is still packed');
+  assert.equal(c.result.exitCode, 2);
+});
+
+test('S4 sections: hidden group title → a section without a label (D2 showTitle/disp, D1 disp); the frame still groups', () => {
+  const c = secConv(
+    [
+      { id: 'a', name: 'A', width: 6, order: 1, showTitle: false },
+      { id: 'b2', name: 'B', width: 6, order: 2, disp: 'false' },
+      { id: 'c2', name: 'C', width: 6, order: 3, showTitle: true },
+    ],
+    [md('ta', 'a'), md('tb', 'b2'), md('tc', 'c2')],
+  );
+  assert.deepEqual(
+    ['cvs_a', 'cvs_b2', 'cvs_c2'].map((id) => c.byId(id).label),
+    ['', '', 'C'],
+  );
+  const d1 = convFlow1(
+    [
+      { id: 'b', type: 'ui_base', site: { name: 'B' } },
+      { id: 'p', type: 'ui_tab', name: 'P', order: 1 },
+      { id: 'g1', type: 'ui_group', name: 'Motors', tab: 'p', width: 6, order: 1, disp: true },
+      { id: 'g2', type: 'ui_group', name: 'Quiet', tab: 'p', width: 6, order: 2, disp: false },
+      { id: 'g3', type: 'ui_group', name: '', tab: 'p', width: 6, order: 3 },
+      { id: 'x1', type: 'ui_text', z: 'z', group: 'g1', width: 6, x: 5, y: 6, wires: [] },
+      { id: 'x2', type: 'ui_text', z: 'z', group: 'g2', width: 6, x: 5, y: 6, wires: [] },
+      { id: 'x3', type: 'ui_text', z: 'z', group: 'g3', width: 6, x: 5, y: 6, wires: [] },
+    ],
+    { from: 'd1', sections: true },
+  );
+  assert.deepEqual(
+    d1.result.flows.filter((n) => n.type === 'tessera-section').map((n) => [n.id, n.label, n.col, n.width]),
+    [
+      ['cvs_g1', 'Motors', 0, 6],
+      ['cvs_g2', '', 6, 6],
+    ],
+  );
+});
+
+test('S4 sections: report line per section, a count in the Markdown, ids stay unique, other pages get their own', () => {
+  const flow = secFlow(THREE_GROUPS, THREE_WIDGETS);
+  flow.push({ id: 'cvs_g1', type: 'inject', z: 'z' }); // takes the deterministic id
+  flow.push(
+    { id: 'p2', type: 'ui-page', name: 'P2', path: 'p2', order: 2 },
+    { id: 'g9', type: 'ui-group', page: 'p2', name: 'Second', width: 6 },
+    { ...md('s1', 'g9', 6), z: 'z' },
+  );
+  const c = wrap(convert(flow, { from: 'd2', sections: true }));
+  assert.equal(c.byId('cvs_g1').type, 'inject', 'the existing node keeps its id');
+  const ids = sectionsOf(c).map((s) => s.id);
+  assert.deepEqual(ids, ['cvs_g1_2', 'cvs_g2', 'cvs_g3', 'cvs_g9']);
+  assert.equal(c.byId('cvs_g9').page, 'p2');
+  assert.deepEqual(
+    c.result.report.nodes.find((n) => n.id === 'cvs_g1_2'),
+    {
+      id: 'cvs_g1_2',
+      type: 'tessera-section',
+      action: 'generated',
+      reason: 'section for group "Left" (g1)',
+    },
+  );
+  assert.equal(c.result.report.nodes.filter((n) => n.type === 'tessera-section').length, 4);
+  assert.match(buildReportMarkdown(c.result.report), /- Sections generated: 4/);
+});
+
+test('S4 sections: off by default and with sections:false the output is the same, and no section or report line appears', () => {
+  for (const name of ['d1-minimal.json', 'd2-minimal.json', 'd1-real.json', 'd2-real.json']) {
+    const flow = loadFixture(name);
+    const plain = convert(flow);
+    assert.deepEqual(convert(flow, { sections: false }), plain, name);
+    assert.ok(!plain.flows.some((n) => n.type === 'tessera-section'), name);
+    assert.ok(!plain.report.nodes.some((n) => n.action === 'generated'), name);
+    assert.doesNotMatch(buildReportMarkdown(plain.report), /Sections generated/);
+    const on = convert(flow, { sections: true });
+    assert.equal(on.exitCode, plain.exitCode, name);
+    assert.equal(on.report.converted, plain.report.converted, name);
+    if (name.includes('minimal'))
+      assert.ok(
+        on.flows.some((n) => n.type === 'tessera-section'),
+        name,
+      );
+  }
+});
+
+test('S4 CLI --sections: a boolean flag (no value, any position) adds the sections; the other options still need a value', () => {
+  const input = path.join(FIXTURES, 'd2-minimal.json');
+  const parse = (r) => JSON.parse(r.stdout);
+  const plain = run(input);
+  assert.ok(!parse(plain).some((n) => n.type === 'tessera-section'));
+  for (const args of [
+    ['--sections', input],
+    [input, '--sections'],
+    ['--from', 'd2', '--sections', input],
+  ]) {
+    const r = run(...args);
+    assert.equal(r.status, plain.status, args.join(' '));
+    const secs = parse(r).filter((n) => n.type === 'tessera-section');
+    assert.ok(secs.length > 0, args.join(' '));
+    assert.match(r.stderr, /sections: \d+/);
+  }
+  assert.doesNotMatch(plain.stderr, /sections:/);
+  assert.deepEqual(
+    parse(run('--sections', input)).filter((n) => n.type !== 'tessera-section' && n.type !== 'comment').length,
+    parse(plain).filter((n) => n.type !== 'comment').length,
+  );
+});
+
+test('S4 CLI: options other than --sections keep their value rule and errors; --help documents --sections', () => {
+  const input = path.join(FIXTURES, 'd2-minimal.json');
+  for (const opt of ['--out', '--from', '--report', '--path', '--title']) {
+    const r = run(input, opt);
+    assert.equal(r.status, 1, opt);
+    assert.match(r.stderr, new RegExp(`tessera-flows-convert: ${opt} needs a value\n`), opt);
+  }
+  const r = run('--sections', '--bogus', input);
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /unknown option --bogus/);
+  const help = run('--help');
+  assert.equal(help.status, 0);
+  assert.match(help.stdout, /--sections\s+add a tessera-section for each named group/);
+});
+
+test('S4 mixed (D-2): the exit-1 message keeps its text and says a mixed flow converts once per dialect; usage mentions it', () => {
+  const result = convert(loadFixture('mixed.json'));
+  assert.equal(result.exitCode, 1);
+  assert.ok(
+    result.error.startsWith('mixed Dashboard 1 and 2 nodes found; specify --from d1 or --from d2'),
+    'the old text stays as the prefix',
+  );
+  assert.match(
+    result.error,
+    /a mixed flow can be converted once per dialect: run it with --from d1 and again with --from d2/,
+  );
+  const r = run(path.join(FIXTURES, 'mixed.json'));
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /once per dialect/);
+  assert.match(run('--help').stdout, /once per dialect/);
+});
