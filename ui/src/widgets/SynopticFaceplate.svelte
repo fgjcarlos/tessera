@@ -11,6 +11,7 @@
   import { alarmTime } from '../lib/alarms.js';
   import { HISTORY_SPAN } from '../lib/samples.js';
   import EquipmentTrend from '../lib/EquipmentTrend.svelte';
+  import { t } from '../lib/i18n.js';
 
   /** `it` is the diagram item; `hist` the plain `{ tag: [[t, v]] }` Synoptic keeps, `now` (below) says it changed. */
   let { w, it, hist, onclose } = $props();
@@ -87,18 +88,18 @@
         <h2 id="sfp-t-{w.id}-{it.id}">{m.title}</h2>
         <p>
           <span class="st" data-kind={m.state.kind}>{m.state.text}</span>
-          {#if e?.level}<span class="bd" title="Escalation level">L{e.level}</span>{/if}
-          {#if e?.firstOut}<span class="bd" title="First alarm of its group's burst">First-out</span>{/if}
+          {#if e?.level}<span class="bd" title={t('Escalation level')}>L{e.level}</span>{/if}
+          {#if e?.firstOut}<span class="bd" title={t("First alarm of its group's burst")}>{t('First-out')}</span>{/if}
           · {m.sub}
         </p>
       </div>
-      <button class="x" type="button" aria-label="Close faceplate" onclick={onclose}>
+      <button class="x" type="button" aria-label={t('Close faceplate')} onclick={onclose}>
         <Icon name="x" size={16} />
       </button>
     </header>
 
     {#if m.trend}
-      <section class="pv" aria-label="Trend of {m.trend.label}">
+      <section class="pv" aria-label={t('Trend of {name}', { name: m.trend.label })}>
         <div class="lab">{m.trend.label}</div>
         <EquipmentTrend
           samples={m.trend.samples}
@@ -108,42 +109,45 @@
           height={84}
           color="var(--accent)"
         />
-        <p class="cap">Since this page opened · kept in this browser, a reload starts it again</p>
+        <p class="cap">{t('Since this page opened · kept in this browser, a reload starts it again')}</p>
       </section>
     {/if}
 
     {#if e?.shelved}
-      <section class="shv" aria-label="Shelved">
+      <section class="shv" aria-label={t('Shelved')}>
         {#each [...new Map(e.list.map((a) => [a.id, a])).values()].filter((a) => a.shelved) as a (a.id)}
           <p>
-            <b>Shelved</b> by {a.shelved.user ?? 'nobody'}{a.shelved.until
-              ? ` until ${alarmTime(a.shelved.until)}`
-              : ' with no end time'}{a.shelved.reason ? ` · ${a.shelved.reason}` : ''}
+            <b>{t('Shelved')}</b>
+            {t('by {user}', { user: a.shelved.user ?? t('nobody') })}
+            {a.shelved.until ? t('until {time}', { time: alarmTime(a.shelved.until) }) : t('with no end time')}{a
+              .shelved.reason
+              ? ` · ${a.shelved.reason}`
+              : ''}
             <small>{a.id}</small>
           </p>
         {/each}
       </section>
     {/if}
 
-    <section class="sg" aria-label="Values">
+    <section class="sg" aria-label={t('Values')}>
       {#each m.rows as r (r.label)}
         <div class="s">
           <div class="sn">
             <b>{r.label}</b>
             <small>{r.tag}</small>
           </div>
-          <b class="sv" class:dim={r.kind}>{r.text}{r.kind === 'stale' ? ' (stale)' : ''}</b>
+          <b class="sv" class:dim={r.kind}>{r.text}{r.kind === 'stale' ? ` (${t('stale')})` : ''}</b>
         </div>
       {:else}
-        <p class="ro">No tags bound to this symbol.</p>
+        <p class="ro">{t('No tags bound to this symbol.')}</p>
       {/each}
     </section>
 
     <footer>
       {#if !m.commands.length}
-        <p class="ro">Read-only: no command for this symbol.</p>
+        <p class="ro">{t('Read-only: no command for this symbol.')}</p>
       {:else if ask}
-        <form class="cf" aria-label="Confirm {ask.b.label}" onsubmit={send}>
+        <form class="cf" aria-label="{t('Confirm')}: {ask.b.label}" onsubmit={send}>
           <p>{it.cmd.confirm || `${ask.b.label} ${m.title}?`}</p>
           {#if ask.b.ask}
             <input
@@ -151,17 +155,17 @@
               step="any"
               min={ask.b.ask.min}
               max={ask.b.ask.max}
-              aria-label="Value"
+              aria-label={t('Value')}
               aria-invalid={!okAsk}
               bind:value={ask.v}
               bind:this={field}
             />
           {/if}
-          <button type="button" class="ghost" onclick={() => (ask = null)}>Cancel</button>
-          <button class="go" disabled={!okAsk}>{ask.b.ask ? 'Send' : ask.b.label}</button>
+          <button type="button" class="ghost" onclick={() => (ask = null)}>{t('Cancel')}</button>
+          <button class="go" disabled={!okAsk}>{ask.b.ask ? t('Send') : ask.b.label}</button>
         </form>
       {:else}
-        <div class="cmd" role="group" aria-label="Commands">
+        <div class="cmd" role="group" aria-label={t('Commands')}>
           {#each m.commands as b, i (b.label)}
             <button type="button" class={i ? 'ghost' : 'go'} disabled={b.disabled} onclick={() => pick(b)}>
               {b.label}…

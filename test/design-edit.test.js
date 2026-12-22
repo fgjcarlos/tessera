@@ -347,13 +347,17 @@ test('the builder drafts, sends and the editor reports every style key; the brid
     'applyLayout writes every grid key',
   );
   for (const k of B.DESIGN_KEYS) assert.match(state, new RegExp(`\\b${k}\\b`), `appState reports ${k}`);
+  assert.match(appKeys, /'lang'/, 'the builder sends the language (#98)');
+  assert.match(state, /\blang: cleanLang\(n\.lang\)/, 'appState reports it');
+  assert.match(html, /cleanLang \} = window\.TesseraEditor\.rules;/, 'the bridge script has its own scope');
+  assert.match(html, /n\.lang = cleanLang\(apps\[id\]\.lang\)/, 'applyLayout writes it');
   const applying = html.match(/const BRAND_APPLY = \[([^\]]+)\]/)[1];
   for (const k of B.DESIGN_KEYS) assert.match(applying, new RegExp(`'${k}'`), `applyLayout takes ${k}`);
   const bridge = (s) => Number(s.match(/BRIDGE = (\d+);/)[1]);
   assert.equal(bridge(layout), bridge(html), 'both ends have the same BRIDGE');
   assert.ok(
-    bridge(html) >= 38,
-    'BRIDGE bumped for the card keys (#385, #386): a stale editor tab would drop them silently',
+    bridge(html) >= 39,
+    'BRIDGE bumped for the card keys (#385, #386) and the language (#98): a stale editor tab would drop them silently',
   );
 });
 

@@ -19,6 +19,7 @@
   } from '../lib/grid.js';
   import { presetOf } from '../lib/grid-convert.js';
   import { TEMPLATES, NAV_STYLES, thumbRects as thumb } from '../lib/regions.js';
+  import { LANGS } from '../lib/rules.js';
   import { TABS, settingsChanges, tabCounts, describedBy, changedId } from '../lib/settings-tabs.js';
   import { settings } from '../builder/settings-request.svelte.js';
   import ChangedDot from '../builder/ChangedDot.svelte';
@@ -336,6 +337,21 @@
       </div>
     </div>
     <BrandingPanel part="accent" {changed} />
+    <label class="row">
+      <span class="lab">Language<ChangedDot on={changed.has('lang')} field="lang" /></span>
+      <span class="ctl">
+        <select
+          class="num-input dev-select"
+          aria-label="Language"
+          aria-describedby={describedBy(changed, 'lang')}
+          value={layout.appDraft[ui.app.id]?.lang ?? ui.app.lang ?? ''}
+          disabled={noApp}
+          onchange={(e) => changeApp(ui.app.id, { lang: e.currentTarget.value })}
+        >
+          {#each LANGS as l (l.id)}<option value={l.id}>{l.label}</option>{/each}
+        </select>
+      </span>
+    </label>
     {@render sec('Branding', 'Dashboard')}
     <BrandingPanel part="branding" {changed} />
     {@render sec('Style', 'Dashboard')}

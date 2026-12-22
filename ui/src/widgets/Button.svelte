@@ -1,6 +1,7 @@
 <script>
   import { emit } from '../lib/store.svelte.js';
   import Icon from '../lib/Icon.svelte';
+  import { t } from '../lib/i18n.js';
 
   let { w } = $props();
   const p = $derived(w.props);
@@ -44,7 +45,9 @@
     <div class="flex w-full flex-col gap-(--gap)">
       <p class="truncate text-center text-[13px] text-muted">{p.confirm}</p>
       <div class="grid grid-cols-2 gap-(--gap)">
-        <button class="btn v-outline s-sm" style:--c="var(--fg)" onclick={() => (confirming = false)}>Cancel</button>
+        <button class="btn v-outline s-sm" style:--c="var(--fg)" onclick={() => (confirming = false)}>
+          {t('Cancel')}
+        </button>
         <button
           class="btn v-solid s-sm"
           style:--c={palette[color]?.[0]}
@@ -54,7 +57,7 @@
             fire();
           }}
         >
-          Confirm
+          {t('Confirm')}
         </button>
       </div>
     </div>

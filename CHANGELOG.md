@@ -5,6 +5,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Added
+
+- **The dashboard in Spanish and Brazilian Portuguese** (#98): its own texts, validation errors and screen reader names, with numbers and dates to match. Each browser gets its language; **Language** in the `tessera-base` node or in *Dashboard settings → Appearance* fixes one for every screen. A browser in English downloads no translation. **A browser in Spanish or Portuguese changes language with this version**: set *Language* to English to keep it as it was. The texts of your flow are never translated, and the builder, the synoptic editor and the Node-RED dialogs are still in English. See [Language](https://fgjcarlos.github.io/tessera/concepts/language/).
+  - `init` carries `app.lang` and `catalog.json` lists `lang` and `languages` (additive, schema 1). The builder ↔ editor bridge is now version 39: an editor tab open before the upgrade asks to reload.
+
+### Changed
+
+- The date of an alarm from another day uses the browser's month names; it was always in English.
+
 ## [0.15.0] - 2026-12-22
 
 **A dashboard that everyone can read and use.** Text and colours reach WCAG AA contrast in both themes, a screen reader announces new alarms and reads the values, and a whole page, synoptic included, can be built without a mouse. Every widget can also have its own card look, which a flow can change live.

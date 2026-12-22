@@ -22,14 +22,15 @@
   }
 
   // Chunks of their own, each requested by the first thing that needs it: the state signature B · Rail (#113, S10: an item
-  // with an alarm, locked…), the faceplate of a symbol (S4: the first click, hover or focus, so it is there by then) and an
-  // imported SVG with bound elements (#115)
+  // with an alarm, locked…), the faceplate of a symbol (S4: the first click, hover or focus, so it is there by then), the
+  // confirmation of a command and an imported SVG with bound elements (#115)
   const lazy = (load) => {
     let chunk;
     return () => (chunk ??= load().then((m) => m.default));
   };
   const loadSig = lazy(() => import('./SynopticSignature.svelte'));
   const loadFp = lazy(() => import('./SynopticFaceplate.svelte'));
+  const loadAsk = lazy(() => import('./SynopticAsk.svelte'));
   const loadSvg = lazy(() => import('./SynopticSvg.svelte'));
 
   const mediaUrl = (src) => `${base()}media/${encodeURIComponent(src.slice(6))}`;
@@ -68,7 +69,7 @@
       p.a += (k * k * (p.to - p.v) - 2 * k * p.a) * dt;
       p.v += p.a * dt;
       if (Math.abs(p.to - p.v) < 0.002 && Math.abs(p.a) < 0.01) ((p.v = p.to), (p.a = 0));
-      p.ph += p.v * p.rate * dt;
+      p.ph += p.v * (p.spin ? 300 : 30) * dt;
       show(p);
       if (!p.v && !p.to) live.delete(p);
     }
@@ -83,7 +84,6 @@
         el,
         spin: part === 'rotor',
         fade: part === 'flow',
-        rate: part === 'rotor' ? 300 : 30,
         to: 0,
         v: 0,
         a: 0,
@@ -110,6 +110,7 @@
   import { frame } from '../lib/synoptic-bounds.js';
   import MediaFrame from '../lib/MediaFrame.svelte';
   import Icon from '../lib/Icon.svelte';
+  import { t } from '../lib/i18n.js';
 
   let { w } = $props();
   const p = $derived(w.props);
@@ -124,7 +125,7 @@
     let live = true;
     loadDiagram(url).then(
       (x) => live && ((fetched = x), (failed = '')),
-      (e) => live && (failed = `Couldn't load the diagram (${e.message}).`),
+      (e) => live && (failed = t("Couldn't load the diagram ({error}).", { error: e.message })),
     );
     return () => (live = false);
   });
@@ -282,38 +283,37 @@
       }
       view = { ...view, x: view.x + (e.clientX - old[0]) / s, y: view.y + (e.clientY - old[1]) / s };
     } else if (now.length === 2) {
-      const dist = ([a, b]) => Math.hypot(a[0] - b[0], a[1] - b[1]);
-      const mid = ([a, b]) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-      const [m0, m1] = [mid(before), mid(now)];
-      zoomAt(m1[0], m1[1], dist(now) / (dist(before) || 1));
-      view = { ...view, x: view.x + (m1[0] - m0[0]) / s, y: view.y + (m1[1] - m0[1]) / s };
+      // the middle of the two fingers and how far apart they are
+      const pinch = ([a, b]) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, Math.hypot(a[0] - b[0], a[1] - b[1])];
+      const [x0, y0, d0] = pinch(before);
+      const [x1, y1, d1] = pinch(now);
+      zoomAt(x1, y1, d1 / (d0 || 1));
+      view = { ...view, x: view.x + (x1 - x0) / s, y: view.y + (y1 - y0) / s };
     }
   }
   const up = (e) => ptrs.delete(e.pointerId);
 
   // --------------------------------------------------------- commands (§4): the runtime looks the item up and decides
-  let ask = $state(null); // { it, v }: the confirmation, and the number to ask for
-  const okAsk = $derived(
-    !ask?.it.cmd.ask ||
-      (Number.isFinite(ask.v) &&
-        (ask.it.cmd.min === undefined || ask.v >= ask.it.cmd.min) &&
-        (ask.it.cmd.max === undefined || ask.v <= ask.it.cmd.max)),
-  );
+  let Ask = $state();
+  let ask = $state(null); // the item whose command waits for the confirmation, or for its number
+  const asks = (c) => c?.confirm || c?.ask;
+  // ready before the first click: a command must not wait for a chunk
+  $effect(() => {
+    if (!Ask && items.some((it) => asks(it.cmd))) loadAsk().then((c) => (Ask = c));
+  });
   function run(it) {
     const c = it.cmd;
     if (moved || !c) return;
     if (c.action === 'goto') {
       const pg = ui.pages.find((x) => x.path === c.page || x.id === c.page);
       location.hash = `#/${pg?.path ?? c.page}`;
-    } else if (c.confirm || c.ask) ask = { it, v: null };
+    } else if (asks(c)) ask = it;
     else emit(w.id, 'command', { item: it.id });
   }
-  function submit(e) {
-    e.preventDefault();
-    if (!okAsk) return;
-    const { it, v } = ask;
+  function send(v) {
+    const { id, cmd } = ask;
     ask = null;
-    emit(w.id, 'command', it.cmd.ask ? { item: it.id, value: v } : { item: it.id });
+    emit(w.id, 'command', cmd.ask ? { item: id, value: v } : { item: id });
   }
   const key = (e, it) => {
     if (e.key === 'Enter' || e.key === ' ') {
@@ -321,7 +321,6 @@
       act(it, e);
     }
   };
-  const focus = (n, on = true) => on && n.focus();
 
   // --------------------------------------------------------- faceplate (S4)
   let Fp = $state();
@@ -349,7 +348,7 @@
     data-hmi={cv.theme === 'isa101' ? 'isa101' : 'classic'}
     style="--hatch: url(#sy-h-{w.id})"
     role="group"
-    aria-label={p.label || 'Synoptic'}
+    aria-label={p.label || t('Synoptic')}
   >
     {#if p.error || failed}
       <p class="sy-msg" role="alert">{p.error || failed}</p>
@@ -406,7 +405,11 @@
               transform={xf(it)}
               role={k === 'none' ? undefined : 'button'}
               tabindex={k === 'none' ? undefined : 0}
-              aria-label={k === 'none' ? undefined : k === 'page' ? `Go to ${linkOf(it, ui.pages).title}` : name(it)}
+              aria-label={k === 'none'
+                ? undefined
+                : k === 'page'
+                  ? t('Go to {page}', { page: linkOf(it, ui.pages).title })
+                  : name(it)}
               aria-haspopup={k === 'faceplate' ? 'dialog' : undefined}
               onclick={k === 'none' ? undefined : (e) => act(it, e)}
               onkeydown={k === 'none' ? undefined : (e) => key(e, it)}
@@ -475,39 +478,18 @@
       </svg>
       {#if p.zoom}
         <div class="sy-zoom">
-          <button type="button" aria-label="Zoom in" onclick={() => zoomBy(1.4)}><Icon name="plus" size={14} /></button>
-          <button type="button" aria-label="Zoom out" onclick={() => zoomBy(1 / 1.4)}>
+          <button type="button" aria-label={t('Zoom in')} onclick={() => zoomBy(1.4)}>
+            <Icon name="plus" size={14} />
+          </button>
+          <button type="button" aria-label={t('Zoom out')} onclick={() => zoomBy(1 / 1.4)}>
             <Icon name="minus" size={14} />
           </button>
-          <button type="button" aria-label="Fit to tile" onclick={fit}><Icon name="maximize" size={14} /></button>
+          <button type="button" aria-label={t('Fit to tile')} onclick={fit}><Icon name="maximize" size={14} /></button>
         </div>
       {/if}
     {/if}
     {#if fp && Fp}<Fp {w} it={fp} {hist} onclose={shut} />{/if}
-    {#if ask}
-      <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-      <form class="sy-ask" onsubmit={submit} onkeydown={(e) => e.key === 'Escape' && (ask = null)}>
-        <div class="tile sy-dlg" role="alertdialog" aria-label={ask.it.cmd.confirm || name(ask.it)}>
-          <p>{ask.it.cmd.confirm || name(ask.it)}</p>
-          {#if ask.it.cmd.ask}
-            <input
-              type="number"
-              step="any"
-              min={ask.it.cmd.min}
-              max={ask.it.cmd.max}
-              aria-label="Value"
-              aria-invalid={!okAsk}
-              bind:value={ask.v}
-              use:focus
-            />
-          {/if}
-          <div>
-            <button type="button" onclick={() => (ask = null)}>Cancel</button>
-            <button class="go" disabled={!okAsk} use:focus={!ask.it.cmd.ask}>Confirm</button>
-          </div>
-        </div>
-      </form>
-    {/if}
+    {#if ask && Ask}<Ask it={ask} label={name(ask)} onsend={send} onclose={() => (ask = null)} />{/if}
   </div>
 </MediaFrame>
 
@@ -744,53 +726,5 @@
   .sy-zoom button:hover {
     background: var(--surface-3);
     color: var(--fg);
-  }
-
-  .sy-ask {
-    position: absolute;
-    inset: 0;
-    display: grid;
-    place-items: center;
-    background: color-mix(in srgb, var(--bg) 70%, transparent);
-  }
-  .sy-dlg {
-    display: flex;
-    flex-direction: column;
-    gap: var(--gap);
-    min-width: 200px;
-    max-width: 90%;
-    padding: var(--pad);
-    font-size: 13px;
-  }
-  .sy-dlg input {
-    height: var(--ctl-h);
-    padding: 0 10px;
-    border: 1px solid var(--line-strong);
-    border-radius: var(--r-8);
-    background: var(--surface-2);
-    color: var(--fg);
-  }
-  .sy-dlg input[aria-invalid='true'] {
-    border-color: var(--alarm);
-  }
-  .sy-dlg div {
-    display: flex;
-    justify-content: flex-end;
-    gap: var(--gap);
-  }
-  .sy-dlg button {
-    height: calc(2rem * var(--ctl-k));
-    padding: 0 12px;
-    border: 1px solid var(--line-strong);
-    border-radius: var(--r-8);
-    font-weight: 550;
-  }
-  .sy-dlg .go {
-    border-color: transparent;
-    background: var(--accent);
-    color: var(--accent-fg);
-  }
-  .sy-dlg .go:disabled {
-    opacity: 0.45;
   }
 </style>

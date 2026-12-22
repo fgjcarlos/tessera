@@ -4,6 +4,7 @@
   // (optional) are buttons for the end of the title bar, which then shows even
   // without a title.
   import Icon from './Icon.svelte';
+  import { t } from './i18n.js';
 
   let { label = '', icon = '', live = null, actions = undefined, children } = $props();
 </script>
@@ -14,8 +15,8 @@
       {#if icon}<Icon name={icon} size={15} class="shrink-0 text-muted" />{/if}
       <span class="title" data-inline="label">{label}</span>
       {#if live !== null}
-        <span class="live" class:on={live} title={live ? 'Live' : 'Not connected'}>
-          <span class="dot"></span>{live ? 'Live' : 'Offline'}
+        <span class="live" class:on={live} title={t(live ? 'Live' : 'Not connected')}>
+          <span class="dot"></span>{t(live ? 'Live' : 'Offline')}
         </span>
       {/if}
       {@render actions?.()}

@@ -22,6 +22,7 @@ const TAB = {
   theme: 'appearance',
   accent: 'appearance',
   title: 'appearance',
+  lang: 'appearance', // of the interface (#98)
   shortName: 'appearance',
   logo: 'appearance',
   logoDark: 'appearance',

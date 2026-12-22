@@ -45,6 +45,7 @@ export default defineConfig({
             { label: 'Layout', slug: 'concepts/layout' },
             { label: 'Theming', slug: 'concepts/theming' },
             { label: 'Accessibility', slug: 'concepts/accessibility' },
+            { label: 'Language', slug: 'concepts/language' },
             { label: 'What Tessera is not', slug: 'what-tessera-is-not' },
           ],
         },

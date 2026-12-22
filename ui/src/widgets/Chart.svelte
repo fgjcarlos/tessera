@@ -14,6 +14,7 @@
   import Icon from '../lib/Icon.svelte';
   import { resolved, theme } from '../lib/theme.svelte.js';
   import { fmt } from '../lib/format.js';
+  import { t, locale } from '../lib/i18n.js';
   import { RANGES, axisKind, customRange, mergeHistory, loadHistory } from '../lib/chart-history.js'; // #268: with this chunk, never in the core
 
   let { w } = $props();
@@ -22,8 +23,8 @@
   let latest = $state({}); // name -> last value (or value under cursor)
   let hovering = $state(false);
 
-  const timeFmt = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-  const dayFmt = new Intl.DateTimeFormat(undefined, {
+  const timeFmt = new Intl.DateTimeFormat(locale(), { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  const dayFmt = new Intl.DateTimeFormat(locale(), {
     month: 'short',
     day: 'numeric',
     hour: '2-digit',
@@ -72,7 +73,7 @@
   const local = (ms) => new Date(ms - new Date(ms).getTimezoneOffset() * 60000).toISOString().slice(0, 16);
   // #97: what a screen reader gets for the canvas: the series with their last value
   const summary = $derived(
-    `${w.props.label || 'Chart'}: ${names.map((n) => (latest[n] == null ? `${n} no data` : `${n} ${fmt(latest[n], 1)} ${w.props.unit ?? ''}`.trim())).join(', ') || 'no data'}`,
+    `${w.props.label || t('Chart')}: ${names.map((n) => (latest[n] == null ? `${n} ${t('no data')}` : `${n} ${fmt(latest[n], 1)} ${w.props.unit ?? ''}`.trim())).join(', ') || t('no data')}`,
   );
   const presets = Object.keys(RANGES);
   function pickPreset(r) {
@@ -316,7 +317,7 @@
     <div class="flex flex-wrap items-center gap-x-4 gap-y-1">
       {#if bound}
         <!-- #268: the range of this browser: four presets and a custom one; the choice is not stored nor sent to the flow -->
-        <div class="flex items-center" role="group" aria-label="Time range">
+        <div class="flex items-center" role="group" aria-label={t('Time range')}>
           {#each presets as r (r)}
             <button
               type="button"
@@ -338,7 +339,7 @@
             data-fs
             onclick={toggleCustom}
           >
-            <span>Custom</span>
+            <span>{t('Custom')}</span>
           </button>
         </div>
         {#if badRange || hint}
@@ -357,10 +358,12 @@
         <button
           type="button"
           class="csv-export-btn failed"
-          aria-label={exportError === 'load' ? 'Export failed — reload the page' : 'Export failed — try again'}
-          title={exportError === 'load'
-            ? 'The export helper did not load. Reload the page to try again.'
-            : 'The export failed. Click to try again.'}
+          aria-label={t(exportError === 'load' ? 'Export failed — reload the page' : 'Export failed — try again')}
+          title={t(
+            exportError === 'load'
+              ? 'The export helper did not load. Reload the page to try again.'
+              : 'The export failed. Click to try again.',
+          )}
           data-fs
           onclick={exportError === 'load' ? () => location.reload() : exportCsv}
         >
@@ -371,8 +374,8 @@
         <button
           type="button"
           class="csv-export-btn"
-          aria-label="Export as CSV"
-          title="Export as CSV"
+          aria-label={t('Export as CSV')}
+          title={t('Export as CSV')}
           data-fs
           onclick={exportCsv}
         >
@@ -384,10 +387,10 @@
   {#if bound && customOpen}
     <div class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
       <label class="flex items-center gap-1.5">
-        From <input type="datetime-local" class="rg-input" bind:value={cf} onchange={applyCustom} />
+        {t('From')} <input type="datetime-local" class="rg-input" bind:value={cf} onchange={applyCustom} />
       </label>
       <label class="flex items-center gap-1.5">
-        To <input type="datetime-local" class="rg-input" bind:value={ct} onchange={applyCustom} />
+        {t('To')} <input type="datetime-local" class="rg-input" bind:value={ct} onchange={applyCustom} />
       </label>
     </div>
   {/if}

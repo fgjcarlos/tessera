@@ -9,6 +9,7 @@
   import MediaFrame from '../lib/MediaFrame.svelte';
   import Icon from '../lib/Icon.svelte';
   import { bust, cameraKind, backoff } from '../lib/media.js';
+  import { t } from '../lib/i18n.js';
 
   let { w } = $props();
   const p = $derived(w.props);
@@ -149,8 +150,8 @@
     type="button"
     class="power"
     aria-pressed={!off}
-    aria-label={off ? 'Turn camera on' : 'Turn camera off'}
-    title={off ? 'Turn camera on' : 'Turn camera off'}
+    aria-label={t(off ? 'Turn camera on' : 'Turn camera off')}
+    title={t(off ? 'Turn camera on' : 'Turn camera off')}
     onclick={toggle}
   >
     <Icon name="power" size={15} />
@@ -164,16 +165,16 @@
   actions={src && p.showPower !== false ? power : undefined}
 >
   {#if !src}
-    <div class="none"><Icon name="video-off" size={22} /><span>No camera URL</span></div>
+    <div class="none"><Icon name="video-off" size={22} /><span>{t('No camera URL')}</span></div>
   {:else if off}
-    <div class="none"><Icon name="video-off" size={22} /><span>Camera off</span></div>
+    <div class="none"><Icon name="video-off" size={22} /><span>{t('Camera off')}</span></div>
   {:else if hidden}
-    <div class="none"><Icon name="pause" size={22} /><span>Paused</span></div>
+    <div class="none"><Icon name="pause" size={22} /><span>{t('Paused')}</span></div>
   {:else if kind === 'mjpeg'}
     {#key stamp}
       <img
         src={bust(src, stamp)}
-        alt={p.label || 'Camera'}
+        alt={p.label || t('Camera')}
         style:object-fit={p.fit || 'contain'}
         style:visibility={!live && attempt > 0 ? 'hidden' : null}
         onload={ok}
@@ -188,7 +189,7 @@
     <div class="none over" aria-hidden="true"><Icon name="video-off" size={22} /></div>
     <div class="status" role="status">
       <Icon name="refresh-cw" size={14} class={retryIn ? '' : 'spin'} />
-      {retryIn ? `No signal · retrying in ${retryIn} s` : 'Reconnecting…'}
+      {retryIn ? t('No signal · retrying in {n} s', { n: retryIn }) : t('Reconnecting…')}
     </div>
   {/if}
 </MediaFrame>

@@ -75,13 +75,14 @@ const APP_KEYS = [
   'tabletCols',
   'phoneCols',
   'gap', // between widgets (#385): drafted and applied with the grid, no brand rule
+  'lang', // of the interface (#98)
   ...BRAND_KEYS, // branding (#93)
   ...DESIGN_KEYS, // font, density, corner radius (#165), card (#385)
   'userTemplates',
 ];
 const hasWindow = typeof window !== 'undefined';
 // Must match BRIDGE in nodes/tessera.html (see the note there).
-export const BRIDGE = 38;
+export const BRIDGE = 39;
 const clone = (v) => JSON.parse(JSON.stringify(v));
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -180,6 +181,7 @@ const pickApp = (a) => ({
   ...gridOf(a),
   tabletCols: Number(a.tabletCols) || 0,
   phoneCols: Number(a.phoneCols) || 4,
+  lang: a.lang ?? '',
 });
 const SNAP = ['draft', 'pageDraft', 'appDraft', 'cfgDraft', 'created', 'deleted', 'createdPages', 'deletedPages'];
 const snapshot = () => Object.fromEntries(SNAP.map((k) => [k, clone(layout[k])]));

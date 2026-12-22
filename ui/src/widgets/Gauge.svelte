@@ -1,6 +1,7 @@
 <script>
   import { Tween } from 'svelte/motion';
   import { cubicOut } from 'svelte/easing';
+  import { t } from '../lib/i18n.js';
   import { fmt, level, levelColor } from '../lib/format.js';
 
   let { w } = $props();
@@ -25,9 +26,9 @@
     return `M${x0},${y0}A${r},${r} 0 ${a1 - a0 > 180 ? 1 : 0} 1 ${x1},${y1}`;
   }
 
-  const t = new Tween(0, { duration: 500, easing: cubicOut });
+  const tw = new Tween(0, { duration: 500, easing: cubicOut });
   $effect(() => {
-    t.target = has ? frac(v) : 0;
+    tw.target = has ? frac(v) : 0;
   });
 
   const zones = $derived.by(() => {
@@ -47,7 +48,7 @@
         style:color={levelColor[lvl]}
         style:background="color-mix(in srgb, {levelColor[lvl]} 15%, transparent)"
       >
-        {lvl}
+        {t(lvl)}
       </span>
     {/if}
   </div>
@@ -71,7 +72,7 @@
       {/each}
       {#if has}
         <path
-          d={arc(A0, ang(t.current))}
+          d={arc(A0, ang(tw.current))}
           fill="none"
           stroke={levelColor[lvl]}
           stroke-width="12"

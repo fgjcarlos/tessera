@@ -2,6 +2,7 @@
 // Pure functions: the card and the faceplate only draw what these return. Each signal has its own tag, else `<prefix>/<Signal>` (`tagFor`);
 // nodes/hmi.js keeps the same names (test/runtime.test.js checks both lists agree).
 import { fmt } from './format.js';
+import { t } from './i18n.js';
 
 import { KINDS, resolve } from './equipment-kinds.js';
 
@@ -12,7 +13,7 @@ export { KINDS };
 export const tagFor = (p, sig) => p.tags?.[sig] || (p.prefix ? `${p.prefix}/${sig}` : '');
 
 /** What the faceplate header says about the tags: the prefix, else that each signal has its own, else none. */
-export const headerTag = (p) => p.prefix || (Object.keys(p.tags ?? {}).length ? 'per-signal tags' : 'no tags');
+export const headerTag = (p) => p.prefix || (Object.keys(p.tags ?? {}).length ? t('per-signal tags') : t('no tags'));
 
 /** The signal definitions (`key` in each) of a kind, with the node's `limits` over a template's, or of the node's own `signals`. */
 export const signalsFor = (kind, limits, signals) => resolve(kind, limits, signals).defs;
@@ -20,12 +21,19 @@ export const signalsFor = (kind, limits, signals) => resolve(kind, limits, signa
 /** The view of a node from its props: `defs`, `primary`, `row`, `command`, `label` and `symbol` (the node's, else the template's). */
 export const viewOf = (p) => {
   const v = resolve(p.kind, p.limits, p.signals);
+  // the template's names and states are ours to translate (#98); the node's own `signals` are the author's
+  for (const d of Object.values(v.defs)) {
+    const own = p.signals?.find((s) => s.key === d.key);
+    if (!own) d.label = t(d.label);
+    if (d.short) d.short = t(d.short);
+    if (d.bool && !own?.texts) d.texts = d.texts.map((x) => t(x));
+  }
   return { ...v, symbol: p.symbol || v.symbol };
 };
 
 const isNum = (x) => typeof x === 'number' && Number.isFinite(x);
 const WORDS = { lolo: 'low low', lo: 'low', hi: 'high', hihi: 'high high' };
-export const limitText = (limit) => WORDS[limit] ?? '';
+export const limitText = (limit) => t(WORDS[limit] ?? '');
 const PRI = { lolo: 2, lo: 3, hi: 3, hihi: 2 };
 
 /**
@@ -84,9 +92,9 @@ export function summarize(kind, defs, tags, primary = resolve(kind).primary, she
   }
   const prim = evals[primary];
   if (prim.status === 'bad' || Object.values(evals).every((e) => e.status === 'none' || e.status === 'bad'))
-    return { ...base, kind: 'bad', text: 'No data' };
-  if (prim.status === 'stale') return { ...base, kind: 'stale', text: 'Stale' };
-  return { ...base, kind: 'normal', text: evals.Run ? (evals.Run.v ? 'Running' : 'Stopped') : 'Normal' };
+    return { ...base, kind: 'bad', text: t('No data') };
+  if (prim.status === 'stale') return { ...base, kind: 'stale', text: t('Stale') };
+  return { ...base, kind: 'normal', text: evals.Run ? t(evals.Run.v ? 'Running' : 'Stopped') : t('Normal') };
 }
 
 /**

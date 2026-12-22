@@ -3,6 +3,7 @@
   import { subscribe, emit } from '../lib/store.svelte.js';
   import { resolve } from '../lib/status.js';
   import Icon from '../lib/Icon.svelte';
+  import { t, locale } from '../lib/i18n.js';
 
   let { w } = $props();
   const p = $derived(w.props);
@@ -35,7 +36,7 @@
 
   const win = $derived(Math.max(60, Number(p.window) || 28800) * 1000);
   const clock = $derived(
-    new Intl.DateTimeFormat(undefined, {
+    new Intl.DateTimeFormat(locale(), {
       hour: '2-digit',
       minute: '2-digit',
       ...(win > 72e6 ? { month: 'short', day: 'numeric' } : {}), // more than a shift: the times carry the date
@@ -83,7 +84,7 @@
 
   const colors = (s) => (s.unknown ? null : (palette[s.color] ?? palette.neutral));
   const text = (r, b) =>
-    `${r.name}: ${b.s.label}, ${clock.format(b.from)} – ${b.to ? clock.format(b.to) : 'now'}, ${dur((b.to ?? now) - b.from)}`;
+    `${r.name}: ${b.s.label}, ${clock.format(b.from)} – ${b.to ? clock.format(b.to) : t('now')}, ${dur((b.to ?? now) - b.from)}`;
 
   // what the readout shows: the band under the pointer or focus, else the one tapped last
   let hover = $state(null);
@@ -117,7 +118,7 @@
   </header>
   {#if !rows.length}
     <div class="flex flex-1 flex-col items-center justify-center gap-2 text-[13px] text-faint">
-      <Icon name="align-left" size={22} /><span>No data yet</span>
+      <Icon name="align-left" size={22} /><span>{t('No data yet')}</span>
     </div>
   {:else}
     <div class="rows" role="group" aria-label={p.label}>
@@ -137,7 +138,7 @@
                 style:--c={c?.[0]}
                 style:--cf={c?.[1]}
                 tabindex={cur?.from === b.from ? 0 : -1}
-                aria-label={text(r, b) + (b.s.unknown ? ' (unknown state)' : '')}
+                aria-label={text(r, b) + (b.s.unknown ? ` (${t('unknown state')})` : '')}
                 onclick={() => select(r, b)}
                 onkeydown={(e) => keys(e, r, i)}
                 onpointerenter={() => (hover = [r.name, b.from])}
@@ -145,21 +146,21 @@
                 onfocus={() => (hover = [r.name, b.from])}
                 onblur={() => (hover = null)}
               >
-                <span>{b.s.label}</span>
+                <span>{b.s.empty ? t('No data') : b.s.label}</span>
               </button>
             {/each}
           </div>
         </div>
       {/each}
-      <div class="axis" aria-hidden="true"><span>−{winLabel}</span><span>now</span></div>
+      <div class="axis" aria-hidden="true"><span>−{winLabel}</span><span>{t('now')}</span></div>
     </div>
     <div class="readout" aria-hidden="true">{shown}</div>
-    <ul class="legend" aria-label="Time per state">
-      {#each totals as t (t.s.value)}
-        {@const c = colors(t.s)}
+    <ul class="legend" aria-label={t('Time per state')}>
+      {#each totals as e (e.s.value)}
+        {@const c = colors(e.s)}
         <li>
-          <span class="dot" class:unknown={!c} style:--c={c?.[0]}></span>{t.s.label}
-          <b>{dur(t.ms)}</b>
+          <span class="dot" class:unknown={!c} style:--c={c?.[0]}></span>{e.s.label}
+          <b>{dur(e.ms)}</b>
         </li>
       {/each}
     </ul>

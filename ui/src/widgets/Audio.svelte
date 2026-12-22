@@ -19,6 +19,7 @@
     SILENCE_EVENT,
     clock,
   } from '../lib/audio.js';
+  import { t } from '../lib/i18n.js';
 
   let { w } = $props();
   const p = $derived(w.props);
@@ -94,14 +95,14 @@
 
   const text = $derived(
     !unlocked
-      ? 'Sound is off'
+      ? t('Sound is off')
       : p.muted === true
-        ? 'Muted'
+        ? t('Muted')
         : silenced
-          ? `Silenced · ${clock(left)}`
+          ? `${t('Silenced')} · ${clock(left)}`
           : alarm
-            ? `${alarm} alarm sounding`
-            : 'Ready',
+            ? t('{severity} alarm sounding', { severity: t(alarm) })
+            : t('Ready'),
   );
 </script>
 
@@ -114,9 +115,9 @@
     <div class="a-text line-clamp-2" role="status" aria-live="polite">{text}</div>
   </div>
   {#if !unlocked}
-    <button type="button" class="a-btn" data-fs onclick={enable}>Enable sound</button>
+    <button type="button" class="a-btn" data-fs onclick={enable}>{t('Enable sound')}</button>
   {:else if silenced}
-    <button type="button" class="a-btn" data-fs onclick={() => (until = unsilence())}>End silence</button>
+    <button type="button" class="a-btn" data-fs onclick={() => (until = unsilence())}>{t('End silence')}</button>
   {:else}
     <button
       type="button"
@@ -127,7 +128,7 @@
         now = Date.now();
       }}
     >
-      Silence 5 min
+      {t('Silence 5 min')}
     </button>
   {/if}
 </div>

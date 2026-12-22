@@ -3,6 +3,7 @@
   import { normalizeOptions, sameValue } from '../lib/options.js';
   import Icon from '../lib/Icon.svelte';
   import { echoGuard } from './echo.svelte.js';
+  import { t } from '../lib/i18n.js';
 
   let { w } = $props();
   const p = $derived(w.props);
@@ -55,7 +56,7 @@
     class:vertical
     role="radiogroup"
     aria-labelledby={p.label ? `${uid}-label` : undefined}
-    aria-label={p.label ? undefined : 'Options'}
+    aria-label={p.label ? undefined : t('Options')}
     aria-orientation={vertical ? 'vertical' : 'horizontal'}
     tabindex="-1"
     onkeydown={onKey}
@@ -73,7 +74,7 @@
         <span class="lbl">{o.label}</span>
       </button>
     {:else}
-      <span class="none">No options</span>
+      <span class="none">{t('No options')}</span>
     {/each}
   </div>
 </div>

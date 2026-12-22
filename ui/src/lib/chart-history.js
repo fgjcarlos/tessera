@@ -1,6 +1,7 @@
 // A chart bound to tags (#268, part 3 of #160): the browser side of its history. Pure, and imported only by Chart.svelte,
 // so it ships in the chart's chunk, never in the core. The history comes over HTTP (GET <dashboard path>/history, #267),
 // not over the socket; live values keep arriving as `append` and the chart keeps them in the store as always.
+import { t } from './i18n.js';
 
 /** The preset ranges, in seconds. */
 export const RANGES = { '1h': 3600, '8h': 28800, '24h': 86400, '7d': 604800 };
@@ -71,7 +72,7 @@ export const axisKind = (bound, spanS) => (bound && spanS >= 86400 ? 'date' : 't
  */
 export function customRange(from, to) {
   const [a, b] = [new Date(from).getTime(), new Date(to).getTime()];
-  return a < b ? { range: { from: a, to: b } } : { hint: 'Pick a From date before the To date' };
+  return a < b ? { range: { from: a, to: b } } : { hint: t('Pick a From date before the To date') };
 }
 
 /**
@@ -83,7 +84,7 @@ export async function loadHistory({ fetch: get = fetch, base, tags, from, to, wi
   let ask = tags;
   let missing = [];
   // said at the end of an answer: the tags that are live only
-  const note = () => (missing.length ? `No history recorded for ${missing.join(', ')}` : '');
+  const note = () => (missing.length ? t('No history recorded for {tags}', { tags: missing.join(', ') }) : '');
   const none = (hint) => ({ points: [], loaded: new Map(), hint });
   try {
     // a 404 names the tags that are not recorded: ask again without them, for as long as it names new ones (each tag
@@ -92,10 +93,10 @@ export async function loadHistory({ fetch: get = fetch, base, tags, from, to, wi
       const res = await get(historyUrl(base, ask, from, to, pointsFor(width)));
       const body = await res.json();
       const unknown =
-        res.status === 404 && Array.isArray(body?.unknown) ? body.unknown.filter((t) => ask.includes(t)) : [];
+        res.status === 404 && Array.isArray(body?.unknown) ? body.unknown.filter((x) => ask.includes(x)) : [];
       if (unknown.length) {
         missing = missing.concat(unknown);
-        ask = ask.filter((t) => !unknown.includes(t));
+        ask = ask.filter((x) => !unknown.includes(x));
         continue;
       }
       if (!res.ok || !body || typeof body.tags !== 'object') throw new Error(`history ${res.status}`);
@@ -111,6 +112,6 @@ export async function loadHistory({ fetch: get = fetch, base, tags, from, to, wi
     }
     return none(note());
   } catch {
-    return none('The history could not be loaded');
+    return none(t('The history could not be loaded'));
   }
 }

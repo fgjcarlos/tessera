@@ -38,6 +38,7 @@ export const SHARED = [
       'cellIn',
       'CARDS',
       'CARD_COLORS',
+      'cleanLang',
     ],
     mcp: true,
   },

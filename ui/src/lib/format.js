@@ -1,13 +1,16 @@
+import { locale } from './i18n.js';
+
 const cache = new Map();
 
 export function fmt(v, decimals = 1) {
   if (v === null || v === undefined || v === '') return '—';
   if (typeof v !== 'number') return String(v);
   if (!Number.isFinite(v)) return '—';
-  let f = cache.get(decimals);
+  const key = `${locale()}${decimals}`;
+  let f = cache.get(key);
   if (!f) {
-    f = new Intl.NumberFormat(undefined, { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
-    cache.set(decimals, f);
+    f = new Intl.NumberFormat(locale(), { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+    cache.set(key, f);
   }
   return f.format(v);
 }

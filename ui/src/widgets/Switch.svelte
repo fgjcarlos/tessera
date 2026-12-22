@@ -2,6 +2,7 @@
   import { emit } from '../lib/store.svelte.js';
   import Icon from '../lib/Icon.svelte';
   import { echoGuard } from './echo.svelte.js';
+  import { t } from '../lib/i18n.js';
 
   let { w } = $props();
   const echo = echoGuard(() => w.state?.value);
@@ -34,7 +35,7 @@
   <span class="min-w-0 flex-1">
     <span class="line-clamp-2 block text-[15px] leading-snug font-medium" data-inline="label">{w.props.label}</span>
     <span class="mt-0.5 block truncate text-sm {on ? 'text-accent' : 'text-muted'}">
-      {w.props.description || (on ? 'On' : 'Off')}
+      {w.props.description || t(on ? 'On' : 'Off')}
     </span>
   </span>
   <span
