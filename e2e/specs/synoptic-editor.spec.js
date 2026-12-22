@@ -1719,6 +1719,28 @@ test('below 1280 px selecting an item or dropping a tag opens the inspector by i
   expect(problems).toEqual([]);
 });
 
+test('a section of the library stays open when the editor redraws before its toggle event', async ({
+  page: editor,
+  context,
+}) => {
+  const problems = [];
+  const { builder } = await open(editor, context, problems);
+  await builder.getByRole('button', { name: 'Edit synoptic' }).click();
+  const ed = dialog(builder);
+  await expect(ed.locator('.ed-sym')).toHaveCount(2);
+  const layers = ed.locator('[data-sec="layers"]');
+  // the browser sends `toggle` in a later task: switching Live in the same one redraws the editor before it
+  const both = () =>
+    layers.evaluate((el) => {
+      el.querySelector('summary').click();
+      el.closest('[role="dialog"]').querySelector('button[title*="live tag values"]').click();
+      return new Promise((done) => setTimeout(() => done(el.open), 200));
+    });
+  expect(await both()).toBe(true);
+  expect(await both()).toBe(false);
+  expect(problems).toEqual([]);
+});
+
 test('without a mouse: size, place and turn an item, draw a pipe and move a segment; Apply saves it (#97)', async ({
   page: editor,
   context,

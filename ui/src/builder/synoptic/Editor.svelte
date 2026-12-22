@@ -72,6 +72,12 @@
   let flyout = $state(''); // the rail section open over the canvas ('' = none)
   let left = $state(); // the library pane (the flyout when narrow)
   let folded = $state({ symbols: true, tags: true, layers: false }); // the accordion of the wide pane: which sections are open
+  // The click changes the state itself: `toggle` comes in a later task, and a redraw before it (a live value) would write the
+  // old value back. `ontoggle` stays for the browser opening a section on its own (find in page).
+  const fold = (e, key) => {
+    e.preventDefault();
+    if (!narrow) folded[key] = !folded[key];
+  };
   const sides = $derived(panes({ narrow, hidden, drawer }));
   const fly = $derived(sides.left === 'rail' ? flyout : '');
   const count = $derived(Array.isArray(d?.diagram.items) ? d.diagram.items.length : 0);
@@ -682,7 +688,7 @@
         hidden={narrow && fly !== 'symbols'}
         ontoggle={(e) => narrow || (folded.symbols = e.currentTarget.open)}
       >
-        <summary>Symbols</summary>
+        <summary onclick={(e) => fold(e, 'symbols')}>Symbols</summary>
         <Palette
           bind:entries
           full={count >= LIMITS.items}
@@ -698,7 +704,7 @@
         hidden={narrow && fly !== 'tags'}
         ontoggle={(e) => narrow || (folded.tags = e.currentTarget.open)}
       >
-        <summary>Tags</summary>
+        <summary onclick={(e) => fold(e, 'tags')}>Tags</summary>
         <TagList rows={known} {real} {used} onbind={bindListed} onmark={markUsers} />
       </details>
       <details
@@ -707,7 +713,7 @@
         hidden={narrow && fly !== 'layers'}
         ontoggle={(e) => narrow || (folded.layers = e.currentTarget.open)}
       >
-        <summary>Layers</summary>
+        <summary onclick={(e) => fold(e, 'layers')}>Layers</summary>
         <Layers {items} bind:selected onmove={moveRows} onrename={rename} />
       </details>
     </aside>

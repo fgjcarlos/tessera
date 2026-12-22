@@ -30,6 +30,7 @@ The WebSocket messages do not change; `catalog.json` changes are additive (schem
 ### Fixed
 
 - **The builder's fields have a name for screen readers** (#97): the text and number fields of the inspector, the page's title and layout, and the region. Its headings are in order, and the buttons that reorder options, columns and form fields are larger (24 px).
+- Synoptic editor: a section of the library (*Symbols*, *Tags*, *Layers*) could fold back by itself just after opening it, when a live value changed at that moment.
 - **The slider shows the keyboard focus** (#97): it was drawn on an invisible element.
 - **The page declares its language as English** (#97), which is the language of the interface; it said Spanish, so a screen reader read it with the wrong voice.
 - **Charts: every series can be told apart with any accent** (#414). The first series takes the accent, and an accent close to one of the other five fixed colours drew two series alike: violet with the second, amber with the third (the very same colour), blue with the second and the fifth, and many custom accents. That series now gets a colour that is free (teal, purple or orange). Bar and pie charts and the machines and water of the HMI widgets use the same colours. The default teal accent looks as before.
