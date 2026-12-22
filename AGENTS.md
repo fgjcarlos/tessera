@@ -10,7 +10,7 @@ Tessera is a dashboard for Node-RED: a set of Node-RED nodes (`tessera-*`) plus 
 
 ```bash
 npm install          # all workspaces (root, ui, docs)
-npm run check        # format check + tests + app build + size budgets + docs build (run before finishing)
+npm run check        # format check + app build + tests + size budgets + docs build (run before finishing)
 npm test             # runtime tests only (node:test, ~2 s)
 npm run build        # build the SPA into dist/
 npm run ws-size      # table of what goes over the WebSocket: `init` bytes (raw/gzip) for the demo, the complete apps and a 6-page dashboard with filled charts (also as one page shown, plus the `page` reply), and idle bytes/s per browser (needs no build; `-- 120` for a longer simulation). The `init` budgets are guarded by test/ws-budget.test.js (part of `npm test`)
