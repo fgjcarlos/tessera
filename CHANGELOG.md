@@ -11,6 +11,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - **Docs site**: a new home page that shows the product first (a plant in motion, the live panel, the builder, Dashboard 1 next to Tessera, one flow on three screens), links to *Components*, *Examples* and *Docs* in the top bar, and a new [Components](https://fgjcarlos.github.io/tessera/components/) page with every widget drawn live by category.
 - Examples: labels of the *Aquaculture RAS farm* synoptic no longer run out of their boxes, and the pump labels of *Water treatment* no longer overlap the FAULT text.
 
+### Fixed
+
+- **Charts: every series can be told apart with any accent** (#414). The first series takes the accent, and an accent close to one of the other five fixed colours drew two series alike: violet with the second, amber with the third (the very same colour), blue with the second and the fifth, and many custom accents. That series now gets a colour that is free (teal, purple or orange). Bar and pie charts and the machines and water of the HMI widgets use the same colours. The default teal accent looks as before.
+
 ## [0.14.0] - 2026-12-22
 
 **Moving in from Dashboard 1 and 2.** A command converts an exported Node-RED Dashboard flow into a Tessera one and reports what it could not convert, with a migration guide for each dashboard and a complete converted example. Dashboards can also change the look of their cards and the gap between widgets, and an alarm rule can depend on other tags. The dashboard's WebSocket, private dialogs and kept values are hardened.

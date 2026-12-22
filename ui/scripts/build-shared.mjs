@@ -40,6 +40,7 @@ export const SHARED = [
   { name: 'media-name', from: 'ui/src/lib/media-name.js' },
   { name: 'synoptic', from: 'ui/src/lib/synoptic-schema.js' },
   { name: 'equipmentKinds', from: 'ui/src/lib/equipment-kinds.js', editor: ['KINDS', 'SYMBOLS', 'resolve'] },
+  { name: 'series', from: 'ui/src/lib/series.js' },
   { name: 'stat', from: 'ui/src/lib/stat.js' },
   { name: 'timeline', from: 'ui/src/lib/timeline.js' },
   { name: 'tableEdit', from: 'ui/src/lib/table-edit.js' },

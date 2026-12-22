@@ -4,6 +4,7 @@
 // out as one same-origin stylesheet with the author's CSS hook. Pure: no Node-RED, no I/O.
 
 const crypto = require('crypto');
+const { seriesCss } = require('./shared/series');
 
 const PRESETS = ['teal', 'blue', 'violet', 'amber'];
 const MAX_CSS = 50000;
@@ -190,7 +191,7 @@ function cleanStyle(config) {
 }
 
 const rule = (theme, t) =>
-  `[data-theme='${theme}'][data-accent^='#']{--accent:${t.accent};--accent-fg:${t.fg};--accent-soft:${t.soft};--series-1:${t.accent}}`;
+  `[data-theme='${theme}'][data-accent^='#']{--accent:${t.accent};--accent-fg:${t.fg};--accent-soft:${t.soft};${seriesCss(t.accent, theme)}}`;
 
 /**
  * What tessera-base's branding fields become: `app` (merged into the `init` app object, only what is set),
