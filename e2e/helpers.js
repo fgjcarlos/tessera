@@ -42,12 +42,21 @@ async function openTesseraSidebar(editor) {
 // Waits until the element stopped moving (two equal bounding boxes in a row) and returns the box.
 // The builder animates layout shifts (padding-left transition when the palette opens, FLIP on
 // cells), so a box taken right after the element appears is stale by the time the mouse uses it.
+// Two equal boxes are not enough (#248): on a busy machine no frame is painted between two reads, so a
+// widget in the middle of its move looks still. So nothing may be animating it, after two painted frames.
 async function settledBox(locator, { expect }) {
   let prev;
   await expect
     .poll(async () => {
+      const moving = await locator.evaluate(async (el) => {
+        for (let i = 0; i < 2; i++) await new Promise((r) => requestAnimationFrame(r));
+        for (let e = el; e; e = e.parentElement)
+          if (e.getAnimations().some((a) => a.playState === 'running' && a.effect.getTiming().iterations !== Infinity))
+            return true;
+        return false;
+      });
       const cur = JSON.stringify(await locator.boundingBox());
-      const same = cur === prev;
+      const same = !moving && cur === prev;
       prev = cur;
       return same;
     })
