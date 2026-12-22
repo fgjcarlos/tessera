@@ -1,6 +1,7 @@
 // `npm run docs:gif`: regenerates .github/assets/builder.gif, the animation of the README.
-// The builder on the docs demo flow (docs-demo.flow.json), in a throwaway Node-RED like run.cjs: drag a Stat from the
-// palette onto the page, rename it in the inspector, change the accent in Dashboard settings, Apply.
+// The builder on the docs demo flow (docs-demo.flow.json) plus a small tag source, in a throwaway Node-RED like run.cjs:
+// drag a tag from the palette onto the page (a Stat bound to it), rename it in the inspector, change the accent in
+// Dashboard settings, Apply & deploy, and the new widget shows its live value.
 //
 // Deterministic like the screenshots: the clock and Math.random are frozen (lib.cjs) and the page has no animation of
 // its own, so the script drives everything: one scripted pointer position per frame (eased paths, pauses = repeated
@@ -20,6 +21,39 @@ const FPS = 10; // 10 centiseconds per frame: a GIF stores delays in 1/100 s, so
 const VIEWPORT = { width: 1600, height: 900 }; // CSS pixels; the page is rendered at 0.5625 so the GIF is 900 × 506
 const SCALE = 0.5625;
 const LABEL = 'Tank level';
+const TAG = 'Tank/Level';
+// The tags the builder lists: a level that moves every second (a fixed curve, no random values) and three still ones.
+const TAG_NODES = [
+  {
+    id: 'gif_tick',
+    type: 'inject',
+    z: 'docs_tab',
+    name: 'every second',
+    props: [],
+    repeat: '1',
+    once: true,
+    onceDelay: '0.1',
+    topic: '',
+    x: 140,
+    y: 1040,
+    wires: [['gif_sim']],
+  },
+  {
+    id: 'gif_sim',
+    type: 'function',
+    z: 'docs_tab',
+    name: 'tank',
+    func: `const n = (context.get('n') || 0) + 1;
+context.set('n', n);
+msg.payload = { Level: +(64 + Math.sin(n / 3) * 4).toFixed(1), Temperature: 21.4, Filling: true, Mode: 'auto' };
+return msg;`,
+    outputs: 1,
+    x: 340,
+    y: 1040,
+    wires: [['gif_tags']],
+  },
+  { id: 'gif_tags', type: 'tessera-tags', z: 'docs_tab', name: 'Tank', staleTimeout: 0, x: 560, y: 1040, wires: [] },
+];
 
 // A pointer in the page: an arrow that follows the (scripted) mouse and a ring while a button is down.
 function cursorScript() {
@@ -56,7 +90,7 @@ async function main() {
     const flow = readmeFlow('dark')
       .filter((n) => n.id !== 'docs_bt_reset')
       .map((n) => (n.wires ? { ...n, wires: n.wires.map((w) => w.filter((id) => id !== 'docs_bt_reset')) } : n));
-    await deployFlows(api, flow);
+    await deployFlows(api, [...flow, ...TAG_NODES]);
     const context = await browser.newContext({
       baseURL: base,
       viewport: VIEWPORT,
@@ -132,9 +166,13 @@ async function main() {
     await frame();
     hold(7);
 
-    // 1. drag a Stat from the palette onto the empty cells under the gauge
-    const stat = page.getByRole('button', { name: 'Add Stat', exact: true });
-    await move(await centre(stat), 9, { bow: -40 });
+    // 1. the Tags tab: drag a tag onto the empty cells, it becomes a Stat bound to it
+    await click(page.getByRole('tab', { name: 'Tags' }), 7, { bow: -40 });
+    const tag = page.getByRole('button', { name: `Add tag ${TAG}` });
+    await tag.waitFor();
+    await frame();
+    hold(3);
+    await move(await centre(tag), 5);
     await page.mouse.down();
     await frame();
     const sl = await page.locator('[data-cell="docs_sl_sp"]').boundingBox(); // the gap is right of the slider
@@ -180,19 +218,25 @@ async function main() {
     await frame();
     hold(6);
 
-    // 4. Apply: the changes go to the Node-RED editor
-    await click(page.getByRole('button', { name: 'Apply', exact: true }), 9, { bow: 30 });
-    await page.mouse.move(at.x - 120, at.y - 160);
-    at = { x: at.x - 120, y: at.y - 160 };
-    await frame();
-    hold(16);
+    // 4. Apply & deploy: the widget is a node now, and shows its tag's live value
+    await click(page.getByRole('button', { name: 'Apply & deploy' }), 9, { bow: 30 });
+    await move({ x: at.x - 60, y: at.y - 40 }, 3);
+    const value = page.locator('[data-cell]').filter({ hasText: LABEL });
+    const text = () => value.first().innerText();
+    for (let i = 0; i < 4; i++) {
+      const before = await text();
+      for (let k = 0; k < 40 && (await text()) === before; k++) await page.waitForTimeout(100);
+      await frame();
+      hold(5);
+    }
 
-    // ---- encode: a fade out and in at the ends, so the loop does not jump
+    // ---- encode: a fade out at the end, so the loop does not jump (none at the start: the first frame is the still that viewers without
+    // animation show)
     const total = n;
     const secs = total / FPS;
     const bg = '0x0a0b0d';
     const vf =
-      `fade=t=in:st=0:d=0.3:color=${bg},fade=t=out:st=${(secs - 0.5).toFixed(2)}:d=0.5:color=${bg},` +
+      `fade=t=out:st=${(secs - 0.5).toFixed(2)}:d=0.5:color=${bg},` +
       `split[a][b];[a]palettegen=max_colors=96:stats_mode=diff[p];` +
       `[b][p]paletteuse=dither=bayer:bayer_scale=5:diff_mode=rectangle`;
     const r = spawnSync(

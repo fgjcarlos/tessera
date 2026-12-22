@@ -5,6 +5,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Changed
+
+- **New README** in the three languages: what Tessera looks like comes first (a plant with a pump trip and its alarm, the builder from a dragged tag to its live value, Dashboard 1 next to Tessera, one flow on three screens), and the component list is complete.
+- Examples: labels of the *Aquaculture RAS farm* synoptic no longer run out of their boxes, and the pump labels of *Water treatment* no longer overlap the FAULT text.
+
 ## [0.14.0] - 2026-12-22
 
 **Moving in from Dashboard 1 and 2.** A command converts an exported Node-RED Dashboard flow into a Tessera one and reports what it could not convert, with a migration guide for each dashboard and a complete converted example. Dashboards can also change the look of their cards and the gap between widgets, and an alarm rule can depend on other tags. The dashboard's WebSocket, private dialogs and kept values are hardened.

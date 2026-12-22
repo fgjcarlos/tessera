@@ -15,13 +15,13 @@ export default defineConfig({
         'Visual dashboard builder and HMI for Node-RED: drag-and-drop pages, gauges, charts, tables and forms, dark and light themes, phone layouts, tiny bundle.',
       head: [
         { tag: 'meta', attrs: { property: 'og:image', content: 'https://fgjcarlos.github.io/tessera/og.png' } },
-        { tag: 'meta', attrs: { property: 'og:image:width', content: '1200' } },
-        { tag: 'meta', attrs: { property: 'og:image:height', content: '630' } },
+        { tag: 'meta', attrs: { property: 'og:image:width', content: '1280' } },
+        { tag: 'meta', attrs: { property: 'og:image:height', content: '640' } },
         {
           tag: 'meta',
           attrs: {
             property: 'og:image:alt',
-            content: 'A Tessera dashboard with stat tiles, a gauge and a line chart in the dark theme.',
+            content: 'Node-RED dashboards that look like a real HMI: a water treatment plant drawn live in Tessera.',
           },
         },
         { tag: 'meta', attrs: { name: 'twitter:image', content: 'https://fgjcarlos.github.io/tessera/og.png' } },
