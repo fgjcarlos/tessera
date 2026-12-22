@@ -32,6 +32,7 @@ import { gapOf } from '../lib/grid.js';
 
 // the dashboard grid (#74): columns and row height
 const grid = () => appGeom(ui.app);
+const MAX_ROWS = 60; // the most a region's minimum height can be
 const isStack = (id) => REGIONS[id].kind === 'stack';
 
 /**
@@ -434,7 +435,7 @@ export function createPageEditor(ctx) {
       (ev) => {
         const ROW = grid().rowHeight;
         const GAP = gapOf(grid().gridCols, grid().gap);
-        const rows = Math.max(0, Math.min(60, Math.round((h0 + ev.clientY - y0 + GAP) / (ROW + GAP))));
+        const rows = Math.max(0, Math.min(MAX_ROWS, Math.round((h0 + ev.clientY - y0 + GAP) / (ROW + GAP))));
         if (rows !== (ctx.pg.regions?.[id]?.minRows ?? 0)) setRegion(ctx.page.id, id, { minRows: rows || undefined });
         s.regionDrag = { id, kind: 'height', text: rowsText(rows) };
       },
@@ -448,5 +449,55 @@ export function createPageEditor(ctx) {
     end();
   }
 
-  return { s, startMove, startResize, startSplit, startHeight, resetHeight, innerEdge, sizeLabel, label };
+  // The same two handles from the keyboard (#97): the arrows, one step each; one undo per key. The key stops here, or it
+  // would move the selected widgets too.
+  const arrow = (e, minus, plus) => (e.key === minus ? -1 : e.key === plus ? 1 : 0);
+  function keySplit(e, id) {
+    const d = arrow(e, 'ArrowLeft', 'ArrowRight');
+    if (!d) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const two = ctx.pg.layout === 'two-columns';
+    const steps = two ? STEPS.split : STEPS.px;
+    const at = steps.indexOf(snap(widthOf(id), steps)) + (two || innerEdge(id) === 'right' ? d : -d);
+    const size = steps[at];
+    if (!size) return; // already the narrowest or the widest
+    begin(`region:${id}`);
+    setRegion(ctx.page.id, two ? 'main' : id, { size });
+    end();
+  }
+  function keyHeight(e, id) {
+    const d = arrow(e, 'ArrowUp', 'ArrowDown');
+    if (!d) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const rows = Math.max(0, Math.min(MAX_ROWS, minRows(id) + d));
+    begin(`region:${id}`);
+    setRegion(ctx.page.id, id, { minRows: rows || undefined });
+    end();
+  }
+  const minRows = (id) => ctx.pg.regions?.[id]?.minRows ?? 0;
+  const widthOf = (id) => sizeOf(ctx.pg.regions, ctx.pg.layout === 'two-columns' ? 'main' : id, ctx.pg.layout);
+  /** What a separator says: its value, limits and text. */
+  const split = (id) => {
+    const steps = ctx.pg.layout === 'two-columns' ? STEPS.split : STEPS.px;
+    return { now: widthOf(id), min: steps[0], max: steps.at(-1), text: sizeLabel(id) };
+  };
+  const height = (id) => ({ now: minRows(id), min: 0, max: MAX_ROWS, text: rowsText(minRows(id)) });
+
+  return {
+    s,
+    startMove,
+    startResize,
+    startSplit,
+    startHeight,
+    resetHeight,
+    keySplit,
+    keyHeight,
+    split,
+    height,
+    innerEdge,
+    sizeLabel,
+    label,
+  };
 }

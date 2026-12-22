@@ -288,6 +288,8 @@ The **?** button in the toolbar lists them too.
 | Enter / double-click | Edit the title (a Text: its text; a Button: its caption) in place. Enter saves, Esc cancels |
 | Drag | Move (drop on a page link to move it to that page) |
 | Corner handle | Resize |
+| Enter on a component, a template or a tag of the left column | Add it to the page, below everything, and select it |
+| Arrow keys on a region's edge (Tab reaches it) | Change its width or its minimum height, one step |
 | Arrow keys | Move the selected widget one cell |
 | 2+ widgets selected | Align, distribute and match size (to the first selected) from the bar above the toolbar |
 | Delete | Delete the selection |
@@ -297,6 +299,10 @@ The **?** button in the toolbar lists them too.
 | Ctrl + Z | Undo |
 | Ctrl + Shift + Z / Ctrl + Y | Redo |
 | Esc | Clear the selection, close panels |
+
+### Without a mouse
+
+A page can be built with the keyboard alone. **Tab** to a component in the palette and press **Enter** to add it. The **Layers** tab selects any widget; the arrow keys move it from the page, and the inspector has fields for its **width**, **height**, **column** and **row**. The edges of the regions are reached with Tab and change with the arrows. Shift + F10 opens the context menu.
 
 ## After upgrading Tessera
 

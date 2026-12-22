@@ -132,12 +132,12 @@
     display: flex;
     flex-direction: column;
     flex-shrink: 0;
-    width: 18px;
+    width: 24px;
   }
   .order button {
     display: grid;
     place-items: center;
-    height: 14px;
+    height: 24px;
     border-radius: 4px;
     color: var(--faint);
   }

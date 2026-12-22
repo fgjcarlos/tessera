@@ -998,6 +998,15 @@ export function createWidget(type, pageId, props = {}) {
   return id;
 }
 
+/** The palette from the keyboard (#97), where nothing is dragged: the widget goes below everything and is selected. */
+export function addWidget(type, pageId, props) {
+  const id = createWidget(type, pageId, props);
+  append(pageId, [id]);
+  end();
+  layout.selected = [id];
+  return id;
+}
+
 /** Page-less widgets (notifications): added from the palette with a click, listed under Feedback. */
 export function createFeedback(type) {
   const id = tempId();

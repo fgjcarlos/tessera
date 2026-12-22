@@ -10,17 +10,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - **New README** in the three languages: what Tessera looks like comes first (a plant with a pump trip and its alarm, the builder from a dragged tag to its live value, Dashboard 1 next to Tessera, one flow on three screens), and the component list is complete.
 - **Docs site**: a new home page that shows the product first (a plant in motion, the live panel, the builder, Dashboard 1 next to Tessera, one flow on three screens), links to *Components*, *Examples* and *Docs* in the top bar, and a new [Components](https://fgjcarlos.github.io/tessera/components/) page with every widget drawn live by category.
 - Examples: labels of the *Aquaculture RAS farm* synoptic no longer run out of their boxes, and the pump labels of *Water treatment* no longer overlap the FAULT text.
-
-### Changed
-
 - **Text, state and accent colours reach WCAG AA contrast (4.5:1) in both themes** (#97). Secondary text is a little stronger in both; on the light theme the state colours (ok, warning, alarm) and the four accent presets are darker, amber the most. Charts keep their colours. A dashboard that sets these tokens in its custom CSS is not affected.
 
 ### Added
 
+- **A page can be built with the keyboard alone** (#97). Enter on a component, a template or a tag adds it to the page and selects it, and the arrow keys change the width and the minimum height of a region: before, both needed a mouse.
 - **Accessibility** (#97): a new alarm is announced by screen readers while the page is open; a chart says its series and their last values; the slider says its unit. The docs have an *Accessibility* page, and the end-to-end tests run axe on every widget in both themes.
 
 ### Fixed
 
+- **The builder's fields have a name for screen readers** (#97): the text and number fields of the inspector, the page's title and layout, and the region. Its headings are in order, and the buttons that reorder options, columns and form fields are larger (24 px).
 - **The slider shows the keyboard focus** (#97): it was drawn on an invisible element.
 - **The page declares its language as English** (#97), which is the language of the interface; it said Spanish, so a screen reader read it with the wrong voice.
 - **Charts: every series can be told apart with any accent** (#414). The first series takes the accent, and an accent close to one of the other five fixed colours drew two series alike: violet with the second, amber with the third (the very same colour), blue with the second and the fifth, and many custom accents. That series now gets a colour that is free (teal, purple or orange). Bar and pie charts and the machines and water of the HMI widgets use the same colours. The default teal accent looks as before.

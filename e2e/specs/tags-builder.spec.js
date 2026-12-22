@@ -258,6 +258,19 @@ test('the Tag picker leaves no list behind: not on a new selection, not on scrol
   await expect(builder.getByRole('listbox')).toHaveCount(0);
 });
 
+test('Enter on a tag adds its widget, bound to it (#97)', async ({ page: editor, context, request }) => {
+  await inject(request, 'e2e_tb_on');
+  const builder = await openBuilder(editor, context, []);
+  const cells = builder.locator('[data-cell]');
+  const before = await cells.count();
+  await builder.getByRole('button', { name: 'Add tag TB/Level' }).focus();
+  await builder.keyboard.press('Enter');
+  await expect(cells).toHaveCount(before + 1);
+  await expect(
+    builder.getByRole('complementary', { name: 'Properties' }).getByLabel('Tag', { exact: true }),
+  ).toHaveValue('TB/Level');
+});
+
 for (const theme of ['dark', 'light']) {
   test(`${theme}: the Tags tab reads well`, async ({ page: editor, context, request }, testInfo) => {
     await inject(request, 'e2e_tb_on');

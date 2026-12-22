@@ -201,7 +201,7 @@
   tabindex="-1"
   {onkeydown}
 >
-  <header>
+  <header role="presentation">
     <Icon name="calendar-clock" size={16} />
     <h2 id="schedules-title">Schedules</h2>
     <span class="sub">Drafts: nothing is saved until Apply</span>
@@ -766,7 +766,7 @@
   }
   .tm {
     display: block;
-    color: var(--muted);
+    color: var(--fg);
     font-variant-numeric: tabular-nums;
   }
   .edge {

@@ -7,6 +7,8 @@
   const edge = $derived(ed.innerEdge(id));
   const live = $derived(ed.s.regionDrag?.id === id);
   const drag = $derived(ed.s.regionDrag);
+  const split = $derived(ed.split(id));
+  const height = $derived(ed.height(id));
 </script>
 
 <span class="region-tag" class:live>
@@ -24,7 +26,12 @@
     role="separator"
     aria-orientation="vertical"
     aria-label="Resize {REGIONS[id].label}"
-    tabindex="-1"
+    aria-valuenow={split.now}
+    aria-valuemin={split.min}
+    aria-valuemax={split.max}
+    aria-valuetext={split.text}
+    onkeydown={(e) => ed.keySplit(e, id)}
+    tabindex="0"
   ></span>
 {/if}
 {#if !fit}
@@ -36,8 +43,13 @@
     role="separator"
     aria-orientation="horizontal"
     aria-label="Minimum height of {REGIONS[id].label}"
-    title="Drag to set a minimum height · double-click to reset"
-    tabindex="-1"
+    aria-valuenow={height.now}
+    aria-valuemin={height.min}
+    aria-valuemax={height.max}
+    aria-valuetext={height.text}
+    title="Drag to set a minimum height, or ↑ ↓ · double-click to reset"
+    onkeydown={(e) => ed.keyHeight(e, id)}
+    tabindex="0"
   ></span>
 {/if}
 
@@ -104,6 +116,7 @@
       height 0.15s;
   }
   .splitter:hover::after,
+  .splitter:focus-visible::after,
   .splitter.live::after {
     height: 80px;
     background: var(--accent);
@@ -131,6 +144,7 @@
       inset 0.15s;
   }
   .height-handle:hover::after,
+  .height-handle:focus-visible::after,
   .height-handle.live::after {
     inset: 3px -12px;
     background: var(--accent);

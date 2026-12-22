@@ -70,6 +70,8 @@
       'Align, distribute and match size (to the first selected) from the bar above the toolbar — or the More menu at narrow widths',
     ],
     ['Corner handle', 'Resize'],
+    ['Enter on a component', 'Add it to the page'],
+    ['Arrows on a region edge', 'Change its size'],
     [
       'Right-click / Shift + F10',
       'Context menu: the actions above for the widget, or Paste / Add widget / Select all on the page',
@@ -466,7 +468,7 @@
 {#if versions.open}<VersionsDialog />{/if}
 {#if schedules.open}<ScheduleDialog />{/if}
 
-<div class="toolbar-wrap bui" style:max-width={avail ? `${avail}px` : null}>
+<div class="toolbar-wrap bui" role="region" aria-label="Builder tools" style:max-width={avail ? `${avail}px` : null}>
   {#if panel === 'pages'}
     <PagesPanel {pages} {page} onclose={() => closePanel('pages')} />
   {:else if panel === 'help'}

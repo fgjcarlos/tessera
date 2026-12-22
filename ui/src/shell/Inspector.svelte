@@ -163,6 +163,7 @@
       <input
         type="text"
         value={shown(v)}
+        aria-label={f.label}
         placeholder={v === MIXED ? 'Mixed' : (f.placeholder ?? '')}
         onfocus={startEdit}
         onblur={stopEdit}
@@ -268,6 +269,7 @@
     {:else if f.type === 'number'}
       <input
         type="number"
+        aria-label={f.label}
         value={shown(v)}
         min={f.min}
         max={f.max}
@@ -398,6 +400,7 @@
         <input
           type="text"
           value={shown(v)}
+          aria-label={f.label}
           placeholder={v === MIXED ? 'Mixed' : 'value sent on press'}
           onfocus={startEdit}
           onblur={stopEdit}
@@ -452,7 +455,7 @@
           {@const fs = fields.filter((f) => f.group === g && visible(f))}
           {#if fs.length}
             <section>
-              <h3>{g}</h3>
+              <h2>{g}</h2>
               {#each fs as f (f.key)}{@render field(f)}{/each}
             </section>
           {/if}
@@ -463,7 +466,7 @@
 
         {#if !pageless}
           <section>
-            <h3>Layout</h3>
+            <h2>Layout</h2>
             <label class="toggle">
               <input
                 type="checkbox"
@@ -494,7 +497,7 @@
               <div class="field">
                 <span class="lbl">Width</span>
                 {#if screen || sel.some((w) => REGIONS[geom(w).region]?.kind === 'stack' && regions.includes(geom(w).region))}
-                  <input type="text" value="column" disabled />
+                  <input type="text" aria-label="Width" value="column" disabled />
                 {:else}
                   {@const wv = geomOf('width')}
                   <input
@@ -564,6 +567,7 @@
               <div class="field">
                 <span class="lbl">Region</span>
                 <select
+                  aria-label="Region"
                   value={rv === MIXED ? '' : rv}
                   disabled={anyFrozen}
                   onchange={(e) => {
@@ -585,7 +589,7 @@
             {/if}
           </section>
           <section>
-            <h3>Phone and tablet</h3>
+            <h2>Phone and tablet</h2>
             {#each DEVICES as d (d)}
               {@const hv = hiddenOn(d)}
               <label class="toggle">
@@ -632,11 +636,12 @@
         {/if}
       {:else if page && pg}
         <section>
-          <h3>Page</h3>
+          <h2>Page</h2>
           <div class="field">
             <span class="lbl">Title</span>
             <input
               type="text"
+              aria-label="Title"
               value={pg.title}
               onfocus={startEdit}
               onblur={stopEdit}
@@ -650,7 +655,11 @@
           </div>
           <div class="field">
             <span class="lbl">Layout</span>
-            <select value={pg.layout} onchange={(e) => changePage(page.id, { layout: e.currentTarget.value })}>
+            <select
+              aria-label="Layout"
+              value={pg.layout}
+              onchange={(e) => changePage(page.id, { layout: e.currentTarget.value })}
+            >
               {#each Object.entries(TEMPLATES) as [id, t] (id)}<option value={id}>{t.label}</option>{/each}
             </select>
           </div>
@@ -675,7 +684,7 @@
 
         {#if ui.app.id}
           <section>
-            <h3>Dashboard</h3>
+            <h2>Dashboard</h2>
             <button class="link" onclick={() => openSettings()}>
               <Icon name="settings" size={14} /> Dashboard settings…
             </button>
@@ -759,7 +768,7 @@
   section:last-child {
     border-bottom: 0;
   }
-  h3 {
+  h2 {
     margin: 0 0 10px;
     font-size: 11px;
     font-weight: 600;
