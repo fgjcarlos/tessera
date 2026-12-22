@@ -351,7 +351,10 @@ test('the builder drafts, sends and the editor reports every style key; the brid
   for (const k of B.DESIGN_KEYS) assert.match(applying, new RegExp(`'${k}'`), `applyLayout takes ${k}`);
   const bridge = (s) => Number(s.match(/BRIDGE = (\d+);/)[1]);
   assert.equal(bridge(layout), bridge(html), 'both ends have the same BRIDGE');
-  assert.ok(bridge(html) >= 37, 'BRIDGE bumped for the card key: a stale editor tab would drop it silently');
+  assert.ok(
+    bridge(html) >= 38,
+    'BRIDGE bumped for the card keys (#385, #386): a stale editor tab would drop them silently',
+  );
 });
 
 test('the dashboard canvas classes the font preview is scoped to exist in App.svelte; the core has no style editing code', () => {
