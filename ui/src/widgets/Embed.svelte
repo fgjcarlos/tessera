@@ -3,6 +3,7 @@
   import Icon from '../lib/Icon.svelte';
   import { sandbox } from '../lib/media.js';
   import { resolved } from '../lib/theme.svelte.js';
+  import { t } from '../lib/i18n.js';
 
   let { w } = $props();
   const p = $derived(w.props);
@@ -22,7 +23,7 @@
       bind:this={frame}
       onload={tell}
       {src}
-      title={p.label || 'Embedded page'}
+      title={p.label || t('Embedded page')}
       sandbox={sandbox(p)}
       loading="lazy"
       referrerpolicy="no-referrer"
@@ -31,7 +32,7 @@
   {:else}
     <div class="none">
       <Icon name="app-window" size={22} />
-      <span>No page to show</span>
+      <span>{t('No page to show')}</span>
     </div>
   {/if}
 </MediaFrame>

@@ -4,6 +4,7 @@
   import { fmt } from '../lib/format.js';
   import { niceTicks, seriesColor } from '../lib/categorical.js';
   import Icon from '../lib/Icon.svelte';
+  import { t } from '../lib/i18n.js';
 
   let { w } = $props();
   const p = $derived(w.props);
@@ -180,7 +181,7 @@
     {#if p.icon}<Icon name={p.icon} size={15} class="shrink-0 text-muted" />{/if}
     <span class="title" data-inline="label">{p.label}</span>
     {#if series.length > 1}
-      <ul class="legend" aria-label="Series">
+      <ul class="legend" aria-label={t('Series')}>
         {#each series as s, i (s)}
           <li><span class="dot" style:background={seriesColor(i)}></span>{s}</li>
         {/each}
@@ -190,10 +191,12 @@
       <button
         type="button"
         class="csv-export-btn failed"
-        aria-label={exportError === 'load' ? 'Export failed — reload the page' : 'Export failed — try again'}
-        title={exportError === 'load'
-          ? 'The export helper did not load. Reload the page to try again.'
-          : 'The export failed. Click to try again.'}
+        aria-label={t(exportError === 'load' ? 'Export failed — reload the page' : 'Export failed — try again')}
+        title={t(
+          exportError === 'load'
+            ? 'The export helper did not load. Reload the page to try again.'
+            : 'The export failed. Click to try again.',
+        )}
         data-fs
         onclick={exportError === 'load' ? () => location.reload() : exportCsv}
       >
@@ -204,8 +207,8 @@
       <button
         type="button"
         class="csv-export-btn"
-        aria-label="Export as CSV"
-        title="Export as CSV"
+        aria-label={t('Export as CSV')}
+        title={t('Export as CSV')}
         data-fs
         onclick={exportCsv}
       >
@@ -216,7 +219,7 @@
   <div class="plot" bind:clientWidth={width} bind:clientHeight={height}>
     {#if !labels.length}
       <div class="h-full flex flex-col items-center justify-center gap-2 text-[13px] text-faint">
-        <Icon name="chart-column" size={22} /><span>No data yet</span>
+        <Icon name="chart-column" size={22} /><span>{t('No data yet')}</span>
       </div>
     {:else if width && height}
       <svg {width} {height} role="group" aria-label={p.label}>

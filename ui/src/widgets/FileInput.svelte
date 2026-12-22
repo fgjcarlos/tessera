@@ -2,6 +2,8 @@
   import { untrack } from 'svelte';
   import { emit, devtools } from '../lib/store.svelte.js';
   import Icon from '../lib/Icon.svelte';
+  import { t } from '../lib/i18n.js';
+  import { msg } from '../lib/i18n-msg.js';
 
   let { w } = $props();
   const p = $derived(w.props);
@@ -29,12 +31,12 @@
   function fail(text) {
     clearTimeout(timer);
     phase = 'error';
-    message = text;
+    message = msg(text);
   }
 
   function finish(r) {
     phase = 'done';
-    message = `${r?.name ?? name} uploaded (${size(r?.size ?? file.size)})`;
+    message = t('{name} uploaded ({size})', { name: r?.name ?? name, size: size(r?.size ?? file.size) });
   }
 
   function pick(f) {
@@ -44,9 +46,10 @@
     message = '';
     percent = 0;
     const ext = /\.([A-Za-z0-9]{1,5})$/.exec(f.name)?.[1]?.toLowerCase();
-    if (accept.length && !accept.includes(`.${ext}`)) return fail(`Only ${accept.join(', ')} files`);
+    if (accept.length && !accept.includes(`.${ext}`))
+      return fail(t('Only {types} files', { types: accept.join(', ') }));
     if (!f.size) return fail('The file is empty');
-    if (p.maxSize && f.size > p.maxSize) return fail(`The file is over ${size(p.maxSize)}`);
+    if (p.maxSize && f.size > p.maxSize) return fail(t('The file is over {size}', { size: size(p.maxSize) }));
     phase = 'asking';
     if (simulated()) return simulate();
     seq++;
@@ -69,12 +72,12 @@
 
   // The server's answer to this browser's `ticket` (a per-client props message): a token, or why not.
   $effect(() => {
-    const t = p.ticket;
-    if (!t || t.req !== seq || phase !== 'asking') return;
+    const got = p.ticket;
+    if (!got || got.req !== seq || phase !== 'asking') return;
     untrack(() => {
       clearTimeout(timer);
-      if (t.token) send(t.token);
-      else fail(t.reason || 'The server refused the file');
+      if (got.token) send(got.token);
+      else fail(got.reason || 'The server refused the file');
     });
   });
 
@@ -94,7 +97,7 @@
         // not JSON: a proxy's page
       }
       if (xhr.status === 201) finish(r);
-      else fail(r?.error || `The upload failed (${xhr.status})`);
+      else fail(r?.error || t('The upload failed ({code})', { code: xhr.status }));
     };
     xhr.onerror = () => fail('The connection was lost: try again');
     xhr.send(file); // the file itself is the body: raw bytes, streamed by the browser
@@ -106,7 +109,7 @@
     if (phase === 'asking' && !simulated()) emit(w.id, 'cancel', { req: seq }); // the ticket is not going to be used
     xhr?.abort();
     phase = 'idle';
-    message = 'Cancelled';
+    message = t('Cancelled');
   }
 
   const onchange = (e) => {
@@ -153,10 +156,12 @@
       aria-describedby="{uid}-status"
       onclick={() => input.click()}
     >
-      <Icon name="upload" size={15} />{phase === 'done' ? 'Upload another' : 'Choose a file'}
+      <Icon name="upload" size={15} />{t(phase === 'done' ? 'Upload another' : 'Choose a file')}
     </button>
     <span class="hint truncate">
-      or drop it here{accept.length ? ` · ${accept.join(' ')}` : ''}{p.maxSize ? ` · up to ${size(p.maxSize)}` : ''}
+      {t('or drop it here')}{accept.length ? ` · ${accept.join(' ')}` : ''}{p.maxSize
+        ? ` · ${t('up to {size}', { size: size(p.maxSize) })}`
+        : ''}
     </span>
   </div>
   <div id="{uid}-status" class="status">
@@ -165,7 +170,7 @@
       <div
         class="bar"
         role="progressbar"
-        aria-label="Upload progress"
+        aria-label={t('Upload progress')}
         aria-valuemin="0"
         aria-valuemax="100"
         aria-valuenow={phase === 'asking' ? undefined : percent}
@@ -173,7 +178,7 @@
         <div class="fill" style:width="{percent}%"></div>
       </div>
       <span class="w-9 shrink-0 text-right text-[12px] text-muted tabular-nums">{percent}%</span>
-      <button type="button" class="cancel" onclick={cancel}>Cancel</button>
+      <button type="button" class="cancel" onclick={cancel}>{t('Cancel')}</button>
     {:else if phase === 'error'}
       <p class="msg err" role="alert"><Icon name="circle-alert" size={13} class="shrink-0" />{message}</p>
     {:else if message}

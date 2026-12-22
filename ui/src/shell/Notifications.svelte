@@ -5,6 +5,7 @@
   import { ui, closeNotice } from '../lib/store.svelte.js';
   import Icon from '../lib/Icon.svelte';
   import { portal } from '../lib/portal.js';
+  import { t } from '../lib/i18n.js';
 
   const ICON = { info: 'info', success: 'circle-check', warning: 'triangle-alert', error: 'circle-x' };
   const COLOR = { info: 'var(--accent)', success: 'var(--ok)', warning: 'var(--warn)', error: 'var(--alarm)' };
@@ -103,7 +104,7 @@
               {#if n.title}<b>{n.title}</b>{/if}
               {#if n.text}<p>{n.text}</p>{/if}
             </div>
-            <button class="nt-x" onclick={() => closeNotice(n.key)} aria-label="Dismiss notification">
+            <button class="nt-x" onclick={() => closeNotice(n.key)} aria-label={t('Dismiss notification')}>
               <Icon name="x" size={15} />
             </button>
             {#if n.timeout > 0}
@@ -128,12 +129,14 @@
         style:--cf={ON[dialog.type] ?? ON.info}
       >
         <span class="nt-dico"><Icon name={ICON[dialog.type] ?? 'info'} size={22} /></span>
-        <h2 id="nt-title">{dialog.title || 'Confirm'}</h2>
+        <h2 id="nt-title">{dialog.title || t('Confirm')}</h2>
         {#if dialog.text}<p id="nt-text">{dialog.text}</p>{/if}
         <div class="nt-actions">
-          {#if queued > 0}<span class="nt-queue">+{queued} more</span>{/if}
+          {#if queued > 0}<span class="nt-queue">{t('+{n} more', { n: queued })}</span>{/if}
           {#if dialog.cancel}
-            <button class="nt-btn" onclick={() => answer('cancel')}>{dialog.cancel}</button>
+            <button class="nt-btn" onclick={() => answer('cancel')}>
+              {dialog.cancel === 'Cancel' ? t('Cancel') : dialog.cancel}
+            </button>
           {/if}
           <button class="nt-btn primary" bind:this={okBtn} onclick={() => answer('ok')}>{dialog.ok || 'OK'}</button>
         </div>

@@ -1,5 +1,6 @@
 <script>
   import { resolve } from '../lib/status.js';
+  import { t } from '../lib/i18n.js';
   import Icon from '../lib/Icon.svelte';
 
   let { w } = $props();
@@ -15,6 +16,7 @@
     danger: 'var(--alarm)',
   };
   const c = $derived(s.unknown ? 'var(--faint)' : (palette[s.color] ?? palette.neutral));
+  const label = $derived(s.empty ? t('No data') : s.label); // the author's label, else ours
   const lit = $derived(!s.unknown && s.color !== 'neutral');
   const stateIcon = $derived(s.icon || (kind === 'tile' ? p.icon : ''));
 </script>
@@ -27,7 +29,7 @@
   style:--c={c}
   role="status"
   aria-live="polite"
-  aria-label="{p.label}: {s.label}{s.unknown && !s.empty ? ' (unknown state)' : ''}"
+  aria-label="{p.label}: {label}{s.unknown && !s.empty ? ` (${t('unknown state')})` : ''}"
 >
   {#if kind === 'led'}
     <span class="led" aria-hidden="true"></span>
@@ -38,7 +40,7 @@
       </div>
       <div class="value mt-0.5 flex items-center gap-1.5">
         {#if s.icon}<Icon name={s.icon} size={16} class="shrink-0" />{/if}
-        <span class="truncate">{s.label}</span>
+        <span class="truncate">{label}</span>
       </div>
     </div>
   {:else if kind === 'pill'}
@@ -49,7 +51,7 @@
     <span class="pill">
       {#if s.icon}<Icon name={s.icon} size={14} class="shrink-0" />{:else}<span class="dot" aria-hidden="true"
         ></span>{/if}
-      <span class="truncate">{s.label}</span>
+      <span class="truncate">{label}</span>
     </span>
   {:else}
     {#if stateIcon}
@@ -59,7 +61,7 @@
     {/if}
     <div class="min-w-0 flex-1">
       <div class="truncate text-[12.5px] font-medium text-muted" data-inline="label">{p.label}</div>
-      <div class="value big truncate">{s.label}</div>
+      <div class="value big truncate">{label}</div>
     </div>
   {/if}
 </div>

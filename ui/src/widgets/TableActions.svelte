@@ -6,6 +6,7 @@
   import { tick, onDestroy } from 'svelte';
   import { actionState } from '../lib/table-actions.js';
   import Icon from '../lib/Icon.svelte';
+  import { t } from '../lib/i18n.js';
 
   let { actions, del = false, row, id, onrun } = $props();
 
@@ -21,10 +22,10 @@
   // action of the same name, and `del` makes the table send a `delete` event, not an `action`.
   const DEL = {
     name: 'delete',
-    label: 'Delete',
+    label: t('Delete'),
     icon: 'trash-2',
     color: 'danger',
-    confirm: 'Delete this row?',
+    confirm: t('Delete this row?'),
     del: true,
   };
   const list = $derived([
@@ -85,8 +86,10 @@
       onfocusout={leave}
     >
       <span class="act-text" title={asking.confirm}>{asking.confirm}</span>
-      <button type="button" class="act-yes" style:--c={COLOR[asking.color]} onclick={() => run(asking)}>Yes</button>
-      <button type="button" class="act-no" data-no onclick={() => cancel(true)}>No</button>
+      <button type="button" class="act-yes" style:--c={COLOR[asking.color]} onclick={() => run(asking)}>
+        {t('Yes')}
+      </button>
+      <button type="button" class="act-no" data-no onclick={() => cancel(true)}>{t('No')}</button>
     </div>
   {:else}
     {#each shown as [a, st] (a.name)}
@@ -98,7 +101,7 @@
         data-act={a.name}
         aria-label={a.label}
         aria-disabled={st === 'disabled' ? 'true' : undefined}
-        title={st === 'disabled' ? `${a.label} (not available)` : a.label}
+        title={st === 'disabled' ? `${a.label} (${t('not available')})` : a.label}
         onclick={(e) => (e.stopPropagation(), click(a, st === 'disabled'))}
         onkeydown={(e) => e.stopPropagation()}
       >

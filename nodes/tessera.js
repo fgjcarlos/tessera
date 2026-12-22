@@ -8,7 +8,7 @@ const tessera = require('./lib/hub');
 // The grid (#74, #148): 4–48 columns, rows of 16–240 px, tablet 4–16 (0 = follow the desktop grid), phone 2–8.
 // Generated from ui/src/lib/grid.js (ui/scripts/build-shared.mjs).
 const { cleanGridConfig } = require('./lib/shared/grid');
-const { cleanNav } = require('./lib/shared/rules');
+const { cleanNav, cleanLang } = require('./lib/shared/rules');
 const { cleanBrand } = require('./lib/brand');
 const { pageRoles, restricts } = require('./lib/access'); // #84
 
@@ -47,6 +47,7 @@ module.exports = function (RED) {
       // #83: widget state is kept across restarts unless a widget's `persist` says otherwise
       // #234: the client asks the browser to keep the screen awake while the dashboard is visible
       keepAwake: toBool(config.keepAwake),
+      lang: cleanLang(config.lang), // #98: '' = each browser's language
       persistDefault: config.persistDefault === undefined ? true : toBool(config.persistDefault),
     };
     // #186: the path is the dashboard; bases on one path share it, the first registered one's settings apply

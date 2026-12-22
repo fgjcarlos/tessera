@@ -2,6 +2,7 @@
   import MediaFrame from '../lib/MediaFrame.svelte';
   import Icon from '../lib/Icon.svelte';
   import { bust } from '../lib/media.js';
+  import { t } from '../lib/i18n.js';
 
   let { w } = $props();
   const p = $derived(w.props);
@@ -42,7 +43,7 @@
   {:else}
     <div class="none">
       <Icon name={shown ? 'image-off' : 'image'} size={22} />
-      <span>{shown ? 'Image unavailable' : 'No image yet'}</span>
+      <span>{t(shown ? 'Image unavailable' : 'No image yet')}</span>
     </div>
   {/if}
 </MediaFrame>

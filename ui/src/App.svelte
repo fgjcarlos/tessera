@@ -10,6 +10,7 @@
   import { enterFullscreen } from './lib/fullscreen.svelte.js';
   import { keepAwake } from './lib/wake-lock.js';
   import PageView from './shell/PageView.svelte';
+  import { t, setLang, wanted } from './lib/i18n.js';
   import { preload, preloadAll } from './widgets/index.svelte.js';
 
   // The builder (palette, inspector, toolbar, drag and resize) is a separate
@@ -92,7 +93,13 @@
       css.onload = fontChanged; // charts read the font when they draw: redraw once the new one is there
       css.href = url;
     }
-    document.title = `${layout.active ? 'Edit · ' : ''}${page ? `${page.title} · ` : ''}${app.title}`;
+    document.title = `${layout.active ? `${t('Edit')} · ` : ''}${page ? `${page.title} · ` : ''}${app.title}`;
+  });
+
+  // The dashboard's language (#98), or the browser's: main.js has loaded this one already. A change renders everything again.
+  let lang = $state(wanted);
+  $effect(() => {
+    setLang(ui.app.lang).then((l) => l && (lang = l));
   });
 
   // Keep the layout draft in step with deployed widgets.
@@ -139,7 +146,7 @@
 {/snippet}
 
 {#snippet sideLinks(compact = false)}
-  <nav class="flex flex-col gap-0.5" aria-label="Pages">
+  <nav class="flex flex-col gap-0.5" aria-label={t('Pages')}>
     {#each pages as p (p.id)}
       {@const current = p.id === page?.id}
       <a
@@ -179,7 +186,7 @@
       {#snippet view()}<PageView {page} {widgets} {builder} />{/snippet}
       {#if layout.active && !builder}
         <p class="py-24 text-center text-sm text-muted" role="status">
-          {builderError ? `Could not load the builder: ${builderError}` : 'Loading the builder…'}
+          {builderError ? t('Could not load the builder: {error}', { error: builderError }) : t('Loading the builder…')}
         </p>
       {:else if Frame}
         <Frame>{@render view()}</Frame>
@@ -188,8 +195,8 @@
       {/if}
     {:else if ui.status === 'live'}
       <div class="grid place-items-center py-32 text-center">
-        <p class="font-medium">Nothing to show</p>
-        <p class="mt-1 text-sm text-muted">Add a Tessera page and some widgets in Node-RED, then deploy.</p>
+        <p class="font-medium">{t('Nothing to show')}</p>
+        <p class="mt-1 text-sm text-muted">{t('Add a Tessera page and some widgets in Node-RED, then deploy.')}</p>
       </div>
     {/if}
   </main>
@@ -197,8 +204,8 @@
 
 {#snippet drawerPanel()}
   {#if drawer}
-    <div class="fixed inset-0 z-30 lg:hidden" role="dialog" aria-modal="true" aria-label="Navigation">
-      <button class="absolute inset-0 bg-black/50" onclick={() => (drawer = false)} aria-label="Close navigation"
+    <div class="fixed inset-0 z-30 lg:hidden" role="dialog" aria-modal="true" aria-label={t('Navigation')}>
+      <button class="absolute inset-0 bg-black/50" onclick={() => (drawer = false)} aria-label={t('Close navigation')}
       ></button>
       <div class="drawer absolute inset-y-0 left-0 flex w-72 max-w-[85vw] flex-col bg-surface shadow-2xl">
         <div class="flex h-14 items-center justify-between px-4">
@@ -206,7 +213,7 @@
           <button
             class="grid size-9 place-items-center rounded-(--r-8) text-muted hover:bg-surface-2"
             onclick={() => (drawer = false)}
-            aria-label="Close navigation"
+            aria-label={t('Close navigation')}
           >
             <Icon name="x" size={20} />
           </button>
@@ -217,131 +224,135 @@
   {/if}
 {/snippet}
 
-{#if sideNav}
-  <!-- --------------------------------------------- sidebar (+ optional top bar) -->
-  <div
-    class="chrome-side min-h-dvh"
-    class:with-topbar={nav === 'sidebar-topbar'}
-    class:collapsed
-    class:animate-nav={animateNav}
-  >
-    <aside class="side-nav fixed inset-y-0 left-0 z-20 hidden flex-col border-r border-line bg-surface lg:flex">
-      <div class="flex h-16 items-center" class:px-5={!collapsed} class:justify-center={collapsed}>
-        {@render brand(collapsed)}
-      </div>
-      <div class="flex-1 overflow-y-auto py-2" class:px-3={!collapsed} class:px-2.5={collapsed}>
-        {@render sideLinks(collapsed)}
-      </div>
-      <div
-        class="flex items-center gap-2 border-t border-line px-3 py-3"
-        class:flex-col={collapsed}
-        class:justify-between={!collapsed}
-      >
-        {#if nav === 'sidebar'}
-          <StatusPill compact={collapsed} />
-          <ThemeToggle />
-          <FullscreenToggle />
-        {/if}
-        <button
-          class="grid size-8 place-items-center rounded-(--r-8) text-muted transition-colors hover:bg-surface-2 hover:text-fg"
-          class:ml-auto={nav === 'sidebar-topbar' && !collapsed}
-          onclick={toggleCollapsed}
-          aria-label={collapsed ? 'Expand navigation' : 'Collapse navigation'}
-          title={collapsed ? 'Expand' : 'Collapse'}
+{#key lang}
+  {#if sideNav}
+    <!-- --------------------------------------------- sidebar (+ optional top bar) -->
+    <div
+      class="chrome-side min-h-dvh"
+      class:with-topbar={nav === 'sidebar-topbar'}
+      class:collapsed
+      class:animate-nav={animateNav}
+    >
+      <aside class="side-nav fixed inset-y-0 left-0 z-20 hidden flex-col border-r border-line bg-surface lg:flex">
+        <div class="flex h-16 items-center" class:px-5={!collapsed} class:justify-center={collapsed}>
+          {@render brand(collapsed)}
+        </div>
+        <div class="flex-1 overflow-y-auto py-2" class:px-3={!collapsed} class:px-2.5={collapsed}>
+          {@render sideLinks(collapsed)}
+        </div>
+        <div
+          class="flex items-center gap-2 border-t border-line px-3 py-3"
+          class:flex-col={collapsed}
+          class:justify-between={!collapsed}
         >
-          <Icon name={collapsed ? 'panel-left-open' : 'panel-left-close'} size={18} stroke={1.8} />
-        </button>
-      </div>
-    </aside>
-
-    <div class="side-content">
-      <header
-        class="sticky top-0 z-10 flex h-14 items-center gap-3 border-b border-line bg-bg/80 px-4 backdrop-blur-xl md:px-6
-          {nav === 'sidebar' ? 'lg:hidden' : ''}"
-      >
-        <button
-          class="-ml-1 grid size-9 place-items-center rounded-(--r-8) text-muted hover:bg-surface-2 hover:text-fg lg:hidden"
-          onclick={() => (drawer = true)}
-          aria-label="Open navigation"
-        >
-          <Icon name="menu" size={20} />
-        </button>
-        {#if nav === 'sidebar-topbar' && page}
-          <div class="flex min-w-0 flex-1 items-center gap-2.5">
-            <span class="hidden text-accent lg:inline"><Icon name={page.icon || 'layout-grid'} size={18} /></span>
-            <h1 class="truncate text-[15px] font-semibold tracking-tight">{page.title}</h1>
-          </div>
-        {:else}
-          <div class="min-w-0 flex-1">{@render brand()}</div>
-        {/if}
-        <StatusPill compact />
-        <ThemeToggle />
-        <FullscreenToggle />
-      </header>
-      {@render content(nav === 'sidebar')}
-    </div>
-    {@render drawerPanel()}
-  </div>
-{:else}
-  <!-- -------------------------------------------------------------- top bar -->
-  <div class="chrome-top min-h-dvh">
-    <header class="sticky top-0 z-10 border-b border-line bg-bg/80 backdrop-blur-xl">
-      <div class="mx-auto flex h-14 items-center gap-6 px-4 md:px-6 {pg?.fullWidth ? 'max-w-none' : 'max-w-[1600px]'}">
-        {@render brand()}
-        {#if pages.length > 1}
-          <nav class="top-links hidden h-full min-w-0 flex-1 md:flex" aria-label="Pages">
-            {#each pages as p (p.id)}
-              {@const current = p.id === page?.id}
-              <a
-                href={href(p)}
-                data-page-drop={layout.active ? p.id : undefined}
-                class:drop-target={layout.dropPage === p.id}
-                class="top-link relative flex h-full shrink-0 items-center gap-2 px-3 text-sm whitespace-nowrap transition-colors
-                  {current ? 'font-medium text-fg' : 'text-muted hover:text-fg'}"
-                class:current
-                aria-current={current ? 'page' : undefined}
-              >
-                {#if p.icon}<Icon name={p.icon} size={15} class={current ? 'text-accent' : ''} />{/if}
-                {p.title}
-              </a>
-            {/each}
-          </nav>
-        {/if}
-        <div class="ml-auto flex shrink-0 items-center gap-2">
-          <StatusPill />
-          <ThemeToggle />
-          <FullscreenToggle />
-          {#if pages.length > 1}
-            <button
-              class="-mr-1 grid size-9 place-items-center rounded-(--r-8) text-muted hover:bg-surface-2 hover:text-fg md:hidden"
-              onclick={() => (drawer = !drawer)}
-              aria-label={drawer ? 'Close navigation' : 'Open navigation'}
-              aria-expanded={drawer}
-            >
-              <Icon name={drawer ? 'x' : 'menu'} size={20} />
-            </button>
+          {#if nav === 'sidebar'}
+            <StatusPill compact={collapsed} />
+            <ThemeToggle />
+            <FullscreenToggle />
           {/if}
+          <button
+            class="grid size-8 place-items-center rounded-(--r-8) text-muted transition-colors hover:bg-surface-2 hover:text-fg"
+            class:ml-auto={nav === 'sidebar-topbar' && !collapsed}
+            onclick={toggleCollapsed}
+            aria-label={t(collapsed ? 'Expand navigation' : 'Collapse navigation')}
+            title={t(collapsed ? 'Expand' : 'Collapse')}
+          >
+            <Icon name={collapsed ? 'panel-left-open' : 'panel-left-close'} size={18} stroke={1.8} />
+          </button>
         </div>
+      </aside>
+
+      <div class="side-content">
+        <header
+          class="sticky top-0 z-10 flex h-14 items-center gap-3 border-b border-line bg-bg/80 px-4 backdrop-blur-xl md:px-6
+          {nav === 'sidebar' ? 'lg:hidden' : ''}"
+        >
+          <button
+            class="-ml-1 grid size-9 place-items-center rounded-(--r-8) text-muted hover:bg-surface-2 hover:text-fg lg:hidden"
+            onclick={() => (drawer = true)}
+            aria-label={t('Open navigation')}
+          >
+            <Icon name="menu" size={20} />
+          </button>
+          {#if nav === 'sidebar-topbar' && page}
+            <div class="flex min-w-0 flex-1 items-center gap-2.5">
+              <span class="hidden text-accent lg:inline"><Icon name={page.icon || 'layout-grid'} size={18} /></span>
+              <h1 class="truncate text-[15px] font-semibold tracking-tight">{page.title}</h1>
+            </div>
+          {:else}
+            <div class="min-w-0 flex-1">{@render brand()}</div>
+          {/if}
+          <StatusPill compact />
+          <ThemeToggle />
+          <FullscreenToggle />
+        </header>
+        {@render content(nav === 'sidebar')}
       </div>
-      {#if drawer}
-        <div class="dropdown border-t border-line px-3 py-2 md:hidden">
-          {@render sideLinks()}
+      {@render drawerPanel()}
+    </div>
+  {:else}
+    <!-- -------------------------------------------------------------- top bar -->
+    <div class="chrome-top min-h-dvh">
+      <header class="sticky top-0 z-10 border-b border-line bg-bg/80 backdrop-blur-xl">
+        <div
+          class="mx-auto flex h-14 items-center gap-6 px-4 md:px-6 {pg?.fullWidth ? 'max-w-none' : 'max-w-[1600px]'}"
+        >
+          {@render brand()}
+          {#if pages.length > 1}
+            <nav class="top-links hidden h-full min-w-0 flex-1 md:flex" aria-label={t('Pages')}>
+              {#each pages as p (p.id)}
+                {@const current = p.id === page?.id}
+                <a
+                  href={href(p)}
+                  data-page-drop={layout.active ? p.id : undefined}
+                  class:drop-target={layout.dropPage === p.id}
+                  class="top-link relative flex h-full shrink-0 items-center gap-2 px-3 text-sm whitespace-nowrap transition-colors
+                  {current ? 'font-medium text-fg' : 'text-muted hover:text-fg'}"
+                  class:current
+                  aria-current={current ? 'page' : undefined}
+                >
+                  {#if p.icon}<Icon name={p.icon} size={15} class={current ? 'text-accent' : ''} />{/if}
+                  {p.title}
+                </a>
+              {/each}
+            </nav>
+          {/if}
+          <div class="ml-auto flex shrink-0 items-center gap-2">
+            <StatusPill />
+            <ThemeToggle />
+            <FullscreenToggle />
+            {#if pages.length > 1}
+              <button
+                class="-mr-1 grid size-9 place-items-center rounded-(--r-8) text-muted hover:bg-surface-2 hover:text-fg md:hidden"
+                onclick={() => (drawer = !drawer)}
+                aria-label={t(drawer ? 'Close navigation' : 'Open navigation')}
+                aria-expanded={drawer}
+              >
+                <Icon name={drawer ? 'x' : 'menu'} size={20} />
+              </button>
+            {/if}
+          </div>
         </div>
-      {/if}
-    </header>
-    {@render content(true)}
-  </div>
-{/if}
+        {#if drawer}
+          <div class="dropdown border-t border-line px-3 py-2 md:hidden">
+            {@render sideLinks()}
+          </div>
+        {/if}
+      </header>
+      {@render content(true)}
+    </div>
+  {/if}
 
-<Notifications />
+  <Notifications />
 
-{#if editing}
-  <builder.Palette {page} />
-  <builder.EditToolbar {page} {pages} {widgets} />
-  <builder.Inspector {page} widgets={[...widgets, ...builder.feedbackWidgets()]} />
-  {#if layout.confirm}<builder.ConfirmDelete />{/if}
-  <builder.SynopticHost />
-{/if}
+  {#if editing}
+    <builder.Palette {page} />
+    <builder.EditToolbar {page} {pages} {widgets} />
+    <builder.Inspector {page} widgets={[...widgets, ...builder.feedbackWidgets()]} />
+    {#if layout.confirm}<builder.ConfirmDelete />{/if}
+    <builder.SynopticHost />
+  {/if}
+{/key}
 
 <style>
   /* height taken by the app chrome above the page (fit-to-screen, sticky sidebars) */

@@ -122,5 +122,5 @@ test('fault drawing: the rail chunk draws the octagon ✖ badge, a solid rail an
   assert.match(src, /fault: 'Fault'/);
   assert.match(src, /kind === 'fault'/);
   assert.match(src, /class="bdg"/);
-  assert.match(src, />Fault</);
+  assert.match(src, />\{t\('Fault'\)\}</);
 });

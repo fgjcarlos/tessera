@@ -8,6 +8,8 @@
   import { onMount, untrack } from 'svelte';
   import { checkCell } from '../lib/table-edit.js';
   import Icon from '../lib/Icon.svelte';
+  import { t } from '../lib/i18n.js';
+  import { msg } from '../lib/i18n-msg.js';
 
   let { cols, rows, template, kept, onsave, oncancel, onnote } = $props();
   const [start, col] = untrack(() => {
@@ -15,7 +17,7 @@
     kept.bad = null;
     if (!r || kept.rows !== rows) return [{}];
     const c = cols.find((c) => c.key === r.column);
-    if (c) onnote(`${c.title}: ${r.reason}`);
+    if (c) onnote(`${c.title}: ${msg(r.reason)}`);
     return [kept.values, c];
   });
   let values = $state(start);
@@ -36,7 +38,7 @@
       }
       const r = checkCell(c, raw);
       if (r.ok) out[c.key] = r.value;
-      else ((errors[c.key] = true), (said ||= `${c.title}: ${r.error}`));
+      else ((errors[c.key] = true), (said ||= `${c.title}: ${msg(r.error)}`));
     }
     bad = errors;
     if (!said && Object.values(out).every((v) => v === null)) said = 'Nothing to add';
@@ -55,7 +57,7 @@
 <div
   class="row add"
   role="row"
-  aria-label="New row"
+  aria-label={t('New row')}
   style:grid-template-columns={template}
   bind:this={root}
   onkeydown={onkey}
@@ -89,10 +91,12 @@
     </div>
   {/each}
   <div role="cell" class="td btns">
-    <button type="button" class="ok" aria-label="Save" title="Save" onclick={save}>
+    <button type="button" class="ok" aria-label={t('Save')} title={t('Save')} onclick={save}>
       <Icon name="check" size={15} />
     </button>
-    <button type="button" aria-label="Cancel" title="Cancel" onclick={oncancel}><Icon name="x" size={15} /></button>
+    <button type="button" aria-label={t('Cancel')} title={t('Cancel')} onclick={oncancel}>
+      <Icon name="x" size={15} />
+    </button>
   </div>
 </div>
 

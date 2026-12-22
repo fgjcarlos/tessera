@@ -263,6 +263,7 @@ test('kiosk is full screen: one app key, no rotation or page key; nav "kiosk" is
   const c = await buildCatalog();
   assert.ok(!c.app.nav.some((n) => n.value === 'kiosk'));
   assert.equal(c.app.config.kioskDefault.default, false);
+  assert.deepEqual([c.app.config.lang.default, c.app.languages], ['', ['en', 'es', 'pt']]); // #98
   assert.equal(c.app.config.keepAwake.default, false, 'keep screen awake is off by default (#234)');
   assert.equal('kioskRotate' in c.app.config, false);
   assert.equal('kiosk' in c.page.config, false);

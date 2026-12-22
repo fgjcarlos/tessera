@@ -5,6 +5,7 @@
   import Icon from '../lib/Icon.svelte';
   import { portal } from '../lib/portal.js';
   import { echoGuard } from './echo.svelte.js';
+  import { t } from '../lib/i18n.js';
 
   let { w } = $props();
   const p = $derived(w.props);
@@ -127,7 +128,7 @@
   >
     <span id="{uid}-value" class="val" class:empty={!current && value === null}>
       {#if current}{current.label}{:else if value !== null}{String(value)}{:else}{p.placeholder ||
-          (options.length ? 'Select…' : 'No options')}{/if}
+          t(options.length ? 'Select…' : 'No options')}{/if}
     </span>
     <Icon name="chevron-down" size={16} class="chev shrink-0" />
   </button>
@@ -150,8 +151,8 @@
           bind:value={query}
           oninput={() => (active = 0)}
           onkeydown={onKey}
-          placeholder="Search {options.length} options…"
-          aria-label="Search options"
+          placeholder={t('Search {n} options…', { n: options.length })}
+          aria-label={t('Search options')}
           aria-controls="{uid}-list"
           aria-activedescendant={shown[active] ? `${uid}-${active}` : undefined}
         />
@@ -184,7 +185,7 @@
           {#if sel}<Icon name="check" size={15} class="shrink-0" />{/if}
         </li>
       {:else}
-        <li class="none" role="presentation">No options match “{query}”</li>
+        <li class="none" role="presentation">{t('No options match “{query}”', { query })}</li>
       {/each}
     </ul>
   </div>

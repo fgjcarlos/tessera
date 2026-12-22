@@ -4,6 +4,8 @@
   import { columnsFor, cell, display, badgeTone, view, tableCsv } from '../lib/table.js';
   import { layout } from '../lib/edit-state.svelte.js';
   import Icon from '../lib/Icon.svelte';
+  import { t, locale } from '../lib/i18n.js';
+  import { msg } from '../lib/i18n-msg.js';
 
   let { w } = $props();
   const p = $derived(w.props);
@@ -159,7 +161,7 @@
     const col = cols.find((c) => c.key === ed.column);
     const r = lib ? lib.checkCell(col, ed.text) : { ok: false, error: 'The editor did not load: reload the page' };
     if (!r.ok) {
-      note = { text: `${col.title}: ${r.error}`, error: true };
+      note = { text: `${col.title}: ${msg(r.error)}`, error: true };
       if (quiet) editing = null;
       else ed.error = r.error;
       return quiet;
@@ -207,15 +209,15 @@
       const key = keyOf(r.id, r.column);
       if (r.status === 'saved') {
         cells[key] = { state: 'saved' };
-        const t = setTimeout(() => {
-          timers.delete(t);
+        const id = setTimeout(() => {
+          timers.delete(id);
           if (cells[key]?.state === 'saved') delete cells[key];
         }, 2000);
-        timers.add(t);
+        timers.add(id);
         return;
       }
       cells[key] = { state: 'rejected', reason: r.reason };
-      note = { text: `${cols.find((c) => c.key === r.column)?.title ?? r.column}: ${r.reason}`, error: true };
+      note = { text: `${cols.find((c) => c.key === r.column)?.title ?? r.column}: ${msg(r.reason)}`, error: true };
       if (r.role) denied = true;
     });
   });
@@ -276,7 +278,10 @@
     const r = p.actionResult;
     if (!r) return;
     untrack(() => {
-      note = { text: `${p.actions?.find((a) => a.name === r.action)?.label ?? r.action}: ${r.reason}`, error: true };
+      note = {
+        text: `${p.actions?.find((a) => a.name === r.action)?.label ?? r.action}: ${msg(r.reason)}`,
+        error: true,
+      };
       if (r.role) denied = true;
     });
   });
@@ -304,15 +309,15 @@
     {#if p.search !== false && rows.length}
       <label class="find">
         <Icon name="search" size={14} />
-        <input bind:value={query} placeholder="Search…" aria-label="Search rows" />
+        <input bind:value={query} placeholder={t('Search…')} aria-label={t('Search rows')} />
         {#if query}
-          <button onclick={() => (query = '')} aria-label="Clear search"><Icon name="x" size={13} /></button>
+          <button onclick={() => (query = '')} aria-label={t('Clear search')}><Icon name="x" size={13} /></button>
         {/if}
       </label>
     {/if}
     {#if addOn}
       <button type="button" class="add-btn" bind:this={addBtn} aria-expanded={adding} onclick={() => (open = !open)}>
-        <Icon name="plus" size={14} />{p.addLabel || 'Add'}
+        <Icon name="plus" size={14} />{p.addLabel && p.addLabel !== 'Add' ? p.addLabel : t('Add')}
       </button>
     {/if}
     {#if exportError}
@@ -321,10 +326,12 @@
       <button
         type="button"
         class="csv-export-btn failed"
-        aria-label={exportError === 'load' ? 'Export failed — reload the page' : 'Export failed — try again'}
-        title={exportError === 'load'
-          ? 'The export helper did not load. Reload the page to try again.'
-          : 'The export failed. Click to try again.'}
+        aria-label={t(exportError === 'load' ? 'Export failed — reload the page' : 'Export failed — try again')}
+        title={t(
+          exportError === 'load'
+            ? 'The export helper did not load. Reload the page to try again.'
+            : 'The export failed. Click to try again.',
+        )}
         data-fs
         onclick={exportError === 'load' ? () => location.reload() : exportCsv}
       >
@@ -336,8 +343,8 @@
       <button
         type="button"
         class="csv-export-btn"
-        aria-label="Export as CSV"
-        title="Export as CSV"
+        aria-label={t('Export as CSV')}
+        title={t('Export as CSV')}
         data-fs
         onclick={exportCsv}
       >
@@ -349,15 +356,15 @@
   {#if note}
     <div class="note" class:err={note.error} role={note.error ? 'alert' : 'status'}>
       <Icon name="triangle-alert" size={14} />
-      <span class="truncate">{note.text}</span>
-      <button type="button" onclick={() => (note = null)} aria-label="Dismiss"><Icon name="x" size={13} /></button>
+      <span class="truncate">{msg(note.text)}</span>
+      <button type="button" onclick={() => (note = null)} aria-label={t('Dismiss')}><Icon name="x" size={13} /></button>
     </div>
   {/if}
 
   {#if !rows.length && !adding}
     <div class="empty">
       <Icon name="table" size={22} />
-      <span>{p.emptyText || 'No rows yet'}</span>
+      <span>{p.emptyText || t('No rows yet')}</span>
     </div>
   {:else}
     <div
@@ -377,7 +384,7 @@
               class="th a-{c.align}"
               aria-sort={sort === c.key ? (dir === 1 ? 'ascending' : 'descending') : 'none'}
             >
-              <button onclick={() => toggleSort(c.key)} title="Sort by {c.title}">
+              <button onclick={() => toggleSort(c.key)} title={t('Sort by {name}', { name: c.title })}>
                 <span class="truncate">{c.title}</span>
                 <Icon
                   name={sort === c.key ? (dir === 1 ? 'arrow-up' : 'arrow-down') : 'arrow-up-down'}
@@ -387,7 +394,7 @@
               </button>
             </div>
           {/each}
-          {#if tail}<div role="columnheader" class="th"><span class="sr-only">Actions</span></div>{/if}
+          {#if tail}<div role="columnheader" class="th"><span class="sr-only">{t('Actions')}</span></div>{/if}
         </div>
         <div style:height="{first * ROW}px" aria-hidden="true"></div>
         {#each slice as i, k (ids[i])}
@@ -405,7 +412,7 @@
           >
             {#each cols as c (c.key)}
               {@const v = cell(rows[i], c.key)}
-              {@const text = display(v, c)}
+              {@const text = display(v, c, locale())}
               {@const st = cells[keyOf(ids[i], c.key)]}
               <div role="cell" class="td a-{c.align}" class:num={c.format === 'number'} title={text}>
                 {#if c.editable && canEdit}
@@ -416,18 +423,18 @@
                       type="button"
                       class="edit-cell st-{st?.state ?? 'none'}"
                       data-edit={keyOf(ids[i], c.key)}
-                      title={st?.reason ?? text}
+                      title={st?.reason ? msg(st.reason) : text}
                       onclick={(e) => (e.stopPropagation(), begin(i, c))}
                       onkeydown={(e) => e.stopPropagation()}
                     >
-                      <span class="truncate">{st?.state === 'pending' ? display(st.value, c) : text}</span>
+                      <span class="truncate">{st?.state === 'pending' ? display(st.value, c, locale()) : text}</span>
                       {#if st}
                         <Icon
                           name={st.state === 'saved' ? 'check' : st.state === 'pending' ? 'clock' : 'triangle-alert'}
                           size={12}
                           class="shrink-0"
                         />
-                        <span class="sr-only">{STATE_TEXT[st.state]}{st.reason ? `: ${st.reason}` : ''}</span>
+                        <span class="sr-only">{t(STATE_TEXT[st.state])}{st.reason ? `: ${msg(st.reason)}` : ''}</span>
                       {/if}
                     </button>
                   {/if}
@@ -460,7 +467,7 @@
           />
         {/if}
         {#if !shown.length}
-          <div class="none">No rows match “{query}”.</div>
+          <div class="none">{t('No rows match “{query}”.', { query })}</div>
         {/if}
       </div>
     </div>

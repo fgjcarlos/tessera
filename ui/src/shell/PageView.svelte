@@ -9,6 +9,7 @@
   import { gapOf, phoneGapOf, tabletSpan, phoneSpan } from '../lib/grid.js';
   import { phoneRanks, phoneItem } from '../lib/device.js';
   import { REGIONS, template, gridStyle, regionFor, isScreen } from '../lib/regions.js';
+  import { t } from '../lib/i18n.js';
 
   // builder: the builder module in edit mode (null for plain dashboards).
   // appCfg: the settings (grid, theme…) of the dashboard being shown when it is not the live one: the builder's
@@ -172,7 +173,7 @@
       </div>
     {/each}
     {#if editing && !items.length}
-      <p class="drop-hint">Drop widgets here</p>
+      <p class="drop-hint">{t('Drop widgets here')}</p>
     {/if}
   </div>
 {/snippet}
@@ -205,7 +206,7 @@
 </div>
 
 {#if !editing && !widgets.length}
-  <p class="text-muted">No widgets on this page yet.</p>
+  <p class="text-muted">{t('No widgets on this page yet.')}</p>
 {/if}
 
 {#if editing}<builder.DragGhost {ed} />{/if}

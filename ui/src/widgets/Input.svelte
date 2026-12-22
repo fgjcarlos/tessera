@@ -3,6 +3,8 @@
   import { validate, stepDecimals } from '../lib/validate.js';
   import Icon from '../lib/Icon.svelte';
   import { echoGuard } from './echo.svelte.js';
+  import { t } from '../lib/i18n.js';
+  import { msg } from '../lib/i18n-msg.js';
 
   let { w } = $props();
   const p = $derived(w.props);
@@ -118,7 +120,7 @@
       {p.label}{#if p.required}<span class="req" aria-hidden="true"> *</span>{/if}
     </label>
     {#if sent && !error}
-      <span class="msg ok" aria-live="polite"><Icon name="check" size={13} />Sent</span>
+      <span class="msg ok" aria-live="polite"><Icon name="check" size={13} />{t('Sent')}</span>
     {/if}
   </div>
   <div class="field" class:invalid={error} class:num={isNum}>
@@ -129,7 +131,7 @@
         onmousedown={keepFocus}
         onclick={() => bump(-1)}
         disabled={p.disabled || atMin}
-        aria-label="Decrease"
+        aria-label={t('Decrease')}
       >
         <Icon name="minus" size={15} />
       </button>
@@ -158,7 +160,7 @@
         tabindex="-1"
         onmousedown={keepFocus}
         onclick={() => (reveal = !reveal)}
-        aria-label={reveal ? 'Hide' : 'Show'}
+        aria-label={t(reveal ? 'Hide' : 'Show')}
         aria-pressed={reveal}
       >
         <Icon name={reveal ? 'eye-off' : 'eye'} size={15} />
@@ -171,14 +173,14 @@
         onmousedown={keepFocus}
         onclick={() => bump(1)}
         disabled={p.disabled || atMax}
-        aria-label="Increase"
+        aria-label={t('Increase')}
       >
         <Icon name="plus" size={15} />
       </button>
     {/if}
   </div>
   {#if error}
-    <p class="err" id="{uid}-err" role="alert"><Icon name="circle-alert" size={13} class="shrink-0" />{error}</p>
+    <p class="err" id="{uid}-err" role="alert"><Icon name="circle-alert" size={13} class="shrink-0" />{msg(error)}</p>
   {/if}
 </div>
 

@@ -80,6 +80,15 @@ const cellIn = (v, range) => {
   return Number.isFinite(n) ? clamp(n, range) : null;
 };
 
+/** The languages of the interface (#98): the dashboard's `lang`; empty = each browser's. */
+const LANGS = [
+  { id: '', label: "Browser's language" },
+  { id: 'en', label: 'English' },
+  { id: 'es', label: 'Español' },
+  { id: 'pt', label: 'Português (Brasil)' },
+];
+const cleanLang = (v) => (LANGS.some((l) => l.id === v) ? v : '');
+
 const toBool = (v) => v === true || v === 1 || v === 'true' || v === 'on' || v === '1';
 
 /** `nav` and `kioskDefault` from node config. The old `nav: 'kiosk'` (≤0.4) is the top bar, in kiosk by default; so is anything unknown (`'tabs'`, ≤0.1) without the kiosk. */
@@ -101,6 +110,8 @@ module.exports = {
   LIMITS,
   clamp,
   cellIn,
+  LANGS,
+  cleanLang,
   toBool,
   cleanNav,
 };

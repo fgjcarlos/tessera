@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../lib/i18n.js';
   // State signature B · Rail (#113 S10, DESIGN.md "HMI: sinópticos" §3): a bar under the symbol. Colour only means alarm;
   // priority and acknowledgement have their own cue. A lazy chunk: Synoptic.svelte imports it on the first item that needs it.
   //   alarm   four segments, lit = urgency (P1 4 … P4 1); unacknowledged: solid and chasing, acknowledged: outlined, still
@@ -14,9 +15,9 @@
     locked: 'Interlocked',
   };
   const chips = $derived([
-    ...(engine?.level ? [{ t: `L${engine.level}`, l: `Escalation level ${engine.level}` }] : []),
-    ...(engine?.firstOut ? [{ t: '1st', l: 'First-out' }] : []),
-    ...(engine?.shelved ? [{ t: 'sh', l: 'Shelved' }] : []),
+    ...(engine?.level ? [{ t: `L${engine.level}`, l: t('Escalation level {n}', { n: engine.level }) }] : []),
+    ...(engine?.firstOut ? [{ t: '1st', l: t('First-out') }] : []),
+    ...(engine?.shelved ? [{ t: 'sh', l: t('Shelved') }] : []),
   ]);
   const marks = $derived(chips.map((c) => c.l).join(', '));
   const top = $derived(y + h + 5);
@@ -31,10 +32,10 @@
   {style}
   role={kind === 'marks' ? undefined : 'img'}
   aria-label={kind === 'alarm'
-    ? `Alarm priority ${pri}, ${unack ? 'unacknowledged' : 'acknowledged'}`
+    ? t(unack ? 'Alarm priority {n}, unacknowledged' : 'Alarm priority {n}, acknowledged', { n: pri })
     : kind === 'marks'
       ? undefined
-      : label[kind]}
+      : t(label[kind])}
 >
   {#if kind === 'marks'}
     <!-- marks only -->
@@ -44,7 +45,7 @@
       <polygon points="-3.8,-9.2 3.8,-9.2 9.2,-3.8 9.2,3.8 3.8,9.2 -3.8,9.2 -9.2,3.8 -9.2,-3.8" />
       <path d="M-3.4-3.4L3.4 3.4M3.4-3.4L-3.4 3.4" />
     </g>
-    <text class="word" x={x + w / 2} y={top + 14} text-anchor="middle">Fault</text>
+    <text class="word" x={x + w / 2} y={top + 14} text-anchor="middle">{t('Fault')}</text>
   {:else if kind === 'locked'}
     <rect class="solid" x={x + 4} y={top + 0.5} width={w - 8} height="2.5" rx="1.25" />
     <path class="tick" d="M{x + 4} {top - 3}V{top + 6.5}M{x + w - 4} {top - 3}V{top + 6.5}" />

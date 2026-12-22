@@ -64,6 +64,15 @@ Always finish with `npm run check` passing. CI runs `npm run e2e` as a separate 
 - Keep dependencies minimal. A dashboard downloads a fixed core of ~45 KB gzipped up front (entry JS + CSS) and each page loads only the widget components it uses. **`npm run size` enforces a 50 KB budget for the core and 8 KB per widget** (JS + CSS; part of `npm run check` and CI). The WebSocket has its own budget: `test/ws-budget.test.js` fails when the `init` of the demo (16.6 KB), of a chart at `maxPoints` (84 KB), of a 6-page dashboard with 18 filled charts (1.5 MB), of that dashboard for a browser with one page shown (paged `init`, 280 KB) or the reply to a page switch (261 KB) grows over measured + 20 %; re-measure with `npm run ws-size` and raise a number only on purpose. The hub does not enable permessage-deflate, so the budgets are raw JSON bytes. Widgets, uPlot, hls.js (HLS cameras in browsers without native HLS) and the builder are separate chunks loaded with `import()`: never import them statically from the dashboard code (render widgets with `<Widget {w} />`). Icons are fetched lazily from `dist/icons/` (Lucide, copied at build time); never import icon sets into the bundle.
 - Do not commit build output (`dist/`, `docs/dist/`, `**/public/icons`).
 
+## Languages (#98)
+
+- Every text the dashboard shows goes through `t('English text', { value })` (`ui/src/lib/i18n.js`): the English text is the key and the fallback. Add its translation to **both** `ui/src/i18n/es.js` and `pt.js` (Brazilian): `test/i18n.test.js` fails on a missing one, one no longer used, and a literal in the markup outside `t()`. The texts come from `ui/scripts/i18n-texts.mjs` (also the ones built in `lib/` and the reasons the server sends, which `msg()` in `i18n-msg.js` translates where they are shown).
+- Never translate what the author wrote (labels, titles, options). Pass whole phrases with `{values}`, not pieces glued together.
+- Numbers and dates: `Intl` with `locale()`, never `undefined` or a fixed language.
+- `t` is not reactive: `App.svelte` renders everything again when the language changes, so call it in the markup or in a function, not in a module-level constant. Don't name a variable `t` in a component that uses it.
+- **No top-level `await` in `main.js`**: it splits the entry chunk and costs 3.5 KB of the core budget.
+- The builder, the synoptic editor and `nodes/*.html` are not translated yet.
+
 ## Known pitfalls
 
 - In a Svelte component, **do not name a prop or variable `state`**: it shadows the `$state` rune and breaks compilation silently at runtime. Alias it (`state: initial`).

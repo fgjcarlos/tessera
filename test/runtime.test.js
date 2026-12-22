@@ -626,6 +626,19 @@ test('kiosk (#151): Kiosk by default, and the old nav "kiosk" is the top bar in 
   assert.deepEqual(await nav({ nav: 'kiosk', kioskDefault: false }), ['topbar', true]);
   assert.deepEqual(await nav({ nav: 'tabs' }), ['topbar', false]); // ≤0.1
   assert.deepEqual(await nav({ nav: 'bogus' }), ['topbar', false]);
+  // #98: the language of the interface; '' = each browser's, also for one there is no translation of
+  for (const [lang, sent] of [
+    ['pt', 'pt'],
+    ['en', 'en'],
+    [undefined, ''],
+    ['fr', ''],
+  ]) {
+    rebase({ title: 'Test', path: 'tessera', lang });
+    await sleep(100);
+    const ws = await client();
+    assert.equal(ws.inbox[0].app.lang, sent, String(lang));
+    ws.close();
+  }
   Object.assign(require('../nodes/lib/hub')(fakeRED()).hub.app, keep);
 });
 

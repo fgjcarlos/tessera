@@ -3,6 +3,8 @@
   import { emit } from '../lib/store.svelte.js';
   import { cleanFields, initialValues, validateForm, checkField } from '../lib/form.js';
   import Icon from '../lib/Icon.svelte';
+  import { t } from '../lib/i18n.js';
+  import { msg } from '../lib/i18n-msg.js';
 
   let { w } = $props();
   const p = $derived(w.props);
@@ -76,17 +78,19 @@
     {#if p.icon}<Icon name={p.icon} size={15} class="shrink-0 text-muted" />{/if}
     <span id="{uid}-title" class="title" data-inline="label">{p.label}</span>
     {#if sent}
-      <span class="msg ok" aria-live="polite"><Icon name="check" size={13} />Sent</span>
+      <span class="msg ok" aria-live="polite"><Icon name="check" size={13} />{t('Sent')}</span>
     {:else if errCount}
       <span class="msg bad" aria-live="polite">
-        <Icon name="circle-alert" size={13} />{errCount} field{errCount > 1 ? 's' : ''} to fix
+        <Icon name="circle-alert" size={13} />{t(errCount > 1 ? '{n} fields to fix' : '{n} field to fix', {
+          n: errCount,
+        })}
       </span>
     {/if}
   </header>
 
   <div class="body">
     {#if !fields.length}
-      <p class="empty">No fields yet. Add them in the node or the builder's inspector.</p>
+      <p class="empty">{t("No fields yet. Add them in the node or the builder's inspector.")}</p>
     {/if}
     {#each fields as f (f.key)}
       {@const id = `${uid}-${f.key}`}
@@ -124,7 +128,7 @@
                 }}
               >
                 <option value="" disabled={f.required}>
-                  {f.placeholder || 'Select…'}
+                  {f.placeholder || t('Select…')}
                 </option>
                 {#each f.options as o (String(o.value))}
                   <option value={String(o.value)}>{o.label}</option>
@@ -153,7 +157,7 @@
             {/if}
           </div>
           {#if err}
-            <p class="err" id="{id}-err"><Icon name="circle-alert" size={12} class="shrink-0" />{err}</p>
+            <p class="err" id="{id}-err"><Icon name="circle-alert" size={12} class="shrink-0" />{msg(err)}</p>
           {/if}
         {/if}
       </div>
@@ -163,11 +167,11 @@
   <footer>
     {#if p.cancelLabel}
       <button type="button" class="btn ghost" onclick={cancel} disabled={p.disabled || (!dirty && !errCount)}>
-        {p.cancelLabel}
+        {p.cancelLabel === 'Cancel' ? t('Cancel') : p.cancelLabel}
       </button>
     {/if}
     <button type="submit" class="btn solid" disabled={p.disabled || !fields.length}>
-      {p.submitLabel || 'Submit'}
+      {p.submitLabel && p.submitLabel !== 'Submit' ? p.submitLabel : t('Submit')}
     </button>
   </footer>
 </form>

@@ -1,8 +1,9 @@
 // The faceplate of a synoptic symbol (S4): what the lazy dialog shows, built from the item and the tag state. Pure: the
 // item's bindings are the data (rows, state, trend) and its command is the only command (Start/Stop, or one button).
 import { evalItem, nameOf } from './synoptic.js';
+import { t } from './i18n.js';
 
-const label = (prop) => prop.replaceAll('-', ' ');
+const label = (prop) => t(prop.replaceAll('-', ' '));
 const isNum = (r) => r.n !== undefined;
 
 // The state in words, from the evaluation: bad and stale first (no limit is judged on them), then an alarm priority, a fault,
@@ -14,7 +15,7 @@ function stateOf(r) {
     : r.stale
       ? ['Stale']
       : r.pri
-        ? [`Alarm P${r.pri}`, r.pri]
+        ? [t('Alarm P{n}', { n: r.pri }), r.pri]
         : fault?.on
           ? ['Fault']
           : running && !running.bad
@@ -22,7 +23,7 @@ function stateOf(r) {
             : open && !open.bad
               ? [open.on ? 'Open' : 'Closed']
               : ['Normal'];
-  return { text, pri, kind: r.bad ? 'bad' : r.stale ? 'stale' : pri ? 'alarm' : 'normal' };
+  return { text: t(text), pri, kind: r.bad ? 'bad' : r.stale ? 'stale' : pri ? 'alarm' : 'normal' };
 }
 
 /** The buttons for an item's command: a toggle is Start and Stop (the one that would change nothing is disabled), a set of
@@ -32,12 +33,14 @@ export function commandsOf(cmd, running) {
   if (!cmd || cmd.action === 'goto') return [];
   if (cmd.action === 'toggle')
     return [
-      { label: 'Start', disabled: running === true },
-      { label: 'Stop', disabled: running === false },
+      { label: t('Start'), disabled: running === true },
+      { label: t('Stop'), disabled: running === false },
     ];
-  if (cmd.action === 'pulse') return one('Pulse');
-  if (cmd.ask) return one('Send…', { ask: { min: cmd.min, max: cmd.max } });
-  return one(cmd.value === true ? 'Start' : cmd.value === false ? 'Stop' : `Send ${cmd.value}`);
+  if (cmd.action === 'pulse') return one(t('Pulse'));
+  if (cmd.ask) return one(t('Send…'), { ask: { min: cmd.min, max: cmd.max } });
+  return one(
+    cmd.value === true ? t('Start') : cmd.value === false ? t('Stop') : t('Send {value}', { value: cmd.value }),
+  );
 }
 
 /**
@@ -54,7 +57,7 @@ export function faceplateOf(it, tags, hist) {
     return {
       label: label(prop),
       tag: b.tag,
-      text: bool ? (p.x ? 'On' : 'Off') : p.text,
+      text: bool ? t(p.x ? 'On' : 'Off') : p.text,
       kind: p.bad ? 'bad' : p.stale ? 'stale' : undefined,
     };
   });
