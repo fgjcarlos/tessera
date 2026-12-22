@@ -24,7 +24,7 @@ test('shelve with a reason and a duration, see it shelved, see it in the history
   await expect(list.getByText('All clear')).toBeVisible();
 
   await inject(request, 'e2e_shelf_high');
-  await expect(list.getByText('E2E shelf high')).toBeVisible();
+  await expect(list.getByRole('list').getByText('E2E shelf high')).toBeVisible();
   await named(list, 'Shelve E2E shelf high').click();
 
   // the form: a reason is required; only the durations up to this node's 1 h are offered

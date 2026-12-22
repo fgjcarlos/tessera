@@ -24,6 +24,18 @@
     escalated: { label: 'Escalated', icon: 'chevrons-up' },
   };
   const kindOf = (k) => KINDS[k] ?? KINDS.unshelved;
+  // #97: a screen reader hears the alarms that come in while the page is open, not the ones already there
+  let said = $state('');
+  let seen = null;
+  $effect(() => {
+    if (!w.state) return;
+    const now = new Map(active.map((a) => [`${a.id} ${a.time}`, a]));
+    const fresh = seen ? [...now].filter(([k, a]) => !seen.has(k) && !a.cleared && !a.shelved).map(([, a]) => a) : [];
+    seen = now;
+    if (!fresh.length) return;
+    const text = fresh.map((a) => `${severity(a.severity).label} alarm: ${a.text}`).join('. ');
+    said = untrack(() => said) === text ? `${text}\u00a0` : text; // the same alarm again is announced again
+  });
   const showHistory = $derived(p.maxHistory !== 0);
 
   const ack = (id) => p.ackable !== false && !p.disabled && emit(w.id, 'ack', id);
@@ -106,12 +118,13 @@
 </script>
 
 <div class="tile flex h-full flex-col overflow-hidden" class:opacity-50={p.disabled}>
+  <span class="sr-only" aria-live="assertive">{said}</span>
   <header>
     <div class="title">
       {#if p.icon}<Icon name={p.icon} size={15} class="shrink-0 text-muted" />{/if}
       <span class="truncate" data-inline="label">{p.label}</span>
     </div>
-    <div class="counts" aria-label="Active alarms by severity">
+    <div class="counts" role="group" aria-label="Active alarms by severity">
       {#each SEVERITIES as s (s.id)}
         {#if n[s.id]}
           <span class="count" style:--t={s.tone} title="{n[s.id]} {s.label.toLowerCase()}">
@@ -561,7 +574,7 @@
     flex-wrap: wrap;
     gap: 0 10px;
     font-size: 12px;
-    color: var(--faint);
+    color: var(--muted);
     font-variant-numeric: tabular-nums;
   }
   .id {
@@ -592,7 +605,7 @@
   }
   .badge.done {
     border-color: transparent;
-    color: var(--faint);
+    color: var(--muted);
   }
   @media (prefers-reduced-motion: reduce) {
     .row.blink {

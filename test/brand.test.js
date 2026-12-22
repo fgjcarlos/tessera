@@ -70,7 +70,7 @@ test('accent ramp: AA in dark and light for extremes and a sweep of colours', ()
 test('accent ramp: a colour that already passes keeps its hue and is not repainted', () => {
   assert.equal(brand.accentRamp('#2dd4bf').dark.accent, '#2dd4bf'); // the teal preset, on dark
   assert.equal(brand.accentRamp('#2dd4bf').dark.soft, 'rgb(45 212 191 / 0.14)');
-  assert.equal(brand.accentRamp('#0e6d66').light.accent, '#0e6d66'); // (the teal preset on light, #0d9488, is 3.7:1: it gets darker)
+  assert.equal(brand.accentRamp('#0e6d66').light.accent, '#0e6d66'); // (#0d9488 on light is 3.7:1: it gets darker)
   assert.equal(brand.accentRamp('#0e6d66').light.soft, 'rgb(14 109 102 / 0.1)');
 });
 

@@ -41,7 +41,7 @@ test('the card shows the values of its tags, "—" for the one that does not exi
 // dark theme (the demo's), tokens.css: --ok, --muted, --series-5 (water, level), --series-1 (O₂), --warn, --alarm and
 // --hmi-normal (isa101)
 const RUN = 'rgb(52, 211, 153)';
-const STOP = 'rgb(138, 146, 157)'; // --muted: a stopped pump, and the state text of a normal card
+const STOP = 'rgb(154, 162, 173)'; // --muted: a stopped pump, and the state text of a normal card
 const WATER = 'rgb(56, 189, 248)';
 const O2 = 'rgb(45, 212, 191)';
 const GREY = 'rgb(142, 152, 164)';
@@ -72,10 +72,10 @@ test('theme isa101 is grey: no state colour, the water and the marker are not co
   const c = grey(page);
   await expect(c).not.toHaveAttribute('data-eq', /.*/);
   await expect(c.locator('.state')).toHaveText('Normal');
-  await expect(c.locator('.state')).toHaveCSS('color', 'rgb(138, 146, 157)'); // --muted, as before the colour style
+  await expect(c.locator('.state')).toHaveCSS('color', 'rgb(154, 162, 173)'); // --muted, as before the colour style
   await expect(c.locator('.lvl')).toHaveCSS('fill', GREY); // --hmi-normal
   await expect(c.locator('.eb .mk')).not.toHaveCSS('background-color', O2);
-  await expect(c.locator('.big span')).toHaveCSS('color', 'rgb(138, 146, 157)');
+  await expect(c.locator('.big span')).toHaveCSS('color', 'rgb(154, 162, 173)');
 });
 
 test('an alarm stays the loudest thing in classic: its own colour, badge and full stripe, and no data is grey', async ({
@@ -97,7 +97,7 @@ test('an alarm stays the loudest thing in classic: its own colour, badge and ful
   expect(await c.evaluate((el) => getComputedStyle(el).boxShadow)).toMatch(/0px 0px 0px 1px inset/); // the ring
   await inject(request, 'e2e_eq_bad');
   await expect(c).not.toHaveAttribute('data-eq', /.*/); // no data is grey, not green
-  await expect(c.locator('.state')).toHaveCSS('color', 'rgb(138, 146, 157)');
+  await expect(c.locator('.state')).toHaveCSS('color', 'rgb(154, 162, 173)');
   await expect(c).toHaveCSS('border-style', 'dashed');
   await expect(c.locator('.lvl')).not.toHaveCSS('fill', WATER);
 });

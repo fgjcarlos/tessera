@@ -159,7 +159,7 @@ test.describe('presets and no branding', () => {
     await expect(dark).toHaveTitle('Home · Brand e2e');
     await dark.close();
     const light = await open(browser, 'light');
-    expect(await token(light, '--accent')).toBe('#2563eb');
+    expect(await token(light, '--accent')).toBe('#1555e2');
     await light.close();
     expect(await (await request.get('/tessera/brand.css')).text()).toBe('');
     expect(await (await request.get('/tessera/')).text()).toContain('href="brand.css?v="');
