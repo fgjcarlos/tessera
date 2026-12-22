@@ -7,6 +7,21 @@ const { deployFlows, useFlow } = require('../helpers');
 useFlow(test);
 test.use({ viewport: { width: 1400, height: 900 } });
 
+const EQUIPMENT = {
+  id: 'e2e_ds_eq',
+  type: 'tessera-equipment',
+  z: 'e2e_ds_tab',
+  page: 'e2e_ds_page',
+  label: 'P-1',
+  kind: 'pump',
+  prefix: 'DS/P1',
+  limits: {},
+  width: 3,
+  height: 2,
+  order: 9,
+  wires: [[]],
+};
+
 const flow = (base) => [
   { id: 'e2e_ds_tab', type: 'tab', label: 'e2e design style' },
   { id: 'e2e_ds_base', type: 'tessera-base', title: 'Style e2e', path: 'tessera', theme: 'dark', ...base },
@@ -141,14 +156,15 @@ test.describe('dashboard style', () => {
       browser,
       request,
     }) => {
-      await deployFlows(request, flow({}));
+      const styled = (base) => [...flow(base), EQUIPMENT]; // its styles come with the component
+      await deployFlows(request, styled({}));
       const page = await open(browser, theme);
       const before = await look(page);
       expect(before.card.border).toBe('solid');
       expect(before.card.bg).not.toBe('rgba(0, 0, 0, 0)');
       expect(before.card.shadow).not.toBe('none');
 
-      await deployFlows(request, flow({ card: 'none' }));
+      await deployFlows(request, styled({ card: 'none' }));
       await expect.poll(async () => (await look(page)).card.border).toBe('none');
       // an empty shadow, not `none` (equipment tiles list the token after their status stripe)
       expect((await look(page)).card).toEqual({
@@ -160,7 +176,7 @@ test.describe('dashboard style', () => {
         ':root{--tile-bg:transparent;--tile-border:none;--tile-shadow:0 0 #0000}',
       );
 
-      await deployFlows(request, flow({ card: 'flat' }));
+      await deployFlows(request, styled({ card: 'flat' }));
       await expect.poll(async () => (await look(page)).card.bg).toBe(before.card.bg);
       expect((await look(page)).card).toEqual({
         bg: before.card.bg,
@@ -168,6 +184,7 @@ test.describe('dashboard style', () => {
         shadow: 'rgba(0, 0, 0, 0) 0px 0px 0px 0px',
       });
       // an equipment tile keeps its status stripe and alarm ring on a flat card
+      await expect(page.locator('.tile.eq')).toBeVisible();
       const eq = await page.evaluate(() =>
         ['tile eq', 'tile eq alarm'].map((c) => {
           const el = Object.assign(document.createElement('div'), { className: c });
@@ -181,7 +198,7 @@ test.describe('dashboard style', () => {
       );
       for (const s of eq) expect(s).toContain('inset');
 
-      await deployFlows(request, flow({}));
+      await deployFlows(request, styled({}));
       await expect.poll(async () => (await look(page)).card.border).toBe('solid');
       expect(await look(page)).toEqual(before);
       await page.close();
