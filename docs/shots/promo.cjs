@@ -1,6 +1,6 @@
 // `npm run docs:promo`: the composed images of the README and the social card, from real screenshots:
-//   .github/assets/migration.jpg  the Dashboard 1 demo and the same flow in Tessera (the 07 Migration example)
-//   .github/assets/devices.jpg    the water treatment example on a wall screen, a tablet and a phone
+//   docs/public/img/home/migration.jpg  the Dashboard 1 demo and the same flow in Tessera (the 07 Migration example)
+//   docs/public/img/home/devices.jpg    the water treatment example on a wall screen, a tablet and a phone
 //   docs/public/og.png            the social card, 1280 × 640 (link previews of the docs; upload the same file by hand in
 //                                 GitHub → Settings → Social preview after it changes)
 // Like examples.cjs: a throwaway Node-RED with live flows, so the bytes differ between runs. Dashboard 1 is installed
@@ -15,8 +15,8 @@ const { deployFlows } = require('../../e2e/helpers.js');
 const { listExamples, noRandomFaults, settle, CONTEXT, BROWSER_ARGS } = require('./lib.cjs');
 
 const ROOT = path.join(__dirname, '..', '..');
-const ASSETS = path.join(ROOT, '.github', 'assets');
 const PUBLIC = path.join(ROOT, 'docs', 'public');
+const HOME = path.join(PUBLIC, 'img', 'home'); // used by the README and the docs home
 const WARM_UP = 20_000; // the plants and the trends run this long, pages open, before the shots
 
 const LOGO = fs.readFileSync(path.join(ROOT, 'docs', 'src', 'assets', 'logo.svg'), 'utf8');
@@ -124,7 +124,7 @@ async function main() {
         scale: 1.5,
         html: side('Dashboard 1', before, 16) + side('Tessera', after, 648),
       },
-      path.join(ASSETS, 'migration.jpg'),
+      path.join(HOME, 'migration.jpg'),
     );
 
     await compose(
@@ -138,7 +138,7 @@ async function main() {
           <div class="screen" style="left:620px;top:200px;width:560px;border-radius:18px;border:10px solid #22262c"><img src="${tablet}"></div>
           <div class="screen" style="left:1046px;top:170px;width:210px;border-radius:26px;border:7px solid #22262c"><img src="${phone}"></div>`,
       },
-      path.join(ASSETS, 'devices.jpg'),
+      path.join(HOME, 'devices.jpg'),
     );
 
     await compose(

@@ -1,0 +1,83 @@
+---
+// Overrides Starlight's Hero (only the home page has one): the product, in motion, next to the headline.
+import { LinkButton } from '@astrojs/starlight/components';
+import Clip from './Clip.astro';
+import InstallCommand from './InstallCommand.astro';
+
+const { data } = Astro.locals.starlightRoute.entry;
+const { title = data.title, tagline, actions = [] } = data.hero ?? {};
+---
+
+<div class="home-hero">
+  <div class="copy">
+    <h1 id="_top" data-page-title set:html={title} />
+    {tagline && <p class="tagline">{tagline}</p>}
+    <div class="actions">
+      {actions.map(({ link, text, variant, icon }) => (
+        <LinkButton href={link} {variant} icon={icon?.type === 'icon' ? icon.name : undefined}>
+          {text}
+        </LinkButton>
+      ))}
+    </div>
+    <InstallCommand />
+  </div>
+  <div class="show">
+    <Clip
+      eager
+      src="/tessera/video/examples/water-treatment.webm"
+      poster="/tessera/img/examples/water-treatment.jpg"
+      width={1280}
+      height={800}
+      alt="A water treatment plant in Tessera: a feed pump trips, its symbol, card and alarm turn red, and the operator acknowledges the alarm"
+    />
+  </div>
+</div>
+
+<style>
+  .home-hero {
+    display: grid;
+    gap: 2rem;
+    padding-block: 1.5rem 2rem;
+  }
+  .copy {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1.25rem;
+    min-width: 0;
+  }
+  h1 {
+    color: var(--sl-color-white);
+    font-size: clamp(2.1rem, 1.2rem + 3.4vw, 3.5rem);
+    font-weight: 650;
+    line-height: 1.08;
+    letter-spacing: -0.025em;
+    text-wrap: balance;
+  }
+  .tagline {
+    color: var(--sl-color-gray-2);
+    font-size: var(--sl-text-lg);
+    text-wrap: balance;
+    line-height: 1.5;
+  }
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+  }
+  .show {
+    min-width: 0;
+  }
+  @media (min-width: 64rem) {
+    .home-hero {
+      grid-template-columns: 5fr 7fr;
+      align-items: center;
+      gap: 3rem;
+      padding-block: 3.5rem 4rem;
+    }
+    /* the recording grows into the page margin */
+    .show {
+      margin-inline-end: calc(-1 * clamp(0rem, (100vw - 67.5rem) / 2 - 2rem, 14rem));
+    }
+  }
+</style>

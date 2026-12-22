@@ -304,6 +304,8 @@ test('MDX → text: imports, data exports and demos removed, code blocks kept', 
   assert.ok(out.includes('export const kept = 1;\n  msg.payload = 1;'), 'code untouched');
   assert.ok(out.includes('### Fast\nBody text.'));
   const full = buildLlmsFull();
+  assert.match(full, /## Draw your plant, not only cards\n\nTanks fill/, 'the text of the home sections stays');
+  assert.doesNotMatch(full, /<\/?Feature|<img slot/);
   for (const page of ['# Getting started', '# Messages', '# Table', '# Notification'])
     assert.ok(full.includes(page), page);
   assert.ok(!/client:only|^import /m.test(full));

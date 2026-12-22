@@ -1,0 +1,86 @@
+---
+// A silent looping screen recording with a pause button. With "reduce motion" it does not start by itself.
+interface Props {
+  src: string;
+  poster?: string;
+  alt: string;
+  width: number;
+  height: number;
+  eager?: boolean;
+}
+const { src, poster, alt, width, height, eager = false } = Astro.props;
+---
+
+<div class="clip not-content">
+  <video muted loop playsinline preload={eager ? 'auto' : 'none'} {poster} {width} {height} aria-label={alt}>
+    <source {src} type="video/webm" />
+  </video>
+  <button type="button" aria-label="Play the recording">
+    <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true">
+      <path class="i-play" d="M8 5v14l11-7z"></path>
+      <path class="i-pause" d="M7 5h4v14H7zM13 5h4v14h-4z"></path>
+    </svg>
+  </button>
+</div>
+
+<script>
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  for (const clip of document.querySelectorAll('.clip')) {
+    const video = clip.querySelector('video')!;
+    const button = clip.querySelector('button')!;
+    let wanted = !still; // the visitor's choice wins over scrolling
+    const show = () => {
+      clip.classList.toggle('playing', !video.paused);
+      button.setAttribute('aria-label', video.paused ? 'Play the recording' : 'Pause the recording');
+    };
+    video.addEventListener('play', show);
+    video.addEventListener('pause', show);
+    button.addEventListener('click', () => {
+      wanted = video.paused;
+      if (wanted) video.play().catch(() => {});
+      else video.pause();
+    });
+    // only what is on screen downloads and plays
+    new IntersectionObserver(([e]) => {
+      if (e.isIntersecting && wanted) video.play().catch(() => {});
+      else if (!e.isIntersecting) video.pause();
+    }).observe(video);
+  }
+</script>
+
+<style>
+  .clip {
+    position: relative;
+    border: 1px solid var(--line-strong);
+    border-radius: 12px;
+    overflow: hidden;
+    background: #0a0b0d;
+  }
+  video {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+  button {
+    position: absolute;
+    right: 12px;
+    bottom: 12px;
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    border: 1px solid rgb(255 255 255 / 0.25);
+    border-radius: 50%;
+    background: rgb(10 11 13 / 0.8);
+    color: #fff;
+    cursor: pointer;
+  }
+  .i-pause,
+  .playing .i-play {
+    display: none;
+  }
+  .playing .i-pause {
+    display: inline;
+  }
+</style>

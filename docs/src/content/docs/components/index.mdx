@@ -1,0 +1,16 @@
+---
+title: Components
+description: Every Tessera widget by category, drawn live — indicators, charts, tables, controls, inputs, media, synoptics and equipment for Node-RED.
+sidebar: { order: 0, label: All components }
+tableOfContents: false
+---
+
+import ComponentGallery from '../../../components/ComponentGallery.astro';
+
+Every widget is a Node-RED node, and they all speak the same way: `msg.payload` sets the value and `msg.ui` changes any property. Open one for a live demo, its properties and its messages. Icons come from [Lucide](https://lucide.dev/icons), and the drawings of the HMI widgets from the [symbol library](/tessera/components/symbols/).
+
+<ComponentGallery />
+
+## Missing one?
+
+Write it in a [Template](/tessera/components/template/) with HTML or Svelte, or ship it as a [widget package](/tessera/guides/widget-package/) with its own node and palette entry.

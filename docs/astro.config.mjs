@@ -29,6 +29,10 @@ export default defineConfig({
       logo: { src: './src/assets/logo.svg' },
       favicon: '/favicon.svg',
       social: [{ icon: 'github', label: 'GitHub', href: 'https://github.com/fgjcarlos/tessera' }],
+      components: {
+        Hero: './src/components/Hero.astro',
+        SocialIcons: './src/components/SocialIcons.astro', // the site links, in the top bar and the phone menu
+      },
       customCss: ['./src/styles/docs.css'],
       editLink: { baseUrl: 'https://github.com/fgjcarlos/tessera/edit/main/docs/' },
       sidebar: [

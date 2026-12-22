@@ -375,6 +375,8 @@ export function stripMdx(src) {
   }
   return out
     .join('\n')
+    .replace(/^<\/?Feature[^>]*>\s*$/gm, '') // the home page's sections: their text stays
+    .replace(/^<img slot="media"[^>]*\/>\s*$/gm, '')
     .replace(/^<[A-Z][\w.]*[\s\S]*?\/>\s*$/gm, '') // live demo components
     .replace(/^\s*<Card title="([^"]+)"[^>]*>\s*$/gm, '### $1') // Starlight cards → headings
     .replace(/^\s*<\/?(Card|CardGrid)>\s*$/gm, '')

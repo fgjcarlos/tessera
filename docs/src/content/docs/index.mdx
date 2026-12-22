@@ -1,45 +1,81 @@
 ---
-title: Machine dashboards for Node-RED
-description: Build an operator panel in Node-RED, try the live aquaculture demo, and install the example flow on your own runtime.
+title: Node-RED dashboards that look like a real HMI
+description: Tessera is a visual dashboard builder and HMI for Node-RED. Drag widgets onto the live page, draw your plant, and convert your Dashboard 1 or 2 flows.
 template: splash
 hero:
-  title: Build machine dashboards in Node-RED
-  tagline: With Tessera, you can lay out an operator panel on the live page. Each gauge, switch and chart becomes a Node-RED node you can wire to your machine.
+  title: Node&#8209;RED dashboards that look like a real HMI
+  tagline: Drag, drop, deploy. Every widget is a Node-RED node.
   actions:
-    - text: Try the live panel
+    - text: Try it live
       link: '#try-the-panel'
-      icon: right-arrow
-    - text: Install Tessera
-      link: /tessera/getting-started/
+      icon: down-arrow
+    - text: See the components
+      link: /tessera/components/
       variant: secondary
 ---
 
 import Showcase from '../../components/Showcase.svelte';
-import { CardGrid, Card } from '@astrojs/starlight/components';
+import Feature from '../../components/Feature.astro';
+import Clip from '../../components/Clip.astro';
+import ExampleApps from '../../components/ExampleApps.astro';
+import InstallCommand from '../../components/InstallCommand.astro';
 
 ## Try the panel
 
-This fish-farm panel runs in your browser with simulated readings. Watch the water temperature trend, check the feed silo level, then try the **Main pump** switch.
+These are the real widgets, running in your browser with simulated readings. Switch the **Main pump** off or move the setpoint.
 
 <Showcase client:only="svelte" />
 
-[Run the example flow in your own Node-RED instance →](/tessera/getting-started/#try-the-demo)
+<Feature>
 
-## Build a panel for your machine
+## Build it by dragging, on live data
 
-<CardGrid>
-  <Card title="Lay it out with live data" icon="pencil">
-    Drag a gauge onto the page, give it a unit, then apply the layout. A gauge node appears in the editor, ready for your sensor's output. [See the visual builder →](/tessera/builder/)
-  </Card>
-  <Card title="Take it onto the plant floor" icon="seti:pipeline">
-    Put the operator's panel in full-screen kiosk mode and adjust the layout for a maintenance tablet. Node-RED serves the dashboard on the local network. [Explore layouts →](/tessera/concepts/layout/)
-  </Card>
-  <Card title="Connect a reading or a control" icon="random">
-    Send a value in `msg.payload`. Change a label or colour with `msg.ui`. Wire a switch's output back to the flow to act on an operator's input. [Try a switch →](/tessera/components/switch/)
-  </Card>
-  <Card title="Keep the operator view small" icon="rocket">
-    The entry JavaScript and CSS have a 50 KiB gzip budget. Visible widget types load first, followed by other pages' types when the browser is idle. The builder loads when you edit. [Browse the widgets →](/tessera/components/stat/)
-  </Card>
-</CardGrid>
+Open the builder from the Node-RED sidebar and drag a widget, or a PLC tag straight from the list, onto your real page. Press **Apply & deploy** and it is live. It is also a normal node in your flow, that you can wire, group and undo. [See the visual builder →](/tessera/builder/)
 
-Tessera is a dashboard, not a validated system or a full SCADA. [Read what Tessera is not →](/tessera/what-tessera-is-not/)
+<Clip slot="media" src="/tessera/video/builder.webm" poster="/tessera/img/builder-overview.jpg" width={1280} height={720} alt="The visual builder: a tag is dragged onto the page, the new widget is renamed, the accent colour changes, and after Apply and deploy it shows its live value" />
+
+</Feature>
+
+<Feature>
+
+## Draw your plant, not only cards
+
+Tanks fill, pumps turn and pipes flow in a [live synoptic](/tessera/components/synoptic/). Click a pump for its faceplate, with Start and Stop. [Alarms](/tessera/guides/alarm-rules/) come from your tags, and so does the [history](/tessera/guides/tag-history/) in your charts. Three complete apps ship with the package, ready to import:
+
+<ExampleApps slot="media" />
+
+</Feature>
+
+<Feature>
+
+## Bring your Dashboard 1 or 2 with you
+
+Dashboard 1 is no longer maintained. One command turns your exported flow into the same flow with Tessera nodes: your logic and wires stay as they were, and a report lists anything it could not convert. [Convert a flow →](/tessera/guides/convert-dashboard-flow/)
+
+<img slot="media" src="/tessera/img/home/migration.jpg" width="1920" height="669" loading="lazy" alt="The Dashboard 1 demo on the left and the same demo in Tessera on the right, converted and then arranged in the builder" />
+
+</Feature>
+
+<Feature>
+
+## One flow, every screen, no cloud
+
+The wall display, the maintenance tablet and your phone open the same address on your network. Node-RED serves everything, so nothing is loaded from the internet, and the page starts with less than 50 KB of code. [Explore the layouts →](/tessera/concepts/layout/)
+
+<img slot="media" src="/tessera/img/home/devices.jpg" width="1920" height="960" loading="lazy" alt="The water treatment example on a wall screen, a tablet in the light theme and a phone" />
+
+</Feature>
+
+<Feature>
+
+## Put it on your Node-RED
+
+Run this in your Node-RED user directory (usually `~/.node-red`), or search for `@fgjcarlos/node-red-tessera` in **Manage palette**. It is free and open source (Apache-2.0), and works on Node-RED 4 and 5.
+
+<InstallCommand />
+
+Then import the demo and look around: [Getting started →](/tessera/getting-started/)
+
+Tessera is in early development (v0.x), so expect breaking changes until 1.0. It is a dashboard, not a validated system or a full SCADA: [what Tessera is not](/tessera/what-tessera-is-not/).
+
+</Feature>
