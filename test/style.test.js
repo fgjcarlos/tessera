@@ -54,7 +54,7 @@ test('copyStyle turns numeric text from the editor into numbers, keeping empty t
   const values = { decimals: '2', warn: '', alarm: '90' };
   assert.deepEqual(
     copyStyle('stat', (k) => values[k]),
-    { decimals: 2, warn: '', alarm: 90 },
+    { decimals: 2, warn: '', alarm: 90, card: '', cardColor: '' },
   );
 });
 
@@ -64,6 +64,14 @@ test('pasteStyle keeps only the keys the target type has (cross-type)', async ()
   assert.deepEqual(pasteStyle('button', style), { variant: 'soft', color: 'danger', size: 'lg' });
   assert.deepEqual(pasteStyle('text', style), { color: 'danger', size: 'lg' });
   assert.deepEqual(pasteStyle('gauge', style), { decimals: 2 });
-  assert.deepEqual(pasteStyle('switch', style), {}, 'a type without style keys gets nothing');
+  assert.deepEqual(pasteStyle('switch', style), {}, 'a switch has no style key but its card');
   assert.deepEqual(pasteStyle('unknown-extension', style), {}, 'extensions without a style list get nothing');
+});
+
+test('the card look (#386) is copied even when it is not set, so pasting it goes back to the default', async () => {
+  const { copyStyle, pasteStyle } = await load();
+  const copied = copyStyle('switch', () => undefined);
+  assert.deepEqual(copied, { card: '', cardColor: '' });
+  assert.deepEqual(pasteStyle('stat', copied), { card: '', cardColor: '' });
+  assert.deepEqual(pasteStyle('button', copied), {}); // no card
 });

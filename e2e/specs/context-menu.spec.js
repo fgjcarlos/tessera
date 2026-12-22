@@ -93,11 +93,11 @@ test('right-click opens the widget menu with its entries, shortcut hints and the
   await expect(page.locator('[data-cell]')).toHaveCount(5);
   await expect(page.getByText('No changes')).toBeVisible();
 
-  // a widget whose type has no style (the switch): Copy style does not apply
+  // every widget with a card has a style to copy (#386), the switch too
   await page.keyboard.press('Escape');
   await expect(menu(page)).toHaveCount(0);
   await cell(page, 's').click({ button: 'right' });
-  await expect(item(page, 'Copy style')).toHaveAttribute('aria-disabled', 'true');
+  await expect(item(page, 'Copy style')).not.toHaveAttribute('aria-disabled', 'true');
   await expect(item(page, 'Copy')).not.toHaveAttribute('aria-disabled', 'true');
   await page.keyboard.press('Escape');
 
