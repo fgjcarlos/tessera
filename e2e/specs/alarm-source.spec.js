@@ -22,7 +22,7 @@ test('an alarm raised through the tag shows in both bound lists, and Ack in one 
 
   await inject(request, 'e2e_as_high');
   for (const c of [short, long]) {
-    await expect(c.getByText('E2E tank high')).toBeVisible();
+    await expect(c.getByRole('list').getByText('E2E tank high')).toBeVisible();
     await expect(ack(c)).toBeVisible();
   }
 

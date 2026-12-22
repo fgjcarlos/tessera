@@ -70,6 +70,10 @@
   const gapsOn = $derived(w.props.gaps === true);
   const active = $derived(sel ?? w.props.range);
   const local = (ms) => new Date(ms - new Date(ms).getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+  // #97: what a screen reader gets for the canvas: the series with their last value
+  const summary = $derived(
+    `${w.props.label || 'Chart'}: ${names.map((n) => (latest[n] == null ? `${n} no data` : `${n} ${fmt(latest[n], 1)} ${w.props.unit ?? ''}`.trim())).join(', ') || 'no data'}`,
+  );
   const presets = Object.keys(RANGES);
   function pickPreset(r) {
     sel = r;
@@ -387,7 +391,7 @@
       </label>
     </div>
   {/if}
-  <div bind:this={el} class="mt-2 min-h-0 flex-1"></div>
+  <div bind:this={el} class="mt-2 min-h-0 flex-1" role="img" aria-label={summary}></div>
 </div>
 
 <style>

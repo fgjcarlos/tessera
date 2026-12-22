@@ -120,7 +120,7 @@
     disabled={p.disabled || !options.length}
     aria-haspopup="listbox"
     aria-expanded={open}
-    aria-controls="{uid}-list"
+    aria-controls={open ? `${uid}-list` : undefined}
     aria-labelledby="{uid}-label {uid}-value"
     onclick={() => (open ? close() : show())}
     onkeydown={onTriggerKey}

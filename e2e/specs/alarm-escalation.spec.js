@@ -36,7 +36,7 @@ test('an unacknowledged alarm shows its level in the list as it escalates, and t
   const before = await escalated.count();
   await list.getByRole('button', { name: /^Active/ }).click();
   await inject(request, 'e2e_esc_high');
-  await expect(list.getByText('E2E esc high')).toBeVisible();
+  await expect(list.getByRole('list').getByText('E2E esc high')).toBeVisible();
   await expect(list.getByText('Level 1', { exact: true })).toBeVisible();
   await expect(list.getByText('Level 2', { exact: true })).toBeVisible({ timeout: 15_000 });
   await expect(list.getByText('Level 1', { exact: true })).toHaveCount(0); // the badge shows the current level

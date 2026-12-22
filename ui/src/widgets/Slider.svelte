@@ -31,12 +31,13 @@
       {fmt(value, decimals)}<span class="ml-1 text-sm font-normal text-muted">{w.props.unit}</span>
     </span>
   </div>
-  <div class="relative h-6">
+  <!-- the input is invisible, so its thumb shows the focus -->
+  <div class="group relative h-6">
     <div class="absolute inset-x-0 top-1/2 h-1.5 -translate-y-1/2 rounded-full bg-surface-3">
       <div class="h-full rounded-full bg-accent" style:width="{pct}%"></div>
     </div>
     <div
-      class="pointer-events-none absolute top-1/2 size-5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-accent bg-white shadow-md transition-transform {dragging
+      class="pointer-events-none absolute top-1/2 size-5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-accent bg-white shadow-md transition-transform group-has-[:focus-visible]:outline-2 group-has-[:focus-visible]:outline-offset-2 group-has-[:focus-visible]:outline-accent {dragging
         ? 'scale-110'
         : ''}"
       style:left="calc(10px + (100% - 20px) * {pct / 100})"
@@ -53,6 +54,7 @@
       onchange={commit}
       onpointerup={commit}
       aria-label={w.props.label}
+      aria-valuetext={`${fmt(value, decimals)} ${w.props.unit ?? ''}`.trim()}
     />
   </div>
 </div>
