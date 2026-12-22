@@ -39,20 +39,32 @@ async function openTesseraSidebar(editor) {
     });
 }
 
-// Waits until the element stopped moving (two equal bounding boxes in a row) and returns the box.
-// The builder animates layout shifts (padding-left transition when the palette opens, FLIP on
-// cells), so a box taken right after the element appears is stale by the time the mouse uses it.
+// Waits until the element stopped moving and returns its box. The builder animates layout shifts
+// (padding-left transition when the palette opens, FLIP on cells), so a box taken right after the
+// element appears is stale by the time the mouse uses it. Still means: the same box in two painted
+// frames in a row, with nothing animating the element or what contains it. Two equal reads from here
+// are not enough (#248): on a busy machine no frame is painted between them.
 async function settledBox(locator, { expect }) {
-  let prev;
   await expect
-    .poll(async () => {
-      const cur = JSON.stringify(await locator.boundingBox());
-      const same = cur === prev;
-      prev = cur;
-      return same;
-    })
+    .poll(() =>
+      locator.evaluate(async (el) => {
+        const box = () => JSON.stringify(el.getBoundingClientRect());
+        const animated = (e) =>
+          e.getAnimations().some((a) => a.playState === 'running' && a.effect.getTiming().iterations !== Infinity);
+        for (let prev, same = 0; same < 2;) {
+          await new Promise((r) => requestAnimationFrame(r));
+          if (!el.isConnected) return false; // replaced meanwhile: find it again
+          let moving = false;
+          for (let e = el; e && !moving; e = e.parentElement) moving = animated(e);
+          const cur = box();
+          same = !moving && cur === prev ? same + 1 : 0;
+          prev = cur;
+        }
+        return true;
+      }),
+    )
     .toBe(true);
-  return JSON.parse(prev);
+  return locator.boundingBox();
 }
 
 // Full deploy of `flows` that resolves once the dashboard has the result. POST /flows answers

@@ -172,7 +172,7 @@ test('a widget dragged, nudged or grown onto a locked one stops short of it: the
   await page.mouse.down();
   await page.mouse.move(handle.x + 9, handle.y + 9 + 200, { steps: 10 });
   await page.mouse.up();
-  expect((await geo(page, 'a'))[3]).toBe(1);
+  expect(await geo(page, 'a')).toEqual([0, 1, 3, 1]);
   await drag(page, 'Lock A', 0, 120); // its pointer cell is Lock C's: it waits at row 1
   const [, row, , height] = await geo(page, 'a');
   expect([row, height]).toEqual([1, 1]);
