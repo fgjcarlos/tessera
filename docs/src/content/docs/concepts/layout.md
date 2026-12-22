@@ -162,6 +162,24 @@ A [section](/tessera/components/section/) is a header followed by its members, a
 
 For example, `phoneOrder: 0` brings a widget to the top of a phone, and `phoneHeight: 3` gives a chart more room there. In the [builder](/tessera/builder/) you set them from the Phone and Tablet previews (drag to reorder, corner handle for the rows) and from the inspector, with hidden widgets shown as ghosts.
 
+### Card look
+
+Every widget sits on a card. The [dashboard's style](/tessera/concepts/theming/) sets the look of all of them, and a widget can have its own (all widgets except the button, the section and the notification):
+
+| Property | Values | Meaning |
+|---|---|---|
+| `card` | empty, `outlined`, `flat`, `none` | Empty = the dashboard's. `outlined` has a border and a shadow, `flat` only the background, `none` neither |
+| `cardColor` | empty, `surface`, `surface-2`, `accent-soft`, `ok`, `warn`, `alarm` | The background. The last four are soft tints of the accent and of the state colours, and the text stays readable on them in both themes. A color shows even with `card: none` |
+
+Set them in the builder under **Appearance** (also for several widgets of different types at once), in the node's dialog, or from the flow with [`msg.ui`](/tessera/concepts/messages/#msgui-properties-at-runtime):
+
+```js
+msg.ui = { cardColor: msg.payload > 80 ? 'alarm' : '' }; // '' goes back to the normal background
+return msg;
+```
+
+The colors are tokens, not free values, so they follow the theme and the accent. A widget that paints its own state, such as a Status tile or an equipment card in alarm, still does it on top.
+
 ## Recommended sizes
 
 | Widget | Size |

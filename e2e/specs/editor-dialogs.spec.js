@@ -40,13 +40,15 @@ test('Size, Phone, Region and Name round-trip through the edit dialog of every n
       await form.locator('#node-input-hideOn').selectOption(['phone', 'tablet']);
       await form.locator('#node-input-phoneOrder').fill('2');
       await form.locator('#node-input-phoneHeight').fill('4');
+      await form.locator('#node-input-card').selectOption('flat');
+      await form.locator('#node-input-cardColor').selectOption('warn');
       await form.locator('#node-input-name').fill(`${type} name`);
       await page.locator('#node-dialog-ok').click();
       await expect(form).toHaveCount(0);
 
       const node = await page.evaluate((nid) => {
         const n = RED.nodes.node(nid);
-        const { width, height, order, region, hideOn, phoneOrder, phoneHeight, name } = n;
+        const { width, height, order, region, hideOn, phoneOrder, phoneHeight, name, card, cardColor } = n;
         // some definitions validate numbers (and the editor then keeps numbers), the rest keep the input's strings
         return {
           width: String(width),
@@ -57,6 +59,8 @@ test('Size, Phone, Region and Name round-trip through the edit dialog of every n
           phoneOrder: String(phoneOrder),
           phoneHeight: String(phoneHeight),
           name,
+          card,
+          cardColor,
         };
       }, id);
       expect(node).toEqual({
@@ -68,6 +72,8 @@ test('Size, Phone, Region and Name round-trip through the edit dialog of every n
         phoneOrder: '2',
         phoneHeight: '4',
         name: `${type} name`,
+        card: 'flat',
+        cardColor: 'warn',
       });
 
       // reopen: the saved values are shown, and clearing the phone fields saves them empty again

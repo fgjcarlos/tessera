@@ -28,7 +28,7 @@
   // regenerates this block. The bridge script below reads them from TesseraEditor.rules.
   // shared:rules
   // Generated from ui/src/lib/rules.js by ui/scripts/build-shared.mjs: do not edit.
-  const { WIDGET_TYPE, REGIONS, NAV_STYLES, cleanNav, DEVICES, cleanHideOn, LIMITS, clamp, cellIn } = (() => {
+  const { WIDGET_TYPE, REGIONS, NAV_STYLES, cleanNav, DEVICES, cleanHideOn, LIMITS, clamp, cellIn, CARDS, CARD_COLORS } = (() => {
     const WIDGET_TYPE = /^[a-z][a-z0-9-]*$/;
     const REGIONS = {
       main: { label: 'Main', kind: 'grid' },
@@ -55,6 +55,12 @@
     ];
     const DEVICES = ['phone', 'tablet'];
     const cleanHideOn = (v) => (Array.isArray(v) ? DEVICES.filter((d) => v.includes(d)) : []);
+    const CARDS = ['outlined', 'flat', 'none'];
+    const CARD_COLORS = ['surface', 'surface-2', 'accent-soft', 'ok', 'warn', 'alarm'];
+    const cardProps = (c) => ({
+      ...(CARDS.includes(c?.card) && { card: c.card }),
+      ...(CARD_COLORS.includes(c?.cardColor) && { cardColor: c.cardColor }),
+    });
     const LIMITS = {
       width: [1, 48],
       height: [1, 99],
@@ -75,7 +81,7 @@
       nav: NAV_STYLES.some((n) => n.id === c.nav) ? c.nav : 'topbar',
       kioskDefault: c.nav === 'kiosk' || toBool(c.kioskDefault),
     });
-    return { WIDGET_TYPE, REGIONS, NAV_STYLES, cleanNav, DEVICES, cleanHideOn, LIMITS, clamp, cellIn };
+    return { WIDGET_TYPE, REGIONS, NAV_STYLES, cleanNav, DEVICES, cleanHideOn, LIMITS, clamp, cellIn, CARDS, CARD_COLORS };
   })();
   // /shared:rules
   // Tag field (#158) helper. One suggestion row: the tag name on the left, "type · quality" on the right.
@@ -207,16 +213,19 @@
     const devices = DEVICES.map((d) => '<option value="' + d + '">' + d + '</option>').join('');
     const hasTag = 'tag' in node._def.defaults;
     const hasPersist = 'persist' in node._def.defaults;
+    const hasCard = 'card' in node._def.defaults;
+    const choices = (first, list) => ['<option value="">' + first + '</option>'].concat(list.map((v) => '<option value="' + v + '">' + v + '</option>')).join('');
     $('#dialog-form [data-tessera-rows]').replaceWith(
       (hasTag ? '<div class="form-row"><label for="node-input-tag">Tag</label><input type="text" id="node-input-tag" style="width:70%"></div>' : '') +
       (hasPersist ? '<div class="form-row"><label for="node-input-persist">Keep last value after restart</label><select id="node-input-persist" style="width:180px"><option value="">Default (dashboard)</option><option value="yes">Keep</option><option value="no">Don\'t keep</option></select></div>' : '') +
       '<div class="form-row"><label for="node-input-region">Region</label><select id="node-input-region" style="width:180px">' + regions + '</select></div>' +
       '<div class="form-row"><label>Size</label><input type="number" id="node-input-width" style="width:70px"' + tip(opts.widthTitle) + '> × <input type="number" id="node-input-height" style="width:70px"' + tip(opts.heightTitle) + '> &nbsp; Order <input type="number" id="node-input-order" style="width:70px"></div>' +
       '<div class="form-row"><label>Phone</label>Hide on <select multiple size="' + DEVICES.length + '" id="node-input-hideOn" style="width:90px;vertical-align:middle" title="Ctrl/Cmd-click to pick both">' + devices + '</select> &nbsp; Order <input type="number" id="node-input-phoneOrder" style="width:70px" min="' + LIMITS.phoneOrder[0] + '" title="position on phones (empty: reading order)"> Rows <input type="number" id="node-input-phoneHeight" style="width:70px" min="' + LIMITS.phoneHeight[0] + '" title="height on phones (empty: same as desktop)"></div>' +
+      (hasCard ? '<div class="form-row"><label for="node-input-card">Card</label><select id="node-input-card" style="width:180px">' + choices('Default (dashboard)', CARDS) + '</select> &nbsp; Color <select id="node-input-cardColor" aria-label="Card color" style="width:130px">' + choices('default', CARD_COLORS) + '</select></div>' : '') +
       (opts.name === false ? '' : '<div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>')
     );
     if (hasTag) tagField('node-input-tag');
-    COMMON_KEYS.concat(hasTag ? ['tag'] : [], hasPersist ? ['persist'] : []).forEach((k) => {
+    COMMON_KEYS.concat(hasTag ? ['tag'] : [], hasPersist ? ['persist'] : [], hasCard ? ['card', 'cardColor'] : []).forEach((k) => {
       const $f = $('#node-input-' + k).val(node[k] == null ? '' : node[k]);
       if ($f[0].nodeName === 'INPUT') RED.text.bidi.prepareInput($f); // as the editor does for the fields it binds
     });
@@ -986,6 +995,8 @@
       col: { value: '' },
       row: { value: '' },
       hideOn: { value: [] },
+      card: { value: '' },
+      cardColor: { value: '' },
       locked: { value: false },
       phoneOrder: { value: '' },
       phoneHeight: { value: '' },

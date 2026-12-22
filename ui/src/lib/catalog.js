@@ -6,6 +6,7 @@
 
 import { DEFAULT_TEMPLATE, DEFAULT_SVELTE } from './template.js';
 import { KINDS, SYMBOLS } from './equipment-kinds.js';
+import { CARDS, CARD_COLORS } from './rules.js';
 
 /** Palette sections, in display order. New widget kinds add their own. */
 export const CATEGORIES = [
@@ -927,7 +928,11 @@ export function propsFromConfig(type, cfg) {
   const props = { ...(entry?.props ?? {}) };
   for (const [k, v] of Object.entries(cfg ?? {})) {
     const key = PROP_KEY[k] ?? k;
-    if (key in props || key in PROP_KEY || ['icon', 'iconRight', 'confirm', 'warn', 'alarm'].includes(key)) {
+    if (
+      key in props ||
+      key in PROP_KEY ||
+      ['icon', 'iconRight', 'confirm', 'warn', 'alarm', 'card', 'cardColor'].includes(key)
+    ) {
       if (v !== '' && v !== undefined && v !== null) props[key] = isNumeric(props[key]) ? Number(v) : v;
     }
   }
@@ -1747,6 +1752,46 @@ const persistField = {
 };
 for (const [type, fields] of Object.entries(FIELDS)) if (!NO_PERSIST.includes(type)) fields.push(persistField);
 
+// The look of the widget's card (#386): props, so `msg.ui` changes them too. '' is the dashboard's look and the normal
+// colour. Not for what draws no card. Mirrors the `card` and `cardColor` defaults of registerType in nodes/*.html.
+export const NO_CARD = ['section', 'notification', 'button'];
+const CARD_LABELS = {
+  outlined: 'Outlined',
+  flat: 'Flat',
+  none: 'None',
+  surface: 'Surface',
+  'surface-2': 'Surface 2',
+  'accent-soft': 'Accent (soft)',
+  ok: 'Green (soft)',
+  warn: 'Amber (soft)',
+  alarm: 'Red (soft)',
+};
+const cardOptions = (first, values) => [
+  { value: '', label: first },
+  ...values.map((value) => ({ value, label: CARD_LABELS[value] })),
+];
+const cardFields = [
+  {
+    key: 'card',
+    label: 'Card',
+    type: 'select',
+    group: 'Appearance',
+    options: cardOptions('Default (dashboard)', CARDS),
+  },
+  {
+    key: 'cardColor',
+    label: 'Card color',
+    type: 'select',
+    group: 'Appearance',
+    options: cardOptions('Default', CARD_COLORS),
+  },
+];
+for (const [type, c] of Object.entries(CATALOG))
+  if (!NO_CARD.includes(type)) {
+    FIELDS[type].push(...cardFields);
+    c.style = [...(c.style ?? []), 'card', 'cardColor']; // copy style takes them
+  }
+
 export const PAYLOAD_TYPES = [
   { value: 'str', label: 'text' },
   { value: 'num', label: 'number' },
@@ -1758,10 +1803,11 @@ export const PAYLOAD_TYPES = [
 export const configKey = (key) => CONFIG_KEY[key] ?? key;
 export const propKey = (cfgKey) => PROP_KEY[cfgKey] ?? cfgKey;
 
-/** Fields every selected widget shares (same type: all; mixed types: none). */
+/** Fields every selected widget shares (same type: all; mixed types: the card look, when they all have a card). */
 export function sharedFields(types) {
   const unique = [...new Set(types)];
-  return unique.length === 1 ? (FIELDS[unique[0]] ?? []) : [];
+  if (unique.length === 1) return FIELDS[unique[0]] ?? [];
+  return unique.length && unique.every((t) => FIELDS[t]?.includes(cardFields[0])) ? cardFields : [];
 }
 
 // ------------------------------------------------------------ page templates

@@ -155,7 +155,7 @@ test('synoptic (#112): in the hmi set, no `tag`, a diagram object in its config,
   assert.equal('tag' in w.config, false);
   assert.deepEqual(
     w.fields.map((f) => f.prop),
-    ['label', 'topic', 'zoom', 'persist'],
+    ['label', 'topic', 'zoom', 'persist', 'card', 'cardColor'],
   );
   assert.deepEqual(w.config.zoom, { default: false });
   assert.match(w.messages.input, /msg\.payload/);

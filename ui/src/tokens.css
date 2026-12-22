@@ -313,6 +313,49 @@
   border-radius: var(--r-14);
   box-shadow: var(--tile-shadow, var(--shadow));
 }
+/* One widget's own card (#386): the same three tokens on its cell. */
+[data-card='outlined'] {
+  --tile-bg: var(--surface);
+  --tile-border: 1px solid var(--line);
+  --tile-shadow: var(--shadow);
+}
+[data-card='flat'],
+[data-card='none'] {
+  --tile-bg: var(--surface);
+  --tile-border: none;
+  --tile-shadow: 0 0 #0000;
+}
+[data-card='none'] {
+  --tile-bg: transparent;
+}
+/* Its colour replaces --surface in the cell, so what a widget paints to match its card (a sticky header, a fade) follows.
+   8 %: every text and state colour is still AA on it (test/contrast.test.js). --card-* are computed on the root, where
+   --surface is the theme's. */
+:root,
+[data-theme] {
+  --card-accent: color-mix(in srgb, var(--accent) 8%, var(--surface));
+  --card-ok: color-mix(in srgb, var(--ok) 8%, var(--surface));
+  --card-warn: color-mix(in srgb, var(--warn) 8%, var(--surface));
+  --card-alarm: color-mix(in srgb, var(--alarm) 8%, var(--surface));
+}
+[data-card-color] {
+  --tile-bg: var(--surface);
+}
+[data-card-color='surface-2'] {
+  --surface: var(--surface-2);
+}
+[data-card-color='accent-soft'] {
+  --surface: var(--card-accent);
+}
+[data-card-color='ok'] {
+  --surface: var(--card-ok);
+}
+[data-card-color='warn'] {
+  --surface: var(--card-warn);
+}
+[data-card-color='alarm'] {
+  --surface: var(--card-alarm);
+}
 /* panels over a scrim are never transparent, whatever the card */
 .tile.sy-dlg,
 .tile.fp {

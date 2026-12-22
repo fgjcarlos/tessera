@@ -136,6 +136,7 @@
     onpointerdown={(e) => editing && e.target === e.currentTarget && builder.clearSelection()}
   >
     {#each items as { w, g }, i (w.id)}
+      {@const v = editing ? builder.view(w) : w}
       <div
         class="cell"
         class:pending={w.pending}
@@ -146,6 +147,8 @@
         class:hide-phone={!editing && g.hideOn.includes('phone')}
         class:hide-tablet={!editing && g.hideOn.includes('tablet')}
         data-cell={w.id}
+        data-card={v.props.card || null}
+        data-card-color={v.props.cardColor || null}
         style:--cs={g.col != null ? g.col + 1 : null}
         style:--rs={g.row != null ? g.row + 1 : null}
         style:--w={g.width}
@@ -157,7 +160,7 @@
         style:--pt={perDevice ? flowRanks[w.id] : null}
         animate:flip={{ duration: editing ? 180 : 0 }}
       >
-        <Widget w={editing ? builder.view(w) : w} />
+        <Widget w={v} />
         {#if editing}<builder.CellOverlay
             {w}
             {g}

@@ -148,7 +148,7 @@ export async function buildCatalog() {
     messageContract: {
       input: {
         payload: 'the widget value (see each widget messages.input)',
-        ui: 'object: overrides any widget prop at runtime, e.g. { label, disabled, color }',
+        ui: "object: overrides any widget prop at runtime, e.g. { label, disabled, color }. Every widget except section, notification and button has card ('' the dashboard's, outlined, flat, none) and cardColor ('' normal, surface, surface-2, accent-soft, ok, warn, alarm)",
         _client: '{ id }: deliver only to that browser; such messages are not stored',
       },
       output:
