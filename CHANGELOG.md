@@ -5,6 +5,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-22
+
+**Moving in from Dashboard 1 and 2.** A command converts an exported Node-RED Dashboard flow into a Tessera one and reports what it could not convert, with a migration guide for each dashboard and a complete converted example. Dashboards can also change the look of their cards and the gap between widgets, and an alarm rule can depend on other tags. The dashboard's WebSocket, private dialogs and kept values are hardened.
+
+**Before you upgrade:** the dashboard now refuses browsers whose address does not match the request's host. If yours is behind a proxy that does not forward the `Host` header, it stays offline until you add `proxy_set_header Host $host;` (nginx) or list its address in `tessera.allowedOrigins` in `settings.js` (see *Changed*).
+
+The WebSocket messages do not change; `catalog.json` changes are additive (schema 1).
+
 ### Added
 
 - **Dashboard converter: `tessera-flows-convert`** (#309, #398, #399, #400, #401): a command that turns an exported Node-RED Dashboard 1 (`ui_*`) or Dashboard 2 (`ui-*`) flow into the same flow with Tessera nodes. Run it with `npx --package @fgjcarlos/node-red-tessera tessera-flows-convert flows.json --out tessera-flows.json --report report.md`, import the result and finish the layout in the builder. See the new [Convert a Dashboard flow](https://fgjcarlos.github.io/tessera/guides/convert-dashboard-flow/) guide.
@@ -442,7 +450,8 @@ First public preview.
 - Documentation site with live component demos.
 - Example flow (Import → Examples) with a simulated plant.
 
-[Unreleased]: https://github.com/fgjcarlos/tessera/compare/v0.13.0...HEAD
+[Unreleased]: https://github.com/fgjcarlos/tessera/compare/v0.14.0...HEAD
+[0.14.0]: https://github.com/fgjcarlos/tessera/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/fgjcarlos/tessera/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/fgjcarlos/tessera/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/fgjcarlos/tessera/compare/v0.10.0...v0.11.0
