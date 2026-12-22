@@ -729,9 +729,7 @@
         />
       {/snippet}
       {#if piping}
-        <p class="hint" role="status">
-          Pipe tool · drag from a port to another port · Esc to leave
-        </p>
+        <p class="hint" role="status">Pipe tool · drag from a port to another port · Esc to leave</p>
       {/if}
       {#if suggest}
         <div class="suggest" role="group" aria-label="Flow suggestion">
