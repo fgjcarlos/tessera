@@ -105,7 +105,7 @@
       </p>
     {/if}
     {#each shown as g (g.category)}
-      <h4>{title(g.category)} <i>{g.entries.length}</i></h4>
+      <h3>{title(g.category)} <i>{g.entries.length}</i></h3>
       <div class="cards">
         {#each g.entries as e (e.id)}
           <button
@@ -184,7 +184,7 @@
     border-color: var(--accent);
     color: var(--fg);
   }
-  h4 {
+  h3 {
     display: flex;
     gap: 6px;
     margin: 10px 4px 4px;
@@ -194,7 +194,7 @@
     text-transform: uppercase;
     color: var(--faint);
   }
-  h4 i {
+  h3 i {
     margin-left: auto;
     font-style: normal;
     font-weight: 500;

@@ -174,7 +174,7 @@
   tabindex="-1"
   {onkeydown}
 >
-  <header>
+  <header role="presentation">
     <h2 id="versions-title">Version history</h2>
     <button class="icon-btn" onclick={closeVersions} aria-label="Close">
       <Icon name="x" size={16} />

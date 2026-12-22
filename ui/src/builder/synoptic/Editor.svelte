@@ -524,7 +524,7 @@
   {oncopy}
   {onpaste}
 >
-  <header>
+  <header role="presentation">
     <button
       class="icon-btn"
       class:on={!hidden}
@@ -708,7 +708,7 @@
       </details>
     </aside>
 
-    <main class="centre" aria-label="Canvas">
+    <div class="centre" role="region" aria-label="Canvas">
       {#snippet overlay(o)}
         <PipeTool
           k={o.k}
@@ -772,7 +772,7 @@
       {:else}
         <p class="note pad" role="status">Loading the diagram…</p>
       {/if}
-    </main>
+    </div>
 
     <aside class="right" class:off={sides.right === 'none'} aria-label="Inspector">
       {#if selected.length}<p class="note lead">{selected.length} selected.</p>{/if}

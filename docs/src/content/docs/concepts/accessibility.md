@@ -13,6 +13,10 @@ The widgets are built to be used with a keyboard and a screen reader, and to be 
 - **Not only colour.** States and alarms also have an icon or a text.
 - **Reduced motion.** With *reduce motion* on in the system, transitions and blinking stop.
 
+## The builder
+
+The [builder](/tessera/builder/#without-a-mouse) can be used with the keyboard alone. In the [synoptic editor](/tessera/guides/synoptic-editor/#limits), drawing a pipe and resizing an item still need a mouse.
+
 ## What depends on you
 
 - **Give every widget a label.** It is the name a screen reader says.
@@ -22,6 +26,6 @@ The widgets are built to be used with a keyboard and a screen reader, and to be 
 
 ## How it is tested
 
-Every change runs [axe](https://github.com/dequelabs/axe-core) on the pages of the widget and HMI examples, which use every type of node, in both themes, and a test measures the contrast of the colours with every accent preset. Automatic tools find only part of the problems. The one rule turned off asks that a button's name contain all the text in it: an equipment card or a synoptic symbol is named by what it is and its state, not by every number it shows.
+Every change runs [axe](https://github.com/dequelabs/axe-core) on the pages of the widget and HMI examples, which use every type of node, in both themes, and a test measures the contrast of the colours with every accent preset. The builder is checked the same way: the inspector of every widget type, its panels and dialogs, and the synoptic editor. Automatic tools find only part of the problems. The one rule turned off asks that a button's name contain all the text in it: an equipment card or a synoptic symbol is named by what it is and its state, not by every number it shows.
 
 Found a barrier? [Open an issue](https://github.com/fgjcarlos/tessera/issues) with the widget, the browser and the assistive technology you use.

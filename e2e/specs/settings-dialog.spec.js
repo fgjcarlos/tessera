@@ -34,7 +34,7 @@ test('the toolbar button is "Dashboard settings"; the dialog has four tabs, Layo
   const builder = await openBuilder(editor, context);
   await expect(builder.getByTitle('Page layout')).toHaveCount(0); // the old name
   await openSettings(builder);
-  await expect(dialog(builder).getByRole('heading', { name: 'Dashboard settings', level: 3 })).toBeVisible();
+  await expect(dialog(builder).getByRole('heading', { name: 'Dashboard settings', level: 2 })).toBeVisible();
   await expect(dialog(builder).getByRole('tab')).toHaveText(['Layout', 'Navigation', 'Appearance', 'Advanced']);
   await expect(tab(builder, 'Layout')).toHaveAttribute('aria-selected', 'true');
   // the panel is the tab's: labelled by it, the others hidden
@@ -249,7 +249,7 @@ test('scope labels say what a group changes: this page, all pages, or the dashbo
   for (const [name, groups] of Object.entries(scopes)) {
     await tab(builder, name).click();
     for (const [title, scope] of groups)
-      await expect(dialog(builder).getByRole('heading', { name: new RegExp(`^${title}`), level: 4 })).toContainText(
+      await expect(dialog(builder).getByRole('heading', { name: new RegExp(`^${title}`), level: 3 })).toContainText(
         scope,
       );
   }
@@ -273,7 +273,7 @@ test('scope labels say what a group changes: this page, all pages, or the dashbo
 test('the Inspector has a "Dashboard settings…" link instead of the App section', async ({ page: editor, context }) => {
   const builder = await openBuilder(editor, context);
   const inspector = builder.getByRole('complementary', { name: 'Properties' });
-  await expect(inspector.getByRole('heading', { name: 'Page', level: 3 })).toBeVisible();
+  await expect(inspector.getByRole('heading', { name: 'Page', level: 2 })).toBeVisible();
   await expect(inspector.getByRole('heading', { name: 'App' })).toHaveCount(0);
   // what the App section had (theme, accent, navigation, grid, kiosk) is no longer here …
   for (const label of ['Theme', 'Accent'])

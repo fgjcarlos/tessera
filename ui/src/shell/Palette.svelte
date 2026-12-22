@@ -9,6 +9,7 @@
   import {
     layout,
     createWidget,
+    addWidget,
     createFeedback,
     feedbackWidgets,
     discardCreated,
@@ -156,6 +157,12 @@
     });
   }
 
+  // `detail` is 0 when the click comes from the keyboard or a screen reader; a mouse click adds nothing, it drags
+  function press(e, c) {
+    if (c.placement === 'none') createFeedback(c.type);
+    else if (e.detail === 0 && page) addWidget(c.type, page.id);
+  }
+
   function start(e, type) {
     if (CATALOG[type]?.placement === 'none') return; // click adds it
     if (e.button !== 0 || !page) return;
@@ -239,12 +246,12 @@
                     <button
                       class="item"
                       onpointerdown={(e) => start(e, c.type)}
-                      onclick={() => c.placement === 'none' && createFeedback(c.type)}
+                      onclick={(e) => press(e, c)}
                       disabled={!page && c.placement !== 'none'}
                       aria-label="Add {c.label}"
                       title={c.placement === 'none'
                         ? `Click to add a ${c.label.toLowerCase()} (shows on every page)`
-                        : `Drag ${c.label} onto the page`}
+                        : `Drag ${c.label} onto the page, or press Enter to add it`}
                     >
                       <span class="ico"><Icon name={c.icon} size={18} /></span>
                       <span class="text">
@@ -323,9 +330,10 @@
                     <button
                       class="item tpl-item"
                       onpointerdown={(e) => startTemplate(e, t)}
+                      onclick={(e) => e.detail === 0 && applyTemplate(t, page.id)}
                       disabled={!page}
                       aria-label="Add template {t.label}"
-                      title="Drag onto the page to add its {t.widgets.length} widgets"
+                      title="Drag onto the page to add its {t.widgets.length} widgets, or press Enter"
                     >
                       <svg viewBox="0 0 48 32" width="44" height="30" aria-hidden="true">
                         {#each thumbRects(t.layout) as r, i (i)}

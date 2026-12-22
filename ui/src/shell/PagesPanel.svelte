@@ -117,7 +117,7 @@
 </script>
 
 <div class="panel" role="dialog" aria-label="Pages">
-  <header>
+  <header role="presentation">
     <span>Pages</span>
     <button class="icon-btn" onclick={onclose} aria-label="Close pages">
       <Icon name="x" size={15} />

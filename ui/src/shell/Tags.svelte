@@ -7,7 +7,7 @@
   import { fetchTags } from '../builder/tags-request.js';
   import { widgetFor, tagProps, showValue } from '../lib/tags.js';
   import { CATALOG } from '../lib/catalog.js';
-  import { layout, createWidget } from '../lib/layout.svelte.js';
+  import { layout, addWidget, createWidget } from '../lib/layout.svelte.js';
 
   let { page, visible = true } = $props();
   const POLL = 2000;
@@ -86,10 +86,11 @@
           <button
             class="item"
             onpointerdown={(ev) => start(ev, t)}
+            onclick={(ev) => ev.detail === 0 && addWidget(widgetFor(t.type), page.id, tagProps(t.name))}
             disabled={!page || !usable(t)}
             aria-label="Add tag {t.name}"
             title={usable(t)
-              ? `Drag onto the page to add a ${CATALOG[kind].label} bound to ${t.name}`
+              ? `Drag onto the page to add a ${CATALOG[kind].label} bound to ${t.name}, or press Enter`
               : `${CATALOG[kind].label} is disabled in Node-RED (Manage palette)`}
           >
             <span class="name">

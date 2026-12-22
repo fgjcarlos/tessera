@@ -78,10 +78,10 @@
 </script>
 
 {#snippet sec(title, scope, field)}
-  <h4 class="sec">
+  <h3 class="sec">
     {title}<ChangedDot on={field && changed.has(field)} {field} />
     <span class="scope">{scope}</span>
-  </h4>
+  </h3>
 {/snippet}
 
 {#snippet tile(label, thumbs, current, onclick, disabled = false)}
@@ -103,7 +103,7 @@
 
   <div class="head">
     <Icon name="settings" size={16} />
-    <h3 id="settings-title">Dashboard settings</h3>
+    <h2 id="settings-title">Dashboard settings</h2>
     <span class="sub">Drafts: nothing is saved until Apply</span>
     <button class="x" onclick={onclose} aria-label="Close settings (Esc)" title="Close (Esc)">
       <Icon name="x" size={16} />
@@ -383,7 +383,7 @@
     gap: 10px;
     padding: 12px 12px 10px 16px;
   }
-  h3 {
+  h2 {
     margin: 0;
     font-size: 14px;
     font-weight: 650;

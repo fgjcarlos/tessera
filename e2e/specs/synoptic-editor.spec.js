@@ -1490,7 +1490,7 @@ test('Tab on the canvas hides both side panes and gives it the full width; text 
   await builder.getByRole('button', { name: 'Edit synoptic' }).click();
   const ed = dialog(builder);
   const area = ed.locator('.area');
-  const centre = ed.getByRole('main', { name: 'Canvas' });
+  const centre = ed.getByRole('region', { name: 'Canvas' });
   const panes = ed.getByRole('button', { name: 'Side panes' });
   await expect(library(ed)).toBeVisible();
   await expect(inspector(ed)).toBeVisible();
@@ -1559,19 +1559,19 @@ test('below 1280 px the library is an icon rail with a flyout over the canvas, t
   expect(await widthOf(rail)).toBeLessThan(70);
   await expect(library(ed)).toBeHidden();
   await expect(inspector(ed)).toBeHidden();
-  expect(await widthOf(ed.getByRole('main', { name: 'Canvas' }))).toBeGreaterThan(1024 - 70 - 1);
+  expect(await widthOf(ed.getByRole('region', { name: 'Canvas' }))).toBeGreaterThan(1024 - 70 - 1);
   // the header fits in the width
   expect(await ed.locator('header').evaluate((h) => h.scrollWidth <= h.clientWidth)).toBe(true);
 
   // an icon opens its section over the canvas (the canvas is not pushed), focus goes in, the others stay away
-  const canvasWas = await widthOf(ed.getByRole('main', { name: 'Canvas' }));
+  const canvasWas = await widthOf(ed.getByRole('region', { name: 'Canvas' }));
   await icon('Symbols').click();
   await expect(library(ed)).toBeVisible();
   await expect(ed.getByLabel('Search symbols')).toBeFocused();
   await expect(icon('Symbols')).toHaveAttribute('aria-expanded', 'true');
   await expect(ed.getByLabel('Search tags')).toBeHidden();
   await expect(ed.locator('summary:visible')).toHaveCount(0);
-  expect(await widthOf(ed.getByRole('main', { name: 'Canvas' }))).toBe(canvasWas);
+  expect(await widthOf(ed.getByRole('region', { name: 'Canvas' }))).toBe(canvasWas);
   await shots(builder, ed, 'rail-1024');
 
   // Esc closes the flyout (focus goes back to its icon) and not the editor; Esc again would be Cancel
@@ -1594,7 +1594,7 @@ test('below 1280 px the library is an icon rail with a flyout over the canvas, t
   await expect(toggle).toHaveAttribute('aria-pressed', 'true');
   await expect(inspector(ed)).toBeVisible();
   await expect(tagField(ed, 'running')).toHaveValue('e2e_pump_run');
-  expect(await widthOf(ed.getByRole('main', { name: 'Canvas' }))).toBeLessThan(1024 - 56 - 280);
+  expect(await widthOf(ed.getByRole('region', { name: 'Canvas' }))).toBeLessThan(1024 - 56 - 280);
   await shots(builder, ed, 'drawer-1024');
   await toggle.click();
   await expect(inspector(ed)).toBeHidden();
@@ -1623,7 +1623,7 @@ test('below 1280 px the library is an icon rail with a flyout over the canvas, t
   await builder.keyboard.press('Tab');
   await expect(rail).toBeHidden();
   await expect(toggle).toBeHidden();
-  expect(await widthOf(ed.getByRole('main', { name: 'Canvas' }))).toBeGreaterThan(1020);
+  expect(await widthOf(ed.getByRole('region', { name: 'Canvas' }))).toBeGreaterThan(1020);
   await builder.keyboard.press('Tab');
   await expect(rail).toBeVisible();
 
