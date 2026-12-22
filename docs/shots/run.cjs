@@ -268,7 +268,10 @@ async function builderShots(context, api, base) {
   await shot(builder, 'builder-overview');
 
   // the canvas, the toolbar and a window a bit lower than the toolbar's usual place
-  const canvas = { x: 272, width: 1378 };
+  const [palette, inspector] = await Promise.all(
+    ['Components', 'Properties'].map((name) => builder.getByRole('complementary', { name }).boundingBox()),
+  );
+  const canvas = { x: palette.x + palette.width, width: inspector.x - palette.x - palette.width }; // between the two panels
   await builder.keyboard.press('Escape');
 
   // Sample: every widget shows its sample state (the sample series are seeded: no random walk)
