@@ -1,4 +1,4 @@
-// `npm run docs:gif`: regenerates .github/assets/builder.gif, the animation of the README.
+// `npm run docs:gif`: regenerates .github/assets/builder.gif, the animation of the README, and docs/public/video/builder.webm (the docs home).
 // The builder on the docs demo flow (docs-demo.flow.json) plus a small tag source, in a throwaway Node-RED like run.cjs:
 // drag a tag from the palette onto the page (a Stat bound to it), rename it in the inspector, change the accent in
 // Dashboard settings, Apply & deploy, and the new widget shows its live value.
@@ -17,9 +17,10 @@ const { openTesseraSidebar, deployFlows } = require('../../e2e/helpers.js');
 const { readmeFlow, FIXED_NOW, freezeInTessera, CONTEXT, BROWSER_ARGS } = require('./lib.cjs');
 
 const OUT = path.join(__dirname, '..', '..', '.github', 'assets', 'builder.gif');
+const VIDEO = path.join(__dirname, '..', 'public', 'video', 'builder.webm'); // the same story, on the docs home
 const FPS = 10; // 10 centiseconds per frame: a GIF stores delays in 1/100 s, so no rounding differences
-const VIEWPORT = { width: 1600, height: 900 }; // CSS pixels; the page is rendered at 0.5625 so the GIF is 900 × 506
-const SCALE = 0.5625;
+const VIEWPORT = { width: 1600, height: 900 }; // CSS pixels
+const SCALE = 0.8; // the frames (and the video) are 1280 × 720; the GIF is scaled down to 900 × 506
 const LABEL = 'Tank level';
 const TAG = 'Tank/Level';
 // The tags the builder lists: a level that moves every second (a fixed curve, no random values) and three still ones.
@@ -236,7 +237,7 @@ async function main() {
     const secs = total / FPS;
     const bg = '0x0a0b0d';
     const vf =
-      `fade=t=out:st=${(secs - 0.5).toFixed(2)}:d=0.5:color=${bg},` +
+      `scale=900:-2:flags=lanczos,fade=t=out:st=${(secs - 0.5).toFixed(2)}:d=0.5:color=${bg},` +
       `split[a][b];[a]palettegen=max_colors=96:stats_mode=diff[p];` +
       `[b][p]paletteuse=dither=bayer:bayer_scale=5:diff_mode=rectangle`;
     const r = spawnSync(
@@ -258,6 +259,14 @@ async function main() {
       { stdio: 'inherit' },
     );
     if (r.status !== 0) throw new Error('ffmpeg failed');
+    const input = ['-y', '-v', 'error', '-framerate', String(FPS), '-i', path.join(frames, 'f%04d.png')];
+    const v = spawnSync(
+      'ffmpeg',
+      [...input, '-pix_fmt', 'yuv420p', '-c:v', 'libvpx-vp9', '-b:v', '0', '-crf', '34', '-row-mt', '1', VIDEO],
+      { stdio: 'inherit' },
+    );
+    if (v.status !== 0) throw new Error('ffmpeg failed');
+    console.log(`builder.webm  ${(fs.statSync(VIDEO).size / 1024).toFixed(0)} KB`);
     const kb = (fs.statSync(OUT).size / 1024).toFixed(0);
     console.log(`builder.gif  ${kb} KB  ${total} frames  ${secs.toFixed(1)} s`);
   } finally {

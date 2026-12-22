@@ -1,0 +1,98 @@
+---
+// Every widget of the catalog by category, drawn live. The names, texts and order come from ui/src/lib/catalog.js, so a
+// new widget appears here by itself.
+import WidgetPreview from './WidgetPreview.svelte';
+import { CATALOG, CATEGORIES } from '../../../ui/src/lib/catalog.js';
+
+// shorter texts for the gallery
+const TEXT: Record<string, string> = {
+  equipment: 'A pump, tank, valve or motor with its signals, limits, trend and faceplate',
+};
+// The categories in the order that tells what Tessera is for; one missing here goes last.
+const ORDER = ['hmi', 'indicators', 'charts', 'data', 'controls', 'inputs', 'media', 'feedback', 'layout'];
+const rank = (id: string) => (ORDER.includes(id) ? ORDER.indexOf(id) : ORDER.length);
+// one widget each: shown together
+const JOIN: Record<string, string> = { advanced: 'layout' };
+const groups = CATEGORIES.map((c) => ({
+  ...c,
+  label: c.id === 'layout' ? 'Layout and custom' : c.label,
+  widgets: Object.entries(CATALOG).filter(([, w]) => (JOIN[w.category] ?? w.category) === c.id),
+}))
+  .filter((g) => g.widgets.length)
+  .sort((x, y) => rank(x.id) - rank(y.id));
+---
+
+{groups.map((g) => (
+  <section class="group not-content" aria-labelledby={`cat-${g.id}`}>
+    <h2 id={`cat-${g.id}`}>{g.label}</h2>
+    <ul>
+      {g.widgets.map(([type, w]) => (
+        <li>
+          <div class="frame">
+            <WidgetPreview client:visible={{ rootMargin: '200px' }} type={type} />
+          </div>
+          <a href={`/tessera/components/${type}/`}>{w.label}</a>
+          <p>{TEXT[type] ?? w.description}</p>
+        </li>
+      ))}
+    </ul>
+  </section>
+))}
+
+<style is:global>
+  /* the gallery uses the width that the table of contents leaves free */
+  :root {
+    --sl-content-width: 64rem;
+  }
+</style>
+
+<style>
+  .group {
+    margin-top: 2.5rem;
+  }
+  h2 {
+    margin-bottom: 1rem;
+    color: var(--sl-color-white);
+    font-size: var(--sl-text-xl);
+    font-weight: 600;
+  }
+  ul {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 17.5rem), 1fr));
+    gap: 1.5rem 1.25rem;
+    padding: 0;
+    list-style: none;
+  }
+  li {
+    position: relative;
+  }
+  .frame {
+    position: relative;
+    height: 200px;
+    margin-bottom: 0.7rem;
+    border: 1px solid var(--line-strong);
+    border-radius: 12px;
+    background: var(--bg);
+    overflow: hidden;
+  }
+  li:hover .frame,
+  li:focus-within .frame {
+    border-color: var(--accent);
+  }
+  a {
+    color: var(--sl-color-white);
+    font-weight: 600;
+    text-decoration: none;
+  }
+  a::after {
+    content: '';
+    position: absolute;
+    inset: 0; /* the whole card is the link */
+  }
+  p {
+    margin-top: 0.15rem;
+    color: var(--sl-color-gray-2);
+    font-size: var(--sl-text-sm);
+    line-height: 1.45;
+  }
+</style>

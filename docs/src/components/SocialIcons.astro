@@ -1,0 +1,45 @@
+---
+// Overrides Starlight's SocialIcons, which it renders in the top bar and in the phone menu: the site's main links go
+// first, so they are in both places.
+import Default from '@astrojs/starlight/components/SocialIcons.astro';
+
+const links = [
+  { href: '/tessera/components/', label: 'Components' },
+  { href: '/tessera/guides/examples/', label: 'Examples' },
+  { href: '/tessera/getting-started/', label: 'Docs' },
+];
+const here = Astro.url.pathname.replace(/\/?$/, '/');
+---
+
+<nav class="site-links" aria-label="Site">
+  {links.map((l) => (
+    <a href={l.href} aria-current={here === l.href ? 'page' : undefined}>
+      {l.label}
+    </a>
+  ))}
+</nav>
+<Default />
+
+<style>
+  .site-links {
+    display: flex;
+    gap: clamp(0.75rem, 1.5vw, 1.25rem);
+    white-space: nowrap;
+  }
+  .site-links a {
+    padding-block: 0.5rem;
+    color: var(--sl-color-gray-2);
+    font-size: var(--sl-text-sm);
+    text-decoration: none;
+  }
+  .site-links a:hover,
+  .site-links a[aria-current] {
+    color: var(--sl-color-white);
+  }
+  /* a tablet's top bar has no room for the three, and its pages show the docs menu */
+  @media (min-width: 50rem) and (max-width: 60rem) {
+    .site-links a:last-child {
+      display: none;
+    }
+  }
+</style>

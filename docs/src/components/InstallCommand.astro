@@ -1,0 +1,58 @@
+---
+// The install command with a copy button.
+const command = 'npm install @fgjcarlos/node-red-tessera';
+---
+
+<div class="install not-content">
+  <code>{command}</code>
+  <button type="button" data-copy={command}>
+    Copy
+  </button>
+</div>
+
+<script>
+  for (const b of document.querySelectorAll<HTMLButtonElement>('.install button'))
+    b.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(b.dataset.copy!);
+        b.textContent = 'Copied';
+      } catch {
+        b.textContent = 'Select it';
+      }
+      setTimeout(() => (b.textContent = 'Copy'), 2000);
+    });
+</script>
+
+<style>
+  .install {
+    display: inline-flex;
+    align-items: center;
+    gap: 12px;
+    max-width: 100%;
+    padding: 6px 6px 6px 14px;
+    border: 1px solid var(--line-strong);
+    border-radius: 10px;
+    background: var(--surface);
+  }
+  code {
+    overflow-x: auto;
+    font-size: 13px;
+    white-space: nowrap;
+    color: var(--fg);
+  }
+  button {
+    flex-shrink: 0;
+    min-width: 72px;
+    padding: 6px 10px;
+    border: 1px solid var(--line-strong);
+    border-radius: 7px;
+    background: var(--surface-2);
+    color: var(--fg);
+    font: inherit;
+    font-size: 13px;
+    cursor: pointer;
+  }
+  button:hover {
+    border-color: var(--accent);
+  }
+</style>

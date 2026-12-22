@@ -8,6 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 ### Changed
 
 - **New README** in the three languages: what Tessera looks like comes first (a plant with a pump trip and its alarm, the builder from a dragged tag to its live value, Dashboard 1 next to Tessera, one flow on three screens), and the component list is complete.
+- **Docs site**: a new home page that shows the product first (a plant in motion, the live panel, the builder, Dashboard 1 next to Tessera, one flow on three screens), links to *Components*, *Examples* and *Docs* in the top bar, and a new [Components](https://fgjcarlos.github.io/tessera/components/) page with every widget drawn live by category.
 - Examples: labels of the *Aquaculture RAS farm* synoptic no longer run out of their boxes, and the pump labels of *Water treatment* no longer overlap the FAULT text.
 
 ## [0.14.0] - 2026-12-22

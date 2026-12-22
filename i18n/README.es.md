@@ -56,7 +56,7 @@ El paquete trae tres aplicaciones completas, listas para importar:
 npx --package @fgjcarlos/node-red-tessera tessera-flows-convert flows.json --out tessera-flows.json --report report.md
 ```
 
-<img alt="El mismo flow de demo, en paralelo: a la izquierda en Dashboard 1 y a la derecha en Tessera" src="../.github/assets/migration.jpg" width="860">
+<img alt="El mismo flow de demo, en paralelo: a la izquierda en Dashboard 1 y a la derecha en Tessera" src="../docs/public/img/home/migration.jpg" width="860">
 
 <sub>La demo de Dashboard 1, convertida y después ordenada en el constructor. Las dos usan la misma planta simulada.</sub>
 
@@ -66,7 +66,7 @@ npx --package @fgjcarlos/node-red-tessera tessera-flows-convert flows.json --out
 
 La pantalla de la pared, la tablet de mantenimiento y tu móvil abren la misma dirección en tu red. Incluye temas claro y oscuro, modo kiosco y diseños para móvil y tablet. No se carga nada de internet y la página arranca con menos de 50 KB de código.
 
-<img alt="El ejemplo de tratamiento de agua en una pantalla de pared, una tablet con el tema claro y un móvil" src="../.github/assets/devices.jpg" width="860">
+<img alt="El ejemplo de tratamiento de agua en una pantalla de pared, una tablet con el tema claro y un móvil" src="../docs/public/img/home/devices.jpg" width="860">
 
 ## Componentes
 

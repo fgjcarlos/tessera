@@ -61,7 +61,7 @@ Three complete apps come with the package, ready to import:
 npx --package @fgjcarlos/node-red-tessera tessera-flows-convert flows.json --out tessera-flows.json --report report.md
 ```
 
-<img alt="The same demo flow side by side: on the left in Dashboard 1, on the right in Tessera" src="https://raw.githubusercontent.com/fgjcarlos/tessera/main/.github/assets/migration.jpg" width="860">
+<img alt="The same demo flow side by side: on the left in Dashboard 1, on the right in Tessera" src="https://raw.githubusercontent.com/fgjcarlos/tessera/main/docs/public/img/home/migration.jpg" width="860">
 
 <sub>The Dashboard 1 demo, converted and then arranged in the builder. Both run the same simulated plant.</sub>
 
@@ -71,7 +71,7 @@ npx --package @fgjcarlos/node-red-tessera tessera-flows-convert flows.json --out
 
 The wall display, the maintenance tablet and your phone open the same address on your network. Dark and light themes, kiosk mode and phone and tablet layouts are included. Nothing is loaded from the internet, and the page starts with less than 50 KB of code.
 
-<img alt="The water treatment example on a wall screen, a tablet in the light theme and a phone" src="https://raw.githubusercontent.com/fgjcarlos/tessera/main/.github/assets/devices.jpg" width="860">
+<img alt="The water treatment example on a wall screen, a tablet in the light theme and a phone" src="https://raw.githubusercontent.com/fgjcarlos/tessera/main/docs/public/img/home/devices.jpg" width="860">
 
 ## Components
 
