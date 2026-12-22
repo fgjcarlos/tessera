@@ -18,7 +18,8 @@
     PHONE_MAX,
   } from '../lib/grid.js';
   import { presetOf } from '../lib/grid-convert.js';
-  import { TEMPLATES, NAV_STYLES, thumbRects as thumb } from '../lib/regions.js';
+  import { TEMPLATES, NAV_STYLES } from '../lib/regions.js';
+  import { thumbRects as thumb } from '../lib/regions-edit.js';
   import { LANGS } from '../lib/rules.js';
   import { TABS, settingsChanges, tabCounts, describedBy, changedId } from '../lib/settings-tabs.js';
   import { settings } from '../builder/settings-request.svelte.js';

@@ -200,7 +200,9 @@ test('trendGeometry: a short history fills the width (the window shrinks to the 
 
 // ------------------------------------------------------------------------------------------ colour style (T2)
 const tokens = () =>
-  require('node:fs').readFileSync(require('node:path').join(__dirname, '../ui/src/tokens.css'), 'utf8');
+  ['tokens.css', 'equipment.css']
+    .map((f) => require('node:fs').readFileSync(require('node:path').join(__dirname, '../ui/src', f), 'utf8'))
+    .join('\n');
 // the declarations of one block of tokens.css: { '--ok': '#34d399', … }
 const block = (css, selector) => {
   const body = css.slice(css.indexOf(selector)).match(/\{([^}]*)\}/)[1];
@@ -338,8 +340,7 @@ test('colour: the equipment components and the classic CSS hardcode no colour', 
       .filter((l) => hex.test(l) && !l.includes('0 24px 60px -16px rgb(0 0 0')); // the dialogs' shadow
     assert.deepEqual(bad, [], `${f} hardcodes a colour`);
   }
-  const css = src('tokens.css');
-  const classic = css.slice(css.indexOf('/* Equipment card and faceplate'), css.indexOf("[data-accent='blue']"));
+  const classic = src('equipment.css');
   assert.ok(classic.length > 100 && !/#[0-9a-f]{3,8}\b|rgb\(/i.test(classic.replace(/\/\*[\s\S]*?\*\//g, '')));
 });
 

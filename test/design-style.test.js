@@ -97,7 +97,7 @@ test('.tile reads the card tokens with today’s look as the fallback, and the o
   assert.match(tile, /border:\s*var\(--tile-border, 1px solid var\(--line\)\);/);
   assert.match(tile, /box-shadow:\s*var\(--tile-shadow, var\(--shadow\)\);/);
   // the equipment tiles' own shadows follow the card, so a flat/none card has none
-  const eq = [...css.matchAll(/\.tile\.eq[^{]*\{[^}]*\}/g)].map((m) => m[0]);
+  const eq = [...read('ui/src/equipment.css').matchAll(/\.tile\.eq[^{]*\{[^}]*\}/g)].map((m) => m[0]);
   assert.equal(eq.length, 2);
   for (const rule of eq) {
     assert.match(rule, /var\(--tile-shadow, var\(--shadow\)\);/);

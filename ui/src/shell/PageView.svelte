@@ -1,7 +1,6 @@
 <script>
   // A page: its regions and widgets. In edit mode the builder (loaded on
   // demand, see builder/index.js) adds the drag, resize and region handles.
-  import { flip } from 'svelte/animate';
   import Widget from '../widgets/Widget.svelte';
   import { preload } from '../widgets/index.svelte.js';
   import { layout, geom, pageGeom, appGeom } from '../lib/edit-state.svelte.js';
@@ -159,7 +158,6 @@
         style:--h-sm={perDevice ? g.phoneHeight : null}
         style:--po={perDevice ? ranks[w.id] : null}
         style:--pt={perDevice ? flowRanks[w.id] : null}
-        animate:flip={{ duration: editing ? 180 : 0 }}
       >
         <Widget w={v} />
         {#if editing}<builder.CellOverlay

@@ -7,7 +7,7 @@ const assert = require('node:assert/strict');
 
 let regions;
 test.before(async () => {
-  regions = await import('../ui/src/lib/regions.js');
+  regions = { ...(await import('../ui/src/lib/regions.js')), ...(await import('../ui/src/lib/regions-edit.js')) };
 });
 
 test('band-sidebar: side keeps its width next to main, the band spans both columns', () => {

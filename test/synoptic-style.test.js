@@ -1,6 +1,6 @@
 'use strict';
 // Synoptic style (T2 of odd/tasks/synoptic-style.md, S1 S2): the default theme is Tessera (the `classic` id: process items
-// in the accent, machinery in --series-2, state on the Rail), ISA-101 stays a choice, and the colour CSS lives in tokens.css
+// in the accent, machinery in --series-2, state on the Rail), ISA-101 stays a choice, and the colour CSS lives in synoptic.css
 // (shared by the viewer and the editor canvas) with aliases of existing tokens only. Run with `npm test`.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -9,7 +9,7 @@ const path = require('node:path');
 
 const { cleanDiagram } = require('../nodes/lib/synoptic');
 const root = path.join(__dirname, '..');
-const css = fs.readFileSync(path.join(root, 'ui', 'src', 'tokens.css'), 'utf8');
+const css = fs.readFileSync(path.join(root, 'ui', 'src', 'synoptic.css'), 'utf8');
 const lib = () => import('../ui/src/lib/synoptic.js');
 const core = path.join(root, 'ui', 'symbols', 'core');
 const manifests = fs
@@ -61,14 +61,9 @@ test('tokens: --sy-medium and --sy-machine are aliases (accent, series-2), amber
   assert.match(root, /--sy-medium:\s*var\(--accent\)/);
   assert.match(root, /--sy-machine:\s*var\(--series-2\)/);
   assert.match(rule("[data-accent='amber'] [data-hmi='classic']"), /--sy-medium:\s*var\(--series-5\)/);
-  const mine = css.slice(
-    css.indexOf('/* Synoptic, canvas.theme classic'),
-    css.indexOf('/* Equipment card and faceplate'),
-  );
-  assert.ok(mine.includes('--sy-medium') && mine.length > 300);
-  assert.ok(!/#[0-9a-f]{3,8}\b|rgb\(|hsl\(/i.test(mine.replace(/\/\*[\s\S]*?\*\//g, '')), 'tokens only');
+  assert.ok(!/#[0-9a-f]{3,8}\b|rgb\(|hsl\(/i.test(css.replace(/\/\*[\s\S]*?\*\//g, '')), 'tokens only');
   // the old "traditional colours" mapping is gone: alarms keep the ISA-101 priority colours in both looks
-  assert.ok(!/--hmi-alarm-\d:\s*var\(--(alarm|warn|accent|muted)\)/.test(mine));
+  assert.ok(!/--hmi-alarm-\d:\s*var\(--(alarm|warn|accent|muted)\)/.test(css));
 });
 
 test('viewer and editor canvas share one look: both mark machinery, both take the theme id from canvas.theme', () => {
@@ -105,7 +100,7 @@ test('signature: a symbol in fault gets the `fault` rail, after an alarm priorit
   assert.equal(sig({ fault: tag('F') }, { F: q(true, 'stale') }), 'fault', 'a stale fault is still flagged');
 });
 
-test('fault look: red contour and tint in both themes (tokens.css, no theme in the selector), and a stopped faulted item is not dimmed', () => {
+test('fault look: red contour and tint in both themes (synoptic.css, no theme in the selector), and a stopped faulted item is not dimmed', () => {
   const rule = css.match(/\n\.sy-item\.is-fault\[data-k\]\s*\{([^}]*)\}/)?.[1] ?? '';
   assert.match(rule, /--sym-state:\s*var\(--hmi-alarm-1\)/);
   assert.match(

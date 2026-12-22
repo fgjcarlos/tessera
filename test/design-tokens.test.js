@@ -54,7 +54,7 @@ test('every --r-* / density token used by the dashboard is defined, and the defa
 
 test('card (#385): the tile shadow token is never `none`, since .tile.eq lists it after its status stripe', async () => {
   // `none` inside a box-shadow list invalidates the whole declaration: the stripe and alarm ring would vanish
-  const css = require('node:fs').readFileSync(require('node:path').join(__dirname, '../ui/src/tokens.css'), 'utf8');
+  const css = require('node:fs').readFileSync(require('node:path').join(__dirname, '../ui/src/equipment.css'), 'utf8');
   assert.match(css, /\.tile\.eq[^{]*\{[^}]*,\s*var\(--tile-shadow/);
   const { STYLE } = await import('../ui/src/lib/brand-edit.js');
   for (const [name, t] of Object.entries(STYLE.card)) assert.notEqual(t['--tile-shadow'], 'none', name);

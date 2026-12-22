@@ -1,6 +1,7 @@
 <script>
   // The faceplate of an equipment card (HMI spike #118): a modal dialog with the values, limits and larger trends of
   // every signal and, with a command signal (a pump's Run), Start and Stop (each confirmed). The rest has no commands. Loaded on the first click.
+  import '../equipment.css';
   import { onMount, tick } from 'svelte';
   import { alarmTime } from '../lib/alarms.js';
   import { emit } from '../lib/store.svelte.js';

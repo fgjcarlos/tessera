@@ -13,6 +13,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 ### Changed
 
 - **A dashboard downloads about half of what it did** (the demo, 540 KB → 271 KB). The server now sends its scripts, styles, icons and JSON gzipped: until now they travelled at full size unless a proxy compressed them. Files whose name carries a hash are cached for good and icons for a day, so opening the dashboard again asks the server for almost nothing.
+- The fixed part of a dashboard, what every page downloads before its widgets, is 11 % smaller (49.8 → 44.2 KB). Notifications, the styles of synoptics and equipment and the builder's animation are now fetched only where they are used.
 - The date of an alarm from another day uses the browser's month names; it was always in English.
 
 ## [0.15.0] - 2026-12-22

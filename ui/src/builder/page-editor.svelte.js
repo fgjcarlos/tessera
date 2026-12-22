@@ -21,7 +21,8 @@ import {
   landsOnLocked,
   LOCKED_HINT,
 } from '../lib/layout.svelte.js';
-import { REGIONS, STEPS, sizeOf, snap, regionFor, isScreen } from '../lib/regions.js';
+import { REGIONS, sizeOf, regionFor, isScreen } from '../lib/regions.js';
+import { STEPS, snap } from '../lib/regions-edit.js';
 import { phoneIds, phoneItem } from '../lib/device.js';
 import { movePhone, phoneRows, phoneBlock } from '../lib/device-edit.js';
 import { shown } from './preview.svelte.js';
@@ -35,12 +36,47 @@ const grid = () => appGeom(ui.app);
 const MAX_ROWS = 60; // the most a region's minimum height can be
 const isStack = (id) => REGIONS[id].kind === 'stack';
 
+/** Animates each cell from the box it had (`from`: element -> rect) to the one it has now. */
+function glide(from) {
+  const cells = [...from].filter(([cell]) => cell.isConnected);
+  // `from` was measured with these on: the new ones start where the eye left them
+  for (const [cell] of cells) cell.glide?.cancel();
+  // all the reads before the first write: one layout, not one per cell
+  const boxes = cells.map(([cell, a]) => [cell, a, cell.getBoundingClientRect(), cell.offsetWidth]);
+  for (const [cell, a, b, width] of boxes) {
+    if (!a.width || !b.width || !a.height || !b.height) continue; // hidden before or now
+    if (a.left === b.left && a.top === b.top && a.width === b.width && a.height === b.height) continue;
+    const zoom = width / b.width; // a device preview may be drawn smaller
+    const x = (a.left + a.width / 2 - b.left - b.width / 2) * zoom;
+    const y = (a.top + a.height / 2 - b.top - b.height / 2) * zoom;
+    const start = `translate(${x}px, ${y}px) scale(${a.width / b.width}, ${a.height / b.height})`;
+    cell.glide = cell.animate([{ transform: start }, { transform: 'none' }], {
+      duration: 180,
+      easing: 'cubic-bezier(0.215, 0.61, 0.355, 1)',
+    });
+  }
+}
+
 /**
  * ctx: getters for the page view's current values
  * { page, pg, tpl, widgets, byRegion, regionIds }.
  * Call during component init (it registers an effect).
  */
 export function createPageEditor(ctx) {
+  // Cells glide to their new place (`animate:flip` in PageView would put Svelte's animation code in every dashboard).
+  // The pre effect runs before the DOM changes, the other one after.
+  let from = new Map();
+  $effect.pre(() => {
+    void ctx.byRegion;
+    from = new Map(
+      [...document.querySelectorAll('.page-grid.editing .cell')].map((c) => [c, c.getBoundingClientRect()]),
+    );
+  });
+  $effect(() => {
+    void ctx.byRegion;
+    glide(from);
+  });
+
   const s = $state({ ghost: null, regionDrag: null }); // floating drag label; region being resized
   // the process screen lays `main` out as one column: widgets reorder by dragging, no cells and no widths
   const stacked = (id) => isStack(id) || isScreen(ctx.pg.layout);

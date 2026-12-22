@@ -1,6 +1,7 @@
 <script module>
   // Synoptic (#112, DESIGN.md "HMI: sinópticos"): an SVG diagram bound to the tag table. Diagrams are cached by URL (it
   // carries the content hash) and symbols by id (lib/symbol-load.js), shared by every synoptic on the page.
+  import '../synoptic.css';
   import { iconConfig } from '../lib/Icon.svelte';
   import { loadSymbol } from '../lib/symbol-load.js';
 

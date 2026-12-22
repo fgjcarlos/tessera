@@ -4,7 +4,7 @@
   // priority and acknowledgement have their own cue. A lazy chunk: Synoptic.svelte imports it on the first item that needs it.
   //   alarm   four segments, lit = urgency (P1 4 … P4 1); unacknowledged: solid and chasing, acknowledged: outlined, still
   //   bad     dashed empty rail   stale  fading dots   manual  solid rail and an M   locked  solid rail with end stops
-  //   fault   solid red rail, an octagon ✖ badge on the corner and the word (the contour and tint are tokens.css)
+  //   fault   solid red rail, an octagon ✖ badge on the corner and the word (the contour and tint are synoptic.css)
   //   #332 marks (`engine` from engineOf: small chips on the top edge): L<n> escalation level, 1st first-out, ‖ shelved (no urgency)
   let { kind, pri = 0, unack = false, stale = false, engine, x, y, w, h, style = '' } = $props();
   const label = {
