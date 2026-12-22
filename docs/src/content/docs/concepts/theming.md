@@ -28,6 +28,8 @@ Also on the **app** config node (the dialog has a colour picker with the four pr
 
 **Logos** come from the [media library](/tessera/guides/media-library/) — pick one with the image button next to the field (the dashboard's files, uploaded from the browser, `media/<name>`) — or are a path relative to the dashboard (`/logo.svg`, served from Node-RED's `httpStatic` folder, so it works offline) or an `http(s)` URL. Anything else (`data:`, `javascript:`, `//host/…`) is ignored, with a warning in the Node-RED log. A relative path (`logo.svg`) resolves against the dashboard path and usually 404s.
 
+**Chart series.** The first series of a chart takes the accent, and the other five have fixed colours. When the accent, preset or custom, looks too much like one of those, that series gets another colour (teal, purple or orange), so the series of a chart can always be told apart. With the teal accent nothing changes. The machines and the water of the HMI widgets use the same colours and follow them.
+
 **Custom CSS** is appended to one stylesheet, `/<path>/brand.css` (same origin, no CDN), loaded after the theme. It can restyle anything with the tokens below, but it is **not supported**: class names and structure may change between versions, so check it after you upgrade. Colors should still come from the tokens (`var(--accent)`), so both themes keep working.
 
 A deploy that changes any of this updates open dashboards without a reload (the stylesheet URL carries a version).
@@ -103,5 +105,5 @@ Everything visual derives from CSS variables. Components never hardcode colors.
 | `--fg`, `--muted`, `--faint` | text |
 | `--accent`, `--accent-fg`, `--accent-soft` | brand color |
 | `--ok`, `--warn`, `--alarm` | status |
-| `--series-1` … `--series-6` | chart series |
+| `--series-1` … `--series-6` | chart series; the first is the accent |
 | `--font-sans`, `--radius-k`, `--pad-k`, `--gap-k`, `--ctl-k` | font, corner radius, spacing and control height (see above) |

@@ -10,6 +10,7 @@ const { execFileSync } = require('node:child_process');
 const { EventEmitter } = require('node:events');
 
 const brand = require('../nodes/lib/brand');
+const { seriesCss } = require('../nodes/lib/shared/series');
 const { buildManifest, withInstallHtml, manifestVersion } = require('../nodes/lib/manifest');
 
 // ---- an independent WCAG implementation, so the tests don't grade the code with its own ruler
@@ -123,12 +124,12 @@ test('brand stylesheet: custom accent for both themes, then the CSS hook; preset
   const light = brand.accentRamp('#ff8800').light;
   assert.ok(
     b.sheet.includes(
-      `[data-theme='dark'][data-accent^='#']{--accent:${dark.accent};--accent-fg:${dark.fg};--accent-soft:${dark.soft};--series-1:${dark.accent}}`,
+      `[data-theme='dark'][data-accent^='#']{--accent:${dark.accent};--accent-fg:${dark.fg};--accent-soft:${dark.soft};${seriesCss(dark.accent, 'dark')}}`,
     ),
   );
   assert.ok(
     b.sheet.includes(
-      `[data-theme='light'][data-accent^='#']{--accent:${light.accent};--accent-fg:${light.fg};--accent-soft:${light.soft};--series-1:${light.accent}}`,
+      `[data-theme='light'][data-accent^='#']{--accent:${light.accent};--accent-fg:${light.fg};--accent-soft:${light.soft};${seriesCss(light.accent, 'light')}}`,
     ),
   );
   assert.ok(b.sheet.endsWith('.tile { border-radius: 4px }'), 'the hook comes last, so it wins');

@@ -182,38 +182,48 @@
   opacity: 0.09;
 }
 
+/* Accent presets. A series colour too close to the accent gives its place to a spare one: the values are what
+   ui/src/lib/series.js gives (test/series.test.js). */
 [data-accent='blue'] {
   --accent: #60a5fa;
   --accent-fg: #0b1e3a;
   --accent-soft: rgb(96 165 250 / 0.14);
   --series-1: #60a5fa;
+  --series-2: #d8b4fe;
+  --series-5: #2dd4bf;
 }
 [data-accent='violet'] {
   --accent: #a78bfa;
   --accent-fg: #1e1236;
   --accent-soft: rgb(167 139 250 / 0.14);
   --series-1: #a78bfa;
+  --series-2: #2dd4bf;
 }
 [data-accent='amber'] {
   --accent: #fbbf24;
   --accent-fg: #3a2a05;
   --accent-soft: rgb(251 191 36 / 0.14);
   --series-1: #fbbf24;
+  --series-3: #2dd4bf;
 }
 [data-theme='light'][data-accent='blue'] {
   --accent: #2563eb;
   --accent-fg: #fff;
   --series-1: #2563eb;
+  --series-2: #9333ea;
+  --series-5: #0d9488;
 }
 [data-theme='light'][data-accent='violet'] {
   --accent: #7c3aed;
   --accent-fg: #fff;
   --series-1: #7c3aed;
+  --series-2: #0d9488;
 }
 [data-theme='light'][data-accent='amber'] {
   --accent: #d97706;
   --accent-fg: #fff;
   --series-1: #d97706;
+  --series-3: #0d9488;
 }
 
 /* Corner radius and density (#165). The dashboard's Style setting only overrides the four factors (brand.css) and every

@@ -3,6 +3,7 @@
 // in nodes/tessera.html; test/brand-edit.test.js checks that the three agree.
 
 import { cleanGap } from './grid.js';
+import { seriesCss } from './series.js';
 
 export const PRESETS = ['teal', 'blue', 'violet', 'amber'];
 export const MAX_CSS = 50000;
@@ -320,7 +321,7 @@ export function previewCss(accent) {
   return ['dark', 'light']
     .map((th) => {
       const t = ramp[th];
-      return `[data-theme='${th}'][data-accent^='#']{--accent:${t.accent};--accent-fg:${t.fg};--accent-soft:${t.soft};--series-1:${t.accent}}`;
+      return `[data-theme='${th}'][data-accent^='#']{--accent:${t.accent};--accent-fg:${t.fg};--accent-soft:${t.soft};${seriesCss(t.accent, th)}}`;
     })
     .join('\n');
 }
