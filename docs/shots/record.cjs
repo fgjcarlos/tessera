@@ -86,7 +86,7 @@ function recorder(page, start = { x: 1180, y: 700 }) {
     }
   }
 
-  // Encodes `frames` at their real timing. `webm`: VP9, `gif`: a 96-colour palette with a fade at the ends, so the loop
+  // Encodes `frames` at their real timing. `webm`: VP9, `gif`: a 96-colour palette with a fade at the end, so the loop
   // does not jump (as gif.cjs). Returns the size in bytes.
   function encode(out, { fps, width, gif = false, crf = 36 }) {
     const list = path.join(dir, 'list.txt');
@@ -106,7 +106,7 @@ function recorder(page, start = { x: 1180, y: 700 }) {
     const args = gif
       ? [
           '-vf',
-          `fps=${fps},${scale},fade=t=in:st=0:d=0.3:color=${bg},fade=t=out:st=${(secs - 0.5).toFixed(2)}:d=0.5:color=${bg},split[a][b];[a]palettegen=max_colors=96:stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=5:diff_mode=rectangle`,
+          `fps=${fps},${scale},fade=t=out:st=${(secs - 0.5).toFixed(2)}:d=0.5:color=${bg},split[a][b];[a]palettegen=max_colors=96:stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=5:diff_mode=rectangle`,
           '-loop',
           '0',
         ]

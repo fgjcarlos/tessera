@@ -21,27 +21,21 @@ const WARM_UP = 40; // seconds the plant runs (page open) before the recording
 
 // Each story gets the page (already on the example's first page) and the recorder.
 const STORIES = {
-  // overview (Process screen) → a click on Line 1 → its page → the pump's faceplate: Stop, Start → back to the overview
+  // overview (Process screen) → a click on Line 1 → the feed pump trips: symbol, card and alarm list turn → acknowledge
+  // → back to the overview, where the line shows the fault too
   async 'water-treatment'(page, r) {
-    await r.rec(1000);
+    await r.rec(1500);
     await r.click(page.getByText('LINE 1 · open page →').first(), 600);
     await page.getByText('Water · Line 1', { exact: true }).last().waitFor();
     await r.rec(1200);
-    await r.click(page.locator('[aria-label="pump p101"]').first(), 600, { bow: 30 });
-    const dialog = page.getByRole('dialog');
-    await dialog.waitFor();
-    await r.rec(900);
-    await r.click(dialog.getByRole('button', { name: 'Stop…' }), 500);
-    await r.rec(500);
-    await r.click(dialog.getByRole('button', { name: 'Stop', exact: true }), 500);
-    await r.rec(1500);
-    await r.click(dialog.getByRole('button', { name: 'Start…' }), 500);
-    await r.rec(500);
-    await r.click(dialog.getByRole('button', { name: 'Start', exact: true }), 500);
-    await r.rec(1300);
-    await r.click(dialog.getByRole('button', { name: 'Close faceplate' }), 500);
-    await r.click(page.getByRole('button', { name: '← Plant overview' }).first(), 600, { bow: -30 });
-    await r.rec(1200);
+    await r.click(page.getByRole('button', { name: 'Simulate P-101 trip' }), 700, { bow: 30 });
+    const ack = page.getByRole('button', { name: /^Acknowledge / }).first();
+    await ack.waitFor();
+    await r.rec(2200);
+    await r.click(ack, 800, { bow: -40 });
+    await r.rec(1600);
+    await r.click(page.getByRole('button', { name: '← Plant overview' }).first(), 700, { bow: -30 });
+    await r.rec(2000);
   },
 
   // the loop synoptic → the tanks page → "Simulate O₂ generator failure": the oxygen falls, the alarms rise

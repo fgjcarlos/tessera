@@ -35,7 +35,8 @@ async function waitReady(url, child, log) {
   throw new Error(`Node-RED did not start in 60 s:\n${log()}`);
 }
 
-module.exports = async function startNodeRed() {
+// `modulesDir`: a node_modules folder whose packages are installed too (promo.cjs: node-red-dashboard).
+module.exports = async function startNodeRed({ modulesDir } = {}) {
   if (!fs.existsSync(path.join(ROOT, 'dist', 'index.html'))) {
     throw new Error('dist/ is missing: run `npm run build` (`npm run docs:shots` does it).');
   }
@@ -45,6 +46,10 @@ module.exports = async function startNodeRed() {
   fs.mkdirSync(path.join(modules, '@fgjcarlos'), { recursive: true });
   // The repo installed as a package (like dev/settings.js)
   fs.symlinkSync(ROOT, path.join(modules, PKG), 'dir');
+  if (modulesDir)
+    for (const m of fs.readdirSync(modulesDir))
+      if (!m.startsWith('.') && !fs.existsSync(path.join(modules, m)))
+        fs.symlinkSync(path.join(modulesDir, m), path.join(modules, m), 'dir');
 
   const port = await freePort();
   fs.writeFileSync(path.join(userDir, 'flows.json'), fs.readFileSync(FLOW));

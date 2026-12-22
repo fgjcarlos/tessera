@@ -86,7 +86,7 @@
           "type": "text",
           "x": 706,
           "y": 426,
-          "text": "Drum filter · clogging"
+          "text": "Filter clogging"
         },
         {
           "id": "df-v",
@@ -117,7 +117,7 @@
           "type": "text",
           "x": 386,
           "y": 426,
-          "text": "Biofilter · ammonia"
+          "text": "Biofilter TAN"
         },
         {
           "id": "bf-v",
