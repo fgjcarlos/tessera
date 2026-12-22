@@ -14,6 +14,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- **Every widget can have its own card look** (#386): `card` (outlined, flat or none; empty = the dashboard's) and `cardColor` (a surface, or a soft tint of the accent, green, amber or red), in the builder, in the node and from the flow with `msg.ui`. The builder sets it on several widgets at once, of different types too, and *Copy style* takes it.
 - **The synoptic editor works with the keyboard alone** (#97). The inspector has the position, size and rotation of the selected item as numbers, and a pipe can be drawn by choosing its two ports and moved segment by segment. Exact values are handy with a mouse too.
 - **A page can be built with the keyboard alone** (#97). Enter on a component, a template or a tag adds it to the page and selects it, and the arrow keys change the width and the minimum height of a region: before, both needed a mouse.
 - **Accessibility** (#97): a new alarm is announced by screen readers while the page is open; a chart says its series and their last values; the slider says its unit. The docs have an *Accessibility* page, and the end-to-end tests run axe on every widget in both themes.

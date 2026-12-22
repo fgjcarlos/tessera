@@ -1556,6 +1556,32 @@ test('per-device layout (#105): hideOn, phoneOrder and phoneHeight reach init, c
   ws.close();
 });
 
+test('card look (#386): only known values reach init; msg.ui.card changes it live and for a browser opened later', async () => {
+  const mk = (cfg) => create('tessera-stat', { page: page.id, label: 'Card', ...cfg });
+  const set = mk({ card: 'flat', cardColor: 'warn' });
+  const junk = mk({ card: 'round', cardColor: '#ff0000' });
+  const old = mk({}); // a node saved before #386
+  await sleep(300);
+  const ws = await client();
+  const look = (c, n) => {
+    const { card, cardColor } = c.inbox[0].widgets.find((x) => x.id === n.id).props;
+    return [card, cardColor];
+  };
+  assert.deepEqual(look(ws, set), ['flat', 'warn']);
+  assert.deepEqual(look(ws, junk), [undefined, undefined]);
+  assert.deepEqual(look(ws, old), [undefined, undefined]);
+  await input(old, { ui: { card: 'none', cardColor: 'alarm' } });
+  await sleep(100);
+  assert.deepEqual(ws.inbox.find((m) => m.t === 'props' && m.id === old.id)?.props, {
+    card: 'none',
+    cardColor: 'alarm',
+  });
+  const late = await client();
+  assert.deepEqual(look(late, old), ['none', 'alarm']);
+  ws.close();
+  late.close();
+});
+
 test('dashboard grid: gridCols, rowHeight, tabletCols and phoneCols cleaned on the base node; widths up to 48', async () => {
   const keep = { ...require('../nodes/lib/hub')(fakeRED()).hub.app };
   rebase({

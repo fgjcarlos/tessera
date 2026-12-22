@@ -47,7 +47,7 @@ test('synoptic (#112): the hmi category, set tessera-hmi, minimal fields, and a 
   assert.ok(s.messages.input && s.messages.output);
   assert.deepEqual(
     FIELDS.synoptic.map((f) => f.key),
-    ['label', 'topic', 'zoom', 'persist'],
+    ['label', 'topic', 'zoom', 'persist', 'card', 'cardColor'],
   );
   assert.equal(newWidget('synoptic', 'p1', 'new-1').props.diagram, undefined, 'the diagram is not a catalog prop');
   const r = cleanDiagram(SAMPLE_DIAGRAM);
@@ -69,7 +69,7 @@ test('equipment (#118 spike): the hmi category and set, a prefix and kind to edi
   assert.ok(e.messages.input && e.messages.output);
   assert.deepEqual(
     FIELDS.equipment.map((f) => f.key),
-    ['label', 'kind', 'symbol', 'prefix', 'tags', 'theme', 'topic', 'persist'],
+    ['label', 'kind', 'symbol', 'prefix', 'tags', 'theme', 'topic', 'persist', 'card', 'cardColor'],
   );
   assert.deepEqual(newWidget('equipment', 'p1', 'new-1').props, {
     label: 'T101',
@@ -201,7 +201,7 @@ test('inspector schema: every widget has fields, keys map to props or node confi
       assert.ok(
         f.config ||
           f.key in c.props ||
-          ['icon', 'iconRight', 'confirm', 'warn', 'alarm', 'description'].includes(f.key),
+          ['icon', 'iconRight', 'confirm', 'warn', 'alarm', 'description', 'card', 'cardColor'].includes(f.key),
         `${type}.${f.key}: unknown prop`,
       );
     }
@@ -210,7 +210,13 @@ test('inspector schema: every widget has fields, keys map to props or node confi
   // #108: the image widget's source is picked in the media library, and the value stays editable as text
   assert.equal(FIELDS.image.find((f) => f.key === 'src').type, 'image');
   assert.equal(sharedFields(['stat', 'stat']).length, FIELDS.stat.length);
-  assert.deepEqual(sharedFields(['stat', 'gauge']), []);
+  // mixed types share the card look (#386), unless one of them draws no card
+  assert.deepEqual(
+    sharedFields(['stat', 'gauge']).map((f) => f.key),
+    ['card', 'cardColor'],
+  );
+  assert.deepEqual(sharedFields(['stat', 'button']), []);
+  assert.deepEqual(sharedFields([]), []);
 });
 
 test('table export (#250): the exportable prop defaults on and has its inspector toggle', async () => {
@@ -288,4 +294,29 @@ test('page templates are valid: known widgets, regions of their layout, sane siz
       }
     }
   }
+});
+
+test('card look (#386): two fields and two node defaults on every widget that draws a card, and nowhere else', async () => {
+  const { FIELDS, NO_CARD, propsFromConfig } = await load();
+  const { CARDS, CARD_COLORS } = await import('../ui/src/lib/rules.js');
+  const { buildCatalog } = await import('../ui/scripts/build-catalog.mjs');
+  for (const w of (await buildCatalog()).widgets) {
+    const has = !NO_CARD.includes(w.type);
+    for (const [key, values] of [
+      ['card', CARDS],
+      ['cardColor', CARD_COLORS],
+    ]) {
+      assert.deepEqual(w.config[key], has ? { default: '' } : undefined, `${w.type}: ${key} default`);
+      const field = FIELDS[w.type].find((f) => f.key === key);
+      assert.deepEqual(
+        field?.options.map((o) => o.value),
+        has ? ['', ...values] : undefined,
+        `${w.type}: ${key} field`,
+      );
+    }
+  }
+  assert.deepEqual(
+    [propsFromConfig('stat', { card: 'flat', cardColor: '' })].map((p) => [p.card, 'cardColor' in p]),
+    [['flat', false]],
+  );
 });

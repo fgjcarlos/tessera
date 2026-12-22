@@ -1125,7 +1125,8 @@ function init(RED) {
           phoneOrder: cellIn(config.phoneOrder, LIMITS.phoneOrder),
           phoneHeight: cellIn(config.phoneHeight, [0, LIMITS.phoneHeight[1]]) || null, // 0 = automatic
           region: REGION_IDS.includes(config.region) ? config.region : 'main',
-          props: spec.props(config),
+          // the card look every widget has (#386); an extension's `card` prop, if it has one, is its own business
+          props: ext ? spec.props(config) : { ...spec.props(config), ...rules.cardProps(config) },
         },
         state: spec.initial ? spec.initial(config) : null,
       };

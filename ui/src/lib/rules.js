@@ -46,6 +46,17 @@ export const DEVICES = ['phone', 'tablet'];
 /** `hideOn` as the runtime sends it: a list of known devices (anything else dropped). */
 export const cleanHideOn = (v) => (Array.isArray(v) ? DEVICES.filter((d) => v.includes(d)) : []);
 
+// The look of one widget's card (#386): '' (not listed) is the dashboard's. Applied by `[data-card]` and `[data-card-color]`
+// in tokens.css. The colours are tokens; the last four are soft tints of them, on which every text keeps its contrast.
+export const CARDS = ['outlined', 'flat', 'none'];
+export const CARD_COLORS = ['surface', 'surface-2', 'accent-soft', 'ok', 'warn', 'alarm'];
+
+/** The `card` and `cardColor` props of a node's config: only what is set and known. */
+export const cardProps = (c) => ({
+  ...(CARDS.includes(c?.card) && { card: c.card }),
+  ...(CARD_COLORS.includes(c?.cardColor) && { cardColor: c.cardColor }),
+});
+
 /** [min, max] of each geometry key in node config (width and col in grid units; the grid has up to 48 columns). */
 export const LIMITS = {
   width: [1, 48],

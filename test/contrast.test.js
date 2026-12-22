@@ -46,6 +46,14 @@ for (const theme of ['dark', 'light'])
         for (const c of ['fg', 'muted', 'faint', 'ok', 'warn', 'alarm', 'accent']) ok(t[c], t[s], `${c} on ${s}`);
         for (const c of ['ok', 'warn', 'alarm', 'accent']) ok(t[c], over(t[c], t[s], 0.14), `${c} on its tint on ${s}`);
       }
+      // the soft colours of a widget's card (#386): the share is the one in tokens.css
+      for (const s of ['ok', 'warn', 'alarm', 'accent']) {
+        const share =
+          Number(css.match(new RegExp(`--card-${s}: color-mix\\(in srgb, var\\(--${s}\\) (\\d+)%`))[1]) / 100;
+        const card = over(t[s], t.surface, share);
+        for (const c of ['fg', 'muted', 'faint', 'ok', 'warn', 'alarm', 'accent'])
+          ok(t[c], card, `${c} on a ${s} card`);
+      }
       for (const c of ['fg', 'muted']) ok(t[c], t['surface-3'], `${c} on surface-3`);
       for (const c of ['ok', 'warn', 'alarm', 'accent']) ok(t[`${c}-fg`], t[c], `${c}-fg on ${c}`);
     });

@@ -32,7 +32,7 @@ test('every widget lists its style keys: real props or inspector fields, never d
     assert.equal(new Set(c.style).size, c.style.length, `${type}: duplicate style key`);
   }
   assert.deepEqual(CATALOG.button.style, ['variant', 'color', 'size', 'fullWidth', 'icon', 'iconRight']);
-  assert.deepEqual(CATALOG.stat.style, ['decimals', 'warn', 'alarm']);
+  assert.deepEqual(CATALOG.stat.style, ['decimals', 'warn', 'alarm', 'card', 'cardColor']);
   assert.ok(!CATALOG.stat.style.includes('label'));
 });
 

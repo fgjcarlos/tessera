@@ -424,7 +424,7 @@
       {:else if sel.length > 1}
         <span class="kind"><Icon name="layers" size={15} /></span>
         <span class="title">
-          <b>{sel.length} widgets</b><small>{fields.length ? 'same type' : 'mixed types'}</small>
+          <b>{sel.length} widgets</b><small>{new Set(types).size === 1 ? 'same type' : 'mixed types'}</small>
         </span>
       {:else}
         <span class="kind"><Icon name="file" size={15} /></span>
@@ -460,8 +460,11 @@
             </section>
           {/if}
         {/each}
-        {#if !fields.length}
-          <p class="note">These widgets are of different types: only their layout can be edited together.</p>
+        {#if new Set(types).size > 1}
+          <p class="note">
+            These widgets are of different types: only their {fields.length ? 'card and ' : ''}layout can be edited
+            together.
+          </p>
         {/if}
 
         {#if !pageless}
