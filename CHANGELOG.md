@@ -5,19 +5,27 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
-### Changed
+## [0.15.0] - 2026-12-22
 
-- **New README** in the three languages: what Tessera looks like comes first (a plant with a pump trip and its alarm, the builder from a dragged tag to its live value, Dashboard 1 next to Tessera, one flow on three screens), and the component list is complete.
-- **Docs site**: a new home page that shows the product first (a plant in motion, the live panel, the builder, Dashboard 1 next to Tessera, one flow on three screens), links to *Components*, *Examples* and *Docs* in the top bar, and a new [Components](https://fgjcarlos.github.io/tessera/components/) page with every widget drawn live by category.
-- Examples: labels of the *Aquaculture RAS farm* synoptic no longer run out of their boxes, and the pump labels of *Water treatment* no longer overlap the FAULT text.
-- **Text, state and accent colours reach WCAG AA contrast (4.5:1) in both themes** (#97). Secondary text is a little stronger in both; on the light theme the state colours (ok, warning, alarm) and the four accent presets are darker, amber the most. Charts keep their colours. A dashboard that sets these tokens in its custom CSS is not affected.
+**A dashboard that everyone can read and use.** Text and colours reach WCAG AA contrast in both themes, a screen reader announces new alarms and reads the values, and a whole page, synoptic included, can be built without a mouse. Every widget can also have its own card look, which a flow can change live.
+
+**Before you upgrade:** nothing to do. The colours change a little: on the light theme the state colours and the accent presets are darker (see *Changed*). If you want the old ones, set the tokens in the dashboard's custom CSS. Reload the Node-RED editor tabs that were open.
+
+The WebSocket messages do not change; `catalog.json` changes are additive (schema 1).
 
 ### Added
 
-- **Every widget can have its own card look** (#386): `card` (outlined, flat or none; empty = the dashboard's) and `cardColor` (a surface, or a soft tint of the accent, green, amber or red), in the builder, in the node and from the flow with `msg.ui`. The builder sets it on several widgets at once, of different types too, and *Copy style* takes it.
+- **Every widget can have its own card look** (#386): `card` (outlined, flat or none; empty = the dashboard's) and `cardColor` (a surface, or a soft tint of the accent, green, amber or red), in the builder, in the node and from the flow with `msg.ui`. The builder sets it on several widgets at once, of different types too, and *Copy style* takes it. `catalog.json` lists both keys (additive, schema 1). The builder ↔ editor bridge is now version 38: an editor tab open before the upgrade asks to reload.
 - **The synoptic editor works with the keyboard alone** (#97). The inspector has the position, size and rotation of the selected item as numbers, and a pipe can be drawn by choosing its two ports and moved segment by segment. Exact values are handy with a mouse too.
 - **A page can be built with the keyboard alone** (#97). Enter on a component, a template or a tag adds it to the page and selects it, and the arrow keys change the width and the minimum height of a region: before, both needed a mouse.
 - **Accessibility** (#97): a new alarm is announced by screen readers while the page is open; a chart says its series and their last values; the slider says its unit. The docs have an *Accessibility* page, and the end-to-end tests run axe on every widget in both themes.
+
+### Changed
+
+- **Text, state and accent colours reach WCAG AA contrast (4.5:1) in both themes** (#97). Secondary text is a little stronger in both; on the light theme the state colours (ok, warning, alarm) and the four accent presets are darker, amber the most. Charts keep their colours. A dashboard that sets these tokens in its custom CSS is not affected.
+- **New README** in the three languages: what Tessera looks like comes first (a plant with a pump trip and its alarm, the builder from a dragged tag to its live value, Dashboard 1 next to Tessera, one flow on three screens), and the component list is complete.
+- **Docs site**: a new home page that shows the product first (a plant in motion, the live panel, the builder, Dashboard 1 next to Tessera, one flow on three screens), links to *Components*, *Examples* and *Docs* in the top bar, and a new [Components](https://fgjcarlos.github.io/tessera/components/) page with every widget drawn live by category.
+- Examples: labels of the *Aquaculture RAS farm* synoptic no longer run out of their boxes, and the pump labels of *Water treatment* no longer overlap the FAULT text.
 
 ### Fixed
 
@@ -471,7 +479,8 @@ First public preview.
 - Documentation site with live component demos.
 - Example flow (Import → Examples) with a simulated plant.
 
-[Unreleased]: https://github.com/fgjcarlos/tessera/compare/v0.14.0...HEAD
+[Unreleased]: https://github.com/fgjcarlos/tessera/compare/v0.15.0...HEAD
+[0.15.0]: https://github.com/fgjcarlos/tessera/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/fgjcarlos/tessera/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/fgjcarlos/tessera/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/fgjcarlos/tessera/compare/v0.11.0...v0.12.0
