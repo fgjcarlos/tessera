@@ -17,10 +17,11 @@ jobs:
       - run: npm ci
       - name: Check formatting
         run: npm run format:check
-      - name: Runtime tests
-        run: npm test
+      # Before the tests: the ones that check the built app skip themselves without dist/
       - name: Build dashboard app
         run: npm run build
+      - name: Runtime tests
+        run: npm test
       - name: Bundle size budget
         run: npm run size
       - name: Build docs
