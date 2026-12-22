@@ -75,7 +75,7 @@
     "format:check": "prettier --check .",
     "size": "node ui/scripts/size-budget.mjs",
     "ws-size": "node ui/scripts/ws-size.mjs",
-    "check": "npm run format:check && npm test && npm run build && npm run size && npm run docs:build",
+    "check": "npm run format:check && npm run build && npm test && npm run size && npm run docs:build",
     "dev:ui": "npm -w ui run dev",
     "dev:nr": "node-red -u dev -s dev/settings.js",
     "docs:dev": "npm -w docs run dev",
@@ -91,7 +91,7 @@
   },
   "devDependencies": {
     "@playwright/test": "^1.65.1",
-    "node-red": "^5.0.10",
+    "node-red": "^5.0.12",
     "prettier": "^3.10.1",
     "prettier-plugin-astro": "^1.1.2",
     "prettier-plugin-svelte": "^4.2.0"
@@ -101,5 +101,8 @@
   },
   "publishConfig": {
     "access": "public"
+  },
+  "overrides": {
+    "css-what": "^8.1.0"
   }
 }
