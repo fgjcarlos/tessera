@@ -123,8 +123,8 @@ test('the editor is its own lazy chunk: the builder entry never imports it, and 
 test('the editor gets the node diagram from the bridge, so the builder and the editor moved together (BRIDGE 35)', () => {
   const html = read('nodes/tessera.html');
   const layout = read('ui/src/lib/layout.svelte.js');
-  assert.match(html, /const BRIDGE = 38;/);
-  assert.match(layout, /export const BRIDGE = 38;/);
+  assert.match(html, /const BRIDGE = 39;/);
+  assert.match(layout, /export const BRIDGE = 39;/);
   // previewConfig skips objects: the diagram is the one the builder needs whole (the editor holds undeployed edits)
   assert.match(html, /k !== 'diagram'/);
 });

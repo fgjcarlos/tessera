@@ -4,6 +4,8 @@
   import { layout } from '../lib/edit-state.svelte.js';
   import { SEVERITIES, severity, sortAlarms, counts, alarmTime, duration } from '../lib/alarms.js';
   import Icon from '../lib/Icon.svelte';
+  import { t } from '../lib/i18n.js';
+  import { msg } from '../lib/i18n-msg.js';
 
   let { w } = $props();
   const p = $derived(w.props);
@@ -33,7 +35,9 @@
     const fresh = seen ? [...now].filter(([k, a]) => !seen.has(k) && !a.cleared && !a.shelved).map(([, a]) => a) : [];
     seen = now;
     if (!fresh.length) return;
-    const text = fresh.map((a) => `${severity(a.severity).label} alarm: ${a.text}`).join('. ');
+    const text = fresh
+      .map((a) => t('{severity} alarm: {text}', { severity: t(severity(a.severity).label), text: a.text }))
+      .join('. ');
     said = untrack(() => said) === text ? `${text}\u00a0` : text; // the same alarm again is announced again
   });
   const showHistory = $derived(p.maxHistory !== 0);
@@ -124,44 +128,50 @@
       {#if p.icon}<Icon name={p.icon} size={15} class="shrink-0 text-muted" />{/if}
       <span class="truncate" data-inline="label">{p.label}</span>
     </div>
-    <div class="counts" role="group" aria-label="Active alarms by severity">
+    <div class="counts" role="group" aria-label={t('Active alarms by severity')}>
       {#each SEVERITIES as s (s.id)}
         {#if n[s.id]}
-          <span class="count" style:--t={s.tone} title="{n[s.id]} {s.label.toLowerCase()}">
+          <span class="count" style:--t={s.tone} title="{n[s.id]} {t(s.label).toLowerCase()}">
             <Icon name={s.icon} size={12} />{n[s.id]}
           </span>
         {/if}
       {/each}
       {#if shelvedN}
-        <span class="count shelved-n" title="{shelvedN} shelved"><Icon name="bell-off" size={12} />{shelvedN}</span>
+        <span class="count shelved-n" title={t('{n} shelved', { n: shelvedN })}>
+          <Icon name="bell-off" size={12} />{shelvedN}
+        </span>
       {/if}
       {#if !active.length}
-        <span class="count ok"><Icon name="circle-check" size={12} />All clear</span>
+        <span class="count ok"><Icon name="circle-check" size={12} />{t('All clear')}</span>
       {/if}
     </div>
     <span class="flex-1"></span>
     <div class="tools">
       {#if showHistory}
-        <div class="tabs" role="group" aria-label="Show">
+        <div class="tabs" role="group" aria-label={t('Show')}>
           <button aria-pressed={tab === 'active'} onclick={() => (tab = 'active')}>
-            Active <span class="n">{active.length}</span>
+            {t('Active')} <span class="n">{active.length}</span>
           </button>
-          <button aria-pressed={tab === 'history'} onclick={() => (tab = 'history')}>History</button>
+          <button aria-pressed={tab === 'history'} onclick={() => (tab = 'history')}>{t('History')}</button>
         </div>
       {/if}
       {#if tab === 'active' && active.length > 1}
         <button
           class="icon-btn"
           onclick={() => (sortBy = by === 'severity' ? 'time' : 'severity')}
-          title="Sorted by {by}: click to sort by {by === 'severity' ? 'time' : 'severity'}"
-          aria-label="Sort by {by === 'severity' ? 'time' : 'severity'}"
+          title={t(
+            by === 'severity'
+              ? 'Sorted by severity: click to sort by time'
+              : 'Sorted by time: click to sort by severity',
+          )}
+          aria-label={t(by === 'severity' ? 'Sort by time' : 'Sort by severity')}
         >
           <Icon name={by === 'severity' ? 'arrow-down-wide-narrow' : 'clock-arrow-down'} size={15} />
         </button>
       {/if}
       {#if p.ackable !== false && tab === 'active' && unacked > 1}
         <button class="ack all" onclick={() => ack('*')} disabled={p.disabled}>
-          <Icon name="check-check" size={14} />Ack all
+          <Icon name="check-check" size={14} />{t('Ack all')}
         </button>
       {/if}
       {#if failed === 'load'}
@@ -169,8 +179,8 @@
         <button
           type="button"
           class="csv-export-btn failed"
-          aria-label="Export failed — reload the page"
-          title="The export helper did not load. Reload the page to try again."
+          aria-label={t('Export failed — reload the page')}
+          title={t('The export helper did not load. Reload the page to try again.')}
           data-fs
           onclick={() => location.reload()}
         >
@@ -182,8 +192,8 @@
           type="button"
           class="csv-export-btn"
           class:failed={failed === 'run'}
-          aria-label={failed ? 'Export failed — try again' : 'Export as CSV'}
-          title={failed ? 'The export failed. Try again.' : 'Export as CSV'}
+          aria-label={t(failed ? 'Export failed — try again' : 'Export as CSV')}
+          title={t(failed ? 'The export failed. Try again.' : 'Export as CSV')}
           data-fs
           onclick={exportCsv}
         >
@@ -193,7 +203,7 @@
     </div>
   </header>
 
-  <ul class="list" aria-label={tab === 'active' ? 'Active alarms' : 'Alarm history'}>
+  <ul class="list" aria-label={t(tab === 'active' ? 'Active alarms' : 'Alarm history')}>
     {#each shown as a (a.id + ':' + a.time + (a.kind ?? '') + (a.level ?? ''))}
       {@const s = severity(a.severity)}
       <li
@@ -208,92 +218,110 @@
         class:past={tab === 'history' || a.cleared || a.shelved}
         style:--t={s.tone}
       >
-        <span class="sev" title={a.kind ? `${a.kind}` : s.label}>
+        <span class="sev" title={t(a.kind ? kindOf(a.kind).label : s.label)}>
           <Icon name={a.kind ? kindOf(a.kind).icon : s.icon} size={17} />
         </span>
         <div class="main">
-          <span class="text">{a.kind ? `${kindOf(a.kind).label}: ${a.text}` : a.text}</span>
+          <span class="text">{a.kind ? `${t(kindOf(a.kind).label)}: ${a.text}` : a.text}</span>
           <span class="meta">
             <!-- #322: an alarm of a rules node shows its condition (the limit in force when adjusted); the id is the tooltip -->
             <span class="id" title={a.id}>{a.cond ?? a.id}</span>
             <span>{alarmTime(a.time)}</span>
             {#if a.kind === 'escalated'}
-              <span>level {a.level}</span>
-              <span>after {a.elapsed} min</span>
+              <span>{t('level {n}', { n: a.level })}</span>
+              <span>{t('after {time}', { time: `${a.elapsed} min` })}</span>
             {:else if a.kind}
-              {#if a.kind === 'shelved'}<span>until {alarmTime(a.until)}</span>{/if}
-              <span>{a.user ? `by ${a.user}` : 'no user'}</span>
+              {#if a.kind === 'shelved'}<span>{t('until {time}', { time: alarmTime(a.until) })}</span>{/if}
+              <span>{a.user ? t('by {user}', { user: a.user }) : t('no user')}</span>
               <span class="reason">{a.reason}</span>
             {/if}
             {#if a.cleared}
-              <span>cleared after {duration(a.clearTime - a.time)}</span>
+              <span>{t('cleared after {time}', { time: duration(a.clearTime - a.time) })}</span>
             {/if}
-            {#if a.ack && a.ackTime}<span>ack {alarmTime(a.ackTime)}{a.ackUser ? ` by ${a.ackUser}` : ''}</span>{/if}
+            {#if a.ack && a.ackTime}<span>
+                {t('ack {time}', { time: alarmTime(a.ackTime) })}{a.ackUser
+                  ? ` ${t('by {user}', { user: a.ackUser })}`
+                  : ''}
+              </span>{/if}
             {#if a.shelved}
-              <span>until {alarmTime(a.shelved.until)}</span>
-              <span>{a.shelved.user ? `by ${a.shelved.user}` : 'no user'}</span>
+              <span>{t('until {time}', { time: alarmTime(a.shelved.until) })}</span>
+              <span>{a.shelved.user ? t('by {user}', { user: a.shelved.user }) : t('no user')}</span>
               <span class="reason">{a.shelved.reason}</span>
             {/if}
           </span>
         </div>
         {#if a.firstOut === true && a.group && !a.kind}
           <!-- #293: the first alarm of its group's burst (first-out); the history entry of that alarm keeps it -->
-          <span class="badge first" title="First-out of {a.group}"><Icon name="flag" size={12} />First-out</span>
+          <span class="badge first" title={t('First-out of {group}', { group: a.group })}>
+            <Icon name="flag" size={12} />{t('First-out')}
+          </span>
         {/if}
         {#if tab === 'active'}
           {#if a.level}
             <!-- #294: the level an unacknowledged alarm reached; it stays until the alarm is gone -->
-            <span class="badge esc" title="Escalated to level {a.level}">
-              <Icon name="chevrons-up" size={12} />Level {a.level}
+            <span class="badge esc" title={t('Escalated to level {n}', { n: a.level })}>
+              <Icon name="chevrons-up" size={12} />{t('Level {n}', { n: a.level })}
             </span>
           {/if}
           {#if a.cleared && !a.ack}
-            <span class="badge">Cleared</span>
+            <span class="badge">{t('Cleared')}</span>
           {/if}
           {#if a.shelved}
-            <span class="badge"><Icon name="bell-off" size={12} />Shelved</span>
+            <span class="badge"><Icon name="bell-off" size={12} />{t('Shelved')}</span>
             {#if shelve}
-              <button class="ack" onclick={() => unshelve(a.id)} disabled={p.disabled} aria-label="Unshelve {a.text}">
-                Unshelve
+              <button
+                class="ack"
+                onclick={() => unshelve(a.id)}
+                disabled={p.disabled}
+                aria-label="{t('Unshelve')} {a.text}"
+              >
+                {t('Unshelve')}
               </button>
             {/if}
           {:else if !a.cleared && shelve}
-            <button class="ack" onclick={() => openShelve(a)} disabled={p.disabled} aria-label="Shelve {a.text}">
-              <Icon name="bell-off" size={14} />Shelve
+            <button class="ack" onclick={() => openShelve(a)} disabled={p.disabled} aria-label="{t('Shelve')} {a.text}">
+              <Icon name="bell-off" size={14} />{t('Shelve')}
             </button>
           {/if}
           <!-- a shelved alarm has no Ack button until it is unshelved -->
           {#if !a.shelved && !a.ack && p.ackable !== false}
-            <button class="ack" onclick={() => ack(a.id)} disabled={p.disabled} aria-label="Acknowledge {a.text}">
-              Ack
+            <button
+              class="ack"
+              onclick={() => ack(a.id)}
+              disabled={p.disabled}
+              aria-label="{t('Acknowledge')} {a.text}"
+            >
+              {t('Ack')}
             </button>
           {:else if a.ack}
-            <span class="badge done"><Icon name="check" size={12} />Acked</span>
+            <span class="badge done"><Icon name="check" size={12} />{t('Acked')}</span>
           {/if}
         {/if}
       </li>
       {#if tab === 'active' && refusal?.id === a.id}
-        <li class="refusal"><span role="alert">{refusal.text}</span></li>
+        <li class="refusal"><span role="alert">{msg(refusal.text)}</span></li>
       {/if}
       {#if tab === 'active' && shelving === a.id && shelve}
         <li class="shelf-form">
-          <form onsubmit={sendShelve} aria-label="Shelve {a.text}">
+          <form onsubmit={sendShelve} aria-label="{t('Shelve')} {a.text}">
             <label>
-              <span>For</span>
-              <select bind:value={minutes} aria-label="Shelve for">
+              <span>{t('For')}</span>
+              <select bind:value={minutes} aria-label={t('Shelve for')}>
                 {#each shelve.choices as m (m)}<option value={m}>{mins(m)}</option>{/each}
               </select>
             </label>
             <label class="grow">
-              <span>Reason</span>
-              <input type="text" bind:value={reason} maxlength="200" required aria-label="Reason" />
+              <span>{t('Reason')}</span>
+              <input type="text" bind:value={reason} maxlength="200" required aria-label={t('Reason')} />
             </label>
-            <button class="ack" type="submit" disabled={!reason.trim()}>Shelve</button>
+            <button class="ack" type="submit" disabled={!reason.trim()}>{t('Shelve')}</button>
             <button class="ack cancel" type="button" onclick={() => ((shelving = null), (refusal = null))}>
-              Cancel
+              {t('Cancel')}
             </button>
             {#if shelve.roles.length}
-              <span class="hint">Only users with the role {shelve.roles.join(', ')} can shelve.</span>
+              <span class="hint">
+                {t('Only users with the role {role} can shelve.', { role: shelve.roles.join(', ') })}
+              </span>
             {/if}
           </form>
         </li>
@@ -302,10 +330,10 @@
       <li class="h-full min-h-[120px] flex flex-col items-center justify-center gap-2 text-[13px] text-faint">
         {#if tab === 'active'}
           <Icon name="shield-check" size={22} />
-          <span>{p.emptyText || 'No active alarms'}</span>
+          <span>{p.emptyText || t('No active alarms')}</span>
         {:else}
           <Icon name="history" size={22} />
-          <span>No cleared alarms yet</span>
+          <span>{t('No cleared alarms yet')}</span>
         {/if}
       </li>
     {/each}

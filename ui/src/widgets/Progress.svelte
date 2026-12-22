@@ -3,6 +3,7 @@
   import { cubicOut } from 'svelte/easing';
   import { fmt, level, levelColor } from '../lib/format.js';
   import Icon from '../lib/Icon.svelte';
+  import { t } from '../lib/i18n.js';
 
   let { w } = $props();
   const p = $derived(w.props);
@@ -14,11 +15,11 @@
   const vertical = $derived(p.orientation === 'vertical');
 
   const frac = (x) => Math.min(1, Math.max(0, (x - p.min) / (p.max - p.min || 1)));
-  const t = new Tween(0, { duration: 500, easing: cubicOut });
+  const tw = new Tween(0, { duration: 500, easing: cubicOut });
   $effect(() => {
-    t.target = has ? frac(v) : 0;
+    tw.target = has ? frac(v) : 0;
   });
-  const pct = $derived(`${(t.current * 100).toFixed(2)}%`);
+  const pct = $derived(`${(tw.current * 100).toFixed(2)}%`);
 
   const ticks = $derived(
     [
@@ -39,7 +40,7 @@
         style:color
         style:background="color-mix(in srgb, {color} 15%, transparent)"
       >
-        {lvl}
+        {t(lvl)}
       </span>
     {/if}
   </div>
@@ -59,7 +60,7 @@
   aria-valuemin={p.min}
   aria-valuemax={p.max}
   aria-valuenow={has ? v : undefined}
-  aria-valuetext={has ? `${text} ${p.unit ?? ''}`.trim() : 'no data'}
+  aria-valuetext={has ? `${text} ${p.unit ?? ''}`.trim() : t('no data')}
 >
   {#if !vertical}
     <div class="flex h-full flex-col justify-center gap-2.5 px-(--pad-lg)">
@@ -71,7 +72,7 @@
         <div class="bar" style:width={pct}></div>
         {#each ticks as k (k.c)}<span class="tick" style:left="{k.at * 100}%" style:--t={k.c}></span>{/each}
         {#if p.showValue}
-          <span class="inside" class:out={t.current < 0.22} style:left={pct} style:--on={onColor[lvl]}>
+          <span class="inside" class:out={tw.current < 0.22} style:left={pct} style:--on={onColor[lvl]}>
             {text}{has ? ` ${p.unit}` : ''}
           </span>
         {/if}

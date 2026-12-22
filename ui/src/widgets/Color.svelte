@@ -2,6 +2,7 @@
   import { emit } from '../lib/store.svelte.js';
   import Icon from '../lib/Icon.svelte';
   import { echoGuard } from './echo.svelte.js';
+  import { t } from '../lib/i18n.js';
 
   let { w } = $props();
   const p = $derived(w.props);
@@ -51,11 +52,11 @@
       ></button>
     {/each}
     {#if custom}
-      <label class="sw sw-custom" class:on={isCustom} title="Custom colour" style:--c={isCustom ? value : null}>
+      <label class="sw sw-custom" class:on={isCustom} title={t('Custom colour')} style:--c={isCustom ? value : null}>
         {#if !isCustom}<Icon name="pipette" size={14} />{/if}
         <input
           type="color"
-          aria-label="Custom colour"
+          aria-label={t('Custom colour')}
           disabled={p.disabled}
           value={value ?? '#000000'}
           onchange={(ev) => pick(ev.currentTarget.value)}

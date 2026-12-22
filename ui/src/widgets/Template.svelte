@@ -6,6 +6,7 @@
   import { emit } from '../lib/store.svelte.js';
   import { parseTemplate, errorLine } from '../lib/template.js';
   import Icon from '../lib/Icon.svelte';
+  import { t } from '../lib/i18n.js';
 
   let { w } = $props();
   const p = $derived(w.props);
@@ -188,12 +189,15 @@
   {/if}
   <div class="body" class:under={header} class:bare={!framed} bind:this={host}></div>
   {#if loading}
-    <div class="loading" aria-live="polite">Loading Svelte…</div>
+    <div class="loading" aria-live="polite">{t('Loading Svelte…')}</div>
   {/if}
   {#if error}
     <div class="err" role="alert">
       <Icon name="circle-alert" size={14} class="shrink-0" />
-      <span><b>Template error{error.line ? ` (line ${error.line})` : ''}:</b> {error.message}</span>
+      <span>
+        <b>{error.line ? t('Template error (line {n})', { n: error.line }) : t('Template error')}:</b>
+        {error.message}
+      </span>
     </div>
   {/if}
 </div>

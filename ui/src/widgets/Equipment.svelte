@@ -23,6 +23,7 @@
   import EquipmentGlyph from '../lib/EquipmentGlyph.svelte';
   import EquipmentBar from '../lib/EquipmentBar.svelte';
   import EquipmentTrend from '../lib/EquipmentTrend.svelte';
+  import { t } from '../lib/i18n.js';
 
   let { w } = $props();
   const p = $derived(w.props);
@@ -94,7 +95,7 @@
   };
 
   const spoken = $derived(
-    `${title}, ${table.label.toLowerCase()}. ${sum.text}. ${prim.label} ${fmtVal(prim, pev.v)} ${prim.unit ?? ''}. Open faceplate`,
+    `${title}, ${t(table.label).toLowerCase()}. ${sum.text}. ${prim.label} ${fmtVal(prim, pev.v)} ${prim.unit ?? ''}. ${t('Open faceplate')}`,
   );
 </script>
 
@@ -120,16 +121,26 @@
     <b class="name" data-inline="label">{title}</b>
     <span class="state">{sum.text}{sum.count > 1 ? ` +${sum.count - 1}` : ''}</span>
     {#if alarm}
-      <span class="pri" aria-label="Priority {sum.pri}" style:color={priFg(sum.pri)}>P{sum.pri}</span>
+      <span class="pri" aria-label={t('Priority {n}', { n: sum.pri })} style:color={priFg(sum.pri)}>P{sum.pri}</span>
     {/if}
     {#if eng?.level}
-      <span class="lvl" title="Escalated to level {eng.level}" aria-label="Level {eng.level}">L{eng.level}</span>
+      <span
+        class="lvl"
+        title={t('Escalated to level {n}', { n: eng.level })}
+        aria-label={t('Level {n}', { n: eng.level })}
+      >
+        L{eng.level}
+      </span>
     {/if}
     {#if eng?.firstOut}
-      <span class="mk first" title="First-out"><Icon name="flag" size={12} />First-out</span>
+      <span class="mk first" title={t('First-out')}><Icon name="flag" size={12} />{t('First-out')}</span>
     {/if}
     {#if shelvedNames.length}
-      <span class="mk" title="Shelved: {shelvedNames.join(', ')}" aria-label="Shelved: {shelvedNames.join(', ')}">
+      <span
+        class="mk"
+        title="{t('Shelved')}: {shelvedNames.join(', ')}"
+        aria-label="{t('Shelved')}: {shelvedNames.join(', ')}"
+      >
         <Icon name="bell-off" size={12} />
       </span>
     {/if}

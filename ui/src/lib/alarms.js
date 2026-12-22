@@ -2,6 +2,8 @@
 // by the widget, the docs and the tests. The life cycle (raise, clear,
 // acknowledge, history) runs on the server: see applyAlarms in nodes/data.js.
 
+import { locale } from './i18n.js';
+
 /** Most severe first. `tone` is a CSS color; `icon` a Lucide name. */
 export const SEVERITIES = [
   { id: 'critical', label: 'Critical', tone: 'var(--alarm)', icon: 'octagon-alert' },
@@ -42,7 +44,7 @@ export function alarmTime(t, now = Date.now()) {
   const d = new Date(t);
   const hms = `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
   if (new Date(now).toDateString() === d.toDateString()) return hms;
-  return `${d.getDate()} ${d.toLocaleString('en', { month: 'short' })} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  return `${d.getDate()} ${d.toLocaleString(locale(), { month: 'short' })} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
 /** 45 s, 12 min, 3 h 5 min, 2 d 4 h. */

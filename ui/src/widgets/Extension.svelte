@@ -125,7 +125,7 @@
   {#if !url}
     <div class="err" role="alert">
       <Icon name="circle-alert" size={14} class="shrink-0" /><span>
-        Unknown widget type “{w.type}”: is its package installed and enabled?
+        {t('Unknown widget type “{type}”: is its package installed and enabled?', { type: w.type })}
       </span>
     </div>
   {:else if error}

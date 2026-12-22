@@ -1,0 +1,113 @@
+// The languages of the interface (#98): every text of the dashboard has its translation, and `t` falls back to English.
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+
+const LANGS = ['es', 'pt'];
+const dictOf = async (l) => (await import(`../ui/src/i18n/${l}.js`)).default;
+const vars = (s) => (s.match(/\{\w+\}/g) ?? []).sort();
+
+test('every text of the dashboard is in Spanish and Portuguese, and no translation is left over', async () => {
+  const { texts } = (await import('../ui/scripts/i18n-texts.mjs')).interfaceTexts();
+  assert.ok(texts.size > 300, `the scan finds the texts (${texts.size})`);
+  for (const l of LANGS) {
+    const dict = await dictOf(l);
+    assert.deepEqual(
+      [...texts].filter((x) => !dict[x]),
+      [],
+      `missing in ui/src/i18n/${l}.js`,
+    );
+    assert.deepEqual(
+      Object.keys(dict).filter((k) => !texts.has(k)),
+      [],
+      `no longer used in ui/src/i18n/${l}.js`,
+    );
+  }
+});
+
+test('a translation keeps the values of its text', async () => {
+  for (const l of LANGS)
+    for (const [en, tr] of Object.entries(await dictOf(l))) assert.deepEqual(vars(tr), vars(en), `${l}: ${en}`);
+});
+
+test('no component of the dashboard writes a text without t()', async () => {
+  const { interfaceTexts, scan } = await import('../ui/scripts/i18n-texts.mjs');
+  assert.deepEqual(interfaceTexts().bare, []);
+  // the scan sees each way of writing one
+  const bare = (s) => scan(s).bare.length;
+  assert.equal(bare('<p>Not here</p>'), 1);
+  assert.equal(bare('<p title="Not here">{a}</p>'), 1);
+  assert.equal(bare("<p>{a ? 'Not here' : b}</p>"), 1);
+  assert.equal(bare('<p>{`by ${a}`}</p>'), 1);
+  assert.equal(
+    bare("<p class=\"flex\" title={t('Here')} style:width=\"{w}px\" class:on={a === 'Enter'}>{t('Here')}</p>"),
+    0,
+  );
+});
+
+test('t: the text in the language, its values, and English for what is missing', async (ctx) => {
+  const { t, locale, setLang } = await import('../ui/src/lib/i18n.js');
+  const { msg } = await import('../ui/src/lib/i18n-msg.js');
+  const html = {};
+  const nav = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  const browser = (language) =>
+    Object.defineProperty(globalThis, 'navigator', { value: { language }, configurable: true });
+  globalThis.document = { documentElement: html };
+  ctx.after(async () => {
+    await setLang('en');
+    if (nav) Object.defineProperty(globalThis, 'navigator', nav);
+    delete globalThis.document;
+  });
+
+  browser('es-MX');
+  assert.equal(await setLang(), 'es');
+  assert.equal(html.lang, 'es');
+  assert.equal(locale(), undefined, "the browser's own formats");
+  assert.equal(t('Cancel'), 'Cancelar');
+  assert.equal(t('level {n}', { n: 2 }), 'nivel 2');
+  assert.equal(t('not a text of ours'), 'not a text of ours');
+  assert.equal(msg('Min 5'), 'Mínimo 5');
+  assert.equal(
+    msg('The upload folder is full (20 MB at most)'),
+    'La carpeta de subidas está llena (20 MB como máximo)',
+  );
+  assert.equal(msg('Only .csv, .txt files'), 'Solo archivos .csv, .txt');
+  assert.equal(msg("the author's own message"), "the author's own message");
+
+  assert.equal(await setLang('pt'), 'pt', "the dashboard's wins");
+  assert.equal(locale(), 'pt-BR');
+  assert.equal(t('File'), 'File');
+  await setLang('en');
+  assert.deepEqual([t('Cancel'), html.lang, locale()], ['Cancel', 'en', 'en']);
+
+  browser('fr-FR');
+  await setLang('');
+  assert.deepEqual(
+    [t('Cancel'), html.lang, locale()],
+    ['Cancel', 'en', undefined],
+    'no French: English, French formats',
+  );
+
+  // two at once: the last one asked for stays, whatever loads first
+  const first = setLang('es');
+  await setLang('en');
+  assert.equal(await first, undefined);
+  assert.equal(t('Cancel'), 'Cancel');
+});
+
+test('the numbers and the dates follow the language', async (ctx) => {
+  const { setLang } = await import('../ui/src/lib/i18n.js');
+  const { fmt } = await import('../ui/src/lib/format.js');
+  const { alarmTime } = await import('../ui/src/lib/alarms.js');
+  globalThis.document = { documentElement: {} };
+  ctx.after(async () => {
+    await setLang('en');
+    delete globalThis.document;
+  });
+  const at = new Date(2026, 0, 5, 14, 3).getTime();
+  await setLang('pt');
+  assert.equal(fmt(21.5), '21,5');
+  assert.match(alarmTime(at, at + 864e5 * 3), /^5 jan\.? 14:03$/);
+  await setLang('en');
+  assert.equal(fmt(21.5), '21.5', 'the format is not kept from the other language');
+  assert.equal(alarmTime(at, at + 864e5 * 3), '5 Jan 14:03');
+});

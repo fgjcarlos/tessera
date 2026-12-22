@@ -4,6 +4,7 @@
   import { fmt } from '../lib/format.js';
   import { seriesColor } from '../lib/categorical.js';
   import Icon from '../lib/Icon.svelte';
+  import { t } from '../lib/i18n.js';
 
   let { w } = $props();
   const p = $derived(w.props);
@@ -125,10 +126,12 @@
       <button
         type="button"
         class="csv-export-btn failed"
-        aria-label={exportError === 'load' ? 'Export failed — reload the page' : 'Export failed — try again'}
-        title={exportError === 'load'
-          ? 'The export helper did not load. Reload the page to try again.'
-          : 'The export failed. Click to try again.'}
+        aria-label={t(exportError === 'load' ? 'Export failed — reload the page' : 'Export failed — try again')}
+        title={t(
+          exportError === 'load'
+            ? 'The export helper did not load. Reload the page to try again.'
+            : 'The export failed. Click to try again.',
+        )}
         data-fs
         onclick={exportError === 'load' ? () => location.reload() : exportCsv}
       >
@@ -139,8 +142,8 @@
       <button
         type="button"
         class="csv-export-btn"
-        aria-label="Export as CSV"
-        title="Export as CSV"
+        aria-label={t('Export as CSV')}
+        title={t('Export as CSV')}
         data-fs
         onclick={exportCsv}
       >
@@ -151,7 +154,7 @@
   <div class="body" class:side bind:clientWidth={width} bind:clientHeight={height}>
     {#if !items.length}
       <div class="flex flex-col items-center justify-center gap-2 text-[13px] text-faint">
-        <Icon name="chart-pie" size={22} /><span>No data yet</span>
+        <Icon name="chart-pie" size={22} /><span>{t('No data yet')}</span>
       </div>
     {:else if size > 20}
       <div class="pie" style:width="{size}px" style:height="{size}px">
@@ -188,7 +191,7 @@
             <span class="big" style:font-size="{Math.max(15, Math.min(26, size * 0.11))}px">
               {fmt(h ? h.value : total, p.decimals ?? 0)}
             </span>
-            <span class="small">{h ? h.label : 'Total'}{p.unit ? ` · ${p.unit}` : ''}</span>
+            <span class="small">{h ? h.label : t('Total')}{p.unit ? ` · ${p.unit}` : ''}</span>
           </div>
         {/if}
       </div>
@@ -196,7 +199,7 @@
       <div class="legend-wrap" class:more-top={more.top} class:more-end={more.end}>
         <ul
           class="legend"
-          aria-label="Legend"
+          aria-label={t('Legend')}
           tabindex={scrolls ? 0 : undefined}
           style:max-height="{rows * (ROW + GAP) - GAP}px"
           bind:this={legend}

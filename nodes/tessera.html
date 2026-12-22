@@ -28,7 +28,7 @@
   // regenerates this block. The bridge script below reads them from TesseraEditor.rules.
   // shared:rules
   // Generated from ui/src/lib/rules.js by ui/scripts/build-shared.mjs: do not edit.
-  const { WIDGET_TYPE, REGIONS, NAV_STYLES, cleanNav, DEVICES, cleanHideOn, LIMITS, clamp, cellIn, CARDS, CARD_COLORS } = (() => {
+  const { WIDGET_TYPE, REGIONS, NAV_STYLES, cleanNav, DEVICES, cleanHideOn, LIMITS, clamp, cellIn, CARDS, CARD_COLORS, cleanLang } = (() => {
     const WIDGET_TYPE = /^[a-z][a-z0-9-]*$/;
     const REGIONS = {
       main: { label: 'Main', kind: 'grid' },
@@ -76,12 +76,19 @@
       const n = Math.round(Number(v));
       return Number.isFinite(n) ? clamp(n, range) : null;
     };
+    const LANGS = [
+      { id: '', label: "Browser's language" },
+      { id: 'en', label: 'English' },
+      { id: 'es', label: 'Español' },
+      { id: 'pt', label: 'Português (Brasil)' },
+    ];
+    const cleanLang = (v) => (LANGS.some((l) => l.id === v) ? v : '');
     const toBool = (v) => v === true || v === 1 || v === 'true' || v === 'on' || v === '1';
     const cleanNav = (c) => ({
       nav: NAV_STYLES.some((n) => n.id === c.nav) ? c.nav : 'topbar',
       kioskDefault: c.nav === 'kiosk' || toBool(c.kioskDefault),
     });
-    return { WIDGET_TYPE, REGIONS, NAV_STYLES, cleanNav, DEVICES, cleanHideOn, LIMITS, clamp, cellIn, CARDS, CARD_COLORS };
+    return { WIDGET_TYPE, REGIONS, NAV_STYLES, cleanNav, DEVICES, cleanHideOn, LIMITS, clamp, cellIn, CARDS, CARD_COLORS, cleanLang };
   })();
   // /shared:rules
   // Tag field (#158) helper. One suggestion row: the tag name on the left, "type · quality" on the right.
@@ -855,7 +862,7 @@
     });
     return { others: others, winner: winner };
   }
-  window.TesseraEditor = { basePath: basePath, sharedPath: sharedPath, iconField: iconField, tagField: tagField, commonRows: commonRows, rules: { WIDGET_TYPE: WIDGET_TYPE, REGIONS: REGIONS, NAV_STYLES: NAV_STYLES, cleanNav: cleanNav, DEVICES: DEVICES, cleanHideOn: cleanHideOn, LIMITS: LIMITS, clamp: clamp, cellIn: cellIn }, equipment: { KINDS: KINDS, SYMBOLS: SYMBOLS, resolve: resolve }, schedule: { clean: clean, zoneOk: zoneOk, yearly: yearly } };
+  window.TesseraEditor = { basePath: basePath, sharedPath: sharedPath, iconField: iconField, tagField: tagField, commonRows: commonRows, rules: { WIDGET_TYPE: WIDGET_TYPE, REGIONS: REGIONS, NAV_STYLES: NAV_STYLES, cleanNav: cleanNav, DEVICES: DEVICES, cleanHideOn: cleanHideOn, LIMITS: LIMITS, clamp: clamp, cellIn: cellIn, cleanLang: cleanLang }, equipment: { KINDS: KINDS, SYMBOLS: SYMBOLS, resolve: resolve }, schedule: { clean: clean, zoneOk: zoneOk, yearly: yearly } };
 
   RED.nodes.registerType('tessera-base', {
     category: 'config',
@@ -884,6 +891,7 @@
       tabletCols: { value: 0 },
       phoneCols: { value: 4 },
       gap: { value: '' },
+      lang: { value: '' },
       // Builder-only portable templates. Stored in the flow, never sent to the runtime.
       userTemplates: { value: '[]' },
     },
@@ -1174,6 +1182,8 @@
   <div class="form-row"><label for="node-config-input-gap">Gap</label>
     <select id="node-config-input-gap" style="width:200px"><option value="">Normal</option><option value="tight">Tight</option><option value="none">None</option></select></div>
   <div class="form-tips"><b>Style.</b> Font, density, corner radius, card (the look of the widget tiles: <b>Outlined</b> has a border and a shadow, <b>Flat</b> has neither, <b>None</b> is also transparent) and gap (the space between widgets: <b>Normal</b> is 16 px, <b>Tight</b> half, <b>None</b> 0) change the dashboard only, not the builder. <b>Normal</b> (and <b>System</b>, <b>Outlined</b>) is today's look and adds nothing to the stylesheet. The grid presets convert exactly only with a Normal gap. A custom font is a <code>.woff2</code> file served by Node-RED, with a path that starts with <code>/</code> (<code>/fonts/plant.woff2</code>, from <code>httpStatic</code>): a relative path resolves against the dashboard path and usually 404s. Same origin, never a third-party font service, so it works offline. Anything else is ignored and logged.</div>
+  <div class="form-row"><label for="node-config-input-lang">Language</label>
+    <select id="node-config-input-lang" style="width:200px"><option value="">Browser's language</option><option value="en">English</option><option value="es">Español</option><option value="pt">Português (Brasil)</option></select></div>
   <div class="form-row"><label for="node-config-input-nav">Navigation</label>
     <select id="node-config-input-nav"><option value="topbar">Top bar</option><option value="sidebar">Sidebar</option><option value="sidebar-topbar">Sidebar + top bar</option></select></div>
   <div class="form-row"><label>&nbsp;</label><label for="node-config-input-kioskDefault" style="width:auto"><input type="checkbox" id="node-config-input-kioskDefault" style="width:auto"> Kiosk by default: full screen on the first click (<code>?kiosk=0</code> turns it off on a screen)</label></div>
@@ -1208,6 +1218,7 @@
   or Custom), <code>density</code> (Normal or Compact), <code>radius</code> (None, Small, Normal or Large) and <code>card</code> (Outlined, Flat or None) are applied as
   tokens on <code>:root</code> in the brand stylesheet, before your custom CSS. They affect the dashboard, not the builder.
   Normal and Outlined are today's look and add nothing.</p>
+  <p><b>Language</b> (<code>lang</code>: empty, <code>en</code>, <code>es</code> or <code>pt</code>) is the language of the interface's own texts and of its numbers and dates. Empty follows each browser; a language without a translation shows in English. The texts you write are never translated.</p>
   <p><b>Gap</b> (<code>gap</code>: Normal, <code>tight</code> or <code>none</code>) is the space between widgets: Normal is 16 px (8 px above 24 columns,
   12 px on phones), Tight is half of it and None is 0, so with the card set to None and the corners to None the widgets touch edge to edge.
   Unlike the style settings it is not a stylesheet rule: it goes to the dashboard with the grid, because the layout needs it as a number.
@@ -1432,7 +1443,7 @@
   // Bump BRIDGE whenever the messages below change. The builder compares it
   // with its own: an editor tab opened before an upgrade keeps running the old
   // code until it is reloaded, and would otherwise ignore new fields silently.
-  const BRIDGE = 38;
+  const BRIDGE = 39;
   const WIDGETS = ['button', 'switch', 'slider', 'segmented', 'color', 'stat', 'gauge', 'chart', 'text', 'status', 'progress', 'dropdown', 'input', 'notification', 'audio', 'table', 'form', 'alarms', 'bar', 'pie', 'state-timeline', 'datetime', 'file-input', 'image', 'camera', 'embed', 'template', 'section', 'synoptic', 'equipment'].map((t) => 'tessera-' + t);
   // Extension packages (#69) register their own widget types with `tessera: true`
   // in the node definition. Their widget type is the node type, unprefixed.
@@ -1603,7 +1614,7 @@
     if (deviceNum(c.phoneHeight, 'phoneHeight') !== '') o.phoneHeight = deviceNum(c.phoneHeight, 'phoneHeight');
     return o;
   }
-  const { WIDGET_TYPE, REGIONS, NAV_STYLES, cleanNav, DEVICES, cleanHideOn, LIMITS, clamp, cellIn } = window.TesseraEditor.rules;
+  const { WIDGET_TYPE, REGIONS, NAV_STYLES, cleanNav, DEVICES, cleanHideOn, LIMITS, clamp, cellIn, cleanLang } = window.TesseraEditor.rules;
   const REGION_IDS = Object.keys(REGIONS);
   const PAGE_KEYS = ['layout', 'regions', 'fit', 'fullWidth', 'title', 'order', 'icon'];
   const NAV_IDS = NAV_STYLES.map((n) => n.id);
@@ -1930,6 +1941,7 @@
         radius: n.radius || '',
         card: n.card || '',
         ...cleanGridConfig(n),
+        lang: cleanLang(n.lang),
         userTemplates: stored || [],
         userTemplatesUnreadable: stored === null,
       };
@@ -2192,6 +2204,10 @@
       if ('theme' in apps[id] && ['dark', 'light', 'system'].includes(apps[id].theme) && n.theme !== apps[id].theme) {
         old.theme = n.theme;
         n.theme = apps[id].theme;
+      }
+      if ('lang' in apps[id] && cleanLang(n.lang) !== cleanLang(apps[id].lang)) {
+        old.lang = n.lang;
+        n.lang = cleanLang(apps[id].lang);
       }
       // branding (#93): the same rules as the runtime; a value it would drop is not written
       const BRAND_APPLY = ['accent', 'title', 'logo', 'logoDark', 'shortName', 'css', 'font', 'fontFamily', 'fontUrl', 'density', 'radius', 'card'];

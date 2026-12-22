@@ -1,6 +1,7 @@
 <script>
   // Renders a widget, or a skeleton of the same size while its component loads.
   import { components, failed, load, known } from './index.svelte.js';
+  import { t } from '../lib/i18n.js';
 
   let { w } = $props();
   const C = $derived(components[w.type]);
@@ -13,13 +14,13 @@
   <C {w} />
   {#if w.props?.quality === 'stale' || w.props?.quality === 'bad'}
     <!-- #158: a stale or bad tag is never shown as its last good value -->
-    <div class="nodata"><span>No data</span></div>
+    <div class="nodata"><span>{t('No data')}</span></div>
   {/if}
 {:else if known(w.type)}
   <div class="tile skel" class:failed={failed[w.type]} aria-busy={!failed[w.type]} aria-label={w.props?.label}>
     {#if failed[w.type]}
-      <span>Couldn't load this widget.</span>
-      <button onclick={() => location.reload()}>Reload</button>
+      <span>{t("Couldn't load this widget.")}</span>
+      <button onclick={() => location.reload()}>{t('Reload')}</button>
     {/if}
   </div>
 {/if}

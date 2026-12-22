@@ -3,6 +3,8 @@
   import { toInput, checkValue, timestampOf } from '../lib/datetime.js';
   import Icon from '../lib/Icon.svelte';
   import { echoGuard } from './echo.svelte.js';
+  import { t } from '../lib/i18n.js';
+  import { msg } from '../lib/i18n-msg.js';
 
   let { w } = $props();
   const p = $derived(w.props);
@@ -85,7 +87,7 @@
       {p.label}{#if p.required}<span class="req" aria-hidden="true"> *</span>{/if}
     </label>
     {#if sent && !error}
-      <span class="msg ok" aria-live="polite"><Icon name="check" size={13} />Sent</span>
+      <span class="msg ok" aria-live="polite"><Icon name="check" size={13} />{t('Sent')}</span>
     {/if}
   </div>
   <div class="field" class:invalid={error} class:range>
@@ -97,7 +99,7 @@
         {min}
         max={draft?.to || max}
         disabled={p.disabled}
-        aria-label="{p.label}: from"
+        aria-label="{p.label}: {t('from')}"
         aria-invalid={!!error}
         onchange={(e) => set(e.currentTarget.value, 'from')}
       />
@@ -109,7 +111,7 @@
         min={draft?.from || min}
         {max}
         disabled={p.disabled}
-        aria-label="{p.label}: to"
+        aria-label="{p.label}: {t('to')}"
         aria-invalid={!!error}
         onchange={(e) => set(e.currentTarget.value, 'to')}
       />
@@ -128,13 +130,13 @@
       />
     {/if}
     {#if !p.required && !empty}
-      <button class="clear" onclick={clear} disabled={p.disabled} aria-label="Clear {p.label}">
+      <button class="clear" onclick={clear} disabled={p.disabled} aria-label="{t('Clear')} {p.label}">
         <Icon name="x" size={14} />
       </button>
     {/if}
   </div>
   {#if error}
-    <p class="err" id="{uid}-err" role="alert"><Icon name="circle-alert" size={13} class="shrink-0" />{error}</p>
+    <p class="err" id="{uid}-err" role="alert"><Icon name="circle-alert" size={13} class="shrink-0" />{msg(error)}</p>
   {/if}
 </div>
 

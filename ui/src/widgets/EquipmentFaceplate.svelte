@@ -10,6 +10,7 @@
   import EquipmentGlyph from '../lib/EquipmentGlyph.svelte';
   import EquipmentBar from '../lib/EquipmentBar.svelte';
   import EquipmentTrend from '../lib/EquipmentTrend.svelte';
+  import { t, locale } from '../lib/i18n.js';
 
   /** The card passes what it already worked out; `hist` and `since` are its plain objects, `now` says they changed. */
   let { w, view: table, title, sigs, sum, hist, since, now, th, tone, onclose } = $props();
@@ -35,7 +36,7 @@
     void now; // the arrays are plain: a new `now` says they changed
     return hist[k] ?? [];
   };
-  const clock = (t) => new Date(t).toLocaleTimeString([], { hour12: false });
+  const clock = (ms) => new Date(ms).toLocaleTimeString(locale(), { hour12: false });
   // how much history the trends hold (up to the window): the caption says it, not a promise of 5 minutes
   const held = $derived.by(() => {
     void now;
@@ -58,15 +59,16 @@
   const limits = (d) =>
     [
       ...LIM.filter(([k]) => Number.isFinite(d[k])).map(([k, n]) => `${n} ${fmtVal(d, d[k])}`),
-      d.band ? `normal ${fmtVal(d, d.band[0])}–${fmtVal(d, d.band[1])}` : '',
+      d.band ? `${t('normal')} ${fmtVal(d, d.band[0])}–${fmtVal(d, d.band[1])}` : '',
     ]
       .filter(Boolean)
-      .join(' · ') || 'no limits';
+      .join(' · ') || t('no limits');
   const detail = (a) => {
-    const t = since[a.k]?.t;
-    if (a.e.limit === 'fault') return t ? `Since ${clock(t)}` : '';
-    const how = `${a.e.dir === 'low' ? 'below' : 'above'} ${fmtVal(a.d, a.d[a.e.limit])}${unit(a.d)}`;
-    return [t ? `Since ${clock(t)}` : '', `${fmtVal(a.d, a.e.v)}${unit(a.d)}, ${how}`].filter(Boolean).join(' · ');
+    const at = since[a.k]?.t;
+    const from = at ? t('Since {time}', { time: clock(at) }) : '';
+    if (a.e.limit === 'fault') return from;
+    const how = `${t(a.e.dir === 'low' ? 'below' : 'above')} ${fmtVal(a.d, a.d[a.e.limit])}${unit(a.d)}`;
+    return [from, `${fmtVal(a.d, a.e.v)}${unit(a.d)}, ${how}`].filter(Boolean).join(' · ');
   };
 
   // Commands: the operator confirms in the dialog; the runtime takes the item and the value from its own config.
@@ -132,7 +134,7 @@
         <h2 id="fp-t-{w.id}">{title}</h2>
         <p>{table.label} · <span class="mono">{headerTag(w.props)}</span></p>
       </div>
-      <button class="x" type="button" aria-label="Close faceplate" onclick={onclose}>
+      <button class="x" type="button" aria-label={t('Close faceplate')} onclick={onclose}>
         <Icon name="x" size={16} />
       </button>
     </header>
@@ -154,9 +156,11 @@
       <section class="al nq" role="status">
         {#each shelved as a (a.k)}
           <div>
-            <b class="sh"><Icon name="bell-off" size={13} />{a.d.label} shelved</b>
+            <b class="sh"><Icon name="bell-off" size={13} />{t('{name} shelved', { name: a.d.label })}</b>
             <small>
-              by {a.s.user || 'nobody'} · until {alarmTime(a.s.until)}{a.s.reason ? ` · ${a.s.reason}` : ''}
+              {t('by {user}', { user: a.s.user || t('nobody') })} · {t('until {time}', {
+                time: alarmTime(a.s.until),
+              })}{a.s.reason ? ` · ${a.s.reason}` : ''}
             </small>
           </div>
         {/each}
@@ -164,11 +168,13 @@
     {/if}
     {#if !alarms.length && (sum.kind === 'bad' || sum.kind === 'stale')}
       <section class="al nq" role="status">
-        <b>{sum.kind === 'bad' ? 'No data' : 'Stale'}</b>
+        <b>{t(sum.kind === 'bad' ? 'No data' : 'Stale')}</b>
         <small>
-          {sum.kind === 'bad'
-            ? 'The main reading has no good value: it is not shown and no limit is judged.'
-            : 'The main reading has not updated in time: the last value is shown.'}
+          {t(
+            sum.kind === 'bad'
+              ? 'The main reading has no good value: it is not shown and no limit is judged.'
+              : 'The main reading has not updated in time: the last value is shown.',
+          )}
         </small>
       </section>
     {/if}
@@ -192,17 +198,17 @@
         height={92}
         color={pev.pri ? priVar(pev.pri) : 'var(--ink, var(--muted))'}
       />
-      <p class="cap">Last {held} · kept in this browser, a reload starts them again</p>
+      <p class="cap">{t('Last {time} · kept in this browser, a reload starts them again', { time: held })}</p>
     </section>
 
-    <section class="sg" aria-label="Signals">
+    <section class="sg" aria-label={t('Signals')}>
       {#each others as k (k)}
         {@const d = sigs[k]}
         {@const e = sum.evals[k]}
         <div class="s" class:flat={d.bool} style:--ink={th && d.ink}>
           <div class="sn">
             <b>{d.label}</b>
-            <small class="num">{d.bool ? tagFor(w.props, k) || 'not bound' : limits(d)}</small>
+            <small class="num">{d.bool ? tagFor(w.props, k) || t('not bound') : limits(d)}</small>
           </div>
           {#if !d.bool}
             <div class="st">
@@ -225,19 +231,23 @@
 
     <footer>
       {#if !table.command}
-        <p class="ro">Read-only: no commands for this equipment.</p>
+        <p class="ro">{t('Read-only: no commands for this equipment.')}</p>
       {:else if confirming}
-        <div class="cf" role="group" aria-label="Confirm {confirming}">
-          <p>{confirming === 'start' ? 'Start' : 'Stop'} {title}?</p>
-          <button type="button" class="ghost" onclick={() => (confirming = null)}>Cancel</button>
+        <div class="cf" role="group" aria-label={t(confirming === 'start' ? 'Confirm start' : 'Confirm stop')}>
+          <p>{t(confirming === 'start' ? 'Start' : 'Stop')} {title}?</p>
+          <button type="button" class="ghost" onclick={() => (confirming = null)}>{t('Cancel')}</button>
           <button type="button" class="go" bind:this={confirmBtn} onclick={send}>
-            {confirming === 'start' ? 'Start' : 'Stop'}
+            {t(confirming === 'start' ? 'Start' : 'Stop')}
           </button>
         </div>
       {:else}
-        <div class="cmd" role="group" aria-label="Commands">
-          <button type="button" class="go" disabled={running === true} onclick={() => ask('start')}>Start…</button>
-          <button type="button" class="ghost" disabled={running === false} onclick={() => ask('stop')}>Stop…</button>
+        <div class="cmd" role="group" aria-label={t('Commands')}>
+          <button type="button" class="go" disabled={running === true} onclick={() => ask('start')}>
+            {t('Start…')}
+          </button>
+          <button type="button" class="ghost" disabled={running === false} onclick={() => ask('stop')}>
+            {t('Stop…')}
+          </button>
         </div>
       {/if}
     </footer>
