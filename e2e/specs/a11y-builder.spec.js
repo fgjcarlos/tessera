@@ -125,6 +125,10 @@ for (const theme of ['dark', 'light']) {
     await audit(page, 'synoptic editor', found);
     await press(ed.locator('[data-item]').first());
     await audit(page, 'synoptic editor, item selected', found);
+    await ed.getByRole('button', { name: 'Pipe tool' }).click();
+    await expect(ed.getByRole('region', { name: 'New pipe' })).toBeVisible();
+    await audit(page, 'synoptic editor, pipe tool', found);
+    await page.screenshot({ path: test.info().outputPath('pipe-tool.png') });
     expect([...new Set(found)]).toEqual([]);
   });
 }

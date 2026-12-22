@@ -17,6 +17,8 @@
   import PipeTool from './PipeTool.svelte';
   import BindingPanel from './BindingPanel.svelte';
   import Pins from './Pins.svelte';
+  import ItemFields from './ItemFields.svelte';
+  import PipeFields from './PipeFields.svelte';
   import { boundTags, evalLive, fromList, merge, missing, status, valuesOf } from './live.js';
   import Palette from './Palette.svelte';
   import Layers from './Layers.svelte';
@@ -489,7 +491,9 @@
       }
       // focus trap: Tab cycles inside the editor and never reaches the builder behind it
       const list = [
-        ...root.querySelectorAll('button:not([disabled]), input:not([disabled]), summary, [tabindex="0"]'),
+        ...root.querySelectorAll(
+          'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea, summary, [tabindex="0"]',
+        ),
       ].filter((el) => el.offsetParent);
       const i = list.indexOf(document.activeElement);
       if (list.length && e.shiftKey && i <= 0) (e.preventDefault(), list.at(-1).focus());
@@ -790,12 +794,19 @@
               <Icon name="pin-off" size={14} /> Unpin (re-route)
             </button>
           {:else}
-            <p class="note">Routed around the equipment. Drag a segment to pin it.</p>
+            <p class="note">Routed around the equipment. Drag a segment, or set its place below, to pin it.</p>
           {/if}
         </section>
       {/if}
+      <PipeFields {items} {manifests} pipe={selPipe} active={piping} oncreate={makePipe} onpin={pinPipe} />
       {#if selItem}
         {#key selItem.id}
+          {#if !selPipe}
+            <ItemFields
+              item={selItem}
+              onchange={(fn) => change((g) => (g.items = g.items.map((it) => (it.id === selItem.id ? fn(it) : it))))}
+            />
+          {/if}
           <Pins item={selItem} live={real} {pins} onpin={pin} />
           {#if isSvg(selItem)}
             <SvgParts item={selItem} {part} onpart={(p) => (pick = { id: selItem.id, part: p })} />
