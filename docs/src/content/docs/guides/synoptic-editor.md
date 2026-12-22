@@ -113,9 +113,17 @@ With the plant idle, a tag that is bad or one that does not exist yet, there is 
 | F2 (on a layer) | Rename the item |
 | Esc | Clear the selection, close a flyout or a menu, then Cancel |
 
+## Without a mouse
+
+Everything can be done with the keyboard:
+
+- **Select** an item in **Layers**: open the section with Enter, then Enter on the item. From the canvas, the arrow keys move it.
+- **Position and size** in the inspector sets the place, the size and the rotation as numbers. It is also the way to be exact.
+- **Draw a pipe**: turn the pipe tool on (**P**), then choose **From** and **To** in the inspector and press **Add pipe**.
+- **Move a segment** of the selected pipe with the numbers under **Segments**. It pins the pipe, as dragging does.
+
 ## Limits
 
-- **Two things need a mouse**: drawing a pipe and resizing an item. Everything else (add, select, move, rotate, align, bind, rules) can be done with the keyboard.
 - **500 items** (pipes count), 256 KB of JSON and the other [limits of the widget](/tessera/components/synoptic/#limits). The count in the header turns red when you are over, the palette stops adding at the limit, and **Apply** refuses a diagram over any limit and **names the one that is exceeded**.
 - **No grouping**: the diagram format has no group, so items are moved and aligned one by one (select several and move them together).
 - **Not everything is drawn live in the editor**: the state rail, the rotor's spin and the flow dots of a pipe are the dashboard's. A rule that hides an item only dims it here, so you can still select it.

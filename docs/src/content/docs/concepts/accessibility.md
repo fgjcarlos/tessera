@@ -15,7 +15,7 @@ The widgets are built to be used with a keyboard and a screen reader, and to be 
 
 ## The builder
 
-The [builder](/tessera/builder/#without-a-mouse) can be used with the keyboard alone. In the [synoptic editor](/tessera/guides/synoptic-editor/#limits), drawing a pipe and resizing an item still need a mouse.
+The [builder](/tessera/builder/#without-a-mouse) and the [synoptic editor](/tessera/guides/synoptic-editor/#without-a-mouse) can be used with the keyboard alone.
 
 ## What depends on you
 

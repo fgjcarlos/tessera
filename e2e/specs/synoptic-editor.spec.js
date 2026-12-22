@@ -1718,3 +1718,71 @@ test('below 1280 px selecting an item or dropping a tag opens the inspector by i
   await expect(inspector(ed)).toBeHidden();
   expect(problems).toEqual([]);
 });
+
+test('without a mouse: size, place and turn an item, draw a pipe and move a segment; Apply saves it (#97)', async ({
+  page: editor,
+  context,
+  request,
+}) => {
+  const problems = [];
+  const { builder, ed } = await openEditor(editor, context, problems);
+  const keys = builder.keyboard;
+  const undo = ed.getByRole('button', { name: 'Undo' });
+  const fields = ed.getByRole('region', { name: 'Position and size' });
+  const type = async (field, value) => {
+    await field.focus();
+    await keys.press('Control+a');
+    await keys.type(String(value));
+    await keys.press('Enter');
+  };
+
+  await ed.locator('[data-sec="layers"] summary').focus(); // folded at first
+  await keys.press('Enter');
+  await ed.locator('[data-layer="tank"]').focus();
+  await keys.press('Enter');
+  await expect(ed.locator('[data-sel="tank"]')).toHaveCount(1);
+  await type(fields.getByLabel('Width'), 100);
+  await type(fields.getByLabel('Height'), 100);
+  await type(fields.getByLabel('X'), 30);
+  expect(await geom(ed, 'tank')).toMatchObject({ x: 30, y: 30, w: 100, h: 100 });
+  await type(fields.getByLabel('Width'), 2); // below the smallest size: the field says what it became
+  await expect(fields.getByLabel('Width')).toHaveValue('10');
+  await undo.click();
+  await expect(fields.getByLabel('Width')).toHaveValue('100');
+
+  // turned a quarter, a new width keeps the middle of the opposite side in place
+  await type(fields.getByLabel('Rotation'), 90);
+  await type(fields.getByLabel('Width'), 120);
+  expect(await geom(ed, 'tank')).toMatchObject({ x: 20, y: 40, w: 120, h: 100 });
+  await undo.click();
+  await undo.click();
+  expect((await geom(ed, 'tank')).transform).toBeNull();
+
+  // the pipe tool: both ports from the lists; a port of the same item is not offered
+  await canvasKeys(ed).focus();
+  await keys.press('p');
+  const pipe = ed.getByRole('region', { name: 'New pipe' });
+  await expect(pipe.getByRole('button', { name: 'Add pipe' })).toBeDisabled();
+  await pipe.getByLabel('From').selectOption('tank.out');
+  await expect(pipe.getByLabel('To').locator('option[value="tank.in"]')).toHaveCount(0);
+  await pipe.getByLabel('To').selectOption('pump.in');
+  await pipe.getByRole('button', { name: 'Add pipe' }).focus();
+  await keys.press('Enter');
+  await expect(ed.locator('[data-sel="pipe"]')).toHaveCount(1);
+  await expect(pipe.getByLabel('From')).toBeFocused(); // ready for the next one
+
+  // its segments have a place too: a new one pins the pipe
+  const segment = ed.getByRole('region', { name: 'Pipe segments' }).getByRole('spinbutton').first();
+  const was = Number(await segment.inputValue());
+  await type(segment, was + 5);
+  await expect(ed.getByText('Pinned: it keeps the path you drew.')).toBeVisible();
+  await expect(segment).toHaveValue(String(was + 5));
+
+  await ed.getByRole('button', { name: 'Apply' }).click();
+  await builder.getByRole('button', { name: 'Apply & deploy' }).click();
+  await expect.poll(async () => (await diagram(request)).items.length).toBe(3);
+  const saved = (await diagram(request)).items;
+  expect(saved[0]).toMatchObject({ id: 'tank', x: 30, y: 30, w: 100, h: 100 });
+  expect(saved[2]).toMatchObject({ from: ['tank', 'out'], to: ['pump', 'in'], pin: true });
+  expect(problems).toEqual([]);
+});
