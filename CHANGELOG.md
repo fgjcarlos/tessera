@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Changed
+
+- **A dashboard downloads about half of what it did** (the demo, 540 KB → 271 KB). The server now sends its scripts, styles, icons and JSON gzipped: until now they travelled at full size unless a proxy compressed them. Files whose name carries a hash are cached for good and icons for a day, so opening the dashboard again asks the server for almost nothing.
+
 ## [0.15.0] - 2026-12-22
 
 **A dashboard that everyone can read and use.** Text and colours reach WCAG AA contrast in both themes, a screen reader announces new alarms and reads the values, and a whole page, synoptic included, can be built without a mouse. Every widget can also have its own card look, which a flow can change live.

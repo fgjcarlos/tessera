@@ -10,7 +10,7 @@ const path = require('path');
 const { isDeepStrictEqual } = require('util');
 const fs = require('fs');
 const { WebSocketServer } = require('ws');
-const serveStatic = require('serve-static');
+const { serveFiles, distCache } = require('./static');
 const { reduce: reduceRows, AGGS } = require('./history-store');
 // Generated from ui/src/lib/rules.js (ui/scripts/build-shared.mjs).
 const rules = require('./shared/rules');
@@ -969,7 +969,7 @@ function init(RED) {
       `/${p}/upload`,
       own((req, res, next, e) => hub.uploads.handle(req, res, next, e)),
     );
-    const files = serveStatic(DIST, { index: 'index.html' });
+    const files = serveFiles(DIST, { index: 'index.html', cache: distCache });
     RED.httpNode.use(
       `/${p}`,
       own((req, res, next, e) => {
@@ -1290,7 +1290,7 @@ function init(RED) {
       file: path.basename(file),
       version: Math.round(stat.mtimeMs).toString(36), // a new file → a new URL (no stale cache)
       catalog: cleanEntry(spec.catalog),
-      serve: serveStatic(dir, { index: false, dotfiles: 'ignore' }),
+      serve: serveFiles(dir, { index: false, dotfiles: 'ignore' }),
     };
   }
 
