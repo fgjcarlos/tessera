@@ -87,6 +87,7 @@ module.exports = function (RED) {
       showPower: c.showPower !== false,
     }),
     initial: (c) => ({ src: safeUrl(c.src) }),
+    restore: (s) => ({ src: safeUrl(s.src) }), // #230
     input(msg, w) {
       const v = msg.payload;
       if (v !== null && v !== '' && !safeUrl(v))
@@ -106,6 +107,7 @@ module.exports = function (RED) {
       allowSameOrigin: c.allowSameOrigin === true,
     }),
     initial: (c) => ({ src: safeUrl(c.src) }),
+    restore: (s) => ({ src: safeUrl(s.src) }), // #230
     input(msg, w) {
       const v = msg.payload;
       if (v !== null && v !== '' && !safeUrl(v))

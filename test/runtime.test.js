@@ -39,6 +39,7 @@ function fakeRED() {
     nodes: {
       registerType: (name, ctor) => (types[name] = ctor),
       getNode: (id) => nodes.get(id),
+      eachNode: (cb) => nodes.forEach(cb), // the flows as deployed: a test deletes a node with nodes.delete(id)
       createNode(node, config) {
         EventEmitter.call(node);
         for (const k of ['on', 'emit', 'once', 'removeAllListeners', 'listeners']) node[k] = EventEmitter.prototype[k];
@@ -1009,6 +1010,27 @@ test('notification: dialog answer keeps the msg, first answer wins and closes th
   await sleep(50);
   assert.equal(dlg.sent.length, n, 'answered once, unknown keys ignored');
   a.close();
+  b.close();
+});
+
+test('notification: a dialog for one browser cannot be answered by another, but survives a reconnection', async () => {
+  const a = await client();
+  const b = await client();
+  await input(dlg, { payload: 'Only you?', _client: { id: a.clientId } });
+  const m = await a.next((m) => m.t === 'notify' && m.text === 'Only you?');
+  assert.ok(!b.inbox.some((x) => x.t === 'notify' && x.text === 'Only you?'));
+  assert.match(m.key, /:[0-9a-f-]{36}$/, 'nobody else can guess the key');
+  const n = dlg.sent.length;
+  for (let i = 0; i < 20; i++) b.sendEvent(dlg.id, 'action', { key: `${dlg.id}:${i}`, action: 'ok' });
+  await sleep(50);
+  assert.equal(dlg.sent.length, n);
+  a.close();
+  const again = await client(); // the same browser: a new client id, the dialog still open
+  again.sendEvent(dlg.id, 'action', { key: m.key, action: 'ok' });
+  await sleep(50);
+  assert.equal(dlg.sent.length, n + 1);
+  assert.equal(dlg.sent.at(-1)._client.id, again.clientId);
+  again.close();
   b.close();
 });
 
@@ -2343,6 +2365,129 @@ test('persistence (#83): persistDefault as a hand-edited string "false" disables
   } finally {
     rebase({ title: 'Test', path: 'tessera', nav: 'sidebar' }); // back to the default (keep)
   }
+});
+
+// ------------------------------------------------------------------ #230: persistence hardening
+const closeRemoved = (n) => new Promise((resolve) => n.emit('close', true, resolve));
+
+test('persistence (#230): a deleted node writes nothing on close; a disabled one keeps its pending state', async () => {
+  const gone = create('tessera-stat', { id: 'persist-deleted', page: page.id, label: 'Gone' });
+  const off = create('tessera-stat', { id: 'persist-disabled', page: page.id, label: 'Off' });
+  await input(gone, { payload: 1 });
+  await input(off, { payload: 2 });
+  nodes.delete(gone.id); // Node-RED says `removed` for both, only this one left the flows
+  await closeRemoved(gone);
+  await closeRemoved(off);
+  assert.equal(contextStore(gone.id).writes, 0);
+  assert.equal(contextStore(off.id).data.get('state').value, 2);
+  nodes.delete(off.id);
+});
+
+test('persistence (#230): an alarm rules node that is deleted writes nothing on close either', async () => {
+  for (const [id, writes] of [
+    ['rules-deleted', 0],
+    ['rules-disabled', 1],
+  ]) {
+    contextStore(id).data.set('state', { active: [{ id: 'no-rule', severity: 'major' }], history: [] }); // cleared at start: a pending write
+    const n = create('tessera-alarm-rules', { id, persist: 'yes', rules: [{ tag: 'R/X', when: '>', limit: 1 }] });
+    if (!writes) nodes.delete(id);
+    await closeRemoved(n);
+    assert.equal(contextStore(id).writes, writes, id);
+    nodes.delete(id);
+  }
+});
+
+test('persistence (#230): a stored state of the wrong shape is ignored, one from an older version is completed', async () => {
+  const restored = async (type, id, saved) => {
+    contextStore(id).data.set('state', saved);
+    const n = create(type, { id, page: page.id, label: id });
+    const ws = await client();
+    const { state } = eqState(ws, id);
+    ws.close();
+    await closeNode(n);
+    nodes.delete(id);
+    return state;
+  };
+  assert.deepEqual(await restored('tessera-chart', 'shape-chart', { points: 'x' }), { points: [] });
+  assert.deepEqual(await restored('tessera-chart', 'shape-list', [1, 2]), { points: [] });
+  assert.equal((await restored('tessera-stat', 'shape-map', new Map())).value, null);
+  assert.deepEqual(await restored('tessera-table', 'shape-table', { rows: {}, ids: [] }), {
+    rows: [],
+    ids: [],
+    seq: 0,
+  });
+  assert.deepEqual(await restored('tessera-table', 'shape-old', { rows: [{ a: 1 }], ids: [1] }), {
+    rows: [{ a: 1 }],
+    ids: [1],
+    seq: 0,
+  });
+  assert.deepEqual(await restored('tessera-embed', 'shape-embed', { src: 'javascript:alert(1)' }), { src: '' });
+  assert.deepEqual(await restored('tessera-embed', 'shape-url', { src: 'http://plant/' }), { src: 'http://plant/' });
+  const foreign = require('node:vm').runInNewContext('({ value: 5 })'); // made in a function node
+  assert.equal((await restored('tessera-stat', 'shape-vm', foreign)).value, 5);
+});
+
+test('persistence (#230): a message without data writes nothing', async () => {
+  const cfg = { id: 'persist-props', page: page.id, label: 'Props' };
+  const n = create('tessera-stat', cfg);
+  const b = create('tessera-button', { id: 'persist-button', page: page.id, label: 'Go' });
+  await input(n, { ui: { label: 'New' } });
+  await input(b, { payload: 1 });
+  await closeNode(n);
+  await closeNode(b);
+  assert.deepEqual([contextStore(cfg.id).writes, contextStore(b.id).writes], [0, 0]);
+  nodes.delete(cfg.id);
+  nodes.delete(b.id);
+});
+
+test('persistence (#230): close without a callback still writes the pending state', async () => {
+  const n = create('tessera-stat', { id: 'persist-no-done', page: page.id, label: 'No done' });
+  await input(n, { payload: 9 });
+  n.emit('close', false);
+  assert.equal(contextStore(n.id).data.get('state').value, 9);
+  nodes.delete(n.id);
+});
+
+// ------------------------------------------------------------------ who may open the socket, and how much it may send
+test('WebSocket: a page of another site is refused, the dashboard and non-browsers are not', async () => {
+  const open = (headers) =>
+    new Promise((resolve) => {
+      const ws = new WebSocket(`ws://127.0.0.1:${port}/tessera/ws?v=2`, { headers });
+      sockets.add(ws);
+      ws.on('error', () => {});
+      ws.on('unexpected-response', (_req, res) => (res.resume(), resolve(res.statusCode)));
+      ws.on('open', () => (ws.close(), resolve('open')));
+    });
+  assert.equal(await open({}), 'open');
+  assert.equal(await open({ origin: `http://127.0.0.1:${port}` }), 'open');
+  assert.equal(await open({ origin: 'http://evil.example' }), 403);
+  assert.equal(await open({ origin: 'null' }), 403);
+  assert.equal(await open({ origin: 'https://hmi.plant', 'x-forwarded-host': 'hmi.plant' }), 'open');
+});
+
+test('originAllowed: hosts without ports, IPv6 and the allowedOrigins setting', () => {
+  const { originAllowed } = require('../nodes/lib/access');
+  const ok = (origin, host, allowedOrigins) =>
+    originAllowed({ headers: { origin, host } }, allowedOrigins && { tessera: { allowedOrigins } });
+  assert.ok(ok('http://plant:8080', 'plant'), 'a proxy that drops the port');
+  assert.ok(ok('http://PLANT', 'plant:1880'));
+  assert.ok(ok('http://[::1]:1880', '[::1]:1880'));
+  assert.ok(!ok('http://plant.evil.example', 'plant'));
+  assert.ok(!ok('http://hmi.plant', '127.0.0.1:1880'));
+  assert.ok(!ok('http://hmi.plant', undefined));
+  assert.ok(ok('http://hmi.plant', '127.0.0.1:1880', ['http://hmi.plant/']));
+  assert.ok(!ok('https://hmi.plant', '127.0.0.1:1880', ['http://hmi.plant']), 'a listed origin is exact');
+  assert.ok(ok('http://any', '127.0.0.1', '*'));
+});
+
+test('WebSocket: a message over the limit disconnects that browser only', async () => {
+  const [a, b] = [await client(), await client()];
+  const closed = new Promise((r) => a.on('close', r));
+  a.on('error', () => {});
+  a.send('x'.repeat(5 * 1024 * 1024 + 1));
+  assert.equal(await closed, 1009);
+  assert.equal(b.readyState, WebSocket.OPEN);
+  b.close();
 });
 
 // #89: state timeline. State = { points: [[ts, series, state], ...] } by timestamp (like the chart's points),

@@ -32,6 +32,45 @@ const REDEPLOY_GRACE_MS = 10_000;
 const { WIDGET_TYPE, REGIONS, PAGE_LAYOUTS, LIMITS, cleanHideOn, cellIn, clamp, toBool } = rules;
 const REGION_IDS = Object.keys(REGIONS);
 
+// The largest message a browser may send: `tessera: { messageMaxSize: <bytes> }` in settings.js, 5 MB otherwise (Node-RED's
+// own default for a request body; ws allows 100 MB). A file goes through the upload route, not through here.
+const MESSAGE_MAX = 5 * 1024 * 1024;
+const messageMax = (settings) => {
+  const v = Number(settings && settings.tessera && settings.tessera.messageMaxSize);
+  return Number.isFinite(v) && v >= 1 ? Math.floor(v) : MESSAGE_MAX;
+};
+
+// #230: a state read from the context store goes to every browser, and anyone who can write the store can write it.
+const isPlain = (v) => {
+  if (v === null || typeof v !== 'object' || Array.isArray(v)) return false;
+  const proto = Object.getPrototypeOf(v);
+  return proto === null || Object.getPrototypeOf(proto) === null; // also an object made in a function node's sandbox
+};
+/** Was this closing node deleted from the flows? `close` says `removed` for a disabled one too, whose context Node-RED
+ * keeps; by then the new flows are already the active ones. Not known (an odd harness): no. */
+function deleted(RED, node) {
+  if (typeof RED.nodes.eachNode !== 'function') return false;
+  const id = node._alias || node.id; // in a subflow, the id its context and the flows have
+  let found = false;
+  RED.nodes.eachNode((n) => {
+    if (n.id === id) found = true;
+  });
+  return !found;
+}
+
+/** The stored state to restore, or undefined to start from `initial`: a plain object or a list whose lists and objects
+ * are where the widget's own initial state has them. A key it lacks (saved by an older version) takes the initial one. */
+function restorable(saved, initial) {
+  if (!isPlain(saved) && !Array.isArray(saved)) return undefined;
+  if (!isPlain(initial)) return saved; // no shape to compare with (template, an extension without `initial`)
+  if (!isPlain(saved)) return undefined;
+  for (const [k, v] of Object.entries(initial)) {
+    if (!Object.prototype.hasOwnProperty.call(saved, k)) continue;
+    if (Array.isArray(v) ? !Array.isArray(saved[k]) : isPlain(v) && !isPlain(saved[k])) return undefined;
+  }
+  return { ...initial, ...saved };
+}
+
 const DEFAULT_APP = { title: 'tessera', theme: 'dark', path: 'tessera' }; // `hub.app` while there is no dashboard
 const DIST = path.join(__dirname, '..', '..', 'dist');
 const SW_SRC = fs.readFileSync(path.join(__dirname, 'sw.js'), 'utf8'); // browser code, stamped per request below
@@ -588,7 +627,8 @@ function init(RED) {
   };
 
   // ---------------------------------------------------------- transport
-  const wss = new WebSocketServer({ noServer: true });
+  const wss = new WebSocketServer({ noServer: true, maxPayload: messageMax(RED.settings) });
+  const refusedOrigins = new Set(); // warned once each: a refused browser tries again every few seconds
   const nodeRoot = (RED.settings.httpNodeRoot || '/').replace(/\/$/, '');
 
   // Each dashboard has its own socket at /<path>/ws; the connection belongs to that path (`ws.path`).
@@ -596,6 +636,17 @@ function init(RED) {
     const pathname = (req.url || '').split('?')[0];
     const e = [...hub.owned.values()].find((o) => pathname === `${nodeRoot}/${o.app.path}/ws`);
     if (!e) return; // let other listeners (editor comms...) handle it
+    if (!access.originAllowed(req, RED.settings)) {
+      const origin = String(req.headers.origin).slice(0, 200);
+      if (!refusedOrigins.has(origin) && refusedOrigins.size < 50) {
+        refusedOrigins.add(origin);
+        RED.log.warn(
+          `[tessera] WebSocket refused: the page is on ${JSON.stringify(origin)} but the request was for ${JSON.stringify(String(req.headers.host))}. If that is your dashboard behind a proxy, forward the Host header or add the origin to tessera.allowedOrigins in settings.js`,
+        );
+      }
+      socket.on('error', () => {});
+      return socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
+    }
     // #84: who the browser is, before the handshake; one that cannot be told (a hook that throws, a middleware that
     // answers) is refused, never let in as an anonymous one.
     const quiet = () => {}; // nobody listens to the socket until the handshake starts
@@ -690,7 +741,13 @@ function init(RED) {
       }
     });
     ws.on('close', () => hub.dropClient(clientId));
-    ws.on('error', () => hub.dropClient(clientId));
+    ws.on('error', (err) => {
+      if (err && err.code === 'WS_ERR_UNSUPPORTED_MESSAGE_LENGTH')
+        RED.log.warn(
+          `[tessera] a browser sent a message over ${messageMax(RED.settings)} bytes and was disconnected (tessera.messageMaxSize in settings.js)`,
+        );
+      hub.dropClient(clientId);
+    });
   });
 
   // Types registered by the sets that loaded (disabled sets never register).
@@ -1087,7 +1144,10 @@ function init(RED) {
             : hub.appOfPage(config.page)?.persistDefault !== false);
       if (persist) {
         const saved = ctx.get('state');
-        if (saved !== null && typeof saved === 'object') w.state = saved; // anything else (corrupt) is ignored
+        const state = restorable(saved, w.state); // #230: anything else (corrupt) is ignored
+        if (state !== undefined) w.state = spec.restore ? spec.restore(state) : state;
+        else if (saved !== undefined && saved !== null)
+          RED.log.warn(`[tessera] ${type} ${node.id}: the stored state is not valid, starting without it`);
       }
 
       // #83: a trailing write, so continuous updates cost one context write per window.
@@ -1108,6 +1168,7 @@ function init(RED) {
         const perClient = !!(msg && msg._client && msg._client.id);
         if (!perClient) w.state = state; // per-client msgs aren't persisted
         if (!perClient && persist) persistSoon(); // #83
+        if (!perClient) w.stateSet = true; // #230: `receive` has nothing left to write
         if (w.fromTag) return hub.coalesce(w); // fed from the tag table (never per client)
         hub.deliver(msg, { t: 'state', id: node.id, state });
       };
@@ -1155,11 +1216,11 @@ function init(RED) {
           if (!spec.cleanUi || Object.keys(ui).length) hub.deliver(msg, { t: 'props', id: node.id, props: ui });
         }
         if (spec.message) spec.message(msg, w); // widget-specific msg properties (msg.options…)
-        if (spec.input && Object.prototype.hasOwnProperty.call(msg, 'payload')) {
-          spec.input(msg, w);
-        }
+        if (!spec.input || !Object.prototype.hasOwnProperty.call(msg, 'payload')) return; // #230: no data, nothing to write
+        w.stateSet = false;
+        spec.input(msg, w);
         // #83: an append (chart points) changes w.state without setState; a per-client msg never persists
-        if (persist && !(msg._client && msg._client.id)) persistSoon();
+        if (persist && !w.stateSet && !(msg._client && msg._client.id)) persistSoon();
       };
 
       node.on('input', (msg, send, done) => {
@@ -1194,8 +1255,12 @@ function init(RED) {
           if (!bound.size) hub.tagBindings.delete(tag);
         }
         hub.scheduleInit();
-        // #83: the state of a write still inside its throttle window must not be lost
-        if (w.persistTimer) return writeState(done);
+        // #83: the state of a write still inside its throttle window must not be lost, except for a deleted node (#230):
+        // Node-RED clears its context after this, and a late write would bring it back. `done` can be missing (an odd
+        // harness): the write is then fire-and-forget.
+        if (w.persistTimer && !(removed && deleted(RED, node))) return writeState(done);
+        clearTimeout(w.persistTimer);
+        w.persistTimer = null;
         if (done) done();
       });
     }
@@ -1359,6 +1424,7 @@ module.exports = function tessera(RED) {
   return {
     ...shared,
     defineWidget: (type, spec) => shared.defineWidget(RED, type, spec),
+    deleted: (node) => deleted(RED, node),
     num,
     reading,
     toBool,

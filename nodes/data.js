@@ -366,7 +366,7 @@ function cleanRows(list) {
 }
 
 module.exports = function (RED) {
-  const { hub, defineWidget, num, pick } = tessera(RED);
+  const { hub, defineWidget, deleted, num, pick } = tessera(RED);
   // #302: an operator's ack, shelve or unshelve goes to the audit log (a failed write waits there and is only warned)
   const nameOf = (clientId) => hub.clients.get(clientId)?.user?.name ?? null;
   const auditAlarm = (node, action, a, user, extra) =>
@@ -926,7 +926,10 @@ module.exports = function (RED) {
       }
       if (hub.alarmRules.get(node.id) === entry) hub.alarmRules.delete(node.id);
       if (removed) notify(); // deleted: its lists empty out
-      if (persistTimer) return writeState(done); // #83: a write still in its throttle window is not lost
+      // #83: a write still in its throttle window is not lost, unless the node was deleted (#230, as defineWidget)
+      if (persistTimer && !(removed && deleted(node))) return writeState(done);
+      clearTimeout(persistTimer);
+      persistTimer = null;
       if (done) done();
     });
   }

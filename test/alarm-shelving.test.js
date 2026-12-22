@@ -94,6 +94,7 @@ const connect = (user) =>
     ws.got = []; // everything but the init (#328: the refusals are per-client `props` messages)
     ws.on('message', (raw) => {
       const m = JSON.parse(raw);
+      if (m.t === 'hb') return; // the 5 s heartbeat may land inside any test
       if (m.t !== 'init') ws.got.push(m);
       else ws.init = raw.toString();
       if (m.t === 'init' && m.clientId && !ws.clientId) {
