@@ -1,0 +1,48 @@
+---
+// The three complete apps, each one linked to its section of the Examples guide.
+const apps = [
+  { slug: 'water-treatment', title: 'Water treatment', text: 'Two lines, pumps, filters and trips' },
+  { slug: 'aquaculture-ras-farm', title: 'Aquaculture RAS farm', text: 'Tanks, oxygen and feeding' },
+  { slug: 'packaging-line', title: 'Packaging line', text: 'OEE, stops and their reasons' },
+];
+---
+
+<ul class="apps not-content">
+  {apps.map((a) => (
+    <li>
+      <a href={`/tessera/guides/examples/#${a.slug}`}>
+        <img src={`/tessera/img/examples/${a.slug}.jpg`} alt="" width="1280" height="800" loading="lazy" />
+        <strong>{a.title}</strong>
+        <span>{a.text}</span>
+      </a>
+    </li>
+  ))}
+</ul>
+
+<style>
+  .apps {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+    gap: 1.25rem;
+    padding: 0;
+    list-style: none;
+  }
+  a {
+    display: grid;
+    gap: 0.15rem;
+    color: var(--sl-color-gray-2);
+    font-size: var(--sl-text-sm);
+    text-decoration: none;
+  }
+  img {
+    margin-bottom: 0.6rem;
+    border: 1px solid var(--line-strong);
+  }
+  strong {
+    color: var(--sl-color-white);
+    font-size: var(--sl-text-base);
+  }
+  a:hover img {
+    border-color: var(--accent);
+  }
+</style>

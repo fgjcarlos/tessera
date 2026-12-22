@@ -56,7 +56,7 @@ O **node-red-dashboard** não tem mais manutenção. Um comando converte o fluxo
 npx --package @fgjcarlos/node-red-tessera tessera-flows-convert flows.json --out tessera-flows.json --report report.md
 ```
 
-<img alt="O mesmo fluxo de demonstração lado a lado: à esquerda no Dashboard 1 e à direita no Tessera" src="../.github/assets/migration.jpg" width="860">
+<img alt="O mesmo fluxo de demonstração lado a lado: à esquerda no Dashboard 1 e à direita no Tessera" src="../docs/public/img/home/migration.jpg" width="860">
 
 <sub>A demonstração do Dashboard 1, convertida e depois organizada no construtor. As duas usam a mesma planta simulada.</sub>
 
@@ -66,7 +66,7 @@ npx --package @fgjcarlos/node-red-tessera tessera-flows-convert flows.json --out
 
 A tela da parede, o tablet da manutenção e o seu celular abrem o mesmo endereço na sua rede. Inclui temas claro e escuro, modo quiosque e layouts para celular e tablet. Nada é carregado da internet e a página começa com menos de 50 KB de código.
 
-<img alt="O exemplo de tratamento de água em uma tela de parede, um tablet com o tema claro e um celular" src="../.github/assets/devices.jpg" width="860">
+<img alt="O exemplo de tratamento de água em uma tela de parede, um tablet com o tema claro e um celular" src="../docs/public/img/home/devices.jpg" width="860">
 
 ## Componentes
 
