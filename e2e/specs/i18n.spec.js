@@ -185,6 +185,8 @@ for (const [lang, locale, query] of [
 
       await ed.locator('[data-sec="layers"] summary').click();
       await ed.locator('[data-layer="tank"]').click();
+      // the list has the first 100 tags, and other specs add theirs to this Node-RED
+      await ed.getByLabel(T('Search tags')).fill('SYE/');
       await ed.locator('[data-tag="SYE/Rate"]').press('Enter'); // a number with no unit fits several properties: it asks
       const menu = ed.getByRole('menu', { name: T('Bind {name} to', { name: 'SYE/Rate' }) });
       await menu.getByRole('menuitem', { name: /^level/ }).click();
