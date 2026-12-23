@@ -43,6 +43,14 @@ module.exports = function api(RED) {
       return t.defineSymbolPack(id, spec);
     },
     /**
+     * Registers a folder of page templates and blocks for the builder (#312): `<name>.json` (manifest) +
+     * `<name>.template.json` (what the builder exports) and an optional picture. `id`: lowercase letters, digits and
+     * dashes. What is not valid is skipped with a log warning.
+     */
+    defineTemplatePack(id, spec) {
+      return t.defineTemplatePack(id, spec);
+    },
+    /**
      * Registers a store for the tag history (#266, `tessera-history`'s Store field). `factory(options)` returns
      * `{ write(samples), query(tag, from, to, points), prune?(before) }`: the interface is in nodes/lib/history-store.js.
      * `name`: lowercase letters, digits and dashes; `built-in` is the store that ships with the package.

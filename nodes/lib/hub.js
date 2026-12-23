@@ -24,6 +24,7 @@ const createUploads = require('./upload'); // #288: the file input's tokens and 
 const versions = require('./versions');
 const audit = require('./audit');
 const symbols = require('./symbols');
+const templatePacks = require('./template-packs');
 const access = require('./access'); // #84: users and roles
 // #342: how long a base closed by a redeploy keeps serving its path while Node-RED starts the flows again.
 // shortcut: fixed 10 s, a flow that takes longer to start shows 404s in between; raise it or wait for flows:started if seen
@@ -243,6 +244,7 @@ function init(RED) {
     notifiers: new Map(), // id -> notification node handler (no page, not in init)
     extensions: new Map(), // type -> { type, dir, file, version, catalog, serve }: extension packages (#69)
     symbolPacks: new Map(), // pack id -> Map name -> { manifest, svg, json }: symbol packs (#112), sanitised at registration
+    templatePacks: new Map(), // pack id -> Map name -> { manifest, template, image }: template packs (#312)
     symbolsCore: path.join(DIST, 'symbols', 'core'), // the build copy of ui/symbols/core
     clients: new Map(), // clientId -> ws
     // Tags (#158): name -> { value, quality, ts, meta }. It outlives deploys: a widget created later still finds its value.
@@ -920,6 +922,24 @@ function init(RED) {
           .send(m[2] === 'svg' ? s.svg : s.json);
       }),
     );
+    // Template packs (#312): the index the builder's palette reads, documents included, and their pictures. From memory.
+    RED.httpNode.get(
+      `/${p}/templates/index.json`,
+      own((req, res) => {
+        const list = [...hub.templatePacks].flatMap(([id, pack]) => templatePacks.entries(id, pack));
+        res.set('Cache-Control', 'no-cache').json({ templates: list });
+      }),
+    );
+    RED.httpNode.get(
+      `/${p}/templates/:pack/:name/screenshot`,
+      own((req, res, next) => {
+        const image = hub.templatePacks.get(req.params.pack)?.get(req.params.name)?.image;
+        if (!image) return next();
+        res
+          .set({ 'Content-Type': image.type, 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' })
+          .send(image.data);
+      }),
+    );
     // A synoptic's diagram (#112): the clean one, from memory (w.synoptic, set by nodes/hmi.js). The id is checked by its
     // pattern and looked up in the hub, never used as a path. The URL carries a hash of the content, so it caches forever.
     RED.httpNode.get(
@@ -1325,7 +1345,34 @@ function init(RED) {
     hub.symbolPacks.set(id, pack);
   }
 
-  return { hub, registered, mountStatic, cleanRegions, defineWidget, defineSymbolPack, PAGE_LAYOUTS, REGION_IDS };
+  // A template pack (#312): a folder of page templates and blocks for the builder's palette.
+  function defineTemplatePack(id, spec) {
+    if (typeof id !== 'string' || !symbols.NAME.test(id))
+      throw new Error(
+        `[tessera] template pack "${id}": start with a lowercase letter, then use lowercase letters, digits and dashes`,
+      );
+    if (!spec || typeof spec.dir !== 'string')
+      throw new Error(`[tessera] template pack ${id}: spec.dir (the folder of templates) is required`);
+    let pack;
+    try {
+      pack = templatePacks.loadDir(path.resolve(spec.dir), id, (m) => RED.log.warn(m));
+    } catch {
+      throw new Error(`[tessera] template pack ${id}: dir not found or not readable: ${spec.dir}`);
+    }
+    hub.templatePacks.set(id, pack);
+  }
+
+  return {
+    hub,
+    registered,
+    mountStatic,
+    cleanRegions,
+    defineWidget,
+    defineSymbolPack,
+    defineTemplatePack,
+    PAGE_LAYOUTS,
+    REGION_IDS,
+  };
 }
 
 /** What the browser needs about each extension type: its module URL and palette entry. */

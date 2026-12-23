@@ -72,6 +72,7 @@ export default defineConfig({
             { label: 'Panel doctor', slug: 'guides/panel-doctor' },
             { label: 'Tablet benchmark', slug: 'guides/benchmark' },
             { label: 'Write a widget package', slug: 'guides/widget-package' },
+            { label: 'Share page templates', slug: 'guides/template-package' },
             { label: 'Build dashboards with an AI agent', slug: 'guides/ai-agent' },
           ],
         },

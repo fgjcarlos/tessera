@@ -23,6 +23,7 @@
     userTemplateIssue,
   } from '../lib/layout.svelte.js';
   import { CATALOG } from '../lib/catalog.js';
+  import { packs, loadTemplatePacks } from '../lib/template-packs.svelte.js';
   import { dispatch, ui } from '../lib/store.svelte.js';
   import { t } from '../lib/i18n.js';
   import Rich from './Rich.svelte';
@@ -70,7 +71,14 @@
   const savedTemplates = $derived(
     userTemplateLibrary().filter((entry) => found(query, entry.name, 'template page block', t('Page templates'))),
   );
-  const total = $derived(sections.reduce((n, s) => n + s.items.length, 0) + templates.length + savedTemplates.length);
+  loadTemplatePacks();
+  const installed = $derived(
+    packs.list.filter((entry) =>
+      found(query, entry.name, entry.description, entry.id, 'template page block', t('Page templates')),
+    ),
+  );
+  const templateCount = $derived(templates.length + savedTemplates.length + installed.length);
+  const total = $derived(sections.reduce((n, s) => n + s.items.length, 0) + templateCount);
 
   // Collapsed sections are a per-viewer preference.
   const KEY = 'tessera.palette.collapsed';
@@ -316,13 +324,13 @@
             {/if}
           </section>
         {/if}
-        {#if templates.length || savedTemplates.length}
+        {#if templateCount}
           {@const shut = collapsed.templates && !query}
           <section>
             <button class="section-head" onclick={() => toggle('templates')} aria-expanded={!shut}>
               <Icon name="chevron-right" size={14} class="chev {shut ? '' : 'open'}" />
               <span class="section-label">{t('Page templates')}</span>
-              <span class="section-count">{templates.length}</span>
+              <span class="section-count">{templateCount}</span>
             </button>
             {#if !shut}
               <ul>
@@ -353,30 +361,43 @@
                     </button>
                   </li>
                 {/each}
-                {#each savedTemplates as entry (entry.id)}
+                {#each [...savedTemplates, ...installed] as entry (entry.id)}
                   {@const issue = (ui.ext, userTemplateIssue(entry))}
+                  {@const pack = entry.id.includes('/') && entry.id.split('/')[0]}
                   {@const why = issue ? `pal-issue-${entry.id}` : undefined}
                   {@const desc =
-                    issue || t(entry.template.kind === 'page' ? 'Saved page template' : 'Saved block template')}
-                  <li class="tpl">
+                    issue ||
+                    entry.description ||
+                    (pack
+                      ? t(entry.template.kind === 'page' ? 'Page template' : 'Block template')
+                      : t(entry.template.kind === 'page' ? 'Saved page template' : 'Saved block template'))}
+                  <li class="tpl" class:pack>
                     <button
                       class="item tpl-item"
                       onclick={() => saved(() => insertUserTemplate(entry, page?.id))}
                       disabled={!page || !!issue}
-                      aria-label="{t('Insert saved template {name}', { name: entry.name })}. {desc}"
+                      aria-label="{t(pack ? 'Insert template {name}' : 'Insert saved template {name}', {
+                        name: entry.name,
+                      })}. {desc}"
                       aria-describedby={why}
                       title={issue ||
+                        (pack && desc) ||
                         (entry.template.kind === 'page'
                           ? t('Insert this saved page. On an empty page it also replaces the page layout')
                           : t('Insert this saved block'))}
                     >
-                      <span class="ico">
-                        <Icon name={entry.template.kind === 'page' ? 'layout-template' : 'copy'} size={18} />
-                      </span>
+                      {#if entry.screenshot}
+                        <img class="shot" src={entry.screenshot} alt="" loading="lazy" draggable="false" />
+                      {:else}
+                        <span class="ico">
+                          <Icon name={entry.template.kind === 'page' ? 'layout-template' : 'copy'} size={18} />
+                        </span>
+                      {/if}
                       <span class="text">
                         <span class="name">{entry.name}</span><span class="desc" id={why}>
                           {desc}
                         </span>
+                        {#if pack}<span class="meta">{t('From {name}', { name: pack })}</span>{/if}
                       </span>
                     </button>
                     {#if entry.template.kind === 'page'}
@@ -384,7 +405,9 @@
                         class="new-page"
                         onclick={() => saved(() => (location.hash = `#/${newPageFromUserTemplate(entry).path}`))}
                         title={issue || t('New page from this template')}
-                        aria-label={t('New page from saved template {name}', { name: entry.name })}
+                        aria-label={t(pack ? 'New page from template {name}' : 'New page from saved template {name}', {
+                          name: entry.name,
+                        })}
                         aria-describedby={why}
                         disabled={!!issue}
                       >
@@ -645,6 +668,21 @@
   }
   .tpl {
     position: relative;
+  }
+  /* an installed template with a picture (#312): the picture on top, as wide as the palette */
+  .tpl-item:has(.shot) {
+    flex-direction: column;
+  }
+  .shot {
+    width: 100%;
+    aspect-ratio: 16 / 10;
+    object-fit: cover;
+    object-position: top;
+    border: 1px solid var(--line-strong);
+    border-radius: 8px;
+  }
+  .pack:has(.new-page) .meta {
+    padding-right: 64px; /* the "+ page" button */
   }
   .tpl-item svg {
     flex-shrink: 0;

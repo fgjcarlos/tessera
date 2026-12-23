@@ -627,6 +627,12 @@ export default {
   'New page from this template': 'Página nueva a partir de esta plantilla',
   'Add page': 'Añadir página',
   'Insert saved template {name}': 'Insertar la plantilla guardada {name}',
+  'Insert template {name}': 'Insertar la plantilla {name}',
+  'New page from template {name}': 'Página nueva de la plantilla {name}',
+  'Page template': 'Plantilla de página',
+  'Block template': 'Plantilla de bloque',
+  'From {name}': 'De {name}',
+  'Install {modules} in Node-RED to use it': 'Instala {modules} en Node-RED para usarla',
   'Insert this saved page. On an empty page it also replaces the page layout':
     'Insertar esta página guardada. En una página vacía también sustituye su diseño',
   'Insert this saved block': 'Insertar este bloque guardado',
