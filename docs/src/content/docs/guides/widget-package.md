@@ -11,7 +11,25 @@ An extension widget behaves like a built-in one:
 - It appears in the [visual builder](/tessera/builder/) palette, under **Extensions** (or the category you choose), with a live preview and inspector fields.
 - Dashboards download its code only when a page shows it: it adds nothing to Tessera's size.
 
-The repository has a complete example, a knob, in [`extensions/example-knob`](https://github.com/fgjcarlos/tessera/tree/main/extensions/example-knob). This guide walks through it.
+## Start a package
+
+```bash
+npm create tessera-widget@latest my-widget
+```
+
+It asks for a label, an [icon](https://lucide.dev/icons/) and a palette category, and whether to write the browser part in plain JavaScript or in Svelte and TypeScript. The package it writes already works: a number with buttons, with its node, dialog, help, example flow and test. Then:
+
+```bash
+cd node-red-tessera-my-widget
+npm install
+npm run dev
+```
+
+`npm run dev` starts a Node-RED only for this widget, apart from yours, at `http://127.0.0.1:1888`, with the example flow deployed. The dashboard is at `/tessera/`. When you save a file it starts again: reload the browser to see the change. `npm test` tests the runtime without Node-RED.
+
+With a scope, `@acme/my-widget`, the package is `@acme/node-red-tessera-my-widget` and the node type `acme-my-widget`. To skip the questions, give the options after `--`: `npm create tessera-widget@latest my-widget -- --label "My widget" --icon gauge --category indicators --svelte --yes`.
+
+The rest of this guide explains each file. The repository also has a complete example, a knob, in [`extensions/example-knob`](https://github.com/fgjcarlos/tessera/tree/main/extensions/example-knob).
 
 ## The package
 
@@ -95,7 +113,7 @@ For a widget that follows **several** [tags](/tessera/guides/tags/) instead of t
 |---|---|---|
 | `label` | `Widget` | Palette name. |
 | `icon` | `puzzle` | A [Lucide](https://lucide.dev/icons/) icon name. |
-| `category` | `extensions` | A palette section: `indicators`, `charts`, `data`, `controls`, `inputs`, `media`, `advanced` or `extensions`. |
+| `category` | `extensions` | A palette section: `indicators`, `charts`, `data`, `controls`, `inputs`, `media`, `hmi`, `advanced` or `extensions`. |
 | `description`, `tags` | | Shown and searched in the palette. |
 | `size` | `[3, 2]` | Default width × height, in the normal 12-column grid (scaled for [other grids](/tessera/concepts/layout/#grid-size), 4–48 columns). |
 | `props` | `{}` | Default props of a widget added in the builder. |
@@ -207,6 +225,12 @@ Each manifest is validated and each SVG is **sanitised when the pack is register
 
 A package can add ready-made pages and blocks to the builder with `defineTemplatePack(id, { dir })`: see [Share page templates](/tessera/guides/template-package/).
 
-## Try it
+## Try it and publish it
 
-Copy the package folder into the `node_modules` folder of your Node-RED user directory (`~/.node-red`), next to `@fgjcarlos/node-red-tessera`, or `npm install` it there once published. Restart Node-RED: the node appears in the editor palette, and in the builder under **Extensions**.
+A package made with `npm create tessera-widget` has `npm run dev`. To try any package in your own Node-RED, copy its folder into the `node_modules` folder of your Node-RED user directory (`~/.node-red`), next to `@fgjcarlos/node-red-tessera`, or `npm install` it there once published. Restart Node-RED: the node appears in the editor palette, and in the builder under its category.
+
+To share it:
+
+1. Fill in `author`, `repository` and `license` in `package.json`, and add an example flow in `examples/`: the Flow Library asks for one.
+2. Run `npm pack --dry-run` to see what goes in, then `npm publish --access public`.
+3. Add it to the [Node-RED Flow Library](https://flows.nodered.org/add/node), signed in. From then on anyone can install it from **Manage palette → Install**. If a later version doesn't show up there, submit it again.

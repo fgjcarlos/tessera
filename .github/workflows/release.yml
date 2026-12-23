@@ -5,11 +5,11 @@ name: Release
 #   git push --follow-tags
 # Uses npm trusted publishing (OIDC): no NPM_TOKEN secret is stored.
 # One-time setup on npmjs.com → package → Settings → Trusted publishing, for EACH package
-# (@fgjcarlos/node-red-tessera and @fgjcarlos/tessera-mcp; a new package needs this, or a first manual publish):
+# (@fgjcarlos/node-red-tessera, @fgjcarlos/tessera-mcp and create-tessera-widget; a new package needs a first manual publish):
 #   GitHub Actions · fgjcarlos/tessera · workflow release.yml
-# @fgjcarlos/tessera-mcp (mcp/, #86) has the version of the main package: `npm version` syncs it (root `version`
-# script), and a step below refuses a tag where the two differ. It is published right after the main package: if it
-# is not set up on npm yet, the job fails before the GitHub release; once it is, re-run the job (the publish steps
+# @fgjcarlos/tessera-mcp (mcp/, #86) and create-tessera-widget (create-widget/, #95) have the version of the main
+# package: `npm version` syncs them (root `version` script), and a step below refuses a tag where they differ. They are
+# published right after the main package: if one is not set up on npm yet, the job fails before the GitHub release; once it is, re-run the job (the publish steps
 # skip what is already on npm, and the release is still to be created).
 
 on:
@@ -33,13 +33,13 @@ jobs:
       - name: Trusted publishing needs npm ≥ 11.5
         run: npm install -g npm@latest
 
-      - name: Tag must match the package.json versions (main package and mcp/)
+      - name: Tag must match the package.json versions (main package, mcp/ and create-widget/)
         run: |
           expected="${GITHUB_REF_NAME#v}"
-          for pkg in package.json mcp/package.json; do
+          for pkg in package.json mcp/package.json create-widget/package.json; do
             actual=$(node -p "require('./$pkg').version")
             if [ "$actual" != "$expected" ]; then
-              echo "$pkg is $actual but the tag is $GITHUB_REF_NAME (npm version syncs mcp/package.json)"; exit 1
+              echo "$pkg is $actual but the tag is $GITHUB_REF_NAME (npm version syncs the workspaces)"; exit 1
             fi
           done
 
@@ -63,6 +63,15 @@ jobs:
             echo "$name@${GITHUB_REF_NAME#v} is already on npm, skipping publish"
           else
             npm publish --workspace mcp --provenance --access public
+          fi
+
+      - name: Publish create-tessera-widget to npm (skipped if this version is already there)
+        run: |
+          name=$(node -p "require('./create-widget/package.json').name")
+          if npm view "$name@${GITHUB_REF_NAME#v}" version >/dev/null 2>&1; then
+            echo "$name@${GITHUB_REF_NAME#v} is already on npm, skipping publish"
+          else
+            npm publish --workspace create-widget --provenance --access public
           fi
 
       - name: GitHub release (notes from this version's CHANGELOG.md section)

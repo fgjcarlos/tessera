@@ -16,6 +16,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 - **Template packages** (#312): page templates and blocks can be published as a Node-RED module. Once installed, they are in the builder's palette, with their screenshot; if one needs a widget package that is missing, it says which. Packages register them with `defineTemplatePack(id, { dir })`. See [Share page templates](https://fgjcarlos.github.io/tessera/guides/template-package/).
 
+- **`npm create tessera-widget@latest`** (#95): starts a widget package that already works, in plain JavaScript or in Svelte and TypeScript, with its node, dialog, example flow and test. `npm run dev` opens a Node-RED only for it. The guide [Write a widget package](https://fgjcarlos.github.io/tessera/guides/widget-package/) now covers the whole way, from the first command to *Manage palette*.
+
 ### Changed
 
 - **A dashboard downloads about half of what it did** (the demo, 540 KB → 271 KB). The server now sends its scripts, styles, icons and JSON gzipped: until now they travelled at full size unless a proxy compressed them. Files whose name carries a hash are cached for good and icons for a day, so opening the dashboard again asks the server for almost nothing.

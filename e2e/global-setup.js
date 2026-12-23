@@ -9,7 +9,11 @@ const os = require('node:os');
 const path = require('node:path');
 
 const ROOT = path.join(__dirname, '..');
+const { create } = require('../create-widget/lib/scaffold');
+
 const PKG = '@fgjcarlos/node-red-tessera';
+// A package as `npm create tessera-widget` writes it (#95), for create-widget.spec.js
+const WIDGET = { name: '@e2e/scaffold', label: 'Scaffold', icon: 'puzzle', category: 'extensions', svelte: false };
 
 const freePort = () =>
   new Promise((resolve, reject) => {
@@ -23,7 +27,7 @@ const freePort = () =>
 
 // Fixture flows: the demo plus every e2e/fixtures/*.flow.json (a JSON array of nodes).
 // Specs add their nodes by dropping a file there; ids must be unique (prefix them `e2e_`).
-function fixtureFlows() {
+function fixtureFlows(scaffolded) {
   const dir = path.join(__dirname, 'fixtures');
   const files = fs
     .readdirSync(dir)
@@ -32,6 +36,7 @@ function fixtureFlows() {
   return [
     ...JSON.parse(fs.readFileSync(path.join(ROOT, 'examples', 'tessera-demo.json'), 'utf8')),
     ...files.flatMap((f) => JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'))),
+    ...scaffolded,
   ];
 }
 
@@ -67,8 +72,16 @@ module.exports = async function globalSetup() {
     fs.cpSync(dir, path.join(modules, require(path.join(dir, 'package.json')).name), { recursive: true });
   }
 
+  // The generated widget and its example flow, on the demo's dashboard instead of its own
+  const scaffold = path.join(modules, '@e2e', 'node-red-tessera-scaffold');
+  create(scaffold, WIDGET);
+  const example = JSON.parse(fs.readFileSync(path.join(scaffold, 'examples', 'Scaffold.json'), 'utf8'));
+  const demo = JSON.parse(fs.readFileSync(path.join(ROOT, 'examples', 'tessera-demo.json'), 'utf8'));
+  const base = demo.find((n) => n.type === 'tessera-base').id;
+  const scaffolded = example.filter((n) => n.type !== 'tessera-base').map((n) => (n.base ? { ...n, base } : n));
+
   const port = await freePort();
-  fs.writeFileSync(path.join(userDir, 'flows.json'), JSON.stringify(fixtureFlows(), null, 2));
+  fs.writeFileSync(path.join(userDir, 'flows.json'), JSON.stringify(fixtureFlows(scaffolded), null, 2));
   fs.writeFileSync(
     path.join(userDir, 'settings.js'),
     `module.exports = {

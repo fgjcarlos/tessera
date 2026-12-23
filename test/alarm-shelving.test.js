@@ -805,6 +805,8 @@ const TEXT = {
 };
 /** `act` is refused: the sender gets exactly { id, text } for `l` as a per-client props; `other` (same page) gets nothing; nothing changes. */
 async function refused(n, lists, l, ws, other, act, text, id = ID) {
+  // what was sent before (the broadcast of a shelve) has arrived: the pong comes after it
+  await Promise.all([ws, other].map((s) => new Promise((r) => (s.once('pong', r), s.ping()))));
   const [k, o, og] = [refusals(ws).length, refusals(other).length, other.got.length];
   await unchanged(n, lists, async () => {
     await act();

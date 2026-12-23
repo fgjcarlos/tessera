@@ -1,0 +1,77 @@
+<script type="text/javascript">
+  // The node in the Node-RED editor. `tessera: true` lets the visual builder create, move and edit it.
+  // Keep this object written out: the Node-RED Flow Library reads it without running it.
+  RED.nodes.registerType('__type__', {
+    category: 'tessera',
+    color: '#2dd4bf',
+    tessera: true,
+    defaults: {
+      // every Tessera widget has these: keep them as they are
+      name: { value: '' },
+      page: { value: '', type: 'tessera-page', required: true },
+      order: { value: 0 },
+      col: { value: '' },
+      row: { value: '' },
+      hideOn: { value: [] },
+      phoneOrder: { value: '' },
+      phoneHeight: { value: '' },
+      width: { value: 3 },
+      height: { value: 2 },
+      region: { value: 'main' },
+      topic: { value: '' },
+      tag: { value: '' },
+      persist: { value: '' },
+      // and these are yours
+      label: { value: '__label__' },
+      uiIcon: { value: '' },
+      unit: { value: '' },
+      min: { value: 0 },
+      max: { value: 100 },
+      step: { value: 1 },
+    },
+    inputs: 1,
+    outputs: 1,
+    icon: 'font-awesome/fa-puzzle-piece',
+    paletteLabel: '__name__',
+    label: function () {
+      return this.name || this.label || '__name__';
+    },
+    oneditprepare: function () {
+      // fills <div data-tessera-rows>: tag, region, size, phone and name
+      window.TesseraEditor.commonRows(this);
+      window.TesseraEditor.iconField('node-input-uiIcon');
+    },
+  });
+</script>
+
+<script type="text/html" data-template-name="__type__">
+  <div class="form-row"><label for="node-input-page">Page</label><input type="text" id="node-input-page" /></div>
+  <div class="form-row"><label for="node-input-label">Label</label><input type="text" id="node-input-label" /></div>
+  <div class="form-row">
+    <label for="node-input-uiIcon">Icon</label><input type="text" id="node-input-uiIcon" style="width:200px" />
+  </div>
+  <div class="form-row">
+    <label for="node-input-unit">Unit</label><input type="text" id="node-input-unit" style="width:100px" />
+  </div>
+  <div class="form-row">
+    <label for="node-input-min">Range</label><input type="number" id="node-input-min" style="width:80px" /> to
+    <input type="number" id="node-input-max" style="width:80px" /> step
+    <input type="number" id="node-input-step" style="width:70px" />
+  </div>
+  <div class="form-row"><label for="node-input-topic">Topic</label><input type="text" id="node-input-topic" /></div>
+  <div data-tessera-rows></div>
+</script>
+
+<script type="text/html" data-help-name="__type__">
+  <p>A number with buttons to change it, for a Tessera dashboard.</p>
+  <h3>Inputs</h3>
+  <dl class="message-properties">
+    <dt>payload <span class="property-type">number</span></dt>
+    <dd>The value shown.</dd>
+  </dl>
+  <h3>Outputs</h3>
+  <dl class="message-properties">
+    <dt>payload <span class="property-type">number</span></dt>
+    <dd>The value after a button is pressed.</dd>
+  </dl>
+</script>
