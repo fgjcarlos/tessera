@@ -96,6 +96,9 @@ Servidor → cliente
   sin `v=2` es una pestaña abierta antes de la actualización, con un bundle que no conoce `sample`: para no
   congelarle los `stat`, el runtime le sigue enviando su `state` completo en cada valor (como antes) y el
   `state` de cada ventana de `coalesce`. Es temporal (una versión): se elimina cuando no queden clientes v1.
+- Compresión (#431): el hub ofrece `permessage-deflate` y comprime solo los mensajes de 1 KB o más (`init`, `page`), sin
+  conservar el contexto entre mensajes; los valores en vivo viajan tal cual. Se negocia en el handshake, así que el JSON del
+  protocolo no cambia y un cliente que no lo ofrece lo recibe sin comprimir. `tessera: { compress: false }` lo apaga.
 - Latido y conexión caída (#243). Un corte de red sin cierre (Wi-Fi apagado, cable fuera) deja un TCP a medias: el
   navegador no dispara `close`, así que el indicador seguía en *Live* con los valores congelados. Dos vigilantes:
   **cliente**: el navegador no ve los frames ping, así que vigila `{t:"hb"}` (y cualquier otro mensaje); con

@@ -5,10 +5,10 @@
 const { test, expect } = require('@playwright/test');
 const { useFlow } = require('../helpers');
 
-const { original } = useFlow(test);
+const { original } = useFlow(test, { each: true }); // a fresh deploy: the slider is at 0 whatever ran before
 
 test.beforeEach(async ({ request }) => {
-  expect((await request.post('/inject/e2e_rt_reset')).ok()).toBe(true); // switch off, slider 0
+  expect((await request.post('/inject/e2e_rt_reset')).ok()).toBe(true); // forget what the flow remembered
 });
 
 test('a stale init held back, then the echo of a local change: the widget ends on the new value', async ({

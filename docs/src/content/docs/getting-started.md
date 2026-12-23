@@ -52,6 +52,14 @@ A screen nobody touches keeps running the version of the dashboard it loaded. Wh
 
 The status next to the title (**Live**, **Connecting**, **Reconnecting**) follows the real link. When the connection closes cleanly (Node-RED stops or restarts) **Reconnecting** appears at once. When the network just disappears (Wi-Fi off, a cable pulled, a tablet out of range), the browser does not notice by itself, so the runtime sends a small heartbeat (10 bytes) to every browser every 5 seconds and the dashboard shows **Reconnecting** after **15 seconds** without anything from the server. It then drops that connection and reconnects on its own, with the current values, when the network is back; a cut shorter than that shows nothing. A tab that was hidden or asleep gets a fresh 15 seconds when you come back to it. The reply to a page switch is a single large message, so it gets 30 seconds; on a link slower than about 10 KB/s a page switch can still cost one reconnect (it recovers by itself). The runtime, for its part, frees a browser that stays silent for 30 seconds (one that is still receiving data does not count as silent). A tab opened before upgrading to the first version with this feature does not watch the connection: reload it once.
 
+### Compression
+
+Scripts, styles and data travel compressed. On the live connection only messages of 1 KB or more are: what a page needs when it opens or when you switch to it (a page with many charts goes from about 270 KB to 75 KB). Live values are too small to gain anything and go as they are. On a server short of CPU with many screens on a fast network, or behind a proxy that has trouble with compressed WebSockets, turn it off for the live connection in Node-RED's `settings.js` and restart Node-RED:
+
+```js
+tessera: { compress: false },
+```
+
 ## Your first dashboard
 
 1. Drag a **stat** node onto the workspace and open it.

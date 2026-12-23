@@ -6,8 +6,8 @@
 // 2000 points), the last also as a browser with one page shown (per-page subscriptions, #204). For each flow:
 // the `init` a new browser gets right after load and after `seconds` (default 60) of the flow's own injects,
 // plus the bytes per second one idle browser receives meanwhile.
-// Raw = JSON text as sent; gzip = what permessage-deflate would send, but the hub does not enable it
-// (nodes/lib/hub.js: `new WebSocketServer({ noServer: true })`, ws default off).
+// Raw = JSON text as sent; gzip = about what travels: the hub deflates messages of 1 KB or more
+// (#431, `deflate` in nodes/lib/hub.js) for the browsers that offer it, all of them today.
 // Simulation limits: see ui/scripts/ws-harness.cjs. The flows use Math.random, so +-2 % between runs.
 import fs from 'node:fs';
 import path from 'node:path';

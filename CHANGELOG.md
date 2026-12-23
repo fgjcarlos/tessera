@@ -13,6 +13,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 ### Changed
 
 - **A dashboard downloads about half of what it did** (the demo, 540 KB → 271 KB). The server now sends its scripts, styles, icons and JSON gzipped: until now they travelled at full size unless a proxy compressed them. Files whose name carries a hash are cached for good and icons for a day, so opening the dashboard again asks the server for almost nothing.
+- **Pages with many charts open with about a quarter of the data** (#431): the live connection compresses messages of 1 KB or more, such as what a page gets when it opens (274 → 74 KB with 3 full charts per page). Live values are sent as before. `tessera: { compress: false }` in `settings.js` turns it off. See [Compression](https://fgjcarlos.github.io/tessera/getting-started/#compression).
 - The fixed part of a dashboard, what every page downloads before its widgets, is 11 % smaller (49.8 → 44.2 KB). Notifications, the styles of synoptics and equipment and the builder's animation are now fetched only where they are used.
 - When the CSV export of the alarm list fails, its button looks and reads as in the other widgets.
 - The builder's dialog that confirms a delete keeps the keyboard inside it and, when it closes, gives the focus back to where it was, like the other dialogs.

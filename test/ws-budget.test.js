@@ -1,7 +1,7 @@
 'use strict';
 // WebSocket payload budget (issue #201): the `init` every new browser (and every browser, after each deploy)
-// receives, built through the real hub snapshot. Sizes are raw JSON bytes: the hub does not enable
-// permessage-deflate. Re-measure with `npm run ws-size`; a budget is the measured size + 20 %, rounded.
+// receives, built through the real hub snapshot. Sizes are raw JSON bytes, what the
+// hub builds and the browser parses; on the wire they are about a quarter (#431, test/ws-compression.test.js). Re-measure with `npm run ws-size`; a budget is the measured size + 20 %, rounded.
 // Going over means `init` grew: check what the change added to a widget's def or state before raising it.
 const { test, afterEach } = require('node:test');
 const assert = require('node:assert/strict');
