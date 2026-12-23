@@ -6,6 +6,8 @@
   // Shared helpers live in the core set's file (tessera.html).
   const iconField = (id) => window.TesseraEditor.iconField(id);
   const commonRows = (node, opts) => window.TesseraEditor.commonRows(node, opts);
+  const tr = (s, values) => window.TesseraEditor.tr(s, values); // a text in the editor's language
+  const trDom = (el) => window.TesseraEditor.trDom(el); // the same for what a dialog builds
 
   RED.nodes.registerType('tessera-dropdown', {
     category: 'tessera',
@@ -52,9 +54,9 @@
       $('#node-input-options-list').css('min-height', '140px').editableList({
         sortable: true,
         removable: true,
-        addButton: 'option',
-        header: $('<div style="display:flex; gap:6px; padding:4px 8px 4px 28px; font-size:11px; opacity:.7">')
-          .append('<span style="width:42%">label</span><span>value (sent as msg.payload)</span>'),
+        addButton: tr('option'),
+        header: trDom($('<div style="display:flex; gap:6px; padding:4px 8px 4px 28px; font-size:11px; opacity:.7">')
+          .append('<span style="width:42%">label</span><span>value (sent as msg.payload)</span>')),
         addItem: function (row, i, o) {
           o = o || {};
           var wrap = $('<div style="display:flex; gap:6px; align-items:center">').appendTo(row);
@@ -63,6 +65,7 @@
           v.typedInput({ default: 'str', types: ['str', 'num', 'bool'] });
           v.typedInput('type', o.type || (typeof o.value === 'number' ? 'num' : typeof o.value === 'boolean' ? 'bool' : 'str'));
           v.typedInput('value', o.value === undefined ? '' : String(o.value));
+          trDom(row);
         },
       });
       (this.options || []).forEach(function (o) { $('#node-input-options-list').editableList('addItem', o); });
@@ -216,12 +219,12 @@
     label: function () {
       return this.name || this.label || 'date / time';
     },
-    outputLabels: ['picked date or time'],
+    outputLabels: () => tr('picked date or time'),
     oneditprepare: function () {
       commonRows(this);
       iconField('node-input-uiIcon');
       $('#node-input-mode').on('change', function () {
-        var ph = this.value === 'time' ? 'HH:MM' : 'YYYY-MM-DD';
+        var ph = tr(this.value === 'time' ? 'HH:MM' : 'YYYY-MM-DD');
         $('#node-input-min, #node-input-max').attr('placeholder', ph);
       }).trigger('change');
     },
@@ -263,7 +266,7 @@
     label: function () {
       return this.name || this.label || 'form';
     },
-    outputLabels: ['submitted values'],
+    outputLabels: () => tr('submitted values'),
     oneditprepare: function () {
       commonRows(this);
       iconField('node-input-uiIcon');
@@ -275,9 +278,9 @@
       $('#node-input-fields-list').css('min-height', '150px').editableList({
         sortable: true,
         removable: true,
-        addButton: 'field',
-        header: $('<div style="display:flex; gap:6px; padding:4px 8px 4px 28px; font-size:11px; opacity:.7">')
-          .append('<span style="width:20%">key (in msg.payload)</span><span style="width:24%">label</span><span style="width:14%">type</span><span>details</span>'),
+        addButton: tr('field'),
+        header: trDom($('<div style="display:flex; gap:6px; padding:4px 8px 4px 28px; font-size:11px; opacity:.7">')
+          .append('<span style="width:20%">key (in msg.payload)</span><span style="width:24%">label</span><span style="width:14%">type</span><span>details</span>')),
         addItem: function (row, i, f) {
           f = f || { type: 'text' };
           var wrap = $('<div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap">').appendTo(row);
@@ -298,10 +301,11 @@
             min.toggle(type === 'number');
             max.toggle(type === 'number');
             req.toggle(type !== 'toggle');
-            dflt.attr('placeholder', type === 'toggle' ? 'default: true / false' : type === 'date' ? 'default: YYYY-MM-DD' : 'default');
+            dflt.attr('placeholder', tr(type === 'toggle' ? 'default: true / false' : type === 'date' ? 'default: YYYY-MM-DD' : 'default'));
           };
           t.on('change', sync);
           sync();
+          trDom(row);
         },
       });
       (this.fields || []).forEach(function (f) { $('#node-input-fields-list').editableList('addItem', f); });

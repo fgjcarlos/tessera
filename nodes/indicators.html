@@ -6,6 +6,8 @@
   // Shared helpers live in the core set's file (tessera.html).
   const iconField = (id) => window.TesseraEditor.iconField(id);
   const commonRows = (node, opts) => window.TesseraEditor.commonRows(node, opts);
+  const tr = (s, values) => window.TesseraEditor.tr(s, values); // a text in the editor's language
+  const trDom = (el) => window.TesseraEditor.trDom(el); // the same for what a dialog builds
 
   RED.nodes.registerType('tessera-stat', {
     category: 'tessera',
@@ -135,9 +137,9 @@
       $('#node-input-states-list').css('min-height', '120px').editableList({
         sortable: true,
         removable: true,
-        addButton: 'state',
-        header: $('<div style="display:flex; gap:6px; padding:4px 8px 4px 28px; font-size:11px; opacity:.7">')
-          .append('<span style="width:22%">value</span><span style="width:26%">label</span><span style="width:20%">color</span><span style="width:18%">icon</span><span>blink</span>'),
+        addButton: tr('state'),
+        header: trDom($('<div style="display:flex; gap:6px; padding:4px 8px 4px 28px; font-size:11px; opacity:.7">')
+          .append('<span style="width:22%">value</span><span style="width:26%">label</span><span style="width:20%">color</span><span style="width:18%">icon</span><span>blink</span>')),
         addItem: function (row, i, s) {
           s = s || {};
           var wrap = $('<div style="display:flex; gap:6px; align-items:center">').appendTo(row);
@@ -148,6 +150,7 @@
           sel.val(s.color || 'neutral');
           $('<input type="text" class="st-icon" placeholder="icon" style="width:18%">').val(s.icon || '').appendTo(wrap);
           $('<input type="checkbox" class="st-blink" style="width:auto; margin:0">').prop('checked', !!s.blink).appendTo(wrap);
+          trDom(row);
         },
       });
       (this.states || []).forEach(function (s) { $('#node-input-states-list').editableList('addItem', s); });

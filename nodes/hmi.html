@@ -5,6 +5,8 @@
   // the Node-RED Flow Library parses this file statically to list the nodes.
   // Shared helpers live in the core set's file (tessera.html).
   const commonRows = (node, opts) => window.TesseraEditor.commonRows(node, opts);
+  const tr = (s, values) => window.TesseraEditor.tr(s, values); // a text in the editor's language
+  const trDom = (el) => window.TesseraEditor.trDom(el); // the same for what a dialog builds
   // Alarm source (#332), as the alarm list's Source: the alarm rules nodes of the editor; an id that no longer exists
   // stays selectable, so it is not lost
   const alarmSource = (node) => {
@@ -13,9 +15,9 @@
     RED.nodes.eachNode((n) => {
       if (n.type !== 'tessera-alarm-rules') return;
       if (n.id === node.source) found = true;
-      select.append($('<option>').val(n.id).text(n.name || 'alarm rules (' + n.id + ')'));
+      select.append($('<option>').val(n.id).text(n.name || tr('alarm rules ({id})', { id: n.id })));
     });
-    if (node.source && !found) select.append($('<option>').val(node.source).text('missing node (' + node.source + ')'));
+    if (node.source && !found) select.append($('<option>').val(node.source).text(tr('missing node ({id})', { id: node.source })));
     select.val(node.source || '');
   };
   RED.nodes.registerType('tessera-synoptic', {
@@ -71,7 +73,7 @@
         try {
           diagram = JSON.parse(node.editor.getValue());
         } catch (err) {
-          return show('Invalid JSON: ' + err.message, true);
+          return show(tr('Invalid JSON: {error}', { error: err.message }), true);
         }
         $.ajax({
           url: 'tessera/synoptic/check',
@@ -80,9 +82,9 @@
           data: JSON.stringify({ diagram: diagram }),
         }).done(function (r) {
           if (mine !== seq) return;
-          show(r.error || r.items + ' items, ' + r.tags + ' tags, ' + Math.ceil(r.bytes / 1024) + ' of 256 KB', !!r.error);
+          show(r.error || tr('{n} items, {tags} tags, {size} of 256 KB', { n: r.items, tags: r.tags, size: Math.ceil(r.bytes / 1024) }), !!r.error);
         }).fail(function () {
-          if (mine === seq) show('Could not check the diagram', true);
+          if (mine === seq) show(tr('Could not check the diagram'), true);
         });
       };
       node.editor.getSession().on('change', function () {
@@ -96,7 +98,7 @@
       try {
         this.diagram = JSON.parse(this.editor.getValue());
       } catch (err) {
-        RED.notify('Synoptic: the diagram is not valid JSON, the previous one was kept', 'error');
+        RED.notify(tr('Synoptic: the diagram is not valid JSON, the previous one was kept'), 'error');
       }
       this.editor.destroy();
       delete this.editor;
@@ -167,10 +169,10 @@
       const groups = {}; // General first, then Aquaculture: the template table is in that order
       Object.keys(E.KINDS).forEach(function (k) {
         const g = E.KINDS[k].group;
-        groups[g] = groups[g] || $('<optgroup>').attr('label', g).appendTo($kind);
-        groups[g].append($('<option>').val(k).text(E.KINDS[k].label));
+        groups[g] = groups[g] || $('<optgroup>').attr('label', tr(g)).appendTo($kind);
+        groups[g].append($('<option>').val(k).text(tr(E.KINDS[k].label)));
       });
-      Object.keys(E.SYMBOLS).forEach(function (s) { $symbol.append($('<option>').val(s).text(E.SYMBOLS[s])); });
+      Object.keys(E.SYMBOLS).forEach(function (s) { $symbol.append($('<option>').val(s).text(tr(E.SYMBOLS[s]))); });
       $kind.val(E.KINDS[node.kind] ? node.kind : 'tank');
       $symbol.val(E.SYMBOLS[node.symbol] ? node.symbol : E.KINDS[$kind.val()].symbol);
       // a row is a signal definition as `resolve` gives it; the primary one carries role main, so the choice survives editing
@@ -204,15 +206,15 @@
         rows.forEach(function (r) {
           const own = String(typed[r.key] || '').trim();
           const derived = prefix() ? prefix() + '/' + r.key : '';
-          $('#node-input-sigtag-' + r.key).attr('placeholder', derived || 'not bound');
-          $('#node-input-sighint-' + r.key).text(own || derived ? '' : 'not bound');
+          $('#node-input-sigtag-' + r.key).attr('placeholder', derived || tr('not bound'));
+          $('#node-input-sighint-' + r.key).text(own || derived ? '' : tr('not bound'));
           $('#node-input-signame-' + r.key).css('border-color', /^[A-Za-z][A-Za-z0-9_-]{0,31}$/.test(r.key) && keys.indexOf(r.key) === keys.lastIndexOf(r.key) ? '' : 'var(--red-ui-text-color-error,#c00)');
         });
       };
       const draw = function () {
         const $t = $('#node-input-signal-rows').empty();
         const $head = $('<tr>');
-        ['', 'Name', 'Label', 'Unit', 'Type', 'Min / off text', 'Max / on text', 'LL / fault', 'L', 'H', 'HH', 'Role', 'Tag'].forEach(function (h) { $head.append($('<th style="font-weight:normal;text-align:left;padding:0 4px">').text(h)); });
+        ['', 'Name', 'Label', 'Unit', 'Type', 'Min / off text', 'Max / on text', 'LL / fault', 'L', 'H', 'HH', 'Role', 'Tag'].forEach(function (h) { $head.append($('<th style="font-weight:normal;text-align:left;padding:0 4px">').text(tr(h))); });
         $t.append($head);
         const txt = function (r, i) {
           return $('<input type="text" style="width:64px">').val(r.texts[i]).on('input', function () { r.texts[i] = $(this).val(); });
@@ -227,8 +229,8 @@
         rows.forEach(function (r, i) {
           const $tr = $('<tr>');
           const td = function () { const $c = $('<td style="padding:2px 4px;white-space:nowrap">'); $c.append.apply($c, arguments); return $tr.append($c); };
-          const move = function (d) { return $('<button type="button" class="red-ui-button red-ui-button-small">').text(d < 0 ? '↑' : '↓').attr('aria-label', (d < 0 ? 'Move up ' : 'Move down ') + r.key).prop('disabled', i + d < 0 || i + d >= rows.length).on('click', function () { rows.splice(i + d, 0, rows.splice(i, 1)[0]); draw(); }); };
-          td(move(-1), move(1), $('<button type="button" class="red-ui-button red-ui-button-small">').text('×').attr('aria-label', 'Remove ' + r.key).on('click', function () { rows.splice(i, 1); draw(); }));
+          const move = function (d) { return $('<button type="button" class="red-ui-button red-ui-button-small">').text(d < 0 ? '↑' : '↓').attr('aria-label', tr(d < 0 ? 'Move up {name}' : 'Move down {name}', { name: r.key })).prop('disabled', i + d < 0 || i + d >= rows.length).on('click', function () { rows.splice(i + d, 0, rows.splice(i, 1)[0]); draw(); }); };
+          td(move(-1), move(1), $('<button type="button" class="red-ui-button red-ui-button-small">').text('×').attr('aria-label', tr('Remove {name}', { name: r.key })).on('click', function () { rows.splice(i, 1); draw(); }));
           td(edit(r, 'key', '90px', false, r.key).attr('id', 'node-input-signame-' + r.key).on('input', function () {
             const old = $(this).data('was') || r.key;
             if (old !== r.key) { typed[r.key] = typed[old]; delete typed[old]; $('#node-input-sigtag-' + old).attr('id', 'node-input-sigtag-' + r.key); $('#node-input-sighint-' + old).attr('id', 'node-input-sighint-' + r.key); $(this).attr('id', 'node-input-signame-' + r.key).data('was', r.key); }
@@ -252,7 +254,7 @@
           }
           td($('<select title="main: the big reading; command: Start and Stop act on it">').append($('<option value="">').text('—')).append($('<option>').val(r.bool ? 'command' : 'main').text(r.bool ? 'command' : 'main')).val(r.role || '').on('change', function () { r.role = $(this).val(); }));
           td($('<input type="text" style="width:170px">').attr('id', 'node-input-sigtag-' + r.key).val(typed[r.key] || '').on('input change', function () { typed[r.key] = $(this).val(); mark(); }), $('<span style="margin-left:6px;color:var(--red-ui-text-color-error,#c00)">').attr('id', 'node-input-sighint-' + r.key));
-          $t.append($tr);
+          $t.append(trDom($tr));
           window.TesseraEditor.tagField('node-input-sigtag-' + r.key);
         });
         mark();
@@ -260,7 +262,7 @@
       // A template fills the symbol and the signals; edits made to the table are not lost without asking
       $kind.on('change', function () {
         const edited = !same(rows, expand(was)) || $symbol.val() !== E.KINDS[was].symbol;
-        if (edited && !window.confirm('Replace the symbol and the signals you edited with the template?')) return $kind.val(was);
+        if (edited && !window.confirm(tr('Replace the symbol and the signals you edited with the template?'))) return $kind.val(was);
         was = $kind.val();
         rows = expand(was);
         $symbol.val(E.KINDS[was].symbol);

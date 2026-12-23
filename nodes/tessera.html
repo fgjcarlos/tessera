@@ -7,10 +7,88 @@
   // Each type is registered with a literal name and an inline definition:
   // the Node-RED Flow Library parses this file statically to list the nodes.
 
+  // The editor's language (#98): the English text is the key. The translations are the message catalog of this node set
+  // (locales/<lang>/tessera.json), which Node-RED loads before the nodes; an editor in another language shows the English.
+  const TEXTS = (() => {
+    try {
+      return window.i18next.getResourceBundle(RED.i18n.lang(), '@fgjcarlos/node-red-tessera/tessera') || {};
+    } catch (e) {
+      return {};
+    }
+  })();
+  function tr(s, values) {
+    const text = Object.prototype.hasOwnProperty.call(TEXTS, s) ? TEXTS[s] : s;
+    return values ? text.replace(/\{(\w+)\}/g, (m, k) => (k in values ? values[k] : m)) : text;
+  }
+  // What comes made in English, from the runtime or a check it shares with this editor: the ones with a value in them.
+  const PATTERNS = [
+    'a second rule {id}',
+    'a second row for {tag}',
+    'slot {n} has no name',
+    'slot {n} has no valid days',
+    'slot {n} has an invalid time',
+    'slot "{b}" overlaps "{a}"',
+    'exception {n} has an invalid date',
+    'exception {n} has an invalid time',
+    'Tag "{tag}" has never received a value.',
+    'Tag "{tag}" is stale: it stopped updating.',
+    'Chart holds {n} points, its maxPoints: the oldest are being dropped.',
+    'State timeline holds {n} changes, its maxChanges: the oldest are being dropped.',
+    'Browser {id} repaints slowly: p95 lag {n} ms.',
+    'Browser {id} runs {build}, not the build served now ({now}).',
+    '{name} shows nothing until a message or a tag arrives: it has no tag and nothing is wired to it.',
+    '{name} sends its events nowhere: nothing is wired to its output.',
+  ];
+  let matchers;
+  function say(s) {
+    matchers = matchers || PATTERNS.map((p) => new RegExp('^' + p.replace(/[().]/g, '\\$&').replace(/\{(\w+)\}/g, '(?<$1>.+)') + '$'));
+    const i = matchers.findIndex((re) => re.test(s));
+    return i < 0 ? tr(s) : tr(PATTERNS[i], matchers[i].exec(s).groups);
+  }
+  // Translates what `el` (an element, a fragment or a jQuery object) shows: its texts, hints and names. A tip is one text with
+  // its marks, everything else goes text by text. Only for the interface: call it before the author's own texts are in.
+  const TIPS = '.form-tips, .tessera-hint';
+  function trDom(el) {
+    const flat = (x) => x.replace(/\s+/g, ' ').trim();
+    const walk = (n) => {
+      if (n.nodeType === 3) {
+        const s = flat(n.data);
+        if (s && tr(s) !== s) n.data = n.data.replace(/\S[^]*\S|\S/, () => tr(s));
+        return;
+      }
+      if (n.nodeType === 1) {
+        ['title', 'placeholder', 'aria-label'].forEach((a) => { if (n.getAttribute(a)) n.setAttribute(a, tr(n.getAttribute(a))); });
+        if (n.matches(TIPS)) {
+          const s = flat(n.innerHTML);
+          if (tr(s) !== s) n.innerHTML = tr(s);
+          return;
+        }
+      }
+      Array.from(n.childNodes).forEach(walk);
+    };
+    if (Object.keys(TEXTS).length) (el.nodeType ? [el] : el.toArray()).forEach(walk);
+    return el;
+  }
+  // The dialogs: Node-RED copies a node's template when it opens one, so the templates are translated once, when their sets
+  // are in the page (this one's come after this script, the others' may come before or later).
+  function trTemplates() {
+    $('script[data-template-name^="tessera-"]:not([data-lang])').each(function () {
+      const box = document.createElement('template');
+      box.innerHTML = this.textContent;
+      trDom(box.content);
+      this.textContent = box.innerHTML;
+      this.setAttribute('data-lang', RED.i18n.lang());
+    });
+  }
+  if (Object.keys(TEXTS).length) {
+    let later;
+    RED.events.on('registry:node-type-added', () => { clearTimeout(later); later = setTimeout(trTemplates, 0); });
+  }
+
   // Icon picker: free text with autocomplete over the Lucide names + preview.
   let iconList;
   function iconField(id) {
-    const $in = $('#' + id).attr('list', 'tessera-icons').attr('placeholder', 'e.g. play, power, thermometer');
+    const $in = $('#' + id).attr('list', 'tessera-icons').attr('placeholder', tr('e.g. play, power, thermometer'));
     const $pv = $('<img style="width:20px;height:20px;margin-left:8px;vertical-align:middle;opacity:.8">').insertAfter($in);
     const show = () => {
       const v = ($in.val() || '').trim();
@@ -93,7 +171,7 @@
   // /shared:rules
   // Tag field (#158) helper. One suggestion row: the tag name on the left, "type · quality" on the right.
   function tagRow(t) {
-    const info = (t.type ? t.type + ' \u00b7 ' : '') + t.quality;
+    const info = (t.type ? tr(t.type) + ' \u00b7 ' : '') + tr(t.quality);
     return $('<div style="display:flex;justify-content:space-between;gap:12px">').append(
       $('<span>').text(t.name),
       $('<span style="opacity:.6">').text(info),
@@ -105,7 +183,7 @@
   // GET tessera/tags?q=&offset=&limit= is bounded and read-only. Keys: up/down move, Enter picks, Escape closes.
   function tagField(id) {
     const PAGE = 50;
-    const $in = $('#' + id).attr({ placeholder: 'e.g. PLC1/P101_Run', autocomplete: 'off', role: 'combobox', 'aria-autocomplete': 'list' });
+    const $in = $('#' + id).attr({ placeholder: tr('e.g. PLC1/P101_Run'), autocomplete: 'off', role: 'combobox', 'aria-autocomplete': 'list' });
     let $menu = null; // the open dropdown (in the body, so no dialog clips it)
     let items = [], next = 0, total = 0, hot = -1, busy = false, note = '';
     let query = '', seq = 0, timer; // seq: the newest request wins, an answer to an older one is dropped
@@ -117,7 +195,7 @@
     }
     function status() {
       $menu.children('[data-note]').remove();
-      const text = busy ? 'Loading…' : items.length ? '' : note || 'No tags';
+      const text = busy ? tr('Loading…') : items.length ? '' : note || tr('No tags');
       if (text) $menu.append($('<div data-note style="padding:4px 12px;opacity:.6">').text(text));
     }
     function load(offset) {
@@ -143,7 +221,7 @@
       }).fail(function () {
         if (mine !== seq || !$menu) return;
         busy = false;
-        note = 'Could not load tags';
+        note = tr('Could not load tags');
         status();
       });
     }
@@ -222,7 +300,7 @@
     const hasPersist = 'persist' in node._def.defaults;
     const hasCard = 'card' in node._def.defaults;
     const choices = (first, list) => ['<option value="">' + first + '</option>'].concat(list.map((v) => '<option value="' + v + '">' + v + '</option>')).join('');
-    $('#dialog-form [data-tessera-rows]').replaceWith(
+    $('#dialog-form [data-tessera-rows]').replaceWith(trDom($(
       (hasTag ? '<div class="form-row"><label for="node-input-tag">Tag</label><input type="text" id="node-input-tag" style="width:70%"></div>' : '') +
       (hasPersist ? '<div class="form-row"><label for="node-input-persist">Keep last value after restart</label><select id="node-input-persist" style="width:180px"><option value="">Default (dashboard)</option><option value="yes">Keep</option><option value="no">Don\'t keep</option></select></div>' : '') +
       '<div class="form-row"><label for="node-input-region">Region</label><select id="node-input-region" style="width:180px">' + regions + '</select></div>' +
@@ -230,7 +308,7 @@
       '<div class="form-row"><label>Phone</label>Hide on <select multiple size="' + DEVICES.length + '" id="node-input-hideOn" style="width:90px;vertical-align:middle" title="Ctrl/Cmd-click to pick both">' + devices + '</select> &nbsp; Order <input type="number" id="node-input-phoneOrder" style="width:70px" min="' + LIMITS.phoneOrder[0] + '" title="position on phones (empty: reading order)"> Rows <input type="number" id="node-input-phoneHeight" style="width:70px" min="' + LIMITS.phoneHeight[0] + '" title="height on phones (empty: same as desktop)"></div>' +
       (hasCard ? '<div class="form-row"><label for="node-input-card">Card</label><select id="node-input-card" style="width:180px">' + choices('Default (dashboard)', CARDS) + '</select> &nbsp; Color <select id="node-input-cardColor" aria-label="Card color" style="width:130px">' + choices('default', CARD_COLORS) + '</select></div>' : '') +
       (opts.name === false ? '' : '<div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>')
-    );
+    )));
     if (hasTag) tagField('node-input-tag');
     COMMON_KEYS.concat(hasTag ? ['tag'] : [], hasPersist ? ['persist'] : [], hasCard ? ['card', 'cardColor'] : []).forEach((k) => {
       const $f = $('#node-input-' + k).val(node[k] == null ? '' : node[k]);
@@ -862,7 +940,7 @@
     });
     return { others: others, winner: winner };
   }
-  window.TesseraEditor = { basePath: basePath, sharedPath: sharedPath, iconField: iconField, tagField: tagField, commonRows: commonRows, rules: { WIDGET_TYPE: WIDGET_TYPE, REGIONS: REGIONS, NAV_STYLES: NAV_STYLES, cleanNav: cleanNav, DEVICES: DEVICES, cleanHideOn: cleanHideOn, LIMITS: LIMITS, clamp: clamp, cellIn: cellIn, cleanLang: cleanLang }, equipment: { KINDS: KINDS, SYMBOLS: SYMBOLS, resolve: resolve }, schedule: { clean: clean, zoneOk: zoneOk, yearly: yearly } };
+  window.TesseraEditor = { basePath: basePath, sharedPath: sharedPath, iconField: iconField, tagField: tagField, commonRows: commonRows, tr: tr, trDom: trDom, say: say, rules: { WIDGET_TYPE: WIDGET_TYPE, REGIONS: REGIONS, NAV_STYLES: NAV_STYLES, cleanNav: cleanNav, DEVICES: DEVICES, cleanHideOn: cleanHideOn, LIMITS: LIMITS, clamp: clamp, cellIn: cellIn, cleanLang: cleanLang }, equipment: { KINDS: KINDS, SYMBOLS: SYMBOLS, resolve: resolve }, schedule: { clean: clean, zoneOk: zoneOk, yearly: yearly } };
 
   RED.nodes.registerType('tessera-base', {
     category: 'config',
@@ -932,7 +1010,7 @@
         const raw = $('#node-config-input-path').val();
         const shared = sharedPath(raw, node.id);
         $('#node-config-path-clash').toggle(shared.others.length > 0).text(shared.others.length
-          ? 'Shares /' + basePath(raw) + ' with ' + shared.others.map((n) => n.title || 'tessera').join(', ') + ': their pages appear together in one dashboard, and the settings (title, theme, grid, branding) of "' + (shared.winner.title || 'tessera') + '" apply. Use a different path for a separate dashboard.'
+          ? tr('Shares /{path} with {others}: their pages appear together in one dashboard, and the settings (title, theme, grid, branding) of "{app}" apply. Use a different path for a separate dashboard.', { path: basePath(raw), others: shared.others.map((n) => n.title || 'tessera').join(', '), app: shared.winner.title || 'tessera' })
           : '');
       };
       $('#node-config-input-path').on('input', showClash);
@@ -1035,9 +1113,9 @@
       RED.nodes.eachNode(function (n) {
         if (n.type !== 'tessera-alarm-rules') return;
         if (n.id === this.source) found = true;
-        select.append($('<option>').val(n.id).text(n.name || 'alarm rules (' + n.id + ')'));
+        select.append($('<option>').val(n.id).text(n.name || tr('alarm rules ({id})', { id: n.id })));
       }.bind(this));
-      if (this.source && !found) select.append($('<option>').val(this.source).text('missing node (' + this.source + ')'));
+      if (this.source && !found) select.append($('<option>').val(this.source).text(tr('missing node ({id})', { id: this.source })));
       select.val(this.source || '');
       $('#node-input-source').on('change', function () { $('.tessera-audio-alarm').toggle(!!this.value); }).trigger('change');
     },
@@ -1066,13 +1144,14 @@
       $('#node-input-aliases-list').css('min-height', '60px').editableList({
         sortable: true,
         removable: true,
-        addButton: 'alias',
-        header: $('<div style="display:flex; gap:6px; padding:4px 8px 4px 28px; font-size:11px; opacity:.7">').append('<span style="width:50%">topic or payload key</span><span>tag name (after the node name)</span>'),
+        addButton: tr('alias'),
+        header: trDom($('<div style="display:flex; gap:6px; padding:4px 8px 4px 28px; font-size:11px; opacity:.7">').append('<span style="width:50%">topic or payload key</span><span>tag name (after the node name)</span>')),
         addItem: function (row, i, a) {
           a = a || {};
           const wrap = $('<div style="display:flex; gap:6px; align-items:center">').appendTo(row);
           $('<input type="text" class="alias-topic" placeholder="ns=2;s=Pump1.Run" style="width:50%">').val(a.topic || '').appendTo(wrap);
           $('<input type="text" class="alias-name" placeholder="P101_Run" style="flex:1">').val(a.name || '').appendTo(wrap);
+          trDom(row);
         },
       });
       // height 0: no fixed height on the box (editableList sets one at init and only skips it for 0)
@@ -1083,25 +1162,25 @@
       let list = (this.tagList || []).slice();
       const show = function (msg) {
         const mapped = list.filter(function (t) { return t.source; }).length;
-        $('#tessera-tags-count').data('list', list).text(list.length + (list.length === 1 ? ' tag known' : ' tags known') + (mapped ? ', ' + mapped + ' with a source' : ''));
+        $('#tessera-tags-count').data('list', list).text(tr(list.length === 1 ? '{n} tag known' : '{n} tags known', { n: list.length }) + (mapped ? ', ' + tr('{n} with a source', { n: mapped }) : ''));
         $('#tessera-tags-msg').text(msg || '');
       };
       show();
       const load = function (text) {
         $.ajax({ url: 'tessera/tags/import', method: 'POST', contentType: 'application/json', data: JSON.stringify({ text: text }) })
           .done(function (r) {
-            if (r.error) return show('Not imported: ' + r.error);
+            if (r.error) return show(tr('Not imported: {error}', { error: r.error }));
             list = r.tags;
-            const bad = r.rejected.slice(0, 5).map(function (x) { return 'row ' + x.row + ': ' + x.reason; });
-            show(r.rejected.length ? r.rejected.length + ' rows rejected (' + bad.join('; ') + (r.rejected.length > 5 ? '; …' : '') + ')' : '');
+            const bad = r.rejected.slice(0, 5).map(function (x) { return tr('row {n}: {why}', { n: x.row, why: x.reason }); });
+            show(r.rejected.length ? tr('{n} rows rejected ({list})', { n: r.rejected.length, list: bad.join('; ') + (r.rejected.length > 5 ? '; …' : '') }) : '');
           })
-          .fail(function () { show('Not imported: the request failed'); });
+          .fail(function () { show(tr('Not imported: the request failed')); });
       };
       $('#tessera-tags-import').on('click', function () { load($('#tessera-tags-text').val()); });
       $('#tessera-tags-file').on('change', function () {
         const file = this.files[0];
         if (!file) return;
-        if (file.size > 1000000) return show('Not imported: the file is larger than 1 MB');
+        if (file.size > 1000000) return show(tr('Not imported: the file is larger than 1 MB'));
         const reader = new FileReader();
         reader.onload = function () { load(String(reader.result)); };
         reader.readAsText(file);
@@ -1143,7 +1222,7 @@
     label: function () {
       return this.name || this.title || (this.kind === 'dialog' ? 'dialog' : 'notification');
     },
-    outputLabels: ['dialog answer: ok / cancel'],
+    outputLabels: () => tr('dialog answer: ok / cancel'),
     oneditprepare: function () {
       $('#node-input-kind').on('change', function () {
         $('.tessera-note-toast').toggle(this.value === 'toast');
@@ -1443,6 +1522,7 @@
   // Bump BRIDGE whenever the messages below change. The builder compares it
   // with its own: an editor tab opened before an upgrade keeps running the old
   // code until it is reloaded, and would otherwise ignore new fields silently.
+  const { tr, trDom, say } = window.TesseraEditor;
   const BRIDGE = 39;
   const WIDGETS = ['button', 'switch', 'slider', 'segmented', 'color', 'stat', 'gauge', 'chart', 'text', 'status', 'progress', 'dropdown', 'input', 'notification', 'audio', 'table', 'form', 'alarms', 'bar', 'pie', 'state-timeline', 'datetime', 'file-input', 'image', 'camera', 'embed', 'template', 'section', 'synoptic', 'equipment'].map((t) => 'tessera-' + t);
   // Extension packages (#69) register their own widget types with `tessera: true`
@@ -2531,6 +2611,8 @@
   }
   // /deploy:guard
   // versions:restore
+  // What follows an applied change: deploying, why not, or `next`.
+  const deployNote = (r, next) => (r.deploying ? tr('Deploying…') : r.blocked ? tr('Not deployed: some nodes are not properly configured (Search for invalid nodes). Fix them and deploy.') : next);
   // Plans the exact diff with the snapshot's nodes (ui/src/lib/version-restore.js) and applies it as ONE history
   // event, so Ctrl+Z undoes the whole restore, then deploys like Apply & deploy. A refused plan changes nothing.
   function restoreSnapshot(appId, snapshot, sendDeployed) {
@@ -2591,10 +2673,9 @@
     RED.nodes.dirty(true);
     RED.view.redraw(true);
     Object.assign(res, deployGuarded(sendDeployed));
-    const parts = [res.changed + ' changed', res.recreated + ' recreated', res.removed + ' removed'];
     RED.notify(
-      'Tessera: restored an earlier version (' + parts.join(', ') + ')' + (res.blocked ? '. Not deployed: some nodes are not properly configured (Search for invalid nodes). Fix them and deploy.' : '. Deploying…') +
-        (res.moved ? ' ' + res.moved + ' widget' + (res.moved > 1 ? 's' : '') + ' went to the "' + home.label + '" flow because their own flow is gone.' : ''),
+      tr('Tessera: restored an earlier version ({changed} changed, {recreated} recreated, {removed} removed).', res) + ' ' + deployNote(res) +
+        (res.moved ? ' ' + tr(res.moved === 1 ? '{n} widget went to the "{flow}" flow because its own flow is gone.' : '{n} widgets went to the "{flow}" flow because their own flow is gone.', { n: res.moved, flow: home.label }) : ''),
       res.blocked ? 'warning' : 'success'
     );
     return res;
@@ -2684,7 +2765,7 @@
       const sent = !res.rejected && m.deploy && RED.nodes.dirty() ? deployGuarded((r) => reply(Object.assign({ type: 'deployed' }, r))) : {};
       if (res.count) {
         const made = Object.keys(res.created).length;
-        RED.notify('Tessera: ' + (made ? 'created ' + made + ' schedule' + (made > 1 ? 's' : '') + ' and ' : '') + 'updated schedules' + (sent.deploying ? '. Deploying…' : sent.blocked ? '. Not deployed: some nodes are not properly configured (Search for invalid nodes). Fix them and deploy.' : '. Deploy to publish.'), sent.blocked ? 'warning' : 'success');
+        RED.notify('Tessera: ' + (made ? tr(made === 1 ? '{n} schedule created, the schedules are up to date.' : '{n} schedules created, the schedules are up to date.', { n: made }) : tr('updated schedules.')) + ' ' + deployNote(sent, tr('Deploy to publish.')), sent.blocked ? 'warning' : 'success');
       }
       reply(Object.assign(
         { type: 'schedules-applied', count: res.count, deploying: !!sent.deploying, created: res.created },
@@ -2706,12 +2787,12 @@
       const sent = !res.invalid && m.deploy && RED.nodes.dirty() ? deployGuarded((r) => reply(Object.assign({ type: 'deployed' }, r))) : {};
       if (count) {
         const parts = [];
-        if (made) parts.push('created ' + made + ' widget' + (made > 1 ? 's' : '') + ' in the "' + UI_TAB + '" flow');
-        if (res.deleted) parts.push('deleted ' + res.deleted + ' widget' + (res.deleted > 1 ? 's' : ''));
-        if (pagesMade) parts.push('added ' + pagesMade + ' page' + (pagesMade > 1 ? 's' : ''));
-        if (res.deletedPages) parts.push('removed ' + res.deletedPages + ' page' + (res.deletedPages > 1 ? 's' : ''));
-        if (!parts.length) parts.push('layout updated');
-        RED.notify('Tessera: ' + parts.join(', ') + (sent.deploying ? '. Deploying…' : sent.blocked ? '. Not deployed: some nodes are not properly configured (Search for invalid nodes). Fix them and deploy.' : made ? '. Wire them to your logic and deploy.' : '. Deploy to publish.'), sent.blocked ? 'warning' : 'success');
+        if (made) parts.push(tr(made === 1 ? 'created {n} widget in the "{flow}" flow' : 'created {n} widgets in the "{flow}" flow', { n: made, flow: UI_TAB }));
+        if (res.deleted) parts.push(tr(res.deleted === 1 ? 'deleted {n} widget' : 'deleted {n} widgets', { n: res.deleted }));
+        if (pagesMade) parts.push(tr(pagesMade === 1 ? 'added {n} page' : 'added {n} pages', { n: pagesMade }));
+        if (res.deletedPages) parts.push(tr(res.deletedPages === 1 ? 'removed {n} page' : 'removed {n} pages', { n: res.deletedPages }));
+        if (!parts.length) parts.push(tr('layout updated'));
+        RED.notify('Tessera: ' + parts.join(', ') + '. ' + deployNote(sent, made ? tr('Wire them to your logic and deploy.') : tr('Deploy to publish.')), sent.blocked ? 'warning' : 'success');
       }
       reply(Object.assign(
         { type: 'applied', count: count, deploying: !!sent.deploying, created: res.created, createdPages: res.createdPages },
@@ -2785,7 +2866,7 @@
       fixed: true,
       type: 'warning',
       buttons: [
-        { text: 'Cancel', click: () => n.close() },
+        { text: tr('Cancel'), click: () => n.close() },
         { text: okLabel, class: 'primary', click: () => { n.close(); onOk(); } },
       ],
     });
@@ -2795,15 +2876,15 @@
 
   function deletePage(page) {
     const ws = widgetsOf(page.id);
-    const title = esc(page.title || 'Page');
+    const title = esc(page.title || tr('Page'));
     confirmDialog(
-      '<p><b>Delete the page “' + title + '”' + (ws.length ? ' and its ' + ws.length + ' widget' + (ws.length > 1 ? 's' : '') : '') + '?</b></p>' +
-        '<p>Undo with Ctrl+Z. Deploy to publish.</p>',
-      'Delete',
+      '<p><b>' + tr(!ws.length ? 'Delete the page “{page}”?' : ws.length === 1 ? 'Delete the page “{page}” and its widget?' : 'Delete the page “{page}” and its {n} widgets?', { page: title, n: ws.length }) + '</b></p>' +
+        '<p>' + tr('Undo with Ctrl+Z. Deploy to publish.') + '</p>',
+      tr('Delete'),
       () => {
         const wasDirty = RED.nodes.dirty();
         commit([removeNodes(ws.concat([page]), wasDirty)], wasDirty);
-        RED.notify('Tessera: deleted the page “' + title + '”' + (ws.length ? ' and ' + ws.length + ' widget' + (ws.length > 1 ? 's' : '') : '') + '. Deploy to publish.', 'success');
+        RED.notify(tr(!ws.length ? 'Tessera: deleted the page “{page}”.' : ws.length === 1 ? 'Tessera: deleted the page “{page}” and {n} widget.' : 'Tessera: deleted the page “{page}” and {n} widgets.', { page: title, n: ws.length }) + ' ' + tr('Deploy to publish.'), 'success');
       },
     );
   }
@@ -2813,9 +2894,9 @@
     RED.nodes.eachConfig((n) => { if (n.type === 'tessera-page' && n.base === base.id && !widgetsOf(n.id).length) empty.push(n); });
     if (!empty.length) return;
     confirmDialog(
-      '<p><b>Delete ' + empty.length + ' page' + (empty.length > 1 ? 's' : '') + ' without widgets?</b></p><p>' +
-        empty.map((n) => esc(n.title || 'Page') + ' <small>/' + esc(n.path || '') + '</small>').join('<br>') + '</p><p>Undo with Ctrl+Z. Deploy to publish.</p>',
-      'Delete',
+      '<p><b>' + tr(empty.length === 1 ? 'Delete {n} page without widgets?' : 'Delete {n} pages without widgets?', { n: empty.length }) + '</b></p><p>' +
+        empty.map((n) => esc(n.title || tr('Page')) + ' <small>/' + esc(n.path || '') + '</small>').join('<br>') + '</p><p>' + tr('Undo with Ctrl+Z. Deploy to publish.') + '</p>',
+      tr('Delete'),
       () => {
         const wasDirty = RED.nodes.dirty();
         commit([removeNodes(empty, wasDirty)], wasDirty);
@@ -2871,7 +2952,7 @@
     });
     createWidgets(list, events, wasDirty);
     commit(events, wasDirty);
-    RED.notify('Tessera: copied “' + esc(page.title || 'Page') + '” with ' + list.length + ' widget' + (list.length === 1 ? '' : 's') + ' (not wired) to the “' + UI_TAB + '” flow. Deploy to publish.', 'success');
+    RED.notify(tr(list.length === 1 ? 'Tessera: copied “{page}” with {n} widget (not wired) to the “{flow}” flow.' : 'Tessera: copied “{page}” with {n} widgets (not wired) to the “{flow}” flow.', { page: esc(page.title || tr('Page')), n: list.length, flow: UI_TAB }) + ' ' + tr('Deploy to publish.'), 'success');
   }
 
   function reorderPages(ids) {
@@ -2908,48 +2989,48 @@
   }
   function auditError(status, error) {
     // Node-RED answers 401 to a user without the permission (and to an expired session)
-    return status === 401 || status === 403 ? 'You need permission to deploy (flows.write) to read the audit log, or your editor session expired: sign in again.' : error;
+    return status === 401 || status === 403 ? tr('You need permission to deploy (flows.write) to read the audit log, or your editor session expired: sign in again.') : error;
   }
   function auditSummary(r) {
     const short = (v) => (v === null || v === undefined ? '' : JSON.stringify(v));
-    if (r.kind === 'alarm') return [r.reason, r.until ? 'until ' + new Date(r.until).toLocaleString() : ''].filter(Boolean).join(' · ');
+    if (r.kind === 'alarm') return [r.reason, r.until ? tr('until {time}', { time: new Date(r.until).toLocaleString() }) : ''].filter(Boolean).join(' · ');
     if (r.action === 'changed') return Object.keys(r.after || {}).map((k) => k + ': ' + short(r.before[k]) + ' → ' + short(r.after[k])).join(', ');
     return '';
   }
   function openAudit() {
     const day = (ms) => new Date(ms).toISOString().slice(0, 10);
     RED.tray.show({
-      title: 'Tessera audit log',
+      title: tr('Tessera audit log'),
       width: 900,
-      buttons: [{ id: 'tessera-audit-close', text: 'Close', click: () => RED.tray.close() }],
+      buttons: [{ id: 'tessera-audit-close', text: tr('Close'), click: () => RED.tray.close() }],
       open: (tray) => {
         const $body = tray.find('.red-ui-tray-body');
         const $box = $('<div class="tessera-audit"></div>').appendTo($body);
         const $f = $('<form class="tessera-audit-filters"></form>').appendTo($box);
-        const field = (label, html) => $('<label></label>').text(label).append(html).appendTo($f);
+        const field = (label, html) => $('<label></label>').text(tr(label)).append(trDom($(html))).appendTo($f);
         field('From', $('<input type="date" name="from">').val(day(Date.now() - 6 * 86400000)));
         field('To', $('<input type="date" name="to">').val(day(Date.now())));
         field('User', '<input type="text" name="user" maxlength="200" placeholder="any (- for none)">');
         field('Kind', '<select name="kind"><option value="">All</option><option value="config">Dashboard changes</option><option value="alarm">Alarm actions</option></select>');
         field('Page or widget', '<input type="text" name="target" maxlength="200" placeholder="id or name">');
-        $('<button type="submit" class="red-ui-button"><i class="fa fa-search"></i> Search</button>').appendTo($f);
-        const $csv = $('<button type="button" class="red-ui-button"><i class="fa fa-download"></i> Export CSV</button>').appendTo($f);
+        trDom($('<button type="submit" class="red-ui-button"><i class="fa fa-search"></i> Search</button>')).appendTo($f);
+        const $csv = trDom($('<button type="button" class="red-ui-button"><i class="fa fa-download"></i> Export CSV</button>')).appendTo($f);
         const $status = $('<p class="tessera-audit-status"></p>').appendTo($box);
-        const $table = $('<table class="tessera-audit-table"><thead><tr><th>Time</th><th>User</th><th>Action</th><th>Node</th><th>Details</th></tr></thead><tbody></tbody></table>').appendTo($box);
-        $('<p class="tessera-hint">Dates are UTC days. The list shows the newest 500 rows; the CSV up to 100 000. <b>Page or widget</b> also finds the widgets on a page, by its id.</p>').appendTo($box);
+        const $table = trDom($('<table class="tessera-audit-table"><thead><tr><th>Time</th><th>User</th><th>Action</th><th>Node</th><th>Details</th></tr></thead><tbody></tbody></table>')).appendTo($box);
+        trDom($('<p class="tessera-hint">Dates are UTC days. The list shows the newest 500 rows; the CSV up to 100 000. <b>Page or widget</b> also finds the widgets on a page, by its id.</p>')).appendTo($box);
         const search = async () => {
-          $status.text('Loading…');
+          $status.text(tr('Loading…'));
           const r = await adminFetch(auditQuery($f, false), { method: 'GET', headers: mediaHeaders(), credentials: 'same-origin' }, 'audit log')
-            .catch((err) => ({ ok: false, error: 'the audit log request failed: ' + err.message }));
+            .catch((err) => ({ ok: false, error: tr('the audit log request failed: {error}', { error: err.message }) }));
           const $rows = $table.find('tbody').empty();
           if (!r.ok) return $status.text(auditError(r.status, r.error));
           const { enabled, rows, truncated } = r.data;
-          $status.text(!enabled ? 'The audit log is off (tessera.audit.enabled in settings.js).' : rows.length ? rows.length + (truncated ? '+ rows: showing the newest 500, export the CSV for all.' : ' row' + (rows.length === 1 ? '' : 's')) : 'Nothing matches these filters.');
+          $status.text(!enabled ? tr('The audit log is off (tessera.audit.enabled in settings.js).') : rows.length ? tr(truncated ? '{n}+ rows: showing the newest 500, export the CSV for all.' : rows.length === 1 ? '{n} row' : '{n} rows', { n: rows.length }) : tr('Nothing matches these filters.'));
           rows.forEach((row) => {
             $('<tr></tr>')
               .append($('<td></td>').text(new Date(row.time).toLocaleString()))
               .append($('<td></td>').text(row.user || (row.ip ? row.ip : '—')))
-              .append($('<td></td>').text((row.kind === 'alarm' ? 'alarm ' : '') + row.action + (row.source === 'start' ? ' (at start)' : '')))
+              .append($('<td></td>').text((row.kind === 'alarm' ? tr('alarm') + ' ' : '') + tr(row.action) + (row.source === 'start' ? ' ' + tr('(at start)') : '')))
               .append($('<td></td>').text((row.name || row.node) + (row.type ? ' · ' + String(row.type).replace(/^tessera-/, '') : '')).attr('title', row.alarm || row.node || ''))
               .append($('<td></td>').text(auditSummary(row)))
               .appendTo($rows);
@@ -2958,10 +3039,10 @@
         $f.on('submit', (e) => { e.preventDefault(); search(); });
         $csv.on('click', async () => {
           const res = await fetch(mediaUrl(auditQuery($f, true)), { headers: mediaHeaders(), credentials: 'same-origin' }).catch((err) => err);
-          if (res instanceof Error) return $status.text('the export failed: ' + res.message);
+          if (res instanceof Error) return $status.text(tr('the export failed: {error}', { error: res.message }));
           if (!res.ok) {
             const data = await res.json().catch(() => null);
-            return $status.text(auditError(res.status, (data && data.error) || 'the export failed (' + res.status + ')'));
+            return $status.text(auditError(res.status, (data && data.error) || tr('the export failed: {error}', { error: res.status })));
           }
           const name = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') || '');
           const url = URL.createObjectURL(await res.blob());
@@ -2969,7 +3050,7 @@
           a.href = url;
           a.download = name ? name[1] : 'tessera-audit.csv';
           a.click();
-          if (res.headers.get('X-Tessera-Truncated') === 'true') $status.text('The CSV holds the newest 100 000 rows only: narrow the dates to export the rest.');
+          if (res.headers.get('X-Tessera-Truncated') === 'true') $status.text(tr('The CSV holds the newest 100 000 rows only: narrow the dates to export the rest.'));
           setTimeout(() => URL.revokeObjectURL(url), 1000);
         });
         search();
@@ -3011,42 +3092,42 @@
     return Object.keys(groups).sort().map((d) => ({ dashboard: d, findings: groups[d] }));
   }
   function doctorError(status, error) {
-    return status === 401 || status === 403 ? 'You need permission to read the flows (flows.read) to run the panel doctor, or your editor session expired: sign in again.' : error;
+    return status === 401 || status === 403 ? tr('You need permission to read the flows (flows.read) to run the panel doctor, or your editor session expired: sign in again.') : error;
   }
   function openDoctor() {
     RED.tray.show({
-      title: 'Tessera panel doctor',
+      title: tr('Tessera panel doctor'),
       width: 900,
-      buttons: [{ id: 'tessera-doctor-close', text: 'Close', click: () => RED.tray.close() }],
+      buttons: [{ id: 'tessera-doctor-close', text: tr('Close'), click: () => RED.tray.close() }],
       open: (tray) => {
         const $box = $('<div class="tessera-doctor"></div>').appendTo(tray.find('.red-ui-tray-body'));
-        const $status = $('<p class="tessera-audit-status"></p>').text('Checking…').appendTo($box);
+        const $status = $('<p class="tessera-audit-status"></p>').text(tr('Checking…')).appendTo($box);
         const $list = $('<div></div>').appendTo($box);
         const reveal = (f) => {
-          if (f.widget && RED.nodes.node(f.widget)) return ['Show widget', () => RED.view.reveal(f.widget)];
-          if (f.page && RED.nodes.node(f.page)) return ['Open page', () => RED.editor.editConfig('', 'tessera-page', f.page)];
+          if (f.widget && RED.nodes.node(f.widget)) return [tr('Show widget'), () => RED.view.reveal(f.widget)];
+          if (f.page && RED.nodes.node(f.page)) return [tr('Open page'), () => RED.editor.editConfig('', 'tessera-page', f.page)];
           return null;
         };
         (async () => {
           const found = doctorEditorFindings();
           const r = await adminFetch('tessera/doctor', { method: 'GET', headers: mediaHeaders(), credentials: 'same-origin' }, 'panel doctor')
-            .catch((err) => ({ ok: false, error: 'the panel doctor request failed: ' + err.message }));
+            .catch((err) => ({ ok: false, error: tr('the panel doctor request failed: {error}', { error: err.message }) }));
           if (!r.ok) {
             $status.text(doctorError(r.status, r.error));
           } else {
             const list = (r.data && r.data.findings) || [];
             // the route already sorts its own; the editor's go after them in each dashboard
             found.unshift(...list);
-            $status.text(found.length ? found.length + ' finding' + (found.length === 1 ? '' : 's') + '.' : 'Nothing wrong found.');
+            $status.text(found.length ? tr(found.length === 1 ? '{n} finding.' : '{n} findings.', { n: found.length }) : tr('Nothing wrong found.'));
           }
-          if (!r.ok && found.length) $status.append(' Showing the editor checks only.');
-          if (RED.nodes.dirty()) $('<p class="tessera-hint"></p>').text('The flow has changes that are not deployed: the checks on tags, charts and browsers reflect the deployed flow.').appendTo($box);
+          if (!r.ok && found.length) $status.append(' ' + tr('Showing the editor checks only.'));
+          if (RED.nodes.dirty()) $('<p class="tessera-hint"></p>').text(tr('The flow has changes that are not deployed: the checks on tags, charts and browsers reflect the deployed flow.')).appendTo($box);
           doctorGroup(found).forEach((g) => {
             $('<h4 class="tessera-doctor-dashboard"></h4>').text('/' + g.dashboard).appendTo($list);
             g.findings.forEach((f) => {
               const $row = $('<div class="tessera-doctor-finding"></div>').attr('data-check', f.check).appendTo($list);
-              $('<div class="tessera-doctor-message"></div>').text(f.message).appendTo($row);
-              $('<div class="tessera-doctor-fix"></div>').text(f.fix).appendTo($row);
+              $('<div class="tessera-doctor-message"></div>').text(say(f.message)).appendTo($row);
+              $('<div class="tessera-doctor-fix"></div>').text(say(f.fix)).appendTo($row);
               const link = reveal(f);
               if (link) $('<a href="#" class="tessera-doctor-link"></a>').text(link[0]).on('click', (e) => { e.preventDefault(); RED.tray.close(link[1]); }).appendTo($row);
             });
@@ -3058,8 +3139,8 @@
 
   const $content = $('<div class="tessera-sidebar"></div>');
   function auditButton() {
-    $('<button class="red-ui-button red-ui-button-small tessera-audit-open"><i class="fa fa-history"></i> Audit log…</button>').on('click', openAudit).appendTo($content);
-    $('<button class="red-ui-button red-ui-button-small tessera-audit-open"><i class="fa fa-stethoscope"></i> Panel doctor…</button>').on('click', openDoctor).appendTo($content);
+    trDom($('<button class="red-ui-button red-ui-button-small tessera-audit-open"><i class="fa fa-history"></i> Audit log…</button>')).on('click', openAudit).appendTo($content);
+    trDom($('<button class="red-ui-button red-ui-button-small tessera-audit-open"><i class="fa fa-stethoscope"></i> Panel doctor…</button>')).on('click', openDoctor).appendTo($content);
   }
   function render() {
     $content.empty();
@@ -3068,7 +3149,7 @@
     const counts = {};
     Object.values(widgetState()).forEach((w) => { counts[w.page] = (counts[w.page] || 0) + 1; });
     if (!bases.length) {
-      $content.append('<p class="tessera-empty">No Tessera app yet. Add a widget node and create a page from its settings.</p>');
+      $content.append(trDom($('<p class="tessera-empty">No Tessera app yet. Add a widget node and create a page from its settings.</p>')));
       auditButton();
       return;
     }
@@ -3085,55 +3166,55 @@
       $('<div class="tessera-app-title"></div>').text(base.title || 'tessera').appendTo($head);
       const shared = window.TesseraEditor.sharedPath(base.path, base.id);
       if (shared.others.length) {
-        $('<span class="tessera-badge"></span>').text('shared path')
-          .attr('title', 'Shares /' + window.TesseraEditor.basePath(base.path) + ' with ' + shared.others.map((n) => n.title || 'tessera').join(', ') + ': one dashboard, with the settings of "' + (shared.winner.title || 'tessera') + '". Use a different path for a separate dashboard.')
+        $('<span class="tessera-badge"></span>').text(tr('shared path'))
+          .attr('title', tr('Shares /{path} with {others}: one dashboard, with the settings of "{app}". Use a different path for a separate dashboard.', { path: window.TesseraEditor.basePath(base.path), others: shared.others.map((n) => n.title || 'tessera').join(', '), app: shared.winner.title || 'tessera' }))
           .appendTo($head);
       }
-      $('<button class="red-ui-button red-ui-button-small" title="Dashboard actions"><i class="fa fa-ellipsis-h"></i></button>')
+      trDom($('<button class="red-ui-button red-ui-button-small" title="Dashboard actions"><i class="fa fa-ellipsis-h"></i></button>'))
         .on('click', (e) => menu(e, [
-          { label: 'Edit dashboard…', onselect: () => RED.editor.editConfig('', 'tessera-base', base.id) },
-          { label: 'Add page', onselect: () => addPage(base) },
-          { label: 'Delete empty pages' + (empty ? ' (' + empty + ')' : ''), disabled: !empty, onselect: () => deleteEmptyPages(base) },
+          { label: tr('Edit dashboard…'), onselect: () => RED.editor.editConfig('', 'tessera-base', base.id) },
+          { label: tr('Add page'), onselect: () => addPage(base) },
+          { label: tr('Delete empty pages') + (empty ? ' (' + empty + ')' : ''), disabled: !empty, onselect: () => deleteEmptyPages(base) },
         ]))
         .appendTo($head);
 
       if (!pages.length) {
-        $('<p class="tessera-empty">No pages yet: add one to edit this dashboard in the builder.</p>').appendTo($app);
-        $('<button class="red-ui-button red-ui-button-small"><i class="fa fa-plus"></i> Add page</button>').on('click', () => addPage(base)).appendTo($app);
+        trDom($('<p class="tessera-empty">No pages yet: add one to edit this dashboard in the builder.</p>')).appendTo($app);
+        trDom($('<button class="red-ui-button red-ui-button-small"><i class="fa fa-plus"></i> Add page</button>')).on('click', () => addPage(base)).appendTo($app);
       }
       const $list = $('<div class="tessera-pages"></div>').appendTo($app);
       pages.forEach((page) => {
         const n = counts[page.id] || 0;
         const $row = $('<div class="tessera-page"></div>').attr('data-id', page.id).appendTo($list);
-        if (pages.length > 1) $('<span class="tessera-grip" title="Drag to reorder"><i class="fa fa-bars"></i></span>').appendTo($row);
+        if (pages.length > 1) trDom($('<span class="tessera-grip" title="Drag to reorder"><i class="fa fa-bars"></i></span>')).appendTo($row);
         const $info = $('<div class="tessera-page-info"></div>').appendTo($row);
-        $('<span class="tessera-page-title"></span>').text(page.title || 'Page').appendTo($info);
+        $('<span class="tessera-page-title"></span>').text(page.title || tr('Page')).appendTo($info);
         const $meta = $('<span class="tessera-page-meta"></span>').appendTo($info);
-        $('<span class="tessera-page-where"></span>').text('/' + (page.path || '') + ' · ' + n + ' widget' + (n === 1 ? '' : 's')).appendTo($meta);
-        if (!n) $('<span class="tessera-badge">empty</span>').appendTo($meta);
+        $('<span class="tessera-page-where"></span>').text('/' + (page.path || '') + ' · ' + tr(n === 1 ? '{n} widget' : '{n} widgets', { n: n })).appendTo($meta);
+        if (!n) trDom($('<span class="tessera-badge">empty</span>')).appendTo($meta);
         if (paths[page.path] > 1) {
-          $('<span class="tessera-badge warn">same path</span>')
-            .attr('title', 'Another page of this dashboard uses /' + (page.path || '') + ': the dashboard can only show one of them. Change the path in Edit page.')
+          trDom($('<span class="tessera-badge warn">same path</span>'))
+            .attr('title', tr('Another page of this dashboard uses /{path}: the dashboard can only show one of them. Change the path in Edit page.', { path: page.path || '' }))
             .appendTo($meta);
         }
         const $actions = $('<div class="tessera-page-actions"></div>').appendTo($row);
-        $('<button class="red-ui-button red-ui-button-small"><i class="fa fa-th-large"></i> Edit layout</button>')
+        trDom($('<button class="red-ui-button red-ui-button-small"><i class="fa fa-th-large"></i> Edit layout</button>'))
           .on('click', () => open(base, page, true)).appendTo($actions);
-        $('<button class="red-ui-button red-ui-button-small" title="Open dashboard"><i class="fa fa-external-link"></i></button>')
+        trDom($('<button class="red-ui-button red-ui-button-small" title="Open dashboard"><i class="fa fa-external-link"></i></button>'))
           .on('click', () => open(base, page, false)).appendTo($actions);
-        $('<button class="red-ui-button red-ui-button-small" title="Open dashboard as…"><i class="fa fa-caret-down"></i></button>')
+        trDom($('<button class="red-ui-button red-ui-button-small" title="Open dashboard as…"><i class="fa fa-caret-down"></i></button>'))
           .on('click', (e) => menu(e, [
-            { label: 'Desktop', onselect: () => open(base, page, false, 'desktop') },
-            { label: 'Tablet', onselect: () => open(base, page, false, 'tablet') },
-            { label: 'Phone', onselect: () => open(base, page, false, 'phone') },
+            { label: tr('Desktop'), onselect: () => open(base, page, false, 'desktop') },
+            { label: tr('Tablet'), onselect: () => open(base, page, false, 'tablet') },
+            { label: tr('Phone'), onselect: () => open(base, page, false, 'phone') },
           ]))
           .appendTo($actions);
-        $('<button class="red-ui-button red-ui-button-small" title="Page actions"><i class="fa fa-ellipsis-h"></i></button>')
+        trDom($('<button class="red-ui-button red-ui-button-small" title="Page actions"><i class="fa fa-ellipsis-h"></i></button>'))
           .on('click', (e) => menu(e, [
-            { label: 'Edit page…', onselect: () => RED.editor.editConfig('', 'tessera-page', page.id) },
-            { label: 'Duplicate', onselect: () => duplicatePage(base, page) },
+            { label: tr('Edit page…'), onselect: () => RED.editor.editConfig('', 'tessera-page', page.id) },
+            { label: tr('Duplicate'), onselect: () => duplicatePage(base, page) },
             null,
-            { label: 'Delete' + (n ? ' with ' + n + ' widget' + (n === 1 ? '' : 's') : '') + '…', onselect: () => deletePage(page) },
+            { label: tr(!n ? 'Delete…' : n === 1 ? 'Delete with {n} widget…' : 'Delete with {n} widgets…', { n: n }), onselect: () => deletePage(page) },
           ]))
           .appendTo($actions);
       });
@@ -3146,7 +3227,7 @@
         });
       }
     });
-    $content.append('<p class="tessera-hint"><b>Edit layout</b> opens the page in the builder: drag widgets from the <b>Components</b> palette, move and resize them, change the page layout. <b>Apply</b> turns it into normal edits here (undo with Ctrl+Z); new widgets go to the <b>Tessera UI</b> flow, one group per page, ready to wire. Deploy to publish. <i class="fa fa-caret-down"></i> next to <i class="fa fa-external-link"></i> opens the dashboard as a desktop, tablet or phone preview. The <i class="fa fa-ellipsis-h"></i> menus add, edit, duplicate and delete pages; drag <i class="fa fa-bars"></i> to reorder them. <b>Audit log…</b> shows who changed what and the alarm actions (users who may deploy). <b>Panel doctor…</b> lists what is wrong with the dashboards and how to fix it.</p>');
+    $content.append(trDom($('<p class="tessera-hint"><b>Edit layout</b> opens the page in the builder: drag widgets from the <b>Components</b> palette, move and resize them, change the page layout. <b>Apply</b> turns it into normal edits here (undo with Ctrl+Z); new widgets go to the <b>Tessera UI</b> flow, one group per page, ready to wire. Deploy to publish. <i class="fa fa-caret-down"></i> next to <i class="fa fa-external-link"></i> opens the dashboard as a desktop, tablet or phone preview. The <i class="fa fa-ellipsis-h"></i> menus add, edit, duplicate and delete pages; drag <i class="fa fa-bars"></i> to reorder them. <b>Audit log…</b> shows who changed what and the alarm actions (users who may deploy). <b>Panel doctor…</b> lists what is wrong with the dashboards and how to fix it.</p>')));
     auditButton();
   }
 
