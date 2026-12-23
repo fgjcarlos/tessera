@@ -5,9 +5,11 @@
   // so is the live editing (U7): the canvas draws the DRAFT with the tag values of the deployed synoptic (the dashboard's
   // own socket state) and of the editor's tag list, plus pinned preview values that never leave this window.
   // Chunk: synoptic-editor-*.
+  import { t } from '../../lib/i18n.js';
   import { onMount, tick, untrack } from 'svelte';
   import Icon, { iconConfig } from '../../lib/Icon.svelte';
   import { ui } from '../../lib/store.svelte.js';
+  import { msg } from '../i18n.js';
   import { fetchTags } from '../tags-request.js';
   import { LIMITS } from '../../lib/synoptic-schema.js';
   import { begin, end, setField, fieldValue, pageList } from '../../lib/layout.svelte.js';
@@ -48,7 +50,7 @@
     fetch(stored)
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
       .then((json) => (d = createDraft(json)))
-      .catch((e) => (loadError = `Couldn't load the diagram (${e.message}).`));
+      .catch((e) => (loadError = t('Couldn’t load the diagram ({why}).', { why: e.message })));
 
   let error = $state(''); // why Apply was refused: the rule or limit, as the schema words it
   let notice = $state(''); // why a paste was refused; cleared by the next edit
@@ -85,7 +87,7 @@
   const dirty = $derived(!!d && isDirty(d));
   const canvas = $derived(d?.diagram.canvas ?? {});
   const links = $derived(pageList().filter((p) => p.id !== ui.widgets[id]?.page)); // S5: where a click can go
-  const title = $derived(ui.widgets[id]?.props?.label || 'Synoptic');
+  const title = $derived(ui.widgets[id]?.props?.label || t('Synoptic'));
 
   onMount(() => {
     const query = matchMedia(NARROW);
@@ -166,11 +168,11 @@
     if (!d || !tag) return;
     const it = over && items.find((i) => i.id === over);
     if (it) return bindTo(it, tag, cx, cy);
-    if (isFull(items)) return (notice = `The diagram holds the most items it may (${LIMITS.items}).`);
+    if (isFull(items)) return (notice = t('The diagram holds the most items it may ({n}).', { n: LIMITS.items }));
     // empty canvas: a plain value display, or a symbol that fits the tag, placed on the drop point and bound
     const symbols = fitting(entries, manifests, tag).map((e) => ({
       key: e.id,
-      label: e.label,
+      label: t(e.label),
       note: plan({ type: 'symbol' }, manifests[e.id], tag)
         .bind.map((p) => p.name)
         .join(' + '),
@@ -178,17 +180,17 @@
     }));
     const value = {
       key: 'value',
-      label: 'Value display',
+      label: t('Value display'),
       note: 'value',
       pick: () => addFromTag(valueFromTag(items, tag, x, y, canvas), tag),
     };
-    ask(`Show ${tag.name} as`, cx, cy, [value, ...symbols]);
+    ask(t('Show {name} as', { name: tag.name }), cx, cy, [value, ...symbols]);
   }
   // `item` (made from a tag by tag-drop.js) added as one undo step and selected
   function addFromTag(item, tag) {
     chooser = null;
-    const why = item ? itemError(item) : `no property of it fits ${tag.name}.`;
-    if (why) return (notice = `Can't add ${tag.name}: ${why}`);
+    const why = item ? msg(itemError(item)) : t('no property of it fits {name}.', { name: tag.name });
+    if (why) return (notice = t('Can’t add {name}: {why}', { name: tag.name, why }));
     change((g) => {
       g.v = 1;
       g.items = [...(g.items ?? []), item];
@@ -200,18 +202,18 @@
   function bindTo(it, tag, cx, cy) {
     const r = plan(it, manifestOf(it), tag);
     if (r.bind.length) return commitTag(it, tag, r.bind);
-    if (!r.ask.length) return (notice = `${it.id} has no property that fits ${tag.name}.`);
+    if (!r.ask.length) return (notice = t('{item} has no property that fits {name}.', { item: it.id, name: tag.name }));
     ask(
-      `Bind ${tag.name} to`,
+      t('Bind {name} to', { name: tag.name }),
       cx,
       cy,
-      r.ask.map((p) => ({ key: p.name, label: p.name, note: p.type, pick: () => commitTag(it, tag, [p]) })),
+      r.ask.map((p) => ({ key: p.name, label: p.name, note: t(p.type), pick: () => commitTag(it, tag, [p]) })),
     );
   }
   function commitTag(it, tag, props) {
     chooser = null;
     const why = check(it, (probe) => bindProps(probe, props, tag));
-    if (why) return (notice = `Can't bind ${tag.name}: ${why}`);
+    if (why) return (notice = t('Can’t bind {name}: {why}', { name: tag.name, why: msg(why) }));
     change((g) => {
       const target = g.items.find((i) => i.id === it.id);
       if (target) bindProps(target, props, tag);
@@ -226,7 +228,7 @@
       return bindTo(selItem, tag, r.right + 4, r.top);
     }
     if (used[tag.name]) return markUsers(tag);
-    notice = `Select an item on the canvas first, then press Enter on ${tag.name}.`;
+    notice = t('Select an item on the canvas first, then press Enter on {name}.', { name: tag.name });
   }
   const markUsers = (tag) => (selected = used[tag.name] ?? []);
   function chooserKey(e) {
@@ -249,11 +251,14 @@
     fetch(`${iconConfig.base.replace(/icons\/$/, '')}symbols/index.json`)
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
       .then((json) => (manifests = manifestMap(json)))
-      .catch((e) => (notice = `Couldn't load the symbol ports (${e.message}): the pipe tool needs them.`));
+      .catch(
+        (e) => (notice = t('Couldn’t load the symbol ports ({why}): the pipe tool needs them.', { why: e.message })),
+      );
   });
   function makePipe(from, to) {
     if (!d) return;
-    if (isFull(d.diagram.items ?? [])) return (notice = `The diagram holds the most items it may (${LIMITS.items}).`);
+    if (isFull(d.diagram.items ?? []))
+      return (notice = t('The diagram holds the most items it may ({n}).', { n: LIMITS.items }));
     let pipe = null;
     change((g) => {
       pipe = createPipe(g, manifests, from, to);
@@ -300,11 +305,11 @@
   const tags = $derived(liveOn ? merge(polled, socket, pins) : merge({}, {}, pins));
   const shown = $derived(evalLive(items, tags));
   const pill = $derived.by(() => {
-    if (!liveOn) return { tone: 'off', text: 'Live off' };
+    if (!liveOn) return { tone: 'off', text: t('Live off') };
     const s = status(items, real);
-    if (s.bad) return { tone: 'bad', text: `Live · ${s.bad} bad` };
-    if (s.stale) return { tone: 'warn', text: `Live · ${s.stale} stale` };
-    return s.good ? { tone: 'ok', text: 'Live' } : { tone: 'idle', text: 'Live · no data' };
+    if (s.bad) return { tone: 'bad', text: t('Live · {n} bad', { n: s.bad }) };
+    if (s.stale) return { tone: 'warn', text: t('Live · {n} stale', { n: s.stale }) };
+    return s.good ? { tone: 'ok', text: t('Live') } : { tone: 'idle', text: t('Live · no data') };
   });
   const pinned = $derived(Object.keys(pins));
   const pin = (name, value) => {
@@ -318,13 +323,13 @@
     try {
       const first = await fetchTags('');
       const rows = [...first.tags];
-      const have = { ...Object.fromEntries(rows.map((t) => [t.name, 1])), ...socket };
+      const have = { ...Object.fromEntries(rows.map((x) => [x.name, 1])), ...socket };
       for (const name of missing(
         untrack(() => items),
         have,
       ).slice(0, MAX_LOOKUPS)) {
-        const t = await fetchTags(name).then((r) => r.tags.find((x) => x.name === name));
-        if (t) rows.push(t);
+        const row = await fetchTags(name).then((r) => r.tags.find((x) => x.name === name));
+        if (row) rows.push(row);
       }
       known = first.tags;
       polled = fromList(rows);
@@ -436,7 +441,7 @@
     const own = parse(text) ? text : recall(); // what the system clipboard holds if it is ours, else the last copy
     const got = parse(own);
     if (!got) return;
-    if (got.error) return (notice = `Can't paste: ${got.error}`);
+    if (got.error) return (notice = t('Can’t paste: {why}', { why: msg(got.error) }));
     pasted = { text: own, n: pasted.text === own ? pasted.n + 1 : 1 };
     put(got.items, pasted.n);
   }
@@ -448,7 +453,7 @@
   function save() {
     if (!dirty) return;
     const r = apply(d);
-    if (r.error) return (error = r.error);
+    if (r.error) return (error = msg(r.error));
     // one undoable step of the builder's drafts; the toolbar's Apply sends it to the editor as one node edit
     begin('synoptic');
     setField([id], 'diagram', r.diagram);
@@ -527,7 +532,7 @@
   class="syn bui"
   role="dialog"
   aria-modal="true"
-  aria-label="Synoptic editor"
+  aria-label={t('Synoptic editor')}
   tabindex="-1"
   bind:this={root}
   {onkeydown}
@@ -540,20 +545,20 @@
       class="icon-btn"
       class:on={!hidden}
       aria-pressed={!hidden}
-      title="Side panes (Tab on the canvas)"
-      aria-label="Side panes"
+      title={t('Side panes (Tab on the canvas)')}
+      aria-label={t('Side panes')}
       onclick={togglePanes}
     >
       <Icon name="panel-left" size={16} />
     </button>
     <span class="kind"><Icon name="pencil-ruler" size={15} /></span>
     <b class="name">{title}</b>
-    {#if dirty}<small class="draft">· draft</small>{/if}
+    {#if dirty}<small class="draft">· {t('draft')}</small>{/if}
     <span class="sep"></span>
     <button
       class="icon-btn"
-      title="Undo (Ctrl+Z)"
-      aria-label="Undo"
+      title={t('Undo (Ctrl+Z)')}
+      aria-label={t('Undo')}
       disabled={!d || !canUndo(d)}
       onclick={() => step(undo)}
     >
@@ -561,8 +566,8 @@
     </button>
     <button
       class="icon-btn"
-      title="Redo (Ctrl+Shift+Z)"
-      aria-label="Redo"
+      title={t('Redo (Ctrl+Shift+Z)')}
+      aria-label={t('Redo')}
       disabled={!d || !canRedo(d)}
       onclick={() => step(redo)}
     >
@@ -578,8 +583,8 @@
     <span class="sep"></span>
     <button
       class="icon-btn"
-      title="Add an image or SVG from the media library"
-      aria-label="Add image"
+      title={t('Add an image or SVG from the media library')}
+      aria-label={t('Add image')}
       disabled={!d}
       onclick={() => openMedia({ onpick: placeImage })}
     >
@@ -589,8 +594,8 @@
       class="icon-btn"
       class:on={piping}
       aria-pressed={piping}
-      title="Pipe tool (P): drag from a port to another"
-      aria-label="Pipe tool"
+      title={t('Pipe tool (P): drag from a port to another')}
+      aria-label={t('Pipe tool')}
       disabled={!d}
       onclick={() => (piping = !piping)}
     >
@@ -598,18 +603,18 @@
     </button>
     <span class="grow"></span>
     {#if pinned.length}
-      <span class="pinned-chip" title="Preview values: only in this window, never saved">
+      <span class="pinned-chip" title={t('Preview values: only in this window, never saved')}>
         <Icon name="pin" size={12} />
-        {pinned.length} pinned · not saved
+        {t('{n} pinned · not saved', { n: pinned.length })}
       </span>
-      <button class="btn" onclick={() => (pins = {})}>Clear pins</button>
+      <button class="btn" onclick={() => (pins = {})}>{t('Clear pins')}</button>
     {/if}
     <button
       class="pill {pill.tone}"
       aria-pressed={liveOn}
       title={liveOn
-        ? 'The canvas shows the live tag values (commands never fire here). Click to switch off.'
-        : 'Show the live tag values on the canvas'}
+        ? t('The canvas shows the live tag values (commands never fire here). Click to switch off.')
+        : t('Show the live tag values on the canvas')}
       onclick={() => (liveOn = !liveOn)}
     >
       <span class="dot"></span>{pill.text}
@@ -620,49 +625,54 @@
         class:on={drawer}
         aria-pressed={drawer}
         aria-expanded={drawer}
-        title="Inspector"
-        aria-label="Inspector"
+        title={t('Inspector')}
+        aria-label={t('Inspector')}
         onclick={() => drawerEv('toggle')}
       >
-        <Icon name="panel-right" size={16} /> Inspector
+        <Icon name="panel-right" size={16} />
+        {t('Inspector')}
       </button>
     {/if}
     <span class="count" class:over={count > LIMITS.items}>
-      {count}
-      {count === 1 ? 'item' : 'items'} · limit {LIMITS.items}
+      {count === 1
+        ? t('1 item · limit {max}', { max: LIMITS.items })
+        : t('{n} items · limit {max}', { n: count, max: LIMITS.items })}
     </span>
-    <button class="btn" onclick={cancel}>Cancel</button>
-    <button class="btn primary" disabled={!dirty} onclick={save}>Apply</button>
+    <button class="btn" onclick={cancel}>{t('Cancel')}</button>
+    <button class="btn primary" disabled={!dirty} onclick={save}>{t('Apply')}</button>
   </header>
 
   {#if error}
-    <div class="msg err" role="alert"><Icon name="triangle-alert" size={15} /> Can't apply: {error}</div>
+    <div class="msg err" role="alert">
+      <Icon name="triangle-alert" size={15} />
+      {t('Can’t apply: {why}', { why: error })}
+    </div>
   {/if}
   {#if notice}
     <div class="msg err" role="alert"><Icon name="triangle-alert" size={15} /> {notice}</div>
   {/if}
   {#if asking}
-    <div class="msg ask" role="alertdialog" aria-label="Discard changes">
-      <span>Discard your changes to this diagram?</span>
-      <button class="btn" onclick={() => (asking = false)}>Keep editing</button>
-      <button class="btn danger" onclick={closeSynoptic}>Discard</button>
+    <div class="msg ask" role="alertdialog" aria-label={t('Discard changes')}>
+      <span>{t('Discard your changes to this diagram?')}</span>
+      <button class="btn" onclick={() => (asking = false)}>{t('Keep editing')}</button>
+      <button class="btn danger" onclick={closeSynoptic}>{t('Discard')}</button>
     </div>
   {/if}
 
   <div class="panes" class:narrow class:bare={sides.left === 'none'} class:drawer={sides.right === 'drawer'}>
     {#if sides.left === 'rail'}
-      <nav class="rail" aria-label="Library sections">
+      <nav class="rail" aria-label={t('Library sections')}>
         {#each RAIL as r (r.key)}
           <button
             class="rail-btn"
             class:on={fly === r.key}
             data-rail={r.key}
             aria-expanded={fly === r.key}
-            title={r.label}
+            title={t(r.label)}
             onclick={() => openFly(r.key)}
           >
             <Icon name={r.icon} size={18} />
-            <span>{r.label}</span>
+            <span>{t(r.label)}</span>
           </button>
         {/each}
       </nav>
@@ -671,14 +681,14 @@
       class="left"
       class:fly={sides.left === 'rail'}
       class:off={sides.left === 'none' || (sides.left === 'rail' && !fly)}
-      aria-label="Library"
+      aria-label={t('Library')}
       bind:this={left}
       ondragend={() => fly && closeFly()}
     >
       {#if sides.left === 'rail'}
         <div class="fly-head">
-          <b>{RAIL.find((r) => r.key === fly)?.label}</b>
-          <button class="icon-btn" aria-label="Close" title="Close (Esc)" onclick={() => closeFly(true)}>
+          <b>{t(RAIL.find((r) => r.key === fly)?.label ?? '')}</b>
+          <button class="icon-btn" aria-label={t('Close')} title={t('Close (Esc)')} onclick={() => closeFly(true)}>
             <Icon name="x" size={15} />
           </button>
         </div>
@@ -689,7 +699,7 @@
         hidden={narrow && fly !== 'symbols'}
         ontoggle={(e) => narrow || (folded.symbols = e.currentTarget.open)}
       >
-        <summary onclick={(e) => fold(e, 'symbols')}>Symbols</summary>
+        <summary onclick={(e) => fold(e, 'symbols')}>{t('Symbols')}</summary>
         <Palette
           bind:entries
           full={count >= LIMITS.items}
@@ -705,7 +715,7 @@
         hidden={narrow && fly !== 'tags'}
         ontoggle={(e) => narrow || (folded.tags = e.currentTarget.open)}
       >
-        <summary onclick={(e) => fold(e, 'tags')}>Tags</summary>
+        <summary onclick={(e) => fold(e, 'tags')}>{t('Tags')}</summary>
         <TagList rows={known} {real} {used} onbind={bindListed} onmark={markUsers} />
       </details>
       <details
@@ -714,12 +724,12 @@
         hidden={narrow && fly !== 'layers'}
         ontoggle={(e) => narrow || (folded.layers = e.currentTarget.open)}
       >
-        <summary onclick={(e) => fold(e, 'layers')}>Layers</summary>
+        <summary onclick={(e) => fold(e, 'layers')}>{t('Layers')}</summary>
         <Layers {items} bind:selected onmove={moveRows} onrename={rename} />
       </details>
     </aside>
 
-    <div class="centre" role="region" aria-label="Canvas">
+    <div class="centre" role="region" aria-label={t('Canvas')}>
       {#snippet overlay(o)}
         <PipeTool
           k={o.k}
@@ -736,14 +746,19 @@
         />
       {/snippet}
       {#if piping}
-        <p class="hint" role="status">Pipe tool · drag from a port to another port · Esc to leave</p>
+        <p class="hint" role="status">{t('Pipe tool · drag from a port to another port · Esc to leave')}</p>
       {/if}
       {#if suggest}
-        <div class="suggest" role="group" aria-label="Flow suggestion">
+        <div class="suggest" role="group" aria-label={t('Flow suggestion')}>
           <button class="accept" onclick={acceptFlow}>
-            <Icon name="sparkles" size={14} /> Flow follows <b>{suggest.tag}</b>
+            <Icon name="sparkles" size={14} /> <span>{t('Flow follows')} <b>{suggest.tag}</b></span>
           </button>
-          <button class="dismiss" aria-label="Dismiss suggestion" title="Dismiss" onclick={() => (suggest = null)}>
+          <button
+            class="dismiss"
+            aria-label={t('Dismiss suggestion')}
+            title={t('Dismiss')}
+            onclick={() => (suggest = null)}
+          >
             <Icon name="x" size={14} />
           </button>
         </div>
@@ -781,26 +796,29 @@
       {:else if loadError}
         <p class="note pad" role="alert">{loadError}</p>
       {:else}
-        <p class="note pad" role="status">Loading the diagram…</p>
+        <p class="note pad" role="status">{t('Loading the diagram…')}</p>
       {/if}
     </div>
 
-    <aside class="right" class:off={sides.right === 'none'} aria-label="Inspector">
-      {#if selected.length}<p class="note lead">{selected.length} selected.</p>{/if}
+    <aside class="right" class:off={sides.right === 'none'} aria-label={t('Inspector')}>
+      {#if selected.length}<p class="note lead">{t('{n} selected.', { n: selected.length })}</p>{/if}
       {#if selPipe}
-        <FieldSection title="Pipe" label="Pipe">
+        <FieldSection title={t('Pipe')} label={t('Pipe')}>
           <p class="note in">
             {selPipe.from && selPipe.to
               ? `${selPipe.from.join('.')} → ${selPipe.to.join('.')}`
-              : 'Not attached to ports.'}
+              : t('Not attached to ports.')}
           </p>
           {#if selPipe.pin}
-            <p class="note in pinned"><Icon name="pin" size={13} /> Pinned: it keeps the path you drew.</p>
+            <p class="note in pinned"><Icon name="pin" size={13} /> {t('Pinned: it keeps the path you drew.')}</p>
             <button class="btn" onclick={() => unpinPipe(selPipe.id)}>
-              <Icon name="pin-off" size={14} /> Unpin (re-route)
+              <Icon name="pin-off" size={14} />
+              {t('Unpin (re-route)')}
             </button>
           {:else}
-            <p class="note in">Routed around the equipment. Drag a segment, or set its place below, to pin it.</p>
+            <p class="note in">
+              {t('Routed around the equipment. Drag a segment, or set its place below, to pin it.')}
+            </p>
           {/if}
         </FieldSection>
       {/if}
@@ -830,10 +848,10 @@
         {/key}
       {/if}
       {#if !selected.length}
-        <FieldSection title="Canvas">
+        <FieldSection title={t('Canvas')}>
           <div class="grid2">
             <label class="field">
-              <span class="lbl">Width</span>
+              <span class="lbl">{t('Width')}</span>
               <input
                 type="number"
                 value={canvas.w ?? 1200}
@@ -842,7 +860,7 @@
               />
             </label>
             <label class="field">
-              <span class="lbl">Height</span>
+              <span class="lbl">{t('Height')}</span>
               <input
                 type="number"
                 value={canvas.h ?? 700}
@@ -853,7 +871,7 @@
           </div>
           <div class="grid2">
             <label class="field">
-              <span class="lbl">Grid</span>
+              <span class="lbl">{t('Grid')}</span>
               <input
                 type="number"
                 value={canvas.grid ?? 10}
@@ -862,7 +880,7 @@
               />
             </label>
             <label class="field">
-              <span class="lbl">Theme</span>
+              <span class="lbl">{t('Theme')}</span>
               <select
                 value={canvas.theme ?? 'classic'}
                 disabled={!d}
@@ -873,7 +891,7 @@
               </select>
             </label>
           </div>
-          <p class="note in">Up to {LIMITS.canvas} × {LIMITS.canvas}. Select an item to edit its properties.</p>
+          <p class="note in">{t('Up to {n} × {n}. Select an item to edit its properties.', { n: LIMITS.canvas })}</p>
         </FieldSection>
       {/if}
     </aside>
@@ -1203,6 +1221,7 @@
     border: 1px solid var(--line-strong);
     font-size: 12px;
     font-weight: 600;
+    white-space: nowrap;
     color: var(--muted);
   }
   .pill:hover {

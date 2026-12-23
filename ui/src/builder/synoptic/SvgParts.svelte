@@ -3,6 +3,8 @@
   // highlights it and the binding panel below edits it). Reads the sanitised file the dashboard serves, again each time the
   // image is selected (it may have been uploaded again). Builder chunk only.
   //   item  the selected image `{ id, src, parts? }`      part  the chosen element's id ('' = none)      onpart(id)
+  import Rich from '../../shell/Rich.svelte';
+  import { t } from '../../lib/i18n.js';
   import { iconConfig } from '../../lib/Icon.svelte';
   import { loadSvgText, svgParts } from '../../lib/synoptic-svg.js';
   import { PART_ID } from '../../lib/synoptic-schema.js';
@@ -20,27 +22,30 @@
     rows = null;
     error = '';
     loadSvgText(url, true).then(
-      (t) => live && (rows = svgParts(t).filter((r) => !HIDDEN.test(r.tag))),
-      (e) => live && (error = `Couldn't read the file (${e.message}).`),
+      (svg) => live && (rows = svgParts(svg).filter((r) => !HIDDEN.test(r.tag))),
+      (e) => live && (error = t('Couldn’t read the file ({why}).', { why: e.message })),
     );
     return () => (live = false);
   });
   const bound = (id) => item.parts?.[id] !== undefined;
 </script>
 
-<section class="parts" aria-label="Elements of the SVG">
-  <h3>Elements <small>{item.src.slice(6)}</small></h3>
+<section class="parts" aria-label={t('Elements of the SVG')}>
+  <h3>{t('Elements')} <small>{item.src.slice(6)}</small></h3>
   {#if error}
     <p class="note" role="alert">{error}</p>
   {:else if !rows}
-    <p class="note" role="status">Reading the file…</p>
+    <p class="note" role="status">{t('Reading the file…')}</p>
   {:else if !rows.length}
     <p class="note">
-      No element has an <code>id</code>. Give an id to what should change (a tank, a valve, a label) in your drawing
-      program and upload the file again.
+      <Rich
+        text={t(
+          'No element has an <code>id</code>. Give an id to what should change (a tank, a valve, a label) in your drawing program and upload the file again.',
+        )}
+      />
     </p>
   {:else}
-    <ul role="listbox" aria-label="Elements with an id">
+    <ul role="listbox" aria-label={t('Elements with an id')}>
       {#each rows as r (r.id)}
         {@const ok = PART_ID.test(r.id)}
         <li role="option" aria-selected={part === r.id}>
@@ -50,18 +55,18 @@
             style:padding-left="{8 + r.depth * 12}px"
             disabled={!ok}
             title={ok
-              ? `Bind #${r.id}`
-              : `#${r.id}: ids must start with a letter or _ and use letters, digits, _ - and .`}
+              ? t('Bind {name}', { name: `#${r.id}` })
+              : t('{name}: ids must start with a letter or _ and use letters, digits, _ - and .', { name: `#${r.id}` })}
             onclick={() => onpart(part === r.id ? '' : r.id)}
           >
             <span class="tag">{r.tag}</span>
             <span class="id">{r.id}</span>
-            {#if bound(r.id)}<i class="dot" title="Has bindings"></i>{/if}
+            {#if bound(r.id)}<i class="dot" title={t('Has bindings')}></i>{/if}
           </button>
         </li>
       {/each}
     </ul>
-    <p class="note">Click an element to highlight it and bind it. Elements without an id are not listed.</p>
+    <p class="note">{t('Click an element to highlight it and bind it. Elements without an id are not listed.')}</p>
   {/if}
 </section>
 

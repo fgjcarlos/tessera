@@ -1,6 +1,7 @@
 <script module>
   // The Symbols section of the editor's left pane (#114 U3): search, category groups and thumbnails drawn from the real SVGs
   // (fetched when they scroll into view, once each). Builder chunk only. The logic is palette.js.
+  import { t } from '../../lib/i18n.js';
   import { iconConfig } from '../../lib/Icon.svelte';
 
   const base = () => iconConfig.base.replace(/icons\/$/, '');
@@ -27,7 +28,7 @@
     seen.observe(node);
     return { destroy: () => seen.disconnect() };
   }
-  const title = (c) => c[0].toUpperCase() + c.slice(1);
+  const title = (c) => t(c[0].toUpperCase() + c.slice(1));
 </script>
 
 <script>
@@ -51,7 +52,9 @@
     fetch(`${base()}symbols/index.json`)
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
       .then((json) => (entries = parseIndex(json)))
-      .catch((e) => (error = `Couldn't load the symbols (${e.message}). Check the connection to Node-RED.`));
+      .catch(
+        (e) => (error = t('Couldn’t load the symbols ({why}). Check the connection to Node-RED.', { why: e.message })),
+      );
   }
   onMount(load);
 
@@ -72,17 +75,25 @@
 </script>
 
 <div class="pal">
-  <SearchBox small bind:value={query} label="Search symbols" placeholder="Search symbols" onkeydown={keydown} />
+  <SearchBox
+    small
+    bind:value={query}
+    label={t('Search symbols')}
+    placeholder={t('Search symbols')}
+    onkeydown={keydown}
+  />
 
   {#if error}
     <p class="note" role="alert">{error}</p>
-    <button class="chip" onclick={load}>Retry</button>
+    <button class="chip" onclick={load}>{t('Retry')}</button>
   {:else if !entries}
-    <p class="note" role="status">Loading symbols…</p>
+    <p class="note" role="status">{t('Loading symbols…')}</p>
   {:else}
     {#if cats.length > 1}
-      <div class="chips" role="group" aria-label="Categories">
-        <button class="chip" class:on={!category} aria-pressed={!category} onclick={() => (category = '')}>All</button>
+      <div class="chips" role="group" aria-label={t('Categories')}>
+        <button class="chip" class:on={!category} aria-pressed={!category} onclick={() => (category = '')}>
+          {t('All')}
+        </button>
         {#each cats as c (c)}
           <button class="chip" class:on={category === c} aria-pressed={category === c} onclick={() => (category = c)}>
             {title(c)}
@@ -92,7 +103,7 @@
     {/if}
     {#if full}
       <p class="note warn" role="status">
-        The diagram has {LIMITS.items} items, the limit. Delete some to add more symbols.
+        {t('The diagram has {n} items, the limit. Delete some to add more symbols.', { n: LIMITS.items })}
       </p>
     {/if}
     {#each shown as g (g.category)}
@@ -103,18 +114,18 @@
             class="sc"
             draggable={!full}
             disabled={full}
-            title="{e.label} · {e.id}"
+            title="{t(e.label)} · {e.id}"
             ondragstart={(ev) => dragstart(ev, e)}
             onclick={() => onadd?.(e)}
           >
             <span class="th" use:lazy={e.id}></span>
-            <span class="lab">{e.label}</span>
+            <span class="lab">{t(e.label)}</span>
             {#if e.pack !== 'core'}<span class="pack">{e.pack}</span>{/if}
           </button>
         {/each}
       </div>
     {:else}
-      <p class="note">No symbol matches “{query}”.</p>
+      <p class="note">{t('No symbol matches “{query}”.', { query })}</p>
     {/each}
   {/if}
 </div>
@@ -171,6 +182,7 @@
     display: flex;
     flex-direction: column;
     align-items: center;
+    justify-content: flex-start;
     gap: 4px;
     min-width: 0;
     padding: 8px 4px 6px;
@@ -217,10 +229,15 @@
     transform-origin: 50% 100%;
   }
   .lab {
+    display: -webkit-box;
     max-width: 100%;
     overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+    hyphens: auto;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
   }
   .pack {
     max-width: 100%;

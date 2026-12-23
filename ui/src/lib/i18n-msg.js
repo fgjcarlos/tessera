@@ -22,7 +22,7 @@ export const translator = (patterns) => {
   const res = patterns.map(
     (p) =>
       new RegExp(
-        `^${p.replace(/[()]/g, '\\$&').replace(/\{(\w+)\}/g, (_, k) => `(?<${k}>${k === 'n' ? '\\S' : '.'}+)`)}$`,
+        `^${p.replace(/[()[\].]/g, '\\$&').replace(/\{(\w+)\}/g, (_, k) => `(?<${k}>${k === 'n' ? '\\S' : '.'}+)`)}$`,
       ),
   );
   return (s) => {

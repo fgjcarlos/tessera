@@ -2,6 +2,7 @@
 // `items` (the last one is drawn on top). Pure (no DOM, no Svelte). Builder chunk only. Every function returns a new array
 // and leaves its input alone; the editor puts the result in the draft inside one undo step.
 
+import { t } from '../../lib/i18n.js';
 // the schema's id rule (synoptic-schema.js keeps it private); Apply validates again, so this only says why early
 const ID = /^[a-z][a-z0-9_-]{0,31}$/;
 
@@ -11,7 +12,7 @@ const label = (it) =>
     : it.type === 'image'
       ? it.src
       : it.type === 'pipe'
-        ? (it.kind ?? 'pipe')
+        ? t(it.kind ?? 'pipe')
         : (it.text ?? it.label ?? '');
 
 /** `[{ id, type, label }]` top first: what is drawn last comes first, as a layers panel lists it. */
@@ -48,8 +49,8 @@ export function place(items, ids, targetId, above) {
 
 /** Why `to` can't be the id of `from`, or '' when it can: the schema's rule and no clash with another item. */
 export function checkId(items, from, to) {
-  if (!ID.test(to)) return 'the id must match [a-z][a-z0-9_-]{0,31}';
-  if (to !== from && items.some((it) => it.id === to)) return `the id ${to} is already used`;
+  if (!ID.test(to)) return t('the id must match [a-z][a-z0-9_-]{0,31}');
+  if (to !== from && items.some((it) => it.id === to)) return t('the id {name} is already used', { name: to });
   return '';
 }
 

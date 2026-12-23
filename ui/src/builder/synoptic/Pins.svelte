@@ -6,6 +6,7 @@
   //   live   what the tags really hold now `{ name: { v, q? } }` (without pins)
   //   pins   `{ name: value }`
   //   onpin  `onpin(name, value)`; `undefined` unpins
+  import { t } from '../../lib/i18n.js';
   import Icon from '../../lib/Icon.svelte';
   import { boundTags, parsePin } from './live.js';
   import { showValue } from '../../lib/tags.js';
@@ -15,28 +16,36 @@
 </script>
 
 {#if names.length}
-  <section class="pins" aria-label="Preview values">
+  <section class="pins" aria-label={t('Preview values')}>
     <h3>
-      Preview
-      <span class="chip" title="Pinned values only change this window: Apply never stores them">
-        <Icon name="pin" size={11} /> local · never saved
+      {t('Preview')}
+      <span class="chip" title={t('Pinned values only change this window: Apply never stores them')}>
+        <Icon name="pin" size={11} />
+        {t('local · never saved')}
       </span>
     </h3>
     {#each names as n (n)}
       {@const pinned = n in pins}
       <div class="row" class:on={pinned}>
         <span class="tn" title={n}>{n}</span>
-        <span class="lv" title="What the tag holds now">
-          {live[n] && live[n].v !== undefined ? showValue(live[n].v) : 'no data'}{live[n]?.q ? ` · ${live[n].q}` : ''}
+        <span class="lv" title={t('What the tag holds now')}>
+          {live[n] && live[n].v !== undefined ? showValue(live[n].v) : t('no data')}{live[n]?.q
+            ? ` · ${t(live[n].q)}`
+            : ''}
         </span>
         <input
-          aria-label="Pin value for {n}"
-          placeholder="Pin a value"
+          aria-label={t('Pin value for {name}', { name: n })}
+          placeholder={t('Pin a value')}
           value={pinned ? String(pins[n]) : ''}
           onchange={(e) => onpin(n, parsePin(e.currentTarget.value))}
         />
         {#if pinned}
-          <button class="x" aria-label="Unpin {n}" title="Unpin" onclick={() => onpin(n, undefined)}>
+          <button
+            class="x"
+            aria-label={t('Unpin {name}', { name: n })}
+            title={t('Unpin')}
+            onclick={() => onpin(n, undefined)}
+          >
             <Icon name="x" size={14} />
           </button>
         {/if}

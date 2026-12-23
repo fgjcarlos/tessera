@@ -2,6 +2,7 @@
   // The Layers section of the editor's left pane (#114 U4): the items in z-order, top = drawn last. Click / Shift-click
   // select (the same selection as the canvas), drag a row to reorder, F2 or double-click renames the id. The rules are
   // layers.js; the draft changes through the editor (`onmove`, `onrename`), so each is one undo step. Builder chunk only.
+  import { t } from '../../lib/i18n.js';
   import Icon from '../../lib/Icon.svelte';
   import { rows } from './layers.js';
 
@@ -82,9 +83,9 @@
 </script>
 
 {#if !list.length}
-  <p class="note">No items yet. Add a symbol and it is listed here.</p>
+  <p class="note">{t('No items yet. Add a symbol and it is listed here.')}</p>
 {:else}
-  <div class="layers" role="listbox" aria-multiselectable="true" aria-label="Layers">
+  <div class="layers" role="listbox" aria-multiselectable="true" aria-label={t('Layers')}>
     {#each list as r (r.id)}
       {@const on = selected.includes(r.id)}
       <div
@@ -97,7 +98,9 @@
         tabindex="0"
         data-layer={r.id}
         draggable={editing !== r.id}
-        title={editing === r.id ? undefined : `${r.id} · double-click or F2 to rename, drag to reorder`}
+        title={editing === r.id
+          ? undefined
+          : t('{name} · double-click or F2 to rename, drag to reorder', { name: r.id })}
         onclick={(ev) => pick(ev, r.id)}
         ondblclick={() => start(r.id)}
         onkeydown={(ev) => rowKey(ev, r)}
@@ -111,7 +114,7 @@
           <input
             type="text"
             class="rename"
-            aria-label="Rename {r.id}"
+            aria-label={t('Rename {name}', { name: r.id })}
             aria-invalid={!!problem}
             bind:value={text}
             use:focusField
@@ -124,7 +127,9 @@
           <span class="lab">{r.label}</span>
         {/if}
       </div>
-      {#if editing === r.id && problem}<p class="bad" role="alert">Can't rename: {problem}.</p>{/if}
+      {#if editing === r.id && problem}<p class="bad" role="alert">
+          {t('Can’t rename: {why}.', { why: problem })}
+        </p>{/if}
     {/each}
   </div>
 {/if}
