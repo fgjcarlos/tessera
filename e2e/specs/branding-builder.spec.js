@@ -125,10 +125,10 @@ test('title, short name and logos: previewed, validated, and "No changes" once r
 
   await enter(f.logo, 'javascript:alert(1)');
   await expect(settings.getByRole('alert')).toContainText('http(s)');
-  await expect(builder.locator('aside img')).toHaveCount(0);
+  await expect(builder.locator('aside.side-nav img')).toHaveCount(0);
   await enter(f.logo, 'icons/house.svg');
   await expect(settings.getByRole('alert')).toHaveCount(0);
-  const logo = builder.locator('aside img').first();
+  const logo = builder.locator('aside.side-nav img').first();
   await expect(logo).toHaveAttribute('src', 'icons/house.svg');
   await expect(logo).toHaveAttribute('alt', 'Plant One');
   await expect.poll(() => logo.evaluate((i) => i.naturalWidth)).toBeGreaterThan(0);
@@ -152,7 +152,7 @@ test('title, short name and logos: previewed, validated, and "No changes" once r
   ])
     await enter(field, value);
   await expect(builder.getByText('No changes')).toBeVisible();
-  await expect(builder.locator('aside img')).toHaveCount(0);
+  await expect(builder.locator('aside.side-nav img')).toHaveCount(0);
   await expect(builder).toHaveTitle(/Edit · .*Tessera demo/);
 });
 
@@ -216,7 +216,7 @@ test('Apply & deploy restyles the dashboard: ramp, logo, title; the builder keep
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
     await expect.poll(() => token(page, '--accent')).toBe(brand.accentRamp(HEX)[theme].accent);
     expect(await token(page, '--accent-soft')).toBe(brand.accentRamp(HEX)[theme].soft);
-    await expect(page.locator('aside img').first()).toHaveAttribute('src', 'icons/house.svg');
+    await expect(page.locator('aside.side-nav img').first()).toHaveAttribute('src', 'icons/house.svg');
     await expect(page).toHaveTitle(/Plant One$/);
     await page.close();
   }
@@ -289,10 +289,10 @@ test('a logo draft is previewed, and Revert shows the node’s logo again (or no
   let { builder, settings } = await openBuilder(editor, context);
   let f = fields(settings);
   await enter(f.logo, 'icons/house.svg');
-  await expect(builder.locator('aside img').first()).toHaveAttribute('src', 'icons/house.svg');
+  await expect(builder.locator('aside.side-nav img').first()).toHaveAttribute('src', 'icons/house.svg');
   await revert(builder);
   await expect(builder.getByText('No changes')).toBeVisible();
-  await expect(builder.locator('aside img')).toHaveCount(0);
+  await expect(builder.locator('aside.side-nav img')).toHaveCount(0);
   await expect(f.logo).toHaveValue('');
   await builder.close();
 
@@ -300,7 +300,7 @@ test('a logo draft is previewed, and Revert shows the node’s logo again (or no
   await withBase(request, { logo: 'icons/house.svg' });
   ({ builder, settings } = await openBuilder(editor, context));
   f = fields(settings);
-  const img = builder.locator('aside img').first();
+  const img = builder.locator('aside.side-nav img').first();
   await expect(img).toHaveAttribute('src', 'icons/house.svg');
   await enter(f.logo, 'icons/moon.svg');
   await expect(img).toHaveAttribute('src', 'icons/moon.svg');
