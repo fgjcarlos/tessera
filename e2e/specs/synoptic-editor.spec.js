@@ -119,7 +119,7 @@ test('Apply shows the limit that is exceeded and stays open; a valid diagram is 
   await ed.getByLabel('Width').fill('20000');
   await ed.getByLabel('Width').press('Tab');
   await ed.getByRole('button', { name: 'Apply' }).click();
-  await expect(ed.getByRole('alert')).toHaveText(/Can't apply: canvas too large: 20000 × 240, limit 10000 × 10000/);
+  await expect(ed.getByRole('alert')).toHaveText(/Can’t apply: canvas too large: 20000 × 240, limit 10000 × 10000/);
   await expect(ed).toBeVisible();
   await expect(builder.getByText('No changes')).toBeVisible(); // nothing reached the drafts
 
@@ -461,7 +461,7 @@ test('Layers: top first, selection synced with the canvas, reorder by drag and b
   const field = ed.getByLabel('Rename pump');
   await field.fill('tank');
   await field.press('Enter');
-  await expect(ed.getByRole('alert')).toHaveText(/Can't rename: the id tank is already used/);
+  await expect(ed.getByRole('alert')).toHaveText(/Can’t rename: the id tank is already used/);
   await field.fill('Pump 1');
   await field.press('Enter');
   await expect(ed.getByRole('alert')).toHaveText(/must match \[a-z\]\[a-z0-9_-\]\{0,31\}/);

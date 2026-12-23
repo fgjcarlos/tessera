@@ -1,6 +1,7 @@
 <script>
   // Pipes without dragging (#97): with the pipe tool on, a new pipe from a port to another chosen in two lists; with a pipe
   // selected, the place of each segment a hand can drag (it pins the pipe, as dragging does).
+  import { t } from '../../lib/i18n.js';
   import FieldSection from './FieldSection.svelte';
   import { tick } from 'svelte';
   import Icon from '../../lib/Icon.svelte';
@@ -34,30 +35,30 @@
 </script>
 
 {#if active}
-  <FieldSection title="New pipe" label="New pipe">
+  <FieldSection title={t('New pipe')} label={t('New pipe')}>
     <label class="field">
-      <span class="lbl">From</span>
+      <span class="lbl">{t('From')}</span>
       <select bind:this={first} bind:value={from}>
-        <option value="">Choose a port</option>
+        <option value="">{t('Choose a port')}</option>
         {#each ports as p (p.key)}<option value={p.key}>{p.ref.join(' · ')}</option>{/each}
       </select>
     </label>
     <label class="field">
-      <span class="lbl">To</span>
+      <span class="lbl">{t('To')}</span>
       <select bind:value={to} disabled={!a}>
-        <option value="">Choose a port</option>
+        <option value="">{t('Choose a port')}</option>
         {#each targets as p (p.key)}<option value={p.key}>{p.ref.join(' · ')}</option>{/each}
       </select>
     </label>
-    <button class="btn" disabled={!a || !b} onclick={add}><Icon name="plus" size={14} /> Add pipe</button>
+    <button class="btn" disabled={!a || !b} onclick={add}><Icon name="plus" size={14} /> {t('Add pipe')}</button>
   </FieldSection>
 {/if}
 {#if pipe && segments(pipe.pts).length}
-  <FieldSection title="Segments" label="Pipe segments">
+  <FieldSection title={t('Segments')} label={t('Pipe segments')}>
     <div class="grid2">
       {#each segments(pipe.pts) as s, i (s.j)}
         <label class="field">
-          <span class="lbl">Segment {i + 1}, {s.horizontal ? 'Y' : 'X'}</span>
+          <span class="lbl">{t('Segment {n}, {axis}', { n: i + 1, axis: s.horizontal ? 'Y' : 'X' })}</span>
           <input
             type="number"
             step="any"

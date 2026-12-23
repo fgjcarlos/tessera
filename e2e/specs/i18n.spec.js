@@ -158,4 +158,42 @@ for (const [lang, locale, query] of [
       );
       await expect(dialog.getByRole('alert')).not.toContainText('is not a time zone');
     });
+
+    test('shows the synoptic editor translated: symbols by both names, a refused edit and what a tag can be bound to', async ({
+      page: editor,
+      context,
+    }) => {
+      const own = (await import(`../../ui/src/i18n/${lang}.js`)).default;
+      const dict = { ...own, ...(await import(`../../ui/src/i18n/builder/${lang}.js`)).default };
+      const T = (key, v) =>
+        (dict[key] ?? expect(dict, key).toHaveProperty([key])).replace(/\{(\w+)\}/g, (_, k) => v[k]);
+      await editor.addInitScript(() => localStorage.setItem('editor-language', 'en-US'));
+      await openTesseraSidebar(editor);
+      const [builder] = await Promise.all([
+        context.waitForEvent('page'),
+        editor.locator('.tessera-page[data-id="e2e_sye_page"]').getByRole('button', { name: 'Edit layout' }).click(),
+      ]);
+      await builder.locator('[data-cell="e2e_sye_syn"]').click({ position: { x: 12, y: 12 } });
+      await builder.getByRole('button', { name: T('Edit synoptic') }).click();
+      const ed = builder.getByRole('dialog', { name: T('Synoptic editor') });
+
+      const search = ed.getByLabel(T('Search symbols'));
+      for (const q of ['valvula', 'valve']) {
+        await search.fill(q);
+        await expect(ed.getByRole('button', { name: T('Manual valve') }), q).toBeVisible();
+      }
+
+      await ed.locator('[data-sec="layers"] summary').click();
+      await ed.locator('[data-layer="tank"]').click();
+      // the list has the first 100 tags, and other specs add theirs to this Node-RED
+      await ed.getByLabel(T('Search tags')).fill('SYE/');
+      await ed.locator('[data-tag="SYE/Rate"]').press('Enter'); // a number with no unit fits several properties: it asks
+      const menu = ed.getByRole('menu', { name: T('Bind {name} to', { name: 'SYE/Rate' }) });
+      await menu.getByRole('menuitem', { name: /^level/ }).click();
+      await ed.getByLabel(T('Span minimum of {name}', { name: 'level' })).fill('500');
+      await builder.keyboard.press('Tab');
+      await expect(ed.getByRole('alert')).toHaveText(
+        T('{at}.span needs min below max', { at: 'item tank bind.level' }),
+      );
+    });
   });

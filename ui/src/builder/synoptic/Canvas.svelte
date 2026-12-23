@@ -2,6 +2,7 @@
   // The synoptic editor's canvas (#114 U2). Own rendering of the draft (symbols, pipes, text, value, command, image) in an
   // SVG with rulers, grid, selection, handles and guides; pan and zoom are copied from the viewer (Synoptic.svelte), not
   // imported, so the widget chunk does not know the editor. The maths is geometry.js (tested without a DOM).
+  import { t } from '../../lib/i18n.js';
   import '../../synoptic.css';
   import { iconConfig } from '../../lib/Icon.svelte';
   import { loadSymbol } from '../../lib/symbol-load.js';
@@ -108,7 +109,7 @@
   let broken = $state({});
   // the symbol's value part shows the item's live text, else — (the symbol was inlined after the first render, hence `inner`)
   function partText(node, [text]) {
-    const set = ([t]) => node.querySelectorAll('[data-part="value"]').forEach((n) => (n.textContent = t ?? '—'));
+    const set = ([text]) => node.querySelectorAll('[data-part="value"]').forEach((n) => (n.textContent = text ?? '—'));
     set([text]);
     return { update: set };
   }
@@ -347,13 +348,13 @@
 </script>
 
 <div class="cv" data-hmi={cv.theme === 'isa101' ? 'isa101' : 'classic'}>
-  <div class="bar" role="toolbar" aria-label="Canvas tools">
+  <div class="bar" role="toolbar" aria-label={t('Canvas tools')}>
     <button
       class="tb"
       class:on={snap}
       aria-pressed={snap}
-      title="Snap to grid · {grid}"
-      aria-label="Snap to grid"
+      title={t('Snap to grid · {n}', { n: grid })}
+      aria-label={t('Snap to grid')}
       onclick={() => (snap = !snap)}
     >
       <Icon name="grid-3x3" size={16} />
@@ -362,8 +363,8 @@
       class="tb"
       class:on={guides}
       aria-pressed={guides}
-      title="Smart guides"
-      aria-label="Smart guides"
+      title={t('Smart guides')}
+      aria-label={t('Smart guides')}
       onclick={() => (guides = !guides)}
     >
       <Icon name="magnet" size={16} />
@@ -371,8 +372,8 @@
     <span class="sep"></span>
     <button
       class="tb"
-      title="Rotate left (Shift+R)"
-      aria-label="Rotate left"
+      title={t('Rotate left (Shift+R)')}
+      aria-label={t('Rotate left')}
       disabled={!turnable.length}
       onclick={() => spin(-1)}
     >
@@ -380,8 +381,8 @@
     </button>
     <button
       class="tb"
-      title="Rotate right (R)"
-      aria-label="Rotate right"
+      title={t('Rotate right (R)')}
+      aria-label={t('Rotate right')}
       disabled={!turnable.length}
       onclick={() => spin(1)}
     >
@@ -389,8 +390,8 @@
     </button>
     <button
       class="tb"
-      title="Flip horizontal (H)"
-      aria-label="Flip horizontal"
+      title={t('Flip horizontal (H)')}
+      aria-label={t('Flip horizontal')}
       disabled={!turnable.length}
       onclick={() => mirror('h')}
     >
@@ -398,24 +399,24 @@
     </button>
     <button
       class="tb"
-      title="Flip vertical (V)"
-      aria-label="Flip vertical"
+      title={t('Flip vertical (V)')}
+      aria-label={t('Flip vertical')}
       disabled={!turnable.length}
       onclick={() => mirror('v')}
     >
       <Icon name="flip-vertical-2" size={16} />
     </button>
-    <button class="tb" title="Delete (Del)" aria-label="Delete" disabled={!selected.length} onclick={remove}>
+    <button class="tb" title={t('Delete (Del)')} aria-label={t('Delete')} disabled={!selected.length} onclick={remove}>
       <Icon name="trash-2" size={16} />
     </button>
     <span class="grow"></span>
-    <button class="tb" title="Zoom out (−)" aria-label="Zoom out" onclick={() => zoomBy(1 / 1.25)}>
+    <button class="tb" title={t('Zoom out (−)')} aria-label={t('Zoom out')} onclick={() => zoomBy(1 / 1.25)}>
       <Icon name="minus" size={15} />
     </button>
-    <button class="tb zoom" title="Fit (0)" aria-label="Fit to window" onclick={fit}>
+    <button class="tb zoom" title={t('Fit (0)')} aria-label={t('Fit to window')} onclick={fit}>
       {Math.round(view.k * 100)}%
     </button>
-    <button class="tb" title="Zoom in (+)" aria-label="Zoom in" onclick={() => zoomBy(1.25)}>
+    <button class="tb" title={t('Zoom in (+)')} aria-label={t('Zoom in')} onclick={() => zoomBy(1.25)}>
       <Icon name="plus" size={15} />
     </button>
   </div>
@@ -429,7 +430,7 @@
     bind:clientHeight={bh}
     tabindex="0"
     role="application"
-    aria-label="Diagram canvas"
+    aria-label={t('Diagram canvas')}
     onkeydown={key}
     onkeyup={(e) => e.key === ' ' && (space = false)}
     onblur={() => (space = false)}

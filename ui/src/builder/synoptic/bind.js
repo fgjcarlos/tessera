@@ -2,6 +2,7 @@
 // Every mutator changes the object it is given in place (the panel calls them inside `onchange`, which is one undo step);
 // `check` is the gate: an edit is tried on a copy and refused with the shared schema's own message if cleanDiagram would
 // reject the result, so the panel never hands the draft something Apply would refuse.
+import { t } from '../../lib/i18n.js';
 import { LIMITS, PART_BINDS, cleanDiagram } from '../../lib/synoptic-schema.js';
 import { clickOf, evalItem, linkOf } from '../../lib/synoptic.js';
 
@@ -16,6 +17,7 @@ export const OPS = [
 ];
 export const COLORS = ['normal', 'ok', 'warn', 'alarm', 'alarm-1', 'alarm-2', 'alarm-3', 'alarm-4', 'muted', 'accent'];
 export const ACTIONS = ['set', 'toggle', 'pulse', 'goto'];
+export const ACTION_NAMES = { set: 'Set', toggle: 'Toggle', pulse: 'Pulse', goto: 'Go to page' };
 export const CLICKS = [
   ['auto', 'Auto'],
   ['faceplate', 'Faceplate'],
@@ -202,10 +204,10 @@ export function setEffect(rule, key, v) {
  * a pipe's `flow`, takes boolean rules. */
 export function ruleType(type, tags, b, rule) {
   if (type === 'any') {
-    const t = tags?.find((x) => x.name === b.tag)?.type;
+    const kind = tags?.find((x) => x.name === b.tag)?.type;
     const v = rule?.v;
     const text = typeof v === 'string' && (t === 'string' || (v.trim() && !isFinite(v)));
-    return t === 'boolean' || typeof v === 'boolean' ? 'boolean' : t === 'string' || text ? 'text' : 'number';
+    return kind === 'boolean' || typeof v === 'boolean' ? 'boolean' : kind === 'string' || text ? 'text' : 'number';
   }
   if (type !== 'number') return type;
   return typeof rule?.v === 'boolean' || tags?.find((t) => t.name === b.tag)?.type === 'boolean' ? 'boolean' : type;
@@ -270,20 +272,24 @@ export function clickHint(item, pages) {
   if (clickKind(item) === 'page') {
     const to = linkOf(item, pages);
     return to
-      ? `Goes to the page “${to.title}”`
-      : 'That page does not exist (deleted or not deployed): a click does nothing';
+      ? t('Goes to the page “{name}”', { name: to.title })
+      : t('That page does not exist (deleted or not deployed): a click does nothing');
   }
   const c = item.click ?? 'auto';
-  if (c === 'faceplate') return 'Opens its faceplate: values, a trend and the command';
-  if (c === 'none') return 'None: a click does nothing';
+  if (c === 'faceplate') return t('Opens its faceplate: values, a trend and the command');
+  if (c === 'none') return t('None: a click does nothing');
   if (c === 'command')
-    return item.cmd ? 'Command: sends its command' : 'Command: there is no command yet, so a click does nothing';
+    return item.cmd ? t('Command: sends its command') : t('Command: there is no command yet, so a click does nothing');
   const to = clickOf({ ...item, click: undefined });
   return to === 'command'
-    ? 'Auto: sends its command (no bound tags)'
+    ? t('Auto: sends its command (no bound tags)')
     : to === 'faceplate'
-      ? `Auto: opens its faceplate${item.cmd ? ', with its command inside' : ' (it has bound tags)'}`
-      : 'Auto: does nothing (no tags bound, no command)';
+      ? t(
+          item.cmd
+            ? 'Auto: opens its faceplate, with its command inside'
+            : 'Auto: opens its faceplate (it has bound tags)',
+        )
+      : t('Auto: does nothing (no tags bound, no command)');
 }
 
 /** A command to start with: toggling `tag` (see guessTag) if there is one, else a pulse. */

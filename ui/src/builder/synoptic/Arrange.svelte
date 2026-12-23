@@ -1,6 +1,7 @@
 <script>
   // Align and distribute, in the editor's header (#114 U4). Align needs two items selected, distribute three (pipes do not
   // count: align.js). Each button is one undo step, made by the editor. Builder chunk only.
+  import { t } from '../../lib/i18n.js';
   import Icon from '../../lib/Icon.svelte';
   import { movable } from './align.js';
 
@@ -25,9 +26,15 @@
   const n = $derived(movable(items, selected).length);
 </script>
 
-<div class="arr" role="group" aria-label="Arrange">
+<div class="arr" role="group" aria-label={t('Arrange')}>
   {#each ALIGN as [mode, label, icon] (mode)}
-    <button class="tb" title="{label} (2+ selected)" aria-label={label} disabled={n < 2} onclick={() => onalign(mode)}>
+    <button
+      class="tb"
+      title={t('{name} (2+ selected)', { name: t(label) })}
+      aria-label={t(label)}
+      disabled={n < 2}
+      onclick={() => onalign(mode)}
+    >
       <Icon name={icon} size={16} />
     </button>
   {/each}
@@ -35,8 +42,8 @@
   {#each SPREAD as [axis, label, icon] (axis)}
     <button
       class="tb"
-      title="{label} (3+ selected)"
-      aria-label={label}
+      title={t('{name} (3+ selected)', { name: t(label) })}
+      aria-label={t(label)}
       disabled={n < 3}
       onclick={() => ondistribute(axis)}
     >

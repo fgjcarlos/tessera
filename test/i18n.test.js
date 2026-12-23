@@ -62,10 +62,24 @@ test("the builder adds its texts to the page's language, and searches in both", 
   await ready();
   assert.deepEqual([t('Apply & deploy'), t('Cancel')], ['Aplicar y desplegar', 'Cancelar']);
   assert.equal(msg('slot "Late" overlaps "Early"'), 'el tramo «Late» se solapa con «Early»');
+  assert.equal(
+    msg('text too long in item a text: 300 characters, limit 200'),
+    'texto demasiado largo en item a text: 300 caracteres, límite 200',
+  );
+  assert.equal(
+    msg('canvas.grid must be a whole number from 1 to 100'),
+    'canvas.grid debe ser un número entero de 1 a 100',
+  );
   const { grouped } = await import('../ui/src/lib/catalog.js');
   const types = (q) => grouped(q).flatMap((g) => g.items.map((x) => x.type));
   assert.ok(types('grafica circular').includes('pie'), 'without the accents');
   assert.ok(types('pie').includes('pie'), 'the English name still finds it');
+  const symbols = await import('../ui/src/builder/synoptic/palette.js');
+  const valve = [{ id: 'core/valve-manual', label: 'Manual valve', tags: [] }];
+  assert.deepEqual(
+    ['valvula', 'valve', 'bomba'].map((q) => symbols.search(valve, q).length),
+    [1, 1, 0],
+  );
   await setLang('pt');
   assert.equal(t('Apply & deploy'), 'Aplicar e implantar');
 });

@@ -1,5 +1,6 @@
 // The symbol palette's logic (#114 U3): the index → entries, search, category groups, ids and the new item. Pure (no DOM, no
 // Svelte), so the tests run it as is. Builder chunk only. Only core and pack symbols (the index lists nothing else).
+import { t } from '../../lib/i18n.js';
 import { LIMITS } from '../../lib/synoptic-schema.js';
 
 export const MIME = 'application/x-tessera-symbol'; // the drag payload: the symbol's `<pack>/<name>`
@@ -35,12 +36,12 @@ export function parseIndex(json) {
   return out;
 }
 
-/** Entries whose label, id or tags hold every word of `query` (any case, accents ignored). */
+/** Entries whose label (in English or translated), id or tags hold every word of `query` (any case, accents ignored). */
 export function search(entries, query) {
   const words = norm(query).split(/\s+/).filter(Boolean);
   if (!words.length) return entries;
   return entries.filter((e) => {
-    const hay = norm([e.label, e.id, ...e.tags].join(' '));
+    const hay = norm([e.label, t(e.label), e.id, ...e.tags].join(' '));
     return words.every((w) => hay.includes(w));
   });
 }
@@ -53,7 +54,7 @@ export function groups(entries) {
   for (const e of entries) by.set(e.category, [...(by.get(e.category) ?? []), e]);
   return [...by]
     .sort(([a], [b]) => rank(a) - rank(b) || a.localeCompare(b))
-    .map(([category, list]) => ({ category, entries: list.toSorted((a, b) => a.label.localeCompare(b.label)) }));
+    .map(([category, list]) => ({ category, entries: list.toSorted((a, b) => t(a.label).localeCompare(t(b.label))) }));
 }
 
 /** An id free in `items`: `<name>`, then `<name>-2`, `<name>-3`… Existing ids are never touched. */

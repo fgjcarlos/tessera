@@ -1,6 +1,7 @@
 <script>
   // Position, size and rotation of the selected item as numbers (#97): what the canvas does by dragging, exact and from the
   // keyboard. One undo step per field. Only what has a size shows it; a symbol turns.
+  import { t } from '../../lib/i18n.js';
   import FieldSection from './FieldSection.svelte';
   import { resize } from './geometry.js';
 
@@ -12,11 +13,11 @@
     ['y', 'Y'],
     ...(sized
       ? [
-          ['w', 'Width'],
-          ['h', 'Height'],
+          ['w', t('Width')],
+          ['h', t('Height')],
         ]
       : []),
-    ...(item.type === 'symbol' ? [['rot', 'Rotation (°)']] : []),
+    ...(item.type === 'symbol' ? [['rot', t('Rotation (°)')]] : []),
   ]);
 
   function set(key, input) {
@@ -40,7 +41,7 @@
   }
 </script>
 
-<FieldSection title="Position{sized ? ' and size' : ''}" label="Position and size">
+<FieldSection title={sized ? t('Position and size') : t('Position')} label={t('Position and size')}>
   <div class="grid2">
     {#each FIELDS as [key, label] (key)}
       <label class="field">

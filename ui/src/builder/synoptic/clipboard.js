@@ -1,6 +1,7 @@
 // Copy and paste of synoptic items (#114 U4), also between synoptics. Pure (no DOM, no Svelte). Builder chunk only.
 // The payload is JSON under a custom MIME type (and as text), checked through the shared schema when it comes back, so what
 // is pasted is as valid as what is saved. Tags are global: bindings travel as they are.
+import { t } from '../../lib/i18n.js';
 import { cleanDiagram, LIMITS } from '../../lib/synoptic-schema.js';
 import { moveItem } from './geometry.js';
 import { uniqueId } from './palette.js';
@@ -34,7 +35,13 @@ export function parse(text) {
 export function paste(items, copied, offset) {
   const total = items.length + copied.length;
   if (total > LIMITS.items)
-    return { error: `Pasting ${copied.length} items would make ${total}, over the limit of ${LIMITS.items}.` };
+    return {
+      error: t('Pasting {n} items would make {total}, over the limit of {max}.', {
+        n: copied.length,
+        total,
+        max: LIMITS.items,
+      }),
+    };
   const used = new Set(items.map((it) => it.id));
   const reserved = copied.map((it) => ({ id: it.id })); // an id of the set is never handed to another item of it
   const named = new Map();

@@ -3,6 +3,7 @@
   // value, type, unit and how many items of the draft use each (Bound / Unbound). A row is dragged onto the canvas (the
   // editor binds it or makes a value item, tag-drop.js); Enter on a focused row binds it to the selected item; a click on
   // a bound one asks the editor to highlight the items that use it. Builder chunk only.
+  import { t } from '../../lib/i18n.js';
   import { onDestroy } from 'svelte';
   import SearchBox from '../../shell/SearchBox.svelte';
   import { fmt } from '../../lib/format.js';
@@ -36,10 +37,11 @@
   }
 
   const kinds = { boolean: '0/1', number: '#', string: 'Aa' };
-  const unitOf = (t) => t.meta?.unit ?? '';
-  const count = (t) => used[t.name]?.length ?? 0;
-  const matches = (t, q) =>
-    [t.name, unitOf(t), t.type].some((s) =>
+  const unitOf = (tag) => tag.meta?.unit ?? '';
+  const count = (tag) => used[tag.name]?.length ?? 0;
+  const itemsText = (n) => (n === 1 ? t('1 item') : t('{n} items', { n }));
+  const matches = (tag, q) =>
+    [tag.name, unitOf(tag), tag.type].some((s) =>
       String(s ?? '')
         .toLowerCase()
         .includes(q),
@@ -47,16 +49,16 @@
   const all = $derived.by(() => {
     const q = query.trim().toLowerCase();
     if (!q) return rows;
-    const local = rows.filter((t) => matches(t, q));
-    return [...local, ...found.filter((t) => !local.some((l) => l.name === t.name))];
+    const local = rows.filter((tag) => matches(tag, q));
+    return [...local, ...found.filter((tag) => !local.some((l) => l.name === tag.name))];
   });
-  const bound = $derived(all.filter((t) => count(t)).length);
-  const shown = $derived(all.filter((t) => filter === 'all' || (filter === 'bound') === !!count(t)));
+  const bound = $derived(all.filter((tag) => count(tag)).length);
+  const shown = $derived(all.filter((tag) => filter === 'all' || (filter === 'bound') === !!count(tag)));
   // a live value (the plant's, else the list's), and how good it is
-  const live = (t) => (real[t.name] ? real[t.name].v : t.value);
-  const quality = (t) => real[t.name]?.q ?? (hasData(real[t.name]) || t.value !== undefined ? 'good' : 'none');
-  const text = (t) => {
-    const v = live(t);
+  const live = (tag) => (real[tag.name] ? real[tag.name].v : tag.value);
+  const quality = (tag) => real[tag.name]?.q ?? (hasData(real[tag.name]) || tag.value !== undefined ? 'good' : 'none');
+  const text = (tag) => {
+    const v = live(tag);
     return v === undefined || v === null
       ? '—'
       : typeof v === 'number'
@@ -64,14 +66,14 @@
         : String(v);
   };
 
-  function dragstart(ev, t) {
-    ev.dataTransfer.setData(MIME, JSON.stringify({ name: t.name, type: t.type, meta: { unit: unitOf(t) } }));
+  function dragstart(ev, tag) {
+    ev.dataTransfer.setData(MIME, JSON.stringify({ name: tag.name, type: tag.type, meta: { unit: unitOf(tag) } }));
     ev.dataTransfer.effectAllowed = 'copy';
   }
-  function keydown(ev, t) {
+  function keydown(ev, tag) {
     if (ev.key !== 'Enter') return;
     ev.preventDefault(); // not the click a button makes of it: Enter binds, a click highlights
-    onbind?.(t, ev.currentTarget);
+    onbind?.(tag, ev.currentTarget);
   }
   function searchKey(ev) {
     if (ev.key === 'Escape' && query) {
@@ -85,13 +87,13 @@
   <SearchBox
     small
     bind:value={() => query, search}
-    label="Search tags"
-    placeholder="Search by name, unit or type"
+    label={t('Search tags')}
+    placeholder={t('Search by name, unit or type')}
     onkeydown={searchKey}
   />
-  <div class="chips" role="group" aria-label="Tag filter">
+  <div class="chips" role="group" aria-label={t('Tag filter')}>
     <button class="chip" class:on={filter === 'all'} aria-pressed={filter === 'all'} onclick={() => (filter = 'all')}>
-      All <em>{all.length}</em>
+      {t('All')} <em>{all.length}</em>
     </button>
     <button
       class="chip"
@@ -99,7 +101,7 @@
       aria-pressed={filter === 'unbound'}
       onclick={() => (filter = 'unbound')}
     >
-      Unbound <em>{all.length - bound}</em>
+      {t('Unbound')} <em>{all.length - bound}</em>
     </button>
     <button
       class="chip"
@@ -107,38 +109,40 @@
       aria-pressed={filter === 'bound'}
       onclick={() => (filter = 'bound')}
     >
-      Bound <em>{bound}</em>
+      {t('Bound')} <em>{bound}</em>
     </button>
   </div>
-  <ul class="list" aria-label="Tags">
-    {#each shown as t (t.name)}
+  <ul class="list" aria-label={t('Tags')}>
+    {#each shown as tag (tag.name)}
       <li>
         <button
           class="tg"
-          class:used={count(t)}
+          class:used={count(tag)}
           draggable="true"
-          data-tag={t.name}
-          title="{t.name}{count(t) ? ` · used by ${used[t.name].join(', ')}` : ' · not used in the diagram'}"
-          ondragstart={(ev) => dragstart(ev, t)}
-          onkeydown={(ev) => keydown(ev, t)}
-          onclick={() => count(t) && onmark?.(t)}
+          data-tag={tag.name}
+          title={count(tag)
+            ? t('{name} · used by {items}', { name: tag.name, items: used[tag.name].join(', ') })
+            : t('{name} · not used in the diagram', { name: tag.name })}
+          ondragstart={(ev) => dragstart(ev, tag)}
+          onkeydown={(ev) => keydown(ev, tag)}
+          onclick={() => count(tag) && onmark?.(tag)}
         >
-          <span class="ty">{kinds[t.type] ?? '·'}</span>
-          <span class="tn">{t.name}</span>
+          <span class="ty">{kinds[tag.type] ?? '·'}</span>
+          <span class="tn">{tag.name}</span>
           <span class="tv">
-            {text(t)}{#if unitOf(t) && text(t) !== '—'}<u>{unitOf(t)}</u>{/if}
+            {text(tag)}{#if unitOf(tag) && text(tag) !== '—'}<u>{unitOf(tag)}</u>{/if}
           </span>
-          <span class="tq {quality(t)}" title={quality(t) === 'none' ? 'no data' : quality(t)}></span>
-          <span class="us" class:none={!count(t)} aria-label="{count(t)} {count(t) === 1 ? 'item' : 'items'}">
-            {count(t) || '·'}
+          <span class="tq {quality(tag)}" title={t(quality(tag) === 'none' ? 'no data' : quality(tag))}></span>
+          <span class="us" class:none={!count(tag)} aria-label={itemsText(count(tag))}>
+            {count(tag) || '·'}
           </span>
         </button>
       </li>
     {:else}
-      <li class="note">{query ? `No tag matches “${query}”.` : 'No tags known yet.'}</li>
+      <li class="note">{query ? t('No tag matches “{query}”.', { query }) : t('No tags known yet.')}</li>
     {/each}
   </ul>
-  <p class="foot">Drop on a symbol to bind · on the canvas to add a value · Enter binds to the selection</p>
+  <p class="foot">{t('Drop on a symbol to bind · on the canvas to add a value · Enter binds to the selection')}</p>
 </div>
 
 <style>

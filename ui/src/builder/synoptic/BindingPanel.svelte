@@ -9,13 +9,16 @@
   //   onchange  `onchange(fn)`: `fn(diagram)` mutates the draft in place, ONE undo step (the Canvas `onedit` contract)
   // Every edit is tried on a copy against the shared schema first (bind.js `check`): what cleanDiagram would reject is
   // refused here, with its message under the field, so Apply never meets it. Logic lives in bind.js.
+  import { t } from '../../lib/i18n.js';
   import Icon from '../../lib/Icon.svelte';
   import TagPicker from '../../shell/TagPicker.svelte';
+  import { msg } from '../i18n.js';
   import { fetchTags } from '../tags-request.js';
   import { LIMITS } from '../../lib/synoptic-schema.js';
   import { colorVar } from '../../lib/synoptic.js';
   import {
     ACTIONS,
+    ACTION_NAMES,
     clicksOf,
     clickKind,
     COLORS,
@@ -79,9 +82,9 @@
     if (!name || name === target.bind?.[p.name]?.tag) return;
     let unit = unitOf(tags, name);
     // not in the list we were given (it holds a first page): ask the editor for that one tag
-    if (!unit && !tags.some((t) => t.name === name))
+    if (!unit && !tags.some((x) => x.name === name))
       unit = await fetchTags(name).then(
-        (r) => r.tags.find((t) => t.name === name)?.meta?.unit || '',
+        (r) => r.tags.find((x) => x.name === name)?.meta?.unit || '',
         () => '',
       );
     edit(p.name, (it) => setTag(it, p.name, p.type, name, unit), target);
@@ -89,7 +92,7 @@
   const tagField = (key, commit) => ({
     oninput: (text) => {
       typing[key] = text;
-      if (!tags.some((t) => t.name === text)) return;
+      if (!tags.some((x) => x.name === text)) return;
       delete typing[key]; // a pick (or a whole name typed): no need to wait for the blur
       commit(text);
     },
@@ -146,16 +149,18 @@
 </script>
 
 {#snippet fail(key)}
-  {#if errs[key]}<p class="err" role="alert">{errs[key]}</p>{/if}
+  {#if errs[key]}<p class="err" role="alert">{msg(errs[key])}</p>{/if}
 {/snippet}
 
 <div class="bp">
   <div class="sec">
-    Bindings<span class="cnt" class:over={full}>{count} of {props.length} · limit {LIMITS.bindings}</span>
+    {t('Bindings')}<span class="cnt" class:over={full}>
+      {t('{n} of {total} · limit {max}', { n: count, total: props.length, max: LIMITS.bindings })}
+    </span>
   </div>
   {#if !props.length}
     <p class="note">
-      {item.type === 'image' ? 'An image has no bindings of its own.' : 'This item has no bindable properties.'}
+      {t(item.type === 'image' ? 'An image has no bindings of its own.' : 'This item has no bindable properties.')}
     </p>
   {/if}
 
@@ -172,11 +177,11 @@
           <div class="bh">
             <span class="ty">{GLYPH[p.type] ?? '·'}</span>
             <span class="pn">{p.name}</span>
-            {#if m}<span class="live" class:bad={m.bad} title="Live value">{m.text}</span>{/if}
+            {#if m}<span class="live" class:bad={m.bad} title={t('Live value')}>{m.text}</span>{/if}
             <button
               class="ib"
-              title="Remove binding"
-              aria-label="Remove binding {p.name}"
+              title={t('Remove binding')}
+              aria-label={t('Remove binding {name}', { name: p.name })}
               onclick={() => edit(p.name, (it) => removeBinding(it, p.name))}
             >
               <Icon name="x" size={14} />
@@ -184,12 +189,12 @@
           </div>
           <div class="bb">
             <div class="f">
-              <span class="lb">Tag</span>
+              <span class="lb">{t('Tag')}</span>
               <span class="grow">
                 <TagPicker
                   value={typing[p.name] ?? b.tag}
-                  placeholder="Tag"
-                  label="Tag of {p.name}"
+                  placeholder={t('Tag')}
+                  label={t('Tag of {name}', { name: p.name })}
                   scope="{item.id}:{p.name}"
                   oninput={field.oninput}
                   onfocus={field.onfocus}
@@ -200,7 +205,7 @@
 
             {#if p.type !== 'boolean'}
               <div class="f">
-                <label for="k-{p.name}">Scale</label>
+                <label for="k-{p.name}">{t('Scale')}</label>
                 <span class="k">×</span>
                 <input
                   id="k-{p.name}"
@@ -208,7 +213,7 @@
                   type="number"
                   step="any"
                   value={b.k ?? 1}
-                  aria-label="Scale factor of {p.name}"
+                  aria-label={t('Scale factor of {name}', { name: p.name })}
                   onchange={(e) => edit(p.name, (it) => setScale(it.bind[p.name], 'k', num(e.currentTarget.value, 1)))}
                 />
                 <span class="k">+</span>
@@ -217,7 +222,7 @@
                   type="number"
                   step="any"
                   value={b.off ?? 0}
-                  aria-label="Scale offset of {p.name}"
+                  aria-label={t('Scale offset of {name}', { name: p.name })}
                   onchange={(e) =>
                     edit(p.name, (it) => setScale(it.bind[p.name], 'off', num(e.currentTarget.value, 0)))}
                 />
@@ -225,7 +230,7 @@
             {/if}
             {#if p.type === 'number'}
               <div class="f">
-                <label for="span-{p.name}">Span</label>
+                <label for="span-{p.name}">{t('Span')}</label>
                 {#each [0, 1] as i (i)}
                   {#if i}<span class="k">–</span>{/if}
                   <input
@@ -234,7 +239,7 @@
                     type="number"
                     step="any"
                     value={(b.span ?? [0, 1])[i]}
-                    aria-label="Span {i ? 'maximum' : 'minimum'} of {p.name}"
+                    aria-label={t(i ? 'Span maximum of {name}' : 'Span minimum of {name}', { name: p.name })}
                     onchange={(e) => edit(p.name, (it) => setSpan(it.bind[p.name], i, num(e.currentTarget.value, NaN)))}
                   />
                 {/each}
@@ -243,14 +248,14 @@
             {/if}
 
             <div class="rh">
-              <span>Rules · first match wins</span>
+              <span>{t('Rules · first match wins')}</span>
               <span class="rn" class:over={(b.rules?.length ?? 0) >= LIMITS.rules}>
                 {b.rules?.length ?? 0}/{LIMITS.rules}
               </span>
               <button
                 class="ib"
-                title="Add rule"
-                aria-label="Add rule to {p.name}"
+                title={t('Add rule')}
+                aria-label={t('Add rule to {name}', { name: p.name })}
                 disabled={(b.rules?.length ?? 0) >= LIMITS.rules}
                 onclick={() => edit(p.name, (it) => addRule(it.bind[p.name], kind, match(p)?.x))}
               >
@@ -259,11 +264,11 @@
               {#if !b.rules?.some((r) => !r.op)}
                 <button
                   class="ib txt"
-                  title="Add the closing else"
+                  title={t('Add the closing else')}
                   disabled={(b.rules?.length ?? 0) >= LIMITS.rules}
                   onclick={() => edit(p.name, (it) => addElse(it.bind[p.name]))}
                 >
-                  else
+                  {t('else')}
                 </button>
               {/if}
             </div>
@@ -276,7 +281,7 @@
                     <select
                       class="op"
                       value={r.op}
-                      aria-label="Operator of rule {i + 1}"
+                      aria-label={t('Operator of rule {n}', { n: i + 1 })}
                       onchange={(e) => edit(p.name, (it) => (it.bind[p.name].rules[i].op = e.currentTarget.value))}
                     >
                       {#each opsFor(rk, r.op) as [id, label] (id)}<option value={id}>{label}</option>{/each}
@@ -285,7 +290,7 @@
                       <select
                         class="vv"
                         value={String(r.v)}
-                        aria-label="Value of rule {i + 1}"
+                        aria-label={t('Value of rule {n}', { n: i + 1 })}
                         onchange={(e) =>
                           edit(
                             p.name,
@@ -301,33 +306,33 @@
                         type={rk === 'number' ? 'number' : 'text'}
                         step="any"
                         value={r.v}
-                        aria-label="Value of rule {i + 1}"
+                        aria-label={t('Value of rule {n}', { n: i + 1 })}
                         onchange={(e) =>
                           edit(p.name, (it) => (it.bind[p.name].rules[i].v = ruleValue(rk, e.currentTarget.value)))}
                       />
                     {/if}
                   {:else}
-                    <span class="else">else</span>
+                    <span class="else">{t('else')}</span>
                   {/if}
                   <span class="sw">
                     <i style:background={r.set?.color ? colorVar(r.set.color) : 'transparent'}></i>
                     <select
                       value={r.set?.color ?? ''}
-                      aria-label="Colour of rule {i + 1}"
+                      aria-label={t('Colour of rule {n}', { n: i + 1 })}
                       onchange={(e) =>
                         edit(p.name, (it) => setEffect(it.bind[p.name].rules[i], 'color', e.currentTarget.value))}
                     >
-                      <option value="">no colour</option>
-                      {#each COLORS as c (c)}<option value={c}>{c}</option>{/each}
+                      <option value="">{t('no colour')}</option>
+                      {#each COLORS as c (c)}<option value={c}>{t(c)}</option>{/each}
                     </select>
                   </span>
                   {#if m}
                     <span
                       class="dot"
                       class:on={m.index === i}
-                      title={m.index === i ? 'Matches now' : ''}
+                      title={m.index === i ? t('Matches now') : ''}
                       role="img"
-                      aria-label={m.index === i ? 'Matches now' : 'Does not match now'}
+                      aria-label={t(m.index === i ? 'Matches now' : 'Does not match now')}
                     ></span>
                   {/if}
                 </div>
@@ -335,8 +340,8 @@
                   <span class="mv">
                     <button
                       class="ib"
-                      title="Move up"
-                      aria-label="Move rule {i + 1} up"
+                      title={t('Move up')}
+                      aria-label={t('Move rule {n} up', { n: i + 1 })}
                       disabled={!r.op || i === 0}
                       onclick={() => edit(p.name, (it) => moveRule(it.bind[p.name], i, -1))}
                     >
@@ -344,8 +349,8 @@
                     </button>
                     <button
                       class="ib"
-                      title="Move down"
-                      aria-label="Move rule {i + 1} down"
+                      title={t('Move down')}
+                      aria-label={t('Move rule {n} down', { n: i + 1 })}
                       disabled={!r.op || !b.rules[i + 1]?.op}
                       onclick={() => edit(p.name, (it) => moveRule(it.bind[p.name], i, 1))}
                     >
@@ -355,8 +360,8 @@
                   <button
                     class="tg"
                     class:on={r.set?.blink}
-                    title="Blink"
-                    aria-label="Blink, rule {i + 1}"
+                    title={t('Blink')}
+                    aria-label={t('Blink, rule {n}', { n: i + 1 })}
                     aria-pressed={!!r.set?.blink}
                     onclick={() => edit(p.name, (it) => setEffect(it.bind[p.name].rules[i], 'blink', !r.set?.blink))}
                   >
@@ -365,8 +370,8 @@
                   <button
                     class="tg"
                     class:on={r.set?.hide}
-                    title="Hide the item"
-                    aria-label="Hide, rule {i + 1}"
+                    title={t('Hide the item')}
+                    aria-label={t('Hide, rule {n}', { n: i + 1 })}
                     aria-pressed={!!r.set?.hide}
                     onclick={() => edit(p.name, (it) => setEffect(it.bind[p.name].rules[i], 'hide', !r.set?.hide))}
                   >
@@ -377,15 +382,15 @@
                     type="text"
                     maxlength={LIMITS.text}
                     value={r.set?.text ?? ''}
-                    placeholder={'Text · {v}'}
-                    aria-label="Text of rule {i + 1}"
+                    placeholder="{t('Text')} · {'{v}'}"
+                    aria-label={t('Text of rule {n}', { n: i + 1 })}
                     onchange={(e) =>
                       edit(p.name, (it) => setEffect(it.bind[p.name].rules[i], 'text', e.currentTarget.value))}
                   />
                   <button
                     class="ib"
-                    title="Remove rule"
-                    aria-label="Remove rule {i + 1}"
+                    title={t('Remove rule')}
+                    aria-label={t('Remove rule {n}', { n: i + 1 })}
                     onclick={() => edit(p.name, (it) => removeRule(it.bind[p.name], i))}
                   >
                     <Icon name="x" size={13} />
@@ -395,7 +400,7 @@
             {/each}
 
             {#if bar}
-              <div class="range" aria-label="Rules over the span of {p.name}" role="group">
+              <div class="range" aria-label={t('Rules over the span of {name}', { name: p.name })} role="group">
                 <div class="bar">
                   <div class="segs">
                     {#each segs as s (s.from)}
@@ -405,12 +410,13 @@
                         style:left="{s.a * 100}%"
                         style:width="{(s.b - s.a) * 100}%"
                         style:--c={s.color ? colorVar(s.color) : 'var(--surface-3)'}
-                        title="{s.from} – {s.to}{s.rule >= 0 ? ` · rule ${s.rule + 1}` : ''}"
+                        title="{s.from} – {s.to}{s.rule >= 0 ? ` · ${t('rule {n}', { n: s.rule + 1 })}` : ''}"
                       ></span>
                     {/each}
                   </div>
                   {#if m && !m.bad && m.n !== undefined}
-                    <span class="mark" style:left="{m.n * 100}%" title="Live value {m.text}"></span>
+                    <span class="mark" style:left="{m.n * 100}%" title={t('Live value {value}', { value: m.text })}
+                    ></span>
                   {/if}
                 </div>
                 <div class="ticks">
@@ -428,7 +434,7 @@
 
             {#if p.type !== 'boolean'}
               <div class="f">
-                <label for="dec-{p.name}">Format</label>
+                <label for="dec-{p.name}">{t('Format')}</label>
                 <input
                   id="dec-{p.name}"
                   class="sm"
@@ -438,17 +444,17 @@
                   step="1"
                   value={b.fmt?.dec ?? ''}
                   placeholder="1"
-                  aria-label="Decimals of {p.name}"
+                  aria-label={t('Decimals of {name}', { name: p.name })}
                   onchange={(e) => edit(p.name, (it) => setFmt(it.bind[p.name], 'dec', num(e.currentTarget.value, '')))}
                 />
-                <span class="k">dec</span>
+                <span class="k">{t('dec')}</span>
                 <input
                   class="sm unit"
                   type="text"
                   maxlength={LIMITS.text}
                   value={b.fmt?.unit ?? ''}
-                  placeholder="unit"
-                  aria-label="Unit of {p.name}"
+                  placeholder={t('unit')}
+                  aria-label={t('Unit of {name}', { name: p.name })}
                   onchange={(e) => edit(p.name, (it) => setFmt(it.bind[p.name], 'unit', e.currentTarget.value))}
                 />
               </div>
@@ -462,15 +468,15 @@
           <div class="bh">
             <span class="ty">{GLYPH[p.type] ?? '·'}</span>
             <span class="pn">{p.name}</span>
-            <span class="none">{full ? `Limit of ${LIMITS.bindings} reached` : 'not bound'}</span>
+            <span class="none">{full ? t('Limit of {n} reached', { n: LIMITS.bindings }) : t('not bound')}</span>
           </div>
           {#if !full}
             <div class="bb">
               <span class="grow">
                 <TagPicker
                   value={typing[p.name] ?? ''}
-                  placeholder="Bind a tag…"
-                  label="Tag of {p.name}"
+                  placeholder={t('Bind a tag…')}
+                  label={t('Tag of {name}', { name: p.name })}
                   scope="{item.id}:{p.name}"
                   oninput={field.oninput}
                   onfocus={field.onfocus}
@@ -487,42 +493,42 @@
 
   {#if acceptsCmd(item)}
     <div class="sec">
-      Command<span class="cnt">{cmd ? cmd.action : 'none'}</span>
+      {t('Command')}<span class="cnt">{t(cmd ? ACTION_NAMES[cmd.action] : 'none')}</span>
     </div>
     {#key rev}
       {#if !cmd}
         <div class="card empty">
           <div class="bb solo">
-            <span class="none">No command · the item is not clickable</span>
-            <button class="btn" onclick={() => setCmd(defaultCmd(guessTag(item, props)))}>Add command</button>
+            <span class="none">{t('No command · the item is not clickable')}</span>
+            <button class="btn" onclick={() => setCmd(defaultCmd(guessTag(item, props)))}>{t('Add command')}</button>
           </div>
         </div>
       {:else}
         <div class="card" data-cmd>
           <div class="bb solo-top">
             <div class="f">
-              <label for="cmd-action">Action</label>
+              <label for="cmd-action">{t('Action')}</label>
               <select
                 id="cmd-action"
                 class="grow"
                 value={cmd.action}
                 onchange={(e) => setCmd(cmdAction(cmd, e.currentTarget.value, guessTag(item, props)))}
               >
-                {#each ACTIONS as a (a)}<option value={a}>{a}</option>{/each}
+                {#each ACTIONS as a (a)}<option value={a}>{t(ACTION_NAMES[a])}</option>{/each}
               </select>
-              <button class="ib" title="Remove command" aria-label="Remove command" onclick={noCmd}>
+              <button class="ib" title={t('Remove command')} aria-label={t('Remove command')} onclick={noCmd}>
                 <Icon name="x" size={14} />
               </button>
             </div>
 
             {#if cmd.action !== 'goto'}
               <div class="f">
-                <span class="lb">Tag</span>
+                <span class="lb">{t('Tag')}</span>
                 <span class="grow">
                   <TagPicker
                     value={typing.cmd ?? cmd.tag ?? ''}
-                    placeholder={cmd.action === 'toggle' ? 'Tag to toggle' : 'Tag (optional)'}
-                    label="Tag of the command"
+                    placeholder={t(cmd.action === 'toggle' ? 'Tag to toggle' : 'Tag (optional)')}
+                    label={t('Tag of the command')}
                     scope="{item.id}:cmd"
                     oninput={cmdTag.oninput}
                     onfocus={cmdTag.onfocus}
@@ -532,14 +538,14 @@
               </div>
             {:else}
               <div class="f">
-                <label for="cmd-page">Page</label>
+                <label for="cmd-page">{t('Page')}</label>
                 <input
                   id="cmd-page"
                   class="grow"
                   type="text"
                   maxlength={LIMITS.text}
                   value={cmd.page ?? ''}
-                  placeholder="Page to open"
+                  placeholder={t('Page to open')}
                   onchange={(e) => setCmd({ ...cmd, page: e.currentTarget.value.trim() })}
                 />
               </div>
@@ -547,27 +553,27 @@
 
             {#if cmd.action === 'set'}
               <div class="f">
-                <label for="cmd-mode">Value</label>
+                <label for="cmd-mode">{t('Value')}</label>
                 <select
                   id="cmd-mode"
                   class="grow"
                   value={cmd.ask ? 'ask' : 'fixed'}
                   onchange={(e) => setCmd(cmdAsk(cmd, e.currentTarget.value === 'ask'))}
                 >
-                  <option value="fixed">Fixed value</option>
-                  <option value="ask">Ask for a number</option>
+                  <option value="fixed">{t('Fixed value')}</option>
+                  <option value="ask">{t('Ask for a number')}</option>
                 </select>
               </div>
               {#if cmd.ask}
                 <div class="f">
-                  <label for="cmd-min">Range</label>
+                  <label for="cmd-min">{t('Range')}</label>
                   <input
                     id="cmd-min"
                     class="sm"
                     type="number"
                     step="any"
                     value={cmd.min}
-                    aria-label="Minimum"
+                    aria-label={t('Minimum')}
                     onchange={(e) => setCmd({ ...cmd, min: num(e.currentTarget.value, NaN) })}
                   />
                   <span class="k">–</span>
@@ -576,27 +582,27 @@
                     type="number"
                     step="any"
                     value={cmd.max}
-                    aria-label="Maximum"
+                    aria-label={t('Maximum')}
                     onchange={(e) => setCmd({ ...cmd, max: num(e.currentTarget.value, NaN) })}
                   />
                 </div>
               {:else}
                 <div class="f">
-                  <label for="cmd-value">Send</label>
+                  <label for="cmd-value">{t('Send')}</label>
                   <input
                     id="cmd-value"
                     class="grow"
                     type="text"
                     maxlength={LIMITS.text}
                     value={String(cmd.value ?? '')}
-                    placeholder="true, 42 or text"
+                    placeholder={t('true, 42 or text')}
                     onchange={(e) => setCmd({ ...cmd, value: parseScalar(e.currentTarget.value) })}
                   />
                 </div>
               {/if}
             {:else if cmd.action === 'pulse'}
               <div class="f">
-                <label for="cmd-value">Send</label>
+                <label for="cmd-value">{t('Send')}</label>
                 <input
                   id="cmd-value"
                   class="grow"
@@ -605,13 +611,13 @@
                   value={String(cmd.value ?? true)}
                   onchange={(e) => setCmd({ ...cmd, value: parseScalar(e.currentTarget.value) })}
                 />
-                <span class="k">for</span>
+                <span class="k">{t('for')}</span>
                 <input
                   class="sm"
                   type="number"
                   step="1"
                   value={cmd.ms ?? 500}
-                  aria-label="Pulse length in milliseconds"
+                  aria-label={t('Pulse length in milliseconds')}
                   onchange={(e) => setCmd({ ...cmd, ms: num(e.currentTarget.value, NaN) })}
                 />
                 <span class="k">ms</span>
@@ -619,14 +625,14 @@
             {/if}
 
             <div class="f">
-              <label for="cmd-confirm">Confirm</label>
+              <label for="cmd-confirm">{t('Confirm')}</label>
               <input
                 id="cmd-confirm"
                 class="grow"
                 type="text"
                 maxlength={LIMITS.text}
                 value={cmd.confirm ?? ''}
-                placeholder="Ask before sending (optional)"
+                placeholder={t('Ask before sending (optional)')}
                 onchange={(e) => setCmd(cmdSet(cmd, 'confirm', e.currentTarget.value))}
               />
             </div>
@@ -638,23 +644,27 @@
   {/if}
 
   {#if item.type !== 'pipe' && item.type !== 'part'}
-    <div class="sec">Click<span class="cnt">{clickKind(item)}</span></div>
+    <div class="sec">
+      {t('Click')}<span class="cnt">
+        {t(clicksOf(item).find(([id]) => id === clickKind(item))?.[1] ?? clickKind(item))}
+      </span>
+    </div>
     <div class="card" data-click>
       <div class="bb solo-top">
         <div class="f">
-          <label for="click-action">Action</label>
+          <label for="click-action">{t('Action')}</label>
           <select
             id="click-action"
             class="grow"
             value={clickKind(item)}
             onchange={(e) => edit('click', (it) => setClick(it, e.currentTarget.value, pages[0]?.id ?? ''))}
           >
-            {#each clicksOf(item) as [id, name] (id)}<option value={id}>{name}</option>{/each}
+            {#each clicksOf(item) as [id, name] (id)}<option value={id}>{t(name)}</option>{/each}
           </select>
         </div>
         {#if clickKind(item) === 'page'}
           <div class="f">
-            <label for="click-page">Page</label>
+            <label for="click-page">{t('Page')}</label>
             <select
               id="click-page"
               class="grow"
@@ -662,7 +672,7 @@
               onchange={(e) => edit('click', (it) => setClick(it, 'page', e.currentTarget.value))}
             >
               {#if !pages.some((p) => p.id === item.click.page)}<option value={item.click.page}>
-                  (missing page)
+                  {t('(missing page)')}
                 </option>{/if}
               {#each pages as pg (pg.id)}<option value={pg.id}>{pg.title}</option>{/each}
             </select>
@@ -800,7 +810,7 @@
   .f label,
   .lb {
     flex: none;
-    width: 48px;
+    width: 56px; /* “Confirmar” */
     font-size: 11.5px;
     color: var(--muted);
   }

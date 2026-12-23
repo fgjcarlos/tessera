@@ -153,9 +153,9 @@ export function interfaceTexts() {
 }
 
 // ------------------------------------------------------------ the builder
-/** What only the builder shows, without the synoptic editor (still in English). */
+/** What only the builder shows, the synoptic editor included. */
 export const builderFiles = () =>
-  ['shell', 'builder'].flatMap((dir) =>
+  ['shell', 'builder', 'builder/synoptic'].flatMap((dir) =>
     fs
       .readdirSync(path.join(SRC, dir))
       .filter((f) => /\.(svelte|js)$/.test(f))
@@ -164,9 +164,9 @@ export const builderFiles = () =>
   );
 const BUILDER_LIBS = ['layout.svelte', 'layers', 'brand-edit', 'media-request.svelte', 'versions-request.svelte'];
 
-/** Words t() gets from a variable: kinds of field, colours, the quality of a tag, a notification's look. */
+/** Words t() gets from a variable: kinds of field, colours, the quality of a tag, a notification's look, the type of a property. */
 const BUILDER_WORDS =
-  'text number boolean date badge time datetime toggle select good bad uncertain stale toast dialog success warning error accent neutral danger teal blue violet amber'.split(
+  'text number boolean date badge time datetime toggle select good bad uncertain stale toast dialog success warning error accent neutral danger teal blue violet amber any none normal ok muted pipe belt signal'.split(
     ' ',
   );
 /** Phrases in the code of the builder that are keys or defaults of the nodes, not its interface. */
@@ -197,6 +197,16 @@ async function tableTexts() {
   ].filter((x) => x && word(x));
 }
 
+/** The names of the symbols that ship with Tessera, and their categories. */
+function symbolTexts() {
+  const dir = path.join(SRC, '..', 'symbols', 'core');
+  const all = fs
+    .readdirSync(dir)
+    .filter((f) => f.endsWith('.json'))
+    .map((f) => JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')));
+  return all.flatMap((m) => [m.label, m.category[0].toUpperCase() + m.category.slice(1)]).concat('Other');
+}
+
 /** The names, codes and samples of those tables that are the same in every language. */
 const SAME = (x) =>
   !/[a-z]{2}/.test(x) ||
@@ -205,7 +215,7 @@ const SAME = (x) =>
 /** Everything the builder says in English that the dashboard doesn't: { texts, bare, unimported }. */
 export async function builderTexts() {
   const { PATTERNS: schedule } = await import('../src/builder/i18n.js');
-  const texts = new Set([...BUILDER_WORDS, ...schedule, ...(await tableTexts())]);
+  const texts = new Set([...BUILDER_WORDS, ...schedule, ...(await tableTexts()), ...symbolTexts()]);
   const bare = [];
   const unimported = [];
   for (const f of [...builderFiles(), ...BUILDER_LIBS.map((l) => `lib/${l}.js`)]) {
@@ -215,8 +225,10 @@ export async function builderTexts() {
       (x) => !NOT_BUILDER.test(x) && !x.includes(', sans-serif') && !x.endsWith(', serif'),
     );
     for (const x of [...r.texts, ...(f === 'lib/layout.svelte.js' ? [] : loose)]) texts.add(x);
-    // `issue-` is the start of an id, px a unit
-    bare.push(...r.bare.filter((b) => !/: (px|[a-z-]+-)$/.test(b)).map((b) => `${f}:${b}`));
+    // `issue-` is the start of an id, px and ms are units, true and false the values a tag holds
+    bare.push(
+      ...r.bare.filter((b) => !/: (px|ms|true|false|Tessera|ISA-101|[a-z-]+-)$/.test(b)).map((b) => `${f}:${b}`),
+    );
     if (r.unimported) unimported.push(f);
   }
   const dashboard = interfaceTexts().texts;
