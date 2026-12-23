@@ -44,8 +44,32 @@ test('every text of the builder too, in the dictionaries of its own', async () =
   }
 });
 
+test('and every text of the Node-RED dialogs, in the message catalog of the core set', async () => {
+  const texts = (await import('../ui/scripts/i18n-texts.mjs')).editorTexts();
+  assert.ok(texts.size > 600, `the scan finds the texts (${texts.size})`);
+  for (const l of LANGS) {
+    const dict = require(`../nodes/locales/${l}/tessera.json`);
+    assert.deepEqual(
+      [...texts].filter((x) => !dict[x]),
+      [],
+      `missing in nodes/locales/${l}/tessera.json`,
+    );
+    assert.deepEqual(
+      Object.keys(dict).filter((k) => !texts.has(k)),
+      [],
+      `no longer used in nodes/locales/${l}/tessera.json`,
+    );
+  }
+  // the editor asks for the catalog by the module and the set
+  const html = require('node:fs').readFileSync(require.resolve('../nodes/tessera.html'), 'utf8');
+  assert.ok(html.includes(`'${require('../package.json').name}/tessera'`));
+});
+
 test('a translation keeps the values and the marked words of its text', async () => {
-  const kept = (s) => [vars(s), (s.match(/<\/?\w+>/g) ?? []).sort()];
+  const kept = (s) => [vars(s), (s.match(/<\/?\w+[^>]*>/g) ?? []).sort()];
+  for (const l of LANGS)
+    for (const [en, tr] of Object.entries(require(`../nodes/locales/${l}/tessera.json`)))
+      if (!/<(node id|style|script)>/.test(en)) assert.deepEqual(kept(tr), kept(en), `nodes ${l}: ${en}`);
   for (const l of [...LANGS, ...LANGS.map((x) => `builder/${x}`)])
     for (const [en, tr] of Object.entries(await dictOf(l))) assert.deepEqual(kept(tr), kept(en), `${l}: ${en}`);
 });

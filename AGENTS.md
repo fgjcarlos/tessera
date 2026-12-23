@@ -77,7 +77,7 @@ Always finish with `npm run check` passing. CI runs `npm run e2e` as a separate 
 - `catalog.js`, `regions.js` and the other tables stay in English (`catalog.json` is a contract): translate where the entry is shown, `t(entry.label)`. The content a new widget starts with is English.
 - Text with marks inside: `<Rich text={t('Press <kbd>Esc</kbd> …')} />` (`shell/Rich.svelte`; `b`, `kbd`, `code`, `em`), never `{@html}`. Its caller styles the marks with `:global()`.
 - The synoptic editor's texts are in the builder's dictionaries. The ids of a diagram, its property names (`level`, `running`) and `lib/synoptic-schema.js` stay in English; `msg()` in `builder/i18n.js` translates the schema's errors an edit can cause (`PATTERNS`): add there a new one. The symbols' names come from `ui/symbols/core/*.json`.
-- `nodes/*.html` are not translated yet.
+- **The Node-RED dialogs** (`nodes/*.html`) follow the editor's language, with the English text as the key too. Their dictionaries are `nodes/locales/{es,pt}/tessera.json`, the message catalog of the core set for every set. A template needs nothing: it is translated whole, text by text (`trDom` in `nodes/tessera.html`; a `.form-tips` is one text with its marks). In a script, `tr('Text {n}', { n })` for a text and `trDom($el)` for what it builds, before the author's texts are in; `say()` for what comes made in English from the runtime (`PATTERNS`). `node ui/scripts/i18n-texts.mjs --editor` lists the texts; a word that reaches `tr` from a variable goes in `EDITOR_WORDS`. Name the button *Deploy* as Node-RED does in that language (*Instanciar*, *Implementar*). The bridge messages and what a new page is called stay in English, and so does the help (`data-help-name`) for now.
 
 ## Known pitfalls
 

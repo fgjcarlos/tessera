@@ -7,9 +7,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
-- **The dashboard in Spanish and Brazilian Portuguese** (#98): its own texts, validation errors and screen reader names, with numbers and dates to match. Each browser gets its language; **Language** in the `tessera-base` node or in *Dashboard settings → Appearance* fixes one for every screen. A browser in English downloads no translation. **A browser in Spanish or Portuguese changes language with this version**: set *Language* to English to keep it as it was. The texts of your flow are never translated, and the Node-RED dialogs are still in English. See [Language](https://fgjcarlos.github.io/tessera/concepts/language/).
+- **The dashboard in Spanish and Brazilian Portuguese** (#98): its own texts, validation errors and screen reader names, with numbers and dates to match. Each browser gets its language; **Language** in the `tessera-base` node or in *Dashboard settings → Appearance* fixes one for every screen. A browser in English downloads no translation. **A browser in Spanish or Portuguese changes language with this version**: set *Language* to English to keep it as it was. The texts of your flow are never translated, and the help of the nodes is still in English. See [Language](https://fgjcarlos.github.io/tessera/concepts/language/).
   - `init` carries `app.lang` and `catalog.json` lists `lang` and `languages` (additive, schema 1). The builder ↔ editor bridge is now version 39: an editor tab open before the upgrade asks to reload.
 - **The visual builder and the synoptic editor in Spanish and Brazilian Portuguese** (#98): palettes, inspectors, dialogs, menus and errors. The search finds a widget or a symbol by its name in your language or in English, with or without accents.
+- **The Node-RED dialogs in Spanish and Brazilian Portuguese** (#98): the settings of every node, the *Tessera* sidebar, the audit log and the panel doctor follow the language of the Node-RED editor.
 
 ### Changed
 

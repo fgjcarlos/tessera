@@ -122,7 +122,7 @@ test('doctorGroup groups by dashboard, sorted by path, keeping the order inside 
 });
 
 test('the sidebar has the button, opens a tray, links to the widget and the page and says when nothing is wrong', () => {
-  assert.match(html, /Panel doctor…<\/button>'\)\.on\('click', openDoctor\)/);
+  assert.match(html, /Panel doctor…<\/button>'\)\)\.on\('click', openDoctor\)/);
   assert.match(html, /RED\.view\.reveal\(f\.widget\)/);
   assert.match(html, /RED\.editor\.editConfig\('', 'tessera-page', f\.page\)/);
   assert.match(html, /'Nothing wrong found\.'/);

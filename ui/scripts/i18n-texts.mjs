@@ -2,12 +2,16 @@
 //
 //   node ui/scripts/i18n-texts.mjs     every text, and on stderr the ones in the markup that don't go through t()
 //   … --builder                        the same for the builder
+//   … --editor                         the ones of the Node-RED dialogs
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import * as acorn from 'acorn';
+import * as cheerio from 'cheerio';
 import { parse } from 'svelte/compiler';
-import { KINDS } from '../src/lib/equipment-kinds.js';
+import { KINDS, SYMBOLS } from '../src/lib/equipment-kinds.js';
 import { PATTERNS } from '../src/lib/i18n-msg.js';
+import { REGIONS } from '../src/lib/regions.js';
 
 const SRC = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src');
 /** What the dashboard shows, without the builder. */
@@ -236,8 +240,119 @@ export async function builderTexts() {
   return { texts, bare, unimported };
 }
 
+// ------------------------------------------------------------ the Node-RED dialogs
+const NODES = path.join(SRC, '..', '..', 'nodes');
+/** Words tr() gets from a variable: options, colours and types of a list, what an audit row did, the quality of a tag. */
+const EDITOR_WORDS =
+  'phone tablet outlined flat none surface surface-2 accent-soft ok warn alarm neutral accent success warning danger text number date badge left center right select toggle change periodic string boolean object array null good bad uncertain stale added changed removed acknowledged shelved unshelved Mo Tu We Th Fr Sa Su'.split(
+    ' ',
+  );
+/** Examples and codes, the same in every language. */
+const EDITOR_SAME = (x) =>
+  !/[a-z]{2}/i.test(x) ||
+  /^(PLC1|P101_Run|ns=2|\/fonts\/|https?:|rotate-ccw|HH$|LL$|px\b|tessera$|Español$|Português|English$|Plant Sans$|Tessera$|RAS1|SM$|MD$|LG$|XL$|LED$|MB$|MJPEG|HLS |HH:MM$|MM-DD$|Markdown$|\{\{|#ef4444|\.csv|\?kiosk|prefix\/|msg\.options|msg\.payload = )/.test(
+    x,
+  );
+
+/** What the walker of nodes/tessera.html (`trDom`) reads in a piece of HTML: a tip whole, the rest text by text. */
+function htmlTexts(html) {
+  const $ = cheerio.load(html, null, false);
+  const out = [];
+  const flat = (x) => x.replace(/\s+/g, ' ').trim();
+  const walk = (n) => {
+    if (n.type === 'text') return out.push(flat(n.data));
+    if (n.attribs) for (const a of ['title', 'placeholder', 'aria-label']) out.push(n.attribs[a] ?? '');
+    if (n.attribs && $(n).is('.form-tips, .tessera-hint')) return out.push(flat($(n).html()));
+    n.children?.forEach(walk);
+  };
+  walk($.root()[0]);
+  return out;
+}
+
+/** The texts of a script of nodes/*.html: what tr() gets, the HTML it builds and the texts and hints it sets. */
+function scriptTexts(js) {
+  const out = [];
+  // a chain of 'a' + b + 'c' as one string: what is not a literal is left out
+  const joined = (n) =>
+    n.type === 'BinaryExpression' && n.operator === '+'
+      ? joined(n.left) + joined(n.right)
+      : n.type === 'Literal' && typeof n.value === 'string'
+        ? n.value
+        : '';
+  const leaves = (n) =>
+    n.type === 'BinaryExpression' ? [...leaves(n.left), ...leaves(n.right)] : n.type === 'Literal' ? [] : [n];
+  const walk = (n) => {
+    if (!n || typeof n !== 'object') return;
+    if (Array.isArray(n)) return n.forEach(walk);
+    if (n.type === 'CallExpression') {
+      const f = n.callee.name ?? n.callee.property?.name;
+      const args = n.arguments;
+      if (f === 'tr') out.push(...strings(args[0]));
+      if (['text', 'append', 'createTextNode'].includes(f))
+        out.push(...args.flatMap(strings).filter((x) => !/</.test(x)));
+      if (f === 'attr' && ['title', 'placeholder', 'aria-label'].includes(args[0]?.value))
+        out.push(...strings(args[1]));
+      if (f === 'field') out.push(...strings(args[0]));
+      if (f === 'found') out.push(...strings(args[2])); // the fix of the panel doctor's own checks
+      if (f === 'time') out.push(...strings(args[2]));
+    }
+    if (n.type === 'VariableDeclarator' && n.id.name === 'PATTERNS') out.push(...n.init.elements.map((e) => e.value));
+    if (n.type === 'Property' && /^(width|height)Title$/.test(n.key.name)) out.push(n.value.value);
+    // the headers of a table and the options of a list, shown by their name
+    if (
+      n.type === 'CallExpression' &&
+      n.callee.property?.name === 'forEach' &&
+      n.callee.object.type === 'ArrayExpression'
+    )
+      for (const e of n.callee.object.elements)
+        if (e.type === 'ArrayExpression') out.push(...strings(e.elements[1]));
+        else if (strings(e).some((x) => /^[A-Z1-4]/.test(x))) out.push(...strings(e));
+    if (n.type === 'ReturnStatement' && n.argument) {
+      // why a row is wrong (ruleProblem and the like)
+      const s = n.argument.type === 'BinaryExpression' ? n.argument.right : n.argument;
+      if (s.type === 'Literal' && /^(no|not|the(?! levels)|unknown|keep|a) /.test(s.value)) out.push(s.value);
+    }
+    const html = joined(n);
+    if (/<\w+[ >]/.test(html)) {
+      if (!html.includes('<style>')) out.push(...htmlTexts(html)); // not the code a new template starts with
+      return leaves(n).forEach(walk);
+    }
+    for (const k of Object.keys(n)) walk(n[k]);
+  };
+  walk(acorn.parse(js, { ecmaVersion: 'latest' }));
+  return out;
+}
+
+/** Everything the dialogs, the sidebar, the audit log and the panel doctor of the Node-RED editor say (help texts aside). */
+export function editorTexts() {
+  const all = [...EDITOR_WORDS, ...kindTemplates()];
+  for (const f of fs.readdirSync(NODES).filter((x) => x.endsWith('.html'))) {
+    const html = fs
+      .readFileSync(path.join(NODES, f), 'utf8')
+      .replace(/ {2}\/\/ shared:(\w+)\n[^]*?\/\/ \/shared:\1/g, '');
+    for (const [, attrs, body] of html.matchAll(/<script type="text\/(\w+"[^>]*)>([^]*?)<\/script>/g))
+      if (attrs.startsWith('javascript')) all.push(...scriptTexts(body));
+      else if (attrs.includes('data-template-name')) all.push(...htmlTexts(body));
+  }
+  // the fixes of the panel doctor, which carry no value
+  const doctor = fs.readFileSync(path.join(NODES, 'lib', 'doctor.js'), 'utf8');
+  all.push(...[...doctor.matchAll(/(?:fix: |\? |: )'([A-Z][^'\n]+\.)'/g)].map((m) => m[1]));
+  return new Set(all.map((x) => x.trim()).filter((x) => !EDITOR_SAME(x)));
+}
+/** The equipment templates and symbols the dialog lists, and the regions. */
+const kindTemplates = () => [
+  ...Object.values(KINDS).flatMap((k) => [k.label, k.group]),
+  ...Object.values(SYMBOLS),
+  ...Object.values(REGIONS).map((r) => r.label),
+  'Main grid',
+];
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const { texts, bare } = process.argv.includes('--builder') ? await builderTexts() : interfaceTexts();
+  const { texts, bare } = process.argv.includes('--editor')
+    ? { texts: editorTexts(), bare: [] }
+    : process.argv.includes('--builder')
+      ? await builderTexts()
+      : interfaceTexts();
   console.log([...texts].join('\n'));
   console.error(bare.join('\n'));
 }

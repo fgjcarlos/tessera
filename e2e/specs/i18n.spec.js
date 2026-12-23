@@ -197,3 +197,74 @@ for (const [lang, locale, query] of [
       );
     });
   });
+
+/** Accepts the open dialog of a node: its settings as they stay. */
+async function save(page, id) {
+  await page.locator('#node-dialog-ok').click();
+  await expect(page.locator('#dialog-form')).toHaveCount(0);
+  return page.evaluate((x) => {
+    const n = RED.nodes.node(x);
+    return JSON.parse(JSON.stringify(Object.keys(n._def.defaults).map((k) => [k, n[k]?.id ?? n[k]])));
+  }, id);
+}
+
+for (const [locale, lang] of [
+  ['es-ES', 'es'],
+  ['pt-BR', 'pt'],
+])
+  test(`the Node-RED editor in ${locale}: the sidebar and the dialogs are translated, and save what they do in English`, async ({
+    page,
+    browser,
+    baseURL,
+  }) => {
+    test.setTimeout(90_000); // it loads the Node-RED editor twice
+    const dict = require(`../../nodes/locales/${lang}/tessera.json`);
+    await page.addInitScript((l) => localStorage.setItem('editor-language', l), locale);
+    await page.addLocatorHandler(page.getByRole('button', { name: 'No, no habilitar notificaciones' }), (b) =>
+      b.click(),
+    );
+    await openTesseraSidebar(page);
+    const sidebar = page.locator('.tessera-sidebar');
+    await expect(sidebar.getByRole('button', { name: dict['Edit layout'] }).first()).toBeVisible();
+    await expect(sidebar.getByRole('button', { name: dict['Panel doctor…'] })).toBeVisible();
+
+    const saved = {};
+    const english = Object.keys(dict).filter((k) => dict[k] !== k);
+    // the dialogs that build most: lists with options and a table of signals, plus the rows every widget shares
+    for (const type of ['table', 'alarm-rules', 'equipment']) {
+      const id = await page.evaluate((x) => {
+        let found;
+        RED.nodes.eachNode((n) => (found ??= n.type === `tessera-${x}` ? n : undefined));
+        RED.editor.edit(found);
+        return found.id;
+      }, type);
+      const form = page.locator('#dialog-form');
+      await expect(form.locator('label', { hasText: dict.Name }).first()).toBeVisible();
+      const left = await form.evaluate((el, keys) => {
+        const known = new Set(keys);
+        const flat = (x) => (x ?? '').replace(/\s+/g, ' ').trim();
+        // not the pages and nodes of the flow to choose from: the author named them
+        const all = [...el.querySelectorAll('*')].filter((e) => !e.closest('#node-input-page, #node-input-source'));
+        return all.flatMap((e) =>
+          [
+            ...[...e.childNodes].filter((n) => n.nodeType === 3).map((n) => flat(n.data)),
+            ...['title', 'placeholder', 'aria-label'].map((a) => flat(e.getAttribute(a))),
+            e.matches('.form-tips') ? flat(e.innerHTML) : '',
+          ].filter((x) => known.has(x)),
+        );
+      }, english);
+      expect(left, type).toEqual([]);
+      saved[id] = await save(page, id);
+    }
+    // the same nodes, saved from the dialogs in English: a translated option must not end up in a node
+    const context = await browser.newContext({ baseURL });
+    const plain = await context.newPage();
+    await plain.addInitScript(() => localStorage.setItem('editor-language', 'en-US'));
+    await openTesseraSidebar(plain);
+    for (const id of Object.keys(saved)) {
+      await plain.evaluate((x) => RED.editor.edit(RED.nodes.node(x)), id);
+      await expect(plain.locator('#dialog-form label', { hasText: 'Name' }).first()).toBeVisible();
+      expect(saved[id]).toEqual(await save(plain, id));
+    }
+    await context.close();
+  });

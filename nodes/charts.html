@@ -6,6 +6,8 @@
   // Shared helpers live in the core set's file (tessera.html).
   const iconField = (id) => window.TesseraEditor.iconField(id);
   const commonRows = (node, opts) => window.TesseraEditor.commonRows(node, opts);
+  const tr = (s, values) => window.TesseraEditor.tr(s, values); // a text in the editor's language
+  const trDom = (el) => window.TesseraEditor.trDom(el); // the same for what a dialog builds
 
   RED.nodes.registerType('tessera-chart', {
     category: 'tessera',
@@ -39,7 +41,7 @@
     },
     inputs: 1,
     outputs: 1,
-    outputLabels: ['export'],
+    outputLabels: () => tr('export'),
     icon: 'font-awesome/fa-line-chart',
     paletteLabel: 'chart',
     label: function () {
@@ -53,11 +55,12 @@
       $list.css('min-height', '60px').editableList({
         sortable: true,
         removable: true,
-        addButton: 'tag',
+        addButton: tr('tag'),
         addItem: function (row, i, t) {
           const id = 'node-input-chart-tag-' + n++;
           $('<input type="text" class="chart-tag" style="width:100%">').attr('id', id).val(typeof t === 'string' ? t : '').appendTo(row);
           window.TesseraEditor.tagField(id);
+          trDom(row);
         },
       });
       $list.editableList('height', 0).closest('.red-ui-editableList-container').css('height', 'auto');
@@ -108,7 +111,7 @@
     label: function () {
       return this.name || this.label || 'bar chart';
     },
-    outputLabels: ['clicked bar, export'],
+    outputLabels: () => tr('clicked bar, export'),
     oneditprepare: function () {
       commonRows(this);
       iconField('node-input-uiIcon');
@@ -151,7 +154,7 @@
     label: function () {
       return this.name || this.label || 'pie chart';
     },
-    outputLabels: ['clicked slice, export'],
+    outputLabels: () => tr('clicked slice, export'),
     oneditprepare: function () {
       commonRows(this);
       iconField('node-input-uiIcon');
@@ -193,7 +196,7 @@
     },
     inputs: 1,
     outputs: 1,
-    outputLabels: ['clicked band'],
+    outputLabels: () => tr('clicked band'),
     icon: 'font-awesome/fa-align-left',
     paletteLabel: 'state timeline',
     label: function () {
@@ -205,9 +208,9 @@
       $('#node-input-states-list').css('min-height', '120px').editableList({
         sortable: true,
         removable: true,
-        addButton: 'state',
-        header: $('<div style="display:flex; gap:6px; padding:4px 8px 4px 28px; font-size:11px; opacity:.7">')
-          .append('<span style="width:30%">value</span><span style="width:40%">label</span><span>color</span>'),
+        addButton: tr('state'),
+        header: trDom($('<div style="display:flex; gap:6px; padding:4px 8px 4px 28px; font-size:11px; opacity:.7">')
+          .append('<span style="width:30%">value</span><span style="width:40%">label</span><span>color</span>')),
         addItem: function (row, i, s) {
           s = s || {};
           var wrap = $('<div style="display:flex; gap:6px; align-items:center">').appendTo(row);
@@ -216,6 +219,7 @@
           var sel = $('<select class="st-color" style="width:30%">').appendTo(wrap);
           colors.forEach(function (c) { $('<option>').val(c).text(c).appendTo(sel); });
           sel.val(s.color || 'neutral');
+          trDom(row);
         },
       });
       (this.states || []).forEach(function (s) { $('#node-input-states-list').editableList('addItem', s); });

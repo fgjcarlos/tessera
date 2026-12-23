@@ -6,6 +6,8 @@
   // Shared helpers live in the core set's file (tessera.html).
   const iconField = (id) => window.TesseraEditor.iconField(id);
   const commonRows = (node, opts) => window.TesseraEditor.commonRows(node, opts);
+  const tr = (s, values) => window.TesseraEditor.tr(s, values); // a text in the editor's language
+  const trDom = (el) => window.TesseraEditor.trDom(el); // the same for what a dialog builds
 
   RED.nodes.registerType('tessera-button', {
     category: 'tessera',
@@ -183,9 +185,9 @@
       $('#node-input-options-list').css('min-height', '140px').editableList({
         sortable: true,
         removable: true,
-        addButton: 'option',
-        header: $('<div style="display:flex; gap:6px; padding:4px 8px 4px 28px; font-size:11px; opacity:.7">')
-          .append('<span style="width:42%">label</span><span>value (sent as msg.payload)</span>'),
+        addButton: tr('option'),
+        header: trDom($('<div style="display:flex; gap:6px; padding:4px 8px 4px 28px; font-size:11px; opacity:.7">')
+          .append('<span style="width:42%">label</span><span>value (sent as msg.payload)</span>')),
         addItem: function (row, i, o) {
           o = o || {};
           var wrap = $('<div style="display:flex; gap:6px; align-items:center">').appendTo(row);
@@ -194,6 +196,7 @@
           v.typedInput({ default: 'str', types: ['str', 'num', 'bool'] });
           v.typedInput('type', o.type || (typeof o.value === 'number' ? 'num' : typeof o.value === 'boolean' ? 'bool' : 'str'));
           v.typedInput('value', o.value === undefined ? '' : String(o.value));
+          trDom(row);
         },
       });
       (this.options || []).forEach(function (o) { $('#node-input-options-list').editableList('addItem', o); });

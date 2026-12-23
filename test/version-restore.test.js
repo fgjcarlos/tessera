@@ -245,9 +245,20 @@ function editorRestore(RED, deployGuarded) {
     'nodeWidth',
     'UI_TAB',
     'deployGuarded',
+    'tr',
     `${block('versions:restore')}\nreturn restoreSnapshot;`,
   );
-  return make(RED, planRestore, isWidget, removeNodes, () => 100, 'Tessera UI', deployGuarded);
+  return make(
+    RED,
+    planRestore,
+    isWidget,
+    removeNodes,
+    () => 100,
+    'Tessera UI',
+    deployGuarded,
+    String,
+    () => '',
+  );
 }
 
 test('D3: the editor applies the whole diff as ONE history event, then deploys once', async () => {
