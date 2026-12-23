@@ -65,9 +65,9 @@ test('accent: presets and any hex are drafts that preview on the canvas, undo an
   await expect(html).toHaveAttribute('data-accent', 'teal');
   await expect(f.hex).toHaveValue('teal');
 
-  await settings.getByRole('button', { name: 'Blue accent' }).click();
+  await settings.getByRole('button', { name: 'Accent: Blue' }).click();
   await expect(html).toHaveAttribute('data-accent', 'blue');
-  await expect(settings.getByRole('button', { name: 'Blue accent' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(settings.getByRole('button', { name: 'Accent: Blue' })).toHaveAttribute('aria-pressed', 'true');
   await expect(builder.getByText('1 changed')).toBeVisible();
   await undo(builder).click();
   await expect(html).toHaveAttribute('data-accent', 'teal');
@@ -95,7 +95,7 @@ test('accent: presets and any hex are drafts that preview on the canvas, undo an
   await expect(f.hex).toHaveValue('red');
   await expect(builder.getByText('1 changed')).toBeVisible();
   await expect(html).toHaveAttribute('data-accent', HEX);
-  await settings.getByRole('button', { name: 'Violet accent' }).click();
+  await settings.getByRole('button', { name: 'Accent: Violet' }).click();
   await expect(settings.getByRole('alert')).toHaveCount(0);
   await expect(html).toHaveAttribute('data-accent', 'violet');
   await expect.poll(() => builder.locator('#brand-preview').count()).toBe(0); // a preset needs no preview sheet

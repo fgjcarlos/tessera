@@ -9,6 +9,7 @@
   import SettingRow from './SettingRow.svelte';
   import SettingText from './SettingText.svelte';
   import { describedBy } from '../lib/settings-tabs.js';
+  import { t } from '../lib/i18n.js';
 
   let { changed = new Set() } = $props();
 
@@ -17,24 +18,24 @@
   let errors = $state({});
 
   const DENSITY = [
-    ['compact', 'Compact'],
-    ['', 'Normal'],
+    ['compact', t('Compact')],
+    ['', t('Normal')],
   ];
   const RADIUS = [
-    ['none', 'None', 0],
-    ['small', 'Small', 3],
-    ['', 'Normal', 7],
-    ['large', 'Large', 12],
+    ['none', t('None'), 0],
+    ['small', t('Small'), 3],
+    ['', t('Normal'), 7],
+    ['large', t('Large'), 12],
   ];
   const CARD = [
-    ['', 'Outlined'],
-    ['flat', 'Flat'],
-    ['none', 'None'],
+    ['', t('Outlined')],
+    ['flat', t('Flat')],
+    ['none', t('None')],
   ];
   const GAP = [
-    ['', 'Normal'],
-    ['tight', 'Tight'],
-    ['none', 'None'],
+    ['', t('Normal')],
+    ['tight', t('Tight')],
+    ['none', t('None')],
   ];
   /** font stack of a chip, each label in its own font ('' = System: the dashboard's default stack) */
   const stack = (v) => (v === 'custom' ? undefined : v === '' ? STYLE.base : STYLE.fonts[v]);
@@ -46,7 +47,7 @@
   /** Take a text field from the form: into the draft, or the reason it was refused. */
   function commit(key, el) {
     const r = checkBrand(key, el.value);
-    errors[key] = r.error ? `Not applied. ${r.error}` : '';
+    errors[key] = r.error ? `${t('Not applied.')} ${r.error}` : '';
     if (r.error) return;
     el.value = r.value; // what was kept (trimmed)
     if (r.value !== (d[key] ?? '')) changeApp(id, { [key]: r.value });
@@ -55,12 +56,17 @@
   // Custom with a name or a file missing is served as the default font: say it until both are there
   const incomplete = $derived(d.font === 'custom' && !(cleanFontFamily(d.fontFamily) && cleanFontUrl(d.fontUrl)));
   const FIELDS = [
-    ['fontFamily', 'Family name', 'Plant Sans', 'The name the dashboard uses for the font (letters, digits, spaces)'],
+    [
+      'fontFamily',
+      t('Family name'),
+      'Plant Sans',
+      t('The name the dashboard uses for the font (letters, digits, spaces)'),
+    ],
     [
       'fontUrl',
-      'Font file',
+      t('Font file'),
       '/fonts/plant.woff2',
-      'Starts with /, as in /fonts/plant.woff2: a .woff2 served by Node-RED (httpStatic)',
+      t('Starts with /, as in /fonts/plant.woff2: a .woff2 served by Node-RED (httpStatic)'),
     ],
   ];
 </script>
@@ -121,10 +127,10 @@
 {/snippet}
 
 <div class="style">
-  <SettingRow label="Font" field="font" {changed}>
+  <SettingRow label={t('Font')} field="font" {changed}>
     <Choice
-      label="Font"
-      options={FONT_CHIPS}
+      label={t('Font')}
+      options={FONT_CHIPS.map(([v, text]) => [v, t(text)])}
       value={d.font ?? ''}
       describedby={describedBy(changed, 'font')}
       disabled={!id}
@@ -149,17 +155,24 @@
         oncommit={commit}
       />
     {/each}
-    {#if incomplete}<p class="hint" role="status">Both are needed: until then the dashboard keeps its own font.</p>{/if}
+    {#if incomplete}<p class="hint" role="status">
+        {t('Both are needed: until then the dashboard keeps its own font.')}
+      </p>{/if}
   {/if}
 
-  {@render seg('density', 'Density', DENSITY, 'Tighter paddings, gaps and heights. Normal is today’s look.')}
-  {@render seg('radius', 'Corner radius', RADIUS, 'Dashboard only, not this editor. Normal is today’s look.')}
-  {@render seg('card', 'Card', CARD, 'The look of the widget tiles. Outlined (border and shadow) is today’s look.')}
+  {@render seg('density', t('Density'), DENSITY, t('Tighter paddings, gaps and heights. Normal is today’s look.'))}
+  {@render seg('radius', t('Corner radius'), RADIUS, t('Dashboard only, not this editor. Normal is today’s look.'))}
+  {@render seg(
+    'card',
+    t('Card'),
+    CARD,
+    t('The look of the widget tiles. Outlined (border and shadow) is today’s look.'),
+  )}
   {@render seg(
     'gap',
-    'Gap',
+    t('Gap'),
     GAP,
-    'The space between widgets. Normal (16 px) is today’s look. Grid presets are exact with Normal only.',
+    t('The space between widgets. Normal (16 px) is today’s look. Grid presets are exact with Normal only.'),
   )}
 </div>
 

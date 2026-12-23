@@ -24,9 +24,50 @@ test('every text of the dashboard is in Spanish and Portuguese, and no translati
   }
 });
 
-test('a translation keeps the values of its text', async () => {
-  for (const l of LANGS)
-    for (const [en, tr] of Object.entries(await dictOf(l))) assert.deepEqual(vars(tr), vars(en), `${l}: ${en}`);
+test('every text of the builder too, in the dictionaries of its own', async () => {
+  const { texts, bare, unimported } = await (await import('../ui/scripts/i18n-texts.mjs')).builderTexts();
+  assert.ok(texts.size > 800, `the scan finds the texts (${texts.size})`);
+  assert.deepEqual(bare, []);
+  assert.deepEqual(unimported, []);
+  for (const l of LANGS) {
+    const dict = await dictOf(`builder/${l}`);
+    assert.deepEqual(
+      [...texts].filter((x) => !dict[x]),
+      [],
+      `missing in ui/src/i18n/builder/${l}.js`,
+    );
+    assert.deepEqual(
+      Object.keys(dict).filter((k) => !texts.has(k)),
+      [],
+      `no longer used in ui/src/i18n/builder/${l}.js, or already in ${l}.js`,
+    );
+  }
+});
+
+test('a translation keeps the values and the marked words of its text', async () => {
+  const kept = (s) => [vars(s), (s.match(/<\/?\w+>/g) ?? []).sort()];
+  for (const l of [...LANGS, ...LANGS.map((x) => `builder/${x}`)])
+    for (const [en, tr] of Object.entries(await dictOf(l))) assert.deepEqual(kept(tr), kept(en), `${l}: ${en}`);
+});
+
+test("the builder adds its texts to the page's language, and searches in both", async (ctx) => {
+  globalThis.document = { documentElement: {} };
+  const { t, setLang } = await import('../ui/src/lib/i18n.js');
+  ctx.after(async () => {
+    await setLang('en');
+    delete globalThis.document;
+  });
+  await setLang('es');
+  const { ready, msg } = await import('../ui/src/builder/i18n.js');
+  await ready();
+  assert.deepEqual([t('Apply & deploy'), t('Cancel')], ['Aplicar y desplegar', 'Cancelar']);
+  assert.equal(msg('slot "Late" overlaps "Early"'), 'el tramo «Late» se solapa con «Early»');
+  const { grouped } = await import('../ui/src/lib/catalog.js');
+  const types = (q) => grouped(q).flatMap((g) => g.items.map((x) => x.type));
+  assert.ok(types('grafica circular').includes('pie'), 'without the accents');
+  assert.ok(types('pie').includes('pie'), 'the English name still finds it');
+  await setLang('pt');
+  assert.equal(t('Apply & deploy'), 'Aplicar e implantar');
 });
 
 test('no component of the dashboard writes a text without t()', async () => {

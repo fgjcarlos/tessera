@@ -4,40 +4,41 @@
   // size inputs (the widest part) so the toolbar can keep the picker in its bar one rung longer.
   import Icon from '../lib/Icon.svelte';
   import { DEVICES, preview, setDevice, setSize, rotate, landscape } from '../builder/preview.svelte.js';
+  import { t } from '../lib/i18n.js';
 
   let { compact = false } = $props();
 </script>
 
-<div class="devices" role="group" aria-label="Device preview">
+<div class="devices" role="group" aria-label={t('Device preview')}>
   {#each DEVICES.filter((d) => d.quick) as d (d.id)}
     <button
       class="dev-btn"
       class:open={preview.device === d.id}
       onclick={() => setDevice(d.id)}
       aria-pressed={preview.device === d.id}
-      aria-label={d.title}
-      title={d.title}
+      aria-label={t(d.title)}
+      title={t(d.title)}
     >
       <Icon name={d.icon} size={16} />
     </button>
   {/each}
   <select
     class="dev-select"
-    aria-label="Device"
-    title="Device"
+    aria-label={t('Device')}
+    title={t('Device')}
     value={DEVICES.some((d) => !d.quick && d.id === preview.device) || preview.device === 'custom'
       ? preview.device
       : ''}
     onchange={(e) => e.currentTarget.value && setDevice(e.currentTarget.value)}
   >
-    <option value="">Devices</option>
-    <optgroup label="Phones">
+    <option value="">{t('Devices')}</option>
+    <optgroup label={t('Phones')}>
       {#each DEVICES.filter((d) => d.kind === 'phone') as d (d.id)}<option value={d.id}>{d.label}</option>{/each}
     </optgroup>
-    <optgroup label="Tablets">
+    <optgroup label={t('Tablets')}>
       {#each DEVICES.filter((d) => d.kind === 'tablet') as d (d.id)}<option value={d.id}>{d.label}</option>{/each}
     </optgroup>
-    <option value="custom" hidden disabled>Custom</option>
+    <option value="custom" hidden disabled>{t('Custom')}</option>
   </select>
   {#if preview.device !== 'desktop'}
     {#if !compact}
@@ -46,8 +47,8 @@
         type="number"
         min="240"
         max="3840"
-        aria-label="Frame width"
-        title="Width (px)"
+        aria-label={t('Frame width')}
+        title={t('Width (px)')}
         value={preview.width}
         oninput={(e) => e.currentTarget.value >= 240 && setSize(+e.currentTarget.value)}
         onchange={(e) => {
@@ -61,8 +62,8 @@
         type="number"
         min="240"
         max="3840"
-        aria-label="Frame height"
-        title="Height (px)"
+        aria-label={t('Frame height')}
+        title={t('Height (px)')}
         value={preview.height}
         oninput={(e) => e.currentTarget.value >= 240 && setSize(undefined, +e.currentTarget.value)}
         onchange={(e) => {
@@ -76,8 +77,8 @@
       class:open={landscape()}
       onclick={rotate}
       aria-pressed={landscape()}
-      aria-label={landscape() ? 'Rotate to portrait' : 'Rotate to landscape'}
-      title={landscape() ? 'Rotate to portrait' : 'Rotate to landscape'}
+      aria-label={landscape() ? t('Rotate to portrait') : t('Rotate to landscape')}
+      title={landscape() ? t('Rotate to portrait') : t('Rotate to landscape')}
     >
       <Icon name="rotate-cw" size={16} />
     </button>

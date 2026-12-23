@@ -5,6 +5,7 @@
 
 import { ui } from '../lib/store.svelte.js';
 import { layout } from '../lib/edit-state.svelte.js';
+import { t } from '../lib/i18n.js';
 
 let seq = 0;
 const pending = new Map();
@@ -16,17 +17,17 @@ export function fetchTags(q = '', offset) {
   const editor = window.opener;
   if (!editor || !layout.linked)
     return Promise.reject(
-      new Error('Open the builder from the Node-RED editor (Tessera tab → Edit layout) to see tags.'),
+      new Error(t('Open the builder from the Node-RED editor (Tessera tab → Edit layout) to see tags.')),
     );
   if (layout.stale)
     return Promise.reject(
-      new Error('The Node-RED editor runs an older version of Tessera. Reload the editor tab (F5).'),
+      new Error(t('The Node-RED editor runs an older version of Tessera. Reload the editor tab (F5).')),
     );
   const id = ++seq;
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
       pending.delete(id);
-      reject(new Error('The Node-RED editor did not answer.'));
+      reject(new Error(t('The Node-RED editor did not answer.')));
     }, TIMEOUT);
     pending.set(id, { resolve, reject, timer });
     const msg = { source: 'tessera', type: 'tags', id, appId: ui.app?.id, q: q.slice(0, 200) };
@@ -42,5 +43,5 @@ export function onTagsReply(m) {
   pending.delete(m.id);
   clearTimeout(p.timer);
   if (m.ok && m.data && Array.isArray(m.data.tags)) return p.resolve(m.data);
-  p.reject(new Error(m.error || `The editor refused the request (${m.status}).`));
+  p.reject(new Error(m.error || t('The editor refused the request ({status}).', { status: m.status })));
 }

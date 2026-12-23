@@ -21,6 +21,7 @@
     insertUserTemplate,
     userTemplateIssue,
   } from '../lib/layout.svelte.js';
+  import { t } from '../lib/i18n.js';
 
   let { pages, page, onclose } = $props();
   let newTitle = $state('');
@@ -105,7 +106,7 @@
 
   function remove(p) {
     if (!deletePage(p.id)) {
-      warn = `“${p.title}” still has widgets. Move or delete them first.`;
+      warn = t('“{name}” still has widgets. Move or delete them first.', { name: p.title });
       setTimeout(() => (warn = ''), 3500);
       return;
     }
@@ -116,10 +117,10 @@
   }
 </script>
 
-<div class="panel" role="dialog" aria-label="Pages">
+<div class="panel" role="dialog" aria-label={t('Pages')}>
   <header role="presentation">
-    <span>Pages</span>
-    <button class="icon-btn" onclick={onclose} aria-label="Close pages">
+    <span>{t('Pages')}</span>
+    <button class="icon-btn" onclick={onclose} aria-label={t('Close pages')}>
       <Icon name="x" size={15} />
     </button>
   </header>
@@ -128,39 +129,51 @@
     {#each pages as p, i (p.id)}
       {@const n = count(p)}
       <li class:current={p.id === page?.id}>
-        <button class="go" onclick={() => go(p)} title="Open {p.title}" aria-label="Open {p.title}">
+        <button
+          class="go"
+          onclick={() => go(p)}
+          title={t('Open {name}', { name: p.title })}
+          aria-label={t('Open {name}', { name: p.title })}
+        >
           <Icon name={p.icon || 'layout-grid'} size={15} />
         </button>
         <input
           class="title"
           value={p.title}
-          aria-label="Page title"
+          aria-label={t('Page title')}
           onchange={(e) => rename(p, e.currentTarget.value)}
           onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
         />
-        <span class="meta" title="{n} widget{n === 1 ? '' : 's'}">
-          {n}{#if layout.createdPages[p.id] && !layout.createdPages[p.id].applied}<span class="new">new</span>{/if}
+        <span class="meta" title={t(n === 1 ? '{n} widget' : '{n} widgets', { n })}>
+          {n}{#if layout.createdPages[p.id] && !layout.createdPages[p.id].applied}<span class="new">
+              {t('new')}
+            </span>{/if}
         </span>
-        <button class="icon-btn" onclick={() => movePage(p.id, -1)} disabled={i === 0} aria-label="Move up">
+        <button class="icon-btn" onclick={() => movePage(p.id, -1)} disabled={i === 0} aria-label={t('Move up')}>
           <Icon name="arrow-up" size={14} />
         </button>
         <button
           class="icon-btn"
           onclick={() => movePage(p.id, 1)}
           disabled={i === pages.length - 1}
-          aria-label="Move down"
+          aria-label={t('Move down')}
         >
           <Icon name="arrow-down" size={14} />
         </button>
-        <button class="icon-btn" onclick={() => copy(p)} title="Duplicate page" aria-label="Duplicate {p.title}">
+        <button
+          class="icon-btn"
+          onclick={() => copy(p)}
+          title={t('Duplicate page')}
+          aria-label={t('Duplicate {name}', { name: p.title })}
+        >
           <Icon name="copy" size={14} />
         </button>
         <button
           class="icon-btn danger"
           onclick={() => remove(p)}
           disabled={pages.length < 2}
-          title={n ? 'Only empty pages can be deleted' : 'Delete page'}
-          aria-label="Delete {p.title}"
+          title={n ? t('Only empty pages can be deleted') : t('Delete page')}
+          aria-label={t('Delete {name}', { name: p.title })}
         >
           <Icon name="trash-2" size={14} />
         </button>
@@ -170,13 +183,17 @@
 
   {#if warn}<p class="warn" role="alert">{warn}</p>{/if}
 
-  <section class="templates" aria-label="User templates">
-    <h2>Reusable templates</h2>
+  <section class="templates" aria-label={t('User templates')}>
+    <h2>{t('Reusable templates')}</h2>
     {#if tplError}<p class="warn tpl-error" role="alert">{tplError}</p>{/if}
     <div class="actions">
-      <button onclick={() => openSave('page')} aria-label="Save page as template">Save page</button>
-      <button onclick={() => openSave('block')} disabled={!layout.selected.length} aria-label="Save selection as block">
-        Save selection
+      <button onclick={() => openSave('page')} aria-label={t('Save page as template')}>{t('Save page')}</button>
+      <button
+        onclick={() => openSave('block')}
+        disabled={!layout.selected.length}
+        aria-label={t('Save selection as block')}
+      >
+        {t('Save selection')}
       </button>
     </div>
     {#if saveKind}
@@ -188,17 +205,17 @@
         }}
       >
         <label>
-          <span>Template name</span>
+          <span>{t('Template name')}</span>
           <input
             bind:this={nameInput}
             bind:value={templateName}
-            placeholder={saveKind === 'page' ? 'Name for this page template' : 'Name for this reusable block'}
+            placeholder={saveKind === 'page' ? t('Name for this page template') : t('Name for this reusable block')}
             maxlength="80"
             required
           />
         </label>
-        <button class="add" type="submit" disabled={!templateName.trim()}>Save template</button>
-        <button type="button" onclick={() => (saveKind = '')}>Cancel</button>
+        <button class="add" type="submit" disabled={!templateName.trim()}>{t('Save template')}</button>
+        <button type="button" onclick={() => (saveKind = '')}>{t('Cancel')}</button>
       </form>
     {/if}
     {#if library.length}
@@ -208,46 +225,46 @@
           {@const why = issue ? `issue-${entry.id}` : undefined}
           <li>
             <input
-              aria-label="Rename {entry.name}"
+              aria-label={t('Rename {name}', { name: entry.name })}
               value={entry.name}
               maxlength="80"
               onchange={(e) => renameSaved(entry, e.currentTarget)}
             />
             {#if entry.template.kind === 'page'}
               <button
-                aria-label="Add page from saved template {entry.name}"
+                aria-label={t('Add page from saved template {name}', { name: entry.name })}
                 aria-describedby={why}
-                title={issue || 'New page from this template'}
+                title={issue || t('New page from this template')}
                 onclick={() => tpl(() => go(newPageFromUserTemplate(entry)))}
                 disabled={!!issue}
               >
-                Add page
+                {t('Add page')}
               </button>
             {/if}
             <button
-              aria-label="Insert saved template {entry.name}"
+              aria-label={t('Insert saved template {name}', { name: entry.name })}
               aria-describedby={why}
               title={issue ||
                 (entry.template.kind === 'page'
-                  ? 'Insert this saved page. On an empty page it also replaces the page layout'
-                  : 'Insert this saved block')}
+                  ? t('Insert this saved page. On an empty page it also replaces the page layout')
+                  : t('Insert this saved block'))}
               onclick={() => tpl(() => insertUserTemplate(entry, page?.id))}
               disabled={!page || !!issue}
             >
-              Insert
+              {t('Insert')}
             </button>
             {#if issue}<span class="unavailable" id={why} role="note">{issue}</span>{/if}
             <button
-              aria-label="Export JSON for {entry.name}"
-              title="Show this template as JSON to copy"
+              aria-label={t('Export JSON for {name}', { name: entry.name })}
+              title={t('Show this template as JSON to copy')}
               onclick={() => exportSaved(entry)}
             >
-              Export JSON
+              {t('Export JSON')}
             </button>
             <button
               class="icon-only"
-              aria-label="Delete template {entry.name}"
-              title="Delete template"
+              aria-label={t('Delete template {name}', { name: entry.name })}
+              title={t('Delete template')}
               onclick={() => deleteSaved(entry)}
             >
               <Icon name="trash-2" size={14} />
@@ -258,27 +275,28 @@
     {/if}
     {#if exported}
       <label class="json">
-        <span>Exported template JSON</span><textarea readonly value={exported}></textarea>
+        <span>{t('Exported template JSON')}</span><textarea readonly value={exported}></textarea>
       </label>
     {/if}
     <form class="import" onsubmit={importTemplate}>
       <label>
-        <span>Import name (optional)</span><input bind:value={importName} maxlength="80" />
+        <span>{t('Import name (optional)')}</span><input bind:value={importName} maxlength="80" />
       </label>
       <label>
-        <span>Import template JSON</span><textarea bind:value={importJson}></textarea>
+        <span>{t('Import template JSON')}</span><textarea bind:value={importJson}></textarea>
       </label>
-      <button class="add" type="submit" disabled={!importJson.trim()}>Import template</button>
+      <button class="add" type="submit" disabled={!importJson.trim()}>{t('Import template')}</button>
     </form>
   </section>
 
   <form onsubmit={add}>
-    <input placeholder="New page title…" bind:value={newTitle} aria-label="New page title" />
-    <button class="add" disabled={!newTitle.trim()}><Icon name="plus" size={15} /> Add</button>
+    <input placeholder={t('New page title…')} bind:value={newTitle} aria-label={t('New page title')} />
+    <button class="add" disabled={!newTitle.trim()}><Icon name="plus" size={15} /> {t('Add')}</button>
   </form>
   <p class="hint">
-    Drag a widget onto a page link in the navigation to move it there. Duplicate copies a page with its widgets, without
-    wires.
+    {t(
+      'Drag a widget onto a page link in the navigation to move it there. Duplicate copies a page with its widgets, without wires.',
+    )}
   </p>
 </div>
 

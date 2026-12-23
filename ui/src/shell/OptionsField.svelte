@@ -4,6 +4,8 @@
   import Icon from '../lib/Icon.svelte';
   import ListEditor from './ListEditor.svelte';
   import { patched } from './list-edit.js';
+  import { t } from '../lib/i18n.js';
+  import Rich from './Rich.svelte';
 
   /**
    * value:  option list ({ label, value, type }), or null when the selection differs
@@ -31,10 +33,10 @@
 <ListEditor
   bind:el={rows}
   {value}
-  mixed="The selected widgets have different options. Editing here replaces them all."
-  heads={['Label', 'Value', '']}
+  mixed={t('The selected widgets have different options. Editing here replaces them all.')}
+  heads={[t('Label'), t('Value'), '']}
   select={54}
-  remove="Remove option"
+  remove={t('Remove option')}
   {onstep}
 >
   {#snippet row(o, i)}
@@ -43,7 +45,7 @@
       type="text"
       value={o.label}
       placeholder={String(o.value ?? '')}
-      aria-label="Option label"
+      aria-label={t('Option label')}
       {onfocus}
       {onblur}
       oninput={(e) => onedit(patch(i, { label: e.currentTarget.value }))}
@@ -52,23 +54,23 @@
       class="mono"
       type="text"
       value={String(o.value ?? '')}
-      aria-label="Option value"
+      aria-label={t('Option value')}
       {onfocus}
       {onblur}
       oninput={(e) => onedit(patch(i, { value: e.currentTarget.value }))}
     />
     <select
       value={typeOf(o)}
-      aria-label="Value type"
-      title="Type of the value sent as msg.payload"
+      aria-label={t('Value type')}
+      title={t('Type of the value sent as msg.payload')}
       onchange={(e) => onstep(patch(i, { type: e.currentTarget.value }))}
     >
-      {#each TYPES as t (t.value)}<option value={t.value}>{t.label}</option>{/each}
+      {#each TYPES as o (o.value)}<option value={o.value}>{t(o.label)}</option>{/each}
     </select>
   {/snippet}
 </ListEditor>
-<button class="add" onclick={add}><Icon name="plus" size={14} /> Add option</button>
-<p class="hint">Or send <code>msg.options</code> at runtime.</p>
+<button class="add" onclick={add}><Icon name="plus" size={14} /> {t('Add option')}</button>
+<p class="hint"><Rich text={t('Or send <code>msg.options</code> at runtime.')} /></p>
 
 <style>
   .add {
@@ -92,7 +94,7 @@
     font-size: 11.5px;
     color: var(--faint);
   }
-  .hint code {
+  .hint :global(code) {
     font-size: 11px;
   }
 </style>

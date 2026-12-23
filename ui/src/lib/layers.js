@@ -6,6 +6,7 @@
 import { REGIONS, regionsOf } from './regions.js';
 import { membersOf } from './members.js';
 import { bottom } from './placement.js';
+import { t } from './i18n.js';
 
 const placed = (it) => it.col != null && it.row != null;
 // the page view's order: placed widgets by row and column, the others by `order`
@@ -46,7 +47,7 @@ export function buildTree(page, items, templateId) {
     children.push({
       key: `region:${region}`,
       kind: 'region',
-      label: REGIONS[region].label,
+      label: t(REGIONS[region].label),
       children: [...sections, ...loose],
     });
   }

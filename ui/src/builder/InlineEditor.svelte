@@ -6,6 +6,7 @@
   import { onMount, onDestroy } from 'svelte';
   import { commitInline, stopInline, fieldValue } from '../lib/layout.svelte.js';
   import { cleanText } from '../lib/inline.js';
+  import { t } from '../lib/i18n.js';
 
   let { w, prop } = $props();
   let el;
@@ -90,7 +91,7 @@
   contenteditable="true"
   role="textbox"
   tabindex="0"
-  aria-label="Edit {prop}"
+  aria-label={t('Edit the text')}
   aria-multiline="false"
   spellcheck="false"
   data-placeholder={prop}

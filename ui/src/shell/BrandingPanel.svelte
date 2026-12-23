@@ -12,6 +12,8 @@
   import SettingText from './SettingText.svelte';
   import ChangedDot from '../builder/ChangedDot.svelte';
   import { describedBy } from '../lib/settings-tabs.js';
+  import { t } from '../lib/i18n.js';
+  import Rich from './Rich.svelte';
 
   let { part, changed = new Set() } = $props();
 
@@ -27,7 +29,7 @@
   function commit(key, el) {
     const r = checkBrand(key, el.value);
     // the typed text stays so it can be fixed, but flagged: the draft (and the canvas) keep the previous value
-    errors[key] = r.error ? `Not applied. ${r.error}` : '';
+    errors[key] = r.error ? `${t('Not applied.')} ${r.error}` : '';
     if (r.error) return;
     el.value = r.value; // what was kept (trimmed, #abc → #aabbcc)
     if (r.value !== d[key]) changeApp(id, { [key]: r.value });
@@ -42,7 +44,12 @@
 
   const FIELDS = [
     ['title', 'Title', 'text', 'Shown in the header and the browser tab; the logo’s alt text'],
-    ['shortName', 'Short name', 'text', `For small spaces such as an app icon (up to ${MAX_SHORT} characters)`],
+    [
+      'shortName',
+      'Short name',
+      'text',
+      t('For small spaces such as an app icon (up to {n} characters)', { n: MAX_SHORT }),
+    ],
     [
       'logo',
       'Logo',
@@ -61,15 +68,21 @@
 
 <div class="branding">
   {#if part === 'accent'}
-    <SettingRow label="Accent" field="accent" {changed} group="Accent" describedby={describedBy(changed, 'accent')}>
+    <SettingRow
+      label={t('Accent')}
+      field="accent"
+      {changed}
+      group={t('Accent')}
+      describedby={describedBy(changed, 'accent')}
+    >
       {#each PRESETS as p (p)}
         <button
           type="button"
           class="swatch"
           class:current={accent === p}
-          aria-label="{p[0].toUpperCase() + p.slice(1)} accent"
+          aria-label={t('Accent: {name}', { name: t(p) })}
           aria-pressed={accent === p}
-          title={p}
+          title={t(p)}
           disabled={!id}
           onclick={() => {
             errors.accent = '';
@@ -83,7 +96,7 @@
       <input
         class="text hex"
         type="text"
-        aria-label="Accent colour"
+        aria-label={t('Accent colour')}
         aria-invalid={errors.accent ? 'true' : undefined}
         aria-describedby={errors.accent ? 'brand-err-accent' : undefined}
         placeholder="#1a73e8"
@@ -94,7 +107,7 @@
       <input
         class="picker"
         type="color"
-        aria-label="Pick an accent colour"
+        aria-label={t('Pick an accent colour')}
         value={swatch}
         disabled={!id}
         onchange={(e) => commit('accent', e.currentTarget)}
@@ -107,8 +120,8 @@
         <button
           type="button"
           class="library"
-          aria-label="Choose {label} from the media library"
-          title="Choose from the media library"
+          aria-label={t('Choose from the media library: {name}', { name: t(label) })}
+          title={t('Choose from the media library')}
           disabled={!id}
           onclick={() => openMedia({ onpick: (url) => pick(key, url) })}
         >
@@ -116,14 +129,14 @@
         </button>
       {/snippet}
       <SettingText
-        {label}
+        label={t(label)}
         field={key}
         {changed}
         value={d[key]}
         error={errors[key]}
-        {hint}
+        hint={t(hint)}
         ids="brand"
-        placeholder={type === 'image' ? 'media/logo.png, /logo.svg or https://…' : undefined}
+        placeholder={type === 'image' ? t('media/logo.png, /logo.svg or https://…') : undefined}
         url={type === 'image'}
         disabled={!id}
         oncommit={commit}
@@ -132,7 +145,9 @@
     {/each}
   {:else}
     <label class="block">
-      <span class="lab">Custom CSS <em>(unsupported)</em><ChangedDot on={changed.has('css')} field="css" /></span>
+      <span class="lab">
+        <Rich text={t('Custom CSS <em>(unsupported)</em>')} /><ChangedDot on={changed.has('css')} field="css" />
+      </span>
       <textarea
         class="text css"
         rows="8"
@@ -145,8 +160,9 @@
     </label>
     {#if errors.css}<p class="err" id="brand-err-css" role="alert">{errors.css}</p>{/if}
     <p class="hint" id="brand-css-hint">
-      Served after the theme: it can restyle anything and may break between versions. The accent, title and logos
-      preview here; the CSS shows on the dashboard after Apply & deploy.
+      {t(
+        'Served after the theme: it can restyle anything and may break between versions. The accent, title and logos preview here; the CSS shows on the dashboard after Apply & deploy.',
+      )}
     </p>
   {/if}
 </div>
@@ -170,7 +186,7 @@
     gap: 6px;
     color: var(--muted);
   }
-  .lab em {
+  .lab :global(em) {
     font-style: normal;
     color: var(--faint);
   }

@@ -19,7 +19,7 @@ import {
   frozen,
   hint,
   landsOnLocked,
-  LOCKED_HINT,
+  lockedHint,
 } from '../lib/layout.svelte.js';
 import { REGIONS, sizeOf, regionFor, isScreen } from '../lib/regions.js';
 import { STEPS, snap } from '../lib/regions-edit.js';
@@ -30,6 +30,7 @@ import { shown } from './preview.svelte.js';
 import { ui } from '../lib/store.svelte.js';
 import { appGeom } from '../lib/edit-state.svelte.js';
 import { gapOf } from '../lib/grid.js';
+import { t } from '../lib/i18n.js';
 
 // the dashboard grid (#74): columns and row height
 const grid = () => appGeom(ui.app);
@@ -190,8 +191,8 @@ export function createPageEditor(ctx) {
     const phone = shown() === 'phone' && !fromPalette;
     const locked = !fromPalette && frozen(w.id); // a click selects it, a drag only says why
     const tip = fromPalette
-      ? 'Switch to Desktop to add widgets'
-      : 'Tablet shows the desktop layout: edit it on Desktop';
+      ? t('Switch to Desktop to add widgets')
+      : t('Tablet shows the desktop layout: edit it on Desktop');
     const region = regionFor(geom(w).region, ctx.pg.layout);
     const items = (ctx.byRegion[region] ?? []).map((it) => phoneItem(it.w, it.g));
     // a section travels with its members (a block on phones): they are not drop targets for it
@@ -205,7 +206,7 @@ export function createPageEditor(ctx) {
     const move = (ev) => {
       if (!moved && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 5) return;
       if (locked) {
-        if (!moved) hint(LOCKED_HINT);
+        if (!moved) hint(lockedHint());
         moved = true;
         return;
       }
@@ -261,7 +262,7 @@ export function createPageEditor(ctx) {
       // a click (no real movement) selects instead of moving
       if (!moved && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 5) return;
       if (locked) {
-        if (!moved) hint(LOCKED_HINT);
+        if (!moved) hint(lockedHint());
         moved = true;
         return;
       }
@@ -273,7 +274,7 @@ export function createPageEditor(ctx) {
       const dropTo = link?.dataset.pageDrop;
       if (dropTo && dropTo !== ctx.page.id) {
         layout.dropPage = dropTo;
-        s.ghost = { ...s.ghost, text: `Move to ${link.textContent.trim()}` };
+        s.ghost = { ...s.ghost, text: t('Move to {page}', { page: link.textContent.trim() }) };
         return;
       }
       layout.dropPage = null;
@@ -295,7 +296,8 @@ export function createPageEditor(ctx) {
         const COLS = grid().gridCols;
         if (m.cols !== COLS) {
           // fewer columns than the desktop grid: a narrow window (as before); more: a tablet of its own
-          const text = m.cols < COLS ? 'Widen the window to arrange widgets' : 'Arrange widgets in the Desktop view';
+          const text =
+            m.cols < COLS ? t('Widen the window to arrange widgets') : t('Arrange widgets in the Desktop view');
           s.ghost = { ...s.ghost, text };
           return;
         }
@@ -318,7 +320,7 @@ export function createPageEditor(ctx) {
         return;
       }
       if (w.type === 'section') {
-        s.ghost = { ...s.ghost, text: 'Sections go in grid regions' };
+        s.ghost = { ...s.ghost, text: t('Sections go in grid regions') };
         return;
       }
 
@@ -371,7 +373,7 @@ export function createPageEditor(ctx) {
     if (e.button !== 0) return;
     e.preventDefault();
     e.stopPropagation();
-    if (frozen(w.id)) return hint(LOCKED_HINT);
+    if (frozen(w.id)) return hint(lockedHint());
     const board = e.currentTarget.closest('.board');
     const { cols, colGap, rowGap, colW } = metrics(board);
     begin(w.id);
@@ -456,7 +458,7 @@ export function createPageEditor(ctx) {
     );
   }
 
-  const rowsText = (n) => (n ? `min ${n} row${n > 1 ? 's' : ''}` : 'auto height');
+  const rowsText = (n) => (n ? t(n > 1 ? 'min {n} rows' : 'min {n} row', { n }) : t('auto height'));
 
   function startHeight(e, id) {
     if (e.button !== 0) return;

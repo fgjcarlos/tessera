@@ -6,6 +6,7 @@
   import ListEditor from './ListEditor.svelte';
   import { patched } from './list-edit.js';
   import { FIELD_TYPES } from '../lib/form.js';
+  import { t } from '../lib/i18n.js';
 
   let { value, onedit, onstep, onfocus, onblur } = $props();
   const list = $derived(Array.isArray(value) ? value : []);
@@ -28,16 +29,16 @@
   function add() {
     let n = list.length + 1;
     while (list.some((f) => f.key === `field${n}`)) n++;
-    onstep([...list, { key: `field${n}`, label: `Field ${n}`, type: 'text' }]);
+    onstep([...list, { key: `field${n}`, label: t('Field {n}', { n }), type: 'text' }]);
   }
 </script>
 
 <ListEditor
   {value}
-  mixed="The selected forms have different fields. Editing here replaces them all."
-  heads={['Key', 'Label', 'Type']}
+  mixed={t('The selected forms have different fields. Editing here replaces them all.')}
+  heads={[t('Key'), t('Label'), t('Type')]}
   select={78}
-  remove="Remove field"
+  remove={t('Remove field')}
   {onstep}
 >
   {#snippet row(f, i)}
@@ -45,8 +46,8 @@
       class="mono"
       type="text"
       value={f.key ?? ''}
-      placeholder="key"
-      aria-label="Field key (property in msg.payload)"
+      placeholder={t('key')}
+      aria-label={t('Field key (property in msg.payload)')}
       {onfocus}
       {onblur}
       oninput={(e) => onedit(patch(i, { key: e.currentTarget.value }))}
@@ -54,18 +55,18 @@
     <input
       type="text"
       value={f.label ?? ''}
-      placeholder="label"
-      aria-label="Field label"
+      placeholder={t('label')}
+      aria-label={t('Field label')}
       {onfocus}
       {onblur}
       oninput={(e) => onedit(patch(i, { label: e.currentTarget.value }))}
     />
     <select
       value={typeOf(f)}
-      aria-label="Field type"
+      aria-label={t('Field type')}
       onchange={(e) => onstep(patch(i, { type: e.currentTarget.value, value: undefined }))}
     >
-      {#each FIELD_TYPES as t (t)}<option value={t}>{t}</option>{/each}
+      {#each FIELD_TYPES as type (type)}<option value={type}>{t(type)}</option>{/each}
     </select>
   {/snippet}
   {#snippet details(f, i)}
@@ -77,7 +78,7 @@
           checked={f.value === true || f.value === 'true'}
           onchange={(e) => onstep(patch(i, { value: e.currentTarget.checked }))}
         />
-        on by default
+        {t('on by default')}
       </label>
     {:else}
       <label class="check">
@@ -86,38 +87,38 @@
           checked={f.required === true || f.required === 'true'}
           onchange={(e) => onstep(patch(i, { required: e.currentTarget.checked }))}
         />
-        required
+        {t('required')}
       </label>
       {#if type === 'select'}
         <input
           type="text"
           value={optionsText(f.options)}
-          placeholder="options: R1, R2, R3"
-          aria-label="Options, separated by commas"
+          placeholder={t('options: R1, R2, R3')}
+          aria-label={t('Options, separated by commas')}
           {onfocus}
           {onblur}
           oninput={(e) => onedit(patch(i, { options: splitOptions(e.currentTarget.value) }))}
         />
       {:else if type === 'number'}
         <label class="mini">
-          <span>min</span>
+          <span>{t('min')}</span>
           <input
             type="text"
             inputmode="decimal"
             value={shown(f.min)}
-            aria-label="Minimum"
+            aria-label={t('Minimum')}
             {onfocus}
             {onblur}
             oninput={(e) => onedit(patch(i, { min: e.currentTarget.value }))}
           />
         </label>
         <label class="mini">
-          <span>max</span>
+          <span>{t('max')}</span>
           <input
             type="text"
             inputmode="decimal"
             value={shown(f.max)}
-            aria-label="Maximum"
+            aria-label={t('Maximum')}
             {onfocus}
             {onblur}
             oninput={(e) => onedit(patch(i, { max: e.currentTarget.value }))}
@@ -126,11 +127,11 @@
       {/if}
       {#if type !== 'select'}
         <label class="mini">
-          <span>default</span>
+          <span>{t('default')}</span>
           <input
             type={type === 'date' ? 'date' : 'text'}
             value={shown(f.value)}
-            aria-label="Default value"
+            aria-label={t('Default value')}
             {onfocus}
             {onblur}
             oninput={(e) => onedit(patch(i, { value: e.currentTarget.value }))}
@@ -140,7 +141,7 @@
     {/if}
   {/snippet}
 </ListEditor>
-<button class="chip" onclick={add}><Icon name="plus" size={12} />field</button>
+<button class="chip" onclick={add}><Icon name="plus" size={12} />{t('field')}</button>
 
 <style>
   .mini {

@@ -8,6 +8,7 @@
   import '../builder/menu.css';
   import { EDGE, focusAt, menuKey, placeSub, shown } from '../builder/menu.js';
   import { tick } from 'svelte';
+  import { t } from '../lib/i18n.js';
 
   let { sections = [], anchor, keyboard = false, onpick, onclose } = $props();
 
@@ -128,7 +129,7 @@
   {/if}
 {/snippet}
 
-<div class="bmenu more-menu bui" role="menu" aria-label="More actions" tabindex="-1" use:place>
+<div class="bmenu more-menu bui" role="menu" aria-label={t('More actions')} tabindex="-1" use:place>
   {#each sections as section, si (section.id)}
     {#if si}<div class="bmenu-sep" role="separator"></div>{/if}
     <div class="label" aria-hidden="true">{section.label}</div>

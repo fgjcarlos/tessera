@@ -4,6 +4,7 @@
   import Icon from '../lib/Icon.svelte';
   import IconPicker from './IconPicker.svelte';
   import { moved, patched, without } from './list-edit.js';
+  import { t } from '../lib/i18n.js';
 
   /**
    * value:   state list, or null when the selection has different lists
@@ -36,7 +37,7 @@
 </script>
 
 {#if value === null}
-  <p class="mixed">The selected widgets have different states. Editing here replaces them all.</p>
+  <p class="mixed">{t('The selected widgets have different states. Editing here replaces them all.')}</p>
 {/if}
 
 <ul class="states">
@@ -48,8 +49,8 @@
           class="val"
           type="text"
           value={s.value}
-          placeholder="value"
-          aria-label="State value"
+          placeholder={t('value')}
+          aria-label={t('State value')}
           {onfocus}
           {onblur}
           oninput={(e) => onedit(patch(i, { value: e.currentTarget.value }))}
@@ -57,8 +58,8 @@
         <input
           type="text"
           value={s.label}
-          placeholder={s.value || 'label'}
-          aria-label="State label"
+          placeholder={s.value || t('label')}
+          aria-label={t('State label')}
           {onfocus}
           {onblur}
           oninput={(e) => onedit(patch(i, { label: e.currentTarget.value }))}
@@ -67,21 +68,21 @@
           class="ib"
           onclick={() => (open = open === i ? -1 : i)}
           aria-expanded={open === i}
-          aria-label="More options for {s.label || s.value || 'state'}"
-          title="Color, icon, blink"
+          aria-label={t('More options for {name}', { name: s.label || s.value || t('state') })}
+          title={t('Color, icon, blink')}
         >
           <Icon name={open === i ? 'chevron-up' : 'chevron-down'} size={14} />
         </button>
       </div>
       {#if open === i}
         <div class="more">
-          <div class="swatches" role="radiogroup" aria-label="Color">
+          <div class="swatches" role="radiogroup" aria-label={t('Color')}>
             {#each colors as c (c)}
               <button
                 role="radio"
                 aria-checked={s.color === c}
-                aria-label={c}
-                title={c}
+                aria-label={t(c)}
+                title={t(c)}
                 class="sw"
                 class:on={s.color === c}
                 style:--c={swatch[c]}
@@ -89,7 +90,7 @@
               ></button>
             {/each}
           </div>
-          <IconPicker value={s.icon} placeholder="no icon" onchange={(name) => onstep(patch(i, { icon: name }))} />
+          <IconPicker value={s.icon} placeholder={t('no icon')} onchange={(name) => onstep(patch(i, { icon: name }))} />
           <div class="foot">
             <label class="blink">
               <input
@@ -97,16 +98,16 @@
                 checked={s.blink}
                 onchange={(e) => onstep(patch(i, { blink: e.currentTarget.checked }))}
               />
-              Blink
+              {t('Blink')}
             </label>
             <span class="spacer"></span>
-            <button class="ib" onclick={() => move(i, -1)} disabled={i === 0} aria-label="Move up">
+            <button class="ib" onclick={() => move(i, -1)} disabled={i === 0} aria-label={t('Move up')}>
               <Icon name="arrow-up" size={14} />
             </button>
-            <button class="ib" onclick={() => move(i, 1)} disabled={i === list.length - 1} aria-label="Move down">
+            <button class="ib" onclick={() => move(i, 1)} disabled={i === list.length - 1} aria-label={t('Move down')}>
               <Icon name="arrow-down" size={14} />
             </button>
-            <button class="ib danger" onclick={() => remove(i)} aria-label="Remove state">
+            <button class="ib danger" onclick={() => remove(i)} aria-label={t('Remove state')}>
               <Icon name="trash-2" size={14} />
             </button>
           </div>
@@ -115,7 +116,7 @@
     </li>
   {/each}
 </ul>
-<button class="add" onclick={add}><Icon name="plus" size={14} /> Add state</button>
+<button class="add" onclick={add}><Icon name="plus" size={14} /> {t('Add state')}</button>
 
 <style>
   .mixed {

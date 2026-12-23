@@ -29,12 +29,14 @@
   import BrandingPanel from './BrandingPanel.svelte';
   import StylePanel from './StylePanel.svelte';
   import StyleSample from './StyleSample.svelte';
+  import { t } from '../lib/i18n.js';
+  import Rich from './Rich.svelte';
 
   let { page, onclose } = $props();
   const THEMES = [
-    ['dark', 'Dark'],
-    ['light', 'Light'],
-    ['system', 'System'],
+    ['dark', t('Dark')],
+    ['light', t('Light')],
+    ['system', t('System')],
   ];
 
   const pg = $derived(pageGeom(page));
@@ -107,36 +109,38 @@
 <div class="dlg" role="dialog" aria-labelledby="settings-title">
   <!-- what a changed control's aria-describedby points to (the dot is visual only); first in the dialog, so that its text never follows a tab's count -->
   <div hidden>
-    {#each [...changed] as f (f)}<span id={changedId(f)}>Changed since the last apply</span>{/each}
+    {#each [...changed] as f (f)}<span id={changedId(f)}>{t('Changed since the last apply')}</span>{/each}
   </div>
 
   <div class="head">
     <Icon name="settings" size={16} />
-    <h2 id="settings-title">Dashboard settings</h2>
-    <span class="sub">Drafts: nothing is saved until Apply</span>
-    <button class="x" onclick={onclose} aria-label="Close settings (Esc)" title="Close (Esc)">
+    <h2 id="settings-title">{t('Dashboard settings')}</h2>
+    <span class="sub">{t('Drafts: nothing is saved until Apply')}</span>
+    <button class="x" onclick={onclose} aria-label={t('Close settings (Esc)')} title={t('Close (Esc)')}>
       <Icon name="x" size={16} />
     </button>
   </div>
 
-  <div class="tabs" role="tablist" aria-label="Settings sections">
-    {#each TABS as t, i (t.id)}
-      {@const sel = settings.tab === t.id}
+  <div class="tabs" role="tablist" aria-label={t('Settings sections')}>
+    {#each TABS as tab, i (tab.id)}
+      {@const sel = settings.tab === tab.id}
       <button
         class="tab"
         role="tab"
-        id="settings-tab-{t.id}"
-        aria-controls="settings-panel-{t.id}"
+        id="settings-tab-{tab.id}"
+        aria-controls="settings-panel-{tab.id}"
         aria-selected={sel}
         tabindex={sel ? 0 : -1}
         bind:this={tabEls[i]}
-        onclick={() => (settings.tab = t.id)}
+        onclick={() => (settings.tab = tab.id)}
         onkeydown={(e) => onTabKey(e, i)}
       >
-        <Icon name={t.icon} size={15} />
-        <span>{t.label}</span>
-        {#if counts[t.id]}
-          <span class="badge" aria-label="{counts[t.id]} change{counts[t.id] > 1 ? 's' : ''}">{counts[t.id]}</span>
+        <Icon name={tab.icon} size={15} />
+        <span>{t(tab.label)}</span>
+        {#if counts[tab.id]}
+          <span class="badge" aria-label={t(counts[tab.id] > 1 ? '{n} changes' : '{n} change', { n: counts[tab.id] })}>
+            {counts[tab.id]}
+          </span>
         {/if}
       </button>
     {/each}
@@ -151,10 +155,10 @@
     tabindex="-1"
     hidden={settings.tab !== 'layout'}
   >
-    {@render sec('Page layout', 'This page', 'pageLayout')}
-    <div class="grid" role="group" aria-label="Page layout" aria-describedby={describedBy(changed, 'pageLayout')}>
-      {#each Object.entries(TEMPLATES) as [id, t] (id)}
-        {@render tile(t.label, thumb(id), pg.layout === id, () => changePage(page.id, { layout: id }))}
+    {@render sec(t('Page layout'), t('This page'), 'pageLayout')}
+    <div class="grid" role="group" aria-label={t('Page layout')} aria-describedby={describedBy(changed, 'pageLayout')}>
+      {#each Object.entries(TEMPLATES) as [id, tpl] (id)}
+        {@render tile(t(tpl.label), thumb(id), pg.layout === id, () => changePage(page.id, { layout: id }))}
       {/each}
     </div>
     <label class="check">
@@ -166,9 +170,13 @@
         onchange={(e) => changePage(page.id, { fit: e.currentTarget.checked })}
       />
       <span>
-        <b>Fit to screen</b> · {pg.layout === 'screen'
-          ? 'not used by a process screen'
-          : 'no scrolling, rows share the height'}
+        <Rich
+          text={t(
+            pg.layout === 'screen'
+              ? '<b>Fit to screen</b> · not used by a process screen'
+              : '<b>Fit to screen</b> · no scrolling, rows share the height',
+          )}
+        />
       </span>
       <ChangedDot on={changed.has('fit')} field="fit" />
     </label>
@@ -179,12 +187,12 @@
         checked={pg.fullWidth}
         onchange={(e) => changePage(page.id, { fullWidth: e.currentTarget.checked })}
       />
-      <span><b>Full width</b> · use the whole screen</span>
+      <span><Rich text={t('<b>Full width</b> · use the whole screen')} /></span>
       <ChangedDot on={changed.has('fullWidth')} field="fullWidth" />
     </label>
 
-    {@render sec('Grid', 'All pages', 'grid')}
-    <div class="grid three" role="group" aria-label="Grid preset" aria-describedby={describedBy(changed, 'grid')}>
+    {@render sec(t('Grid'), t('All pages'), 'grid')}
+    <div class="grid three" role="group" aria-label={t('Grid preset')} aria-describedby={describedBy(changed, 'grid')}>
       {#each Object.entries(GRIDS) as [id, g] (id)}
         <button
           class="tpl"
@@ -192,7 +200,7 @@
           aria-pressed={preset === id}
           onclick={() => changeGrid(ui.app.id, { gridCols: g.cols, rowHeight: g.rowHeight })}
           disabled={noApp}
-          title="{g.cols} columns, rows of {g.rowHeight} px"
+          title={t('{n} columns, rows of {px} px', { n: g.cols, px: g.rowHeight })}
         >
           <svg viewBox="0 0 48 32" width="64" height="43" aria-hidden="true">
             {#each Array.from({ length: g.cols / 3 }) as _, c (c)}
@@ -209,66 +217,67 @@
               {/each}
             {/each}
           </svg>
-          <span>{g.label} · {g.cols} × {g.rowHeight} px</span>
+          <span>{t(g.label)} · {g.cols} × {g.rowHeight} px</span>
         </button>
       {/each}
     </div>
-    <SettingRow label="Columns" field="" group="Grid size" describedby={describedBy(changed, 'grid')}>
+    <SettingRow label={t('Columns')} field="" group={t('Grid size')} describedby={describedBy(changed, 'grid')}>
       <input
         class="num-input"
         type="number"
-        aria-label="Columns"
+        aria-label={t('Columns')}
         min={COLS_MIN}
         max={COLS_MAX}
         value={app.gridCols}
         onchange={(e) => gridNumber(e, 'gridCols', app.gridCols)}
         disabled={noApp}
       />
-      <span>rows of</span>
+      <span>{t('rows of')}</span>
       <input
         class="num-input"
         type="number"
-        aria-label="Row height"
+        aria-label={t('Row height')}
         min={ROW_MIN}
         max={ROW_MAX}
         value={app.rowHeight}
         onchange={(e) => gridNumber(e, 'rowHeight', app.rowHeight)}
         disabled={noApp}
       />
-      <span>px</span>
+      <span>{t('px')}</span>
     </SettingRow>
-    <SettingRow label="Tablet" field="tabletCols" {changed} wrap>
+    <SettingRow label={t('Tablet')} field="tabletCols" {changed} wrap>
       <select
         class="num-input dev-select"
-        aria-label="Tablet columns"
+        aria-label={t('Tablet columns')}
         aria-describedby={describedBy(changed, 'tabletCols')}
         value={app.tabletCols}
         onchange={(e) => changeApp(ui.app.id, { tabletCols: Number(e.currentTarget.value) })}
         disabled={noApp}
       >
-        <option value={0}>Desktop grid</option>
+        <option value={0}>{t('Desktop grid')}</option>
         {#each Array.from({ length: TABLET_MAX - TABLET_MIN + 1 }, (_, i) => TABLET_MIN + i) as c (c)}
-          <option value={c}>{c} columns</option>
+          <option value={c}>{t('{n} columns', { n: c })}</option>
         {/each}
       </select>
     </SettingRow>
-    <SettingRow label="Phone" field="phoneCols" {changed} wrap>
+    <SettingRow label={t('Phone')} field="phoneCols" {changed} wrap>
       <select
         class="num-input dev-select"
-        aria-label="Phone columns"
+        aria-label={t('Phone columns')}
         aria-describedby={describedBy(changed, 'phoneCols')}
         value={app.phoneCols}
         onchange={(e) => changeApp(ui.app.id, { phoneCols: Number(e.currentTarget.value) })}
         disabled={noApp}
       >
         {#each Array.from({ length: PHONE_MAX - PHONE_MIN + 1 }, (_, i) => PHONE_MIN + i) as c (c)}
-          <option value={c}>{c} columns</option>
+          <option value={c}>{t('{n} columns', { n: c })}</option>
         {/each}
       </select>
     </SettingRow>
     <p class="hint">
-      Changing the desktop grid converts every widget so pages keep their look. A tablet or phone with its own columns
-      lays widgets out in reading order. Above 24 columns the Normal gap is 8 px.
+      {t(
+        'Changing the desktop grid converts every widget so pages keep their look. A tablet or phone with its own columns lays widgets out in reading order. Above 24 columns the Normal gap is 8 px.',
+      )}
     </p>
   </div>
 
@@ -280,11 +289,16 @@
     tabindex="-1"
     hidden={settings.tab !== 'navigation'}
   >
-    {@render sec('Navigation style', 'All pages', 'nav')}
-    <div class="grid three" role="group" aria-label="Navigation style" aria-describedby={describedBy(changed, 'nav')}>
+    {@render sec(t('Navigation style'), t('All pages'), 'nav')}
+    <div
+      class="grid three"
+      role="group"
+      aria-label={t('Navigation style')}
+      aria-describedby={describedBy(changed, 'nav')}
+    >
       {#each NAV_STYLES as n (n.id)}
         {@render tile(
-          n.label,
+          t(n.label),
           navThumb(n.id),
           app.nav === n.id,
           () => app.nav !== n.id && changeApp(ui.app.id, { nav: n.id }),
@@ -292,7 +306,7 @@
         )}
       {/each}
     </div>
-    {@render sec('Behaviour', 'All pages')}
+    {@render sec(t('Behaviour'), t('All pages'))}
     <label class="check">
       <input
         type="checkbox"
@@ -302,7 +316,11 @@
         disabled={noApp}
       />
       <span>
-        <b>Kiosk by default</b> · full screen on the first click; <code>?kiosk</code> / <code>?kiosk=0</code> per screen
+        <Rich
+          text={t(
+            '<b>Kiosk by default</b> · full screen on the first click; <code>?kiosk</code> / <code>?kiosk=0</code> per screen',
+          )}
+        />
       </span>
       <ChangedDot on={changed.has('kioskDefault')} field="kioskDefault" />
     </label>
@@ -316,10 +334,10 @@
     tabindex="-1"
     hidden={settings.tab !== 'appearance'}
   >
-    {@render sec('Colour', 'Dashboard')}
-    <SettingRow label="Theme" field="theme" {changed}>
+    {@render sec(t('Colour'), t('Dashboard'))}
+    <SettingRow label={t('Theme')} field="theme" {changed}>
       <Choice
-        label="Theme"
+        label={t('Theme')}
         options={THEMES}
         value={app.theme}
         describedby={describedBy(changed, 'theme')}
@@ -328,21 +346,21 @@
       />
     </SettingRow>
     <BrandingPanel part="accent" {changed} />
-    <SettingRow label="Language" field="lang" {changed} wrap>
+    <SettingRow label={t('Language')} field="lang" {changed} wrap>
       <select
         class="num-input dev-select"
-        aria-label="Language"
+        aria-label={t('Language')}
         aria-describedby={describedBy(changed, 'lang')}
         value={layout.appDraft[ui.app.id]?.lang ?? ui.app.lang ?? ''}
         disabled={noApp}
         onchange={(e) => changeApp(ui.app.id, { lang: e.currentTarget.value })}
       >
-        {#each LANGS as l (l.id)}<option value={l.id}>{l.label}</option>{/each}
+        {#each LANGS as l (l.id)}<option value={l.id}>{t(l.label)}</option>{/each}
       </select>
     </SettingRow>
-    {@render sec('Branding', 'Dashboard')}
+    {@render sec(t('Branding'), t('Dashboard'))}
     <BrandingPanel part="branding" {changed} />
-    {@render sec('Style', 'Dashboard')}
+    {@render sec(t('Style'), t('Dashboard'))}
     <StylePanel {changed} />
     <StyleSample />
   </div>
@@ -355,13 +373,13 @@
     tabindex="-1"
     hidden={settings.tab !== 'advanced'}
   >
-    {@render sec('Custom CSS', 'Dashboard')}
+    {@render sec(t('Custom CSS'), t('Dashboard'))}
     <BrandingPanel part="css" {changed} />
   </div>
 
   <p class="foot">
-    <span class="grow">Edits are drafts (one undo step each). Apply is in the toolbar.</span>
-    <kbd>←</kbd><kbd>→</kbd> sections <kbd>Esc</kbd> close
+    <span class="grow">{t('Edits are drafts (one undo step each). Apply is in the toolbar.')}</span>
+    <Rich text={t('<kbd>←</kbd><kbd>→</kbd> sections <kbd>Esc</kbd> close')} />
   </p>
 </div>
 
@@ -572,7 +590,7 @@
   .check:hover {
     background: var(--surface-2);
   }
-  .check b {
+  .check :global(b) {
     color: var(--fg);
     font-weight: 600;
   }
@@ -588,7 +606,7 @@
   .grid + .check {
     margin-top: 8px;
   }
-  code {
+  .check :global(code) {
     font-family: ui-monospace, monospace;
     font-size: 0.92em;
     color: var(--fg);
@@ -606,7 +624,7 @@
   .grow {
     flex: 1;
   }
-  kbd {
+  .foot :global(kbd) {
     padding: 0 5px;
     border-radius: 5px;
     border: 1px solid var(--line-strong);

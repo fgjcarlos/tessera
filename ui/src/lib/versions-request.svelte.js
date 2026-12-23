@@ -6,6 +6,7 @@ import { ui, seedSeries } from './store.svelte.js';
 import { layout } from './edit-state.svelte.js';
 import { CATALOG, propsFromConfig } from './catalog.js';
 import { TEMPLATES } from './regions.js';
+import { t, locale } from './i18n.js';
 
 /** The open dialog: the list, and the version being previewed (`{ id, time, name, model }`) if any. */
 export const versions = $state({ open: false, preview: null });
@@ -13,22 +14,22 @@ export const versions = $state({ open: false, preview: null });
 let seq = 0;
 const pending = new Map();
 const TIMEOUT = 15000;
-const NO_EDITOR = 'Open the builder from the Node-RED editor (Tessera tab → Edit layout) to see its versions.';
-const STALE =
-  'The Node-RED editor is running an older version of Tessera. Reload the editor tab (F5) and reopen the builder.';
+const NO_EDITOR = () => t('Open the builder from the Node-RED editor (Tessera tab → Edit layout) to see its versions.');
+const STALE = () =>
+  t('The Node-RED editor is running an older version of Tessera. Reload the editor tab (F5) and reopen the builder.');
 
 export const openVersions = () => Object.assign(versions, { open: true, preview: null });
 export const closeVersions = () => Object.assign(versions, { open: false, preview: null });
 
 function send(msg) {
   const editor = typeof window === 'undefined' ? null : window.opener;
-  if (!editor || !layout.linked) return Promise.reject(new Error(NO_EDITOR));
-  if (layout.stale) return Promise.reject(new Error(STALE));
+  if (!editor || !layout.linked) return Promise.reject(new Error(NO_EDITOR()));
+  if (layout.stale) return Promise.reject(new Error(STALE()));
   const id = ++seq;
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
       pending.delete(id);
-      reject(new Error('The Node-RED editor did not answer. Reload it and try again.'));
+      reject(new Error(t('The Node-RED editor did not answer. Reload it and try again.')));
     }, TIMEOUT);
     pending.set(id, { resolve, reject, timer });
     // appId: the editor only serves a window its own hello pinned to this dashboard (the guard `apply` uses)
@@ -43,7 +44,7 @@ export function onVersionsReply(m) {
   pending.delete(m.id);
   clearTimeout(p.timer);
   if (m.ok) return p.resolve(m.data);
-  const err = new Error(m.rejected || m.error || `The editor refused the request (${m.status}).`);
+  const err = new Error(m.rejected || m.error || t('The editor refused the request ({status}).', { status: m.status }));
   err.status = Number(m.status) || 0;
   p.reject(err);
 }
@@ -71,7 +72,7 @@ export function reloadState() {
 /** A version's time as the author reads it: local date and time. */
 export function formatTime(iso) {
   const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? String(iso) : d.toLocaleString();
+  return Number.isNaN(d.getTime()) ? String(iso) : d.toLocaleString(locale());
 }
 
 // ------------------------------------------------------------ preview

@@ -137,7 +137,7 @@ test('the inspector has a Tag picker over the known tags, and free text stays al
   const tag = inspector.getByLabel('Tag', { exact: true });
   await expect(tag).toHaveValue('');
   await tag.focus(); // the list opens without typing
-  const list = builder.getByRole('listbox', { name: 'Tag suggestions' });
+  const list = builder.getByRole('listbox', { name: 'Tag: suggestions' });
   const option = (name) => list.getByRole('option', { name, exact: false });
   await expect(list).toBeVisible(); // which 50 come first depends on the tags other specs left in the shared table
   await tag.fill('tb/lev'); // narrowing asks again: the picker is not limited to the first page
@@ -164,7 +164,7 @@ async function openPicker(builder) {
   await builder.getByRole('button', { name: /^Move Existing/ }).click();
   const tag = builder.getByRole('complementary', { name: 'Properties' }).getByLabel('Tag', { exact: true });
   await tag.focus();
-  return { tag, list: builder.getByRole('listbox', { name: 'Tag suggestions' }) };
+  return { tag, list: builder.getByRole('listbox', { name: 'Tag: suggestions' }) };
 }
 
 test('the Tag picker opens on focus with 50 tags, loads 50 more at the bottom, filters on typing and a pick is saved', async ({

@@ -3,6 +3,7 @@
   // inputs. What a row holds is the caller's `row(entry, i)`; `details(entry, i)` is an optional second line.
   import Icon from '../lib/Icon.svelte';
   import { moved, without } from './list-edit.js';
+  import { t } from '../lib/i18n.js';
 
   /**
    * `value`: the list, or null when the selected widgets differ (`mixed` says so); `onstep`: a change with its own undo step.
@@ -14,7 +15,7 @@
     heads,
     select,
     remove,
-    move = ['Move up', 'Move down'],
+    move = [t('Move up'), t('Move down')],
     onstep,
     row,
     details,

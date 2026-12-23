@@ -50,8 +50,8 @@ test('drag a slot, rename it, fix an overlap, add an exception, Apply, one undo'
   await builder.mouse.up();
   const pop = dialog.getByRole('dialog', { name: 'Slot fields' });
   await expect(pop).toBeVisible();
-  await expect(pop.getByLabel('Start')).toHaveValue('10:00');
-  await expect(pop.getByLabel('End')).toHaveValue('12:00');
+  await expect(pop.getByLabel('Starts')).toHaveValue('10:00');
+  await expect(pop.getByLabel('Ends')).toHaveValue('12:00');
   await pop.getByLabel('Name').fill('Weekend');
   await expect(dialog.getByRole('button', { name: /^Weekend, Sat 10:00 to 12:00/ })).toBeVisible();
   await expect(apply).toBeEnabled();

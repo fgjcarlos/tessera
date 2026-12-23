@@ -212,7 +212,7 @@ async function main() {
     hold(3);
     await click(dialog.getByRole('tab', { name: 'Appearance' }), 7);
     hold(2);
-    await click(dialog.getByRole('button', { name: 'Violet accent' }), 7);
+    await click(dialog.getByRole('button', { name: 'Accent: Violet' }), 7);
     hold(6);
     await click(dialog.getByRole('button', { name: /^close/i }), 7);
     await dialog.waitFor({ state: 'hidden' });

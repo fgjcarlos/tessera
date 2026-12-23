@@ -7,6 +7,7 @@
   import { portal } from '../lib/portal.js';
   import { fetchTags } from '../builder/tags-request.js';
   import { addPage, hasMore, noTags } from '../lib/tags.js';
+  import { t } from '../lib/i18n.js';
 
   // `scope`: what the field edits (the selection); another one closes the list
   let { value, placeholder, label, scope, onfocus, onblur, oninput } = $props();
@@ -124,7 +125,7 @@
     use:portal
     class="menu"
     role="listbox"
-    aria-label="{label} suggestions"
+    aria-label={t('{name}: suggestions', { name: label })}
     bind:this={box}
     style:left="{at.left}px"
     style:width="{at.width}px"
@@ -136,7 +137,7 @@
       if (el.scrollTop + el.clientHeight >= el.scrollHeight - 8) more();
     }}
   >
-    {#each list.tags as t, i (t.name)}
+    {#each list.tags as tag, i (tag.name)}
       <button
         type="button"
         role="option"
@@ -145,18 +146,18 @@
         class="opt"
         class:hot={i === hot}
         onmousemove={() => (hot = i)}
-        onclick={() => pick(t.name)}
+        onclick={() => pick(tag.name)}
       >
-        <span class="n">{t.name}</span>
-        <span class="i">{t.type ? `${t.type} · ` : ''}{t.quality}</span>
+        <span class="n">{tag.name}</span>
+        <span class="i">{tag.type ? `${tag.type} · ` : ''}{t(tag.quality)}</span>
       </button>
     {/each}
     {#if busy}
-      <p class="note">Loading…</p>
+      <p class="note">{t('Loading…')}</p>
     {:else if error}
       <p class="note">{error}</p>
     {:else if !list.tags.length}
-      <p class="note">No tags</p>
+      <p class="note">{t('No tags')}</p>
     {/if}
   </div>
 {/if}

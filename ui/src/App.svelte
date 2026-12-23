@@ -18,14 +18,16 @@
   let builderError = $state('');
   if (layout.active) {
     preloadAll(); // the palette can drop any widget: have them all ready
-    import('./builder/index.js').then((m) => (builder = m)).catch((e) => (builderError = String(e?.message ?? e)));
+    import('./builder/index.js')
+      .then((m) => m.ready().then(() => (builder = m))) // with its texts in the page's language
+      .catch((e) => (builderError = String(e?.message ?? e)));
   }
   const editing = $derived(layout.active && !!builder);
 
   // The author's device preview (?preview, #150) is another chunk, also on demand: operators never get it.
   let preview = $state.raw(null);
   const previewing = !layout.active && new URLSearchParams(location.search).has('preview');
-  if (previewing) import('./preview/index.js').then((m) => (preview = m));
+  if (previewing) import('./preview/index.js').then((m) => m.ready().then(() => (preview = m)));
 
   // In the builder, pages and widgets include unapplied/undeployed changes.
   const pages = $derived(editing ? builder.pageList() : ui.pages);

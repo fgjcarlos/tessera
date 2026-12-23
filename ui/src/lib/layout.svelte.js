@@ -61,6 +61,7 @@ const grid = () => {
   return { cols: a.gridCols, rowHeight: a.rowHeight, gap: a.gap };
 };
 import { layout, geom, pageGeom, appGeom, gridOf } from './edit-state.svelte.js';
+import { t } from './i18n.js';
 
 const KEYS = ['width', 'height', 'order', 'region', 'page', 'col', 'row', 'hideOn', 'phoneOrder', 'phoneHeight'];
 const PAGE_KEYS = ['layout', 'regions', 'fit', 'fullWidth', 'title', 'order', 'icon'];
@@ -319,7 +320,7 @@ export function userTemplateIssue(entry) {
     const type = item.type === 'template' ? 'text' : item.type; // inert Template source becomes a text marker
     if (!Object.hasOwn(CATALOG, type) || (layout.types != null && !layout.types.includes(type))) missing.add(type);
   }
-  if (missing.size) return `Widget types unavailable in this editor: ${[...missing].join(', ')}`;
+  if (missing.size) return t('Widget types unavailable in this editor: {types}', { types: [...missing].join(', ') });
   try {
     validateTemplate(entry.template);
     return '';
@@ -332,7 +333,7 @@ export const userTemplateAvailable = (entry) => !userTemplateIssue(entry);
 
 function requireAvailableTemplate(entry) {
   if (!userTemplateAvailable(entry))
-    throw new TypeError('This template uses a widget unavailable in the current editor');
+    throw new TypeError(t('This template uses a widget unavailable in the current editor'));
 }
 
 /** Replace one dashboard's named library as a single undoable app-config edit. */
@@ -351,7 +352,9 @@ export function setUserTemplateLibrary(entries) {
 /** `setUserTemplateLibrary` that throws when nothing was saved, so callers keep the user's input and say why. */
 function saveLibrary(entries) {
   if (!setUserTemplateLibrary(entries))
-    throw new Error(unreadableLibrary[ui.app?.id] ? UNREADABLE_TEXT : 'The dashboard is not ready: nothing was saved');
+    throw new Error(
+      unreadableLibrary[ui.app?.id] ? unreadableText() : t('The dashboard is not ready: nothing was saved'),
+    );
 }
 
 /** Add a named template to the library; returns its id. */
@@ -455,7 +458,7 @@ function insertPortable(doc, pageId, exact = false) {
   settle(pageId, ids);
   layout.selected = ids;
   if (mapped.some((item) => item.placeholder))
-    hint('Custom template code was not included; replace the empty marker widget');
+    hint(t('Custom template code was not included; replace the empty marker widget'));
   return ids;
 }
 
@@ -499,7 +502,7 @@ export function deleteUserTemplate(id) {
 
 export function importUserTemplate(json, name) {
   const template = parseTemplate(json);
-  const cleanName = String(name ?? '').trim() || (template.kind === 'page' ? 'Imported page' : 'Imported block');
+  const cleanName = String(name ?? '').trim() || (template.kind === 'page' ? t('Imported page') : t('Imported block'));
   return addUserTemplate(cleanName, template);
 }
 
@@ -620,7 +623,7 @@ export function hint(text) {
   // only its own text: a notice set meanwhile by something else (Apply) is left alone
   hintTimer = setTimeout(() => layout.notice === text && (layout.notice = ''), 3500);
 }
-export const LOCKED_HINT = 'Locked: unlock it to move, resize or delete it (right-click → Unlock)';
+export const lockedHint = () => t('Locked: unlock it to move, resize or delete it (right-click → Unlock)');
 
 /** Whether the drafts put one of `ids` on a locked item (or into a locked section): that position is refused. */
 export const landsOnLocked = (ids) => !!ids.length && hitsLocked(siblings(ids[0]), ids);
@@ -631,7 +634,7 @@ function keepOff(pageId, ids, fn) {
   fn();
   if (!landsOnLocked(ids)) return true;
   for (const [id, d] of Object.entries(before)) layout.draft[id] = d;
-  hint('A locked widget is in the way');
+  hint(t('A locked widget is in the way'));
   return false;
 }
 
@@ -758,7 +761,7 @@ export function changeGrid(appId, next) {
 export function nudge(id, dc, dr) {
   const d = layout.draft[id];
   if (!d?.page || !isGrid(regionFor(d.region, layoutOf(d.page)))) return;
-  if (frozen(id)) return hint(LOCKED_HINT);
+  if (frozen(id)) return hint(lockedHint());
   step(`nudge:${id}`, () => {
     settle(d.page);
     const g = layout.draft[id];
@@ -770,7 +773,7 @@ export function nudge(id, dc, dr) {
 
 /** Size or cell from the inspector: keep the widget inside the grid and push what it now covers. */
 export function resizeTo(ids, patch) {
-  if (ids.some(frozen)) hint(LOCKED_HINT);
+  if (ids.some(frozen)) hint(lockedHint());
   step('resize', () => {
     for (const id of ids.filter((id) => !frozen(id))) {
       const d = layout.draft[id];
@@ -820,7 +823,7 @@ function arrange(name, ids, fn) {
     if (picked.length < 2) return;
     // locked items stay where they are but still count (align to a locked widget, match its size)
     const out = fn(picked, grid().cols).filter((it) => !frozen(it.id));
-    if (out.length < picked.length) hint(LOCKED_HINT);
+    if (out.length < picked.length) hint(lockedHint());
     if (!out.length) return;
     // the members of the sections that move follow them; a section that shrinks (match size) keeps them inside
     const follow = carry(all, Object.fromEntries(out.map((it) => [it.id, { col: it.col, row: it.row }])));
@@ -872,7 +875,7 @@ export function sendToPage(ids, pageId) {
 
 export function moveToPage(ids, pageId) {
   const free = ids.filter((id) => !frozen(id));
-  if (free.length < ids.length) hint(LOCKED_HINT);
+  if (free.length < ids.length) hint(lockedHint());
   if (!free.length) return;
   step(`move:${pageId}`, () => sendToPage(free, pageId));
   layout.selected = [];
@@ -891,8 +894,8 @@ export function moveToPage(ids, pageId) {
 export function dropLayer(id, plan) {
   const d = layout.draft[id];
   if (!d?.page) return;
-  if (frozen(id)) return hint(LOCKED_HINT);
-  if (isSection(id) && !isGrid(plan.region)) return hint('Sections go in grid regions');
+  if (frozen(id)) return hint(lockedHint());
+  if (isSection(id) && !isGrid(plan.region)) return hint(t('Sections go in grid regions'));
   const pageId = d.page;
   const tplId = layoutOf(pageId);
   step('layers', () => {
@@ -919,7 +922,7 @@ export function dropLayer(id, plan) {
     const kids = membersIn(id);
     const me = itemOf(pageWidgets(pageId).find((w) => w.id === id));
     const cell = cellFor(regionWidgets(pageId, plan.region).map(itemOf), me, plan, grid().cols, kids);
-    if (!cell) return hint('It does not fit inside that section');
+    if (!cell) return hint(t('It does not fit inside that section'));
     const frame = plan.section ? membersIn(plan.section) : [];
     let carried = [];
     const stayed = keepOff(pageId, [id, ...kids], () => {
@@ -929,14 +932,14 @@ export function dropLayer(id, plan) {
     // a position inside a locked section would lock the widget (landsOnLocked sees it as locked already): refused too
     if (stayed && isLocked(id)) {
       back();
-      return hint('A locked widget is in the way');
+      return hint(t('A locked widget is in the way'));
     }
     // into a frame: it has to end up inside, and what was inside has to stay there (the others yield to it)
     if (stayed && plan.section) {
       const now = membersIn(plan.section);
       if (!now.includes(id) || !frame.every((m) => now.includes(m))) {
         back();
-        hint('It does not fit inside that section');
+        hint(t('It does not fit inside that section'));
       }
     }
   });
@@ -1039,7 +1042,7 @@ export function cancelCreate(id) {
 /** Discard a widget that only exists in the builder (× on its chip). */
 export function discardCreated(id) {
   if (!layout.created[id] || layout.created[id].applied) return;
-  if (isLocked(id)) return hint(LOCKED_HINT);
+  if (isLocked(id)) return hint(lockedHint());
   step(id, () => {
     delete layout.created[id];
     delete layout.draft[id];
@@ -1259,7 +1262,7 @@ export function commitInline(w, key, raw) {
 /** Delete widgets (asks first when a node has wires in the editor, and always for a section). */
 export function requestDelete(ids, names) {
   const free = ids.filter((id) => !isLocked(id));
-  if (free.length < ids.length) hint(LOCKED_HINT);
+  if (free.length < ids.length) hint(lockedHint());
   names = names?.filter((_, i) => !isLocked(ids[i]));
   ids = free;
   if (!ids.length) return;
@@ -1536,9 +1539,9 @@ export function changeSummary() {
     new Set([...Object.keys(c.widgets), ...Object.keys(c.config)]).size +
     Object.keys(c.pages).length +
     Object.keys(c.apps).length;
-  if (made) parts.push(`${made} new`);
-  if (gone) parts.push(`${gone} deleted`);
-  if (other) parts.push(`${other} changed`);
+  if (made) parts.push(t('{n} new', { n: made }));
+  if (gone) parts.push(t('{n} deleted', { n: gone }));
+  if (other) parts.push(t('{n} changed', { n: other }));
   return parts.join(' · ');
 }
 
@@ -1593,8 +1596,12 @@ function onSchedulesApplied(m) {
   if (m.rejected || !m.count) {
     flash(
       m.rejected
-        ? `Node-RED rejected the schedules: ${String(m.rejected).slice(0, 200)}. Your changes are kept.`
-        : 'The Node-RED editor did not apply any schedule. Reload the editor (F5) and try again; your changes are kept.',
+        ? t('Node-RED rejected the schedules: {reason}. Your changes are kept.', {
+            reason: String(m.rejected).slice(0, 200),
+          })
+        : t(
+            'The Node-RED editor did not apply any schedule. Reload the editor (F5) and try again; your changes are kept.',
+          ),
       8000,
     );
     return;
@@ -1611,8 +1618,13 @@ function onSchedulesApplied(m) {
   else
     flash(
       m.deploying
-        ? 'Schedules applied and deploying…'
-        : `Applied ${m.count} schedule${m.count === 1 ? '' : 's'} to Node-RED. Deploy to publish.`,
+        ? t('Schedules applied and deploying…')
+        : t(
+            m.count === 1
+              ? 'Applied {n} schedule to Node-RED. Deploy to publish.'
+              : 'Applied {n} schedules to Node-RED. Deploy to publish.',
+            { n: m.count },
+          ),
     );
 }
 
@@ -1631,12 +1643,14 @@ function hello() {
   post({ type: 'hello', appId: id });
 }
 
-const UNREADABLE_TEXT =
-  'The saved templates of this dashboard could not be read (a newer version, or edited by hand). They are left untouched in Node-RED and cannot be changed here.';
+const unreadableText = () =>
+  t(
+    'The saved templates of this dashboard could not be read (a newer version, or edited by hand). They are left untouched in Node-RED and cannot be changed here.',
+  );
 
 function notifyUnreadableLibrary() {
-  layout.notice = UNREADABLE_TEXT;
-  setTimeout(() => layout.notice === UNREADABLE_TEXT && (layout.notice = ''), 8000);
+  layout.notice = unreadableText();
+  setTimeout(() => layout.notice === unreadableText() && (layout.notice = ''), 8000);
 }
 
 function onState(m) {
@@ -1647,7 +1661,7 @@ function onState(m) {
     );
   } catch {
     layout.linked = false;
-    layout.notice = 'Node-RED sent an invalid template library. Reload the editor and try again.';
+    layout.notice = t('Node-RED sent an invalid template library. Reload the editor and try again.');
     return;
   }
   layout.linked = true;
@@ -1725,8 +1739,13 @@ function flash(text, ms = 4000, alert = false) {
 export function blockedText(m) {
   const n = m.blockedTotal ?? m.blocked.length;
   const list = m.blocked.map((b) => `${String(b.label).slice(0, 60)} (${String(b.type).slice(0, 40)})`).join(', ');
-  const more = n > m.blocked.length ? ` and ${n - m.blocked.length} more` : '';
-  return `Not deployed: ${n} node${n === 1 ? ' in the Node-RED editor is' : 's in the Node-RED editor are'} not properly configured: ${list}${more}. Fix ${n === 1 ? 'it' : 'them'} in the editor (Search for invalid nodes) and deploy.`;
+  const more = n > m.blocked.length ? ` ${t('and {n} more', { n: n - m.blocked.length })}` : '';
+  return t(
+    n === 1
+      ? 'Not deployed: {n} node in the Node-RED editor is not properly configured: {list}. Fix it in the editor (Search for invalid nodes) and deploy.'
+      : 'Not deployed: {n} nodes in the Node-RED editor are not properly configured: {list}. Fix them in the editor (Search for invalid nodes) and deploy.',
+    { n, list: list + more },
+  );
 }
 
 // When the editor started a deploy: a confirmation right behind "deploying…" would flash by unread.
@@ -1738,12 +1757,15 @@ function onDeployed(m) {
   if (m.ok) {
     layout.undeployed = false;
     const wait = Math.max(0, 1000 - (Date.now() - deployingSince));
-    setTimeout(() => flash('Deployed to Node-RED.'), wait);
+    setTimeout(() => flash(t('Deployed to Node-RED.')), wait);
     return;
   }
   layout.undeployed = true;
   flash(
-    `Applied, but ${String(m.reason ?? 'Node-RED did not confirm the deploy').slice(0, 120)}. Check the Node-RED editor tab (an error or a conflict dialog may be waiting) and deploy there.`,
+    t(
+      'Applied, but {reason}. Check the Node-RED editor tab (an error or a conflict dialog may be waiting) and deploy there.',
+      { reason: String(m.reason ?? t('Node-RED did not confirm the deploy')).slice(0, 120) },
+    ),
     20000,
     true,
   );
@@ -1757,12 +1779,18 @@ function onApplied(m) {
     if (m.deploying) deployingSince = Date.now();
     flash(
       m.rejected
-        ? `Node-RED rejected the changes: ${String(m.rejected).slice(0, 200)}. Your changes are kept.`
+        ? t('Node-RED rejected the changes: {reason}. Your changes are kept.', {
+            reason: String(m.rejected).slice(0, 200),
+          })
         : hasBlocked(m)
           ? blockedText(m)
           : m.deploying
-            ? 'Nothing to apply: the editor already had these changes. It is deploying its pending edits. Your changes are kept.'
-            : 'The Node-RED editor did not apply anything. Reload the editor (F5) and try again; your changes are kept.',
+            ? t(
+                'Nothing to apply: the editor already had these changes. It is deploying its pending edits. Your changes are kept.',
+              )
+            : t(
+                'The Node-RED editor did not apply anything. Reload the editor (F5) and try again; your changes are kept.',
+              ),
       hasBlocked(m) ? 20000 : 8000,
       hasBlocked(m) && !m.rejected,
     );
@@ -1811,8 +1839,13 @@ function onApplied(m) {
   else
     flash(
       m.deploying
-        ? 'Applied and deploying…'
-        : `Applied to Node-RED (${m.count} change${m.count === 1 ? '' : 's'}). Deploy to publish.`,
+        ? t('Applied and deploying…')
+        : t(
+            m.count === 1
+              ? 'Applied to Node-RED ({n} change). Deploy to publish.'
+              : 'Applied to Node-RED ({n} changes). Deploy to publish.',
+            { n: m.count },
+          ),
     );
 }
 

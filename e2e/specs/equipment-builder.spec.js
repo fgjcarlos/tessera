@@ -34,7 +34,7 @@ test('the inspector has a Tag picker per signal, the prefix as placeholder, and 
   await expect(sig('Run')).toHaveCount(0); // not a tank signal
 
   await sig('Level').focus(); // the known tags, as the Tag field
-  await expect(builder.getByRole('listbox', { name: /Signal tags: Level suggestions/ })).toBeVisible();
+  await expect(builder.getByRole('listbox', { name: /Signal tags: Level: suggestions/ })).toBeVisible();
   await sig('Level').fill('PLC/level_t3');
   await sig('Level').blur();
   await sig('Temp').fill(''); // emptied: back to the prefix, and not saved

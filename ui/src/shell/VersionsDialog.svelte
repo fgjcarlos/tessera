@@ -18,6 +18,8 @@
     previewModel,
     formatTime,
   } from '../lib/versions-request.svelte.js';
+  import { t } from '../lib/i18n.js';
+  import Rich from './Rich.svelte';
 
   let dialog = $state();
   let list = $state([]); // [{ id, time, name, counts }], newest first
@@ -40,7 +42,8 @@
   const page = $derived(model?.pages.find((p) => p.id === pageId) ?? model?.pages[0]);
   const pageWidgets = $derived(model && page ? model.widgets.filter((w) => w.page === page.id) : []);
   const label = (v) => `${formatTime(v.time)}${v.name ? ` · ${v.name}` : ''}`;
-  const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+  const pagesText = (n) => t(n === 1 ? '{n} page' : '{n} pages', { n });
+  const widgetsText = (n) => t(n === 1 ? '{n} widget' : '{n} widgets', { n });
 
   async function refresh() {
     try {
@@ -105,10 +108,17 @@
     versions.preview = null;
     const restored = done.deploying || done.blocked;
     result = restored
-      ? `Restored the version of ${formatTime(v.time)}: ${done.changed} changed, ${done.recreated} recreated, ${done.removed} removed.` +
-        (done.moved ? ` ${plural(done.moved, 'widget')} went to the first flow because their own flow is gone.` : '') +
-        (done.blocked?.length ? ` ${blockedText(done)}` : ' Deploying…')
-      : 'The dashboard already matches that version: nothing to restore.';
+      ? t('Restored the version of {time}: {changed} changed, {recreated} recreated, {removed} removed.', {
+          time: formatTime(v.time),
+          changed: done.changed,
+          recreated: done.recreated,
+          removed: done.removed,
+        }) +
+        (done.moved
+          ? ` ${t('Widgets moved to the first flow because their own flow is gone: {n}.', { n: done.moved })}`
+          : '') +
+        (done.blocked?.length ? ` ${blockedText(done)}` : ` ${t('Deploying…')}`)
+      : t('The dashboard already matches that version: nothing to restore.');
     if (restored) {
       reloadState(); // the editor's answer resets the drafts, as after Apply
       timer = setTimeout(refresh, 2500); // the deploy saves a version of its own
@@ -125,25 +135,27 @@
 </script>
 
 {#snippet confirmBox(v)}
-  <div class="confirm" role="alertdialog" aria-label="Confirm restore">
+  <div class="confirm" role="alertdialog" aria-label={t('Confirm restore')}>
     <p>
-      Restore the version of <b>{formatTime(v.time)}</b>? The dashboard goes back to exactly that version: widgets and
-      pages added since are removed, ones deleted since are recreated without wires to other nodes, and the rest get
-      their settings back (their wires stay). It deploys right away. In the Node-RED editor, one <kbd>Ctrl+Z</kbd> undoes
-      all of it.
+      <Rich
+        text={t(
+          'Restore the version of <b>{time}</b>? The dashboard goes back to exactly that version: widgets and pages added since are removed, ones deleted since are recreated without wires to other nodes, and the rest get their settings back (their wires stay). It deploys right away. In the Node-RED editor, one <kbd>Ctrl+Z</kbd> undoes all of it.',
+          { time: formatTime(v.time) },
+        )}
+      />
     </p>
     <div class="row-actions">
       <button class="btn primary" bind:this={confirmBtn} onclick={() => restore(v)} disabled={busy}>
-        Restore and deploy
+        {t('Restore and deploy')}
       </button>
-      <button class="btn" onclick={() => (confirming = '')}>Cancel</button>
+      <button class="btn" onclick={() => (confirming = '')}>{t('Cancel')}</button>
     </div>
   </div>
 {/snippet}
 
 <ModalDialog
   id="versions-title"
-  title="Version history"
+  title={t('Version history')}
   width={preview ? 1180 : 640}
   height={preview ? 820 : 640}
   fill={!!preview}
@@ -159,7 +171,12 @@
   {/if}
   {#if unapplied}
     <p class="note warn" role="status">
-      You have {plural(unapplied, 'unapplied change')} in the builder. Apply or revert them before restoring a version.
+      {t(
+        unapplied === 1
+          ? 'You have {n} unapplied change in the builder. Apply or revert it before restoring a version.'
+          : 'You have {n} unapplied changes in the builder. Apply or revert them before restoring a version.',
+        { n: unapplied },
+      )}
     </p>
   {/if}
 
@@ -167,16 +184,21 @@
     <div class="banner" role="status">
       <Icon name="eye" size={15} />
       <span>
-        <b>Read-only preview</b> of the version of {label(preview)}. Widgets show sample data and nothing can be edited
-        here: your draft is untouched.
+        <Rich
+          text={t(
+            '<b>Read-only preview</b> of the version of {version}. Widgets show sample data and nothing can be edited here: your draft is untouched.',
+            { version: label(preview) },
+          )}
+        />
       </span>
     </div>
     <div class="bar">
       <button class="btn" data-first onclick={() => (versions.preview = null)}>
-        <Icon name="arrow-left" size={15} /> Back to the versions
+        <Icon name="arrow-left" size={15} />
+        {t('Back to the versions')}
       </button>
       {#if model.pages.length > 1}
-        <select bind:value={pageId} aria-label="Page of the version">
+        <select bind:value={pageId} aria-label={t('Page of the version')}>
           {#each model.pages as p (p.id)}
             <option value={p.id}>{p.title}</option>
           {/each}
@@ -187,16 +209,19 @@
         class="btn primary"
         onclick={() => (confirming = preview.id)}
         disabled={!canRestore}
-        title={unapplied ? 'Apply or revert your changes first' : undefined}
+        title={unapplied ? t('Apply or revert your changes first') : undefined}
       >
-        <Icon name="history" size={15} /> Restore this version
+        <Icon name="history" size={15} />
+        {t('Restore this version')}
       </button>
     </div>
     {#if confirming === preview.id}{@render confirmBox(preview)}{/if}
     {#if model.skipped}
       <p class="note">
-        {plural(model.skipped, 'widget')} of a type this builder does not have (an extension that is not loaded) can't be
-        shown.
+        {t(
+          "Widgets of a type this builder does not have (an extension that is not loaded), which can't be shown: {n}.",
+          { n: model.skipped },
+        )}
       </p>
     {/if}
     <div class="stage">
@@ -206,18 +231,19 @@
           <h3>{page.title}</h3>
           <PageView {page} widgets={pageWidgets} appCfg={model.app} />
         {:else}
-          <p class="note">This version has no pages.</p>
+          <p class="note">{t('This version has no pages.')}</p>
         {/if}
       </div>
     </div>
   {:else}
     <div class="list">
       {#if loading}
-        <p class="note">Loading…</p>
+        <p class="note">{t('Loading…')}</p>
       {:else if !list.length}
         <p class="note">
-          No versions yet. A version is saved each time you deploy a change to this dashboard, from the builder or from
-          the editor.
+          {t(
+            'No versions yet. A version is saved each time you deploy a change to this dashboard, from the builder or from the editor.',
+          )}
         </p>
       {:else}
         <ul class="rows">
@@ -226,7 +252,7 @@
               <div class="row">
                 <div class="meta">
                   <span class="time">{formatTime(v.time)}</span>
-                  {#if i === 0}<span class="tag">Latest</span>{/if}
+                  {#if i === 0}<span class="tag">{t('Latest version')}</span>{/if}
                   {#if naming === v.id}
                     <form
                       class="name-form"
@@ -240,23 +266,23 @@
                         bind:this={nameInput}
                         bind:value={nameValue}
                         maxlength="80"
-                        placeholder="Name (empty clears it)"
-                        aria-label="Name of the version of {formatTime(v.time)}"
+                        placeholder={t('Name (empty clears it)')}
+                        aria-label={t('Name of the version of {time}', { time: formatTime(v.time) })}
                         disabled={busy}
                       />
-                      <button class="link" type="submit" disabled={busy}>Save</button>
-                      <button class="link" type="button" onclick={() => (naming = '')}>Cancel</button>
+                      <button class="link" type="submit" disabled={busy}>{t('Save')}</button>
+                      <button class="link" type="button" onclick={() => (naming = '')}>{t('Cancel')}</button>
                     </form>
                   {:else if v.name}
                     <span class="name">{v.name}</span>
                   {/if}
                   <span class="counts">
-                    {plural(v.counts?.pages ?? 0, 'page')} · {plural(v.counts?.widgets ?? 0, 'widget')}
+                    {pagesText(v.counts?.pages ?? 0)} · {widgetsText(v.counts?.widgets ?? 0)}
                   </span>
                 </div>
                 <div class="row-actions">
                   <button class="link" data-first={i === 0 || undefined} onclick={() => show(v)} disabled={busy}>
-                    Preview
+                    {t('Preview')}
                   </button>
                   <button
                     class="link"
@@ -267,7 +293,7 @@
                     }}
                     disabled={busy}
                   >
-                    {v.name ? 'Rename' : 'Name'}
+                    {v.name ? t('Rename') : t('Name')}
                   </button>
                   <button
                     class="link"
@@ -276,9 +302,9 @@
                       naming = '';
                     }}
                     disabled={!canRestore}
-                    title={unapplied ? 'Apply or revert your changes first' : undefined}
+                    title={unapplied ? t('Apply or revert your changes first') : undefined}
                   >
-                    Restore
+                    {t('Restore')}
                   </button>
                 </div>
               </div>
@@ -391,7 +417,7 @@
   .confirm p {
     margin: 0 0 8px;
   }
-  kbd {
+  .confirm :global(kbd) {
     padding: 1px 6px;
     border-radius: 5px;
     border: 1px solid var(--line-strong);

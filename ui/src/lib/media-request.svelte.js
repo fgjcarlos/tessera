@@ -5,6 +5,7 @@
 
 import { ui } from './store.svelte.js';
 import { layout } from './edit-state.svelte.js';
+import { t } from './i18n.js';
 
 /** The open library dialog: what it shows and which inspector field it fills. */
 export const media = $state({
@@ -18,7 +19,8 @@ export const media = $state({
 let seq = 0;
 const pending = new Map();
 const TIMEOUT = 15000;
-const NO_EDITOR = 'Open the builder from the Node-RED editor (Tessera tab → Edit layout) to manage its images.';
+const NO_EDITOR = () =>
+  t('Open the builder from the Node-RED editor (Tessera tab → Edit layout) to manage its images.');
 
 /** Open the library; `onpick` gets the value to store for the entry picked. */
 export function openMedia({ onpick = null } = {}) {
@@ -32,18 +34,20 @@ export function closeMedia() {
 
 function send(msg, transfer = []) {
   const editor = window.opener;
-  if (!editor || !layout.linked) return Promise.reject(new Error(NO_EDITOR));
+  if (!editor || !layout.linked) return Promise.reject(new Error(NO_EDITOR()));
   if (layout.stale)
     return Promise.reject(
       new Error(
-        'The Node-RED editor is running an older version of Tessera. Reload the editor tab (F5) and reopen the builder.',
+        t(
+          'The Node-RED editor is running an older version of Tessera. Reload the editor tab (F5) and reopen the builder.',
+        ),
       ),
     );
   const id = ++seq;
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
       pending.delete(id);
-      reject(new Error('The Node-RED editor did not answer. Reload it and try again.'));
+      reject(new Error(t('The Node-RED editor did not answer. Reload it and try again.')));
     }, TIMEOUT);
     pending.set(id, { resolve, reject, timer });
     // appId: the editor serves media only to a window its own hello pinned to this dashboard (the guard `apply` uses)
@@ -58,7 +62,7 @@ export function onMediaReply(m) {
   pending.delete(m.id);
   clearTimeout(p.timer);
   if (m.ok) return p.resolve(m.data);
-  const err = new Error(m.error || `The editor refused the request (${m.status}).`);
+  const err = new Error(m.error || t('The editor refused the request ({status}).', { status: m.status }));
   err.status = Number(m.status) || 0;
   p.reject(err);
 }

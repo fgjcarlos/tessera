@@ -196,8 +196,8 @@ test('deleting a section always asks: keep its widgets, delete them too, or canc
   await page.keyboard.press('Delete');
   const dialog = page.getByRole('alertdialog');
   await expect(dialog).toBeVisible();
-  await expect(dialog).toContainText('frames 2 widgets');
-  const names = ['Cancel', 'Delete section and 2 widgets', 'Delete section only'];
+  await expect(dialog).toContainText('There are 2 more widgets framed');
+  const names = ['Cancel', 'Delete with its widgets (2)', 'Delete section only'];
   await expect(dialog.getByRole('button')).toHaveText(names);
   await expect(dialog.getByRole('button', { name: 'Delete section only' })).toBeFocused(); // the safest choice
   await page.keyboard.press('Tab'); // the last one: Tab stays inside the dialog
@@ -225,7 +225,7 @@ test('deleting a section always asks: keep its widgets, delete them too, or canc
   // delete them too
   await pickZone(page);
   await page.keyboard.press('Delete');
-  await page.getByRole('alertdialog').getByRole('button', { name: 'Delete section and 2 widgets' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Delete with its widgets (2)' }).click();
   await expect(page.locator('[data-cell]')).toHaveCount(1);
   await expect(cell(page, 'c')).toHaveCount(1);
   await page.keyboard.press('Control+z');
@@ -265,11 +265,11 @@ test('a section selected with a widget: the dialog says what each choice deletes
   await shiftPick(page, 'Sec C'); // a plain widget outside the frame, selected too
   await page.keyboard.press('Delete');
   const dialog = dialogOf(page);
-  await expect(dialog).toContainText('frames 2 other widgets');
+  await expect(dialog).toContainText('There are 2 more widgets framed');
   await expect(dialog).toContainText('You also selected 1 widget: it is deleted either way.');
   await expect(dialog.getByRole('button')).toHaveText([
     'Cancel',
-    'Delete selection and 2 framed widgets',
+    'Delete the selection and what it frames (2)',
     'Delete selection, keep framed widgets',
   ]);
   await dialog.getByRole('button', { name: 'Delete selection, keep framed widgets' }).click();
@@ -282,7 +282,7 @@ test('a section selected with a widget: the dialog says what each choice deletes
   await pickZone(page);
   await shiftPick(page, 'Sec C');
   await page.keyboard.press('Delete');
-  await dialogOf(page).getByRole('button', { name: 'Delete selection and 2 framed widgets' }).click();
+  await dialogOf(page).getByRole('button', { name: 'Delete the selection and what it frames (2)' }).click();
   await expect(page.locator('[data-cell]')).toHaveCount(0);
 });
 
@@ -294,7 +294,7 @@ test('Select all with a section: its widgets are in the selection, the dialog do
   await page.keyboard.press('Delete');
   const dialog = dialogOf(page);
   await expect(dialog).not.toContainText('frames no widgets');
-  await expect(dialog).toContainText('The section and the 3 widgets you selected will be deleted.');
+  await expect(dialog).toContainText('Everything you selected will be deleted: sections (1) and widgets (3).');
   await expect(dialog.getByRole('button')).toHaveText(['Cancel', 'Delete selection']);
   await dialog.getByRole('button', { name: 'Delete selection' }).click();
   await expect(page.locator('[data-cell]')).toHaveCount(0);
@@ -320,8 +320,8 @@ test('the delete dialog keeps the wire warning: wired members, and wired widgets
   await pickZone(builder);
   await builder.keyboard.press('Delete');
   const dialog = dialogOf(builder);
-  await expect(dialog).toContainText('1 of the framed widgets is wired to other nodes in Node-RED');
-  await expect(dialog).toContainText('deleting them removes their wires');
+  await expect(dialog).toContainText('Framed widgets wired to other nodes in Node-RED: 1.');
+  await expect(dialog).toContainText('Deleting them removes their wires');
   await builder.keyboard.press('Escape');
 
   // selected on its own with the section, the wired node is deleted either way
@@ -330,7 +330,7 @@ test('the delete dialog keeps the wire warning: wired members, and wired widgets
   await builder.keyboard.press('Delete');
   await expect(dialog).toContainText('Some of the nodes you are deleting are wired');
   await expect(dialog).toContainText('removes their wires when you apply');
-  await expect(dialog.getByRole('button', { name: 'Delete selection and 1 framed widget' })).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Delete the selection and what it frames (1)' })).toBeVisible();
   await dialog.getByRole('button', { name: 'Cancel' }).click();
   await expect(builder.locator('[data-cell]')).toHaveCount(4);
 });
@@ -350,7 +350,7 @@ test('the × of a section made in the builder asks too, as deleting it does', as
   await expect(page.getByText('1 new')).toBeVisible();
   await page.getByRole('button', { name: 'Discard Section' }).click(); // it frames Sec C now
   const dialog = dialogOf(page);
-  await expect(dialog).toContainText('frames 1 widget');
+  await expect(dialog).toContainText('There is 1 more widget framed');
   await dialog.getByRole('button', { name: 'Delete section only' }).click();
   await expect(page.locator('[data-cell]')).toHaveCount(4);
   await expect(cell(page, 'c')).toHaveCount(1);

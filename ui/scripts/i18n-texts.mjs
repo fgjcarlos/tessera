@@ -1,6 +1,7 @@
 // The interface's texts (#98), read from the source: what test/i18n.test.js checks the translations against.
 //
 //   node ui/scripts/i18n-texts.mjs     every text, and on stderr the ones in the markup that don't go through t()
+//   … --builder                        the same for the builder
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -24,7 +25,7 @@ export const files = () => [
 const SHOWN = new Set(['aria-label', 'aria-valuetext', 'aria-roledescription', 'title', 'placeholder', 'alt', 'label']);
 const word = (s) => /[A-Za-z]{2}/.test(s);
 /** A phrase someone reads, not a key, a class or a code: starts with a capital, or has words apart. */
-const phrase = (s) => /^[A-Z][a-z]+(?:$|[\s.,:…])/.test(s) || /^[a-z]+ [a-z ]+$/i.test(s);
+const phrase = (s) => /^[A-Z][a-z]+(?:$|[\s.,:;…-])/.test(s) || /^[a-z]+ [a-z ]+$/i.test(s) || /^\d\+ [a-z]/.test(s);
 /** The literals an argument of t() can be. */
 const strings = (n) =>
   n?.type === 'Literal'
@@ -61,7 +62,7 @@ export function scan(source) {
         if (n.callee.object?.name === 'console') return;
         break;
       case 'NewExpression':
-        if (n.callee.name === 'Error') return;
+        if (/Error$/.test(n.callee.name)) return walk(n.arguments, ''); // English for the console, t() for the page
         break;
       case 'ImportDeclaration':
         imported ||= n.specifiers.some((x) => x.local.name === 't');
@@ -141,6 +142,7 @@ export function interfaceTexts() {
     if (r.unimported) unimported.push(f);
   }
   for (const f of libs()) {
+    if (BUILDER_LIBS.includes(f.slice(0, -3))) continue;
     const isData = DATA.includes(f.slice(0, -3));
     if (!isData && !read(`lib/${f}`).includes("from './i18n.js'")) continue;
     const r = scanFile(`lib/${f}`);
@@ -150,8 +152,80 @@ export function interfaceTexts() {
   return { texts, bare, unimported };
 }
 
+// ------------------------------------------------------------ the builder
+/** What only the builder shows, without the synoptic editor (still in English). */
+export const builderFiles = () =>
+  ['shell', 'builder'].flatMap((dir) =>
+    fs
+      .readdirSync(path.join(SRC, dir))
+      .filter((f) => /\.(svelte|js)$/.test(f))
+      .map((f) => `${dir}/${f}`)
+      .filter((f) => !files().includes(f)),
+  );
+const BUILDER_LIBS = ['layout.svelte', 'layers', 'brand-edit', 'media-request.svelte', 'versions-request.svelte'];
+
+/** Words t() gets from a variable: kinds of field, colours, the quality of a tag, a notification's look. */
+const BUILDER_WORDS =
+  'text number boolean date badge time datetime toggle select good bad uncertain stale toast dialog success warning error accent neutral danger teal blue violet amber'.split(
+    ' ',
+  );
+/** Phrases in the code of the builder that are keys or defaults of the nodes, not its interface. */
+const NOT_BUILDER =
+  /^(Enter|Escape|Tab|Home|End|Delete|Control|Ctrl|Del|time zone|template page( block)?|Files|Arrow\w*|Backspace|Plant Sans)$/;
+
+/** The labels of the tables the builder reads (the catalog, the layouts, the settings). */
+async function tableTexts() {
+  const lib = (f) => import(`../src/lib/${f}.js`);
+  const { CATEGORIES, CATALOG, FIELDS, PAGE_TEMPLATES, PAYLOAD_TYPES } = await lib('catalog');
+  const { REGIONS, NAV_STYLES, TEMPLATES } = await lib('regions');
+  const { LANGS } = await lib('rules');
+  const { GRIDS } = await lib('grid');
+  const { TABS } = await lib('settings-tabs');
+  const labels = (...tables) => tables.flatMap((x) => Object.values(x)).map((x) => x.label);
+  return [
+    ...labels(CATEGORIES, CATALOG, PAGE_TEMPLATES, PAYLOAD_TYPES, REGIONS, NAV_STYLES, TEMPLATES, GRIDS, TABS),
+    ...labels(LANGS.slice(0, 1)), // the others are the languages' own names
+    ...[...Object.values(CATALOG), ...PAGE_TEMPLATES].map((x) => x.description),
+    ...Object.values(FIELDS)
+      .flat()
+      .flatMap((f) => [
+        f.label,
+        f.group,
+        f.placeholder,
+        ...(f.options ?? []).flatMap((o) => (typeof o === 'string' ? [o] : [o.label, o.group])),
+      ]),
+  ].filter((x) => x && word(x));
+}
+
+/** The names, codes and samples of those tables that are the same in every language. */
+const SAME = (x) =>
+  !/[a-z]{2}/.test(x) ||
+  /^(https?:|\.csv|#|\{\{|RAS1|PLC1|msg\.|tessera-|Tessera$|Svelte$|px$|iPhone|iPad|Pixel|Galaxy)/.test(x);
+
+/** Everything the builder says in English that the dashboard doesn't: { texts, bare, unimported }. */
+export async function builderTexts() {
+  const { PATTERNS: schedule } = await import('../src/builder/i18n.js');
+  const texts = new Set([...BUILDER_WORDS, ...schedule, ...(await tableTexts())]);
+  const bare = [];
+  const unimported = [];
+  for (const f of [...builderFiles(), ...BUILDER_LIBS.map((l) => `lib/${l}.js`)]) {
+    const r = scanFile(f);
+    // brand-edit.js holds font stacks, layout.svelte.js the defaults of a new page: only what t() gets, and the messages
+    const loose = [...r.loose].filter(
+      (x) => !NOT_BUILDER.test(x) && !x.includes(', sans-serif') && !x.endsWith(', serif'),
+    );
+    for (const x of [...r.texts, ...(f === 'lib/layout.svelte.js' ? [] : loose)]) texts.add(x);
+    // `issue-` is the start of an id, px a unit
+    bare.push(...r.bare.filter((b) => !/: (px|[a-z-]+-)$/.test(b)).map((b) => `${f}:${b}`));
+    if (r.unimported) unimported.push(f);
+  }
+  const dashboard = interfaceTexts().texts;
+  for (const x of texts) if (!x || SAME(x) || dashboard.has(x)) texts.delete(x);
+  return { texts, bare, unimported };
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const { texts, bare } = interfaceTexts();
+  const { texts, bare } = process.argv.includes('--builder') ? await builderTexts() : interfaceTexts();
   console.log([...texts].join('\n'));
   console.error(bare.join('\n'));
 }

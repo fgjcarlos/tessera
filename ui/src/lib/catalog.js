@@ -7,6 +7,7 @@
 import { DEFAULT_TEMPLATE, DEFAULT_SVELTE } from './template.js';
 import { KINDS, SYMBOLS } from './equipment-kinds.js';
 import { CARDS, CARD_COLORS } from './rules.js';
+import { t } from './i18n.js';
 
 /** Palette sections, in display order. New widget kinds add their own. */
 export const CATEGORIES = [
@@ -939,14 +940,21 @@ export function propsFromConfig(type, cfg) {
   return props;
 }
 
-/** Palette search: name, description, tags and category, all words must match. */
+const fold = (s) => s.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
+/** Is every word of `query` in one of `texts`? Any case, with or without accents. */
+export const found = (query, ...texts) => {
+  const hay = fold(texts.join(' '));
+  return fold(query)
+    .split(/\s+/)
+    .every((word) => hay.includes(word));
+};
+
+/** Palette search: name, description, tags and category, in English and in the page's language; all words must match. */
 export function matches(type, query) {
-  const q = query.trim().toLowerCase();
-  if (!q) return true;
   const c = CATALOG[type];
   const cat = CATEGORIES.find((x) => x.id === c.category)?.label ?? '';
-  const hay = [type, c.label, c.description, cat, ...(c.tags ?? [])].join(' ').toLowerCase();
-  return q.split(/\s+/).every((word) => hay.includes(word));
+  const shown = [c.label, c.description, cat];
+  return found(query, type, ...shown, ...(c.tags ?? []), ...shown.map((s) => t(s ?? '')));
 }
 
 /**

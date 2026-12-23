@@ -177,7 +177,7 @@ test('a draft shows a count on its tab and a dot on its field; undo and Revert t
   // Appearance: theme, accent, a branding field; Advanced: the CSS
   await tab(builder, 'Appearance').click();
   await dialog(builder).getByRole('radio', { name: 'Light' }).click();
-  await dialog(builder).getByRole('button', { name: 'Blue accent' }).click();
+  await dialog(builder).getByRole('button', { name: 'Accent: Blue' }).click();
   await dialog(builder).getByLabel('Title', { exact: true }).fill('Plant One');
   await dialog(builder).getByLabel('Title', { exact: true }).press('Tab');
   await expect(badge('Appearance')).toHaveText('3');
@@ -287,7 +287,7 @@ test('the Inspector has a "Dashboard settings…" link instead of the App sectio
   await expect(tab(builder, 'Layout')).toHaveAttribute('aria-selected', 'true');
   await tab(builder, 'Appearance').click();
   await expect(dialog(builder).getByRole('radiogroup', { name: 'Theme' })).toBeVisible();
-  await expect(dialog(builder).getByRole('button', { name: 'Violet accent' })).toBeVisible();
+  await expect(dialog(builder).getByRole('button', { name: 'Accent: Violet' })).toBeVisible();
   await builder.getByRole('button', { name: 'Close settings (Esc)' }).click();
   await expect(dialog(builder)).toHaveCount(0);
 
@@ -333,7 +333,7 @@ test('Apply writes the settings of every tab to the nodes as one editor edit; th
   await d.getByRole('checkbox', { name: /Kiosk by default/ }).check();
   await tab(builder, 'Appearance').click();
   await d.getByRole('radio', { name: 'Light' }).click();
-  await d.getByRole('button', { name: 'Violet accent' }).click();
+  await d.getByRole('button', { name: 'Accent: Violet' }).click();
   await tab(builder, 'Layout').click();
   await d.getByRole('checkbox', { name: /Fit to screen/ }).check();
   await d.getByLabel('Phone columns').selectOption('6');
@@ -416,7 +416,7 @@ test('a changed field says so to assistive tech (accessible description), and st
   await expect(title).toHaveAccessibleDescription(/alt text/); // the help text, as before
   await expect(title).not.toHaveAccessibleDescription(changed);
   await theme.getByRole('radio', { name: 'Light' }).click();
-  await d.getByRole('button', { name: 'Blue accent' }).click();
+  await d.getByRole('button', { name: 'Accent: Blue' }).click();
   await title.fill('Plant One');
   await title.press('Tab');
   for (const field of [theme, accent, title]) await expect(field).toHaveAccessibleDescription(changed);

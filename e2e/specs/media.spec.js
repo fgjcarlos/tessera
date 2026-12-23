@@ -55,7 +55,7 @@ test('media library: upload by picker and drop, pick, Apply & deploy, rename, de
   await builder.locator(`[data-cell="${WIDGET}"]`).click();
   const src = builder.getByRole('textbox', { name: 'Image' });
   await expect(src).toHaveValue('');
-  await builder.getByRole('button', { name: 'Choose Image from the media library' }).click();
+  await builder.getByRole('button', { name: 'Choose from the media library: Image' }).click();
   const dialog = builder.getByRole('dialog', { name: 'Media library' });
   await expect(dialog).toBeVisible();
   await expect(dialog.getByText('No images yet. Drop a picture here or upload one.')).toBeVisible();
@@ -140,7 +140,7 @@ test('media library: upload by picker and drop, pick, Apply & deploy, rename, de
   // --- reopen the library (Apply cleared the selection): rename the SVG, then delete it
   await builder.locator(`[data-cell="${WIDGET}"]`).click();
   await expect(src).toHaveValue(`media/${PNG_NAME}`);
-  await builder.getByRole('button', { name: 'Choose Image from the media library' }).click();
+  await builder.getByRole('button', { name: 'Choose from the media library: Image' }).click();
   await expect(dialog).toBeVisible();
   await dialog.getByRole('button', { name: `Rename ${SVG_NAME}` }).click();
   await dialog.getByRole('textbox', { name: `New name of ${SVG_NAME}` }).fill('E2e plan');
@@ -182,7 +182,7 @@ test('media library: upload by picker and drop, pick, Apply & deploy, rename, de
   // --- Escape closes the dialog and the builder keeps working (focus back on the field's button)
   await builder.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
-  await expect(builder.getByRole('button', { name: 'Choose Image from the media library' })).toBeFocused();
+  await expect(builder.getByRole('button', { name: 'Choose from the media library: Image' })).toBeFocused();
 
   // the refused uploads are on purpose: Chromium logs the 415 and the 409 the editor's fetch got, nothing else may be
   expect(problems.filter((p) => !/\b(409|415) \(/.test(p))).toEqual([]);
@@ -216,7 +216,7 @@ test('branding: the logo picked from the library is applied and shows in the hea
   await settings.getByRole('tab', { name: 'Appearance' }).click();
   const logo = settings.getByLabel('Logo', { exact: true });
   await expect(logo).toHaveValue('');
-  await settings.getByRole('button', { name: 'Choose Logo from the media library' }).click();
+  await settings.getByRole('button', { name: 'Choose from the media library: Logo', exact: true }).click();
   const dialog = builder.getByRole('dialog', { name: 'Media library' });
   await expect(dialog).toBeVisible();
   await dialog.getByRole('button', { name: `Use ${BRAND_NAME}` }).click();

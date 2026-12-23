@@ -1,7 +1,8 @@
 // The interface's language (#98). The English text is the key and the fallback: a missing translation shows in English.
 // Each language is a chunk of its own (ui/src/i18n/<lang>.js): a browser downloads only its own, one in English none.
 // Not reactive on purpose: App renders everything again when the language changes ({#key}), so `t` costs nothing.
-const LOAD = { es: () => import('../i18n/es.js'), pt: () => import('../i18n/pt.js') };
+// The builder adds its own texts to them (builder/i18n.js).
+export const LOAD = { es: () => import('../i18n/es.js'), pt: () => import('../i18n/pt.js') };
 let dict = {};
 export let wanted; // the language asked for; the last call wins: the browser's language may still be loading when the dashboard says its own
 let fixed; // the locale of numbers and dates when it is not the browser's

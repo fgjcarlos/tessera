@@ -4,6 +4,7 @@
   import Icon from '../lib/Icon.svelte';
   import ListEditor from './ListEditor.svelte';
   import { patched } from './list-edit.js';
+  import { t } from '../lib/i18n.js';
 
   let { value, rows = [], onedit, onstep, onfocus, onblur } = $props();
   const list = $derived(Array.isArray(value) ? value : []);
@@ -25,15 +26,15 @@
 </script>
 
 {#if !list.length}
-  <p class="hint">Automatic: one column per row property. Add columns to choose, rename and format them.</p>
+  <p class="hint">{t('Automatic: one column per row property. Add columns to choose, rename and format them.')}</p>
 {/if}
 <ListEditor
   {value}
-  mixed="The selected tables have different columns. Editing here replaces them all."
-  heads={['Key', 'Title', 'Format']}
+  mixed={t('The selected tables have different columns. Editing here replaces them all.')}
+  heads={[t('Key'), t('Title'), t('Format')]}
   select={64}
-  remove="Remove column"
-  move={['Move left', 'Move right']}
+  remove={t('Remove column')}
+  move={[t('Move left'), t('Move right')]}
   {onstep}
 >
   {#snippet row(c, i)}
@@ -41,8 +42,8 @@
       class="mono"
       type="text"
       value={c.key}
-      placeholder="key"
-      aria-label="Column key"
+      placeholder={t('key')}
+      aria-label={t('Column key')}
       {onfocus}
       {onblur}
       oninput={(e) => onedit(patch(i, { key: e.currentTarget.value }))}
@@ -50,29 +51,31 @@
     <input
       type="text"
       value={c.title ?? ''}
-      placeholder="title"
-      aria-label="Column title"
+      placeholder={t('title')}
+      aria-label={t('Column title')}
       {onfocus}
       {onblur}
       oninput={(e) => onedit(patch(i, { title: e.currentTarget.value }))}
     />
     <select
       value={c.format ?? 'text'}
-      aria-label="Column format"
+      aria-label={t('Column format')}
       onchange={(e) => {
         const format = e.currentTarget.value;
         onstep(patch(i, { format, align: format === 'number' ? 'right' : (c.align ?? 'left') }));
       }}
     >
-      {#each FORMATS as f (f)}<option value={f}>{f}</option>{/each}
+      {#each FORMATS as f (f)}<option value={f}>{t(f)}</option>{/each}
     </select>
   {/snippet}
 </ListEditor>
 <div class="adds">
   {#each keys.slice(0, 8) as k (k)}
-    <button class="chip" onclick={() => add(k)} title="Add a column for {k}"><Icon name="plus" size={12} />{k}</button>
+    <button class="chip" onclick={() => add(k)} title={t('Add a column for {name}', { name: k })}>
+      <Icon name="plus" size={12} />{k}
+    </button>
   {/each}
-  <button class="chip ghost" onclick={() => add()}><Icon name="plus" size={12} />column</button>
+  <button class="chip ghost" onclick={() => add()}><Icon name="plus" size={12} />{t('column')}</button>
 </div>
 
 <style>

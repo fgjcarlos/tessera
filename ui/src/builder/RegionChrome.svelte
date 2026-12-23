@@ -2,6 +2,7 @@
   // Builder only: a region's label and its resize handles in edit mode.
   import { REGIONS } from '../lib/regions.js';
   import { shown } from './preview.svelte.js';
+  import { t } from '../lib/i18n.js';
 
   let { id, fit, ed } = $props();
   const edge = $derived(ed.innerEdge(id));
@@ -12,7 +13,7 @@
 </script>
 
 <span class="region-tag" class:live>
-  {REGIONS[id].label}
+  {t(REGIONS[id].label)}
   {#if (shown() === 'desktop' && ed.sizeLabel(id)) || (live && drag.kind === 'height')}
     <span class="region-size">{live ? drag.text : ed.sizeLabel(id)}</span>
   {/if}
@@ -25,7 +26,7 @@
     onpointerdown={(e) => ed.startSplit(e, id)}
     role="separator"
     aria-orientation="vertical"
-    aria-label="Resize {REGIONS[id].label}"
+    aria-label={t('Resize {name}', { name: t(REGIONS[id].label) })}
     aria-valuenow={split.now}
     aria-valuemin={split.min}
     aria-valuemax={split.max}
@@ -42,12 +43,12 @@
     ondblclick={() => ed.resetHeight(id)}
     role="separator"
     aria-orientation="horizontal"
-    aria-label="Minimum height of {REGIONS[id].label}"
+    aria-label={t('Minimum height of {name}', { name: t(REGIONS[id].label) })}
     aria-valuenow={height.now}
     aria-valuemin={height.min}
     aria-valuemax={height.max}
     aria-valuetext={height.text}
-    title="Drag to set a minimum height, or ↑ ↓ · double-click to reset"
+    title={t('Drag to set a minimum height, or ↑ ↓ · double-click to reset')}
     onkeydown={(e) => ed.keyHeight(e, id)}
     tabindex="0"
   ></span>
