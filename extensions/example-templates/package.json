@@ -1,0 +1,21 @@
+{
+  "name": "node-red-tessera-example-templates",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Example Tessera template package: a page and a block for the visual builder",
+  "license": "Apache-2.0",
+  "keywords": [
+    "node-red",
+    "tessera",
+    "tessera-templates"
+  ],
+  "node-red": {
+    "version": ">=4.0.0",
+    "plugins": {
+      "example-templates": "templates.js"
+    }
+  },
+  "peerDependencies": {
+    "@fgjcarlos/node-red-tessera": ">=0.16.0"
+  }
+}

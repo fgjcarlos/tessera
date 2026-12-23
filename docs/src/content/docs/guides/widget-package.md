@@ -203,6 +203,10 @@ The SVG has one `<svg viewBox>`, strokes in `currentColor`, the state colour onl
 
 Each manifest is validated and each SVG is **sanitised when the pack is registered**: a pair that fails is skipped with a warning in the Node-RED log, and the sanitised copy is what browsers get.
 
+## Page templates
+
+A package can add ready-made pages and blocks to the builder with `defineTemplatePack(id, { dir })`: see [Share page templates](/tessera/guides/template-package/).
+
 ## Try it
 
 Copy the package folder into the `node_modules` folder of your Node-RED user directory (`~/.node-red`), next to `@fgjcarlos/node-red-tessera`, or `npm install` it there once published. Restart Node-RED: the node appears in the editor palette, and in the builder under **Extensions**.

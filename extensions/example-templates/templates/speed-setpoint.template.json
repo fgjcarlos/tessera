@@ -1,0 +1,47 @@
+{
+  "schema": "tessera-user-template",
+  "version": 1,
+  "kind": "block",
+  "layout": null,
+  "grid": {
+    "cols": 12,
+    "rowHeight": 104
+  },
+  "items": [
+    {
+      "id": "i0",
+      "type": "example-knob",
+      "width": 3,
+      "height": 2,
+      "order": 0,
+      "region": "main",
+      "col": 0,
+      "row": 0,
+      "hideOn": [],
+      "phoneOrder": null,
+      "phoneHeight": null,
+      "props": {
+        "label": "Speed",
+        "max": 100
+      }
+    },
+    {
+      "id": "i1",
+      "type": "stat",
+      "width": 3,
+      "height": 2,
+      "order": 1,
+      "region": "main",
+      "col": 3,
+      "row": 0,
+      "hideOn": [],
+      "phoneOrder": null,
+      "phoneHeight": null,
+      "props": {
+        "label": "Measured speed",
+        "unit": "%",
+        "decimals": 0
+      }
+    }
+  ]
+}

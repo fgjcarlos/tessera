@@ -14,6 +14,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 - **Template gallery** (#311): finished pages to start from, with a button that copies the flow to paste in Node-RED. Five new ones, *Machine*, *Tank*, *Alarm center*, *Shift report* and *Order form*, next to the three complete apps. They are also in *Import → Examples*, in `08 Templates`. See [Template gallery](https://fgjcarlos.github.io/tessera/templates/).
 
+- **Template packages** (#312): page templates and blocks can be published as a Node-RED module. Once installed, they are in the builder's palette, with their screenshot; if one needs a widget package that is missing, it says which. Packages register them with `defineTemplatePack(id, { dir })`. See [Share page templates](https://fgjcarlos.github.io/tessera/guides/template-package/).
+
 ### Changed
 
 - **A dashboard downloads about half of what it did** (the demo, 540 KB → 271 KB). The server now sends its scripts, styles, icons and JSON gzipped: until now they travelled at full size unless a proxy compressed them. Files whose name carries a hash are cached for good and icons for a day, so opening the dashboard again asks the server for almost nothing.

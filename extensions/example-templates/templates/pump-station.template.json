@@ -1,0 +1,183 @@
+{
+  "schema": "tessera-user-template",
+  "version": 1,
+  "kind": "page",
+  "layout": "grid",
+  "grid": {
+    "cols": 12,
+    "rowHeight": 104
+  },
+  "items": [
+    {
+      "id": "i0",
+      "type": "status",
+      "width": 3,
+      "height": 1,
+      "order": 0,
+      "region": "main",
+      "col": 0,
+      "row": 0,
+      "hideOn": [],
+      "phoneOrder": null,
+      "phoneHeight": null,
+      "props": {
+        "label": "Station",
+        "style": "tile",
+        "states": [
+          {
+            "value": true,
+            "label": "Running",
+            "color": "success",
+            "icon": "play"
+          },
+          {
+            "value": false,
+            "label": "Stopped",
+            "color": "neutral",
+            "icon": "square"
+          }
+        ]
+      }
+    },
+    {
+      "id": "i1",
+      "type": "stat",
+      "width": 3,
+      "height": 1,
+      "order": 1,
+      "region": "main",
+      "col": 3,
+      "row": 0,
+      "hideOn": [],
+      "phoneOrder": null,
+      "phoneHeight": null,
+      "props": {
+        "label": "Flow",
+        "unit": "m³/h",
+        "decimals": 1,
+        "icon": "waves"
+      }
+    },
+    {
+      "id": "i2",
+      "type": "stat",
+      "width": 3,
+      "height": 1,
+      "order": 2,
+      "region": "main",
+      "col": 6,
+      "row": 0,
+      "hideOn": [],
+      "phoneOrder": null,
+      "phoneHeight": null,
+      "props": {
+        "label": "Energy today",
+        "unit": "kWh",
+        "decimals": 0,
+        "icon": "zap"
+      }
+    },
+    {
+      "id": "i3",
+      "type": "button",
+      "width": 3,
+      "height": 1,
+      "order": 3,
+      "region": "main",
+      "col": 9,
+      "row": 0,
+      "hideOn": [],
+      "phoneOrder": null,
+      "phoneHeight": null,
+      "props": {
+        "label": "Reset alarms",
+        "icon": "rotate-ccw"
+      }
+    },
+    {
+      "id": "i4",
+      "type": "gauge",
+      "width": 4,
+      "height": 3,
+      "order": 4,
+      "region": "main",
+      "col": 0,
+      "row": 1,
+      "hideOn": [],
+      "phoneOrder": null,
+      "phoneHeight": null,
+      "props": {
+        "label": "Tank level",
+        "unit": "%",
+        "min": 0,
+        "max": 100,
+        "decimals": 0
+      }
+    },
+    {
+      "id": "i5",
+      "type": "chart",
+      "width": 8,
+      "height": 3,
+      "order": 5,
+      "region": "main",
+      "col": 4,
+      "row": 1,
+      "hideOn": [],
+      "phoneOrder": null,
+      "phoneHeight": null,
+      "props": {
+        "label": "Flow",
+        "window": 600
+      }
+    },
+    {
+      "id": "i6",
+      "type": "switch",
+      "width": 4,
+      "height": 1,
+      "order": 6,
+      "region": "main",
+      "col": 0,
+      "row": 4,
+      "hideOn": [],
+      "phoneOrder": null,
+      "phoneHeight": null,
+      "props": {
+        "label": "Pump 1"
+      }
+    },
+    {
+      "id": "i7",
+      "type": "switch",
+      "width": 4,
+      "height": 1,
+      "order": 7,
+      "region": "main",
+      "col": 0,
+      "row": 5,
+      "hideOn": [],
+      "phoneOrder": null,
+      "phoneHeight": null,
+      "props": {
+        "label": "Pump 2"
+      }
+    },
+    {
+      "id": "i8",
+      "type": "alarms",
+      "width": 8,
+      "height": 2,
+      "order": 8,
+      "region": "main",
+      "col": 4,
+      "row": 4,
+      "hideOn": [],
+      "phoneOrder": null,
+      "phoneHeight": null,
+      "props": {
+        "label": "Alarms"
+      }
+    }
+  ]
+}

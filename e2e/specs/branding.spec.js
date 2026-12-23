@@ -131,7 +131,7 @@ test.describe('sidebar', () => {
   test('the logo is in the sidebar, in both themes, and in the collapsed rail', async ({ browser }) => {
     for (const theme of ['dark', 'light']) {
       const page = await open(browser, theme);
-      const logo = page.locator('aside img');
+      const logo = page.locator('aside.side-nav img');
       await expect(logo).toHaveAttribute('alt', 'Brand e2e');
       await expect(logo).toHaveAttribute('src', 'icons/house.svg'); // no dark variant: the same logo
       await expect.poll(() => logo.evaluate((i) => i.naturalWidth)).toBeGreaterThan(0);

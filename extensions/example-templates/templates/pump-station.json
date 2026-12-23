@@ -1,0 +1,5 @@
+{
+  "name": "Pump station",
+  "description": "State, level and flow of a pump station, with its commands and alarms",
+  "screenshot": "pump-station.jpg"
+}

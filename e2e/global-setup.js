@@ -60,10 +60,12 @@ module.exports = async function globalSetup() {
   fs.mkdirSync(path.join(modules, '@fgjcarlos'), { recursive: true });
   // The repo installed as a package (like dev/settings.js)...
   fs.symlinkSync(ROOT, path.join(modules, PKG), 'dir');
-  // ...and the example extension. Copied, not linked: it requires the package by name, which
+  // ...and the example extensions. Copied, not linked: it requires the package by name, which
   // Node resolves from the real path of a symlink (the repo has no node_modules/@fgjcarlos).
-  const knob = path.join(ROOT, 'extensions', 'example-knob');
-  fs.cpSync(knob, path.join(modules, require(path.join(knob, 'package.json')).name), { recursive: true });
+  for (const name of ['example-knob', 'example-templates']) {
+    const dir = path.join(ROOT, 'extensions', name);
+    fs.cpSync(dir, path.join(modules, require(path.join(dir, 'package.json')).name), { recursive: true });
+  }
 
   const port = await freePort();
   fs.writeFileSync(path.join(userDir, 'flows.json'), JSON.stringify(fixtureFlows(), null, 2));

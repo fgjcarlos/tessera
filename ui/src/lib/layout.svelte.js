@@ -320,6 +320,12 @@ export function userTemplateIssue(entry) {
     const type = item.type === 'template' ? 'text' : item.type; // inert Template source becomes a text marker
     if (!Object.hasOwn(CATALOG, type) || (layout.types != null && !layout.types.includes(type))) missing.add(type);
   }
+  // An installed template (#312) says which package has each of its extension widgets
+  const modules = new Set(
+    [...missing].filter((type) => !Object.hasOwn(CATALOG, type)).map((type) => entry.requires?.[type]),
+  );
+  modules.delete(undefined);
+  if (modules.size) return t('Install {modules} in Node-RED to use it', { modules: [...modules].join(', ') });
   if (missing.size) return t('Widget types unavailable in this editor: {types}', { types: [...missing].join(', ') });
   try {
     validateTemplate(entry.template);
