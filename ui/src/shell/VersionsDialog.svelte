@@ -3,6 +3,7 @@
   // the live renderer, or restore it. Builder chunk only: the toolbar renders it. Every call goes through the Node-RED
   // editor (versions-request.svelte.js); the restore itself runs there as one undoable edit and deploys.
   import Icon from '../lib/Icon.svelte';
+  import ModalDialog from './ModalDialog.svelte';
   import PageView from './PageView.svelte';
   import { untrack } from 'svelte';
   import { layout, changeCount, blockedText } from '../lib/layout.svelte.js';
@@ -28,7 +29,6 @@
   let nameValue = $state('');
   let confirming = $state(''); // id whose Restore was armed
   let pageId = $state(''); // the page shown by the preview
-  let previous = null; // where the focus was: back there when the dialog closes
   let timer;
   let nameInput = $state(); // the field and the confirmation take the focus when they appear
   let confirmBtn = $state();
@@ -53,15 +53,10 @@
   }
 
   $effect(() => {
-    previous = document.activeElement;
     // The first list only: this effect has no reactive reads (refresh() would read the live state and re-run it on every
-    // state reload, which made its cleanup pull the focus back to the toolbar under an open dialog), and on destroy it
-    // clears the post-restore timer and gives the focus back.
+    // state reload, asking for the list again), and on destroy it clears the post-restore timer.
     untrack(refresh);
-    return () => {
-      clearTimeout(timer);
-      previous?.focus?.(); // back to the toolbar's button
-    };
+    return () => clearTimeout(timer);
   });
   $effect(() => {
     // Keep the keyboard inside the dialog: a view change or a finished request removes the button that had the focus,
@@ -120,29 +115,12 @@
     }
   }
 
-  function onkeydown(e) {
-    if (e.key === 'Escape') {
-      e.preventDefault();
-      e.stopPropagation(); // the builder's shortcuts must not see it (it would clear the selection)
-      if (naming || confirming) naming = confirming = '';
-      else if (preview) versions.preview = null;
-      else closeVersions();
-      return;
-    }
-    if (e.key !== 'Tab' || !dialog) return;
-    // focus trap: Tab cycles inside the dialog and never reaches the builder behind it
-    const items = [
-      ...dialog.querySelectorAll('button:not([disabled]), input:not([disabled]), select:not([disabled])'),
-    ].filter((el) => el.offsetParent && !el.closest('[inert]'));
-    if (!items.length) return;
-    const i = items.indexOf(document.activeElement);
-    if (e.shiftKey && i <= 0) {
-      e.preventDefault();
-      items.at(-1).focus();
-    } else if (!e.shiftKey && i === items.length - 1) {
-      e.preventDefault();
-      items[0].focus();
-    }
+  /** Escape leaves the name or the restore being confirmed first, then the preview. */
+  function onescape() {
+    if (naming || confirming) naming = confirming = '';
+    else if (preview) versions.preview = null;
+    else return false;
+    return true;
   }
 </script>
 
@@ -163,24 +141,16 @@
   </div>
 {/snippet}
 
-<div class="backdrop" role="presentation" onclick={closeVersions}></div>
-<div
-  class="dialog bui"
-  class:wide={preview}
-  bind:this={dialog}
-  role="dialog"
-  aria-modal="true"
-  aria-labelledby="versions-title"
-  tabindex="-1"
-  {onkeydown}
+<ModalDialog
+  id="versions-title"
+  title="Version history"
+  width={preview ? 1180 : 640}
+  height={preview ? 820 : 640}
+  fill={!!preview}
+  {onescape}
+  onclose={closeVersions}
+  bind:el={dialog}
 >
-  <header role="presentation">
-    <h2 id="versions-title">Version history</h2>
-    <button class="icon-btn" onclick={closeVersions} aria-label="Close">
-      <Icon name="x" size={16} />
-    </button>
-  </header>
-
   {#if error}
     <p class="error" role="alert">{error}</p>
   {/if}
@@ -319,49 +289,9 @@
       {/if}
     </div>
   {/if}
-</div>
+</ModalDialog>
 
 <style>
-  .backdrop {
-    position: fixed;
-    inset: 0;
-    z-index: 70;
-    background: rgb(0 0 0 / 0.45);
-  }
-  .dialog {
-    position: fixed;
-    top: 50%;
-    left: 50%;
-    z-index: 71;
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    width: min(640px, calc(100vw - 32px));
-    max-height: min(640px, calc(100vh - 32px));
-    padding: 18px;
-    border-radius: 16px;
-    border: 1px solid var(--line-strong);
-    background: var(--surface);
-    color: var(--fg);
-    box-shadow: 0 30px 80px -20px rgb(0 0 0 / 0.6);
-    transform: translate(-50%, -50%);
-    animation: pop 0.15s ease-out;
-  }
-  .dialog:focus {
-    outline: none;
-  }
-  .dialog.wide {
-    width: min(1180px, calc(100vw - 32px));
-    height: min(820px, calc(100vh - 32px));
-    max-height: none;
-  }
-  @keyframes pop {
-    from {
-      opacity: 0;
-      transform: translate(-50%, -48%) scale(0.98);
-    }
-  }
-  header,
   .bar,
   .row {
     display: flex;
@@ -376,27 +306,10 @@
   .spacer {
     flex: 1;
   }
-  h2 {
-    margin: 0;
-    font-size: 16px;
-    font-weight: 600;
-  }
   h3 {
     margin: 0 0 12px;
     font-size: 18px;
     font-weight: 600;
-  }
-  .icon-btn {
-    display: grid;
-    place-items: center;
-    width: 30px;
-    height: 30px;
-    border-radius: 8px;
-    color: var(--muted);
-  }
-  .icon-btn:hover {
-    background: var(--surface-2);
-    color: var(--fg);
   }
   .btn,
   select {
@@ -428,8 +341,7 @@
   .btn:focus-visible,
   .link:focus-visible,
   select:focus-visible,
-  input:focus-visible,
-  .icon-btn:focus-visible {
+  input:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 1px;
   }

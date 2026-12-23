@@ -4,7 +4,7 @@
   // editor binds it or makes a value item, tag-drop.js); Enter on a focused row binds it to the selected item; a click on
   // a bound one asks the editor to highlight the items that use it. Builder chunk only.
   import { onDestroy } from 'svelte';
-  import Icon from '../../lib/Icon.svelte';
+  import SearchBox from '../../shell/SearchBox.svelte';
   import { fmt } from '../../lib/format.js';
   import { fetchTags } from '../tags-request.js';
   import { hasData } from './live.js';
@@ -82,17 +82,13 @@
 </script>
 
 <div class="tags">
-  <label class="search">
-    <Icon name="search" size={15} />
-    <input
-      type="text"
-      aria-label="Search tags"
-      placeholder="Search by name, unit or type"
-      value={query}
-      oninput={(e) => search(e.currentTarget.value)}
-      onkeydown={searchKey}
-    />
-  </label>
+  <SearchBox
+    small
+    bind:value={() => query, search}
+    label="Search tags"
+    placeholder="Search by name, unit or type"
+    onkeydown={searchKey}
+  />
   <div class="chips" role="group" aria-label="Tag filter">
     <button class="chip" class:on={filter === 'all'} aria-pressed={filter === 'all'} onclick={() => (filter = 'all')}>
       All <em>{all.length}</em>
@@ -148,35 +144,6 @@
 <style>
   .tags {
     padding: 8px 10px 12px;
-  }
-  .search {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin: 2px 0 8px;
-    padding: 0 10px;
-    height: 32px;
-    border-radius: 9px;
-    border: 1px solid var(--line-strong);
-    background: var(--surface-2);
-    color: var(--faint);
-  }
-  .search:focus-within {
-    border-color: var(--accent);
-    color: var(--accent);
-  }
-  .search input {
-    flex: 1;
-    min-width: 0;
-    height: 100%;
-    border: 0;
-    background: none;
-    color: var(--fg);
-    font: inherit;
-    font-size: 12.5px;
-  }
-  .search input:focus {
-    outline: none;
   }
   .chips {
     display: flex;

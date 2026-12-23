@@ -3,7 +3,7 @@
   // the page to make the widget that suits its type already bound to it: the same createWidget / pendingDrag path as a
   // drop from the Widgets tab, so it is one undoable editor change after Apply. The list is asked of the editor
   // (tags-request.js) while the tab shows, once now and then every POLL ms; the dashboard's socket is not used.
-  import Icon from '../lib/Icon.svelte';
+  import SearchBox from './SearchBox.svelte';
   import { fetchTags } from '../builder/tags-request.js';
   import { widgetFor, tagProps, showValue } from '../lib/tags.js';
   import { CATALOG } from '../lib/catalog.js';
@@ -55,16 +55,7 @@
   }
 </script>
 
-<label class="search">
-  <Icon name="search" size={15} />
-  <input
-    type="search"
-    placeholder="Search tags…"
-    bind:value={query}
-    onkeydown={(ev) => ev.code === 'Escape' && (query = '')}
-    aria-label="Search tags"
-  />
-</label>
+<SearchBox bind:value={query} label="Search tags" placeholder="Search tags…" />
 
 <div class="list">
   {#if error}
@@ -117,35 +108,6 @@
 </p>
 
 <style>
-  .search {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin: 10px 0 8px;
-    padding: 0 10px;
-    height: 34px;
-    border-radius: 9px;
-    border: 1px solid var(--line-strong);
-    background: var(--surface-2);
-    color: var(--faint);
-  }
-  .search:focus-within {
-    border-color: var(--accent);
-    color: var(--accent);
-  }
-  .search input {
-    flex: 1;
-    min-width: 0;
-    border: 0;
-    outline: 0;
-    background: transparent;
-    color: var(--fg);
-    font: inherit;
-    font-size: 13px;
-  }
-  .search input::placeholder {
-    color: var(--faint);
-  }
   .list {
     flex: 1;
     min-height: 0;

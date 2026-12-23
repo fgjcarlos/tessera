@@ -8,6 +8,8 @@
   import { openMedia } from '../lib/media-request.svelte.js';
   import { PRESETS, checkBrand, cleanAccent, MAX_SHORT } from '../lib/brand-edit.js';
   import Icon from '../lib/Icon.svelte';
+  import SettingRow from './SettingRow.svelte';
+  import SettingText from './SettingText.svelte';
   import ChangedDot from '../builder/ChangedDot.svelte';
   import { describedBy } from '../lib/settings-tabs.js';
 
@@ -59,8 +61,7 @@
 
 <div class="branding">
   {#if part === 'accent'}
-    <div class="row" role="group" aria-label="Accent" aria-describedby={describedBy(changed, 'accent')}>
-      <span class="lab">Accent<ChangedDot on={changed.has('accent')} field="accent" /></span>
+    <SettingRow label="Accent" field="accent" {changed} group="Accent" describedby={describedBy(changed, 'accent')}>
       {#each PRESETS as p (p)}
         <button
           type="button"
@@ -98,55 +99,39 @@
         disabled={!id}
         onchange={(e) => commit('accent', e.currentTarget)}
       />
-    </div>
+    </SettingRow>
     {#if errors.accent}<p class="err" id="brand-err-accent" role="alert">{errors.accent}</p>{/if}
   {:else if part === 'branding'}
     {#each FIELDS as [key, label, type, hint] (key)}
-      {#if type === 'image'}
-        <div class="row">
-          <span class="lab">{label}<ChangedDot on={changed.has(key)} field={key} /></span>
-          <input
-            class="text"
-            type="text"
-            inputmode="url"
-            aria-label={label}
-            placeholder="media/logo.png, /logo.svg or https://…"
-            aria-invalid={errors[key] ? 'true' : undefined}
-            aria-describedby={describedBy(changed, key, errors[key] ? `brand-err-${key}` : `brand-hint-${key}`)}
-            value={d[key] ?? ''}
-            disabled={!id}
-            onchange={(e) => commit(key, e.currentTarget)}
-          />
-          <button
-            type="button"
-            class="library"
-            aria-label="Choose {label} from the media library"
-            title="Choose from the media library"
-            disabled={!id}
-            onclick={() => openMedia({ onpick: (url) => pick(key, url) })}
-          >
-            <Icon name="image" size={15} />
-          </button>
-        </div>
-      {:else}
-        <label class="row">
-          <span class="lab">{label}<ChangedDot on={changed.has(key)} field={key} /></span>
-          <input
-            class="text"
-            type="text"
-            aria-invalid={errors[key] ? 'true' : undefined}
-            aria-describedby={describedBy(changed, key, errors[key] ? `brand-err-${key}` : `brand-hint-${key}`)}
-            value={d[key] ?? ''}
-            disabled={!id}
-            onchange={(e) => commit(key, e.currentTarget)}
-          />
-        </label>
-      {/if}
-      {#if errors[key]}<p class="err" id="brand-err-{key}" role="alert">{errors[key]}</p>{/if}
-      <p class="hint" id="brand-hint-{key}">{hint}</p>
+      {#snippet library()}
+        <button
+          type="button"
+          class="library"
+          aria-label="Choose {label} from the media library"
+          title="Choose from the media library"
+          disabled={!id}
+          onclick={() => openMedia({ onpick: (url) => pick(key, url) })}
+        >
+          <Icon name="image" size={15} />
+        </button>
+      {/snippet}
+      <SettingText
+        {label}
+        field={key}
+        {changed}
+        value={d[key]}
+        error={errors[key]}
+        {hint}
+        ids="brand"
+        placeholder={type === 'image' ? 'media/logo.png, /logo.svg or https://…' : undefined}
+        url={type === 'image'}
+        disabled={!id}
+        oncommit={commit}
+        extra={type === 'image' ? library : undefined}
+      />
     {/each}
   {:else}
-    <label class="row block">
+    <label class="block">
       <span class="lab">Custom CSS <em>(unsupported)</em><ChangedDot on={changed.has('css')} field="css" /></span>
       <textarea
         class="text css"
@@ -158,8 +143,8 @@
         disabled={!id}
         onchange={(e) => commit('css', e.currentTarget)}></textarea>
     </label>
-    {#if errors.css}<p class="err wide" id="brand-err-css" role="alert">{errors.css}</p>{/if}
-    <p class="hint wide" id="brand-css-hint">
+    {#if errors.css}<p class="err" id="brand-err-css" role="alert">{errors.css}</p>{/if}
+    <p class="hint" id="brand-css-hint">
       Served after the theme: it can restyle anything and may break between versions. The accent, title and logos
       preview here; the CSS shows on the dashboard after Apply & deploy.
     </p>
@@ -171,25 +156,15 @@
     display: grid;
     gap: 2px;
   }
-  .row {
+  .block {
     display: flex;
-    align-items: center;
-    gap: 8px;
-    min-height: 32px;
+    flex-direction: column;
+    gap: 4px;
     padding: 2px 4px;
     font-size: 12.5px;
     color: var(--muted);
   }
-  .row.block {
-    align-items: flex-start;
-    flex-direction: column;
-    gap: 4px;
-  }
-  .block .lab {
-    flex: none;
-  }
   .lab {
-    flex: 0 0 116px;
     display: flex;
     align-items: center;
     gap: 6px;
@@ -280,16 +255,13 @@
     cursor: not-allowed;
   }
   .err {
-    margin: 0 4px 4px 128px;
+    margin: 0 4px 4px;
     font-size: 12px;
     color: var(--alarm);
   }
   .hint {
-    margin: 0 4px 6px 128px;
+    margin: 0 4px 6px;
     font-size: 12px;
     color: var(--faint);
-  }
-  .wide {
-    margin-left: 4px;
   }
 </style>

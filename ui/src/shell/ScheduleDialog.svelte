@@ -6,6 +6,7 @@
   import { onMount, tick } from 'svelte';
   import { SvelteSet } from 'svelte/reactivity';
   import Icon from '../lib/Icon.svelte';
+  import ModalDialog from './ModalDialog.svelte';
   import { layout } from '../lib/layout.svelte.js';
   import { DAYS, yearly } from '../lib/schedule.js';
   import {
@@ -43,7 +44,6 @@
 
   let dialog = $state();
   let scroller = $state();
-  let previous = null; // where the focus was: back there when the dialog closes
   let pop = $state(null); // { i, day }: the slot whose fields are open
   let drag = $state(null); // { kind: 'new', day, top, y0, m0, m1, moved } | { kind: 'edge', i, edge, top }
 
@@ -72,10 +72,8 @@
   });
 
   onMount(() => {
-    previous = document.activeElement;
     if (scroller) scroller.scrollTop = 6 * HOUR; // working hours first
     (dialog.querySelector('[data-first]') ?? dialog).focus();
-    return () => previous?.focus?.();
   });
 
   const dayNames = (s) => (s.days ?? []).map((k) => LABELS[DAYS.indexOf(k)] ?? k).join(', ');
@@ -166,50 +164,28 @@
   }
   const addException = () => d.exceptions.push({ from: schedules.week, to: '', start: '', end: '', name: '' });
 
-  function onkeydown(ev) {
-    if (ev.key === 'Escape') {
-      ev.preventDefault();
-      ev.stopPropagation(); // the builder's shortcuts must not see it (it would clear the selection)
-      if (pop) closePop();
-      else closeSchedules();
-      return;
-    }
-    if (ev.key !== 'Tab' || !dialog) return;
-    // focus trap: Tab cycles inside the dialog and never reaches the builder behind it
-    const items = [...dialog.querySelectorAll('button:not([disabled]), input:not([disabled]), [tabindex="0"]')].filter(
-      (el) => el.offsetParent && !el.closest('[inert]'),
-    );
-    if (!items.length) return;
-    const i = items.indexOf(document.activeElement);
-    if (ev.shiftKey && i <= 0) {
-      ev.preventDefault();
-      items.at(-1).focus();
-    } else if (!ev.shiftKey && i === items.length - 1) {
-      ev.preventDefault();
-      items[0].focus();
-    }
+  /** Escape closes the fields of a slot first. */
+  function onescape() {
+    if (!pop) return false;
+    closePop();
+    return true;
   }
 </script>
 
-<div class="backdrop" role="presentation" onclick={closeSchedules}></div>
-<div
-  class="dialog bui"
-  bind:this={dialog}
-  role="dialog"
-  aria-modal="true"
-  aria-labelledby="schedules-title"
-  tabindex="-1"
-  {onkeydown}
+<ModalDialog
+  id="schedules-title"
+  title="Schedules"
+  icon="calendar-clock"
+  sub="Drafts: nothing is saved until Apply"
+  close="Close schedules (Esc)"
+  width={1180}
+  height={820}
+  fill
+  padding={16}
+  {onescape}
+  onclose={closeSchedules}
+  bind:el={dialog}
 >
-  <header role="presentation">
-    <Icon name="calendar-clock" size={16} />
-    <h2 id="schedules-title">Schedules</h2>
-    <span class="sub">Drafts: nothing is saved until Apply</span>
-    <button class="icon-btn" onclick={closeSchedules} aria-label="Close schedules (Esc)" title="Close (Esc)">
-      <Icon name="x" size={16} />
-    </button>
-  </header>
-
   <div class="cols">
     <nav class="side" aria-label="Schedules">
       <ul>
@@ -464,48 +440,15 @@
       <Icon name="rocket" size={14} /> Apply &amp; deploy
     </button>
   </footer>
-</div>
+</ModalDialog>
 
 <style>
-  .backdrop {
-    position: fixed;
-    inset: 0;
-    z-index: 70;
-    background: rgb(0 0 0 / 0.45);
-  }
-  .dialog {
-    position: fixed;
-    top: 50%;
-    left: 50%;
-    z-index: 71;
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    width: min(1180px, calc(100vw - 32px));
-    height: min(820px, calc(100vh - 32px));
-    padding: 16px;
-    border-radius: 16px;
-    border: 1px solid var(--line-strong);
-    background: var(--surface);
-    color: var(--fg);
-    box-shadow: 0 30px 80px -20px rgb(0 0 0 / 0.6);
-    transform: translate(-50%, -50%);
-  }
-  .dialog:focus {
-    outline: none;
-  }
-  header,
   footer,
   .weekbar,
   .acts {
     display: flex;
     align-items: center;
     gap: 8px;
-  }
-  h2 {
-    margin: 0;
-    font-size: 15px;
-    font-weight: 650;
   }
   h3 {
     margin: 6px 0 0;
@@ -518,11 +461,6 @@
   h3 .hint {
     letter-spacing: 0;
     text-transform: none;
-  }
-  .sub {
-    flex: 1;
-    font-size: 12px;
-    color: var(--faint);
   }
   .spacer {
     flex: 1;

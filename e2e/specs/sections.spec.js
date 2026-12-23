@@ -191,6 +191,8 @@ test('deleting a section always asks: keep its widgets, delete them too, or canc
 }) => {
   await open(page);
   await pickZone(page);
+  const mover = page.getByRole('button', { name: 'Move Zone' });
+  await mover.focus();
   await page.keyboard.press('Delete');
   const dialog = page.getByRole('alertdialog');
   await expect(dialog).toBeVisible();
@@ -198,13 +200,16 @@ test('deleting a section always asks: keep its widgets, delete them too, or canc
   const names = ['Cancel', 'Delete section and 2 widgets', 'Delete section only'];
   await expect(dialog.getByRole('button')).toHaveText(names);
   await expect(dialog.getByRole('button', { name: 'Delete section only' })).toBeFocused(); // the safest choice
+  await page.keyboard.press('Tab'); // the last one: Tab stays inside the dialog
+  await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
 
-  // Cancel: Escape; nothing changed
+  // Cancel: Escape; nothing changed, and the focus is back where it was
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
   await expect(page.locator('[data-cell]')).toHaveCount(4);
+  await expect(mover).toBeFocused();
 
-  // keep the widgets: Enter on the focused button (Escape also cleared the selection)
+  // keep the widgets: Enter on the focused button
   await pickZone(page);
   await page.keyboard.press('Delete');
   await page.keyboard.press('Enter');
