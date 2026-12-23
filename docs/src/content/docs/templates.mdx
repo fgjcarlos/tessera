@@ -1,0 +1,31 @@
+---
+title: Template gallery
+description: "Ready-made Node-RED dashboards to copy and paste: machine, production line, tank, alarms, shift report and order form."
+tableOfContents: false
+---
+
+import TemplateGallery from '../../components/TemplateGallery.astro';
+
+Start from a finished page and connect your data. Each template runs with a simulator, so you see it working before you wire anything.
+
+1. Press **Copy flow**.
+2. In the Node-RED editor press <kbd>Ctrl</kbd> + <kbd>I</kbd> (<kbd>⌘</kbd> + <kbd>I</kbd> on a Mac), paste, and press **Import** and **Deploy**.
+3. Open the dashboard at `/tessera`: the template is a new page in it.
+
+Tessera has to be [installed](/tessera/getting-started/) in that Node-RED. They also come with the package, with no internet needed: **Menu → Import → Examples → @fgjcarlos/node-red-tessera**.
+
+## One page
+
+<TemplateGallery kind="page" />
+
+## Complete apps
+
+Three pages each, for a whole line or plant.
+
+<TemplateGallery kind="app" />
+
+## Connect your data
+
+The comment at the top of each flow says what to replace. In most of them it is one node: delete **simulated PLC** and wire your driver to the [tags](/tessera/guides/tags/) node with the same tag names. The widgets find their values by name, so nothing else changes. Then press **Edit layout** in the *Tessera* sidebar to move, add or remove what you want in the [visual builder](/tessera/builder/).
+
+Looking for how one widget works instead? See the [examples](/tessera/guides/examples/).

@@ -1,0 +1,416 @@
+[
+  {
+    "id": "ex_tmach_tab",
+    "type": "tab",
+    "label": "Machine"
+  },
+  {
+    "id": "ex_tmach_base",
+    "type": "tessera-base",
+    "title": "Tessera examples",
+    "path": "tessera",
+    "theme": "dark",
+    "accent": "teal",
+    "nav": "topbar",
+    "gridCols": 12,
+    "rowHeight": 104
+  },
+  {
+    "id": "ex_tmach_page",
+    "type": "tessera-page",
+    "base": "ex_tmach_base",
+    "title": "Machine",
+    "path": "t-machine",
+    "order": 80,
+    "layout": "grid",
+    "fit": true,
+    "uiIcon": "cog"
+  },
+  {
+    "id": "ex_tmach_c1",
+    "type": "comment",
+    "z": "ex_tmach_tab",
+    "name": "Machine template: one machine with its state, readings, trend and alarms. Replace the simulator with your PLC",
+    "info": "## What this is\nThe page of one machine: a card with Start and Stop, its state, cycle time, good parts, temperature, a trend, the state of the last hours and its alarms. Deploy and open `/tessera/#/t-machine`.\n\n## Make it yours\n1. Delete **every 2 s** and **simulated PLC**, and wire your driver (Modbus, S7, OPC UA, MQTT…) to the tags node **TMACH**. It takes an object, `{ \"Speed\": 62, … }`, or one value with its name in `msg.topic`. Keep the tag names and every widget works as it is.\n2. Wire the output of the card **Press 1** to whatever writes to your PLC, in place of **start / stop**. It sends `{ item, action, value }`, and `value` is `true` for Start.\n3. Set your limits in the card (the dialog of the node) and in **TMACH alarms**.\n\nTo change the layout, open the *Tessera* tab of the sidebar and press **Edit layout**.",
+    "x": 420,
+    "y": 40,
+    "wires": []
+  },
+  {
+    "id": "ex_tmach_tick",
+    "type": "inject",
+    "z": "ex_tmach_tab",
+    "name": "every 2 s",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "2",
+    "crontab": "",
+    "once": true,
+    "onceDelay": 0.5,
+    "topic": "",
+    "payload": "",
+    "payloadType": "date",
+    "x": 130,
+    "y": 140,
+    "wires": [["ex_tmach_sim"]]
+  },
+  {
+    "id": "ex_tmach_sim",
+    "type": "function",
+    "z": "ex_tmach_tab",
+    "name": "simulated PLC",
+    "func": "// A press that works 100 s, waits for material 14 s and trips 6 s, over and over. Replace this node with your PLC.\nconst on = flow.get('machineOn') ?? true;\nconst s = context.get('s') || { parts: 412, temp: 48, n: 0 };\nif (on) s.n += 1;\nconst at = s.n % 60;\nconst state = !on ? 'stop' : at < 50 ? 'run' : at < 57 ? 'idle' : 'fault';\nconst run = state === 'run';\nif (run && s.n % 4 === 0) s.parts += 1;\ns.temp += ((run ? 63 : 40) - s.temp) * 0.04;\ncontext.set('s', s);\nreturn {\n  payload: {\n    State: state,\n    Run: run,\n    Fault: state === 'fault',\n    Speed: run ? +(82 + Math.sin(s.n / 6) * 5).toFixed(1) : 0,\n    Current: run ? +(18 + Math.sin(s.n / 4) * 2.5).toFixed(1) : state === 'idle' ? 4 : 0,\n    Temp: +s.temp.toFixed(1),\n    Cycle: +(7.8 + Math.sin(s.n / 9) * 0.4).toFixed(1),\n    Parts: s.parts,\n  },\n};",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 330,
+    "y": 140,
+    "wires": [["ex_tmach_tags"]]
+  },
+  {
+    "id": "ex_tmach_tags",
+    "type": "tessera-tags",
+    "z": "ex_tmach_tab",
+    "name": "TMACH",
+    "staleTimeout": 10,
+    "deadband": 0,
+    "aliases": [],
+    "tagList": [
+      {
+        "name": "State",
+        "type": "string",
+        "description": "run, idle, stop or fault"
+      },
+      {
+        "name": "Run",
+        "type": "boolean",
+        "description": "Motor running"
+      },
+      {
+        "name": "Fault",
+        "type": "boolean",
+        "description": "Drive tripped"
+      },
+      {
+        "name": "Speed",
+        "type": "number",
+        "unit": "%",
+        "description": "Speed"
+      },
+      {
+        "name": "Current",
+        "type": "number",
+        "unit": "A",
+        "description": "Motor current"
+      },
+      {
+        "name": "Temp",
+        "type": "number",
+        "unit": "°C",
+        "description": "Oil temperature"
+      },
+      {
+        "name": "Cycle",
+        "type": "number",
+        "unit": "s",
+        "description": "Cycle time"
+      },
+      {
+        "name": "Parts",
+        "type": "number",
+        "description": "Good parts today"
+      }
+    ],
+    "x": 540,
+    "y": 140,
+    "wires": []
+  },
+  {
+    "id": "ex_tmach_rules",
+    "type": "tessera-alarm-rules",
+    "z": "ex_tmach_tab",
+    "name": "TMACH alarms",
+    "topic": "",
+    "persist": "",
+    "shelveRoles": "",
+    "shelveMax": "8",
+    "rules": [
+      {
+        "tag": "TMACH/Fault",
+        "when": "true",
+        "limit": "",
+        "deadband": "",
+        "onDelay": "",
+        "priority": 1,
+        "text": "Press 1 drive tripped"
+      },
+      {
+        "tag": "TMACH/Temp",
+        "when": ">",
+        "limit": "60",
+        "deadband": "3",
+        "onDelay": "5",
+        "priority": 3,
+        "text": "Press 1 oil temperature high"
+      }
+    ],
+    "x": 560,
+    "y": 200,
+    "wires": [[]]
+  },
+  {
+    "id": "ex_tmach_c2",
+    "type": "comment",
+    "z": "ex_tmach_tab",
+    "name": "The widgets read the tags by name: no wires",
+    "info": "",
+    "x": 160,
+    "y": 260,
+    "wires": []
+  },
+  {
+    "id": "ex_tmach_card",
+    "type": "tessera-equipment",
+    "z": "ex_tmach_tab",
+    "page": "ex_tmach_page",
+    "region": "main",
+    "order": 0,
+    "col": 0,
+    "row": 0,
+    "width": 4,
+    "height": 2,
+    "label": "Press 1",
+    "topic": "",
+    "kind": "motor",
+    "prefix": "TMACH",
+    "theme": "classic",
+    "source": "ex_tmach_rules",
+    "x": 140,
+    "y": 320,
+    "wires": [["ex_tmach_cmd"]]
+  },
+  {
+    "id": "ex_tmach_cmd",
+    "type": "function",
+    "z": "ex_tmach_tab",
+    "name": "start / stop",
+    "func": "// { item, action, value } when an operator confirms Start or Stop. With a PLC, write the value instead.\nflow.set('machineOn', msg.payload.value === true);\nreturn null;",
+    "outputs": 0,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 340,
+    "y": 320,
+    "wires": []
+  },
+  {
+    "id": "ex_tmach_state",
+    "type": "tessera-status",
+    "z": "ex_tmach_tab",
+    "page": "ex_tmach_page",
+    "region": "main",
+    "order": 1,
+    "col": 4,
+    "row": 0,
+    "width": 4,
+    "height": 1,
+    "label": "State",
+    "tag": "TMACH/State",
+    "style": "tile",
+    "states": [
+      {
+        "value": "run",
+        "label": "Running",
+        "color": "success",
+        "icon": "play",
+        "blink": false
+      },
+      {
+        "value": "idle",
+        "label": "Waiting for material",
+        "color": "warning",
+        "icon": "hourglass",
+        "blink": false
+      },
+      {
+        "value": "stop",
+        "label": "Stopped",
+        "color": "neutral",
+        "icon": "square",
+        "blink": false
+      },
+      {
+        "value": "fault",
+        "label": "Fault",
+        "color": "danger",
+        "icon": "triangle-alert",
+        "blink": true
+      }
+    ],
+    "x": 600,
+    "y": 320,
+    "wires": []
+  },
+  {
+    "id": "ex_tmach_cycle",
+    "type": "tessera-stat",
+    "z": "ex_tmach_tab",
+    "page": "ex_tmach_page",
+    "region": "main",
+    "order": 2,
+    "col": 8,
+    "row": 0,
+    "width": 4,
+    "height": 1,
+    "label": "Cycle time",
+    "tag": "TMACH/Cycle",
+    "unit": "s",
+    "decimals": 1,
+    "uiIcon": "timer",
+    "x": 600,
+    "y": 380,
+    "wires": []
+  },
+  {
+    "id": "ex_tmach_parts",
+    "type": "tessera-stat",
+    "z": "ex_tmach_tab",
+    "page": "ex_tmach_page",
+    "region": "main",
+    "order": 3,
+    "col": 4,
+    "row": 1,
+    "width": 4,
+    "height": 1,
+    "label": "Good parts today",
+    "tag": "TMACH/Parts",
+    "decimals": 0,
+    "uiIcon": "package-check",
+    "x": 600,
+    "y": 440,
+    "wires": []
+  },
+  {
+    "id": "ex_tmach_temp",
+    "type": "tessera-stat",
+    "z": "ex_tmach_tab",
+    "page": "ex_tmach_page",
+    "region": "main",
+    "order": 4,
+    "col": 8,
+    "row": 1,
+    "width": 4,
+    "height": 1,
+    "label": "Oil temperature",
+    "tag": "TMACH/Temp",
+    "unit": "°C",
+    "decimals": 1,
+    "warn": "60",
+    "alarm": "75",
+    "uiIcon": "thermometer",
+    "x": 600,
+    "y": 500,
+    "wires": []
+  },
+  {
+    "id": "ex_tmach_trend",
+    "type": "tessera-chart",
+    "z": "ex_tmach_tab",
+    "page": "ex_tmach_page",
+    "region": "main",
+    "order": 5,
+    "col": 0,
+    "row": 2,
+    "width": 8,
+    "height": 2,
+    "label": "Speed (%) and current (A)",
+    "tags": ["TMACH/Speed", "TMACH/Current"],
+    "window": 300,
+    "maxPoints": 2000,
+    "gaps": true,
+    "exportable": true,
+    "x": 840,
+    "y": 320,
+    "wires": [[]]
+  },
+  {
+    "id": "ex_tmach_states",
+    "type": "tessera-state-timeline",
+    "z": "ex_tmach_tab",
+    "page": "ex_tmach_page",
+    "region": "main",
+    "order": 6,
+    "col": 0,
+    "row": 4,
+    "width": 8,
+    "height": 2,
+    "label": "State, last 5 minutes",
+    "tag": "TMACH/State",
+    "window": 300,
+    "maxChanges": 2000,
+    "states": [
+      {
+        "value": "run",
+        "label": "Running",
+        "color": "success",
+        "icon": "",
+        "blink": false
+      },
+      {
+        "value": "idle",
+        "label": "Waiting",
+        "color": "warning",
+        "icon": "",
+        "blink": false
+      },
+      {
+        "value": "stop",
+        "label": "Stopped",
+        "color": "neutral",
+        "icon": "",
+        "blink": false
+      },
+      {
+        "value": "fault",
+        "label": "Fault",
+        "color": "danger",
+        "icon": "",
+        "blink": false
+      }
+    ],
+    "x": 840,
+    "y": 380,
+    "wires": [[]]
+  },
+  {
+    "id": "ex_tmach_list",
+    "type": "tessera-alarms",
+    "z": "ex_tmach_tab",
+    "page": "ex_tmach_page",
+    "region": "main",
+    "order": 7,
+    "col": 8,
+    "row": 2,
+    "width": 4,
+    "height": 4,
+    "label": "Alarms",
+    "source": "ex_tmach_rules",
+    "maxHistory": 50,
+    "sort": "severity",
+    "blink": true,
+    "ackable": true,
+    "exportable": true,
+    "emptyText": "No active alarms",
+    "x": 840,
+    "y": 440,
+    "wires": [[]]
+  }
+]

@@ -20,8 +20,14 @@ const MAX_BYTES = 190 * 1024; // like run.cjs: each image <= ~200 KB
 // the page that tells the most when an example has several (default: its first page)
 const PAGE = { 'page-layouts': 'l-layout-sidebar-left' };
 // seconds the simulators run before the shot: 6, 25 when the example has a chart (it plots what arrives after the
-// page opens), 40 for the complete apps (a plant needs a while to look like one)
-const WAIT = { 'tag-history': 40, 'water-treatment': 40, 'aquaculture-ras-farm': 40, 'packaging-line': 40 };
+// page opens), 40 for the complete apps (a plant needs a while to look like one), 130 for the machine (it waits and trips once)
+const WAIT = {
+  machine: 130,
+  'tag-history': 40,
+  'water-treatment': 40,
+  'aquaculture-ras-farm': 40,
+  'packaging-line': 40,
+};
 // A history example starts with an empty history, and a chart of the last hour would show a sliver. Before its shot we
 // write 24 h of samples (one a minute, the curves of the example's simulator) into the throwaway userDir, as the built-in
 // store would: the history node reads its files at every query.

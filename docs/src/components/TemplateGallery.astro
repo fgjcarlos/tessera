@@ -1,0 +1,122 @@
+---
+// The template gallery (#311): a picture, what it is and a button that copies the flow. The pictures and the flows go by
+// the slug of the example; test/examples.test.js checks that they exist.
+import { TEMPLATES } from '../lib/templates.js';
+
+const { kind } = Astro.props;
+const items = TEMPLATES.filter((t) => t.kind === kind);
+---
+
+<ul class="templates not-content">
+  {items.map((t) => (
+    <li>
+      <a class="shot" href={`/tessera/guides/examples/#${t.slug}`} tabindex="-1" aria-hidden="true">
+        <img src={`/tessera/img/examples/${t.slug}.jpg`} alt="" width="1280" height="800" loading="lazy" />
+      </a>
+      <h3 id={t.slug}>{t.title}</h3>
+      <p>{t.text}</p>
+      <div class="actions">
+        <button type="button" data-flow={`/tessera/flows/${t.slug}.json`} aria-describedby={t.slug}>
+          Copy flow
+        </button>
+        <a href={`/tessera/flows/${t.slug}.json`} download={`${t.slug}.json`} aria-describedby={t.slug}>
+          Download
+        </a>
+        <a href={`/tessera/guides/examples/#${t.slug}`} aria-describedby={t.slug}>
+          Details
+        </a>
+      </div>
+    </li>
+  ))}
+</ul>
+
+<script>
+  for (const b of document.querySelectorAll<HTMLButtonElement>('.templates button'))
+    b.addEventListener('click', async () => {
+      const flow = fetch(b.dataset.flow!).then((r) => {
+        if (!r.ok) throw new Error(String(r.status));
+        return r.text();
+      });
+      try {
+        // Safari only lets a click write to the clipboard at once: it takes the text as a promise
+        if (window.ClipboardItem)
+          await navigator.clipboard.write([
+            new ClipboardItem({ 'text/plain': flow.then((t) => new Blob([t], { type: 'text/plain' })) }),
+          ]);
+        else await navigator.clipboard.writeText(await flow);
+        b.textContent = 'Copied';
+      } catch {
+        b.textContent = 'Not copied: download it';
+      }
+      setTimeout(() => (b.textContent = 'Copy flow'), 3000);
+    });
+</script>
+
+<style is:global>
+  /* the gallery uses the width that the table of contents leaves free */
+  :root {
+    --sl-content-width: 64rem;
+  }
+</style>
+
+<style>
+  .templates {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr));
+    gap: 2rem 1.25rem;
+    margin-top: 1.25rem;
+    padding: 0;
+    list-style: none;
+  }
+  li {
+    display: flex;
+    flex-direction: column;
+  }
+  img {
+    display: block;
+    width: 100%;
+    height: auto;
+    border: 1px solid var(--line-strong);
+    border-radius: 12px;
+  }
+  .shot:hover img {
+    border-color: var(--accent);
+  }
+  h3 {
+    margin-top: 0.7rem;
+    color: var(--sl-color-white);
+    font-size: var(--sl-text-base);
+    font-weight: 600;
+  }
+  p {
+    flex: 1;
+    margin-top: 0.15rem;
+    color: var(--sl-color-gray-2);
+    font-size: var(--sl-text-sm);
+    line-height: 1.45;
+  }
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem 1rem;
+    margin-top: 0.7rem;
+    font-size: var(--sl-text-sm);
+  }
+  .actions a {
+    color: var(--sl-color-gray-2);
+  }
+  button {
+    padding: 6px 12px;
+    border: 1px solid var(--line-strong);
+    border-radius: 8px;
+    background: var(--surface-2);
+    color: var(--fg);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  button:hover {
+    border-color: var(--accent);
+  }
+</style>

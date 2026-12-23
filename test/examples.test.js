@@ -307,3 +307,30 @@ test('the battery rules catch what they are for', async () => {
   tags(tb, 'ex_b_tags');
   assert.match(two(ta, tb), /tags name PLC is also in/);
 });
+
+test('the template gallery shows every template, and its pictures, flows and sections exist (#311)', async () => {
+  const { TEMPLATES } = await import('../docs/src/lib/templates.js');
+  const slug = (f) =>
+    path
+      .basename(f, '.json')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-');
+  const grouped = files.filter((f) => f.includes(path.sep));
+  assert.equal(
+    new Set(grouped.map(slug)).size,
+    grouped.length,
+    'two examples with the same name: one flow would hide the other',
+  );
+  const shown = TEMPLATES.map((t) => t.slug);
+  for (const f of grouped.filter((f) => f.startsWith('08 Templates')))
+    assert.ok(shown.includes(slug(f)), `${f} is not in docs/src/lib/templates.js`);
+  const guide = fs.readFileSync(path.join(ROOT, 'docs/src/content/docs/guides/examples.mdx'), 'utf8');
+  for (const s of shown) {
+    assert.ok(
+      grouped.some((f) => slug(f) === s),
+      `no example ${s}`,
+    );
+    assert.ok(fs.existsSync(path.join(ROOT, `docs/public/img/examples/${s}.jpg`)), `no picture of ${s}`);
+    assert.ok(guide.includes(`slug="${s}"`), `no section of ${s} in the Examples guide`);
+  }
+});

@@ -1,0 +1,590 @@
+[
+  {
+    "id": "ex_ttank_tab",
+    "type": "tab",
+    "label": "Tank"
+  },
+  {
+    "id": "ex_ttank_base",
+    "type": "tessera-base",
+    "title": "Tessera examples",
+    "path": "tessera",
+    "theme": "dark",
+    "accent": "teal",
+    "nav": "topbar",
+    "gridCols": 12,
+    "rowHeight": 104
+  },
+  {
+    "id": "ex_ttank_page",
+    "type": "tessera-page",
+    "base": "ex_ttank_base",
+    "title": "Tank",
+    "path": "t-tank",
+    "order": 81,
+    "layout": "grid",
+    "fit": true,
+    "uiIcon": "cylinder"
+  },
+  {
+    "id": "ex_ttank_c1",
+    "type": "comment",
+    "z": "ex_ttank_tab",
+    "name": "Tank template: a tank with its inlet valve and pump, drawn live, with level control. Replace the simulator with your PLC",
+    "info": "## What this is\nA tank that fills through a valve and empties with a pump, drawn as a synoptic: click the valve or the pump to open its faceplate. In *Auto* the level stays between the two limits by itself; in *Manual* the operator decides. Deploy and open `/tessera/#/t-tank`.\n\n## Make it yours\n1. Delete **every 2 s** and **simulated PLC**, and wire your driver (Modbus, S7, OPC UA, MQTT…) to the tags node **TTANK**. It takes an object, `{ \"Speed\": 62, … }`, or one value with its name in `msg.topic`. Keep the tag names and every widget works as it is.\n2. Wire the synoptic, the mode and the setpoint to whatever writes to your PLC, in place of **operator**. The synoptic sends `{ item, action, value }`; the other two send their value, with `mode` or `setpoint` in `msg.topic`.\n3. To change the drawing, press **Edit layout** and then **Edit synoptic**.\n\nTo change the layout, open the *Tessera* tab of the sidebar and press **Edit layout**.",
+    "x": 420,
+    "y": 40,
+    "wires": []
+  },
+  {
+    "id": "ex_ttank_tick",
+    "type": "inject",
+    "z": "ex_ttank_tab",
+    "name": "every 2 s",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "2",
+    "crontab": "",
+    "once": true,
+    "onceDelay": 0.5,
+    "topic": "",
+    "payload": "",
+    "payloadType": "date",
+    "x": 130,
+    "y": 140,
+    "wires": [["ex_ttank_sim"]]
+  },
+  {
+    "id": "ex_ttank_sim",
+    "type": "function",
+    "z": "ex_ttank_tab",
+    "name": "simulated PLC",
+    "func": "// A tank that fills through XV-101 and empties with P-101. Replace this node with your PLC.\nconst s = flow.get('tank') || { level: 58, temp: 21, valve: true, pump: true, mode: 'auto', high: 80, n: 0 };\ns.n += 1;\nif (s.mode === 'auto') {\n  if (s.level >= s.high) s.valve = false; // full: close the inlet\n  if (s.level <= s.high - 40) s.valve = true; // low: open it again\n  s.pump = s.level > 15;\n}\ns.level = Math.min(100, Math.max(0, s.level + (s.valve ? 1.6 : 0) - (s.pump ? 0.8 : 0)));\nif (s.level <= 0) s.pump = false; // the pump never runs dry\ns.temp = 21 + Math.sin(s.n / 40) * 2;\nflow.set('tank', s);\nreturn {\n  payload: {\n    Level: +s.level.toFixed(1),\n    Temp: +s.temp.toFixed(1),\n    Valve: s.valve,\n    Pump: s.pump,\n    FlowIn: s.valve ? +(24 + Math.sin(s.n / 5)).toFixed(1) : 0,\n    FlowOut: s.pump ? +(12 + Math.sin(s.n / 7)).toFixed(1) : 0,\n  },\n};",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 330,
+    "y": 140,
+    "wires": [["ex_ttank_tags"]]
+  },
+  {
+    "id": "ex_ttank_tags",
+    "type": "tessera-tags",
+    "z": "ex_ttank_tab",
+    "name": "TTANK",
+    "staleTimeout": 10,
+    "deadband": 0,
+    "aliases": [],
+    "tagList": [
+      {
+        "name": "Level",
+        "type": "number",
+        "unit": "%",
+        "description": "T-101 level"
+      },
+      {
+        "name": "Temp",
+        "type": "number",
+        "unit": "°C",
+        "description": "T-101 temperature"
+      },
+      {
+        "name": "Valve",
+        "type": "boolean",
+        "description": "XV-101 open"
+      },
+      {
+        "name": "Pump",
+        "type": "boolean",
+        "description": "P-101 running"
+      },
+      {
+        "name": "FlowIn",
+        "type": "number",
+        "unit": "m³/h",
+        "description": "Inlet flow"
+      },
+      {
+        "name": "FlowOut",
+        "type": "number",
+        "unit": "m³/h",
+        "description": "Outlet flow"
+      }
+    ],
+    "x": 540,
+    "y": 140,
+    "wires": []
+  },
+  {
+    "id": "ex_ttank_rules",
+    "type": "tessera-alarm-rules",
+    "z": "ex_ttank_tab",
+    "name": "TTANK alarms",
+    "topic": "",
+    "persist": "",
+    "shelveRoles": "",
+    "shelveMax": "8",
+    "rules": [
+      {
+        "tag": "TTANK/Level",
+        "when": ">",
+        "limit": "90",
+        "deadband": "2",
+        "onDelay": "",
+        "priority": 1,
+        "text": "T-101 level very high"
+      },
+      {
+        "tag": "TTANK/Level",
+        "when": "<",
+        "limit": "15",
+        "deadband": "2",
+        "onDelay": "",
+        "priority": 2,
+        "text": "T-101 level low"
+      }
+    ],
+    "x": 560,
+    "y": 200,
+    "wires": [[]]
+  },
+  {
+    "id": "ex_ttank_c2",
+    "type": "comment",
+    "z": "ex_ttank_tab",
+    "name": "The widgets read the tags by name: no wires",
+    "info": "",
+    "x": 160,
+    "y": 260,
+    "wires": []
+  },
+  {
+    "id": "ex_ttank_syn",
+    "type": "tessera-synoptic",
+    "z": "ex_ttank_tab",
+    "page": "ex_ttank_page",
+    "region": "main",
+    "order": 0,
+    "col": 0,
+    "row": 0,
+    "width": 8,
+    "height": 4,
+    "label": "T-101",
+    "topic": "synoptic",
+    "zoom": false,
+    "source": "ex_ttank_rules",
+    "diagram": {
+      "v": 1,
+      "canvas": {
+        "w": 800,
+        "h": 430,
+        "grid": 10,
+        "theme": "classic"
+      },
+      "items": [
+        {
+          "id": "t101",
+          "type": "symbol",
+          "sym": "core/tank",
+          "x": 310,
+          "y": 110,
+          "w": 140,
+          "h": 210,
+          "bind": {
+            "level": {
+              "tag": "TTANK/Level",
+              "span": [0, 100],
+              "rules": [
+                {
+                  "op": "ge",
+                  "v": 90,
+                  "set": {
+                    "color": "alarm-1",
+                    "blink": true
+                  }
+                },
+                {
+                  "op": "lt",
+                  "v": 15,
+                  "set": {
+                    "color": "alarm-2"
+                  }
+                }
+              ]
+            },
+            "value": {
+              "tag": "TTANK/Level",
+              "fmt": {
+                "dec": 0,
+                "unit": "%"
+              }
+            }
+          }
+        },
+        {
+          "id": "v101",
+          "type": "symbol",
+          "sym": "core/valve",
+          "x": 140,
+          "y": 30,
+          "w": 60,
+          "h": 70,
+          "bind": {
+            "open": {
+              "tag": "TTANK/Valve"
+            }
+          },
+          "cmd": {
+            "action": "toggle",
+            "tag": "TTANK/Valve",
+            "confirm": "Open or close the inlet valve XV-101?"
+          }
+        },
+        {
+          "id": "p101",
+          "type": "symbol",
+          "sym": "core/pump",
+          "x": 520,
+          "y": 320,
+          "w": 80,
+          "h": 90,
+          "bind": {
+            "running": {
+              "tag": "TTANK/Pump"
+            }
+          },
+          "cmd": {
+            "action": "toggle",
+            "tag": "TTANK/Pump",
+            "confirm": "Start or stop the pump P-101?"
+          }
+        },
+        {
+          "id": "pi1",
+          "type": "pipe",
+          "kind": "pipe",
+          "pts": [
+            [20, 80],
+            [140, 80]
+          ],
+          "to": ["v101", "in"],
+          "bind": {
+            "flow": {
+              "tag": "TTANK/Valve"
+            }
+          }
+        },
+        {
+          "id": "pi2",
+          "type": "pipe",
+          "kind": "pipe",
+          "pts": [
+            [200, 80],
+            [380, 80],
+            [380, 110]
+          ],
+          "from": ["v101", "out"],
+          "to": ["t101", "in"],
+          "bind": {
+            "flow": {
+              "tag": "TTANK/Valve"
+            }
+          }
+        },
+        {
+          "id": "pi3",
+          "type": "pipe",
+          "kind": "pipe",
+          "pts": [
+            [380, 320],
+            [380, 370],
+            [520, 370]
+          ],
+          "from": ["t101", "out"],
+          "to": ["p101", "in"],
+          "bind": {
+            "flow": {
+              "tag": "TTANK/Pump"
+            }
+          }
+        },
+        {
+          "id": "pi4",
+          "type": "pipe",
+          "kind": "pipe",
+          "pts": [
+            [586, 325],
+            [586, 270],
+            [780, 270]
+          ],
+          "from": ["p101", "out"],
+          "bind": {
+            "flow": {
+              "tag": "TTANK/Pump"
+            }
+          }
+        },
+        {
+          "id": "l-in",
+          "type": "text",
+          "x": 20,
+          "y": 28,
+          "text": "Inlet"
+        },
+        {
+          "id": "v-in",
+          "type": "value",
+          "x": 20,
+          "y": 50,
+          "bind": {
+            "value": {
+              "tag": "TTANK/FlowIn",
+              "fmt": {
+                "dec": 1,
+                "unit": " m³/h"
+              }
+            }
+          }
+        },
+        {
+          "id": "l-v",
+          "type": "text",
+          "x": 145,
+          "y": 125,
+          "text": "XV-101"
+        },
+        {
+          "id": "l-t",
+          "type": "text",
+          "x": 470,
+          "y": 170,
+          "text": "T-101"
+        },
+        {
+          "id": "v-temp",
+          "type": "value",
+          "x": 470,
+          "y": 195,
+          "bind": {
+            "value": {
+              "tag": "TTANK/Temp",
+              "fmt": {
+                "dec": 1,
+                "unit": " °C"
+              }
+            }
+          }
+        },
+        {
+          "id": "l-p",
+          "type": "text",
+          "x": 615,
+          "y": 375,
+          "text": "P-101"
+        },
+        {
+          "id": "l-out",
+          "type": "text",
+          "x": 690,
+          "y": 213,
+          "text": "Outlet"
+        },
+        {
+          "id": "v-out",
+          "type": "value",
+          "x": 690,
+          "y": 236,
+          "bind": {
+            "value": {
+              "tag": "TTANK/FlowOut",
+              "fmt": {
+                "dec": 1,
+                "unit": " m³/h"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "x": 140,
+    "y": 320,
+    "wires": [["ex_ttank_cmd"]]
+  },
+  {
+    "id": "ex_ttank_mode",
+    "type": "tessera-segmented",
+    "z": "ex_ttank_tab",
+    "page": "ex_ttank_page",
+    "region": "main",
+    "order": 1,
+    "col": 8,
+    "row": 1,
+    "width": 4,
+    "height": 1,
+    "label": "Mode",
+    "topic": "mode",
+    "options": [
+      {
+        "label": "Auto",
+        "value": "auto",
+        "type": "str"
+      },
+      {
+        "label": "Manual",
+        "value": "manual",
+        "type": "str"
+      }
+    ],
+    "orientation": "horizontal",
+    "uiIcon": "settings-2",
+    "passthru": false,
+    "x": 140,
+    "y": 380,
+    "wires": [["ex_ttank_cmd"]]
+  },
+  {
+    "id": "ex_ttank_high",
+    "type": "tessera-slider",
+    "z": "ex_ttank_tab",
+    "page": "ex_ttank_page",
+    "region": "main",
+    "order": 2,
+    "col": 8,
+    "row": 2,
+    "width": 4,
+    "height": 1,
+    "label": "Fill up to",
+    "topic": "setpoint",
+    "min": 50,
+    "max": 95,
+    "step": 1,
+    "unit": "%",
+    "passthru": false,
+    "x": 140,
+    "y": 440,
+    "wires": [["ex_ttank_cmd"]]
+  },
+  {
+    "id": "ex_ttank_cmd",
+    "type": "function",
+    "z": "ex_ttank_tab",
+    "name": "operator",
+    "func": "// What the operator does. With a PLC, write the value to its address instead.\nconst s = flow.get('tank');\nif (!s) return null;\nif (msg.topic === 'mode') s.mode = msg.payload;\nelse if (msg.topic === 'setpoint') s.high = msg.payload;\nelse if (msg.payload.item === 'v101' || msg.payload.item === 'p101') {\n  // a command by hand takes the tank out of automatic\n  s[msg.payload.item === 'v101' ? 'valve' : 'pump'] = msg.payload.value;\n  s.mode = 'manual';\n  flow.set('tank', s);\n  return [{ payload: s.mode }, null];\n}\nflow.set('tank', s);\nreturn null;",
+    "outputs": 2,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 340,
+    "y": 380,
+    "wires": [["ex_ttank_mode"], ["ex_ttank_high"]]
+  },
+  {
+    "id": "ex_ttank_init",
+    "type": "inject",
+    "z": "ex_ttank_tab",
+    "name": "initial values",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": true,
+    "onceDelay": 0.5,
+    "topic": "",
+    "payload": "",
+    "payloadType": "date",
+    "x": 130,
+    "y": 500,
+    "wires": [["ex_ttank_start"]]
+  },
+  {
+    "id": "ex_ttank_start",
+    "type": "function",
+    "z": "ex_ttank_tab",
+    "name": "mode and setpoint",
+    "func": "// What the two controls show when the flow starts.\nreturn [{ payload: 'auto' }, { payload: 80 }];",
+    "outputs": 2,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 330,
+    "y": 500,
+    "wires": [["ex_ttank_mode"], ["ex_ttank_high"]]
+  },
+  {
+    "id": "ex_ttank_level",
+    "type": "tessera-stat",
+    "z": "ex_ttank_tab",
+    "page": "ex_ttank_page",
+    "region": "main",
+    "order": 3,
+    "col": 8,
+    "row": 0,
+    "width": 4,
+    "height": 1,
+    "label": "Level",
+    "tag": "TTANK/Level",
+    "unit": "%",
+    "decimals": 0,
+    "uiIcon": "waves",
+    "x": 600,
+    "y": 320,
+    "wires": []
+  },
+  {
+    "id": "ex_ttank_list",
+    "type": "tessera-alarms",
+    "z": "ex_ttank_tab",
+    "page": "ex_ttank_page",
+    "region": "main",
+    "order": 4,
+    "col": 8,
+    "row": 3,
+    "width": 4,
+    "height": 3,
+    "label": "Alarms",
+    "source": "ex_ttank_rules",
+    "maxHistory": 50,
+    "sort": "severity",
+    "blink": true,
+    "ackable": true,
+    "exportable": true,
+    "emptyText": "No active alarms",
+    "x": 600,
+    "y": 380,
+    "wires": [[]]
+  },
+  {
+    "id": "ex_ttank_trend",
+    "type": "tessera-chart",
+    "z": "ex_ttank_tab",
+    "page": "ex_ttank_page",
+    "region": "main",
+    "order": 5,
+    "col": 0,
+    "row": 4,
+    "width": 8,
+    "height": 2,
+    "label": "Level (%)",
+    "tags": ["TTANK/Level"],
+    "window": 600,
+    "maxPoints": 2000,
+    "gaps": true,
+    "exportable": true,
+    "x": 600,
+    "y": 440,
+    "wires": [[]]
+  }
+]

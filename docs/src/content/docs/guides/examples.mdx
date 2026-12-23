@@ -16,6 +16,8 @@ export const Clip = ({ slug, alt }) => (
 
 Tessera ships importable flows, each one small and self-explaining: a comment node on its tab says what it shows and how to try it, and the data is simulated with `inject` and `function` nodes, so they run offline.
 
+To start from a finished page, see the [template gallery](/tessera/templates/).
+
 ## Import one
 
 In the Node-RED editor open **Menu → Import → Examples → @fgjcarlos/node-red-tessera**. The examples are in folders named as in the sections below; pick one, **Import**, **Deploy**, and open the page it names (the URL is in its comment and in this page).
@@ -315,6 +317,50 @@ Page: `/tessera/#/d1-demo`.
 <Shot slug="migrated-dashboard-1" alt="The Migrated Dashboard 1 example on its page in the dark theme" />
 
 The **before** flow is a download: [d1-demo.json](/tessera/flows/d1-demo.json) (Dashboard 1 `ui_*` nodes; it needs `node-red-dashboard` installed to run as it is, or convert it first). Run the converter on it and compare both side by side.
+
+## Templates
+
+In the editor menu they are in the folder `08 Templates`. Finished pages to start from: connect your data in place of the simulator. Copy them with one click from the [template gallery](/tessera/templates/).
+
+### Machine
+
+One machine: an equipment card with Start and Stop, its state, cycle time, good parts, temperature with limits, a trend, a **state timeline** and its alarms. The simulated press waits for material and trips every two minutes.
+
+Page: `/tessera/#/t-machine`.
+
+<Shot slug="machine" alt="The Machine template on its page in the dark theme" />
+
+### Tank
+
+A **synoptic** of a tank with its inlet valve and pump. In *Auto* the level stays between two limits; a command on the valve or the pump goes to *Manual*.
+
+Page: `/tessera/#/t-tank`.
+
+<Shot slug="tank" alt="The Tank template on its page in the dark theme" />
+
+### Alarm center
+
+The alarms of an area in one page: an **alarm list** and an **audio** horn bound to six **alarm rules**, with escalation, and a **bar** chart of what was raised by priority.
+
+Page: `/tessera/#/t-alarms`.
+
+<Shot slug="alarm-center" alt="The Alarm center template on its page in the dark theme" />
+
+### Shift report
+
+The shift in progress, from a **schedule** node, against its target: units per hour, stops by cause, the state of two lines and the last shifts.
+
+Page: `/tessera/#/t-shift`.
+
+<Shot slug="shift-report" alt="The Shift report template on its page in the dark theme" />
+
+### Order form
+
+A **form** that adds production orders to a **table** with row actions to start, finish or cancel them. A repeated order number is refused with a **notification** only to who sent it.
+
+Page: `/tessera/#/t-orders`.
+
+<Shot slug="order-form" alt="The Order form template on its page in the dark theme" />
 
 ## Earlier examples
 
