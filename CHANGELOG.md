@@ -31,6 +31,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Fixed
 
+- Builder: after two *Apply & deploy* in a row, the confirmation of the first one no longer covers the notice of the second, which said *Deployed* before it was.
 - The names of the symbols in the synoptic editor's library use two lines instead of being cut.
 - The start and end fields of a slot in the builder's schedules no longer stick out of their box, and the list of keyboard shortcuts scrolls when it does not fit in the window.
 

@@ -109,3 +109,28 @@ test('a deploy Node-RED never confirms is reported, not shown as deployed', asyn
   await expect(builder.getByText('Deployed to Node-RED.')).toHaveCount(0);
   expect(await rev(request)).toBe(before);
 });
+
+// "Deployed" waits up to 1 s so that "deploying…" can be read. A second Apply & deploy in that second is still being
+// deployed: the first one's confirmation must not replace its notice. The page that opens the builder plays the editor.
+test('the confirmation of a deploy never covers the next one', async ({ page, context }) => {
+  await page.goto('/tessera/');
+  const [builder] = await Promise.all([
+    context.waitForEvent('page'),
+    page.evaluate(() => void (window.builder = window.open('/tessera/?edit=1#/overview'))),
+  ]);
+  await expect(builder.getByRole('toolbar', { name: 'Layout editor' })).toBeVisible();
+  const send = (m) =>
+    page.evaluate((msg) => window.builder.postMessage({ source: 'tessera', ...msg }, location.origin), m);
+  const applied = { type: 'applied', count: 1, deploying: true, created: {}, createdPages: {} };
+  const deploying = builder.getByText('Applied and deploying…');
+  const done = builder.getByText('Deployed to Node-RED.');
+
+  await send(applied);
+  await send({ type: 'deployed', ok: true });
+  await send(applied);
+  await builder.waitForTimeout(1500); // past the delay of the first confirmation
+  await expect(deploying).toBeVisible();
+  await expect(done).toHaveCount(0);
+  await send({ type: 'deployed', ok: true });
+  await expect(done).toBeVisible();
+});
