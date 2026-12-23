@@ -12,6 +12,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - **The visual builder and the synoptic editor in Spanish and Brazilian Portuguese** (#98): palettes, inspectors, dialogs, menus and errors. The search finds a widget or a symbol by its name in your language or in English, with or without accents.
 - **The Node-RED dialogs in Spanish and Brazilian Portuguese** (#98): the settings and the help of every node, the *Tessera* sidebar, the audit log and the panel doctor follow the language of the Node-RED editor.
 
+- **Template gallery** (#311): finished pages to start from, with a button that copies the flow to paste in Node-RED. Five new ones, *Machine*, *Tank*, *Alarm center*, *Shift report* and *Order form*, next to the three complete apps. They are also in *Import → Examples*, in `08 Templates`. See [Template gallery](https://fgjcarlos.github.io/tessera/templates/).
+
 ### Changed
 
 - **A dashboard downloads about half of what it did** (the demo, 540 KB → 271 KB). The server now sends its scripts, styles, icons and JSON gzipped: until now they travelled at full size unless a proxy compressed them. Files whose name carries a hash are cached for good and icons for a day, so opening the dashboard again asks the server for almost nothing.

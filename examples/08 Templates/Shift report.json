@@ -1,0 +1,403 @@
+[
+  {
+    "id": "ex_tshft_tab",
+    "type": "tab",
+    "label": "Shift report"
+  },
+  {
+    "id": "ex_tshft_base",
+    "type": "tessera-base",
+    "title": "Tessera examples",
+    "path": "tessera",
+    "theme": "dark",
+    "accent": "teal",
+    "nav": "topbar",
+    "gridCols": 12,
+    "rowHeight": 104
+  },
+  {
+    "id": "ex_tshft_page",
+    "type": "tessera-page",
+    "base": "ex_tshft_base",
+    "title": "Shift report",
+    "path": "t-shift",
+    "order": 83,
+    "layout": "grid",
+    "fit": true,
+    "uiIcon": "calendar-clock"
+  },
+  {
+    "id": "ex_tshft_c1",
+    "type": "comment",
+    "z": "ex_tshft_tab",
+    "name": "Shift report template: how the shift is going against its target, with stops and past shifts. Replace the simulator with your counters",
+    "info": "## What this is\nThe page for the shift meeting: the shift running now (from the calendar of the node **Shifts**), units against the target, production by hour, stops by cause, the state of the line and the last shifts. Deploy and open `/tessera/#/t-shift`.\n\n## Make it yours\n1. Edit the node **Shifts**: your hours, planned stops and holidays.\n2. Replace **simulated shift** with your counters. Each of its outputs feeds one thing: the tags node **TSHFT**, the hours, the stops, the state of the line and the table; its code shows the format of each message.\n3. Use the output of **Shifts** (`start` and `end` of every shift) to reset the counters and save the row of the shift that ends.\n\nTo change the layout, open the *Tessera* tab of the sidebar and press **Edit layout**.",
+    "x": 420,
+    "y": 40,
+    "wires": []
+  },
+  {
+    "id": "ex_tshft_shifts",
+    "type": "tessera-schedule",
+    "z": "ex_tshft_tab",
+    "name": "Shifts",
+    "tag": "TSHFT-CAL/Shift",
+    "tz": "",
+    "slots": [
+      {
+        "name": "Morning",
+        "days": ["mon", "tue", "wed", "thu", "fri", "sat", "sun"],
+        "start": "06:00",
+        "end": "14:00"
+      },
+      {
+        "name": "Afternoon",
+        "days": ["mon", "tue", "wed", "thu", "fri", "sat", "sun"],
+        "start": "14:00",
+        "end": "22:00"
+      },
+      {
+        "name": "Night",
+        "days": ["mon", "tue", "wed", "thu", "fri", "sat", "sun"],
+        "start": "22:00",
+        "end": "06:00"
+      }
+    ],
+    "exceptions": [],
+    "x": 120,
+    "y": 120,
+    "wires": [["ex_tshft_event"]]
+  },
+  {
+    "id": "ex_tshft_event",
+    "type": "debug",
+    "z": "ex_tshft_tab",
+    "name": "shift start and end",
+    "active": true,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "payload",
+    "targetType": "msg",
+    "x": 320,
+    "y": 120,
+    "wires": []
+  },
+  {
+    "id": "ex_tshft_tick",
+    "type": "inject",
+    "z": "ex_tshft_tab",
+    "name": "every 5 s",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "5",
+    "crontab": "",
+    "once": true,
+    "onceDelay": 0.5,
+    "topic": "",
+    "payload": "",
+    "payloadType": "date",
+    "x": 130,
+    "y": 220,
+    "wires": [["ex_tshft_sim"]]
+  },
+  {
+    "id": "ex_tshft_sim",
+    "type": "function",
+    "z": "ex_tshft_tab",
+    "name": "simulated shift",
+    "func": "// Invents a shift that is six hours in, and adds units while it runs. Replace this node with your counters.\nconst HOUR = 3600000;\nconst now = Date.now();\nlet s = context.get('s');\nconst first = !s;\nif (first) s = { good: 2874, rejects: 41, target: 3600, hour: 418 };\nelse {\n  s.good += 1;\n  s.hour += 1;\n  if (Math.random() < 0.03) s.rejects += 1;\n}\ncontext.set('s', s);\nconst tags = {\n  Good: s.good,\n  Rejects: s.rejects,\n  Target: s.target,\n  Done: +((s.good / s.target) * 100).toFixed(1),\n  Quality: +((s.good / (s.good + s.rejects)) * 100).toFixed(1),\n};\n// the units of every hour of the shift: { label: value }, one message per series (msg.topic)\nconst at = (h) => new Date(now - h * HOUR).getHours() + ' h';\nconst made = [492, 510, 385, 521, 548, s.hour];\nconst hours = { topic: 'Units', payload: made.map((value, i) => ({ label: at(5 - i), value })) };\nif (!first) return [{ payload: tags }, hours, null, null, null];\n// what changes little is sent once: stops by cause (minutes), the state of the line and the last shifts\nconst stops = { payload: { Changeover: 24, 'No material': 13, Jam: 9 } };\nconst states = {\n  'Line 1': [[360, 'run'], [262, 'stop'], [238, 'run'], [150, 'idle'], [137, 'run'], [71, 'fault'], [62, 'run']],\n  'Line 2': [[360, 'idle'], [330, 'run'], [185, 'fault'], [160, 'run'], [48, 'stop'], [22, 'run']],\n};\nconst line = {\n  payload: Object.entries(states).flatMap(([topic, list]) =>\n    list.map(([min, payload]) => ({ topic, payload, timestamp: now - min * 60000 })),\n  ),\n};\n// the shifts before this one, which started at 6, 14 or 22 h\nconst d = new Date(now);\nconst start = Math.floor((d.getHours() + 2) / 8) * 8 - 2;\nconst rows = {\n  payload: [[3412, 58], [3655, 37], [2980, 96], [3508, 44]].map(([good, rejects], i) => {\n    const day = new Date(d.getFullYear(), d.getMonth(), d.getDate(), start - 8 * (i + 1));\n    return { day: day.getTime(), shift: { 6: 'Morning', 14: 'Afternoon', 22: 'Night' }[day.getHours()], good, rejects };\n  }),\n};\nreturn [{ payload: tags }, hours, stops, line, rows];",
+    "outputs": 5,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 330,
+    "y": 220,
+    "wires": [["ex_tshft_tags"], ["ex_tshft_hours"], ["ex_tshft_stops"], ["ex_tshft_line"], ["ex_tshft_last"]]
+  },
+  {
+    "id": "ex_tshft_tags",
+    "type": "tessera-tags",
+    "z": "ex_tshft_tab",
+    "name": "TSHFT",
+    "staleTimeout": 0,
+    "deadband": 0,
+    "aliases": [],
+    "tagList": [
+      {
+        "name": "Good",
+        "type": "number",
+        "description": "Good units of the shift"
+      },
+      {
+        "name": "Rejects",
+        "type": "number",
+        "description": "Rejects of the shift"
+      },
+      {
+        "name": "Target",
+        "type": "number",
+        "description": "Units to make in the shift"
+      },
+      {
+        "name": "Done",
+        "type": "number",
+        "unit": "%",
+        "description": "Good units against the target"
+      },
+      {
+        "name": "Quality",
+        "type": "number",
+        "unit": "%",
+        "description": "Good units of all made"
+      }
+    ],
+    "x": 560,
+    "y": 160,
+    "wires": []
+  },
+  {
+    "id": "ex_tshft_c2",
+    "type": "comment",
+    "z": "ex_tshft_tab",
+    "name": "These read the tags by name: no wires",
+    "info": "",
+    "x": 160,
+    "y": 420,
+    "wires": []
+  },
+  {
+    "id": "ex_tshft_shift",
+    "type": "tessera-text",
+    "z": "ex_tshft_tab",
+    "page": "ex_tshft_page",
+    "region": "main",
+    "order": 0,
+    "col": 0,
+    "row": 0,
+    "width": 3,
+    "height": 1,
+    "label": "Shift",
+    "tag": "TSHFT-CAL/Shift",
+    "format": "{{payload}}",
+    "size": "lg",
+    "align": "left",
+    "color": "accent",
+    "uiIcon": "calendar-clock",
+    "x": 140,
+    "y": 480,
+    "wires": []
+  },
+  {
+    "id": "ex_tshft_good",
+    "type": "tessera-stat",
+    "z": "ex_tshft_tab",
+    "page": "ex_tshft_page",
+    "region": "main",
+    "order": 1,
+    "col": 3,
+    "row": 0,
+    "width": 3,
+    "height": 1,
+    "label": "Good units",
+    "tag": "TSHFT/Good",
+    "decimals": 0,
+    "uiIcon": "package-check",
+    "x": 140,
+    "y": 540,
+    "wires": []
+  },
+  {
+    "id": "ex_tshft_rej",
+    "type": "tessera-stat",
+    "z": "ex_tshft_tab",
+    "page": "ex_tshft_page",
+    "region": "main",
+    "order": 2,
+    "col": 6,
+    "row": 0,
+    "width": 3,
+    "height": 1,
+    "label": "Rejects",
+    "tag": "TSHFT/Rejects",
+    "decimals": 0,
+    "uiIcon": "package-x",
+    "x": 340,
+    "y": 480,
+    "wires": []
+  },
+  {
+    "id": "ex_tshft_done",
+    "type": "tessera-progress",
+    "z": "ex_tshft_tab",
+    "page": "ex_tshft_page",
+    "region": "main",
+    "order": 3,
+    "col": 9,
+    "row": 0,
+    "width": 3,
+    "height": 1,
+    "label": "Target of the shift",
+    "tag": "TSHFT/Done",
+    "unit": "%",
+    "min": 0,
+    "max": 100,
+    "decimals": 0,
+    "orientation": "horizontal",
+    "showValue": false,
+    "uiIcon": "target",
+    "x": 340,
+    "y": 540,
+    "wires": []
+  },
+  {
+    "id": "ex_tshft_hours",
+    "type": "tessera-bar",
+    "z": "ex_tshft_tab",
+    "page": "ex_tshft_page",
+    "region": "main",
+    "order": 4,
+    "col": 0,
+    "row": 1,
+    "width": 7,
+    "height": 3,
+    "label": "Units per hour",
+    "decimals": 0,
+    "orientation": "vertical",
+    "stacked": false,
+    "showValues": true,
+    "min": "0",
+    "max": "",
+    "exportable": true,
+    "uiIcon": "chart-column",
+    "x": 560,
+    "y": 220,
+    "wires": [[]]
+  },
+  {
+    "id": "ex_tshft_stops",
+    "type": "tessera-pie",
+    "z": "ex_tshft_tab",
+    "page": "ex_tshft_page",
+    "region": "main",
+    "order": 5,
+    "col": 7,
+    "row": 1,
+    "width": 5,
+    "height": 3,
+    "label": "Stops by cause (min)",
+    "unit": "min",
+    "decimals": 0,
+    "donut": true,
+    "labels": "value",
+    "exportable": true,
+    "uiIcon": "octagon-pause",
+    "x": 560,
+    "y": 280,
+    "wires": [[]]
+  },
+  {
+    "id": "ex_tshft_line",
+    "type": "tessera-state-timeline",
+    "z": "ex_tshft_tab",
+    "page": "ex_tshft_page",
+    "region": "main",
+    "order": 6,
+    "col": 0,
+    "row": 4,
+    "width": 6,
+    "height": 2,
+    "label": "Lines, last 6 hours",
+    "window": 21600,
+    "maxChanges": 2000,
+    "states": [
+      {
+        "value": "run",
+        "label": "Running",
+        "color": "success",
+        "icon": "",
+        "blink": false
+      },
+      {
+        "value": "idle",
+        "label": "Waiting",
+        "color": "warning",
+        "icon": "",
+        "blink": false
+      },
+      {
+        "value": "stop",
+        "label": "Changeover",
+        "color": "neutral",
+        "icon": "",
+        "blink": false
+      },
+      {
+        "value": "fault",
+        "label": "Fault",
+        "color": "danger",
+        "icon": "",
+        "blink": false
+      }
+    ],
+    "x": 560,
+    "y": 340,
+    "wires": [[]]
+  },
+  {
+    "id": "ex_tshft_last",
+    "type": "tessera-table",
+    "z": "ex_tshft_tab",
+    "page": "ex_tshft_page",
+    "region": "main",
+    "order": 7,
+    "col": 6,
+    "row": 4,
+    "width": 6,
+    "height": 2,
+    "label": "Last shifts",
+    "mode": "replace",
+    "maxRows": 50,
+    "search": false,
+    "clickable": false,
+    "exportable": true,
+    "emptyText": "No shifts yet",
+    "columns": [
+      {
+        "key": "day",
+        "title": "Started",
+        "format": "date",
+        "align": "left"
+      },
+      {
+        "key": "shift",
+        "title": "Shift",
+        "format": "text",
+        "align": "left",
+        "width": 100
+      },
+      {
+        "key": "good",
+        "title": "Good",
+        "format": "number",
+        "align": "right",
+        "width": 90
+      },
+      {
+        "key": "rejects",
+        "title": "Rejects",
+        "format": "number",
+        "align": "right",
+        "width": 100
+      }
+    ],
+    "x": 560,
+    "y": 400,
+    "wires": [[]]
+  }
+]

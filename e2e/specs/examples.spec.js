@@ -101,3 +101,39 @@ test('Getting started: the stat shows the simulated temperature, the button move
   await page.locator('[data-cell="ex_start_button"]').getByRole('button').click();
   await expect(slider).toContainText('24.0');
 });
+
+// The templates answer the operator, not only draw (#311)
+test('Templates: the order form adds an order once, and its button starts it', async ({ page }) => {
+  await page.goto('/tessera/#/t-orders');
+  const form = page.locator('[data-cell="ex_tordr_form"]');
+  const table = page.locator('[data-cell="ex_tordr_table"]');
+  await expect(table).toContainText('OF-1042');
+  const order = form.getByRole('textbox', { name: /^Order/ });
+  const send = async () => {
+    await order.fill('OF-7000');
+    await form.getByLabel('Product').selectOption({ label: 'Vinegar 0.5 L' });
+    await form.getByLabel('Quantity').fill('50');
+    await form.getByLabel('Due date').fill('2027-01-15');
+    await form.getByRole('button', { name: 'Add order' }).click();
+  };
+  await send();
+  await expect(page.getByText('Order OF-7000 added')).toBeVisible();
+  await expect(order).toHaveValue(''); // ready for the next one
+  await send();
+  await expect(page.getByText('Order OF-7000 already exists')).toBeVisible();
+  const row = table.getByRole('row', { name: /OF-7000/ });
+  await expect(row).toHaveCount(1);
+  await row.getByRole('button', { name: 'Start' }).click();
+  await expect(row).toContainText('running');
+});
+
+test('Templates: a command on the tank changes the plant and goes to manual', async ({ page }) => {
+  await page.goto('/tessera/#/t-tank');
+  const mode = page.locator('[data-cell="ex_ttank_mode"]');
+  await expect(mode.getByRole('radio', { name: 'Auto' })).toBeChecked();
+  await page.locator('[data-cell="ex_ttank_syn"]').getByRole('button', { name: /p101/i }).click();
+  const sheet = page.getByRole('dialog');
+  await sheet.getByRole('button', { name: 'Stop…' }).click();
+  await sheet.getByRole('button', { name: 'Stop', exact: true }).click();
+  await expect(mode.getByRole('radio', { name: 'Manual' })).toBeChecked();
+});

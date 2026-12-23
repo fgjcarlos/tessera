@@ -1,0 +1,362 @@
+[
+  {
+    "id": "ex_tordr_tab",
+    "type": "tab",
+    "label": "Order form"
+  },
+  {
+    "id": "ex_tordr_base",
+    "type": "tessera-base",
+    "title": "Tessera examples",
+    "path": "tessera",
+    "theme": "dark",
+    "accent": "teal",
+    "nav": "topbar",
+    "gridCols": 12,
+    "rowHeight": 104
+  },
+  {
+    "id": "ex_tordr_page",
+    "type": "tessera-page",
+    "base": "ex_tordr_base",
+    "title": "Orders",
+    "path": "t-orders",
+    "order": 84,
+    "layout": "grid",
+    "fit": true,
+    "uiIcon": "clipboard-list"
+  },
+  {
+    "id": "ex_tordr_c1",
+    "type": "comment",
+    "z": "ex_tordr_tab",
+    "name": "Order form template: operators enter production orders and start, finish or cancel them. Connect it to your database",
+    "info": "## What this is\nA form to enter production orders and the list of orders, with a button on each row to start, finish or cancel it. The orders are kept in the flow, so a restart of Node-RED clears them. Deploy and open `/tessera/#/t-orders`.\n\n## Make it yours\n1. Edit the form: every field has a *key*, and the form sends them together, `{ order, product, quantity, … }`.\n2. Give the table a column for each key you want to see.\n3. To keep the orders, replace **the orders** with your database: insert what the form sends, update the state when a button is pressed (`msg.action` is its name and `msg.payload.row` the order) and send all the rows to the table.\n\nTo change the layout, open the *Tessera* tab of the sidebar and press **Edit layout**.",
+    "x": 420,
+    "y": 40,
+    "wires": []
+  },
+  {
+    "id": "ex_tordr_init",
+    "type": "inject",
+    "z": "ex_tordr_tab",
+    "name": "three orders to start with",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": true,
+    "onceDelay": 0.5,
+    "topic": "",
+    "payload": "",
+    "payloadType": "date",
+    "x": 130,
+    "y": 140,
+    "wires": [["ex_tordr_seed"]]
+  },
+  {
+    "id": "ex_tordr_seed",
+    "type": "function",
+    "z": "ex_tordr_tab",
+    "name": "sample orders",
+    "func": "// Only the first time: delete this node and its inject when you use your own orders.\nif (flow.get('orders')) return null;\nconst day = (n) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);\nflow.set('orders', [\n  { order: 'OF-1042', product: 'Olive oil 1 L', quantity: 1200, due: day(0), status: 'running' },\n  { order: 'OF-1043', product: 'Vinegar 0.5 L', quantity: 800, due: day(1), status: 'pending' },\n  { order: 'OF-1041', product: 'Olive oil 5 L', quantity: 300, due: day(-1), status: 'done' },\n]);\nreturn {};",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 350,
+    "y": 140,
+    "wires": [["ex_tordr_orders"]]
+  },
+  {
+    "id": "ex_tordr_form",
+    "type": "tessera-form",
+    "z": "ex_tordr_tab",
+    "page": "ex_tordr_page",
+    "region": "main",
+    "order": 0,
+    "col": 0,
+    "row": 0,
+    "width": 4,
+    "height": 6,
+    "label": "New order",
+    "topic": "new-order",
+    "submitLabel": "Add order",
+    "cancelLabel": "Clear",
+    "resetOnSubmit": true,
+    "uiIcon": "clipboard-plus",
+    "passthru": false,
+    "fields": [
+      {
+        "key": "order",
+        "label": "Order",
+        "type": "text",
+        "required": true,
+        "placeholder": "OF-1044"
+      },
+      {
+        "key": "product",
+        "label": "Product",
+        "type": "select",
+        "required": true,
+        "options": ["Olive oil 1 L", "Olive oil 5 L", "Vinegar 0.5 L"]
+      },
+      {
+        "key": "quantity",
+        "label": "Quantity",
+        "type": "number",
+        "required": true,
+        "min": 1,
+        "max": 10000
+      },
+      {
+        "key": "due",
+        "label": "Due date",
+        "type": "date",
+        "required": true
+      },
+      {
+        "key": "urgent",
+        "label": "Urgent",
+        "type": "toggle",
+        "value": false
+      }
+    ],
+    "x": 140,
+    "y": 240,
+    "wires": [["ex_tordr_orders"]]
+  },
+  {
+    "id": "ex_tordr_orders",
+    "type": "function",
+    "z": "ex_tordr_tab",
+    "name": "the orders",
+    "func": "// Keeps the orders and answers the form and the buttons of the table. Replace it with your database.\nconst orders = flow.get('orders') || [];\nconst reply = (level, text) => ({ payload: text, ui: { type: level }, _client: msg._client });\nlet toast = null;\nif (msg.topic === 'new-order') {\n  const o = msg.payload;\n  if (orders.some((x) => x.order === o.order)) return [null, null, reply('error', 'Order ' + o.order + ' already exists')];\n  orders.unshift({ ...o, status: 'pending' });\n  toast = reply('success', 'Order ' + o.order + ' added');\n} else if (msg.action) {\n  const o = orders.find((x) => x.order === msg.payload.row);\n  if (!o) return null;\n  o.status = { start: 'running', finish: 'done', cancel: 'stopped' }[msg.action];\n}\nflow.set('orders', orders);\n// each row shows only the buttons that make sense in its state\nconst hidden = {\n  pending: { finish: 'hidden' },\n  running: { start: 'hidden' },\n  done: { start: 'hidden', finish: 'hidden', cancel: 'hidden' },\n  stopped: { start: 'hidden', finish: 'hidden', cancel: 'hidden' },\n};\nconst count = (s) => orders.filter((o) => o.status === s).length;\nreturn [\n  { payload: orders.map((o) => ({ ...o, urgent: o.urgent ? 'yes' : '', _actions: hidden[o.status] })) },\n  { payload: { Pending: count('pending'), Running: count('running'), Done: count('done'), Cancelled: count('stopped') } },\n  toast,\n];",
+    "outputs": 3,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 350,
+    "y": 240,
+    "wires": [["ex_tordr_table"], ["ex_tordr_tags"], ["ex_tordr_toast"]]
+  },
+  {
+    "id": "ex_tordr_tags",
+    "type": "tessera-tags",
+    "z": "ex_tordr_tab",
+    "name": "TORDR",
+    "staleTimeout": 0,
+    "deadband": 0,
+    "aliases": [],
+    "tagList": [
+      {
+        "name": "Pending",
+        "type": "number",
+        "description": "Pending orders"
+      },
+      {
+        "name": "Running",
+        "type": "number",
+        "description": "Running orders"
+      },
+      {
+        "name": "Done",
+        "type": "number",
+        "description": "Done orders"
+      },
+      {
+        "name": "Cancelled",
+        "type": "number",
+        "description": "Cancelled orders"
+      }
+    ],
+    "x": 560,
+    "y": 300,
+    "wires": []
+  },
+  {
+    "id": "ex_tordr_toast",
+    "type": "tessera-notification",
+    "z": "ex_tordr_tab",
+    "name": "answer to who did it",
+    "kind": "toast",
+    "level": "info",
+    "title": "",
+    "timeout": 4,
+    "position": "top-right",
+    "okLabel": "OK",
+    "cancelLabel": "Cancel",
+    "topic": "",
+    "x": 560,
+    "y": 360,
+    "wires": [[]]
+  },
+  {
+    "id": "ex_tordr_s1",
+    "type": "tessera-stat",
+    "z": "ex_tordr_tab",
+    "page": "ex_tordr_page",
+    "region": "main",
+    "order": 1,
+    "col": 4,
+    "row": 0,
+    "width": 2,
+    "height": 1,
+    "label": "Pending",
+    "tag": "TORDR/Pending",
+    "decimals": 0,
+    "uiIcon": "clock",
+    "x": 140,
+    "y": 420,
+    "wires": []
+  },
+  {
+    "id": "ex_tordr_s2",
+    "type": "tessera-stat",
+    "z": "ex_tordr_tab",
+    "page": "ex_tordr_page",
+    "region": "main",
+    "order": 2,
+    "col": 6,
+    "row": 0,
+    "width": 2,
+    "height": 1,
+    "label": "Running",
+    "tag": "TORDR/Running",
+    "decimals": 0,
+    "uiIcon": "play",
+    "x": 340,
+    "y": 420,
+    "wires": []
+  },
+  {
+    "id": "ex_tordr_s3",
+    "type": "tessera-stat",
+    "z": "ex_tordr_tab",
+    "page": "ex_tordr_page",
+    "region": "main",
+    "order": 3,
+    "col": 8,
+    "row": 0,
+    "width": 2,
+    "height": 1,
+    "label": "Done",
+    "tag": "TORDR/Done",
+    "decimals": 0,
+    "uiIcon": "check",
+    "x": 540,
+    "y": 420,
+    "wires": []
+  },
+  {
+    "id": "ex_tordr_s4",
+    "type": "tessera-stat",
+    "z": "ex_tordr_tab",
+    "page": "ex_tordr_page",
+    "region": "main",
+    "order": 4,
+    "col": 10,
+    "row": 0,
+    "width": 2,
+    "height": 1,
+    "label": "Cancelled",
+    "tag": "TORDR/Cancelled",
+    "decimals": 0,
+    "uiIcon": "x",
+    "x": 740,
+    "y": 420,
+    "wires": []
+  },
+  {
+    "id": "ex_tordr_table",
+    "type": "tessera-table",
+    "z": "ex_tordr_tab",
+    "page": "ex_tordr_page",
+    "region": "main",
+    "order": 5,
+    "col": 4,
+    "row": 1,
+    "width": 8,
+    "height": 5,
+    "label": "Orders",
+    "topic": "orders",
+    "mode": "replace",
+    "maxRows": 500,
+    "search": true,
+    "clickable": false,
+    "exportable": true,
+    "rowKey": "order",
+    "emptyText": "No orders yet",
+    "columns": [
+      {
+        "key": "order",
+        "title": "Order",
+        "format": "text",
+        "width": 100
+      },
+      {
+        "key": "product",
+        "title": "Product",
+        "format": "text"
+      },
+      {
+        "key": "quantity",
+        "title": "Quantity",
+        "format": "number",
+        "align": "right",
+        "width": 115
+      },
+      {
+        "key": "due",
+        "title": "Due",
+        "format": "text",
+        "width": 110
+      },
+      {
+        "key": "urgent",
+        "title": "Urgent",
+        "format": "text",
+        "width": 100
+      },
+      {
+        "key": "status",
+        "title": "Status",
+        "format": "badge",
+        "width": 110
+      }
+    ],
+    "actions": [
+      {
+        "name": "start",
+        "label": "Start",
+        "icon": "play",
+        "color": "success",
+        "confirm": ""
+      },
+      {
+        "name": "finish",
+        "label": "Finish",
+        "icon": "check",
+        "color": "accent",
+        "confirm": ""
+      },
+      {
+        "name": "cancel",
+        "label": "Cancel",
+        "icon": "x",
+        "color": "danger",
+        "confirm": "Cancel this order?"
+      }
+    ],
+    "x": 560,
+    "y": 240,
+    "wires": [["ex_tordr_orders"]]
+  }
+]
