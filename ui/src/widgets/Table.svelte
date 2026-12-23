@@ -4,6 +4,7 @@
   import { columnsFor, cell, display, badgeTone, view, tableCsv } from '../lib/table.js';
   import { layout } from '../lib/edit-state.svelte.js';
   import Icon from '../lib/Icon.svelte';
+  import CsvButton from '../lib/CsvButton.svelte';
   import { t, locale } from '../lib/i18n.js';
   import { msg } from '../lib/i18n-msg.js';
 
@@ -67,43 +68,11 @@
     emit(w.id, 'select', ids[i]);
   }
 
-  // #250 (design note on #90): the CSV is built and saved in the browser — the helper is imported on click,
-  // so it is its own chunk and never lands in the core or this widget's budget — and then the node is told
-  // how many rows were written. The event is muted in a preview (devtools.mute) like every other emit.
-  //
-  // The import is the one step a reload can fix: the chunk is a separate file, so a flaky plant network or a
-  // tablet still asking for the old hash after a server upgrade leaves it unfetched. The browser caches a
-  // failed module load, so a second click cannot recover — say so, and offer the reload that can (#253
-  // review). Any other error (building the rows, saving the file) is not helped by a reload (#251 review):
-  // it is logged and the button offers a retry, without promising more. `busy` keeps a double-click from
-  // exporting the same table twice.
-  let busy = $state(false);
-  let exportError = $state(null); // null | 'load' | 'build'
-
-  async function exportCsv() {
-    if (busy) return;
-    busy = true;
-    exportError = null;
-    const csv = await import('../lib/csv-export.js').catch(() => null);
-    if (!csv) {
-      exportError = 'load';
-      busy = false;
-      return;
-    }
-    try {
-      // #289: the edits still waiting for the flow are in the file, as the table shows them
-      const shown = Object.values(cells).some((c) => c.state === 'pending')
-        ? (await import('../lib/table-edit.js')).withPending(rows, ids, cells)
-        : rows;
-      const { columns, rows: body } = tableCsv(p, shown, { query, sort, dir });
-      csv.download(csv.filename(w), columns, body);
-      emit(w.id, 'export', { count: body.length });
-    } catch (e) {
-      console.error('[tessera] CSV export failed', e);
-      exportError = 'build';
-    } finally {
-      busy = false;
-    }
+  // #250: what the table shows, search and order included; #289: with the edits still waiting for the flow
+  async function csvRows() {
+    const waiting = Object.values(cells).some((c) => c.state === 'pending');
+    const all = waiting ? (await import('../lib/table-edit.js')).withPending(rows, ids, cells) : rows;
+    return tableCsv(p, all, { query, sort, dir });
   }
 
   // #289 inline editing. `cells[key]` is the state of one cell of this browser: pending (sent, waiting for the flow),
@@ -320,37 +289,7 @@
         <Icon name="plus" size={14} />{p.addLabel && p.addLabel !== 'Add' ? p.addLabel : t('Add')}
       </button>
     {/if}
-    {#if exportError}
-      <!-- #250: 'load' = the chunk could not be fetched (the browser caches that failure: reload); 'build' = the
-           export itself failed (a reload would not help: try again) -->
-      <button
-        type="button"
-        class="csv-export-btn failed"
-        aria-label={t(exportError === 'load' ? 'Export failed — reload the page' : 'Export failed — try again')}
-        title={t(
-          exportError === 'load'
-            ? 'The export helper did not load. Reload the page to try again.'
-            : 'The export failed. Click to try again.',
-        )}
-        data-fs
-        onclick={exportError === 'load' ? () => location.reload() : exportCsv}
-      >
-        <Icon name={exportError === 'load' ? 'rotate-cw' : 'triangle-alert'} size={16} />
-      </button>
-    {:else if p.exportable !== false && !layout.active && !devtools.mute}
-      <!-- #250: last in the header, 44 × 44 px hit area for gloved operators; data-fs keeps a kiosk click from
-           consuming the fullscreen gesture (App.svelte) -->
-      <button
-        type="button"
-        class="csv-export-btn"
-        aria-label={t('Export as CSV')}
-        title={t('Export as CSV')}
-        data-fs
-        onclick={exportCsv}
-      >
-        <Icon name="download" size={16} />
-      </button>
-    {/if}
+    <CsvButton {w} rows={csvRows} />
   </header>
 
   {#if note}
@@ -520,37 +459,6 @@
     height: 20px;
     border-radius: var(--r-5);
     color: var(--muted);
-  }
-  /* #250: a 44 × 44 px hit area with a ~30 × 30 visual (WCAG 2.5.8), for gloved fingers on a plant tablet */
-  .csv-export-btn {
-    position: relative;
-    display: grid;
-    flex-shrink: 0;
-    place-items: center;
-    width: 44px;
-    height: 44px;
-    margin: -7px 0;
-    color: var(--muted);
-  }
-  .csv-export-btn::before {
-    position: absolute;
-    inset: 7px;
-    border-radius: var(--r-8);
-    content: '';
-  }
-  .csv-export-btn:hover {
-    color: var(--fg);
-  }
-  .csv-export-btn:hover::before {
-    background: var(--surface-3);
-  }
-  /* the chunk failed to load: same hit area, alarm tone, click reloads */
-  .csv-export-btn.failed {
-    color: var(--alarm);
-  }
-  .csv-export-btn:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: -6px;
   }
   .add-btn {
     display: flex;

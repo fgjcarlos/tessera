@@ -44,6 +44,13 @@ test('no component of the dashboard writes a text without t()', async () => {
   );
 });
 
+test('every component that calls t() imports it (the build does not notice, the text breaks it when it shows)', async () => {
+  const { interfaceTexts, scan } = await import('../ui/scripts/i18n-texts.mjs');
+  assert.deepEqual(interfaceTexts().unimported, []);
+  assert.equal(scan("<p>{t('Here')}</p>").unimported, true);
+  assert.equal(scan("<script>import { t } from './i18n.js';</script><p>{t('Here')}</p>").unimported, false);
+});
+
 test('t: the text in the language, its values, and English for what is missing', async (ctx) => {
   const { t, locale, setLang } = await import('../ui/src/lib/i18n.js');
   const { msg } = await import('../ui/src/lib/i18n-msg.js');

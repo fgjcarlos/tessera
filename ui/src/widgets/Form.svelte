@@ -3,6 +3,7 @@
   import { emit } from '../lib/store.svelte.js';
   import { cleanFields, initialValues, validateForm, checkField } from '../lib/form.js';
   import Icon from '../lib/Icon.svelte';
+  import FieldBox from '../lib/FieldBox.svelte';
   import { t } from '../lib/i18n.js';
   import { msg } from '../lib/i18n-msg.js';
 
@@ -113,7 +114,7 @@
           <label for={id} class="lbl">
             {f.label}{#if f.required}<span class="req" aria-hidden="true"> *</span>{/if}
           </label>
-          <div class="field" class:invalid={err}>
+          <FieldBox invalid={!!err}>
             {#if f.type === 'select'}
               <select
                 {id}
@@ -155,7 +156,7 @@
                 }}
               />
             {/if}
-          </div>
+          </FieldBox>
           {#if err}
             <p class="err" id="{id}-err"><Icon name="circle-alert" size={12} class="shrink-0" />{msg(err)}</p>
           {/if}
@@ -259,29 +260,6 @@
   .req {
     color: var(--alarm);
   }
-  .field {
-    position: relative;
-    display: flex;
-    align-items: center;
-    height: var(--ctl-h);
-    border-radius: var(--r-9);
-    border: 1px solid var(--line-strong);
-    background: var(--surface-2);
-    transition:
-      border-color 0.15s,
-      box-shadow 0.15s;
-  }
-  .field:hover {
-    border-color: color-mix(in srgb, var(--accent) 45%, var(--line-strong));
-  }
-  .field:focus-within {
-    border-color: var(--accent);
-    box-shadow: 0 0 0 3px var(--accent-soft);
-  }
-  .field.invalid {
-    border-color: var(--alarm);
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--alarm) 16%, transparent);
-  }
   input,
   select {
     flex: 1;
@@ -319,7 +297,7 @@
     background: var(--surface);
     color: var(--fg);
   }
-  .field :global(.chev) {
+  .fld :global(.chev) {
     position: absolute;
     right: 10px;
     color: var(--muted);

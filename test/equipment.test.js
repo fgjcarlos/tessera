@@ -332,6 +332,7 @@ test('colour: the equipment components and the classic CSS hardcode no colour', 
     'lib/EquipmentTrend.svelte',
     'widgets/Equipment.svelte',
     'widgets/EquipmentFaceplate.svelte',
+    'lib/Faceplate.svelte',
   ];
   const hex = /(color|fill|stroke|background|shadow)[^;\n]*(#[0-9a-f]{3,8}\b|rgb\()/i;
   for (const f of files) {

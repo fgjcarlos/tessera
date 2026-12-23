@@ -1,9 +1,9 @@
 <script>
-  import { emit, devtools } from '../lib/store.svelte.js';
-  import { layout } from '../lib/edit-state.svelte.js';
+  import { emit } from '../lib/store.svelte.js';
   import { fmt } from '../lib/format.js';
   import { niceTicks, seriesColor } from '../lib/categorical.js';
   import Icon from '../lib/Icon.svelte';
+  import CsvButton from '../lib/CsvButton.svelte';
   import { t } from '../lib/i18n.js';
 
   let { w } = $props();
@@ -144,36 +144,6 @@
   function showTip(b) {
     tip = { ...b, cx: b.x + b.w / 2, cy: b.y };
   }
-
-  // #251 (design note on #90): like the table — the helpers are imported on click, so they are their own chunks
-  // and never land in the core or this widget's budget, then the node is told how many rows were written (muted
-  // in a preview like every emit). Only a failed import is fixed by a reload (the browser caches a failed module
-  // load): any other error is logged and offers a retry (#251 review). `busy` stops a double-click exporting twice.
-  let busy = $state(false);
-  let exportError = $state(null); // null | 'load' | 'build'
-
-  async function exportCsv() {
-    if (busy) return;
-    busy = true;
-    exportError = null;
-    const mods = await Promise.all([import('../lib/csv-export.js'), import('../lib/chart-csv.js')]).catch(() => null);
-    if (!mods) {
-      exportError = 'load';
-      busy = false;
-      return;
-    }
-    try {
-      const [csv, build] = mods;
-      const { columns, rows: body } = build.categoricalCsv(w.state);
-      csv.download(csv.filename(w), columns, body);
-      emit(w.id, 'export', { count: body.length });
-    } catch (e) {
-      console.error('[tessera] CSV export failed', e);
-      exportError = 'build';
-    } finally {
-      busy = false;
-    }
-  }
 </script>
 
 <div class="tile flex h-full flex-col overflow-hidden" class:opacity-50={p.disabled}>
@@ -187,34 +157,7 @@
         {/each}
       </ul>
     {/if}
-    {#if exportError}
-      <button
-        type="button"
-        class="csv-export-btn failed"
-        aria-label={t(exportError === 'load' ? 'Export failed — reload the page' : 'Export failed — try again')}
-        title={t(
-          exportError === 'load'
-            ? 'The export helper did not load. Reload the page to try again.'
-            : 'The export failed. Click to try again.',
-        )}
-        data-fs
-        onclick={exportError === 'load' ? () => location.reload() : exportCsv}
-      >
-        <Icon name={exportError === 'load' ? 'rotate-cw' : 'triangle-alert'} size={16} />
-      </button>
-    {:else if w.props.exportable !== false && !layout.active && !devtools.mute}
-      <!-- #251: last in the header, 44 × 44 px hit area; data-fs keeps a kiosk click from consuming the fullscreen gesture -->
-      <button
-        type="button"
-        class="csv-export-btn"
-        aria-label={t('Export as CSV')}
-        title={t('Export as CSV')}
-        data-fs
-        onclick={exportCsv}
-      >
-        <Icon name="download" size={16} />
-      </button>
-    {/if}
+    <CsvButton {w} load={() => import('../lib/chart-csv.js')} rows={(m) => m.categoricalCsv(w.state)} />
   </header>
   <div class="plot" bind:clientWidth={width} bind:clientHeight={height}>
     {#if !labels.length}
@@ -364,37 +307,6 @@
     width: 9px;
     height: 9px;
     border-radius: var(--r-3);
-  }
-  /* #251: a 44 × 44 px hit area with a ~30 × 30 visual (WCAG 2.5.8), for gloved fingers on a plant tablet */
-  .csv-export-btn {
-    position: relative;
-    display: grid;
-    flex-shrink: 0;
-    align-self: center;
-    place-items: center;
-    width: 44px;
-    height: 44px;
-    margin: -7px 0;
-    color: var(--muted);
-  }
-  .csv-export-btn::before {
-    position: absolute;
-    inset: 7px;
-    border-radius: var(--r-8);
-    content: '';
-  }
-  .csv-export-btn:hover {
-    color: var(--fg);
-  }
-  .csv-export-btn:hover::before {
-    background: var(--surface-3);
-  }
-  .csv-export-btn.failed {
-    color: var(--alarm);
-  }
-  .csv-export-btn:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: -6px;
   }
   .plot {
     position: relative;
