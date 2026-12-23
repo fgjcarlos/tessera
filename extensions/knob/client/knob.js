@@ -1,4 +1,4 @@
-// Browser module of the example knob. Plain JavaScript, no build step: any
+// The browser part of the knob. Plain JavaScript, no build step: any
 // framework works as long as the default export mounts into `el`.
 //   ctx.root   the widget's shadow root (add your <style> here)
 //   ctx.props  label, unit, min, max, step (what the runtime's props() returned)

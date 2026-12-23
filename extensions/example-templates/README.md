@@ -6,6 +6,6 @@ An example of a **template package** for [Tessera](https://github.com/fgjcarlos/
 - `templates/<name>.template.json` is what **Export JSON** gives in the builder.
 - `templates/<name>.json` is its manifest: name, description, screenshot and the packages it needs.
 
-*Speed setpoint* uses the widget of [`example-knob`](../example-knob): without that package, the builder shows the template disabled and says what to install.
+*Speed setpoint* uses the widget of [`@fgjcarlos/node-red-tessera-knob`](../knob): without that package, the builder shows the template disabled and says what to install.
 
 The guide: <https://fgjcarlos.github.io/tessera/guides/template-package/>

@@ -166,9 +166,9 @@ test('S3 exact: editor-owned and runtime keys are never unset (x, y, z, g, wires
 });
 
 test('S3: a version with a node type that is not installed is refused as a whole', async () => {
-  const snapshot = [...saved(), { id: 'k', type: 'example-knob', z: 't1', page: 'p' }];
+  const snapshot = [...saved(), { id: 'k', type: 'fgjcarlos-knob', z: 't1', page: 'p' }];
   const p = await plan({ snapshot });
-  assert.match(p.rejected, /not installed \(example-knob\)/);
+  assert.match(p.rejected, /not installed \(fgjcarlos-knob\)/);
   assert.deepEqual(Object.keys(p), ['rejected']);
 });
 
@@ -334,7 +334,7 @@ test('S3: nothing to restore: no history entry, no deploy', async () => {
 });
 
 test('S3: a refused restore changes nothing (not installed types, wrong dashboard)', async () => {
-  for (const snapshot of [[...saved(), { id: 'k', type: 'example-knob', z: 't1', page: 'p' }], saved().slice(1)]) {
+  for (const snapshot of [[...saved(), { id: 'k', type: 'fgjcarlos-knob', z: 't1', page: 'p' }], saved().slice(1)]) {
     const nodes = editor().filter((n) => n.id !== 'g');
     const before = clone(nodes);
     const { RED, log, byId } = fakeRED(nodes);

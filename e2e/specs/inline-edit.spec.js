@@ -177,7 +177,7 @@ test.describe('phone, light theme', () => {
 test.describe('extension widget', () => {
   test.use({ viewport: { width: 1600, height: 900 } });
 
-  // example-knob lists `inline: ['label']` in its catalog entry: its title edits in place like a built-in one
+  // fgjcarlos-knob lists `inline: ['label']` in its catalog entry: its title edits in place like a built-in one
   test('builder: an extension widget that opts in edits its title in place, Apply & deploy', async ({
     page: editor,
     context,

@@ -10,7 +10,7 @@
   "items": [
     {
       "id": "i0",
-      "type": "example-knob",
+      "type": "fgjcarlos-knob",
       "width": 3,
       "height": 2,
       "order": 0,

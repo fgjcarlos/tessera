@@ -2,6 +2,6 @@
   "name": "Speed setpoint",
   "description": "A knob for the speed, next to the measured value",
   "requires": {
-    "example-knob": "node-red-tessera-example-knob"
+    "fgjcarlos-knob": "@fgjcarlos/node-red-tessera-knob"
   }
 }

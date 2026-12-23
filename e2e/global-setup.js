@@ -1,4 +1,4 @@
-// Starts a throwaway Node-RED (temp userDir, free port, the repo and example-knob installed,
+// Starts a throwaway Node-RED (temp userDir, free port, the repo and the knob installed,
 // the fixture flows imported) and returns the function that stops it and removes the userDir.
 // Specs get `E2E_BASE_URL` (http://127.0.0.1:<port>), the userDir in `E2E_USER_DIR` and the
 // editor at `${E2E_BASE_URL}/`. Dashboard: `${E2E_BASE_URL}/tessera/`.
@@ -67,9 +67,11 @@ module.exports = async function globalSetup() {
   fs.symlinkSync(ROOT, path.join(modules, PKG), 'dir');
   // ...and the example extensions. Copied, not linked: it requires the package by name, which
   // Node resolves from the real path of a symlink (the repo has no node_modules/@fgjcarlos).
-  for (const name of ['example-knob', 'example-templates']) {
+  for (const name of ['knob', 'example-templates']) {
     const dir = path.join(ROOT, 'extensions', name);
-    fs.cpSync(dir, path.join(modules, require(path.join(dir, 'package.json')).name), { recursive: true });
+    // without what `npm install` and `npm run dev` leave there
+    const filter = (src) => !['node_modules', '.node-red'].includes(path.basename(src));
+    fs.cpSync(dir, path.join(modules, require(path.join(dir, 'package.json')).name), { recursive: true, filter });
   }
 
   // The generated widget and its example flow, on the demo's dashboard instead of its own

@@ -1192,7 +1192,7 @@ test('export event (#251): chart, bar and pie send { widget, what, count, ts } o
 // #251 review follow-up: an extension is not a built-in; the prop name and event are the built-ins' alone
 test('export event (#251): an extension that declares its own `exportable` keeps its `export` event', async () => {
   const api = require('../nodes/lib/api.js')(fakeRED());
-  const clientFile = require.resolve('../extensions/example-knob/client/knob.js');
+  const clientFile = require.resolve('../extensions/knob/client/knob.js');
   api.defineWidget('own-export', {
     client: clientFile,
     props: () => ({ exportable: false }), // its own meaning, even `false`
@@ -1717,11 +1717,11 @@ test('extension package: palette entry, client module, input â†’ state, event â†
       : resolve.call(this, req, ...rest);
   };
   try {
-    require('../extensions/example-knob/knob.js')(fakeRED());
+    require('../extensions/knob/knob.js')(fakeRED());
   } finally {
     Module._resolveFilename = resolve;
   }
-  const knob = create('example-knob', {
+  const knob = create('fgjcarlos-knob', {
     page: page.id,
     label: 'Speed',
     min: '0',
@@ -1734,11 +1734,11 @@ test('extension package: palette entry, client module, input â†’ state, event â†
   const ws = await client();
   const init = ws.inbox[0];
   const w = init.widgets.find((x) => x.id === knob.id);
-  assert.equal(w.type, 'example-knob'); // extension types keep their node type
+  assert.equal(w.type, 'fgjcarlos-knob'); // extension types keep their node type
   assert.deepEqual(w.props, { label: 'Speed', icon: '', unit: '', min: 0, max: 50, step: 5 });
-  const ext = init.ext['example-knob'];
-  assert.match(ext.url, /^ext\/example-knob\/knob\.js\?v=\w+$/);
-  assert.equal(ext.catalog.category, 'extensions');
+  const ext = init.ext['fgjcarlos-knob'];
+  assert.match(ext.url, /^ext\/fgjcarlos-knob\/knob\.js\?v=\w+$/);
+  assert.equal(ext.catalog.category, 'controls');
   assert.deepEqual(ext.catalog.size, [3, 2]);
   assert.deepEqual(ext.catalog.sample, { value: 40 });
 
@@ -1761,17 +1761,17 @@ test('extension package: palette entry, client module, input â†’ state, event â†
         }),
       );
     });
-  const mod = await get('/tessera/ext/example-knob/knob.js');
+  const mod = await get('/tessera/ext/fgjcarlos-knob/knob.js');
   assert.equal(mod.status, 200);
   assert.match(mod.body, /export default function mount/);
-  assert.equal((await get('/tessera/ext/example-knob/../knob.js')).status, 404);
-  assert.equal((await get('/tessera/ext/example-knob/%2e%2e/knob.js')).status, 404);
+  assert.equal((await get('/tessera/ext/fgjcarlos-knob/../knob.js')).status, 404);
+  assert.equal((await get('/tessera/ext/fgjcarlos-knob/%2e%2e/knob.js')).status, 404);
   assert.equal((await get('/tessera/ext/nope/knob.js')).status, 404);
 
   // catalog.json lists it (dist/catalog.json may not be built yet: the merge itself)
   const hubModule = require('../nodes/lib/hub.js');
   const json = hubModule.withExtensions({ widgets: [] }, hubModule(fakeRED()).hub.extensions);
-  const entry = json.widgets.find((x) => x.type === 'example-knob');
+  const entry = json.widgets.find((x) => x.type === 'fgjcarlos-knob');
   assert.equal(entry.extension, true);
   assert.deepEqual(entry.size, { width: 3, height: 2 });
   assert.ok(entry.fields.some((f) => f.prop === 'max' && f.config === 'max'));
@@ -1793,7 +1793,7 @@ test('extension package: palette entry, client module, input â†’ state, event â†
 // `style` (copy / paste style, #103) and `inline` (inline editing, #100) are lists of prop keys an extension opts in with.
 test('extension package: style and inline lists reach the browsers and catalog.json, anything else is dropped', async () => {
   const api = require('../nodes/lib/api.js')(fakeRED());
-  const clientFile = require.resolve('../extensions/example-knob/client/knob.js');
+  const clientFile = require.resolve('../extensions/knob/client/knob.js');
   api.defineWidget('opt-in', { client: clientFile, catalog: { style: ['color', 'size'], inline: ['label'] } });
   api.defineWidget('opt-bad', {
     client: clientFile,
@@ -1817,7 +1817,7 @@ test('extension package: style and inline lists reach the browsers and catalog.j
 
 test('extension package: type names and entries are checked', () => {
   const api = require('../nodes/lib/api.js')(fakeRED());
-  const client = require.resolve('../extensions/example-knob/client/knob.js');
+  const client = require.resolve('../extensions/knob/client/knob.js');
   assert.throws(() => api.defineWidget('tessera-knob', { client }), /tessera- prefix/);
   assert.throws(() => api.defineWidget('Bad Name', { client }), /lowercase/);
   assert.throws(() => api.defineWidget('no-client', {}), /spec.client/);
@@ -1840,7 +1840,7 @@ test('extension package: type names and entries are checked', () => {
 // enforced by defineWidget when the extension loads, not later by the builder.
 test('extension package: defineWidget rejects widget types outside the name rule (#184)', async () => {
   const api = require('../nodes/lib/api.js')(fakeRED());
-  const clientFile = require.resolve('../extensions/example-knob/client/knob.js');
+  const clientFile = require.resolve('../extensions/knob/client/knob.js');
   for (const type of ['my_widget', 'MyWidget', 'my widget', 'my.widget', 'myWid-get', '2fa-knob']) {
     assert.throws(
       () => api.defineWidget(type, { client: clientFile }),

@@ -29,12 +29,12 @@ npm run dev
 
 With a scope, `@acme/my-widget`, the package is `@acme/node-red-tessera-my-widget` and the node type `acme-my-widget`. To skip the questions, give the options after `--`: `npm create tessera-widget@latest my-widget -- --label "My widget" --icon gauge --category indicators --svelte --yes`.
 
-The rest of this guide explains each file. The repository also has a complete example, a knob, in [`extensions/example-knob`](https://github.com/fgjcarlos/tessera/tree/main/extensions/example-knob).
+The rest of this guide explains each file, with a widget that is published as an example: a knob, [`@fgjcarlos/node-red-tessera-knob`](https://www.npmjs.com/package/@fgjcarlos/node-red-tessera-knob) ([source](https://github.com/fgjcarlos/tessera/tree/main/extensions/knob)). Install it to see a finished package work, or copy from it.
 
 ## The package
 
 ```
-node-red-tessera-example-knob/
+node-red-tessera-knob/
 ├── package.json
 ├── knob.js          the node's runtime (Node.js)
 ├── knob.html        the node's editor definition
@@ -46,9 +46,9 @@ node-red-tessera-example-knob/
 
 ```json
 {
-  "name": "node-red-tessera-example-knob",
-  "node-red": { "nodes": { "example-knob": "knob.js" } },
-  "peerDependencies": { "@fgjcarlos/node-red-tessera": ">=0.4.0" }
+  "name": "@fgjcarlos/node-red-tessera-knob",
+  "node-red": { "nodes": { "fgjcarlos-knob": "knob.js" } },
+  "peerDependencies": { "@fgjcarlos/node-red-tessera": ">=0.15.0" }
 }
 ```
 
@@ -60,7 +60,7 @@ The node file gets Tessera's API from the package and defines the widget with `d
 module.exports = function (RED) {
   const tessera = require('@fgjcarlos/node-red-tessera')(RED);
 
-  tessera.defineWidget('example-knob', {
+  tessera.defineWidget('fgjcarlos-knob', {
     client: require.resolve('./client/knob.js'),
     catalog: {
       label: 'Knob',
@@ -128,7 +128,7 @@ For a widget that follows **several** [tags](/tessera/guides/tags/) instead of t
 The `.html` file registers the node as usual, plus **`tessera: true`** so the builder can create, move and edit it. Keep the geometry defaults as they are:
 
 ```js
-RED.nodes.registerType('example-knob', {
+RED.nodes.registerType('fgjcarlos-knob', {
   category: 'tessera',
   color: '#2dd4bf',
   tessera: true,
@@ -156,7 +156,7 @@ RED.nodes.registerType('example-knob', {
 });
 ```
 
-Add `tag` to the defaults to let a flow bind the widget to a [tag](/tessera/guides/tags/): the runtime feeds it through `input()` like a wire, but the editor drops a property that is not in `defaults` when it saves, deploys or imports. If your dialog uses `TesseraEditor.commonRows`, that is all: the **Tag** row (with autocomplete) appears automatically once `tag` is in the defaults. Only a dialog that does **not** use `commonRows` (like `example-knob`) needs the manual route: put `<input type="text" id="node-input-tag">` in the dialog and call `window.TesseraEditor.tagField('node-input-tag')` from `oneditprepare` (only there: the core file may load later). Never both: the id would be duplicated.
+Add `tag` to the defaults to let a flow bind the widget to a [tag](/tessera/guides/tags/): the runtime feeds it through `input()` like a wire, but the editor drops a property that is not in `defaults` when it saves, deploys or imports. If your dialog uses `TesseraEditor.commonRows`, that is all: the **Tag** row (with autocomplete) appears automatically once `tag` is in the defaults. Only a dialog that does **not** use `commonRows` needs the manual route: put `<input type="text" id="node-input-tag">` in the dialog and call `window.TesseraEditor.tagField('node-input-tag')` from `oneditprepare` (only there: the core file may load later). Never both: the id would be duplicated.
 
 Name the widget's icon property `uiIcon` (Node-RED reserves `icon`): the dashboard gets it as the `icon` prop.
 

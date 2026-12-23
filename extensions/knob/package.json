@@ -1,0 +1,54 @@
+{
+  "name": "@fgjcarlos/node-red-tessera-knob",
+  "version": "1.0.0",
+  "description": "A rotary knob to set a value: a widget for Tessera, the Node-RED dashboard",
+  "license": "Apache-2.0",
+  "author": "fgjcarlos",
+  "homepage": "https://github.com/fgjcarlos/tessera/tree/main/extensions/knob",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/fgjcarlos/tessera.git",
+    "directory": "extensions/knob"
+  },
+  "bugs": {
+    "url": "https://github.com/fgjcarlos/tessera/issues"
+  },
+  "keywords": [
+    "node-red",
+    "tessera",
+    "dashboard",
+    "widget",
+    "knob",
+    "dial",
+    "setpoint"
+  ],
+  "node-red": {
+    "version": ">=4.0.0",
+    "nodes": {
+      "fgjcarlos-knob": "knob.js"
+    }
+  },
+  "files": [
+    "knob.js",
+    "knob.html",
+    "client",
+    "examples"
+  ],
+  "scripts": {
+    "dev": "node dev.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "peerDependencies": {
+    "@fgjcarlos/node-red-tessera": ">=0.15.0"
+  },
+  "devDependencies": {
+    "@fgjcarlos/node-red-tessera": "^0.15.0",
+    "node-red": ">=4.0.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

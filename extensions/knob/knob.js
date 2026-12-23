@@ -1,17 +1,17 @@
 'use strict';
-// Runtime of the example extension widget: a knob. Tessera's hub stores the
-// last value and sends it to the browsers; the knob's changes go out of the node.
+// The runtime of the knob. Tessera's hub stores the last value and sends it to the browsers; the knob's changes go out of the node.
 module.exports = function (RED) {
   const tessera = require('@fgjcarlos/node-red-tessera')(RED);
   const { num } = tessera;
 
-  tessera.defineWidget('example-knob', {
+  tessera.defineWidget('fgjcarlos-knob', {
     // the browser module (and the folder it's in) is served by the dashboard
     client: require.resolve('./client/knob.js'),
     // the builder palette entry and inspector fields
     catalog: {
       label: 'Knob',
       icon: 'circle-gauge',
+      category: 'controls',
       description: 'A rotary knob to set a value',
       tags: ['knob', 'dial', 'rotary', 'setpoint'],
       size: [3, 2],
@@ -46,9 +46,11 @@ module.exports = function (RED) {
     },
     // ctx.emit('change', value) in the browser → the node's output
     event(ev, value, w, clientId) {
-      if (ev !== 'change' || !Number.isFinite(Number(value))) return;
-      w.setState({ value: Number(value) }); // every browser follows, this one too
-      w.emit(Number(value), clientId);
+      if (ev !== 'change' || !Number.isFinite(value)) return;
+      const { min, max } = w.def.props;
+      const inside = Math.min(max, Math.max(min, value)); // it comes from a browser: never trust it
+      w.setState({ value: inside }); // every browser follows, this one too
+      w.emit(inside, clientId);
     },
   });
 };

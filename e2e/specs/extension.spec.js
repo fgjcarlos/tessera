@@ -1,9 +1,9 @@
-// S7: the extension package (extensions/example-knob, installed next to the repo by global-setup)
+// S7: the extension package (extensions/knob, installed next to the repo by global-setup)
 // renders as a widget: it mounts, follows input messages and its changes leave the node.
 // The page and flow are e2e/fixtures/knob.flow.json.
 const { test, expect } = require('@playwright/test');
 
-test('example-knob mounts, follows an input message and sends its changes', async ({ page, request }) => {
+test('fgjcarlos-knob mounts, follows an input message and sends its changes', async ({ page, request }) => {
   const problems = [];
   page.on('console', (m) => m.type() === 'error' && problems.push(`console: ${m.text()}`));
   page.on('pageerror', (e) => problems.push(`pageerror: ${e.message}`));

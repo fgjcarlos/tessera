@@ -40,8 +40,8 @@ test('an installed block inserts its extension widget; without that package it s
     await route.fulfill({
       contentType: 'application/json',
       body: body
-        .replaceAll('"example-knob"', '"acme-dial"')
-        .replaceAll('node-red-tessera-example-knob', 'node-red-acme-dial'),
+        .replaceAll('"fgjcarlos-knob"', '"acme-dial"')
+        .replaceAll('@fgjcarlos/node-red-tessera-knob', 'node-red-acme-dial'),
     });
   });
   page.on('dialog', (d) => d.accept());

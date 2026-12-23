@@ -37,7 +37,7 @@ before(async () => {
   const init = require('../nodes/lib/hub');
   hub = init(RED).hub;
   init(RED); // a second node set loading must not register a second listener
-  hub.extensions.set('example-knob', {});
+  hub.extensions.set('fgjcarlos-knob', {});
 });
 
 after(async () => {
@@ -147,7 +147,10 @@ test('D1/S1: a deploy stores the dashboard (base, pages, widgets), config only, 
 
 test('extension widgets of the dashboard are stored too', async () => {
   const flows = dashboard('ext1');
-  flows.push({ id: 'k', type: 'example-knob', page: 'ext1-p', wires: [] }, { id: 'o', type: 'inject', page: 'ext1-p' });
+  flows.push(
+    { id: 'k', type: 'fgjcarlos-knob', page: 'ext1-p', wires: [] },
+    { id: 'o', type: 'inject', page: 'ext1-p' },
+  );
   deploy(flows);
   const [v] = await list('ext1');
   assert.deepEqual(v.counts, { pages: 1, widgets: 2 });
