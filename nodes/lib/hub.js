@@ -40,6 +40,16 @@ const messageMax = (settings) => {
   return Number.isFinite(v) && v >= 1 ? Math.floor(v) : MESSAGE_MAX;
 };
 
+// #431: messages of 1 KB or more (`init`, `page`, long histories) travel deflated when the browser offers it; live values
+// do not. Without the two NoContextTakeover, ws ignores `threshold`: it would compress every value (17 × the CPU) and keep
+// a zlib context per browser. `tessera: { compress: false }` in settings.js turns it off.
+const deflate = (settings) =>
+  !(settings && settings.tessera && settings.tessera.compress === false) && {
+    threshold: 1024,
+    serverNoContextTakeover: true,
+    clientNoContextTakeover: true,
+  };
+
 // #230: a state read from the context store goes to every browser, and anyone who can write the store can write it.
 const isPlain = (v) => {
   if (v === null || typeof v !== 'object' || Array.isArray(v)) return false;
@@ -627,7 +637,11 @@ function init(RED) {
   };
 
   // ---------------------------------------------------------- transport
-  const wss = new WebSocketServer({ noServer: true, maxPayload: messageMax(RED.settings) });
+  const wss = new WebSocketServer({
+    noServer: true,
+    maxPayload: messageMax(RED.settings), // of the inflated message
+    perMessageDeflate: deflate(RED.settings),
+  });
   const refusedOrigins = new Set(); // warned once each: a refused browser tries again every few seconds
   const nodeRoot = (RED.settings.httpNodeRoot || '/').replace(/\/$/, '');
 
