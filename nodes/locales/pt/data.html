@@ -1,0 +1,177 @@
+<script type="text/html" data-help-name="tessera-schedule">
+  <p>Turnos, paradas planejadas e feriados: um calendário semanal no fuso horário do nó. A cada mudança ele envia o fim do período que termina e o início do que começa, e mantém o período ativo em um tag.</p>
+  <h3>Períodos</h3>
+  <ul>
+    <li><b>Períodos semanais</b>: um nome, os dias da semana em que começa, um início e um fim (<code>HH:MM</code>, <code>24:00</code> = meia-noite). Um fim antes do início passa para o dia seguinte: <code>22:00 – 06:00</code> na sexta termina no sábado às 06:00. Os períodos não podem se sobrepor; o que se sobrepõe é ignorado com um aviso.</li>
+    <li><b>Exceções</b>: um dia ou um intervalo de dias, opcionalmente com início e fim (aplicados a cada dia), e um nome. Nesse tempo ela substitui os períodos semanais: com nome é esse período (<i>Parada planejada</i>) e sem nome não há período (um feriado). <i>Todo ano</i> grava as datas sem o ano (<code>12-25</code>, ou <code>12-31</code> – <code>01-01</code> na virada do ano) e a exceção vale todos os anos; <code>02-29</code>, só nos bissextos.</li>
+    <li><b>Fuso horário</b>: um nome IANA como <code>Europe/Madrid</code>; vazio = o fuso do servidor do Node-RED. Os períodos seguem o relógio local nas mudanças do horário de verão (nessa noite, um turno da noite dura uma hora a mais ou a menos); um início que cai na hora pulada começa quando o relógio avança.</li>
+  </ul>
+  <h3>Saídas</h3>
+  <dl class="message-properties">
+    <dt>payload <span class="property-type">object</span></dt>
+    <dd><code>{ event, slot, from, to }</code>: <code>event</code> é <code>start</code> ou <code>end</code>, <code>slot</code> o nome, e <code>from</code> e <code>to</code> os limites do período em ISO 8601 com o deslocamento do fuso (<code>2026-12-14T06:00:00+01:00</code>), <code>null</code> quando nenhuma mudança é encontrada.</dd>
+    <dt>topic <span class="property-type">string</span></dt>
+    <dd>O nome do período.</dd>
+  </dl>
+  <p>Ao passar de um período para o seguinte, envia <code>end</code> e depois <code>start</code>; ao ficar sem período, envia só <code>end</code>. Quando o fluxo inicia (ao implantar ou reiniciar), envia o <code>start</code> do período atual com o <code>from</code> real, e nada se não houver período ativo.</p>
+  <h3>Tag</h3>
+  <p>Com um nome em <b>Tag</b> (<code>Plant/Shift</code>), o nó mantém nele o nome do período ativo, <code>null</code> se não houver nenhum: vincule a ele um texto ou uma linha do tempo de estados. Um nó excluído ou desativado deixa o tag desatualizado (<i>Sem dados</i>).</p>
+</script>
+
+<script type="text/html" data-help-name="tessera-table">
+  <p>Uma tabela de linhas: lotes, registros, ordens, alarmes.</p>
+  <h3>Entradas</h3>
+  <dl class="message-properties">
+    <dt>payload <span class="property-type">array | object</span></dt>
+    <dd>Linhas como objetos. No modo <i>substituir</i> elas trocam a tabela; no modo <i>adicionar</i> são acrescentadas (um único objeto acrescenta uma linha). <code>[]</code> esvazia a tabela.</dd>
+    <dt class="optional">ui <span class="property-type">object</span></dt>
+    <dd><code>{ mode: 'append' }</code> para esta mensagem e as seguintes, <code>{ columns: [...] }</code>, <code>{ actions: [...] }</code> (as ações da linha, tratadas como as do diálogo), <code>{ label }</code>…</dd>
+    <dt class="optional">ui.readOnly <span class="property-type">boolean</span></dt>
+    <dd><code>msg.ui = { readOnly: true }</code> deixa a tabela em só leitura (sem editar, ações, adicionar nem excluir: o servidor recusa e os navegadores escondem os botões) e <code>false</code> a libera; qualquer outra coisa é ignorada. Com <code>msg._client.id</code> muda só esse navegador (e é esquecido quando ele se reconecta).</dd>
+    <dt class="optional">edit <span class="property-type">string | object</span></dt>
+    <dd>Responde a uma edição que está esperando (<i>Uma edição espera que o fluxo a confirme</i>): <code>'confirm'</code> a salva e <code>'reject'</code> a desfaz. Como objeto, <code>{ action: 'confirm' | 'reject', row, column, reason }</code>; <code>row</code> e <code>column</code> usam por padrão os de <code>msg.payload</code>, então um fluxo pode responder com a mensagem que a tabela enviou, definindo só <code>msg.edit</code>. <code>reason</code> é mostrado à pessoa que editou. Em uma tabela com uma coluna editável, uma mensagem cujo <code>msg.edit</code> é uma dessas respostas não leva linhas; qualquer outro <code>msg.edit</code> (<code>'saved'</code>, <code>'pending'</code>…) é ignorado e o payload são dados, como sempre.</dd>
+  </dl>
+  <h3>Saídas</h3>
+  <dl class="message-properties">
+    <dt>payload <span class="property-type">object</span></dt>
+    <dd>A linha que o usuário clicou (ou escolheu com Enter).</dd>
+    <dt>payload <span class="property-type">object</span> (edição)</dt>
+    <dd><code>{ row, column, value }</code> quando uma célula é editada: <code>row</code> é o valor da coluna <i>Chave da linha</i> (sem ela, o índice da linha) e <code>value</code> tem o seu tipo (um número em uma coluna numérica). <code>msg.edit</code> é <code>'pending'</code> (espera a sua resposta), <code>'saved'</code> ou <code>'expired'</code> (você não respondeu dentro de <i>Desistir após</i>: a mesma mensagem que a de <code>'pending'</code>; a edição é descartada e um <code>'confirm'</code> posterior é ignorado).</dd>
+    <dt>payload <span class="property-type">object</span> (ação)</dt>
+    <dd><code>{ action, row }</code> quando um botão de ação da linha é usado: <code>action</code> é o <i>nome</i> da ação e <code>row</code> o valor da coluna <i>Chave da linha</i> (sem ela, o índice da linha). <code>msg.action</code> também leva o nome, para encaminhar com um nó switch. Os dados da linha não são enviados: procure-os pela chave.</dd>
+    <dt>payload <span class="property-type">object</span> (adicionar, excluir)</dt>
+    <dd><code>{ op: 'add', row }</code> com os valores da nova linha (uma entrada para cada coluna editável, <code>null</code> se ficou em branco), ou <code>{ op: 'delete', row }</code> em que <code>row</code> é o valor da coluna <i>Chave da linha</i> (sem ela, o índice). <code>msg.op</code> leva <code>'add'</code> ou <code>'delete'</code>, para encaminhar por ele. A tabela não muda sozinha: envie de volta as novas linhas (quem manda nos dados é o fluxo).</dd>
+    <dt>payload <span class="property-type">object</span> (exportação)</dt>
+    <dd><code>{ widget, what: 'table', count, ts }</code> quando o botão de download é usado: o id do nó, o tipo do widget, o número de linhas gravadas e a hora do servidor. <code>topic</code> é o topic do nó.</dd>
+    <dt>_client <span class="property-type">object</span></dt><dd><code>{ id }</code> do navegador.</dd>
+  </dl>
+  <h3>Detalhes</h3>
+  <p>Colunas: a <b>chave</b> é a propriedade da linha (<code>motor.temp</code> lê valores aninhados) e o <b>formato</b> é texto, número, data (timestamps ou textos ISO) ou pílula (verde para ok/running/done, âmbar para warning/idle/pending, vermelho para error/fault/stopped). Clique em um cabeçalho para ordenar; a caixa de busca filtra em todas as colunas. Só as linhas visíveis são desenhadas, então milhares de linhas continuam rápidas. O servidor guarda no máximo <i>Máx. de linhas</i>.</p>
+  <p>Com <i>Permitir exportar para CSV</i> ativado (o padrão), o cabeçalho tem um botão de download: ele salva as linhas como aparecem — com a busca, a ordem e as colunas atuais — em um arquivo CSV (UTF-8 com BOM, separado por vírgulas, aspas conforme a RFC 4180) e o nó envia o evento de exportação. Nada vai para o servidor: o arquivo é criado no navegador.</p>
+  <p><b>Edição.</b> Marque <i>editável</i> em uma coluna para permitir alterar as suas células (com um clique, ou chegando com Tab e pressionando Enter; Enter salva, Esc cancela, Tab salva e passa para a próxima). Uma coluna tem um tipo (texto, número, lista, data) e, conforme o tipo, mín. e máx., um padrão (uma expressão regular que o valor inteiro deve atender) ou opções (separadas por vírgulas). O navegador verifica o valor e o servidor verifica de novo: um valor inválido nunca é enviado ao fluxo. Com <i>Uma edição espera que o fluxo a confirme</i> a célula fica pendente até você enviar <code>msg.edit</code> (veja Entradas); sem isso, o valor é salvo na hora e o fluxo só recebe a edição. Uma edição pendente sem resposta nos segundos de <i>Desistir após</i> (60 em uma tabela nova, 0 = nunca; uma tabela anterior à opção continua esperando para sempre) é descartada: a célula volta ao seu valor, nada é salvo, quem editou vê <i>O fluxo não respondeu</i> e o fluxo recebe a edição de novo com <code>msg.edit = 'expired'</code>; um <code>msg.edit</code> atrasado é ignorado. Um navegador que se desconecta mantém até então as suas edições pendentes e, ao se conectar de novo, fica sabendo quais delas o servidor ainda tem (depois de um reinício ou de uma implantação, nenhuma, e as células ficam livres de novo). Enquanto há edições esperando, o status do nó mostra <i>N edits waiting</i>, em amarelo perto do limite de 1000. Um valor salvo substitui a linha no servidor e em todos os navegadores. <i>Papéis que podem editar</i> (separados por vírgulas) limita quem pode editar, como <i>Papéis que podem suspender</i> do nó de regras de alarme. A exportação para CSV inclui as edições ainda pendentes.</p>
+  <p><b>Ações da linha.</b> Cada ação acrescenta um botão a todas as linhas, em uma última coluna: um <b>nome</b> (o que o fluxo recebe), um <b>rótulo</b> (a dica e o nome para leitores de tela), um <b>ícone</b> do Lucide, uma <b>cor</b> (neutro, destaque, sucesso, aviso ou perigo) e um <b>texto de confirmação</b> opcional: o botão então se transforma, na própria linha, no texto com <i>Sim</i> e <i>Não</i> (Esc é Não; o foco começa em Não). Um clique envia <code>{ action, row }</code> para a saída; nada é guardado e o fluxo altera os dados se for preciso. Os dados de uma linha dizem quais botões ela mostra: <code>_actions: { restart: 'hidden', stop: 'disabled' }</code> (qualquer outro valor, ou nenhuma entrada, deixa o botão disponível); o servidor recusa uma ação que a linha esconde ou desativa, uma ação desconhecida e uma linha desconhecida. <i>Papéis que podem editar</i> também limita quem usa os botões; um navegador sem permissão não os vê. Se chegam novas linhas com uma confirmação aberta, ela se fecha. <code>_actions</code> não é uma coluna e não está no CSV.</p>
+  <p><b>Adicionar e excluir linhas.</b> <i>Adicionar linhas</i> põe um botão no cabeçalho (o texto dele é <i>Texto de adicionar</i>) que abre no pé uma linha em branco com um editor para cada coluna editável, verificada como uma edição (o servidor verifica de novo); Enter salva, Esc cancela, e uma linha sem nenhum valor é recusada. <i>Excluir linhas</i> acrescenta um botão de excluir à coluna de ações, com a confirmação <i>Sim</i> / <i>Não</i> na linha; uma linha o esconde ou desativa com <code>_actions: { delete: 'hidden' | 'disabled' }</code> (ele substitui uma ação configurada com o nome <code>delete</code>). As duas só enviam <code>{ op, row }</code> para a saída: quem altera os dados é você. <i>Papéis que podem editar</i> limita as duas, e <i>Só leitura</i> (ou <code>msg.ui.readOnly</code>) desativa toda edição, ação, inclusão e exclusão: os botões somem e o servidor as recusa, informando o motivo ao navegador.</p>
+</script>
+
+<script type="text/html" data-help-name="tessera-alarms">
+  <p>Os alarmes ativos de uma máquina ou de uma linha, para reconhecer, com o histórico dos normalizados.</p>
+  <h3>Entradas</h3>
+  <dl class="message-properties">
+    <dt>payload <span class="property-type">object | array</span></dt>
+    <dd>
+      <code>{ id, severity, text, time }</code> ativa um alarme, ou atualiza o texto e a gravidade de um que está ativo. A gravidade é <i>critical</i>, <i>major</i> (padrão), <i>minor</i> ou <i>info</i>; time é um timestamp ou uma data ISO (padrão: agora).<br> <code>{ id, active: false }</code> o normaliza. <code>{ id, ack: true }</code> o reconhece pelo fluxo (sem saída). Uma lista aplica vários de uma vez.
+    </dd>
+    <dt class="optional">reset <span class="property-type">boolean</span></dt>
+    <dd><code>true</code> esvazia a lista e o histórico.</dd>
+  </dl>
+  <h3>Saídas</h3>
+  <dl class="message-properties">
+    <dt>payload <span class="property-type">object</span></dt>
+    <dd>Cada alarme reconhecido no painel (<b>Reconhecer</b> ou <b>Reconhecer todos</b>, uma mensagem por alarme): <code>{ id, severity, text, time, ack, ackTime, ackUser, cleared, clearTime }</code>; <code>ackUser</code> é o nome do usuário do painel que o reconheceu (<code>null</code> sem login).</dd>
+    <dt>payload <span class="property-type">object</span> (exportação)</dt>
+    <dd><code>{ widget, what: 'alarms', count, ts }</code> quando o botão de download é usado: o id do nó, o tipo do widget, o número de alarmes gravados e a hora do servidor. <code>topic</code> é o topic do nó.</dd>
+    <dt>_client <span class="property-type">object</span></dt><dd><code>{ id }</code> do navegador.</dd>
+  </dl>
+  <h3>Detalhes</h3>
+  <p><b>Origem</b> vincula a lista a um nó de <i>regras de alarme</i>. A lista mostra então os alarmes ativos desse nó e os últimos do histórico dele, até <i>Histórico</i> (o nó guarda o maior <i>Histórico</i> das suas listas, no máximo 1000); <b>Reconhecer</b> e <b>Reconhecer todos</b> vão para o nó de regras, que atualiza todas as listas vinculadas e envia o reconhecimento pela própria saída, e <b>as mensagens do fluxo (<code>payload</code>, <code>reset</code>) são ignoradas</b>. Sem origem (o padrão), o fluxo alimenta a lista como descrito acima. Várias listas podem compartilhar uma origem.</p>
+  <p>Um alarme que se normaliza antes de alguém reconhecê-lo continua na lista, marcado como <i>Normalizado</i>, até ser reconhecido; então passa para o histórico (são guardados os últimos, conforme <i>Histórico</i>). Ativar de novo um alarme normalizado começa uma nova ocorrência. Os alarmes não reconhecidos vêm primeiro; os críticos piscam até serem reconhecidos.</p>
+  <p>Com <i>Permitir exportar para CSV</i> ativado (o padrão), o cabeçalho tem um botão de download: ele salva os alarmes como aparecem — a aba atual (ativos ou histórico) na ordem atual — em um arquivo CSV (UTF-8 com BOM, separado por vírgulas, aspas conforme a RFC 4180; horas em ISO 8601 UTC), com as entradas de suspensão e escalonamento do histórico nas últimas colunas (<code>ackUser, kind, user, reason, until, level, elapsed</code>), e o nó envia o evento de exportação. Nada vai para o servidor: o arquivo é criado no navegador.</p>
+</script>
+
+<script type="text/html" data-help-name="tessera-alarm-rules">
+  <p>Ativa e normaliza alarmes a partir do valor de um tag, com um limite, uma banda morta e um atraso. Não precisa de fio: as regras olham os tags pelo nome.</p>
+  <h3>Regras</h3>
+  <p>Uma linha por alarme. Um tag pode ter várias linhas.</p>
+  <ul>
+    <li><b>Tag</b>: o nome completo do tag, <code>&lt;nome do nó de tags&gt;/&lt;chave&gt;</code>, ex.: <code>PLC1/Tank1_Level</code>.</li>
+    <li><b>Quando</b>: <code>true</code>, <code>false</code>, <code>&gt;</code>, <code>&lt;</code>, <code>&gt;=</code> ou <code>&lt;=</code>. <code>true</code> / <code>false</code> equivalem a <code>true</code> ou <code>1</code>, e a <code>false</code> ou <code>0</code>; uma comparação precisa de um número (um texto numérico é aceito). Um valor que não é nem um nem outro não é avaliado.</li>
+    <li><b>Limite</b>: um número, para as comparações (em branco só com <code>true</code> / <code>false</code>).</li>
+    <li><b>Banda morta</b>: depois de ativado, o valor precisa voltar além de <code>limite &minus; banda morta</code> (com <code>&gt;</code>, <code>&gt;=</code>) ou de <code>limite + banda morta</code> (com <code>&lt;</code>, <code>&lt;=</code>) para normalizar, de modo que um valor oscilando em torno do limite não fique ativando e normalizando o alarme sem parar. Número &ge; 0, padrão 0.</li>
+    <li><b>Atraso de ativação</b>: segundos em que a condição precisa se manter antes de ativar o alarme; <code>0</code> (padrão) é na hora. Se ela deixar de valer antes, nada é ativado.</li>
+    <li><b>Prioridade</b>: 1 Crítica, 2 Alta (padrão), 3 Baixa, 4 Info. Ela vira a gravidade <code>critical</code>, <code>major</code>, <code>minor</code> ou <code>info</code>.</li>
+    <li><b>Texto</b>: o texto do alarme. Padrão: <code>&lt;tag&gt; &lt;quando&gt; &lt;limite&gt;</code>.</li>
+    <li><b>Grupo de primeiro alarme</b>: texto livre, sem espaços nas pontas; vazio (padrão) é nenhum grupo. Regras com o mesmo texto formam um grupo, ex.: todos os alarmes de uma caldeira: veja Primeiro alarme abaixo.</li>
+    <li><b>Ajustável</b>: o limite, o atraso de ativação e se a regra está ativa podem ser alterados em execução pela entrada: veja Ajustar em execução abaixo. Desativado por padrão.</li>
+    <li><b>Só enquanto</b> (opcional, quantas você quiser): uma condição sobre outro tag, com o seu próprio <b>Quando</b>, <b>Limite</b> e um atraso em segundos (<b>por s</b>, padrão 0). O alarme só é ativado enquanto todas as condições valem, cada uma pelo seu atraso, ex.: uma pressão baixa só enquanto <code>PLC1/P101_Run</code> está em <code>true</code> há 30 s. Uma condição que deixa de valer normaliza o alarme; uma condição cujo tag tem um valor ruim ou desatualizado (ou ainda nenhum) não o ativa nem o normaliza. O atraso da regra conta a partir do momento em que as condições valem.</li>
+  </ul>
+  <p>O id da regra é <code>&lt;tag&gt;:&lt;quando&gt;&lt;limite&gt;</code>, ex.: <code>PLC1/Tank1_Level:&gt;90</code> (só <code>PLC1/P101_Run:true</code> em uma regra <code>true</code> / <code>false</code>). É o mesmo depois de cada implantação; não são permitidas duas linhas com o mesmo id. Uma linha que o editor marca com borda vermelha (sem tag, comparação desconhecida, limite que não é um número, banda morta ou atraso abaixo de 0, prioridade fora de 1&ndash;4, ou o mesmo em uma das suas condições) é ignorada ao implantar o fluxo, com um aviso, e deixa o nó inválido.</p>
+  <h3>Entrada</h3>
+  <dl class="message-properties">
+    <dt>payload <span class="property-type">object</span></dt>
+    <dd><code>{ rule, limit?, onDelay?, enabled? }</code> altera em execução uma regra <b>ajustável</b>, veja abaixo.</dd>
+  </dl>
+  <h3>Saídas</h3>
+  <dl class="message-properties">
+    <dt>payload <span class="property-type">object</span></dt>
+    <dd><code>{ tag, rule, state, priority, severity, text, value, quality, ts, user }</code>, uma mensagem a cada mudança de um alarme:
+      <ul>
+        <li><code>state</code>: <code>'raised'</code>, <code>'cleared'</code>, <code>'acknowledged'</code>, <code>'shelved'</code>, <code>'unshelved'</code>, <code>'escalated'</code> ou <code>'adjusted'</code></li>
+        <li><code>rule</code>: o id da regra</li>
+        <li><code>value</code> e <code>quality</code>: o valor e a qualidade do tag que a decidiram (os dois <code>null</code> em um reconhecimento)</li>
+        <li><code>ts</code>: a hora em ms; <code>user</code>: quem reconheceu, suspendeu ou reativou (o nome do usuário do painel; <code>null</code> sem login, quando o prazo vence e nos demais estados)</li>
+        <li>uma regra com grupo de primeiro alarme acrescenta <code>group</code>, e <code>firstOut: true</code> quando o seu alarme é o primeiro do grupo (veja Primeiro alarme)</li>
+        <li>em <code>'shelved'</code> e <code>'unshelved'</code> (os dois com <code>value</code> e <code>quality</code> em <code>null</code>) o payload também leva <code>user</code> (o nome do usuário, ou <code>null</code>), <code>reason</code> e <code>until</code> (quando a suspensão termina, em ms). Uma reativação tem o motivo <code>'manual'</code> (pela lista), <code>'expired'</code> (o prazo venceu, sem usuário) ou <code>'cleared'</code> (o alarme se normalizou enquanto suspenso, sem usuário)</li>
+      </ul>
+    </dd>
+    <dt>topic <span class="property-type">string</span></dt>
+    <dd>O <b>Topic</b> do nó, ou o nome do tag se estiver vazio.</dd>
+  </dl>
+  <h3>Ajustar em execução</h3>
+  <p>O limite, o atraso de ativação e se uma regra está ativa podem ser alterados sem implantar, ex.: por um operador em um campo numérico do painel, ligado (por um nó change ou function) à entrada deste nó. Só as regras marcadas como <b>Ajustável</b> aceitam isso.</p>
+  <ul>
+    <li><code>msg.payload = { rule: 'PLC1/Tank1_Level:&gt;90', limit: 85 }</code>: <code>rule</code> é o id da regra, com qualquer um de <code>limit</code> (um número, só em uma comparação), <code>onDelay</code> (segundos &ge; 0) e <code>enabled</code> (<code>true</code> / <code>false</code>). Um pedido inválido (regra desconhecida, regra não ajustável, um valor inválido) não altera nada e é informado como um erro que um nó catch pode tratar.</li>
+    <li>O id da regra não muda: ele mantém o limite do editor. Uma lista de alarmes vinculada a este nó mostra a condição de cada regra no lugar do id, com o limite atual se a regra for ajustável, também em um alarme já ativo; o texto padrão faz o mesmo. Um texto seu fica como você o escreveu.</li>
+    <li>O tag é avaliado de novo na hora com os novos valores, com a banda morta se o alarme estiver ativo. Um atraso em andamento começa de novo. <code>enabled: false</code> normaliza o alarme se ele estiver ativo e para de avaliar a regra até <code>enabled: true</code>.</li>
+    <li>Cada pedido envia uma mensagem com <code>state: 'adjusted'</code> e os valores atuais de <code>limit</code>, <code>onDelay</code> e <code>enabled</code>, além de <code>user</code> se veio de um widget do painel (<code>msg._client</code>). Um pedido só com <code>rule</code> não altera nada e apenas envia os valores atuais, ex.: para mostrá-los no campo quando o painel inicia.</li>
+    <li>Com <b>Manter os alarmes ao reiniciar</b> os valores são mantidos após um reinício ou uma nova implantação (no contexto do Node-RED, então para um reinício é preciso um armazenamento de contexto em arquivo). Eles são descartados quando a regra deixa de ser ajustável ou o seu id muda (outro tag, comparação ou limite no editor).</li>
+  </ul>
+  <h3>Suspensão</h3>
+  <p>Um operador pode suspender um alarme ativo em uma lista de alarmes cuja <b>Origem</b> seja este nó: uma duração (15 min, 1 h, 4 h ou 8 h) e um motivo são obrigatórios. Um alarme suspenso aparece assim na lista, não toca em um <i>tessera-audio</i> vinculado a este nó nem conta como não reconhecido; suspender não o reconhece. Ele é reativado pela lista, quando o prazo vence (também após um reinício, se os alarmes são mantidos) ou quando o alarme se normaliza. Cada suspensão e cada reativação é enviada para a saída e aparece no histórico da lista.</p>
+  <ul>
+    <li><b>Papéis que podem suspender</b>: uma lista separada por vírgulas; só os usuários com um desses papéis (veja <i>Usuários e papéis</i>) podem suspender e reativar. Vazio: qualquer um que veja a página da lista. Uma lista que não nomeia nenhum papel (ex.: <code>, ,</code>) significa ninguém. Quem verifica é o servidor, mostre o navegador o que mostrar.</li>
+    <li><b>Suspender no máx.</b>: horas, 8 por padrão. A lista oferece só as durações até esse máximo, e um pedido mais longo é recusado. 0 desativa a suspensão.</li>
+  </ul>
+  <h3>Escalonamento</h3>
+  <p>Um alarme que continua não reconhecido pode escalar, por prioridade, em até 3 níveis: <b>Escalar após</b> recebe os minutos desde que o alarme foi ativado, ex.: <code>5, 15, 30</code> para a prioridade 1 (uma fração como <code>0.5</code> é aceita). Vazio: essa prioridade não escala. Os níveis devem ser positivos e estritamente crescentes; uma lista inválida é ignorada com um aviso, e o editor a marca.</p>
+  <ul>
+    <li>O tempo conta enquanto o alarme está ativo (não normalizado), não reconhecido e não suspenso. Reconhecer ou normalizar para o escalonamento; suspender o pausa e reativar o retoma com o tempo já contado. Se o alarme for ativado de novo, começa em 0.</li>
+    <li>Cada nível envia uma mensagem com <code>state: 'escalated'</code>, os campos habituais, <code>level</code> (1&ndash;3) e <code>elapsed</code> (minutos sem reconhecimento, sem contar o tempo suspenso), para e-mail, SMS e afins. <code>value</code> e <code>quality</code> são <code>null</code>.</li>
+    <li>Uma lista de alarmes vinculada mostra o nível alcançado (<i>Nível 2</i>) e o histórico dela tem uma entrada <i>Escalado</i> por nível. O widget de áudio não é afetado. Uma lista alimentada pelo fluxo não escala.</li>
+    <li>Com <b>Manter os alarmes ao reiniciar</b> o nível e o tempo contado sobrevivem a um reinício ou a uma nova implantação, e os temporizadores começam de novo. Os níveis que passaram enquanto o Node-RED estava parado não são enviados um a um: quando o nó inicia, só o mais alto alcançado é enviado, uma vez.</li>
+  </ul>
+  <h3>Primeiro alarme</h3>
+  <p>Em uma cascata de alarmes, o primeiro costuma ser a causa. Dê às regras de um processo ou de uma máquina o mesmo <b>Grupo de primeiro alarme</b>, e o alarme ativado primeiro em uma rajada fica marcado como <i>primeiro</i> até o grupo se normalizar.</p>
+  <ul>
+    <li>Um alarme é o primeiro quando é ativado sem que haja na lista nenhum outro do seu grupo: todos os outros estão normalizados e reconhecidos, ou não há nenhum. Os seguintes da mesma rajada não são. Suspender não muda isso. Se dois alarmes são ativados na mesma avaliação (duas regras de um tag), vale a primeira regra da tabela.</li>
+    <li>A marca termina sozinha quando todos os alarmes do grupo estão normalizados e reconhecidos; a próxima ativação começa outra rajada. Não há reset manual.</li>
+    <li>A saída de um alarme com grupo leva <code>group</code>, e <code>firstOut: true</code> no primeiro (em todas as mensagens dele). O alarme em uma lista vinculada e a sua entrada no histórico mantêm a marca, e a lista a mostra. A exportação para CSV não tem coluna de primeiro alarme.</li>
+    <li>Com <b>Manter os alarmes ao reiniciar</b> a marca sobrevive a um reinício ou a uma nova implantação. Uma regra sem grupo não muda nada. O grupo é definido quando o alarme é ativado: depois de trocar o grupo de uma regra, um alarme já ativo mantém o grupo e a marca que tinha até sair da lista, e o novo grupo vale para os alarmes ativados após a nova implantação. Um alarme de comunicação (<code>&lt;tag&gt;:comm</code>) nunca tem grupo. Ao carregar, só o primeiro alarme de um grupo mantém a marca.</li>
+  </ul>
+  <h3>Detalhes</h3>
+  <p>Um tag com qualidade <code>bad</code> (ou desatualizado: <i>Sem dados</i>) não é avaliado: os seus alarmes mantêm o estado. No lugar, ele ativa um alarme de comunicação, <code>&lt;tag&gt;:comm</code>, com prioridade 2 e o texto "<i>tag</i>: bad quality" ou "<i>tag</i>: no data", normalizado pelo próximo valor que não seja ruim. Um atraso em andamento é cancelado e começa de novo com o próximo valor. A qualidade <code>uncertain</code> é avaliada, com "(uncertain)" no texto do alarme. Após uma nova implantação, o valor atual de cada tag é avaliado na hora.</p>
+  <p>Os alarmes (ativos e histórico, no formato que a lista de alarmes usa) são mantidos ao reiniciar o Node-RED como o último valor de um widget: <b>Manter os alarmes ao reiniciar</b> é <i>Padrão (painel)</i>, que segue a configuração do painel, ou <i>Manter</i> / <i>Não manter</i> para este nó. Um alarme que estava ativo continua ativo após um reinício.</p>
+</script>
+
+<script type="text/html" data-help-name="tessera-history">
+  <p>Grava o valor dos tags ao longo do tempo, sem fio: olha os tags pelo nome, como as <i>regras de alarme</i>. O armazenamento integrado mantém o histórico em disco, no diretório de usuário do Node-RED, e funciona offline.</p>
+  <h3>Tags</h3>
+  <p>Uma linha por tag.</p>
+  <ul>
+    <li><b>Tag</b>: o nome completo de um tag (<code>PLC1/Tank1_Level</code>) ou um prefixo que termina em <code>/*</code> (<code>PLC1/*</code>: todos os tags que começam com <code>PLC1/</code>, também os criados depois de implantar). Um tag que corresponde a duas linhas usa a exata e, se não houver, o prefixo mais longo.</li>
+    <li><b>Modo</b>: <code>change</code> (padrão) grava uma amostra quando o valor muda; <code>periodic</code> grava o valor atual a cada <b>intervalo</b> segundos.</li>
+    <li><b>Banda morta</b> (<code>change</code>): um número só é gravado quando se afasta mais do que isso do último gravado; em branco ou 0 grava todas as mudanças. Um valor que não é um número grava todas as mudanças.</li>
+    <li><b>Intervalo</b> (<code>periodic</code>): segundos, no mínimo 1; em branco = 10.</li>
+    <li><b>Manter</b>: dias de histórico para os tags desta linha; em branco = o <b>Manter</b> do nó. Uma linha pode manter mais ou menos do que o nó.</li>
+    <li><b>Intervalos longos como</b>: como um gráfico de um intervalo longo recebe o tag quando há mais amostras do que pontos: <i>mín. e máx.</i> de cada intervalo (padrão, um pico não se perde), ou uma <i>média</i>, um <i>mínimo</i> ou um <i>máximo</i> por intervalo. Um período ruim ou desatualizado é mantido de qualquer forma. <code>GET /&lt;caminho&gt;/history?agg=</code> pode pedir outra.</li>
+  </ul>
+  <p>Cada amostra é <code>[ts, value, quality]</code>. Um período em que o tag está em <code>bad</code> ou desatualizado (<i>Sem dados</i>) é gravado como uma amostra com essa qualidade (<code>bad</code> ou <code>stale</code>), para que uma tendência possa mostrar a lacuna. Uma linha que o editor marca com borda vermelha é ignorada ao implantar o fluxo, com um aviso.</p>
+  <h3>Armazenamento</h3>
+  <ul>
+    <li><b>Manter</b>: dias de histórico, 30 por padrão, para os tags cuja linha deixa em branco o próprio <b>Manter</b>. <b>Tamanho máximo</b>: MB para toda a pasta do histórico, 500 por padrão; quando ela enche, os dias mais antigos saem primeiro, mas nunca um arquivo do dia UTC atual. Os dois excluem arquivos de dias inteiros, quando o nó inicia e a cada hora. Os nós de histórico compartilham uma pasta: vale o menor <b>Tamanho máximo</b>, e um tag é mantido pelo <b>Manter</b> mais longo dos nós que o gravam. Dois nós de histórico que gravam o mesmo tag escrevem cada amostra duas vezes.</li>
+    <li><b>Guardar em</b>: <code>built-in</code> (padrão), <code>sqlite</code> ou o nome que um pacote de extensão registrou com <code>registerHistoryStore</code>.</li>
+  </ul>
+  <p>O armazenamento integrado grava <code>&lt;userDir&gt;/tessera-history/&lt;id-do-tag&gt;/&lt;AAAA-MM-DD&gt;.jsonl</code>, um <code>[ts, value, quality]</code> por linha, em dias UTC. As amostras são gravadas a cada 5 segundos, ao chegar a 500 e quando o Node-RED para; uma queda brusca perde no máximo esse buffer. Ele não foi pensado para milhares de tags a mais de uma vez por segundo: use <code>sqlite</code> ou um adaptador para isso.</p>
+  <p>O armazenamento <code>sqlite</code> mantém todos os tags em um banco de dados, <code>&lt;userDir&gt;/tessera-history.db</code> (tabela <code>samples(tag, ts, value, quality)</code>, para que outras ferramentas possam consultá-la), com o <code>node:sqlite</code> do próprio Node: precisa do Node.js 22.13 ou posterior (em versões anteriores o nó mostra o erro em vermelho). <b>Manter</b> e <b>Tamanho máximo</b> funcionam como acima, por dias UTC inteiros. Para copiar o histórico já gravado pelo armazenamento integrado, mude o nó para <code>sqlite</code>, implante e execute <code>npx tessera-history-migrate</code> no diretório de usuário do Node-RED (veja o guia do histórico de tags).</p>
+  <h3>Detalhes</h3>
+  <p>Se o armazenamento falhar, o nó mostra o erro no status e mantém as amostras na memória (no máximo 10 000; as mais antigas são descartadas primeiro) até ele voltar a funcionar. Um tag que tem valor quando o nó inicia é gravado na hora.</p>
+</script>

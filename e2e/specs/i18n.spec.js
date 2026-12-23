@@ -228,6 +228,15 @@ for (const [locale, lang] of [
     await expect(sidebar.getByRole('button', { name: dict['Edit layout'] }).first()).toBeVisible();
     await expect(sidebar.getByRole('button', { name: dict['Panel doctor…'] })).toBeVisible();
 
+    // the help of the nodes, one file per set: what the editor got is that file's
+    const fs = require('node:fs');
+    const dir = require('node:path').join(__dirname, '../../nodes');
+    for (const set of fs.readdirSync(dir).filter((x) => x.endsWith('.html'))) {
+      const own = fs.readFileSync(`${dir}/locales/${lang}/${set}`, 'utf8');
+      for (const [, type, intro] of own.matchAll(/data-help-name="([\w-]+)">\s*(<p>[^]*?<\/p>)/g))
+        expect(await page.evaluate((x) => RED.nodes.getNodeHelp(x), type), type).toContain(intro);
+    }
+
     const saved = {};
     const english = Object.keys(dict).filter((k) => dict[k] !== k);
     // the dialogs that build most: lists with options and a table of signals, plus the rows every widget shares

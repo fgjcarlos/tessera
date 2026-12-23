@@ -1,0 +1,177 @@
+<script type="text/html" data-help-name="tessera-schedule">
+  <p>Turnos, paradas programadas y festivos: un calendario semanal en la zona horaria del nodo. En cada cambio envía el fin del tramo que termina y el inicio del que empieza, y mantiene el tramo activo en un tag.</p>
+  <h3>Tramos</h3>
+  <ul>
+    <li><b>Tramos semanales</b>: un nombre, los días de la semana en que empieza, un inicio y un fin (<code>HH:MM</code>, <code>24:00</code> = medianoche). Un fin anterior al inicio pasa al día siguiente: <code>22:00 – 06:00</code> el viernes termina el sábado a las 06:00. Los tramos no pueden solaparse; el que lo hace se ignora con un aviso.</li>
+    <li><b>Excepciones</b>: un día o un intervalo de días, si quieres con inicio y fin (se aplican a cada día), y un nombre. Durante ese tiempo sustituye los tramos semanales: con nombre es ese tramo (<i>Parada programada</i>) y sin nombre no hay tramo (un festivo). <i>Cada año</i> escribe las fechas sin el año (<code>12-25</code>, o <code>12-31</code> – <code>01-01</code> para cruzar el año) y la excepción se aplica todos los años; <code>02-29</code>, solo en los bisiestos.</li>
+    <li><b>Zona horaria</b>: un nombre IANA como <code>Europe/Madrid</code>; vacío = la zona del servidor de Node-RED. Los tramos siguen el reloj local en los cambios de hora (esa noche, un turno de noche dura una hora más o menos); un inicio que cae en la hora que se salta empieza cuando el reloj avanza.</li>
+  </ul>
+  <h3>Salidas</h3>
+  <dl class="message-properties">
+    <dt>payload <span class="property-type">object</span></dt>
+    <dd><code>{ event, slot, from, to }</code>: <code>event</code> es <code>start</code> o <code>end</code>, <code>slot</code> su nombre, y <code>from</code> y <code>to</code> los extremos del tramo en ISO 8601 con el desfase de la zona (<code>2026-12-14T06:00:00+01:00</code>), <code>null</code> si no se encuentra ningún cambio.</dd>
+    <dt>topic <span class="property-type">string</span></dt>
+    <dd>El nombre del tramo.</dd>
+  </dl>
+  <p>Al pasar de un tramo al siguiente envía <code>end</code> y después <code>start</code>; al quedarse sin tramo envía solo <code>end</code>. Cuando arranca el flujo (al desplegar o reiniciar) envía el <code>start</code> del tramo actual con su <code>from</code> real, y nada si no hay ningún tramo activo.</p>
+  <h3>Tag</h3>
+  <p>Con un nombre en <b>Tag</b> (<code>Plant/Shift</code>) el nodo mantiene en él el nombre del tramo activo, <code>null</code> si no hay ninguno: vincúlale un texto o una línea de tiempo de estados. Un nodo eliminado o desactivado deja el tag sin actualizar (<i>Sin datos</i>).</p>
+</script>
+
+<script type="text/html" data-help-name="tessera-table">
+  <p>Una tabla de filas: lotes, registros, órdenes, alarmas.</p>
+  <h3>Entradas</h3>
+  <dl class="message-properties">
+    <dt>payload <span class="property-type">array | object</span></dt>
+    <dd>Filas como objetos. En el modo <i>sustituir</i> reemplazan la tabla; en el modo <i>añadir</i> se suman (un solo objeto añade una fila). <code>[]</code> la vacía.</dd>
+    <dt class="optional">ui <span class="property-type">object</span></dt>
+    <dd><code>{ mode: 'append' }</code> para este mensaje y los siguientes, <code>{ columns: [...] }</code>, <code>{ actions: [...] }</code> (las acciones de fila, depuradas como las del diálogo), <code>{ label }</code>…</dd>
+    <dt class="optional">ui.readOnly <span class="property-type">boolean</span></dt>
+    <dd><code>msg.ui = { readOnly: true }</code> deja la tabla en solo lectura (sin editar, acciones, añadir ni eliminar: el servidor lo rechaza y los navegadores ocultan los botones) y <code>false</code> la devuelve; cualquier otra cosa se ignora. Con <code>msg._client.id</code> cambia solo ese navegador (y se olvida cuando se vuelve a conectar).</dd>
+    <dt class="optional">edit <span class="property-type">string | object</span></dt>
+    <dd>Responde a una edición que está esperando (<i>Una edición espera a que el flujo la confirme</i>): <code>'confirm'</code> la guarda y <code>'reject'</code> la deshace. Como objeto, <code>{ action: 'confirm' | 'reject', row, column, reason }</code>; <code>row</code> y <code>column</code> toman por defecto los de <code>msg.payload</code>, así que un flujo puede responder con el mensaje que envió la tabla poniendo solo <code>msg.edit</code>. <code>reason</code> se muestra a la persona que editó. En una tabla con una columna editable, un mensaje cuyo <code>msg.edit</code> es una de estas respuestas no lleva filas; cualquier otro <code>msg.edit</code> (<code>'saved'</code>, <code>'pending'</code>…) se ignora y el payload son datos, como siempre.</dd>
+  </dl>
+  <h3>Salidas</h3>
+  <dl class="message-properties">
+    <dt>payload <span class="property-type">object</span></dt>
+    <dd>La fila que ha pulsado el usuario (o elegido con Intro).</dd>
+    <dt>payload <span class="property-type">object</span> (edición)</dt>
+    <dd><code>{ row, column, value }</code> cuando se edita una celda: <code>row</code> es el valor de la columna <i>Clave de la fila</i> (sin ella, el índice de la fila) y <code>value</code> lleva su tipo (un número en una columna numérica). <code>msg.edit</code> es <code>'pending'</code> (espera tu respuesta), <code>'saved'</code> o <code>'expired'</code> (no respondiste dentro de <i>Desistir tras</i>: el mismo mensaje que el de <code>'pending'</code>; la edición se descarta y un <code>'confirm'</code> posterior se ignora).</dd>
+    <dt>payload <span class="property-type">object</span> (acción)</dt>
+    <dd><code>{ action, row }</code> cuando se usa un botón de acción de una fila: <code>action</code> es el <i>nombre</i> de la acción y <code>row</code> el valor de la columna <i>Clave de la fila</i> (sin ella, el índice de la fila). <code>msg.action</code> lleva también el nombre, para encaminar con un nodo switch. Los datos de la fila no se envían: búscalos por su clave.</dd>
+    <dt>payload <span class="property-type">object</span> (añadir, eliminar)</dt>
+    <dd><code>{ op: 'add', row }</code> con los valores de la fila nueva (una entrada por cada columna editable, <code>null</code> si se dejó en blanco), o <code>{ op: 'delete', row }</code> donde <code>row</code> es el valor de la columna <i>Clave de la fila</i> (sin ella, el índice). <code>msg.op</code> lleva <code>'add'</code> o <code>'delete'</code>, para encaminar con él. La tabla no cambia por sí sola: devuelve las filas nuevas (el flujo manda sobre los datos).</dd>
+    <dt>payload <span class="property-type">object</span> (exportación)</dt>
+    <dd><code>{ widget, what: 'table', count, ts }</code> cuando se usa el botón de descarga: el id del nodo, el tipo de widget, el número de filas escritas y la hora del servidor. <code>topic</code> es el topic del nodo.</dd>
+    <dt>_client <span class="property-type">object</span></dt><dd><code>{ id }</code> del navegador.</dd>
+  </dl>
+  <h3>Detalles</h3>
+  <p>Columnas: la <b>clave</b> es la propiedad de la fila (<code>motor.temp</code> lee valores anidados) y el <b>formato</b> es texto, número, fecha (timestamps o textos ISO) o píldora (verde para ok/running/done, ámbar para warning/idle/pending, rojo para error/fault/stopped). Pulsa una cabecera para ordenar; el cuadro de búsqueda filtra en todas las columnas. Solo se dibujan las filas visibles, así que miles de filas siguen yendo rápido. El servidor guarda como mucho <i>Máx. de filas</i>.</p>
+  <p>Con <i>Permitir exportar a CSV</i> activado (por defecto) la cabecera tiene un botón de descarga: guarda las filas como se ven —con la búsqueda, el orden y las columnas actuales— en un archivo CSV (UTF-8 con BOM, separado por comas, comillas según RFC 4180) y el nodo envía el evento de exportación. Nada va al servidor: el archivo se crea en el navegador.</p>
+  <p><b>Edición.</b> Marca <i>editable</i> en una columna para que se puedan cambiar sus celdas (con un clic, o llegando con Tab y pulsando Intro; Intro guarda, Esc cancela, Tab guarda y pasa a la siguiente). Una columna tiene un tipo (texto, número, lista, fecha) y, según el tipo, mín. y máx., un patrón (una expresión regular que debe cumplir el valor entero) u opciones (separadas por comas). El navegador comprueba el valor y el servidor lo comprueba otra vez: un valor no válido nunca llega al flujo. Con <i>Una edición espera a que el flujo la confirme</i> la celda queda pendiente hasta que envías <code>msg.edit</code> (consulta Entradas); sin ella el valor se guarda al momento y el flujo solo recibe la edición. Una edición pendiente sin respuesta en los segundos de <i>Desistir tras</i> (60 en una tabla nueva, 0 = nunca; una tabla anterior a la opción sigue esperando siempre) se descarta: la celda vuelve a su valor, no se guarda nada, quien editó ve <i>El flujo no ha respondido</i> y el flujo recibe otra vez la edición con <code>msg.edit = 'expired'</code>; un <code>msg.edit</code> tardío se ignora. Un navegador que se desconecta conserva hasta entonces sus ediciones pendientes, y al conectarse de nuevo sabe cuáles tiene todavía el servidor (tras un reinicio o un despliegue ninguna, y sus celdas vuelven a estar libres). Mientras hay ediciones esperando, el estado del nodo muestra <i>N edits waiting</i>, en amarillo cerca del límite de 1000. Un valor guardado sustituye la fila en el servidor y en todos los navegadores. <i>Roles que pueden editar</i> (separados por comas) limita quién puede editar, como <i>Roles que pueden aplazar</i> del nodo de reglas de alarma. La exportación a CSV incluye las ediciones aún pendientes.</p>
+  <p><b>Acciones de fila.</b> Cada acción añade un botón a todas las filas, en una última columna: un <b>nombre</b> (lo que recibe el flujo), una <b>etiqueta</b> (la ayuda emergente y el nombre para lectores de pantalla), un <b>icono</b> de Lucide, un <b>color</b> (neutro, acento, correcto, aviso o peligro) y un <b>texto de confirmación</b> opcional: el botón se convierte entonces, en la propia fila, en el texto con <i>Sí</i> y <i>No</i> (Esc es No; el foco empieza en No). Un clic envía <code>{ action, row }</code> a la salida; no se guarda nada y el flujo cambia los datos si hace falta. Los datos de una fila dicen qué botones muestra: <code>_actions: { restart: 'hidden', stop: 'disabled' }</code> (cualquier otro valor, o ninguna entrada, deja el botón disponible); el servidor rechaza una acción que su fila oculta o desactiva, una acción desconocida y una fila desconocida. <i>Roles que pueden editar</i> limita también quién usa los botones; un navegador sin permiso no los ve. Si llegan filas nuevas con una confirmación abierta, se cierra. <code>_actions</code> no es una columna y no está en el CSV.</p>
+  <p><b>Añadir y eliminar filas.</b> <i>Añadir filas</i> pone un botón en la cabecera (su texto es <i>Texto de añadir</i>) que abre al pie una fila en blanco con un editor por cada columna editable, comprobada como una edición (el servidor vuelve a comprobarla); Intro guarda, Esc cancela, y se rechaza una fila sin ningún valor. <i>Eliminar filas</i> añade un botón de eliminar a la columna de acciones, con la confirmación <i>Sí</i> / <i>No</i> en la fila; una fila lo oculta o lo desactiva con <code>_actions: { delete: 'hidden' | 'disabled' }</code> (sustituye a una acción configurada con el nombre <code>delete</code>). Las dos solo envían <code>{ op, row }</code> a la salida: los datos los cambias tú. <i>Roles que pueden editar</i> limita las dos, y <i>Solo lectura</i> (o <code>msg.ui.readOnly</code>) desactiva toda edición, acción, alta y eliminación: los botones desaparecen y el servidor las rechaza, diciendo el motivo al navegador.</p>
+</script>
+
+<script type="text/html" data-help-name="tessera-alarms">
+  <p>Las alarmas activas de una máquina o una línea, por reconocer, con el historial de las resueltas.</p>
+  <h3>Entradas</h3>
+  <dl class="message-properties">
+    <dt>payload <span class="property-type">object | array</span></dt>
+    <dd>
+      <code>{ id, severity, text, time }</code> activa una alarma, o actualiza el texto y la gravedad de una que está activa. La gravedad es <i>critical</i>, <i>major</i> (por defecto), <i>minor</i> o <i>info</i>; time es un timestamp o una fecha ISO (por defecto, ahora).<br> <code>{ id, active: false }</code> la resuelve. <code>{ id, ack: true }</code> la reconoce desde el flujo (sin salida). Una lista aplica varias a la vez.
+    </dd>
+    <dt class="optional">reset <span class="property-type">boolean</span></dt>
+    <dd><code>true</code> vacía la lista y el historial.</dd>
+  </dl>
+  <h3>Salidas</h3>
+  <dl class="message-properties">
+    <dt>payload <span class="property-type">object</span></dt>
+    <dd>Cada alarma reconocida en el panel (<b>Reconocer</b> o <b>Reconocer todas</b>, un mensaje por alarma): <code>{ id, severity, text, time, ack, ackTime, ackUser, cleared, clearTime }</code>; <code>ackUser</code> es el nombre del usuario del panel que la reconoció (<code>null</code> sin inicio de sesión).</dd>
+    <dt>payload <span class="property-type">object</span> (exportación)</dt>
+    <dd><code>{ widget, what: 'alarms', count, ts }</code> cuando se usa el botón de descarga: el id del nodo, el tipo de widget, el número de alarmas escritas y la hora del servidor. <code>topic</code> es el topic del nodo.</dd>
+    <dt>_client <span class="property-type">object</span></dt><dd><code>{ id }</code> del navegador.</dd>
+  </dl>
+  <h3>Detalles</h3>
+  <p><b>Origen</b> vincula la lista a un nodo de <i>reglas de alarma</i>. La lista muestra entonces las alarmas activas de ese nodo y las últimas de su historial, hasta <i>Historial</i> (el nodo guarda el <i>Historial</i> mayor de sus listas, 1000 como mucho); <b>Reconocer</b> y <b>Reconocer todas</b> van al nodo de reglas, que actualiza todas las listas vinculadas y envía el reconocimiento por su propia salida, y <b>los mensajes del flujo (<code>payload</code>, <code>reset</code>) se ignoran</b>. Sin origen (por defecto) el flujo alimenta la lista como se describe arriba. Varias listas pueden compartir un origen.</p>
+  <p>Una alarma que se resuelve antes de que alguien la reconozca sigue en la lista, marcada como <i>Resuelta</i>, hasta que se reconoce; entonces pasa al historial (se guardan las últimas, según <i>Historial</i>). Activar otra vez una alarma resuelta empieza una nueva aparición. Las alarmas sin reconocer van primero; las críticas parpadean hasta que se reconocen.</p>
+  <p>Con <i>Permitir exportar a CSV</i> activado (por defecto) la cabecera tiene un botón de descarga: guarda las alarmas como se ven —la pestaña actual (activas o historial) en el orden actual— en un archivo CSV (UTF-8 con BOM, separado por comas, comillas según RFC 4180; horas en ISO 8601 UTC), con las entradas de aplazamiento y escalado del historial en las últimas columnas (<code>ackUser, kind, user, reason, until, level, elapsed</code>), y el nodo envía el evento de exportación. Nada va al servidor: el archivo se crea en el navegador.</p>
+</script>
+
+<script type="text/html" data-help-name="tessera-alarm-rules">
+  <p>Activa y resuelve alarmas a partir del valor de un tag, con un límite, una banda muerta y un retardo. No necesita cables: las reglas miran los tags por su nombre.</p>
+  <h3>Reglas</h3>
+  <p>Una fila por alarma. Un tag puede tener varias filas.</p>
+  <ul>
+    <li><b>Tag</b>: el nombre completo del tag, <code>&lt;nombre del nodo de tags&gt;/&lt;clave&gt;</code>, p. ej. <code>PLC1/Tank1_Level</code>.</li>
+    <li><b>Cuando</b>: <code>true</code>, <code>false</code>, <code>&gt;</code>, <code>&lt;</code>, <code>&gt;=</code> o <code>&lt;=</code>. <code>true</code> / <code>false</code> equivalen a <code>true</code> o <code>1</code>, y a <code>false</code> o <code>0</code>; una comparación necesita un número (se acepta un texto numérico). Un valor que no es ni una cosa ni otra no se evalúa.</li>
+    <li><b>Límite</b>: un número, para las comparaciones (en blanco solo con <code>true</code> / <code>false</code>).</li>
+    <li><b>Banda muerta</b>: una vez activada, el valor tiene que volver más allá de <code>límite &minus; banda muerta</code> (con <code>&gt;</code>, <code>&gt;=</code>) o de <code>límite + banda muerta</code> (con <code>&lt;</code>, <code>&lt;=</code>) para que se resuelva, de modo que un valor que ronda el límite no activa y resuelve la alarma sin parar. Número &ge; 0, 0 por defecto.</li>
+    <li><b>Retardo de activación</b>: segundos que la condición debe cumplirse antes de activar la alarma; <code>0</code> (por defecto) es al momento. Si deja de cumplirse antes, no se activa nada.</li>
+    <li><b>Prioridad</b>: 1 Crítica, 2 Alta (por defecto), 3 Baja, 4 Info. Se convierte en la gravedad <code>critical</code>, <code>major</code>, <code>minor</code> o <code>info</code>.</li>
+    <li><b>Texto</b>: el texto de la alarma. Por defecto: <code>&lt;tag&gt; &lt;cuando&gt; &lt;límite&gt;</code>.</li>
+    <li><b>Grupo de primera alarma</b>: texto libre, sin espacios en los extremos; vacío (por defecto) es ningún grupo. Las reglas con el mismo texto forman un grupo, p. ej. todas las alarmas de una caldera: consulta más abajo Primera alarma.</li>
+    <li><b>Ajustable</b>: el límite, el retardo de activación y si la regla está activa se pueden cambiar en marcha por la entrada: consulta más abajo Ajustar en marcha. Desactivado por defecto.</li>
+    <li><b>Solo mientras</b> (opcional, las que quieras): una condición sobre otro tag, con su propio <b>Cuando</b>, su <b>Límite</b> y un retardo en segundos (<b>durante s</b>, 0 por defecto). La alarma se activa solo mientras se cumplen todas las condiciones, cada una durante su retardo, p. ej. una presión baja solo mientras <code>PLC1/P101_Run</code> lleva 30 s en <code>true</code>. Una condición que deja de cumplirse resuelve la alarma; una condición cuyo tag tiene mala calidad o está sin actualizar (o aún no tiene valor) ni la activa ni la resuelve. El retardo de la regla cuenta desde que se cumplen las condiciones.</li>
+  </ul>
+  <p>El id de la regla es <code>&lt;tag&gt;:&lt;cuando&gt;&lt;límite&gt;</code>, p. ej. <code>PLC1/Tank1_Level:&gt;90</code> (solo <code>PLC1/P101_Run:true</code> en una regla <code>true</code> / <code>false</code>). Es el mismo tras cada despliegue; no se permiten dos filas con el mismo id. Una fila que el editor marca con borde rojo (sin tag, comparación desconocida, límite que no es un número, banda muerta o retardo menor que 0, prioridad fuera de 1&ndash;4, o lo mismo en una de sus condiciones) se ignora al desplegar el flujo, con un aviso, y deja el nodo como no válido.</p>
+  <h3>Entrada</h3>
+  <dl class="message-properties">
+    <dt>payload <span class="property-type">object</span></dt>
+    <dd><code>{ rule, limit?, onDelay?, enabled? }</code> cambia en marcha una regla <b>ajustable</b>, consulta más abajo.</dd>
+  </dl>
+  <h3>Salidas</h3>
+  <dl class="message-properties">
+    <dt>payload <span class="property-type">object</span></dt>
+    <dd><code>{ tag, rule, state, priority, severity, text, value, quality, ts, user }</code>, un mensaje cada vez que cambia una alarma:
+      <ul>
+        <li><code>state</code>: <code>'raised'</code>, <code>'cleared'</code>, <code>'acknowledged'</code>, <code>'shelved'</code>, <code>'unshelved'</code>, <code>'escalated'</code> o <code>'adjusted'</code></li>
+        <li><code>rule</code>: el id de la regla</li>
+        <li><code>value</code> y <code>quality</code>: el valor y la calidad del tag que lo decidieron (los dos <code>null</code> en un reconocimiento)</li>
+        <li><code>ts</code>: la hora en ms; <code>user</code>: quién la reconoció, aplazó o reactivó (el nombre del usuario del panel; <code>null</code> sin inicio de sesión, cuando vence el plazo y en los demás estados)</li>
+        <li>una regla con grupo de primera alarma añade <code>group</code>, y <code>firstOut: true</code> cuando su alarma es la primera del grupo (consulta Primera alarma)</li>
+        <li>en <code>'shelved'</code> y <code>'unshelved'</code> (las dos con <code>value</code> y <code>quality</code> a <code>null</code>) el payload lleva también <code>user</code> (el nombre del usuario, o <code>null</code>), <code>reason</code> y <code>until</code> (cuándo termina el aplazamiento, en ms). Una reactivación lleva el motivo <code>'manual'</code> (desde la lista), <code>'expired'</code> (venció el plazo, sin usuario) o <code>'cleared'</code> (la alarma se resolvió mientras estaba aplazada, sin usuario)</li>
+      </ul>
+    </dd>
+    <dt>topic <span class="property-type">string</span></dt>
+    <dd>El <b>Topic</b> del nodo, o el nombre del tag si está vacío.</dd>
+  </dl>
+  <h3>Ajustar en marcha</h3>
+  <p>El límite, el retardo de activación y si una regla está activa se pueden cambiar sin desplegar, p. ej. por un operador desde un campo numérico del panel, conectado (a través de un nodo change o function) a la entrada de este nodo. Solo lo aceptan las reglas marcadas como <b>Ajustable</b>.</p>
+  <ul>
+    <li><code>msg.payload = { rule: 'PLC1/Tank1_Level:&gt;90', limit: 85 }</code>: <code>rule</code> es el id de la regla, con cualquiera de <code>limit</code> (un número, solo en una comparación), <code>onDelay</code> (segundos &ge; 0) y <code>enabled</code> (<code>true</code> / <code>false</code>). Una petición no válida (regla desconocida, regla no ajustable, un valor no válido) no cambia nada y se notifica como un error que puede tratar un nodo catch.</li>
+    <li>El id de la regla no cambia: conserva el límite del editor. Una lista de alarmas vinculada a este nodo muestra la condición de cada regla en lugar de su id, con el límite actual si la regla es ajustable, también en una alarma que ya está activa; lo mismo hace el texto por defecto. Un texto tuyo queda como lo escribiste.</li>
+    <li>El tag se evalúa otra vez al momento con los valores nuevos, con la banda muerta si la alarma está activa. Un retardo en curso empieza de nuevo. <code>enabled: false</code> resuelve la alarma si está activa y deja de evaluar la regla hasta <code>enabled: true</code>.</li>
+    <li>Cada petición envía un mensaje con <code>state: 'adjusted'</code> y los valores actuales de <code>limit</code>, <code>onDelay</code> y <code>enabled</code>, además de <code>user</code> si vino de un widget del panel (<code>msg._client</code>). Una petición solo con <code>rule</code> no cambia nada y se limita a enviar los valores actuales, p. ej. para mostrarlos en el campo cuando arranca el panel.</li>
+    <li>Con <b>Conservar las alarmas al reiniciar</b> los valores se mantienen tras un reinicio o un nuevo despliegue (en el contexto de Node-RED, así que para un reinicio hace falta un almacén de contexto en archivo). Se descartan cuando la regla deja de ser ajustable o cambia su id (otro tag, comparación o límite en el editor).</li>
+  </ul>
+  <h3>Aplazar</h3>
+  <p>Un operador puede aplazar una alarma activa desde una lista de alarmas cuyo <b>Origen</b> sea este nodo: son obligatorios una duración (15 min, 1 h, 4 h u 8 h) y un motivo. Una alarma aplazada se muestra como tal en la lista, no suena en un <i>tessera-audio</i> vinculado a este nodo ni cuenta como sin reconocer; aplazarla no la reconoce. Se reactiva desde la lista, cuando vence el plazo (también tras un reinicio, si las alarmas se conservan) o cuando la alarma se resuelve. Cada aplazamiento y cada reactivación se envían a la salida y aparecen en el historial de la lista.</p>
+  <ul>
+    <li><b>Roles que pueden aplazar</b>: una lista separada por comas; solo pueden aplazar y reactivar los usuarios con uno de esos roles (consulta <i>Usuarios y roles</i>). Vacío: cualquiera que vea la página de la lista. Una lista que no nombra ningún rol (p. ej. <code>, ,</code>) significa nadie. Lo comprueba el servidor, muestre lo que muestre el navegador.</li>
+    <li><b>Aplazar como máx.</b>: horas, 8 por defecto. La lista ofrece solo las duraciones hasta ese máximo, y una petición más larga se rechaza. 0 desactiva los aplazamientos.</li>
+  </ul>
+  <h3>Escalado</h3>
+  <p>Una alarma que sigue sin reconocer puede escalar, por prioridad, hasta en 3 niveles: <b>Escalar tras</b> recibe los minutos desde que se activó la alarma, p. ej. <code>5, 15, 30</code> para la prioridad 1 (se admite una fracción como <code>0.5</code>). Vacío: esa prioridad no se escala. Los niveles deben ser positivos y estrictamente crecientes; una lista no válida se ignora con un aviso, y el editor la marca.</p>
+  <ul>
+    <li>El tiempo cuenta mientras la alarma está activa (no resuelta), sin reconocer y sin aplazar. Reconocerla o que se resuelva detiene el escalado; aplazarla lo pausa y reactivarla lo reanuda con el tiempo ya contado. Si la alarma se activa de nuevo, empieza en 0.</li>
+    <li>Cada nivel envía un mensaje con <code>state: 'escalated'</code>, los campos habituales, <code>level</code> (1&ndash;3) y <code>elapsed</code> (minutos sin reconocer, sin contar el tiempo aplazado), para correo, SMS y similares. <code>value</code> y <code>quality</code> son <code>null</code>.</li>
+    <li>Una lista de alarmas vinculada muestra el nivel alcanzado (<i>Nivel 2</i>) y su historial tiene una entrada <i>Escalada</i> por nivel. El widget de audio no se ve afectado. Una lista alimentada por el flujo no escala.</li>
+    <li>Con <b>Conservar las alarmas al reiniciar</b> el nivel y el tiempo contado sobreviven a un reinicio o a un nuevo despliegue, y los temporizadores vuelven a arrancar. Los niveles que pasaron mientras Node-RED estaba parado no se envían uno a uno: al arrancar el nodo se envía solo el más alto alcanzado, una vez.</li>
+  </ul>
+  <h3>Primera alarma</h3>
+  <p>En una cascada de alarmas, la primera suele ser la causa. Da a las reglas de un proceso o una máquina el mismo <b>Grupo de primera alarma</b> y la que se active primero en una ráfaga queda marcada como <i>primera</i> hasta que el grupo se resuelva.</p>
+  <ul>
+    <li>Una alarma es la primera cuando se activa sin que haya en la lista ninguna otra de su grupo: todas las demás están resueltas y reconocidas, o no hay ninguna. Las siguientes de la misma ráfaga no lo son. Aplazarla no lo cambia. Si dos alarmas se activan en la misma evaluación (dos reglas de un tag), vale la primera regla de la tabla.</li>
+    <li>La marca termina sola cuando todas las alarmas del grupo están resueltas y reconocidas; la siguiente activación empieza otra ráfaga. No hay reinicio manual.</li>
+    <li>La salida de una alarma con grupo lleva <code>group</code>, y <code>firstOut: true</code> si es la primera (en todos sus mensajes). La alarma en una lista vinculada y su entrada en el historial conservan la marca, y la lista la muestra. La exportación a CSV no tiene columna de primera alarma.</li>
+    <li>Con <b>Conservar las alarmas al reiniciar</b> la marca sobrevive a un reinicio o a un nuevo despliegue. Una regla sin grupo no cambia nada. El grupo se fija al activarse la alarma: tras cambiar el grupo de una regla, una alarma ya activa conserva el grupo y la marca que tenía hasta que sale de la lista, y el grupo nuevo se aplica a las alarmas que se activen tras el nuevo despliegue. Una alarma de comunicación (<code>&lt;tag&gt;:comm</code>) nunca tiene grupo. Al cargar, solo la primera alarma de un grupo conserva la marca.</li>
+  </ul>
+  <h3>Detalles</h3>
+  <p>Un tag con calidad <code>bad</code> (o sin actualizar: <i>Sin datos</i>) no se evalúa: sus alarmas mantienen su estado. En su lugar activa una alarma de comunicación, <code>&lt;tag&gt;:comm</code>, de prioridad 2 y con el texto "<i>tag</i>: bad quality" o "<i>tag</i>: no data", que se resuelve con el siguiente valor que no sea malo. Un retardo en curso se cancela y empieza de nuevo con el siguiente valor. La calidad <code>uncertain</code> sí se evalúa, con "(uncertain)" en el texto de la alarma. Tras un nuevo despliegue se evalúa al momento el valor actual de cada tag.</p>
+  <p>Las alarmas (activas e historial, con la forma que usa la lista de alarmas) se conservan tras reiniciar Node-RED como el último valor de un widget: <b>Conservar las alarmas al reiniciar</b> es <i>Por defecto (panel)</i>, que sigue el ajuste del panel, o <i>Conservar</i> / <i>No conservar</i> para este nodo. Una alarma que estaba activa sigue activa tras un reinicio.</p>
+</script>
+
+<script type="text/html" data-help-name="tessera-history">
+  <p>Registra el valor de los tags a lo largo del tiempo, sin cables: mira los tags por su nombre, como las <i>reglas de alarma</i>. El almacén integrado guarda el historial en disco, en el directorio de usuario de Node-RED, y funciona sin conexión.</p>
+  <h3>Tags</h3>
+  <p>Una fila por tag.</p>
+  <ul>
+    <li><b>Tag</b>: el nombre completo de un tag (<code>PLC1/Tank1_Level</code>) o un prefijo que termina en <code>/*</code> (<code>PLC1/*</code>: todos los tags que empiezan por <code>PLC1/</code>, también los creados después de desplegar). Un tag que encaja en dos filas usa la exacta y, si no, el prefijo más largo.</li>
+    <li><b>Modo</b>: <code>change</code> (por defecto) registra una muestra cuando cambia el valor; <code>periodic</code> registra el valor actual cada <b>intervalo</b> segundos.</li>
+    <li><b>Banda muerta</b> (<code>change</code>): un número se registra solo cuando se aleja más que esto del último registrado; en blanco o 0 registra todos los cambios. Un valor que no es un número registra todos los cambios.</li>
+    <li><b>Intervalo</b> (<code>periodic</code>): segundos, 1 como mínimo; en blanco = 10.</li>
+    <li><b>Conservar</b>: días de historial para los tags de esta fila; en blanco = el <b>Conservar</b> del nodo. Una fila puede conservar más o menos que el nodo.</li>
+    <li><b>Intervalos largos como</b>: cómo recibe el tag una gráfica de un intervalo largo cuando hay más muestras que puntos: <i>mín. y máx.</i> de cada intervalo (por defecto, un pico no se pierde), o una <i>media</i>, un <i>mínimo</i> o un <i>máximo</i> por intervalo. Un periodo malo o sin actualizar se conserva en cualquier caso. <code>GET /&lt;ruta&gt;/history?agg=</code> puede pedir otra.</li>
+  </ul>
+  <p>Cada muestra es <code>[ts, value, quality]</code>. Un periodo en que el tag está en <code>bad</code> o sin actualizar (<i>Sin datos</i>) se registra como una muestra con esa calidad (<code>bad</code> o <code>stale</code>), para que una tendencia pueda mostrar el hueco. Una fila que el editor marca con borde rojo se ignora al desplegar el flujo, con un aviso.</p>
+  <h3>Almacenamiento</h3>
+  <ul>
+    <li><b>Conservar</b>: días de historial, 30 por defecto, para los tags cuya fila deja en blanco su propio <b>Conservar</b>. <b>Tamaño máximo</b>: MB para toda la carpeta del historial, 500 por defecto; cuando se llena se van primero los días más antiguos, pero nunca un archivo del día UTC actual. Los dos eliminan archivos de días enteros, al arrancar el nodo y cada hora. Los nodos de historial comparten una carpeta: vale el <b>Tamaño máximo</b> más pequeño, y un tag se guarda durante el <b>Conservar</b> más largo de los nodos que lo registran. Dos nodos de historial que registran el mismo tag escriben cada muestra dos veces.</li>
+    <li><b>Almacén</b>: <code>built-in</code> (por defecto), <code>sqlite</code> o el nombre que un paquete de extensión registró con <code>registerHistoryStore</code>.</li>
+  </ul>
+  <p>El almacén integrado escribe <code>&lt;userDir&gt;/tessera-history/&lt;id-del-tag&gt;/&lt;AAAA-MM-DD&gt;.jsonl</code>, un <code>[ts, value, quality]</code> por línea, en días UTC. Las muestras se escriben cada 5 segundos, al llegar a 500 y cuando se para Node-RED; una caída brusca pierde como mucho lo que hay en ese búfer. No está pensado para miles de tags a más de una vez por segundo: usa <code>sqlite</code> o un adaptador para eso.</p>
+  <p>El almacén <code>sqlite</code> guarda todos los tags en una base de datos, <code>&lt;userDir&gt;/tessera-history.db</code> (tabla <code>samples(tag, ts, value, quality)</code>, así que otras herramientas pueden consultarla), con el <code>node:sqlite</code> del propio Node: necesita Node.js 22.13 o posterior (en versiones anteriores el nodo muestra el error en rojo). <b>Conservar</b> y <b>Tamaño máximo</b> funcionan como arriba, por días UTC enteros. Para copiar el historial que ya escribió el almacén integrado, cambia el nodo a <code>sqlite</code>, despliega y ejecuta <code>npx tessera-history-migrate</code> en el directorio de usuario de Node-RED (consulta la guía del historial de tags).</p>
+  <h3>Detalles</h3>
+  <p>Si falla el almacén, el nodo muestra el error en su estado y guarda las muestras en memoria (10 000 como mucho; se descartan primero las más antiguas) hasta que vuelva a funcionar. Un tag que tiene valor cuando arranca el nodo se registra al momento.</p>
+</script>

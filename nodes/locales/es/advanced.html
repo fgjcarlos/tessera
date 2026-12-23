@@ -1,0 +1,27 @@
+<script type="text/html" data-help-name="tessera-template">
+  <p>Tu propio componente, escrito en HTML, CSS y JavaScript o como componente Svelte, con el tema del panel. Para todo lo que no cubren los widgets incluidos.</p>
+  <p>La plantilla se dibuja en un <b>Shadow DOM</b>: sus estilos no salen a la página ni los de la página entran en ella. Los tokens del tema se heredan, así que <code>var(--accent)</code>, <code>var(--surface-2)</code>, <code>var(--fg)</code>, <code>var(--muted)</code>, <code>var(--line)</code>, <code>var(--ok)</code>, <code>var(--warn)</code>, <code>var(--alarm)</code>… siguen los temas oscuro y claro.</p>
+  <h3>Svelte</h3>
+  <p>Con <b>Formato: Svelte</b>, la plantilla es un componente de Svelte 5 (runes). Recibe <code>w</code> (<code>w.props</code>, y <code>w.state</code>: el último mensaje, <code>{ payload, topic }</code>) y <code>send(payload)</code> como props: <code>let { w, send } = $props();</code>. Se compila en el navegador; las páginas con una plantilla Svelte descargan el compilador y el runtime una vez (unos 265 KB comprimidos).</p>
+  <h3>Script (formato HTML)</h3>
+  <p>El <code>&lt;script&gt;</code> se ejecuta una vez cuando se muestra la plantilla (se admite <code>await</code> en el nivel superior), con:</p>
+  <dl class="message-properties">
+    <dt>root</dt><dd>la raíz del shadow DOM: <code>root.querySelector('.value')</code>.</dd>
+    <dt>on(event, fn)</dt><dd><code>'message'</code>: <code>fn({ payload, topic })</code> con cada mensaje, y una vez al empezar con el último guardado. <code>'props'</code>: <code>fn(props)</code> cuando <code>msg.ui</code> las cambia. <code>'destroy'</code>: para limpiar temporizadores y listeners.</dd>
+    <dt>send(payload)</dt><dd>envía <code>msg.payload</code> por la salida del nodo.</dd>
+    <dt>w</dt><dd><code>w.props</code> y <code>w.state</code> (el último mensaje guardado).</dd>
+  </dl>
+  <p>Los errores se muestran en el recuadro, con la línea. El script se ejecuta en los navegadores que abren el panel, con los privilegios del panel, igual que un nodo <i>function</i> se ejecuta con los de Node-RED: solo deberían escribir plantillas los autores de los flujos.</p>
+  <h3>Entradas</h3>
+  <dl class="message-properties">
+    <dt>payload <span class="property-type">any</span></dt>
+    <dd>Se guarda (con <code>msg.topic</code>) y se pasa a las funciones de <code>on('message')</code>. Los navegadores nuevos reciben el último.</dd>
+    <dt class="optional">ui <span class="property-type">object</span></dt>
+    <dd>Cambia props: <code>label</code>, <code>icon</code>, <code>frame</code>, incluso <code>template</code>.</dd>
+  </dl>
+  <h3>Salidas</h3>
+  <dl class="message-properties">
+    <dt>payload <span class="property-type">any</span></dt>
+    <dd>Lo que el script pasa a <code>send()</code>, con <code>msg._client</code> indicando el navegador.</dd>
+  </dl>
+</script>

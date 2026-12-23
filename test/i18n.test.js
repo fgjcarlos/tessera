@@ -197,3 +197,41 @@ test('the numbers and the dates follow the language', async (ctx) => {
   assert.equal(fmt(21.5), '21.5', 'the format is not kept from the other language');
   assert.equal(alarmTime(at, at + 864e5 * 3), '5 Jan 14:03');
 });
+
+test('the help of every node is translated, with the same marks and code as in English', () => {
+  const fs = require('node:fs');
+  const dir = require('node:path').join(__dirname, '../nodes');
+  const helpOf = (file) =>
+    Object.fromEntries(
+      [...fs.readFileSync(file, 'utf8').matchAll(/data-help-name="([\w-]+)">([^]*?)<\/script>/g)].map((m) => [
+        m[1],
+        m[2],
+      ]),
+    );
+  // the paragraphs in order; inside one, the order of the words may change
+  const shape = (html) =>
+    html.split(/(<\/?(?:p|dl|dt|dd|ul|li|h3)\b[^>]*>)/).map((part) =>
+      part.startsWith('<') && /^<\/?(p|dl|dt|dd|ul|li|h3)\b/.test(part)
+        ? part
+        : [
+            ...(part.match(/<\/?\w+/g) ?? []),
+            // code with a <placeholder>, or the sums of the deadband, is translated
+            ...[...part.matchAll(/<code>([^]*?)<\/code>/g)]
+              .map((m) => m[1])
+              .filter((c) => !/&lt;\w|limit |l[ií]mite /.test(c)),
+          ].sort(),
+    );
+  const files = fs.readdirSync(dir).filter((f) => f.endsWith('.html'));
+  assert.ok(files.length >= 9);
+  for (const l of LANGS)
+    for (const f of files) {
+      const en = helpOf(`${dir}/${f}`);
+      const own = helpOf(`${dir}/locales/${l}/${f}`);
+      // Node-RED takes the whole file: a node missing in it has no help at all
+      assert.deepEqual(Object.keys(own), Object.keys(en), `nodes/locales/${l}/${f}`);
+      for (const type of Object.keys(en)) {
+        assert.deepEqual(shape(own[type]), shape(en[type]), `${type} in ${l}`);
+        assert.notEqual(own[type], en[type], `${type} in ${l} is in English`);
+      }
+    }
+});

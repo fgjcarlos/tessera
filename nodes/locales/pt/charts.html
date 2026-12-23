@@ -1,0 +1,67 @@
+<script type="text/html" data-help-name="tessera-chart">
+  <p>Gráfico de linhas. Cada número em <code>msg.payload</code> é acrescentado à série indicada por <code>msg.topic</code>. Uma leitura é um número finito ou um texto numérico; qualquer outra coisa (<code>null</code>, <code>''</code>, <code>true</code>, <code>'abc'</code>, <code>Infinity</code>) nunca é desenhada como 0: é ignorada ou, com <i>Deixar uma lacuna quando falta uma leitura</i>, acrescenta uma lacuna (a linha se interrompe ali; lacunas seguidas contam como uma). Os gráficos implantados antes de existir essa opção continuam ignorando-a. Envie <code>[]</code> para limpar. <code>msg.ui</code> altera propriedades.</p>
+  <h3>Vinculado a tags</h3>
+  <p><i>Tags</i> (nomes completos, ex.: <code>PLC1/Level</code>) cria uma série por tag, com o nome do tag e alimentada pela tabela de tags: não precisa de fio. Um tag ruim ou desatualizado desenha uma lacuna (com <i>Deixar uma lacuna</i> ativado). O campo <i>Tag</i>, de um só, continua funcionando e acrescenta mais um.</p>
+  <p>Com um intervalo de <i>Histórico</i> (hora, 8 horas, 24 horas, 7 dias) o bloco mostra um seletor de intervalo (os quatro e um personalizado; cada navegador escolhe o seu), carrega esse intervalo do histórico por HTTP ao abrir e ao trocá-lo, e depois continua acrescentando valores ao vivo. Os tags precisam ser gravados por um nó <code>tessera-history</code>; um que não é gravado fica só ao vivo e o bloco avisa. Vazio = um gráfico alimentado pelo fluxo, como antes.</p>
+  <p>Com <i>Permitir exportar para CSV</i> ativado, o cabeçalho tem um botão de download. Cada exportação envia também <code>{ widget, what, count, ts }</code> como <code>msg.payload</code> (<code>count</code> = linhas gravadas, <code>ts</code> = o relógio do servidor) com o <code>msg._client.id</code> do navegador.</p>
+</script>
+
+<script type="text/html" data-help-name="tessera-bar">
+  <p>Compara valores por categoria: unidades por turno, energia por linha, rejeitos por causa.</p>
+  <h3>Entradas</h3>
+  <dl class="message-properties">
+    <dt>payload <span class="property-type">object | array</span></dt>
+    <dd><code>{ Mon: 420, Tue: 465 }</code> ou <code>[{ label: 'Mon', value: 420 }, …]</code> substitui a série indicada por <code>msg.topic</code>; cada topic é uma série (barras agrupadas ou empilhadas). Os itens podem indicar a sua série: <code>{ label, value, series }</code>. <code>null</code> ou <code>[]</code> limpa o gráfico.</dd>
+    <dt class="optional">topic <span class="property-type">string</span></dt>
+    <dd>A série a que os valores pertencem (uma única série se estiver vazio).</dd>
+  </dl>
+  <h3>Saídas</h3>
+  <dl class="message-properties">
+    <dt>payload <span class="property-type">object</span></dt>
+    <dd>A barra clicada (ou escolhida com Enter): <code>{ label, series, value }</code>.</dd>
+    <dt>_client <span class="property-type">object</span></dt><dd><code>{ id }</code> do navegador.</dd>
+  </dl>
+  <h3>Detalhes</h3>
+  <p>Com <i>Permitir exportar para CSV</i> ativado, o cabeçalho tem um botão de download. Cada exportação envia também <code>{ widget, what, count, ts }</code> como <code>msg.payload</code> (<code>count</code> = linhas gravadas, <code>ts</code> = o relógio do servidor) com o <code>msg._client.id</code> do navegador.</p>
+  <p>O eixo de valores sempre inclui o zero; <i>mín.</i>/<i>máx.</i> o ampliam. As cores vêm da paleta de séries do tema.</p>
+</script>
+
+<script type="text/html" data-help-name="tessera-pie">
+  <p>As partes de um todo: paradas por causa, energia por linha, ordens por estado.</p>
+  <h3>Entradas</h3>
+  <dl class="message-properties">
+    <dt>payload <span class="property-type">object | array</span></dt>
+    <dd><code>{ Changeover: 42, Breakdown: 27 }</code> ou <code>[{ label, value }, …]</code> substitui todas as fatias. Valores zero e negativos ficam de fora. <code>null</code> ou <code>[]</code> limpa o gráfico.</dd>
+  </dl>
+  <h3>Saídas</h3>
+  <dl class="message-properties">
+    <dt>payload <span class="property-type">object</span></dt>
+    <dd>A fatia clicada (ou escolhida com Enter): <code>{ label, series: 'value', value }</code>.</dd>
+    <dt>_client <span class="property-type">object</span></dt><dd><code>{ id }</code> do navegador.</dd>
+  </dl>
+  <h3>Detalhes</h3>
+  <p>Com <i>Permitir exportar para CSV</i> ativado, o cabeçalho tem um botão de download. Cada exportação envia também <code>{ widget, what, count, ts }</code> como <code>msg.payload</code> (<code>count</code> = linhas gravadas, <code>ts</code> = o relógio do servidor) com o <code>msg._client.id</code> do navegador.</p>
+</script>
+
+<script type="text/html" data-help-name="tessera-state-timeline">
+  <p>Em operação / ocioso / parado / falha ao longo do turno: uma linha horizontal por máquina, com faixas na cor do estado, ao lado de um valor de OEE.</p>
+  <h3>Entradas</h3>
+  <dl class="message-properties">
+    <dt>payload <span class="property-type">string | number | boolean | array</span></dt>
+    <dd>O estado em que a máquina <code>msg.topic</code> está a partir de <code>msg.timestamp</code> (ms; agora por padrão), ex.: <code>{ topic: 'line 1', payload: 'run' }</code>. O mesmo estado de novo não é uma mudança e é ignorado; <code>null</code>, <code>''</code> e objetos não são estados. Uma lista carrega um histórico, <code>[{ topic, payload, timestamp }, …]</code> (sem <code>topic</code> usa-se <code>msg.topic</code>): substitui todas as séries que ela nomeia, então carregá-la duas vezes é o mesmo que uma. <code>[]</code> limpa tudo.</dd>
+    <dt class="optional">topic <span class="property-type">string</span></dt>
+    <dd>A máquina (uma linha para cada; <code>value</code> se estiver vazio).</dd>
+    <dt class="optional">timestamp <span class="property-type">number</span></dt>
+    <dd>Quando a mudança aconteceu, em ms desde 1970. Uma mudança que chega atrasada é colocada na ordem certa.</dd>
+    <dt class="optional">ui <span class="property-type">object</span></dt>
+    <dd>Altera propriedades em execução, ex.: <code>{ window: 3600 }</code> ou uma nova lista <code>states</code>.</dd>
+  </dl>
+  <h3>Saídas</h3>
+  <dl class="message-properties">
+    <dt>payload <span class="property-type">object</span></dt>
+    <dd>A faixa clicada (ou escolhida com Enter): <code>{ series, state, from, to }</code>, a partir do histórico guardado. <code>from</code> e <code>to</code> são ms; <code>to</code> é <code>null</code> enquanto o estado continua.</dd>
+    <dt>_client <span class="property-type">object</span></dt><dd><code>{ id }</code> do navegador.</dd>
+  </dl>
+  <h3>Detalhes</h3>
+  <p>As mudanças ficam guardadas no servidor como os pontos de um gráfico (no máximo <i>máx. mudanças</i> somando todas as linhas; as mais antigas saem primeiro, mas nunca a última mudança de uma linha), então um navegador aberto depois vê o histórico; o widget mostra os últimos segundos de <i>janela</i> (28800 = 8 h). Passe o ponteiro, toque ou foque uma faixa para ler a duração; a legenda acrescenta o tempo total por estado na janela. Um estado que não está na lista <i>Estados</i> é desenhado mesmo assim, como desconhecido.</p>
+</script>

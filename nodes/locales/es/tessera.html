@@ -1,0 +1,91 @@
+<script type="text/html" data-help-name="tessera-base">
+  <p>Un panel: su título, ruta, tema, navegación, cuadrícula y aspecto. Añade uno por cada panel que quieras servir.</p>
+  <h3>Detalles</h3>
+  <p><b>Varios paneles</b>: la <b>ruta</b> es el panel. Las apps (nodos <code>tessera-base</code>) con rutas distintas son paneles separados en un mismo Node-RED, cada uno servido en su propia <code>/&lt;ruta&gt;/</code>, con su WebSocket, sus páginas, sus widgets y sus navegadores conectados; un valor o la pulsación de un botón nunca pasa a otro. Una página pertenece a la app elegida en su campo <i>App</i>, y un widget a la app de su página. <b>Las apps con la misma ruta comparten un panel</b>: se muestran juntas las páginas de todas y los ajustes (título, tema, navegación, cuadrícula, marca, valor por defecto de conservar el último valor) son los de la primera que arranca; cuando esa se elimina, la siguiente toma el relevo. El editor avisa cuando una ruta está compartida y de quién son los ajustes que se aplican. El constructor (<b>Editar diseño</b>) edita el panel de la página desde la que se abrió. Las notificaciones no forman parte de un panel: llegan a todos. Los tags, el historial, las reglas de alarma y la biblioteca de imágenes son comunes a todos los paneles.</p>
+  <p><b>Marca</b>: <code>accent</code> (un color predefinido o uno propio; legible en oscuro y en claro), <code>logo</code>, <code>logoDark</code>, <code>shortName</code> y un <code>css</code> avanzado que se sirve al final.</p>
+  <p>Los <b>logos</b> salen de la biblioteca de imágenes del panel (elige uno en el constructor: <b>Editar diseño</b> &rarr; <b>Ajustes del panel</b> &rarr; <b>Apariencia</b> &rarr; el botón de imagen junto al campo, que guarda <code>media/&lt;nombre&gt;</code>), de una ruta servida por Node-RED (<code>/logo.svg</code> con <code>httpStatic</code> en <code>settings.js</code>) o de una URL <code>http(s)</code>. Cualquier otra cosa se ignora y se anota en el log.</p>
+  <p><b>Estilo</b>: <code>font</code> (Sistema, Humanista, Geométrica, Con serifa, Monoespaciada: fuentes del sistema, no se descarga nada; o Propia), <code>density</code> (Normal o Compacta), <code>radius</code> (Ninguno, Pequeño, Normal o Grande) y <code>card</code> (Con borde, Plano o Ninguno) se aplican como tokens en <code>:root</code>, en la hoja de estilos de la marca, antes de tu CSS propio. Afectan al panel, no al constructor. Normal y Con borde son el aspecto de siempre y no añaden nada.</p>
+  <p><b>Idioma</b> (<code>lang</code>: vacío, <code>en</code>, <code>es</code> o <code>pt</code>) es el idioma de los textos propios de la interfaz y de sus números y fechas. Vacío sigue a cada navegador; un idioma sin traducción se muestra en inglés. Los textos que escribes tú nunca se traducen.</p>
+  <p><b>Separación</b> (<code>gap</code>: Normal, <code>tight</code> o <code>none</code>) es el espacio entre widgets: Normal son 16 px (8 px con más de 24 columnas, 12 px en teléfonos), Ajustada es la mitad y Ninguno es 0, así que con la tarjeta y las esquinas en Ninguno los widgets se tocan borde con borde. A diferencia de los ajustes de estilo, no es una regla de la hoja de estilos: llega al panel con la cuadrícula, porque el diseño la necesita como número. Las cuadrículas predefinidas (Normal 12 × 104, Fina 24 × 44, Extrafina 48 × 20) solo se convierten con exactitud con la separación Normal; con otra, la conversión redondea.</p>
+  <p>Una <b>fuente propia</b> necesita un archivo <code>.woff2</code> servido por el propio Node-RED (define <code>httpStatic</code> en <code>settings.js</code>), como ruta del mismo origen que empieza por <code>/</code>, por ejemplo <code>/fonts/plant.woff2</code> (una ruta relativa se resuelve respecto a la ruta del panel y suele dar 404), y un nombre de familia (hasta 60 letras, cifras, espacios, <code>-</code> o <code>_</code>). Las URL completas, las consultas y cualquier otro carácter se ignoran y se anotan en el log, y el panel mantiene la fuente del sistema.</p>
+  <p><b>Mantener la pantalla encendida</b> (<code>keepAwake</code>, desactivado por defecto): mientras el panel está visible se pide al navegador que no deje apagarse la pantalla, sea o no un kiosco. Necesita un contexto seguro (HTTPS o <code>localhost</code>); con HTTP sin cifrar, en un navegador sin la API Screen Wake Lock o cuando el navegador lo rechaza, no hace nada y no avisa.</p>
+</script>
+
+<script type="text/html" data-help-name="tessera-section">
+  <p>Un marco con título que agrupa widgets en la cuadrícula del panel: un título sobre el borde y, si quieres, fondo y borde.</p>
+  <h3>Entradas</h3>
+  <dl class="message-properties">
+    <dt class="optional">ui <span class="property-type">object</span></dt>
+    <dd>Cambia propiedades en marcha, p. ej. <code>{ background: 'tint' }</code>. <code>msg.payload</code> se ignora.</dd>
+  </dl>
+  <h3>Detalles</h3>
+  <p>La sección no tiene valor ni salida: solo dibuja el marco, debajo de los widgets que comparten sus celdas. Propiedades: <code>label</code> (el título), <code>icon</code>, <code>background</code> (none, surface, tint) y <code>border</code> (true o false).</p>
+</script>
+
+<script type="text/html" data-help-name="tessera-audio">
+  <p>Reproduce un sonido en los navegadores del panel: un sonido puntual desde un mensaje y un bucle de alarma que sigue a un nodo de reglas de alarma.</p>
+  <h3>Entradas</h3>
+  <dl class="message-properties">
+    <dt>payload <span class="property-type">string | boolean</span></dt>
+    <dd>
+      Un tono integrado: <code>critical</code> (pitidos rápidos), <code>major</code>, <code>minor</code>, <code>info</code> o <code>chime</code>; o la URL o la ruta de un archivo de sonido servido por el flujo (<code>/sounds/sirena.mp3</code>). <code>false</code> o <code>'stop'</code> para el sonido puntual que esté sonando.
+    </dd>
+    <dt class="optional">ui <span class="property-type">object</span></dt>
+    <dd><code>volume</code> (de 0 a 1), <code>muted</code> (true o false) y <code>repeat</code> (veces que suena un sonido puntual, de 1 a 20).</dd>
+    <dt class="optional">_client <span class="property-type">object</span></dt>
+    <dd><code>{ id }</code>: suena solo en ese navegador.</dd>
+  </dl>
+  <h3>Detalles</h3>
+  <p>Los tonos se generan en el navegador (Web Audio): sin archivos ni red, funcionan sin conexión. Un sonido puntual suena las veces de <i>Repetir</i> (1 por defecto) y <b>no se guarda</b>: un navegador que se abre o se recarga después no lo oye.</p>
+  <p><b>Origen de alarmas</b> vincula el nodo a un nodo de <i>reglas de alarma</i>, como el <i>Origen</i> de la lista de alarmas, sin cables. Mientras hay activa una alarma sin reconocer de prioridad <i>Sonar desde</i> o más grave (1 es la más grave), todos los navegadores repiten el tono de la más grave, hasta que las alarmas se reconocen o se resuelven. Un navegador que se conecta mientras tanto también suena. <code>msg.payload</code> sigue sirviendo para sonidos puntuales. Una lista de alarmas alimentada por el flujo (sin <i>Origen</i>) se guarda sus alarmas y <b>no puede</b> controlar este nodo: vincúlalo a un nodo de reglas de alarma o envía el sonido con <code>msg.payload</code>.</p>
+  <p>El recuadro tiene un botón <b>Silenciar 5 min</b> que silencia solo ese navegador (se guarda en el navegador, nunca se envía al servidor ni al flujo). Hasta el primer clic o la primera tecla en la página, los navegadores no dejan reproducir sonido: el recuadro muestra <b>Activar el sonido</b>.</p>
+</script>
+
+<script type="text/html" data-help-name="tessera-tags">
+  <p>Pone muchos valores bajo un nombre al que los widgets pueden referirse, de modo que un panel con 40 LED de estado necesita un nodo de driver y no 40 cables.</p>
+  <h3>Entradas</h3>
+  <dl class="message-properties">
+    <dt>payload <span class="property-type">object | scalar</span></dt>
+    <dd>Un objeto fija un tag por clave: <code>{ "P101_Run": true, "Tank1_Level": 62.3 }</code>. Un valor simple necesita <code>msg.topic</code> y fija solo ese tag.</dd>
+    <dt class="optional">topic <span class="property-type">string</span></dt>
+    <dd>Con un payload simple: la clave del tag.</dd>
+    <dt class="optional">quality <span class="property-type">string</span></dt>
+    <dd><code>good</code> (por defecto), <code>bad</code> o <code>uncertain</code>, para todos los tags del mensaje.</dd>
+  </dl>
+  <h3>Detalles</h3>
+  <p>El nombre completo del tag es <code>&lt;nombre del nodo&gt;/&lt;clave&gt;</code>. Solo se procesa un tag cuyo valor o calidad ha cambiado, y el valor nuevo llega a los widgets vinculados a él (su ajuste <code>tag</code>) igual que por un cable. Un widget con cable y tag muestra el último valor recibido. El nodo no tiene salida.</p>
+  <h3>Muchos tags, orígenes rápidos</h3>
+  <p>Para cada widget, una ráfaga de cambios en 100 ms llega a los navegadores como <b>un solo</b> <code>state</code> con el último valor, así que un origen que consulta cientos de tags cada 100 ms no los satura. El primer valor tras un rato sin cambios se retrasa 100 ms como mucho. Una gráfica, o una tabla en modo añadir, vinculada a un tag sigue recibiendo todos los puntos. La <b>Banda muerta</b> opcional (absoluta, <code>0</code> = desactivada) ignora un número que se ha movido menos que eso respecto al valor que muestran los widgets; no es un cambio, pero el tag sigue vivo para <b>Sin datos tras</b>. Los cambios de calidad y los valores que no son números no se filtran nunca.</p>
+  <h3>Alias</h3>
+  <p>Para ids demasiado largos para usarlos como nombre (ids de nodo OPC UA, topics MQTT): una fila <code>topic → name</code> convierte ese <code>msg.topic</code> o clave del payload en <code>&lt;nombre del nodo&gt;/&lt;nombre&gt;</code>. Las claves sin fila mantienen su nombre. Las filas necesitan un topic y un nombre no vacíos (las demás se omiten con un aviso); si un topic se repite, vale la última fila.</p>
+  <h3>Tags conocidos</h3>
+  <p>Importa una lista (un CSV con una fila de cabecera que tenga la columna <code>name</code> y, si quieres, <code>source</code>, <code>type</code>, <code>unit</code> y <code>description</code>, o una lista JSON de objetos con esos campos) para que los tags existan antes de su primer valor, con los drivers que no permiten explorarlos. La lista se guarda en el nodo, hasta 5000 tags y 1 MB; las filas incorrectas se rechazan y se indican, el resto se importa, y cada importación sustituye la lista anterior. Un nombre es la clave que va tras el nombre del nodo y después de aplicar los alias. Un tag de la lista no tiene valor y muestra <b>Sin datos</b> en sus widgets hasta que llega el primero; su tipo, unidad y descripción están disponibles en el editor y en el constructor.</p>
+  <p><code>source</code> asigna un dispositivo entero desde un archivo: un <code>msg.topic</code> o una clave del payload igual al origen (un topic MQTT, un id de nodo OPC UA, un registro Modbus) fija el tag <code>&lt;nombre del nodo&gt;/&lt;nombre&gt;</code>, igual que un alias. Si la tabla de alias tiene el mismo topic, vale el alias. Un origen repetido se rechaza (vale la primera fila); un origen tiene como mucho 500 caracteres, sin caracteres de control.</p>
+  <h3>Nodos eliminados y duplicados</h3>
+  <p>Cuando el nodo se elimina o se desactiva (no al volver a desplegar), sus tags muestran <b>Sin datos</b> en sus widgets y siguen en la tabla. Dos nodos con el mismo nombre comparten sus tags: los dos muestran un aviso amarillo.</p>
+  <h3>Sin datos</h3>
+  <p>Un tag sin ningún mensaje (ni siquiera con el mismo valor) durante los segundos de <b>Sin datos tras</b>, o con calidad <code>bad</code>, no se muestra como su último valor: sus widgets se atenúan y llevan la marca <b>Sin datos</b> hasta que llega un valor nuevo. <code>0</code>, el valor por defecto, desactiva el plazo: ponlo solo cuando el origen envía periódicamente, algo por encima de su intervalo de consulta.</p>
+</script>
+
+<script type="text/html" data-help-name="tessera-notification">
+  <p>Mensajes emergentes para los operadores: un <b>aviso</b> que se cierra solo o un <b>diálogo</b> que pide confirmación.</p>
+  <h3>Entradas</h3>
+  <dl class="message-properties">
+    <dt>payload <span class="property-type">string</span></dt>
+    <dd>El texto del mensaje (los objetos se muestran como JSON).</dd>
+    <dt class="optional">ui <span class="property-type">object</span></dt>
+    <dd>Por mensaje: <code>type</code> (info, success, warning, error), <code>title</code>, <code>timeout</code> (s), <code>kind</code> (toast, dialog), <code>position</code>, <code>okLabel</code>, <code>cancelLabel</code>.</dd>
+    <dt class="optional">_client <span class="property-type">object</span></dt>
+    <dd><code>{ id }</code>: se muestra solo en ese navegador, p. ej. para responder al operador que ha pulsado un botón.</dd>
+    <dt class="optional">dismiss <span class="property-type">boolean</span></dt>
+    <dd><code>true</code> cierra todo lo que este nodo esté mostrando.</dd>
+  </dl>
+  <h3>Salidas</h3>
+  <dl class="message-properties">
+    <dt>payload <span class="property-type">string</span></dt>
+    <dd>Solo los diálogos: <code>"ok"</code> o <code>"cancel"</code>. El resto del mensaje de entrada se conserva, así que puedes saber qué pregunta se ha respondido.</dd>
+    <dt>_client <span class="property-type">object</span></dt><dd><code>{ id }</code> del navegador que ha respondido.</dd>
+  </dl>
+  <h3>Detalles</h3>
+  <p>Las notificaciones no se guardan: los navegadores que se abren después no las ven. Los avisos se apilan por esquina y se detienen mientras el puntero está encima. Los diálogos se muestran de uno en uno; el primer navegador que responde cierra el diálogo en los demás.</p>
+</script>

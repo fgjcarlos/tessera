@@ -1,0 +1,39 @@
+<script type="text/html" data-help-name="tessera-image">
+  <p>Uma imagem: um esquema da planta, uma captura de câmera, um gráfico gerado em outro lugar, um logo.</p>
+  <h3>Entradas</h3>
+  <dl class="message-properties">
+    <dt>payload <span class="property-type">string | Buffer</span></dt>
+    <dd>Uma URL http(s) ou relativa, um URI <code>data:image/…</code>, um Buffer (ex.: de <i>http request</i> ou <i>file in</i>) ou um texto em base64. PNG, JPEG, GIF, WebP, BMP e SVG são reconhecidos; nos demais casos, defina <code>msg.mimetype</code>. Até 5 MB. <code>null</code> a limpa.</dd>
+    <dt class="optional">mimetype <span class="property-type">string</span></dt>
+    <dd>O tipo de imagem de um payload Buffer ou base64, ex.: <code>image/png</code>.</dd>
+  </dl>
+  <h3>Detalhes</h3>
+  <p>As imagens enviadas pelo fluxo são guardadas como o valor de qualquer widget e mostradas aos navegadores que abrem a página depois. Com <i>Recarregar a cada</i>, uma URL é buscada de novo a cada N segundos (a imagem antiga fica até a nova carregar).</p>
+  <p><b>Biblioteca de imagens</b> (#108): no construtor (<i>Editar layout</i>) a origem é um campo de imagem com um botão que abre a biblioteca do painel: enviar, escolher, renomear ou excluir. Uma imagem escolhida é guardada como <code>media/&lt;nome&gt;</code>, relativa ao painel, então sobrevive a uma mudança do caminho do painel. Os arquivos ficam em <code>&lt;userDir&gt;/tessera-media/</code> e são servidos em <code>/&lt;caminho&gt;/media/&lt;nome&gt;</code>; os SVGs são tratados no envio.</p>
+</script>
+
+<script type="text/html" data-help-name="tessera-camera">
+  <p>Uma câmera ao vivo: MJPEG (a maioria das câmeras IP), HLS ou um vídeo.</p>
+  <h3>Entradas</h3>
+  <dl class="message-properties">
+    <dt>payload <span class="property-type">string</span></dt>
+    <dd>Uma URL http(s) ou relativa: muda para esse vídeo. <code>null</code> o para.</dd>
+    <dt class="optional">ui.live <span class="property-type">boolean</span></dt>
+    <dd><code>false</code> desliga a câmera em todos os navegadores (a conexão é liberada) e <code>true</code> a liga de novo.</dd>
+  </dl>
+  <h3>Detalhes</h3>
+  <p>O bloco tem um botão de ligar: cada navegador pode desligar a câmera para si (ela se conecta de novo ao recarregar) e economizar banda. Ele pode ser ocultado nas configurações do nó.</p>
+  <p>O navegador se conecta diretamente à câmera, então ela precisa ser acessível a partir dos navegadores (e permitir isso: mesma rede, CORS para HLS). Quando o vídeo cai, o widget se reconecta após 2, 4, 8, 16 e depois a cada 30 segundos, e pausa enquanto a aba do navegador está oculta. O HLS toca de forma nativa no Safari e em celulares; os outros navegadores baixam um player (hls.js, cerca de 115 KB) na primeira vez.</p>
+</script>
+
+<script type="text/html" data-help-name="tessera-embed">
+  <p>Outra página web dentro do painel: um painel do Grafana, um relatório, a interface web de uma máquina.</p>
+  <h3>Entradas</h3>
+  <dl class="message-properties">
+    <dt>payload <span class="property-type">string</span></dt>
+    <dd>Uma URL http(s) ou relativa: mostra essa página. <code>null</code> a limpa.</dd>
+  </dl>
+  <h3>Detalhes</h3>
+  <p>A página roda isolada (sandbox): por padrão ela pode executar scripts e enviar formulários, mas não abrir pop-ups nem manter a sua origem. Alguns sites não permitem ser incorporados (<code>X-Frame-Options</code>, <code>frame-ancestors</code>): a moldura fica então em branco. Não combine <i>scripts</i> e <i>mesma origem</i> em páginas servidas por este Node-RED: o isolamento deixaria de proteger o painel.</p>
+  <p>O widget envia <code>{ tessera: 'theme', theme: 'dark' | 'light' }</code> para a página ao carregá-la e sempre que o tema do painel muda, para que a página incorporada possa acompanhá-lo (evento <code>message</code>).</p>
+</script>

@@ -1,0 +1,91 @@
+<script type="text/html" data-help-name="tessera-base">
+  <p>Um painel: o título, o caminho, o tema, a navegação, a grade e a aparência. Adicione um para cada painel que você quiser servir.</p>
+  <h3>Detalhes</h3>
+  <p><b>Vários painéis</b>: o <b>caminho</b> é o painel. Apps (nós <code>tessera-base</code>) com caminhos diferentes são painéis separados no mesmo Node-RED, cada um servido no seu próprio <code>/&lt;caminho&gt;/</code>, com seu WebSocket, suas páginas, seus widgets e seus navegadores conectados; um valor ou o clique de um botão nunca passa para outro. Uma página pertence ao app escolhido no campo <i>App</i>, e um widget ao app da sua página. <b>Apps com o mesmo caminho compartilham um painel</b>: as páginas de todos aparecem juntas e as configurações (título, tema, navegação, grade, marca, padrão de manter o último valor) são as do primeiro que inicia; quando ele é removido, o seguinte assume. O editor avisa quando um caminho é compartilhado e de quem são as configurações que valem. O construtor (<b>Editar layout</b>) edita o painel da página a partir da qual foi aberto. As notificações não fazem parte de um painel: chegam a todos. Os tags, o histórico, as regras de alarme e a biblioteca de imagens são comuns a todos os painéis.</p>
+  <p><b>Marca</b>: <code>accent</code> (uma cor predefinida ou própria; legível no escuro e no claro), <code>logo</code>, <code>logoDark</code>, <code>shortName</code> e um <code>css</code> avançado, servido por último.</p>
+  <p>Os <b>logos</b> vêm da biblioteca de imagens do painel (escolha um no construtor: <b>Editar layout</b> &rarr; <b>Configurações do painel</b> &rarr; <b>Aparência</b> &rarr; o botão de imagem ao lado do campo, que guarda <code>media/&lt;nome&gt;</code>), de um caminho servido pelo Node-RED (<code>/logo.svg</code> com <code>httpStatic</code> em <code>settings.js</code>) ou de uma URL <code>http(s)</code>. Qualquer outra coisa é ignorada e registrada no log.</p>
+  <p><b>Estilo</b>: <code>font</code> (Sistema, Humanista, Geométrica, Com serifa, Monoespaçada: fontes do sistema, nada é baixado; ou Própria), <code>density</code> (Normal ou Compacta), <code>radius</code> (Nenhum, Pequeno, Normal ou Grande) e <code>card</code> (Com borda, Plano ou Nenhum) são aplicados como tokens em <code>:root</code>, na folha de estilos da marca, antes do seu CSS próprio. Eles afetam o painel, não o construtor. Normal e Com borda são a aparência de sempre e não acrescentam nada.</p>
+  <p><b>Idioma</b> (<code>lang</code>: vazio, <code>en</code>, <code>es</code> ou <code>pt</code>) é o idioma dos textos próprios da interface e dos seus números e datas. Vazio segue cada navegador; um idioma sem tradução aparece em inglês. Os textos que você escreve nunca são traduzidos.</p>
+  <p><b>Espaçamento</b> (<code>gap</code>: Normal, <code>tight</code> ou <code>none</code>) é o espaço entre os widgets: Normal são 16 px (8 px com mais de 24 colunas, 12 px em celulares), Apertado é a metade e Nenhum é 0; assim, com o cartão e os cantos em Nenhum, os widgets se tocam borda com borda. Ao contrário das configurações de estilo, não é uma regra da folha de estilos: vai para o painel com a grade, porque o layout precisa dele como número. As grades predefinidas (Normal 12 × 104, Fina 24 × 44, Extrafina 48 × 20) só se convertem com exatidão com o espaçamento Normal; com outro, a conversão arredonda.</p>
+  <p>Uma <b>fonte própria</b> precisa de um arquivo <code>.woff2</code> servido pelo próprio Node-RED (defina <code>httpStatic</code> em <code>settings.js</code>), como caminho da mesma origem que começa com <code>/</code>, por exemplo <code>/fonts/plant.woff2</code> (um caminho relativo é resolvido em relação ao caminho do painel e costuma dar 404), e de um nome de família (até 60 letras, dígitos, espaços, <code>-</code> ou <code>_</code>). URLs completas, consultas e qualquer outro caractere são ignorados e registrados no log, e o painel mantém a fonte do sistema.</p>
+  <p><b>Manter a tela ligada</b> (<code>keepAwake</code>, desativado por padrão): enquanto o painel está visível, pede-se ao navegador que não deixe a tela apagar, seja ou não um quiosque. Precisa de um contexto seguro (HTTPS ou <code>localhost</code>); em HTTP simples, em um navegador sem a API Screen Wake Lock ou quando o navegador recusa, não faz nada e não avisa.</p>
+</script>
+
+<script type="text/html" data-help-name="tessera-section">
+  <p>Uma moldura com título que agrupa widgets na grade do painel: um título sobre a borda e, se você quiser, fundo e borda.</p>
+  <h3>Entradas</h3>
+  <dl class="message-properties">
+    <dt class="optional">ui <span class="property-type">object</span></dt>
+    <dd>Altera propriedades em execução, ex.: <code>{ background: 'tint' }</code>. <code>msg.payload</code> é ignorado.</dd>
+  </dl>
+  <h3>Detalhes</h3>
+  <p>A seção não tem valor nem saída: só desenha a moldura, atrás dos widgets que ocupam as mesmas células. Propriedades: <code>label</code> (o título), <code>icon</code>, <code>background</code> (none, surface, tint) e <code>border</code> (true ou false).</p>
+</script>
+
+<script type="text/html" data-help-name="tessera-audio">
+  <p>Toca um som nos navegadores do painel: um som avulso a partir de uma mensagem e um som de alarme em repetição que segue um nó de regras de alarme.</p>
+  <h3>Entradas</h3>
+  <dl class="message-properties">
+    <dt>payload <span class="property-type">string | boolean</span></dt>
+    <dd>
+      Um tom integrado: <code>critical</code> (bipes rápidos), <code>major</code>, <code>minor</code>, <code>info</code> ou <code>chime</code>; ou a URL ou o caminho de um arquivo de som servido pelo fluxo (<code>/sounds/sirena.mp3</code>). <code>false</code> ou <code>'stop'</code> para o som avulso que estiver tocando.
+    </dd>
+    <dt class="optional">ui <span class="property-type">object</span></dt>
+    <dd><code>volume</code> (de 0 a 1), <code>muted</code> (true ou false) e <code>repeat</code> (vezes que um som avulso toca, de 1 a 20).</dd>
+    <dt class="optional">_client <span class="property-type">object</span></dt>
+    <dd><code>{ id }</code>: toca só nesse navegador.</dd>
+  </dl>
+  <h3>Detalhes</h3>
+  <p>Os tons são gerados no navegador (Web Audio): sem arquivos nem rede, funcionam offline. Um som avulso toca o número de vezes de <i>Repetir</i> (1 por padrão) e <b>não é guardado</b>: um navegador aberto ou recarregado depois não o ouve.</p>
+  <p><b>Origem dos alarmes</b> vincula o nó a um nó de <i>regras de alarme</i>, como a <i>Origem</i> da lista de alarmes, sem fios. Enquanto houver ativo um alarme não reconhecido de prioridade <i>Tocar a partir de</i> ou mais grave (1 é a mais grave), todos os navegadores repetem o tom do mais grave, até que os alarmes sejam reconhecidos ou se normalizem. Um navegador que se conecta nesse período também toca. <code>msg.payload</code> continua servindo para sons avulsos. Uma lista de alarmes alimentada pelo fluxo (sem <i>Origem</i>) guarda os alarmes para si e <b>não pode</b> controlar este nó: vincule-o a um nó de regras de alarme ou envie o som com <code>msg.payload</code>.</p>
+  <p>O bloco tem um botão <b>Silenciar 5 min</b> que silencia só aquele navegador (fica guardado no navegador, nunca é enviado ao servidor nem ao fluxo). Até o primeiro clique ou tecla na página, os navegadores não deixam tocar som: o bloco mostra <b>Ativar o som</b>.</p>
+</script>
+
+<script type="text/html" data-help-name="tessera-tags">
+  <p>Coloca muitos valores sob um nome a que os widgets podem se referir; assim, um painel com 40 LEDs de estado precisa de um nó de driver, e não de 40 fios.</p>
+  <h3>Entradas</h3>
+  <dl class="message-properties">
+    <dt>payload <span class="property-type">object | scalar</span></dt>
+    <dd>Um objeto define um tag por chave: <code>{ "P101_Run": true, "Tank1_Level": 62.3 }</code>. Um valor simples precisa de <code>msg.topic</code> e define só esse tag.</dd>
+    <dt class="optional">topic <span class="property-type">string</span></dt>
+    <dd>Com um payload simples: a chave do tag.</dd>
+    <dt class="optional">quality <span class="property-type">string</span></dt>
+    <dd><code>good</code> (padrão), <code>bad</code> ou <code>uncertain</code>, para todos os tags da mensagem.</dd>
+  </dl>
+  <h3>Detalhes</h3>
+  <p>O nome completo do tag é <code>&lt;nome do nó&gt;/&lt;chave&gt;</code>. Só é processado um tag cujo valor ou qualidade mudou, e o novo valor chega aos widgets vinculados a ele (a configuração <code>tag</code>) exatamente como por um fio. Um widget com fio e tag mostra o último valor recebido. O nó não tem saída.</p>
+  <h3>Muitos tags, origens rápidas</h3>
+  <p>Para cada widget, uma rajada de mudanças em 100 ms chega aos navegadores como <b>um único</b> <code>state</code> com o último valor; assim, uma origem que consulta centenas de tags a cada 100 ms não os sobrecarrega. O primeiro valor após um período sem mudanças atrasa no máximo 100 ms. Um gráfico, ou uma tabela no modo adicionar, vinculado a um tag continua recebendo todos os pontos. A <b>Banda morta</b> opcional (absoluta, <code>0</code> = desativada) ignora um número que se moveu menos do que isso em relação ao valor que os widgets mostram; não é uma mudança, mas o tag continua vivo para <b>Sem dados após</b>. Mudanças de qualidade e valores que não são números nunca são filtrados.</p>
+  <h3>Aliases</h3>
+  <p>Para ids longos demais para usar como nome (ids de nó OPC UA, tópicos MQTT): uma linha <code>topic → name</code> transforma esse <code>msg.topic</code> ou chave do payload em <code>&lt;nome do nó&gt;/&lt;nome&gt;</code>. As chaves sem linha mantêm o próprio nome. As linhas precisam de um topic e um nome não vazios (as demais são puladas com um aviso); se um topic se repete, vale a última linha.</p>
+  <h3>Tags conhecidos</h3>
+  <p>Importe uma lista (um CSV com uma linha de cabeçalho que tenha a coluna <code>name</code> e, se você quiser, <code>source</code>, <code>type</code>, <code>unit</code> e <code>description</code>, ou uma lista JSON de objetos com esses campos) para que os tags existam antes do primeiro valor, com drivers que não permitem explorá-los. A lista fica guardada no nó, até 5000 tags e 1 MB; as linhas incorretas são rejeitadas e indicadas, o resto é importado, e cada importação substitui a lista anterior. Um nome é a chave que vem depois do nome do nó e depois de aplicar os aliases. Um tag da lista não tem valor e mostra <b>Sem dados</b> nos seus widgets até chegar o primeiro; o tipo, a unidade e a descrição ficam disponíveis no editor e no construtor.</p>
+  <p><code>source</code> mapeia um dispositivo inteiro a partir de um arquivo: um <code>msg.topic</code> ou uma chave do payload igual à origem (um tópico MQTT, um id de nó OPC UA, um registrador Modbus) define o tag <code>&lt;nome do nó&gt;/&lt;nome&gt;</code>, exatamente como um alias. Se a tabela de aliases tiver o mesmo topic, vale o alias. Uma origem repetida é rejeitada (vale a primeira linha); uma origem tem no máximo 500 caracteres, sem caracteres de controle.</p>
+  <h3>Nós excluídos e duplicados</h3>
+  <p>Quando o nó é excluído ou desativado (não ao implantar de novo), os seus tags mostram <b>Sem dados</b> nos widgets e continuam na tabela. Dois nós com o mesmo nome compartilham os tags: os dois mostram um aviso amarelo.</p>
+  <h3>Sem dados</h3>
+  <p>Um tag sem nenhuma mensagem (nem mesmo com o valor igual) durante os segundos de <b>Sem dados após</b>, ou com qualidade <code>bad</code>, não aparece como o seu último valor: os widgets ficam esmaecidos e levam a marca <b>Sem dados</b> até chegar um valor novo. <code>0</code>, o padrão, desativa o prazo: defina-o só quando a origem envia periodicamente, um pouco acima do intervalo de consulta.</p>
+</script>
+
+<script type="text/html" data-help-name="tessera-notification">
+  <p>Mensagens pop-up para os operadores: um <b>aviso</b> que fecha sozinho ou um <b>diálogo</b> que pede confirmação.</p>
+  <h3>Entradas</h3>
+  <dl class="message-properties">
+    <dt>payload <span class="property-type">string</span></dt>
+    <dd>O texto da mensagem (objetos aparecem como JSON).</dd>
+    <dt class="optional">ui <span class="property-type">object</span></dt>
+    <dd>Por mensagem: <code>type</code> (info, success, warning, error), <code>title</code>, <code>timeout</code> (s), <code>kind</code> (toast, dialog), <code>position</code>, <code>okLabel</code>, <code>cancelLabel</code>.</dd>
+    <dt class="optional">_client <span class="property-type">object</span></dt>
+    <dd><code>{ id }</code>: aparece só nesse navegador, ex.: para responder ao operador que clicou em um botão.</dd>
+    <dt class="optional">dismiss <span class="property-type">boolean</span></dt>
+    <dd><code>true</code> fecha tudo o que este nó estiver mostrando.</dd>
+  </dl>
+  <h3>Saídas</h3>
+  <dl class="message-properties">
+    <dt>payload <span class="property-type">string</span></dt>
+    <dd>Só os diálogos: <code>"ok"</code> ou <code>"cancel"</code>. O resto da mensagem de entrada é mantido, então dá para saber qual pergunta foi respondida.</dd>
+    <dt>_client <span class="property-type">object</span></dt><dd><code>{ id }</code> do navegador que respondeu.</dd>
+  </dl>
+  <h3>Detalhes</h3>
+  <p>As notificações não são guardadas: navegadores abertos depois não as veem. Os avisos se empilham por canto e pausam enquanto o ponteiro está sobre eles. Os diálogos aparecem um de cada vez; o primeiro navegador a responder fecha o diálogo nos outros.</p>
+</script>
