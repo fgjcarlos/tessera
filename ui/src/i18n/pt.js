@@ -42,7 +42,6 @@ export default {
     'O módulo de exportação não carregou. Recarregue a página para tentar de novo.',
   'Export failed — try again': 'Falha ao exportar: tente de novo',
   'Export as CSV': 'Exportar para CSV',
-  'The export failed. Try again.': 'A exportação falhou. Tente de novo.',
   'The export failed. Click to try again.': 'A exportação falhou. Clique para tentar de novo.',
   'Active alarms': 'Alarmes ativos',
   'Alarm history': 'Histórico de alarmes',

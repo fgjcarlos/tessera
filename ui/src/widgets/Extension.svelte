@@ -6,12 +6,11 @@
   // "Write a widget package" guide.
   import { untrack } from 'svelte';
   import { ui, emit } from '../lib/store.svelte.js';
-  import Icon from '../lib/Icon.svelte';
+  import ShadowFrame, { BASE } from '../lib/ShadowFrame.svelte';
+  import { t } from '../lib/i18n.js';
 
   let { w } = $props();
   const p = $derived(w.props ?? {});
-  const header = $derived(!!(p.label || p.icon));
-  const framed = $derived(p.frame !== false);
   const url = $derived(ui.ext[w.type]?.url);
 
   let host = $state();
@@ -20,9 +19,6 @@
   let api = null; // what mount() returned
   let run = 0;
 
-  const BASE =
-    ':host{display:block;overflow:auto;color:var(--fg);font:inherit;font-size:14px;line-height:1.4}' +
-    '*,*::before,*::after{box-sizing:border-box}.ext-root{height:100%}';
   // plain copies (the data came as JSON); $state.snapshot would grow the core bundle
   const snap = (v) => (v === undefined || v === null ? null : JSON.parse(JSON.stringify(v)));
   // the module URL is relative to the dashboard (/<path>/), not to this chunk
@@ -54,7 +50,7 @@
     const root = host.shadowRoot ?? host.attachShadow({ mode: 'open' });
     root.innerHTML = '';
     const base = document.createElement('style');
-    base.textContent = BASE;
+    base.textContent = `${BASE}.ext-root{height:100%}`;
     const el = document.createElement('div');
     el.className = 'ext-root';
     root.append(base, el);
@@ -114,87 +110,10 @@
   });
 </script>
 
-<div class="frame" class:tile={framed} class:opacity-50={p.disabled}>
-  {#if header}
-    <header>
-      {#if p.icon}<Icon name={p.icon} size={15} class="shrink-0 text-muted" />{/if}
-      <span class="title" data-inline="label">{p.label}</span>
-    </header>
-  {/if}
-  <div class="body" class:under={header} class:bare={!framed} bind:this={host}></div>
-  {#if !url}
-    <div class="err" role="alert">
-      <Icon name="circle-alert" size={14} class="shrink-0" /><span>
-        {t('Unknown widget type “{type}”: is its package installed and enabled?', { type: w.type })}
-      </span>
-    </div>
-  {:else if error}
-    <div class="err" role="alert">
-      <Icon name="circle-alert" size={14} class="shrink-0" />
-      <span><b>{ui.ext[w.type]?.catalog?.label ?? w.type}:</b> {error}</span>
-    </div>
-  {/if}
-</div>
-
-<style>
-  .frame {
-    position: relative;
-    display: flex;
-    flex-direction: column;
-    height: 100%;
-    overflow: hidden;
-  }
-  .frame:not(.tile) header {
-    padding-inline: 2px;
-  }
-  header {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 12px 16px 4px;
-  }
-  .title {
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    font-size: 13px;
-    font-weight: 500;
-    color: var(--muted);
-    white-space: nowrap;
-    text-overflow: ellipsis;
-  }
-  /* the page's reset wins over :host, so the padding lives here; a widget
-     sets :host { --tile-pad: 0 } to go edge to edge */
-  .body {
-    flex: 1;
-    min-height: 0;
-    padding: var(--tile-pad, calc(14px * var(--pad-k)) calc(16px * var(--pad-k)));
-  }
-  .body.under {
-    padding: var(--tile-pad, calc(2px * var(--pad-k)) calc(16px * var(--pad-k)) calc(14px * var(--pad-k)));
-  }
-  .body.bare {
-    padding: var(--tile-pad, 0);
-  }
-  .err {
-    position: absolute;
-    inset: auto 8px 8px;
-    display: flex;
-    align-items: flex-start;
-    gap: 6px;
-    max-height: calc(100% - 16px);
-    overflow: auto;
-    padding: 8px 10px;
-    border-radius: var(--r-8);
-    border: 1px solid color-mix(in srgb, var(--alarm) 45%, transparent);
-    background: color-mix(in srgb, var(--alarm) 12%, var(--surface));
-    color: var(--fg);
-    font-size: 12.5px;
-    line-height: 1.35;
-    overflow-wrap: anywhere;
-  }
-  .err :global(svg) {
-    margin-top: 1px;
-    color: var(--alarm);
-  }
-</style>
+<ShadowFrame
+  {p}
+  bind:host
+  error={!url
+    ? { text: t('Unknown widget type “{type}”: is its package installed and enabled?', { type: w.type }) }
+    : error && { title: ui.ext[w.type]?.catalog?.label ?? w.type, text: error }}
+/>

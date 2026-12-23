@@ -43,6 +43,8 @@ export function scan(source) {
   const texts = new Set();
   const bare = [];
   const loose = new Set();
+  let called = false; // t() is called…
+  let imported = false; // …and this is where it comes from: without it the text breaks the component when it shows
   const line = (n) => source.slice(0, n.start).split('\n').length;
   // `where`: 'shown' (markup and the attributes read aloud), 'code' or '' (a class, a style, a comparison)
   const walk = (n, where) => {
@@ -52,6 +54,7 @@ export function scan(source) {
     switch (n.type) {
       case 'CallExpression':
         if (n.callee.name === 't') {
+          called = true;
           strings(n.arguments[0]).forEach((s) => texts.add(s));
           return walk(n.arguments.slice(1), 'code');
         }
@@ -61,6 +64,8 @@ export function scan(source) {
         if (n.callee.name === 'Error') return;
         break;
       case 'ImportDeclaration':
+        imported ||= n.specifiers.some((x) => x.local.name === 't');
+        return;
       case 'StyleDirective':
       case 'ClassDirective':
         return;
@@ -90,7 +95,7 @@ export function scan(source) {
   walk(ast.instance?.content.body, 'code');
   walk(ast.module?.content.body, 'code');
   walk(ast.fragment.nodes, 'shown');
-  return { texts, bare, loose };
+  return { texts, bare, loose, unimported: called && !imported };
 }
 
 const read = (f) => fs.readFileSync(path.join(SRC, f), 'utf8');
@@ -124,14 +129,16 @@ const kindTexts = () =>
     ...Object.values(k.signals).flatMap((d) => [d.label, ...(d.texts ?? [])]),
   ]);
 
-/** Everything the dashboard says in English: { texts, bare: ['file:line: text'] }. */
+/** Everything the dashboard says in English: { texts, bare: ['file:line: text'], unimported: ['file'] }. */
 export function interfaceTexts() {
   const texts = new Set([...WORDS, ...PATTERNS, ...serverTexts(), ...kindTexts()]);
   const bare = [];
+  const unimported = [];
   for (const f of files()) {
     const r = scanFile(f);
     for (const x of [...r.texts, ...r.loose]) if (r.texts.has(x) || !NOT_SHOWN.test(x)) texts.add(x);
     bare.push(...r.bare.map((b) => `${f}:${b}`));
+    if (r.unimported) unimported.push(f);
   }
   for (const f of libs()) {
     const isData = DATA.includes(f.slice(0, -3));
@@ -140,7 +147,7 @@ export function interfaceTexts() {
     for (const x of isData ? [...r.texts, ...r.loose] : r.texts) texts.add(x);
   }
   texts.delete('');
-  return { texts, bare };
+  return { texts, bare, unimported };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

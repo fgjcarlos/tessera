@@ -2,9 +2,9 @@
   import { emit } from '../lib/store.svelte.js';
   import { validate, stepDecimals } from '../lib/validate.js';
   import Icon from '../lib/Icon.svelte';
+  import Field from '../lib/Field.svelte';
   import { echoGuard } from './echo.svelte.js';
   import { t } from '../lib/i18n.js';
-  import { msg } from '../lib/i18n-msg.js';
 
   let { w } = $props();
   const p = $derived(w.props);
@@ -110,140 +110,65 @@
   }
 </script>
 
-<div
-  class="tile flex h-full flex-col justify-center gap-(--gap) overflow-hidden px-(--pad-lg)"
-  class:opacity-50={p.disabled}
->
-  <div class="flex items-center gap-2">
-    {#if p.icon}<Icon name={p.icon} size={15} class="-mr-0.5 shrink-0 text-muted" />{/if}
-    <label for={uid} class="min-w-0 flex-1 truncate text-[13px] font-medium text-muted" data-inline="label">
-      {p.label}{#if p.required}<span class="req" aria-hidden="true"> *</span>{/if}
-    </label>
-    {#if sent && !error}
-      <span class="msg ok" aria-live="polite"><Icon name="check" size={13} />{t('Sent')}</span>
-    {/if}
-  </div>
-  <div class="field" class:invalid={error} class:num={isNum}>
-    {#if isNum}
-      <button
-        class="step"
-        tabindex="-1"
-        onmousedown={keepFocus}
-        onclick={() => bump(-1)}
-        disabled={p.disabled || atMin}
-        aria-label={t('Decrease')}
-      >
-        <Icon name="minus" size={15} />
-      </button>
-    {/if}
-    <input
-      id={uid}
-      type={p.mode === 'password' && !reveal ? 'password' : 'text'}
-      inputmode={isNum ? 'decimal' : undefined}
-      autocomplete={p.mode === 'password' ? 'off' : undefined}
-      spellcheck={isNum ? false : undefined}
-      value={draft}
-      placeholder={p.placeholder}
-      disabled={p.disabled}
-      aria-invalid={!!error}
-      aria-describedby={error ? `${uid}-err` : undefined}
-      aria-required={p.required}
-      {oninput}
-      {onkeydown}
-      {onblur}
-      onfocus={() => (editing = true)}
-    />
-    {#if isNum && p.unit}<span class="unit">{p.unit}</span>{/if}
-    {#if p.mode === 'password'}
-      <button
-        class="step"
-        tabindex="-1"
-        onmousedown={keepFocus}
-        onclick={() => (reveal = !reveal)}
-        aria-label={t(reveal ? 'Hide' : 'Show')}
-        aria-pressed={reveal}
-      >
-        <Icon name={reveal ? 'eye-off' : 'eye'} size={15} />
-      </button>
-    {/if}
-    {#if isNum}
-      <button
-        class="step"
-        tabindex="-1"
-        onmousedown={keepFocus}
-        onclick={() => bump(1)}
-        disabled={p.disabled || atMax}
-        aria-label={t('Increase')}
-      >
-        <Icon name="plus" size={15} />
-      </button>
-    {/if}
-  </div>
-  {#if error}
-    <p class="err" id="{uid}-err" role="alert"><Icon name="circle-alert" size={13} class="shrink-0" />{msg(error)}</p>
+<Field {p} {uid} icon={p.icon} {sent} {error}>
+  {#if isNum}
+    <button
+      class="step"
+      tabindex="-1"
+      onmousedown={keepFocus}
+      onclick={() => bump(-1)}
+      disabled={p.disabled || atMin}
+      aria-label={t('Decrease')}
+    >
+      <Icon name="minus" size={15} />
+    </button>
   {/if}
-</div>
+  <input
+    id={uid}
+    class:num={isNum}
+    type={p.mode === 'password' && !reveal ? 'password' : 'text'}
+    inputmode={isNum ? 'decimal' : undefined}
+    autocomplete={p.mode === 'password' ? 'off' : undefined}
+    spellcheck={isNum ? false : undefined}
+    value={draft}
+    placeholder={p.placeholder}
+    disabled={p.disabled}
+    aria-invalid={!!error}
+    aria-describedby={error ? `${uid}-err` : undefined}
+    aria-required={p.required}
+    {oninput}
+    {onkeydown}
+    {onblur}
+    onfocus={() => (editing = true)}
+  />
+  {#if isNum && p.unit}<span class="unit">{p.unit}</span>{/if}
+  {#if p.mode === 'password'}
+    <button
+      class="step"
+      tabindex="-1"
+      onmousedown={keepFocus}
+      onclick={() => (reveal = !reveal)}
+      aria-label={t(reveal ? 'Hide' : 'Show')}
+      aria-pressed={reveal}
+    >
+      <Icon name={reveal ? 'eye-off' : 'eye'} size={15} />
+    </button>
+  {/if}
+  {#if isNum}
+    <button
+      class="step"
+      tabindex="-1"
+      onmousedown={keepFocus}
+      onclick={() => bump(1)}
+      disabled={p.disabled || atMax}
+      aria-label={t('Increase')}
+    >
+      <Icon name="plus" size={15} />
+    </button>
+  {/if}
+</Field>
 
 <style>
-  .req {
-    color: var(--alarm);
-  }
-  .msg {
-    display: inline-flex;
-    flex-shrink: 0;
-    align-items: center;
-    gap: 4px;
-    max-width: 60%;
-    overflow: hidden;
-    font-size: 12px;
-    font-weight: 550;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-  }
-  .err {
-    display: flex;
-    align-items: center;
-    gap: 5px;
-    margin: -2px 0 0;
-    font-size: 12px;
-    font-weight: 550;
-    line-height: 1.25;
-    color: var(--alarm);
-  }
-  .msg.ok {
-    color: var(--ok);
-    animation: fade 1.2s ease-out forwards;
-  }
-  @keyframes fade {
-    70% {
-      opacity: 1;
-    }
-    to {
-      opacity: 0;
-    }
-  }
-  .field {
-    display: flex;
-    align-items: center;
-    height: var(--ctl-h);
-    border-radius: var(--r-9);
-    border: 1px solid var(--line-strong);
-    background: var(--surface-2);
-    transition:
-      border-color 0.15s,
-      box-shadow 0.15s;
-  }
-  .field:hover {
-    border-color: color-mix(in srgb, var(--accent) 45%, var(--line-strong));
-  }
-  .field:focus-within {
-    border-color: var(--accent);
-    box-shadow: 0 0 0 3px var(--accent-soft);
-  }
-  .field.invalid {
-    border-color: var(--alarm);
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--alarm) 16%, transparent);
-  }
   input {
     flex: 1;
     width: 0;
@@ -257,7 +182,7 @@
     font-size: 14.5px;
     font-weight: 550;
   }
-  .num input {
+  input.num {
     padding: 0 6px;
     text-align: center;
     font-variant-numeric: tabular-nums;
@@ -295,10 +220,5 @@
   }
   .step:disabled {
     opacity: 0.35;
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .msg.ok {
-      animation: none;
-    }
   }
 </style>

@@ -5,14 +5,11 @@
   import { untrack } from 'svelte';
   import { emit } from '../lib/store.svelte.js';
   import { parseTemplate, errorLine } from '../lib/template.js';
-  import Icon from '../lib/Icon.svelte';
+  import ShadowFrame, { BASE } from '../lib/ShadowFrame.svelte';
   import { t } from '../lib/i18n.js';
 
   let { w } = $props();
   const p = $derived(w.props);
-  const header = $derived(!!(p.label || p.icon));
-  // frame: false → no background, border or padding: the template is the tile
-  const framed = $derived(p.frame !== false);
 
   let host = $state();
   let error = $state(null); // { message, line }
@@ -22,9 +19,6 @@
   let handlers = { message: [], props: [], destroy: [] };
   let run = 0; // mount generation: a remount ignores the previous script's late calls
 
-  const BASE =
-    ':host{display:block;overflow:auto;color:var(--fg);font:inherit;font-size:14px;line-height:1.4}' +
-    '*,*::before,*::after{box-sizing:border-box}';
   const AsyncFunction = (async () => {}).constructor;
   const ARGS = ['root', 'w', 'on', 'send'];
   const OFFSET = 2; // lines the Function constructor adds before the body
@@ -180,96 +174,12 @@
   });
 </script>
 
-<div class="frame" class:tile={framed} class:opacity-50={p.disabled}>
-  {#if header}
-    <header>
-      {#if p.icon}<Icon name={p.icon} size={15} class="shrink-0 text-muted" />{/if}
-      <span class="title" data-inline="label">{p.label}</span>
-    </header>
-  {/if}
-  <div class="body" class:under={header} class:bare={!framed} bind:this={host}></div>
-  {#if loading}
-    <div class="loading" aria-live="polite">{t('Loading Svelte…')}</div>
-  {/if}
-  {#if error}
-    <div class="err" role="alert">
-      <Icon name="circle-alert" size={14} class="shrink-0" />
-      <span>
-        <b>{error.line ? t('Template error (line {n})', { n: error.line }) : t('Template error')}:</b>
-        {error.message}
-      </span>
-    </div>
-  {/if}
-</div>
-
-<style>
-  .frame {
-    position: relative;
-    display: flex;
-    flex-direction: column;
-    height: 100%;
-    overflow: hidden;
-  }
-  .frame:not(.tile) header {
-    padding-inline: 2px;
-  }
-  header {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 12px 16px 4px;
-  }
-  .title {
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    font-size: 13px;
-    font-weight: 500;
-    color: var(--muted);
-    white-space: nowrap;
-    text-overflow: ellipsis;
-  }
-  /* the page's reset wins over :host, so the padding lives here; a template
-     sets :host { --tile-pad: 0 } to go edge to edge */
-  .body {
-    flex: 1;
-    min-height: 0;
-    padding: var(--tile-pad, calc(14px * var(--pad-k)) calc(16px * var(--pad-k)));
-  }
-  .body.under {
-    padding: var(--tile-pad, calc(2px * var(--pad-k)) calc(16px * var(--pad-k)) calc(14px * var(--pad-k)));
-  }
-  .body.bare {
-    padding: var(--tile-pad, 0);
-  }
-  .loading {
-    position: absolute;
-    inset: 0;
-    display: grid;
-    place-items: center;
-    font-size: 12.5px;
-    color: var(--faint);
-    pointer-events: none;
-  }
-  .err {
-    position: absolute;
-    inset: auto 8px 8px;
-    display: flex;
-    align-items: flex-start;
-    gap: 6px;
-    max-height: calc(100% - 16px);
-    overflow: auto;
-    padding: 8px 10px;
-    border-radius: var(--r-8);
-    border: 1px solid color-mix(in srgb, var(--alarm) 45%, transparent);
-    background: color-mix(in srgb, var(--alarm) 12%, var(--surface));
-    color: var(--fg);
-    font-size: 12.5px;
-    line-height: 1.35;
-    overflow-wrap: anywhere;
-  }
-  .err :global(svg) {
-    margin-top: 1px;
-    color: var(--alarm);
-  }
-</style>
+<ShadowFrame
+  {p}
+  bind:host
+  loading={loading ? t('Loading Svelte…') : ''}
+  error={error && {
+    title: error.line ? t('Template error (line {n})', { n: error.line }) : t('Template error'),
+    text: error.message,
+  }}
+/>
