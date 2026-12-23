@@ -1,6 +1,7 @@
 <script>
   import { tick } from 'svelte';
   import Icon from '../lib/Icon.svelte';
+  import SearchBox from './SearchBox.svelte';
   import Layers from './Layers.svelte';
   import Tags from './Tags.svelte';
   import { paletteRequest } from '../builder/palette-request.svelte.js';
@@ -218,17 +219,7 @@
     </div>
 
     {#if tab === 'widgets'}
-      <label class="search">
-        <Icon name="search" size={15} />
-        <input
-          type="search"
-          bind:this={search}
-          placeholder="Search components…"
-          bind:value={query}
-          onkeydown={(e) => e.key === 'Escape' && (query = '')}
-          aria-label="Search components"
-        />
-      </label>
+      <SearchBox bind:this={search} bind:value={query} label="Search components" placeholder="Search components…" />
 
       <div class="sections" id="palette-pane-widgets" role="tabpanel" aria-labelledby="palette-tab-widgets">
         {#each sections as s (s.id)}
@@ -473,35 +464,6 @@
   }
   .pane[hidden] {
     display: none;
-  }
-  .search {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin: 10px 0 8px;
-    padding: 0 10px;
-    height: 34px;
-    border-radius: 9px;
-    border: 1px solid var(--line-strong);
-    background: var(--surface-2);
-    color: var(--faint);
-  }
-  .search:focus-within {
-    border-color: var(--accent);
-    color: var(--accent);
-  }
-  .search input {
-    flex: 1;
-    min-width: 0;
-    border: 0;
-    outline: 0;
-    background: transparent;
-    color: var(--fg);
-    font: inherit;
-    font-size: 13px;
-  }
-  .search input::placeholder {
-    color: var(--faint);
   }
   .sections {
     flex: 1;

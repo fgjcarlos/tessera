@@ -3,6 +3,7 @@
   // state (value, label), expanding to color, icon, blink and order.
   import Icon from '../lib/Icon.svelte';
   import IconPicker from './IconPicker.svelte';
+  import { moved, patched, without } from './list-edit.js';
 
   /**
    * value:   state list, or null when the selection has different lists
@@ -15,7 +16,7 @@
   let open = $state(-1);
 
   const blank = () => ({ value: '', label: '', color: 'neutral', icon: '', blink: false });
-  const patch = (i, change) => list.map((s, k) => (k === i ? { ...s, ...change } : s));
+  const patch = (i, change) => patched(list, i, change);
 
   function add() {
     const n = list.length;
@@ -23,16 +24,14 @@
     open = n; // the new row
   }
   function remove(i) {
-    onstep(list.filter((_, k) => k !== i));
+    onstep(without(list, i));
     if (open === i) open = -1;
   }
   function move(i, d) {
-    const j = i + d;
-    if (j < 0 || j >= list.length) return;
-    const next = [...list];
-    [next[i], next[j]] = [next[j], next[i]];
+    const next = moved(list, i, d);
+    if (!next) return;
     onstep(next);
-    open = j;
+    open = i + d;
   }
 </script>
 

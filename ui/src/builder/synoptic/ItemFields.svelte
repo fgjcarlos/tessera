@@ -1,6 +1,7 @@
 <script>
   // Position, size and rotation of the selected item as numbers (#97): what the canvas does by dragging, exact and from the
   // keyboard. One undo step per field. Only what has a size shows it; a symbol turns.
+  import FieldSection from './FieldSection.svelte';
   import { resize } from './geometry.js';
 
   // item  the selected item (not a pipe); onchange(fn)  fn(item) → the item changed
@@ -39,8 +40,7 @@
   }
 </script>
 
-<section aria-label="Position and size">
-  <h3>Position{sized ? ' and size' : ''}</h3>
+<FieldSection title="Position{sized ? ' and size' : ''}" label="Position and size">
   <div class="grid2">
     {#each FIELDS as [key, label] (key)}
       <label class="field">
@@ -49,50 +49,4 @@
       </label>
     {/each}
   </div>
-</section>
-
-<style>
-  section {
-    padding: 14px;
-  }
-  h3 {
-    margin: 0 0 10px;
-    font-size: 11px;
-    font-weight: 600;
-    letter-spacing: 0.05em;
-    text-transform: uppercase;
-    color: var(--faint);
-  }
-  .grid2 {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 8px;
-  }
-  .field {
-    display: flex;
-    flex-direction: column;
-    gap: 5px;
-    margin-bottom: 8px;
-  }
-  .lbl {
-    font-size: 12px;
-    color: var(--muted);
-  }
-  input,
-  select {
-    width: 100%;
-    height: 32px;
-    padding: 0 9px;
-    border-radius: 8px;
-    border: 1px solid var(--line-strong);
-    background: var(--surface-2);
-    color: var(--fg);
-    font: inherit;
-    font-size: 12.5px;
-  }
-  input:focus,
-  select:focus {
-    outline: none;
-    border-color: var(--accent);
-  }
-</style>
+</FieldSection>

@@ -24,11 +24,18 @@
   import { TABS, settingsChanges, tabCounts, describedBy, changedId } from '../lib/settings-tabs.js';
   import { settings } from '../builder/settings-request.svelte.js';
   import ChangedDot from '../builder/ChangedDot.svelte';
+  import Choice from './Choice.svelte';
+  import SettingRow from './SettingRow.svelte';
   import BrandingPanel from './BrandingPanel.svelte';
   import StylePanel from './StylePanel.svelte';
   import StyleSample from './StyleSample.svelte';
 
   let { page, onclose } = $props();
+  const THEMES = [
+    ['dark', 'Dark'],
+    ['light', 'Light'],
+    ['system', 'System'],
+  ];
 
   const pg = $derived(pageGeom(page));
   const app = $derived(appGeom(ui.app));
@@ -206,68 +213,59 @@
         </button>
       {/each}
     </div>
-    <div class="row" role="group" aria-label="Grid size" aria-describedby={describedBy(changed, 'grid')}>
-      <span class="lab">Columns</span>
-      <div class="ctl">
-        <input
-          class="num-input"
-          type="number"
-          aria-label="Columns"
-          min={COLS_MIN}
-          max={COLS_MAX}
-          value={app.gridCols}
-          onchange={(e) => gridNumber(e, 'gridCols', app.gridCols)}
-          disabled={noApp}
-        />
-        <span>rows of</span>
-        <input
-          class="num-input"
-          type="number"
-          aria-label="Row height"
-          min={ROW_MIN}
-          max={ROW_MAX}
-          value={app.rowHeight}
-          onchange={(e) => gridNumber(e, 'rowHeight', app.rowHeight)}
-          disabled={noApp}
-        />
-        <span>px</span>
-      </div>
-    </div>
-    <label class="row">
-      <span class="lab">Tablet<ChangedDot on={changed.has('tabletCols')} field="tabletCols" /></span>
-      <div class="ctl">
-        <select
-          class="num-input dev-select"
-          aria-label="Tablet columns"
-          aria-describedby={describedBy(changed, 'tabletCols')}
-          value={app.tabletCols}
-          onchange={(e) => changeApp(ui.app.id, { tabletCols: Number(e.currentTarget.value) })}
-          disabled={noApp}
-        >
-          <option value={0}>Desktop grid</option>
-          {#each Array.from({ length: TABLET_MAX - TABLET_MIN + 1 }, (_, i) => TABLET_MIN + i) as c (c)}
-            <option value={c}>{c} columns</option>
-          {/each}
-        </select>
-      </div>
-    </label>
-    <label class="row">
-      <span class="lab">Phone<ChangedDot on={changed.has('phoneCols')} field="phoneCols" /></span>
-      <div class="ctl">
-        <select
-          class="num-input dev-select"
-          aria-label="Phone columns"
-          aria-describedby={describedBy(changed, 'phoneCols')}
-          value={app.phoneCols}
-          onchange={(e) => changeApp(ui.app.id, { phoneCols: Number(e.currentTarget.value) })}
-          disabled={noApp}
-        >
-          {#each Array.from({ length: PHONE_MAX - PHONE_MIN + 1 }, (_, i) => PHONE_MIN + i) as c (c)}
-            <option value={c}>{c} columns</option>
-          {/each}
-        </select>
-      </div>
-    </label>
+    <SettingRow label="Columns" field="" group="Grid size" describedby={describedBy(changed, 'grid')}>
+      <input
+        class="num-input"
+        type="number"
+        aria-label="Columns"
+        min={COLS_MIN}
+        max={COLS_MAX}
+        value={app.gridCols}
+        onchange={(e) => gridNumber(e, 'gridCols', app.gridCols)}
+        disabled={noApp}
+      />
+      <span>rows of</span>
+      <input
+        class="num-input"
+        type="number"
+        aria-label="Row height"
+        min={ROW_MIN}
+        max={ROW_MAX}
+        value={app.rowHeight}
+        onchange={(e) => gridNumber(e, 'rowHeight', app.rowHeight)}
+        disabled={noApp}
+      />
+      <span>px</span>
+    </SettingRow>
+    <SettingRow label="Tablet" field="tabletCols" {changed} wrap>
+      <select
+        class="num-input dev-select"
+        aria-label="Tablet columns"
+        aria-describedby={describedBy(changed, 'tabletCols')}
+        value={app.tabletCols}
+        onchange={(e) => changeApp(ui.app.id, { tabletCols: Number(e.currentTarget.value) })}
+        disabled={noApp}
+      >
+        <option value={0}>Desktop grid</option>
+        {#each Array.from({ length: TABLET_MAX - TABLET_MIN + 1 }, (_, i) => TABLET_MIN + i) as c (c)}
+          <option value={c}>{c} columns</option>
+        {/each}
+      </select>
+    </SettingRow>
+    <SettingRow label="Phone" field="phoneCols" {changed} wrap>
+      <select
+        class="num-input dev-select"
+        aria-label="Phone columns"
+        aria-describedby={describedBy(changed, 'phoneCols')}
+        value={app.phoneCols}
+        onchange={(e) => changeApp(ui.app.id, { phoneCols: Number(e.currentTarget.value) })}
+        disabled={noApp}
+      >
+        {#each Array.from({ length: PHONE_MAX - PHONE_MIN + 1 }, (_, i) => PHONE_MIN + i) as c (c)}
+          <option value={c}>{c} columns</option>
+        {/each}
+      </select>
+    </SettingRow>
     <p class="hint">
       Changing the desktop grid converts every widget so pages keep their look. A tablet or phone with its own columns
       lays widgets out in reading order. Above 24 columns the Normal gap is 8 px.
@@ -319,40 +317,29 @@
     hidden={settings.tab !== 'appearance'}
   >
     {@render sec('Colour', 'Dashboard')}
-    <div class="row">
-      <span class="lab">Theme<ChangedDot on={changed.has('theme')} field="theme" /></span>
-      <div class="ctl">
-        <div class="seg" role="radiogroup" aria-label="Theme" aria-describedby={describedBy(changed, 'theme')}>
-          {#each ['dark', 'light', 'system'] as t (t)}
-            <button
-              role="radio"
-              aria-checked={app.theme === t}
-              class:on={app.theme === t}
-              disabled={noApp}
-              onclick={() => changeApp(ui.app.id, { theme: t })}
-            >
-              {t[0].toUpperCase() + t.slice(1)}
-            </button>
-          {/each}
-        </div>
-      </div>
-    </div>
+    <SettingRow label="Theme" field="theme" {changed}>
+      <Choice
+        label="Theme"
+        options={THEMES}
+        value={app.theme}
+        describedby={describedBy(changed, 'theme')}
+        disabled={noApp}
+        onpick={(theme) => changeApp(ui.app.id, { theme })}
+      />
+    </SettingRow>
     <BrandingPanel part="accent" {changed} />
-    <label class="row">
-      <span class="lab">Language<ChangedDot on={changed.has('lang')} field="lang" /></span>
-      <span class="ctl">
-        <select
-          class="num-input dev-select"
-          aria-label="Language"
-          aria-describedby={describedBy(changed, 'lang')}
-          value={layout.appDraft[ui.app.id]?.lang ?? ui.app.lang ?? ''}
-          disabled={noApp}
-          onchange={(e) => changeApp(ui.app.id, { lang: e.currentTarget.value })}
-        >
-          {#each LANGS as l (l.id)}<option value={l.id}>{l.label}</option>{/each}
-        </select>
-      </span>
-    </label>
+    <SettingRow label="Language" field="lang" {changed} wrap>
+      <select
+        class="num-input dev-select"
+        aria-label="Language"
+        aria-describedby={describedBy(changed, 'lang')}
+        value={layout.appDraft[ui.app.id]?.lang ?? ui.app.lang ?? ''}
+        disabled={noApp}
+        onchange={(e) => changeApp(ui.app.id, { lang: e.currentTarget.value })}
+      >
+        {#each LANGS as l (l.id)}<option value={l.id}>{l.label}</option>{/each}
+      </select>
+    </SettingRow>
     {@render sec('Branding', 'Dashboard')}
     <BrandingPanel part="branding" {changed} />
     {@render sec('Style', 'Dashboard')}
@@ -552,29 +539,6 @@
   .tpl.current svg rect.main {
     fill: color-mix(in srgb, var(--accent) 40%, var(--surface-3));
   }
-  .row {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    min-height: 32px;
-    padding: 2px 4px;
-    font-size: 12.5px;
-    color: var(--muted);
-  }
-  .lab {
-    flex: 0 0 116px;
-    display: flex;
-    align-items: center;
-    gap: 6px;
-  }
-  .ctl {
-    flex: 1;
-    min-width: 0;
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 8px;
-  }
   .hint {
     margin: 2px 4px 4px;
     font-size: 12px;
@@ -623,34 +587,6 @@
   }
   .grid + .check {
     margin-top: 8px;
-  }
-  .seg {
-    display: inline-flex;
-    gap: 2px;
-    padding: 2px;
-    border-radius: 9px;
-    background: var(--surface-2);
-  }
-  .seg button {
-    height: 26px;
-    padding: 0 12px;
-    border-radius: 7px;
-    font-size: 12.5px;
-    font-weight: 550;
-    color: var(--muted);
-  }
-  .seg button:hover:not(:disabled) {
-    background: var(--surface-3);
-    color: var(--fg);
-  }
-  .seg button.on {
-    background: var(--surface-3);
-    color: var(--fg);
-    box-shadow: inset 0 0 0 1px var(--accent);
-  }
-  .seg button:disabled {
-    opacity: 0.4;
-    cursor: not-allowed;
   }
   code {
     font-family: ui-monospace, monospace;

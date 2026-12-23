@@ -32,7 +32,7 @@
 
 <script>
   import { onMount } from 'svelte';
-  import Icon from '../../lib/Icon.svelte';
+  import SearchBox from '../../shell/SearchBox.svelte';
   import { LIMITS } from '../../lib/synoptic-schema.js';
   import { MIME, parseIndex, search, groups } from './palette.js';
 
@@ -72,16 +72,7 @@
 </script>
 
 <div class="pal">
-  <label class="search">
-    <Icon name="search" size={15} />
-    <input
-      type="text"
-      aria-label="Search symbols"
-      placeholder="Search symbols"
-      bind:value={query}
-      onkeydown={keydown}
-    />
-  </label>
+  <SearchBox small bind:value={query} label="Search symbols" placeholder="Search symbols" onkeydown={keydown} />
 
   {#if error}
     <p class="note" role="alert">{error}</p>
@@ -131,35 +122,6 @@
 <style>
   .pal {
     padding: 8px 10px 12px;
-  }
-  .search {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin: 2px 0 8px;
-    padding: 0 10px;
-    height: 32px;
-    border-radius: 9px;
-    border: 1px solid var(--line-strong);
-    background: var(--surface-2);
-    color: var(--faint);
-  }
-  .search:focus-within {
-    border-color: var(--accent);
-    color: var(--accent);
-  }
-  .search input {
-    flex: 1;
-    min-width: 0;
-    height: 100%;
-    border: 0;
-    background: none;
-    color: var(--fg);
-    font: inherit;
-    font-size: 12.5px;
-  }
-  .search input:focus {
-    outline: none;
   }
   .chips {
     display: flex;

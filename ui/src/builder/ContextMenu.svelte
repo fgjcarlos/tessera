@@ -3,6 +3,8 @@
   // selection. Every entry runs the action the toolbar and the shortcuts already have (same undo steps); the menu
   // adds nothing but opening the Components palette. Entries that don't apply are disabled, not hidden.
   // It lives outside the page frame: the frame contains fixed positioning (container-type).
+  import './menu.css';
+  import { EDGE, focusAt, menuKey, placeSub, shown } from './menu.js';
   import { tick } from 'svelte';
   import {
     layout,
@@ -32,7 +34,6 @@
   let { page, pages = [], widgets = [] } = $props();
 
   const byId = $derived(Object.fromEntries(widgets.map((w) => [w.id, w])));
-  const EDGE = 8; // px kept free around the menu
 
   let menu = $state.raw(null); // { label, items, x, y, first } while open
   let sub = $state(-1); // index of the entry whose submenu is open
@@ -151,10 +152,6 @@
     if (restoreFocus) opener?.focus?.({ preventScroll: true });
   }
 
-  const shown = (t) => t.replace('Control', 'Ctrl').replace('Delete', 'Del');
-  const entriesOf = (list) => [...list.querySelectorAll(':scope > [role="menuitem"]')];
-  const focusAt = (list, i) => entriesOf(list).at(i)?.focus({ preventScroll: true });
-
   /** Clamp the menu inside the viewport and give it the focus (the first entry when opened by keyboard). */
   function place(node, m) {
     const { clientWidth: w, clientHeight: h } = document.documentElement;
@@ -163,16 +160,6 @@
     node.style.top = `${Math.max(EDGE, Math.min(m.y, h - r.height - EDGE))}px`;
     if (m.keyboard) focusAt(node, 0);
     else node.focus({ preventScroll: true });
-  }
-
-  /** A submenu opens beside its entry, on the other side when there is no room, and stays inside the viewport. */
-  function placeSub(node) {
-    const { clientWidth: w, clientHeight: h } = document.documentElement;
-    const a = node.previousElementSibling.getBoundingClientRect();
-    const r = node.getBoundingClientRect();
-    const left = a.right + r.width + EDGE > w ? a.left - r.width + 4 : a.right - 4;
-    node.style.left = `${Math.max(EDGE, left)}px`;
-    node.style.top = `${Math.max(EDGE, Math.min(a.top - 6, h - r.height - EDGE))}px`;
   }
 
   async function openSub(el, focus) {
@@ -230,32 +217,13 @@
     // open: the menu takes every key (the shortcuts behind it must not fire)
     e.stopPropagation();
     if (e.key === 'Tab') return close();
-    const k = e.key;
-    const root = document.querySelector('.ctx-menu:not(.ctx-sub)');
-    const el = document.activeElement?.closest?.('[role="menuitem"]');
-    const list = (el ?? document.activeElement)?.closest?.('[role="menu"]') ?? root;
-    const inSub = list.classList.contains('ctx-sub');
-    const n = entriesOf(list).length;
-    const at = el ? entriesOf(list).indexOf(el) : -1;
-    const back = () => {
-      const parent = list.previousElementSibling; // the entry that opened this submenu
-      sub = -1;
-      parent.focus({ preventScroll: true });
-    };
-    if (k === 'ArrowDown') focusAt(list, (at + 1) % n);
-    else if (k === 'ArrowUp') focusAt(list, at < 0 ? -1 : (at - 1 + n) % n);
-    else if (k === 'Home') focusAt(list, 0);
-    else if (k === 'End') focusAt(list, -1);
-    else if (k === 'ArrowRight' && el?.hasAttribute('aria-haspopup') && el.getAttribute('aria-disabled') !== 'true')
-      openSub(el, true);
-    else if (k === 'ArrowLeft' && inSub) back();
-    else if ((k === 'Enter' || k === ' ') && el) {
-      if (el.hasAttribute('aria-haspopup') && el.getAttribute('aria-disabled') !== 'true') openSub(el, true);
-      else el.click();
-    } else if (k === 'Escape' && inSub) back();
-    else if (k === 'Escape' || k === 'ContextMenu' || (k === 'F10' && e.shiftKey)) close(true);
-    else return;
-    e.preventDefault();
+    if (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) return (e.preventDefault(), close(true));
+    menuKey(e, {
+      root: document.querySelector('.ctx-menu:not(.ctx-sub)'),
+      openSub: (el) => openSub(el, true),
+      closeSub: () => (sub = -1),
+      close: () => close(true),
+    });
   }
 
   const onDown = (e) => menu && !e.target?.closest?.('.ctx-menu') && close();
@@ -280,13 +248,13 @@
 {#snippet entries(list, top)}
   {#each list as it, i (i)}
     {#if it.sep}
-      <div class="ctx-sep" role="separator"></div>
+      <div class="bmenu-sep" role="separator"></div>
     {:else}
       <button
         type="button"
         role="menuitem"
         tabindex="-1"
-        class="ctx-item"
+        class="bmenu-item"
         class:danger={it.danger}
         data-i={i}
         aria-disabled={it.disabled ? 'true' : undefined}
@@ -299,13 +267,13 @@
       >
         <span>{it.label}</span>
         {#if it.sub}
-          <span class="ctx-hint" aria-hidden="true">›</span>
+          <span class="bmenu-hint" aria-hidden="true">›</span>
         {:else if it.keys}
-          <kbd class="ctx-hint" aria-hidden="true">{shown(it.keys)}</kbd>
+          <kbd class="bmenu-hint" aria-hidden="true">{shown(it.keys)}</kbd>
         {/if}
       </button>
       {#if it.sub && sub === i}
-        <div class="ctx-menu ctx-sub" role="menu" aria-label={it.label} tabindex="-1" use:placeSub>
+        <div class="bmenu ctx-menu ctx-sub" role="menu" aria-label={it.label} tabindex="-1" use:placeSub>
           {@render entries(it.sub, false)}
         </div>
       {/if}
@@ -315,69 +283,8 @@
 
 {#key menu}
   {#if menu}
-    <div class="ctx-menu bui" role="menu" aria-label={menu.label} tabindex="-1" use:place={menu}>
+    <div class="bmenu ctx-menu bui" role="menu" aria-label={menu.label} tabindex="-1" use:place={menu}>
       {@render entries(menu.items, true)}
     </div>
   {/if}
 {/key}
-
-<style>
-  .ctx-menu {
-    position: fixed;
-    left: 0;
-    top: 0;
-    z-index: 60;
-    min-width: 200px;
-    max-height: calc(100dvh - 16px);
-    overflow-y: auto;
-    padding: 4px;
-    border-radius: 12px;
-    background: var(--surface);
-    border: 1px solid var(--line-strong);
-    box-shadow: 0 18px 44px -10px rgb(0 0 0 / 0.5);
-    outline: none;
-  }
-  .ctx-sub {
-    z-index: 61;
-  }
-  .ctx-item {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 24px;
-    width: 100%;
-    padding: 6px 10px;
-    border-radius: 8px;
-    font-size: 13px;
-    text-align: left;
-    white-space: nowrap;
-    color: var(--fg);
-    cursor: pointer;
-  }
-  .ctx-item:focus {
-    outline: none;
-    background: var(--surface-3);
-  }
-  .ctx-item:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: -2px;
-  }
-  .ctx-item.danger {
-    color: var(--alarm);
-  }
-  .ctx-item[aria-disabled='true'] {
-    color: var(--muted);
-    opacity: 0.55;
-    cursor: default;
-  }
-  .ctx-hint {
-    font: inherit;
-    font-size: 11px;
-    color: var(--muted);
-  }
-  .ctx-sep {
-    height: 1px;
-    margin: 4px 6px;
-    background: var(--line);
-  }
-</style>

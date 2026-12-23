@@ -6,6 +6,7 @@
   // `dropPlan` / `shiftPlan` (layers.js) say where, `dropLayer` (layout.svelte.js) does it, as one undo step.
   import { tick, untrack } from 'svelte';
   import Icon from '../lib/Icon.svelte';
+  import SearchBox from './SearchBox.svelte';
   import { CATALOG } from '../lib/catalog.js';
   import { regionFor } from '../lib/regions.js';
   import {
@@ -33,7 +34,6 @@
   let closed = $state({}); // node key -> true: its children are not listed
   let active = $state(null); // the row that is in the tab order (roving tabindex)
   let treeEl = $state();
-  let search = $state();
   let drag = $state(null); // { id, label, x, y, plan } while a row is being dragged; plan: where it would land (dropPlan)
 
   const tpl = $derived(page ? pageGeom(page).layout : 'grid');
@@ -171,20 +171,15 @@
   });
 </script>
 
-<label class="search">
-  <Icon name="search" size={15} />
-  <input
-    type="search"
-    bind:this={search}
-    placeholder="Search layers…"
-    bind:value={query}
-    onkeydown={(e) => {
-      if (e.key === 'Escape' && query) (e.stopPropagation(), (query = ''));
-      else if (e.key === 'ArrowDown' && focusKey) (e.preventDefault(), focusRow(focusKey));
-    }}
-    aria-label="Search layers"
-  />
-</label>
+<SearchBox
+  bind:value={query}
+  label="Search layers"
+  placeholder="Search layers…"
+  onkeydown={(e) => {
+    if (e.key === 'Escape' && query) (e.stopPropagation(), (query = ''));
+    else if (e.key === 'ArrowDown' && focusKey) (e.preventDefault(), focusRow(focusKey));
+  }}
+/>
 
 <div class="scroll">
   {#if page && items.length}
@@ -297,35 +292,6 @@
 {/if}
 
 <style>
-  .search {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin: 10px 0 8px;
-    padding: 0 10px;
-    height: 34px;
-    border-radius: 9px;
-    border: 1px solid var(--line-strong);
-    background: var(--surface-2);
-    color: var(--faint);
-  }
-  .search:focus-within {
-    border-color: var(--accent);
-    color: var(--accent);
-  }
-  .search input {
-    flex: 1;
-    min-width: 0;
-    border: 0;
-    outline: 0;
-    background: transparent;
-    color: var(--fg);
-    font: inherit;
-    font-size: 13px;
-  }
-  .search input::placeholder {
-    color: var(--faint);
-  }
   .scroll {
     flex: 1;
     min-height: 0;

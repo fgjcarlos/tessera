@@ -17,6 +17,7 @@
   import PipeTool from './PipeTool.svelte';
   import BindingPanel from './BindingPanel.svelte';
   import Pins from './Pins.svelte';
+  import FieldSection from './FieldSection.svelte';
   import ItemFields from './ItemFields.svelte';
   import PipeFields from './PipeFields.svelte';
   import { boundTags, evalLive, fromList, merge, missing, status, valuesOf } from './live.js';
@@ -787,22 +788,21 @@
     <aside class="right" class:off={sides.right === 'none'} aria-label="Inspector">
       {#if selected.length}<p class="note lead">{selected.length} selected.</p>{/if}
       {#if selPipe}
-        <section aria-label="Pipe">
-          <h3>Pipe</h3>
-          <p class="note">
+        <FieldSection title="Pipe" label="Pipe">
+          <p class="note in">
             {selPipe.from && selPipe.to
               ? `${selPipe.from.join('.')} → ${selPipe.to.join('.')}`
               : 'Not attached to ports.'}
           </p>
           {#if selPipe.pin}
-            <p class="note pinned"><Icon name="pin" size={13} /> Pinned: it keeps the path you drew.</p>
+            <p class="note in pinned"><Icon name="pin" size={13} /> Pinned: it keeps the path you drew.</p>
             <button class="btn" onclick={() => unpinPipe(selPipe.id)}>
               <Icon name="pin-off" size={14} /> Unpin (re-route)
             </button>
           {:else}
-            <p class="note">Routed around the equipment. Drag a segment, or set its place below, to pin it.</p>
+            <p class="note in">Routed around the equipment. Drag a segment, or set its place below, to pin it.</p>
           {/if}
-        </section>
+        </FieldSection>
       {/if}
       <PipeFields {items} {manifests} pipe={selPipe} active={piping} oncreate={makePipe} onpin={pinPipe} />
       {#if selItem}
@@ -830,8 +830,7 @@
         {/key}
       {/if}
       {#if !selected.length}
-        <section>
-          <h3>Canvas</h3>
+        <FieldSection title="Canvas">
           <div class="grid2">
             <label class="field">
               <span class="lbl">Width</span>
@@ -874,8 +873,8 @@
               </select>
             </label>
           </div>
-          <p class="note">Up to {LIMITS.canvas} × {LIMITS.canvas}. Select an item to edit its properties.</p>
-        </section>
+          <p class="note in">Up to {LIMITS.canvas} × {LIMITS.canvas}. Select an item to edit its properties.</p>
+        </FieldSection>
       {/if}
     </aside>
   </div>
@@ -1276,52 +1275,9 @@
   .note.pad {
     padding: 24px;
   }
-  section {
-    padding: 14px;
-  }
-  section .note {
+  .note.in {
     padding: 0;
     margin-top: 4px;
-  }
-  h3 {
-    margin: 0 0 10px;
-    font-size: 11px;
-    font-weight: 600;
-    letter-spacing: 0.05em;
-    text-transform: uppercase;
-    color: var(--faint);
-  }
-  .grid2 {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 8px;
-  }
-  .field {
-    display: flex;
-    flex-direction: column;
-    gap: 5px;
-    margin-bottom: 8px;
-  }
-  .lbl {
-    font-size: 12px;
-    color: var(--muted);
-  }
-  input,
-  select {
-    width: 100%;
-    height: 32px;
-    padding: 0 9px;
-    border-radius: 8px;
-    border: 1px solid var(--line-strong);
-    background: var(--surface-2);
-    color: var(--fg);
-    font: inherit;
-    font-size: 12.5px;
-  }
-  input:focus,
-  select:focus {
-    outline: none;
-    border-color: var(--accent);
   }
   button:focus-visible,
   summary:focus-visible {

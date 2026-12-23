@@ -5,6 +5,7 @@
   // entry `url` is relative to the document, which is the dashboard page the builder runs in, so nothing leaves the
   // install (S5).
   import Icon from '../lib/Icon.svelte';
+  import ModalDialog from './ModalDialog.svelte';
   import { mediaName, uniqueName } from '../lib/media-name.js';
   import { media, closeMedia, loadMedia, uploadMedia, renameMedia, removeMedia } from '../lib/media-request.svelte.js';
 
@@ -20,16 +21,10 @@
   let renaming = $state('');
   let renameValue = $state('');
   let conflict = $state(null); // { file, name, next } after a 409
-  let previous = null; // where the focus was: back there when the dialog closes
 
   const ext = (name) => name.slice(name.lastIndexOf('.'));
   const base = (name) => name.slice(0, name.lastIndexOf('.'));
 
-  $effect(() => {
-    if (!media.open) return;
-    previous = document.activeElement;
-    return () => previous?.focus?.(); // back to the field's button
-  });
   $effect(() => {
     // Keep the keyboard inside the dialog: it renders after the list, and a rename or a delete removes the button
     // that had the focus.
@@ -124,40 +119,24 @@
     renaming = '';
   }
 
-  function onkeydown(e) {
-    if (e.key === 'Escape') {
-      e.preventDefault();
-      e.stopPropagation(); // the builder's shortcuts must not see it (it would clear the selection)
-      if (renaming || confirming) renaming = confirming = '';
-      else closeMedia();
-      return;
-    }
-    if (e.key !== 'Tab' || !dialog) return;
-    // focus trap: Tab cycles inside the dialog and never reaches the builder behind it
-    const list = [...dialog.querySelectorAll('button:not([disabled]), input:not([disabled]), [href]')].filter(
-      (el) => el.offsetParent,
-    );
-    if (!list.length) return;
-    const i = list.indexOf(document.activeElement);
-    if (e.shiftKey && i <= 0) {
-      e.preventDefault();
-      list.at(-1).focus();
-    } else if (!e.shiftKey && i === list.length - 1) {
-      e.preventDefault();
-      list[0].focus();
-    }
+  /** Escape leaves the rename or the delete being confirmed first. */
+  function onescape() {
+    if (!renaming && !confirming) return false;
+    renaming = confirming = '';
+    return true;
   }
 </script>
 
-<div class="backdrop" role="presentation" onclick={closeMedia}></div>
-<div class="dialog bui" bind:this={dialog} role="dialog" aria-modal="true" aria-labelledby="media-title" {onkeydown}>
-  <header>
-    <h2 id="media-title">Media library</h2>
-    <button class="icon-btn" onclick={closeMedia} aria-label="Close">
-      <Icon name="x" size={16} />
-    </button>
-  </header>
-
+<ModalDialog
+  id="media-title"
+  title="Media library"
+  width={720}
+  height={620}
+  gap={0}
+  {onescape}
+  onclose={closeMedia}
+  bind:el={dialog}
+>
   <div class="bar">
     <button class="btn" data-first onclick={() => fileInput?.click()} disabled={busy}>
       <Icon name="upload" size={15} /> Upload images
@@ -284,62 +263,9 @@
       </ul>
     {/if}
   </div>
-</div>
+</ModalDialog>
 
 <style>
-  .backdrop {
-    position: fixed;
-    inset: 0;
-    z-index: 70;
-    background: rgb(0 0 0 / 0.45);
-  }
-  .dialog {
-    position: fixed;
-    top: 50%;
-    left: 50%;
-    z-index: 71;
-    display: flex;
-    flex-direction: column;
-    width: min(720px, calc(100vw - 32px));
-    max-height: min(620px, calc(100vh - 32px));
-    padding: 18px;
-    border-radius: 16px;
-    border: 1px solid var(--line-strong);
-    background: var(--surface);
-    box-shadow: 0 30px 80px -20px rgb(0 0 0 / 0.6);
-    transform: translate(-50%, -50%);
-    animation: pop 0.15s ease-out;
-  }
-  @keyframes pop {
-    from {
-      opacity: 0;
-      transform: translate(-50%, -48%) scale(0.98);
-    }
-  }
-  header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-  }
-  h2 {
-    margin: 0;
-    font-size: 16px;
-    font-weight: 600;
-    color: var(--fg);
-  }
-  .icon-btn {
-    display: grid;
-    place-items: center;
-    width: 30px;
-    height: 30px;
-    border-radius: 8px;
-    color: var(--muted);
-  }
-  .icon-btn:hover {
-    background: var(--surface-2);
-    color: var(--fg);
-  }
   .bar {
     display: flex;
     align-items: center;

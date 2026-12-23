@@ -176,8 +176,10 @@ test('the panel uses design tokens only and states what restore does', () => {
     /\brgb\((?!0 0 0 \/)/,
     'no raw colors (only the black shadow and backdrop of the other dialogs)',
   );
-  assert.match(dialog, /role="dialog"/);
-  assert.match(dialog, /aria-modal="true"/);
+  assert.match(dialog, /<ModalDialog/);
+  const modal = read('ui/src/shell/ModalDialog.svelte');
+  assert.match(modal, /role = 'dialog'/);
+  assert.match(modal, /aria-modal="true"/);
   assert.match(dialog, /Ctrl\+Z/);
   assert.match(dialog, /inert/, 'the preview cannot be interacted with');
   assert.match(dialog, /maxlength="80"/);
