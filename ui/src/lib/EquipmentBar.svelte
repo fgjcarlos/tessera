@@ -1,7 +1,7 @@
 <script>
   // An analog bar (ISA-101): the scale of a signal with its normal band and limit ticks, and the value as a marker.
   // The ticks are grey until the value is beyond them: colour only asks for attention (priority 2 beyond a lolo/hihi
-  // limit, 3 beyond a lo/hi one). In the classic theme (`[data-eq]`, tokens.css) the normal band is green, the ticks are
+  // limit, 3 beyond a lo/hi one). In the classic theme (`[data-eq]`, equipment.css) the normal band is green, the ticks are
   // always amber (lo, hi) or red (lolo, hihi) and the marker has the `--ink` of its quantity (set by the card).
   import { fraction, fmtVal, priVar } from './equipment.js';
 

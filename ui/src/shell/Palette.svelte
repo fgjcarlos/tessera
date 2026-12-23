@@ -5,7 +5,7 @@
   import Tags from './Tags.svelte';
   import { paletteRequest } from '../builder/palette-request.svelte.js';
   import { grouped, PAGE_TEMPLATES } from '../lib/catalog.js';
-  import { thumbRects } from '../lib/regions.js';
+  import { thumbRects } from '../lib/regions-edit.js';
   import {
     layout,
     createWidget,

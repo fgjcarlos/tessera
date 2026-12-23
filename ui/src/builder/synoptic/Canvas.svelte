@@ -2,6 +2,7 @@
   // The synoptic editor's canvas (#114 U2). Own rendering of the draft (symbols, pipes, text, value, command, image) in an
   // SVG with rulers, grid, selection, handles and guides; pan and zoom are copied from the viewer (Synoptic.svelte), not
   // imported, so the widget chunk does not know the editor. The maths is geometry.js (tested without a DOM).
+  import '../../synoptic.css';
   import { iconConfig } from '../../lib/Icon.svelte';
   import { loadSymbol } from '../../lib/symbol-load.js';
 

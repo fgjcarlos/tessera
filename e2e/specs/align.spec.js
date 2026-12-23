@@ -52,7 +52,19 @@ test('builder: distribute, match size and align a multi-selection, undo/redo, Ap
   ]);
 
   // distribute: widths 3+2+2 in 12 cells → gaps of 2 and 3, the outer widgets stay
+  // and the cell that moves glides from where it was (`glide` in builder/page-editor.svelte.js)
+  await builder.evaluate(() => {
+    window.__glides = [];
+    const animate = Element.prototype.animate;
+    Element.prototype.animate = function (frames, options) {
+      if (this.dataset.cell) window.__glides.push([this.dataset.cell, frames[0].transform]);
+      return animate.call(this, frames, options);
+    };
+  });
   await tool('Distribute horizontally').click();
+  const glides = await builder.evaluate(() => window.__glides);
+  expect(glides.map(([id]) => id)).toEqual(['e2e_align_b']);
+  expect(glides[0][1]).toMatch(/^translate\(-\d+/); // from the left, where it was
   expect(await all()).toEqual([
     [0, 0, 3, 1],
     [5, 0, 2, 1],

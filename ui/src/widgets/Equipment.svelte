@@ -4,6 +4,7 @@
   // (a limit, a fault) keeps its alarm colours and no data or stale is grey and dashed, so it stands out from a normal
   // card. Clicking it opens the faceplate, its own chunk (EquipmentFaceplate).
   // The trends come from a short history kept here, in the browser (nothing is stored on the server).
+  import '../equipment.css';
   import { untrack } from 'svelte';
   import {
     HISTORY_SPAN,

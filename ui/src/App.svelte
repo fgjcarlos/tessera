@@ -1,5 +1,4 @@
 <script>
-  import Notifications from './shell/Notifications.svelte';
   import { ui } from './lib/store.svelte.js';
   import { resolved, theme, fontChanged } from './lib/theme.svelte.js';
   import { layout, pageGeom, appGeom } from './lib/edit-state.svelte.js';
@@ -42,6 +41,18 @@
   // Branding (#93): the logo (the dark variant in the dark theme); the stylesheet is the runtime's (`app.brand` busts its cache)
   const logo = $derived((resolved() === 'dark' && ui.app.logoDark) || ui.app.logo);
 
+  // Toasts and dialogs are a chunk of their own: fetched once the browser is idle, or right away when one arrives first.
+  // A failed download is tried again with the next notice.
+  let Notifications = $state.raw(null);
+  const loadNotifications = () =>
+    import('./shell/Notifications.svelte').then(
+      (m) => (Notifications = m.default),
+      () => {},
+    );
+  $effect(() => {
+    if (ui.notices.length && !Notifications) loadNotifications();
+  });
+
   // Each page loads its own widget types (PageView). Once the browser is idle,
   // fetch the types the other pages use too, so navigating feels instant.
   $effect(() => {
@@ -49,7 +60,7 @@
     if (!types.length) return;
     const idle = window.requestIdleCallback ?? ((f) => setTimeout(f, 1500));
     const cancel = window.cancelIdleCallback ?? clearTimeout;
-    const h = idle(() => preload(types), { timeout: 4000 });
+    const h = idle(() => (preload(types), loadNotifications()), { timeout: 4000 });
     return () => cancel(h);
   });
   const nav = $derived(app.nav);
@@ -343,7 +354,7 @@
     </div>
   {/if}
 
-  <Notifications />
+  {#if Notifications}<Notifications />{/if}
 
   {#if editing}
     <builder.Palette {page} />

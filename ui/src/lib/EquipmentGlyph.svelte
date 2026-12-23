@@ -2,7 +2,7 @@
   // The symbol of an equipment card (the core tank and pump drawings, inline so the card needs no fetch; any other
   // library symbol comes from its own lazy chunk, EquipmentSymbol): in the
   // colour of its state (`tone`: grey, green for classic, the priority's when abnormal; the water is blue in the
-  // classic theme, see `[data-eq]` in tokens.css), plus a rail of four segments that says how urgent it is without
+  // classic theme, see `[data-eq]` in equipment.css), plus a rail of four segments that says how urgent it is without
   // colour (DESIGN.md "Firma de estado": P1 four … P4 one). A tank shows its level; a running pump turns its rotor.
   import { priVar } from './equipment.js';
 
