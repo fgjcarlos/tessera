@@ -807,7 +807,10 @@ test('the package is versioned with the root, ships its own files and stays out 
   );
   assert.ok(root.workspaces.includes('mcp'));
   assert.ok(!root.files.some((f) => f === 'mcp' || f.startsWith('mcp/')), 'the main package must not pack mcp/');
-  assert.equal(root.scripts.version, 'node mcp/scripts/sync-version.js && git add mcp/package.json package-lock.json');
+  assert.equal(
+    root.scripts.version,
+    'node mcp/scripts/sync-version.js && git add mcp/package.json create-widget/package.json package-lock.json',
+  );
   assert.deepEqual(mcp.bin, { 'tessera-mcp': 'bin/tessera-mcp.js' });
   for (const f of mcp.files) assert.ok(fs.existsSync(path.join(ROOT, 'mcp', f)), f);
   assert.ok(fs.statSync(path.join(ROOT, 'mcp', 'bin', 'tessera-mcp.js')).mode & 0o111, 'the bin is executable');

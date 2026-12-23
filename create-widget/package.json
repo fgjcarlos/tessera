@@ -1,0 +1,39 @@
+{
+  "name": "create-tessera-widget",
+  "version": "0.15.0",
+  "description": "Start a widget package for Tessera, the Node-RED dashboard: npm create tessera-widget@latest",
+  "license": "Apache-2.0",
+  "author": "fgjcarlos",
+  "homepage": "https://fgjcarlos.github.io/tessera/guides/widget-package/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/fgjcarlos/tessera.git",
+    "directory": "create-widget"
+  },
+  "keywords": [
+    "node-red",
+    "tessera",
+    "dashboard",
+    "widget",
+    "scaffold",
+    "create"
+  ],
+  "bin": {
+    "create-tessera-widget": "bin/create-tessera-widget.js"
+  },
+  "files": [
+    "bin",
+    "lib",
+    "template",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "bugs": {
+    "url": "https://github.com/fgjcarlos/tessera/issues"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}
