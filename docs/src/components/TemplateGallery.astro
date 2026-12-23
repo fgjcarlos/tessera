@@ -16,9 +16,15 @@ const items = TEMPLATES.filter((t) => t.kind === kind);
       <h3 id={t.slug}>{t.title}</h3>
       <p>{t.text}</p>
       <div class="actions">
-        <button type="button" data-flow={`/tessera/flows/${t.slug}.json`} aria-describedby={t.slug}>Copy flow</button>
-        <a href={`/tessera/flows/${t.slug}.json`} download={`${t.slug}.json`} aria-describedby={t.slug}>Download</a>
-        <a href={`/tessera/guides/examples/#${t.slug}`} aria-describedby={t.slug}>Details</a>
+        <button type="button" data-flow={`/tessera/flows/${t.slug}.json`} aria-describedby={t.slug}>
+          Copy flow
+        </button>
+        <a href={`/tessera/flows/${t.slug}.json`} download={`${t.slug}.json`} aria-describedby={t.slug}>
+          Download
+        </a>
+        <a href={`/tessera/guides/examples/#${t.slug}`} aria-describedby={t.slug}>
+          Details
+        </a>
       </div>
     </li>
   ))}
