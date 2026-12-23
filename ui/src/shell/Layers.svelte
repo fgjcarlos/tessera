@@ -24,10 +24,12 @@
     frozen,
     hint,
     dropLayer,
-    LOCKED_HINT,
+    lockedHint,
   } from '../lib/layout.svelte.js';
   import { buildTree, filterTree, flatten, ancestorsOf, navigate, dropPlan, shiftPlan } from '../lib/layers.js';
   import { shown } from '../builder/preview.svelte.js';
+  import { t } from '../lib/i18n.js';
+  import Rich from './Rich.svelte';
 
   let { page, visible = true } = $props();
   let query = $state('');
@@ -80,12 +82,12 @@
   const focusRow = (key) => tick().then(() => treeEl?.querySelector(`[data-key="${CSS.escape(key)}"]`)?.focus());
 
   // A locked row is marked `data-fixed`, not aria-disabled: that would disable the unlock button inside it too.
-  const DESKTOP_HINT = 'Switch to Desktop to rearrange widgets';
+  const DESKTOP_HINT = t('Switch to Desktop to rearrange widgets');
 
   /** Move widget `id` where `plan` says (Alt + arrows, or a drop), if the preview and the locks allow it. */
   function moveRow(id, plan) {
     if (shown() !== 'desktop') return hint(DESKTOP_HINT);
-    if (frozen(id)) return hint(LOCKED_HINT);
+    if (frozen(id)) return hint(lockedHint());
     if (!plan) return;
     dropLayer(id, plan);
     active = id;
@@ -107,7 +109,7 @@
       // a click selects; a drag of a locked widget (or on a device preview) only says why
       if (!drag && (frozen(id) || shown() !== 'desktop')) {
         stop();
-        return hint(frozen(id) ? LOCKED_HINT : DESKTOP_HINT);
+        return hint(frozen(id) ? lockedHint() : DESKTOP_HINT);
       }
       const el = document.elementFromPoint(ev.clientX, ev.clientY)?.closest('[role="treeitem"]');
       const box = el && treeEl?.contains(el) ? el.getBoundingClientRect() : null;
@@ -173,8 +175,8 @@
 
 <SearchBox
   bind:value={query}
-  label="Search layers"
-  placeholder="Search layers…"
+  label={t('Search layers')}
+  placeholder={t('Search layers…')}
   onkeydown={(e) => {
     if (e.key === 'Escape' && query) (e.stopPropagation(), (query = ''));
     else if (e.key === 'ArrowDown' && focusKey) (e.preventDefault(), focusRow(focusKey));
@@ -187,7 +189,7 @@
       class="tree"
       class:moving={drag}
       role="tree"
-      aria-label="Layers of {page.title}"
+      aria-label={t('Layers of {page}', { page: page.title })}
       aria-multiselectable="true"
       bind:this={treeEl}
     >
@@ -227,7 +229,7 @@
             <button
               class="chev"
               tabindex="-1"
-              aria-label="{r.open ? 'Collapse' : 'Expand'} {n.label}"
+              aria-label="{r.open ? t('Collapse') : t('Expand')} {n.label}"
               onclick={(e) => (e.stopPropagation(), setOpen(n.key, !r.open))}
             >
               <Icon name="chevron-right" size={13} class="c {r.open ? 'open' : ''}" />
@@ -244,8 +246,8 @@
                 class:on={hid}
                 tabindex={here ? 0 : -1}
                 aria-pressed={hid}
-                aria-label="Hide {n.label}"
-                title={hid ? 'Hidden in the editor: click to show it' : 'Hide in the editor (this session only)'}
+                aria-label={t('Hide {name}', { name: n.label })}
+                title={hid ? t('Hidden in the editor: click to show it') : t('Hide in the editor (this session only)')}
                 onclick={(e) => (e.stopPropagation(), toggleHidden(n.id))}
               >
                 <Icon name={hid ? 'eye-off' : 'eye'} size={14} />
@@ -256,15 +258,15 @@
                 class:inherited={derived}
                 tabindex={here ? 0 : -1}
                 aria-pressed={own}
-                aria-label="Lock {n.label}"
+                aria-label={t('Lock {name}', { name: n.label })}
                 disabled={!lockable(n.id)}
                 title={!lockable(n.id)
-                  ? 'This widget type can’t be locked'
+                  ? t('This widget type can’t be locked')
                   : derived
-                    ? 'Locked by its section'
+                    ? t('Locked by its section')
                     : own
-                      ? 'Locked: click to unlock'
-                      : 'Lock position and size'}
+                      ? t('Locked: click to unlock')
+                      : t('Lock position and size')}
                 onclick={(e) => (e.stopPropagation(), setLocked([n.id], !own))}
               >
                 <Icon name={own || derived ? 'lock' : 'lock-open'} size={14} />
@@ -274,17 +276,20 @@
         </div>
       {/each}
       {#if searching && rows.length === 1}
-        <p class="empty">No layers match “{query}”.</p>
+        <p class="empty">{t('No layers match “{query}”.', { query })}</p>
       {/if}
     </div>
   {:else}
-    <p class="empty">No widgets on this page yet.</p>
+    <p class="empty">{t('No widgets on this page yet.')}</p>
   {/if}
 </div>
 
 <p class="foot">
-  Click to select, <b>Shift</b> adds. Drag a row, or <b>Alt + ↑ ↓</b>, to reorder. Arrows move, <b>Enter</b> selects. Hiding
-  is only for this builder session.
+  <Rich
+    text={t(
+      'Click to select, <b>Shift</b> adds. Drag a row, or <b>Alt + ↑ ↓</b>, to reorder. Arrows move, <b>Enter</b> selects. Hiding is only for this builder session.',
+    )}
+  />
 </p>
 
 {#if drag}
@@ -462,7 +467,7 @@
     line-height: 1.5;
     color: var(--faint);
   }
-  .foot b {
+  .foot :global(b) {
     color: var(--muted);
   }
 </style>

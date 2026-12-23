@@ -35,11 +35,13 @@
     applyDrafts,
     closeSchedules,
   } from '../builder/schedule-request.svelte.js';
+  import { t } from '../lib/i18n.js';
+  import { msg } from '../builder/i18n.js';
 
   const HOUR = 32; // px per hour
   const PPM = HOUR / 60;
   const GUTTER = 44; // px, the hour labels
-  const LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  const LABELS = [t('Mon'), t('Tue'), t('Wed'), t('Thu'), t('Fri'), t('Sat'), t('Sun')];
   const zones = typeof Intl !== 'undefined' && Intl.supportedValuesOf ? Intl.supportedValuesOf('timeZone') : [];
 
   let dialog = $state();
@@ -77,7 +79,7 @@
   });
 
   const dayNames = (s) => (s.days ?? []).map((k) => LABELS[DAYS.indexOf(k)] ?? k).join(', ');
-  const nameOf = (s) => s.name || '(unnamed)';
+  const nameOf = (s) => s.name || t('(unnamed)');
   const focusFields = () =>
     tick().then(() => {
       const box = dialog?.querySelector('.pop');
@@ -87,7 +89,7 @@
 
   // ---------------------------------------------------------------- slots
   function addSlot(fields) {
-    d.slots.push({ name: `Slot ${d.slots.length + 1}`, ...fields });
+    d.slots.push({ name: t('Slot {n}', { n: d.slots.length + 1 }), ...fields });
     pop = { i: d.slots.length - 1, day: DAYS.indexOf(fields.days[0]) };
     focusFields();
   }
@@ -174,10 +176,10 @@
 
 <ModalDialog
   id="schedules-title"
-  title="Schedules"
+  title={t('Schedules')}
   icon="calendar-clock"
-  sub="Drafts: nothing is saved until Apply"
-  close="Close schedules (Esc)"
+  sub={t('Drafts: nothing is saved until Apply')}
+  close={t('Close schedules (Esc)')}
   width={1180}
   height={820}
   fill
@@ -187,7 +189,7 @@
   bind:el={dialog}
 >
   <div class="cols">
-    <nav class="side" aria-label="Schedules">
+    <nav class="side" aria-label={t('Schedules')}>
       <ul>
         {#each list as s, n (s.id)}
           <li>
@@ -198,39 +200,43 @@
               data-first={n === 0 || undefined}
               onclick={() => (select(s.id), (pop = null))}
             >
-              <span class="nm">{s.name || '(unnamed)'}</span>
+              <span class="nm">{s.name || t('(unnamed)')}</span>
               {#if bad.includes(s.id)}
-                <span class="mark err" title="Has errors" role="img" aria-label="Has errors">
+                <span class="mark err" title={t('Has errors')} role="img" aria-label={t('Has errors')}>
                   <Icon name="triangle-alert" size={13} />
                 </span>
               {:else if isChanged(s.id)}
-                <span class="mark" title="Changed since the last apply" role="img" aria-label="Changed"></span>
+                <span class="mark" title={t('Changed since the last apply')} role="img" aria-label={t('Changed')}
+                ></span>
               {/if}
             </button>
           </li>
         {/each}
       </ul>
-      {#if !list.length}<p class="note">No schedules yet.</p>{/if}
+      {#if !list.length}<p class="note">{t('No schedules yet.')}</p>{/if}
       <button class="btn" data-first={!list.length || undefined} onclick={() => (createSchedule(), (pop = null))}>
-        <Icon name="plus" size={14} /> New
+        <Icon name="plus" size={14} />
+        {t('New')}
       </button>
-      <p class="hint">Deleting a schedule is done in Node-RED.</p>
+      <p class="hint">{t('Deleting a schedule is done in Node-RED.')}</p>
     </nav>
 
     <div class="main">
       {#if !d}
-        <p class="note">Choose a schedule, or create one with New.</p>
+        <p class="note">{t('Choose a schedule, or create one with New.')}</p>
       {:else}
         <div class="fields">
-          <label>Name <input type="text" bind:value={d.name} maxlength="80" /></label>
-          <label>Tag <input type="text" bind:value={d.tag} maxlength="80" placeholder="e.g. plant.shift" /></label>
+          <label>{t('Name')} <input type="text" bind:value={d.name} maxlength="80" /></label>
+          <label>
+            {t('Tag')} <input type="text" bind:value={d.tag} maxlength="80" placeholder={t('e.g. plant.shift')} />
+          </label>
           <label class:bad={zoneBad}>
-            Time zone
+            {t('Time zone')}
             <input
               type="text"
               bind:value={d.tz}
               list="schedule-zones"
-              placeholder="empty = the server's"
+              placeholder={t("empty = the server's")}
               aria-invalid={zoneBad || undefined}
             />
           </label>
@@ -240,27 +246,27 @@
         </div>
 
         {#if errors.length}
-          <ul class="errors" role="alert" aria-label="Errors">
-            {#each errors as m (m)}<li>{m}</li>{/each}
+          <ul class="errors" role="alert" aria-label={t('Errors')}>
+            {#each errors as m (m)}<li>{msg(m)}</li>{/each}
           </ul>
         {/if}
 
         <div class="weekbar">
-          <button class="btn sq" onclick={() => setWeek(addDays(schedules.week, -7))} aria-label="Previous week">
+          <button class="btn sq" onclick={() => setWeek(addDays(schedules.week, -7))} aria-label={t('Previous week')}>
             <Icon name="chevron-left" size={15} />
           </button>
           <input
             type="date"
             value={schedules.week}
             onchange={(ev) => setWeek(ev.currentTarget.value)}
-            aria-label="Week shown (any day of it)"
+            aria-label={t('Week shown (any day of it)')}
           />
-          <button class="btn sq" onclick={() => setWeek(addDays(schedules.week, 7))} aria-label="Next week">
+          <button class="btn sq" onclick={() => setWeek(addDays(schedules.week, 7))} aria-label={t('Next week')}>
             <Icon name="chevron-right" size={15} />
           </button>
-          <span class="range">Week of {dates[0]} – {dates[6]}</span>
+          <span class="range">{t('Week of {from} – {to}', { from: dates[0], to: dates[6] })}</span>
           <span class="spacer"></span>
-          <button class="btn" onclick={addDefault}><Icon name="plus" size={14} /> Add slot</button>
+          <button class="btn" onclick={addDefault}><Icon name="plus" size={14} /> {t('Add slot')}</button>
         </div>
 
         <div class="calhead" style:padding-left="{GUTTER}px">
@@ -293,9 +299,12 @@
                       tabindex="0"
                       data-slot="{p.i}-{day}"
                       aria-haspopup="dialog"
-                      aria-label="{nameOf(s)}, {dayNames(s)} {s.start} to {s.end}{clash.has(p.i)
-                        ? ', overlaps another slot'
-                        : ''}"
+                      aria-label={t(
+                        clash.has(p.i)
+                          ? '{name}, {days} {start} to {end}, overlaps another slot'
+                          : '{name}, {days} {start} to {end}',
+                        { name: nameOf(s), days: dayNames(s), start: s.start, end: s.end },
+                      )}
                       style:top="{minToY(p.from, PPM)}px"
                       style:height="{Math.max(minToY(p.to - p.from, PPM), 8)}px"
                       style:left="calc({(p.lane / p.lanes) * 100}% + 2px)"
@@ -328,7 +337,7 @@
                       class="exc"
                       style:top="{minToY(x.from, PPM)}px"
                       style:height="{minToY(x.to - x.from, PPM)}px"
-                      title="Exception: {x.name || 'holiday'}"
+                      title={t('Exception: {name}', { name: x.name || t('holiday') })}
                     >
                       <span>{x.name}</span>
                     </div>
@@ -347,10 +356,10 @@
             </div>
 
             {#if pop && slot && popAt}
-              <div class="pop" role="dialog" aria-label="Slot fields" style={popAt}>
-                <label>Name <input type="text" bind:value={slot.name} maxlength="80" /></label>
+              <div class="pop" role="dialog" aria-label={t('Slot fields')} style={popAt}>
+                <label>{t('Name')} <input type="text" bind:value={slot.name} maxlength="80" /></label>
                 <fieldset>
-                  <legend>Days</legend>
+                  <legend>{t('Days')}</legend>
                   {#each DAYS as k, n (k)}
                     <label class="day">
                       <input
@@ -364,17 +373,21 @@
                 </fieldset>
                 <div class="two">
                   <label>
-                    Start <input type="text" bind:value={slot.start} placeholder="HH:MM" inputmode="numeric" />
+                    {t('Starts')}
+                    <input type="text" bind:value={slot.start} placeholder={t('HH:MM')} inputmode="numeric" />
                   </label>
                   <label>
-                    End <input type="text" bind:value={slot.end} placeholder="HH:MM" inputmode="numeric" />
+                    {t('Ends')} <input type="text" bind:value={slot.end} placeholder={t('HH:MM')} inputmode="numeric" />
                   </label>
                 </div>
-                <p class="hint">An end before the start runs into the next day.</p>
+                <p class="hint">{t('An end before the start runs into the next day.')}</p>
                 <div class="acts">
-                  <button class="btn danger" onclick={removeSlot}><Icon name="trash-2" size={14} /> Delete</button>
+                  <button class="btn danger" onclick={removeSlot}>
+                    <Icon name="trash-2" size={14} />
+                    {t('Delete')}
+                  </button>
                   <span class="spacer"></span>
-                  <button class="btn" onclick={closePop}>Done</button>
+                  <button class="btn" onclick={closePop}>{t('Done')}</button>
                 </div>
               </div>
             {/if}
@@ -382,38 +395,48 @@
         </div>
 
         <h3>
-          Exceptions
-          <span class="hint">planned stops (with a name) and holidays (without); drawn over the week above</span>
+          {t('Exceptions')}
+          <span class="hint">{t('planned stops (with a name) and holidays (without); drawn over the week above')}</span>
         </h3>
         <div class="exrows">
           {#each d.exceptions as ex, i (i)}
             <div class="exrow" class:inweek={inWeek.has(i)}>
               {#if isYearly(ex)}
-                <label>From <input type="text" bind:value={ex.from} placeholder="MM-DD" /></label>
-                <label>To <input type="text" bind:value={ex.to} placeholder="MM-DD" /></label>
+                <label>{t('From')} <input type="text" bind:value={ex.from} placeholder={t('MM-DD')} /></label>
+                <label>{t('To')} <input type="text" bind:value={ex.to} placeholder={t('MM-DD')} /></label>
               {:else}
-                <label>From <input type="date" bind:value={ex.from} /></label>
-                <label>To <input type="date" bind:value={ex.to} /></label>
+                <label>{t('From')} <input type="date" bind:value={ex.from} /></label>
+                <label>{t('To')} <input type="date" bind:value={ex.to} /></label>
               {/if}
-              <label title="The dates have no year (MM-DD): the exception applies every year">
-                Every year
+              <label title={t('The dates have no year (MM-DD): the exception applies every year')}>
+                {t('Every year')}
                 <input
                   type="checkbox"
                   checked={isYearly(ex)}
                   onchange={(ev) => setYearly(ex, ev.currentTarget.checked)}
                 />
               </label>
-              <label>Start <input type="text" bind:value={ex.start} placeholder="HH:MM" inputmode="numeric" /></label>
-              <label>End <input type="text" bind:value={ex.end} placeholder="HH:MM" inputmode="numeric" /></label>
-              <label class="wide">Name <input type="text" bind:value={ex.name} maxlength="80" /></label>
-              <button class="icon-btn" onclick={() => d.exceptions.splice(i, 1)} aria-label="Delete exception {i + 1}">
+              <label>
+                {t('Starts')} <input type="text" bind:value={ex.start} placeholder={t('HH:MM')} inputmode="numeric" />
+              </label>
+              <label>
+                {t('Ends')} <input type="text" bind:value={ex.end} placeholder={t('HH:MM')} inputmode="numeric" />
+              </label>
+              <label class="wide">{t('Name')} <input type="text" bind:value={ex.name} maxlength="80" /></label>
+              <button
+                class="icon-btn"
+                onclick={() => d.exceptions.splice(i, 1)}
+                aria-label={t('Delete exception {n}', { n: i + 1 })}
+              >
                 <Icon name="trash-2" size={15} />
               </button>
             </div>
           {/each}
-          {#if !d.exceptions.length}<p class="note">No exceptions.</p>{/if}
+          {#if !d.exceptions.length}<p class="note">{t('No exceptions.')}</p>{/if}
         </div>
-        <div><button class="btn" onclick={addException}><Icon name="plus" size={14} /> Add exception</button></div>
+        <div>
+          <button class="btn" onclick={addException}><Icon name="plus" size={14} /> {t('Add exception')}</button>
+        </div>
       {/if}
     </div>
   </div>
@@ -421,23 +444,24 @@
   <footer>
     <span class="status" role="status">
       {#if !layout.linked}
-        Open the builder from the Node-RED editor to apply.
+        {t('Open the builder from the Node-RED editor to apply.')}
       {:else if layout.stale}
-        Reload the Node-RED editor (F5) to apply.
+        {t('Reload the Node-RED editor (F5) to apply.')}
       {:else if bad.length}
-        Fix the errors to apply.
+        {t('Fix the errors to apply.')}
       {:else if changed.length}
-        {changed.length} schedule{changed.length === 1 ? '' : 's'} changed.
+        {t(changed.length === 1 ? '{n} schedule changed.' : '{n} schedules changed.', { n: changed.length })}
       {:else}
         {layout.notice}
       {/if}
     </span>
     {#if d && isChanged(d.id)}
-      <button class="btn" onclick={() => (discard(d.id), (pop = null))}>Discard changes</button>
+      <button class="btn" onclick={() => (discard(d.id), (pop = null))}>{t('Discard changes')}</button>
     {/if}
-    <button class="btn" onclick={() => applyDrafts(false)} disabled={!canSend}>Apply</button>
+    <button class="btn" onclick={() => applyDrafts(false)} disabled={!canSend}>{t('Apply')}</button>
     <button class="btn primary" onclick={() => applyDrafts(true)} disabled={!canSend}>
-      <Icon name="rocket" size={14} /> Apply &amp; deploy
+      <Icon name="rocket" size={14} />
+      {t('Apply & deploy')}
     </button>
   </footer>
 </ModalDialog>
@@ -783,7 +807,7 @@
   }
   .two {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
   }
   .exrows {

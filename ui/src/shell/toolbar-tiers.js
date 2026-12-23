@@ -6,6 +6,8 @@
 // the inspector shift the bar at ≥1024 px. The menu is composed from the same rung, so what leaves
 // the bar is always reachable in it.
 
+import { t } from '../lib/i18n.js';
+
 export const PAD = 6; // .toolbar padding, per side
 export const BORDER = 2; // .toolbar border (1px each side)
 export const GAP = 4; // .toolbar gap between two chunks
@@ -80,7 +82,7 @@ export function overflowSections(rung, state = {}) {
   const r = rungIndex(rung);
   const {
     count = 0,
-    summary = 'No changes',
+    summary = t('No changes'),
     canApply = true,
     selection = 0,
     pages = [],
@@ -98,37 +100,37 @@ export function overflowSections(rung, state = {}) {
   // not be one misclick away from Undo); the count joins it while it is off the bar, Apply at R10.
   const changes = [];
   if (r >= 2) changes.push({ type: 'info', id: 'count', text: summary });
-  changes.push({ id: 'revert', label: 'Revert unapplied changes', disabled: !count });
-  if (r >= 10) changes.push({ id: 'apply', label: 'Apply', disabled: !count || !canApply });
-  sections.push({ id: 'changes', label: 'Changes', items: changes });
+  changes.push({ id: 'revert', label: t('Revert unapplied changes'), disabled: !count });
+  if (r >= 10) changes.push({ id: 'apply', label: t('Apply'), disabled: !count || !canApply });
+  sections.push({ id: 'changes', label: t('Changes'), items: changes });
 
   // Selection: the group is in the bar up to R8, but Move-to leaves it at R3 — so the section appears
   // from R3 with whatever the bar no longer shows.
   if (selection) {
     const items = [];
     if (r >= 9) {
-      items.push({ type: 'info', id: 'selection', text: `${selection} selected` });
-      items.push({ id: 'duplicate', label: 'Duplicate', keys: 'Control+D' });
+      items.push({ type: 'info', id: 'selection', text: t('{n} selected', { n: selection }) });
+      items.push({ id: 'duplicate', label: t('Duplicate'), keys: 'Control+D' });
     }
     if (r >= 3) {
       const others = pages.filter((p) => p.id !== page?.id);
       if (others.length) {
         items.push({
           id: 'move',
-          label: 'Move to page',
+          label: t('Move to page'),
           sub: others.map((p) => ({ id: 'move-page', pageId: p.id, label: p.title })),
         });
       }
     }
-    if (r >= 9) items.push({ id: 'delete', label: 'Delete', keys: 'Delete', danger: true });
-    if (items.length) sections.push({ id: 'selection', label: 'Selection', items });
+    if (r >= 9) items.push({ id: 'delete', label: t('Delete'), keys: 'Delete', danger: true });
+    if (items.length) sections.push({ id: 'selection', label: t('Selection'), items });
   }
 
   // Pages: the page select demotes at R10; managing pages (the Pages panel) is always here.
   if (r >= 10 && pages.length > 1) {
     sections.push({
       id: 'page',
-      label: 'Page',
+      label: t('Page'),
       items: pages.map((p) => ({
         id: 'goto-page',
         path: p.path,
@@ -138,57 +140,57 @@ export function overflowSections(rung, state = {}) {
       })),
     });
   }
-  sections.push({ id: 'pages', label: 'Pages', items: [{ id: 'open-pages', label: 'Manage pages…' }] });
+  sections.push({ id: 'pages', label: t('Pages'), items: [{ id: 'open-pages', label: t('Manage pages…') }] });
 
   // Preview: a resident section. The bar keeps the device picker while it fits (R0–R6) and Live/Sample
   // until R5, but the rung also depends on the selection and the device, so the menu is the stable way
   // to reach the previews: the quick radios, the device list, rotate and Live/Sample are always here.
   const preview = devices
     .filter((d) => d.quick)
-    .map((d) => ({ id: 'set-device', device: d.id, label: d.label, radio: true, checked: device === d.id }));
+    .map((d) => ({ id: 'set-device', device: d.id, label: t(d.label), radio: true, checked: device === d.id }));
   const listed = devices.filter((d) => !d.quick);
   if (listed.length) {
     preview.push({
       id: 'devices',
-      label: 'Devices',
-      sub: listed.map((d) => ({ id: 'set-device', device: d.id, label: d.label, checked: device === d.id })),
+      label: t('Devices'),
+      sub: listed.map((d) => ({ id: 'set-device', device: d.id, label: t(d.label), checked: device === d.id })),
     });
   }
   preview.push({
     id: 'rotate',
-    label: landscape ? 'Rotate to portrait' : 'Rotate to landscape',
+    label: t(landscape ? 'Rotate to portrait' : 'Rotate to landscape'),
     disabled: device === 'desktop',
   });
   preview.push(
-    { id: 'set-sample', on: false, label: 'Live', radio: true, checked: !sample },
-    { id: 'set-sample', on: true, label: 'Sample', radio: true, checked: sample },
+    { id: 'set-sample', on: false, label: t('Live'), radio: true, checked: !sample },
+    { id: 'set-sample', on: true, label: t('Sample'), radio: true, checked: sample },
   );
-  sections.push({ id: 'preview', label: 'Preview', items: preview });
+  sections.push({ id: 'preview', label: t('Preview'), items: preview });
 
   // Panels: Settings demotes at R8, Version history at R10 (it is a single icon and stays reachable in
   // the bar longer). Pages has its own section above.
   if (r >= 8) {
-    const items = [{ id: 'open-settings', label: 'Dashboard settings…', disabled: !canSettings }];
-    if (r >= 10) items.push({ id: 'open-versions', label: 'Version history…' });
-    sections.push({ id: 'panels', label: 'Panels', items });
+    const items = [{ id: 'open-settings', label: t('Dashboard settings…'), disabled: !canSettings }];
+    if (r >= 10) items.push({ id: 'open-versions', label: t('Version history…') });
+    sections.push({ id: 'panels', label: t('Panels'), items });
   }
 
   // Help: the live link and the shortcut list demote at R2.
   if (r >= 2) {
-    sections.push({ id: 'dashboard', label: 'Dashboard', items: [{ id: 'view', label: 'View live dashboard' }] });
-    sections.push({ id: 'help', label: 'Help', items: [{ id: 'help', label: 'Keyboard shortcuts…' }] });
+    sections.push({ id: 'dashboard', label: t('Dashboard'), items: [{ id: 'view', label: t('View live dashboard') }] });
+    sections.push({ id: 'help', label: t('Help'), items: [{ id: 'help', label: t('Keyboard shortcuts…') }] });
   }
 
   // Align and distribute: the row above the bar when it fits, this section when it does not.
   if (align.length) {
     sections.push({
       id: 'align',
-      label: 'Align and distribute',
+      label: t('Align and distribute'),
       items: align.map((a) => ({
         id: 'arrange',
         group: a.group,
         index: a.index,
-        label: a.label,
+        label: t(a.label),
         disabled: a.disabled,
       })),
     });

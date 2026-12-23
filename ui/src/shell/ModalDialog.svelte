@@ -3,6 +3,7 @@
   // where it was when it closes, and the header. The caller unmounts it to close it, and may place the focus inside with `el`.
   import { onMount } from 'svelte';
   import Icon from '../lib/Icon.svelte';
+  import { t } from '../lib/i18n.js';
 
   /**
    * `id`: of the title. `title`: draws the header; without it the caller draws an element with that id.
@@ -15,7 +16,7 @@
     sub,
     role = 'dialog',
     describedby,
-    close = 'Close',
+    close = t('Close'),
     width,
     height,
     fill = false,

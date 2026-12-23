@@ -8,9 +8,10 @@
   import ModalDialog from './ModalDialog.svelte';
   import { mediaName, uniqueName } from '../lib/media-name.js';
   import { media, closeMedia, loadMedia, uploadMedia, renameMedia, removeMedia } from '../lib/media-request.svelte.js';
+  import { t } from '../lib/i18n.js';
 
   const ACCEPT = 'image/png,image/jpeg,image/webp,image/gif,image/svg+xml';
-  const MANY = 'Only PNG, JPEG, WebP, GIF or SVG images can be uploaded.';
+  const MANY = t('Only PNG, JPEG, WebP, GIF or SVG images can be uploaded.');
 
   let dialog = $state();
   let fileInput = $state();
@@ -76,7 +77,7 @@
   async function doRename(name) {
     const to = mediaName(renameValue + ext(name)); // same extension: the store keeps the type
     if (!String(renameValue).trim() || !to) {
-      media.error = 'A name is letters, digits, - and _ (the extension stays).';
+      media.error = t('A name is letters, digits, - and _ (the extension stays).');
       return;
     }
     if (to === name) {
@@ -129,7 +130,7 @@
 
 <ModalDialog
   id="media-title"
-  title="Media library"
+  title={t('Media library')}
   width={720}
   height={620}
   gap={0}
@@ -139,16 +140,17 @@
 >
   <div class="bar">
     <button class="btn" data-first onclick={() => fileInput?.click()} disabled={busy}>
-      <Icon name="upload" size={15} /> Upload images
+      <Icon name="upload" size={15} />
+      {t('Upload images')}
     </button>
-    <span class="hint">PNG, JPEG, WebP, GIF or SVG · or drop them below</span>
+    <span class="hint">{t('PNG, JPEG, WebP, GIF or SVG · or drop them below')}</span>
     <input
       class="sr"
       type="file"
       bind:this={fileInput}
       accept={ACCEPT}
       multiple
-      aria-label="Upload images"
+      aria-label={t('Upload images')}
       onchange={(e) => {
         const files = [...e.currentTarget.files];
         e.currentTarget.value = ''; // the same file again still fires change
@@ -162,7 +164,7 @@
   {/if}
   {#if conflict}
     <p class="error" role="alert">
-      “{conflict.name}” already exists.
+      {t('“{name}” already exists.', { name: conflict.name })}
       <button
         class="link"
         onclick={() => {
@@ -171,16 +173,16 @@
           send(c.file, c.next, true).then(loadMedia);
         }}
       >
-        Upload as “{conflict.next}”
+        {t('Upload as “{name}”', { name: conflict.next })}
       </button>
-      <button class="link" onclick={() => (conflict = null)}>Cancel</button>
+      <button class="link" onclick={() => (conflict = null)}>{t('Cancel')}</button>
     </p>
   {/if}
 
   <div
     class="drop"
     role="group"
-    aria-label="Drop images here"
+    aria-label={t('Drop images here')}
     class:dragging
     ondragover={(e) => {
       if (!e.dataTransfer?.types?.includes('Files')) return;
@@ -196,9 +198,9 @@
     }}
   >
     {#if media.loading}
-      <p class="note">Loading…</p>
+      <p class="note">{t('Loading…')}</p>
     {:else if !media.entries.length}
-      <p class="note">No images yet. Drop a picture here or upload one.</p>
+      <p class="note">{t('No images yet. Drop a picture here or upload one.')}</p>
     {:else}
       <ul class="tiles">
         {#each media.entries as e (e.name)}
@@ -207,8 +209,8 @@
               class="card"
               onclick={() => pick(e)}
               onkeydown={(ev) => cardKey(ev, e.name)}
-              title="Use {e.name}"
-              aria-label="Use {e.name}"
+              title={t('Use {name}', { name: e.name })}
+              aria-label={t('Use {name}', { name: e.name })}
               disabled={busy}
             >
               <img src={e.url} alt={e.name} loading="lazy" />
@@ -216,11 +218,11 @@
             </button>
             {#if confirming === e.name}
               <div class="confirm">
-                <span>Delete?</span>
+                <span>{t('Delete?')}</span>
                 <button class="link danger" bind:this={confirmBtn} onclick={() => doDelete(e.name)} disabled={busy}>
-                  Delete
+                  {t('Delete')}
                 </button>
-                <button class="link" onclick={() => (confirming = '')}>Cancel</button>
+                <button class="link" onclick={() => (confirming = '')}>{t('Cancel')}</button>
               </div>
             {:else if renaming === e.name}
               <form
@@ -230,16 +232,21 @@
                   doRename(e.name);
                 }}
               >
-                <input type="text" bind:value={renameValue} aria-label="New name of {e.name}" disabled={busy} />
+                <input
+                  type="text"
+                  bind:value={renameValue}
+                  aria-label={t('New name of {name}', { name: e.name })}
+                  disabled={busy}
+                />
                 <span class="ext">{ext(e.name)}</span>
-                <button class="link" type="submit" disabled={busy}>Rename</button>
-                <button class="link" type="button" onclick={() => (renaming = '')}>Cancel</button>
+                <button class="link" type="submit" disabled={busy}>{t('Rename')}</button>
+                <button class="link" type="button" onclick={() => (renaming = '')}>{t('Cancel')}</button>
               </form>
             {:else}
               <div class="actions">
                 <button
                   class="link"
-                  aria-label="Rename {e.name}"
+                  aria-label={t('Rename {name}', { name: e.name })}
                   disabled={busy}
                   onclick={() => {
                     renaming = e.name;
@@ -250,7 +257,7 @@
                 </button>
                 <button
                   class="link danger"
-                  aria-label="Delete {e.name}"
+                  aria-label={t('Delete {name}', { name: e.name })}
                   disabled={busy}
                   onclick={() => (confirming = e.name)}
                 >

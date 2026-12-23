@@ -6,6 +6,7 @@ import { layout } from '../lib/edit-state.svelte.js';
 import { scheduleBase, applySchedules } from '../lib/layout.svelte.js';
 import { clean, zoneOk } from '../lib/schedule.js';
 import { weekStart } from '../lib/schedule-grid.js';
+import { t } from '../lib/i18n.js';
 
 const pad = (n) => String(n).padStart(2, '0');
 const localToday = () => {
@@ -54,7 +55,7 @@ export function select(id) {
 export function createSchedule() {
   const id = `new:${Math.random().toString(36).slice(2, 10)}`;
   const n = scheduleList().length + 1;
-  schedules.drafts[id] = { id, name: `Schedule ${n}`, tag: '', tz: '', slots: [], exceptions: [] };
+  schedules.drafts[id] = { id, name: t('Schedule {n}', { n }), tag: '', tz: '', slots: [], exceptions: [] };
   schedules.selected = id;
   return id;
 }

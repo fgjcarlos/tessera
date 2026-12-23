@@ -4,6 +4,7 @@
   import { ui } from '../lib/store.svelte.js';
   import { layout } from '../lib/layout.svelte.js';
   import { fontStack, factors, styleCaption } from '../lib/brand-edit.js';
+  import { t } from '../lib/i18n.js';
 
   const d = $derived(layout.appDraft[ui.app.id] ?? {});
   const f = $derived(factors(d));
@@ -24,16 +25,16 @@
 >
   <div class="s-sample" inert aria-hidden="true" data-style-sample>
     <div class="s-tile">
-      <span class="s-lab">Boiler 2</span>
+      <span class="s-lab">{t('Boiler 2')}</span>
       <span class="s-val">72.4 <small>°C</small></span>
-      <span class="s-lab">Setpoint 70</span>
+      <span class="s-lab">{t('Setpoint 70')}</span>
     </div>
     <div class="s-tile">
-      <div class="s-line"><span>Auto mode</span><span class="s-tg"></span></div>
-      <div class="s-line"><span class="s-btn">Start</span><span class="s-btn o">Stop</span></div>
+      <div class="s-line"><span>{t('Auto mode')}</span><span class="s-tg"></span></div>
+      <div class="s-line"><span class="s-btn">{t('Start')}</span><span class="s-btn o">{t('Stop')}</span></div>
     </div>
     <div class="s-tile">
-      <div class="s-line"><span class="s-lab">Flow</span><span>64 %</span></div>
+      <div class="s-line"><span class="s-lab">{t('Flow')}</span><span>64 %</span></div>
       <div class="s-trk"><b></b><i></i></div>
     </div>
   </div>

@@ -13,6 +13,7 @@
 
 <script>
   import Icon from '../lib/Icon.svelte';
+  import { t } from '../lib/i18n.js';
 
   let { value = '', onchange, placeholder = 'none' } = $props();
   let open = $state(false);
@@ -39,7 +40,7 @@
 </script>
 
 <div class="picker">
-  <button class="current" onclick={toggle} aria-expanded={open} aria-label="Choose icon">
+  <button class="current" onclick={toggle} aria-expanded={open} aria-label={t('Choose icon')}>
     <span class="preview">
       {#if value}<Icon name={value} size={16} />{/if}
     </span>
@@ -47,7 +48,7 @@
     <Icon name="chevron-down" size={14} class="chev" />
   </button>
   {#if value}
-    <button class="clear" onclick={() => choose('')} title="Remove icon" aria-label="Remove icon">×</button>
+    <button class="clear" onclick={() => choose('')} title={t('Remove icon')} aria-label={t('Remove icon')}>×</button>
   {/if}
 </div>
 
@@ -56,7 +57,7 @@
     <!-- svelte-ignore a11y_autofocus -->
     <input
       class="search"
-      placeholder="Search {all.length || ''} icons…"
+      placeholder={all.length ? t('Search {n} icons…', { n: all.length }) : t('Search icons…')}
       bind:value={query}
       autofocus
       onkeydown={(e) => {
@@ -74,8 +75,10 @@
         </button>
       {/each}
     </div>
-    {#if !matches.length && all.length}<p class="none">No icons match “{query}”.</p>{/if}
-    <a class="more" href="https://lucide.dev/icons" target="_blank" rel="noreferrer">Browse all on lucide.dev ↗</a>
+    {#if !matches.length && all.length}<p class="none">{t('No icons match “{query}”.', { query })}</p>{/if}
+    <a class="more" href="https://lucide.dev/icons" target="_blank" rel="noreferrer">
+      {t('Browse all on lucide.dev')} ↗
+    </a>
   </div>
 {/if}
 

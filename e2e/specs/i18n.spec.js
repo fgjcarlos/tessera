@@ -110,3 +110,52 @@ test.describe('the language of the dashboard', () => {
     await expect(viewer.getByText('En vivo').first()).toBeVisible();
   });
 });
+
+// The builder has its own dictionaries, merged with the dashboard's. The Node-RED editor stays in English.
+for (const [lang, locale, query] of [
+  ['es', 'es-ES', 'grafica'],
+  ['pt', 'pt-BR', 'grafico'],
+])
+  test.describe(`the builder in ${lang}`, () => {
+    test.use({ locale });
+
+    test('shows its panels, dialogs and errors translated, and the palette finds a widget in both languages', async ({
+      page: editor,
+      context,
+    }) => {
+      const own = (await import(`../../ui/src/i18n/${lang}.js`)).default;
+      const dict = { ...own, ...(await import(`../../ui/src/i18n/builder/${lang}.js`)).default };
+      const T = (key) => dict[key] ?? expect(dict, key).toHaveProperty([key]);
+      await editor.addInitScript(() => localStorage.setItem('editor-language', 'en-US'));
+      await openTesseraSidebar(editor);
+      const [builder] = await Promise.all([
+        context.waitForEvent('page'),
+        editor.locator('.tessera-page[data-id="p1"]').getByRole('button', { name: 'Edit layout' }).click(),
+      ]);
+      const bar = builder.getByRole('toolbar', { name: T('Layout editor') });
+      await expect(bar.getByRole('button', { name: T('Apply & deploy') })).toBeVisible();
+      await expect(builder.locator('html')).toHaveAttribute('lang', lang);
+
+      const search = builder.getByPlaceholder(T('Search components…'));
+      const chart = builder.getByRole('button', { name: T('Add {name}').replace('{name}', T('Chart')), exact: true });
+      for (const q of [query, 'chart']) {
+        await search.fill(q);
+        await expect(chart, q).toBeVisible();
+      }
+      await search.fill('');
+
+      await builder.locator('[data-cell]').first().click();
+      await expect(builder.getByText(T('Lock position and size'))).toBeVisible();
+      await builder.keyboard.press('Escape');
+
+      await bar.getByRole('button', { name: T('More'), exact: true }).click();
+      await builder.getByRole('menuitem', { name: T('Schedules…') }).click();
+      const dialog = builder.getByRole('dialog', { name: T('Schedules') });
+      await dialog.getByRole('button', { name: T('New'), exact: true }).click();
+      await dialog.getByLabel(T('Time zone')).fill('Nowhere');
+      await expect(dialog.getByRole('alert')).toContainText(
+        { es: '«Nowhere» no es una zona horaria', pt: 'Nowhere' }[lang],
+      );
+      await expect(dialog.getByRole('alert')).not.toContainText('is not a time zone');
+    });
+  });

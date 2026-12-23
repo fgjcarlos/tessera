@@ -4,6 +4,7 @@
 
 import { cleanGap } from './grid.js';
 import { seriesCss } from './series.js';
+import { t } from './i18n.js';
 
 export const PRESETS = ['teal', 'blue', 'violet', 'amber'];
 export const MAX_CSS = 50000;
@@ -69,11 +70,11 @@ export const FONT_CHIPS = [
   ['mono', 'Monospace'],
   ['custom', 'Custom (woff2)'],
 ];
-const RADIUS_LABELS = { none: 'No', small: 'Small', large: 'Large' };
-const CARD_LABELS = { flat: 'Flat', none: 'No' }; // '' = Outlined
+const RADIUS_LABELS = { none: 'No corners', small: 'Small corners', large: 'Large corners' };
+const CARD_LABELS = { flat: 'Flat cards', none: 'No cards' }; // '' = Outlined
 // the gap between widgets (#385) is a grid key (grid.js), not a stylesheet rule: the sample's factor and the caption only
 const GAP_CELL = { '': '1', tight: '.5', none: '0' };
-const GAP_LABELS = { '': 'Normal', tight: 'Tight', none: 'No' };
+const GAP_LABELS = { '': 'Normal gap', tight: 'Tight gap', none: 'No gap' };
 
 /** A same-origin .woff2 path, '' for anything else (it goes into a stylesheet: an allow-list). */
 export function cleanFontUrl(v) {
@@ -192,20 +193,27 @@ export function styleCaption(d) {
   const font =
     d?.font === 'custom'
       ? fontStack(d) === STYLE.base
-        ? 'Custom (not applied)'
-        : `Custom (${cleanFontFamily(d.fontFamily)})`
-      : (chip && chip[1]) || 'System';
+        ? t('Custom (not applied)')
+        : t('Custom ({name})', { name: cleanFontFamily(d.fontFamily) })
+      : t((chip && chip[1]) || 'System');
   const radius =
-    typeof d?.radius === 'string' && Object.hasOwn(STYLE.radius, d.radius) ? RADIUS_LABELS[d.radius] : 'Normal';
-  const card = typeof d?.card === 'string' && Object.hasOwn(STYLE.card, d.card) ? CARD_LABELS[d.card] : 'Outlined';
-  return `${font} · ${factors(d).pad === '1' ? 'Normal' : 'Compact'} · ${radius} corners · ${card} cards · ${GAP_LABELS[cleanGap(d?.gap)]} gap`;
+    typeof d?.radius === 'string' && Object.hasOwn(STYLE.radius, d.radius) ? RADIUS_LABELS[d.radius] : 'Normal corners';
+  const card =
+    typeof d?.card === 'string' && Object.hasOwn(STYLE.card, d.card) ? CARD_LABELS[d.card] : 'Outlined cards';
+  return [
+    font,
+    t(factors(d).pad === '1' ? 'Normal' : 'Compact'),
+    t(radius),
+    t(card),
+    t(GAP_LABELS[cleanGap(d?.gap)]),
+  ].join(' · ');
 }
 
 const ERRORS = {
   accent: 'Use teal, blue, violet, amber or a colour like #1a73e8.',
   logo: 'Use a path such as /logo.svg or an http(s) address.',
-  shortName: `At most ${MAX_SHORT} characters.`,
-  css: `At most ${MAX_CSS} characters.`,
+  shortName: ['At most {n} characters.', { n: MAX_SHORT }],
+  css: ['At most {n} characters.', { n: MAX_CSS }],
   title: 'The title cannot be empty.',
   fontUrl: 'Use a path that starts with /, such as /fonts/plant.woff2 served by Node-RED',
   fontFamily: 'Use 1 to 60 letters, digits, spaces, - or _',
@@ -215,28 +223,29 @@ const ERRORS = {
   card: 'Pick Outlined, Flat or None.',
 };
 ERRORS.logoDark = ERRORS.logo;
+const errorOf = (key) => t(...[ERRORS[key]].flat());
 
 /** What a branding field takes from the form: `{ value }` to put in the draft, or `{ error }` to show and drop. */
 export function checkBrand(key, raw) {
-  if (typeof raw !== 'string' && key in ERRORS) return { error: ERRORS[key] }; // never a field cleared by a wrong type
+  if (typeof raw !== 'string' && key in ERRORS) return { error: errorOf(key) }; // never a field cleared by a wrong type
   const v = raw;
-  const t = v.trim();
+  const s = v.trim();
   let value;
   if (key === 'accent') {
-    value = cleanAccent(t);
-    if (value === 'teal' && t.toLowerCase() !== 'teal') value = null;
-  } else if (key === 'logo' || key === 'logoDark') value = t ? cleanLogo(t) || null : '';
-  else if (key === 'shortName') value = t.length > MAX_SHORT ? null : t;
+    value = cleanAccent(s);
+    if (value === 'teal' && s.toLowerCase() !== 'teal') value = null;
+  } else if (key === 'logo' || key === 'logoDark') value = s ? cleanLogo(s) || null : '';
+  else if (key === 'shortName') value = s.length > MAX_SHORT ? null : s;
   else if (key === 'css') value = v.length > MAX_CSS ? null : v;
-  else if (key === 'title') value = t || null;
-  else if (key === 'fontUrl') value = t ? cleanFontUrl(t) || null : '';
-  else if (key === 'fontFamily') value = t ? cleanFontFamily(t) || null : '';
+  else if (key === 'title') value = s || null;
+  else if (key === 'fontUrl') value = s ? cleanFontUrl(s) || null : '';
+  else if (key === 'fontFamily') value = s ? cleanFontFamily(s) || null : '';
   else if (key === 'font') value = v === '' || v === 'custom' || Object.hasOwn(STYLE.fonts, v) ? v : null;
   else if (key === 'density') value = v === '' || Object.hasOwn(STYLE.density, v) ? v : null;
   else if (key === 'radius') value = v === '' || Object.hasOwn(STYLE.radius, v) ? v : null;
   else if (key === 'card') value = v === '' || Object.hasOwn(STYLE.card, v) ? v : null;
   else throw new Error(`not a branding field: ${key}`);
-  return value === null ? { error: ERRORS[key] } : { value };
+  return value === null ? { error: errorOf(key) } : { value };
 }
 
 // ---- the accent ramp, for the preview (same as accentRamp in nodes/lib/brand.js)
@@ -273,9 +282,9 @@ function toHsl([r, g, b]) {
 function fromHsl([h, s, l]) {
   const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
   const p = 2 * l - q;
-  const f = (t) => {
-    t = (t + 1) % 1;
-    return 255 * (t < 1 / 6 ? p + (q - p) * 6 * t : t < 1 / 2 ? q : t < 2 / 3 ? p + (q - p) * (2 / 3 - t) * 6 : p);
+  const f = (x) => {
+    x = (x + 1) % 1;
+    return 255 * (x < 1 / 6 ? p + (q - p) * 6 * x : x < 1 / 2 ? q : x < 2 / 3 ? p + (q - p) * (2 / 3 - x) * 6 : p);
   };
   return s === 0 ? [l * 255, l * 255, l * 255] : [f(h + 1 / 3), f(h), f(h - 1 / 3)];
 }

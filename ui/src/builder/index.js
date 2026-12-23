@@ -14,3 +14,4 @@ export { preview, shown } from './preview.svelte.js';
 export { view } from './sample.svelte.js';
 export { createPageEditor } from './page-editor.svelte.js';
 export { pageList, pageWidgets, feedbackWidgets, syncFromWidgets, clearSelection } from '../lib/layout.svelte.js';
+export { ready } from './i18n.js';

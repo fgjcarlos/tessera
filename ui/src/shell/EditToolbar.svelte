@@ -42,6 +42,8 @@
   import OverflowMenu from './OverflowMenu.svelte';
   import { ARRANGE } from '../builder/arrange.js';
   import { pickProfile, overflowSections, rungIndex } from './toolbar-tiers.js';
+  import { t } from '../lib/i18n.js';
+  import Rich from './Rich.svelte';
 
   let { page, pages = [], widgets = [] } = $props();
   previewBrand();
@@ -76,7 +78,7 @@
       'Right-click / Shift + F10',
       'Context menu: the actions above for the widget, or Paste / Add widget / Select all on the page',
     ],
-    ['Delete', 'Delete selection'],
+    ['Delete / Backspace', 'Delete selection'],
     ['Ctrl + D', 'Duplicate selection'],
     ['Ctrl + C / Ctrl + V', 'Copy the selection, paste it on this or another page'],
     ['Ctrl + Alt + C / Ctrl + Alt + V', 'Copy the style of the first selected widget, paste it on the selection'],
@@ -267,7 +269,7 @@
     withSchedules(
       overflowSections(rung, {
         count,
-        summary: count ? changeSummary() : 'No changes',
+        summary: count ? changeSummary() : t('No changes'),
         canApply: layout.linked && !layout.stale,
         selection: selected.length,
         pages,
@@ -283,11 +285,11 @@
   );
 
   function withSchedules(secs) {
-    const item = { id: 'open-schedules', label: 'Schedules…' };
+    const item = { id: 'open-schedules', label: t('Schedules…') };
     const at = secs.findIndex((sec) => sec.id === 'panels');
     if (at >= 0) return secs.map((sec, i) => (i === at ? { ...sec, items: [...sec.items, item] } : sec));
     const after = secs.findIndex((sec) => sec.id === 'preview') + 1; // Panels sits right after Preview
-    return [...secs.slice(0, after), { id: 'panels', label: 'Panels', items: [item] }, ...secs.slice(after)];
+    return [...secs.slice(0, after), { id: 'panels', label: t('Panels'), items: [item] }, ...secs.slice(after)];
   }
 
   function closeOverflow(restore = false) {
@@ -389,8 +391,8 @@
   function onKey(e) {
     if (media.open || versions.open) return; // these dialogs own the keyboard while they are open
     if (schedules.open) return;
-    const t = e.target;
-    const typing = t?.closest?.('input, textarea, select, [contenteditable="true"]');
+    const el = e.target;
+    const typing = el?.closest?.('input, textarea, select, [contenteditable="true"]');
     const mod = e.ctrlKey || e.metaKey;
     if (e.key === 'Escape') {
       if (settings.open || panel) {
@@ -432,13 +434,13 @@
       !mod &&
       selected.length === 1 &&
       shown() === 'desktop' &&
-      !t?.closest?.('[role="toolbar"]') // the toolbar's arrows navigate it, they don't move a widget
+      !el?.closest?.('[role="toolbar"]') // the toolbar's arrows navigate it, they don't move a widget
     ) {
       // move the selected widget by one cell (free placement, #73); the tablet and phone previews don't move cells
       e.preventDefault();
       const [dc, dr] = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
       nudge(selected[0], dc, dr);
-    } else if (e.key === 'Enter' && !mod && !e.repeat && !t?.closest?.('button, a') && selected.length === 1) {
+    } else if (e.key === 'Enter' && !mod && !e.repeat && !el?.closest?.('button, a') && selected.length === 1) {
       // edit the title in place (#100); the double-click does the same, on the text under the pointer
       e.preventDefault();
       if (byId[selected[0]]) startInline(byId[selected[0]]);
@@ -452,10 +454,10 @@
   const liveHref = $derived(`${location.pathname}#/${page?.path ?? ''}`);
   const liveNote = $derived(
     count
-      ? 'Open the live dashboard. Your changes here are not applied yet: Apply & deploy to see them there.'
+      ? t('Open the live dashboard. Your changes here are not applied yet: Apply & deploy to see them there.')
       : layout.undeployed
-        ? 'Open the live dashboard. Applied changes show there once deployed.'
-        : 'Open the live dashboard, as viewers see it',
+        ? t('Open the live dashboard. Applied changes show there once deployed.')
+        : t('Open the live dashboard, as viewers see it'),
   );
   const pg = $derived(page ? pageGeom(page) : null);
 </script>
@@ -468,16 +470,21 @@
 {#if versions.open}<VersionsDialog />{/if}
 {#if schedules.open}<ScheduleDialog />{/if}
 
-<div class="toolbar-wrap bui" role="region" aria-label="Builder tools" style:max-width={avail ? `${avail}px` : null}>
+<div
+  class="toolbar-wrap bui"
+  role="region"
+  aria-label={t('Builder tools')}
+  style:max-width={avail ? `${avail}px` : null}
+>
   {#if panel === 'pages'}
     <PagesPanel {pages} {page} onclose={() => closePanel('pages')} />
   {:else if panel === 'help'}
-    <div class="help" role="dialog" aria-label="Keyboard shortcuts">
-      <p class="section">Shortcuts</p>
+    <div class="help" role="dialog" aria-label={t('Keyboard shortcuts')}>
+      <p class="section">{t('Shortcuts')}</p>
       <dl>
         {#each SHORTCUTS as [k, v] (k)}
-          <dt><kbd>{k}</kbd></dt>
-          <dd>{v}</dd>
+          <dt><kbd>{t(k)}</kbd></dt>
+          <dd>{t(v)}</dd>
         {/each}
       </dl>
     </div>
@@ -491,10 +498,13 @@
     <div class="notice stale" role="alert">
       <Icon name="refresh-cw" size={15} />
       <span>
-        The Node-RED editor is running an older version of Tessera. <b>Reload the editor tab (F5)</b>, then press
-        <b>Reconnect</b>: your changes here are kept.
+        <Rich
+          text={t(
+            'The Node-RED editor is running an older version of Tessera. <b>Reload the editor tab (F5)</b>, then press <b>Reconnect</b>: your changes here are kept.',
+          )}
+        />
       </span>
-      <button class="reconnect" onclick={relink}>Reconnect</button>
+      <button class="reconnect" onclick={relink}>{t('Reconnect')}</button>
     </div>
   {:else if layout.notice && layout.notice === noticeAlert.text}
     <div class="notice stale" role="alert"><Icon name="triangle-alert" size={15} /> <span>{layout.notice}</span></div>
@@ -502,7 +512,10 @@
     <div class="notice"><Icon name="check" size={15} /> {layout.notice}</div>
   {:else if !layout.linked}
     <div class="notice warn">
-      <Icon name="unlink" size={15} /> Preview only. Open it from the <b>Tessera</b> tab in the Node-RED editor to save changes.
+      <Icon name="unlink" size={15} />
+      <span>
+        <Rich text={t('Preview only. Open it from the <b>Tessera</b> tab in the Node-RED editor to save changes.')} />
+      </span>
     </div>
   {/if}
 
@@ -512,25 +525,27 @@
     <span class="sz" data-chunk="page">{@render pageTitle(false)}</span>
     <span class="sz" data-chunk="page-narrow">{@render pageTitle(true)}</span>
     <span class="sz" data-chunk="pages">
-      <button class="tb" type="button" title="Pages" aria-label="Pages"><Icon name="files" size={16} /></button>
+      <button class="tb" type="button" title={t('Pages')} aria-label={t('Pages')}>
+        <Icon name="files" size={16} />
+      </button>
     </span>
     <span class="sz" data-chunk="settings">
-      <button class="tb text" type="button" title="Dashboard settings" aria-label="Dashboard settings">
-        <Icon name="settings" size={15} /><span>Settings</span><Icon name="chevron-up" size={14} class="chev" />
+      <button class="tb text" type="button" title={t('Dashboard settings')} aria-label={t('Dashboard settings')}>
+        <Icon name="settings" size={15} /><span>{t('Settings')}</span><Icon name="chevron-up" size={14} class="chev" />
       </button>
     </span>
     <span class="sz" data-chunk="settings-icon">
-      <button class="tb text" type="button" title="Dashboard settings" aria-label="Dashboard settings">
+      <button class="tb text" type="button" title={t('Dashboard settings')} aria-label={t('Dashboard settings')}>
         <Icon name="settings" size={15} /><Icon name="chevron-up" size={14} class="chev" />
       </button>
     </span>
     <span class="sz" data-chunk="versions">
-      <button class="tb text" type="button" title="Version history" aria-label="Version history">
-        <Icon name="history" size={16} /><span>Version history</span>
+      <button class="tb text" type="button" title={t('Version history')} aria-label={t('Version history')}>
+        <Icon name="history" size={16} /><span>{t('Version history')}</span>
       </button>
     </span>
     <span class="sz" data-chunk="versions-icon">
-      <button class="tb text icon" type="button" title="Version history" aria-label="Version history">
+      <button class="tb text icon" type="button" title={t('Version history')} aria-label={t('Version history')}>
         <Icon name="history" size={16} />
       </button>
     </span>
@@ -538,45 +553,47 @@
     <span class="sz" data-chunk="device-compact"><DeviceControls compact /></span>
     <span class="sz" data-chunk="data">{@render dataToggle()}</span>
     <span class="sz" data-chunk="sep"><span class="sep"></span></span>
-    <span class="sz" data-chunk="sel-info"><span class="selection">{selected.length} selected</span></span>
+    <span class="sz" data-chunk="sel-info">
+      <span class="selection">{t('{n} selected', { n: selected.length })}</span>
+    </span>
     <span class="sz" data-chunk="sel-dup">
-      <button class="tb" type="button" title="Duplicate (Ctrl+D)"><Icon name="copy" size={16} /></button>
+      <button class="tb" type="button" title={t('Duplicate (Ctrl+D)')}><Icon name="copy" size={16} /></button>
     </span>
     <span class="sz" data-chunk="sel-move">
-      <select class="move-select" aria-label="Move selection to page">
-        <option value="">Move to…</option>
+      <select class="move-select" aria-label={t('Move selection to page')}>
+        <option value="">{t('Move to…')}</option>
         {#each pages.filter((p) => p.id !== page?.id) as p (p.id)}
           <option value={p.id}>{p.title}</option>
         {/each}
       </select>
     </span>
     <span class="sz" data-chunk="sel-del">
-      <button class="tb danger" type="button" title="Delete (Del)"><Icon name="trash-2" size={16} /></button>
+      <button class="tb danger" type="button" title={t('Delete (Del)')}><Icon name="trash-2" size={16} /></button>
     </span>
     <span class="sz" data-chunk="undo">
-      <button class="tb" type="button" title="Undo (Ctrl+Z)"><Icon name="undo-2" size={16} /></button>
+      <button class="tb" type="button" title={t('Undo (Ctrl+Z)')}><Icon name="undo-2" size={16} /></button>
     </span>
     <span class="sz" data-chunk="redo">
-      <button class="tb" type="button" title="Redo (Ctrl+Shift+Z)"><Icon name="redo-2" size={16} /></button>
+      <button class="tb" type="button" title={t('Redo (Ctrl+Shift+Z)')}><Icon name="redo-2" size={16} /></button>
     </span>
     <span class="sz" data-chunk="count">
-      <span class="count" class:has={count}>{count ? changeSummary() : 'No changes'}</span>
+      <span class="count" class:has={count}>{count ? changeSummary() : t('No changes')}</span>
     </span>
-    <span class="sz" data-chunk="apply"><button class="tb text" type="button">Apply</button></span>
+    <span class="sz" data-chunk="apply"><button class="tb text" type="button">{t('Apply')}</button></span>
     <span class="sz" data-chunk="andeploy">
-      <button class="tb text primary" type="button"><Icon name="rocket" size={15} /> Apply &amp; deploy</button>
+      <button class="tb text primary" type="button"><Icon name="rocket" size={15} /> {t('Apply & deploy')}</button>
     </span>
     <span class="sz" data-chunk="view">
-      <a class="tb text live" href={liveHref}><Icon name="external-link" size={15} /> <span>View</span></a>
+      <a class="tb text live" href={liveHref}><Icon name="external-link" size={15} /> <span>{t('View')}</span></a>
     </span>
     <span class="sz" data-chunk="view-icon">
       <a class="tb text live icon" href={liveHref}><Icon name="external-link" size={15} /></a>
     </span>
     <span class="sz" data-chunk="help">
-      <button class="tb" type="button" title="Keyboard shortcuts"><Icon name="circle-help" size={16} /></button>
+      <button class="tb" type="button" title={t('Keyboard shortcuts')}><Icon name="circle-help" size={16} /></button>
     </span>
     <span class="sz" data-chunk="more">
-      <button class="tb" type="button" title="More actions" aria-label="More">
+      <button class="tb" type="button" title={t('More actions')} aria-label={t('More')}>
         <Icon name="ellipsis" size={16} />
       </button>
     </span>
@@ -588,7 +605,7 @@
   <div
     class="rows"
     role="toolbar"
-    aria-label="Layout editor"
+    aria-label={t('Layout editor')}
     data-rung={rung}
     onkeydown={rowsKeys}
     onfocusin={rowFocus}
@@ -609,7 +626,7 @@
           class:open={panel === 'pages'}
           bind:this={pagesBtn}
           onclick={() => open('pages')}
-          title="Pages"
+          title={t('Pages')}
         >
           <Icon name="files" size={16} />
         </button>
@@ -621,13 +638,13 @@
           class:open={settings.open}
           bind:this={settingsBtn}
           onclick={toggleSettings}
-          title="Dashboard settings"
-          aria-label="Dashboard settings"
+          title={t('Dashboard settings')}
+          aria-label={t('Dashboard settings')}
           aria-expanded={settings.open}
           disabled={!pg}
         >
           <Icon name="settings" size={15} />
-          {#if r < 1}<span>Settings</span>{/if}
+          {#if r < 1}<span>{t('Settings')}</span>{/if}
           <Icon name="chevron-up" size={14} class="chev" />
         </button>
       {/if}
@@ -638,13 +655,13 @@
           class:icon={r >= 1}
           class:open={versions.open}
           onclick={() => (versions.open ? closeVersions() : showVersions())}
-          title="Version history"
-          aria-label="Version history"
+          title={t('Version history')}
+          aria-label={t('Version history')}
           aria-haspopup="dialog"
           aria-expanded={versions.open}
         >
           <Icon name="history" size={16} />
-          {#if r < 1}<span>Version history</span>{/if}
+          {#if r < 1}<span>{t('Version history')}</span>{/if}
         </button>
       {/if}
 
@@ -660,11 +677,11 @@
 
       {#if selected.length && r < 9}
         <span class="sep"></span>
-        <span class="selection">{selected.length} selected</span>
+        <span class="selection">{t('{n} selected', { n: selected.length })}</span>
         <button
           class="tb"
           onclick={() => duplicate(selected, byId)}
-          title="Duplicate (Ctrl+D)"
+          title={t('Duplicate (Ctrl+D)')}
           aria-keyshortcuts="Control+D"
         >
           <Icon name="copy" size={16} />
@@ -677,10 +694,10 @@
               if (e.currentTarget.value) moveToPage(selected, e.currentTarget.value);
               e.currentTarget.value = '';
             }}
-            title="Move to another page"
-            aria-label="Move selection to page"
+            title={t('Move to another page')}
+            aria-label={t('Move selection to page')}
           >
-            <option value="">Move to…</option>
+            <option value="">{t('Move to…')}</option>
             {#each pages.filter((p) => p.id !== page?.id) as p (p.id)}
               <option value={p.id}>{p.title}</option>
             {/each}
@@ -689,7 +706,7 @@
         <button
           class="tb danger"
           onclick={() => requestDelete(selected, names(selected))}
-          title="Delete (Del)"
+          title={t('Delete (Del)')}
           aria-keyshortcuts="Delete"
         >
           <Icon name="trash-2" size={16} />
@@ -704,7 +721,7 @@
         class="tb"
         onclick={undo}
         disabled={!layout.history.length}
-        title="Undo (Ctrl+Z)"
+        title={t('Undo (Ctrl+Z)')}
         aria-keyshortcuts="Control+Z"
       >
         <Icon name="undo-2" size={16} />
@@ -713,7 +730,7 @@
         class="tb"
         onclick={redo}
         disabled={!layout.future.length}
-        title="Redo (Ctrl+Shift+Z)"
+        title={t('Redo (Ctrl+Shift+Z)')}
         aria-keyshortcuts="Control+Shift+Z"
       >
         <Icon name="redo-2" size={16} />
@@ -721,22 +738,23 @@
 
       {#if r < 2}
         <span class="count" class:has={count}>
-          {count ? changeSummary() : 'No changes'}
+          {count ? changeSummary() : t('No changes')}
         </span>
       {:else}
         <!-- Off the bar from R2 (the More button wears a dot), but still announced: the count is state, not chrome. -->
         <span class="count sr" class:has={count}>
-          {count ? changeSummary() : 'No changes'}
+          {count ? changeSummary() : t('No changes')}
         </span>
       {/if}
 
       {#if r < 10}
         <button class="tb text" onclick={() => apply(false)} disabled={!count || !layout.linked || layout.stale}>
-          Apply
+          {t('Apply')}
         </button>
       {/if}
       <button class="tb text primary" onclick={() => apply(true)} disabled={!count || !layout.linked || layout.stale}>
-        <Icon name="rocket" size={15} /> Apply & deploy
+        <Icon name="rocket" size={15} />
+        {t('Apply & deploy')}
       </button>
       {#if r < 2}
         <a
@@ -748,7 +766,7 @@
           aria-label={liveNote}
         >
           <Icon name="external-link" size={15} />
-          {#if r < 1}<span>View</span>{/if}
+          {#if r < 1}<span>{t('View')}</span>{/if}
           {#if count || layout.undeployed}<span class="pending-dot" aria-hidden="true"></span>{/if}
         </a>
         <button
@@ -756,7 +774,7 @@
           class:open={panel === 'help'}
           bind:this={helpBtn}
           onclick={() => open('help')}
-          title="Keyboard shortcuts"
+          title={t('Keyboard shortcuts')}
         >
           <Icon name="circle-help" size={16} />
         </button>
@@ -767,8 +785,8 @@
         bind:this={moreBtn}
         aria-haspopup="menu"
         aria-expanded={overflow}
-        aria-label="More"
-        title="More actions"
+        aria-label={t('More')}
+        title={t('More actions')}
         class:open={overflow}
         onclick={(e) => {
           if (overflow) closeOverflow();
@@ -798,7 +816,7 @@
       class:narrow
       value={page?.path}
       onchange={(e) => (location.hash = `#/${e.currentTarget.value}`)}
-      aria-label="Page"
+      aria-label={t('Page')}
     >
       {#each pages as p (p.id)}
         <option value={p.path}>{p.title}</option>
@@ -811,10 +829,10 @@
   <div
     class="data-toggle"
     role="group"
-    aria-label="Preview data"
-    title="Show every widget with its sample data (builder only)"
+    aria-label={t('Preview data')}
+    title={t('Show every widget with its sample data (builder only)')}
   >
-    {#each [['Live', false], ['Sample', true]] as [label, on] (label)}
+    {#each [[t('Live'), false], [t('Sample'), true]] as [label, on] (label)}
       <button class="seg" class:open={sample.on === on} aria-pressed={sample.on === on} onclick={() => setSample(on)}>
         {label}
       </button>
@@ -823,7 +841,7 @@
 {/snippet}
 
 {#snippet alignRow(inertRow)}
-  <div class="toolbar" role="group" aria-label="Align and distribute">
+  <div class="toolbar" role="group" aria-label={t('Align and distribute')}>
     {#each ARRANGE as group, i (i)}
       {#if i}<span class="sep"></span>{/if}
       {#each group as [icon, title, run, three] (title)}
@@ -831,8 +849,8 @@
           class="tb"
           onclick={() => run(selected)}
           disabled={!inertRow && ((three && selected.length < 3) || shown() !== 'desktop')}
-          {title}
-          aria-label={title}
+          title={t(title)}
+          aria-label={t(title)}
         >
           <Icon name={icon} size={16} />
         </button>
@@ -1082,7 +1100,9 @@
     font-size: 12.5px;
   }
   .help {
-    width: min(360px, calc(100vw - 24px));
+    width: min(560px, calc(100vw - 24px));
+    max-height: calc(100vh - 110px); /* the bar is below it */
+    overflow-y: auto;
     padding: 12px 14px;
     border-radius: 14px;
     border: 1px solid var(--line-strong);

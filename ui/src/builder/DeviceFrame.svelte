@@ -8,6 +8,7 @@
   // rules set is set again here, per device. Keep this block in step with them: an e2e spec
   // (preview-parity) compares the preview with a real window of the same width.
   import { preview, frameWidth, setSize } from './preview.svelte.js';
+  import { t } from '../lib/i18n.js';
 
   let { children } = $props();
   // The frame is centered: its edge follows the pointer, so the width changes by twice the move. The
@@ -45,8 +46,8 @@
     </div>
     <button
       class="grip e"
-      aria-label="Frame width"
-      title="Drag to resize"
+      aria-label={t('Frame width')}
+      title={t('Drag to resize')}
       onpointerdown={(e) => down(e, 1, 0)}
       onpointermove={move}
       onpointerup={up}
@@ -55,8 +56,8 @@
     ></button>
     <button
       class="grip s"
-      aria-label="Frame height"
-      title="Drag to resize"
+      aria-label={t('Frame height')}
+      title={t('Drag to resize')}
       onpointerdown={(e) => down(e, 0, 1)}
       onpointermove={move}
       onpointerup={up}
@@ -65,8 +66,8 @@
     ></button>
     <button
       class="grip se"
-      aria-label="Frame size"
-      title="Drag to resize"
+      aria-label={t('Frame size')}
+      title={t('Drag to resize')}
       onpointerdown={(e) => down(e, 1, 1)}
       onpointermove={move}
       onpointerup={up}

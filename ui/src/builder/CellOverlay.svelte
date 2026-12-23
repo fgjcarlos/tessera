@@ -13,6 +13,7 @@
   import Icon from '../lib/Icon.svelte';
   import InlineEditor from './InlineEditor.svelte';
   import { shown } from './preview.svelte.js';
+  import { t } from '../lib/i18n.js';
 
   // stack: laid out as one column (a stack region, or the process screen); fills: the widget that fills a process
   // screen, whose size is the screen (no grid width or height to resize)
@@ -26,12 +27,12 @@
   const size = $derived(
     shown() === 'phone'
       ? w.type === 'section'
-        ? 'header'
+        ? t('header')
         : fills
-          ? 'full width'
+          ? t('full width')
           : `↕${g.phoneHeight ?? g.height}`
       : fills
-        ? 'fills the screen'
+        ? t('fills the screen')
         : stack
           ? `↕${g.height}`
           : `${g.width}×${g.height}`,
@@ -58,17 +59,17 @@
   ondblclick={edit}
   role="button"
   tabindex="-1"
-  aria-label="Move {ed.label(w)}{locked ? ' (locked)' : ''}"
+  aria-label={t(locked ? 'Move {name} (locked)' : 'Move {name}', { name: ed.label(w) })}
 >
   <span class="chip" class:show={w.pending}>
-    {#if w.pending}<span class="badge">{w.applied ? 'not deployed' : 'new'}</span>{/if}
+    {#if w.pending}<span class="badge">{w.applied ? t('not deployed') : t('new')}</span>{/if}
     <span class="chip-type">{w.type}</span>
     <span class="chip-name">{ed.label(w)}</span>
     <span class="chip-size">{size}</span>
   </span>
-  {#if ghost}<span class="ghost-tag">hidden on {ghost}</span>{/if}
+  {#if ghost}<span class="ghost-tag">{t(ghost === 'phone' ? 'hidden on phone' : 'hidden on tablet')}</span>{/if}
   {#if locked}
-    <span class="lock" role="img" aria-label={ownLocked(w.id) ? 'Locked' : 'Locked by its section'}>
+    <span class="lock" role="img" aria-label={ownLocked(w.id) ? t('Locked') : t('Locked by its section')}>
       <Icon name="lock" size={12} />
     </span>
   {/if}
@@ -77,8 +78,8 @@
       class="discard"
       onpointerdown={(e) => e.stopPropagation()}
       onclick={() => (w.type === 'section' ? requestDelete([w.id], [ed.label(w)]) : discardCreated(w.id))}
-      title="Discard this new widget"
-      aria-label="Discard {ed.label(w)}"
+      title={t('Discard this new widget')}
+      aria-label={t('Discard {name}', { name: ed.label(w) })}
     >
       ×
     </button>
@@ -90,7 +91,7 @@
       onpointerdown={(e) => ed.startResize(e, w, region)}
       role="button"
       tabindex="-1"
-      aria-label="Resize {ed.label(w)}"
+      aria-label={t('Resize {name}', { name: ed.label(w) })}
     ></span>
   {/if}
 </div>

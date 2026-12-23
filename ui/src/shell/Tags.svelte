@@ -8,6 +8,8 @@
   import { widgetFor, tagProps, showValue } from '../lib/tags.js';
   import { CATALOG } from '../lib/catalog.js';
   import { layout, addWidget, createWidget } from '../lib/layout.svelte.js';
+  import { t } from '../lib/i18n.js';
+  import Rich from './Rich.svelte';
 
   let { page, visible = true } = $props();
   const POLL = 2000;
@@ -45,66 +47,75 @@
     };
   });
 
-  const usable = (t) => !layout.types || layout.types.includes(widgetFor(t.type));
+  const usable = (tag) => !layout.types || layout.types.includes(widgetFor(tag.type));
 
-  function start(ev, t) {
-    if (ev.button !== 0 || !page || !usable(t)) return;
+  function start(ev, tag) {
+    if (ev.button !== 0 || !page || !usable(tag)) return;
     ev.preventDefault();
-    const id = createWidget(widgetFor(t.type), page.id, tagProps(t.name));
+    const id = createWidget(widgetFor(tag.type), page.id, tagProps(tag.name));
     layout.pendingDrag = { id, x: ev.clientX, y: ev.clientY };
   }
 </script>
 
-<SearchBox bind:value={query} label="Search tags" placeholder="Search tags…" />
+<SearchBox bind:value={query} label={t('Search tags')} placeholder={t('Search tags…')} />
 
 <div class="list">
   {#if error}
     <p class="empty" role="alert">{error}</p>
   {:else}
     {#if !loaded}
-      <p class="empty">Loading tags…</p>
+      <p class="empty">{t('Loading tags…')}</p>
     {:else if !found.tags.length}
       <p class="empty">
         {query.trim()
-          ? `No tags match “${query.trim()}”.`
-          : 'No tags yet. They appear when a tessera-tags node receives values.'}
+          ? t('No tags match “{query}”.', { query: query.trim() })
+          : t('No tags yet. They appear when a tessera-tags node receives values.')}
       </p>
     {/if}
-    <ul aria-label="Known tags">
-      {#each found.tags as t (t.name)}
-        {@const kind = widgetFor(t.type)}
+    <ul aria-label={t('Known tags')}>
+      {#each found.tags as tag (tag.name)}
+        {@const kind = widgetFor(tag.type)}
         <li>
           <button
             class="item"
-            onpointerdown={(ev) => start(ev, t)}
-            onclick={(ev) => ev.detail === 0 && addWidget(widgetFor(t.type), page.id, tagProps(t.name))}
-            disabled={!page || !usable(t)}
-            aria-label="Add tag {t.name}"
-            title={usable(t)
-              ? `Drag onto the page to add a ${CATALOG[kind].label} bound to ${t.name}, or press Enter`
-              : `${CATALOG[kind].label} is disabled in Node-RED (Manage palette)`}
+            onpointerdown={(ev) => start(ev, tag)}
+            onclick={(ev) => ev.detail === 0 && addWidget(widgetFor(tag.type), page.id, tagProps(tag.name))}
+            disabled={!page || !usable(tag)}
+            aria-label={t('Add tag {name}', { name: tag.name })}
+            title={usable(tag)
+              ? t('Drag onto the page to add a widget ({widget}) bound to {tag}, or press Enter', {
+                  widget: t(CATALOG[kind].label),
+                  tag: tag.name,
+                })
+              : t('{name} is disabled in Node-RED (Manage palette)', { name: t(CATALOG[kind].label) })}
           >
             <span class="name">
-              <span class="tag">{t.name}</span>
-              <span class="value">{showValue(t.value)}</span>
+              <span class="tag">{tag.name}</span>
+              <span class="value">{showValue(tag.value)}</span>
             </span>
             <span class="meta">
-              <span class="dot {t.quality}" aria-hidden="true"></span>{t.quality}{t.type ? ` · ${t.type}` : ''} → {CATALOG[
-                kind
-              ].label}
+              <span class="dot {tag.quality}" aria-hidden="true"></span>{t(tag.quality)}{tag.type
+                ? ` · ${tag.type}`
+                : ''} → {t(CATALOG[kind].label)}
             </span>
           </button>
         </li>
       {/each}
     </ul>
     {#if found.total > found.tags.length}
-      <p class="empty">Showing {found.tags.length} of {found.total}: search to narrow them down.</p>
+      <p class="empty">
+        {t('Showing {n} of {total}: search to narrow them down.', { n: found.tags.length, total: found.total })}
+      </p>
     {/if}
   {/if}
 </div>
 
 <p class="foot">
-  Drag a tag onto the page: a <b>Status</b> LED for a boolean, a <b>Stat</b> for a number, <b>Text</b> for the rest.
+  <Rich
+    text={t(
+      'Drag a tag onto the page: a <b>Status</b> LED for a boolean, a <b>Stat</b> for a number, <b>Text</b> for the rest.',
+    )}
+  />
 </p>
 
 <style>
@@ -205,7 +216,7 @@
     line-height: 1.5;
     color: var(--faint);
   }
-  .foot b {
+  .foot :global(b) {
     color: var(--muted);
   }
 </style>

@@ -5,7 +5,7 @@
   import Layers from './Layers.svelte';
   import Tags from './Tags.svelte';
   import { paletteRequest } from '../builder/palette-request.svelte.js';
-  import { grouped, PAGE_TEMPLATES } from '../lib/catalog.js';
+  import { found, grouped, PAGE_TEMPLATES } from '../lib/catalog.js';
   import { thumbRects } from '../lib/regions-edit.js';
   import {
     layout,
@@ -24,15 +24,17 @@
   } from '../lib/layout.svelte.js';
   import { CATALOG } from '../lib/catalog.js';
   import { dispatch, ui } from '../lib/store.svelte.js';
+  import { t } from '../lib/i18n.js';
+  import Rich from './Rich.svelte';
 
   let { page } = $props();
   let open = $state(true);
   let query = $state('');
   let search = $state(); // the search input
   const TABS = [
-    ['widgets', 'Widgets'],
-    ['layers', 'Layers'],
-    ['tags', 'Tags'],
+    ['widgets', t('Widgets')],
+    ['layers', t('Layers')],
+    ['tags', t('Tags')],
   ];
   let tab = $state('widgets'); // 'widgets' | 'layers' (#107) | 'tags' (#158): builder-local, not remembered
 
@@ -56,21 +58,17 @@
   const WIDTH = 280;
   // Widgets whose node set is disabled in Node-RED's Manage palette can't be created.
   const sections = $derived((ui.ext, grouped(query, layout.types))); // ui.ext: extension packages (#69)
-  const hidden = $derived(layout.types ? Object.keys(CATALOG).filter((t) => !layout.types.includes(t)).length : 0);
-  const usable = (t) => !layout.types || t.widgets.every((w) => layout.types.includes(w.type));
+  const hidden = $derived(
+    layout.types ? Object.keys(CATALOG).filter((type) => !layout.types.includes(type)).length : 0,
+  );
+  const usable = (tpl) => !layout.types || tpl.widgets.every((w) => layout.types.includes(w.type));
   const templates = $derived(
-    PAGE_TEMPLATES.filter(usable).filter((t) =>
-      query
-        .trim()
-        .toLowerCase()
-        .split(/\s+/)
-        .every((w) => `${t.label} ${t.description} template page`.toLowerCase().includes(w)),
+    PAGE_TEMPLATES.filter(usable).filter((tpl) =>
+      found(query, tpl.label, tpl.description, t(tpl.label), t(tpl.description), 'template page', t('Page templates')),
     ),
   );
   const savedTemplates = $derived(
-    userTemplateLibrary().filter((entry) =>
-      `${entry.name} ${entry.template.kind} template page block`.toLowerCase().includes(query.trim().toLowerCase()),
-    ),
+    userTemplateLibrary().filter((entry) => found(query, entry.name, 'template page block', t('Page templates'))),
   );
   const total = $derived(sections.reduce((n, s) => n + s.items.length, 0) + templates.length + savedTemplates.length);
 
@@ -150,8 +148,8 @@
       kind: p.kind,
       type: p.level,
       position: p.position,
-      title: p.title || (p.kind === 'dialog' ? 'Confirm' : 'Notification'),
-      text: 'Preview from the builder. Send msg.payload to set the text.',
+      title: p.title || (p.kind === 'dialog' ? t('Confirm') : t('Notification')),
+      text: t('Preview from the builder. Send msg.payload to set the text.'),
       timeout: p.timeout,
       ok: p.okLabel || 'OK',
       cancel: p.cancelLabel,
@@ -176,20 +174,27 @@
 {#if tdrag}
   <div class="tghost bui" class:over={tdrag.over} style:left="{tdrag.x + 14}px" style:top="{tdrag.y + 14}px">
     <Icon name={tdrag.over ? 'plus' : 'layout-template'} size={14} />
-    {tdrag.over ? `Add “${tdrag.tpl.label}” to ${page?.title ?? 'this page'}` : tdrag.tpl.label}
+    {tdrag.over
+      ? t('Add “{name}” to {page}', { name: t(tdrag.tpl.label), page: page?.title ?? '' })
+      : t(tdrag.tpl.label)}
   </div>
 {/if}
 
 {#if open}
-  <aside class="palette bui" style:width="{WIDTH}px" aria-label="Components">
+  <aside class="palette bui" style:width="{WIDTH}px" aria-label={t('Components')}>
     <header>
-      <span>Components</span>
-      <button class="icon-btn" onclick={() => (open = false)} title="Hide components" aria-label="Hide components">
+      <span>{t('Components')}</span>
+      <button
+        class="icon-btn"
+        onclick={() => (open = false)}
+        title={t('Hide components')}
+        aria-label={t('Hide components')}
+      >
         <Icon name="panel-left-close" size={16} />
       </button>
     </header>
 
-    <div class="tabs" role="tablist" aria-label="Palette" tabindex="-1" onkeydown={tabKey}>
+    <div class="tabs" role="tablist" aria-label={t('Palette')} tabindex="-1" onkeydown={tabKey}>
       {#each TABS as [id, text] (id)}
         <button
           role="tab"
@@ -219,7 +224,12 @@
     </div>
 
     {#if tab === 'widgets'}
-      <SearchBox bind:this={search} bind:value={query} label="Search components" placeholder="Search components…" />
+      <SearchBox
+        bind:this={search}
+        bind:value={query}
+        label={t('Search components')}
+        placeholder={t('Search components…')}
+      />
 
       <div class="sections" id="palette-pane-widgets" role="tabpanel" aria-labelledby="palette-tab-widgets">
         {#each sections as s (s.id)}
@@ -227,7 +237,7 @@
           <section>
             <button class="section-head" onclick={() => toggle(s.id)} aria-expanded={!shut}>
               <Icon name="chevron-right" size={14} class="chev {shut ? '' : 'open'}" />
-              <span class="section-label">{s.label}</span>
+              <span class="section-label">{t(s.label)}</span>
               <span class="section-count">{s.items.length}</span>
             </button>
             {#if !shut}
@@ -239,19 +249,19 @@
                       onpointerdown={(e) => start(e, c.type)}
                       onclick={(e) => press(e, c)}
                       disabled={!page && c.placement !== 'none'}
-                      aria-label="Add {c.label}"
+                      aria-label={t('Add {name}', { name: t(c.label) })}
                       title={c.placement === 'none'
-                        ? `Click to add a ${c.label.toLowerCase()} (shows on every page)`
-                        : `Drag ${c.label} onto the page, or press Enter to add it`}
+                        ? t('Click to add a {name} (shows on every page)', { name: t(c.label).toLowerCase() })
+                        : t('Drag {name} onto the page, or press Enter to add it', { name: t(c.label) })}
                     >
                       <span class="ico"><Icon name={c.icon} size={18} /></span>
                       <span class="text">
                         <span class="name">
-                          {c.label}<span class="size">
-                            {c.placement === 'none' ? 'every page' : `${c.size[0]}×${c.size[1]}`}
+                          {t(c.label)}<span class="size">
+                            {c.placement === 'none' ? t('every page') : `${c.size[0]}×${c.size[1]}`}
                           </span>
                         </span>
-                        <span class="desc">{c.description}</span>
+                        <span class="desc">{t(c.description)}</span>
                       </span>
                     </button>
                   </li>
@@ -265,7 +275,7 @@
           <section>
             <button class="section-head" onclick={() => toggle('inUse')} aria-expanded={!shut}>
               <Icon name="chevron-right" size={14} class="chev {shut ? '' : 'open'}" />
-              <span class="section-label">Feedback on this dashboard</span>
+              <span class="section-label">{t('Feedback on this dashboard')}</span>
               <span class="section-count">{feedback.length}</span>
             </button>
             {#if !shut}
@@ -277,26 +287,26 @@
                       class="item fb-item"
                       onclick={() => (layout.selected = [f.id])}
                       aria-pressed={sel}
-                      title="Select to edit in the inspector"
+                      title={t('Select to edit in the inspector')}
                     >
                       <span class="ico"><Icon name={CATALOG[f.type].icon} size={16} /></span>
                       <span class="text">
                         <span class="name">
-                          {f.props.title || (f.props.kind === 'dialog' ? 'Dialog' : 'Toast')}
-                          {#if f.pending}<span class="new">new</span>{/if}
+                          {f.props.title || (f.props.kind === 'dialog' ? t('Dialog') : t('Toast'))}
+                          {#if f.pending}<span class="new">{t('new')}</span>{/if}
                         </span>
-                        <span class="desc">{f.props.kind} · {f.props.level}</span>
+                        <span class="desc">{t(f.props.kind)} · {t(f.props.level)}</span>
                       </span>
                     </button>
-                    <button class="mini" onclick={() => preview(f)} title="Preview" aria-label="Preview">
+                    <button class="mini" onclick={() => preview(f)} title={t('Preview')} aria-label={t('Preview')}>
                       <Icon name="eye" size={14} />
                     </button>
                     <button
                       class="mini danger"
                       onclick={() =>
-                        f.pending ? discardCreated(f.id) : requestDelete([f.id], [f.props.title || 'notification'])}
-                      title="Delete"
-                      aria-label="Delete"
+                        f.pending ? discardCreated(f.id) : requestDelete([f.id], [f.props.title || t('notification')])}
+                      title={t('Delete')}
+                      aria-label={t('Delete')}
                     >
                       <Icon name="trash-2" size={14} />
                     </button>
@@ -311,52 +321,54 @@
           <section>
             <button class="section-head" onclick={() => toggle('templates')} aria-expanded={!shut}>
               <Icon name="chevron-right" size={14} class="chev {shut ? '' : 'open'}" />
-              <span class="section-label">Page templates</span>
+              <span class="section-label">{t('Page templates')}</span>
               <span class="section-count">{templates.length}</span>
             </button>
             {#if !shut}
               <ul>
-                {#each templates as t (t.id)}
+                {#each templates as tpl (tpl.id)}
                   <li class="tpl">
                     <button
                       class="item tpl-item"
-                      onpointerdown={(e) => startTemplate(e, t)}
-                      onclick={(e) => e.detail === 0 && applyTemplate(t, page.id)}
+                      onpointerdown={(e) => startTemplate(e, tpl)}
+                      onclick={(e) => e.detail === 0 && applyTemplate(tpl, page.id)}
                       disabled={!page}
-                      aria-label="Add template {t.label}"
-                      title="Drag onto the page to add its {t.widgets.length} widgets, or press Enter"
+                      aria-label={t('Add template {name}', { name: t(tpl.label) })}
+                      title={t('Drag onto the page to add its {n} widgets, or press Enter', { n: tpl.widgets.length })}
                     >
                       <svg viewBox="0 0 48 32" width="44" height="30" aria-hidden="true">
-                        {#each thumbRects(t.layout) as r, i (i)}
+                        {#each thumbRects(tpl.layout) as r, i (i)}
                           <rect x={r.x} y={r.y} width={r.w} height={r.h} rx="2.5" class:main={r.main} />
                         {/each}
                       </svg>
                       <span class="text">
-                        <span class="name">{t.label}</span>
-                        <span class="desc">{t.description}</span>
-                        <span class="meta">{t.widgets.length} widgets</span>
+                        <span class="name">{t(tpl.label)}</span>
+                        <span class="desc">{t(tpl.description)}</span>
+                        <span class="meta">{t('{n} widgets', { n: tpl.widgets.length })}</span>
                       </span>
                     </button>
-                    <button class="new-page" onclick={() => newPage(t)} title="New page from this template">
-                      <Icon name="file-plus" size={14} /> page
+                    <button class="new-page" onclick={() => newPage(tpl)} title={t('New page from this template')}>
+                      <Icon name="file-plus" size={14} />
+                      {t('page')}
                     </button>
                   </li>
                 {/each}
                 {#each savedTemplates as entry (entry.id)}
                   {@const issue = (ui.ext, userTemplateIssue(entry))}
                   {@const why = issue ? `pal-issue-${entry.id}` : undefined}
-                  {@const desc = issue || `Saved ${entry.template.kind} template`}
+                  {@const desc =
+                    issue || t(entry.template.kind === 'page' ? 'Saved page template' : 'Saved block template')}
                   <li class="tpl">
                     <button
                       class="item tpl-item"
                       onclick={() => saved(() => insertUserTemplate(entry, page?.id))}
                       disabled={!page || !!issue}
-                      aria-label="Insert saved template {entry.name}. {desc}"
+                      aria-label="{t('Insert saved template {name}', { name: entry.name })}. {desc}"
                       aria-describedby={why}
                       title={issue ||
                         (entry.template.kind === 'page'
-                          ? 'Insert this saved page. On an empty page it also replaces the page layout'
-                          : 'Insert this saved block')}
+                          ? t('Insert this saved page. On an empty page it also replaces the page layout')
+                          : t('Insert this saved block'))}
                     >
                       <span class="ico">
                         <Icon name={entry.template.kind === 'page' ? 'layout-template' : 'copy'} size={18} />
@@ -371,12 +383,13 @@
                       <button
                         class="new-page"
                         onclick={() => saved(() => (location.hash = `#/${newPageFromUserTemplate(entry).path}`))}
-                        title={issue || 'New page from this template'}
-                        aria-label="New page from saved template {entry.name}"
+                        title={issue || t('New page from this template')}
+                        aria-label={t('New page from saved template {name}', { name: entry.name })}
                         aria-describedby={why}
                         disabled={!!issue}
                       >
-                        <Icon name="file-plus" size={14} /> page
+                        <Icon name="file-plus" size={14} />
+                        {t('page')}
                       </button>
                     {/if}
                   </li>
@@ -387,21 +400,29 @@
           </section>
         {/if}
         {#if !total}
-          <p class="empty">No components match “{query}”.</p>
+          <p class="empty">{t('No components match “{query}”.', { query })}</p>
         {/if}
         {#if hidden}
           <p class="empty">
-            {hidden} component{hidden > 1 ? 's are' : ' is'} hidden: {hidden > 1 ? 'their' : 'its'} node set is disabled in
-            Node-RED (<b>Manage palette</b>).
+            <Rich
+              text={t(
+                hidden > 1
+                  ? '{n} components are hidden: their node set is disabled in Node-RED (<b>Manage palette</b>).'
+                  : '{n} component is hidden: its node set is disabled in Node-RED (<b>Manage palette</b>).',
+                { n: hidden },
+              )}
+            />
           </p>
         {/if}
       </div>
 
-      <p class="foot">Drag onto the page. New widgets go to the <b>Tessera UI</b> flow, one group per page.</p>
+      <p class="foot">
+        <Rich text={t('Drag onto the page. New widgets go to the <b>Tessera UI</b> flow, one group per page.')} />
+      </p>
     {/if}
   </aside>
 {:else}
-  <button class="reopen" onclick={() => (open = true)} title="Show components" aria-label="Show components">
+  <button class="reopen" onclick={() => (open = true)} title={t('Show components')} aria-label={t('Show components')}>
     <Icon name="plus" size={18} />
   </button>
 {/if}
@@ -703,7 +724,7 @@
     line-height: 1.5;
     color: var(--faint);
   }
-  .foot b {
+  .foot :global(b) {
     color: var(--muted);
   }
   .icon-btn {

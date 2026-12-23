@@ -30,6 +30,7 @@
   import { ARRANGE } from './arrange.js';
   import { requestPalette } from './palette-request.svelte.js';
   import { openSynoptic } from './synoptic/request.svelte.js';
+  import { t } from '../lib/i18n.js';
 
   let { page, pages = [], widgets = [] } = $props();
 
@@ -46,7 +47,9 @@
     const arrange = !!arrangeRegion(ids) && desktop;
     const hide = (device) => {
       const all = ids.every((id) => geom(byId[id]).hideOn.includes(device));
-      return { label: `${all ? 'Show' : 'Hide'} on ${device}`, run: () => setHidden(ids, device, !all) };
+      const label =
+        device === 'phone' ? t(all ? 'Show on phone' : 'Hide on phone') : t(all ? 'Show on tablet' : 'Hide on tablet');
+      return { label, run: () => setHidden(ids, device, !all) };
     };
     const others = pages.filter((p) => p.id !== page?.id);
     const locked = ids.every(ownLocked); // locked by its section alone, a widget offers Lock
@@ -55,47 +58,51 @@
       ...(synoptic
         ? [
             {
-              label: 'Edit synoptic',
+              label: t('Edit synoptic'),
               disabled: !!byId[ids[0]].pending,
-              title: byId[ids[0]].pending ? 'Apply the new widget first' : undefined,
+              title: byId[ids[0]].pending ? t('Apply the new widget first') : undefined,
               run: () => openSynoptic(ids[0]),
             },
             { sep: true },
           ]
         : []),
-      { label: 'Duplicate', keys: 'Control+D', run: () => duplicate(ids, byId) },
-      { label: 'Copy', keys: 'Control+C', run: () => copy(ids, byId) },
-      { label: 'Paste', keys: 'Control+V', disabled: !canPaste() || !page, run: () => paste(page.id) },
+      { label: t('Duplicate'), keys: 'Control+D', run: () => duplicate(ids, byId) },
+      { label: t('Copy'), keys: 'Control+C', run: () => copy(ids, byId) },
+      { label: t('Paste'), keys: 'Control+V', disabled: !canPaste() || !page, run: () => paste(page.id) },
       { sep: true },
       {
-        label: 'Copy style',
+        label: t('Copy style'),
         keys: 'Control+Alt+C',
         disabled: !styleKeys(byId[ids[0]].type).length,
         run: () => copyStyle(byId[ids[0]]),
       },
       {
-        label: 'Paste style',
+        label: t('Paste style'),
         keys: 'Control+Alt+V',
         disabled: !canPasteStyle(ids, byId),
         run: () => pasteStyle(ids, byId),
       },
       { sep: true },
       {
-        label: 'Move to page',
+        label: t('Move to page'),
         disabled: !others.length,
         sub: others.map((p) => ({ label: p.title, run: () => moveToPage(ids, p.id) })),
       },
       {
-        label: 'Arrange',
+        label: t('Arrange'),
         disabled: !arrange,
         title: !desktop
-          ? 'Switch to Desktop to arrange widgets'
+          ? t('Switch to Desktop to arrange widgets')
           : ids.length < 2
-            ? 'Select two or more widgets'
+            ? t('Select two or more widgets')
             : undefined,
         sub: ARRANGE.flatMap((group, i) => [
           ...(i ? [{ sep: true }] : []),
-          ...group.map(([, label, run, three]) => ({ label, disabled: three && ids.length < 3, run: () => run(ids) })),
+          ...group.map(([, label, run, three]) => ({
+            label: t(label),
+            disabled: three && ids.length < 3,
+            run: () => run(ids),
+          })),
         ]),
       },
       { sep: true },
@@ -103,13 +110,13 @@
       hide('tablet'),
       { sep: true },
       {
-        label: locked ? 'Unlock' : 'Lock',
+        label: t(locked ? 'Unlock' : 'Lock'),
         disabled: !ids.some(lockable),
-        title: !ids.some(lockable) ? 'This widget type has no lock' : undefined,
+        title: !ids.some(lockable) ? t('This widget type has no lock') : undefined,
         run: () => setLocked(ids, !locked),
       },
       {
-        label: 'Delete',
+        label: t('Delete'),
         keys: 'Delete',
         danger: true,
         run: () =>
@@ -122,15 +129,15 @@
   }
 
   const canvasEntries = () => [
-    { label: 'Paste', keys: 'Control+V', disabled: !canPaste() || !page, run: () => paste(page.id) },
+    { label: t('Paste'), keys: 'Control+V', disabled: !canPaste() || !page, run: () => paste(page.id) },
     {
-      label: 'Add widget…',
+      label: t('Add widget…'),
       disabled: layoutShown() !== 'desktop',
-      title: layoutShown() !== 'desktop' ? 'Switch to Desktop to add widgets' : undefined,
+      title: layoutShown() !== 'desktop' ? t('Switch to Desktop to add widgets') : undefined,
       run: requestPalette,
     },
     {
-      label: 'Select all',
+      label: t('Select all'),
       keys: 'Control+A',
       disabled: !widgets.length,
       run: () => widgets.forEach((w, i) => select(w.id, i > 0)),
@@ -142,8 +149,8 @@
     opener = document.activeElement;
     sub = -1;
     menu = ids.length
-      ? { label: 'Widget menu', items: widgetEntries(ids), x, y, keyboard }
-      : { label: 'Page menu', items: canvasEntries(), x, y, keyboard };
+      ? { label: t('Widget menu'), items: widgetEntries(ids), x, y, keyboard }
+      : { label: t('Page menu'), items: canvasEntries(), x, y, keyboard };
   }
 
   function close(restoreFocus = false) {
@@ -186,12 +193,12 @@
   const EDITING = 'input, textarea, select, [contenteditable="true"]'; // the browser's own menu there
 
   function onContext(e) {
-    const t = e.target;
-    if (!(t instanceof Element) || layout.dragging) return;
-    if (t.closest('.ctx-menu')) return e.preventDefault();
-    if (t.closest(EDITING)) return;
-    const cell = t.closest('[data-cell]');
-    if (!cell && !t.closest('main')) return; // palette, toolbar, inspector: the browser's
+    const el = e.target;
+    if (!(el instanceof Element) || layout.dragging) return;
+    if (el.closest('.ctx-menu')) return e.preventDefault();
+    if (el.closest(EDITING)) return;
+    const cell = el.closest('[data-cell]');
+    if (!cell && !el.closest('main')) return; // palette, toolbar, inspector: the browser's
     e.preventDefault();
     if (e.button !== 2 && !e.ctrlKey) return; // opened by the keyboard: onKey does that
     if (cell) {

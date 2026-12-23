@@ -73,7 +73,10 @@ Always finish with `npm run check` passing. CI runs `npm run e2e` as a separate 
 - Numbers and dates: `Intl` with `locale()`, never `undefined` or a fixed language.
 - `t` is not reactive: `App.svelte` renders everything again when the language changes, so call it in the markup or in a function, not in a module-level constant. Don't name a variable `t` in a component that uses it.
 - **No top-level `await` in `main.js`**: it splits the entry chunk and costs 3.5 KB of the core budget.
-- The builder, the synoptic editor and `nodes/*.html` are not translated yet.
+- **The builder has its own dictionaries**, `ui/src/i18n/builder/{es,pt}.js`, with only the texts the dashboard's do not have (a dashboard never downloads them). `ui/src/builder/i18n.js` merges both and `App.svelte` waits for its `ready()` before it shows the builder. The same test checks them (`builderTexts()`; `node ui/scripts/i18n-texts.mjs --builder` lists them): a new lib module that only the builder uses goes in `BUILDER_LIBS`.
+- `catalog.js`, `regions.js` and the other tables stay in English (`catalog.json` is a contract): translate where the entry is shown, `t(entry.label)`. The content a new widget starts with is English.
+- Text with marks inside: `<Rich text={t('Press <kbd>Esc</kbd> …')} />` (`shell/Rich.svelte`; `b`, `kbd`, `code`, `em`), never `{@html}`. Its caller styles the marks with `:global()`.
+- The synoptic editor and `nodes/*.html` are not translated yet.
 
 ## Known pitfalls
 

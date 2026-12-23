@@ -38,6 +38,7 @@
     ownLocked,
     setLocked,
   } from '../lib/layout.svelte.js';
+  import { t } from '../lib/i18n.js';
 
   let { page, widgets = [] } = $props();
   let open = $state(true);
@@ -158,13 +159,13 @@
 {#snippet field(f)}
   {@const v = valueOf(f.key)}
   <div class="field" class:wide={f.type === 'toggle'}>
-    {#if f.type !== 'toggle'}<span class="lbl">{f.label}</span>{/if}
+    {#if f.type !== 'toggle'}<span class="lbl">{t(f.label)}</span>{/if}
     {#if f.type === 'text'}
       <input
         type="text"
         value={shown(v)}
-        aria-label={f.label}
-        placeholder={v === MIXED ? 'Mixed' : (f.placeholder ?? '')}
+        aria-label={t(f.label)}
+        placeholder={v === MIXED ? t('Mixed') : t(f.placeholder ?? '')}
         onfocus={startEdit}
         onblur={stopEdit}
         oninput={(e) => setField(ids, f.key, e.currentTarget.value)}
@@ -174,14 +175,14 @@
       <!-- a chart's tags (#268): one picker per tag and an empty one to add the next -->
       {@const list = Array.isArray(v) ? v : []}
       {#if v === MIXED}
-        <p class="note">Select one widget to edit its tags.</p>
+        <p class="note">{t('Select one widget to edit its tags.')}</p>
       {:else}
-        {#each [...list, ''] as t, i (i)}
+        {#each [...list, ''] as tag, i (i)}
           <div class="sig">
             <TagPicker
-              value={t}
-              placeholder={i < list.length ? '' : list.length ? 'add a tag' : (f.placeholder ?? '')}
-              label="{f.label} {i + 1}"
+              value={tag}
+              placeholder={i < list.length ? '' : list.length ? t('add a tag') : t(f.placeholder ?? '')}
+              label="{t(f.label)} {i + 1}"
               scope="{ids.join()}:{i}"
               onfocus={startEdit}
               onblur={stopEdit}
@@ -198,8 +199,8 @@
     {:else if f.type === 'tag'}
       <TagPicker
         value={shown(v)}
-        placeholder={v === MIXED ? 'Mixed' : (f.placeholder ?? '')}
-        label={f.label}
+        placeholder={v === MIXED ? t('Mixed') : t(f.placeholder ?? '')}
+        label={t(f.label)}
         scope={ids.join()}
         onfocus={startEdit}
         onblur={stopEdit}
@@ -210,15 +211,15 @@
       {@const kind = valueOf('kind')}
       {@const prefix = valueOf('prefix')}
       {#if kind === MIXED}
-        <p class="note">Select widgets of one kind to bind their signals.</p>
+        <p class="note">{t('Select widgets of one kind to bind their signals.')}</p>
       {:else}
         {#each Object.entries(signalsFor(kind, undefined, valueOf('signals'))) as [sig, d] (sig)}
           <div class="sig">
-            <span class="lbl">{d.label}</span>
+            <span class="lbl">{t(d.label)}</span>
             <TagPicker
               value={shown(v)?.[sig] ?? ''}
-              placeholder={prefix === MIXED ? 'Mixed' : prefix ? `${prefix}/${sig}` : 'not bound'}
-              label="{f.label}: {d.label}"
+              placeholder={prefix === MIXED ? t('Mixed') : prefix ? `${prefix}/${sig}` : t('not bound')}
+              label="{t(f.label)}: {t(d.label)}"
               scope="{ids.join()}:{sig}"
               onfocus={startEdit}
               onblur={stopEdit}
@@ -226,7 +227,7 @@
                 setField(
                   ids,
                   f.key,
-                  Object.fromEntries(Object.entries({ ...shown(v), [sig]: value }).filter(([, t]) => t)),
+                  Object.fromEntries(Object.entries({ ...shown(v), [sig]: value }).filter(([, tag]) => tag)),
                 )}
             />
           </div>
@@ -237,8 +238,8 @@
         <input
           type="text"
           value={shown(v)}
-          placeholder={v === MIXED ? 'Mixed' : (f.placeholder ?? '')}
-          aria-label={f.label}
+          placeholder={v === MIXED ? t('Mixed') : t(f.placeholder ?? '')}
+          aria-label={t(f.label)}
           onfocus={startEdit}
           onblur={stopEdit}
           oninput={(e) => setField(ids, f.key, e.currentTarget.value)}
@@ -246,8 +247,8 @@
         />
         <button
           class="library"
-          aria-label="Choose {f.label} from the media library"
-          title="Choose from the media library"
+          aria-label={t('Choose from the media library: {name}', { name: t(f.label) })}
+          title={t('Choose from the media library')}
           onclick={() => openMedia({ onpick: (url) => oneStep(() => setField(ids, f.key, url)) })}
         >
           <Icon name="image" size={15} />
@@ -261,20 +262,20 @@
         autocapitalize="off"
         autocomplete="off"
         value={shown(v)}
-        placeholder={v === MIXED ? 'Mixed' : ''}
-        aria-label={f.label}
+        placeholder={v === MIXED ? t('Mixed') : ''}
+        aria-label={t(f.label)}
         onfocus={startEdit}
         onblur={stopEdit}
         oninput={(e) => setField(ids, f.key, e.currentTarget.value)}></textarea>
     {:else if f.type === 'number'}
       <input
         type="number"
-        aria-label={f.label}
+        aria-label={t(f.label)}
         value={shown(v)}
         min={f.min}
         max={f.max}
         step={f.step ?? 'any'}
-        placeholder={v === MIXED ? 'Mixed' : (f.placeholder ?? '')}
+        placeholder={v === MIXED ? t('Mixed') : t(f.placeholder ?? '')}
         onfocus={startEdit}
         onblur={stopEdit}
         oninput={(e) => {
@@ -286,24 +287,24 @@
     {:else if f.type === 'select'}
       <select
         value={v === MIXED ? '' : (v ?? '')}
-        aria-label={f.label}
+        aria-label={t(f.label)}
         onchange={(e) => oneStep(() => setField(ids, f.key, e.currentTarget.value))}
       >
-        {#if v === MIXED}<option value="" disabled>Mixed</option>{/if}
+        {#if v === MIXED}<option value="" disabled>{t('Mixed')}</option>{/if}
         {#if f.options.some((o) => o.group)}
           {#each [...new Set(f.options.map((o) => o.group))] as g (g)}
-            <optgroup label={g}>
+            <optgroup label={t(g)}>
               {#each f.options.filter((o) => o.group === g) as o (o.value)}<option value={o.value}>
-                  {o.label}
+                  {t(o.label)}
                 </option>{/each}
             </optgroup>
           {/each}
         {:else}
-          {#each f.options as o (o.value)}<option value={o.value}>{o.label}</option>{/each}
+          {#each f.options as o (o.value)}<option value={o.value}>{t(o.label)}</option>{/each}
         {/if}
       </select>
     {:else if f.type === 'segmented'}
-      <div class="seg" role="radiogroup" aria-label={f.label}>
+      <div class="seg" role="radiogroup" aria-label={t(f.label)}>
         {#each f.options as o (o.value)}
           <button
             role="radio"
@@ -316,18 +317,18 @@
                 if (f.presets) presetFor(f.presets, o.value);
               })}
           >
-            {o.label}
+            {t(o.label)}
           </button>
         {/each}
       </div>
     {:else if f.type === 'swatch'}
-      <div class="swatches" role="radiogroup" aria-label={f.label}>
+      <div class="swatches" role="radiogroup" aria-label={t(f.label)}>
         {#each f.options as o (o)}
           <button
             role="radio"
             aria-checked={v === o}
-            aria-label={o}
-            title={o}
+            aria-label={t(o)}
+            title={t(o)}
             class="sw"
             class:on={v === o}
             style:--c={SWATCH[o]}
@@ -343,12 +344,12 @@
           indeterminate={v === MIXED}
           onchange={(e) => oneStep(() => setField(ids, f.key, e.currentTarget.checked))}
         />
-        <span>{f.label}</span>
+        <span>{t(f.label)}</span>
       </label>
     {:else if f.type === 'icon'}
       <IconPicker
         value={v === MIXED ? '' : (v ?? '')}
-        placeholder={v === MIXED ? 'Mixed' : 'none'}
+        placeholder={v === MIXED ? t('Mixed') : t('none')}
         onchange={(name) => oneStep(() => setField(ids, f.key, name))}
       />
     {:else if f.type === 'states'}
@@ -387,21 +388,21 @@
         onblur={stopEdit}
       />
     {:else if f.type === 'payload'}
-      {@const t = valueOf('payloadType')}
+      {@const kind = valueOf('payloadType')}
       <div class="row">
         <select
           class="type"
-          value={t === MIXED ? '' : (t ?? 'str')}
+          value={kind === MIXED ? '' : (kind ?? 'str')}
           onchange={(e) => oneStep(() => setField(ids, 'payloadType', e.currentTarget.value))}
-          aria-label="Payload type"
+          aria-label={t('Payload type')}
         >
-          {#each PAYLOAD_TYPES as o (o.value)}<option value={o.value}>{o.label}</option>{/each}
+          {#each PAYLOAD_TYPES as o (o.value)}<option value={o.value}>{t(o.label)}</option>{/each}
         </select>
         <input
           type="text"
           value={shown(v)}
-          aria-label={f.label}
-          placeholder={v === MIXED ? 'Mixed' : 'value sent on press'}
+          aria-label={t(f.label)}
+          placeholder={v === MIXED ? t('Mixed') : t('value sent on press')}
           onfocus={startEdit}
           onblur={stopEdit}
           oninput={(e) => setField(ids, f.key, e.currentTarget.value)}
@@ -412,25 +413,27 @@
 {/snippet}
 
 {#if open}
-  <aside class="inspector bui" style:width="{WIDTH}px" aria-label="Properties">
+  <aside class="inspector bui" style:width="{WIDTH}px" aria-label={t('Properties')}>
     <header>
       {#if sel.length === 1}
         {@const c = CATALOG[sel[0].type]}
         <span class="kind"><Icon name={c?.icon ?? 'square'} size={15} /></span>
         <span class="title">
-          <b>{c?.label ?? sel[0].type}</b>
-          <small>{sel[0].props?.label || sel[0].props?.title || 'untitled'}</small>
+          <b>{t(c?.label ?? sel[0].type)}</b>
+          <small>{sel[0].props?.label || sel[0].props?.title || t('untitled')}</small>
         </span>
       {:else if sel.length > 1}
         <span class="kind"><Icon name="layers" size={15} /></span>
         <span class="title">
-          <b>{sel.length} widgets</b><small>{new Set(types).size === 1 ? 'same type' : 'mixed types'}</small>
+          <b>{t('{n} widgets', { n: sel.length })}</b><small>
+            {new Set(types).size === 1 ? t('same type') : t('mixed types')}
+          </small>
         </span>
       {:else}
         <span class="kind"><Icon name="file" size={15} /></span>
-        <span class="title"><b>Page & app</b><small>select a widget to edit it</small></span>
+        <span class="title"><b>{t('Page & app')}</b><small>{t('select a widget to edit it')}</small></span>
       {/if}
-      <button class="icon-btn" onclick={() => (open = false)} aria-label="Hide properties">
+      <button class="icon-btn" onclick={() => (open = false)} aria-label={t('Hide properties')}>
         <Icon name="panel-right-close" size={16} />
       </button>
     </header>
@@ -443,33 +446,37 @@
             <button
               class="link"
               disabled={sel[0].pending}
-              title={sel[0].pending ? 'Apply the new widget first' : undefined}
+              title={sel[0].pending ? t('Apply the new widget first') : undefined}
               onclick={() => openSynoptic(sel[0].id)}
             >
-              <Icon name="pencil-ruler" size={14} /> Edit synoptic
+              <Icon name="pencil-ruler" size={14} />
+              {t('Edit synoptic')}
             </button>
-            <p class="note">Draw the diagram: symbols, pipes and their tag bindings.</p>
+            <p class="note">{t('Draw the diagram: symbols, pipes and their tag bindings.')}</p>
           </section>
         {/if}
         {#each GROUPS as g (g)}
           {@const fs = fields.filter((f) => f.group === g && visible(f))}
           {#if fs.length}
             <section>
-              <h2>{g}</h2>
+              <h2>{t(g)}</h2>
               {#each fs as f (f.key)}{@render field(f)}{/each}
             </section>
           {/if}
         {/each}
         {#if new Set(types).size > 1}
           <p class="note">
-            These widgets are of different types: only their {fields.length ? 'card and ' : ''}layout can be edited
-            together.
+            {t(
+              fields.length
+                ? 'These widgets are of different types: only their card and layout can be edited together.'
+                : 'These widgets are of different types: only their layout can be edited together.',
+            )}
           </p>
         {/if}
 
         {#if !pageless}
           <section>
-            <h2>Layout</h2>
+            <h2>{t('Layout')}</h2>
             <label class="toggle">
               <input
                 type="checkbox"
@@ -478,56 +485,63 @@
                 disabled={!sel.some((w) => lockable(w.id))}
                 onchange={(e) => setLocked(ids, e.currentTarget.checked)}
               />
-              <span>Lock position and size</span>
+              <span>{t('Lock position and size')}</span>
             </label>
             {#if anyFrozen}
               <p class="note">
-                {byFrame ? 'Locked by its section.' : 'Locked.'} Unlock to change size, position or region.
+                {t(
+                  byFrame
+                    ? 'Locked by its section. Unlock to change size, position or region.'
+                    : 'Locked. Unlock to change size, position or region.',
+                )}
               </p>
             {/if}
             {#if !onDesktop}
               <p class="note">
-                Edit on Desktop: width, height and position are the desktop layout. Phone order and rows are below.
+                {t(
+                  'Edit on Desktop: width, height and position are the desktop layout. Phone order and rows are below.',
+                )}
               </p>
             {/if}
             {#if screen}
               <p class="note">
-                Process screen: the first widget of the page fills the screen, whatever its size here. The others stack
-                below it.
+                {t(
+                  'Process screen: the first widget of the page fills the screen, whatever its size here. The others stack below it.',
+                )}
               </p>
             {/if}
             <div class="grid2">
               <div class="field">
-                <span class="lbl">Width</span>
+                <span class="lbl">{t('Width')}</span>
                 {#if screen || sel.some((w) => REGIONS[geom(w).region]?.kind === 'stack' && regions.includes(geom(w).region))}
-                  <input type="text" aria-label="Width" value="column" disabled />
+                  <input type="text" aria-label={t('Width')} value={t('column')} disabled />
                 {:else}
                   {@const wv = geomOf('width')}
                   <input
                     type="number"
                     min="1"
                     max={app.gridCols}
-                    aria-label="Width"
+                    aria-label={t('Width')}
                     disabled={!onDesktop || anyFrozen}
                     value={shown(wv)}
-                    placeholder="Mixed"
+                    placeholder={t('Mixed')}
                     onchange={(e) =>
                       resizeTo(ids, { width: Math.min(app.gridCols, Math.max(1, Number(e.currentTarget.value) || 1)) })}
                   />
                 {/if}
               </div>
               <div class="field">
-                <span class="lbl">Height</span>
+                <span class="lbl">{t('Height')}</span>
                 {#if true}
                   {@const hv = geomOf('height')}
                   <input
                     type="number"
                     min="1"
                     max="99"
-                    aria-label="Height"
+                    aria-label={t('Height')}
                     disabled={!onDesktop || anyFrozen}
                     value={shown(hv)}
-                    placeholder="Mixed"
+                    placeholder={t('Mixed')}
                     onchange={(e) =>
                       resizeTo(ids, { height: Math.min(99, Math.max(1, Number(e.currentTarget.value) || 1)) })}
                   />
@@ -539,27 +553,27 @@
               <!-- free placement (#73): the cell of the top-left corner, counted from 1 -->
               <div class="grid2">
                 <div class="field">
-                  <span class="lbl">Column</span>
+                  <span class="lbl">{t('Column')}</span>
                   <input
                     type="number"
                     min="1"
                     max={app.gridCols + 1 - g.width}
-                    aria-label="Column"
+                    aria-label={t('Column')}
                     disabled={!onDesktop || anyFrozen}
                     value={g.col != null ? g.col + 1 : ''}
-                    placeholder="auto"
+                    placeholder={t('auto')}
                     onchange={(e) => resizeTo(ids, { col: Math.max(0, (Number(e.currentTarget.value) || 1) - 1) })}
                   />
                 </div>
                 <div class="field">
-                  <span class="lbl">Row</span>
+                  <span class="lbl">{t('Row')}</span>
                   <input
                     type="number"
                     min="1"
-                    aria-label="Row"
+                    aria-label={t('Row')}
                     disabled={!onDesktop || anyFrozen}
                     value={g.row != null ? g.row + 1 : ''}
-                    placeholder="auto"
+                    placeholder={t('auto')}
                     onchange={(e) => resizeTo(ids, { row: Math.max(0, (Number(e.currentTarget.value) || 1) - 1) })}
                   />
                 </div>
@@ -568,9 +582,9 @@
             {#if regions.length > 1}
               {@const rv = geomOf('region')}
               <div class="field">
-                <span class="lbl">Region</span>
+                <span class="lbl">{t('Region')}</span>
                 <select
-                  aria-label="Region"
+                  aria-label={t('Region')}
                   value={rv === MIXED ? '' : rv}
                   disabled={anyFrozen}
                   onchange={(e) => {
@@ -582,17 +596,19 @@
                     });
                   }}
                 >
-                  {#if rv === MIXED}<option value="">Mixed</option>{/if}
+                  {#if rv === MIXED}<option value="">{t('Mixed')}</option>{/if}
                   {#each regions as r (r)}
-                    <option value={r} disabled={hasSection && REGIONS[r].kind === 'stack'}>{REGIONS[r].label}</option>
+                    <option value={r} disabled={hasSection && REGIONS[r].kind === 'stack'}>
+                      {t(REGIONS[r].label)}
+                    </option>
                   {/each}
                 </select>
-                {#if hasSection}<p class="note">Sections go in grid regions</p>{/if}
+                {#if hasSection}<p class="note">{t('Sections go in grid regions')}</p>{/if}
               </div>
             {/if}
           </section>
           <section>
-            <h2>Phone and tablet</h2>
+            <h2>{t('Phone and tablet')}</h2>
             {#each DEVICES as d (d)}
               {@const hv = hiddenOn(d)}
               <label class="toggle">
@@ -602,35 +618,35 @@
                   indeterminate={hv === MIXED}
                   onchange={(e) => hide(d, e.currentTarget.checked)}
                 />
-                <span>Hide on {d}</span>
+                <span>{t(d === 'phone' ? 'Hide on phone' : 'Hide on tablet')}</span>
               </label>
             {/each}
             <div class="grid2">
               <div class="field">
-                <span class="lbl">Phone order</span>
+                <span class="lbl">{t('Phone order')}</span>
                 <input
                   type="number"
                   min="0"
                   max="999"
-                  aria-label="Phone order"
+                  aria-label={t('Phone order')}
                   disabled={anyFrozen}
-                  title="Position on phones, from 0 (empty: reading order)"
+                  title={t('Position on phones, from 0 (empty: reading order)')}
                   value={shown(geomOf('phoneOrder'))}
-                  placeholder={geomOf('phoneOrder') === MIXED ? 'Mixed' : 'auto'}
+                  placeholder={geomOf('phoneOrder') === MIXED ? t('Mixed') : t('auto')}
                   onchange={(e) => phoneKey('phoneOrder', e.currentTarget.value, 0, 999)}
                 />
               </div>
               <div class="field">
-                <span class="lbl">Phone rows</span>
+                <span class="lbl">{t('Phone rows')}</span>
                 <input
                   type="number"
                   min="1"
                   max="99"
-                  aria-label="Phone rows"
+                  aria-label={t('Phone rows')}
                   disabled={anyFrozen}
-                  title="Height on phones in rows (empty: same as desktop)"
+                  title={t('Height on phones in rows (empty: same as desktop)')}
                   value={shown(geomOf('phoneHeight'))}
-                  placeholder={geomOf('phoneHeight') === MIXED ? 'Mixed' : 'auto'}
+                  placeholder={geomOf('phoneHeight') === MIXED ? t('Mixed') : t('auto')}
                   onchange={(e) => phoneKey('phoneHeight', e.currentTarget.value, 1, 99)}
                 />
               </div>
@@ -639,12 +655,12 @@
         {/if}
       {:else if page && pg}
         <section>
-          <h2>Page</h2>
+          <h2>{t('Page')}</h2>
           <div class="field">
-            <span class="lbl">Title</span>
+            <span class="lbl">{t('Title')}</span>
             <input
               type="text"
-              aria-label="Title"
+              aria-label={t('Title')}
               value={pg.title}
               onfocus={startEdit}
               onblur={stopEdit}
@@ -653,17 +669,17 @@
             />
           </div>
           <div class="field">
-            <span class="lbl">Icon</span>
+            <span class="lbl">{t('Icon')}</span>
             <IconPicker value={pg.icon} onchange={(name) => changePage(page.id, { icon: name })} />
           </div>
           <div class="field">
-            <span class="lbl">Layout</span>
+            <span class="lbl">{t('Layout')}</span>
             <select
-              aria-label="Layout"
+              aria-label={t('Layout')}
               value={pg.layout}
               onchange={(e) => changePage(page.id, { layout: e.currentTarget.value })}
             >
-              {#each Object.entries(TEMPLATES) as [id, t] (id)}<option value={id}>{t.label}</option>{/each}
+              {#each Object.entries(TEMPLATES) as [id, tpl] (id)}<option value={id}>{t(tpl.label)}</option>{/each}
             </select>
           </div>
           <label class="toggle">
@@ -673,7 +689,7 @@
               disabled={screen}
               onchange={(e) => changePage(page.id, { fit: e.currentTarget.checked })}
             />
-            <span>Fit to screen{screen ? ' (not used by a process screen)' : ''}</span>
+            <span>{t(screen ? 'Fit to screen (not used by a process screen)' : 'Fit to screen')}</span>
           </label>
           <label class="toggle">
             <input
@@ -681,18 +697,19 @@
               checked={pg.fullWidth}
               onchange={(e) => changePage(page.id, { fullWidth: e.currentTarget.checked })}
             />
-            <span>Full width</span>
+            <span>{t('Full width')}</span>
           </label>
         </section>
 
         {#if ui.app.id}
           <section>
-            <h2>Dashboard</h2>
+            <h2>{t('Dashboard')}</h2>
             <button class="link" onclick={() => openSettings()}>
-              <Icon name="settings" size={14} /> Dashboard settings…
+              <Icon name="settings" size={14} />
+              {t('Dashboard settings…')}
             </button>
             <p class="note">
-              Grid, navigation, theme, accent, title, logos, font, density, corner radius and custom CSS.
+              {t('Grid, navigation, theme, accent, title, logos, font, density, corner radius and custom CSS.')}
             </p>
           </section>
         {/if}
@@ -700,7 +717,7 @@
     </div>
   </aside>
 {:else}
-  <button class="reopen" onclick={() => (open = true)} title="Show properties" aria-label="Show properties">
+  <button class="reopen" onclick={() => (open = true)} title={t('Show properties')} aria-label={t('Show properties')}>
     <Icon name="sliders-vertical" size={18} />
   </button>
 {/if}

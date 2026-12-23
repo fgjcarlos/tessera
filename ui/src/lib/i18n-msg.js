@@ -16,15 +16,20 @@ export const PATTERNS = [
   'The content of the file is not a valid {ext}',
   'Too many uploads: {n} a minute at most, try again later',
 ];
-const RE = PATTERNS.map(
-  (p) =>
-    new RegExp(
-      `^${p.replace(/[()]/g, '\\$&').replace(/\{(\w+)\}/, (_, k) => `(?<${k}>${k === 'n' ? '\\S' : '.'}+)`)}$`,
-    ),
-);
 
-/** `s` translated, or as it came: an author's own message is not ours. */
-export const msg = (s) => {
-  const i = RE.findIndex((re) => re.test(s));
-  return i < 0 ? t(s) : t(PATTERNS[i], RE[i].exec(s).groups);
+/** Translates a message made with one of `patterns`; any other goes to `t` as it is (an author's own message is not ours). */
+export const translator = (patterns) => {
+  const res = patterns.map(
+    (p) =>
+      new RegExp(
+        `^${p.replace(/[()]/g, '\\$&').replace(/\{(\w+)\}/g, (_, k) => `(?<${k}>${k === 'n' ? '\\S' : '.'}+)`)}$`,
+      ),
+  );
+  return (s) => {
+    const i = res.findIndex((re) => re.test(s));
+    return i < 0 ? t(s) : t(patterns[i], res[i].exec(s).groups);
+  };
 };
+
+/** `s` translated, or as it came. */
+export const msg = translator(PATTERNS);
