@@ -1,0 +1,45 @@
+<script type="text/html" data-help-name="tessera-slider">
+  <p>Elige un número dentro de un intervalo. <code>msg.payload</code> fija el valor cuando es un número finito o un texto numérico; cualquier otra cosa (<code>null</code>, <code>''</code>, <code>true</code>, <code>'abc'</code>, <code>Infinity</code>) se ignora: el valor queda igual y no se deja pasar nada.</p>
+</script>
+
+<script type="text/html" data-help-name="tessera-segmented">
+  <p>Un grupo de 2 a 6 botones con uno elegido: Auto / Manual / Off.</p>
+  <h3>Entradas</h3>
+  <dl class="message-properties">
+    <dt>payload <span class="property-type">any</span></dt>
+    <dd>Elige la opción con este valor (sin salida, salvo con <i>Dejar pasar los mensajes de entrada</i>). <code>null</code> quita la selección.</dd>
+    <dt class="optional">options <span class="property-type">array</span></dt>
+    <dd>Sustituye las opciones: textos, números u objetos <code>{ label, value }</code>. Con <code>msg._client</code>, solo para ese navegador.</dd>
+    <dt class="optional">ui <span class="property-type">object</span></dt>
+    <dd>Cambia propiedades, p. ej. <code>{ disabled: true }</code> o <code>{ orientation: 'vertical' }</code>.</dd>
+  </dl>
+  <h3>Salidas</h3>
+  <dl class="message-properties">
+    <dt>payload <span class="property-type">any</span></dt>
+    <dd>El valor de la opción que ha pulsado el usuario, con su tipo (texto, número o booleano).</dd>
+    <dt>topic <span class="property-type">string</span></dt><dd>El topic configurado.</dd>
+    <dt>_client <span class="property-type">object</span></dt><dd><code>{ id }</code> del navegador que ha elegido.</dd>
+  </dl>
+  <h3>Detalles</h3>
+  <p>Solo se envían valores de la lista, pida lo que pida un navegador. El diseño vertical apila los botones, para recuadros estrechos y altos.</p>
+</script>
+
+<script type="text/html" data-help-name="tessera-color">
+  <p>Elige un color de una paleta de muestras, o cualquiera con el selector propio: iluminación, pilotos, temas.</p>
+  <h3>Entradas</h3>
+  <dl class="message-properties">
+    <dt>payload <span class="property-type">string</span></dt>
+    <dd>Elige un color: <code>#rrggbb</code> o <code>#rgb</code> (sin salida, salvo con <i>Dejar pasar los mensajes de entrada</i>). Cualquier otra cosa se ignora.</dd>
+    <dt class="optional">ui <span class="property-type">object</span></dt>
+    <dd>Cambia propiedades, p. ej. <code>{ swatches: ['#ff0000', '#00ff00'] }</code> o <code>{ custom: false }</code>.</dd>
+  </dl>
+  <h3>Salidas</h3>
+  <dl class="message-properties">
+    <dt>payload <span class="property-type">string</span></dt>
+    <dd>El color elegido como <code>#rrggbb</code> (en minúsculas).</dd>
+    <dt>topic <span class="property-type">string</span></dt><dd>El topic configurado.</dd>
+    <dt>_client <span class="property-type">object</span></dt><dd><code>{ id }</code> del navegador que lo ha elegido.</dd>
+  </dl>
+  <h3>Detalles</h3>
+  <p>Las muestras son una lista de colores <code>#rrggbb</code> separados por comas. Con <i>Permitir cualquier color</i> desactivado solo se envían las muestras, pida lo que pida un navegador.</p>
+</script>

@@ -9,6 +9,7 @@ dev/
 .github/assets
 # Node-RED editor files embed HTML templates in <script type="text/html">
 nodes/*.html
+nodes/locales/**/*.html
 # prose: keep hand-written tables and wrapping
 *.md
 *.mdx

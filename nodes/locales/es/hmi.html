@@ -1,0 +1,73 @@
+<script type="text/html" data-help-name="tessera-synoptic">
+  <p>Un diagrama de proceso en vivo (estilo SCADA/HMI): símbolos, tuberías, textos, valores y botones de mando sobre un lienzo con zoom, vinculados a los tags de un nodo <i>tessera-tags</i>.</p>
+  <h3>Origen de alarmas</h3>
+  <p>Opcional: un nodo <i>tessera-alarm-rules</i>. Las alarmas que activa sobre los tags de este widget muestran lo que solo sabe el nodo de reglas: una marca <b>Primera</b> en la primera alarma de una ráfaga, una alarma <b>aplazada</b> deja de contar (su regla queda fuera de la urgencia, con una marca discreta de aplazada; la ficha dice quién y hasta cuándo) y el <b>nivel de escalado</b> (<code>L1</code>&ndash;<code>L3</code>) junto a la prioridad. Sin origen no cambia nada.</p>
+  <h3>Entradas</h3>
+  <dl class="message-properties">
+    <dt class="optional">ui <span class="property-type">object</span></dt>
+    <dd>Cambia una propiedad del widget, como en cualquier otro (p. ej. <code>{ label }</code>).</dd>
+  </dl>
+  <p><b>Controles de zoom y desplazamiento</b> (desactivados por defecto, también en los nodos guardados antes de la opción): el diagrama queda ajustado al recuadro, como una pantalla de operador fija. Actívalos en un P&amp;ID grande para tener los botones de zoom, la rueda, el pellizco, arrastrar para desplazarse y doble clic para ajustar. <code>msg.ui.zoom</code> los cambia en marcha.</p>
+  <p>Aquí <code>msg.payload</code> por el cable <b>no</b> son datos: el sinóptico toma sus valores solo de los tags. Se sigue cada tag que su diagrama vincula (<code>bind.*.tag</code>) o manda (<code>cmd.tag</code>); los tags con mala calidad o sin actualizar a tiempo se muestran sin datos en su propio símbolo, no en todo el recuadro.</p>
+  <h3>Salidas</h3>
+  <dl class="message-properties">
+    <dt>payload <span class="property-type">object</span></dt>
+    <dd><code>{ item, action, value }</code> cuando un operador usa un mando del diagrama (un elemento de un SVG importado, una <code>part</code> de un elemento <code>image</code>, añade <code>part</code>: el id del elemento). <code>topic</code> es el topic del nodo y <code>_client.id</code> el navegador que lo envió.</dd>
+  </dl>
+  <h3>Mandos</h3>
+  <p>El servidor no se fía del navegador: busca el elemento en el diagrama guardado y toma de ahí la acción y el valor.</p>
+  <ul>
+    <li><code>set</code>: el <code>value</code> fijo, o un número que escribe el operador (<code>ask: "number"</code>) comprobado con <code>min</code> / <code>max</code>.</li>
+    <li><code>toggle</code>: lo contrario del valor actual de <code>cmd.tag</code>; se rechaza mientras ese tag no tiene valor, tiene mala calidad o está sin actualizar.</li>
+    <li><code>pulse</code>: envía <code>value</code> (por defecto <code>true</code>) y, tras <code>ms</code> (500 por defecto, hasta 10000), lo contrario. Si Node-RED se para entre medias, queda el primer valor.</li>
+    <li><code>goto</code>: cambia de página en el navegador, sin mensaje.</li>
+  </ul>
+  <p>El <code>click</code> de un símbolo dice qué hace un clic: <code>auto</code> (por defecto; no se guarda) abre su <b>ficha</b> cuando tiene tags vinculados (<code>bind</code>), con su mando dentro (Arrancar y Parar, cada uno con confirmación), y envía el mando directamente cuando no los tiene (un botón); <code>faceplate</code>, <code>command</code> (enviar siempre el mando directamente) y <code>none</code> lo eligen. La ficha envía el mismo <code>{ item, action, value }</code>. <code>click: { "page": "&lt;id de la página&gt;" }</code> en un símbolo o en un bloque que no sea una tubería (texto, valor, botón o imagen) es un <b>enlace</b>: el clic, o Intro o Espacio, va a esa página del panel (se busca por su id, así que sigue funcionando si cambia la ruta), no envía ningún mensaje y tiene preferencia sobre <code>auto</code>. Un enlace a una página que no está en el panel (eliminada o sin desplegar) no se puede pulsar.</p>
+  <h3>Diagrama</h3>
+  <p>Dibújalo en el constructor (selecciona el sinóptico y pulsa <b>Editar el sinóptico</b>) o edita aquí el JSON (esquema <code>v: 1</code>: <code>canvas</code> e <code>items</code> de tipo symbol, pipe, text, value, command o image). El diálogo lo comprueba mientras escribes. Límites, fijos: 256 KB, 500 elementos, 8 vínculos por elemento, 16 reglas por vínculo, 64 puntos por tubería, 500 tags distintos, un lienzo de 10000 × 10000 y textos de 200 caracteres. Un diagrama no válido o que supera un límite se <b>rechaza entero</b>: el nodo se pone en rojo con el motivo, el recuadro lo muestra y el resto del panel sigue funcionando.</p>
+  <p><b>SVG importado</b>: un elemento <code>image</code> cuyo <code>src</code> es un SVG de la biblioteca de imágenes puede vincular elementos del archivo por su <code>id</code>: <code>parts: { "&lt;id&gt;": { bind, cmd } }</code>, con las propiedades <code>fill</code>, <code>stroke</code>, <code>show</code>, <code>text</code>, <code>rotate</code> y <code>level</code> y las mismas reglas y mandos que un símbolo. El servidor conserva solo los ids que tiene el archivo depurado (los demás se descartan con un aviso aquí; vuelve a desplegar después de subir una versión nueva del archivo). El constructor enumera los elementos y los vincula.</p>
+  <h3>Tema</h3>
+  <p><code>canvas.theme</code> del diagrama: <b><code>classic</code></b> es el aspecto <b>Tessera</b>, el predeterminado (también cuando el diagrama no tiene <code>theme</code>): los elementos de proceso (depósitos, válvulas, intercambiadores, instrumentos, tuberías) en el color de acento, la maquinaria (bomba, motor, ventilador, compresor, transportador) en el segundo color de las gráficas, lo parado o sin actualizar en gris, y rojo y naranja solo para las alarmas; el interior de una tubería se rellena mientras pasa su <code>flow</code> y queda hueco cuando no. <b><code>isa101</code></b> es el aspecto gris de sala de control (gris cuando todo es normal, color solo para lo que necesita atención). Un diagrama guardado con <code>isa101</code> lo conserva. En los dos temas, un símbolo con su vínculo <code>fault</code> activo se dibuja en fallo: contorno rojo, una franja roja, una marca octogonal ✖ y la palabra <i>Fallo</i>. El editor de sinópticos del constructor tiene la misma opción (<i>Tessera</i> o <i>ISA-101</i>).</p>
+</script>
+
+<script type="text/html" data-help-name="tessera-equipment">
+  <p>Una tarjeta para un equipo: su símbolo de la biblioteca, barras analógicas con marcas de los límites, tendencias en línea y una ficha que se abre al pulsar la tarjeta.</p>
+  <h3>Origen de alarmas</h3>
+  <p>Opcional: un nodo <i>tessera-alarm-rules</i>. Las alarmas que activa sobre los tags de este widget muestran lo que solo sabe el nodo de reglas: una marca <b>Primera</b> en la primera alarma de una ráfaga, una alarma <b>aplazada</b> deja de contar (su regla queda fuera de la urgencia, con una marca discreta de aplazada; la ficha dice quién y hasta cuándo) y el <b>nivel de escalado</b> (<code>L1</code>&ndash;<code>L3</code>) junto a la prioridad. Sin origen no cambia nada.</p>
+  <h3>Plantilla, símbolo y señales</h3>
+  <p>La <b>plantilla</b> rellena el símbolo y las señales; los dos se pueden editar después. El <b>símbolo</b> es uno de los equipos de la biblioteca de sinópticos (el tanque y la bomba se dibujan en la tarjeta; los demás se cargan cuando hacen falta y siguen el estado: una señal <code>Level</code> o <code>Position</code> lo llena y una señal <code>Run</code> en marcha gira su rotor). La <b>tabla de señales</b> tiene, para cada una, un nombre (la clave de su tag), etiqueta, unidad, tipo (número u on/off), escala y límites (o los textos de una señal on/off y si un valor true es un fallo), una función y su tag. <i>principal</i> es la lectura grande (si no, el primer número); <i>mando</i> marca la señal on/off sobre la que actúan Arrancar y Parar. Al editar la tabla se guarda como las <code>signals</code> propias del nodo y la plantilla solo da nombre al equipo (una tabla vacía sigue a la plantilla). Cambiar la plantilla pregunta antes de sustituir lo que has editado.</p>
+  <ul>
+    <li><b>Tanque</b> (general): <code>Level</code> % (la lectura principal), <code>Temp</code> °C, <code>Pressure</code> bar. Solo lectura.</li>
+    <li><b>Bomba</b>: <code>Run</code> (mando), <code>Fault</code> (un valor true es una alarma de prioridad 1), <code>Speed</code> %, <code>Current</code> A.</li>
+    <li><b>Motor</b>: <code>Run</code> (mando), <code>Fault</code>, <code>Speed</code> %, <code>Current</code> A.</li>
+    <li><b>Válvula</b>: <code>Open</code>, <code>Fault</code>, <code>Position</code> %. Solo lectura.</li>
+    <li><b>Compresor</b>: <code>Run</code> (mando), <code>Fault</code>, <code>Pressure</code> bar (de descarga, la lectura principal), <code>Temp</code> °C, <code>Current</code> A.</li>
+    <li><b>Intercambiador de calor</b>: <code>TempIn</code> y <code>TempOut</code> °C (la salida es la lectura principal), <code>Flow</code> m³/h. Solo lectura.</li>
+    <li><b>Transportador</b>: <code>Run</code> (mando), <code>Fault</code>, <code>Speed</code> m/s.</li>
+    <li><b>Agitador</b>: <code>Run</code> (mando), <code>Fault</code>, <code>Speed</code> rpm, <code>Current</code> A. Se dibuja como un motor (la biblioteca no tiene mezclador).</li>
+    <li><b>Silo</b>: <code>Level</code> %, <code>Weight</code> t, <code>LowLevel</code> (un fallo).</li>
+    <li><b>Soplante</b>: <code>Run</code> (mando), <code>Fault</code>, <code>Speed</code> %, <code>Pressure</code> mbar (la lectura principal), <code>Current</code> A.</li>
+    <li><b>Otro</b>: una señal <code>Value</code> para empezar.</li>
+  </ul>
+  <p>Extras de <b>Acuicultura</b> (el segundo grupo de la lista): <b>Tanque de cultivo</b>, <code>O2</code> mg/L (la lectura principal), <code>Temp</code>, <code>Level</code>, <code>Feed</code>, solo lectura (las señales que tenía la primera versión del tanque); y <b>Alimentador</b>: <code>Run</code> (mando), <code>Fault</code>, <code>Rate</code> kg/h, <code>Total</code> kg.</p>
+  <p>Hasta 16 señales. Un nombre lleva letras, cifras, <code>_</code> y <code>-</code> (es el final del tag <code>&lt;prefijo&gt;/&lt;nombre&gt;</code>) y no se repite; la escala debe ser un intervalo y los límites ir en orden <code>lolo &lt; lo &lt; hi &lt; hihi</code>. Una señal que incumple una regla se descarta y se anota en el log al arrancar el flujo; el resto funciona.</p>
+  <h3>Tags</h3>
+  <p>Cada señal tiene su <b>propio tag</b>, elegido entre los tags conocidos de un nodo <i>tessera-tags</i> (o escrito: se puede vincular un tag antes de que exista), p. ej. <code>Temp</code> → <code>PLC1/temp_t101</code>. El <b>prefijo de los tags</b> rellena los vacíos: con <code>RAS1/T101</code>, un <code>Temp</code> vacío sigue a <code>RAS1/T101/Temp</code> (lo muestra el texto de ejemplo de cada campo), y el prefijo sigue identificando el equipo en los mandos. Una señal sin tag propio ni prefijo muestra <i>sin tag</i> y <code>—</code> en la tarjeta: nada falla. Se guarda como <code>tags</code>, p. ej. <code>{ "Temp": "PLC1/temp_t101" }</code>; un nodo sin ello sigue solo al prefijo, como antes.</p>
+  <h3>Tema</h3>
+  <p><b>Tessera</b> (el predeterminado, guardado como <code>classic</code>, también en los nodos guardados antes de esta opción) usa color: el estado del equipo (en marcha verde, parado gris), el agua en el tanque, una tinta por magnitud en las barras y tendencias y una banda normal verde suave, con las marcas de los límites siempre visibles (ámbar, rojo). Usa solo los colores del propio panel: las series de las gráficas para las magnitudes y los colores de estado para el estado (en marcha y normal verde, parado gris) y para las alarmas (prioridad 1 rojo, 2 y 3 ámbar), así que sigue el tema y el acento. <b>ISA-101</b> lo deja todo gris y usa color solo para lo anormal. En los dos, una alarma, los datos sin actualizar o la falta de datos se distinguen de una tarjeta normal: la alarma conserva su color, borde, tinte y marca de prioridad, y los datos sin actualizar o ausentes van en gris y con línea discontinua. Es el mismo nombre de <code>theme</code> que el <code>canvas.theme</code> del sinóptico.</p>
+  <p>Un tag que no existe se muestra como <code>—</code>; un tag con mala calidad no muestra valor, y uno que ha dejado de actualizarse muestra su último valor marcado como tal. Ninguno de los dos es una alarma.</p>
+  <h3>Entradas</h3>
+  <dl class="message-properties">
+    <dt class="optional">ui <span class="property-type">object</span></dt>
+    <dd>Cambia una propiedad del widget (p. ej. <code>{ label }</code>). <code>msg.payload</code> por el cable <b>no</b> son datos: los valores vienen solo de los tags.</dd>
+  </dl>
+  <h3>Salidas</h3>
+  <dl class="message-properties">
+    <dt>payload <span class="property-type">object</span></dt>
+    <dd>Solo cuando el equipo tiene una señal de mando (bomba, soplante, alimentador, motor, o una señal on/off con la función <i>mando</i>): <code>{ item, action, value }</code> cuando un operador confirma Arrancar o Parar en la ficha: <code>action</code> es <code>start</code> o <code>stop</code> y <code>value</code> es <code>true</code> o <code>false</code>. <code>topic</code> es el topic del nodo, o el tag de la señal de mando (el propio; si no, <code>&lt;prefijo&gt;/&lt;nombre&gt;</code>); <code>item</code> es el prefijo, o ese tag cuando no lo hay; <code>_client.id</code> es el navegador. Conéctalo a lo que escriba en el PLC.</dd>
+  </dl>
+  <h3>Escalas y límites</h3>
+  <p>Cada señal numérica tiene una escala (<code>min</code>, <code>max</code>: la barra), <code>lolo</code>, <code>lo</code>, <code>hi</code>, <code>hihi</code> (un valor más allá de <code>lo</code>/<code>hi</code> es una alarma de prioridad 3, y más allá de <code>lolo</code>/<code>hihi</code>, de prioridad 2; vacío desactiva un límite) y <code>band</code> (el intervalo normal, <code>[from, to]</code>, que viene de la plantilla). Un nodo guardado antes de la tabla de señales puede llevar todavía <code>limits</code> (cambios por señal sobre una plantilla, p. ej. <code>{ "O2": { "lo": 7 } }</code>): siguen funcionando hasta que se edita la tabla.</p>
+  <h3>Tendencias</h3>
+  <p>Las tendencias muestran los últimos 5 minutos y se guardan <b>solo en el navegador</b>: no se almacena nada en el servidor, y al recargar empiezan de nuevo.</p>
+</script>

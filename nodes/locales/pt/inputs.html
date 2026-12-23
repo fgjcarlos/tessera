@@ -1,0 +1,101 @@
+<script type="text/html" data-help-name="tessera-dropdown">
+  <p>Escolhe um valor de uma lista: modo, receita, equipamento.</p>
+  <h3>Entradas</h3>
+  <dl class="message-properties">
+    <dt>payload <span class="property-type">any</span></dt>
+    <dd>Seleciona a opção com este valor (sem saída, a menos que <i>Repassar as mensagens de entrada</i> esteja ativado). <code>null</code> limpa a seleção.</dd>
+    <dt class="optional">options <span class="property-type">array</span></dt>
+    <dd>Substitui as opções: textos, números ou objetos <code>{ label, value }</code>. Com <code>msg._client</code>, só para esse navegador.</dd>
+    <dt class="optional">ui <span class="property-type">object</span></dt>
+    <dd>Altera propriedades, ex.: <code>{ disabled: true }</code> ou <code>{ placeholder: 'Pick a recipe' }</code>.</dd>
+  </dl>
+  <h3>Saídas</h3>
+  <dl class="message-properties">
+    <dt>payload <span class="property-type">any</span></dt>
+    <dd>O valor da opção que o usuário escolheu, com o seu tipo (texto, número ou booleano).</dd>
+    <dt>topic <span class="property-type">string</span></dt><dd>O topic configurado.</dd>
+    <dt>_client <span class="property-type">object</span></dt><dd><code>{ id }</code> do navegador que fez a escolha.</dd>
+  </dl>
+  <h3>Detalhes</h3>
+  <p>Listas com mais de 8 opções ganham uma caixa de busca. Só são enviados valores da lista, peça o navegador o que pedir.</p>
+</script>
+
+<script type="text/html" data-help-name="tessera-input">
+  <p>Digita um valor: um setpoint exato, um nome, um código.</p>
+  <h3>Entradas</h3>
+  <dl class="message-properties">
+    <dt>payload <span class="property-type">string | number</span></dt>
+    <dd>Define o valor mostrado (não no modo senha). Sem saída, a menos que <i>Repassar as mensagens de entrada</i> esteja ativado.</dd>
+    <dt class="optional">ui <span class="property-type">object</span></dt>
+    <dd>Altera propriedades, ex.: <code>{ disabled: true }</code> ou <code>{ max: 90 }</code>.</dd>
+  </dl>
+  <h3>Saídas</h3>
+  <dl class="message-properties">
+    <dt>payload <span class="property-type">string | number | null</span></dt>
+    <dd>O valor digitado: um número no modo número (<code>null</code> quando é limpo), texto nos demais.</dd>
+    <dt>topic <span class="property-type">string</span></dt><dd>O topic configurado.</dd>
+    <dt>_client <span class="property-type">object</span></dt><dd><code>{ id }</code> do navegador.</dd>
+  </dl>
+  <h3>Detalhes</h3>
+  <p>O valor é enviado ao pressionar Enter ou quando o campo perde o foco, ou ao digitar, após uma breve pausa. <b>Obrigatório</b>, <b>mín.</b>/<b>máx.</b> e <b>padrão</b> (uma expressão regular que o valor inteiro deve atender) são verificados no navegador, com o erro junto ao campo, e de novo no servidor: valores inválidos nunca são enviados. O modo número aceita a vírgula decimal e tem botões −/+ e teclas de seta.</p>
+  <p>Os valores de <b>Senha</b> são enviados só ao fluxo: não são guardados, não são mostrados a outros navegadores nem reenviados.</p>
+</script>
+
+<script type="text/html" data-help-name="tessera-form">
+  <p>Vários campos enviados juntos: uma receita e o tamanho do lote, um relatório de turno, configurações.</p>
+  <h3>Entradas</h3>
+  <dl class="message-properties">
+    <dt>payload <span class="property-type">object | null</span></dt>
+    <dd>Preenche os campos que ele nomeia, ex.: <code>{ recipe: "R2", size: 800 }</code>. <code>null</code> devolve todos os campos ao valor padrão. Sem saída, a menos que <i>Repassar as mensagens de entrada</i> esteja ativado.</dd>
+    <dt class="optional">ui <span class="property-type">object</span></dt>
+    <dd><code>{ fields: [...] }</code> substitui os campos; <code>{ label, submitLabel, disabled }</code>…</dd>
+  </dl>
+  <h3>Saídas</h3>
+  <dl class="message-properties">
+    <dt>payload <span class="property-type">object</span></dt>
+    <dd>Ao clicar em <b>Enviar</b>, uma propriedade por campo: um número (ou <code>null</code>) nos campos numéricos, um texto nos de texto, o valor da opção nas listas, <code>true</code>/<code>false</code> nos interruptores e <code>"YYYY-MM-DD"</code> (ou <code>null</code>) nas datas.</dd>
+    <dt>_client <span class="property-type">object</span></dt><dd><code>{ id }</code> do navegador.</dd>
+  </dl>
+  <h3>Detalhes</h3>
+  <p>Campos: a <b>chave</b> é a propriedade em <code>msg.payload</code>; os tipos são texto, número (mín., máx.), lista (opções separadas por vírgulas), interruptor e data. Os campos obrigatórios e os intervalos são verificados no navegador, com o erro abaixo do campo, e de novo no servidor. O que alguém digita fica no seu navegador até enviar; <b>Cancelar</b> volta aos últimos valores enviados pelo fluxo.</p>
+</script>
+
+<script type="text/html" data-help-name="tessera-file-input">
+  <p>Permite que um operador envie um arquivo para a máquina do Node-RED: uma receita, uma lista de turnos, a foto de um incidente, um CSV.</p>
+  <h3>Entradas</h3>
+  <dl class="message-properties">
+    <dt class="optional">ui <span class="property-type">object</span></dt>
+    <dd>Altera o rótulo. Os limites e as extensões permitidas são os do nó: uma mensagem não pode ampliá-los.</dd>
+  </dl>
+  <h3>Saídas</h3>
+  <dl class="message-properties">
+    <dt>payload <span class="property-type">object</span></dt>
+    <dd><code>{ path, size, type, name }</code>: o <code>path</code> absoluto do arquivo salvo, o <code>size</code> em bytes, o <code>type</code> (um tipo MIME decidido pelo servidor a partir do conteúdo) e o <code>name</code> original (texto do navegador, tratado: não o use como caminho nem em um comando; use <code>path</code>). Os bytes nunca passam pelo fluxo: leia o arquivo com um nó <i>file in</i>.</dd>
+    <dt>topic <span class="property-type">string</span></dt><dd>O topic configurado.</dd>
+    <dt>_client <span class="property-type">object</span></dt><dd><code>{ id }</code> do navegador, mais o usuário quando houver um.</dd>
+  </dl>
+  <h3>Detalhes</h3>
+  <p>Só são aceitas as <b>extensões</b> listadas aqui (padrão <code>.csv,.txt,.json,.pdf,.png,.jpg</code>), e só as que o servidor consegue verificar: csv, tsv, txt, log, json, png, jpg, jpeg, gif, webp, pdf, zip, xlsx e docx. O servidor também verifica o <b>conteúdo</b>: imagens, pdf e arquivos do tipo zip devem começar com a sua assinatura, e arquivos de texto devem ser UTF-8 válido sem caracteres NUL. Quando o arquivo termina de chegar, ele é verificado inteiro: um json deve poder ser interpretado; um csv ou tsv não pode ter marcação (<code>&lt;</code> seguido de uma letra, <code>/</code>, <code>!</code> ou <code>?</code>); um png deve terminar com o seu bloco IEND, um jpeg com FFD9 (preenchimento com zeros depois é aceito), um gif com o seu final, um webp deve ter o tamanho RIFF correto, um pdf deve ter <code>%%EOF</code> nos últimos 1024 bytes, e xlsx e docx devem listar <code>[Content_Types].xml</code> no diretório do zip (nada é descompactado). Um arquivo que não atende é recusado e não é guardado.</p>
+  <p>O limite de <b>tamanho</b> (10 MB por padrão) é aplicado enquanto o arquivo chega. A <b>pasta</b> fica dentro do diretório de usuário do Node-RED (padrão <code>tessera-uploads/&lt;id do nó&gt;</code>); os arquivos são salvos com um nome tratado e único, e nunca são servidos de volta. <b>Papéis que podem enviar</b> limita quem pode enviar arquivos, como os papéis que podem editar da tabela (vazio: qualquer um que veja a página).</p>
+  <p>Limites opcionais (vazio ou 0: nenhum). A <b>cota da pasta</b> (total em MB e número de arquivos) conta todos os arquivos da pasta: um que a ultrapassaria é recusado com o motivo ao pedir o token (contando o tamanho anunciado) e de novo logo antes de ser salvo, então dois envios ao mesmo tempo não conseguem excedê-la. Nada exclui os arquivos antigos: isso é tarefa do seu fluxo. O <b>ritmo</b> é o número de envios que um usuário pode iniciar em um minuto; o usuário é o que fez login, quando houver, ou o endereço IP do navegador. Além disso, o servidor aceita no máximo 16 envios ao mesmo tempo e 16 tokens em espera por endereço IP, diga o nó o que disser.</p>
+  <p>Este widget aceita arquivos da rede: para desligá-lo, desative o conjunto de nós <i>tessera-inputs</i> no gerenciador de paleta. Veja na documentação a superfície de ataque.</p>
+</script>
+
+<script type="text/html" data-help-name="tessera-datetime">
+  <p>Escolhe uma data, uma hora, as duas ou um intervalo de datas: o período de um relatório, o início de um lote, um turno.</p>
+  <h3>Entradas</h3>
+  <dl class="message-properties">
+    <dt>payload <span class="property-type">string | number | object</span></dt>
+    <dd>Define o valor: <code>"2026-12-01"</code>, <code>"14:30"</code>, uma data ISO ou um timestamp em ms; um intervalo recebe <code>{ from, to }</code>. <code>null</code> o limpa. Sem saída, a menos que <i>Repassar as mensagens de entrada</i> esteja ativado.</dd>
+  </dl>
+  <h3>Saídas</h3>
+  <dl class="message-properties">
+    <dt>payload <span class="property-type">string | object | null</span></dt>
+    <dd><i>data</i>: <code>"2026-12-01"</code>; <i>hora</i>: <code>"14:30"</code>; <i>data e hora</i>: ISO em UTC, <code>"2026-12-01T13:30:00.000Z"</code>; <i>intervalo</i>: <code>{ from: "2026-12-01", to: "2026-12-07" }</code>; <code>null</code> quando é limpo.</dd>
+    <dt>timestamp <span class="property-type">number | object</span></dt>
+    <dd>Milissegundos, no fuso horário do navegador em que foi escolhido: a meia-noite local em uma data, o minuto em data e hora, <code>{ from, to }</code> (início do primeiro dia, fim do último) em um intervalo. Não é enviado com uma hora.</dd>
+    <dt>_client <span class="property-type">object</span></dt><dd><code>{ id }</code> do navegador.</dd>
+  </dl>
+  <h3>Detalhes</h3>
+  <p>Os <i>Limites</i> são datas (<code>YYYY-MM-DD</code>) ou, para uma hora, <code>HH:MM</code>; o seletor do navegador esmaece o resto e o servidor verifica de novo. O valor é enviado assim que está completo (um intervalo: quando as duas datas estão definidas).</p>
+</script>

@@ -23,7 +23,6 @@ To show the same language on every screen, fix it for the dashboard with **Langu
 ## What is not translated
 
 - **What you write**: titles, labels, options, units, states, alarm texts and messages from the flow. Write them in the language of the people who read them. The default labels of the buttons (*Submit* and *Cancel* in a form, *Cancel* in a dialog, *Add* in a table) are translated until you change them, and so are the names and states of the [equipment](/tessera/components/equipment/) templates.
-- **The help of the nodes** in the Node-RED editor, which is in English for now.
 - **What the builder puts in a new widget or page template**, such as the label *Temperature*: it is content of your flow from then on, so change it there. The reasons that come from Node-RED itself or from a template file that cannot be read are in English too.
 - **[Extension widgets](/tessera/guides/widget-package/)**, whose texts are their package's.
 
@@ -37,7 +36,7 @@ In the synoptic editor, the names and the search of the symbols work in the same
 
 ## The Node-RED editor
 
-The dialogs of the nodes, the *Tessera* sidebar, the audit log and the panel doctor follow the language of the Node-RED editor (*User settings → View → Language*), not the dashboard's: Spanish and Brazilian Portuguese, and English in any other. The names of the nodes in the palette are the same in every language.
+The dialogs of the nodes and their help, the *Tessera* sidebar, the audit log and the panel doctor follow the language of the Node-RED editor (*User settings → View → Language*), not the dashboard's: Spanish and Brazilian Portuguese, and English in any other. The names of the nodes in the palette are the same in every language.
 
 ## What it weighs
 

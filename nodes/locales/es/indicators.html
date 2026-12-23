@@ -1,0 +1,44 @@
+<script type="text/html" data-help-name="tessera-text">
+  <p>Muestra un texto o un valor con formato: estados de máquina, mensajes, notas breves.</p>
+  <h3>Entradas</h3>
+  <dl class="message-properties">
+    <dt>payload <span class="property-type">any</span></dt>
+    <dd>El valor que se muestra. Los objetos se muestran como JSON, salvo que un <i>Formato</i> elija un campo.</dd>
+    <dt class="optional">ui <span class="property-type">object</span></dt>
+    <dd>Cambia propiedades en marcha, p. ej. <code>{ color: 'danger' }</code>.</dd>
+  </dl>
+  <h3>Detalles</h3>
+  <p><b>Formato</b> es una plantilla: <code>{{payload}} °C</code> o <code>Batch {{payload.id}}</code>. Con <b>Markdown</b> activado se representan <code>**bold**</code>, <code>*italic*</code>, <code>`code`</code>, los enlaces y las listas con <code>-</code> / <code>1.</code>; el HTML del mensaje se muestra siempre como texto.</p>
+  <p>Propiedades: <code>label</code>, <code>icon</code>, <code>format</code>, <code>size</code> (sm, md, lg, xl), <code>align</code> (left, center, right), <code>color</code> (neutral, accent, success, warning, danger), <code>markdown</code>.</p>
+</script>
+
+<script type="text/html" data-help-name="tessera-status">
+  <p>Muestra el estado de un dispositivo con color, icono y etiqueta: encendido, apagado, fallo, mantenimiento…</p>
+  <h3>Entradas</h3>
+  <dl class="message-properties">
+    <dt>payload <span class="property-type">string | number | boolean</span></dt>
+    <dd>El valor del estado, que se busca en la lista <i>Estados</i> (sin distinguir mayúsculas).</dd>
+    <dt class="optional">ui <span class="property-type">object</span></dt>
+    <dd>Cambia propiedades en marcha, p. ej. <code>{ style: 'tile' }</code> o una lista <code>states</code> nueva.</dd>
+  </dl>
+  <h3>Detalles</h3>
+  <p>Cada estado tiene un <b>valor</b>, una <b>etiqueta</b>, un <b>color</b> (neutro, acento, correcto, aviso, peligro), un <b>icono</b> de Lucide opcional y <b>parpadeo</b>. <code>on</code>/<code>off</code>, <code>1</code>/<code>0</code> y <code>yes</code>/<code>no</code> también valen para los estados llamados <code>true</code>/<code>false</code>. Los valores que no coinciden con ningún estado se muestran como <i>desconocidos</i>.</p>
+  <p>Estilos: <b>LED</b> (piloto y etiqueta), <b>Píldora</b> (marca a la derecha), <b>Recuadro</b> (toda la tarjeta toma el color).</p>
+</script>
+
+<script type="text/html" data-help-name="tessera-progress">
+  <p>Una barra horizontal o un nivel vertical (depósito) para valores de avance, llenado y nivel.</p>
+  <h3>Entradas</h3>
+  <dl class="message-properties">
+    <dt>payload <span class="property-type">number</span></dt>
+    <dd>El valor, dibujado dentro del <i>Intervalo</i> (los valores de fuera se recortan; el número se muestra como llega).</dd>
+    <dt class="optional">ui <span class="property-type">object</span></dt>
+    <dd>Cambia propiedades en marcha, p. ej. <code>{ max: 5000 }</code>.</dd>
+  </dl>
+  <h3>Detalles</h3>
+  <p>A partir de <b>aviso</b> / <b>alarma</b> la barra pasa a ámbar / rojo; los dos límites se marcan en la barra. <b>Vertical</b> sirve de indicador de depósito en una celda más alta (2×3 por defecto).</p>
+</script>
+
+<script type="text/html" data-help-name="tessera-gauge">
+  <p>Indicador radial con zonas de alarma. <code>msg.payload</code> es un número finito o un texto numérico; cualquier otra cosa (<code>null</code>, <code>''</code>, <code>true</code>, <code>'abc'</code>, <code>Infinity</code>) borra el valor en lugar de mostrar 0.</p>
+</script>
