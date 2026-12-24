@@ -1,0 +1,54 @@
+{
+  "name": "@fgjcarlos/node-red-tessera-report",
+  "version": "1.0.0",
+  "description": "A shift report as PDF for Tessera, the Node-RED dashboard: states, alarms and trends from the tag history",
+  "license": "Apache-2.0",
+  "author": "fgjcarlos",
+  "homepage": "https://github.com/fgjcarlos/tessera/tree/main/extensions/report",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/fgjcarlos/tessera.git",
+    "directory": "extensions/report"
+  },
+  "bugs": {
+    "url": "https://github.com/fgjcarlos/tessera/issues"
+  },
+  "keywords": [
+    "node-red",
+    "tessera",
+    "dashboard",
+    "report",
+    "pdf",
+    "shift",
+    "oee",
+    "trend"
+  ],
+  "node-red": {
+    "version": ">=4.0.0",
+    "nodes": {
+      "tessera-report": "report.js"
+    }
+  },
+  "files": [
+    "report.js",
+    "report.html",
+    "lib",
+    "fonts",
+    "examples"
+  ],
+  "scripts": {
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "pdfkit": "^0.21.0"
+  },
+  "peerDependencies": {
+    "@fgjcarlos/node-red-tessera": ">=0.17.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

@@ -474,3 +474,13 @@ test(
     assert.equal((await get('/tessera/pwa/nope.png')).status, 404);
   },
 );
+
+test('the accent for paper is the one of the light theme (#315)', () => {
+  const { paperAccent } = require('../nodes/lib/brand');
+  const css = require('node:fs').readFileSync(require('node:path').join(__dirname, '../ui/src/tokens.css'), 'utf8');
+  const accents = [...css.matchAll(/--accent: (#[0-9a-f]{6});/g)].map((m) => m[1]);
+  for (const preset of ['teal', 'blue', 'violet', 'amber'])
+    assert.ok(accents.includes(paperAccent(preset)), `${preset}: ${paperAccent(preset)}`);
+  assert.equal(paperAccent('#0000aa'), '#0000aa');
+  assert.notEqual(paperAccent('#ffee00'), '#ffee00'); // darkened until it reads on white
+});

@@ -1,0 +1,88 @@
+[
+  { "id": "e2e_pdf_tab", "type": "tab", "label": "e2e report" },
+  {
+    "id": "e2e_pdf_tick",
+    "type": "inject",
+    "z": "e2e_pdf_tab",
+    "name": "",
+    "props": [{ "p": "payload" }],
+    "repeat": "",
+    "once": true,
+    "onceDelay": "0.5",
+    "topic": "",
+    "payload": "{\"Run\":true,\"Level\":42}",
+    "payloadType": "json",
+    "x": 120,
+    "y": 60,
+    "wires": [["e2e_pdf_tags"]]
+  },
+  {
+    "id": "e2e_pdf_tags",
+    "type": "tessera-tags",
+    "z": "e2e_pdf_tab",
+    "name": "PDF",
+    "staleTimeout": 0,
+    "deadband": 0,
+    "aliases": [],
+    "tagList": [
+      { "name": "Run", "type": "boolean" },
+      { "name": "Level", "type": "number" }
+    ],
+    "x": 320,
+    "y": 60,
+    "wires": []
+  },
+  {
+    "id": "e2e_pdf_hist",
+    "type": "tessera-history",
+    "z": "e2e_pdf_tab",
+    "name": "PDF history",
+    "rows": [{ "tag": "PDF/*", "mode": "change", "deadband": "", "interval": "" }],
+    "retention": 7,
+    "maxSize": 100,
+    "store": "built-in",
+    "x": 520,
+    "y": 60
+  },
+  {
+    "id": "e2e_pdf_in",
+    "type": "http in",
+    "z": "e2e_pdf_tab",
+    "name": "",
+    "url": "/e2e-report",
+    "method": "post",
+    "upload": false,
+    "swaggerDoc": "",
+    "x": 120,
+    "y": 140,
+    "wires": [["e2e_pdf_node"]]
+  },
+  {
+    "id": "e2e_pdf_node",
+    "type": "tessera-report",
+    "z": "e2e_pdf_tab",
+    "name": "",
+    "base": "base",
+    "title": "",
+    "states": [{ "tag": "PDF/Run", "label": "Pump", "names": "true=Running:ok" }],
+    "trends": [{ "tag": "PDF/Level", "label": "Level", "unit": "%" }],
+    "tz": "Europe/Madrid",
+    "lang": "",
+    "size": "A4",
+    "logo": "",
+    "x": 320,
+    "y": 140,
+    "wires": [["e2e_pdf_out"]]
+  },
+  {
+    "id": "e2e_pdf_out",
+    "type": "http response",
+    "z": "e2e_pdf_tab",
+    "name": "",
+    "statusCode": "",
+    "headers": {},
+    "x": 520,
+    "y": 140,
+    "wires": []
+  }
+]

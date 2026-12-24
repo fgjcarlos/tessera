@@ -1,0 +1,182 @@
+<script type="text/javascript">
+  RED.nodes.registerType('tessera-report', {
+    category: 'tessera',
+    color: '#2dd4bf',
+    defaults: {
+      name: { value: '' },
+      base: { value: '', type: 'tessera-base', required: true },
+      title: { value: '' },
+      states: { value: [] },
+      trends: { value: [] },
+      tz: {
+        value: '',
+        validate: function (v) {
+          try {
+            new Intl.DateTimeFormat('en-US', { timeZone: (v || '').trim() || undefined });
+            return true;
+          } catch (e) {
+            return false;
+          }
+        },
+      },
+      lang: { value: '' },
+      size: { value: 'A4' },
+      logo: { value: '' },
+    },
+    inputs: 1,
+    outputs: 1,
+    icon: 'font-awesome/fa-file-pdf-o',
+    paletteLabel: 'shift report',
+    label: function () {
+      return this.name || this.title || 'shift report';
+    },
+    oneditprepare: function () {
+      const node = this;
+      let n = 0; // unique ids: the tag field looks its input up by id
+      const list = function (id, key, fields) {
+        const $list = $('#node-input-' + id + '-list');
+        $list.css('min-height', '40px').editableList({
+          sortable: true,
+          removable: true,
+          addButton: 'tag',
+          addItem: function (row, i, r) {
+            const line = $('<div style="display:flex; gap:6px; align-items:center">').appendTo(row);
+            fields.forEach(function (f) {
+              const $f = $('<input type="text" style="min-width:0">')
+                .css({ flex: f.flex + ' 1 0' })
+                .attr({ placeholder: f.hint, title: f.title, 'aria-label': f.title, 'data-key': f.key })
+                .val(r[f.key] || '')
+                .appendTo(line);
+              if (f.key !== 'tag') return;
+              $f.attr('id', 'node-input-report-tag-' + n++);
+              window.TesseraEditor.tagField($f.attr('id'));
+            });
+          },
+        });
+        $list.editableList('height', 0).closest('.red-ui-editableList-container').css('height', 'auto');
+        (node[key] || []).forEach(function (r) {
+          $list.editableList('addItem', r);
+        });
+      };
+      const tag = { key: 'tag', flex: 3, hint: 'PLC1/Tank1_Level', title: 'Tag' };
+      const label = { key: 'label', flex: 2, hint: 'label', title: 'Label (blank = the tag)' };
+      list('states', 'states', [
+        tag,
+        label,
+        { key: 'names', flex: 3, hint: 'true=Running:ok, false=Stopped', title: 'Names of the values' },
+      ]);
+      list('trends', 'trends', [tag, label, { key: 'unit', flex: 1, hint: 'unit', title: 'Unit' }]);
+      $('#node-input-tz').attr('placeholder', 'server: ' + Intl.DateTimeFormat().resolvedOptions().timeZone);
+    },
+    oneditsave: function () {
+      const read = function (id) {
+        const rows = [];
+        $('#node-input-' + id + '-list')
+          .editableList('items')
+          .each(function () {
+            const r = {};
+            $(this)
+              .find('[data-key]')
+              .each(function () {
+                r[$(this).attr('data-key')] = $(this).val().trim();
+              });
+            if (r.tag) rows.push(r);
+          });
+        return rows;
+      };
+      this.states = read('states');
+      this.trends = read('trends');
+    },
+  });
+</script>
+
+<script type="text/html" data-template-name="tessera-report">
+  <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name" /></div>
+  <div class="form-row"><label for="node-input-base">Dashboard</label><input type="text" id="node-input-base" /></div>
+  <div class="form-row">
+    <label for="node-input-title">Title</label
+    ><input type="text" id="node-input-title" placeholder="Shift report, in the report's language" />
+  </div>
+  <div class="form-row">
+    <label>States</label><span style="opacity:.7">one bar per tag: tag · label · names of its values</span>
+  </div>
+  <div class="form-row"><ol id="node-input-states-list"></ol></div>
+  <div class="form-row"><label>Trends</label><span style="opacity:.7">one plot per tag: tag · label · unit</span></div>
+  <div class="form-row"><ol id="node-input-trends-list"></ol></div>
+  <div class="form-row">
+    <label for="node-input-tz">Time zone</label><input type="text" id="node-input-tz" style="width:220px" />
+  </div>
+  <div class="form-row">
+    <label for="node-input-lang">Language</label
+    ><select id="node-input-lang" style="width:220px">
+      <option value="">the dashboard's</option>
+      <option value="en">English</option>
+      <option value="es">Español</option>
+      <option value="pt">Português (Brasil)</option>
+    </select>
+  </div>
+  <div class="form-row">
+    <label for="node-input-size">Paper</label
+    ><select id="node-input-size" style="width:220px">
+      <option value="A4">A4</option>
+      <option value="LETTER">Letter</option>
+    </select>
+  </div>
+  <div class="form-row">
+    <label for="node-input-logo">Logo</label
+    ><input type="text" id="node-input-logo" placeholder="a PNG or JPEG file; blank = the dashboard's" />
+  </div>
+  <div class="form-tips">
+    The tags must be recorded by a <b>tag history</b> node. Use the time zone of your <b>schedule</b> node.
+  </div>
+</script>
+
+<script type="text/html" data-help-name="tessera-report">
+  <p>Makes a shift report as a PDF: a summary, the states of the machines, the alarms and the trends of a period.</p>
+  <h3>Inputs</h3>
+  <dl class="message-properties">
+    <dt>payload.from, payload.to <span class="property-type">string | number</span></dt>
+    <dd>
+      The period: ISO 8601 or milliseconds, 31 days at most. The message <code>tessera-schedule</code> sends when a
+      shift ends has them. Without an offset they are in the node's time zone. A period that has not ended goes up to
+      now.
+    </dd>
+    <dt class="optional">payload.slot <span class="property-type">string</span></dt>
+    <dd>The name of the shift.</dd>
+    <dt class="optional">payload.summary <span class="property-type">array | object</span></dt>
+    <dd>
+      Your figures: <code>[{ "label": "OEE", "value": 82.4, "unit": "%" }]</code> or <code>{ "OEE": "82 %" }</code>.
+      Tessera does not calculate them.
+    </dd>
+    <dt class="optional">payload.alarms <span class="property-type">array</span></dt>
+    <dd>
+      The messages of <code>tessera-alarm-rules</code>, collected in a list as they came out, or your own:
+      <code>[{ "text": "High level", "severity": "critical", "time": …, "clearTime": … }]</code>.
+    </dd>
+  </dl>
+  <p>
+    A message with <code>payload.event</code> <code>"start"</code> is ignored, so a schedule can be wired straight in.
+  </p>
+  <h3>Outputs</h3>
+  <dl class="message-properties">
+    <dt>payload <span class="property-type">buffer</span></dt>
+    <dd>The PDF. Save it with a <i>write file</i> node or attach it to an e-mail.</dd>
+    <dt>filename <span class="property-type">string</span></dt>
+    <dd>For instance <code>shift-report-2026-12-24-morning.pdf</code>.</dd>
+  </dl>
+  <h3>Details</h3>
+  <p>
+    <b>States</b> and <b>trends</b> are read from the tag history: a <code>tessera-history</code> node must record their
+    tags. In a state, <b>names</b> gives each value a name and, if you want, a colour (<code>ok</code>,
+    <code>warn</code>, <code>danger</code>, <code>info</code>, <code>off</code>):
+    <code>0=Stopped:off, 1=Running:ok, 2=Fault:danger</code>. A section without data says so.
+  </p>
+  <p>
+    The history does not record that Node-RED was stopped: during that time a state keeps its last value. A shift that
+    ended meanwhile gets no report on its own; send <code>from</code> and <code>to</code> to make it.
+  </p>
+  <p>
+    The title, colour and language are the dashboard's. Its logo is used when it is a PNG or JPEG file that Node-RED
+    serves (<code>httpStatic</code>); otherwise set a file in <b>Logo</b>. Nothing is downloaded.
+  </p>
+</script>

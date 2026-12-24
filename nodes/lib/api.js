@@ -18,7 +18,8 @@
 // The guide: https://fgjcarlos.github.io/tessera/guides/widget-package/
 
 const tessera = require('./hub');
-const { registerHistoryStore } = require('./history-store');
+const { registerHistoryStore, AGGS } = require('./history-store');
+const { paperAccent } = require('./brand');
 const { version } = require('../../package.json');
 
 module.exports = function api(RED) {
@@ -57,6 +58,38 @@ module.exports = function api(RED) {
      */
     registerHistoryStore(name, factory) {
       return registerHistoryStore(name, factory);
+    },
+    /**
+     * The recorded samples of `tags` (names) between `from` and `to` (ms), for a node that needs the tag history (#315):
+     * `{ tags: { name: [[ts, value, quality]] }, before, unknown, truncated, reduced }`. `points`: rows per tag at most
+     * (3 to 1000, the default); `agg`: how more samples are reduced (`minmax`, `avg`, `min`, `max`; default: the history
+     * node's). `before`: with `before: true`, `{ name: [ts, value, quality] }`, the last sample older than `from`.
+     * `unknown`: the tags no history node records; `reduced` and `truncated`: the ones with more samples than the rows given.
+     */
+    async readHistory({ tags, from, to, points = t.HISTORY_MAX_POINTS, agg, before = false }) {
+      if (!Array.isArray(tags) || tags.some((n) => typeof n !== 'string' || !n))
+        throw new TypeError('[tessera] readHistory: tags must be a list of names');
+      if (!Number.isFinite(from) || !Number.isFinite(to) || from > to)
+        throw new TypeError('[tessera] readHistory: from and to must be times in ms, in order');
+      if (agg !== undefined && !AGGS.includes(agg))
+        throw new TypeError(`[tessera] readHistory: agg must be one of ${AGGS.join(', ')}`);
+      const names = [...new Set(tags)];
+      const known = names.filter((n) => t.historyOf(n));
+      const max = Math.min(t.HISTORY_MAX_POINTS, Math.max(3, Math.trunc(Number(points)) || t.HISTORY_MAX_POINTS));
+      const r = await t.readHistory(known, { from, to, points: max, agg, before });
+      return { ...r, before: r.before ?? {}, unknown: names.filter((n) => !known.includes(n)) };
+    },
+    /**
+     * What a node needs to look like the dashboard (#315): `{ title, path, lang, accent, logo }` of a `tessera-base` node
+     * by id (the first dashboard without one), or null. `accent`: #rrggbb, legible on white; `lang`: '' = each browser's;
+     * `logo`: the URL of the light theme's logo as configured, '' when there is none.
+     */
+    dashboard(id) {
+      const e = id ? t.hub.apps.get(id) : t.hub.first();
+      const app = e && (t.hub.served(e.app.path) ?? e).app; // two bases on a path: the settings of the first apply
+      if (!app) return null;
+      const { title, path, lang, logo = '' } = app;
+      return { title, path, lang, accent: paperAccent(app.accent), logo };
     },
     num: t.num,
     toBool: t.toBool,
