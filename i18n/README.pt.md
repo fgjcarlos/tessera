@@ -35,6 +35,7 @@ Abra a aba **Tessera** na barra lateral do Node-RED e clique em **Edit layout**.
 - **Cartões de equipamento com faceplate.** Uma bomba, válvula ou tanque com seus sinais, limites, tendência, partida e parada.
 - **Alarmes a partir das suas tags.** Limites, banda morta, atraso e prioridade em [um único nó](https://fgjcarlos.github.io/tessera/guides/alarm-rules/), com uma lista para reconhecê-los e adiá-los.
 - **Histórico em disco.** [Registre tags](https://fgjcarlos.github.io/tessera/guides/tag-history/) e mostre-as em gráficos, sem montar um banco de dados.
+- **O que aconteceu durante o turno.** [Reproduza-o](https://fgjcarlos.github.io/tessera/guides/shift-replay/) no sinótico e nos gráficos, ou receba-o [em PDF](https://fgjcarlos.github.io/tessera/guides/shift-report/) quando terminar.
 
 O pacote traz três aplicações completas, prontas para importar:
 

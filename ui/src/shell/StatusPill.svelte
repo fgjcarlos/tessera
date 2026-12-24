@@ -9,7 +9,7 @@
 </script>
 
 <span
-  class="flex items-center gap-2 rounded-full border border-line px-2.5 py-1 text-xs text-muted"
+  class="flex items-center gap-2 rounded-full border border-line px-2.5 py-1 text-xs whitespace-nowrap text-muted"
   title={ui.clientId ?? ''}
 >
   <span class="relative flex size-2">

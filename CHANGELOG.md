@@ -5,6 +5,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-24
+
+**What happened during the shift.** A page can play back a past shift on its synoptics, equipment cards and charts, and a new package turns each shift into a PDF. Both use what the `tessera-history` node already records.
+
+**Before you upgrade:** nothing to do. The replay is off until you turn it on in a page, and the report is a package apart. Reload the Node-RED editor tabs that were open.
+
+The WebSocket messages do not change, except that a page with the replay on has one more field in `init`, `replay`; `catalog.json` changes are additive (schema 1).
+
 ### Added
 
 - **Replay a shift** (#306): a page with the new **Shift replay** option has a button that plays back its synoptics, equipment cards and charts of tags with the values and the quality the history recorded: one of the last shifts of a `tessera-schedule`, the last hours or two dates, at 1×, 4× or 16×, with a timeline to go to any moment. While it plays, a frame and a bar say so with the time shown, commands are off, the other widgets are covered instead of showing their live value, and nothing is sent to the flow or to other screens; real alarms still show. *Back to live* has the current values at once, and a replay left paused for 10 minutes goes back on its own. A tag that is not recorded shows no data. Off by default; it needs a `tessera-history` node. The player is downloaded only when someone opens it. New example, `04 HMI → Shift replay`. See [Replay a shift](https://fgjcarlos.github.io/tessera/guides/shift-replay/).
@@ -528,6 +536,7 @@ First public preview.
 - Example flow (Import → Examples) with a simulated plant.
 
 [Unreleased]: https://github.com/fgjcarlos/tessera/compare/v0.16.0...HEAD
+[0.17.0]: https://github.com/fgjcarlos/tessera/compare/v0.16.0...v0.17.0
 [0.16.0]: https://github.com/fgjcarlos/tessera/compare/v0.15.0...v0.16.0
 [0.15.0]: https://github.com/fgjcarlos/tessera/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/fgjcarlos/tessera/compare/v0.13.0...v0.14.0
