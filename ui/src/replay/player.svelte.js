@@ -4,7 +4,8 @@ import { ui } from '../lib/store.svelte.js';
 import { iconConfig } from '../lib/Icon.svelte';
 import { tagFor, viewOf } from '../lib/equipment.js';
 import { HISTORY_SPAN } from '../lib/samples.js';
-import { Engine, REPLAYED, diagramTags } from './engine.js';
+import { Engine, diagramTags, replayed } from './engine.js';
+import { Trend } from './trend.js';
 import Cover from './Cover.svelte';
 
 // relative to the dashboard, which is also where the icons are
@@ -13,6 +14,7 @@ const TICK = 200;
 
 /** The tags a widget shows; a synoptic's are in its diagram. */
 async function tagsOf(w) {
+  if (w.type === 'chart') return w.props.tags;
   if (w.type === 'equipment') return Object.keys(viewOf(w.props).defs).map((sig) => tagFor(w.props, sig));
   const d = w.props.diagram;
   if (!d) return [];
@@ -39,6 +41,8 @@ export class Player {
   #frame = $state.raw({});
   #second = $state(0); // `t` in whole seconds: what the trends follow
   #names = $state.raw({}); // widget id -> its tags
+  #trends = new Map(); // what a chart shows (its tags and its window) -> Trend
+  #arrived = $state(0); // pieces of the trends
   #engine;
   #clock;
   #run = 0;
@@ -61,7 +65,7 @@ export class Player {
     this.error = this.empty = false;
     let names;
     try {
-      const mine = widgets.filter((w) => REPLAYED.includes(w.type));
+      const mine = widgets.filter(replayed);
       names = Object.fromEntries(
         await Promise.all(mine.map(async (w) => [w.id, [...new Set((await tagsOf(w)).filter(Boolean))]])),
       );
@@ -72,6 +76,7 @@ export class Player {
     }
     if (run !== this.#run) return;
     old?.close();
+    this.#clearTrends(); // a tag may have changed, or its history
     const engine = (this.#engine = new Engine({
       fetch: (...a) => fetch(...a),
       base: base(),
@@ -125,6 +130,7 @@ export class Player {
     clearInterval(this.#clock);
     this.#engine?.close();
     this.#engine = null;
+    this.#clearTrends();
     this.range = null;
     this.loading = this.on = false;
     if (ui.replay === this) ui.replay = null;
@@ -137,13 +143,47 @@ export class Player {
   }
   /** `w` with the recorded values: no engine alarms, they are the current ones (#306). */
   view(w) {
+    if (!replayed(w)) return w;
+    if (w.type === 'chart') return this.#chart(w);
     const names = this.#names[w.id];
-    if (!REPLAYED.includes(w.type)) return w;
     const tags = {};
     for (const x of names ?? []) if (this.#frame[x]) tags[x] = this.#frame[x];
     // not `...w`: it would read the live state, and draw again with each of its changes
     const { id, type, props, width, height, loading } = w;
     return { id, type, props, width, height, loading, state: { tags }, replay: this };
+  }
+  // A chart draws on its own (trend()): what it gets does not change with each moment, or it would build its plot again
+  #chart(w) {
+    const { id, type, width, height, loading } = w;
+    const props = { ...w.props };
+    // the veil of a chart of one tag, with the quality of the moment
+    const quality = () => (props.tags.length === 1 ? this.#frame[props.tags[0]]?.q : undefined);
+    Object.defineProperty(props, 'quality', { get: quality, enumerable: true });
+    return { id, type, props, width, height, loading, state: null, replay: this };
+  }
+  /** What a chart of `tags` draws, its window being `span` seconds: `{ from, to, points }`, up to the moment shown. */
+  trend(tags, span, gaps) {
+    void this.#arrived;
+    const key = JSON.stringify([tags, span, gaps]);
+    let trend = this.#trends.get(key);
+    if (!trend) {
+      trend = new Trend({
+        fetch: (...a) => fetch(...a),
+        base: base(),
+        tags: tags.filter((x) => !this.missing.includes(x)),
+        gaps,
+        span: span * 1000,
+        end: this.range?.to ?? 0,
+        onchange: () => this.#arrived++,
+      });
+      this.#trends.set(key, trend);
+    }
+    const to = this.#second;
+    return { from: to - span * 1000, to, points: trend.points(to, this.#frame) };
+  }
+  #clearTrends() {
+    for (const x of this.#trends.values()) x.close();
+    this.#trends.clear();
   }
   /** The samples of the trends of a faceplate or a card: `{ [key]: [[t, n]] }`, `tags` being `{ [key]: tag }`. */
   hist(tags) {

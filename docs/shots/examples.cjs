@@ -29,24 +29,69 @@ const WAIT = {
   'packaging-line': 40,
 };
 // A history example starts with an empty history, and a chart of the last hour would show a sliver. Before its shot we
-// write 24 h of samples (one a minute, the curves of the example's simulator) into the throwaway userDir, as the built-in
-// store would: the history node reads its files at every query.
+// write some hours of samples (the curves of the example's simulator) into the throwaway userDir, as the built-in store
+// would: the history node reads its files at every query.
+const SEED = {
+  'tag-history': {
+    prefix: 'HHIST1',
+    span: 864e5,
+    every: 60_000,
+    values: (n) => ({
+      Tank1_Level: +(50 + Math.sin(n / 400) * 28).toFixed(1),
+      Tank1_Temp: +(45 + Math.sin(n / 150) * 10).toFixed(1),
+      P101_Run: ((n % 1200) + 1200) % 1200 < 750,
+    }),
+  },
+  'shift-replay': {
+    prefix: 'HREP1',
+    span: 9 * 36e5,
+    every: 10_000,
+    values(n) {
+      const over = Math.abs(n + OVERFLOW / 2000) < 90; // 3 min each side
+      const t1 = over ? 96 : +(52 + 30 * Math.sin(n / 90)).toFixed(1); // slower than the example: an hour of it is easier to read
+      const run = t1 > 35;
+      return {
+        T101_Level: t1,
+        T102_Level: +(50 + 28 * Math.sin(n / 90 - 1.2)).toFixed(1),
+        P101_Run: run,
+        P101_Flow: run ? +(11 + 2 * Math.sin(n / 9)).toFixed(1) : 0,
+        P101_Speed: run ? Math.round(72 + 8 * Math.sin(n / 9)) : 0,
+        P101_Current: run ? +(18 + 3 * Math.sin(n / 9)).toFixed(1) : 0,
+        P101_Fault: false,
+        V101_Open: run,
+      };
+    },
+  },
+};
+const OVERFLOW = 190 * 60_000; // before now
+// what is done on the page before its shot
+const STEPS = {
+  // stopped at the overflow, three hours ago
+  async 'shift-replay'(page) {
+    await page.getByRole('button', { name: 'Replay' }).click();
+    await page.getByRole('button', { name: 'Last 8 hours' }).click();
+    await page.getByRole('button', { name: 'Pause' }).click();
+    const line = page.getByRole('slider', { name: 'Time shown' });
+    await line.fill(String(Math.round((Number(await line.getAttribute('max')) - OVERFLOW) / 1000) * 1000));
+    await page.waitForTimeout(2500);
+  },
+};
 function seedHistory(slug) {
-  if (slug !== 'tag-history') return;
+  if (!SEED[slug]) return;
   const dirs = fs.readdirSync(os.tmpdir()).filter((d) => d.startsWith('tessera-shots-'));
   const userDir = dirs
     .map((d) => path.join(os.tmpdir(), d))
     .sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs)[0];
+  const { prefix, span, every, values } = SEED[slug];
   const end = Date.now() - 60_000;
-  const rows = { 'HHIST1/Tank1_Level': [], 'HHIST1/Tank1_Temp': [], 'HHIST1/P101_Run': [] };
-  let run;
-  for (let ts = end - 864e5; ts <= end; ts += 60_000) {
-    const n = (ts - end) / 2000; // the simulator's tick counter, counted back from now
-    rows['HHIST1/Tank1_Level'].push([ts, +(50 + Math.sin(n / 400) * 28).toFixed(1), 'good']);
-    rows['HHIST1/Tank1_Temp'].push([ts, +(45 + Math.sin(n / 150) * 10).toFixed(1), 'good']);
-    const on = ((n % 1200) + 1200) % 1200 < 750;
-    if (on !== run) rows['HHIST1/P101_Run'].push([ts, (run = on), 'good']); // a state: its changes only
-  }
+  const rows = {};
+  const last = {};
+  for (let ts = end - span; ts <= end; ts += every)
+    // the simulator's tick counter, counted back from now
+    for (const [name, v] of Object.entries(values((ts - end) / 2000))) {
+      const list = (rows[`${prefix}/${name}`] ??= []);
+      if (typeof v !== 'boolean' || v !== last[name]) list.push([ts, (last[name] = v), 'good']); // a state: its changes only
+    }
   for (const [tag, list] of Object.entries(rows)) {
     const byDay = {};
     for (const r of list) (byDay[new Date(r[0]).toISOString().slice(0, 10)] ||= []).push(JSON.stringify(r));
@@ -102,6 +147,7 @@ async function main() {
         cells,
       );
       await page.waitForTimeout(waitFor(e) * 1000 - (Date.now() - t0));
+      await STEPS[e.slug]?.(page);
       await write(page, e.slug);
       if (problems.length) console.warn(`  ${e.slug}: page errors: ${problems.join(' | ')}`);
       await page.close();

@@ -121,6 +121,8 @@ curl -G 'http://localhost:1880/tessera/history' \
 
 Give a [chart](/tessera/components/chart/#bound-to-tags) the tags and a **range** (`1h`, `8h`, `24h` or `7d`) and it loads that history from the endpoint above when the page opens and whenever the viewer picks another range (or a custom one) in the tile, then keeps adding the live values. The tags have to be recorded by a history node; one that is not stays live only and the chart says so.
 
+To see a whole page as it was, synoptics included, see [Replay a shift](/tessera/guides/shift-replay/).
+
 ## SQLite store
 
 The built-in store (a folder of day files) fits one machine and a few hundred tags. For **thousands of tags kept for years**, or a history that **other tools query** (Grafana, a report, a script), set **Store** to `sqlite`: every tag goes into one SQLite database, with an index by tag and time, on the `node:sqlite` module that comes with Node.js. There is no dependency to install and nothing changes for dashboards that do not pick it: the module is not even loaded.

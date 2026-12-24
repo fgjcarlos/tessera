@@ -2,8 +2,9 @@
 // DOM and no runes (player.svelte.js wraps it), and only GET requests: a replay sends nothing to the runtime or the flow.
 import { historyUrl } from '../lib/chart-history.js';
 
-/** The widgets a replay plays: the ones that draw tags. */
-export const REPLAYED = ['synoptic', 'equipment'];
+/** Whether a replay plays a widget: the ones that draw recorded tags (a chart fed by wires has none). */
+export const replayed = (w) =>
+  w.type === 'synoptic' || w.type === 'equipment' || (w.type === 'chart' && !!w.props?.tags?.length);
 export const SPEEDS = [1, 4, 16];
 /** A block of history: at one sample a second it fits in the 1000 rows a tag gets, so the values are the recorded ones. */
 export const BLOCK = 15 * 60e3;

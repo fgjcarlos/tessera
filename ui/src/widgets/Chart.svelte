@@ -71,6 +71,14 @@
   const tagKey = $derived(JSON.stringify(w.props.tags ?? []));
   const gapsOn = $derived(w.props.gaps === true);
   const active = $derived(sel ?? w.props.range);
+  // #306: in a replay the chart draws the recorded points, up to the moment shown, over the window it has on screen
+  const replaying = $derived(!!w.replay);
+  const replaySpan = $derived(active?.to ? (active.to - active.from) / 1000 : (RANGES[active] ?? w.props.window));
+  $effect(() => {
+    if (!replaying) return;
+    view = { open: false, span: replaySpan, ...w.replay.trend(JSON.parse(tagKey), replaySpan, gapsOn) };
+    redraw();
+  });
   const local = (ms) => new Date(ms - new Date(ms).getTimezoneOffset() * 60000).toISOString().slice(0, 16);
   // #97: what a screen reader gets for the canvas: the series with their last value
   const summary = $derived(
@@ -94,6 +102,7 @@
   const base = () => (import.meta.env.DEV ? '/tessera/' : location.pathname.replace(/[^/]*$/, '')); // as the socket
 
   $effect(() => {
+    if (replaying) return void seq++; // an answer on its way is not for this
     if (!bound) {
       view = hist = null;
       hint = '';
@@ -142,7 +151,7 @@
     if (!uPlot) return;
     const unit = w.props.unit;
     const windowS = w.props.window;
-    const first = bound ? [...w.props.tags] : [];
+    const first = bound || replaying ? JSON.parse(tagKey) : [];
     void dark;
 
     let plot = null;
@@ -251,9 +260,10 @@
     function draw() {
       raf = 0;
       drawn =
-        view && hist
+        view?.points ??
+        (view && hist
           ? mergeHistory(hist.points, current, { ...windowMs(), loaded: hist.loaded, open: view.open })
-          : current;
+          : current);
       const b = build(drawn, first);
       if (!plot || b.keys.join() !== keys.join()) create(b.keys);
       plot.setData(b.data);
@@ -290,7 +300,7 @@
   <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
     <span class="truncate text-[13px] font-medium text-muted" data-inline="label">{w.props.label}</span>
     <div class="flex flex-wrap items-center gap-x-4 gap-y-1">
-      {#if bound}
+      {#if bound && !replaying}
         <!-- #268: the range of this browser: four presets and a custom one; the choice is not stored nor sent to the flow -->
         <div class="flex items-center" role="group" aria-label={t('Time range')}>
           {#each presets as r (r)}
@@ -332,7 +342,7 @@
       <CsvButton {w} load={() => import('../lib/chart-csv.js')} rows={csvRows} />
     </div>
   </div>
-  {#if bound && customOpen}
+  {#if bound && !replaying && customOpen}
     <div class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
       <label class="flex items-center gap-1.5">
         {t('From')} <input type="datetime-local" class="rg-input" bind:value={cf} onchange={applyCustom} />

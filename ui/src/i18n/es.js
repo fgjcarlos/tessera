@@ -366,7 +366,8 @@ export default {
   Pause: 'Pausar',
   Play: 'Reproducir',
   'Time shown': 'Momento mostrado',
-  'This page has no synoptic or equipment to replay.': 'Esta página no tiene sinópticos ni equipos que repetir.',
+  'This page has no synoptic, equipment or chart of tags to replay.':
+    'Esta página no tiene sinópticos, equipos ni gráficas de tags que repetir.',
   'None of the tags of this page has a recorded history.': 'Ningún tag de esta página tiene historial grabado.',
   'Choose what to play. The page is live until it starts.':
     'Elige qué repetir. La página sigue en directo hasta que empiece.',

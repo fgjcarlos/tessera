@@ -1,0 +1,51 @@
+---
+title: Replay a shift
+description: "Play back a page with the values the history recorded: what it needs, how to turn it on, what is replayed and what is not, and its limits."
+---
+
+*What happened at 03:10?* A page with the **Shift replay** option answers it with the page itself: the synoptic, the equipment cards and the charts show again what they showed then, at normal speed or faster.
+
+<img src="/tessera/img/examples/shift-replay.jpg" alt="A page stopped three hours ago: a frame around it, a tank in alarm, a covered widget and the replay bar with the time, the timeline and the speeds" width="1280" height="800" loading="lazy" style={{ width: '100%', height: 'auto', borderRadius: '0.5rem' }} />
+
+The package ships the example **Shift replay** (*Import → Examples → 04 HMI*, then open `/tessera/#/h-shift-replay`), with its data simulated.
+
+## What it needs
+
+1. **Tags.** The widgets are bound to a [`tessera-tags`](/tessera/guides/tags/) node.
+2. **A history of those tags.** A [`tessera-history`](/tessera/guides/tag-history/) node with a row for them, for instance `PLC1/*`. It can only be replayed from the moment it started to record.
+3. **The option on.** In the `tessera-page` node, **Shift replay**; or in the builder, *Dashboard settings → Layout*. It is off by default, page by page.
+4. Optionally, a [`tessera-schedule`](/tessera/guides/schedule/) node: its last shifts are offered by name.
+
+## Use it
+
+The page gets a clock button in the header, next to the theme one. It opens a bar to choose what to play: one of the **last shifts** (up to 12), the **last hour**, the **last 8 hours** or **two dates**. The page stays live until the first moment is on screen.
+
+| Control | What it does |
+| --- | --- |
+| Play and pause | At the end of the range it stops; playing again starts over |
+| Timeline | Drag it, or use the arrow keys (10 s) and Page Up and Page Down (1 min) |
+| One minute back or forward | For a finger: on a shift of 8 hours a pixel is more than half a minute |
+| 1×, 4×, 16× | A shift of 8 hours takes half an hour at 16× |
+| Another time | Back to choosing |
+| Back to live | The current values, at once |
+
+While it is on, a frame goes around the page and the bar and the header say it is a replay. It goes back to live on its own when you leave the page, or after **10 minutes paused**: a screen on the wall is not left in the past.
+
+## What is replayed
+
+| On the page | In a replay |
+| --- | --- |
+| [Synoptic](/tessera/components/synoptic/), [equipment](/tessera/components/equipment/) | The value and the quality each tag had. The trend of a card or a faceplate is the recorded one |
+| [Chart](/tessera/components/chart/#bound-to-tags) bound to tags | The recorded points up to the moment shown, over the range the chart has on screen |
+| Any other widget, and charts fed by wires | Covered, with *Not replayed*: their value is the current one |
+
+- A tag that no history node records shows **no data**, never its live value. The bar says how many there are.
+- **Commands are off** and nothing is sent: not to the flow, not to the PLC, not to other browsers. Each screen replays on its own.
+- **Real alarms still show.** Notifications arrive, sound and can be answered as always. The marks of the alarm engine on a synoptic or a card (first-out, shelved, escalated) are the current ones, so a replay leaves them out; the colors that come from the values are there.
+
+## Limits
+
+- **The history does not record that Node-RED was stopped.** During that time each tag keeps showing the last value recorded before it. If the outage matters, set a **Stale timeout** in the tags node: a source that stops while Node-RED runs is recorded as stale, and the replay shows it.
+- It is as fine as what was recorded. With a **deadband** or an **interval** in the history node, that is what you see.
+- Values are asked for in blocks of 15 minutes. With many tags on the built-in store a jump to another moment can take about a second; the [SQLite store](/tessera/guides/tag-history/#sqlite-store) answers sooner.
+- The access is that of the [history endpoint](/tessera/guides/tag-history/): whoever can open the dashboard can ask for it.
