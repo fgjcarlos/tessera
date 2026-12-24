@@ -64,7 +64,7 @@ import { layout, geom, pageGeom, appGeom, gridOf } from './edit-state.svelte.js'
 import { t } from './i18n.js';
 
 const KEYS = ['width', 'height', 'order', 'region', 'page', 'col', 'row', 'hideOn', 'phoneOrder', 'phoneHeight'];
-const PAGE_KEYS = ['layout', 'regions', 'fit', 'fullWidth', 'title', 'order', 'icon'];
+const PAGE_KEYS = ['layout', 'regions', 'fit', 'fullWidth', 'replay', 'title', 'order', 'icon'];
 const APP_KEYS = [
   'nav',
   'kioskDefault',
@@ -83,7 +83,7 @@ const APP_KEYS = [
 ];
 const hasWindow = typeof window !== 'undefined';
 // Must match BRIDGE in nodes/tessera.html (see the note there).
-export const BRIDGE = 39;
+export const BRIDGE = 40;
 const clone = (v) => JSON.parse(JSON.stringify(v));
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -167,6 +167,7 @@ const pickPage = (p) => ({
   regions: clone(p.regions ?? {}),
   fit: !!p.fit,
   fullWidth: !!p.fullWidth,
+  replay: !!p.replay,
   title: p.title ?? 'Page',
   order: Number(p.order) || 0,
   icon: p.icon ?? '',
@@ -1416,7 +1417,7 @@ export function duplicatePage(id) {
       applied: false,
     };
     layout.createdPages[copyId] = page;
-    layout.pageDraft[copyId] = pickPage({ ...page, fit: g.fit, fullWidth: g.fullWidth });
+    layout.pageDraft[copyId] = pickPage({ ...page, fit: g.fit, fullWidth: g.fullWidth, replay: g.replay });
     for (const [pid, order] of Object.entries(
       orderAfter(
         pages.map((p) => p.id),

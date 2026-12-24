@@ -560,6 +560,7 @@
   "Process screen": "Tela de processo",
   "Fit to screen (no scrolling)": "Ajustar à tela (sem rolagem)",
   "Full width": "Largura total",
+  "Shift replay (needs a history node)": "Reprodução do turno (precisa de um nó de histórico)",
   "Roles": "Papéis",
   "everyone (comma-separated: operator, admin)": "todos (separados por vírgulas: operator, admin)",
   "With <b>Roles</b>, the page and its widgets reach only the users that have one of them, and with no user (no authentication) nobody sees it. Roles need authentication in front of the dashboard (see the <i>Users and roles</i> guide in the Tessera docs).": "Com <b>Papéis</b>, a página e seus widgets chegam só aos usuários que têm algum deles, e sem usuário (sem autenticação) ninguém a vê. Os papéis precisam de autenticação na frente do painel (veja o guia <i>Users and roles</i> na documentação do Tessera).",

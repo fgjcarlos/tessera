@@ -834,6 +834,7 @@ function init(RED) {
           if (unknown.length) return fail(404, 'tag: not recorded by any history node', { unknown });
           const tags = Object.create(null); // a tag may be called __proto__
           const truncated = [];
+          const reduced = []; // #306: the tags with more samples in the range than the rows answered
           const before = q.before ? Object.create(null) : undefined;
           for (const [i, name] of wanted.entries()) {
             // one tag at a time: a request never fans out into 50 reads of the same disk
@@ -841,10 +842,16 @@ function init(RED) {
             const rows = reduceRows(await owners[i].query(name, from, to, points, agg), from, to, points, agg);
             tags[name] = rows;
             if (rows.truncated) truncated.push(name);
+            if (rows.reduced) reduced.push(name);
             const last = before && (await owners[i].last?.(name, from));
             if (last) before[name] = last;
           }
-          res.json({ tags, ...(before && { before }), ...(truncated.length ? { truncated } : {}) });
+          res.json({
+            tags,
+            ...(before && { before }),
+            ...(truncated.length && { truncated }),
+            ...(reduced.length && { reduced }),
+          });
         } catch (err) {
           RED.log.warn(`[tessera] history query failed: ${(err && err.message) || err}`);
           fail(500, 'the history could not be read');

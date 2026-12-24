@@ -1,0 +1,365 @@
+[
+  {
+    "id": "e2e_rp_tab",
+    "type": "tab",
+    "label": "e2e replay"
+  },
+  {
+    "id": "e2e_rp_page",
+    "type": "tessera-page",
+    "base": "base",
+    "title": "Replay",
+    "path": "replay",
+    "order": 61,
+    "layout": "grid",
+    "replay": true,
+    "uiIcon": "history"
+  },
+  {
+    "id": "e2e_rp_tags",
+    "type": "tessera-tags",
+    "z": "e2e_rp_tab",
+    "name": "RP",
+    "x": 420,
+    "y": 100,
+    "wires": []
+  },
+  {
+    "id": "e2e_rp_history",
+    "type": "tessera-history",
+    "z": "e2e_rp_tab",
+    "name": "RP history",
+    "rows": [
+      {
+        "tag": "RP/Level",
+        "mode": "change",
+        "deadband": 0
+      },
+      {
+        "tag": "RP/Run",
+        "mode": "change",
+        "deadband": 0
+      },
+      {
+        "tag": "RP/P1/*",
+        "mode": "change",
+        "deadband": 0
+      }
+    ],
+    "retention": 30,
+    "maxSize": 500,
+    "store": "built-in",
+    "x": 420,
+    "y": 160,
+    "wires": []
+  },
+  {
+    "id": "e2e_rp_syn",
+    "type": "tessera-synoptic",
+    "z": "e2e_rp_tab",
+    "page": "e2e_rp_page",
+    "order": 0,
+    "width": 6,
+    "height": 4,
+    "region": "main",
+    "label": "Plant",
+    "topic": "syn",
+    "zoom": false,
+    "diagram": {
+      "v": 1,
+      "canvas": {
+        "w": 400,
+        "h": 240,
+        "grid": 10,
+        "theme": "isa101"
+      },
+      "items": [
+        {
+          "id": "tank",
+          "type": "symbol",
+          "sym": "core/tank",
+          "x": 20,
+          "y": 30,
+          "w": 80,
+          "h": 120,
+          "bind": {
+            "level": {
+              "tag": "RP/Level",
+              "span": [0, 100]
+            },
+            "value": {
+              "tag": "RP/Level",
+              "fmt": {
+                "dec": 0,
+                "unit": "%"
+              }
+            }
+          }
+        },
+        {
+          "id": "pump",
+          "type": "symbol",
+          "sym": "core/pump",
+          "x": 180,
+          "y": 130,
+          "w": 80,
+          "h": 90,
+          "bind": {
+            "running": {
+              "tag": "RP/Run"
+            }
+          },
+          "cmd": {
+            "action": "toggle",
+            "tag": "RP/Run"
+          },
+          "click": "command"
+        },
+        {
+          "id": "valve",
+          "type": "symbol",
+          "sym": "core/valve",
+          "x": 300,
+          "y": 40,
+          "w": 60,
+          "h": 70,
+          "bind": {
+            "running": {
+              "tag": "RP/Run"
+            },
+            "value": {
+              "tag": "RP/Level"
+            }
+          },
+          "cmd": {
+            "action": "toggle",
+            "tag": "RP/Run"
+          }
+        },
+        {
+          "id": "unrec",
+          "type": "value",
+          "x": 300,
+          "y": 180,
+          "bind": {
+            "value": {
+              "tag": "RP/Unrecorded"
+            }
+          }
+        },
+        {
+          "id": "send",
+          "type": "command",
+          "x": 20,
+          "y": 200,
+          "label": "Send 42",
+          "cmd": {
+            "action": "set",
+            "tag": "RP/Level",
+            "value": 42
+          }
+        }
+      ]
+    },
+    "x": 420,
+    "y": 220,
+    "wires": [["e2e_rp_store"]]
+  },
+  {
+    "id": "e2e_rp_eq",
+    "type": "tessera-equipment",
+    "z": "e2e_rp_tab",
+    "page": "e2e_rp_page",
+    "order": 1,
+    "width": 3,
+    "height": 2,
+    "region": "main",
+    "label": "P-1",
+    "kind": "pump",
+    "prefix": "RP/P1",
+    "limits": {},
+    "topic": "eq",
+    "x": 420,
+    "y": 280,
+    "wires": [["e2e_rp_store"]]
+  },
+  {
+    "id": "e2e_rp_stat",
+    "type": "tessera-stat",
+    "z": "e2e_rp_tab",
+    "page": "e2e_rp_page",
+    "order": 2,
+    "width": 3,
+    "height": 1,
+    "region": "main",
+    "label": "Level now",
+    "tag": "RP/Level",
+    "x": 420,
+    "y": 340,
+    "wires": [["e2e_rp_store"]]
+  },
+  {
+    "id": "e2e_rp_btn",
+    "type": "tessera-button",
+    "z": "e2e_rp_tab",
+    "page": "e2e_rp_page",
+    "order": 3,
+    "width": 3,
+    "height": 1,
+    "region": "main",
+    "label": "Press",
+    "payload": "1",
+    "payloadType": "num",
+    "topic": "btn",
+    "x": 420,
+    "y": 400,
+    "wires": [["e2e_rp_store"]]
+  },
+  {
+    "id": "e2e_rp_notify",
+    "type": "tessera-notification",
+    "z": "e2e_rp_tab",
+    "name": "",
+    "title": "Real alarm",
+    "x": 420,
+    "y": 460,
+    "wires": [["e2e_rp_store"]],
+    "kind": "dialog",
+    "okLabel": "Yes",
+    "cancelLabel": "No",
+    "topic": "alarm"
+  },
+  {
+    "id": "e2e_rp_live",
+    "type": "inject",
+    "z": "e2e_rp_tab",
+    "name": "Live 90",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "payload": "{\"Level\": 90, \"Run\": false, \"Unrecorded\": 77, \"P1/Run\": false}",
+    "payloadType": "json",
+    "x": 160,
+    "y": 100,
+    "wires": [["e2e_rp_tags"]]
+  },
+  {
+    "id": "e2e_rp_live2",
+    "type": "inject",
+    "z": "e2e_rp_tab",
+    "name": "Live 91",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "payload": "{\"Level\": 91}",
+    "payloadType": "json",
+    "x": 160,
+    "y": 140,
+    "wires": [["e2e_rp_tags"]]
+  },
+  {
+    "id": "e2e_rp_alarm",
+    "type": "inject",
+    "z": "e2e_rp_tab",
+    "name": "A real alarm",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "payload": "Tank overflow",
+    "payloadType": "str",
+    "x": 160,
+    "y": 460,
+    "wires": [["e2e_rp_notify"]]
+  },
+  {
+    "id": "e2e_rp_reset",
+    "type": "inject",
+    "z": "e2e_rp_tab",
+    "name": "forget outputs",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "payload": "",
+    "payloadType": "str",
+    "x": 160,
+    "y": 520,
+    "wires": [["e2e_rp_forget"]]
+  },
+  {
+    "id": "e2e_rp_store",
+    "type": "function",
+    "z": "e2e_rp_tab",
+    "name": "remember outputs",
+    "func": "const all = flow.get('out') || [];\nall.push({ payload: msg.payload, topic: msg.topic });\nflow.set('out', all.slice(-20));\nreturn null;",
+    "outputs": 1,
+    "x": 660,
+    "y": 280,
+    "wires": [[]]
+  },
+  {
+    "id": "e2e_rp_forget",
+    "type": "function",
+    "z": "e2e_rp_tab",
+    "name": "forget outputs",
+    "func": "flow.set('out', []);\nreturn null;",
+    "outputs": 1,
+    "x": 420,
+    "y": 520,
+    "wires": [[]]
+  },
+  {
+    "id": "e2e_rp_in",
+    "type": "http in",
+    "z": "e2e_rp_tab",
+    "name": "",
+    "url": "/e2e/replay-out",
+    "method": "get",
+    "upload": false,
+    "swaggerDoc": "",
+    "x": 140,
+    "y": 580,
+    "wires": [["e2e_rp_read"]]
+  },
+  {
+    "id": "e2e_rp_read",
+    "type": "function",
+    "z": "e2e_rp_tab",
+    "name": "outputs",
+    "func": "msg.payload = flow.get('out') || [];\nreturn msg;",
+    "outputs": 1,
+    "x": 380,
+    "y": 580,
+    "wires": [["e2e_rp_res"]]
+  },
+  {
+    "id": "e2e_rp_res",
+    "type": "http response",
+    "z": "e2e_rp_tab",
+    "name": "",
+    "statusCode": "",
+    "headers": {},
+    "x": 610,
+    "y": 580,
+    "wires": []
+  }
+]

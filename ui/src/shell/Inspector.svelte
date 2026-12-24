@@ -699,6 +699,14 @@
             />
             <span>{t('Full width')}</span>
           </label>
+          <label class="toggle">
+            <input
+              type="checkbox"
+              checked={pg.replay}
+              onchange={(e) => changePage(page.id, { replay: e.currentTarget.checked })}
+            />
+            <span>{t('Shift replay')}</span>
+          </label>
         </section>
 
         {#if ui.app.id}

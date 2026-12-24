@@ -1054,6 +1054,7 @@
       regions: { value: {} },
       fit: { value: false },
       fullWidth: { value: false },
+      replay: { value: false },
       uiIcon: { value: '' },
       roles: { value: '' },
     },
@@ -1345,6 +1346,7 @@
     <select id="node-config-input-layout"><option value="grid">Grid</option><option value="sidebar-left">Sidebar left</option><option value="sidebar-right">Sidebar right</option><option value="band">Top band + grid</option><option value="band-sidebar">Top band + sidebar</option><option value="three-columns">Three columns</option><option value="two-columns">Two columns</option><option value="screen">Process screen</option></select></div>
   <div class="form-row"><label>&nbsp;</label><label for="node-config-input-fit" style="width:auto"><input type="checkbox" id="node-config-input-fit" style="width:auto"> Fit to screen (no scrolling)</label></div>
   <div class="form-row"><label>&nbsp;</label><label for="node-config-input-fullWidth" style="width:auto"><input type="checkbox" id="node-config-input-fullWidth" style="width:auto"> Full width</label></div>
+  <div class="form-row"><label>&nbsp;</label><label for="node-config-input-replay" style="width:auto"><input type="checkbox" id="node-config-input-replay" style="width:auto"> Shift replay (needs a history node)</label></div>
   <div class="form-row"><label for="node-config-input-uiIcon">Icon</label><input type="text" id="node-config-input-uiIcon" style="width:200px"></div>
   <div class="form-row"><label for="node-config-input-roles">Roles</label><input type="text" id="node-config-input-roles" placeholder="everyone (comma-separated: operator, admin)"></div>
   <div class="form-tips">With <b>Roles</b>, the page and its widgets reach only the users that have one of them, and with no user (no authentication) nobody sees it. Roles need authentication in front of the dashboard (see the <i>Users and roles</i> guide in the Tessera docs).</div>
@@ -1548,7 +1550,7 @@
   // with its own: an editor tab opened before an upgrade keeps running the old
   // code until it is reloaded, and would otherwise ignore new fields silently.
   const { tr, trDom, say } = window.TesseraEditor;
-  const BRIDGE = 39;
+  const BRIDGE = 40;
   const WIDGETS = ['button', 'switch', 'slider', 'segmented', 'color', 'stat', 'gauge', 'chart', 'text', 'status', 'progress', 'dropdown', 'input', 'notification', 'audio', 'table', 'form', 'alarms', 'bar', 'pie', 'state-timeline', 'datetime', 'file-input', 'image', 'camera', 'embed', 'template', 'section', 'synoptic', 'equipment'].map((t) => 'tessera-' + t);
   // Extension packages (#69) register their own widget types with `tessera: true`
   // in the node definition. Their widget type is the node type, unprefixed.
@@ -1721,7 +1723,7 @@
   }
   const { WIDGET_TYPE, REGIONS, NAV_STYLES, cleanNav, DEVICES, cleanHideOn, LIMITS, clamp, cellIn, cleanLang } = window.TesseraEditor.rules;
   const REGION_IDS = Object.keys(REGIONS);
-  const PAGE_KEYS = ['layout', 'regions', 'fit', 'fullWidth', 'title', 'order', 'icon'];
+  const PAGE_KEYS = ['layout', 'regions', 'fit', 'fullWidth', 'replay', 'title', 'order', 'icon'];
   const NAV_IDS = NAV_STYLES.map((n) => n.id);
   const windows = new Set();
   const windowApps = new Map();
@@ -2073,6 +2075,7 @@
         regions: n.regions && typeof n.regions === 'object' ? n.regions : {},
         fit: n.fit === true,
         fullWidth: n.fullWidth === true,
+        replay: n.replay === true,
       };
     });
     return out;
@@ -2264,7 +2267,7 @@
       PAGE_KEYS.forEach((k) => {
         if (!(k in pages[id])) return;
         let v = pages[id][k];
-        if (k === 'fit' || k === 'fullWidth') v = v === true;
+        if (k === 'fit' || k === 'fullWidth' || k === 'replay') v = v === true;
         if (k === 'layout') v = String(v);
         if (k === 'title') v = String(v).trim() || n.title;
         if (k === 'order') v = Math.max(0, Math.round(Number(v) || 0));
@@ -2393,7 +2396,7 @@
         id: id, type: 'tessera-page', base: base.id,
         title: String(p.title || 'Page'), path: String(p.path || id), order: Math.round(Number(p.order) || 0),
         layout: p.layout || 'grid', regions: p.regions && typeof p.regions === 'object' ? JSON.parse(JSON.stringify(p.regions)) : {},
-        fit: p.fit === true, fullWidth: p.fullWidth === true, uiIcon: p.icon || '',
+        fit: p.fit === true, fullWidth: p.fullWidth === true, replay: p.replay === true, uiIcon: p.icon || '',
         roles: Array.isArray(p.roles) ? p.roles.filter((r) => typeof r === 'string').join(', ') : '',
       };
     });
@@ -2964,7 +2967,7 @@
       id: id, type: 'tessera-page', base: base.id,
       title: (page.title || 'Page') + ' (copy)', path: uniquePath(base, page.path),
       order: (Number(page.order) || 0) + 1, layout: page.layout || 'grid',
-      regions: JSON.parse(JSON.stringify(page.regions || {})), fit: !!page.fit, fullWidth: !!page.fullWidth, uiIcon: page.uiIcon || '',
+      regions: JSON.parse(JSON.stringify(page.regions || {})), fit: !!page.fit, fullWidth: !!page.fullWidth, replay: !!page.replay, uiIcon: page.uiIcon || '',
     };
     RED.nodes.import([copy], { generateIds: false, reimport: true, markChanged: true, applyNodeDefaults: true });
     events.push({ t: 'add', nodes: [id], dirty: wasDirty });

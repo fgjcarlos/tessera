@@ -75,6 +75,7 @@ module.exports = function (RED) {
       fit: toBool(config.fit),
       fullWidth: toBool(config.fullWidth),
       icon: config.uiIcon || '',
+      ...(toBool(config.replay) && { replay: true }), // #306: the viewer offers to replay the recorded values
       ...(restricts(roles) && { roles }), // no key without roles: the `init` of a dashboard without them stays as it was
     });
     hub.scheduleInit();

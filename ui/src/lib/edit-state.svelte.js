@@ -69,6 +69,7 @@ export function pageGeom(p) {
     regions: d?.regions ?? p.regions ?? {},
     fit: d?.fit ?? p.fit ?? false,
     fullWidth: d?.fullWidth ?? p.fullWidth ?? false,
+    replay: d?.replay ?? p.replay ?? false,
     title: d?.title ?? p.title,
     order: d?.order ?? p.order ?? 0,
     icon: d?.icon ?? p.icon ?? '',

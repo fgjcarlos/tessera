@@ -65,6 +65,10 @@
     const h = idle(() => (preload(types), loadNotifications()), { timeout: 4000 });
     return () => cancel(h);
   });
+  // The replay of the recorded values (#306), on pages with the option: its own chunk, fetched when someone opens it.
+  let Replay = $state.raw(null);
+  const openReplay = () => import('./replay/Replay.svelte').then((m) => (Replay = m.default));
+
   const nav = $derived(app.nav);
   const sideNav = $derived(nav === 'sidebar' || nav === 'sidebar-topbar');
   const pg = $derived(page ? pageGeom(page) : null);
@@ -156,6 +160,22 @@
     {/if}
     {#if !compact}<span class="truncate text-[15px] font-semibold tracking-tight">{app.title}</span>{/if}
   </div>
+{/snippet}
+
+{#snippet tools(compact)}
+  <StatusPill {compact} />
+  {#if page?.replay && !layout.active}
+    <button
+      class="grid size-8 place-items-center rounded-(--r-8) text-muted transition-colors hover:bg-surface-2 hover:text-fg"
+      onclick={openReplay}
+      aria-label={t('Replay')}
+      title={t('Replay')}
+    >
+      <Icon name="history" size={18} stroke={1.8} />
+    </button>
+  {/if}
+  <ThemeToggle />
+  <FullscreenToggle />
 {/snippet}
 
 {#snippet sideLinks(compact = false)}
@@ -258,11 +278,7 @@
           class:flex-col={collapsed}
           class:justify-between={!collapsed}
         >
-          {#if nav === 'sidebar'}
-            <StatusPill compact={collapsed} />
-            <ThemeToggle />
-            <FullscreenToggle />
-          {/if}
+          {#if nav === 'sidebar'}{@render tools(collapsed)}{/if}
           <button
             class="grid size-8 place-items-center rounded-(--r-8) text-muted transition-colors hover:bg-surface-2 hover:text-fg"
             class:ml-auto={nav === 'sidebar-topbar' && !collapsed}
@@ -295,9 +311,7 @@
           {:else}
             <div class="min-w-0 flex-1">{@render brand()}</div>
           {/if}
-          <StatusPill compact />
-          <ThemeToggle />
-          <FullscreenToggle />
+          {@render tools(true)}
         </header>
         {@render content(nav === 'sidebar')}
       </div>
@@ -331,9 +345,7 @@
             </nav>
           {/if}
           <div class="ml-auto flex shrink-0 items-center gap-2">
-            <StatusPill />
-            <ThemeToggle />
-            <FullscreenToggle />
+            {@render tools()}
             {#if pages.length > 1}
               <button
                 class="-mr-1 grid size-9 place-items-center rounded-(--r-8) text-muted hover:bg-surface-2 hover:text-fg md:hidden"
@@ -357,6 +369,7 @@
   {/if}
 
   {#if Notifications}<Notifications />{/if}
+  {#if Replay && page?.replay}<Replay {page} {widgets} onclose={() => (Replay = null)} />{/if}
 
   {#if editing}
     <builder.Palette {page} />

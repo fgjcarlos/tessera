@@ -336,6 +336,7 @@ test('Apply writes the settings of every tab to the nodes as one editor edit; th
   await d.getByRole('button', { name: 'Accent: Violet' }).click();
   await tab(builder, 'Layout').click();
   await d.getByRole('checkbox', { name: /Fit to screen/ }).check();
+  await d.getByRole('checkbox', { name: /Shift replay/ }).check();
   await d.getByLabel('Phone columns').selectOption('6');
   await tab(builder, 'Advanced').click();
   await d.getByRole('textbox', { name: /Custom CSS/ }).fill('.tile { border-radius: 3px; }');
@@ -368,6 +369,7 @@ test('Apply writes the settings of every tab to the nodes as one editor edit; th
     phoneCols: 6,
   });
   expect(await editor.evaluate(() => RED.nodes.node('p1').fit)).toBe(true);
+  expect(await editor.evaluate(() => RED.nodes.node('p1').replay)).toBe(true); // #306
   expect(await editor.evaluate(() => RED.nodes.dirty())).toBe(true);
 });
 

@@ -120,6 +120,9 @@ function downsample(rows, from, to, points) {
   return [...keep].sort((a, b) => a - b).map((i) => rows[i]);
 }
 
+/** Says that samples were left out of `rows` (#306: a replay asks again for a shorter range). Not a row, so not enumerable. */
+const markReduced = (rows) => Object.defineProperty(rows, 'reduced', { value: true, configurable: true });
+
 /**
  * A one-pass version of downsample (#267) for a store that streams its files: add(row) rows ordered by ts, then result().
  * Memory is O(points) for numeric rows: the first `points` rows are kept as they are, past that the rows go into buckets
@@ -176,6 +179,7 @@ function createReducer(from, to, points, agg = 'minmax') {
       if (buckets) rows = [...new Set([...buckets.values()].flatMap((s) => [...pick(s), s.gap]))].filter(Boolean);
       if (buckets || states.length) rows = rows.concat(states).sort((a, b) => a[0] - b[0]); // stable
       if (truncated) rows.truncated = true;
+      if (buckets) markReduced(rows);
       return rows;
     },
   };
@@ -188,6 +192,7 @@ function reduce(rows, from, to, points, agg) {
   for (const row of rows) r.add(row);
   const out = r.result();
   if (rows.truncated) out.truncated = true;
+  if (rows.reduced) markReduced(out);
   return out;
 }
 
@@ -334,4 +339,14 @@ registerHistoryStore('built-in', createBuiltIn, true);
 // The SQLite store (#297) is loaded when a node picks it: node:sqlite needs Node.js 22.13 or later
 registerHistoryStore('sqlite', (options) => require('./history-sqlite').createSqlite(options), true);
 
-module.exports = { registerHistoryStore, getHistoryStore, tagId, tagName, downsample, reduce, createReducer, AGGS };
+module.exports = {
+  registerHistoryStore,
+  getHistoryStore,
+  tagId,
+  tagName,
+  downsample,
+  reduce,
+  createReducer,
+  markReduced,
+  AGGS,
+};

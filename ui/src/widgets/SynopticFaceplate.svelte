@@ -15,6 +15,7 @@
   /** `it` is the diagram item; `hist` the plain `{ tag: [[t, v]] }` Synoptic keeps, `now` (below) says it changed. */
   let { w, it, hist, onclose } = $props();
   let now = $state(Date.now());
+  const at = $derived(w.replay?.now ?? now); // #306: a replay shows a recorded moment
   const m = $derived.by(() => {
     void now;
     return faceplateOf(it, w.state?.tags ?? {}, hist);
@@ -74,12 +75,18 @@
       <EquipmentTrend
         samples={m.trend.samples}
         def={m.trend.def}
-        {now}
+        now={at}
         span={HISTORY_SPAN}
         height={84}
         color="var(--accent)"
       />
-      <p class="cap">{t('Since this page opened · kept in this browser, a reload starts it again')}</p>
+      <p class="cap">
+        {t(
+          w.replay
+            ? 'Recorded values, up to the moment shown'
+            : 'Since this page opened · kept in this browser, a reload starts it again',
+        )}
+      </p>
     </section>
   {/if}
 
@@ -116,6 +123,8 @@
   {#snippet footer()}
     {#if !m.commands.length}
       <p class="ro">{t('Read-only: no command for this symbol.')}</p>
+    {:else if w.replay}
+      <p class="ro">{t('Replaying: commands are off.')}</p>
     {:else if ask}
       <form class="cf" bind:this={form} aria-label="{t('Confirm')}: {ask.b.label}" onsubmit={send}>
         <p>{it.cmd.confirm || `${ask.b.label} ${m.title}?`}</p>

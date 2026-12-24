@@ -150,6 +150,7 @@
   // Values received since the page opened, per tag, for the trend of a faceplate (plain: the faceplate redraws on its clock)
   const hist = {};
   $effect(() => {
+    if (w.replay) return void Object.keys(hist).forEach((k) => delete hist[k]); // #306: recorded values; the live trend starts again after them
     const t = Date.now();
     for (const it of items)
       if (clickOf(it) === 'faceplate')
@@ -205,7 +206,7 @@
     return s;
   }
   function cls(it, r) {
-    let c = clickOf(it, ui.pages) === 'none' ? 'sy-item' : 'sy-item sy-cmd'; // clickable: a pointer and a focus ring
+    let c = clicks(it) === 'none' ? 'sy-item' : 'sy-item sy-cmd'; // clickable: a pointer and a focus ring
     for (const [k, v] of Object.entries(r.props)) if (v.on && k !== 'value') c += ` is-${k}`; // `value` is text
     if (r.blink && !r.bad && !r.stale) c += ' is-blink'; // a stale value does not blink: it is not live
     if (r.off) c += ' is-off';
@@ -302,9 +303,15 @@
   $effect(() => {
     if (!Ask && items.some((it) => asks(it.cmd))) loadAsk().then((c) => (Ask = c));
   });
+  // #306: a replay sends no command (its buttons are out of use); a `goto` is navigation, it leaves the page and the replay
+  const off = (c) => w.replay && c && c.action !== 'goto';
+  const clicks = (it) => {
+    const k = clickOf(it, ui.pages);
+    return k === 'command' && off(it.cmd) ? 'none' : k;
+  };
   function run(it) {
     const c = it.cmd;
-    if (moved || !c) return;
+    if (moved || !c || off(c)) return;
     if (c.action === 'goto') {
       const pg = ui.pages.find((x) => x.path === c.page || x.id === c.page);
       location.hash = `#/${pg?.path ?? c.page}`;
@@ -340,6 +347,7 @@
     fp = null;
     from?.focus();
   }
+  const tagsOf = (it) => Object.fromEntries(Object.values(it.bind ?? {}).map(({ tag }) => [tag, tag]));
   const btnW = (it) => Math.max(60, (it.label?.length ?? 0) * 8 + 24);
 </script>
 
@@ -394,12 +402,13 @@
           {@render lay(dotted, 'sy-dots', 'flow')}
           {#each rest as it (it.id)}
             {@const r = ev[it.id]}
-            {@const k = clickOf(it, ui.pages)}
+            {@const k = clicks(it)}
             {@const g = sg[it.id]}
             {@const b = g && box(it)}
             <!-- svelte-ignore a11y_no_static_element_interactions, a11y_no_noninteractive_tabindex -->
             <g
               class={cls(it, r)}
+              class:sy-dis={it.type === 'command' && off(it.cmd)}
               style={style(r)}
               data-k={kindOf(it.sym)}
               data-pri={g === 'alarm' ? r.pri : undefined}
@@ -489,7 +498,7 @@
         </div>
       {/if}
     {/if}
-    {#if fp && Fp}<Fp {w} it={fp} {hist} onclose={shut} />{/if}
+    {#if fp && Fp}<Fp {w} it={fp} hist={w.replay?.hist(tagsOf(fp)) ?? hist} onclose={shut} />{/if}
     {#if ask && Ask}<Ask it={ask} label={name(ask)} onsend={send} onclose={() => (ask = null)} />{/if}
   </div>
 </MediaFrame>
@@ -544,6 +553,9 @@
   }
   .sy-cmd {
     cursor: pointer;
+  }
+  .sy-dis {
+    opacity: 0.45;
   }
   .sy-cmd:focus-visible {
     outline: 2px solid var(--accent);

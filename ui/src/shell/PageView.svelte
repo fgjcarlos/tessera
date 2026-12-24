@@ -136,7 +136,7 @@
     onpointerdown={(e) => editing && e.target === e.currentTarget && builder.clearSelection()}
   >
     {#each items as { w, g }, i (w.id)}
-      {@const v = editing ? builder.view(w) : w}
+      {@const v = editing ? builder.view(w) : (ui.replay?.view(w) ?? w)}
       <div
         class="cell"
         class:pending={w.pending}
@@ -160,6 +160,7 @@
         style:--pt={perDevice ? flowRanks[w.id] : null}
       >
         <Widget w={v} />
+        {#if ui.replay}<ui.replay.Cover {w} />{/if}
         {#if editing}<builder.CellOverlay
             {w}
             {g}

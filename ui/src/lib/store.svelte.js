@@ -17,6 +17,7 @@ export const ui = $state({
   widgets: {}, // id -> { id, type, page, order, width, height, props, state }
   route: '',
   notices: [], // toasts and dialogs from notification nodes, oldest first
+  replay: null, // the player (replay/player.svelte.js) while the page shows recorded values (#306)
   ext: {}, // type -> { url, catalog }: widget types from extension packages (#69)
 });
 
@@ -278,6 +279,7 @@ export function subscribe(id, fn) {
 }
 
 export function emit(id, event, value) {
+  if (ui.replay && ui.widgets[id]) return; // #306: a replay sends nothing; a notification is not part of it
   devtools.onEmit?.(id, event, value);
   if (!devtools.mute && ws?.readyState === 1) ws.send(JSON.stringify({ t: 'event', id, event, value }));
 }

@@ -190,6 +190,16 @@
       <span><Rich text={t('<b>Full width</b> · use the whole screen')} /></span>
       <ChangedDot on={changed.has('fullWidth')} field="fullWidth" />
     </label>
+    <label class="check">
+      <input
+        type="checkbox"
+        aria-describedby={describedBy(changed, 'replay')}
+        checked={pg.replay}
+        onchange={(e) => changePage(page.id, { replay: e.currentTarget.checked })}
+      />
+      <span><Rich text={t('<b>Shift replay</b> · plays back what the history node recorded')} /></span>
+      <ChangedDot on={changed.has('replay')} field="replay" />
+    </label>
 
     {@render sec(t('Grid'), t('All pages'), 'grid')}
     <div class="grid three" role="group" aria-label={t('Grid preset')} aria-describedby={describedBy(changed, 'grid')}>
