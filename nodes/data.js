@@ -1120,6 +1120,7 @@ module.exports = function (RED) {
         const have = new Set(rows.map(key));
         const merged = rows.concat(mine.filter((r) => !have.has(key(r)))).sort((a, b) => a[0] - b[0]);
         if (rows.truncated) merged.truncated = true;
+        if (rows.reduced) historyStores.markReduced(merged);
         return merged;
       },
       // the newest sample of a tag older than `before`, or null (#306): the store's, or one still in the buffer. A store

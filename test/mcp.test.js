@@ -36,6 +36,7 @@ const page = (extra = {}) => ({
   regions: {},
   fit: false,
   fullWidth: false,
+  replay: false,
   uiIcon: '',
   ...extra,
 });
@@ -216,6 +217,7 @@ test(
       regions: {},
       fit: false,
       fullWidth: false,
+      replay: false,
       uiIcon: 'factory',
     });
     assert.deepEqual([state.deploys.length, state.deploys[0].type, state.deploys[0].rev], [1, 'nodes', 'r1']);

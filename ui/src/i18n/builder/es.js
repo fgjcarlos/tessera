@@ -311,8 +311,6 @@ export default {
   'e.g. PLC1/Level': 'p. ej. PLC1/Level',
   'History range': 'Rango del historial',
   'None (live only)': 'Ninguno (solo en vivo)',
-  'Last hour': 'Última hora',
-  'Last 8 hours': 'Últimas 8 horas',
   'Last 24 hours': 'Últimas 24 horas',
   'Last 7 days': 'Últimos 7 días',
   'Max changes': 'Máximo de cambios',
@@ -584,7 +582,6 @@ export default {
   '“{name}” already exists.': '«{name}» ya existe.',
   'Upload as “{name}”': 'Subir como «{name}»',
   'Drop images here': 'Suelta las imágenes aquí',
-  'Loading…': 'Cargando…',
   'No images yet. Drop a picture here or upload one.': 'Todavía no hay imágenes. Suelta una aquí o súbela.',
   'Use {name}': 'Usar {name}',
   'Delete?': '¿Eliminar?',
@@ -592,7 +589,6 @@ export default {
   Rename: 'Renombrar',
   'Rename {name}': 'Renombrar {name}',
   'Delete {name}': 'Eliminar {name}',
-  Close: 'Cerrar',
   'The selected widgets have different options. Editing here replaces them all.':
     'Los widgets seleccionados tienen opciones distintas. Si editas aquí, se sustituyen todas.',
   'Remove option': 'Quitar la opción',
@@ -1225,7 +1221,6 @@ export default {
   'Couldn’t load the symbols ({why}). Check the connection to Node-RED.':
     'No se han podido cargar los símbolos ({why}). Comprueba la conexión con Node-RED.',
   'Search symbols': 'Buscar símbolos',
-  Retry: 'Reintentar',
   'Loading symbols…': 'Cargando los símbolos…',
   Categories: 'Categorías',
   All: 'Todos',
@@ -1292,4 +1287,8 @@ export default {
     'Al pegar {n} elementos habría {total}, por encima del límite de {max}.',
   'the id must match [a-z][a-z0-9_-]{0,31}': 'el id debe seguir el patrón [a-z][a-z0-9_-]{0,31}',
   'the id {name} is already used': 'el id {name} ya está en uso',
+  '<b>Shift replay</b> · plays back what the history node recorded':
+    '<b>Repetición del turno</b> · reproduce lo que grabó el nodo de historial',
+  'Shift replay': 'Repetición del turno',
+  'Loading…': 'Cargando…',
 };

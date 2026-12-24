@@ -51,11 +51,19 @@
   // History in the browser: a sample per change, 5 minutes on screen (equipment.js). `since` is when each limit was
   // crossed, for the faceplate. Neither is reactive state: `now` tells the drawings to look again.
   let now = $state(Date.now());
+  let open = $state(false); // the faceplate
   const hist = {};
   const since = {};
-  const series = $derived.by(() => (now, hist[table.primary] ?? []));
+  // #306: in a replay the moment and the samples are the recorded ones (the faceplate's too, only while it is open)
+  const at = $derived(w.replay?.now ?? now);
+  const shown = $derived(
+    w.replay?.hist(Object.fromEntries((open ? Object.keys(sigs) : [table.primary]).map((k) => [k, tagFor(p, k)]))) ??
+      hist,
+  );
+  const series = $derived.by(() => (at, shown[table.primary] ?? []));
   $effect(() => {
     const e = sum.evals;
+    if (w.replay) return void [hist, since].forEach((o) => Object.keys(o).forEach((k) => delete o[k]));
     const t = Date.now();
     untrack(() => {
       for (const [k, d] of Object.entries(sigs)) {
@@ -76,7 +84,6 @@
 
   // The faceplate is loaded on the first click (and on hover or focus, so it is there by then)
   let Faceplate = $state(null);
-  let open = $state(false);
   let card;
   let loading;
   const load = () => (loading ??= import('./EquipmentFaceplate.svelte').then((m) => (Faceplate = m.default)));
@@ -180,7 +187,7 @@
     <EquipmentTrend
       samples={series}
       def={prim}
-      {now}
+      now={at}
       span={HISTORY_SPAN}
       color={alarm ? color : 'var(--ink, var(--muted))'}
     />
@@ -188,7 +195,7 @@
 </div>
 
 {#if open && Faceplate}
-  <Faceplate {w} view={table} {title} {sigs} {sum} {hist} {since} {now} {th} tone={color} onclose={close} />
+  <Faceplate {w} view={table} {title} {sigs} {sum} hist={shown} {since} now={at} {th} tone={color} onclose={close} />
 {/if}
 
 <style>

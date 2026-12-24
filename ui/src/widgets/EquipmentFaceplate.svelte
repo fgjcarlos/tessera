@@ -168,7 +168,11 @@
       height={92}
       color={pev.pri ? priVar(pev.pri) : 'var(--ink, var(--muted))'}
     />
-    <p class="cap">{t('Last {time} · kept in this browser, a reload starts them again', { time: held })}</p>
+    <p class="cap">
+      {w.replay
+        ? t('Recorded values, up to the moment shown')
+        : t('Last {time} · kept in this browser, a reload starts them again', { time: held })}
+    </p>
   </section>
 
   <section class="sg" aria-label={t('Signals')}>
@@ -202,6 +206,8 @@
   {#snippet footer()}
     {#if !table.command}
       <p class="ro">{t('Read-only: no commands for this equipment.')}</p>
+    {:else if w.replay}
+      <p class="ro">{t('Replaying: commands are off.')}</p>
     {:else if confirming}
       <div class="cf" role="group" aria-label={t(confirming === 'start' ? 'Confirm start' : 'Confirm stop')}>
         <p>{t(confirming === 'start' ? 'Start' : 'Stop')} {title}?</p>

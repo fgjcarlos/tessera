@@ -18,7 +18,7 @@ const SRC = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src')
 export const files = () => [
   'App.svelte',
   ...['Notifications', 'StatusPill', 'ThemeToggle', 'FullscreenToggle', 'PageView'].map((n) => `shell/${n}.svelte`),
-  ...['widgets', 'lib'].flatMap((dir) =>
+  ...['widgets', 'lib', 'replay'].flatMap((dir) =>
     fs
       .readdirSync(path.join(SRC, dir))
       .filter((f) => f.endsWith('.svelte'))

@@ -14,6 +14,7 @@ const TAB = {
   pageLayout: 'layout',
   fit: 'layout',
   fullWidth: 'layout',
+  replay: 'layout', // of the recorded values (#306)
   grid: 'layout',
   tabletCols: 'layout',
   phoneCols: 'layout',
@@ -39,7 +40,7 @@ export const FIELDS = Object.keys(TAB);
 export const tabOf = (field) => TAB[field];
 
 // draft keys → field (the grid preset, the columns and the row height are one field)
-const PAGE_KEY = { layout: 'pageLayout', fit: 'fit', fullWidth: 'fullWidth' };
+const PAGE_KEY = { layout: 'pageLayout', fit: 'fit', fullWidth: 'fullWidth', replay: 'replay' };
 const APP_KEY = { gridCols: 'grid', rowHeight: 'grid' };
 
 /** The fields that differ from the baseline, for this dashboard (app id) and the page being edited. */

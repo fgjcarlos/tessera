@@ -450,6 +450,7 @@ function createPage(flows, catalog, args, newId) {
     regions: {},
     fit: false,
     fullWidth: false,
+    replay: false,
     uiIcon: icon,
   };
   f.push(page);

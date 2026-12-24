@@ -25,6 +25,7 @@ const LAZY = [
   /^Notifications-/,
   /^synoptic-editor-/,
   /^preview-/,
+  /^Replay-/,
   /^uPlot/,
   /^hls/,
   ...WIDGETS.map((n) => new RegExp(`^${n}-`)),

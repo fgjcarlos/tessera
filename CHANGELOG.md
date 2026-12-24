@@ -7,7 +7,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
-- **What a tag was worth when a range starts** (#306): `GET /<path>/history` takes `before=1` and also answers the last sample older than `from` of each tag. The built-in and SQLite stores do it; a store of an extension package can add `last(tag, before)`.
+- **Replay a shift** (#306): a page with the new **Shift replay** option has a button that plays back its synoptics and equipment cards with the values and the quality the history recorded: one of the last shifts of a `tessera-schedule`, the last hours or two dates, at 1×, 4× or 16×, with a timeline to go to any moment. While it plays, a frame and a bar say so with the time shown, commands are off, the other widgets are covered instead of showing their live value, and nothing is sent to the flow or to other screens; real alarms still show. *Back to live* has the current values at once, and a replay left paused for 10 minutes goes back on its own. A tag that is not recorded shows no data. Off by default; it needs a `tessera-history` node. The player is downloaded only when someone opens it.
+  - `tessera-page` has a new `replay` property, in `catalog.json` too (additive, schema 1). The builder ↔ editor bridge is now version 40: an editor tab open before the upgrade asks to reload.
+- **What a tag was worth when a range starts** (#306): `GET /<path>/history` takes `before=1` and also answers the last sample older than `from` of each tag. The built-in and SQLite stores do it; a store of an extension package can add `last(tag, before)`. The answer names in `reduced` the tags with more samples in the range than the rows it holds.
 - **The last shifts over HTTP** (#306): `GET /<path>/shifts` lists the last slots of the `tessera-schedule` nodes.
 
 ## [0.16.0] - 2026-12-24

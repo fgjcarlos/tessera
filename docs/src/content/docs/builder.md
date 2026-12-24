@@ -182,7 +182,7 @@ The **Settings** button in the toolbar (*Dashboard settings*) opens one dialog w
 
 | Tab | What it has | Applies to |
 | --- | --- | --- |
-| **Layout** | the page's template (seven: grid, sidebars, bands, columns), *Fit to screen* and *Full width*; the grid preset, columns and row height, and the columns of the Tablet and Phone previews | the page (*This page*); the grid and the devices (*All pages*) |
+| **Layout** | the page's template (seven: grid, sidebars, bands, columns), *Fit to screen*, *Full width* and *Shift replay*; the grid preset, columns and row height, and the columns of the Tablet and Phone previews | the page (*This page*); the grid and the devices (*All pages*) |
 | **Navigation** | the navigation style (top bar, sidebar, sidebar + top bar) and *Kiosk by default* (full screen) | *All pages* |
 | **Appearance** | the **theme**, the **accent**, the branding (**title**, **short name** and **logos**) and the **style**: **font**, **density**, **corner radius**, **card** and **gap** | *Dashboard* |
 | **Advanced** | the **custom CSS** (unsupported) | *Dashboard* |
