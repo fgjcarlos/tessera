@@ -6,14 +6,14 @@
   import Icon from '../lib/Icon.svelte';
   import { t, locale } from '../lib/i18n.js';
   import { customRange } from '../lib/chart-history.js';
-  import { REPLAYED, SPEEDS } from './engine.js';
+  import { replayed, SPEEDS } from './engine.js';
   import { Player, base } from './player.svelte.js';
 
   let { page, widgets, onclose } = $props();
 
   const HOUR = 36e5;
   const player = new Player(() => onclose());
-  const mine = $derived(widgets.filter((w) => REPLAYED.includes(w.type)));
+  const mine = $derived(widgets.filter(replayed));
 
   let shifts = $state.raw([]);
   let skew = 0; // the server's clock minus this one's
@@ -186,7 +186,7 @@
       <h2><Icon name="history" size={16} />{t('Replay')}</h2>
       <p class="note" role="status">
         {#if !mine.length}
-          {t('This page has no synoptic or equipment to replay.')}
+          {t('This page has no synoptic, equipment or chart of tags to replay.')}
         {:else if player.empty}
           {t('None of the tags of this page has a recorded history.')}
         {:else}

@@ -105,11 +105,45 @@ test('each moment shows the recorded value and quality; a tag with no history sh
   await expect(level(page)).toHaveText('75%');
 
   // what it does not play is covered and says so, without its live value
-  for (const id of ['stat', 'btn']) {
+  for (const id of ['stat', 'btn', 'wired']) {
     await expect(cell(page, id)).toContainText('Not replayed');
     await expect(cell(page, id).locator('> :not([data-replay])').first()).toBeHidden();
   }
   await expect(page.getByRole('button', { name: 'Press' })).toHaveCount(0);
+});
+
+test('a chart bound to tags follows: the recorded points up to the moment shown, in the window it has on screen', async ({
+  page,
+  request,
+}) => {
+  await open(page, request);
+  const plot = cell(page, 'chart').getByRole('img');
+  await expect(plot).toHaveAttribute('aria-label', 'Level trend: RP/Level 90.0 %');
+  await expect(cell(page, 'chart').getByRole('group', { name: 'Time range' })).toBeVisible();
+  await replay(page, 20);
+  await expect(plot).toHaveAttribute('aria-label', 'Level trend: RP/Level 20.0 %');
+  await expect(cell(page, 'chart').getByRole('group', { name: 'Time range' })).toHaveCount(0);
+  const exported = async () => {
+    const [file] = await Promise.all([
+      page.waitForEvent('download'),
+      cell(page, 'chart').getByRole('button', { name: 'Export as CSV' }).click(),
+    ]);
+    const rows = fs
+      .readFileSync(await file.path(), 'utf8')
+      .split('\r\n')
+      .slice(1)
+      .filter(Boolean);
+    return rows.map((r) => r.split(',').at(-1));
+  };
+  const minutes = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => String(a + i));
+  await expect.poll(async () => [...new Set(await exported())]).toEqual(minutes(0, 20)); // nothing after the moment
+  await to(page, 115); // its window is an hour
+  await expect.poll(async () => [...new Set(await exported())]).toEqual(minutes(55, 115));
+  await to(page, 32); // bad, and the chart shows gaps
+  await expect(plot).toHaveAttribute('aria-label', 'Level trend: RP/Level no data');
+  await expect(cell(page, 'chart').getByText('No data')).toBeVisible();
+  await bar(page).getByRole('button', { name: 'Back to live' }).click();
+  await expect(plot).toHaveAttribute('aria-label', 'Level trend: RP/Level 90.0 %', { timeout: 1000 });
 });
 
 test('it plays at 1×, 4× and 16× and pauses', async ({ page, request }) => {

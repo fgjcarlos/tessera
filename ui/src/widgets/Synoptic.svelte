@@ -634,7 +634,16 @@
     initial-value: 0;
   }
   .sy-item {
+    transition: opacity 0.45s;
+  }
+  /* --lv eases on the part that uses it, not on the symbol: it is inherited, so there each frame would style the whole
+     symbol again (25 tanks moving on a slow tablet: 19 frames a second instead of 48) */
+  .sy-item :global([data-part='level']) {
     --lv: var(--sym-level, 0);
+    scale: 1 var(--lv);
+    rotate: clamp(-2.5deg, calc((var(--sym-level, 0) - var(--lv)) * 6deg), 2.5deg);
+    transform-box: fill-box;
+    transform-origin: 50% 100%;
     transition:
       --lv 1.1s
         linear(
@@ -652,19 +661,18 @@
           1.015 78%,
           1
         ),
+      stroke 0.45s,
+      fill 0.45s,
+      fill-opacity 0.45s,
+      stroke-opacity 0.45s,
       opacity 0.45s;
-  }
-  .sy-item :global([data-part='level']) {
-    scale: 1 var(--lv);
-    rotate: clamp(-2.5deg, calc((var(--sym-level, 0) - var(--lv)) * 6deg), 2.5deg);
-    transform-box: fill-box;
-    transform-origin: 50% 100%;
   }
   .sy-item :global([data-part='rotor']) {
     transform-box: fill-box;
     transform-origin: 50% 50%;
   }
-  .sy-item :global([data-part]:not([data-part='flow'], [data-part='needle'], [data-part='slide'])) {
+  .sy-item
+    :global([data-part]:not([data-part='level'], [data-part='flow'], [data-part='needle'], [data-part='slide'])) {
     transition:
       stroke 0.45s,
       fill 0.45s,

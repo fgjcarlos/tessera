@@ -1,0 +1,512 @@
+[
+  {
+    "id": "ex_hreplay_tab",
+    "type": "tab",
+    "label": "Shift replay"
+  },
+  {
+    "id": "ex_hreplay_base",
+    "type": "tessera-base",
+    "title": "Tessera examples",
+    "path": "tessera",
+    "theme": "dark",
+    "accent": "teal",
+    "nav": "topbar",
+    "gridCols": 12,
+    "rowHeight": 104
+  },
+  {
+    "id": "ex_hreplay_page",
+    "type": "tessera-page",
+    "base": "ex_hreplay_base",
+    "title": "Shift replay",
+    "path": "h-shift-replay",
+    "order": 48,
+    "layout": "grid",
+    "replay": true
+  },
+  {
+    "id": "ex_hreplay_c1",
+    "type": "comment",
+    "name": "Shift replay: a history node records the tags, the page has the option on, and the clock button of the header plays a past shift on the synoptic, the card and the chart",
+    "info": "## What this shows\nA page that can go **back in time**. The page has the **Shift replay** option on, and a `tessera-history` node records every tag of the `tessera-tags` node **HREP1** (row `HREP1/*`). The clock button of the header plays the recorded values again: the synoptic, the equipment card and the chart show what they showed then, each value with its quality.\n\n| Node | What it is for |\n| --- | --- |\n| **HREP1 history** | records the tags, by name, for 7 days: without it there is nothing to replay |\n| **Shifts** | a `tessera-schedule` with three shifts a day: the last ones are offered in the replay. It is optional |\n| **Level now** | a widget a replay does not play: it is covered, so nobody takes its live value for a past one |\n\n## How to try it\nDeploy and open `/tessera/#/h-shift-replay`. The history starts empty, so let it run for a few minutes; press **Force overflow** once meanwhile.\n\n1. Press the clock button of the header and choose **Last hour** (or the running shift). While it plays there is a frame around the page and a bar with the time shown.\n2. Drag the timeline to the end, where there is something recorded, and find the overflow: T-101 turns red and blinks. **4×** and **16×** get there sooner.\n3. Click the P-101 card: its faceplate says that commands are off. A replay sends nothing to the flow, and other browsers do not notice it.\n4. Press **Back to live**: the current values are there at once.\n\nIn a real flow, replace the simulator with your driver node. Guide: *Guides → Replay a shift*.",
+    "x": 520,
+    "y": 40,
+    "wires": [],
+    "z": "ex_hreplay_tab"
+  },
+  {
+    "id": "ex_hreplay_tick",
+    "type": "inject",
+    "name": "every 2 s",
+    "props": [],
+    "repeat": "2",
+    "once": true,
+    "onceDelay": "0.5",
+    "topic": "",
+    "x": 140,
+    "y": 120,
+    "wires": [["ex_hreplay_sim"]],
+    "z": "ex_hreplay_tab"
+  },
+  {
+    "id": "ex_hreplay_sim",
+    "type": "function",
+    "name": "simulated tank farm",
+    "func": "// Keys of the tags node HREP1. T-101 fills and empties in about 6 minutes and the pump runs while it is above 35 %.\n// The button (topic 'overflow') holds T-101 at 96 % for 20 s. \nif (msg.topic === 'overflow') { context.set('over', 10); return null; }\nconst n = (context.get('n') || 0) + 1;\ncontext.set('n', n);\nconst over = context.get('over') || 0;\nif (over > 0) context.set('over', over - 1);\nconst t1 = over > 0 ? 96 : +(52 + 30 * Math.sin(n / 28)).toFixed(1);\nconst run = t1 > 35;\nreturn { payload: {\n  T101_Level: t1,\n  T102_Level: +(50 + 28 * Math.sin(n / 28 - 1.2)).toFixed(1),\n  P101_Run: run,\n  P101_Flow: run ? +(11 + 2 * Math.sin(n / 9)).toFixed(1) : 0,\n  P101_Speed: run ? +(72 + 8 * Math.sin(n / 9)).toFixed(0) : 0,\n  P101_Current: run ? +(18 + 3 * Math.sin(n / 9)).toFixed(1) : 0,\n  P101_Fault: false,\n  V101_Open: run,\n} };",
+    "outputs": 1,
+    "x": 380,
+    "y": 120,
+    "wires": [["ex_hreplay_tags"]],
+    "z": "ex_hreplay_tab"
+  },
+  {
+    "id": "ex_hreplay_tags",
+    "type": "tessera-tags",
+    "name": "HREP1",
+    "staleTimeout": 10,
+    "deadband": 0,
+    "aliases": [],
+    "tagList": [
+      {
+        "name": "T101_Level",
+        "type": "number",
+        "unit": "%",
+        "description": "Level of T-101"
+      },
+      {
+        "name": "T102_Level",
+        "type": "number",
+        "unit": "%",
+        "description": "Level of T-102"
+      },
+      {
+        "name": "P101_Run",
+        "type": "boolean",
+        "description": "Pump P-101 running"
+      },
+      {
+        "name": "P101_Flow",
+        "type": "number",
+        "unit": "m³/h",
+        "description": "Flow of P-101"
+      },
+      {
+        "name": "P101_Speed",
+        "type": "number",
+        "unit": "%",
+        "description": "Speed of P-101"
+      },
+      {
+        "name": "P101_Current",
+        "type": "number",
+        "unit": "A",
+        "description": "Motor current of P-101"
+      },
+      {
+        "name": "P101_Fault",
+        "type": "boolean",
+        "description": "P-101 tripped"
+      },
+      {
+        "name": "V101_Open",
+        "type": "boolean",
+        "description": "Valve V-101 open"
+      }
+    ],
+    "x": 640,
+    "y": 120,
+    "wires": [],
+    "z": "ex_hreplay_tab"
+  },
+  {
+    "id": "ex_hreplay_hist",
+    "type": "tessera-history",
+    "name": "HREP1 history",
+    "rows": [
+      {
+        "tag": "HREP1/*",
+        "mode": "change",
+        "deadband": "",
+        "interval": ""
+      }
+    ],
+    "retention": 7,
+    "maxSize": 100,
+    "store": "built-in",
+    "x": 640,
+    "y": 200,
+    "z": "ex_hreplay_tab"
+  },
+  {
+    "id": "ex_hreplay_shifts",
+    "type": "tessera-schedule",
+    "name": "Shifts",
+    "tag": "",
+    "tz": "",
+    "slots": [
+      {
+        "name": "Morning",
+        "days": ["mon", "tue", "wed", "thu", "fri", "sat", "sun"],
+        "start": "06:00",
+        "end": "14:00"
+      },
+      {
+        "name": "Afternoon",
+        "days": ["mon", "tue", "wed", "thu", "fri", "sat", "sun"],
+        "start": "14:00",
+        "end": "22:00"
+      },
+      {
+        "name": "Night",
+        "days": ["mon", "tue", "wed", "thu", "fri", "sat", "sun"],
+        "start": "22:00",
+        "end": "06:00"
+      }
+    ],
+    "exceptions": [],
+    "x": 640,
+    "y": 260,
+    "wires": [[]],
+    "z": "ex_hreplay_tab"
+  },
+  {
+    "id": "ex_hreplay_syn",
+    "type": "tessera-synoptic",
+    "page": "ex_hreplay_page",
+    "order": 0,
+    "col": 0,
+    "row": 0,
+    "width": 7,
+    "height": 4,
+    "region": "main",
+    "label": "Tank farm",
+    "topic": "synoptic",
+    "diagram": {
+      "v": 1,
+      "canvas": {
+        "w": 540,
+        "h": 310,
+        "grid": 10,
+        "theme": "classic"
+      },
+      "items": [
+        {
+          "id": "title",
+          "type": "text",
+          "x": 20,
+          "y": 20,
+          "text": "Tank farm"
+        },
+        {
+          "id": "t101",
+          "type": "symbol",
+          "sym": "core/tank",
+          "x": 20,
+          "y": 40,
+          "w": 80,
+          "h": 120,
+          "bind": {
+            "level": {
+              "tag": "HREP1/T101_Level",
+              "span": [0, 100],
+              "rules": [
+                {
+                  "op": "ge",
+                  "v": 90,
+                  "set": {
+                    "color": "alarm-1",
+                    "blink": true
+                  }
+                },
+                {
+                  "op": "ge",
+                  "v": 75,
+                  "set": {
+                    "color": "alarm-3"
+                  }
+                }
+              ]
+            },
+            "value": {
+              "tag": "HREP1/T101_Level",
+              "fmt": {
+                "dec": 0,
+                "unit": "%"
+              }
+            }
+          }
+        },
+        {
+          "id": "n101",
+          "type": "text",
+          "x": 110,
+          "y": 70,
+          "text": "T-101"
+        },
+        {
+          "id": "p101",
+          "type": "symbol",
+          "sym": "core/pump",
+          "x": 150,
+          "y": 150,
+          "w": 80,
+          "h": 90,
+          "bind": {
+            "running": {
+              "tag": "HREP1/P101_Run"
+            }
+          }
+        },
+        {
+          "id": "v101",
+          "type": "symbol",
+          "sym": "core/valve",
+          "x": 270,
+          "y": 60,
+          "w": 60,
+          "h": 70,
+          "bind": {
+            "open": {
+              "tag": "HREP1/V101_Open"
+            }
+          }
+        },
+        {
+          "id": "t102",
+          "type": "symbol",
+          "sym": "core/tank",
+          "x": 410,
+          "y": 150,
+          "w": 80,
+          "h": 120,
+          "bind": {
+            "level": {
+              "tag": "HREP1/T102_Level",
+              "span": [0, 100],
+              "rules": [
+                {
+                  "op": "lt",
+                  "v": 30,
+                  "set": {
+                    "color": "warn"
+                  }
+                }
+              ]
+            },
+            "value": {
+              "tag": "HREP1/T102_Level",
+              "fmt": {
+                "dec": 0,
+                "unit": "%"
+              }
+            }
+          }
+        },
+        {
+          "id": "n102",
+          "type": "text",
+          "x": 500,
+          "y": 200,
+          "text": "T-102"
+        },
+        {
+          "id": "pi1",
+          "type": "pipe",
+          "kind": "pipe",
+          "pts": [
+            [60, 160],
+            [60, 200],
+            [150, 200]
+          ],
+          "from": ["t101", "out"],
+          "to": ["p101", "in"],
+          "bind": {
+            "flow": {
+              "tag": "HREP1/P101_Run"
+            }
+          }
+        },
+        {
+          "id": "pi2",
+          "type": "pipe",
+          "kind": "pipe",
+          "pts": [
+            [216, 155],
+            [216, 110],
+            [270, 110]
+          ],
+          "from": ["p101", "out"],
+          "to": ["v101", "in"],
+          "bind": {
+            "flow": {
+              "tag": "HREP1/P101_Run"
+            }
+          }
+        },
+        {
+          "id": "pi3",
+          "type": "pipe",
+          "kind": "pipe",
+          "pts": [
+            [330, 110],
+            [450, 110],
+            [450, 150]
+          ],
+          "from": ["v101", "out"],
+          "to": ["t102", "in"],
+          "bind": {
+            "flow": {
+              "tag": "HREP1/V101_Open"
+            }
+          }
+        },
+        {
+          "id": "state",
+          "type": "text",
+          "x": 150,
+          "y": 262,
+          "text": "P-101",
+          "bind": {
+            "text": {
+              "tag": "HREP1/P101_Run",
+              "rules": [
+                {
+                  "op": "eq",
+                  "v": true,
+                  "set": {
+                    "color": "ok",
+                    "text": "P-101 running"
+                  }
+                },
+                {
+                  "set": {
+                    "color": "muted",
+                    "text": "P-101 stopped"
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "flow",
+          "type": "value",
+          "x": 150,
+          "y": 286,
+          "bind": {
+            "value": {
+              "tag": "HREP1/P101_Flow",
+              "fmt": {
+                "dec": 1,
+                "unit": "m³/h"
+              },
+              "rules": [
+                {
+                  "op": "ge",
+                  "v": 13,
+                  "set": {
+                    "color": "warn"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "x": 880,
+    "y": 160,
+    "wires": [[]],
+    "z": "ex_hreplay_tab"
+  },
+  {
+    "id": "ex_hreplay_pump",
+    "type": "tessera-equipment",
+    "page": "ex_hreplay_page",
+    "region": "main",
+    "order": 1,
+    "col": 7,
+    "row": 0,
+    "width": 5,
+    "height": 2,
+    "label": "P-101",
+    "kind": "pump",
+    "prefix": "HREP1/P101",
+    "tags": {
+      "Run": "HREP1/P101_Run",
+      "Speed": "HREP1/P101_Speed",
+      "Current": "HREP1/P101_Current",
+      "Fault": "HREP1/P101_Fault"
+    },
+    "limits": {},
+    "topic": "P-101",
+    "x": 880,
+    "y": 200,
+    "wires": [[]],
+    "z": "ex_hreplay_tab"
+  },
+  {
+    "id": "ex_hreplay_now",
+    "type": "tessera-stat",
+    "page": "ex_hreplay_page",
+    "region": "main",
+    "order": 3,
+    "col": 0,
+    "row": 4,
+    "width": 6,
+    "height": 1,
+    "label": "Level now",
+    "unit": "%",
+    "decimals": 1,
+    "tag": "HREP1/T101_Level",
+    "x": 880,
+    "y": 240,
+    "wires": [],
+    "z": "ex_hreplay_tab"
+  },
+  {
+    "id": "ex_hreplay_over",
+    "type": "tessera-button",
+    "page": "ex_hreplay_page",
+    "region": "main",
+    "order": 4,
+    "col": 6,
+    "row": 4,
+    "width": 6,
+    "height": 1,
+    "label": "Force overflow",
+    "topic": "overflow",
+    "payload": "go",
+    "payloadType": "str",
+    "variant": "outline",
+    "color": "danger",
+    "x": 880,
+    "y": 280,
+    "wires": [["ex_hreplay_sim"]],
+    "z": "ex_hreplay_tab"
+  },
+  {
+    "id": "ex_hreplay_chart",
+    "type": "tessera-chart",
+    "page": "ex_hreplay_page",
+    "region": "main",
+    "order": 2,
+    "col": 7,
+    "row": 2,
+    "width": 5,
+    "height": 2,
+    "label": "Levels",
+    "unit": "%",
+    "tags": ["HREP1/T101_Level", "HREP1/T102_Level"],
+    "range": "1h",
+    "window": 3600,
+    "maxPoints": 2000,
+    "gaps": true,
+    "exportable": true,
+    "x": 880,
+    "y": 320,
+    "wires": [[]],
+    "z": "ex_hreplay_tab"
+  }
+]

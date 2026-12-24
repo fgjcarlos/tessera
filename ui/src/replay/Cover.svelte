@@ -1,11 +1,11 @@
 <script>
   // Over a widget a replay does not play (#306): its value is the current one, so it is not shown.
   import { t } from '../lib/i18n.js';
-  import { REPLAYED } from './engine.js';
+  import { replayed } from './engine.js';
 
   let { w } = $props();
   // a section is a frame, with no value
-  const on = $derived(!REPLAYED.includes(w.type) && w.type !== 'section');
+  const on = $derived(!replayed(w) && w.type !== 'section');
 </script>
 
 {#if on}

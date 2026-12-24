@@ -213,3 +213,68 @@ test('the tags of a diagram: bindings, commands and the parts of an image', asyn
   assert.deepEqual(diagramTags({ items }), ['a', 'b', 'c']);
   assert.deepEqual(diagramTags(null), []);
 });
+
+// ------------------------------------------------------------- the charts
+const trend = async (data, options = {}) => {
+  const { Trend } = await import('../ui/src/replay/trend.js');
+  const h = history(data);
+  let news = 0;
+  const tr = new Trend({
+    fetch: h.get,
+    base: '/t/',
+    tags: Object.keys(data),
+    gaps: true,
+    span: 60 * MIN,
+    end: T0 + 180 * MIN,
+    onchange: () => news++,
+    ...options,
+  });
+  return { tr, ...h, news: () => news };
+};
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const minutes = Array.from({ length: 300 }, (_, i) => [T0 + (i - 120) * MIN, i - 120, 'good']);
+
+test('a chart gets the recorded points of its window, up to the moment, and its exact value there', async () => {
+  const { tr, asked, news } = await trend({ m: minutes });
+  const t = T0 + 30 * MIN + 5000;
+  tr.points(t, {});
+  await wait(20);
+  assert.ok(news() >= 2 && asked.length <= 3, 'the pieces of the window and the next one');
+  const points = tr.points(t, { m: { v: 30.5 } });
+  assert.deepEqual(points[0], [T0 - 29 * MIN, 'm', -29]);
+  assert.deepEqual(points.slice(-2), [
+    [T0 + 30 * MIN, 'm', 30],
+    [t, 'm', 30.5],
+  ]);
+  assert.equal(points.length, 61);
+  assert.deepEqual(tr.points(t, { m: { v: 30, q: 'bad' } }).at(-1), [t, 'm', null]); // a gap
+  const n = asked.length;
+  for (let i = 0; i < 20; i++) tr.points(t + i * 1000, {});
+  await wait(20);
+  assert.equal(asked.length, n, 'nothing is asked for twice');
+  tr.close();
+});
+
+test('a chart never asks for what is after the range, and waits for the thumb to rest', async () => {
+  const { tr, asked } = await trend({ m: minutes });
+  tr.points(T0, {});
+  await wait(20);
+  const n = asked.length;
+  for (const h of [1, 2, 3]) tr.points(T0 + h * 60 * MIN, {});
+  assert.equal(asked.length, n);
+  await wait(260);
+  assert.ok(asked.length > n);
+  assert.ok(asked.every((r) => r.to <= T0 + 180 * MIN));
+  assert.equal(tr.points(T0 + 180 * MIN, {}).at(-1)[2], 179);
+  tr.close();
+});
+
+test('a chart fed by wires is not replayed', async () => {
+  const { replayed } = await load();
+  const chart = (tags) => replayed({ type: 'chart', props: { tags } });
+  assert.deepEqual([chart(['a']), chart([]), chart(undefined)], [true, false, false]);
+  assert.deepEqual(
+    ['synoptic', 'equipment', 'stat'].map((type) => replayed({ type, props: {} })),
+    [true, true, false],
+  );
+});
