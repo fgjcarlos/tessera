@@ -1,0 +1,47 @@
+name: Release report
+
+# Publishes extensions/report (@fgjcarlos/node-red-tessera-report, #315) to npm. It has its own version, apart from Tessera's:
+#   set the version in extensions/report/package.json, merge it to main, then
+#   git tag report-v1.0.0 && git push origin report-v1.0.0
+# Trusted publishing (OIDC), as release.yml. One-time setup, after a first manual publish: npmjs.com → package →
+# Settings → Trusted publishing: GitHub Actions · fgjcarlos/tessera · workflow release-report.yml
+
+on:
+  push:
+    tags: ['report-v*']
+
+permissions:
+  contents: read
+  id-token: write # npm trusted publishing + provenance
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: extensions/report
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+      - name: Trusted publishing needs npm ≥ 11.5
+        run: npm install -g npm@latest
+      - name: Tag must match the package.json version
+        run: |
+          actual=$(node -p "require('./package.json').version")
+          if [ "report-v$actual" != "$GITHUB_REF_NAME" ]; then
+            echo "extensions/report/package.json is $actual but the tag is $GITHUB_REF_NAME"; exit 1
+          fi
+      - name: Install what the tests need (without Tessera, they stand in for it)
+        run: npm install --legacy-peer-deps --no-package-lock
+      - run: npm test
+      - name: Publish to npm (skipped if this version is already there, e.g. the manual first one)
+        run: |
+          name=$(node -p "require('./package.json').name")
+          if npm view "$name@${GITHUB_REF_NAME#report-v}" version >/dev/null 2>&1; then
+            echo "$name@${GITHUB_REF_NAME#report-v} is already on npm, skipping publish"
+          else
+            npm publish --provenance --access public
+          fi

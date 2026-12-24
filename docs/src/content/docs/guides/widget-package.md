@@ -225,6 +225,30 @@ Each manifest is validated and each SVG is **sanitised when the pack is register
 
 A package can add ready-made pages and blocks to the builder with `defineTemplatePack(id, { dir })`: see [Share page templates](/tessera/guides/template-package/).
 
+## Read the history and the look of a dashboard
+
+A node of your package can also be a plain one, with no widget. Two functions give it what it needs from Tessera (0.17 or later):
+
+```js
+const { readHistory, dashboard } = require('@fgjcarlos/node-red-tessera')(RED);
+
+const { tags, before, unknown, reduced } = await readHistory({
+  tags: ['PLC1/Tank1_Level'],
+  from: Date.now() - 3600e3, // ms
+  to: Date.now(),
+  points: 500, // rows per tag at most: 3 to 1000 (the default)
+  before: true, // also the last sample older than `from`
+});
+// tags['PLC1/Tank1_Level'] = [[ts, value, quality], …]
+
+const { title, lang, accent, logo } = dashboard(config.base); // the id of a tessera-base node; without it, the first
+```
+
+- `unknown` lists the tags no [tag history](/tessera/guides/tag-history/) node records; `reduced` and `truncated`, the ones with more samples than the rows you got. `agg` chooses how they are reduced: `minmax`, `avg`, `min` or `max`.
+- `accent` is a `#rrggbb` colour that reads on white. `dashboard()` gives `null` when there is no dashboard.
+
+The [shift report](/tessera/guides/shift-report/) is made this way: [its code](https://github.com/fgjcarlos/tessera/tree/main/extensions/report).
+
 ## Try it and publish it
 
 A package made with `npm create tessera-widget` has `npm run dev`. To try any package in your own Node-RED, copy its folder into the `node_modules` folder of your Node-RED user directory (`~/.node-red`), next to `@fgjcarlos/node-red-tessera`, or `npm install` it there once published. Restart Node-RED: the node appears in the editor palette, and in the builder under its category.
