@@ -7,6 +7,8 @@ const crypto = require('crypto');
 const { seriesCss } = require('./shared/series');
 
 const PRESETS = ['teal', 'blue', 'violet', 'amber'];
+// their accent in the light theme, for paper (#315); a test compares them with ui/src/tokens.css
+const PRESETS_LIGHT = { teal: '#0a6e66', blue: '#1555e2', violet: '#7530ec', amber: '#955104' };
 const MAX_CSS = 50000;
 const MAX_URL = 2000;
 
@@ -98,6 +100,9 @@ function cleanAccent(v) {
   if (/^#[0-9a-f]{3}$/.test(s)) return '#' + [...s.slice(1)].map((c) => c + c).join('');
   return /^#[0-9a-f]{6}$/.test(s) ? s : 'teal';
 }
+
+/** The accent as #rrggbb, legible on white. */
+const paperAccent = (accent) => PRESETS_LIGHT[accent] ?? accentRamp(accent).light.accent;
 
 /** An image URL: relative to the dashboard or http(s). Anything else ('' ) is dropped: no scripts, no data:, no //host. */
 function cleanLogo(v) {
@@ -231,6 +236,7 @@ const withBrandVersion = (html, version) => html.replace('href="brand.css"', `hr
 module.exports = {
   withBrandVersion,
   accentRamp,
+  paperAccent,
   cleanAccent,
   cleanLogo,
   cleanBrand,

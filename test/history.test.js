@@ -1850,3 +1850,39 @@ test('shifts route: the schedules of the flow, newest first, with the clock of t
     await close(n, true);
     assert.deepEqual((await get('/tessera/shifts')).body.schedules, []);
   }));
+
+// ------------------------------------------------------------------ the public API (#315)
+test('readHistory: the rows, the value before and what is not recorded; wrong arguments throw', () =>
+  scene(async (dir) => {
+    const api = require('../nodes/lib/api.js')(fakeRED());
+    const file = dayFile(dir, 'API/a', T0);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    const rows = Array.from({ length: 50 }, (_, i) => [T0 - 60e3 + i * 1000, i, 'good']);
+    fs.writeFileSync(file, rows.map((r) => JSON.stringify(r)).join('\n') + '\n');
+    const n = history({ rows: [{ tag: 'API/*', mode: 'change' }] });
+    const [from, to] = [T0 - 50e3, T0];
+    const r = await api.readHistory({ tags: ['API/a', 'API/a', 'other'], from, to, before: true });
+    assert.deepEqual(r.tags['API/a'], rows.slice(10));
+    assert.deepEqual({ ...r.before }, { 'API/a': rows[9] });
+    assert.deepEqual([r.unknown, r.reduced, r.truncated], [['other'], [], []]);
+    const few = await api.readHistory({ tags: ['API/a'], from, to, points: 5 });
+    assert.ok(few.tags['API/a'].length < 40);
+    assert.deepEqual([few.reduced, few.before], [['API/a'], {}]);
+    for (const bad of [
+      { tags: 'API/a', from, to },
+      { tags: [''], from, to },
+      { tags: [], from: to, to: from },
+      { tags: [], from },
+      { tags: [], from, to, agg: 'sum' },
+    ])
+      await assert.rejects(api.readHistory(bad), TypeError);
+    await close(n);
+  }));
+
+test('dashboard: the title, language, accent and logo of a base; null when there is none', () => {
+  const api = require('../nodes/lib/api.js')(fakeRED());
+  const plain = { title: 'Test', path: 'tessera', lang: '', accent: '#0a6e66', logo: '' };
+  assert.deepEqual(api.dashboard('base'), plain);
+  assert.deepEqual(api.dashboard(), plain); // the first one
+  assert.equal(api.dashboard('nope'), null);
+});

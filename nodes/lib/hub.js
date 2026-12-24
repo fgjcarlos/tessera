@@ -775,6 +775,30 @@ function init(RED) {
   // ------------------------------------------------------- static files
   const mounted = new Set();
   const readEntry = entryReader(path.join(DIST, 'index.html')); // #235, per snapshot like the sw.js route reads the page
+  // The first tessera-history node that records a tag answers for it
+  const historyOf = (name) => [...hub.history.values()].find((e) => e.has(name));
+  // The recorded samples of `names` (all of them recorded) between two times, reduced to `points` rows each, for the
+  // HTTP endpoint and the public API (#315). `truncated` and `reduced` (#306) name the tags with more than the rows given.
+  async function readHistory(names, { from, to, points = HISTORY_MAX_POINTS, agg, before }) {
+    const tags = Object.create(null); // a tag may be called __proto__
+    const first = before ? Object.create(null) : undefined;
+    const truncated = [];
+    const reduced = [];
+    const owners = names.map(historyOf); // before any read: a deploy meanwhile takes a node out of the hub
+    for (const [i, name] of names.entries()) {
+      // one tag at a time: a request never fans out into 50 reads of the same disk
+      const owner = owners[i];
+      const how = agg ?? owner.aggOf?.(name) ?? 'minmax'; // #299: the row's, unless asked
+      const rows = reduceRows(await owner.query(name, from, to, points, how), from, to, points, how);
+      tags[name] = rows;
+      if (rows.truncated) truncated.push(name);
+      if (rows.reduced) reduced.push(name);
+      const last = before && (await owner.last?.(name, from));
+      if (last) first[name] = last;
+    }
+    return { tags, before: first, truncated, reduced };
+  }
+
   function mountStatic(p) {
     if (mounted.has(p)) return;
     mounted.add(p);
@@ -828,24 +852,16 @@ function init(RED) {
         if (q.before !== undefined && q.before !== '1') return fail(400, 'before: 1 or nothing');
         if (q.agg !== undefined && !AGGS.includes(q.agg)) return fail(400, 'agg: minmax, avg, min or max');
         try {
-          // the first node that records a tag answers for it; a tag no node records fails the request before any read
-          const owners = wanted.map((name) => [...hub.history.values()].find((e) => e.has(name)));
-          const unknown = wanted.filter((_, i) => !owners[i]);
+          // a tag no node records fails the request before any read
+          const unknown = wanted.filter((name) => !historyOf(name));
           if (unknown.length) return fail(404, 'tag: not recorded by any history node', { unknown });
-          const tags = Object.create(null); // a tag may be called __proto__
-          const truncated = [];
-          const reduced = []; // #306: the tags with more samples in the range than the rows answered
-          const before = q.before ? Object.create(null) : undefined;
-          for (const [i, name] of wanted.entries()) {
-            // one tag at a time: a request never fans out into 50 reads of the same disk
-            const agg = q.agg ?? owners[i].aggOf?.(name) ?? 'minmax'; // #299: the row's, unless asked
-            const rows = reduceRows(await owners[i].query(name, from, to, points, agg), from, to, points, agg);
-            tags[name] = rows;
-            if (rows.truncated) truncated.push(name);
-            if (rows.reduced) reduced.push(name);
-            const last = before && (await owners[i].last?.(name, from));
-            if (last) before[name] = last;
-          }
+          const { tags, before, truncated, reduced } = await readHistory(wanted, {
+            from,
+            to,
+            points,
+            agg: q.agg,
+            before: !!q.before,
+          });
           res.json({
             tags,
             ...(before && { before }),
@@ -1389,6 +1405,9 @@ function init(RED) {
     hub,
     registered,
     mountStatic,
+    historyOf,
+    readHistory,
+    HISTORY_MAX_POINTS,
     cleanRegions,
     defineWidget,
     defineSymbolPack,

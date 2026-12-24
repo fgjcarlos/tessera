@@ -67,12 +67,15 @@ module.exports = async function globalSetup() {
   fs.symlinkSync(ROOT, path.join(modules, PKG), 'dir');
   // ...and the example extensions. Copied, not linked: it requires the package by name, which
   // Node resolves from the real path of a symlink (the repo has no node_modules/@fgjcarlos).
-  for (const name of ['knob', 'example-templates']) {
+  for (const name of ['knob', 'example-templates', 'report']) {
     const dir = path.join(ROOT, 'extensions', name);
     // without what `npm install` and `npm run dev` leave there
     const filter = (src) => !['node_modules', '.node-red'].includes(path.basename(src));
     fs.cpSync(dir, path.join(modules, require(path.join(dir, 'package.json')).name), { recursive: true, filter });
   }
+
+  // What the report package depends on is installed in the repo (a devDependency)
+  fs.symlinkSync(path.join(ROOT, 'node_modules', 'pdfkit'), path.join(modules, 'pdfkit'), 'dir');
 
   // The generated widget and its example flow, on the demo's dashboard instead of its own
   const scaffold = path.join(modules, '@e2e', 'node-red-tessera-scaffold');
