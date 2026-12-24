@@ -1,0 +1,95 @@
+[
+  {
+    "id": "fgjcarlos-knob_tab",
+    "type": "tab",
+    "label": "Knob"
+  },
+  {
+    "id": "fgjcarlos-knob_base",
+    "type": "tessera-base",
+    "title": "Knob",
+    "path": "tessera",
+    "theme": "dark",
+    "accent": "teal",
+    "nav": "topbar"
+  },
+  {
+    "id": "fgjcarlos-knob_page",
+    "type": "tessera-page",
+    "base": "fgjcarlos-knob_base",
+    "title": "Knob",
+    "path": "fgjcarlos-knob",
+    "order": 90,
+    "layout": "grid"
+  },
+  {
+    "id": "fgjcarlos-knob_help",
+    "type": "comment",
+    "z": "fgjcarlos-knob_tab",
+    "name": "Turn the knob on the dashboard, or inject a value",
+    "info": "Deploy and open `/tessera/#/fgjcarlos-knob`.",
+    "x": 270,
+    "y": 40,
+    "wires": []
+  },
+  {
+    "id": "fgjcarlos-knob_inject",
+    "type": "inject",
+    "z": "fgjcarlos-knob_tab",
+    "name": "50",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": true,
+    "onceDelay": 0.1,
+    "topic": "",
+    "payload": "50",
+    "payloadType": "num",
+    "x": 130,
+    "y": 100,
+    "wires": [["fgjcarlos-knob_widget"]]
+  },
+  {
+    "id": "fgjcarlos-knob_widget",
+    "type": "fgjcarlos-knob",
+    "z": "fgjcarlos-knob_tab",
+    "name": "",
+    "page": "fgjcarlos-knob_page",
+    "order": 0,
+    "col": "",
+    "row": "",
+    "width": 3,
+    "height": 2,
+    "region": "main",
+    "topic": "",
+    "tag": "",
+    "label": "Speed",
+    "uiIcon": "",
+    "unit": "%",
+    "min": 0,
+    "max": 100,
+    "step": 1,
+    "x": 330,
+    "y": 100,
+    "wires": [["fgjcarlos-knob_debug"]]
+  },
+  {
+    "id": "fgjcarlos-knob_debug",
+    "type": "debug",
+    "z": "fgjcarlos-knob_tab",
+    "name": "value set by the operator",
+    "active": true,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "payload",
+    "targetType": "msg",
+    "x": 570,
+    "y": 100,
+    "wires": []
+  }
+]

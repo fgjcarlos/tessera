@@ -122,3 +122,22 @@ test('the package is versioned with the root, ships its own files and stays out 
   for (const f of pkg.files) assert.ok(fs.existsSync(path.join(DIR, f)), f);
   assert.ok(fs.statSync(path.join(DIR, 'bin', 'create-tessera-widget.js')).mode & 0o111, 'the bin is executable');
 });
+
+test('the reference package, extensions/knob (#313), has the layout the command writes, and its test passes', () => {
+  const knob = path.join(ROOT, 'extensions', 'knob');
+  const dir = path.join(tmp, 'reference');
+  const { files, pkg, type } = create(dir, {
+    name: '@fgjcarlos/knob',
+    label: 'Knob',
+    icon: 'dial',
+    category: 'controls',
+  });
+  for (const f of files) assert.ok(fs.existsSync(path.join(knob, f)), f);
+  const json = JSON.parse(fs.readFileSync(path.join(knob, 'package.json'), 'utf8'));
+  assert.equal(json.name, pkg);
+  assert.deepEqual(json['node-red'].nodes, { [type]: 'knob.js' });
+  assert.equal(fs.readFileSync(path.join(knob, 'dev.js'), 'utf8'), fs.readFileSync(path.join(dir, 'dev.js'), 'utf8'));
+  const own = node(knob, '--test');
+  assert.equal(own.status, 0, own.stdout + own.stderr);
+  assert.match(own.stdout, /pass 3/);
+});

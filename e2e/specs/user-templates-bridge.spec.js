@@ -818,7 +818,7 @@ test('an entry of an extension that registers after the builder opened becomes a
   const entry = {
     id: 'late-ext',
     name: 'Late knob',
-    template: doc([item({ type: 'example-knob', props: { label: 'Knob' } })]),
+    template: doc([item({ type: 'fgjcarlos-knob', props: { label: 'Knob' } })]),
   };
   await setLibrary(editor, baseId, JSON.stringify([entry]));
   // the dashboard's first `init` arrives without its extensions; the real one is sent once the builder is open
@@ -842,7 +842,7 @@ test('an entry of an extension that registers after the builder opened becomes a
   await openPages(builder);
   const note = builder.getByRole('dialog', { name: 'Pages' }).getByRole('note');
   await expect(note).toBeVisible();
-  expect(Object.keys(init.ext)).toContain('example-knob');
+  expect(Object.keys(init.ext)).toContain('fgjcarlos-knob');
   page.send(JSON.stringify(init)); // the extension registers; nothing else changes
   await expect(note).toBeHidden();
   await expect(insertInPalette.first()).toBeEnabled();

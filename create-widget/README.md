@@ -22,4 +22,4 @@ npm create tessera-widget@latest @acme/tank -- --label "Tank" --icon cylinder --
 
 `--svelte` writes the browser part in Svelte and TypeScript, built with Vite. Without it, it is plain JavaScript with no build.
 
-The guide: [Write a widget package](https://fgjcarlos.github.io/tessera/guides/widget-package/).
+The guide: [Write a widget package](https://fgjcarlos.github.io/tessera/guides/widget-package/). A published package with this layout: [`@fgjcarlos/node-red-tessera-knob`](https://github.com/fgjcarlos/tessera/tree/main/extensions/knob).

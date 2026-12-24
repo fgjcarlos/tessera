@@ -2,7 +2,7 @@
 // tessera/tags), keeps free text, and `tag` survives deploy and import (the editor keeps only the keys in a
 // node's defaults). Flow: e2e/fixtures/tags-editor.flow.json. The specs deploy from the editor: useFlow puts the
 // shared flow back. The other nodes it opens come from other fixtures that are always loaded: the `e2e_ed_*`
-// widgets (one of each kind) from editor-dialogs.flow.json and `e2e_knob` (the example-knob extension widget) from
+// widgets (one of each kind) from editor-dialogs.flow.json and `e2e_knob` (the fgjcarlos-knob extension widget) from
 // knob.flow.json.
 const { test, expect } = require('@playwright/test');
 const { openTesseraSidebar, useFlow, flows } = require('../helpers');
@@ -99,7 +99,7 @@ test('importing the example in the editor keeps `tag` (and so does the export th
   expect(exported.map((n) => n.tag)).toEqual(expect.arrayContaining(bound));
 });
 
-test('an extension widget (example-knob) has the Tag field too, and keeps `tag` when saved', async ({ page }) => {
+test('an extension widget (fgjcarlos-knob) has the Tag field too, and keeps `tag` when saved', async ({ page }) => {
   await openTesseraSidebar(page);
   await edit(page, 'e2e_knob');
   const tag = page.locator('#dialog-form #node-input-tag');

@@ -31,7 +31,7 @@ npm test
 - The browser part: `src/` if you chose Svelte (`npm run build` writes `client/__name__.js`), or `client/__name__.js` itself.
 - `examples/`: the flows shown in *Import → Examples*. The Flow Library asks for at least one.
 
-The guide has every option: [Write a widget package](https://fgjcarlos.github.io/tessera/guides/widget-package/).
+The guide has every option: [Write a widget package](https://fgjcarlos.github.io/tessera/guides/widget-package/). For a finished package to compare with, see [the knob](https://github.com/fgjcarlos/tessera/tree/main/extensions/knob).
 
 ## Publish
 

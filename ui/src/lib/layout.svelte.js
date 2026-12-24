@@ -1619,7 +1619,7 @@ function onSchedulesApplied(m) {
   scheduleBase.items = items.sort((a, b) => String(a.name).localeCompare(String(b.name)));
   scheduleBase.reply = { n: ++schedulesReplies, created, sent };
   layout.undeployed = true;
-  if (m.deploying) deployingSince = Date.now();
+  answered(m);
   if (hasBlocked(m)) flash(blockedText(m), 20000, true);
   else
     flash(
@@ -1735,10 +1735,12 @@ function onState(m) {
 export const noticeAlert = $state({ text: '' });
 
 /** A notice that clears itself, unless something else replaced it meanwhile. */
+let flashTimer; // of the last one: the same text shown again lasts its whole time
 function flash(text, ms = 4000, alert = false) {
+  clearTimeout(flashTimer);
   layout.notice = text;
   noticeAlert.text = alert ? text : '';
-  setTimeout(() => layout.notice === text && (layout.notice = ''), ms);
+  flashTimer = setTimeout(() => layout.notice === text && (layout.notice = ''), ms);
 }
 
 /** What `blocked` nodes (from an `applied` or restore reply) mean: the editor did not deploy and says which nodes. */
@@ -1756,6 +1758,12 @@ export function blockedText(m) {
 
 // When the editor started a deploy: a confirmation right behind "deploying…" would flash by unread.
 let deployingSince = 0;
+let deployedTimer; // the confirmation, until it shows
+/** The editor answered an apply: a confirmation still waiting is of the deploy before, and would cover this answer. */
+function answered(m) {
+  clearTimeout(deployedTimer);
+  if (m.deploying) deployingSince = Date.now();
+}
 const hasBlocked = (m) => Array.isArray(m.blocked) && m.blocked.length > 0;
 
 /** The editor's answer to a deploy it started: the builder says "Deployed" only here (or says it was not confirmed). */
@@ -1763,7 +1771,8 @@ function onDeployed(m) {
   if (m.ok) {
     layout.undeployed = false;
     const wait = Math.max(0, 1000 - (Date.now() - deployingSince));
-    setTimeout(() => flash(t('Deployed to Node-RED.')), wait);
+    clearTimeout(deployedTimer);
+    deployedTimer = setTimeout(() => flash(t('Deployed to Node-RED.')), wait);
     return;
   }
   layout.undeployed = true;
@@ -1782,7 +1791,7 @@ function onApplied(m) {
   // history are still the user's work. Resetting them here would erase it.
   if (m.rejected || !m.count) {
     // a no-op apply can still deploy the editor's other pending edits (onDeployed says when it did)
-    if (m.deploying) deployingSince = Date.now();
+    answered(m);
     flash(
       m.rejected
         ? t('Node-RED rejected the changes: {reason}. Your changes are kept.', {
@@ -1840,7 +1849,7 @@ function onApplied(m) {
   layout.selected = [];
   hist.reset(layout); // applied changes are undone from the Node-RED editor now
   layout.undeployed = true; // until the editor reports the deploy (onDeployed) or a snapshot of the live dashboard arrives
-  if (m.deploying) deployingSince = Date.now();
+  answered(m);
   if (hasBlocked(m)) flash(blockedText(m), 20000, true);
   else
     flash(

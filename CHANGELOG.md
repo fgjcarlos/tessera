@@ -18,6 +18,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 - **`npm create tessera-widget@latest`** (#95): starts a widget package that already works, in plain JavaScript or in Svelte and TypeScript, with its node, dialog, example flow and test. `npm run dev` opens a Node-RED only for it. The guide [Write a widget package](https://fgjcarlos.github.io/tessera/guides/widget-package/) now covers the whole way, from the first command to *Manage palette*.
 
+- **Knob** (#313): a rotary knob to set a value, as a separate package, `@fgjcarlos/node-red-tessera-knob`. It is also the reference for whoever writes a widget package. See [its README](https://github.com/fgjcarlos/tessera/tree/main/extensions/knob).
+
 ### Changed
 
 - **A dashboard downloads about half of what it did** (the demo, 540 KB → 271 KB). The server now sends its scripts, styles, icons and JSON gzipped: until now they travelled at full size unless a proxy compressed them. Files whose name carries a hash are cached for good and icons for a day, so opening the dashboard again asks the server for almost nothing.
@@ -29,6 +31,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Fixed
 
+- Builder: after two *Apply & deploy* in a row, the confirmation of the first one no longer covers the notice of the second, which said *Deployed* before it was.
 - The names of the symbols in the synoptic editor's library use two lines instead of being cut.
 - The start and end fields of a slot in the builder's schedules no longer stick out of their box, and the list of keyboard shortcuts scrolls when it does not fit in the window.
 
