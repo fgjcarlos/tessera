@@ -1752,3 +1752,101 @@ test('built-in prune: a NaN or missing before deletes nothing (only the size cap
     await builtIn(dir).prune(undefined, () => NaN);
     assert.equal(fs.existsSync(old), true);
   }));
+
+// ================================================================== the value before a range (#306, for the replay)
+const stores = [
+  ['built-in', (dir) => builtIn(dir)],
+  ...(hasSqlite ? [['sqlite', (dir) => store.getHistoryStore('sqlite')({ userDir: dir, maxMB: 500 })]] : []),
+];
+for (const [name, open] of stores)
+  test(`${name} last(): the newest sample older than a time, however long ago, else null`, async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'th-last-'));
+    try {
+      const s = open(dir);
+      const q = (value, ts, quality = 'good') => ({ tag: 'LA/pump', ts, value, quality });
+      await s.write([
+        q(true, T0 - 20 * DAY),
+        q('a', T0 - 1000),
+        q('b', T0 - 1000), // the same ms: the one written last
+        q(false, T0, 'stale'),
+        { tag: 'LA/other', ts: T0 - 1, value: 9, quality: 'good' },
+      ]);
+      assert.deepEqual(await s.last('LA/pump', T0 - DAY), [T0 - 20 * DAY, true, 'good']);
+      assert.deepEqual(await s.last('LA/pump', T0), [T0 - 1000, 'b', 'good']); // strictly before
+      assert.deepEqual(await s.last('LA/pump', T0 + 1), [T0, false, 'stale']);
+      assert.equal(await s.last('LA/pump', T0 - 20 * DAY), null);
+      assert.equal(await s.last('LA/none', T0), null);
+      await assert.rejects(s.last('LA/pump', NaN), TypeError);
+    } finally {
+      if (name === 'sqlite') require('../nodes/lib/history-sqlite.js').closeAll();
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+test('built-in last(): a day cut by a crash falls back to the day before', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'th-last-'));
+  try {
+    const s = builtIn(dir);
+    await s.write([{ tag: 'LC/a', ts: T0 - DAY, value: 7, quality: 'good' }]);
+    fs.writeFileSync(dayFile(dir, 'LC/a', T0), '[17728');
+    assert.deepEqual(await s.last('LC/a', T0 + 1), [T0 - DAY, 7, 'good']);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('history route: before=1 adds the sample before the range, only for the tags that have one', () =>
+  scene(async (dir) => {
+    const n = history({ rows: [{ tag: 'HB/*', mode: 'change' }] });
+    await builtIn(dir).write([
+      { tag: 'HB/pump', ts: T0 - 3 * DAY, value: true, quality: 'good' },
+      { tag: 'HB/pump', ts: T0 - 60e3, value: false, quality: 'good' },
+      { tag: 'HB/new', ts: T0 - 30e3, value: 1, quality: 'good' },
+    ]);
+    const url = `/tessera/history?tag=HB/pump&tag=HB/new&tag=HB/never&${range('', 3600e3)}`;
+    const r = await get(`${url}&before=1`);
+    assert.equal(r.status, 200);
+    assert.deepEqual(r.body.before, { 'HB/pump': [T0 - 3 * DAY, true, 'good'] });
+    assert.deepEqual(r.body.tags['HB/pump'], [[T0 - 60e3, false, 'good']]); // the rows do not change
+    assert.equal('before' in (await get(url)).body, false);
+    for (const bad of ['0', 'x', '']) assert.equal((await get(`${url}&before=${bad}`)).status, 400, bad);
+    await close(n);
+  }));
+
+test('history route: before=1 sees the buffer, and a store without last() still answers', () =>
+  scene(async () => {
+    store.registerHistoryStore('hb-old', () => ({ write() {}, query: async () => [] }));
+    const n = history({ rows: [{ tag: 'HC/a', mode: 'change' }], store: 'hb-old' });
+    const ask = (from) => get(`/tessera/history?tag=HC/a&from=${from}&to=${from + 10}&before=1`);
+    assert.deepEqual((await ask(T0)).body, { tags: { 'HC/a': [] }, before: {} });
+    tag('HC/a', 5); // at T0, waiting for a write
+    assert.deepEqual((await ask(T0 + 1)).body.before, { 'HC/a': [T0, 5, 'good'] });
+    assert.deepEqual((await ask(T0)).body.before, {});
+    await close(n);
+  }));
+
+test('shifts route: the schedules of the flow, newest first, with the clock of the server', () =>
+  scene(async () => {
+    const days = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
+    const slots = [
+      { name: 'Day', days, start: '06:00', end: '18:00' },
+      { name: 'Night', days, start: '18:00', end: '06:00' },
+    ];
+    const n = Object.create(types['tessera-schedule'].prototype);
+    types['tessera-schedule'].call(n, { id: 'hs1', name: 'Line 1', tz: 'UTC', slots });
+    const h = 3600e3;
+    const r = await get('/tessera/shifts');
+    assert.equal(r.status, 200);
+    assert.equal(r.headers['cache-control'], 'no-store');
+    assert.equal(r.body.now, T0);
+    const { id, name, shifts } = r.body.schedules[0];
+    assert.deepEqual([r.body.schedules.length, id, name, shifts.length], [1, 'hs1', 'Line 1', 12]);
+    assert.deepEqual(shifts.slice(0, 2), [
+      { slot: 'Day', from: T0 - 6 * h, to: T0 + 6 * h },
+      { slot: 'Night', from: T0 - 18 * h, to: T0 - 6 * h },
+    ]);
+    mock.timers.tick(6 * h + 2); // the shift changes: the list follows
+    assert.equal((await get('/tessera/shifts')).body.schedules[0].shifts[0].slot, 'Night');
+    await close(n, true);
+    assert.deepEqual((await get('/tessera/shifts')).body.schedules, []);
+  }));

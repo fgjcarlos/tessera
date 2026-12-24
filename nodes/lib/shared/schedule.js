@@ -257,6 +257,36 @@ function segmentAt(sched, t, tz) {
   return { slot, from, to };
 }
 
+// The last slots up to `now`, newest first: [{ slot, from, to }] in ms, the running one included (its `to` is ahead).
+// At most `max`, going back `days` (#306). One pass over the edges of those days: segmentAt for each slot would hold
+// Node-RED for a second with many exceptions. A slot whose start or end is outside the days looked at is left out.
+function recent(sched, now, tz, max = 12, days = 14) {
+  const today = Math.floor(wall(now, tz) / DAY);
+  const [lo, hi] = [today - days, today + HORIZON];
+  // only the exceptions of these days: slotAt looks at each one it is given
+  const near = { ...sched, exceptions: sched.exceptions.filter((e) => occurrences(e, lo - 2, hi + 1).length) };
+  const all = new Set();
+  for (let day = lo; day <= hi; day++) {
+    for (const s of near.slots)
+      if (s.days.includes(weekday(day))) for (const x of span(day, s.start, s.end, tz)) all.add(x);
+    for (const e of near.exceptions)
+      if (occurrences(e, day, day).length) for (const x of span(day, e.start, e.end, tz)) all.add(x);
+  }
+  const out = [];
+  let open = null; // the slot being walked; its start is known only after a change
+  let before; // the slot of the edge before (undefined: none seen)
+  for (const x of [...all].sort((a, b) => a - b)) {
+    const slot = slotAt(near, x, tz);
+    if (before === undefined) before = slotAt(near, x - 1, tz);
+    if (slot === before) continue;
+    if (open) out.push({ ...open, to: x });
+    if (x > now) break;
+    open = slot === null ? null : { slot, from: x };
+    before = slot;
+  }
+  return out.reverse().slice(0, max);
+}
+
 module.exports = {
   DAYS,
   parseHM,
@@ -272,4 +302,5 @@ module.exports = {
   overlaps,
   slotAt,
   segmentAt,
+  recent,
 };

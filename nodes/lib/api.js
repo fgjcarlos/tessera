@@ -52,7 +52,7 @@ module.exports = function api(RED) {
     },
     /**
      * Registers a store for the tag history (#266, `tessera-history`'s Store field). `factory(options)` returns
-     * `{ write(samples), query(tag, from, to, points), prune?(before) }`: the interface is in nodes/lib/history-store.js.
+     * `{ write(samples), query(tag, from, to, points), last?(tag, before), prune?(before) }`: the interface is in nodes/lib/history-store.js.
      * `name`: lowercase letters, digits and dashes; `built-in` is the store that ships with the package.
      */
     registerHistoryStore(name, factory) {

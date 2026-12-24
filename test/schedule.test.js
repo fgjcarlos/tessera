@@ -235,3 +235,31 @@ test('#361: yearly() converts an exception between dated and yearly', () => {
   assert.deepEqual(S.yearly({ from: '12-25', to: '' }, false, 2030), { from: '2030-12-25', to: '' });
   assert.deepEqual(S.yearly({ from: '', to: '' }, true, 2026), { from: '', to: '' });
 });
+
+test('#306: recent() lists the last slots, newest first, as segmentAt sees them', () => {
+  const sched = S.clean({
+    slots: [
+      { name: 'Day', days: ['mon', 'tue', 'wed', 'thu', 'fri'], start: '06:00', end: '18:00' },
+      { name: 'Night', days: ['mon', 'tue', 'wed', 'thu', 'fri'], start: '18:00', end: '06:00' },
+    ],
+    exceptions: [
+      { from: '2026-10-22', name: 'Stop', start: '10:00', end: '12:00' },
+      { from: '2026-10-20', name: '' }, // a holiday
+    ],
+  });
+  const tz = 'Europe/Madrid';
+  const now = Date.parse('2026-10-26T08:00:00+01:00'); // the Monday after the clocks go back
+  const want = [];
+  for (let t = now; want.length < 9;) {
+    const s = S.segmentAt(sched, t, tz);
+    if (s.slot !== null) want.push(s);
+    t = s.from - 1;
+  }
+  assert.deepEqual(S.recent(sched, now, tz, 9), want);
+  assert.ok(want.some((s) => s.slot === 'Stop'));
+  assert.ok(S.recent(sched, now, tz, 99, 3).every((s) => s.from > now - 5 * 864e5));
+  assert.deepEqual(S.recent(S.clean({}), now, tz), []);
+  // a slot that never ends has no edges to replay between
+  const all = S.clean({ slots: [{ name: 'All', days: S.DAYS, start: '00:00', end: '24:00' }] });
+  assert.deepEqual(S.recent(all, now, tz), []);
+});

@@ -254,6 +254,7 @@ function init(RED) {
     tagWatchers: new Map(), // tag name -> Set of judge(name, tag) of the alarm rules on it (#262), called by setTag
     prefixWatchers: new Map(), // tag name prefix -> Set of watcher(name, tag) for every tag that starts with it, those created later too (#266)
     history: new Map(), // tessera-history node id -> { has(tag), query(tag, from, to, points), flush(), prune(), buffered() } (#266)
+    schedules: new Map(), // tessera-schedule node id -> { name, recent() } (#306, GET /<path>/shifts)
     alarmRules: new Map(), // tessera-alarm-rules node id -> { state, ack(which, clientId) } (#262; the alarm list's Source, #264)
     // Coalescing window for the `state` a tag feed produces (#158 S5), per widget. A state change is a few hundred
     // bytes to every browser, so a PLC that polls at 100 ms for hundreds of tags floods them. 100 ms is the poll
@@ -800,6 +801,7 @@ function init(RED) {
       }),
     );
     // Tag history (#267, part 2 of #160): ?tag=…(repeatable)&from=ms&to=ms&points=n → { tags: { name: [[ts, value, quality]] } }.
+    // `before=1` (#306) adds `before`: { name: [ts, value, quality] }, the last sample older than `from` of each tag that has one.
     // Only tags a tessera-history node records are answered: the query goes through that node's store, and a name
     // is never turned into a path here. Open like the dashboard itself (#84 adds the access rules).
     RED.httpNode.get(
@@ -823,6 +825,7 @@ function init(RED) {
         const asked = q.points === undefined ? HISTORY_MAX_POINTS : ms(q.points);
         if (asked !== asked) return fail(400, 'points: a whole number');
         const points = Math.min(HISTORY_MAX_POINTS, Math.max(3, asked)); // the store reduces to 3 rows at the least
+        if (q.before !== undefined && q.before !== '1') return fail(400, 'before: 1 or nothing');
         if (q.agg !== undefined && !AGGS.includes(q.agg)) return fail(400, 'agg: minmax, avg, min or max');
         try {
           // the first node that records a tag answers for it; a tag no node records fails the request before any read
@@ -831,18 +834,31 @@ function init(RED) {
           if (unknown.length) return fail(404, 'tag: not recorded by any history node', { unknown });
           const tags = Object.create(null); // a tag may be called __proto__
           const truncated = [];
+          const before = q.before ? Object.create(null) : undefined;
           for (const [i, name] of wanted.entries()) {
             // one tag at a time: a request never fans out into 50 reads of the same disk
             const agg = q.agg ?? owners[i].aggOf?.(name) ?? 'minmax'; // #299: the row's, unless asked
             const rows = reduceRows(await owners[i].query(name, from, to, points, agg), from, to, points, agg);
             tags[name] = rows;
             if (rows.truncated) truncated.push(name);
+            const last = before && (await owners[i].last?.(name, from));
+            if (last) before[name] = last;
           }
-          res.json({ tags, ...(truncated.length ? { truncated } : {}) });
+          res.json({ tags, ...(before && { before }), ...(truncated.length ? { truncated } : {}) });
         } catch (err) {
           RED.log.warn(`[tessera] history query failed: ${(err && err.message) || err}`);
           fail(500, 'the history could not be read');
         }
+      }),
+    );
+    // The last shifts (#306): { now, schedules: [{ id, name, shifts: [{ slot, from, to }] }] }, newest first, in ms; `to` of the
+    // running one is still to come. `now` is the server's clock: the browser's may be off. Open like the history.
+    RED.httpNode.get(
+      `/${p}/shifts`,
+      own((req, res) => {
+        res.set('Cache-Control', 'no-store');
+        const schedules = [...hub.schedules].map(([id, s]) => ({ id, name: s.name, shifts: s.recent() }));
+        res.json({ now: Date.now(), schedules });
       }),
     );
     // Branding (#93): one same-origin stylesheet; `app.brand` (a hash of it) is in its URL, so a deploy refreshes it.
