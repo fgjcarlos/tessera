@@ -95,6 +95,19 @@ With a **Tag** name (`Plant/Shift`, a full tag name like the ones of [tags](/tes
 - When the node is deleted or disabled, the tag goes **stale** and widgets show *No data*; it is not left with the last shift as if it were still true.
 - The tag belongs to the schedule node: no `tessera-tags` node has to list it, and their stale sweeps never touch it. Leave **Tag** empty for a node that only sends messages; its status still shows the active slot.
 
+## The last shifts over HTTP
+
+`GET /<path>/shifts`, on the dashboard's own path, answers the last slots of every `tessera-schedule` node, for a report or a script. It has the same access as the dashboard.
+
+```json
+{ "now": 1767268800000, "schedules": [
+  { "id": "a1b2c3", "name": "Line 1", "shifts": [
+    { "slot": "Morning", "from": 1767243600000, "to": 1767272400000 },
+    { "slot": "Night", "from": 1767214800000, "to": 1767243600000 } ] } ] }
+```
+
+At most 12 slots of the last 14 days, newest first, in milliseconds. The first one may be running still: its `to` is ahead of `now`, the clock of the server. A planned stop splits the slot it falls in, and holidays are not listed. The times come from the schedule as it is now: after you change it, past slots follow the new one.
+
 ## Edit in the builder
 
 Open the dashboard with **Edit layout** from the *Tessera* sidebar, open the **More** menu of the toolbar and choose **Schedules…** (under *Panels*). The dialog lists every `tessera-schedule` node by name, whichever flow it is in; pick one to edit it. It is global, not per page.

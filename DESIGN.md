@@ -828,3 +828,15 @@ registerHistoryStore('my-store', (options) => ({
    - una sección de `DESIGN.md`;
    - una página de docs, _Tag history_, que cubra los adaptadores y los límites del almacén integrado;
    - un flujo de ejemplo.
+
+## Reproducir un turno (#306)
+
+El diseño y las decisiones están en la issue. No hay mensajes WebSocket nuevos. En el servidor, solo añadidos por HTTP:
+
+- **`GET /<path>/history?…&before=1`** añade `before: { tag: [ts, value, quality] }`, la última muestra anterior a `from`. Un tag
+  que se registra al cambiar no tiene filas mientras no cambia: sin esto, una bomba en marcha desde ayer saldría sin datos.
+  Es `last(tag, before)` del almacén, opcional en los de extensión. El integrado lee el último día con muestras.
+- **`GET /<path>/shifts`**: `{ now, schedules: [{ id, name, shifts: [{ slot, from, to }] }] }`, como mucho 12 tramos de los
+  últimos 14 días. Se calcula en una pasada (`recent` en `schedule.js`) y se guarda hasta que cambia el tramo.
+- **Bloques de 15 minutos**: una petición de 8 h llega reducida (mínimo y máximo por intervalo) y el valor en un instante no es
+  fiable; en bloques de como mucho 1000 muestras por tag llega cada muestra.

@@ -1122,6 +1122,15 @@ module.exports = function (RED) {
         if (rows.truncated) merged.truncated = true;
         return merged;
       },
+      // the newest sample of a tag older than `before`, or null (#306): the store's, or one still in the buffer. A store
+      // that has no last() (an extension's) answers only from the buffer.
+      async last(tag, before) {
+        while (busy) await busy;
+        const mine = buf.filter((s) => s.tag === tag && s.ts < before).at(-1);
+        const row = typeof store.last === 'function' ? await store.last(tag, before) : null;
+        const stored = Array.isArray(row) && Number.isFinite(row[0]) && row[0] < before ? row : null;
+        return mine && !(stored && stored[0] > mine.ts) ? [mine.ts, mine.value, mine.quality] : stored;
+      },
       lastPrune: null,
     };
     hub.history.set(node.id, entry);
@@ -1158,6 +1167,7 @@ module.exports = function (RED) {
     const node = this;
     const tz = typeof config.tz === 'string' ? config.tz.trim() : '';
     const tagName = typeof config.tag === 'string' ? config.tag.trim() : '';
+    let entry = null; // in hub.schedules once the config is valid
     const owner = `schedule:${node.id}`; // not a tags node name: their stale sweeps never touch this tag
     let timer = null;
     // The first messages wait for the flow to start: sent from the constructor, they would reach no node, as the nodes
@@ -1173,6 +1183,7 @@ module.exports = function (RED) {
       clearTimeout(timer);
       clearTimeout(started);
       if (RED.events) RED.events.removeListener('flows:started', release);
+      if (hub.schedules.get(node.id) === entry) hub.schedules.delete(node.id);
       if (removed && tagName) hub.staleAll(owner);
       if (done) done();
     });
@@ -1184,6 +1195,13 @@ module.exports = function (RED) {
     const sched = schedule.clean(config);
     for (const e of sched.errors) node.warn(`[tessera] schedule: ${e}`);
     let current = null; // the segment being shown
+    // #306: the last shifts, for the replay (GET /<path>/shifts). They change only when a slot does.
+    let recent = null;
+    entry = {
+      name: node.name || config.name || tagName,
+      recent: () => (recent ||= schedule.recent(sched, Date.now(), tz)),
+    };
+    hub.schedules.set(node.id, entry);
     const out = (event, s) => ({
       topic: s.slot,
       payload: { event, slot: s.slot, from: schedule.iso(s.from, tz), to: schedule.iso(s.to, tz) },
@@ -1197,6 +1215,7 @@ module.exports = function (RED) {
         if (current && current.slot !== null) msgs.push(out('end', { ...current, to: next.from ?? now }));
         if (next.slot !== null) msgs.push(out('start', next));
         current = next;
+        recent = null;
         if (tagName) hub.setTag(tagName, next.slot, 'good', 0, owner);
         node.status(
           next.slot === null

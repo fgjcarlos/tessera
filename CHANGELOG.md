@@ -5,6 +5,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Added
+
+- **What a tag was worth when a range starts** (#306): `GET /<path>/history` takes `before=1` and also answers the last sample older than `from` of each tag. The built-in and SQLite stores do it; a store of an extension package can add `last(tag, before)`.
+- **The last shifts over HTTP** (#306): `GET /<path>/shifts` lists the last slots of the `tessera-schedule` nodes.
+
 ## [0.16.0] - 2026-12-24
 
 **In your language, lighter, and with something to start from.** The dashboard, the builder and the Node-RED dialogs speak Spanish and Brazilian Portuguese. A dashboard downloads about half of what it did. There are finished pages to copy, and page templates and widgets can be shared as packages.

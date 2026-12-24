@@ -46,6 +46,9 @@ function connect(file, loadSqlite) {
       select: db.prepare(
         'SELECT ts, value, quality FROM samples WHERE tag = ? AND ts BETWEEN ? AND ? ORDER BY ts, rowid',
       ),
+      last: db.prepare(
+        'SELECT ts, value, quality FROM samples WHERE tag = ? AND ts < ? ORDER BY ts DESC, rowid DESC LIMIT 1',
+      ),
     };
     connections_.set(file, entry);
     return entry;
@@ -72,7 +75,7 @@ const decode = (v) => {
 function createSqlite({ userDir, maxMB } = {}, loadSqlite = load) {
   if (typeof userDir !== 'string' || !userDir) throw new Error('the Node-RED userDir is not known');
   const { createReducer } = require('./history-store'); // here, not on top: history-store registers this module lazily
-  const { db, insert, select } = connect(path.resolve(userDir, FILE), loadSqlite);
+  const { db, insert, select, last } = connect(path.resolve(userDir, FILE), loadSqlite);
   const maxBytes = Number(maxMB) > 0 ? Number(maxMB) * 1024 * 1024 : Infinity;
   const pragma = (name) => Object.values(db.prepare(`PRAGMA ${name}`).get())[0];
   // the data in the file: the free pages that deleting made are not counted, so the cap sees a delete at once
@@ -103,6 +106,13 @@ function createSqlite({ userDir, maxMB } = {}, loadSqlite = load) {
       const reducer = createReducer(from, to, points, agg);
       for (const r of select.iterate(tag, from, to)) reducer.add([r.ts, decode(r.value), r.quality]);
       return reducer.result();
+    },
+
+    // The newest sample older than `before` (#306): one step in the index
+    async last(tag, before) {
+      if (!Number.isFinite(before)) throw new TypeError('history: before is a number (ms)');
+      const r = last.get(tag, before);
+      return r ? [r.ts, decode(r.value), r.quality] : null;
     },
 
     // Retention in whole UTC days, like the built-in store (the day of `before` stays whole), then the size cap: the

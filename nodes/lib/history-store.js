@@ -10,6 +10,9 @@
 //                                `points` rows for a numeric tag (see createReducer; `agg` is one of AGGS, #299); a
 //                                non-numeric tag returns its changes (at most STATE_MAX; `rows.truncated = true` says there
 //                                were more). The route reduces what any store returns the same way.
+//   last(tag, before)            optional (#306): -> Promise<[ts, value, quality] | null>, the newest sample older than `before`
+//                                (ms): what the tag was worth when a range starts. Without it a replay has no value for a
+//                                tag until its first sample in the range.
 //   prune(before, beforeOf)      optional: delete what is older than `before` (ms), or, when given, than `beforeOf(tag)`
 //                                for each tag (#299: a row's own Keep; `before` is then the earliest cutoff of all). Called
 //                                when the node starts and every hour; a store with its own retention can leave it out.
@@ -194,6 +197,43 @@ function createBuiltIn({ userDir, maxMB }) {
   const root = path.join(userDir, 'tessera-history');
   const maxBytes = Number(maxMB) > 0 ? Number(maxMB) * 1024 * 1024 : Infinity;
   const ls = (dir) => fs.promises.readdir(dir, { withFileTypes: true }).catch(() => []);
+  // The day files of a tag, oldest first
+  const daysOf = async (dir) =>
+    (await ls(dir))
+      .map((e) => ({ name: e.name, day: e.isFile() ? dayOf(e.name) : NaN }))
+      .filter((f) => f.day === f.day)
+      .sort((a, b) => a.day - b.day);
+  // `take(row)` for each row of a day file, read line by line; a line cut by a crash is skipped
+  async function eachRow(file, take) {
+    const line = (text) => {
+      let r;
+      try {
+        r = JSON.parse(text);
+      } catch {
+        return;
+      }
+      if (Array.isArray(r)) take(r);
+    };
+    // opened first: a day pruned since the listing is skipped, any other error rejects (a stream iterator rejects on
+    // a read error, where readline's could hang on older Node versions)
+    const fh = await fs.promises.open(file).catch((err) => {
+      if (err.code === 'ENOENT') return null;
+      throw err;
+    });
+    if (!fh) return;
+    const stream = fh.createReadStream({ encoding: 'utf8' });
+    try {
+      let rest = '';
+      for await (const chunk of stream) {
+        const lines = (rest + chunk).split('\n');
+        rest = lines.pop();
+        lines.forEach(line);
+      }
+      if (rest) line(rest);
+    } finally {
+      stream.destroy();
+    }
+  }
 
   return {
     // Append only: a day file is never rewritten. Each tag/day group is written on its own: when some fail, the error
@@ -223,43 +263,29 @@ function createBuiltIn({ userDir, maxMB }) {
     async query(tag, from, to, points, agg) {
       if (!Number.isFinite(from) || !Number.isFinite(to)) throw new TypeError('history: from and to are numbers (ms)');
       const dir = path.join(root, tagId(tag));
-      const days = (await ls(dir))
-        .map((e) => [e, dayOf(e.name)])
-        .filter(([e, day]) => e.isFile() && day + DAY > from && day <= to)
-        .map(([e]) => e.name)
-        .sort();
-      // streamed line by line and reduced as it is read: memory does not grow with the days asked for (#267)
+      const days = (await daysOf(dir)).filter((f) => f.day + DAY > from && f.day <= to);
+      // reduced as it is read: memory does not grow with the days asked for (#267)
       const reducer = createReducer(from, to, points, agg);
-      const take = (line) => {
-        try {
-          const r = JSON.parse(line);
-          if (Array.isArray(r) && r[0] >= from && r[0] <= to) reducer.add(r);
-        } catch {
-          // a line cut by a crash: skipped
-        }
-      };
-      for (const name of days) {
-        // opened first: a day pruned since the listing is skipped, any other error rejects (a stream iterator rejects on
-        // a read error, where readline's could hang on older Node versions)
-        const fh = await fs.promises.open(path.join(dir, name)).catch((err) => {
-          if (err.code === 'ENOENT') return null;
-          throw err;
-        });
-        if (!fh) continue;
-        const stream = fh.createReadStream({ encoding: 'utf8' });
-        try {
-          let rest = '';
-          for await (const chunk of stream) {
-            const lines = (rest + chunk).split('\n');
-            rest = lines.pop();
-            lines.forEach(take);
-          }
-          if (rest) take(rest);
-        } finally {
-          stream.destroy();
-        }
-      }
+      for (const { name } of days)
+        await eachRow(path.join(dir, name), (row) => row[0] >= from && row[0] <= to && reducer.add(row));
       return reducer.result();
+    },
+
+    // The newest sample older than `before` (#306). A day file exists only for a day with samples, so this reads one file,
+    // two when `before` is early in its day, however long ago the tag last changed.
+    async last(tag, before) {
+      if (!Number.isFinite(before)) throw new TypeError('history: before is a number (ms)');
+      const dir = path.join(root, tagId(tag));
+      let best = null;
+      for (const { name, day } of (await daysOf(dir)).reverse()) {
+        if (day >= before) continue;
+        // >=: of two samples of one ms, the one written last
+        await eachRow(path.join(dir, name), (row) => {
+          if (row[0] < before && (!best || row[0] >= best[0])) best = row;
+        });
+        if (best) break;
+      }
+      return best;
     },
 
     // Retention (whole days that ended before `before`), then the size cap (the oldest days first, across every tag, but
