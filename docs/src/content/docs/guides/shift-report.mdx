@@ -1,0 +1,86 @@
+---
+title: Shift report as PDF
+description: "The node-red-tessera-report package: a PDF with your figures, the states of the machines, the alarms and the trends of a shift, made when it ends, with no browser open."
+---
+
+When a shift ends, a PDF with what happened in it: for whoever never opens the panel. Node-RED makes it on its own, offline and with no browser open; your flow saves it or sends it.
+
+<img src="/tessera/img/shift-report.jpg" alt="First page of a shift report: title and period, four figures, two state bars, a table of alarms and a trend" width="910" height="1287" loading="lazy" style={{ width: '100%', maxWidth: '34rem', height: 'auto', borderRadius: '0.5rem', border: '1px solid var(--sl-color-gray-5)' }} />
+
+[Open the whole sample](/tessera/shift-report.pdf).
+
+## Install it
+
+It is a package of its own, so Tessera stays small. In the Node-RED editor: _Manage palette → Install →_ `@fgjcarlos/node-red-tessera-report`. It needs Tessera 0.17 or later.
+
+It brings the example **Shift report** (_Import → Examples → @fgjcarlos/node-red-tessera-report_, then open `/tessera/#/shift-report`): a simulated line, three shifts, and a button that makes the report of the last hour.
+
+## The flow
+
+```
+[tessera-schedule]    ──┐
+                        ├──► [collect] ──► [tessera-report] ──► [write file]
+[tessera-alarm-rules] ──┘
+```
+
+1. A [tag history](/tessera/guides/tag-history/) node records the tags. The states and the trends of the report come from it.
+2. A [schedule](/tessera/guides/schedule/) node sends a message when a shift ends, with its name, start and end. It can be wired straight to the report node, which ignores the message of a start.
+3. In the **shift report** node, choose the dashboard and add the tags.
+4. The PDF comes out in `msg.payload`, as a Buffer, and its name in `msg.filename`: `shift-report-2026-12-23-morning.pdf`.
+
+The _collect_ function is only needed to add the summary and the alarms:
+
+```js
+const p = msg.payload;
+if (p.rule) {
+  // a message of the alarm rules: kept
+  const alarms = context.get('alarms') || [];
+  alarms.push(p);
+  context.set('alarms', alarms.slice(-5000));
+  return null;
+}
+if (p.event === 'start') return null;
+p.alarms = context.get('alarms') || [];
+p.summary = [{ label: 'OEE', value: 82.4, unit: '%' }];
+return msg;
+```
+
+## What goes in
+
+| Section | Where it comes from |
+| --- | --- |
+| **Summary** | `msg.payload.summary`: a list of `{ label, value, unit }`, or an object such as `{ OEE: '82 %' }`. Tessera does not calculate the OEE |
+| **States** | The history of the tags in the node. A bar for each one, with the time in each state |
+| **Alarms** | `msg.payload.alarms`: the messages of the [alarm rules](/tessera/guides/alarm-rules/) as they came out, which the node pairs, or your own: `{ text, severity, time, clearTime }`. The ones outside the period are left out |
+| **Trends** | The history of the tags in the node. A line for each one, with its minimum and maximum |
+
+A section without data says so, and a tag that no history node records too.
+
+The names of the values of a state are written in the node, with a colour if you want: `0=Stopped:off, 1=Running:ok, 2=Fault:danger`. The colours are `ok`, `warn`, `danger`, `info` and `off`.
+
+## Ask for any period
+
+Send `from` and `to`, in ISO 8601 or milliseconds, 31 days at most. Without an offset they are in the time zone of the node. A period that has not ended goes up to now.
+
+```js
+msg.payload = { slot: 'Morning', from: '2026-12-23T06:00', to: '2026-12-23T14:00' };
+```
+
+## How it looks
+
+The title, the accent colour and the language are the ones of the dashboard; the node can change the title and the language (English, Spanish or Brazilian Portuguese). The paper is A4 or Letter.
+
+The dashboard's logo is used when it is a **PNG or JPEG** that Node-RED serves from a folder (`httpStatic`). For an SVG, or a logo on another server, write a PNG or JPEG file in **Logo**: the node never downloads anything.
+
+## Save it or send it
+
+- **On disk**: a _write file_ node with the file name taken from `msg.filename`. A path that does not start with `/` is inside the folder Node-RED was started in; in Docker write a whole path in the volume, such as `/data/reports/`.
+- **By e-mail**: `node-red-node-email` attaches `msg.payload` when it is a Buffer, with the name in `msg.filename`.
+
+## Limits
+
+- **If Node-RED is stopped when a shift ends, there is no report** of it. Ask for it with its `from` and `to`.
+- **The history does not record that Node-RED was stopped**: during that time a state keeps the last value recorded before. A **Stale timeout** in the tags node leaves a source that stops as _No data_.
+- **Use the same time zone** in the schedule node and in the report node. Blank is the server's in both.
+- Reading the history takes most of the time. With 12 tags recorded every second for 8 hours, a report took 2 seconds with the built-in store and 1 with [SQLite](/tessera/guides/tag-history/#sqlite-store); Node-RED kept working, held for 0.1 s at most.
+- The letters are Latin, Greek and Cyrillic.

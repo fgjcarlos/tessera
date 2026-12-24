@@ -63,6 +63,7 @@ export default defineConfig({
             { label: 'Tag history', slug: 'guides/tag-history' },
             { label: 'Schedule', slug: 'guides/schedule' },
             { label: 'Replay a shift', slug: 'guides/shift-replay' },
+            { label: 'Shift report as PDF', slug: 'guides/shift-report' },
             { label: 'Users and roles', slug: 'guides/users-and-roles' },
             { label: 'Media library', slug: 'guides/media-library' },
             { label: 'Synoptic editor', slug: 'guides/synoptic-editor' },

@@ -1,0 +1,380 @@
+[
+  {
+    "id": "tessera-report_tab",
+    "type": "tab",
+    "label": "Shift report"
+  },
+  {
+    "id": "tessera-report_base",
+    "type": "tessera-base",
+    "title": "North plant",
+    "path": "tessera",
+    "theme": "dark",
+    "accent": "teal",
+    "nav": "topbar",
+    "gridCols": 12,
+    "rowHeight": 104
+  },
+  {
+    "id": "tessera-report_page",
+    "type": "tessera-page",
+    "base": "tessera-report_base",
+    "title": "Shift report",
+    "path": "shift-report",
+    "order": 91,
+    "layout": "grid"
+  },
+  {
+    "id": "tessera-report_help",
+    "type": "comment",
+    "z": "tessera-report_tab",
+    "name": "Shift report: at the end of each shift, a PDF with the states, alarms and trends is saved to disk",
+    "info": "## What this shows\nWhen a shift ends, **Shift report** makes a PDF and the *write file* node saves it. Nothing else is needed: no internet and no browser open.\n\n| Node | What it is for |\n| --- | --- |\n| **Shifts** | a `tessera-schedule` with three shifts a day; its message at the end of each one has the period |\n| **REP1 history** | records the tags: the states and the trends of the report come from it |\n| **REP1 alarms** | the alarm rules. **collect** keeps their messages in a list |\n| **collect** | adds that list and your figures to the period. Replace the figures with yours: Tessera does not calculate the OEE |\n| **Shift report** | makes the PDF, with the title and the colour of the dashboard |\n| **folder** | where to save it |\n\n## How to try it\nDeploy, open `/tessera/#/shift-report` and let it run for a few minutes. Press **Report of the last hour**: the page shows where the file is.\n\n## Before you use it\n- **Set the folder** in the *folder* node. `tessera-reports/` is inside the folder Node-RED was started in; write a whole path, such as `/data/reports/` in Docker.\n- The list of alarms is in memory: a restart of Node-RED empties it. Use a context store on disk if that matters.\n- Set the same time zone in **Shifts** and in **Shift report**.",
+    "x": 400,
+    "y": 40,
+    "wires": []
+  },
+  {
+    "id": "tessera-report_tick",
+    "type": "inject",
+    "z": "tessera-report_tab",
+    "name": "every 2 s",
+    "props": [],
+    "repeat": "2",
+    "once": true,
+    "onceDelay": "0.5",
+    "topic": "",
+    "x": 140,
+    "y": 100,
+    "wires": [["tessera-report_sim"]]
+  },
+  {
+    "id": "tessera-report_sim",
+    "type": "function",
+    "z": "tessera-report_tab",
+    "name": "simulated line",
+    "func": "// Keys of the tags node REP1: a filling line. Replace it with your driver.\nconst n = (context.get('n') || 0) + 1;\ncontext.set('n', n);\nconst at = n % 180; // a round of 6 minutes\nconst state = at < 120 ? 1 : at < 150 ? 0 : at < 162 ? 2 : 1; // 0 stopped, 1 running, 2 fault\nif (state === 1) {\n  // the units of the shift, for the summary\n  const units = flow.get('units') || { good: 0, rejected: 0 };\n  if (n % 25) units.good += 4;\n  else units.rejected += 1;\n  flow.set('units', units);\n}\nreturn { payload: {\n  Line_State: state,\n  Line_Speed: state === 1 ? Math.round(118 + 6 * Math.sin(n / 7)) : 0,\n  Tank_Temp: +(68 + 9 * Math.sin(n / 40)).toFixed(1),\n} };",
+    "outputs": 1,
+    "x": 340,
+    "y": 100,
+    "wires": [["tessera-report_tags"]]
+  },
+  {
+    "id": "tessera-report_tags",
+    "type": "tessera-tags",
+    "z": "tessera-report_tab",
+    "name": "REP1",
+    "staleTimeout": 10,
+    "deadband": 0,
+    "aliases": [],
+    "tagList": [
+      {
+        "name": "Line_State",
+        "type": "number",
+        "description": "0 stopped, 1 running, 2 fault"
+      },
+      {
+        "name": "Line_Speed",
+        "type": "number",
+        "unit": "u/min",
+        "description": "Speed of the line"
+      },
+      {
+        "name": "Tank_Temp",
+        "type": "number",
+        "unit": "°C",
+        "description": "Temperature of the tank"
+      }
+    ],
+    "x": 560,
+    "y": 100,
+    "wires": []
+  },
+  {
+    "id": "tessera-report_hist",
+    "type": "tessera-history",
+    "z": "tessera-report_tab",
+    "name": "REP1 history",
+    "rows": [
+      {
+        "tag": "REP1/*",
+        "mode": "change",
+        "deadband": "",
+        "interval": ""
+      }
+    ],
+    "retention": 30,
+    "maxSize": 500,
+    "store": "built-in",
+    "x": 760,
+    "y": 100
+  },
+  {
+    "id": "tessera-report_rules",
+    "type": "tessera-alarm-rules",
+    "z": "tessera-report_tab",
+    "name": "REP1 alarms",
+    "topic": "",
+    "persist": "",
+    "rules": [
+      {
+        "tag": "REP1/Line_State",
+        "when": ">",
+        "limit": "1.5",
+        "deadband": "",
+        "onDelay": "",
+        "priority": 1,
+        "text": "The line has a fault"
+      },
+      {
+        "tag": "REP1/Tank_Temp",
+        "when": ">",
+        "limit": "75",
+        "deadband": "2",
+        "onDelay": "",
+        "priority": 3,
+        "text": "The tank is over 75 °C"
+      }
+    ],
+    "x": 150,
+    "y": 200,
+    "wires": [["tessera-report_collect"]]
+  },
+  {
+    "id": "tessera-report_shifts",
+    "type": "tessera-schedule",
+    "z": "tessera-report_tab",
+    "name": "Shifts",
+    "tag": "",
+    "tz": "",
+    "slots": [
+      {
+        "name": "Morning",
+        "days": ["mon", "tue", "wed", "thu", "fri", "sat", "sun"],
+        "start": "06:00",
+        "end": "14:00"
+      },
+      {
+        "name": "Afternoon",
+        "days": ["mon", "tue", "wed", "thu", "fri", "sat", "sun"],
+        "start": "14:00",
+        "end": "22:00"
+      },
+      {
+        "name": "Night",
+        "days": ["mon", "tue", "wed", "thu", "fri", "sat", "sun"],
+        "start": "22:00",
+        "end": "06:00"
+      }
+    ],
+    "exceptions": [],
+    "x": 130,
+    "y": 260,
+    "wires": [["tessera-report_collect"]]
+  },
+  {
+    "id": "tessera-report_now",
+    "type": "tessera-button",
+    "z": "tessera-report_tab",
+    "page": "tessera-report_page",
+    "region": "main",
+    "order": 0,
+    "col": 0,
+    "row": 0,
+    "width": 4,
+    "height": 1,
+    "label": "Report of the last hour",
+    "uiIcon": "file-text",
+    "topic": "",
+    "payload": "now",
+    "payloadType": "str",
+    "variant": "solid",
+    "color": "accent",
+    "x": 170,
+    "y": 320,
+    "wires": [["tessera-report_hour"]]
+  },
+  {
+    "id": "tessera-report_hour",
+    "type": "function",
+    "z": "tessera-report_tab",
+    "name": "the last hour",
+    "func": "// Any period can be asked for: from and to, in ms or ISO 8601\nconst to = Date.now();\nreturn { payload: { slot: 'Last hour', from: to - 3600e3, to } };",
+    "outputs": 1,
+    "x": 380,
+    "y": 320,
+    "wires": [["tessera-report_collect"]]
+  },
+  {
+    "id": "tessera-report_collect",
+    "type": "function",
+    "z": "tessera-report_tab",
+    "name": "collect",
+    "func": "const p = msg.payload;\n// 1. A message of the alarm rules: kept, for a day and a half\nif (p.rule) {\n  const since = Date.now() - 36 * 3600e3;\n  const alarms = (context.get('alarms') || []).filter((a) => a.ts > since);\n  alarms.push(p);\n  context.set('alarms', alarms.slice(-5000));\n  return null;\n}\n// 2. The start of a shift: the units are counted from zero\nif (p.event === 'start') {\n  flow.set('units', { good: 0, rejected: 0 });\n  return null;\n}\n// 3. The end of a shift, or the button: the period, with the alarms and your figures\nconst { good, rejected } = flow.get('units') || { good: 0, rejected: 0 };\nconst all = good + rejected;\np.alarms = context.get('alarms') || [];\np.summary = [\n  { label: 'Good units', value: good },\n  { label: 'Rejected', value: rejected },\n  { label: 'Quality', value: all ? (100 * good) / all : '–', unit: all ? '%' : '' },\n];\nreturn msg;",
+    "outputs": 1,
+    "x": 400,
+    "y": 240,
+    "wires": [["tessera-report_node"]]
+  },
+  {
+    "id": "tessera-report_node",
+    "type": "tessera-report",
+    "z": "tessera-report_tab",
+    "name": "Shift report",
+    "base": "tessera-report_base",
+    "title": "",
+    "states": [
+      {
+        "tag": "REP1/Line_State",
+        "label": "Filling line",
+        "names": "0=Stopped:off, 1=Running:ok, 2=Fault:danger"
+      }
+    ],
+    "trends": [
+      {
+        "tag": "REP1/Line_Speed",
+        "label": "Speed of the line",
+        "unit": "u/min"
+      },
+      {
+        "tag": "REP1/Tank_Temp",
+        "label": "Temperature of the tank",
+        "unit": "°C"
+      }
+    ],
+    "tz": "",
+    "lang": "",
+    "size": "A4",
+    "logo": "",
+    "x": 570,
+    "y": 240,
+    "wires": [["tessera-report_folder"]]
+  },
+  {
+    "id": "tessera-report_folder",
+    "type": "change",
+    "z": "tessera-report_tab",
+    "name": "folder",
+    "rules": [
+      {
+        "t": "set",
+        "p": "filename",
+        "pt": "msg",
+        "to": "\"tessera-reports/\" & filename",
+        "tot": "jsonata"
+      }
+    ],
+    "action": "",
+    "property": "",
+    "from": "",
+    "to": "",
+    "reg": false,
+    "x": 740,
+    "y": 240,
+    "wires": [["tessera-report_file"]]
+  },
+  {
+    "id": "tessera-report_file",
+    "type": "file",
+    "z": "tessera-report_tab",
+    "name": "save it",
+    "filename": "filename",
+    "filenameType": "msg",
+    "appendNewline": false,
+    "createDir": true,
+    "overwriteFile": "true",
+    "encoding": "none",
+    "x": 900,
+    "y": 240,
+    "wires": [["tessera-report_saved"]]
+  },
+  {
+    "id": "tessera-report_saved",
+    "type": "change",
+    "z": "tessera-report_tab",
+    "name": "its name",
+    "rules": [
+      {
+        "t": "set",
+        "p": "payload",
+        "pt": "msg",
+        "to": "filename",
+        "tot": "msg"
+      }
+    ],
+    "action": "",
+    "property": "",
+    "from": "",
+    "to": "",
+    "reg": false,
+    "x": 740,
+    "y": 320,
+    "wires": [["tessera-report_last"]]
+  },
+  {
+    "id": "tessera-report_last",
+    "type": "tessera-text",
+    "z": "tessera-report_tab",
+    "page": "tessera-report_page",
+    "region": "main",
+    "order": 1,
+    "col": 4,
+    "row": 0,
+    "width": 8,
+    "height": 1,
+    "label": "Last report",
+    "format": "{{payload}}",
+    "size": "md",
+    "align": "left",
+    "color": "neutral",
+    "x": 910,
+    "y": 320,
+    "wires": []
+  },
+  {
+    "id": "tessera-report_chart",
+    "type": "tessera-chart",
+    "z": "tessera-report_tab",
+    "page": "tessera-report_page",
+    "region": "main",
+    "order": 2,
+    "col": 0,
+    "row": 1,
+    "width": 7,
+    "height": 3,
+    "label": "Line",
+    "tags": ["REP1/Line_Speed", "REP1/Tank_Temp"],
+    "range": "1h",
+    "window": 3600,
+    "maxPoints": 2000,
+    "gaps": true,
+    "exportable": true,
+    "x": 150,
+    "y": 400,
+    "wires": [[]]
+  },
+  {
+    "id": "tessera-report_alarms",
+    "type": "tessera-alarms",
+    "z": "tessera-report_tab",
+    "page": "tessera-report_page",
+    "region": "main",
+    "order": 3,
+    "col": 7,
+    "row": 1,
+    "width": 5,
+    "height": 3,
+    "label": "Alarms",
+    "topic": "",
+    "source": "tessera-report_rules",
+    "maxHistory": 50,
+    "sort": "severity",
+    "blink": true,
+    "ackable": true,
+    "exportable": true,
+    "emptyText": "No active alarms",
+    "x": 350,
+    "y": 400,
+    "wires": [[]]
+  }
+]

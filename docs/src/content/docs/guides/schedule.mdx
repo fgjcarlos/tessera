@@ -80,6 +80,8 @@ At 14:00 on Monday 14 December 2026 in Madrid, two messages arrive:
 
 The `end` message describes the slot that finished and the `start` one the slot that begins, so they meet at 14:00. `to` is the real end, earlier than planned when an exception cut the slot.
 
+To get a PDF of each shift when it ends, see [Shift report as PDF](/tessera/guides/shift-report/).
+
 ## Restarts
 
 The node holds no state to save: it **calculates** the active slot from the calendar and the clock. When the flow starts (a deploy or a Node-RED restart) it sets the tag and sends `start` of the current slot, with its **real `from`** (06:00, not the time of the restart), so a restart in the middle of the Morning shift tells your flow Morning is on. When no slot is active it sends nothing.

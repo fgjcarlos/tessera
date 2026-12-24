@@ -79,16 +79,22 @@ const PERIOD = { event: 'end', slot: 'Mañana', from: '2026-06-24T06:00:00+02:00
 function textOf(pdf) {
   const objects = new Map();
   const raw = pdf.toString('latin1');
-  for (const m of raw.matchAll(/(\d+) 0 obj\n([\s\S]*?)\nendobj/g)) {
-    let [, id, body] = m;
-    const stream = /stream\r?\n([\s\S]*?)\r?\nendstream/.exec(body);
+  const start = /(\d+) 0 obj\n/g;
+  for (let m; (m = start.exec(raw));) {
+    const end = raw.indexOf('endobj', m.index);
+    const stream = raw.indexOf('stream\n', m.index);
+    let body = raw.slice(start.lastIndex, end);
     let content = '';
-    if (stream) {
-      const bytes = Buffer.from(stream[1], 'latin1');
-      content = body.includes('/FlateDecode') ? inflate(bytes) : stream[1];
-      body = body.slice(0, stream.index);
+    if (stream >= 0 && stream < end) {
+      body = raw.slice(start.lastIndex, stream);
+      // by its length: the data may end in what looks like the end of a line
+      const size = Number(/\/Length (\d+)/.exec(body)[1]);
+      const from = stream + 'stream\n'.length;
+      const bytes = Buffer.from(raw.slice(from, from + size), 'latin1');
+      content = (body.includes('/FlateDecode') ? inflate(bytes) : bytes).toString('latin1');
+      start.lastIndex = from + size;
     }
-    objects.set(id, { body, content });
+    objects.set(m[1], { body, content });
   }
   const maps = {}; // font resource name -> Map(glyph -> text)
   for (const { body } of objects.values())
@@ -119,13 +125,8 @@ function textOf(pdf) {
     return out;
   });
 }
-function inflate(bytes) {
-  try {
-    return zlib.inflateSync(bytes).toString('latin1');
-  } catch {
-    return '';
-  }
-}
+// an image or a font is not text; what holds text must be whole
+const inflate = (bytes) => zlib.inflateSync(bytes);
 
 // ------------------------------------------------------------- the message
 test('the period: what a schedule sends, ms, and a local time of the zone', () => {
@@ -474,4 +475,49 @@ test('a long report goes on several pages and never holds Node-RED for long', as
   assert.ok(pages.every((p, i) => p.includes(`Page ${i + 1} of ${pages.length}`)));
   assert.ok(pages.join('').includes('and 100 more'));
   assert.ok(delay.max / 1e6 < 250, `held for ${(delay.max / 1e6).toFixed(0)} ms`); // ~40 ms on a desktop; CI is slower
+});
+
+// ------------------------------------------------------------- the example
+test('the example: the alarms and the figures go with the period of the shift', async () => {
+  const flow = JSON.parse(fs.readFileSync(path.join(__dirname, '../examples/Shift report.json'), 'utf8'));
+  const ids = new Set(flow.map((n) => n.id));
+  for (const n of flow) for (const to of (n.wires ?? []).flat()) assert.ok(ids.has(to), `${n.id} -> ${to}`);
+  const report = flow.find((n) => n.type === 'tessera-report');
+  const listed = flow
+    .filter((n) => n.type === 'tessera-tags')
+    .flatMap((n) => n.tagList.map((x) => `${n.name}/${x.name}`));
+  for (const r of [...report.states, ...report.trends]) assert.ok(listed.includes(r.tag), r.tag);
+
+  const store = () => {
+    const m = new Map();
+    return { get: (k) => m.get(k), set: (k, v) => m.set(k, v) };
+  };
+  const shared = store();
+  const make = (name) => {
+    const run = new Function('msg', 'context', 'flow', flow.find((n) => n.name === name).func);
+    const own = store();
+    return (payload) => run({ payload }, own, shared);
+  };
+  const [line, collect] = [make('simulated line'), make('collect')];
+  const now = Date.now();
+  const rule = { rule: 'r', text: 'High', priority: 1 };
+  assert.equal(collect({ event: 'start', slot: 'Morning' }), null);
+  assert.equal(collect({ ...rule, state: 'raised', ts: now - 6e4 }), null);
+  assert.equal(collect({ ...rule, state: 'cleared', ts: now - 3e4 }), null);
+  for (let i = 0; i < 180; i++)
+    assert.deepEqual(
+      Object.keys(line().payload),
+      listed.map((t) => t.split('/')[1]),
+    );
+  const msg = collect({ event: 'end', slot: 'Morning', from: now - 36e5, to: now });
+  const asked = data.requestOf(msg.payload, { now });
+  assert.deepEqual(asked.alarms, [{ from: now - 6e4, to: now - 3e4, priority: 1, text: 'High' }]);
+  assert.deepEqual(
+    asked.summary.map((s) => [s.label, typeof s.value]),
+    [
+      ['Good units', 'number'],
+      ['Rejected', 'number'],
+      ['Quality', 'number'],
+    ],
+  );
 });

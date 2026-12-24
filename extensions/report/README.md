@@ -6,6 +6,10 @@ A Node-RED node that makes a **shift report as a PDF**, for [Tessera](https://gi
 [tessera-schedule] ──► [tessera-report] ──► [write file], e-mail…
 ```
 
+![First page of a shift report: figures, states, alarms and trends](https://fgjcarlos.github.io/tessera/img/shift-report.jpg)
+
+[The whole sample](https://fgjcarlos.github.io/tessera/shift-report.pdf) · [The guide](https://fgjcarlos.github.io/tessera/guides/shift-report/)
+
 ## Install
 
 In the Node-RED editor, _Manage palette_ → _Install_ → `@fgjcarlos/node-red-tessera-report`. It needs Tessera 0.17 or later.
@@ -15,6 +19,8 @@ In the Node-RED editor, _Manage palette_ → _Install_ → `@fgjcarlos/node-red-
 1. Record the tags you want in the report with a **tag history** node.
 2. In the **shift report** node choose the dashboard, whose title, colour and language it takes, and add the tags: _states_ are drawn as a bar, _trends_ as a line.
 3. Wire a **schedule** node to it. When a shift ends, out comes the PDF in `msg.payload` (a Buffer) and its name in `msg.filename`.
+
+The example **Shift report** (_Import → Examples_) has the whole flow, with simulated data: shift, report, save to disk.
 
 To make one by hand, send the period:
 
