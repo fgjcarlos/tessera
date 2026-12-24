@@ -574,7 +574,9 @@
   }
   /* Tablet and Phone: text options ("Desktop grid", "16 columns") plus the arrow need more than a number */
   .dev-select {
-    width: 132px;
+    width: auto; /* as wide as its longest option, in any language */
+    min-width: 132px;
+    max-width: 100%;
   }
   .check {
     display: flex;

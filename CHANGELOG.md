@@ -5,26 +5,30 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-24
+
+**In your language, lighter, and with something to start from.** The dashboard, the builder and the Node-RED dialogs speak Spanish and Brazilian Portuguese. A dashboard downloads about half of what it did. There are finished pages to copy, and page templates and widgets can be shared as packages.
+
+**Before you upgrade:** nothing to do. **A browser in Spanish or Portuguese shows the dashboard in that language from now on**: set *Language* to English in the `tessera-base` node to keep it as it was. Reload the Node-RED editor tabs that were open.
+
+The WebSocket carries the same messages, now compressed from 1 KB, and `init` has one more field, `app.lang`; `catalog.json` changes are additive (schema 1).
+
 ### Added
 
 - **The dashboard in Spanish and Brazilian Portuguese** (#98): its own texts, validation errors and screen reader names, with numbers and dates to match. Each browser gets its language; **Language** in the `tessera-base` node or in *Dashboard settings → Appearance* fixes one for every screen. A browser in English downloads no translation. **A browser in Spanish or Portuguese changes language with this version**: set *Language* to English to keep it as it was. The texts of your flow are never translated. See [Language](https://fgjcarlos.github.io/tessera/concepts/language/).
   - `init` carries `app.lang` and `catalog.json` lists `lang` and `languages` (additive, schema 1). The builder ↔ editor bridge is now version 39: an editor tab open before the upgrade asks to reload.
 - **The visual builder and the synoptic editor in Spanish and Brazilian Portuguese** (#98): palettes, inspectors, dialogs, menus and errors. The search finds a widget or a symbol by its name in your language or in English, with or without accents.
 - **The Node-RED dialogs in Spanish and Brazilian Portuguese** (#98): the settings and the help of every node, the *Tessera* sidebar, the audit log and the panel doctor follow the language of the Node-RED editor.
-
 - **Template gallery** (#311): finished pages to start from, with a button that copies the flow to paste in Node-RED. Five new ones, *Machine*, *Tank*, *Alarm center*, *Shift report* and *Order form*, next to the three complete apps. They are also in *Import → Examples*, in `08 Templates`. See [Template gallery](https://fgjcarlos.github.io/tessera/templates/).
-
 - **Template packages** (#312): page templates and blocks can be published as a Node-RED module. Once installed, they are in the builder's palette, with their screenshot; if one needs a widget package that is missing, it says which. Packages register them with `defineTemplatePack(id, { dir })`. See [Share page templates](https://fgjcarlos.github.io/tessera/guides/template-package/).
-
 - **`npm create tessera-widget@latest`** (#95): starts a widget package that already works, in plain JavaScript or in Svelte and TypeScript, with its node, dialog, example flow and test. `npm run dev` opens a Node-RED only for it. The guide [Write a widget package](https://fgjcarlos.github.io/tessera/guides/widget-package/) now covers the whole way, from the first command to *Manage palette*.
-
 - **Knob** (#313): a rotary knob to set a value, as a separate package, `@fgjcarlos/node-red-tessera-knob`. It is also the reference for whoever writes a widget package. See [its README](https://github.com/fgjcarlos/tessera/tree/main/extensions/knob).
 
 ### Changed
 
 - **A dashboard downloads about half of what it did** (the demo, 540 KB → 271 KB). The server now sends its scripts, styles, icons and JSON gzipped: until now they travelled at full size unless a proxy compressed them. Files whose name carries a hash are cached for good and icons for a day, so opening the dashboard again asks the server for almost nothing.
 - **Pages with many charts open with about a quarter of the data** (#431): the live connection compresses messages of 1 KB or more, such as what a page gets when it opens (274 → 74 KB with 3 full charts per page). Live values are sent as before. `tessera: { compress: false }` in `settings.js` turns it off. See [Compression](https://fgjcarlos.github.io/tessera/getting-started/#compression).
-- The fixed part of a dashboard, what every page downloads before its widgets, is 11 % smaller (49.8 → 44.2 KB). Notifications, the styles of synoptics and equipment and the builder's animation are now fetched only where they are used.
+- The fixed part of a dashboard, what every page downloads before its widgets, is 11 % smaller (49.8 → 44.3 KB). Notifications, the styles of synoptics and equipment and the builder's animation are now fetched only where they are used.
 - When the CSV export of the alarm list fails, its button looks and reads as in the other widgets.
 - The builder's dialog that confirms a delete keeps the keyboard inside it and, when it closes, gives the focus back to where it was, like the other dialogs.
 - The date of an alarm from another day uses the browser's month names; it was always in English.
@@ -510,7 +514,8 @@ First public preview.
 - Documentation site with live component demos.
 - Example flow (Import → Examples) with a simulated plant.
 
-[Unreleased]: https://github.com/fgjcarlos/tessera/compare/v0.15.0...HEAD
+[Unreleased]: https://github.com/fgjcarlos/tessera/compare/v0.16.0...HEAD
+[0.16.0]: https://github.com/fgjcarlos/tessera/compare/v0.15.0...v0.16.0
 [0.15.0]: https://github.com/fgjcarlos/tessera/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/fgjcarlos/tessera/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/fgjcarlos/tessera/compare/v0.12.0...v0.13.0
