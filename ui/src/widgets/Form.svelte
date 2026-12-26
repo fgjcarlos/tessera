@@ -21,6 +21,7 @@
   let errors = $state({});
   let tried = $state(false); // after a submit attempt, errors update while typing
   let sent = $state(false);
+  let reveal = $state({}); // password fields shown as text
   let flash;
 
   $effect(() => {
@@ -58,6 +59,9 @@
       values = initialValues(fields, null);
       dirty = true; // keep the defaults even if the server holds a pre-fill
     }
+    // a sent password does not stay on the screen
+    for (const f of fields) if (f.type === 'password') values[f.key] = '';
+    reveal = {};
     sent = true;
     clearTimeout(flash);
     flash = setTimeout(() => (sent = false), 1400);
@@ -68,6 +72,7 @@
     dirty = false;
     errors = {};
     tried = false;
+    reveal = {};
   }
 
   const text = (v) => (v === null || v === undefined ? '' : String(v));
@@ -139,7 +144,9 @@
             {:else}
               <input
                 {id}
-                type={f.type === 'date' ? 'date' : 'text'}
+                type={f.type === 'date' || (f.type === 'password' && !reveal[f.key]) ? f.type : 'text'}
+                autocomplete={f.type === 'password' ? 'off' : undefined}
+                spellcheck={f.type === 'password' ? false : undefined}
                 inputmode={f.type === 'number' ? 'decimal' : undefined}
                 class:num={f.type === 'number'}
                 value={text(values[f.key])}
@@ -155,6 +162,19 @@
                   set(f, e.currentTarget.value);
                 }}
               />
+              {#if f.type === 'password'}
+                <button
+                  type="button"
+                  class="eye"
+                  onmousedown={(e) => e.preventDefault()}
+                  onclick={() => (reveal[f.key] = !reveal[f.key])}
+                  disabled={p.disabled}
+                  aria-label={t(reveal[f.key] ? 'Hide' : 'Show')}
+                  aria-controls={id}
+                >
+                  <Icon name={reveal[f.key] ? 'eye-off' : 'eye'} size={15} />
+                </button>
+              {/if}
             {/if}
           </FieldBox>
           {#if err}
@@ -276,6 +296,23 @@
   }
   input.num {
     font-variant-numeric: tabular-nums;
+  }
+  .eye {
+    display: grid;
+    flex-shrink: 0;
+    place-items: center;
+    width: 34px;
+    height: 100%;
+    border-radius: 0 var(--r-9) var(--r-9) 0;
+    color: var(--muted);
+  }
+  .eye:hover:not(:disabled) {
+    color: var(--fg);
+    background: var(--surface-3);
+  }
+  .eye:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
   }
   input[type='date'] {
     color-scheme: inherit;

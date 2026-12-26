@@ -53,11 +53,12 @@
   <h3>Salidas</h3>
   <dl class="message-properties">
     <dt>payload <span class="property-type">object</span></dt>
-    <dd>Al pulsar <b>Enviar</b>, una propiedad por campo: un número (o <code>null</code>) en los campos numéricos, un texto en los de texto, el valor de la opción en las listas, <code>true</code>/<code>false</code> en los interruptores y <code>"YYYY-MM-DD"</code> (o <code>null</code>) en las fechas.</dd>
+    <dd>Al pulsar <b>Enviar</b>, una propiedad por campo: un número (o <code>null</code>) en los campos numéricos, un texto en los de texto y contraseña, el valor de la opción en las listas, <code>true</code>/<code>false</code> en los interruptores y <code>"YYYY-MM-DD"</code> (o <code>null</code>) en las fechas.</dd>
     <dt>_client <span class="property-type">object</span></dt><dd><code>{ id }</code> del navegador.</dd>
   </dl>
   <h3>Detalles</h3>
-  <p>Campos: la <b>clave</b> es la propiedad en <code>msg.payload</code>; los tipos son texto, número (mín., máx.), lista (opciones separadas por comas), interruptor y fecha. Los campos obligatorios y los intervalos se comprueban en el navegador, con el error debajo del campo, y otra vez en el servidor. Lo que alguien escribe queda en su navegador hasta que lo envía; <b>Cancelar</b> vuelve a los últimos valores que envió el flujo.</p>
+  <p>Campos: la <b>clave</b> es la propiedad en <code>msg.payload</code>; los tipos son texto, número (mín., máx.), lista (opciones separadas por comas), interruptor, fecha y contraseña. Los campos obligatorios y los intervalos se comprueban en el navegador, con el error debajo del campo, y otra vez en el servidor. Lo que alguien escribe queda en su navegador hasta que lo envía; <b>Cancelar</b> vuelve a los últimos valores que envió el flujo.</p>
+  <p>Los campos de <b>contraseña</b> ocultan lo que se escribe, con un botón para mostrarlo, y quedan vacíos después de enviar. El valor va solo al flujo: no se guarda ni se muestra en otros navegadores, y <code>msg.payload</code> no rellena el campo.</p>
 </script>
 
 <script type="text/html" data-help-name="tessera-file-input">

@@ -5,7 +5,7 @@
 const tessera = require('./lib/hub');
 
 const { normalizeOptions, sameValue } = require('./lib/shared/options');
-const { isSet, cleanFields, validateForm } = require('./lib/shared/form');
+const { isSet, cleanFields, validateForm, withoutPasswords } = require('./lib/shared/form');
 const { configOf } = require('./lib/upload');
 
 // Date / time picker: same rules as ui/src/lib/datetime.js (test/datetime.test.js compares both).
@@ -181,6 +181,11 @@ module.exports = function (RED) {
 
   // Form: several fields sent together as one object. Values a browser types
   // are its own until submitted; msg.payload pre-fills (and is stored).
+  // A password is never stored or sent to a browser: a pre-fill kept from when the field had another type goes too.
+  const forgetPasswords = (w) => {
+    const value = withoutPasswords(w.def.props.fields, w.state.value);
+    if (value !== w.state.value) w.setState({ value: Object.keys(value).length ? value : null });
+  };
   defineWidget('tessera-form', {
     props: (c) => ({
       label: c.label || 'Form',
@@ -191,17 +196,16 @@ module.exports = function (RED) {
       resetOnSubmit: c.resetOnSubmit === true,
     }),
     initial: () => ({ value: null }),
+    setup: forgetPasswords,
+    // Cleaned before it is stored or sent: the default of a password field must not reach a browser.
+    cleanUi: ({ fields, ...ui }) => (Array.isArray(fields) ? { ...ui, fields: cleanFields(fields) } : ui),
     message(msg, w) {
-      if (msg.ui && Array.isArray(msg.ui.fields)) {
-        const fields = cleanFields(msg.ui.fields);
-        if (!(msg._client && msg._client.id)) w.def.props.fields = fields;
-        hub.deliver(msg, { t: 'props', id: w.node.id, props: { fields } });
-      }
+      if (msg.ui && Array.isArray(msg.ui.fields)) forgetPasswords(w);
     },
     input(msg, w) {
       // An object pre-fills the fields it names; null or {} resets them to their defaults.
       const v = msg.payload;
-      const keys = new Set(w.def.props.fields.map((f) => f.key));
+      const keys = new Set(w.def.props.fields.filter((f) => f.type !== 'password').map((f) => f.key));
       const value =
         v && typeof v === 'object' && !Array.isArray(v)
           ? Object.fromEntries(Object.entries(v).filter(([k]) => keys.has(k)))

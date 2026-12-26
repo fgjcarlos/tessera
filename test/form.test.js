@@ -40,6 +40,24 @@ test('cleanFields: defaults, types and options match on both sides', async () =>
   assert.deepEqual(ui.cleanFields(a), a, 'cleaning twice changes nothing (builder previews)');
 });
 
+test('password: no default and no pre-fill, the value is kept as typed, and it can be taken out of a set of values', async () => {
+  const ui = await load();
+  const raw = [
+    { key: 'user', type: 'text' },
+    { key: 'pin', type: 'password', required: true, value: 'hunter2' },
+  ];
+  const fields = ui.cleanFields(raw);
+  assert.deepEqual(fields, server.cleanFields(raw));
+  assert.deepEqual([fields[1].type, fields[1].value], ['password', '']);
+  assert.deepEqual(ui.initialValues(fields, { user: 'ana', pin: 'hunter2' }), { user: 'ana', pin: '' });
+  assert.deepEqual(ui.validateForm(fields, { user: '', pin: '' }).errors, { pin: 'Required' });
+  assert.equal(ui.validateForm(fields, { pin: ' a b ' }).value.pin, ' a b ', 'spaces are part of a password');
+  assert.deepEqual(ui.withoutPasswords(fields, { user: 'ana', pin: 'x' }), { user: 'ana' });
+  const same = { user: 'ana' };
+  assert.equal(ui.withoutPasswords(fields, same), same);
+  assert.equal(ui.withoutPasswords(fields, null), null);
+});
+
 test('validateForm: same verdicts in the browser and on the server', async () => {
   const ui = await load();
   const fields = ui.cleanFields(FIELDS);

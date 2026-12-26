@@ -6,7 +6,7 @@ sidebar: { order: 19 }
 
 import Demo from '../../../components/Demo.svelte';
 
-Several fields that go together, sent as **one** message when someone presses **Submit**: `msg.payload = { recipe: 'R2', size: 800, … }`. Fields can be text, number, select, toggle or date, with a label, a default and **required**; numbers can have a range. Values are checked before sending, with the error under each field, and again on the server: an invalid form is never sent.
+Several fields that go together, sent as **one** message when someone presses **Submit**: `msg.payload = { recipe: 'R2', size: 800, … }`. Fields can be text, number, select, toggle, date or password, with a label, a default and **required**; numbers can have a range. Values are checked before sending, with the error under each field, and again on the server: an invalid form is never sent.
 
 Try **Start batch** with the size empty, or `9000`:
 
@@ -32,21 +32,29 @@ Each field:
 |---|---|---|
 | `key` | string | Property name in `msg.payload` (required, unique) |
 | `label` | string | Label above the field (defaults to the key) |
-| `type` | `text` · `number` · `select` · `toggle` · `date` | Kind of field |
+| `type` | `text` · `number` · `select` · `toggle` · `date` · `password` | Kind of field |
 | `required` | boolean | Empty is an error (not for toggles) |
-| `value` | | Default value: a number, text, an option's value, `true`/`false` or `YYYY-MM-DD` |
+| `value` | | Default value: a number, text, an option's value, `true`/`false` or `YYYY-MM-DD`. Not for passwords |
 | `options` | array or string | Select: `['R1', 'R2']`, `[{ label: 'Low', value: 1, type: 'num' }]` or `"R1, R2"` |
 | `min`, `max` | number | Number: limits |
 | `placeholder` | string | Hint shown when empty |
 
 A number field accepts decimal numbers only: an optional sign, a decimal point and an exponent (`-1.5`, `2e3`). A comma is a decimal point and turns into one as it is typed, so `1,000` shows `1.000` and is 1; type a thousand as `1000`. Hexadecimal or binary (`0x10`, `0b11`), more than one separator (`1,000,000`) and spaces inside the number are *Not a number*. Editable table cells follow the same rule.
 
-The form fills its tile and scrolls if the fields don't fit; on wide tiles the fields flow into columns. **Enter** in a text or number field submits.
+A **password** field hides what is typed, with a button to show it, and is empty again after sending:
+
+<Demo client:only="svelte" type="form" width={620} height={2} props={{ label: 'Change a setpoint', icon: 'lock', submitLabel: 'Apply', cancelLabel: 'Cancel', fields: [{ key: 'setpoint', label: 'Setpoint (°C)', type: 'number', required: true, min: 0, max: 90 }, { key: 'pin', label: 'Supervisor PIN', type: 'password', required: true }] }} />
+
+:::note[Passwords]
+The value of a password field goes to the flow only: it isn't stored, shown to other browsers or replayed when a page opens. It has no default, and `msg.payload` doesn't fill it. Check it in your flow, or in a system behind it: Tessera doesn't know what the right password is. As on any page, it travels in clear text unless Node-RED uses HTTPS. To know **who** is using the dashboard, see [Users and roles](/tessera/guides/users-and-roles/).
+:::
+
+The form fills its tile and scrolls if the fields don't fit; on wide tiles the fields flow into columns. **Enter** in a text, number or password field submits.
 
 ## Input
 
 ```js
-msg.payload = { recipe: 'R2', size: 800 };   // pre-fill these fields (others keep their value)
+msg.payload = { recipe: 'R2', size: 800 };   // pre-fill these fields (others keep their value; not passwords)
 msg.payload = null;                          // back to every field's default
 msg.ui = { fields: [ … ] };                  // replace the fields
 msg.ui = { disabled: true };

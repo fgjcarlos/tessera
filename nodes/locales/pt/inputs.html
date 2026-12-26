@@ -53,11 +53,12 @@
   <h3>Saídas</h3>
   <dl class="message-properties">
     <dt>payload <span class="property-type">object</span></dt>
-    <dd>Ao clicar em <b>Enviar</b>, uma propriedade por campo: um número (ou <code>null</code>) nos campos numéricos, um texto nos de texto, o valor da opção nas listas, <code>true</code>/<code>false</code> nos interruptores e <code>"YYYY-MM-DD"</code> (ou <code>null</code>) nas datas.</dd>
+    <dd>Ao clicar em <b>Enviar</b>, uma propriedade por campo: um número (ou <code>null</code>) nos campos numéricos, um texto nos de texto e senha, o valor da opção nas listas, <code>true</code>/<code>false</code> nos interruptores e <code>"YYYY-MM-DD"</code> (ou <code>null</code>) nas datas.</dd>
     <dt>_client <span class="property-type">object</span></dt><dd><code>{ id }</code> do navegador.</dd>
   </dl>
   <h3>Detalhes</h3>
-  <p>Campos: a <b>chave</b> é a propriedade em <code>msg.payload</code>; os tipos são texto, número (mín., máx.), lista (opções separadas por vírgulas), interruptor e data. Os campos obrigatórios e os intervalos são verificados no navegador, com o erro abaixo do campo, e de novo no servidor. O que alguém digita fica no seu navegador até enviar; <b>Cancelar</b> volta aos últimos valores enviados pelo fluxo.</p>
+  <p>Campos: a <b>chave</b> é a propriedade em <code>msg.payload</code>; os tipos são texto, número (mín., máx.), lista (opções separadas por vírgulas), interruptor, data e senha. Os campos obrigatórios e os intervalos são verificados no navegador, com o erro abaixo do campo, e de novo no servidor. O que alguém digita fica no seu navegador até enviar; <b>Cancelar</b> volta aos últimos valores enviados pelo fluxo.</p>
+  <p>Os campos de <b>senha</b> ocultam o que é digitado, com um botão para mostrar, e ficam vazios depois do envio. O valor vai só para o fluxo: não é armazenado nem mostrado em outros navegadores, e <code>msg.payload</code> não preenche o campo.</p>
 </script>
 
 <script type="text/html" data-help-name="tessera-file-input">

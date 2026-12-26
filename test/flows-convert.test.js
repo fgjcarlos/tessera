@@ -1269,7 +1269,7 @@ test('S2 dropdown: a non-empty initial payload is reported', () => {
 // --- T2: ui-form ---
 const formField = (o) => ({ key: 'k', label: 'K', type: 'text', required: false, rows: null, ...o });
 
-test('S2 form: field types map (text/multiline/email/password→text, number, checkbox/switch→toggle, date)', () => {
+test('S2 form: field types map (text/multiline/email→text, password, number, checkbox/switch→toggle, date)', () => {
   const c = conv({
     id: 'f1',
     type: 'ui-form',
@@ -1300,7 +1300,7 @@ test('S2 form: field types map (text/multiline/email/password→text, number, ch
       ['a', 'text', true],
       ['b', 'text', false],
       ['c', 'text', false],
-      ['d', 'text', false],
+      ['d', 'password', false],
       ['e', 'number', false],
       ['f', 'toggle', false],
       ['g', 'toggle', false],
@@ -1320,10 +1320,7 @@ test('S2 form: field types map (text/multiline/email/password→text, number, ch
     l.some((w) => /email/.test(w) && /\bc\b/.test(w)),
     l.join('|'),
   );
-  assert.ok(
-    l.some((w) => /password/.test(w) && /\bd\b/.test(w)),
-    l.join('|'),
-  );
+  assert.ok(!l.some((w) => /password/.test(w)), l.join('|'));
 });
 
 test('S2 form: absent submit/cancel/resetOnSubmit use the upstream defaults', () => {
@@ -2868,7 +2865,7 @@ const noGrid1 = (n) => {
   }
 };
 
-test('S3 form: options are keyed by `value` (not `key`); text/multiline/email/password → text, number, checkbox/switch → toggle, date', () => {
+test('S3 form: options are keyed by `value` (not `key`); text/multiline/email → text, password, number, checkbox/switch → toggle, date', () => {
   const c = conv1({
     id: 'fm',
     type: 'ui_form',
@@ -2896,7 +2893,7 @@ test('S3 form: options are keyed by `value` (not `key`); text/multiline/email/pa
       ['name', 'Name', 'text', true],
       ['bio', 'Bio', 'text', false],
       ['mail', 'mail', 'text', false],
-      ['pw', 'Password', 'text', true],
+      ['pw', 'Password', 'password', true],
       ['age', 'Age', 'number', false],
       ['ok', 'OK?', 'toggle', false],
       ['on', 'On', 'toggle', false],
@@ -2909,9 +2906,22 @@ test('S3 form: options are keyed by `value` (not `key`); text/multiline/email/pa
   assert.deepEqual(c.losses('fm'), [
     'field "bio": multiline → text (rows lost)',
     'field "mail": email → text (no validation)',
-    'field "pw": password → text (not masked)',
   ]);
   assert.equal(c.result.exitCode, 0);
+});
+
+test('form: the default of a password field is reported, never copied', () => {
+  const c = conv1({
+    id: 'fm',
+    type: 'ui_form',
+    formValue: { pw: 'hunter2', pin: '' },
+    options: [
+      { value: 'pw', label: 'Password', type: 'password' },
+      { value: 'pin', label: 'PIN', type: 'password' },
+    ],
+  });
+  assert.equal(JSON.stringify(c.byId('fm')).includes('hunter2'), false);
+  assert.deepEqual(c.losses('fm'), ['field "pw": the default of a password is not kept']);
 });
 
 test('S3 form: formValue becomes field defaults (empty ones are skipped); absent submit/cancel use the defaults', () => {
