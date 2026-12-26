@@ -452,8 +452,8 @@ function validLimit(value) {
   return (
     plain(value) &&
     (value.value === '' || (typeof value.value === 'number' && Number.isFinite(value.value))) &&
-    ['label', 'color'].every((key) => value[key] === undefined || typeof value[key] === 'string') &&
-    Object.keys(value).every((key) => ['value', 'label', 'color'].includes(key))
+    ['label', 'color', 'axis'].every((key) => value[key] === undefined || typeof value[key] === 'string') &&
+    Object.keys(value).every((key) => ['value', 'label', 'color', 'axis'].includes(key))
   );
 }
 function validFormField(value) {

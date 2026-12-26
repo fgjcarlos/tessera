@@ -10,7 +10,7 @@ const toNum = (v) => {
   return Number.isFinite(Number(v)) ? Number(v) : null;
 };
 
-/** The limit lines of a node or of msg.ui: { value, label, color }. A row without a number is dropped. */
+/** The limit lines of a node or of msg.ui: { value, label, color, axis? }. A row without a number is dropped. */
 function cleanLimits(list) {
   if (!Array.isArray(list)) return [];
   return list
@@ -19,7 +19,24 @@ function cleanLimits(list) {
       value: toNum(l.value),
       label: l.label === undefined || l.label === null ? '' : String(l.label),
       color: STATUS_COLORS.includes(l.color) ? l.color : 'warning',
+      ...(l.axis === 'right' ? { axis: 'right' } : {}), // on the left one when missing
     }));
+}
+
+/** The names of the series on the right axis: a list, or a text with commas (what the node keeps). */
+const seriesList = (v) =>
+  (Array.isArray(v) ? v : String(v ?? '').split(',')).map((s) => String(s ?? '').trim()).filter(Boolean);
+
+/** Both axes of a chart's props: { left, right, series }. `right` is null while no series is on it: its limits go nowhere. */
+function axesOf(p = {}) {
+  const series = seriesList(p.rightSeries);
+  const limits = cleanLimits(p.limits);
+  const on = (side) => limits.filter((l) => (l.axis === 'right') === (side === 'right'));
+  return {
+    left: axisOf({ min: p.min, max: p.max, limits: on('left') }),
+    right: series.length ? axisOf({ min: p.rightMin, max: p.rightMax, limits: on('right') }) : null,
+    series,
+  };
 }
 
 /** What the axis is asked for: `min` and `max` (null = automatic; both automatic when they are not in order) and the limits. */
@@ -69,6 +86,8 @@ function placeLabels(items, box, h) {
 
 module.exports = {
   cleanLimits,
+  seriesList,
+  axesOf,
   axisOf,
   yRange,
   placeLabels,

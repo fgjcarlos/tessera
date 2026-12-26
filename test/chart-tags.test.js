@@ -83,7 +83,9 @@ test('a chart with no tags and no range keeps today’s props: no history, no ta
 
 test('#449: the fixed range and the limit lines reach the props, clean; without them the axis is automatic', async () => {
   const p = widget(chart({})).def.props;
-  assert.deepEqual([p.min, p.max, p.limits], [null, null, []]);
+  assert.deepEqual([p.min, p.max, p.limits, p.rightSeries, p.rightMin], [null, null, [], '', null]);
+  const two = widget(chart({ rightSeries: 'Pressure', rightUnit: 'bar', rightMin: '0', rightMax: 10 })).def.props;
+  assert.deepEqual([two.rightSeries, two.rightUnit, two.rightMin, two.rightMax], ['Pressure', 'bar', 0, 10]);
   const w = chart({ min: '0', max: 100, limits: [{ value: 80, label: 'High', color: 'danger' }, { value: '' }] });
   const { min, max, limits } = widget(w).def.props;
   assert.deepEqual([min, max, limits], [0, 100, [{ value: 80, label: 'High', color: 'danger' }]]);
@@ -275,6 +277,11 @@ test('axisKind: dates on the x axis only for a chart bound to history, from a da
   assert.equal(axisKind(true, 28800), 'time');
   assert.equal(axisKind(true, 86400), 'date', 'a bound 24h chart');
   assert.equal(axisKind(true, 604800), 'date', 'a bound 7d chart');
+  // #449: a short stretch of another day needs its date
+  const now = Date.now() / 1000;
+  assert.equal(axisKind(true, 3600, now), 'time');
+  assert.equal(axisKind(true, 3600, now - 3 * 86400), 'date');
+  assert.equal(axisKind(false, 3600, now - 3 * 86400), 'time');
 });
 
 test('customRange: both ends and From before To, else the hint to show; valid gives the range in ms', async () => {

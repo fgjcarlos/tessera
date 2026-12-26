@@ -2,7 +2,7 @@
 // #449: the Y axis of a chart: a fixed range and limit lines (ui/src/lib/chart-axis.js), and the node's props.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { cleanLimits, axisOf, yRange, placeLabels } = require('../nodes/lib/shared/chartAxis');
+const { cleanLimits, axisOf, axesOf, seriesList, yRange, placeLabels } = require('../nodes/lib/shared/chartAxis');
 
 const pad = (a, b) => [a - 10, b + 10]; // stands for uPlot's automatic range
 const range = (lo, hi, props) => yRange(lo, hi, axisOf(props), pad);
@@ -39,6 +39,22 @@ test('axisOf: empty is automatic, 0 is a number, and a range that is not in orde
     [20, 10],
   ])
     assert.deepEqual(axisOf({ min, max }), { min: null, max: null, limits: [] });
+});
+
+test('axesOf: the series named on the right get their own range and limits; none named, one axis', () => {
+  assert.deepEqual(seriesList(' Pressure, PLC1/Flow ,,'), ['Pressure', 'PLC1/Flow']);
+  assert.deepEqual(seriesList(['Pressure', '', null, 5]), ['Pressure', '5']);
+  assert.deepEqual(seriesList(undefined), []);
+  const limits = [{ value: 80 }, { value: 6, axis: 'right' }, { value: 1, axis: 'top' }];
+  const one = axesOf({ min: 0, max: 100, limits, rightMax: 10 });
+  assert.equal(one.right, null);
+  assert.deepEqual([one.left.min, one.left.max, one.left.limits.map((l) => l.value)], [0, 100, [80, 1]]);
+  const two = axesOf({ limits, rightSeries: 'Pressure', rightMin: 0, rightMax: '10' });
+  assert.deepEqual(two.series, ['Pressure']);
+  assert.deepEqual(
+    [two.right.min, two.right.max, two.right.limits],
+    [0, 10, [{ value: 6, label: '', color: 'warning', axis: 'right' }]],
+  );
 });
 
 test('yRange: with nothing set it is the automatic range, and no data stays without one', () => {

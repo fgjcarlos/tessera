@@ -63,8 +63,14 @@ export function mergeHistory(hist, live, { from, to, loaded, open }) {
     .sort((a, b) => a[0] - b[0]); // stable: equal times keep their order
 }
 
-/** Which x labels a chart gets: only a chart bound to history (`bound`) spans days and gets dates; a flow-fed one never changes. */
-export const axisKind = (bound, spanS) => (bound && spanS >= 86400 ? 'date' : 'time');
+/**
+ * Which x labels a chart gets: only a chart bound to history (`bound`) gets dates, from a day of range up or when the
+ * range ends (`endS`) on another day than today (a zoom, a custom range); a flow-fed one never changes.
+ */
+export const axisKind = (bound, spanS, endS) =>
+  bound && (spanS >= 86400 || (endS && new Date(endS * 1000).toDateString() !== new Date().toDateString()))
+    ? 'date'
+    : 'time';
 
 /**
  * The custom range from the two datetime-local values: `{ range: { from, to } }` in ms, or `{ hint }` when an end is

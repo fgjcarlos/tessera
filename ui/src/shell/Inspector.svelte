@@ -367,6 +367,7 @@
       <LimitsField
         value={v === MIXED ? null : v}
         colors={f.options}
+        sides={!!valueOf('rightSeries')}
         onedit={(list) => setField(ids, f.key, list)}
         onstep={(list) => oneStep(() => setField(ids, f.key, list))}
         onfocus={startEdit}

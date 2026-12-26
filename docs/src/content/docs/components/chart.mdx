@@ -6,7 +6,7 @@ sidebar: { order: 6 }
 
 import Demo from '../../../components/Demo.svelte';
 
-A fast real-time line chart built on [uPlot](https://github.com/leeoniya/uPlot). Each `msg.topic` becomes a series. Hover to read values at any point in time.
+A fast real-time line chart built on [uPlot](https://github.com/leeoniya/uPlot). Each `msg.topic` becomes a series. Hover to read values at any point in time, and drag to [zoom in](#zoom).
 
 <Demo client:only="svelte" type="chart" height={3} width={720} props={{ label: 'Temperature vs setpoint', unit: '°C', window: 120, maxPoints: 400 }} sim={{ base: 24, amp: 0.3, series: ['Temperature', 'Setpoint'], offset: 0.8 }} />
 
@@ -17,7 +17,10 @@ A fast real-time line chart built on [uPlot](https://github.com/leeoniya/uPlot).
 | `label` | string | `Chart` | Title |
 | `unit` | string | | Unit shown in the legend |
 | `min` / `max` | number | empty | Fixed ends of the value axis (see [Value axis and limits](#value-axis-and-limits)). Empty: automatic |
-| `limits` | list of `{ value, label, color }` | empty | Lines across the plot, for an alarm level or a setpoint |
+| `limits` | list of `{ value, label, color, axis }` | empty | Lines across the plot, for an alarm level or a setpoint |
+| `rightSeries` | names separated by commas (or a list, in `msg.ui`) | empty | Series on a second value axis, at the right (see [Second axis](#second-axis)) |
+| `rightUnit` | string | | Unit of those series |
+| `rightMin` / `rightMax` | number | empty | Fixed ends of the right axis. Empty: automatic |
 | `window` | number | `300` | Visible time window, in seconds |
 | `maxPoints` | number | `2000` | Points kept on the server and in the browser |
 | `gaps` | boolean | `true` in the editor | Draw a gap where a reading is missing (see [Input](#input)). A chart deployed before the option existed has it off |
@@ -57,6 +60,27 @@ return { ui: { min: 0, max: 10, limits: [{ value: 8.5, label: 'High', color: 'da
 
 The lines only draw. To raise an alarm when a tag goes over a limit, use [alarm rules](/tessera/guides/alarm-rules/).
 
+## Second axis
+
+Two magnitudes with different units, such as temperature and pressure, do not read well on one scale. Name in `rightSeries` the series that go on a second axis at the right: the `msg.topic` or the full tag name, separated by commas. That axis has its own `rightUnit`, `rightMin` and `rightMax`. An arrow in the legend marks its series, and a limit line belongs to it with `axis: 'right'`.
+
+<Demo client:only="svelte" type="chart" height={3} width={720} props={{ label: 'Reactor', unit: '°C', window: 120, maxPoints: 400, rightSeries: 'Pressure', rightUnit: 'bar', rightMin: 0, rightMax: 60, limits: [{ value: 50, label: 'Max', color: 'danger', axis: 'right' }] }} sim={{ base: 24, amp: 0.3, series: ['Temperature', 'Pressure'], offset: 6 }} />
+
+Compare the shape of the two lines, not their heights: where they cross depends on the two scales, not on the process.
+
+## Zoom
+
+| To | Mouse | Touch | Keyboard (plot focused) |
+|---|---|---|---|
+| Zoom in on a stretch | Drag across it | Pinch | <kbd>+</kbd> |
+| Zoom in or out | <kbd>Ctrl</kbd> + wheel | Pinch | <kbd>+</kbd> <kbd>-</kbd> |
+| Move along the time | <kbd>Shift</kbd> + drag | One finger | <kbd>←</kbd> <kbd>→</kbd> |
+| Go back to live | *Back to live*, or a double click | *Back to live* | <kbd>Esc</kbd> |
+
+While zoomed the plot stays on that stretch: new values arrive and the legend shows them, but the plot does not move until you go back to live. A flow-fed chart can go back as far as the points it keeps (`maxPoints`), which may be more than its `window`. A chart [bound to tags](#bound-to-tags) with a range loads the stretch again from the history, in more detail, and can go back a week.
+
+The zoom belongs to that browser: it is not stored or sent to the flow, and a reload goes back to live. There is no zoom in the builder or while a [shift is replayed](/tessera/guides/shift-replay/).
+
 ## Bound to tags
 
 Instead of wiring the flow to the chart, give it the **tags** to follow (the *Tags* list in the editor and in the builder's inspector; the single *Tag* field still works and adds one more). Each tag is one series, named by the full tag name (`PLC1/Tank1_Level`), and every value the tag gets is appended like a `msg.topic` / `msg.payload` message would be, so the chart is full as soon as a browser opens it. A tag in the *Tags* list with `bad` or stale quality draws a gap (with `gaps` on); a chart bound only with the single *Tag* keeps showing *No data* as before. Messages sent to the chart still work, next to the tags.
@@ -71,7 +95,7 @@ The tile gets a **range picker** in its header: the four ranges and *Custom*, tw
 
 While **Allow CSV export** is on (the default) the header has a download button. It saves the points **on screen**: the file has the columns `time`, `series` and `value`, one row per point, in time order. `time` is ISO 8601 in UTC (`2026-12-08T14:03:22.000Z`), `series` is the `msg.topic` and `value` is the reading as the chart received it, not the rounded number of the legend; a gap (a missing reading with `gaps` on) is an empty `value`.
 
-"On screen" is the visible window: the last `window` seconds up to the newest point, read when the button is pressed (a chart [bound to tags](#bound-to-tags) with a range: that range, history included, or the custom range you picked). Points older than that may still be kept (up to `maxPoints`) but are not drawn, so they are not in the file; the chart has no pan or zoom, so there is no other window to choose. A chart with no points yet saves the header alone.
+"On screen" is the visible window: the last `window` seconds up to the newest point, read when the button is pressed (a chart [bound to tags](#bound-to-tags) with a range: that range, history included, or the custom range you picked). Points older than that may still be kept (up to `maxPoints`) but are not drawn, so they are not in the file. With a [zoom](#zoom), the file has the stretch on screen. A chart with no points yet saves the header alone.
 
 The file is built in the browser, with no server round trip: `tessera-chart-20261208-140322.csv` — `tessera-<type>-<YYYYMMDD-HHmmss>.csv`, from the local clock. It is UTF-8 **with a BOM**, so Excel opens accents correctly, comma-separated per RFC 4180 (`\r\n` between rows, no trailing line break, a cell with a comma, a quote or a line break is quoted). A cell a spreadsheet would run as a formula (text starting with `=`, `+`, `-`, `@`, a tab or a carriage return) is saved with a leading `'`; plain numbers such as `-3` are left alone. Excel's list separator follows the locale, so in a comma-decimal locale (Spain, Germany) a double-click may not split the columns: open the file with *Data → From Text/CSV* and pick the comma.
 

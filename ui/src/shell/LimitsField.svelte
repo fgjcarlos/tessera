@@ -6,10 +6,11 @@
   import { t } from '../lib/i18n.js';
 
   /**
-   * value:  limit list ({ value, label, color }), or null when the selection differs
+   * value:  limit list ({ value, label, color, axis? }), or null when the selection differs
+   * sides:  the chart has a right axis: each limit says which one it is on
    * onedit: live change while typing; onstep: discrete change (own undo step)
    */
-  let { value, colors, onedit, onstep, onfocus, onblur } = $props();
+  let { value, colors, sides, onedit, onstep, onfocus, onblur } = $props();
   const list = $derived(Array.isArray(value) ? value : []);
   const patch = (i, change) => patched(list, i, change);
   let rows = $state();
@@ -30,6 +31,7 @@
   select={84}
   remove={t('Remove limit')}
   {onstep}
+  details={sides ? side : undefined}
 >
   {#snippet row(l, i)}
     <input
@@ -60,6 +62,17 @@
     </select>
   {/snippet}
 </ListEditor>
+{#snippet side(l, i)}
+  <select
+    style:flex="1 1 140px"
+    value={l.axis ?? 'left'}
+    aria-label={t('Limit axis')}
+    onchange={(e) => onstep(patch(i, { axis: e.currentTarget.value === 'right' ? 'right' : undefined }))}
+  >
+    <option value="left">{t('Left axis')}</option>
+    <option value="right">{t('Right axis')}</option>
+  </select>
+{/snippet}
 <button class="add" onclick={add}><Icon name="plus" size={14} /> {t('Add limit')}</button>
 
 <style>

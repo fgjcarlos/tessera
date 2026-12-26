@@ -94,6 +94,7 @@ export default {
   'no data': 'sin datos',
   'Time range': 'Intervalo de tiempo',
   'Limits: {list}': 'Límites: {list}',
+  'Right axis': 'Eje derecho',
   Custom: 'Otro',
   From: 'Desde',
   To: 'Hasta',

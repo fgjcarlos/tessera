@@ -8,6 +8,7 @@
 </script>
 
 <script>
+  import { untrack } from 'svelte';
   import 'uplot/dist/uPlot.min.css'; // with the chart's chunk, not the core
   import { subscribe, emit } from '../lib/store.svelte.js';
   import { layout } from '../lib/edit-state.svelte.js';
@@ -15,7 +16,8 @@
   import CsvButton from '../lib/CsvButton.svelte';
   import { resolved, theme } from '../lib/theme.svelte.js';
   import { fmt } from '../lib/format.js';
-  import { axisOf, yRange, placeLabels } from '../lib/chart-axis.js'; // #449: with this chunk, never in the core
+  import { axesOf, yRange, placeLabels } from '../lib/chart-axis.js'; // #449: with this chunk, never in the core
+  import { TIME_STEPS, clampRange, zoomAround, pan, pinch, sameRange, fits } from '../lib/chart-zoom.js';
   import { t, locale } from '../lib/i18n.js';
   import { RANGES, axisKind, customRange, mergeHistory, loadHistory } from '../lib/chart-history.js'; // #268: with this chunk, never in the core
 
@@ -32,18 +34,27 @@
     hour: '2-digit',
     minute: '2-digit',
   });
+  const secFmt = new Intl.DateTimeFormat(locale(), {
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  });
   const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
   const color = (i) => `var(--series-${(i % 6) + 1})`;
 
-  // #449: the fixed ends of the Y axis and the limit lines. A plain variable read when the plot draws: a limit moved with
+  // #449: the fixed ends of the Y axes and the limit lines. A plain variable read when the plot draws: a limit moved with
   // msg.ui only redraws, the plot is not rebuilt.
   const LIMIT_COLOR = { neutral: '--muted', accent: '--accent', success: '--ok', warning: '--warn', danger: '--alarm' };
-  const axisProps = $derived(axisOf(w.props));
-  let yAxis = axisOf();
+  const axes = $derived(axesOf(w.props));
+  let yAxes = axesOf();
   $effect(() => {
-    yAxis = axisProps;
+    yAxes = axes;
     redraw();
   });
+  const rightKey = $derived(axes.series.join('\n')); // the plot is built again only when the series on the right change
+  const unitOf = (n) => (axes.series.includes(n) ? w.props.rightUnit : w.props.unit) ?? '';
   const limitText = (l) => `${l.label} ${fmt(l.value, Math.min(3, `${l.value}`.split('.')[1]?.length ?? 0))}`.trim();
 
   // [[ts, name, y]...] -> uPlot aligned data. A null y is a real gap (uPlot breaks the line there); undefined is the hole where another series has a point (bridged).
@@ -61,7 +72,7 @@
   }
 
   // The points and the x range on screen, read at click time (#251): `current` and the plot live inside the effect
-  // below, which keeps this pointing at the live ones. No pan/zoom at this base, so the range is the trailing `window`.
+  // below, which keeps this pointing at the live ones.
   let readWindow = () => ({ points: [], range: {} });
 
   // #268: a chart bound to tags with a `range` loads its history over HTTP (on load and on every range change) and
@@ -92,13 +103,15 @@
     redraw();
   });
   const local = (ms) => new Date(ms - new Date(ms).getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+  const limits = $derived([...axes.left.limits, ...(axes.right?.limits ?? [])]);
   // #97: what a screen reader gets for the canvas: the series with their last value
   const summary = $derived(
-    `${w.props.label || t('Chart')}: ${names.map((n) => (latest[n] == null ? `${n} ${t('no data')}` : `${n} ${fmt(latest[n], 1)} ${w.props.unit ?? ''}`.trim())).join(', ') || t('no data')}` +
-      (axisProps.limits.length ? `. ${t('Limits: {list}', { list: axisProps.limits.map(limitText).join(', ') })}` : ''),
+    `${w.props.label || t('Chart')}: ${names.map((n) => (latest[n] == null ? `${n} ${t('no data')}` : `${n} ${fmt(latest[n], 1)} ${unitOf(n)}`.trim())).join(', ') || t('no data')}` +
+      (limits.length ? `. ${t('Limits: {list}', { list: limits.map(limitText).join(', ') })}` : ''),
   );
   const presets = Object.keys(RANGES);
   function pickPreset(r) {
+    endZoom();
     sel = r;
     badRange = '';
     customOpen = false;
@@ -110,7 +123,95 @@
   function applyCustom() {
     const r = customRange(cf, ct);
     badRange = r.hint ?? '';
-    if (r.range) sel = r.range;
+    if (!r.range) return;
+    endZoom();
+    sel = r.range;
+  }
+
+  // #449: the zoom of this browser: { from, to } in seconds, shown whatever arrives, or null. A chart with history loads
+  // the stretch again, in more detail, once the gesture has settled: it becomes the custom range, and `back` the one before.
+  let zoom = null;
+  let zoomed = $state(false);
+  let back = null;
+  let settle = 0;
+  let readRange = () => null; // { from, to } on screen, { live } the one without the zoom and { ext } how far it can go
+  const canZoom = $derived(!layout.active && !replaying);
+  function endZoom() {
+    clearTimeout(settle);
+    zoom = null;
+    zoomed = false;
+  }
+  function backToLive() {
+    if (!zoomed) return;
+    endZoom();
+    if (bound) sel = back;
+    redraw();
+  }
+  function zoomTo(change) {
+    const now = canZoom && readRange();
+    const r = now && clampRange(change(zoom ?? now.shown), now.ext);
+    if (!r) return;
+    if (sameRange(r, now.live)) return backToLive();
+    if (!zoomed) back = sel;
+    zoom = r;
+    zoomed = true;
+    redraw();
+    if (!bound) return;
+    clearTimeout(settle);
+    settle = setTimeout(() => {
+      sel = { from: Math.round(r.from * 1000), to: Math.round(r.to * 1000) };
+      [cf, ct, badRange] = [local(sel.from), local(sel.to), ''];
+    }, 300);
+  }
+  $effect(() => {
+    if (!canZoom) untrack(backToLive);
+  });
+  $effect(() => () => clearTimeout(settle));
+  function onkeydown(e) {
+    if (e.ctrlKey || e.metaKey || e.altKey || !canZoom) return;
+    const by = { '+': 0.5, '=': 0.5, '-': 2 }[e.key];
+    const step = { ArrowLeft: -0.2, ArrowRight: 0.2 }[e.key];
+    if (by) zoomTo((r) => zoomAround(r, 0.5, by));
+    else if (step && zoomed) zoomTo((r) => pan(r, step));
+    else if (e.key === 'Escape' && zoomed) backToLive();
+    else return;
+    e.preventDefault();
+  }
+  // Fingers, and the mouse with Shift: two zoom, one moves along the time (without a zoom it reads the values)
+  function gestures(u) {
+    const over = u.over;
+    const at = new Map();
+    let from; // the range and the pointers when the last one went down or up
+    const x = (e) => (e.clientX - over.getBoundingClientRect().left) / over.clientWidth;
+    const begin = () => (from = { range: zoom ?? readRange()?.shown, at: [...at.values()] });
+    over.addEventListener('pointerdown', (e) => {
+      if (!canZoom || (e.pointerType === 'mouse' && !(e.shiftKey && zoomed && !e.button))) return;
+      at.set(e.pointerId, x(e));
+      over.setPointerCapture(e.pointerId);
+      begin();
+    });
+    over.addEventListener('pointermove', (e) => {
+      if (!at.has(e.pointerId) || !from.range) return;
+      at.set(e.pointerId, x(e));
+      const now = [...at.values()];
+      if (now.length > 1) zoomTo(() => pinch(from.range, from.at, now));
+      else if (zoomed) zoomTo(() => pan(from.range, from.at[0] - now[0]));
+      else u.setCursor({ left: now[0] * over.clientWidth, top: e.clientY - over.getBoundingClientRect().top });
+    });
+    for (const end of ['pointerup', 'pointercancel'])
+      over.addEventListener(end, (e) => {
+        at.delete(e.pointerId);
+        begin();
+      });
+    over.addEventListener(
+      'wheel',
+      (e) => {
+        if (!e.ctrlKey || !canZoom) return; // the wheel alone scrolls the page; a trackpad's pinch comes with ctrlKey
+        e.preventDefault();
+        zoomTo((r) => zoomAround(r, x(e), Math.min(1.5, Math.max(0.67, Math.exp(e.deltaY / 100)))));
+      },
+      { passive: false },
+    );
   }
   const base = () => (import.meta.env.DEV ? '/tessera/' : location.pathname.replace(/[^/]*$/, '')); // as the socket
 
@@ -127,10 +228,12 @@
     const now = Date.now();
     const span = fixed ? (fixed.to - fixed.from) / 1000 : RANGES[a];
     view = fixed ? { open: false, span, from: fixed.from, to: fixed.to } : { open: true, span };
-    hist = { points: [], loaded: new Map() };
+    // what was loaded stays on the plot until the answer (a zoom would blank it), unless it is of other tags
+    if (hist?.key !== tagKey) hist = { points: [], loaded: new Map() };
     redraw();
     const mine = ++seq;
     const tags = JSON.parse(tagKey);
+    const key = tagKey;
     loadHistory({
       base: base(),
       tags,
@@ -140,7 +243,7 @@
       gaps: gapsOn,
     }).then((r) => {
       if (mine !== seq) return;
-      hist = r;
+      hist = { ...r, key };
       hint = r.hint;
       redraw();
     });
@@ -162,9 +265,9 @@
     const dark = resolved() === 'dark'; // re-create on theme change
     void theme.font; // and when the builder previews another font
     if (!uPlot) return;
-    const unit = w.props.unit;
     const windowS = w.props.window;
     const first = bound || replaying ? JSON.parse(tagKey) : [];
+    const right = rightKey.split('\n');
     void dark;
 
     let plot = null;
@@ -185,10 +288,13 @@
       plot?.destroy();
       keys = k;
       names = k;
+      const onRight = (name) => right.includes(name);
+      const both = k.some(onRight);
       const series = [
         {},
         ...k.map((name, i) => ({
           label: name,
+          scale: onRight(name) ? 'right' : 'y',
           stroke: css(`--series-${(i % 6) + 1}`),
           width: 2,
           spanGaps: false,
@@ -201,41 +307,54 @@
           width: el.clientWidth,
           height: el.clientHeight,
           legend: { show: false },
-          cursor: { y: false, points: { size: 7, fill: css('--surface') }, drag: { x: false, y: false } },
+          cursor: {
+            y: false,
+            points: { size: 7, fill: css('--surface') },
+            drag: { x: true, y: false, setScale: false, dist: 8 }, // #449: a stretch is picked by dragging: setSelect
+            bind: {
+              mousedown: (_u, _t, on) => (e) => void (canZoom && !e.shiftKey && on(e)),
+              dblclick: () => backToLive,
+            },
+          },
           padding: [8, 4, 0, 0],
           scales: {
             x: {
               time: true,
               range: (_u, min, max) => {
+                if (zoom) return [zoom.from, zoom.to];
                 if (!view) return [Math.max(min, max - windowS), max];
                 const end = view.open ? Date.now() / 1000 : view.to / 1000;
                 return [end - view.span, end];
               },
             },
-            y: { range: (_u, min, max) => yRange(min, max, yAxis, (a, b) => uPlot.rangeNum(a, b, 0.1, true)) },
+            y: { range: (_u, min, max) => yRange(min, max, yAxes.left, auto) },
+            ...(both ? { right: { range: (_u, min, max) => yRange(min, max, yAxes.right ?? yAxes.left, auto) } } : {}),
           },
           axes: [
             {
               ...axis(),
-              space: 80,
-              values: (u, v) => {
-                const f = axisKind(!!view, u.scales.x.max - u.scales.x.min) === 'date' ? dayFmt : timeFmt;
-                return v.map((x) => f.format(x * 1000));
+              incrs: TIME_STEPS,
+              space: (_u, _i, min, max) => (axisKind(!!view, max - min, max) === 'date' ? 125 : 80),
+              values: (u, v, _i, _space, step) => {
+                const { min, max } = u.scales.x;
+                const kind = axisKind(!!view, max - min, max);
+                const f = kind !== 'date' ? timeFmt : step < 60 ? secFmt : dayFmt;
+                const width = u.bbox.width / uPlot.pxRatio;
+                // a text the edge of the tile would cut is left out
+                return v.map((x) => {
+                  const text = f.format(x * 1000);
+                  const at = ((x - min) / (max - min)) * width;
+                  return !width || fits(text, at, -46, width + (both ? 46 : 4)) ? text : '';
+                });
               },
             },
-            {
-              ...axis(),
-              size: 46,
-              values: (_u, v) => {
-                const step = v.length > 1 ? Math.abs(v[1] - v[0]) : 1;
-                const d = Math.max(0, Math.min(3, -Math.floor(Math.log10(step || 1))));
-                return v.map((x) => fmt(x, d));
-              },
-            },
+            { ...axis(), size: 46, show: !k.length || !k.every(onRight), values: numbers },
+            ...(both ? [{ ...axis(), scale: 'right', side: 1, size: 46, grid: { show: false }, values: numbers }] : []),
           ],
           series,
           hooks: {
             draw: [drawLimits],
+            setSelect: [pick],
             setCursor: [
               (u) => {
                 const i = u.cursor.idx;
@@ -253,6 +372,23 @@
         [[], ...k.map(() => [])],
         el,
       );
+      gestures(plot);
+    }
+
+    const auto = (a, b) => uPlot.rangeNum(a, b, 0.1, true);
+    const numbers = (_u, v) => {
+      const step = v.length > 1 ? Math.abs(v[1] - v[0]) : 1;
+      const d = Math.max(0, Math.min(3, -Math.floor(Math.log10(step || 1))));
+      return v.map((x) => fmt(x, d));
+    };
+
+    // #449: a stretch picked with the mouse
+    function pick(u) {
+      const { left, width } = u.select;
+      if (width < 8) return;
+      const [from, to] = [u.posToVal(left, 'x'), u.posToVal(left + width, 'x')];
+      u.setSelect({ left: 0, top: 0, width: 0, height: 0 }, false);
+      zoomTo(() => ({ from, to }));
     }
 
     // #449: a dashed line per limit, and its text on a halo of the tile so it reads over the series
@@ -261,12 +397,16 @@
       const px = uPlot.pxRatio;
       const right = bbox.left + bbox.width;
       const bottom = bbox.top + bbox.height;
-      const on = yAxis.limits
-        .filter((l) => l.value >= u.scales.y.min && l.value <= u.scales.y.max)
+      const on = [...yAxes.left.limits, ...(yAxes.right?.limits ?? [])]
+        .map((l) => ({ ...l, scale: l.axis === 'right' ? 'right' : 'y' }))
+        .filter(({ value, scale }) => {
+          const s = u.scales[scale];
+          return s?.min != null && value >= s.min && value <= s.max;
+        })
         .map((l) => ({
-          text: limitText(l),
+          text: limitText(l) + (l.axis ? ' →' : ''), // as in the legend
           stroke: css(LIMIT_COLOR[l.color]),
-          y: Math.round(u.valToPos(l.value, 'y', true)),
+          y: Math.round(u.valToPos(l.value, l.scale, true)),
         }));
       if (!on.length) return;
       ctx.save();
@@ -334,6 +474,27 @@
       if (!raf) raf = requestAnimationFrame(draw);
     };
 
+    readRange = () => {
+      const { min, max } = plot?.scales.x ?? {};
+      if (min == null || max == null || !drawn.length) return null;
+      const now = Date.now() / 1000;
+      if (!view) {
+        const [first, last] = [drawn[0][0] / 1000, drawn.at(-1)[0] / 1000];
+        return {
+          shown: { from: min, to: max },
+          live: { from: Math.max(first, last - windowS), to: last },
+          ext: { from: first, to: last },
+        };
+      }
+      // the range without the zoom; the history can be a week back, or as far as the range picked
+      const a = (zoomed ? back : sel) ?? w.props.range;
+      const live = a.to ? { from: a.from / 1000, to: a.to / 1000 } : { from: now - RANGES[a], to: now };
+      return {
+        shown: { from: min, to: max },
+        live,
+        ext: { from: Math.min(live.from, now - RANGES['7d']), to: Math.max(live.to, now) },
+      };
+    };
     readWindow = () => ({ points: drawn, range: plot ? { min: plot.scales.x.min, max: plot.scales.x.max } : {} });
 
     const unsub = subscribe(w.id, (pts) => {
@@ -347,6 +508,7 @@
     return () => {
       unsub();
       redraw = () => {};
+      readRange = () => null;
       ro.disconnect();
       cancelAnimationFrame(raf);
       plot?.destroy();
@@ -394,9 +556,15 @@
           <span class="h-0.5 w-3 rounded-full" style:background={color(i)}></span>
           <span class="text-muted">{n}</span>
           <span class="num font-semibold">{fmt(latest[n], 1)}</span>
-          {#if w.props.unit}<span class="text-faint">{w.props.unit}</span>{/if}
+          {#if unitOf(n)}<span class="text-faint">{unitOf(n)}</span>{/if}
+          {#if axes.series.includes(n)}<span class="text-faint" title={t('Right axis')}>
+              <Icon name="arrow-right" size={12} />
+            </span>{/if}
         </span>
       {/each}
+      {#if zoomed}
+        <button type="button" class="rg-btn on" data-fs onclick={backToLive}><span>{t('Back to live')}</span></button>
+      {/if}
       <CsvButton {w} load={() => import('../lib/chart-csv.js')} rows={csvRows} />
     </div>
   </div>
@@ -410,7 +578,18 @@
       </label>
     </div>
   {/if}
-  <div bind:this={el} class="mt-2 min-h-0 flex-1" role="img" aria-label={summary}></div>
+  <!-- an image for a screen reader (its name says the values), that takes the focus for the keys of the zoom -->
+  <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
+  <div
+    bind:this={el}
+    class="plot mt-2 min-h-0 flex-1"
+    class:zoom={canZoom}
+    role="img"
+    aria-label={summary}
+    aria-keyshortcuts={canZoom ? '+ - ArrowLeft ArrowRight Escape' : undefined}
+    tabindex={canZoom ? 0 : undefined}
+    {onkeydown}
+  ></div>
 </div>
 
 <style>
@@ -447,6 +626,18 @@
   .rg-btn:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: -4px;
+  }
+  .plot:focus-visible {
+    border-radius: var(--r-8);
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  .plot.zoom :global(.u-over) {
+    cursor: crosshair;
+    touch-action: pan-y; /* up and down scrolls the page; the rest is ours (#449) */
+  }
+  .plot :global(.u-select) {
+    background: var(--accent-soft);
   }
   .rg-hint {
     max-width: 16rem;
