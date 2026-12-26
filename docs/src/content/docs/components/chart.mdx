@@ -16,6 +16,8 @@ A fast real-time line chart built on [uPlot](https://github.com/leeoniya/uPlot).
 |---|---|---|---|
 | `label` | string | `Chart` | Title |
 | `unit` | string | | Unit shown in the legend |
+| `min` / `max` | number | empty | Fixed ends of the value axis (see [Value axis and limits](#value-axis-and-limits)). Empty: automatic |
+| `limits` | list of `{ value, label, color }` | empty | Lines across the plot, for an alarm level or a setpoint |
 | `window` | number | `300` | Visible time window, in seconds |
 | `maxPoints` | number | `2000` | Points kept on the server and in the browser |
 | `gaps` | boolean | `true` in the editor | Draw a gap where a reading is missing (see [Input](#input)). A chart deployed before the option existed has it off |
@@ -38,6 +40,22 @@ msg.payload = [];
 A reading is a finite number or a numeric string (`0`, `"12.5"`). Anything else (`null`, `""`, `true`, `"abc"`, `Infinity`) is never a `0`. By default it is ignored: no point is drawn and the line joins the last and the next value. With `gaps` on, it appends a **gap** to that topic's series instead and the line breaks there, so the operator sees the data was lost; a series that already ends in a gap takes no second one, so a dead sensor adds a single point. The legend shows `—` while a series ends in a gap. `gaps` is on for charts you add in the editor; a chart deployed before the option existed keeps it off until you tick *Draw a gap for a missing reading*.
 
 The server keeps the history, so the chart is full as soon as a browser opens it. Points are kept in timestamp order (equal timestamps in arrival order), so you can backfill history in any order, one series after the other; when `maxPoints` is exceeded the oldest timestamps are dropped.
+
+## Value axis and limits
+
+The value axis follows the data, so a small ripple fills the whole plot. Set `min`, `max` or both to keep that end **fixed**: a value outside is cut at the edge. If `min` is not below `max`, both are ignored.
+
+**Limit lines** show how far a value is from its limit. Each one is a dashed line at a `value`, with a `label` and a state `color`: `neutral`, `accent`, `success`, `warning` (the default) or `danger`. An automatic end of the axis makes room for every limit; a limit outside a fixed range is not drawn. When several limits are so close that their texts do not fit, a text is left out and its line stays. A screen reader gets the limits with the last values.
+
+<Demo client:only="svelte" type="chart" height={3} width={720} props={{ label: 'Pressure', unit: 'bar', window: 120, maxPoints: 400, min: 0, max: 10, limits: [{ value: 8.5, label: 'High', color: 'danger' }, { value: 7, label: 'Warning', color: 'warning' }] }} sim={{ base: 6, amp: 0.3, series: ['Line 1'] }} />
+
+Both can change from a flow. `limits` replaces the whole list, and `null` makes an end automatic again:
+
+```js
+return { ui: { min: 0, max: 10, limits: [{ value: 8.5, label: 'High', color: 'danger' }] } };
+```
+
+The lines only draw. To raise an alarm when a tag goes over a limit, use [alarm rules](/tessera/guides/alarm-rules/).
 
 ## Bound to tags
 

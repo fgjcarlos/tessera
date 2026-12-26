@@ -38,6 +38,9 @@
       exportable: { value: true },
       tags: { value: [] },
       range: { value: '' },
+      min: { value: '' },
+      max: { value: '' },
+      limits: { value: [] },
     },
     inputs: 1,
     outputs: 1,
@@ -65,10 +68,34 @@
       });
       $list.editableList('height', 0).closest('.red-ui-editableList-container').css('height', 'auto');
       (this.tags || []).forEach(function (t) { $list.editableList('addItem', t); });
+      // #449: the limit lines
+      const $limits = $('#node-input-limits-list');
+      $limits.css('min-height', '60px').editableList({
+        sortable: true,
+        removable: true,
+        addButton: tr('limit'),
+        header: trDom($('<div style="display:flex; gap:6px; padding:4px 8px 4px 28px; font-size:11px; opacity:.7">')
+          .append('<span style="width:25%">value</span><span style="width:45%">label</span><span>color</span>')),
+        addItem: function (row, i, l) {
+          const wrap = $('<div style="display:flex; gap:6px; align-items:center">').appendTo(row);
+          $('<input type="number" step="any" class="li-value" placeholder="value" style="width:25%">').val(l.value ?? '').appendTo(wrap);
+          $('<input type="text" class="li-label" placeholder="label" style="width:45%">').val(l.label || '').appendTo(wrap);
+          const sel = $('<select class="li-color" style="width:25%">').appendTo(wrap);
+          ['neutral', 'accent', 'success', 'warning', 'danger'].forEach(function (c) { $('<option>').val(c).text(c).appendTo(sel); });
+          sel.val(l.color || 'warning');
+          trDom(row);
+        },
+      });
+      $limits.editableList('height', 0).closest('.red-ui-editableList-container').css('height', 'auto');
+      (this.limits || []).forEach(function (l) { $limits.editableList('addItem', l); });
     },
     oneditsave: function () {
       // rows left empty are dropped
       this.tags = $('#node-input-tags-list').editableList('items').map(function () { return $(this).find('.chart-tag').val().trim(); }).get().filter(Boolean);
+      this.limits = $('#node-input-limits-list').editableList('items').map(function () {
+        const value = $(this).find('.li-value').val();
+        return value === '' ? null : { value: Number(value), label: $(this).find('.li-label').val().trim(), color: $(this).find('.li-color').val() };
+      }).get();
     },
   });
 
@@ -249,6 +276,9 @@
   <div class="form-row"><label for="node-input-label">Label</label><input type="text" id="node-input-label"></div>
   <div class="form-row"><label for="node-input-unit">Unit</label><input type="text" id="node-input-unit"></div>
   <div class="form-row"><label>Window</label><input type="number" id="node-input-window" style="width:80px"> s, max <input type="number" id="node-input-maxPoints" style="width:80px"> points</div>
+  <div class="form-row"><label>Value axis</label>min <input type="number" step="any" id="node-input-min" style="width:80px" placeholder="auto"> max <input type="number" step="any" id="node-input-max" style="width:80px" placeholder="auto"></div>
+  <div class="form-row" style="margin-bottom:0"><label>Limit lines</label></div>
+  <div class="form-row"><ol id="node-input-limits-list"></ol></div>
   <div class="form-row"><label>&nbsp;</label><label for="node-input-gaps" style="width:auto"><input type="checkbox" id="node-input-gaps" style="width:auto"> Draw a gap for a missing reading</label></div>
   <div class="form-row"><label for="node-input-range">History</label><select id="node-input-range" style="width:180px"><option value="">None (live only)</option><option value="1h">Last hour</option><option value="8h">Last 8 hours</option><option value="24h">Last 24 hours</option><option value="7d">Last 7 days</option></select></div>
   <div class="form-row" style="margin-bottom:0"><label>Tags</label></div>
@@ -260,6 +290,9 @@
 <script type="text/html" data-help-name="tessera-chart">
   <p>Line chart. Each <code>msg.payload</code> number is appended to the series named by <code>msg.topic</code>.
   A reading is a finite number or a numeric string; anything else (<code>null</code>, <code>''</code>, <code>true</code>, <code>'abc'</code>, <code>Infinity</code>) is never drawn as 0: it is ignored, or, with <i>Draw a gap for a missing reading</i>, it appends a gap (the line breaks there; consecutive gaps count as one). Charts deployed before that option existed keep ignoring it. Send <code>[]</code> to clear. <code>msg.ui</code> overrides props.</p>
+  <h3>Value axis and limits</h3>
+  <p>The value axis follows the data. Set <i>min</i>, <i>max</i> or both to keep that end fixed; a value outside is cut at the edge. If <i>min</i> is not below <i>max</i>, both are ignored.</p>
+  <p><i>Limit lines</i> draw a dashed line across the plot at a value, with its label and colour, for an alarm level or a setpoint. An automatic end of the axis makes room for them; a limit outside a fixed range is not drawn. From a flow: <code>msg.ui = { min: 0, max: 100, limits: [{ value: 80, label: 'High', color: 'danger' }] }</code>. They only draw: an alarm is set with a <code>tessera-alarm-rules</code> node.</p>
   <h3>Bound to tags</h3>
   <p><i>Tags</i> (full names, e.g. <code>PLC1/Level</code>) make one series per tag, named by the tag and fed from the tag table: no wire needed. A bad or stale tag draws a gap (with <i>Draw a gap</i> on). The single <i>Tag</i> field still works and adds one more.</p>
   <p>With a <i>History</i> range (hour, 8 hours, 24 hours, 7 days) the tile shows a range picker (the four ranges and a custom one; each browser picks its own) and loads that range from the history over HTTP, on load and when the range changes, then keeps adding live values. The tags must be recorded by a <code>tessera-history</code> node; a tag that is not stays live only and the tile says so. Empty = a flow-fed chart, as before.</p>

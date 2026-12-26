@@ -597,6 +597,14 @@ export default {
   'Value type': 'Tipo del valor',
   'Type of the value sent as msg.payload': 'Tipo del valor que se envía como msg.payload',
   'Add option': 'Añadir opción',
+  'Limit lines': 'Líneas de límite',
+  'The selected charts have different limits. Editing here replaces them all.':
+    'Las gráficas seleccionadas tienen límites distintos. Si los editas aquí, se sustituyen todos.',
+  'Remove limit': 'Quitar el límite',
+  'Limit value': 'Valor del límite',
+  'Limit label': 'Etiqueta del límite',
+  'Limit color': 'Color del límite',
+  'Add limit': 'Añadir límite',
   'Or send <code>msg.options</code> at runtime.': 'O envía <code>msg.options</code> durante la ejecución.',
   '“{name}” still has widgets. Move or delete them first.':
     '«{name}» todavía tiene widgets. Muévelos o elimínalos primero.',

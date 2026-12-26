@@ -81,6 +81,18 @@ test('a chart with no tags and no range keeps today’s props: no history, no ta
   assert.deepEqual(widget(chart({ tags: 'PLC1/A' })).def.props.tags, [], 'a string is not a list');
 });
 
+test('#449: the fixed range and the limit lines reach the props, clean; without them the axis is automatic', async () => {
+  const p = widget(chart({})).def.props;
+  assert.deepEqual([p.min, p.max, p.limits], [null, null, []]);
+  const w = chart({ min: '0', max: 100, limits: [{ value: 80, label: 'High', color: 'danger' }, { value: '' }] });
+  const { min, max, limits } = widget(w).def.props;
+  assert.deepEqual([min, max, limits], [0, 100, [{ value: 80, label: 'High', color: 'danger' }]]);
+  sent = [];
+  await input(w, { ui: { max: 120, limits: [{ value: 90 }] } });
+  assert.deepEqual(sent, [{ t: 'props', id: w.id, props: { max: 120, limits: [{ value: 90 }] } }]);
+  assert.equal(widget(w).def.props.max, 120, 'kept: a browser opened later gets it');
+});
+
 test('every tag of the list feeds its own series, named by the tag, through the existing append', async () => {
   const w = chart({ tags: ['PLC1/Level', 'PLC1/Temp'], range: '1h' });
   sent = [];

@@ -2,6 +2,7 @@
   import Icon from '../lib/Icon.svelte';
   import IconPicker from './IconPicker.svelte';
   import StatesField from './StatesField.svelte';
+  import LimitsField from './LimitsField.svelte';
   import OptionsField from './OptionsField.svelte';
   import ColumnsField from './ColumnsField.svelte';
   import FormFieldsField from './FormFieldsField.svelte';
@@ -357,6 +358,15 @@
         value={v === MIXED ? null : v}
         colors={f.options}
         swatch={SWATCH}
+        onedit={(list) => setField(ids, f.key, list)}
+        onstep={(list) => oneStep(() => setField(ids, f.key, list))}
+        onfocus={startEdit}
+        onblur={stopEdit}
+      />
+    {:else if f.type === 'limits'}
+      <LimitsField
+        value={v === MIXED ? null : v}
+        colors={f.options}
         onedit={(list) => setField(ids, f.key, list)}
         onstep={(list) => oneStep(() => setField(ids, f.key, list))}
         onfocus={startEdit}

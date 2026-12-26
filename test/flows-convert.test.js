@@ -239,6 +239,13 @@ test('D2 core: ui-chart (line) → tessera-chart', () => {
   assert.equal(chart.label, 'Trend');
 });
 
+test('D2 core: ui-chart ymin/ymax → the fixed range of the chart (#449)', () => {
+  const c = conv({ id: 'c1', type: 'ui-chart', chartType: 'line', ymin: '-5', ymax: '40' });
+  assert.deepEqual([c.byId('c1').min, c.byId('c1').max], [-5, 40]);
+  const auto = conv({ id: 'c1', type: 'ui-chart', chartType: 'line', ymin: '', ymax: '' }).byId('c1');
+  assert.equal('min' in auto || 'max' in auto, false);
+});
+
 test('D2 core: ui-chart removeOlder × removeOlderUnit (numeric strings)', () => {
   const result = convert(loadFixture('d2-minimal.json'));
   const chart = result.flows.find((n) => n.id === 'd2chart1');
@@ -2338,7 +2345,7 @@ test('S3 chart: polar-area, radar and unknown chart types stay unconverted with 
   assert.deepEqual(c.losses('c1'), []);
 });
 
-test('S3 chart: legend true, xformat ≠ default, interpolate ≠ linear, ymin/ymax are reported (D-7)', () => {
+test('S3 chart: legend true, xformat ≠ default, interpolate ≠ linear, are reported (D-7); ymin/ymax → min/max (#449)', () => {
   const c = conv1({
     id: 'ch',
     type: 'ui_chart',
@@ -2352,11 +2359,17 @@ test('S3 chart: legend true, xformat ≠ default, interpolate ≠ linear, ymin/y
     'legend not migrated',
     'xformat "mm:ss" not migrated',
     'interpolate "bezier" not migrated',
-    'ymin/ymax not migrated',
   ]);
-  assert.deepEqual(conv1({ id: 'c2', type: 'ui_chart', ymax: '5' }).losses('c2'), ['ymin/ymax not migrated']);
+  assert.deepEqual([c.byId('ch').min, c.byId('ch').max], [0, 100]);
+  const one = conv1({ id: 'c2', type: 'ui_chart', ymax: '5' });
+  assert.deepEqual([one.byId('c2').min, one.byId('c2').max, one.losses('c2')], [undefined, 5, []]);
   assert.deepEqual(conv1({ id: 'c3', type: 'ui_chart', legend: true }).losses('c3'), ['legend not migrated']);
-  assert.deepEqual(conv1({ id: 'c4', type: 'ui_chart', ymin: 0 }).losses('c4'), ['ymin/ymax not migrated']);
+  assert.deepEqual(conv1({ id: 'c4', type: 'ui_chart', ymin: 'x' }).losses('c4'), ['ymin not numeric, left automatic']);
+  const bar = conv1({ id: 'c5', type: 'ui_chart', chartType: 'bar', ymin: 0 });
+  assert.deepEqual(
+    [bar.byId('c5').min, bar.losses('c5')],
+    [undefined, ['ymin not migrated (no fixed range on this widget)']],
+  );
 });
 
 // --- T2: ui_template ---

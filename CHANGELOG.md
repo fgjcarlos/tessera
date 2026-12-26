@@ -5,6 +5,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Added
+
+- **Chart: fixed value axis and limit lines** (#449): `min` and `max` keep an end of the Y axis fixed, and `limits` draws a dashed line with a label and a state colour at each value, for an alarm level or a setpoint. An automatic axis makes room for the limits. Set them in the node, in the builder or with `msg.ui`. A chart saved before looks the same.
+  - `tessera-chart` has the new properties `min`, `max` and `limits`, in `catalog.json` too (additive, schema 1; `limits` is a new field type). The builder ↔ editor bridge is now version 41: an editor tab open before the upgrade asks to reload.
+  - The Dashboard 1 and 2 converter carries the Y axis minimum and maximum of a line chart over. On a bar or pie chart it reports them as not migrated.
+
+### Fixed
+
+- **The docs said a flow cannot hide or disable a widget**: `msg.ui.visible` works on every widget and `msg.ui.disabled` on every control, the switch and the slider included. The Dashboard 2 migration guide and the component pages now say so.
+
 ## [0.17.0] - 2026-12-26
 
 **What happened during the shift.** A page can play back a past shift on its synoptics, equipment cards and charts, and a new package turns each shift into a PDF. Both use what the `tessera-history` node already records.

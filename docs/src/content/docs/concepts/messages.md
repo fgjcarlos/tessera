@@ -30,6 +30,9 @@ return { ui: { disabled: true, label: 'Pump stopped' } };
 ```
 
 Common properties: `label`, `disabled`, `visible`, `unit`, `min`, `max`, `variant`.
+
+`visible: false` hides any widget, and `true` shows it again. In a region that places widgets on its own the ones after it move up; a widget with a fixed cell leaves it empty. It is not a security measure: the browser still gets the data. To keep a page from someone, use [roles](/tessera/guides/users-and-roles/).
+
 A message may carry `ui`, `payload` or both.
 
 ## Output messages

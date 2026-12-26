@@ -93,6 +93,7 @@ export default {
   Chart: 'Gráfico',
   'no data': 'sem dados',
   'Time range': 'Intervalo de tempo',
+  'Limits: {list}': 'Limites: {list}',
   Custom: 'Outro',
   From: 'De',
   To: 'Até',

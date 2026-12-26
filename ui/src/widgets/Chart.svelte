@@ -15,6 +15,7 @@
   import CsvButton from '../lib/CsvButton.svelte';
   import { resolved, theme } from '../lib/theme.svelte.js';
   import { fmt } from '../lib/format.js';
+  import { axisOf, yRange, placeLabels } from '../lib/chart-axis.js'; // #449: with this chunk, never in the core
   import { t, locale } from '../lib/i18n.js';
   import { RANGES, axisKind, customRange, mergeHistory, loadHistory } from '../lib/chart-history.js'; // #268: with this chunk, never in the core
 
@@ -33,6 +34,17 @@
   });
   const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
   const color = (i) => `var(--series-${(i % 6) + 1})`;
+
+  // #449: the fixed ends of the Y axis and the limit lines. A plain variable read when the plot draws: a limit moved with
+  // msg.ui only redraws, the plot is not rebuilt.
+  const LIMIT_COLOR = { neutral: '--muted', accent: '--accent', success: '--ok', warning: '--warn', danger: '--alarm' };
+  const axisProps = $derived(axisOf(w.props));
+  let yAxis = axisOf();
+  $effect(() => {
+    yAxis = axisProps;
+    redraw();
+  });
+  const limitText = (l) => `${l.label} ${fmt(l.value, Math.min(3, `${l.value}`.split('.')[1]?.length ?? 0))}`.trim();
 
   // [[ts, name, y]...] -> uPlot aligned data. A null y is a real gap (uPlot breaks the line there); undefined is the hole where another series has a point (bridged).
   // `first`: the series that always exist, in this order (a chart bound to tags: its tags, so the colours do not move when the history arrives).
@@ -82,7 +94,8 @@
   const local = (ms) => new Date(ms - new Date(ms).getTimezoneOffset() * 60000).toISOString().slice(0, 16);
   // #97: what a screen reader gets for the canvas: the series with their last value
   const summary = $derived(
-    `${w.props.label || t('Chart')}: ${names.map((n) => (latest[n] == null ? `${n} ${t('no data')}` : `${n} ${fmt(latest[n], 1)} ${w.props.unit ?? ''}`.trim())).join(', ') || t('no data')}`,
+    `${w.props.label || t('Chart')}: ${names.map((n) => (latest[n] == null ? `${n} ${t('no data')}` : `${n} ${fmt(latest[n], 1)} ${w.props.unit ?? ''}`.trim())).join(', ') || t('no data')}` +
+      (axisProps.limits.length ? `. ${t('Limits: {list}', { list: axisProps.limits.map(limitText).join(', ') })}` : ''),
   );
   const presets = Object.keys(RANGES);
   function pickPreset(r) {
@@ -199,6 +212,7 @@
                 return [end - view.span, end];
               },
             },
+            y: { range: (_u, min, max) => yRange(min, max, yAxis, (a, b) => uPlot.rangeNum(a, b, 0.1, true)) },
           },
           axes: [
             {
@@ -221,6 +235,7 @@
           ],
           series,
           hooks: {
+            draw: [drawLimits],
             setCursor: [
               (u) => {
                 const i = u.cursor.idx;
@@ -238,6 +253,49 @@
         [[], ...k.map(() => [])],
         el,
       );
+    }
+
+    // #449: a dashed line per limit, and its text on a halo of the tile so it reads over the series
+    function drawLimits(u) {
+      const { ctx, bbox } = u;
+      const px = uPlot.pxRatio;
+      const right = bbox.left + bbox.width;
+      const bottom = bbox.top + bbox.height;
+      const on = yAxis.limits
+        .filter((l) => l.value >= u.scales.y.min && l.value <= u.scales.y.max)
+        .map((l) => ({
+          text: limitText(l),
+          stroke: css(LIMIT_COLOR[l.color]),
+          y: Math.round(u.valToPos(l.value, 'y', true)),
+        }));
+      if (!on.length) return;
+      ctx.save();
+      ctx.font = `600 ${11 * px}px ${getComputedStyle(el).fontFamily || 'system-ui'}`;
+      ctx.textBaseline = 'middle';
+      ctx.textAlign = 'left';
+      ctx.lineJoin = 'round';
+      for (const l of on) {
+        l.w = ctx.measureText(l.text).width + 8 * px;
+        ctx.strokeStyle = l.stroke;
+        ctx.lineWidth = 1.5 * px;
+        ctx.setLineDash([6 * px, 4 * px]);
+        ctx.beginPath();
+        ctx.moveTo(bbox.left, l.y);
+        ctx.lineTo(right, l.y);
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+      ctx.strokeStyle = css('--surface');
+      ctx.lineWidth = 4 * px;
+      const h = 16 * px;
+      placeLabels(on, { left: bbox.left, top: bbox.top, right, bottom }, h).forEach((at, i) => {
+        if (!at) return;
+        const xy = [at.x + 4 * px, at.y + h / 2];
+        ctx.strokeText(on[i].text, ...xy);
+        ctx.fillStyle = on[i].stroke;
+        ctx.fillText(on[i].text, ...xy);
+      });
+      ctx.restore();
     }
 
     function nearest(arr, i) {

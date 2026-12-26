@@ -402,6 +402,17 @@ test('chart (#251): the editor registers one output, like the catalog says', asy
   }
 });
 
+test('chart (#449): the fixed range and the limit lines are in the catalog, off by default', async () => {
+  const { buildCatalog } = await load();
+  const w = (await buildCatalog()).widgets.find((x) => x.type === 'chart');
+  assert.deepEqual([w.config.min, w.config.max, w.config.limits], [{ default: '' }, { default: '' }, { default: [] }]);
+  assert.deepEqual(
+    ['min', 'max', 'limits'].map((k) => w.fields.find((f) => f.prop === k)?.type),
+    ['number', 'number', 'limits'],
+  );
+  assert.match(w.messages.input, /msg\.ui\.limits/);
+});
+
 test('chart (#268): config keys `tags` (a list, empty) and `range` (empty), their inspector fields and the messages', async () => {
   const { buildCatalog } = await load();
   const w = (await buildCatalog()).widgets.find((x) => x.type === 'chart');

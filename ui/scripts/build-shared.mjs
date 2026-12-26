@@ -48,6 +48,7 @@ export const SHARED = [
   { name: 'placement', from: 'ui/src/lib/placement.js', mcp: 'only' },
   { name: 'versionRestore', from: 'ui/src/lib/version-restore.js', editor: ['planRestore'], cjs: false },
   { name: 'status', from: 'ui/src/lib/status.js' },
+  { name: 'chartAxis', from: 'ui/src/lib/chart-axis.js' },
   { name: 'options', from: 'ui/src/lib/options.js' },
   { name: 'form', from: 'ui/src/lib/form.js' },
   { name: 'media-name', from: 'ui/src/lib/media-name.js' },

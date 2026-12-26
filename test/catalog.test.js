@@ -184,6 +184,7 @@ test('inspector schema: every widget has fields, keys map to props or node confi
     'icon',
     'payload',
     'states',
+    'limits',
     'options',
     'columns',
     'formfields',
