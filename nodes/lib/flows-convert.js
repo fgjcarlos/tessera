@@ -351,6 +351,23 @@ function chartWindow(node, report) {
   return 300;
 }
 
+// ymin/ymax → the fixed ends of the line chart's Y axis (#449). Same fields in both dialects; bar and pie have no fixed range.
+function chartRange(node, target, report) {
+  const out = {};
+  for (const [from, to] of [
+    ['ymin', 'min'],
+    ['ymax', 'max'],
+  ]) {
+    const v = node[from];
+    if (v === undefined || v === null || v === '') continue;
+    if (target !== 'chart')
+      report.losses.push({ id: node.id, what: `${from} not migrated (no fixed range on this widget)` });
+    else if (Number.isFinite(Number(v))) out[to] = Number(v);
+    else report.losses.push({ id: node.id, what: `${from} not numeric, left automatic` });
+  }
+  return out;
+}
+
 function convertD2Chart(node, pageId, report) {
   const chartType = node.chartType || 'line';
   let target;
@@ -383,6 +400,7 @@ function convertD2Chart(node, pageId, report) {
     page: pageId,
     label: node.label || node.name || '',
     unit: node.unit || '',
+    ...chartRange(node, target, report),
     ...(window !== undefined ? { window } : {}),
     ...extra,
     _target: target,
@@ -979,11 +997,11 @@ function convertD1Chart(node, pageId, report) {
     loss(report, node, `interpolate "${node.interpolate}" not migrated`);
   }
   const set = (v) => v !== undefined && v !== null && v !== '';
-  if (set(node.ymin) || set(node.ymax)) loss(report, node, 'ymin/ymax not migrated');
   const out = {
     type: `tessera-${target}`,
     page: pageId,
     label: node.label || node.name || '',
+    ...chartRange(node, target, report),
     ...extra,
     _target: target,
   };

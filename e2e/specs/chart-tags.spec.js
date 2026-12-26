@@ -146,7 +146,7 @@ test('the editor dialog has the Tags list (Tag fields) and the history range, an
   await expect(rows.first()).toHaveValue('CT/Level');
   await expect(page.locator('#dialog-form #node-input-range')).toHaveValue('1h');
 
-  await page.locator('#dialog-form .red-ui-editableList-addButton').click();
+  await page.locator('#dialog-form').getByRole('button', { name: 'tag', exact: false }).click();
   await rows.nth(1).fill(' CT/Other ');
   await page.locator('#dialog-form #node-input-range').selectOption('24h');
   await page.locator('#node-dialog-ok').click();

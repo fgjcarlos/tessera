@@ -5,6 +5,7 @@
 const tessera = require('./lib/hub');
 // State colours of the timeline: generated from ui/src/lib/status.js (ui/scripts/build-shared.mjs).
 const { cleanStates } = require('./lib/shared/status');
+const { cleanLimits } = require('./lib/shared/chartAxis');
 const { trimChanges } = require('./lib/shared/timeline');
 
 // The states a new state timeline starts with, shaped like the status widget's `states`.
@@ -86,6 +87,9 @@ module.exports = function (RED) {
     props: (c) => ({
       label: c.label || 'Chart',
       unit: c.unit || '',
+      min: num(c.min, null), // #449: null = automatic, as before
+      max: num(c.max, null),
+      limits: cleanLimits(c.limits), // #449: lines across the plot: { value, label, color }
       window: num(c.window, 300),
       maxPoints: num(c.maxPoints, 2000),
       gaps: c.gaps === true, // off when missing: charts deployed before the option keep skipping a missing reading

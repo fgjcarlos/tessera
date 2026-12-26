@@ -58,7 +58,7 @@ D2 has a convention per need: `msg.payload` is the value, `msg.ui_update` change
 | Dashboard 2 | Tessera |
 |---|---|
 | `msg.ui_update { label: 'Flow' }` | `msg.ui { label: 'Flow' }` — the same idea, one key every widget accepts |
-| `msg.enabled`, `msg.visible` | No generic switch. Page [roles](/tessera/guides/users-and-roles/) decide who sees a page; change what a widget shows with `msg.ui` |
+| `msg.enabled`, `msg.visible` | `msg.ui { disabled: true }` on a control, `msg.ui { visible: false }` on any widget. A hidden widget is only not shown: page [roles](/tessera/guides/users-and-roles/) decide who may see a page |
 | `msg.options` (dropdown) | `msg.options` — the same |
 | `msg._client.socketId` / `clientId` | `msg._client.id`, taken from an output that browser produced (a button press, a form) |
 
@@ -81,7 +81,7 @@ The **Check** column is what usually bites during a migration.
 | `ui-dropdown` | [Dropdown](/tessera/components/dropdown/) | `msg.options` replaces the list, as in D2. Multiple selection is not supported; chips and combobox typing have no equivalent |
 | `ui-form` | [Form](/tessera/components/form/) | Fields are text, number, select, date and toggle, and Submit sends one object keyed by field name, as in D2. A password field becomes plain text and **shows what the operator types**; multiline and email fields become text too (rows and validation lost). A multiselect or time field keeps the whole form unconverted |
 | `ui-table` | [Table](/tessera/components/table/) | An array of row objects replaces; append adds rows (a single object too); `[]` clears. A row click sends the row. Checkbox selection and D2's *Unique Key* in-place updates have no equivalent: send the full array again. Tessera adds editable cells, row actions and CSV export |
-| `ui-chart` | [Chart](/tessera/components/chart/), [Bar](/tessera/components/bar/), [Pie](/tessera/components/pie/) | One node per chart type. Line and area become Chart (area is drawn as a line); scatter and histogram have no equivalent. Series come from `msg.topic` and `[]` clears, in both; the time window becomes `window` seconds. Chart takes **one number per point** (`msg.timestamp` optional), not D2's arrays or `{ x, y }` objects: send the points one by one, or bind the chart to [tags](/tessera/guides/tag-history/). Bar and Pie take `{ label: value }`. The eCharts options (`chartOptions`) do not carry over |
+| `ui-chart` | [Chart](/tessera/components/chart/), [Bar](/tessera/components/bar/), [Pie](/tessera/components/pie/) | One node per chart type. Line and area become Chart (area is drawn as a line); scatter and histogram have no equivalent. Series come from `msg.topic` and `[]` clears, in both; the time window becomes `window` seconds, and the Y axis limits of a line chart its `min` and `max`. Chart takes **one number per point** (`msg.timestamp` optional), not D2's arrays or `{ x, y }` objects: send the points one by one, or bind the chart to [tags](/tessera/guides/tag-history/). Bar and Pie take `{ label: value }`. The eCharts options (`chartOptions`) do not carry over |
 | `ui-gauge` | [Gauge](/tessera/components/gauge/), [Stat](/tessera/components/stat/), [Progress](/tessera/components/progress/) | Half and ¾ gauges become Gauge, Tile becomes Stat, Tank and Battery become a vertical Progress. Two colour thresholds (warn, alarm) replace D2's segment list |
 | `ui-progress` | [Progress](/tessera/components/progress/) | D2 renders a fixed 0–100 percentage; Tessera's Progress has min, max, decimals, warn/alarm zones and a vertical orientation |
 | `ui-notification` | [Notification](/tessera/components/notification/) | Toasts and an OK/Cancel dialog, for everyone or for one browser through `_client`. The dialog answers `ok` or `cancel`; D2's input dialog (*showInput*) that returns typed text has no equivalent. Positions map (`top right` → `top-right`); the display time is seconds |
@@ -102,7 +102,7 @@ These are the nodes with no replacement, because Tessera's protocol has no serve
 | Switch the page a browser shows (name, index, `+1` / `-1`) | Not available. The browser chooses its page (open `/tessera/#/<page-path>` to land on a page, or use the navigation) |
 | Refresh the current view | Not available. A browser that joins already receives the current values and chart history, so the usual reason to refresh — resending state — does not apply |
 | Show, hide, enable or disable pages | Page [roles](/tessera/guides/users-and-roles/) decide who sees a page, per user, not per message |
-| Show, hide, enable or disable groups and widgets | No generic `visible` / `enabled` switch. Rework as pages, or change what a widget shows with `msg.ui` |
+| Show, hide, enable or disable groups and widgets | Per widget: `msg.ui { visible: false }` and, on a control, `msg.ui { disabled: true }`. There is no switch for a group: send it to each of its widgets |
 | Open or close a dialog group | A [Notification](/tessera/components/notification/) dialog asks one question; a whole dialog of widgets becomes a page or a [Form](/tessera/components/form/) |
 | `connect`, `lost`, `change` and `tab` events; client presence | Not available: no event is sent when a browser connects, leaves or changes page, and there is no client list |
 | `$pageview` and `$pageleave` (`ui-event`) | Not available |

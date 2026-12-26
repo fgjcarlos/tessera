@@ -22,6 +22,7 @@ const FIELD_TYPES = new Set([
   'swatch',
   'options',
   'states',
+  'limits',
   'formfields',
   'columns',
   'payload',
@@ -398,6 +399,8 @@ function validFieldValue(field, value) {
       return Array.isArray(value) && value.every(validOption);
     case 'states':
       return Array.isArray(value) && value.every(validState);
+    case 'limits':
+      return Array.isArray(value) && value.every(validLimit);
     case 'formfields':
       return Array.isArray(value) && value.every(validFormField);
     case 'columns':
@@ -443,6 +446,14 @@ function validState(value) {
     ['label', 'color', 'icon'].every((key) => value[key] === undefined || typeof value[key] === 'string') &&
     (value.blink === undefined || typeof value.blink === 'boolean' || value.blink === 'true') &&
     Object.keys(value).every((key) => ['value', 'label', 'color', 'icon', 'blink'].includes(key))
+  );
+}
+function validLimit(value) {
+  return (
+    plain(value) &&
+    (value.value === '' || (typeof value.value === 'number' && Number.isFinite(value.value))) &&
+    ['label', 'color'].every((key) => value[key] === undefined || typeof value[key] === 'string') &&
+    Object.keys(value).every((key) => ['value', 'label', 'color'].includes(key))
   );
 }
 function validFormField(value) {

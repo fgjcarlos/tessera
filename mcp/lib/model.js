@@ -213,7 +213,10 @@ function checkValue(key, field, fallback, v) {
     if (ok.length && !ok.includes(v)) bad(`one of: ${ok.map((o) => JSON.stringify(o)).join(', ')}`);
   } else if (['text', 'icon', 'tag', 'swatch', 'image', 'code'].includes(type)) {
     if (typeof v !== 'string') bad('a string');
-  } else if (['states', 'options', 'formfields', 'columns', 'signal-tags'].includes(type) || Array.isArray(fallback)) {
+  } else if (
+    ['states', 'limits', 'options', 'formfields', 'columns', 'signal-tags'].includes(type) ||
+    Array.isArray(fallback)
+  ) {
     if (!Array.isArray(v)) bad('an array');
   } else if (typeof fallback === 'boolean' && typeof v !== 'boolean') bad('true or false');
 }

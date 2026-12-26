@@ -201,11 +201,22 @@ export const CATALOG = {
     outputs: 1,
     messages: {
       input:
-        "number → appended to the series named by msg.topic (msg.timestamp optional); [] clears; anything else (null, '', non-numeric) is never a 0: it is ignored, or with gaps on it appends a gap point (y = null, the line breaks; consecutive gaps collapse). Bound to tags (#268): the config `tags` (full tag names, plus the single `tag`) are one series each, named by the tag and fed from the tag table like a wire would (a bad or stale tag is a gap with gaps on); with `range` (1h, 8h, 24h or 7d; empty = a flow-fed chart, today's behaviour) the browser also loads that range of history over HTTP (GET <path>/history, from a tessera-history node recording the tags; a tag nobody records stays live only) on load and when the viewer picks another range or a custom one in the tile, then keeps appending the live values",
+        "number → appended to the series named by msg.topic (msg.timestamp optional); [] clears; anything else (null, '', non-numeric) is never a 0: it is ignored, or with gaps on it appends a gap point (y = null, the line breaks; consecutive gaps collapse). Bound to tags (#268): the config `tags` (full tag names, plus the single `tag`) are one series each, named by the tag and fed from the tag table like a wire would (a bad or stale tag is a gap with gaps on); with `range` (1h, 8h, 24h or 7d; empty = a flow-fed chart, today's behaviour) the browser also loads that range of history over HTTP (GET <path>/history, from a tessera-history node recording the tags; a tag nobody records stays live only) on load and when the viewer picks another range or a custom one in the tile, then keeps appending the live values. The value axis (#449) follows the data; msg.ui.min / msg.ui.max (or the config) keep an end fixed, null = automatic, and msg.ui.limits replaces the limit lines: a list of { value, label, color (neutral, accent, success, warning or danger) }, only drawn: an alarm is set in a tessera-alarm-rules node",
       output:
         'a CSV export (the download button, while exportable): { widget, what: "chart", count: rows written, ts: server clock }',
     },
-    props: { label: 'Chart', unit: '', window: 120, maxPoints: 500, gaps: true, exportable: true, range: '' },
+    props: {
+      label: 'Chart',
+      unit: '',
+      min: '',
+      max: '',
+      limits: [],
+      window: 120,
+      maxPoints: 500,
+      gaps: true,
+      exportable: true,
+      range: '',
+    },
     sample: () => null,
     series: () => {
       const now = Date.now();
@@ -1656,6 +1667,8 @@ export const FIELDS = {
   chart: [
     label,
     unit,
+    ...range.map((f) => ({ ...f, optional: true, placeholder: 'auto' })), // #449
+    { key: 'limits', label: 'Limit lines', type: 'limits', group: 'Appearance', options: COLORS },
     { key: 'window', label: 'Time window (s)', type: 'number', group: 'Appearance', min: 10, step: 10 },
     { key: 'maxPoints', label: 'Max points', type: 'number', group: 'Behaviour', min: 10, step: 100 },
     { key: 'gaps', label: 'Draw a gap for a missing reading', type: 'toggle', group: 'Behaviour' },
