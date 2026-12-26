@@ -66,6 +66,20 @@ const SEED = {
 const OVERFLOW = 190 * 60_000; // before now
 // what is done on the page before its shot
 const STEPS = {
+  // three screens with a name, besides the one of the shot
+  async 'open-screens'(page) {
+    for (const address of [
+      '?screen=wall-1#/l-screens-hall',
+      '?screen=wall-2#/l-screens',
+      '?screen=office#/l-screens',
+    ]) {
+      const other = await page.context().newPage();
+      await other.goto(`/tessera/${address}`);
+    }
+    await page.bringToFront();
+    await page.getByText('wall-2').first().waitFor();
+    await page.waitForTimeout(1500);
+  },
   // stopped at the overflow, three hours ago
   async 'shift-replay'(page) {
     await page.getByRole('button', { name: 'Replay' }).click();

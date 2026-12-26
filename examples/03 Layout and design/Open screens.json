@@ -1,0 +1,163 @@
+[
+  {
+    "id": "ex_screens_tab",
+    "type": "tab",
+    "label": "Open screens"
+  },
+  {
+    "id": "ex_screens_base",
+    "type": "tessera-base",
+    "title": "Tessera examples",
+    "path": "tessera",
+    "theme": "dark",
+    "accent": "teal",
+    "nav": "topbar",
+    "gridCols": 12,
+    "rowHeight": 104
+  },
+  {
+    "id": "ex_screens_page",
+    "type": "tessera-page",
+    "base": "ex_screens_base",
+    "layout": "grid",
+    "title": "Screens",
+    "path": "l-screens",
+    "order": 81,
+    "uiIcon": "monitor"
+  },
+  {
+    "id": "ex_screens_hall",
+    "type": "tessera-page",
+    "base": "ex_screens_base",
+    "layout": "grid",
+    "title": "Hall",
+    "path": "l-screens-hall",
+    "order": 82,
+    "uiIcon": "presentation"
+  },
+  {
+    "id": "ex_screens_c1",
+    "type": "comment",
+    "name": "Open screens: which browsers have the dashboard open, by name, and the page each one shows",
+    "info": "## What this shows\nThe `tessera-screens` node sends a message when a **screen** (a browser with the dashboard open) connects, changes page or leaves. The function keeps the list of the open ones, and the table shows it.\n\nA screen has a **name** when its address does. Open these in other tabs or on other devices and look at the table:\n\n- `/tessera/?screen=wall-1#/l-screens`\n- `/tessera/?screen=wall-2#/l-screens-hall`\n\nThen change page in one, and close it: it leaves the table **10 seconds** later. A shorter cut in the network is not reported, so a wall display on a weak Wi-Fi does not come and go.\n\n## A message to the screen that connects\nThe message of the node carries `msg._client`, so what it is wired to reaches **only that screen**: here a notification greets it by its name.\n\n## Good to know\n- A name is not an identity: anyone can type it in the address. For permissions use the roles of a page.\n- Several screens can have the same name. `msg.payload.open` says how many of them are open.\n- When the flow starts, the node sends a `connect` for each screen that is already open, so the list starts empty.",
+    "x": 420,
+    "y": 40,
+    "wires": [],
+    "z": "ex_screens_tab"
+  },
+  {
+    "id": "ex_screens_node",
+    "type": "tessera-screens",
+    "name": "",
+    "topic": "screens",
+    "x": 130,
+    "y": 120,
+    "wires": [["ex_screens_rows", "ex_screens_hello"]],
+    "z": "ex_screens_tab"
+  },
+  {
+    "id": "ex_screens_rows",
+    "type": "function",
+    "name": "list of open screens",
+    "func": "// One row per open screen, by the id of its browser. The list starts empty (On Start): the node sends a \"connect\"\n// for each screen that is already open when the flow starts.\nconst list = flow.get(\"screens\") ?? {};\nconst { id, screen } = msg._client;\nif (msg.payload.event === \"leave\") delete list[id];\nelse list[id] = { screen: screen ?? \"(no name)\", page: msg.payload.page, since: list[id]?.since ?? Date.now() };\nflow.set(\"screens\", list);\n// a new message, without _client: the table is for everyone\nreturn { payload: Object.values(list).sort((a, b) => a.screen.localeCompare(b.screen)) };",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "flow.set(\"screens\", {});",
+    "finalize": "",
+    "libs": [],
+    "x": 380,
+    "y": 120,
+    "wires": [["ex_screens_table"]],
+    "z": "ex_screens_tab"
+  },
+  {
+    "id": "ex_screens_hello",
+    "type": "function",
+    "name": "greet a named screen",
+    "func": "// Only a named screen that connects. msg._client stays, so the notification reaches that screen only.\nif (msg.payload.event !== \"connect\" || !msg._client.screen) return null;\nmsg.payload = \"This screen is \" + msg._client.screen;\nreturn msg;",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 380,
+    "y": 180,
+    "wires": [["ex_screens_note"]],
+    "z": "ex_screens_tab"
+  },
+  {
+    "id": "ex_screens_table",
+    "type": "tessera-table",
+    "name": "",
+    "page": "ex_screens_page",
+    "region": "main",
+    "order": 0,
+    "col": 0,
+    "row": 0,
+    "width": 8,
+    "height": 4,
+    "label": "Open screens",
+    "uiIcon": "monitor",
+    "columns": [
+      {
+        "key": "screen",
+        "title": "Screen",
+        "format": "text",
+        "align": "left"
+      },
+      {
+        "key": "page",
+        "title": "Page",
+        "format": "text",
+        "align": "left"
+      },
+      {
+        "key": "since",
+        "title": "Since",
+        "format": "date",
+        "align": "right",
+        "width": 180
+      }
+    ],
+    "x": 650,
+    "y": 120,
+    "wires": [],
+    "z": "ex_screens_tab"
+  },
+  {
+    "id": "ex_screens_note",
+    "type": "tessera-notification",
+    "name": "greeting",
+    "kind": "toast",
+    "level": "info",
+    "position": "top-right",
+    "timeout": "6",
+    "x": 640,
+    "y": 180,
+    "wires": [[]],
+    "z": "ex_screens_tab"
+  },
+  {
+    "id": "ex_screens_how",
+    "type": "tessera-text",
+    "name": "",
+    "page": "ex_screens_hall",
+    "region": "main",
+    "order": 0,
+    "col": 0,
+    "row": 0,
+    "width": 8,
+    "height": 1,
+    "label": "Hall",
+    "format": "Another page, to see the table follow a screen",
+    "size": "md",
+    "align": "left",
+    "color": "neutral",
+    "x": 650,
+    "y": 240,
+    "wires": [],
+    "z": "ex_screens_tab"
+  }
+]

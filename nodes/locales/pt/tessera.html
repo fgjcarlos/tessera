@@ -89,3 +89,23 @@
   <h3>Detalhes</h3>
   <p>As notificações não são guardadas: navegadores abertos depois não as veem. Os avisos se empilham por canto e pausam enquanto o ponteiro está sobre eles. Os diálogos aparecem um de cada vez; o primeiro navegador a responder fecha o diálogo nos outros.</p>
 </script>
+
+<script type="text/html" data-help-name="tessera-screens">
+  <p>Informa ao fluxo quais telas estão abertas, em todos os painéis, e a página que cada uma mostra.</p>
+  <h3>Saídas</h3>
+  <dl class="message-properties">
+    <dt>payload.event <span class="property-type">string</span></dt>
+    <dd><code>connect</code>, <code>page</code> (mudou de página) ou <code>leave</code>.</dd>
+    <dt>payload.page <span class="property-type">string | null</span></dt>
+    <dd>O caminho da página que ela mostra. Em <code>leave</code>, a última. <code>null</code> quando não pode ver nenhuma página.</dd>
+    <dt>payload.dashboard <span class="property-type">string</span></dt><dd>O caminho do seu painel.</dd>
+    <dt>payload.open <span class="property-type">number</span></dt>
+    <dd>Quantas telas com o mesmo nome estão abertas agora. Em uma tela sem nome, quantas não têm nome.</dd>
+    <dt>topic <span class="property-type">string</span></dt><dd>O topic configurado.</dd>
+    <dt>_client <span class="property-type">object</span></dt>
+    <dd><code>{ id, screen, user }</code>: <code>screen</code> é o seu nome e <code>user</code> quem a usa, só quando existem.</dd>
+  </dl>
+  <h3>Detalhes</h3>
+  <p>Uma tela recebe o nome pelo endereço, <code>/tessera/?screen=wall-1</code>, e todas as saídas que ela provoca o levam. Várias telas podem ter o mesmo nome. O nome não é uma identidade: qualquer pessoa pode digitá-lo. Para permissões, use os papéis.</p>
+  <p>Um corte de rede de menos de 10 segundos não é informado, e a tela mantém o seu <code>_client.id</code>. Recarregar a página é um <code>leave</code> e um <code>connect</code>. Depois de uma implantação que inicia este nó de novo, ou de reiniciar o Node-RED, cada tela aberta é informada com <code>connect</code>. O construtor e as pré-visualizações não são telas.</p>
+</script>

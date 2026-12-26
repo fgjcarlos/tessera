@@ -189,6 +189,22 @@ el protocolo WS ni el contrato de mensajes.
 - Móvil (<768 px): grid de 4 columnas, los widgets estrechos ocupan 2 y el resto 4.
 - Fase 2: editor visual de layout en el sidebar del editor de Node-RED.
 
+### Pantallas (#454)
+
+Una **pantalla** es un navegador que muestra un dashboard; el constructor y las vistas previas no lo son. El registro está
+en `nodes/lib/screens.js` y lo cuenta el nodo `tessera-screens` (set del núcleo, sin entrada, para todos los dashboards).
+
+- **Conexión.** El navegador añade a la consulta del WebSocket `key` (aleatoria, en la memoria de la página) y `screen` (el
+  nombre, de `?screen=` en su dirección; hasta 64 caracteres). No hay mensajes nuevos. Un socket sin `key` no es una pantalla.
+- **Misma `key`, misma página**: tras un corte recupera su id de cliente sin avisar al flujo. Si el socket anterior sigue
+  abierto en el servidor (medio abierto), se cierra. Solo si coinciden también dashboard, nombre y usuario. `key` nunca
+  llega al flujo: el id sí, así que con el id no se puede suplantar a nadie.
+- **Salida**: `{ payload: { event: 'connect' | 'page' | 'leave', page, dashboard, open }, topic, _client: { id, screen, user } }`.
+  `leave` espera 10 s (el navegador reintenta cada 5 s como mucho). Una pantalla con nombre que vuelve con otra `key` (una
+  recarga) adelanta el `leave` pendiente de ese nombre: el flujo oye siempre `leave` y después `connect`.
+- **Arranque del nodo**: a los 500 ms envía un `connect` por cada pantalla ya abierta.
+- El nombre **no es una identidad**: cualquiera puede escribirlo. Los permisos son los roles.
+
 ### Usuarios y roles (#84)
 
 Sin autenticación delante del dashboard nada cambia: `init`, `state` y las salidas son byte a byte los de siempre.
@@ -203,7 +219,8 @@ Sin autenticación delante del dashboard nada cambia: `init`, `state` y las sali
   que un hook colgado retenga el socket. El hub guarda el usuario en el socket (`ws.user`); el protocolo WS no cambia.
 - **Salidas.** `_client` es `{ id }` exacto sin usuario y `{ id, user: { name, roles } }` con él (copia nueva en cada
   mensaje), en todo lo que construye `_client`: `w.emit`, la respuesta de una notificación y el reconocimiento de una
-  alarma (`hub.clientRef`). Un `msg` entrante con `_client.user` se ignora: solo se lee `_client.id`.
+  alarma (`hub.clientRef`). Un `msg` entrante con `_client.user` se ignora: solo se lee `_client.id`. Una pantalla con
+  nombre añade `screen` (abajo).
 - **Roles.** `roles` en `tessera-page` (texto separado por comas en el editor, lista en un flujo escrito a mano). Una
   página con roles solo es de quien tenga alguno; **sin usuario no se ve** (falla cerrado). Se filtra en el servidor,
   en un solo punto (`hub.seesPage`, `nodes/lib/access.js`): `init` (completo y paginado, que además mueve el socket a la

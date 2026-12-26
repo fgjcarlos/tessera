@@ -86,7 +86,7 @@ Widely used contrib nodes, for reference: `node-red-node-ui-table` maps to [Tabl
 
 ## What `ui_ui_control` did, and what to do instead
 
-This is the one node with no replacement, because Tessera's protocol has no server-driven navigation. What D1 offered, and the Tessera answer:
+Tessera's protocol has no server-driven navigation, so its commands have no replacement. For its events there is the [`tessera-screens`](/tessera/guides/screens/) node. What D1 offered, and the Tessera answer:
 
 | `ui_ui_control` | Tessera |
 |---|---|
@@ -94,8 +94,8 @@ This is the one node with no replacement, because Tessera's protocol has no serv
 | Refresh the page | Not available |
 | Show, hide, enable or disable tabs | Page [roles](/tessera/guides/users-and-roles/) decide who sees a page, per user, not per message |
 | Show, hide, open or close groups | `msg.ui` on a widget, which every widget accepts |
-| `connect` and `lost` events, `socketid`, `socketip` | Not available: no event is sent when a browser connects or leaves, and there is no client list. A browser that joins already receives the current values and chart history, so the usual reason to watch `connect` — resending state to a new client — does not apply |
-| Address one browser | `msg._client.id`, taken from an output that browser produced (a button press, a form). It is how [notifications](/tessera/components/notification/) reach one screen |
+| `connect`, `lost` and `change` events, `socketid` | [`tessera-screens`](/tessera/guides/screens/) sends `connect`, `leave` and `page`, with `msg._client.id` and the name of the screen. There is no `socketip`. A browser that joins already receives the current values and chart history, so the usual reason to watch `connect` — resending state to a new client — does not apply |
+| Address one browser | `msg._client.id`, taken from an output that browser produced (a button press, a form) or from an event of `tessera-screens`. It is how [notifications](/tessera/components/notification/) reach one screen |
 
 If your flow switched tabs to drive an operator through a sequence, rework it as one page whose content changes, or give the operator the link.
 

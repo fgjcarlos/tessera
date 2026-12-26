@@ -289,6 +289,16 @@ export async function buildCatalog() {
       },
       tag: "config `tag`: the full tag name (e.g. 'Plant/Shift', empty = none) that holds the active slot name, null when none (quality good). A deleted or disabled node leaves it stale",
     },
+    screens: {
+      node: 'tessera-screens',
+      note: 'optional, core set, not a widget, no input, one output: tells the flow which screens are open, on every dashboard (#454). A screen is a browser that shows a dashboard; the builder and the previews are not',
+      config: configOf(defaults['tessera-screens']),
+      name: 'a screen has a name when its address does: /<path>/?screen=wall-1 (up to 64 characters; several screens can share it). It is not an identity. Every output the screen causes carries it in msg._client.screen',
+      messages: {
+        output:
+          "{ payload: { event: 'connect' | 'page' | 'leave', page, dashboard, open }, topic, _client: { id, screen, user } }. page: the path of the page shown (the last one in leave; null: it may see none); dashboard: the path of its dashboard; open: how many screens with the same name are open now. A cut of less than 10 s is not reported and the screen keeps its id; a reload is leave and connect; when the node starts, each open screen is a connect",
+      },
+    },
     categories: CATEGORIES.map((c) => ({ id: c.id, label: c.label })),
     nodeSets: {
       note: 'Node-RED node sets: each can be disabled in Manage palette (except tessera, the core). A flow that uses a type from a disabled set stops every flow of the instance until the set is enabled again. A running dashboard serves /<path>/catalog.json without the disabled ones (listed in `disabled`).',
@@ -296,7 +306,7 @@ export async function buildCatalog() {
         name,
         core: name === 'tessera',
         types: [
-          ...(name === 'tessera' ? ['tessera-base', 'tessera-page', 'tessera-tags'] : []),
+          ...(name === 'tessera' ? ['tessera-base', 'tessera-page', 'tessera-tags', 'tessera-screens'] : []),
           ...Object.keys(CATALOG)
             .filter((t) => nodeSet(t) === name)
             .map((t) => `tessera-${t}`),

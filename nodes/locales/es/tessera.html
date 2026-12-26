@@ -89,3 +89,23 @@
   <h3>Detalles</h3>
   <p>Las notificaciones no se guardan: los navegadores que se abren después no las ven. Los avisos se apilan por esquina y se detienen mientras el puntero está encima. Los diálogos se muestran de uno en uno; el primer navegador que responde cierra el diálogo en los demás.</p>
 </script>
+
+<script type="text/html" data-help-name="tessera-screens">
+  <p>Dice al flujo qué pantallas están abiertas, en todos los paneles, y la página que muestra cada una.</p>
+  <h3>Salidas</h3>
+  <dl class="message-properties">
+    <dt>payload.event <span class="property-type">string</span></dt>
+    <dd><code>connect</code>, <code>page</code> (ha cambiado de página) o <code>leave</code>.</dd>
+    <dt>payload.page <span class="property-type">string | null</span></dt>
+    <dd>La ruta de la página que muestra. En <code>leave</code>, la última. <code>null</code> cuando no puede ver ninguna página.</dd>
+    <dt>payload.dashboard <span class="property-type">string</span></dt><dd>La ruta de su panel.</dd>
+    <dt>payload.open <span class="property-type">number</span></dt>
+    <dd>Cuántas pantallas con el mismo nombre hay abiertas ahora. En una pantalla sin nombre, cuántas no lo tienen.</dd>
+    <dt>topic <span class="property-type">string</span></dt><dd>El topic configurado.</dd>
+    <dt>_client <span class="property-type">object</span></dt>
+    <dd><code>{ id, screen, user }</code>: <code>screen</code> es su nombre y <code>user</code> quien la usa, solo cuando los hay.</dd>
+  </dl>
+  <h3>Detalles</h3>
+  <p>Una pantalla recibe el nombre de su dirección, <code>/tessera/?screen=wall-1</code>, y lo llevan todas las salidas que provoca. Varias pantallas pueden tener el mismo nombre. El nombre no es una identidad: cualquiera puede escribirlo. Para los permisos, usa los roles.</p>
+  <p>Un corte de red de menos de 10 segundos no se avisa, y la pantalla conserva su <code>_client.id</code>. Recargar la página es un <code>leave</code> y un <code>connect</code>. Tras un despliegue que vuelve a arrancar este nodo, o al reiniciar Node-RED, cada pantalla abierta se avisa con <code>connect</code>. El constructor y las vistas previas no son pantallas.</p>
+</script>

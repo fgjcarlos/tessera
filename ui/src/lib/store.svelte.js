@@ -43,8 +43,20 @@ let serverPage = null; // #204: the page id whose state the server is sending th
 /** Hooks for the docs playground (observe emitted events without a server) and the builder's Sample preview (`mute`: send nothing). */
 export const devtools = { onEmit: null, mute: false };
 
-/** Connect query. `page` (#204) opts in to per-page state; the builder (`edit`) keeps the full stream. */
-export const socketQuery = (route, edit) => (edit ? 'v=2' : `v=2&page=${encodeURIComponent(route)}`);
+// #454: which page of a browser this is, so a cut in the network does not make it another screen. In memory only: a
+// reload or a duplicated tab is another one. Not randomUUID, which plain HTTP does not have.
+let key;
+const ownKey = () => (key ??= [...crypto.getRandomValues(new Uint32Array(4))].map((n) => n.toString(36)).join('-'));
+
+/** Connect query. `page` (#204) opts in to per-page state; the builder (`edit`) keeps the full stream. `search` (the query
+ * of the address) can name the screen (#454); a preview is not a screen. */
+export function socketQuery(route, edit, search = '') {
+  if (edit) return 'v=2';
+  const q = new URLSearchParams(search);
+  const screen =
+    q.has('preview') || q.has('device') ? '' : `&key=${ownKey()}&screen=${encodeURIComponent(q.get('screen') ?? '')}`;
+  return `v=2&page=${encodeURIComponent(route)}${screen}`;
+}
 
 function wsUrl() {
   const proto = location.protocol === 'https:' ? 'wss' : 'ws';
@@ -52,7 +64,7 @@ function wsUrl() {
   const base = import.meta.env.DEV ? '/tessera/' : location.pathname.replace(/[^/]*$/, '');
   // #203, temporary: `v=2` says this bundle understands `sample`; the server sends a stat's full `state` to a tab
   // still running a bundle from before the upgrade. DELETE with the v1 clients.
-  return `${proto}://${location.host}${base}ws?${socketQuery(ui.route, layout.active)}`;
+  return `${proto}://${location.host}${base}ws?${socketQuery(ui.route, layout.active, location.search)}`;
 }
 
 /** A different build than this page's `own` entry chunk (null: dev): see upgrade.js. Reading `sessionStorage` can throw. */

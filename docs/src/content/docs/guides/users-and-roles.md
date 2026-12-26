@@ -55,7 +55,7 @@ Changing the roles of a page and deploying sends every browser a fresh `init`: o
 }
 ```
 
-`user` is there only when the browser is identified; otherwise `_client` is exactly `{ id }`. It is a fresh copy on every message, so a node that edits it changes nothing else. It comes with every output a browser can cause: the widgets, a notification dialog's answer and an alarm acknowledgement. Use it to decide in the flow:
+`user` is there only when the browser is identified; otherwise `_client` is exactly `{ id }` (plus `screen` when the [screen has a name](/tessera/guides/screens/), which is not an identity: never decide a permission by it). It is a fresh copy on every message, so a node that edits it changes nothing else. It comes with every output a browser can cause: the widgets, a notification dialog's answer and an alarm acknowledgement. Use it to decide in the flow:
 
 ```js
 // function node after a button: only admins may stop the line
