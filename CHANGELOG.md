@@ -5,7 +5,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
-## [0.17.0] - 2026-12-24
+## [0.17.0] - 2026-12-26
 
 **What happened during the shift.** A page can play back a past shift on its synoptics, equipment cards and charts, and a new package turns each shift into a PDF. Both use what the `tessera-history` node already records.
 
