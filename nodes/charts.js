@@ -89,7 +89,11 @@ module.exports = function (RED) {
       unit: c.unit || '',
       min: num(c.min, null), // #449: null = automatic, as before
       max: num(c.max, null),
-      limits: cleanLimits(c.limits), // #449: lines across the plot: { value, label, color }
+      limits: cleanLimits(c.limits), // #449: lines across the plot: { value, label, color, axis? }
+      rightSeries: String(c.rightSeries ?? ''), // #449: the series on a second axis, with its own unit; none = one axis
+      rightUnit: c.rightUnit || '',
+      rightMin: num(c.rightMin, null),
+      rightMax: num(c.rightMax, null),
       window: num(c.window, 300),
       maxPoints: num(c.maxPoints, 2000),
       gaps: c.gaps === true, // off when missing: charts deployed before the option keep skipping a missing reading

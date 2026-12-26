@@ -8,11 +8,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 ### Added
 
 - **Chart: fixed value axis and limit lines** (#449): `min` and `max` keep an end of the Y axis fixed, and `limits` draws a dashed line with a label and a state colour at each value, for an alarm level or a setpoint. An automatic axis makes room for the limits. Set them in the node, in the builder or with `msg.ui`. A chart saved before looks the same.
-  - `tessera-chart` has the new properties `min`, `max` and `limits`, in `catalog.json` too (additive, schema 1; `limits` is a new field type). The builder ↔ editor bridge is now version 41: an editor tab open before the upgrade asks to reload.
+- **Chart: zoom on the time axis** (#449): drag across the plot, pinch, use Ctrl and the wheel, or the keyboard. A button goes back to live. The zoom stays in that browser. A chart with a history range loads the stretch again in more detail, and the CSV has what is on screen.
+- **Chart: second value axis** (#449): the series named in `rightSeries` go on an axis at the right with its own unit, range and limits, for two magnitudes such as temperature and pressure.
+  - `tessera-chart` has the new properties `min`, `max`, `limits`, `rightSeries`, `rightUnit`, `rightMin` and `rightMax`, in `catalog.json` too (additive, schema 1; `limits` is a new field type). The builder ↔ editor bridge is now version 41: an editor tab open before the upgrade asks to reload.
   - The Dashboard 1 and 2 converter carries the Y axis minimum and maximum of a line chart over. On a bar or pie chart it reports them as not migrated.
 
 ### Fixed
 
+- **The time axis of a narrow chart**, as on a phone, showed a single hour, often cut by the edge. It now has more marks, and none is cut. A custom range on another day shows its date (#449).
 - **The docs said a flow cannot hide or disable a widget**: `msg.ui.visible` works on every widget and `msg.ui.disabled` on every control, the switch and the slider included. The Dashboard 2 migration guide and the component pages now say so.
 
 ## [0.17.0] - 2026-12-26
@@ -545,7 +548,7 @@ First public preview.
 - Documentation site with live component demos.
 - Example flow (Import → Examples) with a simulated plant.
 
-[Unreleased]: https://github.com/fgjcarlos/tessera/compare/v0.16.0...HEAD
+[Unreleased]: https://github.com/fgjcarlos/tessera/compare/v0.17.0...HEAD
 [0.17.0]: https://github.com/fgjcarlos/tessera/compare/v0.16.0...v0.17.0
 [0.16.0]: https://github.com/fgjcarlos/tessera/compare/v0.15.0...v0.16.0
 [0.15.0]: https://github.com/fgjcarlos/tessera/compare/v0.14.0...v0.15.0

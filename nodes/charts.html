@@ -41,6 +41,10 @@
       min: { value: '' },
       max: { value: '' },
       limits: { value: [] },
+      rightSeries: { value: '' },
+      rightUnit: { value: '' },
+      rightMin: { value: '' },
+      rightMax: { value: '' },
     },
     inputs: 1,
     outputs: 1,
@@ -75,14 +79,17 @@
         removable: true,
         addButton: tr('limit'),
         header: trDom($('<div style="display:flex; gap:6px; padding:4px 8px 4px 28px; font-size:11px; opacity:.7">')
-          .append('<span style="width:25%">value</span><span style="width:45%">label</span><span>color</span>')),
+          .append('<span style="width:20%">value</span><span style="width:35%">label</span><span style="width:22%">color</span><span>axis</span>')),
         addItem: function (row, i, l) {
           const wrap = $('<div style="display:flex; gap:6px; align-items:center">').appendTo(row);
-          $('<input type="number" step="any" class="li-value" placeholder="value" style="width:25%">').val(l.value ?? '').appendTo(wrap);
-          $('<input type="text" class="li-label" placeholder="label" style="width:45%">').val(l.label || '').appendTo(wrap);
-          const sel = $('<select class="li-color" style="width:25%">').appendTo(wrap);
+          $('<input type="number" step="any" class="li-value" placeholder="value" style="width:20%">').val(l.value ?? '').appendTo(wrap);
+          $('<input type="text" class="li-label" placeholder="label" style="width:35%">').val(l.label || '').appendTo(wrap);
+          const sel = $('<select class="li-color" style="width:22%">').appendTo(wrap);
           ['neutral', 'accent', 'success', 'warning', 'danger'].forEach(function (c) { $('<option>').val(c).text(c).appendTo(sel); });
           sel.val(l.color || 'warning');
+          const side = $('<select class="li-axis" style="width:18%">').appendTo(wrap);
+          ['left', 'right'].forEach(function (a) { $('<option>').val(a).text(a).appendTo(side); });
+          side.val(l.axis || 'left');
           trDom(row);
         },
       });
@@ -94,7 +101,10 @@
       this.tags = $('#node-input-tags-list').editableList('items').map(function () { return $(this).find('.chart-tag').val().trim(); }).get().filter(Boolean);
       this.limits = $('#node-input-limits-list').editableList('items').map(function () {
         const value = $(this).find('.li-value').val();
-        return value === '' ? null : { value: Number(value), label: $(this).find('.li-label').val().trim(), color: $(this).find('.li-color').val() };
+        if (value === '') return null;
+        const l = { value: Number(value), label: $(this).find('.li-label').val().trim(), color: $(this).find('.li-color').val() };
+        if ($(this).find('.li-axis').val() === 'right') l.axis = 'right';
+        return l;
       }).get();
     },
   });
@@ -277,6 +287,8 @@
   <div class="form-row"><label for="node-input-unit">Unit</label><input type="text" id="node-input-unit"></div>
   <div class="form-row"><label>Window</label><input type="number" id="node-input-window" style="width:80px"> s, max <input type="number" id="node-input-maxPoints" style="width:80px"> points</div>
   <div class="form-row"><label>Value axis</label>min <input type="number" step="any" id="node-input-min" style="width:80px" placeholder="auto"> max <input type="number" step="any" id="node-input-max" style="width:80px" placeholder="auto"></div>
+  <div class="form-row"><label for="node-input-rightSeries">Right axis</label><input type="text" id="node-input-rightSeries" placeholder="series on it, separated by commas"></div>
+  <div class="form-row"><label>&nbsp;</label>unit <input type="text" id="node-input-rightUnit" style="width:70px"> min <input type="number" step="any" id="node-input-rightMin" style="width:80px" placeholder="auto"> max <input type="number" step="any" id="node-input-rightMax" style="width:80px" placeholder="auto"></div>
   <div class="form-row" style="margin-bottom:0"><label>Limit lines</label></div>
   <div class="form-row"><ol id="node-input-limits-list"></ol></div>
   <div class="form-row"><label>&nbsp;</label><label for="node-input-gaps" style="width:auto"><input type="checkbox" id="node-input-gaps" style="width:auto"> Draw a gap for a missing reading</label></div>
@@ -293,6 +305,9 @@
   <h3>Value axis and limits</h3>
   <p>The value axis follows the data. Set <i>min</i>, <i>max</i> or both to keep that end fixed; a value outside is cut at the edge. If <i>min</i> is not below <i>max</i>, both are ignored.</p>
   <p><i>Limit lines</i> draw a dashed line across the plot at a value, with its label and colour, for an alarm level or a setpoint. An automatic end of the axis makes room for them; a limit outside a fixed range is not drawn. From a flow: <code>msg.ui = { min: 0, max: 100, limits: [{ value: 80, label: 'High', color: 'danger' }] }</code>. They only draw: an alarm is set with a <code>tessera-alarm-rules</code> node.</p>
+  <p><i>Right axis</i>: the series named there (the topic or the tag, separated by commas) use a second axis at the right, with its own unit, <i>min</i> and <i>max</i>. Use it for two magnitudes, such as temperature and pressure. A limit line says which axis it belongs to.</p>
+  <h3>Zoom</h3>
+  <p>Drag across the plot to zoom in on that stretch, or pinch with two fingers. While zoomed, drag with a finger, or with <kbd>Shift</kbd> and the mouse, to move along the time. <kbd>Ctrl</kbd> and the wheel zoom too, and with the plot focused, <kbd>+</kbd>, <kbd>-</kbd>, the arrows and <kbd>Esc</kbd>. <i>Back to live</i>, or a double click, returns to the live values. The zoom belongs to each browser. With a <i>History</i> range, the stretch is loaded again in more detail.</p>
   <h3>Bound to tags</h3>
   <p><i>Tags</i> (full names, e.g. <code>PLC1/Level</code>) make one series per tag, named by the tag and fed from the tag table: no wire needed. A bad or stale tag draws a gap (with <i>Draw a gap</i> on). The single <i>Tag</i> field still works and adds one more.</p>
   <p>With a <i>History</i> range (hour, 8 hours, 24 hours, 7 days) the tile shows a range picker (the four ranges and a custom one; each browser picks its own) and loads that range from the history over HTTP, on load and when the range changes, then keeps adding live values. The tags must be recorded by a <code>tessera-history</code> node; a tag that is not stays live only and the tile says so. Empty = a flow-fed chart, as before.</p>

@@ -605,6 +605,13 @@ export default {
   'Limit label': 'Etiqueta del límite',
   'Limit color': 'Color del límite',
   'Add limit': 'Añadir límite',
+  'Limit axis': 'Eje del límite',
+  'Left axis': 'Eje izquierdo',
+  'Series on the right axis': 'Series en el eje derecho',
+  'separated by commas': 'separadas por comas',
+  'Right axis unit': 'Unidad del eje derecho',
+  'Right axis min': 'Mín. del eje derecho',
+  'Right axis max': 'Máx. del eje derecho',
   'Or send <code>msg.options</code> at runtime.': 'O envía <code>msg.options</code> durante la ejecución.',
   '“{name}” still has widgets. Move or delete them first.':
     '«{name}» todavía tiene widgets. Muévelos o elimínalos primero.',

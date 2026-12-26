@@ -1,0 +1,106 @@
+[
+  {
+    "id": "e2e_cz_tab",
+    "type": "tab",
+    "label": "e2e chart zoom"
+  },
+  {
+    "id": "e2e_cz_page",
+    "type": "tessera-page",
+    "base": "base",
+    "title": "Chart zoom",
+    "path": "chart-zoom",
+    "order": 34,
+    "layout": "grid"
+  },
+  {
+    "id": "e2e_cz_chart",
+    "type": "tessera-chart",
+    "z": "e2e_cz_tab",
+    "name": "",
+    "page": "e2e_cz_page",
+    "order": 1,
+    "col": 0,
+    "row": 0,
+    "width": 12,
+    "height": 4,
+    "region": "main",
+    "label": "Reactor",
+    "unit": "°C",
+    "window": 200,
+    "maxPoints": 2000,
+    "gaps": true,
+    "exportable": true,
+    "min": 0,
+    "max": 100,
+    "rightSeries": "Pressure",
+    "rightUnit": "bar",
+    "rightMin": 0,
+    "rightMax": 10,
+    "limits": [
+      {
+        "value": 8,
+        "label": "Max",
+        "color": "danger",
+        "axis": "right"
+      }
+    ],
+    "x": 520,
+    "y": 100,
+    "wires": [[]]
+  },
+  {
+    "id": "e2e_cz_send",
+    "type": "inject",
+    "z": "e2e_cz_tab",
+    "name": "300 s of two series",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "payload": "",
+    "payloadType": "date",
+    "x": 170,
+    "y": 100,
+    "wires": [["e2e_cz_fn"]]
+  },
+  {
+    "id": "e2e_cz_fn",
+    "type": "function",
+    "z": "e2e_cz_tab",
+    "name": "flat: 40 °C and 6 bar",
+    "func": "node.send({ payload: [] });\nconst t0 = Date.now() - 300000;\nfor (let i = 0; i <= 150; i++) {\n    node.send({ topic: 'Temperature', payload: 40, timestamp: t0 + i * 2000 });\n    node.send({ topic: 'Pressure', payload: 6, timestamp: t0 + i * 2000 });\n}",
+    "outputs": 1,
+    "x": 350,
+    "y": 100,
+    "wires": [["e2e_cz_chart"]]
+  },
+  {
+    "id": "e2e_cz_one",
+    "type": "inject",
+    "z": "e2e_cz_tab",
+    "name": "one more",
+    "props": [
+      {
+        "p": "payload"
+      },
+      {
+        "p": "topic",
+        "vt": "str"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "topic": "Temperature",
+    "payload": "41",
+    "payloadType": "num",
+    "x": 160,
+    "y": 160,
+    "wires": [["e2e_cz_chart"]]
+  }
+]

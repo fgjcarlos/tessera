@@ -233,3 +233,23 @@ test('a props update (quality, msg.ui) does not fetch the history again nor blan
     await inject(request, 'e2e_ct_ui_back'); // the shared flow keeps its label
   }
 });
+
+// #449: with history, a zoom asks again for that stretch, in more detail, and what was loaded stays meanwhile
+test('a zoom loads that stretch of the history, and back to live returns to the range it had', async ({
+  page,
+  request,
+}) => {
+  await recorded(request);
+  await page.goto('/tessera/#/chart-tags');
+  const tile = cell(page);
+  await expect(tile.getByRole('img')).toHaveAttribute('aria-label', /CT\/Level \d/);
+  const asked = page.waitForRequest((r) => isHistory(r) && query(r).tag === 'CT/Level' && !!query(r).to);
+  await tile.getByRole('img').focus();
+  await page.keyboard.press('+');
+  const q = query(await asked);
+  expect(Math.abs(Number(q.to) - Number(q.from) - 1800e3)).toBeLessThan(5000);
+  await expect(tile.getByRole('button', { name: 'Custom' })).toHaveAttribute('aria-pressed', 'true');
+  await tile.getByRole('button', { name: 'Back to live' }).click();
+  await expect(tile.getByRole('button', { name: '1h', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(tile.getByRole('button', { name: 'Back to live' })).toHaveCount(0);
+});
