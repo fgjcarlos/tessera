@@ -5,6 +5,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-26
+
+**Charts you can work with.** Keep the value axis fixed, draw the alarm limits, put temperature and pressure on two axes, and zoom in on what happened with the mouse, a finger or the keyboard. Forms have password fields.
+
+**Before you upgrade:** nothing to do for most dashboards. Reload the Node-RED editor tabs that were open. Two things to know:
+
+- **Dragging across a chart now zooms in on it**, on every chart. *Back to live* or a double click go back.
+- **If you converted a form with a password field from Dashboard 1 or 2**, it is still a text field and shows what the operator types. Change its type to `password`.
+
+The WebSocket protocol does not change; `catalog.json` changes are additive (schema 1).
+
 ### Added
 
 - **Chart: fixed value axis and limit lines** (#449): `min` and `max` keep an end of the Y axis fixed, and `limits` draws a dashed line with a label and a state colour at each value, for an alarm level or a setpoint. An automatic axis makes room for the limits. Set them in the node, in the builder or with `msg.ui`. A chart saved before looks the same.
@@ -13,7 +24,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   - `tessera-chart` has the new properties `min`, `max`, `limits`, `rightSeries`, `rightUnit`, `rightMin` and `rightMax`, in `catalog.json` too (additive, schema 1; `limits` is a new field type). The builder ↔ editor bridge is now version 41: an editor tab open before the upgrade asks to reload.
   - The Dashboard 1 and 2 converter carries the Y axis minimum and maximum of a line chart over. On a bar or pie chart it reports them as not migrated.
 - **Form: password fields**: a field of type `password` hides what is typed, with a button to show it, and is empty again after sending. The value goes to the flow only: it is not stored or shown to other browsers, it has no default and `msg.payload` does not fill it.
-  - The Dashboard 1 and 2 converter keeps the password fields of a form. They became plain text fields, which showed what the operator typed. **A form converted with an earlier version keeps the text field**: change its type to `password`.
+  - The Dashboard 1 and 2 converter keeps the password fields of a form. They became plain text fields, which showed what the operator typed. A default value is not copied, and the report says so.
+  - The fields sent with `msg.ui.fields` are cleaned before they are stored or sent to the browsers. A value that is not a list is ignored.
 
 ### Fixed
 
@@ -550,7 +562,8 @@ First public preview.
 - Documentation site with live component demos.
 - Example flow (Import → Examples) with a simulated plant.
 
-[Unreleased]: https://github.com/fgjcarlos/tessera/compare/v0.17.0...HEAD
+[Unreleased]: https://github.com/fgjcarlos/tessera/compare/v0.18.0...HEAD
+[0.18.0]: https://github.com/fgjcarlos/tessera/compare/v0.17.0...v0.18.0
 [0.17.0]: https://github.com/fgjcarlos/tessera/compare/v0.16.0...v0.17.0
 [0.16.0]: https://github.com/fgjcarlos/tessera/compare/v0.15.0...v0.16.0
 [0.15.0]: https://github.com/fgjcarlos/tessera/compare/v0.14.0...v0.15.0

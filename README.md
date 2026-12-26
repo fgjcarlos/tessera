@@ -39,7 +39,7 @@ Open the **Tessera** tab in the Node-RED sidebar and click **Edit layout**. Drag
 - **Live synoptics.** Tanks fill, pumps turn, pipes flow. Use the symbol library or [import your own SVG](https://fgjcarlos.github.io/tessera/guides/svg-import/).
 - **Equipment cards with faceplates.** A pump, valve or tank with its signals, limits, trend, Start and Stop.
 - **Alarms from your tags.** Limits, deadband, delay and priority in [one node](https://fgjcarlos.github.io/tessera/guides/alarm-rules/), with an alarm list to acknowledge and shelve.
-- **History on disk.** [Record tags](https://fgjcarlos.github.io/tessera/guides/tag-history/) and chart them, with no database to set up.
+- **History on disk.** [Record tags](https://fgjcarlos.github.io/tessera/guides/tag-history/) and chart them, with limit lines, two axes and zoom, and no database to set up.
 - **What happened during the shift.** [Replay it](https://fgjcarlos.github.io/tessera/guides/shift-replay/) on the synoptic and the charts, or get it [as a PDF](https://fgjcarlos.github.io/tessera/guides/shift-report/) when it ends.
 
 Three complete apps come with the package, ready to import:
