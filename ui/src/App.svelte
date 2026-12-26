@@ -274,9 +274,9 @@
           {@render sideLinks(collapsed)}
         </div>
         <div
-          class="flex items-center gap-2 border-t border-line px-3 py-3"
-          class:flex-col={collapsed}
-          class:justify-between={!collapsed}
+          class="flex items-center gap-x-1 gap-y-2 border-t border-line px-3 py-3 {collapsed
+            ? 'flex-col'
+            : 'flex-wrap justify-between'}"
         >
           {#if nav === 'sidebar'}{@render tools(collapsed)}{/if}
           <button

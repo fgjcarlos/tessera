@@ -179,6 +179,23 @@ test('live values are not drawn during a replay, and going back to live shows th
   await expect(page.getByRole('button', { name: 'Replay' })).toBeFocused();
 });
 
+test.describe('in Spanish', () => {
+  test.use({ locale: 'es-ES' });
+  test('the button of the replay leaves room for the state of the connection in the sidebar', async ({ page }) => {
+    await page.goto('/tessera/#/replay');
+    const side = page.locator('aside');
+    const middle = async (loc) => {
+      const { y, height } = await loc.boundingBox();
+      return y + height / 2;
+    };
+    const text = side.getByText('En vivo', { exact: true });
+    await expect(text).toBeVisible();
+    expect((await text.boundingBox()).height).toBeLessThan(20); // one line
+    const button = side.getByRole('button', { name: 'Repetición' });
+    expect(Math.abs((await middle(text)) - (await middle(button)))).toBeLessThan(2); // in the same row
+  });
+});
+
 test('a replay sends nothing: no message to the runtime, no output in the flow, nothing in another browser', async ({
   page,
   request,

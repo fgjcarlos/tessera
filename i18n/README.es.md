@@ -35,6 +35,7 @@ Abre la pestaña **Tessera** en la barra lateral de Node-RED y pulsa **Edit layo
 - **Tarjetas de equipo con faceplate.** Una bomba, válvula o depósito con sus señales, límites, tendencia, marcha y paro.
 - **Alarmas a partir de tus tags.** Límites, banda muerta, retardo y prioridad en [un solo nodo](https://fgjcarlos.github.io/tessera/guides/alarm-rules/), con una lista para reconocerlas y aplazarlas.
 - **Histórico en disco.** [Registra tags](https://fgjcarlos.github.io/tessera/guides/tag-history/) y represéntalos en gráficas, sin montar una base de datos.
+- **Qué pasó durante el turno.** [Repítelo](https://fgjcarlos.github.io/tessera/guides/shift-replay/) en el sinóptico y las gráficas, o recíbelo [en PDF](https://fgjcarlos.github.io/tessera/guides/shift-report/) cuando termine.
 
 El paquete trae tres aplicaciones completas, listas para importar:
 
