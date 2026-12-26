@@ -170,7 +170,7 @@ const BUILDER_LIBS = ['layout.svelte', 'layers', 'brand-edit', 'media-request.sv
 
 /** Words t() gets from a variable: kinds of field, colours, the quality of a tag, a notification's look, the type of a property. */
 const BUILDER_WORDS =
-  'text number boolean date badge time datetime toggle select good bad uncertain stale toast dialog success warning error accent neutral danger teal blue violet amber any none normal ok muted pipe belt signal'.split(
+  'text number boolean date badge time datetime password toggle select good bad uncertain stale toast dialog success warning error accent neutral danger teal blue violet amber any none normal ok muted pipe belt signal'.split(
     ' ',
   );
 /** Phrases in the code of the builder that are keys or defaults of the nodes, not its interface. */
@@ -244,7 +244,7 @@ export async function builderTexts() {
 const NODES = path.join(SRC, '..', '..', 'nodes');
 /** Words tr() gets from a variable: options, colours and types of a list, what an audit row did, the quality of a tag. */
 const EDITOR_WORDS =
-  'phone tablet outlined flat none surface surface-2 accent-soft ok warn alarm neutral accent success warning danger text number date badge left center right select toggle change periodic string boolean object array null good bad uncertain stale added changed removed acknowledged shelved unshelved Mo Tu We Th Fr Sa Su'.split(
+  'phone tablet outlined flat none surface surface-2 accent-soft ok warn alarm neutral accent success warning danger text number date password badge left center right select toggle change periodic string boolean object array null good bad uncertain stale added changed removed acknowledged shelved unshelved Mo Tu We Th Fr Sa Su'.split(
     ' ',
   );
 /** Examples and codes, the same in every language. */

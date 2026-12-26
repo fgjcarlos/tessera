@@ -6,6 +6,7 @@ export default {
   time: 'hora',
   datetime: 'data e hora',
   toggle: 'interruptor',
+  password: 'senha',
   select: 'lista',
   good: 'bom',
   bad: 'ruim',

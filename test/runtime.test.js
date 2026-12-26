@@ -2369,6 +2369,56 @@ test('persistence (#83): a password input with persist on stores only the null s
   assert.equal(JSON.stringify([...contextStore(cfg.id).data]).includes('hunter'), false);
 });
 
+test('form: a password goes to the flow and nowhere else: not from a submit, a pre-fill, msg.ui or an older state', async () => {
+  const id = 'form-password';
+  const pin = (type) => ({ key: 'pin', type, required: true, value: 'hunter1' });
+  const cfg = { id, page: page.id, label: 'Unlock', persist: 'yes', fields: [{ key: 'user' }, pin('password')] };
+  // what the node kept while `pin` was a text field
+  contextStore(id).data.set('state', { value: { user: 'ana', pin: 'hunter0' } });
+  const form = create('tessera-form', cfg);
+  await sleep(300);
+  const ws = await client();
+  const other = await client();
+  assert.deepEqual(eqState(ws, id).state.value, { user: 'ana' });
+  await input(form, { payload: { user: 'eva', pin: 'hunter2' } });
+  await input(form, { payload: { pin: 'hunter2' } });
+  ws.sendEvent(id, 'submit', { user: 'eva', pin: 'hunter3' });
+  await sleep(60);
+  assert.deepEqual(form.sent.at(-1).payload, { user: 'eva', pin: 'hunter3' });
+  // the fields from the flow: a text field with a pre-fill turns into a password
+  await input(form, { ui: { fields: [{ key: 'user' }, { key: 'code', type: 'text' }], disabled: true } });
+  await input(form, { payload: { user: 'eva', code: '1234' } });
+  await input(form, { ui: { fields: [{ key: 'user' }, { key: 'code', type: 'password', value: 'hunter4' }] } });
+  await sleep(60);
+  const now = await client();
+  assert.deepEqual(eqState(now, id).state.value, { user: 'eva' }, 'the pre-fill it had as a text field is gone');
+  now.close();
+  await input(form, { ui: { fields: [pin('password')] }, _client: { id: ws.inbox[0].client?.id ?? 'nobody' } });
+  await input(form, { ui: { fields: 'nope' } }); // not a list: ignored, the next pre-fill still works
+  await input(form, { payload: { user: 'leo', code: 'hunter5' } });
+  await sleep(60);
+  const late = await client();
+  const w = eqState(late, id);
+  assert.deepEqual(w.state.value, { user: 'leo' });
+  assert.deepEqual(
+    [w.props.disabled, w.props.fields.map((f) => [f.key, f.type, f.value])],
+    [
+      true,
+      [
+        ['user', 'text', ''],
+        ['code', 'password', ''],
+      ],
+    ],
+  );
+  for (const c of [ws, other, late]) {
+    assert.equal(JSON.stringify(c.inbox).includes('hunter'), false);
+    c.close();
+  }
+  await closeNode(form);
+  assert.deepEqual(contextStore(id).data.get('state'), { value: { user: 'leo' } });
+  nodes.delete(id);
+});
+
 test('persistence (#83): a per-client chart append is not written (receive path)', async () => {
   const cfg = { id: 'persist-chart-private', page: page.id, label: 'Trend', maxPoints: '5' };
   const n = create('tessera-chart', cfg);

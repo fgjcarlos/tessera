@@ -6,7 +6,7 @@
 import { normalizeOptions, sameValue } from './options.js';
 import { toBool } from './rules.js';
 
-export const FIELD_TYPES = ['text', 'number', 'select', 'toggle', 'date'];
+export const FIELD_TYPES = ['text', 'number', 'select', 'toggle', 'date', 'password'];
 
 export const isSet = (v) => v !== null && v !== undefined && v !== '';
 // A decimal number only (sign, point, exponent): Number() would also take '0x10', '0b11' or 'Infinity' (#335).
@@ -91,6 +91,8 @@ export function coerce(f, raw) {
       const t = typeof raw === 'number' ? raw : Date.parse(s);
       return Number.isFinite(t) ? new Date(t).toISOString().slice(0, 10) : '';
     }
+    case 'password':
+      return ''; // never filled in: a default or a pre-fill would reach every browser
     default:
       return raw === null || raw === undefined ? '' : String(raw);
   }
@@ -104,6 +106,13 @@ export function initialValues(fields, prefill) {
     out[f.key] = has && Object.prototype.hasOwnProperty.call(prefill, f.key) ? coerce(f, prefill[f.key]) : f.value;
   }
   return out;
+}
+
+/** `values` without its password fields (the same object when it has none): what may be stored or sent to browsers. */
+export function withoutPasswords(fields, values) {
+  const hidden = fields.filter((f) => f.type === 'password' && values && Object.hasOwn(values, f.key));
+  if (!hidden.length) return values;
+  return Object.fromEntries(Object.entries(values).filter(([k]) => !hidden.some((f) => f.key === k)));
 }
 
 /** Checks one field. Returns `{ ok: true, value }` (typed) or `{ ok: false, error }`. */

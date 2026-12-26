@@ -125,7 +125,7 @@
           />
         </label>
       {/if}
-      {#if type !== 'select'}
+      {#if type !== 'select' && type !== 'password'}
         <label class="mini">
           <span>{t('default')}</span>
           <input

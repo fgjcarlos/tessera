@@ -12,6 +12,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - **Chart: second value axis** (#449): the series named in `rightSeries` go on an axis at the right with its own unit, range and limits, for two magnitudes such as temperature and pressure.
   - `tessera-chart` has the new properties `min`, `max`, `limits`, `rightSeries`, `rightUnit`, `rightMin` and `rightMax`, in `catalog.json` too (additive, schema 1; `limits` is a new field type). The builder ↔ editor bridge is now version 41: an editor tab open before the upgrade asks to reload.
   - The Dashboard 1 and 2 converter carries the Y axis minimum and maximum of a line chart over. On a bar or pie chart it reports them as not migrated.
+- **Form: password fields**: a field of type `password` hides what is typed, with a button to show it, and is empty again after sending. The value goes to the flow only: it is not stored or shown to other browsers, it has no default and `msg.payload` does not fill it.
+  - The Dashboard 1 and 2 converter keeps the password fields of a form. They became plain text fields, which showed what the operator typed. **A form converted with an earlier version keeps the text field**: change its type to `password`.
 
 ### Fixed
 

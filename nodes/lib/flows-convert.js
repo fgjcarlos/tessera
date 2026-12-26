@@ -598,7 +598,7 @@ const FORM_TYPES = {
   text: 'text',
   multiline: 'text',
   email: 'text',
-  password: 'text',
+  password: 'password',
   number: 'number',
   checkbox: 'toggle',
   switch: 'toggle',
@@ -608,7 +608,6 @@ const FORM_TYPES = {
 const FORM_FIELD_LOSS = {
   multiline: 'multiline → text (rows lost)',
   email: 'email → text (no validation)',
-  password: 'password → text (not masked)',
 };
 
 // Choices of a dropdown field: upstream ui_form.html saves `dropdownOptions` as one flat entry per choice,
@@ -652,7 +651,10 @@ function convertD2Form(node, pageId, report) {
     };
     if (FORM_FIELD_LOSS[f.type]) loss(report, node, `field "${key}": ${FORM_FIELD_LOSS[f.type]}`);
     if (out.type === 'select') out.options = dropdownChoices(node, key);
-    if (formValue[key] !== undefined && formValue[key] !== null) out.value = formValue[key];
+    if (formValue[key] !== undefined && formValue[key] !== null) {
+      if (out.type !== 'password') out.value = formValue[key];
+      else if (formValue[key] !== '') loss(report, node, `field "${key}": the default of a password is not kept`);
+    }
     return out;
   });
   const { value: uiIcon, losses } = mapIcon(node.icon);

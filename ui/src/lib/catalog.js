@@ -716,7 +716,19 @@ export const CATALOG = {
     category: 'inputs',
     style: [],
     inline: ['label'],
-    tags: ['form', 'fields', 'submit', 'recipe', 'batch', 'login', 'settings', 'validation', 'date', 'select'],
+    tags: [
+      'form',
+      'fields',
+      'submit',
+      'recipe',
+      'batch',
+      'login',
+      'settings',
+      'validation',
+      'date',
+      'select',
+      'password',
+    ],
     label: 'Form',
     icon: 'clipboard-list',
     description: 'Several fields sent together',
@@ -724,7 +736,7 @@ export const CATALOG = {
     outputs: 1,
     messages: {
       input:
-        'object → pre-fills the fields it names ({ key: value }); null resets to the defaults; msg.ui.fields replaces the fields',
+        'object → pre-fills the fields it names ({ key: value }); password fields are never filled; null resets to the defaults; msg.ui.fields replaces the fields',
       output:
         'on Submit: { key: value } for every field (number or null, string, boolean, option value, YYYY-MM-DD or null)',
     },
