@@ -271,6 +271,108 @@ test('every output of a named screen carries its name', async () => {
   assert.deepEqual(by(plain.clientId), { id: plain.clientId });
 });
 
+const asked = (ws) => ws.inbox.filter((m) => m.t === 'goto').map((m) => m.path);
+const ask = (msg, n = node) =>
+  new Promise((resolve, reject) => n.emit('input', msg, n.send, (err) => (err ? reject(err) : resolve())));
+// everything sent to a screen before now has arrived
+const flushed = async (...wss) => {
+  const t = `mark-${++nodeSeq}`;
+  for (const ws of wss) hub.send(ws.clientId, { t });
+  for (const ws of wss) await until(() => ws.inbox.some((m) => m.t === t), 'the mark');
+};
+
+test('a message opens a page on the screens with a name, on one browser or on all', async () => {
+  const one = await open({ key: KEY(1), screen: 'hall' });
+  const two = await open({ key: KEY(2), screen: 'hall', page: 'b' });
+  const wall = await open({ key: KEY(3), screen: 'wall-1' });
+  const plain = await open({ key: KEY(4) });
+  const builder = await open({ page: null, key: KEY(5) });
+  const all = [one, two, wall, plain];
+
+  await ask({ payload: { page: 'b' }, screen: 'hall' });
+  await flushed(...all, builder);
+  assert.deepEqual(all.map(asked), [['b'], ['b'], [], []], 'also the one that shows it: it may hold an older notice');
+
+  await ask({ payload: { page: '#/b' }, _client: { id: plain.clientId } });
+  await flushed(...all, builder);
+  assert.deepEqual(all.map(asked), [['b'], ['b'], [], ['b']]);
+
+  // the button of the office moves the wall, not the office
+  await ask({ payload: { page: 'b' }, screen: 'wall-1', _client: { id: plain.clientId } });
+  await flushed(...all, builder);
+  assert.deepEqual(all.map(asked), [['b'], ['b'], ['b'], ['b']]);
+
+  await ask({ payload: { page: 'a' } });
+  await flushed(...all, builder);
+  assert.deepEqual(
+    all.map((ws) => asked(ws).at(-1)),
+    ['a', 'a', 'a', 'a'],
+  );
+  assert.deepEqual(asked(builder), [], 'never the builder');
+});
+
+test('a screen is not asked for a page its user may not see, nor for one of another dashboard', async () => {
+  const warned = [];
+  node.warn = (t) => warned.push(t);
+  const ana = await open({ key: KEY(1), screen: 'hall', as: 'ana' });
+  const boss = await open({ key: KEY(2), screen: 'hall', as: 'boss' });
+  const office = await open({ key: KEY(3), screen: 'office', path: 'office' });
+  await ask({ payload: { page: 'ops' }, screen: 'hall' });
+  await ask({ payload: { page: 'b', dashboard: 'tessera' } });
+  assert.deepEqual(warned, []);
+  await ask({ payload: { page: 'b' }, screen: 'office' });
+  await ask({ payload: { page: 'ops' }, _client: { id: ana.clientId } });
+  await flushed(ana, boss, office);
+  assert.deepEqual([ana, boss, office].map(asked), [['b'], ['ops', 'b'], []]);
+  assert.equal(warned.length, 2, 'the flow is told when nobody could');
+  await ask({ payload: { page: 'b' }, screen: 'nobody' }); // a screen that is off is not a mistake
+  assert.equal(warned.length, 2);
+});
+
+test('a wrong message is an error and moves nothing', async () => {
+  const ws = await open({ key: KEY(1), screen: 'hall' });
+  for (const msg of [
+    {},
+    { payload: 'b' },
+    { payload: { page: '' } },
+    { payload: { page: 'nope' } },
+    { payload: { page: 'o', dashboard: 'tessera' } },
+    // a name the flow failed to work out must not mean every screen
+    { payload: { page: 'b' }, screen: '' },
+    { payload: { page: 'b' }, screen: undefined },
+    { payload: { page: 'b' }, screen: { name: 'hall' } },
+  ])
+    await assert.rejects(ask(msg), /^Error: tessera-screens: /, JSON.stringify(msg));
+  await flushed(ws);
+  assert.deepEqual(asked(ws), []);
+});
+
+test('a page asked for during a short cut is not lost', async () => {
+  hub.screens.leaveMs = 2000;
+  const wall = (page) => open({ key: KEY(1), screen: 'wall-1', page });
+  const one = await wall('a');
+  await shut(one);
+  await ask({ payload: { page: 'b' }, screen: 'wall-1' });
+  const two = await wall('a');
+  await flushed(two);
+  assert.deepEqual(asked(two), ['b'], 'asked while it was away');
+  // sent to a socket that only looked alive: the screen comes back on its old page
+  const three = await wall('a');
+  await flushed(three);
+  assert.deepEqual(asked(three), ['b']);
+  three.go('b');
+  await until(() => events().length === 2, 'it went');
+  await shut(three);
+  const four = await wall('b');
+  four.go('a'); // somebody goes back by hand: it is over
+  await until(() => events().length === 3, 'back');
+  await shut(four);
+  const five = await wall('a');
+  await flushed(five);
+  assert.deepEqual([asked(four), asked(five)], [[], []]);
+  hub.screens.leaveMs = 60;
+});
+
 test('cleanName: text only, trimmed and short', () => {
   assert.equal(cleanName(' wall 1\n\u0000 '), 'wall 1');
   assert.equal(cleanName(null), '');

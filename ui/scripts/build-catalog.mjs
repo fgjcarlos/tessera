@@ -291,10 +291,12 @@ export async function buildCatalog() {
     },
     screens: {
       node: 'tessera-screens',
-      note: 'optional, core set, not a widget, no input, one output: tells the flow which screens are open, on every dashboard (#454). A screen is a browser that shows a dashboard; the builder and the previews are not',
+      note: 'optional, core set, not a widget, one input, one output: tells the flow which screens are open, on every dashboard, and opens a page on them (#454). A screen is a browser that shows a dashboard; the builder and the previews are not',
       config: configOf(defaults['tessera-screens']),
       name: 'a screen has a name when its address does: /<path>/?screen=wall-1 (up to 64 characters; several screens can share it). It is not an identity. Every output the screen causes carries it in msg._client.screen',
       messages: {
+        input:
+          'msg.payload.page: the path of the page to open. Where: with msg.screen, on every screen with that name (empty is an error); else with msg._client.id, on that browser; else on every screen. msg.payload.dashboard (optional): only on the screens of that dashboard path. A page no dashboard has is an error. A screen never opens a page its user may not see, one with typed text not sent stays and shows a notice with a link, and one that is not open does not get it later',
         output:
           "{ payload: { event: 'connect' | 'page' | 'leave', page, dashboard, open }, topic, _client: { id, screen, user } }. page: the path of the page shown (the last one in leave; null: it may see none); dashboard: the path of its dashboard; open: how many screens with the same name are open now. A cut of less than 10 s is not reported and the screen keeps its id; a reload is leave and connect; when the node starts, each open screen is a connect",
       },

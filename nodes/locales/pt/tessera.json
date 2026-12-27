@@ -733,5 +733,5 @@
   "Show fewer widgets or chart points on that page, or use a faster device for this display.": "Mostre menos widgets ou pontos de gráfico nessa página, ou use um equipamento mais rápido para esta tela.",
   "Reload the page in that browser to load the current build.": "Recarregue a página nesse navegador para carregar a versão atual.",
   "a screen connects, changes page or leaves": "uma tela se conecta, muda de página ou sai",
-  "Sends a message when a screen connects, changes page or leaves. Give a screen a name in its address: <code>/tessera/?screen=wall-1</code>.": "Envia uma mensagem quando uma tela se conecta, muda de página ou sai. Dê um nome a uma tela no endereço dela: <code>/tessera/?screen=wall-1</code>."
+  "Sends a message when a screen connects, changes page or leaves. Send it <code>{ page: 'tank-1' }</code> to open a page, with <code>msg.screen</code> for one screen. Give a screen a name in its address: <code>/tessera/?screen=wall-1</code>.": "Envia uma mensagem quando uma tela se conecta, muda de página ou sai. Envie <code>{ page: 'tank-1' }</code> para abrir uma página, com <code>msg.screen</code> para uma só tela. Dê um nome a uma tela no endereço dela: <code>/tessera/?screen=wall-1</code>."
 }

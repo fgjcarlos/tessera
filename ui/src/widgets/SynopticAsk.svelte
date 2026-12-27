@@ -15,7 +15,7 @@
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<form class="ask" onsubmit={submit} onkeydown={(e) => e.key === 'Escape' && onclose()}>
+<form class="ask" data-unsent onsubmit={submit} onkeydown={(e) => e.key === 'Escape' && onclose()}>
   <div class="tile sy-dlg" role="alertdialog" aria-label={cmd.confirm || label}>
     <p>{cmd.confirm || label}</p>
     {#if cmd.ask}

@@ -126,7 +126,7 @@
     {:else if w.replay}
       <p class="ro">{t('Replaying: commands are off.')}</p>
     {:else if ask}
-      <form class="cf" bind:this={form} aria-label="{t('Confirm')}: {ask.b.label}" onsubmit={send}>
+      <form class="cf" data-unsent bind:this={form} aria-label="{t('Confirm')}: {ask.b.label}" onsubmit={send}>
         <p>{it.cmd.confirm || `${ask.b.label} ${m.title}?`}</p>
         {#if ask.b.ask}
           <input

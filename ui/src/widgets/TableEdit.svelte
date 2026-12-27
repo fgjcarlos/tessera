@@ -9,6 +9,7 @@
   <!-- svelte-ignore a11y_autofocus -->
   <select
     class="edit-in"
+    data-unsent
     aria-label={c.title}
     aria-invalid={ed.error ? 'true' : undefined}
     autofocus
@@ -26,6 +27,7 @@
   <!-- svelte-ignore a11y_autofocus -->
   <input
     class="edit-in"
+    data-unsent
     type={c.editType === 'number' ? 'number' : c.editType === 'date' ? 'date' : 'text'}
     step={c.editType === 'number' ? 'any' : undefined}
     min={c.editType === 'number' ? c.min : undefined}

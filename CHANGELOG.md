@@ -7,8 +7,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
-- **Screens** (#454): a new node, `tessera-screens`, tells the flow which screens are open. It sends a message when a browser connects, changes page or leaves, with the page it shows.
+- **Screens** (#454): a new node, `tessera-screens`, tells the flow which screens are open and changes the page they show. It sends a message when a browser connects, changes page or leaves, with the page it shows.
   - A screen can have a **name**, from its address: `/tessera/?screen=wall-1`. The messages of the node and every output of that screen carry it in `msg._client.screen`. Without a name, `_client` is what it was.
+  - A message **opens a page**: `{ payload: { page: 'tank-1' }, screen: 'wall-1' }`. It reaches the screens with that name, one browser (`_client.id`) or all of them, and never a page the user may not see. When somebody has typed something that is not sent, the page does not change and a notice offers it.
+  - The Dashboard 1 and 2 converter still keeps `ui_ui_control`, `ui-control` and `ui-event`, and now says to replace them with this node.
   - A cut in the network of less than 10 seconds is not reported, and the screen keeps its `_client.id`, so a reply that comes late still finds it. Before, each reconnection got another id.
 
 ## [0.18.0] - 2026-12-27

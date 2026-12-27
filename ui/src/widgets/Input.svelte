@@ -136,6 +136,7 @@
     aria-invalid={!!error}
     aria-describedby={error ? `${uid}-err` : undefined}
     aria-required={p.required}
+    data-unsent={(editing && draft !== shown(server)) || undefined}
     {oninput}
     {onkeydown}
     {onblur}

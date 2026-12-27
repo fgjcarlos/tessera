@@ -79,25 +79,25 @@ The **Check** column is what usually bites during a migration.
 | `ui_chart` | [Chart](/tessera/components/chart/), [Bar](/tessera/components/bar/), [Pie](/tessera/components/pie/) | One node per chart type instead of one with three modes. Series still come from `msg.topic`, and `[]` still clears. The Y axis minimum and maximum of a line chart become its `min` and `max`. A pre-formatted array (the D1 *Charts.md* format, and the state D1 could store and replay) is not accepted: send the points, or bind the chart to tags |
 | `ui_audio` | [Audio](/tessera/components/audio/) | Built-in tones or a sound file your flow serves, and it can sound alarms by itself from an [alarm rules](/tessera/guides/alarm-rules/) node. It does not read text aloud (no TTS) and does not take a wav/mp3 buffer |
 | `ui_toast` | [Notification](/tessera/components/notification/) | Toasts and an OK/Cancel dialog, for everyone or for one browser through `_client`. The dialog answers `ok` or `cancel`; the D1 *OK, Cancel and Input* dialog that returns typed text has no equivalent |
-| `ui_ui_control` | — | See below |
+| `ui_ui_control` | [`tessera-screens`](/tessera/guides/screens/) | Opens a page and tells which browsers are open. The messages are not the same: see below. The converter keeps the node marked |
 | `ui_template` | [Template](/tessera/components/template/) | Your HTML, CSS and JavaScript (or a Svelte component) in a Shadow DOM, with `send()` and `on('message')`. Angular and angular-material markup has to be rewritten. A D1 template *added to the site `<head>`* becomes **Custom CSS** in the dashboard settings |
 
 Widely used contrib nodes, for reference: `node-red-node-ui-table` maps to [Table](/tessera/components/table/), an LED node to [Status](/tessera/components/status/), a level node to [Progress](/tessera/components/progress/). There is no map widget.
 
 ## What `ui_ui_control` did, and what to do instead
 
-Tessera's protocol has no server-driven navigation, so its commands have no replacement. For its events there is the [`tessera-screens`](/tessera/guides/screens/) node. What D1 offered, and the Tessera answer:
+The [`tessera-screens`](/tessera/guides/screens/) node opens a page on a browser and sends its events. The messages are different, so the converter keeps this node for you to replace. What D1 offered, and the Tessera answer:
 
 | `ui_ui_control` | Tessera |
 |---|---|
-| Switch the tab a browser shows | Not available. The browser chooses its page (open `/tessera/#/<page-path>` to land on a page, or use the navigation) |
+| Switch the tab a browser shows | `msg.payload = { page: '<page-path>' }` to `tessera-screens`, on every screen, on the ones with a name (`msg.screen`) or on one browser (`msg._client`). By path, not by the name or the number of the tab |
 | Refresh the page | Not available |
 | Show, hide, enable or disable tabs | Page [roles](/tessera/guides/users-and-roles/) decide who sees a page, per user, not per message |
 | Show, hide, open or close groups | `msg.ui` on a widget, which every widget accepts |
 | `connect`, `lost` and `change` events, `socketid` | [`tessera-screens`](/tessera/guides/screens/) sends `connect`, `leave` and `page`, with `msg._client.id` and the name of the screen. There is no `socketip`. A browser that joins already receives the current values and chart history, so the usual reason to watch `connect` — resending state to a new client — does not apply |
 | Address one browser | `msg._client.id`, taken from an output that browser produced (a button press, a form) or from an event of `tessera-screens`. It is how [notifications](/tessera/components/notification/) reach one screen |
 
-If your flow switched tabs to drive an operator through a sequence, rework it as one page whose content changes, or give the operator the link.
+If your flow switched tabs to drive an operator through a sequence, one page whose content changes is usually clearer.
 
 ## Migrating one tab
 

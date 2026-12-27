@@ -11,6 +11,7 @@ const { cleanGridConfig } = require('./lib/shared/grid');
 const { cleanNav, cleanLang } = require('./lib/shared/rules');
 const { cleanBrand } = require('./lib/brand');
 const { pageRoles, restricts, clientRef } = require('./lib/access'); // #84
+const { cleanName } = require('./lib/screens'); // #454
 
 // why a branding/style field was dropped (nodes/lib/brand.js), for the log
 const REJECTED_WHY = {
@@ -334,8 +335,9 @@ module.exports = function (RED) {
   registered.add('tessera-notification');
 
   // ------------------------------------------------- screens (no page)
-  // Which screens are open (#454), of every dashboard: an event when one connects, changes page or leaves. The rules
-  // (what a screen is, its name, a short cut in the network) are in nodes/lib/screens.js.
+  // Which screens are open (#454), of every dashboard: an event when one connects, changes page or leaves. A message
+  // asks screens to show a page. The rules (what a screen is, its name, a short cut in the network) are in
+  // nodes/lib/screens.js.
   const FIRST_MS = 500; // a deploy creates the pages and the wires after this node: longer than the debounced init (250 ms)
 
   function ScreensNode(config) {
@@ -356,6 +358,27 @@ module.exports = function (RED) {
       node.status({ fill: 'green', shape: 'dot', text: `${hub.screens.size()} open` });
       for (const s of hub.screens.list()) send('connect', s);
     }, FIRST_MS);
+
+    // { payload: { page, dashboard? }, screen? }: the screens called `screen`, else the browser of `_client`, else all.
+    // `screen` first: a button pressed in the office (its `_client` comes along) can move the display on the wall.
+    node.on('input', (msg, _send, done) => {
+      const p = msg.payload;
+      const path = typeof p?.page === 'string' ? p.page.trim().replace(/^#?\/+/, '') : '';
+      if (!path) return done(new Error('tessera-screens: msg.payload.page has to be the path of a page'));
+      const to = { dash: p.dashboard, id: msg._client?.id };
+      if ('screen' in msg) {
+        // a name that is there but empty is a mistake of the flow: it must not move every screen
+        to.name = ['string', 'number'].includes(typeof msg.screen) ? cleanName(msg.screen) : '';
+        if (!to.name) return done(new Error('tessera-screens: msg.screen has to be the name of a screen'));
+        delete to.id;
+      }
+      if (![...hub.pages.values()].some((x) => x.path === path && (!to.dash || hub.dashOfPage(x.id) === to.dash)))
+        return done(new Error(`tessera-screens: there is no page "${path}"`));
+      const { found, asked } = hub.screens.show(path, to);
+      if (found && !asked)
+        node.warn(`page "${path}" not opened: the user or the dashboard of the screen does not have it`);
+      done();
+    });
     node.on('close', () => {
       clearTimeout(timer);
       stop();

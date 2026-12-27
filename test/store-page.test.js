@@ -192,3 +192,28 @@ test('state, append and props still apply to a widget as before (docs Demo, full
   assert.equal(peek('c1').length, 1);
   assert.equal(S.ui.widgets.g1.loading, undefined);
 });
+
+test('goto (#454): the page changes, unless something typed is not sent: then a notice offers it', () => {
+  let typed = null;
+  globalThis.document = { querySelector: (q) => (q === '[data-unsent]' ? typed : null) };
+  const sock = socket();
+  go('#/a');
+  recv(sock, pagedInit('p1'));
+  recv(sock, { t: 'goto', path: 'b' });
+  assert.equal(location.hash, '#/b');
+  handlers.hashchange(); // the browser's
+  assert.equal(S.ui.route, 'b');
+
+  typed = {};
+  recv(sock, { t: 'goto', path: 'c' });
+  recv(sock, { t: 'goto', path: 'a' });
+  assert.equal(location.hash, '#/b', 'it stays');
+  assert.deepEqual(
+    S.ui.notices.map((n) => n.goto),
+    ['a'],
+    'one notice, for the last page asked for',
+  );
+  recv(sock, { t: 'goto', path: 'b' });
+  assert.deepEqual(S.ui.notices, [], 'the page shown is the one wanted now');
+  delete globalThis.document;
+});

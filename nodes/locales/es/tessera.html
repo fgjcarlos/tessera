@@ -91,7 +91,14 @@
 </script>
 
 <script type="text/html" data-help-name="tessera-screens">
-  <p>Dice al flujo qué pantallas están abiertas, en todos los paneles, y la página que muestra cada una.</p>
+  <p>Dice al flujo qué pantallas están abiertas, en todos los paneles, y la página que muestra cada una. Un mensaje abre una página en ellas.</p>
+  <h3>Entradas</h3>
+  <dl class="message-properties">
+    <dt>payload.page <span class="property-type">string</span></dt><dd>La ruta de la página que se abre.</dd>
+    <dt class="optional">payload.dashboard <span class="property-type">string</span></dt><dd>Solo en las pantallas de este panel.</dd>
+    <dt class="optional">screen <span class="property-type">string</span></dt><dd>Solo en las pantallas con este nombre. Sin él, en el navegador de <code>_client</code> o en todas las pantallas.</dd>
+    <dt class="optional">_client <span class="property-type">object</span></dt><dd><code>{ id }</code>: solo en ese navegador. No se usa cuando hay <code>screen</code>.</dd>
+  </dl>
   <h3>Salidas</h3>
   <dl class="message-properties">
     <dt>payload.event <span class="property-type">string</span></dt>
@@ -108,4 +115,5 @@
   <h3>Detalles</h3>
   <p>Una pantalla recibe el nombre de su dirección, <code>/tessera/?screen=wall-1</code>, y lo llevan todas las salidas que provoca. Varias pantallas pueden tener el mismo nombre. El nombre no es una identidad: cualquiera puede escribirlo. Para los permisos, usa los roles.</p>
   <p>Un corte de red de menos de 10 segundos no se avisa, y la pantalla conserva su <code>_client.id</code>. Recargar la página es un <code>leave</code> y un <code>connect</code>. Tras un despliegue que vuelve a arrancar este nodo, o al reiniciar Node-RED, cada pantalla abierta se avisa con <code>connect</code>. El constructor y las vistas previas no son pantallas.</p>
+  <p>Una pantalla nunca abre una página que su usuario no puede ver. Cuando alguien ha escrito allí algo que no se ha enviado, la página no cambia: un aviso la ofrece. Una pantalla que no está abierta no recibe la página más tarde.</p>
 </script>

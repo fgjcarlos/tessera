@@ -347,6 +347,7 @@ test('every message type the server sends is classified against the page filter'
     notify: 'everyone: not a widget',
     dismiss: 'everyone: not a widget',
     hb: 'everyone: the heartbeat (#243), a paged socket on a quiet page needs it most',
+    goto: 'per socket: the page the flow asks a screen for (#454)',
   };
   const found = new Set();
   const walk = (dir) => {
