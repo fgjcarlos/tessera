@@ -5,7 +5,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
-## [0.18.0] - 2026-12-26
+## [0.18.0] - 2026-12-27
 
 **Charts you can work with.** Keep the value axis fixed, draw the alarm limits, put temperature and pressure on two axes, and zoom in on what happened with the mouse, a finger or the keyboard. Forms have password fields.
 
