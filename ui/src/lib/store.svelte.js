@@ -227,6 +227,14 @@ export function dispatch(m) {
       if (ui.notices.length > 30) ui.notices.splice(0, ui.notices.length - 30);
       break;
     }
+    case 'goto': {
+      // #454: the flow asks for a page. Not while something typed here is not sent (`data-unsent`): a notice offers it.
+      ui.notices = ui.notices.filter((n) => n.key !== 'goto');
+      if (m.path === ui.route) break;
+      if (document.querySelector('[data-unsent]')) ui.notices.push({ key: 'goto', goto: m.path });
+      else location.hash = `#/${m.path}`;
+      break;
+    }
     case 'dismiss': {
       ui.notices = ui.notices.filter((n) => (m.key ? n.key !== m.key : n.id !== m.id));
       break;

@@ -56,6 +56,7 @@
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_interactive_supports_focus -->
 <div
   class="row add"
+  data-unsent
   role="row"
   aria-label={t('New row')}
   style:grid-template-columns={template}

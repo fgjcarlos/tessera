@@ -88,18 +88,18 @@ The **Check** column is what usually bites during a migration.
 | `ui-audio` | [Audio](/tessera/components/audio/) | Built-in tones or a sound file your flow serves, and it can sound alarms by itself from an [alarm rules](/tessera/guides/alarm-rules/) node. D2's player waits for `msg.playback` (`play`, `pause`…); Tessera plays on arrival. Text-to-speech has no equivalent. The converter keeps audio nodes marked |
 | `ui-file-input` | [File input](/tessera/components/file-input/) | Tessera saves the upload and sends `{ path, size, type, name }`; D2 sends the file content in `msg.payload` with `msg.file`. Accepted extensions and the size limit are node settings (10 MB by default, not D2's 1 MB socket buffer) |
 | `ui-template` | [Template](/tessera/components/template/) | Your HTML, CSS and JavaScript (or a Svelte component) in a Shadow DOM, with `send()` and `on('message')`. Vue single-file components must be rewritten. A CSS scope (all pages or one page) becomes **Custom CSS** in the dashboard settings |
-| `ui-control` | — | See below |
+| `ui-control` | [`tessera-screens`](/tessera/guides/screens/) | Opens a page and tells which browsers are open. The messages are not the same: see below. The converter keeps the node marked |
 | `ui-event` | [`tessera-screens`](/tessera/guides/screens/) | One message when a screen connects, changes page or leaves. The converter keeps the node marked: replace it by hand |
 | `ui-link` | — | For a link in the menu there is no widget. Put a Markdown link in a [Text](/tessera/components/text/) widget, or show the page itself in an [Embed](/tessera/components/embed/) |
 | `ui-spacer` | — | Leave the cell empty: placement is free |
 
 ## What `ui-control` and `ui-event` did, and what to do instead
 
-`ui-control` has no replacement, because Tessera's protocol has no server-driven navigation. For its events and those of `ui-event` there is the [`tessera-screens`](/tessera/guides/screens/) node. What D2 offered, and the Tessera answer:
+The [`tessera-screens`](/tessera/guides/screens/) node opens a page on a browser and sends the events of both. The messages are different, so the converter keeps these nodes for you to replace. What D2 offered, and the Tessera answer:
 
 | Dashboard 2 | Tessera |
 |---|---|
-| Switch the page a browser shows (name, index, `+1` / `-1`) | Not available. The browser chooses its page (open `/tessera/#/<page-path>` to land on a page, or use the navigation) |
+| Switch the page a browser shows (name, index, `+1` / `-1`) | `msg.payload = { page: '<page-path>' }` to `tessera-screens`, on every screen, on the ones with a name (`msg.screen`) or on one browser (`msg._client`). By path only: no index, no `+1` / `-1` |
 | Refresh the current view | Not available. A browser that joins already receives the current values and chart history, so the usual reason to refresh — resending state — does not apply |
 | Show, hide, enable or disable pages | Page [roles](/tessera/guides/users-and-roles/) decide who sees a page, per user, not per message |
 | Show, hide, enable or disable groups and widgets | Per widget: `msg.ui { visible: false }` and, on a control, `msg.ui { disabled: true }`. There is no switch for a group: send it to each of its widgets |
@@ -110,7 +110,7 @@ The **Check** column is what usually bites during a migration.
 | Address one browser | `msg._client.id`, taken from an output that browser produced or from an event of `tessera-screens`. It is how [notifications](/tessera/components/notification/) reach one screen |
 | Navigate to an external URL | An [Embed](/tessera/components/embed/) widget, or a Markdown link in a [Text](/tessera/components/text/) widget |
 
-If your flow switched pages to drive an operator through a sequence, rework it as one page whose content changes, or give the operator the link.
+If your flow switched pages to drive an operator through a sequence, one page whose content changes is usually clearer.
 
 ## Migrating one page
 

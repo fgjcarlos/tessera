@@ -10,6 +10,7 @@
 // a flow, unlike the client id, so nobody can ask for the id of somebody else.
 
 const LEAVE_MS = 10000; // how long a screen may be away before it is reported as gone; the browser retries every 5 s at most
+const GOTO_MS = 60000; // a page asked for is asked for again when the screen comes back within this; a cut is noticed in 45 s
 const NAME_MAX = 64;
 const KEY = /^[\w-]{16,64}$/;
 
@@ -22,9 +23,11 @@ const cleanName = (v) =>
     .trim();
 
 function createScreens(hub) {
-  const open = new Map(); // client id -> { id, key, name, user, dash, page, timer }: open, or away for less than leaveMs
+  const open = new Map(); // client id -> { id, key, name, user, dash, page, timer, goto }: open, or away for less than leaveMs
   const nodes = new Set(); // functions (event, screen) of the tessera-screens nodes
   const pageOf = (ws) => hub.pages.get(ws.page)?.path ?? null;
+  // the path is a page of its dashboard and its user may see it (#84)
+  const mayShow = (s, path) => hub.pagesOf(s.dash).some((p) => p.path === path && hub.seesPage(s, p.id));
   const sameUser = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
   // `open`: the screens with the same name in that dashboard after the event, so a flow knows whether one is left
@@ -69,7 +72,11 @@ function createScreens(hub) {
       if (known) {
         clearTimeout(known.timer);
         known.timer = null;
-        return api.moved(id, ws);
+        api.moved(id, ws);
+        // asked for while it was away, or lost in a socket that only looked alive
+        const { path, at } = known.goto ?? {};
+        if (path && Date.now() - at < GOTO_MS && mayShow(known, path)) hub.send(id, { t: 'goto', path });
+        return;
       }
       // a named screen that starts again: first the one that left, so the last thing the flow hears is that it is there
       if (ws.screen)
@@ -85,6 +92,7 @@ function createScreens(hub) {
       const page = pageOf(ws);
       if (!s || s.page === page) return;
       s.page = page;
+      s.goto = null; // it went there, or somebody chose another page
       tell('page', s);
     },
 
@@ -94,6 +102,21 @@ function createScreens(hub) {
       if (!s || s.timer) return;
       s.timer = setTimeout(() => gone(s), api.leaveMs);
       s.timer.unref?.();
+    },
+
+    /** Ask screens to show the page `path` of their dashboard: the ones called `name`, the one with client id `id`, or all.
+     * `found`: how many there are; `asked`: those with that page and whose user may see it. The browser decides (a form
+     * with changes not sent stays) and says so as always, with `page`. */
+    show(path, { name, id, dash } = {}) {
+      const found = [...open.values()].filter(
+        (s) => (name === undefined || s.name === name) && (!id || s.id === id) && (!dash || s.dash === dash),
+      );
+      const asked = found.filter((s) => mayShow(s, path));
+      for (const s of asked) {
+        s.goto = s.page === path ? null : { path, at: Date.now() };
+        hub.send(s.id, { t: 'goto', path });
+      }
+      return { found: found.length, asked: asked.length };
     },
 
     /** Listen; answers the function that stops it. `fn` never throws. */

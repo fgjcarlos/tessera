@@ -57,3 +57,43 @@ test('the builder and its preview are not screens', async ({ page, context }) =>
   await expect(log(page)).not.toContainText('hall-9');
   expect(before).not.toContain('hall-9');
 });
+
+test('the flow opens a page on a screen, and does not take away what someone is typing', async ({
+  page,
+  context,
+  request,
+}) => {
+  const ask = async (id) => expect((await request.post(`/inject/${id}`)).ok()).toBe(true);
+  await page.goto('/tessera/#/screens'); // another screen, that nobody moves
+  await expect(log(page)).toBeVisible();
+  const hall = await context.newPage();
+  await hall.goto('/tessera/?screen=hall-2#/screens');
+  await expect(log(page)).toContainText('connect hall-2 screens 1');
+
+  await ask('e2e_sc_to_two');
+  await expect(button(hall)).toBeVisible();
+  await expect(log(page)).toContainText('page hall-2 screens-two 1');
+  await ask('e2e_sc_to_one');
+  await expect(log(hall)).toBeVisible();
+
+  const text = hall.locator('[data-cell="e2e_sc_form"]').getByLabel('Text');
+  await text.fill('half a no');
+  await ask('e2e_sc_to_two');
+  const notice = hall.getByRole('status').filter({ hasText: 'Open Screens two?' });
+  await expect(notice).toBeVisible();
+  await expect(text).toHaveValue('half a no');
+  await expect(hall).toHaveURL(/#\/screens$/);
+  await notice.getByRole('link', { name: 'Open the page' }).click();
+  await expect(button(hall)).toBeVisible();
+  await expect(notice).toBeHidden();
+
+  // once it is sent there is nothing to lose
+  await ask('e2e_sc_to_one');
+  await text.fill('a whole note');
+  await hall.locator('[data-cell="e2e_sc_form"]').getByRole('button', { name: 'Submit' }).click();
+  await ask('e2e_sc_to_two');
+  await expect(button(hall)).toBeVisible();
+
+  await expect(log(page)).toBeVisible();
+  await expect(page).toHaveURL(/#\/screens$/);
+});

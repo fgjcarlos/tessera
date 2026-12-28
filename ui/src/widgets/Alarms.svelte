@@ -246,7 +246,7 @@
       {/if}
       {#if tab === 'active' && shelving === a.id && shelve}
         <li class="shelf-form">
-          <form onsubmit={sendShelve} aria-label="{t('Shelve')} {a.text}">
+          <form data-unsent onsubmit={sendShelve} aria-label="{t('Shelve')} {a.text}">
             <label>
               <span>{t('For')}</span>
               <select bind:value={minutes} aria-label={t('Shelve for')}>

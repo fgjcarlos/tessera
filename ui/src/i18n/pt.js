@@ -376,4 +376,7 @@ export default {
   'Last hour': 'Última hora',
   'Last 8 hours': 'Últimas 8 horas',
   Close: 'Fechar',
+  'Open {page}?': 'Abrir {page}?',
+  'What you typed here is not sent yet.': 'O que você digitou aqui ainda não foi enviado.',
+  'Open the page': 'Abrir a página',
 };

@@ -164,7 +164,7 @@
         : ''}
     </span>
   </div>
-  <div id="{uid}-status" class="status">
+  <div id="{uid}-status" class="status" data-unsent={busy || undefined}>
     {#if busy}
       <span class="min-w-0 flex-1 truncate text-[12.5px] text-muted">{name}</span>
       <div
