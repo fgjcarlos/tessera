@@ -453,20 +453,22 @@ export const CATALOG = {
     category: 'inputs',
     style: [],
     inline: ['label'],
-    tags: ['select', 'list', 'choice', 'options', 'menu', 'mode', 'recipe', 'combobox'],
+    tags: ['select', 'list', 'choice', 'options', 'menu', 'mode', 'recipe', 'combobox', 'multiple', 'checklist'],
     label: 'Dropdown',
     icon: 'list-collapse',
-    description: 'Pick one value from a list',
+    description: 'Pick one value from a list, or several',
     size: [3, 1],
     outputs: 1,
     messages: {
       input:
-        'value → selects that option (no output unless passthru); msg.options replaces the list (strings or {label, value})',
-      output: "the picked option's value, with its type",
+        'value → selects that option (no output unless passthru); msg.options replaces the list (strings or {label, value}); with `multiple`, an array of values',
+      output:
+        "the picked option's value, with its type; with `multiple`, an array of them in the order of the list ([] when none), once, when the list closes",
     },
     props: {
       label: 'Mode',
       placeholder: '',
+      multiple: false,
       options: [
         { label: 'Option 1', value: 'option1', type: 'str' },
         { label: 'Option 2', value: 'option2', type: 'str' },
@@ -478,7 +480,20 @@ export const CATALOG = {
     category: 'inputs',
     style: [],
     inline: ['label'],
-    tags: ['text', 'number', 'field', 'setpoint', 'password', 'form', 'entry', 'type', 'validation'],
+    tags: [
+      'text',
+      'number',
+      'field',
+      'setpoint',
+      'password',
+      'form',
+      'entry',
+      'type',
+      'validation',
+      'multiline',
+      'textarea',
+      'notes',
+    ],
     label: 'Input',
     icon: 'text-cursor-input',
     description: 'Type a text or number',
@@ -486,7 +501,8 @@ export const CATALOG = {
     outputs: 1,
     messages: {
       input: 'string | number → sets the field (not in password mode; no output unless passthru)',
-      output: 'the validated value: number (or null) in number mode, string otherwise',
+      output:
+        'the validated value: number (or null) in number mode, string otherwise (multiline mode: with its line breaks, \\n)',
     },
     props: {
       label: 'Setpoint',
@@ -729,6 +745,8 @@ export const CATALOG = {
       'date',
       'select',
       'password',
+      'multiline',
+      'multiple',
     ],
     label: 'Form',
     icon: 'clipboard-list',
@@ -739,7 +757,7 @@ export const CATALOG = {
       input:
         'object → pre-fills the fields it names ({ key: value }); password fields are never filled; null resets to the defaults; msg.ui.fields replaces the fields',
       output:
-        'on Submit: { key: value } for every field (number or null, string, boolean, option value, YYYY-MM-DD or null)',
+        'on Submit: { key: value } for every field (number or null, string, boolean, option value or an array of them in a select with `multiple`, YYYY-MM-DD or null)',
     },
     props: {
       label: 'New batch',
@@ -1413,6 +1431,7 @@ export const FIELDS = {
     icon,
     { key: 'placeholder', label: 'Placeholder', type: 'text', group: 'Content', placeholder: 'Select…' },
     { key: 'options', label: 'Options', type: 'options', group: 'Content' },
+    { key: 'multiple', label: 'Several at once', type: 'toggle', group: 'Behaviour' },
     topic,
     passthru,
   ],
@@ -1498,7 +1517,9 @@ export const FIELDS = {
         { value: 'text', label: 'Text' },
         { value: 'number', label: 'Number' },
         { value: 'password', label: 'Password' },
+        { value: 'multiline', label: 'Long text' },
       ],
+      sizes: { text: [3, 1], number: [3, 1], password: [3, 1], multiline: [3, 2] },
     },
     { key: 'placeholder', label: 'Placeholder', type: 'text', group: 'Content' },
     { ...unit, when: { mode: ['number'] } },
@@ -1511,7 +1532,7 @@ export const FIELDS = {
       type: 'text',
       group: 'Behaviour',
       placeholder: '[A-Z]{2}-\\d{4}',
-      when: { mode: ['text', 'password'] },
+      when: { mode: ['text', 'password', 'multiline'] },
     },
     {
       key: 'patternMessage',
@@ -1519,7 +1540,7 @@ export const FIELDS = {
       type: 'text',
       group: 'Behaviour',
       placeholder: 'Invalid format',
-      when: { mode: ['text', 'password'] },
+      when: { mode: ['text', 'password', 'multiline'] },
     },
     {
       key: 'sendOn',

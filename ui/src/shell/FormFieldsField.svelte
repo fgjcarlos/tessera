@@ -64,7 +64,8 @@
     <select
       value={typeOf(f)}
       aria-label={t('Field type')}
-      onchange={(e) => onstep(patch(i, { type: e.currentTarget.value, value: undefined }))}
+      onchange={(e) =>
+        onstep(patch(i, { type: e.currentTarget.value, value: undefined, multiple: undefined, rows: undefined }))}
     >
       {#each FIELD_TYPES as type (type)}<option value={type}>{t(type)}</option>{/each}
     </select>
@@ -90,6 +91,14 @@
         {t('required')}
       </label>
       {#if type === 'select'}
+        <label class="check">
+          <input
+            type="checkbox"
+            checked={f.multiple === true || f.multiple === 'true'}
+            onchange={(e) => onstep(patch(i, { multiple: e.currentTarget.checked }))}
+          />
+          {t('several')}
+        </label>
         <input
           type="text"
           value={optionsText(f.options)}
@@ -99,6 +108,20 @@
           {onblur}
           oninput={(e) => onedit(patch(i, { options: splitOptions(e.currentTarget.value) }))}
         />
+      {:else if type === 'multiline'}
+        <label class="mini">
+          <span>{t('lines')}</span>
+          <input
+            type="text"
+            inputmode="numeric"
+            value={shown(f.rows)}
+            placeholder="3"
+            aria-label={t('Lines shown')}
+            {onfocus}
+            {onblur}
+            oninput={(e) => onedit(patch(i, { rows: e.currentTarget.value }))}
+          />
+        </label>
       {:else if type === 'number'}
         <label class="mini">
           <span>{t('min')}</span>

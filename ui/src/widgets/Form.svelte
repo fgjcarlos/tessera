@@ -1,6 +1,7 @@
 <script>
   import { untrack } from 'svelte';
   import { emit } from '../lib/store.svelte.js';
+  import { asList, sameValue } from '../lib/options.js';
   import { cleanFields, initialValues, validateForm, checkField } from '../lib/form.js';
   import Icon from '../lib/Icon.svelte';
   import FieldBox from '../lib/FieldBox.svelte';
@@ -109,7 +110,7 @@
     {#each fields as f (f.key)}
       {@const id = `${uid}-${f.key}`}
       {@const err = errors[f.key]}
-      <div class="fld" class:toggle={f.type === 'toggle'}>
+      <div class="fld" class:toggle={f.type === 'toggle'} class:wide={f.multiple || f.type === 'multiline'}>
         {#if f.type === 'toggle'}
           <button
             {id}
@@ -123,12 +124,54 @@
             <span class="lbl">{f.label}</span>
             <span class="sw" class:on={values[f.key]}><span></span></span>
           </button>
+        {:else if f.multiple}
+          {@const list = asList(values[f.key])}
+          <span id="{id}-lbl" class="lbl">
+            {f.label}{#if f.required}<span class="req" title={t('Required')}> *</span>{/if}
+          </span>
+          <div
+            {id}
+            class="opts"
+            class:invalid={!!err}
+            role="group"
+            tabindex="-1"
+            aria-labelledby="{id}-lbl"
+            aria-describedby={err ? `${id}-err` : undefined}
+          >
+            {#each f.options as o (String(o.value))}
+              {@const on = list.some((v) => sameValue(v, o.value))}
+              <label class="opt" class:on>
+                <input
+                  type="checkbox"
+                  checked={on}
+                  disabled={p.disabled}
+                  onchange={() => set(f, on ? list.filter((v) => !sameValue(v, o.value)) : [...list, o.value])}
+                />
+                {o.label}
+              </label>
+            {/each}
+          </div>
         {:else}
           <label for={id} class="lbl">
             {f.label}{#if f.required}<span class="req" aria-hidden="true"> *</span>{/if}
           </label>
-          <FieldBox invalid={!!err}>
-            {#if f.type === 'select'}
+          <FieldBox invalid={!!err} tall={f.type === 'multiline'}>
+            {#if f.type === 'multiline'}
+              <textarea
+                {id}
+                rows={f.rows}
+                value={text(values[f.key])}
+                placeholder={f.placeholder}
+                disabled={p.disabled}
+                aria-invalid={!!err}
+                aria-required={f.required}
+                aria-describedby={err ? `${id}-err` : undefined}
+                aria-keyshortcuts="Control+Enter"
+                oninput={(e) => set(f, e.currentTarget.value)}
+                onkeydown={(e) => {
+                  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) e.currentTarget.form.requestSubmit();
+                }}></textarea>
+            {:else if f.type === 'select'}
               <select
                 {id}
                 value={text(values[f.key])}
@@ -185,9 +228,9 @@
               {/if}
             {/if}
           </FieldBox>
-          {#if err}
-            <p class="err" id="{id}-err"><Icon name="circle-alert" size={12} class="shrink-0" />{msg(err)}</p>
-          {/if}
+        {/if}
+        {#if err}
+          <p class="err" id="{id}-err"><Icon name="circle-alert" size={12} class="shrink-0" />{msg(err)}</p>
         {/if}
       </div>
     {/each}
@@ -277,6 +320,9 @@
   .fld.toggle {
     justify-content: flex-end;
   }
+  .fld.wide {
+    grid-column: 1 / -1;
+  }
   .lbl {
     overflow: hidden;
     font-size: 12.5px;
@@ -289,7 +335,8 @@
     color: var(--alarm);
   }
   input,
-  select {
+  select,
+  textarea {
     flex: 1;
     width: 0;
     min-width: 0;
@@ -301,6 +348,51 @@
     font: inherit;
     font-size: 14px;
     font-weight: 550;
+  }
+  textarea {
+    height: auto;
+    padding: 8px 12px;
+    line-height: 1.45;
+    resize: vertical;
+  }
+  .opts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    max-height: 164px;
+    overflow: auto;
+    border-radius: var(--r-9);
+    outline: none;
+  }
+  .opts.invalid {
+    box-shadow: 0 0 0 1px var(--alarm);
+  }
+  .opt {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: var(--ctl-h);
+    padding: 0 12px 0 10px;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--r-9);
+    background: var(--surface-2);
+    font-size: 13.5px;
+    font-weight: 500;
+    cursor: pointer;
+  }
+  .opt.on {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+  }
+  .opt:focus-within {
+    border-color: var(--accent);
+    box-shadow: inset 0 0 0 1px var(--accent);
+  }
+  .opt input {
+    flex: none;
+    width: 16px;
+    height: 16px;
+    accent-color: var(--accent);
   }
   input.num {
     font-variant-numeric: tabular-nums;
@@ -326,10 +418,12 @@
     color-scheme: inherit;
   }
   input:focus,
-  select:focus {
+  select:focus,
+  textarea:focus {
     outline: none;
   }
-  input::placeholder {
+  input::placeholder,
+  textarea::placeholder {
     color: var(--faint);
     font-weight: 450;
   }

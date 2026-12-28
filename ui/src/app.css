@@ -1,6 +1,10 @@
 @import 'tailwindcss';
 @import './tokens.css';
 
+/* Words of comments, CSS and texts that Tailwind takes for classes: nobody uses them as one, and every dashboard paid for
+   their rules. A word used as a class from now on has to leave this list. */
+@source not inline('{!fixed,backdrop-filter,blur,columns-3,drop-shadow,ease-in-out,filter,flex-shrink,lowercase,outline,ring,shadow,shrink,static,transition,underline,visible}');
+
 html {
   background: var(--bg);
   color: var(--fg);

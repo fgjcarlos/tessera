@@ -6,11 +6,12 @@
   import { msg } from './i18n-msg.js';
 
   /** `target`: the id of the input the label names; the error is `<uid>-err`, for its aria-describedby. */
-  let { p, uid, target = uid, icon, sent, error, children } = $props();
+  let { p, uid, target = uid, icon, sent, error, tall = false, children } = $props();
 </script>
 
 <div
   class="tile flex h-full flex-col justify-center gap-(--gap) overflow-hidden px-(--pad-lg)"
+  class:tall
   class:opacity-50={p.disabled}
 >
   <div class="flex items-center gap-2">
@@ -22,13 +23,16 @@
       <span class="ok" aria-live="polite"><Icon name="check" size={13} />{t('Sent')}</span>
     {/if}
   </div>
-  <FieldBox invalid={!!error} {children} />
+  <FieldBox invalid={!!error} {tall} {children} />
   {#if error}
     <p class="err" id="{uid}-err" role="alert"><Icon name="circle-alert" size={13} class="shrink-0" />{msg(error)}</p>
   {/if}
 </div>
 
 <style>
+  .tall {
+    padding-block: calc(12px * var(--pad-k));
+  }
   .req {
     color: var(--alarm);
   }

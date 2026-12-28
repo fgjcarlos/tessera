@@ -9,6 +9,7 @@
   let { w } = $props();
   const p = $derived(w.props);
   const isNum = $derived(p.mode === 'number');
+  const isLong = $derived(p.mode === 'multiline'); // Enter is a new line: it sends when left, or with Ctrl+Enter
   const echo = echoGuard(() => w.state?.value ?? null);
   const server = $derived(echo.show(w.state?.value ?? null));
   const uid = `in-${w.id}`;
@@ -63,6 +64,7 @@
   }
 
   function onkeydown(e) {
+    if (e.key === 'Enter' && isLong && !e.ctrlKey && !e.metaKey) return;
     if (e.key === 'Enter') {
       e.preventDefault();
       commit();
@@ -110,7 +112,7 @@
   }
 </script>
 
-<Field {p} {uid} icon={p.icon} {sent} {error}>
+<Field {p} {uid} icon={p.icon} {sent} {error} tall={isLong}>
   {#if isNum}
     <button
       class="step"
@@ -123,25 +125,40 @@
       <Icon name="minus" size={15} />
     </button>
   {/if}
-  <input
-    id={uid}
-    class:num={isNum}
-    type={p.mode === 'password' && !reveal ? 'password' : 'text'}
-    inputmode={isNum ? 'decimal' : undefined}
-    autocomplete={p.mode === 'password' ? 'off' : undefined}
-    spellcheck={isNum ? false : undefined}
-    value={draft}
-    placeholder={p.placeholder}
-    disabled={p.disabled}
-    aria-invalid={!!error}
-    aria-describedby={error ? `${uid}-err` : undefined}
-    aria-required={p.required}
-    data-unsent={(editing && draft !== shown(server)) || undefined}
-    {oninput}
-    {onkeydown}
-    {onblur}
-    onfocus={() => (editing = true)}
-  />
+  {#if isLong}
+    <textarea
+      id={uid}
+      value={draft}
+      placeholder={p.placeholder}
+      disabled={p.disabled}
+      aria-invalid={!!error}
+      aria-describedby={error ? `${uid}-err` : undefined}
+      aria-required={p.required}
+      aria-keyshortcuts="Control+Enter"
+      data-unsent={(editing && draft !== shown(server)) || undefined}
+      {oninput}
+      {onkeydown}
+      {onblur}
+      onfocus={() => (editing = true)}></textarea>
+  {:else}<input
+      id={uid}
+      class:num={isNum}
+      type={p.mode === 'password' && !reveal ? 'password' : 'text'}
+      inputmode={isNum ? 'decimal' : undefined}
+      autocomplete={p.mode === 'password' ? 'off' : undefined}
+      spellcheck={isNum ? false : undefined}
+      value={draft}
+      placeholder={p.placeholder}
+      disabled={p.disabled}
+      aria-invalid={!!error}
+      aria-describedby={error ? `${uid}-err` : undefined}
+      aria-required={p.required}
+      data-unsent={(editing && draft !== shown(server)) || undefined}
+      {oninput}
+      {onkeydown}
+      {onblur}
+      onfocus={() => (editing = true)}
+    />{/if}
   {#if isNum && p.unit}<span class="unit">{p.unit}</span>{/if}
   {#if p.mode === 'password'}
     <button
@@ -170,7 +187,8 @@
 </Field>
 
 <style>
-  input {
+  input,
+  textarea {
     flex: 1;
     width: 0;
     min-width: 0;
@@ -183,15 +201,22 @@
     font-size: 14.5px;
     font-weight: 550;
   }
+  textarea {
+    padding: 8px 12px;
+    line-height: 1.45;
+    resize: none;
+  }
   input.num {
     padding: 0 6px;
     text-align: center;
     font-variant-numeric: tabular-nums;
   }
-  input:focus {
+  input:focus,
+  textarea:focus {
     outline: none;
   }
-  input::placeholder {
+  input::placeholder,
+  textarea::placeholder {
     color: var(--faint);
     font-weight: 450;
   }

@@ -14,8 +14,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   - A cut in the network of less than 10 seconds is not reported, and the screen keeps its `_client.id`, so a reply that comes late still finds it. Before, each reconnection got another id.
 - **Switch and slider: confirmation** (#457): `confirm` is a question the widget asks before it sends, as on the button. Cancelling, pressing Escape or not answering in 10 seconds puts the control back on the value it had, and nothing is sent.
 - **Slider: send while dragging** (#457): with `sendOn` on `drag` it sends up to 5 messages per second, and always the last value. It is off by default. A slider that asks to confirm does not send while dragging.
-  - `tessera-switch` has the new property `confirm`, and `tessera-slider` has `sendOn` and `confirm`, in `catalog.json` too (additive, schema 1). The builder ↔ editor bridge is now version 42: an editor tab open before the upgrade asks to reload.
+- **Dropdown and form: several options at once** (#457). With `multiple`, a dropdown has a box per option and sends one array when the list closes, in the order of the list; Escape leaves the selection as it was. A `select` field of a form can have it too, and shows its options as boxes to tick. `msg.payload` is an array, in and out.
+- **Input and form: long text** (#457). The input has the mode `multiline`, which fills the height of its tile, and the form a field type `multiline` with `rows`. Enter starts a new line, and Ctrl+Enter sends.
+  - The Dashboard 1 and 2 converter keeps multiple selection (dropdown and D2's *multiselect* field), D2's textarea and the rows of a multiline field. Before, the first three left the node unconverted and the last one became a line of text.
+  - `tessera-switch` has the new property `confirm`, `tessera-slider` has `sendOn` and `confirm`, and `tessera-dropdown` has `multiple`, in `catalog.json` too (additive, schema 1). The builder ↔ editor bridge is now version 43: an editor tab open before the upgrade asks to reload.
   - The Dashboard 1 and 2 converter turns *Output: all* of a slider, the default there, into sending while dragging. It reported it as lost before. Sliders converted earlier still send on release only.
+
+### Changed
+
+- The CSS every dashboard downloads is 0.3 KB smaller: it had rules for words of comments and texts that Tailwind took for classes.
 
 ### Fixed
 
