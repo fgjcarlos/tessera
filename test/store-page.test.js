@@ -53,10 +53,21 @@ const pagedInit = (page, widgets = []) => ({
 });
 
 test('the connect query: v=2 plus the page the screen is on, never in edit mode', () => {
-  assert.equal(S.socketQuery('a', false), 'v=2&page=a');
-  assert.equal(S.socketQuery('', false), 'v=2&page=', 'no hash yet: paged, first page');
-  assert.equal(S.socketQuery('a b/ü', false), 'v=2&page=a%20b%2F%C3%BC');
+  assert.equal(S.socketQuery('a', false, '?preview'), 'v=2&page=a');
+  assert.equal(S.socketQuery('', false, '?preview'), 'v=2&page=', 'no hash yet: paged, first page');
+  assert.equal(S.socketQuery('a b/ü', false, '?preview'), 'v=2&page=a%20b%2F%C3%BC');
   assert.equal(S.socketQuery('a', true), 'v=2', 'the builder keeps the full stream');
+});
+
+test('the connect query says which screen it is (#454): its name and a key that stays, not in the builder or a preview', () => {
+  const q = (search, edit = false) => new URLSearchParams(S.socketQuery('a', edit, search));
+  const one = q('?kiosk=1&screen=wall%201');
+  assert.equal(one.get('screen'), 'wall 1');
+  assert.match(one.get('key'), /^[\w-]{16,64}$/);
+  assert.equal(q('').get('key'), one.get('key'), 'the same page, the same key');
+  assert.equal(q('').get('screen'), '');
+  for (const search of ['?preview&screen=x', '?device=phone']) assert.equal(q(search).has('key'), false, search);
+  assert.equal(q('?screen=x', true).has('key'), false);
 });
 
 test('a paged init marks the other pages loading, keeps the shown page, creates no series for the others', () => {

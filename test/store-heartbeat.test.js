@@ -81,7 +81,8 @@ test('hb 5000: live at 14.9 s of silence, at 15 s offline, handlers detached, cl
   assert.equal(made.length, 1);
   advance(1, t);
   assert.equal(made.length, 2, 'one new socket');
-  assert.match(made[1].url, /\/tessera\/ws\?v=2&page=a$/, 'the paged URL of the page shown (#204)');
+  assert.match(made[1].url, /\/tessera\/ws\?v=2&page=a&key=[\w-]+&screen=$/, 'the paged URL of the page shown (#204)');
+  assert.equal(made[1].url, made[0].url, 'the same key: it is the same screen (#454)');
   made[1].onopen();
   assert.equal(S.ui.status, 'live', 'back to Live when the new socket opens');
 });

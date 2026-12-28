@@ -1,5 +1,5 @@
 'use strict';
-// Node set `tessera` (always on): the app (tessera-base), pages and notifications.
+// Node set `tessera` (always on): the app (tessera-base), pages, tags, notifications and screens.
 // See nodes/lib/hub.js for the shared hub and widget factory.
 
 const { randomUUID } = require('node:crypto');
@@ -10,7 +10,7 @@ const tessera = require('./lib/hub');
 const { cleanGridConfig } = require('./lib/shared/grid');
 const { cleanNav, cleanLang } = require('./lib/shared/rules');
 const { cleanBrand } = require('./lib/brand');
-const { pageRoles, restricts } = require('./lib/access'); // #84
+const { pageRoles, restricts, clientRef } = require('./lib/access'); // #84
 
 // why a branding/style field was dropped (nodes/lib/brand.js), for the log
 const REJECTED_WHY = {
@@ -332,4 +332,35 @@ module.exports = function (RED) {
   }
   RED.nodes.registerType('tessera-notification', NotificationNode);
   registered.add('tessera-notification');
+
+  // ------------------------------------------------- screens (no page)
+  // Which screens are open (#454), of every dashboard: an event when one connects, changes page or leaves. The rules
+  // (what a screen is, its name, a short cut in the network) are in nodes/lib/screens.js.
+  const FIRST_MS = 500; // a deploy creates the pages and the wires after this node: longer than the debounced init (250 ms)
+
+  function ScreensNode(config) {
+    RED.nodes.createNode(this, config);
+    const node = this;
+    const send = (event, s) => {
+      node.status({ fill: 'green', shape: 'dot', text: `${hub.screens.size()} open` });
+      node.send({
+        payload: { event, page: s.page, dashboard: s.dash, open: s.open },
+        topic: config.topic || undefined,
+        _client: clientRef(s.id, s.user, s.name),
+      });
+    };
+    let stop = () => {};
+    // A deploy that starts this node again finds screens already open: the flow hears of each one as if it connected.
+    const timer = setTimeout(() => {
+      stop = hub.screens.listen(send);
+      node.status({ fill: 'green', shape: 'dot', text: `${hub.screens.size()} open` });
+      for (const s of hub.screens.list()) send('connect', s);
+    }, FIRST_MS);
+    node.on('close', () => {
+      clearTimeout(timer);
+      stop();
+    });
+  }
+  RED.nodes.registerType('tessera-screens', ScreensNode);
+  registered.add('tessera-screens');
 };

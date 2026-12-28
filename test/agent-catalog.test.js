@@ -24,6 +24,7 @@ test('catalog covers every node type registered in the editor, as JSON', async (
     c.alarmRules.node,
     c.history.node,
     c.schedule.node,
+    c.screens.node,
     ...c.widgets.map((w) => w.node),
   ];
   for (const k of ['rules', 'topic', 'persist']) assert.ok(k in c.alarmRules.config, `alarmRules config ${k}`);
@@ -112,6 +113,8 @@ test('tag (#158): an optional config key of every grid widget, and the tessera-t
   assert.match(c.tags.knownTags, /source/);
   assert.match(c.tags.binding, /`tag`/);
   assert.ok(c.nodeSets.sets.find((s) => s.core).types.includes('tessera-tags'));
+  assert.ok(c.nodeSets.sets.find((s) => s.core).types.includes('tessera-screens'));
+  assert.deepEqual(c.screens.config, { name: { default: '' }, topic: { default: '' } });
 });
 
 // #83: the config key `persist` is '' (inherit the dashboard default, `persistDefault` of tessera-base), 'yes' or

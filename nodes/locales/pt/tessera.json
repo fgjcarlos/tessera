@@ -731,5 +731,7 @@
   "Raise Max points in the chart, or send fewer points (one per interval instead of one per change).": "Aumente o máximo de pontos do gráfico ou envie menos pontos (um por intervalo em vez de um por mudança).",
   "Raise Max changes in the state timeline, or shorten its window, or send a state only when it changes.": "Aumente o máximo de mudanças da linha de estados, encurte a janela ou envie um estado só quando ele muda.",
   "Show fewer widgets or chart points on that page, or use a faster device for this display.": "Mostre menos widgets ou pontos de gráfico nessa página, ou use um equipamento mais rápido para esta tela.",
-  "Reload the page in that browser to load the current build.": "Recarregue a página nesse navegador para carregar a versão atual."
+  "Reload the page in that browser to load the current build.": "Recarregue a página nesse navegador para carregar a versão atual.",
+  "a screen connects, changes page or leaves": "uma tela se conecta, muda de página ou sai",
+  "Sends a message when a screen connects, changes page or leaves. Give a screen a name in its address: <code>/tessera/?screen=wall-1</code>.": "Envia uma mensagem quando uma tela se conecta, muda de página ou sai. Dê um nome a uma tela no endereço dela: <code>/tessera/?screen=wall-1</code>."
 }

@@ -1,0 +1,59 @@
+// #454: what the flow hears of the screens. Fixture e2e/fixtures/screens.flow.json: the page Screens shows the events of
+// the screens called "hall…" in one line, and the page Screens two the name of the screen where the button was pressed.
+const { test, expect } = require('@playwright/test');
+
+const log = (page) => page.locator('[data-cell="e2e_sc_log"]');
+const button = (page) => page.locator('[data-cell="e2e_sc_go"]').getByRole('button');
+
+test('the flow knows which screen connects, the page it shows and when it leaves', async ({ page, context }) => {
+  test.setTimeout(60_000);
+  await page.goto('/tessera/#/screens'); // a screen without a name, to look at the log
+  await expect(log(page)).toBeVisible();
+
+  const hall = await context.newPage();
+  // the first socket is cut later on: a short failure of the network
+  let cut;
+  await hall.routeWebSocket(/\/tessera\/ws(\?.*)?$/, (ws) => {
+    ws.connectToServer();
+    cut ??= () => ws.close();
+  });
+  await hall.goto('/tessera/?screen=hall-1#/screens');
+  await expect(log(page)).toContainText('connect hall-1 screens 1');
+
+  await hall.evaluate(() => (location.hash = '#/screens-two'));
+  await expect(log(page)).toContainText('page hall-1 screens-two 1');
+  await button(hall).click();
+  await expect(hall.locator('[data-cell="e2e_sc_who"]')).toContainText('hall-1');
+
+  const back = hall.waitForEvent('websocket', { timeout: 15_000 }).catch(() => null);
+  const again = hall.waitForFunction(() => !document.querySelector('[data-cell="e2e_sc_go"] button:disabled'));
+  await cut();
+  await Promise.all([back, again]);
+
+  // a reload is the same name again: leave, then connect
+  await hall.reload();
+  await expect(log(page)).toContainText(
+    'connect hall-1 screens 1 | page hall-1 screens-two 1 | leave hall-1 screens-two 0 | connect hall-1 screens-two 1',
+  );
+
+  await hall.close();
+  await expect(log(page)).toContainText(/connect hall-1 screens-two 1 \| leave hall-1 screens-two 0\s*$/, {
+    timeout: 20_000,
+  });
+});
+
+test('the builder and its preview are not screens', async ({ page, context }) => {
+  await page.goto('/tessera/#/screens');
+  const before = await log(page).innerText();
+  for (const query of ['?edit&screen=hall-9', '?preview&screen=hall-9', '?device=phone&screen=hall-9']) {
+    const other = await context.newPage();
+    await other.goto(`/tessera/${query}#/screens`);
+    await expect(log(other)).toBeVisible();
+    await other.close();
+  }
+  const last = await context.newPage();
+  await last.goto('/tessera/?screen=hall-8#/screens');
+  await expect(log(page)).toContainText('connect hall-8');
+  await expect(log(page)).not.toContainText('hall-9');
+  expect(before).not.toContain('hall-9');
+});

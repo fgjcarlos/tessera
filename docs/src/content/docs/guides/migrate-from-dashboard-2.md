@@ -89,13 +89,13 @@ The **Check** column is what usually bites during a migration.
 | `ui-file-input` | [File input](/tessera/components/file-input/) | Tessera saves the upload and sends `{ path, size, type, name }`; D2 sends the file content in `msg.payload` with `msg.file`. Accepted extensions and the size limit are node settings (10 MB by default, not D2's 1 MB socket buffer) |
 | `ui-template` | [Template](/tessera/components/template/) | Your HTML, CSS and JavaScript (or a Svelte component) in a Shadow DOM, with `send()` and `on('message')`. Vue single-file components must be rewritten. A CSS scope (all pages or one page) becomes **Custom CSS** in the dashboard settings |
 | `ui-control` | — | See below |
-| `ui-event` | — | See below |
+| `ui-event` | [`tessera-screens`](/tessera/guides/screens/) | One message when a screen connects, changes page or leaves. The converter keeps the node marked: replace it by hand |
 | `ui-link` | — | For a link in the menu there is no widget. Put a Markdown link in a [Text](/tessera/components/text/) widget, or show the page itself in an [Embed](/tessera/components/embed/) |
 | `ui-spacer` | — | Leave the cell empty: placement is free |
 
 ## What `ui-control` and `ui-event` did, and what to do instead
 
-These are the nodes with no replacement, because Tessera's protocol has no server-driven navigation. What D2 offered, and the Tessera answer:
+`ui-control` has no replacement, because Tessera's protocol has no server-driven navigation. For its events and those of `ui-event` there is the [`tessera-screens`](/tessera/guides/screens/) node. What D2 offered, and the Tessera answer:
 
 | Dashboard 2 | Tessera |
 |---|---|
@@ -104,10 +104,10 @@ These are the nodes with no replacement, because Tessera's protocol has no serve
 | Show, hide, enable or disable pages | Page [roles](/tessera/guides/users-and-roles/) decide who sees a page, per user, not per message |
 | Show, hide, enable or disable groups and widgets | Per widget: `msg.ui { visible: false }` and, on a control, `msg.ui { disabled: true }`. There is no switch for a group: send it to each of its widgets |
 | Open or close a dialog group | A [Notification](/tessera/components/notification/) dialog asks one question; a whole dialog of widgets becomes a page or a [Form](/tessera/components/form/) |
-| `connect`, `lost`, `change` and `tab` events; client presence | Not available: no event is sent when a browser connects, leaves or changes page, and there is no client list |
-| `$pageview` and `$pageleave` (`ui-event`) | Not available |
+| `connect`, `lost`, `change` and `tab` events; client presence | [`tessera-screens`](/tessera/guides/screens/) sends `connect`, `leave` and `page`. A cut of less than 10 seconds is not reported |
+| `$pageview` and `$pageleave` (`ui-event`) | The `connect` and `page` events of `tessera-screens`, with the path of the page shown. The page it left is the one of the event before |
 | Custom events from a template | The Template's `send()` is an ordinary output message |
-| Address one browser | `msg._client.id`, taken from an output that browser produced. It is how [notifications](/tessera/components/notification/) reach one screen |
+| Address one browser | `msg._client.id`, taken from an output that browser produced or from an event of `tessera-screens`. It is how [notifications](/tessera/components/notification/) reach one screen |
 | Navigate to an external URL | An [Embed](/tessera/components/embed/) widget, or a Markdown link in a [Text](/tessera/components/text/) widget |
 
 If your flow switched pages to drive an operator through a sequence, rework it as one page whose content changes, or give the operator the link.

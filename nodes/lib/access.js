@@ -147,8 +147,12 @@ async function identify(req, settings, { ranMiddleware = false, timeoutMs = DEFA
 const canSee = (user, roles) =>
   roles !== NOBODY && (!roles || !roles.length || (!!user && roles.some((r) => user.roles.includes(r))));
 
-/** The `_client` of an output: { id } alone, plus a copy of the user when there is one. */
-const clientRef = (id, user) => (user ? { id, user: { name: user.name, roles: [...user.roles] } } : { id });
+/** The `_client` of an output: { id } alone, plus the name of its screen (#454) and a copy of the user when there are. */
+const clientRef = (id, user, screen) => ({
+  id,
+  ...(screen && { screen }),
+  ...(user && { user: { name: user.name, roles: [...user.roles] } }),
+});
 
 /** Whether a page's roles restrict it at all (listed roles, or set but naming none: nobody). */
 const restricts = (roles) => roles === NOBODY || roles.length > 0;

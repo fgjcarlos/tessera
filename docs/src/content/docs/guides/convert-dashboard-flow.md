@@ -67,7 +67,7 @@ What is always kept unconverted, and why:
 |---|---|
 | `ui_template` with global scope, `ui-template` (Vue) | Custom markup Tessera cannot run. A local D1 template converts to a Template widget, but its AngularJS markup must be rewritten by hand |
 | `ui_audio` / `ui-audio` | Text-to-speech has no Tessera equivalent, and D2's player waits for `msg.playback`. Use an [Audio](/tessera/components/audio/) widget by hand |
-| `ui_ui_control` / `ui-control`, `ui_event` / `ui-event` | Navigation and events work differently in Tessera (page paths and links) |
+| `ui_ui_control` / `ui-control`, `ui_event` / `ui-event` | Navigation and events work differently in Tessera (page paths and links). For the events use a [`tessera-screens`](/tessera/guides/screens/) node by hand |
 | Charts `radar`, `polar-area`, `scatter`, `histogram`; gauge `compass` | No Tessera widget for that shape |
 | Any widget whose condition failed | The reason names the condition |
 

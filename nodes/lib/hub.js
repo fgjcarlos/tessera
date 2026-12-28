@@ -26,6 +26,7 @@ const audit = require('./audit');
 const symbols = require('./symbols');
 const templatePacks = require('./template-packs');
 const access = require('./access'); // #84: users and roles
+const { createScreens } = require('./screens'); // #454: which screens are open
 // #342: how long a base closed by a redeploy keeps serving its path while Node-RED starts the flows again.
 // shortcut: fixed 10 s, a flow that takes longer to start shows 404s in between; raise it or wait for flows:started if seen
 const REDEPLOY_GRACE_MS = 10_000;
@@ -377,8 +378,11 @@ function init(RED) {
       return !w || hub.seesPage(ws, w.def.page);
     },
     hiddenPages: (ws) => [...hub.pages.values()].filter((p) => !hub.seesPage(ws, p.id)).map((p) => p.id),
-    // The `_client` of an output for a browser: { id }, and its user when there is one.
-    clientRef: (clientId) => access.clientRef(clientId, hub.clients.get(clientId)?.user),
+    // The `_client` of an output for a browser: { id }, and the name of its screen (#454) and its user when there are.
+    clientRef(clientId) {
+      const ws = hub.clients.get(clientId);
+      return access.clientRef(clientId, ws?.user, ws?.screen);
+    },
     // Only state/append/sample belong to a page; props, notify, dismiss go to everyone (#204 D4). A message for an id
     // that is not a widget (a notifier) passes. `_client` messages never come through here (hub.send).
     reaches(ws, obj) {
@@ -426,6 +430,7 @@ function init(RED) {
           // the page is gone, left its dashboard, or the client lost it (#84): the first one it can see
           if (ws.paged && (!hub.pages.has(ws.page) || hub.dashOfPage(ws.page) !== dash || !hub.seesPage(ws, ws.page)))
             ws.page = hub.pageOf('', dash, ws);
+          hub.screens.moved(clientId, ws); // #454: also when the page has another path now
           const page = ws.paged ? ws.page : undefined;
           const key = JSON.stringify([dash, page, hub.hiddenPages(ws)]);
           if (!sent.has(key)) sent.set(key, JSON.stringify(hub.snapshot(page, dash, ws)));
@@ -639,6 +644,8 @@ function init(RED) {
     },
   };
 
+  hub.screens = createScreens(hub);
+
   // ---------------------------------------------------------- transport
   const wss = new WebSocketServer({
     noServer: true,
@@ -692,7 +699,6 @@ function init(RED) {
 
   wss.on('connection', (ws, req, user) => {
     if (user) ws.user = user; // #84: absent = anonymous
-    const clientId = `c${++hub.seq}-${Date.now().toString(36)}`;
     // #203, temporary (one release): the SPA asks for `?v=2`; a socket without it is a tab opened before the
     // upgrade (old bundle, no `case 'sample'`) and keeps receiving the full `state` for stats. DELETE with v1.
     ws.v2 = /[?&]v=2(?:&|$)/.test((req && req.url) || '');
@@ -701,8 +707,11 @@ function init(RED) {
     hub.flushPending();
     // #204: `page=<route>` opts in to per-page state (the SPA sends it, the builder and old bundles do not); an empty or
     // unknown route is the first page. Such a socket never gets a full `init`.
-    const route = new URLSearchParams(((req && req.url) || '').split('?')[1] || '').get('page');
+    const query = new URLSearchParams(((req && req.url) || '').split('?')[1] || '');
+    const route = query.get('page');
     ws.paged = route !== null;
+    // #454: a screen that was cut off for a moment keeps the id it had
+    const clientId = hub.screens.claim(ws, query) ?? `c${++hub.seq}-${Date.now().toString(36)}`;
     const dash = hub.dashOfClient(ws);
     if (ws.paged) ws.page = hub.pageOf(route, dash, ws);
     hub.clients.set(clientId, ws);
@@ -711,6 +720,7 @@ function init(RED) {
     ws.on('pong', () => (ws.seen = Date.now()));
     ws.send(JSON.stringify({ ...hub.snapshot(ws.paged ? ws.page : undefined, dash, ws), clientId }));
     hub.greet(clientId);
+    hub.screens.join(clientId, ws);
 
     ws.on('message', (raw) => {
       ws.seen = Date.now(); // any frame proves the peer is alive
@@ -729,6 +739,7 @@ function init(RED) {
         if (!dash) return; // nobody owns its path any more
         ws.page = hub.pageOf(m.path, dash, ws);
         ws.send(JSON.stringify(hub.pageReply(ws.page)));
+        hub.screens.moved(clientId, ws);
         return;
       }
       if (m.t === 'diag') {
@@ -757,13 +768,19 @@ function init(RED) {
         }
       }
     });
-    ws.on('close', () => hub.dropClient(clientId));
+    // not when another socket has taken the id (#454)
+    const drop = () => {
+      if (hub.clients.get(clientId) !== ws) return;
+      hub.dropClient(clientId);
+      hub.screens.left(clientId);
+    };
+    ws.on('close', drop);
     ws.on('error', (err) => {
       if (err && err.code === 'WS_ERR_UNSUPPORTED_MESSAGE_LENGTH')
         RED.log.warn(
           `[tessera] a browser sent a message over ${messageMax(RED.settings)} bytes and was disconnected (tessera.messageMaxSize in settings.js)`,
         );
-      hub.dropClient(clientId);
+      drop();
     });
   });
 

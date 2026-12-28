@@ -5,6 +5,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Added
+
+- **Screens** (#454): a new node, `tessera-screens`, tells the flow which screens are open. It sends a message when a browser connects, changes page or leaves, with the page it shows.
+  - A screen can have a **name**, from its address: `/tessera/?screen=wall-1`. The messages of the node and every output of that screen carry it in `msg._client.screen`. Without a name, `_client` is what it was.
+  - A cut in the network of less than 10 seconds is not reported, and the screen keeps its `_client.id`, so a reply that comes late still finds it. Before, each reconnection got another id.
+
 ## [0.18.0] - 2026-12-27
 
 **Charts you can work with.** Keep the value axis fixed, draw the alarm limits, put temperature and pressure on two axes, and zoom in on what happened with the mouse, a finger or the keyboard. Forms have password fields.
