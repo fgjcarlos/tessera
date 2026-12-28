@@ -1,0 +1,408 @@
+[
+  {
+    "id": "ex_inst_tab",
+    "type": "tab",
+    "label": "Identical machines",
+    "disabled": false,
+    "info": ""
+  },
+  {
+    "id": "ex_inst_base",
+    "type": "tessera-base",
+    "title": "Tessera examples",
+    "path": "tessera",
+    "theme": "dark",
+    "accent": "teal",
+    "nav": "topbar",
+    "gridCols": 12,
+    "rowHeight": 104
+  },
+  {
+    "id": "ex_inst_page",
+    "type": "tessera-page",
+    "base": "ex_inst_base",
+    "title": "Tanks",
+    "path": "h-tanks",
+    "order": 48,
+    "layout": "grid",
+    "uiIcon": "cylinder",
+    "instances": [
+      {
+        "id": "tank-1",
+        "name": "Tank 1",
+        "prefix": "INST1/T101"
+      },
+      {
+        "id": "tank-2",
+        "name": "Tank 2",
+        "prefix": "INST1/T102"
+      },
+      {
+        "id": "tank-3",
+        "name": "Tank 3",
+        "prefix": "INST1/T103"
+      }
+    ]
+  },
+  {
+    "id": "ex_inst_c1",
+    "type": "comment",
+    "name": "Identical machines: one page and three tanks. Edit the page once; the list is in its settings",
+    "x": 420,
+    "y": 40,
+    "wires": [],
+    "z": "ex_inst_tab",
+    "info": "## What this shows\nOne page for **three identical tanks**. The *Tanks* page has a list of **instances** (open its settings from the *Tessera* sidebar), each with a name and a tag prefix. The dashboard has one page for each: `/tessera/#/h-tanks/tank-1`, `tank-2` and `tank-3`.\n\n- **By tag**: a widget bound to `~/Oxygen` reads `INST1/T101/Oxygen` on the page of Tank 1 and `INST1/T102/Oxygen` on that of Tank 2. The chart has two of these tags.\n- **A tag for all of them**: *Air (all tanks)* is bound to `INST1/Air`, without `~/`.\n- **Outputs**: the *Oxygen setpoint* slider sends `msg.instance` (`tank-2`) and its topic with the prefix (`INST1/T102/Setpoint`).\n- **By wire**: the answer keeps `msg.instance`, so *Last order* changes only on the page of that tank. The *setpoint 8, all tanks* inject has no `msg.instance`: it reaches the three.\n\n## Simulation\nA *function* node plays the PLC every 2 s and follows the setpoint of each tank.\n\n## How to try it\nDeploy, open `/tessera/#/h-tanks/tank-2` and move the slider. Open Tank 1 in another window: nothing changed there. Then edit the page: move a widget, deploy, and it has moved for the three tanks."
+  },
+  {
+    "id": "ex_inst_tick",
+    "type": "inject",
+    "name": "every 2 s",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "2",
+    "crontab": "",
+    "once": true,
+    "onceDelay": 0.5,
+    "topic": "",
+    "payload": "",
+    "payloadType": "date",
+    "x": 130,
+    "y": 120,
+    "wires": [["ex_inst_sim"]],
+    "z": "ex_inst_tab"
+  },
+  {
+    "id": "ex_inst_sim",
+    "type": "function",
+    "name": "simulated PLC (replace with your driver)",
+    "func": "// One object with the values of the three tanks: each key is a tag, INST1/<key>.\nconst target = flow.get('setpoints') || {};\nconst out = { Air: Math.round((18 + 3 * Math.sin(Date.now() / 60000)) * 10) / 10 };\n['T101', 'T102', 'T103'].forEach((t, i) => {\n  const s = context.get(t) || { ox: 7 + i / 2, temp: 14 + i, level: 70 - i * 10 };\n  s.ox += ((target[t] || 8) - s.ox) * 0.2 + (Math.random() - 0.5) * 0.15;\n  s.temp += (Math.random() - 0.5) * 0.1;\n  s.level = Math.max(20, Math.min(95, s.level + (Math.random() - 0.5) * 2));\n  context.set(t, s);\n  out[t + '/Oxygen'] = Math.round(s.ox * 100) / 100;\n  out[t + '/Temperature'] = Math.round(s.temp * 10) / 10;\n  out[t + '/Level'] = Math.round(s.level);\n  out[t + '/Aerator'] = s.ox < (target[t] || 8);\n});\nreturn { payload: out };",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 380,
+    "y": 120,
+    "wires": [["ex_inst_tags"]],
+    "z": "ex_inst_tab"
+  },
+  {
+    "id": "ex_inst_tags",
+    "type": "tessera-tags",
+    "name": "INST1",
+    "staleTimeout": 10,
+    "deadband": 0,
+    "aliases": [],
+    "tagList": [
+      {
+        "name": "T101/Oxygen",
+        "type": "number",
+        "unit": "mg/L",
+        "description": "Tank 1: dissolved oxygen"
+      },
+      {
+        "name": "T101/Temperature",
+        "type": "number",
+        "unit": "°C",
+        "description": "Tank 1: water temperature"
+      },
+      {
+        "name": "T101/Level",
+        "type": "number",
+        "unit": "%",
+        "description": "Tank 1: level"
+      },
+      {
+        "name": "T101/Aerator",
+        "type": "boolean",
+        "description": "Tank 1: aerator running"
+      },
+      {
+        "name": "T102/Oxygen",
+        "type": "number",
+        "unit": "mg/L",
+        "description": "Tank 2: dissolved oxygen"
+      },
+      {
+        "name": "T102/Temperature",
+        "type": "number",
+        "unit": "°C",
+        "description": "Tank 2: water temperature"
+      },
+      {
+        "name": "T102/Level",
+        "type": "number",
+        "unit": "%",
+        "description": "Tank 2: level"
+      },
+      {
+        "name": "T102/Aerator",
+        "type": "boolean",
+        "description": "Tank 2: aerator running"
+      },
+      {
+        "name": "T103/Oxygen",
+        "type": "number",
+        "unit": "mg/L",
+        "description": "Tank 3: dissolved oxygen"
+      },
+      {
+        "name": "T103/Temperature",
+        "type": "number",
+        "unit": "°C",
+        "description": "Tank 3: water temperature"
+      },
+      {
+        "name": "T103/Level",
+        "type": "number",
+        "unit": "%",
+        "description": "Tank 3: level"
+      },
+      {
+        "name": "T103/Aerator",
+        "type": "boolean",
+        "description": "Tank 3: aerator running"
+      },
+      {
+        "name": "Air",
+        "type": "number",
+        "unit": "°C",
+        "description": "Air of the hall"
+      }
+    ],
+    "x": 640,
+    "y": 120,
+    "wires": [],
+    "z": "ex_inst_tab"
+  },
+  {
+    "id": "ex_inst_ox",
+    "type": "tessera-stat",
+    "name": "",
+    "page": "ex_inst_page",
+    "order": 1,
+    "width": 3,
+    "height": 1,
+    "region": "main",
+    "label": "Oxygen",
+    "topic": "",
+    "tag": "~/Oxygen",
+    "unit": "mg/L",
+    "decimals": 2,
+    "uiIcon": "droplets",
+    "x": 640,
+    "y": 180,
+    "wires": [],
+    "z": "ex_inst_tab"
+  },
+  {
+    "id": "ex_inst_temp",
+    "type": "tessera-stat",
+    "name": "",
+    "page": "ex_inst_page",
+    "order": 2,
+    "width": 3,
+    "height": 1,
+    "region": "main",
+    "label": "Water",
+    "topic": "",
+    "tag": "~/Temperature",
+    "unit": "°C",
+    "decimals": 1,
+    "uiIcon": "thermometer",
+    "x": 640,
+    "y": 220,
+    "wires": [],
+    "z": "ex_inst_tab"
+  },
+  {
+    "id": "ex_inst_aer",
+    "type": "tessera-status",
+    "name": "",
+    "page": "ex_inst_page",
+    "order": 3,
+    "width": 3,
+    "height": 1,
+    "region": "main",
+    "label": "Aerator",
+    "topic": "",
+    "tag": "~/Aerator",
+    "states": [
+      {
+        "value": "true",
+        "label": "Running",
+        "color": "success"
+      },
+      {
+        "value": "false",
+        "label": "Stopped",
+        "color": "neutral"
+      }
+    ],
+    "x": 640,
+    "y": 260,
+    "wires": [],
+    "z": "ex_inst_tab"
+  },
+  {
+    "id": "ex_inst_air",
+    "type": "tessera-stat",
+    "name": "",
+    "page": "ex_inst_page",
+    "order": 4,
+    "width": 3,
+    "height": 1,
+    "region": "main",
+    "label": "Air (all tanks)",
+    "topic": "",
+    "tag": "INST1/Air",
+    "unit": "°C",
+    "decimals": 1,
+    "uiIcon": "wind",
+    "x": 640,
+    "y": 300,
+    "wires": [],
+    "z": "ex_inst_tab"
+  },
+  {
+    "id": "ex_inst_chart",
+    "type": "tessera-chart",
+    "name": "",
+    "page": "ex_inst_page",
+    "order": 5,
+    "width": 8,
+    "height": 3,
+    "region": "main",
+    "label": "Oxygen and temperature",
+    "topic": "",
+    "tag": "",
+    "tags": ["~/Oxygen", "~/Temperature"],
+    "unit": "",
+    "window": 300,
+    "maxPoints": 1000,
+    "x": 640,
+    "y": 340,
+    "wires": [],
+    "z": "ex_inst_tab"
+  },
+  {
+    "id": "ex_inst_level",
+    "type": "tessera-progress",
+    "name": "",
+    "page": "ex_inst_page",
+    "order": 6,
+    "width": 4,
+    "height": 1,
+    "region": "main",
+    "label": "Level",
+    "topic": "",
+    "tag": "~/Level",
+    "min": 0,
+    "max": 100,
+    "unit": "%",
+    "x": 640,
+    "y": 380,
+    "wires": [],
+    "z": "ex_inst_tab"
+  },
+  {
+    "id": "ex_inst_set",
+    "type": "tessera-slider",
+    "name": "",
+    "page": "ex_inst_page",
+    "order": 7,
+    "width": 4,
+    "height": 1,
+    "region": "main",
+    "label": "Oxygen setpoint",
+    "topic": "~/Setpoint",
+    "min": 6,
+    "max": 10,
+    "step": 0.1,
+    "unit": "mg/L",
+    "x": 150,
+    "y": 460,
+    "wires": [["ex_inst_order"]],
+    "z": "ex_inst_tab"
+  },
+  {
+    "id": "ex_inst_last",
+    "type": "tessera-text",
+    "name": "",
+    "page": "ex_inst_page",
+    "order": 8,
+    "width": 4,
+    "height": 1,
+    "region": "main",
+    "label": "Last order",
+    "topic": "",
+    "tag": "",
+    "x": 640,
+    "y": 460,
+    "wires": [],
+    "z": "ex_inst_tab"
+  },
+  {
+    "id": "ex_inst_order",
+    "type": "function",
+    "name": "the order, and its answer",
+    "func": "// msg.instance is 'tank-2' and msg.topic 'INST1/T102/Setpoint': where the order comes from.\nconst tank = msg.topic.split('/')[1];\nflow.set('setpoints', { ...(flow.get('setpoints') || {}), [tank]: msg.payload });\n// the same message goes on, with its instance: only the page of that tank shows the answer.\n// _client goes, so every browser that shows it does.\ndelete msg._client;\nmsg.payload = `${msg.payload} mg/L sent to ${tank}`;\nreturn msg;",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 390,
+    "y": 460,
+    "wires": [["ex_inst_last"]],
+    "z": "ex_inst_tab"
+  },
+  {
+    "id": "ex_inst_sp",
+    "type": "inject",
+    "name": "setpoint 8, all tanks",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": true,
+    "onceDelay": 0.3,
+    "topic": "",
+    "payload": "8",
+    "payloadType": "num",
+    "x": 160,
+    "y": 400,
+    "wires": [["ex_inst_set"]],
+    "z": "ex_inst_tab"
+  },
+  {
+    "id": "ex_inst_all",
+    "type": "inject",
+    "name": "hello, all tanks",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": true,
+    "onceDelay": 0.3,
+    "topic": "",
+    "payload": "No order yet",
+    "payloadType": "str",
+    "x": 390,
+    "y": 520,
+    "wires": [["ex_inst_last"]],
+    "z": "ex_inst_tab"
+  }
+]

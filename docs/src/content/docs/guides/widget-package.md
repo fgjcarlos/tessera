@@ -98,6 +98,8 @@ The **type** is the Node-RED node type: it starts with a lowercase letter, then 
 
 Without `event`, the module's `send(payload)` is sent from the output as is.
 
+On a [page with instances](/tessera/guides/identical-machines/) your node has one `w` per instance. `config` and `w.config` already have the full names of its `~/` tags (in `tag`, `tags`, `prefix` and `topic`), and `w.emit` adds `msg.instance`. Keep what belongs to a widget in `w`, not in the node (`w.node`), and use `w.def.id` when you need its id: `w.node` is the same for every instance.
+
 The CSV export of the built-in widgets (the *Export as CSV* button, its `exportable` prop and its `export` event) is not available to extensions: the runtime handles `export` itself only for Tessera's own `tessera-*` widgets. An extension may use `exportable` as a prop and `export` as an event name of its own; they reach your `event(ev, value, w, clientId)` like any other, untouched.
 
 For a widget that follows **several** [tags](/tessera/guides/tags/) instead of the single `tag` field, add two optional members:

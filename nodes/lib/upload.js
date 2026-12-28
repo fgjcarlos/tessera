@@ -147,7 +147,7 @@ module.exports = function uploads(RED, hub, isOn) {
 
   /** Read the node's config once and show a bad one on the node; closing the node drops its tickets. */
   api.configure = (w) => {
-    w.upload = configOf(w.config, w.node.id);
+    w.upload = configOf(w.config, w.def.id);
     w.upload.hits = new Map(); // user -> the times of the tickets granted in the last minute
     if (w.upload.error) w.node.status({ fill: 'red', shape: 'ring', text: w.upload.error });
     else sweepTmp(w.upload.segs);
@@ -236,7 +236,7 @@ module.exports = function uploads(RED, hub, isOn) {
     const v = value && typeof value === 'object' ? value : {};
     const req = Number.isSafeInteger(v.req) ? v.req : 0; // a request number that is no integer is refused, answered as 0
     const answer = (r) =>
-      hub.deliver({ _client: { id: clientId } }, { t: 'props', id: w.node.id, props: { ticket: r } });
+      hub.deliver({ _client: { id: clientId } }, { t: 'props', id: w.def.id, props: { ticket: r } });
     const refuse = (reason, role) => answer({ req, reason, ...(role && { role: true }) });
     const why = denied(w, clientId);
     if (why) return refuse(...why);
@@ -452,7 +452,7 @@ module.exports = function uploads(RED, hub, isOn) {
     tickets.delete(key); // one use, whatever happens next
     const { w } = t;
     const cfg = w.upload;
-    if (hub.widgets.get(w.node.id) !== w || hub.dashOfWidget(w) !== entry.app.path || denied(w, t.client))
+    if (hub.widgets.get(w.def.id) !== w || hub.dashOfWidget(w) !== entry.app.path || denied(w, t.client))
       return send(403, 'The upload link is not valid or has expired: choose the file again');
     if (cfg.error) return send(500, cfg.error);
     const length = req.headers['content-length'];

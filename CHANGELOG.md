@@ -23,6 +23,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   - A row without the key, or a node without a **Row key**, is an error and the table does not change. The browsers get the whole table, at most 10 times per second.
   - The Dashboard 2 converter turns *Unique Key* into this mode. It reported it as lost before.
 
+- **One page for many identical machines** (#461). A page can have a list of **instances**, each with a name and a tag prefix: you build the page once, and the dashboard has one page for each, with an address of its own (`#/tank/tank-1`).
+  - A tag that starts with `~/` takes the prefix: `~/Oxygen` is `RAS1/T101/Oxygen` on the page of that tank. It works in the tag of a widget, the tags of a chart, an equipment card and a synoptic, and the topic of a node.
+  - `msg.instance` chooses the machine a message is for; without it the message is for all of them. The outputs carry it.
+  - Each machine keeps its own values. The builder shows the page once, with the values of the first machine.
+  - `tessera-page` has the new property `instances`, in `catalog.json` too (additive, schema 1). There is no change in the WebSocket protocol. The builder ↔ editor bridge is now version 44: an editor tab open before the upgrade asks to reload.
+
 ### Changed
 
 - The CSS every dashboard downloads is 0.3 KB smaller: it had rules for words of comments and texts that Tailwind took for classes.
@@ -30,6 +36,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 ### Fixed
 
 - **Docs: the live demos of the Audio page** were empty.
+- **Copy a page from the Tessera sidebar**: the copy of a page with roles had none, so everyone could see it. It keeps them now, as a copy made in the builder does.
 - **Switch: the name in a narrow tile** (#457): with an icon, half a phone wide, the name was cut in the middle of its words. There the icon now gives its room to the name, which can take three lines. A longer name ends in "…".
 
 ## [0.18.0] - 2026-12-27

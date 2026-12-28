@@ -12,6 +12,7 @@ const { cleanNav, cleanLang } = require('./lib/shared/rules');
 const { cleanBrand } = require('./lib/brand');
 const { pageRoles, restricts, clientRef } = require('./lib/access'); // #84
 const { cleanName } = require('./lib/screens'); // #454
+const { cleanInstances } = require('./lib/shared/instances'); // #461
 
 // why a branding/style field was dropped (nodes/lib/brand.js), for the log
 const REJECTED_WHY = {
@@ -64,9 +65,11 @@ module.exports = function (RED) {
 
   function NruiPage(config) {
     RED.nodes.createNode(this, config);
-    hub.pageBases.set(this.id, config.base);
+    const { instances, dropped } = cleanInstances(config.instances); // #461: one page per instance
+    if (dropped.length)
+      RED.log.warn(`[tessera] page "${config.title || this.id}": instances ignored (${dropped.join(', ')})`);
     const roles = pageRoles(config.roles); // #84: a page with roles is for the users that have one of them
-    hub.pages.set(this.id, {
+    const page = {
       id: this.id,
       title: config.title || 'Page',
       path: (config.path || this.id).replace(/^\/+/, ''),
@@ -78,13 +81,9 @@ module.exports = function (RED) {
       icon: config.uiIcon || '',
       ...(toBool(config.replay) && { replay: true }), // #306: the viewer offers to replay the recorded values
       ...(restricts(roles) && { roles }), // no key without roles: the `init` of a dashboard without them stays as it was
-    });
-    hub.scheduleInit();
-    this.on('close', () => {
-      hub.pages.delete(this.id);
-      hub.pageBases.delete(this.id);
-      hub.scheduleInit();
-    });
+    };
+    hub.addPage(page, config.base, instances);
+    this.on('close', () => hub.dropPage(this.id));
   }
   RED.nodes.registerType('tessera-page', NruiPage);
   registered.add('tessera-page');
@@ -105,7 +104,7 @@ module.exports = function (RED) {
   // replay it. With a Source (the id of a tessera-alarm-rules node, as the alarm list's) it also sounds, as state
   // { alarm: tone }, while an unacknowledged alarm of priority <= fromPriority is active; the rules node calls w.sync().
   const TONE_OF_PRIORITY = ['critical', 'major', 'minor', 'info']; // = the alarm severity of priority 1..4
-  const cue = (w, c, msg) => hub.deliver(msg, { t: 'state', id: w.node.id, state: { alarm: w.state.alarm, cue: c } });
+  const cue = (w, c, msg) => hub.deliver(msg, { t: 'state', id: w.def.id, state: { alarm: w.state.alarm, cue: c } });
   defineWidget('tessera-audio', {
     props: (c) => ({
       label: c.label || 'Alarm sound',

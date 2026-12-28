@@ -151,9 +151,11 @@ export async function buildCatalog() {
         payload: 'the widget value (see each widget messages.input)',
         ui: "object: overrides any widget prop at runtime, e.g. { label, disabled, color }. Every widget except section, notification and button has card ('' the dashboard's, outlined, flat, none) and cardColor ('' normal, surface, surface-2, accent-soft, ok, warn, alarm)",
         _client: '{ id }: deliver only to that browser; such messages are not stored',
+        instance:
+          'only on a page with instances (#461): the id of one of them (tank-1), the message reaches that one; without it, all of them; an unknown id is an error',
       },
       output:
-        '{ payload, topic, _client: { id } } from input widgets; topic is the node topic. With authentication in front of the dashboard (#84) _client also has user: { name, roles }; without it, exactly { id }',
+        '{ payload, topic, _client: { id } } from input widgets; topic is the node topic. With authentication in front of the dashboard (#84) _client also has user: { name, roles }; without it, exactly { id }. On a page with instances (#461) it also has instance, the id of the one it comes from: send the same message back and the answer goes there',
       state: 'the last value of each widget is stored on the server and replayed to new browsers',
     },
     app: {
@@ -185,6 +187,8 @@ export async function buildCatalog() {
       note: 'config node: base = the tessera-base id; widgets reference it with `page`',
       roles:
         'optional (#84): comma-separated roles (empty, the default: everyone). A page with roles, and its widgets, reach only the users that have one of them; with no user (no authentication in front of the dashboard) nobody sees it. Enforced on the server: not in init, no updates, events from other browsers dropped',
+      instances:
+        'optional (#461), for many identical machines: [{ id, name, prefix }], at most 50. The dashboard has one page for each, titled name, at #/<path>/<id>, with its own copy (state included) of every widget of this page. id: lowercase letters, digits and dashes, unique in the page; it is also msg.instance, so keep it when the name changes. In tag, tags, prefix and topic of its widgets, and in the tags of a synoptic diagram, a name that starts with ~/ takes the prefix: ~/Level is RAS1/T101/Level. A name without ~/ is the same for all of them. Empty (default): one page, and ~/ means nothing',
       config: configOf(defaults['tessera-page']),
       layouts: Object.entries(TEMPLATES).map(([id, t]) => ({
         id,

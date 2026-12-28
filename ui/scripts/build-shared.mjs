@@ -42,6 +42,7 @@ export const SHARED = [
     ],
     mcp: true,
   },
+  { name: 'instances', from: 'ui/src/lib/instances.js', editor: ['cleanInstances', 'instanceId', 'MAX_INSTANCES'] },
   { name: 'grid', from: 'ui/src/lib/grid.js', editor: ['cleanGridConfig'], mcp: true },
   { name: 'gridConvert', from: 'ui/src/lib/grid-convert.js', mcp: 'only' },
   { name: 'members', from: 'ui/src/lib/members.js', mcp: 'only' },

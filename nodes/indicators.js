@@ -28,7 +28,7 @@ module.exports = function (RED) {
       w.sampleQueue = [];
       w.coalesceFlush = () => ({
         t: 'sample',
-        id: w.node.id,
+        id: w.def.id,
         value: w.state.value,
         ts: w.state.ts,
         samples: w.sampleQueue.splice(0),
@@ -53,7 +53,7 @@ module.exports = function (RED) {
         return hub.coalesce(w);
       }
       // `deliverStat` (#203, temporary): `sample` to a v2 socket, the full `state` to a bundle from before the upgrade.
-      hub.deliverStat(msg, w, { t: 'sample', id: w.node.id, value, ts, samples }, state);
+      hub.deliverStat(msg, w, { t: 'sample', id: w.def.id, value, ts, samples }, state);
     },
   });
 

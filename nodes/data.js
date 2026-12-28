@@ -1295,9 +1295,9 @@ module.exports = function (RED) {
   };
   // the answer to the browser that edited (a per-client props message: never stored, nobody else hears it)
   const editAnswer = (w, clientId, result) =>
-    hub.deliver({ _client: { id: clientId } }, { t: 'props', id: w.node.id, props: { editResult: result } });
+    hub.deliver({ _client: { id: clientId } }, { t: 'props', id: w.def.id, props: { editResult: result } });
   const rowAnswer = (w, clientId, result) =>
-    hub.deliver({ _client: { id: clientId } }, { t: 'props', id: w.node.id, props: { rowResult: result } });
+    hub.deliver({ _client: { id: clientId } }, { t: 'props', id: w.def.id, props: { rowResult: result } });
   const pendingKey = (column, row) => `${column}\u0000${row}`;
   const PENDING_MAX = 1000; // edits waiting for the flow, per table
   // shortcut: a browser offline across more rows refreshes than this calls its edit lost (it still holds), raise if seen
@@ -1355,7 +1355,8 @@ module.exports = function (RED) {
 
   // The pending edits (#336). Every way out goes through dropPending: it stops the timer and updates the node status.
   function pendingStatus(w) {
-    const n = w.pending.size;
+    // the node has one status: on a page with instances (#461) it counts the edits of all of them
+    const n = (w.siblings ?? [w]).reduce((sum, o) => sum + (o.pending?.size ?? 0), 0);
     w.node.status(
       n
         ? {
@@ -1418,7 +1419,7 @@ module.exports = function (RED) {
     w.def.props.columns.some((c) => c.editable) &&
     hub.deliver(
       { _client: { id: clientId } },
-      { t: 'props', id: w.node.id, props: { pendingCells: pendingCells(w, clientId) } },
+      { t: 'props', id: w.def.id, props: { pendingCells: pendingCells(w, clientId) } },
     );
   // A `resume` event: { cells: [{ id, column, token }] }, the edits a browser still waits for after a greet. An edit
   // on another socket of the same user becomes this browser's only with the token it was made with (#343: the editor
@@ -1440,7 +1441,7 @@ module.exports = function (RED) {
         p.clientId = clientId;
     hub.deliver(
       { _client: { id: clientId } },
-      { t: 'props', id: w.node.id, props: { pendingResumed: pendingCells(w, clientId).filter((c) => !c.old) } },
+      { t: 'props', id: w.def.id, props: { pendingResumed: pendingCells(w, clientId).filter((c) => !c.old) } },
     );
   }
   // #343: the token a browser makes for each edit (random, never sent to anyone else), the key to claim it
@@ -1505,7 +1506,7 @@ module.exports = function (RED) {
         { _client: { id: clientId } },
         {
           t: 'props',
-          id: w.node.id,
+          id: w.def.id,
           props: { actionResult: { id, action: name, status: 'refused', reason, ...(role && { role: true }) } },
         },
       );
@@ -1594,7 +1595,7 @@ module.exports = function (RED) {
     }
     if (globalReadOnly(w)) w.def.props.readOnly = true;
     else delete w.def.props.readOnly; // no key, like a table that never had it
-    hub.deliver(msg, { t: 'props', id: w.node.id, props: { readOnly: readOnlyFor(w, id) } });
+    hub.deliver(msg, { t: 'props', id: w.def.id, props: { readOnly: readOnlyFor(w, id) } });
   }
 
   // msg.edit: 'confirm' | 'reject' | { action, row?, column?, reason? }. row and column default to msg.payload.row/.column,
@@ -1649,7 +1650,7 @@ module.exports = function (RED) {
     // #334: the browser that made a kept edit keys its pending marker by the row id: it is told the new one
     for (const [clientId, list] of moved)
       if (clientId)
-        hub.deliver({ _client: { id: clientId } }, { t: 'props', id: w.node.id, props: { pendingMoved: list } });
+        hub.deliver({ _client: { id: clientId } }, { t: 'props', id: w.def.id, props: { pendingMoved: list } });
   }
   // msg.edit answers a pending edit (and is no data) only on a table that can be edited
   const isEditAnswer = (e) => {
@@ -1805,7 +1806,7 @@ module.exports = function (RED) {
           }
           prunePending(w);
         }
-        hub.deliver(msg, { t: 'append', id: w.node.id, rows: rows.slice(-max), ids: ids.slice(-max), max });
+        hub.deliver(msg, { t: 'append', id: w.def.id, rows: rows.slice(-max), ids: ids.slice(-max), max });
         return;
       }
       // replace (and [] clears in any mode)
@@ -1879,7 +1880,7 @@ module.exports = function (RED) {
         if (typeof why === 'string' && clientId) {
           const id = ev === 'shelve' ? value?.id : value;
           const refused = { id: typeof id === 'string' ? id : null, text: why };
-          hub.deliver({ _client: { id: clientId } }, { t: 'props', id: w.node.id, props: { shelveRefused: refused } });
+          hub.deliver({ _client: { id: clientId } }, { t: 'props', id: w.def.id, props: { shelveRefused: refused } });
         }
         return;
       }

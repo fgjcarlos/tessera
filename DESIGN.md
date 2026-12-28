@@ -65,6 +65,12 @@ Servidor → cliente
   `widgets` de un `init` paginado llevan todos su definición (id, tipo, página, geometría, `props`), pero solo los de
   esa página llevan la clave `state` (sin ella, no con `null`: `null` es un estado real). Sin `page` el `init` es el
   de siempre, con el `state` de todas las páginas.
+- Página con instancias (#461): **sin cambios en el protocolo**. El hub expande la página en una por instancia, con id
+  `<id del nodo>~<instancia>`, `path` `<path>/<instancia>` y dos claves aditivas, `instance` y `of` (el nodo); cada
+  widget tiene una copia por instancia con el mismo sufijo, su `state`, sus tags (`~/x` → `<prefijo>/x`,
+  `nodes/lib/instances.js`) y su clave de contexto (`state~<instancia>`). Un `init` sin `page` (el del constructor)
+  lleva la página una sola vez, con los ids de sus nodos, `instances` y los valores de la primera instancia; sus
+  mensajes se traducen igual (`hub.framed`). En el runtime, el id de un widget es `w.def.id`, no `w.node.id`.
 - `server.entry` (en `init`, #235): la identidad del build que sirve el runtime, el JS de entrada de `dist/index.html`
   (`assets/index-<hash>.js`; el hash cambia con cualquier cambio de JS). Es de nivel superior, no va dentro de `app`
   (que es configuración del dashboard), y solo se envía cuando las rutas del dashboard ya están montadas y existe

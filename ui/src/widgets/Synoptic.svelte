@@ -106,7 +106,7 @@
 <script>
   import { untrack } from 'svelte';
   import { emit, ui } from '../lib/store.svelte.js';
-  import { evalItem, colorVar, signature, kindOf, clickOf, linkOf, nameOf as name } from '../lib/synoptic.js';
+  import { evalItem, colorVar, signature, kindOf, clickOf, linkOf, pageFor, nameOf as name } from '../lib/synoptic.js';
   import { pushSample } from '../lib/samples.js';
   import { frame } from '../lib/synoptic-bounds.js';
   import MediaFrame from '../lib/MediaFrame.svelte';
@@ -313,7 +313,7 @@
     const c = it.cmd;
     if (moved || !c || off(c)) return;
     if (c.action === 'goto') {
-      const pg = ui.pages.find((x) => x.path === c.page || x.id === c.page);
+      const pg = pageFor(c.page, ui.pages, instance());
       location.hash = `#/${pg?.path ?? c.page}`;
     } else if (asks(c)) ask = it;
     else emit(w.id, 'command', { item: it.id });
@@ -334,9 +334,10 @@
   let Fp = $state();
   let fp = $state(null); // the item open in the faceplate
   let from; // the symbol to give the focus back to
+  const instance = () => ui.pages.find((p) => p.id === w.page)?.instance; // #461: of the page the diagram is in
   function act(it, e) {
     const k = clickOf(it, ui.pages);
-    if (k === 'page') return moved || (location.hash = `#/${linkOf(it, ui.pages).path}`); // S5: the page's path, from its id
+    if (k === 'page') return moved || (location.hash = `#/${linkOf(it, ui.pages, instance()).path}`); // S5: the page's path, from its id
     if (k !== 'faceplate') return run(it);
     if (moved) return;
     from = e.currentTarget;
@@ -418,7 +419,7 @@
               aria-label={k === 'none'
                 ? undefined
                 : k === 'page'
-                  ? t('Go to {page}', { page: linkOf(it, ui.pages).title })
+                  ? t('Go to {page}', { page: linkOf(it, ui.pages, instance()).title })
                   : name(it)}
               aria-haspopup={k === 'faceplate' ? 'dialog' : undefined}
               onclick={k === 'none' ? undefined : (e) => act(it, e)}

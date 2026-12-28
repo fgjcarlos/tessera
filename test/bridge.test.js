@@ -19,7 +19,7 @@ test('the per-base template bridge is versioned, isolated from runtime config an
   const html = read('nodes/tessera.html');
   const layout = read('ui/src/lib/layout.svelte.js');
   const runtime = read('nodes/tessera.js');
-  assert.match(html, /const BRIDGE = 43;/);
+  assert.match(html, /const BRIDGE = 44;/);
   assert.match(html, /userTemplates: \{ value: '\[\]' \}/);
   assert.match(html, /function cleanUserTemplates\(raw\)/);
   assert.match(html, /function validTemplateDocument\(doc\)/);
@@ -224,7 +224,7 @@ test('the versions handler sits behind the same origin, known-window and app-pin
     html,
     /async function versionsCall\(m\)[\s\S]*?headers: mediaHeaders\(\)[\s\S]*?adminFetch\(path, opts, 'versions'\)/,
   );
-  assert.match(html, /const BRIDGE = 43;/);
+  assert.match(html, /const BRIDGE = 44;/);
 });
 
 // ---- several dashboards (#186): a builder window sees only the base it is pinned to
@@ -312,13 +312,21 @@ test('the builder state is filtered by the pinned dashboard (its path): the page
 test('createPages adds pages to the pinned dashboard only: no fallback to the first base', () => {
   const html = require('node:fs').readFileSync(path.join(__dirname, '..', 'nodes/tessera.html'), 'utf8');
   const { RED, imported } = twoDashboards();
-  const createPages = new Function('RED', `${editorFunction(html, 'createPages')}\nreturn createPages;`)(RED);
-  const list = [{ id: 'tmp', title: 'New', path: 'new' }];
+  const { cleanInstances } = require('../nodes/lib/shared/instances');
+  const createPages = new Function('RED', 'window', `${editorFunction(html, 'createPages')}\nreturn createPages;`)(
+    RED,
+    {
+      TesseraEditor: { instances: { clean: cleanInstances } },
+    },
+  );
+  const instances = [{ id: 'tank-1', name: 'Tank 1', prefix: 'T1' }];
+  const list = [{ id: 'tmp', title: 'New', path: 'new', instances }];
   assert.deepEqual(createPages(list, undefined, [], false), {}, 'no appId: nothing is created');
   assert.deepEqual(createPages(list, 'p1', [], false), {}, 'an id that is not a base: nothing is created');
   assert.equal(imported.length, 0);
   assert.deepEqual(createPages(list, 'b1', [], false), { tmp: 'new1' });
   assert.equal(imported[0].base, 'b1');
+  assert.deepEqual(imported[0].instances, instances, 'a copy of a page with instances has them (#461)');
 });
 
 test('the editor says when two apps share a path (dialog, sidebar) and whose settings apply, ignoring slashes and itself', () => {
