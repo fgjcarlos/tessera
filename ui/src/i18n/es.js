@@ -104,6 +104,8 @@ export default {
   to: 'hasta',
   Clear: 'Borrar',
   'Select…': 'Elige…',
+  '{n} selected': 'Seleccionados: {n}',
+  Done: 'Listo',
   'No options': 'Sin opciones',
   'Search {n} options…': 'Buscar en {n} opciones…',
   'Search options': 'Buscar opciones',

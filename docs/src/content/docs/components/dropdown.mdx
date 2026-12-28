@@ -1,12 +1,12 @@
 ---
 title: Dropdown
-description: Pick one value from a list — mode, recipe, equipment — with search for long lists.
+description: Pick one value from a list, or several — mode, recipe, equipment — with search for long lists.
 sidebar: { order: 16 }
 ---
 
 import Demo from '../../../components/Demo.svelte';
 
-Lets the operator pick one value from a list. Options are set in the editor (label and a typed value) or sent at runtime in `msg.options`. Long lists get a search box, and the whole list works with the keyboard.
+Lets the operator pick one value from a list, or [several](#several-at-once). Options are set in the editor (label and a typed value) or sent at runtime in `msg.options`. Long lists get a search box, and the whole list works with the keyboard.
 
 <Demo
   client:only="svelte"
@@ -49,6 +49,26 @@ Lets the operator pick one value from a list. Options are set in the editor (lab
   }}
 />
 
+### Several at once
+
+With **Several options at once** the list has a box per option and stays open. The node sends **one** message when it closes, not one per option.
+
+<Demo
+  client:only="svelte"
+  type="dropdown"
+  width={340}
+  props={{
+    label: 'Lines to stop',
+    icon: 'list-checks',
+    multiple: true,
+    placeholder: 'Choose lines',
+    options: ['Line 1', 'Line 2', 'Line 3', 'Line 4'].map((label, i) => ({ label, value: i + 1 })),
+  }}
+  state={{ value: [2, 4] }}
+/>
+
+**Done**, a tap outside the list or the Tab key send the selection; **Escape** leaves it as it was. If nothing changed, nothing is sent. Space and Enter tick the option under the cursor.
+
 ## Properties
 
 | Property | Type | Default | Description |
@@ -57,7 +77,8 @@ Lets the operator pick one value from a list. Options are set in the editor (lab
 | `icon` | string | | [Lucide](https://lucide.dev/icons) icon before the label |
 | `placeholder` | string | `Select…` | Shown when nothing is selected |
 | `options` | array | | `{ label, value }` items; in the editor each value has a type: text, number or boolean |
-| `disabled` | boolean | `false` | Set with `msg.ui` to lock the selection |
+| `multiple` | boolean | `false` | Several options at once: `msg.payload` is an array, in and out |
+| `disabled` | boolean | `false` | Set with `msg.ui` to lock the selection. An open list with several closes, and what was ticked is not sent |
 
 Lists with more than 8 options show a search box (matches labels and values, all words).
 
@@ -66,6 +87,7 @@ Lists with more than 8 options show a search box (matches labels and values, all
 ```js
 msg.payload = 'manual';                     // select by value (no output unless "Pass input messages through")
 msg.payload = null;                         // clear the selection
+msg.payload = [2, 4];                       // with `multiple`: the selected values ([] for none)
 msg.options = ['Line 1', 'Line 2'];         // replace the options: strings…
 msg.options = [{ label: 'Recipe A', value: 101 }, { label: 'Recipe B', value: 102 }]; // …or label/value
 msg.ui = { disabled: true };                // lock while a batch runs
@@ -79,6 +101,12 @@ When the user picks an option:
 
 ```js
 { payload: 101, topic: 'recipe', _client: { id: 'c7f…' } }  // the value keeps its type
+```
+
+With `multiple`, when the list closes:
+
+```js
+{ payload: [2, 4], topic: 'lines', _client: { id: 'c7f…' } }  // in the order of the list; [] when none is left
 ```
 
 Only values in the list are ever sent, whatever a browser asks for.

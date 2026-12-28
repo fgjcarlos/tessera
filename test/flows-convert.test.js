@@ -1146,8 +1146,17 @@ test('S2 text-input: date/time/datetime-local → tessera-datetime mode date/tim
   assertGridGeometry(c.byId('d1'));
 });
 
-test('S2 text-input: textarea, month and week stay unconverted', () => {
-  for (const mode of ['textarea', 'month', 'week']) {
+test('S2 text-input: a textarea becomes long text; it never sent on enter, so only a delay or no blur is lost', () => {
+  const area = (o) => conv({ id: 'x', type: 'ui-text-input', mode: 'textarea', sendOnEnter: false, ...o });
+  const c = area({ sendOnBlur: true });
+  assert.deepEqual([c.byId('x').type, c.byId('x').mode, c.byId('x').sendOn], ['tessera-input', 'multiline', 'enter']);
+  assert.deepEqual(c.losses('x'), []);
+  assert.match(area({ sendOnDelay: true }).losses('x').join(), /sends when the field is left/);
+  assert.match(area({ sendOnBlur: false }).losses('x').join(), /sends when the field is left/);
+});
+
+test('S2 text-input: month and week stay unconverted', () => {
+  for (const mode of ['month', 'week']) {
     const c = conv({ id: 'x', type: 'ui-text-input', mode });
     assertKept(c, 'x', 'ui-text-input', new RegExp(mode));
   }
@@ -1237,10 +1246,12 @@ test('S2 dropdown: missing label falls back to the value; no options → empty l
   assert.deepEqual(c.byId('d2').options, []);
 });
 
-test('S2 dropdown: multiple:true stays unconverted with marker + report', () => {
-  const c = conv({ id: 'dd', type: 'ui-dropdown', multiple: true, chips: true, options: [] });
-  assertKept(c, 'dd', 'ui-dropdown', /multiple/);
-  assert.deepEqual(c.losses('dd'), []);
+test('S2 dropdown: multiple is kept; D2 sends at each choice unless msgTrigger says on close, which is reported', () => {
+  const c = conv({ id: 'dd', type: 'ui-dropdown', multiple: true, options: [{ value: 'a' }] });
+  assert.deepEqual([c.byId('dd').type, c.byId('dd').multiple], ['tessera-dropdown', true]);
+  assert.match(c.losses('dd').join(), /^multiple selection: sent once, when the list closes/);
+  assert.deepEqual(conv({ id: 'dd', type: 'ui-dropdown', multiple: true, msgTrigger: 'onClose' }).losses('dd'), []);
+  assert.equal(conv({ id: 'dd', type: 'ui-dropdown' }).byId('dd').multiple, false);
 });
 
 test('S2 dropdown: multiple:false converts; chips/clearable/comboBox reported only when on', () => {
@@ -1271,7 +1282,7 @@ test('S2 dropdown: a non-empty initial payload is reported', () => {
 // --- T2: ui-form ---
 const formField = (o) => ({ key: 'k', label: 'K', type: 'text', required: false, rows: null, ...o });
 
-test('S2 form: field types map (text/multiline/email→text, password, number, checkbox/switch→toggle, date)', () => {
+test('S2 form: field types map (text/email→text, multiline, password, number, checkbox/switch→toggle, date)', () => {
   const c = conv({
     id: 'f1',
     type: 'ui-form',
@@ -1300,7 +1311,7 @@ test('S2 form: field types map (text/multiline/email→text, password, number, c
     n.fields.map((f) => [f.key, f.type, f.required]),
     [
       ['a', 'text', true],
-      ['b', 'text', false],
+      ['b', 'multiline', false],
       ['c', 'text', false],
       ['d', 'password', false],
       ['e', 'number', false],
@@ -1314,10 +1325,7 @@ test('S2 form: field types map (text/multiline/email→text, password, number, c
   assert.equal(n.width, 12, 'no source width → the group width');
   assert.equal(n.height, 4);
   const l = c.losses('f1');
-  assert.ok(
-    l.some((w) => /rows/.test(w) && /\bb\b/.test(w)),
-    l.join('|'),
-  );
+  assert.equal(n.fields[1].rows, 3);
   assert.ok(
     l.some((w) => /email/.test(w) && /\bc\b/.test(w)),
     l.join('|'),
@@ -1380,17 +1388,19 @@ test('S2 form: dropdown without readable choices → whole form unconverted', ()
   assert.deepEqual(c.losses('f1'), []);
 });
 
-test('S2 form: multiselect or time field → whole form unconverted', () => {
-  assertKept(
-    conv({
-      id: 'f1',
-      type: 'ui-form',
-      options: [formField({ key: 'a' }), formField({ key: 'm', type: 'multiselect' })],
-    }),
-    'f1',
-    'ui-form',
-    /multiselect/,
-  );
+test('S2 form: a multiselect becomes a select with several; without its choices, or with a time field, the form stays', () => {
+  const several = {
+    id: 'f1',
+    type: 'ui-form',
+    options: [formField({ key: 'm', type: 'multiselect' })],
+    formValue: { m: ['a'] },
+  };
+  const dropdownOptions = ['a', 'b'].map((value) => ({ dropdown: 'm', value, label: '' }));
+  const c = conv({ ...several, dropdownOptions });
+  const [f] = c.byId('f1').fields;
+  assert.deepEqual([f.type, f.multiple, f.options, f.value], ['select', true, ['a', 'b'], ['a']]);
+  assert.deepEqual(c.losses('f1'), []);
+  assertKept(conv(several), 'f1', 'ui-form', /is a multiselect whose choices cannot be read/);
   assertKept(
     conv({ id: 'f2', type: 'ui-form', options: [formField({ key: 't', type: 'time' })] }),
     'f2',
@@ -2750,14 +2760,12 @@ test('S3 dropdown: options {label,value,type} → tessera-dropdown, place → pl
   assert.deepEqual([d.options, d.placeholder], [[], '']);
 });
 
-test('S3 dropdown: multiple:true stays unconverted; a non-empty initial payload is reported', () => {
-  assertKept(
-    conv1({ id: 'dd', type: 'ui_dropdown', multiple: true }),
-    'dd',
-    'ui_dropdown',
-    /multiple selection has no Tessera equivalent/,
-  );
-  assertKept(conv1({ id: 'd2', type: 'ui_dropdown', multiple: 'true' }), 'd2', 'ui_dropdown', /multiple selection/);
+test('S3 dropdown: multiple is kept, and both send when the list closes; a non-empty initial payload is reported', () => {
+  for (const multiple of [true, 'true']) {
+    const c = conv1({ id: 'dd', type: 'ui_dropdown', multiple });
+    assert.equal(c.byId('dd').multiple, true);
+    assert.deepEqual(c.losses('dd'), []);
+  }
   assertKept(
     conv1({ id: 'd3', type: 'ui_dropdown', topic: 'a', topicType: 'env' }),
     'd3',
@@ -2868,7 +2876,7 @@ const noGrid1 = (n) => {
   }
 };
 
-test('S3 form: options are keyed by `value` (not `key`); text/multiline/email → text, password, number, checkbox/switch → toggle, date', () => {
+test('S3 form: options are keyed by `value` (not `key`); text/email → text, multiline, password, number, checkbox/switch → toggle, date', () => {
   const c = conv1({
     id: 'fm',
     type: 'ui_form',
@@ -2894,7 +2902,7 @@ test('S3 form: options are keyed by `value` (not `key`); text/multiline/email �
     n.fields.map((f) => [f.key, f.label, f.type, f.required]),
     [
       ['name', 'Name', 'text', true],
-      ['bio', 'Bio', 'text', false],
+      ['bio', 'Bio', 'multiline', false],
       ['mail', 'mail', 'text', false],
       ['pw', 'Password', 'password', true],
       ['age', 'Age', 'number', false],
@@ -2906,10 +2914,8 @@ test('S3 form: options are keyed by `value` (not `key`); text/multiline/email �
   assert.deepEqual(n.wires, [['fm']]);
   assertGridGeometry(n);
   assert.deepEqual([n.width, n.height], [12, 4]);
-  assert.deepEqual(c.losses('fm'), [
-    'field "bio": multiline → text (rows lost)',
-    'field "mail": email → text (no validation)',
-  ]);
+  assert.equal(n.fields[1].rows, 3);
+  assert.deepEqual(c.losses('fm'), ['field "mail": email → text (no validation)']);
   assert.equal(c.result.exitCode, 0);
 });
 

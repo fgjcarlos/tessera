@@ -897,6 +897,72 @@ test('dropdown: msg.payload selects without output (unless passthru), msg.option
   for (const c of [ws, later, third]) c.close();
 });
 
+test('dropdown, multiple: an array in and out, in the order of the list; a value outside it stops the whole message', async () => {
+  const many = create('tessera-dropdown', {
+    page: page.id,
+    label: 'Lines',
+    topic: 'lines',
+    multiple: true,
+    options: ['a', 'b', { value: '3', type: 'num' }],
+  });
+  const ws = await client();
+  const now = async () => {
+    const c = await client();
+    c.close();
+    return c.inbox[0].widgets.find((w) => w.id === many.id).state.value;
+  };
+  assert.equal(ws.inbox[0].widgets.find((w) => w.id === many.id).props.multiple, true);
+  assert.equal(
+    ws.inbox[0].widgets.find((w) => w.id === dd.id).props.multiple,
+    undefined,
+    'the others stay as they were',
+  );
+  for (const [payload, want] of [
+    [
+      ['3', 'a'],
+      [3, 'a'],
+    ],
+    ['b', ['b']],
+    [null, []],
+  ]) {
+    await input(many, { payload });
+    assert.deepEqual(await now(), want);
+  }
+  assert.equal(many.sent.length, 0);
+  ws.sendEvent(many.id, 'change', ['3', 'a']);
+  await sleep(50);
+  assert.deepEqual([many.sent.at(-1).payload, many.sent.at(-1).topic], [['a', 3], 'lines']);
+  ws.sendEvent(many.id, 'change', []);
+  await sleep(50);
+  assert.deepEqual(many.sent.at(-1).payload, []);
+  for (const bad of ['a', null, { 0: 'a' }, ['a', 'nope'], ['a', null]]) ws.sendEvent(many.id, 'change', bad);
+  await sleep(50);
+  assert.equal(many.sent.length, 2);
+  assert.deepEqual(await now(), []);
+  ws.close();
+});
+
+test('input: long text keeps its line breaks and follows the same rules', async () => {
+  const note = create('tessera-input', {
+    page: page.id,
+    label: 'Note',
+    mode: 'multiline',
+    required: true,
+    topic: 'note',
+  });
+  const ws = await client();
+  assert.equal(ws.inbox[0].widgets.find((w) => w.id === note.id).props.mode, 'multiline');
+  ws.sendEvent(note.id, 'change', 'Pump stopped\n\n  bearing hot');
+  ws.sendEvent(note.id, 'change', ' \n ');
+  await sleep(50);
+  assert.deepEqual(
+    note.sent.map((m) => m.payload),
+    ['Pump stopped\n\n  bearing hot'],
+    'only line breaks and spaces are an empty text',
+  );
+  ws.close();
+});
+
 test('segmented: typed options, msg.payload selects, click emits only listed values', async () => {
   const ws = await client();
   const s = ws.inbox[0].widgets.find((w) => w.id === seg.id);

@@ -1,9 +1,10 @@
 <script>
   // The box of a text field: border, hover, focus ring and error. The input inside is the caller's.
-  let { invalid = false, children } = $props();
+  // `tall`: it grows with what is inside, or with the tile (a text of several lines).
+  let { invalid = false, tall = false, children } = $props();
 </script>
 
-<div class="field" class:invalid>{@render children()}</div>
+<div class="field" class:invalid class:tall>{@render children()}</div>
 
 <style>
   .field {
@@ -17,6 +18,12 @@
     transition:
       border-color 0.15s,
       box-shadow 0.15s;
+  }
+  .field.tall {
+    flex: 1;
+    align-items: stretch;
+    height: auto;
+    min-height: 0;
   }
   .field:hover {
     border-color: color-mix(in srgb, var(--accent) 45%, var(--line-strong));

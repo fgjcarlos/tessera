@@ -4,7 +4,7 @@
 
 const tessera = require('./lib/hub');
 
-const { normalizeOptions, sameValue } = require('./lib/shared/options');
+const { asList, normalizeOptions, pickMany, sameValue } = require('./lib/shared/options');
 const { isSet, cleanFields, validateForm, withoutPasswords } = require('./lib/shared/form');
 const { configOf } = require('./lib/upload');
 
@@ -56,6 +56,7 @@ module.exports = function (RED) {
       icon: c.uiIcon || '',
       placeholder: c.placeholder || '',
       options: normalizeOptions(c.options),
+      ...(c.multiple === true && { multiple: true }), // #457: the value is an array, in and out
     }),
     initial: () => ({ value: null }),
     message(msg, w) {
@@ -65,14 +66,29 @@ module.exports = function (RED) {
       hub.deliver(msg, { t: 'props', id: w.node.id, props: { options } });
     },
     input(msg, w) {
-      const opt = w.def.props.options.find((o) => sameValue(o.value, msg.payload));
-      const v = msg.payload === null || msg.payload === '' ? null : opt ? opt.value : msg.payload;
+      const known = (x) => {
+        const opt = w.def.props.options.find((o) => sameValue(o.value, x));
+        return opt ? opt.value : x;
+      };
+      const { payload } = msg;
+      const v = w.def.props.multiple
+        ? asList(payload).map(known)
+        : payload === null || payload === ''
+          ? null
+          : known(payload);
       w.setState({ value: v }, msg);
       if (w.config.passthru) w.node.send(msg);
     },
     event(ev, value, w, clientId) {
       if (ev !== 'change') return;
       // Only values that are in the list: a browser can't make the node emit anything else.
+      if (w.def.props.multiple) {
+        if (!Array.isArray(value)) return;
+        const { values, unknown } = pickMany(w.def.props.options, value);
+        if (unknown) return;
+        w.setState({ value: values });
+        return w.emit(values, clientId);
+      }
       const opt = w.def.props.options.find((o) => sameValue(o.value, value));
       if (!opt) return;
       w.setState({ value: opt.value });
@@ -107,7 +123,7 @@ module.exports = function (RED) {
     props: (c) => ({
       label: c.label || 'Input',
       icon: c.uiIcon || '',
-      mode: pick(c.mode, ['text', 'number', 'password'], 'text'),
+      mode: pick(c.mode, ['text', 'number', 'password', 'multiline'], 'text'),
       placeholder: c.placeholder || '',
       unit: c.unit || '',
       min: num(c.min, null),

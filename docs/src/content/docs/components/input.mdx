@@ -1,12 +1,12 @@
 ---
 title: Input
-description: Type a text or a number — an exact setpoint, a name, a code — with validation and an inline error.
+description: Type a text or a number — an exact setpoint, a name, a code, a note — with validation and an inline error.
 sidebar: { order: 17 }
 ---
 
 import Demo from '../../../components/Demo.svelte';
 
-A field to type a value. **Number** mode has −/+ buttons, arrow keys, a unit, limits and accepts a decimal comma; **text** mode can require a format; **password** mode hides what is typed. Values are checked as you type and again on the server: an invalid value shows an inline error and is never sent.
+A field to type a value. **Number** mode has −/+ buttons, arrow keys, a unit, limits and accepts a decimal comma; **text** mode can require a format; **password** mode hides what is typed; **long text** has several lines. Values are checked as you type and again on the server: an invalid value shows an inline error and is never sent.
 
 ### Number with limits
 
@@ -22,21 +22,27 @@ Type a value and press Enter, or use −/+. Try `95` or `21,5`.
 
 <Demo client:only="svelte" type="input" width={340} props={{ label: 'Supervisor PIN', icon: 'lock', mode: 'password', placeholder: '••••', pattern: '\\d{4,6}', patternMessage: '4 to 6 digits' }} />
 
+### Long text
+
+It fills the height of the tile. Enter starts a new line, so the text is sent when the field is left, or with Ctrl+Enter.
+
+<Demo client:only="svelte" type="input" width={340} height={2} props={{ label: 'Shift note', icon: 'notebook-pen', mode: 'multiline', placeholder: 'What happened, and what is pending' }} />
+
 ## Properties
 
 | Property | Type | Default | Description |
 |---|---|---|---|
 | `label` | string | `Input` | Title above the field |
 | `icon` | string | | [Lucide](https://lucide.dev/icons) icon before the label |
-| `mode` | `text` · `number` · `password` | `text` | Kind of value |
+| `mode` | `text` · `number` · `password` · `multiline` | `text` | Kind of value. `multiline` is **Long text** in the editor |
 | `placeholder` | string | | Hint shown when empty |
 | `unit` | string | | Number mode: unit inside the field |
 | `min`, `max` | number | | Number mode: limits (empty = none) |
 | `step` | number | `1` | Number mode: −/+ and arrow-key increment |
 | `required` | boolean | `false` | Empty values are an error |
-| `pattern` | string | | Text and password: a regular expression the **whole** value must match |
+| `pattern` | string | | Text, long text and password: a regular expression the **whole** value must match. In a long text `.` does not match a line break: use `[^]` |
 | `patternMessage` | string | `Invalid format` | Error shown when the pattern doesn't match |
-| `sendOn` | `enter` · `change` | `enter` | Send on Enter or leaving the field, or while typing (after a 0.5 s pause) |
+| `sendOn` | `enter` · `change` | `enter` | Send on Enter (Ctrl+Enter in a long text) or leaving the field, or while typing (after a 0.5 s pause) |
 | `disabled` | boolean | `false` | Set with `msg.ui` to lock the field |
 
 Press **Escape** to discard what you typed and go back to the current value.
@@ -54,6 +60,7 @@ msg.ui = { disabled: true };
 ```js
 { payload: 21.5, topic: 'setpoint', _client: { id: 'c7f…' } }   // number mode: a number (null when cleared)
 { payload: 'AB-1234', topic: 'batch', _client: { id: 'c7f…' } }  // text and password: a string
+{ payload: 'Pump stopped\nBearing hot', topic: 'note', _client: { id: 'c7f…' } }  // long text: with its line breaks
 ```
 
 :::note[Passwords]

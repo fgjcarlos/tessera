@@ -479,8 +479,15 @@ function d2Common(node, pageId, report, target) {
   };
 }
 
-// Tessera sends on enter only: report the other upstream triggers.
+// Tessera sends on enter only: report the other upstream triggers. A textarea never sends on enter, there or here: it
+// sends when it is left (#457).
 function reportSendOn(node, report) {
+  if (node.mode === 'textarea') {
+    if (node.sendOnBlur === false || isOn(node.sendOnDelay)) {
+      loss(report, node, 'sendOnBlur/sendOnDelay/delay not migrated (Tessera sends when the field is left)');
+    }
+    return;
+  }
   if (node.sendOnBlur !== false || isOn(node.sendOnDelay) || node.sendOnEnter === false) {
     loss(report, node, 'sendOnBlur/sendOnDelay/delay not migrated (Tessera sends on enter)');
   }
@@ -540,6 +547,7 @@ function convertD2NumberInput(node, pageId, report) {
 // ui-text-input modes → target widget (+ target mode)
 const TEXT_INPUT_MODES = {
   text: ['input', 'text'],
+  textarea: ['input', 'multiline'],
   password: ['input', 'password'],
   number: ['input', 'number'],
   email: ['input', 'text', 'email mode → text (no validation)'],
@@ -568,11 +576,6 @@ function convertD2TextInput(node, pageId, report) {
   return out;
 }
 
-function dropdownReason(node) {
-  if (isOn(node.multiple)) return 'multiple selection has no Tessera equivalent';
-  return badTopicType(node);
-}
-
 const OPTION_TYPES = ['str', 'num', 'bool'];
 
 function convertD2Dropdown(node, pageId, report) {
@@ -587,16 +590,25 @@ function convertD2Dropdown(node, pageId, report) {
   if (isOn(node.clearable)) loss(report, node, 'clearable not migrated');
   if (isOn(node.typeIsComboBox)) loss(report, node, 'combo box (free typing) not migrated');
   if (node.payload) loss(report, node, 'initial payload not migrated');
+  if (isOn(node.multiple) && node.msgTrigger !== 'onClose') {
+    loss(report, node, 'multiple selection: sent once, when the list closes, not at each choice');
+  }
   const { value: uiIcon, losses } = mapIcon(node.icon);
   for (const l of losses) loss(report, node, l);
-  return { type: 'tessera-dropdown', ...d2Common(node, pageId, report, 'dropdown'), options, uiIcon };
+  return {
+    type: 'tessera-dropdown',
+    ...d2Common(node, pageId, report, 'dropdown'),
+    options,
+    multiple: isOn(node.multiple),
+    uiIcon,
+  };
 }
 
 // ui-form field type → Tessera form field type (null = no mapping). The note stored options as {value,...}; verified
 // upstream is {key,label,type,required,rows} (399-mapping.md).
 const FORM_TYPES = {
   text: 'text',
-  multiline: 'text',
+  multiline: 'multiline',
   email: 'text',
   password: 'password',
   number: 'number',
@@ -604,9 +616,10 @@ const FORM_TYPES = {
   switch: 'toggle',
   date: 'date',
   dropdown: 'select',
+  multiselect: 'select',
 };
+const CHOICE_TYPES = ['dropdown', 'multiselect'];
 const FORM_FIELD_LOSS = {
-  multiline: 'multiline → text (rows lost)',
   email: 'email → text (no validation)',
 };
 
@@ -632,8 +645,8 @@ function formReason(node) {
     const key = f && typeof f.key === 'string' ? f.key.trim() : '';
     if (!key) return 'a form field has no key';
     if (!Object.hasOwn(FORM_TYPES, f.type)) return `form field "${key}" type "${f.type}" has no Tessera field type`;
-    if (f.type === 'dropdown' && !dropdownChoices(node, key).length) {
-      return `form field "${key}" is a dropdown whose choices cannot be read`;
+    if (CHOICE_TYPES.includes(f.type) && !dropdownChoices(node, key).length) {
+      return `form field "${key}" is a ${f.type} whose choices cannot be read`;
     }
   }
   return badTopicType(node);
@@ -651,6 +664,8 @@ function convertD2Form(node, pageId, report) {
     };
     if (FORM_FIELD_LOSS[f.type]) loss(report, node, `field "${key}": ${FORM_FIELD_LOSS[f.type]}`);
     if (out.type === 'select') out.options = dropdownChoices(node, key);
+    if (f.type === 'multiselect') out.multiple = true;
+    if (out.type === 'multiline') out.rows = numOr(f.rows, 3);
     if (formValue[key] !== undefined && formValue[key] !== null) {
       if (out.type !== 'password') out.value = formValue[key];
       else if (formValue[key] !== '') loss(report, node, `field "${key}": the default of a password is not kept`);
@@ -908,7 +923,7 @@ const D2_BREADTH = {
   'ui-slider': { reason: badTopicType, convert: convertD2Slider },
   'ui-number-input': { reason: badTopicType, convert: convertD2NumberInput },
   'ui-text-input': { reason: textInputReason, convert: convertD2TextInput },
-  'ui-dropdown': { reason: dropdownReason, convert: convertD2Dropdown },
+  'ui-dropdown': { reason: badTopicType, convert: convertD2Dropdown },
   'ui-form': { reason: formReason, convert: convertD2Form },
   'ui-table': { reason: () => null, convert: convertD2Table },
   'ui-progress': { reason: () => null, convert: convertD2Progress },
@@ -1070,7 +1085,7 @@ const convertD1TextInput = (node, pageId, report) =>
   convertD2TextInput({ ...node, sendOnDelay: numOr(node.delay, 0) > 0 }, pageId, report);
 
 const convertD1Dropdown = (node, pageId, report) => ({
-  ...convertD2Dropdown(node, pageId, report),
+  ...convertD2Dropdown({ ...node, msgTrigger: 'onClose' }, pageId, report), // D1 sends when the list closes
   placeholder: node.place ?? '',
 });
 
@@ -1187,7 +1202,7 @@ const D1_WIDGETS = {
   ui_slider: { reason: badTopicType, convert: convertD2Slider },
   ui_numeric: { reason: badTopicType, convert: convertD1Numeric },
   ui_text_input: { reason: textInputReason, convert: convertD1TextInput },
-  ui_dropdown: { reason: dropdownReason, convert: convertD1Dropdown },
+  ui_dropdown: { reason: badTopicType, convert: convertD1Dropdown },
   ui_date_picker: { reason: badTopicType, convert: convertD1DatePicker },
   ui_colour_picker: { reason: badTopicType, convert: convertD1Colour },
   ui_form: { reason: d1FormReason, convert: (node, pageId, report) => convertD2Form(d1FormAsD2(node), pageId, report) },

@@ -27,6 +27,15 @@ export function normalizeOptions(list) {
 export const sameValue = (a, b) =>
   a === b || (a !== null && a !== undefined && b !== null && b !== undefined && String(a) === String(b));
 
+/** A selection as a list (#457): nothing → [], one value → [value], an array as it is. */
+export const asList = (v) => (Array.isArray(v) ? v : v === null || v === undefined || v === '' ? [] : [v]);
+
+/** The options picked in `v`, in the order of the list: `{ values, unknown }`; `unknown` when some value is not in it. */
+export function pickMany(options, v) {
+  const picked = new Set(asList(v).map((x) => options.find((o) => sameValue(o.value, x))));
+  return { values: options.filter((o) => picked.has(o)).map((o) => o.value), unknown: picked.has(undefined) };
+}
+
 /** Case-insensitive search on labels (and values), all words must match. */
 export function filterOptions(options, query) {
   const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);

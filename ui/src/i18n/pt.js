@@ -104,6 +104,8 @@ export default {
   to: 'até',
   Clear: 'Limpar',
   'Select…': 'Selecione…',
+  '{n} selected': 'Selecionados: {n}',
+  Done: 'Pronto',
   'No options': 'Sem opções',
   'Search {n} options…': 'Buscar em {n} opções…',
   'Search options': 'Buscar opções',

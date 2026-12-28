@@ -18,6 +18,7 @@
   </dl>
   <h3>Detalles</h3>
   <p>Las listas con más de 8 opciones llevan un cuadro de búsqueda. Solo se envían valores de la lista, pida lo que pida un navegador.</p>
+  <p>Con <b>Varias opciones a la vez</b>, <code>msg.payload</code> es una lista, al entrar y al salir: <code>['a', 'c']</code>, o <code>[]</code> si no hay ninguna. El nodo envía un solo mensaje al cerrar la lista, no uno por opción; Escape deja la selección como estaba.</p>
 </script>
 
 <script type="text/html" data-help-name="tessera-input">
@@ -39,6 +40,7 @@
   <h3>Detalles</h3>
   <p>El valor se envía al pulsar Intro o cuando el campo pierde el foco, o al escribir tras una breve pausa. <b>Obligatorio</b>, <b>mín.</b>/<b>máx.</b> y <b>patrón</b> (una expresión regular que debe cumplir el valor entero) se comprueban en el navegador, con el error junto al campo, y otra vez en el servidor: los valores no válidos nunca se envían. El modo número acepta la coma decimal y tiene botones −/+ y teclas de flecha.</p>
   <p>Los valores de <b>Contraseña</b> se envían solo al flujo: no se guardan, no se muestran a otros navegadores ni se repiten.</p>
+  <p><b>Texto largo</b> tiene varias líneas y ocupa el alto del widget. Intro empieza otra línea: el texto se envía cuando el campo pierde el foco o con Ctrl+Intro.</p>
 </script>
 
 <script type="text/html" data-help-name="tessera-form">
@@ -53,11 +55,11 @@
   <h3>Salidas</h3>
   <dl class="message-properties">
     <dt>payload <span class="property-type">object</span></dt>
-    <dd>Al pulsar <b>Enviar</b>, una propiedad por campo: un número (o <code>null</code>) en los campos numéricos, un texto en los de texto y contraseña, el valor de la opción en las listas, <code>true</code>/<code>false</code> en los interruptores y <code>"YYYY-MM-DD"</code> (o <code>null</code>) en las fechas.</dd>
+    <dd>Al pulsar <b>Enviar</b>, una propiedad por campo: un número (o <code>null</code>) en los campos numéricos, un texto en los de texto, varias líneas y contraseña, el valor de la opción en las listas (una lista de valores con <b>varias</b>), <code>true</code>/<code>false</code> en los interruptores y <code>"YYYY-MM-DD"</code> (o <code>null</code>) en las fechas.</dd>
     <dt>_client <span class="property-type">object</span></dt><dd><code>{ id }</code> del navegador.</dd>
   </dl>
   <h3>Detalles</h3>
-  <p>Campos: la <b>clave</b> es la propiedad en <code>msg.payload</code>; los tipos son texto, número (mín., máx.), lista (opciones separadas por comas), interruptor, fecha y contraseña. Los campos obligatorios y los intervalos se comprueban en el navegador, con el error debajo del campo, y otra vez en el servidor. Lo que alguien escribe queda en su navegador hasta que lo envía; <b>Cancelar</b> vuelve a los últimos valores que envió el flujo.</p>
+  <p>Campos: la <b>clave</b> es la propiedad en <code>msg.payload</code>; los tipos son texto, número (mín., máx.), lista (opciones separadas por comas), interruptor, fecha, contraseña y varias líneas (con las que se ven). Los campos obligatorios y los intervalos se comprueban en el navegador, con el error debajo del campo, y otra vez en el servidor. Lo que alguien escribe queda en su navegador hasta que lo envía; <b>Cancelar</b> vuelve a los últimos valores que envió el flujo.</p>
   <p>Los campos de <b>contraseña</b> ocultan lo que se escribe, con un botón para mostrarlo, y quedan vacíos después de enviar. El valor va solo al flujo: no se guarda ni se muestra en otros navegadores, y <code>msg.payload</code> no rellena el campo.</p>
 </script>
 

@@ -38,6 +38,7 @@
           { label: 'Option 2', value: 'option2', type: 'str' },
         ],
       },
+      multiple: { value: false },
       uiIcon: { value: '' },
       passthru: { value: false },
     },
@@ -270,7 +271,7 @@
     oneditprepare: function () {
       commonRows(this);
       iconField('node-input-uiIcon');
-      var types = ['text', 'number', 'select', 'toggle', 'date', 'password'];
+      var types = ['text', 'number', 'select', 'toggle', 'date', 'password', 'multiline'];
       var optionsText = function (o) {
         if (typeof o === 'string') return o;
         return (o || []).map(function (x) { return x && typeof x === 'object' ? x.value : x; }).join(', ');
@@ -292,12 +293,17 @@
           var req = $('<label style="width:auto; margin:0"><input type="checkbox" class="fld-required" style="width:auto; margin:0 4px 0 0"> required</label>').appendTo(wrap);
           req.find('input').prop('checked', f.required === true || f.required === 'true');
           var opts = $('<input type="text" class="fld-options" placeholder="options: R1, R2, R3" style="width:30%">').val(optionsText(f.options)).appendTo(wrap);
+          var multi = $('<label style="width:auto; margin:0"><input type="checkbox" class="fld-multiple" style="width:auto; margin:0 4px 0 0"> several</label>').appendTo(wrap);
+          multi.find('input').prop('checked', f.multiple === true || f.multiple === 'true');
+          var lines = $('<input type="number" class="fld-rows" placeholder="lines" min="2" max="20" style="width:70px">').val(f.rows === undefined || f.rows === null ? '' : f.rows).appendTo(wrap);
           var min = $('<input type="number" class="fld-min" placeholder="min" style="width:70px">').val(f.min === undefined || f.min === null ? '' : f.min).appendTo(wrap);
           var max = $('<input type="number" class="fld-max" placeholder="max" style="width:70px">').val(f.max === undefined || f.max === null ? '' : f.max).appendTo(wrap);
           var dflt = $('<input type="text" class="fld-value" placeholder="default" style="width:18%">').val(f.value === undefined || f.value === null ? '' : String(f.value)).appendTo(wrap);
           var sync = function () {
             var type = t.val();
             opts.toggle(type === 'select');
+            multi.toggle(type === 'select');
+            lines.toggle(type === 'multiline');
             min.toggle(type === 'number');
             max.toggle(type === 'number');
             req.toggle(type !== 'toggle');
@@ -324,7 +330,9 @@
         if (v !== '' && type !== 'password') f.value = type === 'toggle' ? v === 'true' : type === 'number' && !isNaN(Number(v)) ? Number(v) : v;
         if (type === 'select') {
           f.options = r.find('.fld-options').val().split(',').map(function (x) { return x.trim(); }).filter(Boolean);
+          if (r.find('.fld-multiple').prop('checked')) f.multiple = true;
         }
+        if (type === 'multiline' && r.find('.fld-rows').val() !== '') f.rows = Number(r.find('.fld-rows').val());
         if (type === 'number') {
           if (r.find('.fld-min').val() !== '') f.min = Number(r.find('.fld-min').val());
           if (r.find('.fld-max').val() !== '') f.max = Number(r.find('.fld-max').val());
@@ -349,6 +357,7 @@
   <div class="form-row"><label for="node-input-uiIcon">Icon</label><input type="text" id="node-input-uiIcon" style="width:200px"></div>
   <div class="form-row"><label for="node-input-placeholder">Placeholder</label><input type="text" id="node-input-placeholder" placeholder="Select…"></div>
   <div class="form-row node-input-options-row"><label style="width:100%">Options <small style="opacity:.7">— or send <code>msg.options</code> at runtime</small></label><ol id="node-input-options-list"></ol></div>
+  <div class="form-row"><label>&nbsp;</label><label for="node-input-multiple" style="width:auto"><input type="checkbox" id="node-input-multiple" style="width:auto"> Several options at once (sends an array)</label></div>
   <div class="form-row"><label for="node-input-topic">Topic</label><input type="text" id="node-input-topic"></div>
   <div class="form-row"><label>&nbsp;</label><label for="node-input-passthru" style="width:auto"><input type="checkbox" id="node-input-passthru" style="width:auto"> Pass input messages through</label></div>
   <div data-tessera-rows></div>
@@ -374,13 +383,14 @@
   </dl>
   <h3>Details</h3>
   <p>Lists with more than 8 options get a search box. Only values in the list are sent, whatever a browser asks.</p>
+  <p>With <b>Several options at once</b>, <code>msg.payload</code> is an array, in and out: <code>['a', 'c']</code>, or <code>[]</code> for none. The node sends one message when the list closes, not one per option; Escape leaves the selection as it was.</p>
 </script>
 
 <script type="text/html" data-template-name="tessera-input">
   <div class="form-row"><label for="node-input-page">Page</label><input type="text" id="node-input-page"></div>
   <div class="form-row"><label for="node-input-label">Label</label><input type="text" id="node-input-label"></div>
   <div class="form-row"><label for="node-input-uiIcon">Icon</label><input type="text" id="node-input-uiIcon" style="width:200px"></div>
-  <div class="form-row"><label for="node-input-mode">Mode</label><select id="node-input-mode" style="width:180px"><option value="text">Text</option><option value="number">Number</option><option value="password">Password</option></select></div>
+  <div class="form-row"><label for="node-input-mode">Mode</label><select id="node-input-mode" style="width:180px"><option value="text">Text</option><option value="number">Number</option><option value="password">Password</option><option value="multiline">Long text</option></select></div>
   <div class="form-row"><label for="node-input-placeholder">Placeholder</label><input type="text" id="node-input-placeholder"></div>
   <div class="form-row tessera-input-num"><label for="node-input-unit">Unit</label><input type="text" id="node-input-unit" style="width:100px"> step <input type="number" id="node-input-step" style="width:80px"></div>
   <div class="form-row tessera-input-num"><label>Range</label>min <input type="number" id="node-input-min" style="width:80px"> max <input type="number" id="node-input-max" style="width:80px"></div>
@@ -416,6 +426,7 @@
   Number mode accepts a decimal comma, has −/+ buttons and arrow keys.</p>
   <p><b>Password</b> values are sent to the flow only: they are not stored, not shown to other browsers
   and not replayed.</p>
+  <p><b>Long text</b> has several lines and fills the height of the tile. Enter starts a new line: the text is sent when the field loses focus or with Ctrl+Enter.</p>
 </script>
 
 <script type="text/html" data-template-name="tessera-form">
@@ -442,13 +453,13 @@
   <h3>Outputs</h3>
   <dl class="message-properties">
     <dt>payload <span class="property-type">object</span></dt>
-    <dd>On <b>Submit</b>, one property per field: a number (or <code>null</code>) for number fields, a string for text and password,
-    the option's value for select, <code>true</code>/<code>false</code> for toggle and <code>"YYYY-MM-DD"</code> (or <code>null</code>) for date.</dd>
+    <dd>On <b>Submit</b>, one property per field: a number (or <code>null</code>) for number fields, a string for text, multiline and password,
+    the option's value for select (an array with <b>several</b>), <code>true</code>/<code>false</code> for toggle and <code>"YYYY-MM-DD"</code> (or <code>null</code>) for date.</dd>
     <dt>_client <span class="property-type">object</span></dt><dd><code>{ id }</code> of the browser.</dd>
   </dl>
   <h3>Details</h3>
   <p>Fields: <b>key</b> is the property in <code>msg.payload</code>; types are text, number (min, max), select (options separated by commas),
-  toggle, date and password. Required fields and ranges are checked in the browser, with the error under the field, and again on the server.
+  toggle, date, password and multiline (with the lines it shows). Required fields and ranges are checked in the browser, with the error under the field, and again on the server.
   What someone types stays in their browser until they submit; <b>Cancel</b> goes back to the last values sent by the flow.</p>
   <p><b>Password</b> fields hide what is typed, with a button to show it, and are empty again after sending. The value goes to the flow only: it is not stored
   or shown to other browsers, and <code>msg.payload</code> does not fill the field.</p>

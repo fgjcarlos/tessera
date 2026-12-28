@@ -131,3 +131,42 @@ test('initialValues: pre-fill only the fields it names, coerced', async () => {
   });
   assert.deepEqual(ui.initialValues(fields, null).qty, 5);
 });
+
+test('select with several, and long text (#457): same verdicts in the browser and on the server', async () => {
+  const ui = await load();
+  const raw = [
+    {
+      key: 'lines',
+      type: 'select',
+      multiple: true,
+      required: true,
+      options: ['a', 'b, c', { value: '3', type: 'num' }],
+    },
+    { key: 'note', type: 'multiline', rows: '40' },
+    { key: 'one', type: 'select', options: 'x, y' },
+  ];
+  const fields = ui.cleanFields(raw);
+  assert.deepEqual(fields, server.cleanFields(raw));
+  assert.deepEqual([fields[0].multiple, fields[0].value, fields[1].rows], [true, [], 20]);
+  assert.ok(!('multiple' in fields[2]) && !('rows' in fields[2]), 'the others are what they were');
+  assert.equal(ui.cleanFields([{ key: 'n', type: 'multiline' }])[0].rows, 3);
+
+  const lines = (v) => ui.checkField(fields[0], v);
+  for (const [v, want] of [
+    [['3', 'a'], { ok: true, value: ['a', 3] }],
+    ['b, c', { ok: true, value: ['b, c'] }],
+    [[], { ok: false, error: 'Required' }],
+    [null, { ok: false, error: 'Required' }],
+    [['a', 'z'], { ok: false, error: 'Not an option' }],
+  ]) {
+    assert.deepEqual(lines(v), want, JSON.stringify(v));
+    assert.deepEqual(server.validateForm([fields[0]], { lines: v }), ui.validateForm([fields[0]], { lines: v }));
+  }
+  assert.deepEqual(ui.checkField({ ...fields[0], required: false }, null), { ok: true, value: [] });
+  // the dialog writes a default as text; a pre-fill can be one value; what is not an option is left out
+  const start = (v) => ui.initialValues(fields, { lines: v }).lines;
+  assert.deepEqual(
+    [start('3, a'), start('b, c'), start(3), start(['z', 'a']), start(null)],
+    [['a', 3], ['b, c'], [3], ['a'], []],
+  );
+});

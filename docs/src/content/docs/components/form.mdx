@@ -6,7 +6,7 @@ sidebar: { order: 19 }
 
 import Demo from '../../../components/Demo.svelte';
 
-Several fields that go together, sent as **one** message when someone presses **Submit**: `msg.payload = { recipe: 'R2', size: 800, … }`. Fields can be text, number, select, toggle, date or password, with a label, a default and **required**; numbers can have a range. Values are checked before sending, with the error under each field, and again on the server: an invalid form is never sent.
+Several fields that go together, sent as **one** message when someone presses **Submit**: `msg.payload = { recipe: 'R2', size: 800, … }`. Fields can be text, long text, number, select (one option or several), toggle, date or password, with a label, a default and **required**; numbers can have a range. Values are checked before sending, with the error under each field, and again on the server: an invalid form is never sent.
 
 Try **Start batch** with the size empty, or `9000`:
 
@@ -32,14 +32,20 @@ Each field:
 |---|---|---|
 | `key` | string | Property name in `msg.payload` (required, unique) |
 | `label` | string | Label above the field (defaults to the key) |
-| `type` | `text` · `number` · `select` · `toggle` · `date` · `password` | Kind of field |
+| `type` | `text` · `multiline` · `number` · `select` · `toggle` · `date` · `password` | Kind of field |
 | `required` | boolean | Empty is an error (not for toggles) |
-| `value` | | Default value: a number, text, an option's value, `true`/`false` or `YYYY-MM-DD`. Not for passwords |
+| `value` | | Default value: a number, text, an option's value (an array, or `"R1, R3"`, with `multiple`), `true`/`false` or `YYYY-MM-DD`. Not for passwords |
 | `options` | array or string | Select: `['R1', 'R2']`, `[{ label: 'Low', value: 1, type: 'num' }]` or `"R1, R2"` |
+| `multiple` | boolean | Select: several options at once, sent as an array |
+| `rows` | number | Multiline: lines shown, 2 to 20 (3) |
 | `min`, `max` | number | Number: limits |
 | `placeholder` | string | Hint shown when empty |
 
 A number field accepts decimal numbers only: an optional sign, a decimal point and an exponent (`-1.5`, `2e3`). A comma is a decimal point and turns into one as it is typed, so `1,000` shows `1.000` and is 1; type a thousand as `1000`. Hexadecimal or binary (`0x10`, `0b11`), more than one separator (`1,000,000`) and spaces inside the number are *Not a number*. Editable table cells follow the same rule.
+
+A **multiline** field takes a text of several lines, and a **select** with `multiple` shows its options as boxes to tick. Both take the whole width of the form:
+
+<Demo client:only="svelte" type="form" width={620} height={4} props={{ label: 'Shift report', icon: 'clipboard-list', submitLabel: 'Send', cancelLabel: 'Cancel', fields: [{ key: 'areas', label: 'Areas checked', type: 'select', multiple: true, required: true, options: ['Filling', 'Capping', 'Labelling', 'Packing'] }, { key: 'notes', label: 'Notes', type: 'multiline', rows: 4, placeholder: 'What happened, and what is pending' }] }} />
 
 A **password** field hides what is typed, with a button to show it, and is empty again after sending:
 
@@ -49,7 +55,7 @@ A **password** field hides what is typed, with a button to show it, and is empty
 The value of a password field goes to the flow only: it isn't stored, shown to other browsers or replayed when a page opens. It has no default, and `msg.payload` doesn't fill it. Check it in your flow, or in a system behind it: Tessera doesn't know what the right password is. As on any page, it travels in clear text unless Node-RED uses HTTPS. To know **who** is using the dashboard, see [Users and roles](/tessera/guides/users-and-roles/).
 :::
 
-The form fills its tile and scrolls if the fields don't fit; on wide tiles the fields flow into columns. **Enter** in a text, number or password field submits.
+The form fills its tile and scrolls if the fields don't fit; on wide tiles the fields flow into columns. **Enter** in a text, number or password field submits; in a long text it starts a new line, and **Ctrl+Enter** submits.
 
 ## Input
 
@@ -72,4 +78,4 @@ A pre-fill is stored and shown to every browser that opens the page, like other 
 }
 ```
 
-Every field is in `payload`, typed: numbers (or `null` when empty), strings, the option's value with its type, `true`/`false`, and dates as `"YYYY-MM-DD"` (or `null`).
+Every field is in `payload`, typed: numbers (or `null` when empty), strings, the option's value with its type (an array of them with `multiple`, `[]` when none), `true`/`false`, and dates as `"YYYY-MM-DD"` (or `null`).

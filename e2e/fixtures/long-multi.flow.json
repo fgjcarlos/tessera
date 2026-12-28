@@ -1,0 +1,385 @@
+[
+  {
+    "id": "e2e_lm_tab",
+    "type": "tab",
+    "label": "e2e long text and multiple"
+  },
+  {
+    "id": "e2e_lm_page",
+    "type": "tessera-page",
+    "base": "base",
+    "title": "Long text and multiple",
+    "path": "long-multi",
+    "order": 61,
+    "layout": "grid",
+    "uiIcon": "list-checks"
+  },
+  {
+    "id": "e2e_lm_lines",
+    "type": "tessera-dropdown",
+    "z": "e2e_lm_tab",
+    "name": "",
+    "page": "e2e_lm_page",
+    "order": 0,
+    "width": 3,
+    "height": 1,
+    "topic": "lines",
+    "passthru": false,
+    "x": 200,
+    "y": 80,
+    "wires": [["e2e_lm_store"]],
+    "label": "Lines",
+    "multiple": true,
+    "placeholder": "Choose lines",
+    "options": [
+      {
+        "label": "Line 1",
+        "value": 1,
+        "type": "num"
+      },
+      {
+        "label": "Line 2",
+        "value": 2,
+        "type": "num"
+      },
+      {
+        "label": "Line 3",
+        "value": 3,
+        "type": "num"
+      },
+      {
+        "label": "Line 4",
+        "value": 4,
+        "type": "num"
+      }
+    ]
+  },
+  {
+    "id": "e2e_lm_recipes",
+    "type": "tessera-dropdown",
+    "z": "e2e_lm_tab",
+    "name": "",
+    "page": "e2e_lm_page",
+    "order": 1,
+    "width": 3,
+    "height": 1,
+    "topic": "recipes",
+    "passthru": false,
+    "x": 200,
+    "y": 140,
+    "wires": [["e2e_lm_store"]],
+    "label": "Recipes",
+    "multiple": true,
+    "options": [
+      {
+        "label": "Recipe A",
+        "value": "A",
+        "type": "str"
+      },
+      {
+        "label": "Recipe B",
+        "value": "B",
+        "type": "str"
+      },
+      {
+        "label": "Recipe C",
+        "value": "C",
+        "type": "str"
+      },
+      {
+        "label": "Recipe D",
+        "value": "D",
+        "type": "str"
+      },
+      {
+        "label": "Recipe E",
+        "value": "E",
+        "type": "str"
+      },
+      {
+        "label": "Recipe F",
+        "value": "F",
+        "type": "str"
+      },
+      {
+        "label": "Recipe G",
+        "value": "G",
+        "type": "str"
+      },
+      {
+        "label": "Recipe H",
+        "value": "H",
+        "type": "str"
+      },
+      {
+        "label": "Recipe I",
+        "value": "I",
+        "type": "str"
+      },
+      {
+        "label": "Recipe J",
+        "value": "J",
+        "type": "str"
+      }
+    ]
+  },
+  {
+    "id": "e2e_lm_single",
+    "type": "tessera-dropdown",
+    "z": "e2e_lm_tab",
+    "name": "",
+    "page": "e2e_lm_page",
+    "order": 2,
+    "width": 3,
+    "height": 1,
+    "topic": "single",
+    "passthru": false,
+    "x": 200,
+    "y": 200,
+    "wires": [["e2e_lm_store"]],
+    "label": "Mode",
+    "options": [
+      {
+        "label": "Auto",
+        "value": "Auto",
+        "type": "str"
+      },
+      {
+        "label": "Manual",
+        "value": "Manual",
+        "type": "str"
+      }
+    ]
+  },
+  {
+    "id": "e2e_lm_note",
+    "type": "tessera-input",
+    "z": "e2e_lm_tab",
+    "name": "",
+    "page": "e2e_lm_page",
+    "order": 3,
+    "width": 3,
+    "height": 2,
+    "topic": "note",
+    "passthru": false,
+    "x": 200,
+    "y": 260,
+    "wires": [["e2e_lm_store"]],
+    "label": "Shift note",
+    "mode": "multiline",
+    "required": true,
+    "placeholder": "What happened"
+  },
+  {
+    "id": "e2e_lm_form",
+    "type": "tessera-form",
+    "z": "e2e_lm_tab",
+    "name": "",
+    "page": "e2e_lm_page",
+    "order": 4,
+    "width": 6,
+    "height": 4,
+    "topic": "form",
+    "passthru": false,
+    "x": 200,
+    "y": 320,
+    "wires": [["e2e_lm_store"]],
+    "label": "Shift report",
+    "submitLabel": "Submit",
+    "cancelLabel": "Cancel",
+    "resetOnSubmit": false,
+    "fields": [
+      {
+        "key": "areas",
+        "label": "Areas",
+        "type": "select",
+        "multiple": true,
+        "required": true,
+        "options": ["Filling", "Capping", "Packing"]
+      },
+      {
+        "key": "notes",
+        "label": "Notes",
+        "type": "multiline",
+        "rows": 4
+      },
+      {
+        "key": "who",
+        "label": "Operator",
+        "type": "text"
+      }
+    ]
+  },
+  {
+    "id": "e2e_lm_store",
+    "type": "function",
+    "z": "e2e_lm_tab",
+    "name": "remember what was sent",
+    "func": "const all = flow.get('lmSent') ?? [];\nall.push([msg.topic, msg.payload]);\nflow.set('lmSent', all);\nreturn null;",
+    "outputs": 1,
+    "x": 460,
+    "y": 200,
+    "wires": [[]]
+  },
+  {
+    "id": "e2e_lm_in",
+    "type": "http in",
+    "z": "e2e_lm_tab",
+    "name": "",
+    "url": "/e2e/lm-sent",
+    "method": "get",
+    "upload": false,
+    "swaggerDoc": "",
+    "x": 130,
+    "y": 400,
+    "wires": [["e2e_lm_read"]]
+  },
+  {
+    "id": "e2e_lm_read",
+    "type": "function",
+    "z": "e2e_lm_tab",
+    "name": "what was sent, then forget it",
+    "func": "msg.payload = flow.get('lmSent') ?? [];\nflow.set('lmSent', []);\nreturn msg;",
+    "outputs": 1,
+    "x": 380,
+    "y": 400,
+    "wires": [["e2e_lm_out"]]
+  },
+  {
+    "id": "e2e_lm_out",
+    "type": "http response",
+    "z": "e2e_lm_tab",
+    "name": "",
+    "statusCode": "",
+    "headers": {},
+    "x": 610,
+    "y": 400,
+    "wires": []
+  },
+  {
+    "id": "e2e_lm_reset",
+    "type": "inject",
+    "z": "e2e_lm_tab",
+    "name": "nothing chosen",
+    "props": [
+      {
+        "p": "payload",
+        "v": "null",
+        "vt": "json"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "topic": "",
+    "x": 130,
+    "y": 460,
+    "wires": [["e2e_lm_lines", "e2e_lm_recipes", "e2e_lm_single", "e2e_lm_note", "e2e_lm_form"]]
+  },
+  {
+    "id": "e2e_lm_two",
+    "type": "inject",
+    "z": "e2e_lm_tab",
+    "name": "lines 2 and 4",
+    "props": [
+      {
+        "p": "payload",
+        "v": "[4,2]",
+        "vt": "json"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "topic": "",
+    "x": 130,
+    "y": 500,
+    "wires": [["e2e_lm_lines"]]
+  },
+  {
+    "id": "e2e_lm_text",
+    "type": "inject",
+    "z": "e2e_lm_tab",
+    "name": "a note of two lines",
+    "props": [
+      {
+        "p": "payload",
+        "v": "\"first\\nsecond\"",
+        "vt": "json"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "topic": "",
+    "x": 130,
+    "y": 540,
+    "wires": [["e2e_lm_note"]]
+  },
+  {
+    "id": "e2e_lm_fill",
+    "type": "inject",
+    "z": "e2e_lm_tab",
+    "name": "pre-fill the form",
+    "props": [
+      {
+        "p": "payload",
+        "v": "{\"areas\":[\"Packing\"],\"notes\":\"one\\ntwo\"}",
+        "vt": "json"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "topic": "",
+    "x": 130,
+    "y": 580,
+    "wires": [["e2e_lm_form"]]
+  },
+  {
+    "id": "e2e_lm_lock",
+    "type": "inject",
+    "z": "e2e_lm_tab",
+    "name": "lock",
+    "props": [
+      {
+        "p": "ui",
+        "v": "{\"disabled\":true}",
+        "vt": "json"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "topic": "",
+    "x": 130,
+    "y": 620,
+    "wires": [["e2e_lm_lines"]]
+  },
+  {
+    "id": "e2e_lm_unlock",
+    "type": "inject",
+    "z": "e2e_lm_tab",
+    "name": "unlock",
+    "props": [
+      {
+        "p": "ui",
+        "v": "{\"disabled\":false}",
+        "vt": "json"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "topic": "",
+    "x": 130,
+    "y": 660,
+    "wires": [["e2e_lm_lines"]]
+  }
+]
