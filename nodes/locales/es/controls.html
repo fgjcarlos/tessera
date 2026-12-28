@@ -1,5 +1,6 @@
 <script type="text/html" data-help-name="tessera-slider">
   <p>Elige un número dentro de un intervalo. <code>msg.payload</code> fija el valor cuando es un número finito o un texto numérico; cualquier otra cosa (<code>null</code>, <code>''</code>, <code>true</code>, <code>'abc'</code>, <code>Infinity</code>) se ignora: el valor queda igual y no se deja pasar nada.</p>
+  <p>El valor se envía al soltar, o también mientras se arrastra (hasta 5 mensajes por segundo; el último valor se envía siempre). Con una pregunta en <i>Confirmar</i> no se envía nada hasta que el usuario confirma, así que tampoco mientras se arrastra.</p>
 </script>
 
 <script type="text/html" data-help-name="tessera-segmented">

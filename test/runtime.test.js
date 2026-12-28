@@ -330,6 +330,25 @@ test('a switch event emits a message and syncs other clients', async () => {
   b.close();
 });
 
+test('switch and slider (#457): confirm and sendOn reach the browser, by config and by msg.ui; without them, as before', async () => {
+  const props = async (n) => {
+    const ws = await client();
+    const w = ws.inbox[0].widgets.find((x) => x.id === n.id);
+    ws.close();
+    return w.props;
+  };
+  const asks = create('tessera-switch', { page: page.id, label: 'P', confirm: 'Switch it?' });
+  assert.equal((await props(asks)).confirm, 'Switch it?');
+  const drag = create('tessera-slider', { page: page.id, label: 'S', sendOn: 'drag', confirm: 'Change it?' });
+  assert.deepEqual([(await props(drag)).sendOn, (await props(drag)).confirm], ['drag', 'Change it?']);
+  // saved before: no keys at all
+  const old = create('tessera-slider', { page: page.id, label: 'S' });
+  assert.deepEqual([(await props(old)).sendOn, (await props(old)).confirm], ['release', '']);
+  assert.equal((await props(create('tessera-slider', { page: page.id, sendOn: 'junk' }))).sendOn, 'release');
+  await input(old, { ui: { sendOn: 'drag', confirm: 'Sure?' } });
+  assert.deepEqual([(await props(old)).sendOn, (await props(old)).confirm], ['drag', 'Sure?']);
+});
+
 test('a button click sends the typed payload', async () => {
   const ws = await client();
   ws.sendEvent(btn.id, 'click');

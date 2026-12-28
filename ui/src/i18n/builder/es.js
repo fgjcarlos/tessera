@@ -262,6 +262,8 @@ export default {
   'Pattern error': 'Error del patrón',
   'Enter / leave': 'Con Intro o al salir',
   'While typing': 'Mientras se escribe',
+  'On release': 'Al soltar',
+  'While dragging': 'Mientras se arrastra',
   'Repeat a one-off sound': 'Repetir un sonido suelto',
   'Volume (0 to 1)': 'Volumen (de 0 a 1)',
   'Alarm source: sound from priority (1 = most severe)':

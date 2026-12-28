@@ -409,6 +409,8 @@
   "Send": "Enviar",
   "on Enter or leaving the field": "ao pressionar Enter ou sair do campo",
   "while typing (after a pause)": "ao digitar (após uma pausa)",
+  "on release": "ao soltar",
+  "while dragging (up to 5 per second)": "enquanto se arrasta (até 5 por segundo)",
   "Fields": "Campos",
   "— sent together as": "— enviados juntos como",
   "Buttons": "Botões",

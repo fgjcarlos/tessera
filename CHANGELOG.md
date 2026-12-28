@@ -12,6 +12,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   - A message **opens a page**: `{ payload: { page: 'tank-1' }, screen: 'wall-1' }`. It reaches the screens with that name, one browser (`_client.id`) or all of them, and never a page the user may not see. When somebody has typed something that is not sent, the page does not change and a notice offers it.
   - The Dashboard 1 and 2 converter still keeps `ui_ui_control`, `ui-control` and `ui-event`, and now says to replace them with this node.
   - A cut in the network of less than 10 seconds is not reported, and the screen keeps its `_client.id`, so a reply that comes late still finds it. Before, each reconnection got another id.
+- **Switch and slider: confirmation** (#457): `confirm` is a question the widget asks before it sends, as on the button. Cancelling, pressing Escape or not answering in 10 seconds puts the control back on the value it had, and nothing is sent.
+- **Slider: send while dragging** (#457): with `sendOn` on `drag` it sends up to 5 messages per second, and always the last value. It is off by default. A slider that asks to confirm does not send while dragging.
+  - `tessera-switch` has the new property `confirm`, and `tessera-slider` has `sendOn` and `confirm`, in `catalog.json` too (additive, schema 1). The builder ↔ editor bridge is now version 42: an editor tab open before the upgrade asks to reload.
+  - The Dashboard 1 and 2 converter turns *Output: all* of a slider, the default there, into sending while dragging. It reported it as lost before. Sliders converted earlier still send on release only.
 
 ## [0.18.0] - 2026-12-27
 

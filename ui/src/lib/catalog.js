@@ -379,7 +379,7 @@ export const CATALOG = {
     outputs: 1,
     messages: {
       input: 'boolean-like → sets the state (no output unless passthru)',
-      output: 'true | false when toggled',
+      output: 'true | false when toggled (with `confirm` set, only after the operator confirms)',
     },
     props: { label: 'Switch', description: '' },
     sample: () => ({ value: true }),
@@ -396,9 +396,10 @@ export const CATALOG = {
     outputs: 1,
     messages: {
       input: 'number → sets the value (no output unless passthru); null, empty or non-numeric is ignored',
-      output: 'number on release',
+      output:
+        "number on release; with sendOn 'drag' also while dragging, up to 5 per second; with `confirm` set, only after the operator confirms",
     },
-    props: { label: 'Slider', min: 0, max: 100, step: 1, unit: '' },
+    props: { label: 'Slider', min: 0, max: 100, step: 1, unit: '', sendOn: 'release' },
     sample: () => ({ value: 40 }),
   },
   segmented: {
@@ -1098,6 +1099,13 @@ const topic = {
   config: true,
   placeholder: 'msg.topic',
 };
+const confirm = {
+  key: 'confirm',
+  label: 'Ask to confirm',
+  type: 'text',
+  group: 'Behaviour',
+  placeholder: 'optional question',
+};
 const passthru = {
   key: 'passthru',
   label: 'Pass input messages through',
@@ -1745,7 +1753,7 @@ export const FIELDS = {
     { key: 'fullWidth', label: 'Fill the cell width', type: 'toggle', group: 'Appearance' },
     { key: 'payload', label: 'Payload', type: 'payload', group: 'Behaviour', config: true },
     topic,
-    { key: 'confirm', label: 'Ask to confirm', type: 'text', group: 'Behaviour', placeholder: 'optional question' },
+    confirm,
   ],
   switch: [
     label,
@@ -1758,6 +1766,7 @@ export const FIELDS = {
     },
     icon,
     topic,
+    confirm,
     passthru,
   ],
   slider: [
@@ -1765,7 +1774,18 @@ export const FIELDS = {
     unit,
     ...range,
     { key: 'step', label: 'Step', type: 'number', group: 'Appearance', min: 0 },
+    {
+      key: 'sendOn',
+      label: 'Send',
+      type: 'segmented',
+      group: 'Behaviour',
+      options: [
+        { value: 'release', label: 'On release' },
+        { value: 'drag', label: 'While dragging' },
+      ],
+    },
     topic,
+    confirm,
     passthru,
   ],
 };
