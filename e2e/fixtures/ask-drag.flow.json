@@ -91,6 +91,23 @@
     "unit": "%"
   },
   {
+    "id": "e2e_ask_named",
+    "type": "tessera-switch",
+    "z": "e2e_ask_tab",
+    "name": "",
+    "page": "e2e_ask_page",
+    "order": 4,
+    "width": 3,
+    "height": 1,
+    "label": "Main pump P-101",
+    "topic": "named",
+    "passthru": false,
+    "x": 200,
+    "y": 320,
+    "wires": [[]],
+    "uiIcon": "power"
+  },
+  {
     "id": "e2e_ask_store",
     "type": "function",
     "z": "e2e_ask_tab",

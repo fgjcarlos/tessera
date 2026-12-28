@@ -63,6 +63,25 @@ test.describe('in Spanish, half a phone wide', () => {
       expect(await inside(c, b), `${name} fits in the tile`).toBe(true);
     }
   });
+  test('the name of a switch with an icon is read whole', async ({ page }) => {
+    const label = cell(page, 'named').locator('[data-inline="label"]');
+    await expect(label).toHaveText('Main pump P-101');
+    const at = await label.evaluate((el) => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      const [text, box] = [range.getBoundingClientRect(), el.getBoundingClientRect()];
+      const line = parseFloat(getComputedStyle(el).lineHeight);
+      return {
+        lines: Math.round(text.height / line),
+        over: text.right - box.right,
+        cut: el.scrollHeight - el.clientHeight,
+      };
+    });
+    expect(at.lines).toBeLessThanOrEqual(3);
+    expect(at.over).toBeLessThanOrEqual(0.5); // no word is wider than its room
+    expect(at.cut).toBeLessThanOrEqual(1);
+    expect(await inside(cell(page, 'named'), label), 'the name fits in the tile').toBe(true);
+  });
 });
 
 test('switch: by keyboard, Escape cancels; a double click does not answer; a lock closes the question', async ({

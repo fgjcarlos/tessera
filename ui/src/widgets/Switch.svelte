@@ -60,11 +60,11 @@
     aria-checked={on}
     onclick={toggle}
     disabled={w.props.disabled}
-    class="tile flex h-full w-full items-center gap-4 px-(--pad-lg) text-left transition-colors hover:border-line-strong disabled:opacity-50"
+    class="tile @container flex h-full w-full items-center gap-4 px-(--pad-lg) text-left transition-colors hover:border-line-strong disabled:opacity-50"
   >
     {#if w.props.icon}
       <span
-        class="grid size-10 shrink-0 place-items-center rounded-(--r-12) transition-colors duration-200 {on
+        class="s-chip grid size-10 shrink-0 place-items-center rounded-(--r-12) transition-colors duration-200 {on
           ? 'bg-accent-soft text-accent'
           : 'bg-surface-3 text-muted'}"
       >
@@ -72,7 +72,7 @@
       </span>
     {/if}
     <span class="min-w-0 flex-1">
-      <span class="line-clamp-2 block text-[15px] leading-snug font-medium" data-inline="label">{w.props.label}</span>
+      <span class="s-name line-clamp-2 text-[15px] leading-snug font-medium" data-inline="label">{w.props.label}</span>
       <span class="mt-0.5 block truncate text-sm {on ? 'text-accent' : 'text-muted'}">
         {w.props.description || t(on ? 'On' : 'Off')}
       </span>
@@ -90,3 +90,24 @@
     </span>
   </button>
 {/if}
+
+<style>
+  /* half a phone wide there is no room for the icon and the name: the name goes first */
+  @container (max-width: 12rem) {
+    .s-chip {
+      display: none;
+    }
+    .s-name {
+      -webkit-line-clamp: 3;
+      line-clamp: 3;
+      hyphens: auto;
+      overflow-wrap: anywhere;
+    }
+  }
+  @container (max-width: 8rem) {
+    .s-name {
+      margin-right: -8px; /* half of the gap to the switch */
+      font-size: 13px;
+    }
+  }
+</style>

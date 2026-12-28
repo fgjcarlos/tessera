@@ -17,6 +17,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   - `tessera-switch` has the new property `confirm`, and `tessera-slider` has `sendOn` and `confirm`, in `catalog.json` too (additive, schema 1). The builder ↔ editor bridge is now version 42: an editor tab open before the upgrade asks to reload.
   - The Dashboard 1 and 2 converter turns *Output: all* of a slider, the default there, into sending while dragging. It reported it as lost before. Sliders converted earlier still send on release only.
 
+### Fixed
+
+- **Switch: the name in a narrow tile** (#457): with an icon, half a phone wide, the name was cut in the middle of its words. There the icon now gives its room to the name, which can take three lines. A longer name ends in "…".
+
 ## [0.18.0] - 2026-12-27
 
 **Charts you can work with.** Keep the value axis fixed, draw the alarm limits, put temperature and pressure on two axes, and zoom in on what happened with the mouse, a finger or the keyboard. Forms have password fields.
