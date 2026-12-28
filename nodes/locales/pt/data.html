@@ -23,7 +23,7 @@
   <h3>Entradas</h3>
   <dl class="message-properties">
     <dt>payload <span class="property-type">array | object</span></dt>
-    <dd>Linhas como objetos. No modo <i>substituir</i> elas trocam a tabela; no modo <i>adicionar</i> são acrescentadas (um único objeto acrescenta uma linha). <code>[]</code> esvazia a tabela.</dd>
+    <dd>Linhas como objetos. No modo <i>substituir</i> elas trocam a tabela; no modo <i>adicionar</i> são acrescentadas (um único objeto acrescenta uma linha). No modo <i>atualizar</i> cada linha muda a que tem a mesma <i>Chave da linha</i>: recebe as propriedades enviadas e mantém as outras, uma chave nova acrescenta uma linha e <code>_remove: true</code> retira a linha. Uma mensagem com uma linha sem a chave é um erro e não muda nada. <code>[]</code> esvazia a tabela, em qualquer modo.</dd>
     <dt class="optional">ui <span class="property-type">object</span></dt>
     <dd><code>{ mode: 'append' }</code> para esta mensagem e as seguintes, <code>{ columns: [...] }</code>, <code>{ actions: [...] }</code> (as ações da linha, tratadas como as do diálogo), <code>{ label }</code>…</dd>
     <dt class="optional">ui.readOnly <span class="property-type">boolean</span></dt>

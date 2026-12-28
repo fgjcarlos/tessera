@@ -716,7 +716,14 @@ function convertD2Table(node, pageId, report) {
   }
   const sel = node.selectionType ?? 'none';
   if (sel === 'checkbox') loss(report, node, 'checkbox selection not migrated');
-  if (node.uniqueKey) loss(report, node, 'uniqueKey not migrated');
+  // D2 uses the key only when it appends, its default action. There a row that comes again replaces the whole row
+  const rowKey = node.action !== 'replace' && typeof node.uniqueKey === 'string' ? node.uniqueKey.trim() : '';
+  if (rowKey)
+    loss(
+      report,
+      node,
+      `uniqueKey "${rowKey}" kept as the Row key: a row that comes again keeps the properties the message does not have, and a row without the key is an error`,
+    );
   const { value: uiIcon, losses } = mapIcon(node.icon);
   for (const l of losses) loss(report, node, l);
   return {
@@ -724,7 +731,8 @@ function convertD2Table(node, pageId, report) {
     page: pageId,
     label: node.label || node.name || '',
     columns,
-    mode: node.action === 'append' ? 'append' : 'replace',
+    mode: rowKey ? 'update' : node.action === 'append' ? 'append' : 'replace',
+    ...(rowKey && { rowKey }),
     maxRows: numOr(node.maxrows, 0) > 0 ? Math.round(Number(node.maxrows)) : 500,
     search: !(node.showSearch === false || node.showSearch === 'false'),
     clickable: sel === 'click',

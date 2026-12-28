@@ -1694,12 +1694,63 @@ module.exports = function (RED) {
     };
   }
 
+  // #462 update mode: a row of the message changes the row with its key (the `rowKey` column), or is added when no row has
+  // it; `_remove: true` takes the row out. All or nothing: it throws before anything is stored. A row that stays keeps
+  // its server id, so an edit waiting for the flow and the row picked in a browser stay on it.
+  function updatedRows(w, payload, max) {
+    const rowKey = typeof w.config.rowKey === 'string' ? w.config.rowKey.trim() : '';
+    const fail = (why) => {
+      throw new Error(`tessera-table: ${why}; the table was not changed`);
+    };
+    if (!rowKey) fail('to update rows the node needs a Row key');
+    const changes = asRows(payload);
+    if (!changes.length || (Array.isArray(payload) && changes.length < payload.length))
+      fail('to update rows send a row or a list of rows, as objects');
+    const keyOf = (row) => {
+      const key = getCell(row, rowKey);
+      return key === null || key === undefined || key === '' ? undefined : String(key);
+    };
+    const rows = [...w.state.rows];
+    const ids = [...w.state.ids];
+    let seq = w.state.seq || 0;
+    const at = new Map(); // key -> index, -1 when several rows have it
+    rows.forEach((row, i) => {
+      const key = keyOf(row);
+      if (key !== undefined) at.set(key, at.has(key) ? -1 : i);
+    });
+    const removed = new Set();
+    for (const { _remove, ...change } of changes) {
+      const key = keyOf(change);
+      if (key === undefined) fail(`a row has no "${rowKey}"`);
+      const i = at.get(key);
+      if (i === -1) fail(`several rows have the ${rowKey} "${key.slice(0, 80)}"`);
+      if (_remove === true) {
+        if (i !== undefined) removed.add(i);
+        at.delete(key);
+      } else if (i === undefined) {
+        at.set(key, rows.push(change) - 1);
+        ids.push(++seq);
+      } else {
+        const row = structuredClone(rows[i]); // the stored one may be the object of an earlier message
+        for (const [k, v] of Object.entries(change)) {
+          // "motor.temp" changes that value inside `motor`, when the row has it like that
+          const nested = !hasOwn(row, k) && k.includes('.') && typeof row[k.split('.')[0]] === 'object';
+          if (nested) setCell(row, k, v);
+          else if (!BAD_KEY.has(k)) row[k] = v;
+        }
+        rows[i] = row;
+      }
+    }
+    const kept = (list) => list.filter((_, i) => !removed.has(i)).slice(-max);
+    return { rows: kept(rows), ids: kept(ids), seq };
+  }
+
   defineWidget('tessera-table', {
     props: (c) => ({
       label: c.label || 'Table',
       icon: c.uiIcon || '',
       columns: cleanColumns(c.columns, !nobodyEdits(c)),
-      mode: pick(c.mode, ['replace', 'append'], 'replace'),
+      mode: pick(c.mode, ['replace', 'append', 'update'], 'replace'),
       maxRows: Math.max(1, num(c.maxRows, 500)),
       search: c.search !== false,
       emptyText: c.emptyText || '',
@@ -1712,6 +1763,8 @@ module.exports = function (RED) {
     setup(w) {
       w.greet = (clientId) => greet(w, clientId); // #336: hub.js calls it after every init a browser gets
       w.node.on('close', () => w.pending?.forEach((p) => clearTimeout(p.timer))); // a deploy: no timer outlives the node
+      if (w.def.props.mode === 'update' && !String(w.config.rowKey ?? '').trim())
+        w.node.status({ fill: 'yellow', shape: 'ring', text: 'no row key: rows cannot be updated' });
     },
     cleanUi,
     message(msg, w) {
@@ -1724,8 +1777,19 @@ module.exports = function (RED) {
       const props = w.def.props;
       const max = props.maxRows;
       const mode = (msg.ui && msg.ui.mode) || props.mode;
-      const rows = asRows(msg.payload);
       const perClient = !!(msg._client && msg._client.id);
+      if (mode === 'update' && !(Array.isArray(msg.payload) && msg.payload.length === 0)) {
+        const next = updatedRows(w, msg.payload, max);
+        if (perClient) {
+          hub.flush(w); // what waits to be sent to everybody goes before this browser's own rows
+          w.state.seq = next.seq;
+          return w.setState(next, msg);
+        }
+        w.state = next;
+        hub.coalesce(w); // the whole table travels: a burst of changes goes as one message
+        return prunePending(w); // `_remove` or maxRows may have taken a row with an edit waiting
+      }
+      const rows = asRows(msg.payload);
       // ids are unique across all messages, including per-browser ones (not stored)
       let seq = w.state.seq || 0;
       const ids = rows.map(() => ++seq);

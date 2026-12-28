@@ -19,6 +19,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   - The Dashboard 1 and 2 converter keeps multiple selection (dropdown and D2's *multiselect* field), D2's textarea and the rows of a multiline field. Before, the first three left the node unconverted and the last one became a line of text.
   - `tessera-switch` has the new property `confirm`, `tessera-slider` has `sendOn` and `confirm`, and `tessera-dropdown` has `multiple`, in `catalog.json` too (additive, schema 1). The builder ↔ editor bridge is now version 43: an editor tab open before the upgrade asks to reload.
   - The Dashboard 1 and 2 converter turns *Output: all* of a slider, the default there, into sending while dragging. It reported it as lost before. Sliders converted earlier still send on release only.
+- **Table: update a row by its key** (#462). With `mode` on `update`, a message carries only the rows that change: each one takes the values sent and keeps the others, a new key adds a row and `_remove: true` takes one out. The **Row key** of the node says which row it is. The order, search and scroll position of each browser stay, and so does an edit that waits for the flow.
+  - A row without the key, or a node without a **Row key**, is an error and the table does not change. The browsers get the whole table, at most 10 times per second.
+  - The Dashboard 2 converter turns *Unique Key* into this mode. It reported it as lost before.
 
 ### Changed
 
@@ -26,6 +29,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Fixed
 
+- **Docs: the live demos of the Audio page** were empty.
 - **Switch: the name in a narrow tile** (#457): with an icon, half a phone wide, the name was cut in the middle of its words. There the icon now gives its room to the name, which can take three lines. A longer name ends in "…".
 
 ## [0.18.0] - 2026-12-27

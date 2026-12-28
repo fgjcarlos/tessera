@@ -23,7 +23,7 @@
   <h3>Entradas</h3>
   <dl class="message-properties">
     <dt>payload <span class="property-type">array | object</span></dt>
-    <dd>Filas como objetos. En el modo <i>sustituir</i> reemplazan la tabla; en el modo <i>añadir</i> se suman (un solo objeto añade una fila). <code>[]</code> la vacía.</dd>
+    <dd>Filas como objetos. En el modo <i>sustituir</i> reemplazan la tabla; en el modo <i>añadir</i> se suman (un solo objeto añade una fila). En el modo <i>actualizar</i> cada fila cambia la que tiene la misma <i>Clave de la fila</i>: toma las propiedades enviadas y conserva las demás, una clave nueva añade una fila y <code>_remove: true</code> quita la fila. Un mensaje con una fila sin la clave es un error y no cambia nada. <code>[]</code> vacía la tabla, en cualquier modo.</dd>
     <dt class="optional">ui <span class="property-type">object</span></dt>
     <dd><code>{ mode: 'append' }</code> para este mensaje y los siguientes, <code>{ columns: [...] }</code>, <code>{ actions: [...] }</code> (las acciones de fila, depuradas como las del diálogo), <code>{ label }</code>…</dd>
     <dt class="optional">ui.readOnly <span class="property-type">boolean</span></dt>

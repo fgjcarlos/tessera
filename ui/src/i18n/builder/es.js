@@ -296,6 +296,7 @@ export default {
   'New data': 'Datos nuevos',
   'Replaces rows': 'Sustituyen las filas',
   'Adds rows': 'Añaden filas',
+  'Updates rows by key': 'Actualizan filas por clave',
   'Max rows kept': 'Máximo de filas guardadas',
   'Send the row when clicked': 'Enviar la fila al pulsarla',
   'Row key': 'Clave de la fila',

@@ -1505,6 +1505,18 @@ test('S2 table: maxrows 0 → 500, n → n; action append → mode append; showS
   assert.equal(conv({ id: 't1', type: 'ui-table', showSearch: 'false' }).byId('t1').search, false);
 });
 
+test('S2 table: uniqueKey → update mode with that Row key, its differences reported; not used when it replaces (#462)', () => {
+  for (const action of ['append', undefined]) {
+    const c = conv({ id: 't1', type: 'ui-table', action, uniqueKey: ' id ' });
+    const n = c.byId('t1');
+    assert.deepEqual([n.mode, n.rowKey], ['update', 'id']);
+    assert.equal(c.losses('t1').filter((w) => /uniqueKey "id" kept/.test(w)).length, 1);
+  }
+  const r = conv({ id: 't1', type: 'ui-table', action: 'replace', uniqueKey: 'id' });
+  assert.deepEqual([r.byId('t1').mode, r.byId('t1').rowKey, r.losses('t1')], ['replace', undefined, []]);
+  assert.equal(conv({ id: 't1', type: 'ui-table', action: 'append', uniqueKey: '' }).byId('t1').mode, 'append');
+});
+
 test('S2 table: selectionType click → clickable; checkbox/uniqueKey are reported', () => {
   assert.equal(conv({ id: 't1', type: 'ui-table', selectionType: 'click' }).byId('t1').clickable, true);
   const c = conv({ id: 't1', type: 'ui-table', selectionType: 'checkbox', uniqueKey: 'id' });

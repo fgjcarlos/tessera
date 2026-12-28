@@ -295,6 +295,7 @@ export default {
   'New data': 'Dados novos',
   'Replaces rows': 'Substituem as linhas',
   'Adds rows': 'Adicionam linhas',
+  'Updates rows by key': 'Atualizam linhas pela chave',
   'Max rows kept': 'Máximo de linhas mantidas',
   'Send the row when clicked': 'Enviar a linha ao clicar',
   'Row key': 'Chave da linha',
