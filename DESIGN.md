@@ -132,6 +132,8 @@ Servidor → cliente
   tras la respuesta: no hay hueco ni duplicado. No lleva `props` (están en las definiciones).
 - `{t:"notify", id, key, kind, type, title, text, timeout, position, ok, cancel}` — toast o diálogo
   de un nodo *notification* (sin página; no se guarda ni se repite al conectar).
+- `{t:"goto", path}` — el flujo pide una página (#454). Solo a pantallas (nunca al constructor), y solo una que su usuario
+  puede ver. El navegador contesta como siempre, con `page`, o no cambia si hay algo sin enviar.
 - `{t:"dismiss", key}` / `{t:"dismiss", id}` — cerrar una notificación (otro navegador respondió
   el diálogo) o todas las de un nodo (`msg.dismiss`).
 
@@ -192,10 +194,10 @@ el protocolo WS ni el contrato de mensajes.
 ### Pantallas (#454)
 
 Una **pantalla** es un navegador que muestra un dashboard; el constructor y las vistas previas no lo son. El registro está
-en `nodes/lib/screens.js` y lo cuenta el nodo `tessera-screens` (set del núcleo, sin entrada, para todos los dashboards).
+en `nodes/lib/screens.js` y lo cuenta el nodo `tessera-screens` (set del núcleo, para todos los dashboards).
 
 - **Conexión.** El navegador añade a la consulta del WebSocket `key` (aleatoria, en la memoria de la página) y `screen` (el
-  nombre, de `?screen=` en su dirección; hasta 64 caracteres). No hay mensajes nuevos. Un socket sin `key` no es una pantalla.
+  nombre, de `?screen=` en su dirección; hasta 64 caracteres). Un socket sin `key` no es una pantalla.
 - **Misma `key`, misma página**: tras un corte recupera su id de cliente sin avisar al flujo. Si el socket anterior sigue
   abierto en el servidor (medio abierto), se cierra. Solo si coinciden también dashboard, nombre y usuario. `key` nunca
   llega al flujo: el id sí, así que con el id no se puede suplantar a nadie.
@@ -203,6 +205,12 @@ en `nodes/lib/screens.js` y lo cuenta el nodo `tessera-screens` (set del núcleo
   `leave` espera 10 s (el navegador reintenta cada 5 s como mucho). Una pantalla con nombre que vuelve con otra `key` (una
   recarga) adelanta el `leave` pendiente de ese nombre: el flujo oye siempre `leave` y después `connect`.
 - **Arranque del nodo**: a los 500 ms envía un `connect` por cada pantalla ya abierta.
+- **Entrada**: `{ payload: { page, dashboard? }, screen? }` abre una página en las pantallas con ese nombre; sin `screen`, en
+  el navegador de `_client.id`; sin ninguno, en todas. El hub comprueba que la página es de su dashboard y que el usuario
+  puede verla, y envía `goto`. Si la pantalla está ausente (o su socket solo parecía vivo) y vuelve antes de 60 s sin haber
+  cambiado de página, se lo repite.
+- **Lo escrito y no enviado manda**: un widget marca con el atributo `data-unsent` lo que se perdería (formulario, campo,
+  fila de tabla, subida). Con una marca en la página, el navegador no cambia: muestra un aviso con el enlace.
 - El nombre **no es una identidad**: cualquiera puede escribirlo. Los permisos son los roles.
 
 ### Usuarios y roles (#84)
@@ -220,7 +228,7 @@ Sin autenticación delante del dashboard nada cambia: `init`, `state` y las sali
 - **Salidas.** `_client` es `{ id }` exacto sin usuario y `{ id, user: { name, roles } }` con él (copia nueva en cada
   mensaje), en todo lo que construye `_client`: `w.emit`, la respuesta de una notificación y el reconocimiento de una
   alarma (`hub.clientRef`). Un `msg` entrante con `_client.user` se ignora: solo se lee `_client.id`. Una pantalla con
-  nombre añade `screen` (abajo).
+  nombre añade `screen` (arriba).
 - **Roles.** `roles` en `tessera-page` (texto separado por comas en el editor, lista en un flujo escrito a mano). Una
   página con roles solo es de quien tenga alguno; **sin usuario no se ve** (falla cerrado). Se filtra en el servidor,
   en un solo punto (`hub.seesPage`, `nodes/lib/access.js`): `init` (completo y paginado, que además mueve el socket a la

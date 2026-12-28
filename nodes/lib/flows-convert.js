@@ -1797,6 +1797,8 @@ function isConvertible(w) {
 
 function getUnconvertedReason(w) {
   const t = w.type;
+  if (['ui_ui_control', 'ui-control', 'ui-event'].includes(t))
+    return `D${t[2] === '_' ? 1 : 2} widget "${t}" has no Tessera equivalent with the same messages: replace it by hand with tessera-screens`;
   if (Object.hasOwn(D1_WIDGETS, t)) return D1_WIDGETS[t].reason(w) || `D1 widget "${t}" could not be converted`;
   if (/^ui_/.test(t)) return `D1 widget "${t}" has no Tessera equivalent`;
   if (Object.hasOwn(D2_BREADTH, t)) return D2_BREADTH[t].reason(w) || `D2 widget "${t}" could not be converted`;

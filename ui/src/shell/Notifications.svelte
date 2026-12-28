@@ -33,6 +33,11 @@
       timers.set(n.key, t);
     }
   });
+  // The page the flow asked for (#454): nothing to offer once it is on screen.
+  $effect(() => {
+    if (ui.notices.some((n) => n.goto && n.goto === ui.route)) closeNotice('goto');
+  });
+  const pageTitle = (path) => ui.pages.find((p) => p.path === path)?.title ?? path;
   function hold(key, on) {
     const t = timers.get(key);
     if (!t) return;
@@ -103,6 +108,11 @@
             <div class="nt-body">
               {#if n.title}<b>{n.title}</b>{/if}
               {#if n.text}<p>{n.text}</p>{/if}
+              {#if n.goto}
+                <b>{t('Open {page}?', { page: pageTitle(n.goto) })}</b>
+                <p>{t('What you typed here is not sent yet.')}</p>
+                <a class="nt-go" href="#/{n.goto}">{t('Open the page')}</a>
+              {/if}
             </div>
             <button class="nt-x" onclick={() => closeNotice(n.key)} aria-label={t('Dismiss notification')}>
               <Icon name="x" size={15} />
@@ -236,6 +246,15 @@
   .nt-body b + p {
     margin-top: 2px;
   }
+  .nt-go {
+    display: inline-block;
+    margin-top: 4px;
+    padding: 6px 0;
+    color: var(--c);
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
   .nt-x {
     display: grid;
     flex-shrink: 0;
@@ -359,6 +378,7 @@
     filter: brightness(1.08);
   }
   .nt-btn:focus-visible,
+  .nt-go:focus-visible,
   .nt-x:focus-visible {
     outline: 2px solid var(--c);
     outline-offset: 2px;

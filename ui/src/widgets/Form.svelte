@@ -18,6 +18,7 @@
   // until the user edits, and goes back to it on Cancel.
   let values = $state({});
   let dirty = $state(false);
+  let unsent = $state(false); // typed and not sent: the flow does not change the page then (#454)
   let errors = $state({});
   let tried = $state(false); // after a submit attempt, errors update while typing
   let sent = $state(false);
@@ -35,7 +36,7 @@
 
   function set(f, v) {
     values[f.key] = v;
-    dirty = true;
+    dirty = unsent = true;
     if (tried) {
       const r = checkField(f, v);
       if (r.ok) delete errors[f.key];
@@ -54,7 +55,7 @@
       return;
     }
     emit(w.id, 'submit', r.value);
-    tried = false;
+    tried = unsent = false;
     if (p.resetOnSubmit) {
       values = initialValues(fields, null);
       dirty = true; // keep the defaults even if the server holds a pre-fill
@@ -69,7 +70,7 @@
 
   function cancel() {
     values = initialValues(fields, server);
-    dirty = false;
+    dirty = unsent = false;
     errors = {};
     tried = false;
     reveal = {};
@@ -79,7 +80,14 @@
   const errCount = $derived(Object.keys(errors).length);
 </script>
 
-<form class="tile form" class:opacity-50={p.disabled} onsubmit={submit} novalidate aria-labelledby="{uid}-title">
+<form
+  class="tile form"
+  class:opacity-50={p.disabled}
+  onsubmit={submit}
+  novalidate
+  aria-labelledby="{uid}-title"
+  data-unsent={unsent || undefined}
+>
   <header>
     {#if p.icon}<Icon name={p.icon} size={15} class="shrink-0 text-muted" />{/if}
     <span id="{uid}-title" class="title" data-inline="label">{p.label}</span>

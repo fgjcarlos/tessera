@@ -1,15 +1,15 @@
 ---
 title: Screens
-description: "Know from the flow which browsers have the dashboard open: the tessera-screens node, its connect, page and leave events, how to name a wall display in its address, and what a short cut in the network does."
+description: "Know from the flow which browsers have the dashboard open and change the page they show: the tessera-screens node, how to name a wall display in its address, its connect, page and leave events, and the message that opens a page."
 ---
 
-A plant has a display on a wall, a tablet on a machine and a few browsers in the office. The `tessera-screens` node tells your flow **which of them are open and what each one shows**: it sends a message when a screen connects, when it changes page and when it leaves.
+A plant has a display on a wall, a tablet on a machine and a few browsers in the office. The `tessera-screens` node tells your flow **which of them are open and what each one shows**: it sends a message when a screen connects, when it changes page and when it leaves. And a message to the node **opens a page** on the screens you choose: an alarm is raised, and the display on the wall shows that machine.
 
 ```
-[tessera-screens] ──► [your flow: a list, a greeting, an alarm when the wall display is off…]
+[your flow: open this page on wall-1] ──► [tessera-screens] ──► [your flow: a list, a greeting, an alarm when the display is off…]
 ```
 
-The node has no input. One is enough: it hears of the screens of every dashboard in that Node-RED.
+One node is enough: it works with the screens of every dashboard in that Node-RED.
 
 The package ships the example **Open screens** (*Import → Examples → 03 Layout and design*, then open `/tessera/?screen=wall-1#/l-screens`).
 
@@ -28,7 +28,32 @@ http://<your-node-red>/tessera/?screen=wall-1#/line-2
 - **A name is not an identity.** Anyone can type it. To decide who may see or do something use [roles](/tessera/guides/users-and-roles/).
 - The name is in the address only. A dashboard [installed as an app](/tessera/getting-started/) opens without it: on a wall display, open the address in the browser in kiosk mode.
 
-## The message
+## Open a page from the flow
+
+```js
+msg.payload = { page: 'tank-1' };   // the path of the page, as in /tessera/#/tank-1
+msg.screen = 'wall-1';
+```
+
+| The message has | The page opens on |
+|---|---|
+| `msg.screen` | Every screen with that name |
+| no `msg.screen`, but `msg._client.id` | That browser only |
+| neither | **Every screen** |
+
+`payload.dashboard`, optional, is the path of a dashboard: only its screens change. Each screen looks for the page in its own dashboard.
+
+- **`msg.screen` goes first.** A button pressed in the office can move the display on the wall, although its message carries the `_client` of the office.
+- **A button wired straight to the node moves the browser where it was pressed**, because of that `_client`. To move every screen, send a new message without it.
+- **A screen never opens a page its user may not see.** If no screen could open it, the node logs a warning.
+- **Text that is not sent yet is not lost.** When somebody has typed in a form, a field or a row of a table and has not sent it, or a file is uploading, the page does not change. A notice says which page was asked for, with a link to open it. What is typed inside a [Template](/tessera/components/template/) or a widget of another package is not detected.
+- **A screen that is off does not get it later.** One that is away for a moment does: it opens the page when it comes back. For a display that has just been turned on, answer its `connect`.
+- A screen does not go back to its page by itself. Send it another message when you want it to.
+- An empty `msg.screen`, or a page that does not exist, is an error of the node: a *catch* node gets it, and nothing moves.
+
+A page that changes by itself can surprise somebody who is about to press a button. Move the displays that people look at, by name, and leave alone the tablets that people work with.
+
+## The events
 
 ```json
 {
@@ -67,10 +92,13 @@ if (msg.payload.event === 'leave' && msg.payload.open === 0) return { payload: '
 return null;
 ```
 
+**The page of the machine in alarm, on the wall.** After an [alarm rules](/tessera/guides/alarm-rules/) node, and with the node `tessera-screens` next:
+
+```js
+if (msg.payload.state !== 'raised' || msg.payload.priority !== 1) return null;
+return { payload: { page: 'tank-1' }, screen: 'wall-1' };
+```
+
 **A message to the screen that connects.** The message carries `_client`, so what you wire it to reaches **that screen only**. Wire it to a [Notification](/tessera/components/notification/) after setting `msg.payload` to the text.
 
 **A list of the open screens.** Keep one entry per `_client.id`: add it on `connect` and `page`, delete it on `leave`. Send it to a [Table](/tessera/components/table/) in a new message, without `_client`, or only one browser would see it. The example does this.
-
-## What it does not do
-
-The flow cannot change the page a screen shows. The browser chooses its page, from its address or its navigation.

@@ -1264,7 +1264,7 @@
       name: { value: '' },
       topic: { value: '' },
     },
-    inputs: 0,
+    inputs: 1,
     outputs: 1,
     icon: 'font-awesome/fa-television',
     paletteLabel: 'screens',
@@ -1518,11 +1518,18 @@
 <script type="text/html" data-template-name="tessera-screens">
   <div class="form-row"><label for="node-input-topic">Topic</label><input type="text" id="node-input-topic"></div>
   <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
-  <div class="form-tips">Sends a message when a screen connects, changes page or leaves. Give a screen a name in its address: <code>/tessera/?screen=wall-1</code>.</div>
+  <div class="form-tips">Sends a message when a screen connects, changes page or leaves. Send it <code>{ page: 'tank-1' }</code> to open a page, with <code>msg.screen</code> for one screen. Give a screen a name in its address: <code>/tessera/?screen=wall-1</code>.</div>
 </script>
 
 <script type="text/html" data-help-name="tessera-screens">
-  <p>Tells the flow which screens are open, on every dashboard, and the page each one shows.</p>
+  <p>Tells the flow which screens are open, on every dashboard, and the page each one shows. A message opens a page on them.</p>
+  <h3>Inputs</h3>
+  <dl class="message-properties">
+    <dt>payload.page <span class="property-type">string</span></dt><dd>The path of the page to open.</dd>
+    <dt class="optional">payload.dashboard <span class="property-type">string</span></dt><dd>Only on the screens of this dashboard.</dd>
+    <dt class="optional">screen <span class="property-type">string</span></dt><dd>Only on the screens with this name. Without it, on the browser of <code>_client</code>, or on every screen.</dd>
+    <dt class="optional">_client <span class="property-type">object</span></dt><dd><code>{ id }</code>: only on that browser. Not used when there is a <code>screen</code>.</dd>
+  </dl>
   <h3>Outputs</h3>
   <dl class="message-properties">
     <dt>payload.event <span class="property-type">string</span></dt>
@@ -1539,6 +1546,7 @@
   <h3>Details</h3>
   <p>A screen gets its name from its address, <code>/tessera/?screen=wall-1</code>, and every output it causes carries it. Several screens can share a name. A name is not an identity: anyone can type it. Use roles for permissions.</p>
   <p>A cut in the network of less than 10 seconds is not reported, and the screen keeps its <code>_client.id</code>. A reload is a <code>leave</code> and a <code>connect</code>. After a deploy that starts this node again, or a restart of Node-RED, each open screen is reported with <code>connect</code>. The builder and the previews are not screens.</p>
+  <p>A screen never opens a page its user may not see. When someone there has typed something that is not sent, the page does not change: a notice offers it. A screen that is not open does not get the page later.</p>
 </script>
 
 <!-- ============================================ editor sidebar + layout bridge -->

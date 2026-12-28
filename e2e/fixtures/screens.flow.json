@@ -65,6 +65,78 @@
     "wires": []
   },
   {
+    "id": "e2e_sc_form",
+    "type": "tessera-form",
+    "z": "e2e_sc_tab",
+    "page": "e2e_sc_page",
+    "region": "main",
+    "order": 1,
+    "width": 6,
+    "height": 3,
+    "label": "Note",
+    "fields": [
+      {
+        "key": "note",
+        "label": "Text",
+        "type": "text"
+      }
+    ],
+    "submitLabel": "Submit",
+    "cancelLabel": "Cancel",
+    "topic": "note",
+    "x": 120,
+    "y": 180,
+    "wires": [[]]
+  },
+  {
+    "id": "e2e_sc_to_two",
+    "type": "inject",
+    "z": "e2e_sc_tab",
+    "name": "screens-two on hall-2",
+    "props": [
+      {
+        "p": "payload"
+      },
+      {
+        "p": "screen",
+        "v": "hall-2",
+        "vt": "str"
+      }
+    ],
+    "payload": "{\"page\": \"screens-two\"}",
+    "payloadType": "json",
+    "repeat": "",
+    "once": false,
+    "topic": "",
+    "x": 120,
+    "y": 240,
+    "wires": [["e2e_sc_node"]]
+  },
+  {
+    "id": "e2e_sc_to_one",
+    "type": "inject",
+    "z": "e2e_sc_tab",
+    "name": "screens on hall-2",
+    "props": [
+      {
+        "p": "payload"
+      },
+      {
+        "p": "screen",
+        "v": "hall-2",
+        "vt": "str"
+      }
+    ],
+    "payload": "{\"page\": \"screens\"}",
+    "payloadType": "json",
+    "repeat": "",
+    "once": false,
+    "topic": "",
+    "x": 120,
+    "y": 240,
+    "wires": [["e2e_sc_node"]]
+  },
+  {
     "id": "e2e_sc_go",
     "type": "tessera-button",
     "z": "e2e_sc_tab",
