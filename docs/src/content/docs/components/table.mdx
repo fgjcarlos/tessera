@@ -77,6 +77,49 @@ The same data ships as an example flow: in Node-RED, *Import → Examples → @f
   }}
 />
 
+### Update mode: change a row by its key
+
+Send only the machine that changed. The row with the same key takes the new values and stays where it is; the others do not move.
+
+export const machines = [
+  { machine: 'Mixer 1', speed: 1450, temp: 41.2, status: 'running' },
+  { machine: 'Mixer 2', speed: 0, temp: 24.8, status: 'stopped' },
+  { machine: 'Filler', speed: 320, temp: 33.5, status: 'running' },
+  { machine: 'Capper', speed: 310, temp: 35.1, status: 'running' },
+];
+export const machineSteps = [
+  [0, { temp: 42.6 }], [2, { speed: 0, status: 'hold' }], [3, { temp: 36.4 }],
+  [2, { speed: 335, status: 'running' }], [1, { speed: 1420, status: 'running' }], [1, { speed: 0, status: 'stopped' }],
+].reduce((all, [i, change]) => {
+  const rows = all.at(-1).state.rows.map((r, k) => (k === i ? { ...r, ...change } : r));
+  return [...all, { state: { rows, ids: [1, 2, 3, 4] } }];
+}, [{ state: { rows: machines, ids: [1, 2, 3, 4] } }]);
+
+<Demo
+  client:only="svelte"
+  type="table"
+  height={3}
+  width={760}
+  log={false}
+  props={{
+    label: 'Machines',
+    icon: 'factory',
+    mode: 'update',
+    search: false,
+    clickable: false,
+    columns: [
+      { key: 'machine', title: 'Machine' },
+      { key: 'speed', title: 'Speed (rpm)', format: 'number', align: 'right', width: 130 },
+      { key: 'temp', title: 'Temperature (°C)', format: 'number', decimals: 1, align: 'right', width: 150 },
+      { key: 'status', title: 'Status', format: 'badge', width: 120 },
+    ],
+  }}
+  state={{ rows: machines, ids: [1, 2, 3, 4] }}
+  sim={{ every: 2000, steps: machineSteps }}
+/>
+
+See [Updating rows](#updating-rows) for the messages.
+
 ### 1,000 rows
 
 Only the rows in view are in the page; scrolling, sorting and searching stay instant.
@@ -97,7 +140,8 @@ export const many = Array.from({ length: 1000 }, (_, i) => ({
 | `label` | string | `Table` | Title, with the row count |
 | `icon` | string | | [Lucide](https://lucide.dev/icons) icon before the label |
 | `columns` | array | automatic | `{ key, title, format, align, width, decimals }` — see below |
-| `mode` | `replace` · `append` | `replace` | Whether new rows replace the table or are added to it |
+| `mode` | `replace` · `append` · `update` | `replace` | Whether new rows replace the table, are added to it or change the rows with the same key, see [Updating rows](#updating-rows) |
+| `rowKey` | string | | Node setting, not `msg.ui`: the column that identifies a row, e.g. `sku`. The update mode needs it; [edits](#editing-cells) and [row actions](#row-actions) name the row with it |
 | `maxRows` | number | `500` | Rows kept on the server; the oldest are dropped |
 | `search` | boolean | `true` | Show the search box |
 | `clickable` | boolean | `true` | Send the row when clicked (or Enter on a focused row) |
@@ -132,6 +176,7 @@ Without configured columns, the table shows one per property of the rows (proper
 ```js
 msg.payload = [{ batch: 'B-2041', units: 1200, status: 'running' }, …];  // replace mode: the new table
 msg.payload = { time: Date.now(), message: 'Started' };                   // append mode: one more row
+msg.payload = { sku: 'A-101', stock: 12 };                                // update mode: change the row A-101
 msg.payload = [];                                                         // clear, in any mode
 msg.ui = { mode: 'append' };                                              // switch mode
 msg.ui = { columns: [{ key: 'batch' }, { key: 'units', format: 'number' }] };
@@ -140,6 +185,27 @@ msg.ui = { readOnly: true };                                              // no 
 ```
 
 In append mode only the new rows travel to the browsers, not the whole table.
+
+### Updating rows
+
+Set **New data** to *updates the rows by their key* (`mode: 'update'`) and write in **Row key** the column that identifies a row. Then a message carries only what changed:
+
+```js
+msg.payload = { sku: 'A-101', stock: 12 };                 // the row A-101 takes this stock and keeps the rest
+msg.payload = [{ sku: 'A-101', stock: 12 }, { sku: 'B-205', stock: 0 }];   // several rows at once
+msg.payload = { sku: 'C-310', name: 'Valve', stock: 40 };  // no row has this key: it is added at the end
+msg.payload = { sku: 'B-205', _remove: true };             // takes the row out
+msg.payload = { sku: 'A-101', 'motor.temp': 61 };          // one value inside `motor`
+```
+
+- **A value replaces the one there was**, also when it is an object: `{ motor: { temp: 61 } }` leaves `motor` with `temp` only. Use `'motor.temp'` to change one value inside it.
+- `7` and `'7'` are the same key. Taking out a row that is not in the table does nothing.
+- **All or nothing.** If a row of the message has no key, or its key is on several rows of the table, the node gives an error that a *catch* node gets, and nothing changes. The same happens without a **Row key**.
+- The row keeps its place, and each browser keeps its order, its search and its scroll position. A browser that sorts by the value that changed sees the row move to its new place. An [edit](#editing-cells) that waits for your flow stays on its row.
+- `maxRows` still applies: when a new row goes over it, the oldest is dropped.
+- **`[]` clears the table in this mode too.** If your flow sends "the rows that changed", do not send the message when there are none.
+- With `_client` the change is seen in that browser only and is not stored.
+- The browsers get the whole table, as in replace mode, at most 10 times per second however many messages arrive. For a log of events use append mode, which sends only the new rows.
 
 ## Output
 

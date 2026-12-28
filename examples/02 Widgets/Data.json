@@ -27,8 +27,8 @@
   {
     "id": "ex_wdat_c1",
     "type": "comment",
-    "name": "Data: tables (replace, append, automatic columns) and the alarm list with acknowledge and history",
-    "info": "## What this shows\nThe two widgets of the *Data* node set.\n\n- **Table** (`tessera-table`): `msg.payload` is an array of objects.\n  - *Production batches*: **replace** mode, configured columns (text, number, badge, date), search, **click a row** to send it.\n  - *Events log*: **append** mode, each message is one more row (`maxRows` keeps the last 200); only the new row travels to the browsers.\n  - *Same batches, automatic columns*: no columns configured, one per property of the rows (`status` becomes a badge by itself; the `started` timestamps stay raw numbers because only a configured column can format them as dates).\n- **Alarm list** (`tessera-alarms`): follows the usual HMI life cycle. A message with an `id` **raises** an alarm, `active: false` **clears** it, `ack: true` acknowledges it from the flow. Operators press **Ack** / **Ack all**: every acknowledgement goes to the debug node. Cleared and acknowledged alarms move to the **History** tab.\n\n## Simulation\n*function* nodes build the rows and the alarms. A *C-2 compressor* alarm is raised and cleared alternately every 12 s.\n\n## How to try it\nDeploy and open `/tessera/#/w-data`. Click a batch: its row appears in the debug sidebar. Press **Ack** on an alarm, then open **History** after the alarm clears. In the editor, press *inject* on **ack P-101 from the flow**, **clear P-101**, **reset alarms** and **raise the four alarms** to see each step of the life cycle.",
+    "name": "Data: tables (replace, append, update, automatic columns) and the alarm list with acknowledge and history",
+    "info": "## What this shows\nThe two widgets of the *Data* node set.\n\n- **Table** (`tessera-table`): `msg.payload` is an array of objects.\n  - *Production batches*: **replace** mode, configured columns (text, number, badge, date), search, **click a row** to send it.\n  - *Events log*: **append** mode, each message is one more row (`maxRows` keeps the last 200); only the new row travels to the browsers.\n  - *Machines*: **update** mode. The first message has the four machines; then each one has a single machine, with only the values that change. The **Row key** (`machine`) says which row it is.\n  - *Same batches, automatic columns*: no columns configured, one per property of the rows (`status` becomes a badge by itself; the `started` timestamps stay raw numbers because only a configured column can format them as dates).\n- **Alarm list** (`tessera-alarms`): follows the usual HMI life cycle. A message with an `id` **raises** an alarm, `active: false` **clears** it, `ack: true` acknowledges it from the flow. Operators press **Ack** / **Ack all**: every acknowledgement goes to the debug node. Cleared and acknowledged alarms move to the **History** tab.\n\n## Simulation\n*function* nodes build the rows and the alarms. A *C-2 compressor* alarm is raised and cleared alternately every 12 s.\n\n## How to try it\nDeploy and open `/tessera/#/w-data`. Click a batch: its row appears in the debug sidebar. Press **Ack** on an alarm, then open **History** after the alarm clears. In the editor, press *inject* on **ack P-101 from the flow**, **clear P-101**, **reset alarms** and **raise the four alarms** to see each step of the life cycle.",
     "x": 360,
     "y": 40,
     "wires": [],
@@ -89,7 +89,7 @@
     "payloadType": "date",
     "x": 140,
     "y": 200,
-    "wires": [["ex_wdat_log"]],
+    "wires": [["ex_wdat_log", "ex_wdat_change"]],
     "z": "ex_wdat_tab"
   },
   {
@@ -106,6 +106,22 @@
     "x": 380,
     "y": 200,
     "wires": [["ex_wdat_events"]],
+    "z": "ex_wdat_tab"
+  },
+  {
+    "id": "ex_wdat_change",
+    "type": "function",
+    "name": "one machine changes",
+    "func": "// Update mode: the first message has every machine; the next ones, only what changes in one of them.\nif (!context.get('sent')) {\n  context.set('sent', true);\n  return {\n    payload: [\n      { machine: 'Mixer 1', speed: 1450, temp: 41.2, status: 'running' },\n      { machine: 'Mixer 2', speed: 0, temp: 24.8, status: 'stopped' },\n      { machine: 'Filler', speed: 320, temp: 33.5, status: 'running' },\n      { machine: 'Capper', speed: 310, temp: 35.1, status: 'running' },\n    ],\n  };\n}\nconst machine = ['Mixer 1', 'Filler', 'Capper'][Math.floor(Math.random() * 3)];\nreturn { payload: { machine, temp: Math.round((33 + Math.random() * 10) * 10) / 10 } };",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 380,
+    "y": 660,
+    "wires": [["ex_wdat_machines"]],
     "z": "ex_wdat_tab"
   },
   {
@@ -392,12 +408,64 @@
     "z": "ex_wdat_tab"
   },
   {
+    "id": "ex_wdat_machines",
+    "type": "tessera-table",
+    "name": "",
+    "page": "ex_wdat_page",
+    "topic": "machine",
+    "order": 4,
+    "width": 12,
+    "height": 3,
+    "region": "main",
+    "label": "Machines (update mode)",
+    "uiIcon": "factory",
+    "columns": [
+      {
+        "key": "machine",
+        "title": "Machine",
+        "format": "text",
+        "align": "left"
+      },
+      {
+        "key": "speed",
+        "title": "Speed (rpm)",
+        "format": "number",
+        "align": "right",
+        "width": 130
+      },
+      {
+        "key": "temp",
+        "title": "Temperature (°C)",
+        "format": "number",
+        "align": "right",
+        "width": 160
+      },
+      {
+        "key": "status",
+        "title": "Status",
+        "format": "badge",
+        "align": "left",
+        "width": 130
+      }
+    ],
+    "mode": "update",
+    "maxRows": 500,
+    "search": false,
+    "clickable": false,
+    "emptyText": "Waiting for machines",
+    "x": 640,
+    "y": 660,
+    "wires": [["ex_wdat_dbg"]],
+    "z": "ex_wdat_tab",
+    "rowKey": "machine"
+  },
+  {
     "id": "ex_wdat_alarms",
     "type": "tessera-alarms",
     "name": "",
     "page": "ex_wdat_page",
     "topic": "alarm",
-    "order": 4,
+    "order": 5,
     "width": 12,
     "height": 4,
     "region": "main",

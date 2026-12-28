@@ -1,0 +1,147 @@
+[
+  {
+    "id": "e2e_tup_tab",
+    "type": "tab",
+    "label": "e2e table update"
+  },
+  {
+    "id": "e2e_tup_page",
+    "type": "tessera-page",
+    "base": "base",
+    "title": "Table update",
+    "path": "tblupdate",
+    "order": 78,
+    "layout": "grid"
+  },
+  {
+    "id": "e2e_tup_in",
+    "type": "http in",
+    "z": "e2e_tup_tab",
+    "name": "a message for the table",
+    "url": "/e2e/tup",
+    "method": "post",
+    "upload": false,
+    "swaggerDoc": "",
+    "x": 160,
+    "y": 60,
+    "wires": [["e2e_tup_fn"]]
+  },
+  {
+    "id": "e2e_tup_fn",
+    "type": "function",
+    "z": "e2e_tup_tab",
+    "name": "the body is the message",
+    "func": "flow.set(\"error\", null);\nreturn [{ ...msg.req.body }, { ...msg, payload: { ok: true } }];",
+    "outputs": 2,
+    "x": 400,
+    "y": 60,
+    "wires": [["e2e_tup_table"], ["e2e_tup_res"]]
+  },
+  {
+    "id": "e2e_tup_res",
+    "type": "http response",
+    "z": "e2e_tup_tab",
+    "name": "",
+    "statusCode": "",
+    "headers": {},
+    "x": 640,
+    "y": 120,
+    "wires": []
+  },
+  {
+    "id": "e2e_tup_table",
+    "type": "tessera-table",
+    "z": "e2e_tup_tab",
+    "name": "",
+    "page": "e2e_tup_page",
+    "order": 0,
+    "col": 0,
+    "row": 0,
+    "width": 12,
+    "height": 4,
+    "region": "main",
+    "label": "Machines",
+    "topic": "machine",
+    "rowKey": "id",
+    "mode": "update",
+    "maxRows": 500,
+    "search": true,
+    "clickable": true,
+    "columns": [
+      {
+        "key": "id",
+        "title": "Machine"
+      },
+      {
+        "key": "line",
+        "title": "Line"
+      },
+      {
+        "key": "qty",
+        "title": "Qty",
+        "format": "number",
+        "align": "right"
+      }
+    ],
+    "x": 640,
+    "y": 60,
+    "wires": [["e2e_tup_keep"]]
+  },
+  {
+    "id": "e2e_tup_keep",
+    "type": "function",
+    "z": "e2e_tup_tab",
+    "name": "the last row clicked",
+    "func": "flow.set(\"clicked\", msg.payload);",
+    "outputs": 0,
+    "x": 860,
+    "y": 60,
+    "wires": []
+  },
+  {
+    "id": "e2e_tup_catch",
+    "type": "catch",
+    "z": "e2e_tup_tab",
+    "name": "",
+    "scope": ["e2e_tup_table"],
+    "uncaught": false,
+    "x": 160,
+    "y": 180,
+    "wires": [["e2e_tup_err"]]
+  },
+  {
+    "id": "e2e_tup_err",
+    "type": "function",
+    "z": "e2e_tup_tab",
+    "name": "the last error",
+    "func": "flow.set(\"error\", msg.error.message);",
+    "outputs": 0,
+    "x": 400,
+    "y": 180,
+    "wires": []
+  },
+  {
+    "id": "e2e_tup_get",
+    "type": "http in",
+    "z": "e2e_tup_tab",
+    "name": "",
+    "url": "/e2e/tup",
+    "method": "get",
+    "upload": false,
+    "swaggerDoc": "",
+    "x": 160,
+    "y": 240,
+    "wires": [["e2e_tup_last"]]
+  },
+  {
+    "id": "e2e_tup_last",
+    "type": "function",
+    "z": "e2e_tup_tab",
+    "name": "",
+    "func": "msg.payload = { error: flow.get(\"error\") ?? null, clicked: flow.get(\"clicked\") ?? null };\nreturn msg;",
+    "outputs": 1,
+    "x": 400,
+    "y": 240,
+    "wires": [["e2e_tup_res"]]
+  }
+]

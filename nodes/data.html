@@ -173,8 +173,14 @@
       var aligns = ['left', 'center', 'right'];
       var editTypes = ['text', 'number', 'select', 'date'];
       // #289: the index fallback of an edit is only a risk while there is no Row key
-      var rowKeyTip = function () { $('#node-table-rowkey-tip').toggle(!$('#node-input-rowKey').val().trim()); };
+      // #462: updating rows needs it
+      var rowKeyTip = function () {
+        var none = !$('#node-input-rowKey').val().trim();
+        $('#node-table-rowkey-tip').toggle(none);
+        $('#node-table-update-tip').toggle(none && $('#node-input-mode').val() === 'update');
+      };
       $('#node-input-rowKey').on('input', rowKeyTip);
+      $('#node-input-mode').on('change', rowKeyTip);
       rowKeyTip();
       $('#node-input-columns-list').css('min-height', '120px').editableList({
         sortable: true,
@@ -780,13 +786,14 @@
   <div class="form-row"><label for="node-input-label">Label</label><input type="text" id="node-input-label"></div>
   <div class="form-row"><label for="node-input-uiIcon">Icon</label><input type="text" id="node-input-uiIcon" style="width:200px"></div>
   <div class="form-row node-input-columns-row"><label style="width:100%">Columns <small style="opacity:.7">— empty: one column per row property</small></label><ol id="node-input-columns-list"></ol></div>
-  <div class="form-row"><label for="node-input-mode">New data</label><select id="node-input-mode" style="width:220px"><option value="replace">replaces the rows</option><option value="append">is added to the rows</option></select></div>
+  <div class="form-row"><label for="node-input-mode">New data</label><select id="node-input-mode" style="width:220px"><option value="replace">replaces the rows</option><option value="append">is added to the rows</option><option value="update">updates the rows by their key</option></select></div>
+  <div class="form-tips" id="node-table-update-tip" style="margin-bottom:8px">To update rows, fill in the <b>Row key</b> below: the column that tells which row a message changes.</div>
   <div class="form-row"><label for="node-input-maxRows">Max rows</label><input type="number" id="node-input-maxRows" style="width:100px" min="1"> <span style="opacity:.7">oldest are dropped</span></div>
   <div class="form-row"><label>&nbsp;</label><label for="node-input-search" style="width:auto"><input type="checkbox" id="node-input-search" style="width:auto"> Search box</label></div>
   <div class="form-row"><label>&nbsp;</label><label for="node-input-clickable" style="width:auto"><input type="checkbox" id="node-input-clickable" style="width:auto"> Send the row when clicked</label></div>
   <div class="form-row"><label>&nbsp;</label><label for="node-input-exportable" style="width:auto"><input type="checkbox" id="node-input-exportable" style="width:auto"> Allow CSV export</label></div>
   <div class="form-row"><label for="node-input-emptyText">Empty text</label><input type="text" id="node-input-emptyText" placeholder="No rows yet"></div>
-  <div class="form-row"><label for="node-input-rowKey">Row key</label><input type="text" id="node-input-rowKey" placeholder="column that identifies a row (editing)"></div>
+  <div class="form-row"><label for="node-input-rowKey">Row key</label><input type="text" id="node-input-rowKey" placeholder="column that identifies a row"></div>
   <div class="form-row"><label>&nbsp;</label><label for="node-input-confirm" style="width:auto"><input type="checkbox" id="node-input-confirm" style="width:auto"> An edit waits for the flow to confirm it</label></div>
   <div class="form-row"><label for="node-input-confirmTimeout">Give up after</label><input type="number" id="node-input-confirmTimeout" style="width:100px" min="0" max="86400"> <span style="opacity:.7">seconds without an answer (0: wait for ever)</span></div>
   <div class="form-row"><label for="node-input-editRoles">Edit roles</label><input type="text" id="node-input-editRoles" placeholder="empty: anyone who sees the page"></div>
@@ -805,7 +812,7 @@
   <h3>Inputs</h3>
   <dl class="message-properties">
     <dt>payload <span class="property-type">array | object</span></dt>
-    <dd>Rows as objects. In <i>replace</i> mode they replace the table; in <i>append</i> mode they are added (a single object adds one row). <code>[]</code> clears.</dd>
+    <dd>Rows as objects. In <i>replace</i> mode they replace the table; in <i>append</i> mode they are added (a single object adds one row). In <i>update</i> mode each row changes the one with the same <i>Row key</i>: it takes the properties sent and keeps the others, a new key adds a row, and <code>_remove: true</code> takes the row out. A message with a row without the key is an error and changes nothing. <code>[]</code> clears, in any mode.</dd>
     <dt class="optional">ui <span class="property-type">object</span></dt>
     <dd><code>{ mode: 'append' }</code> for this and later messages, <code>{ columns: [...] }</code>, <code>{ actions: [...] }</code> (the row actions, cleaned like the dialog's), <code>{ label }</code>…</dd>
     <dt class="optional">ui.readOnly <span class="property-type">boolean</span></dt>

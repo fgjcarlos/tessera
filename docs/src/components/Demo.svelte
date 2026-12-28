@@ -155,11 +155,17 @@
     const show = () => {
       const s = sim.steps[i++ % sim.steps.length];
       if (s.ui) dispatch({ t: 'props', id, props: s.ui });
-      // `state`: the whole state, a copy each time (the audio widget plays a cue once per object)
+      // `state`: the whole state, a copy each time (the audio widget plays a cue once per object). As JSON: the props are
+      // reactive proxies, which structuredClone refuses
       dispatch({
         t: 'state',
         id,
-        state: 'state' in s ? structuredClone(s.state) : 'payload' in s ? { payload: s.payload } : { value: s.value },
+        state:
+          'state' in s
+            ? JSON.parse(JSON.stringify(s.state))
+            : 'payload' in s
+              ? { payload: s.payload }
+              : { value: s.value },
       });
     };
     show();
