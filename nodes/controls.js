@@ -45,7 +45,12 @@ module.exports = function (RED) {
   });
 
   defineWidget('tessera-switch', {
-    props: (c) => ({ label: c.label || 'Switch', description: c.description || '', icon: c.uiIcon || '' }),
+    props: (c) => ({
+      label: c.label || 'Switch',
+      description: c.description || '',
+      icon: c.uiIcon || '',
+      confirm: c.confirm || '',
+    }),
     initial: () => ({ value: false }),
     input(msg, w) {
       w.setState({ value: toBool(msg.payload) }, msg);
@@ -66,6 +71,8 @@ module.exports = function (RED) {
       max: num(c.max, 100),
       step: num(c.step, 1),
       unit: c.unit || '',
+      sendOn: c.sendOn === 'drag' ? 'drag' : 'release',
+      confirm: c.confirm || '',
     }),
     initial: (c) => ({ value: num(c.min, 0) }),
     input(msg, w) {

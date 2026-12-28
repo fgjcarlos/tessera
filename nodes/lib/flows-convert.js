@@ -506,8 +506,6 @@ function convertD2Switch(node, pageId, report) {
 }
 
 function convertD2Slider(node, pageId, report) {
-  // Tessera's slider emits on release only; 'all' (the upstream default) also emits while dragging.
-  if ((node.outs ?? 'all') === 'all') loss(report, node, 'outs "all": Tessera emits on release only');
   if (isOn(node.showTicks) || isOn(node.thumbLabel) || isOn(node.showTextField)) {
     loss(report, node, 'ticks / thumb label / text field not migrated');
   }
@@ -518,6 +516,8 @@ function convertD2Slider(node, pageId, report) {
     max: numOr(node.max, 10),
     step: numOr(node.step, 1),
     unit: '',
+    // 'all' (the upstream default) also emits while dragging (#457)
+    sendOn: (node.outs || 'all') === 'all' ? 'drag' : 'release',
   };
 }
 

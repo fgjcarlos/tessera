@@ -81,6 +81,7 @@
       tag: { value: '' },
       description: { value: '' },
       uiIcon: { value: '' },
+      confirm: { value: '' },
       passthru: { value: false },
     },
     inputs: 1,
@@ -122,6 +123,8 @@
       max: { value: 100 },
       step: { value: 1 },
       unit: { value: '' },
+      sendOn: { value: 'release' },
+      confirm: { value: '' },
       passthru: { value: false },
     },
     inputs: 1,
@@ -133,6 +136,7 @@
     },
     oneditprepare: function () {
       commonRows(this);
+      if (!this.sendOn) $('#node-input-sendOn').val('release'); // saved before #457
     },
   });
 
@@ -285,12 +289,14 @@
   <div class="form-row"><label for="node-input-uiIcon">Icon</label><input type="text" id="node-input-uiIcon" style="width:200px"></div>
   <div class="form-row"><label for="node-input-description">Description</label><input type="text" id="node-input-description"></div>
   <div class="form-row"><label for="node-input-topic">Topic</label><input type="text" id="node-input-topic"></div>
+  <div class="form-row"><label for="node-input-confirm">Confirm</label><input type="text" id="node-input-confirm" placeholder="optional question"></div>
   <div class="form-row"><label>&nbsp;</label><label for="node-input-passthru" style="width:auto"><input type="checkbox" id="node-input-passthru" style="width:auto"> Pass input messages through</label></div>
   <div data-tessera-rows></div>
 </script>
 
 <script type="text/html" data-help-name="tessera-slider">
   <p>Pick a number in a range. <code>msg.payload</code> sets the value when it is a finite number or a numeric string; anything else (<code>null</code>, <code>''</code>, <code>true</code>, <code>'abc'</code>, <code>Infinity</code>) is ignored: the value stays and nothing is passed through.</p>
+  <p>The value is sent on release, or also while dragging (up to 5 messages per second; the last value is always sent). With a <i>Confirm</i> question nothing is sent until the user confirms, so not while dragging either.</p>
 </script>
 
 <script type="text/html" data-template-name="tessera-slider">
@@ -299,6 +305,8 @@
   <div class="form-row"><label>Range</label><input type="number" id="node-input-min" style="width:70px"> – <input type="number" id="node-input-max" style="width:70px"> step <input type="number" id="node-input-step" style="width:60px"></div>
   <div class="form-row"><label for="node-input-unit">Unit</label><input type="text" id="node-input-unit"></div>
   <div class="form-row"><label for="node-input-topic">Topic</label><input type="text" id="node-input-topic"></div>
+  <div class="form-row"><label for="node-input-sendOn">Send</label><select id="node-input-sendOn" style="width:240px"><option value="release">on release</option><option value="drag">while dragging (up to 5 per second)</option></select></div>
+  <div class="form-row"><label for="node-input-confirm">Confirm</label><input type="text" id="node-input-confirm" placeholder="optional question"></div>
   <div class="form-row"><label>&nbsp;</label><label for="node-input-passthru" style="width:auto"><input type="checkbox" id="node-input-passthru" style="width:auto"> Pass input messages through</label></div>
   <div data-tessera-rows></div>
 </script>

@@ -1026,14 +1026,16 @@ test('S2 slider: min/max/step/label → tessera-slider', () => {
   assert.equal(n.width, 4);
   assert.equal(n.height, 2);
   assertGridGeometry(n);
-  assert.deepEqual(c.losses('sl'), [], 'outs:end matches Tessera (emits on release): no loss');
+  assert.equal(n.sendOn, 'release');
+  assert.deepEqual(c.losses('sl'), []);
 });
 
-test('S2 slider: absent min/max/step use the upstream defaults (0/10/1); outs all is reported', () => {
+test('S2 slider: absent min/max/step use the upstream defaults (0/10/1); outs all, the default, sends while dragging', () => {
   const c = conv({ id: 'sl', type: 'ui-slider' });
   const n = c.byId('sl');
   assert.deepEqual([n.min, n.max, n.step], [0, 10, 1]);
-  assert.ok(c.losses('sl').some((w) => /outs/.test(w) && /release/.test(w)));
+  assert.equal(n.sendOn, 'drag');
+  assert.deepEqual(c.losses('sl'), []);
 });
 
 test('S2 slider: ticks, thumb label and text field are reported when on', () => {
@@ -2542,7 +2544,7 @@ test('S3 switch: decouple "true" and on/off icons/colours are reported; decouple
 });
 
 // --- T3: ui_slider ---
-test('S3 slider: min/max/step/label/topic/passthru → tessera-slider; outs "all" reports emit-on-release', () => {
+test('S3 slider: min/max/step/label/topic/passthru → tessera-slider; outs "all" sends while dragging', () => {
   const c = conv1({
     id: 'sl',
     type: 'ui_slider',
@@ -2562,7 +2564,8 @@ test('S3 slider: min/max/step/label/topic/passthru → tessera-slider; outs "all
   );
   assertGridGeometry(n);
   assert.deepEqual([n.width, n.height], [12, 1]);
-  assert.deepEqual(c.losses('sl'), ['outs "all": Tessera emits on release only']);
+  assert.equal(n.sendOn, 'drag');
+  assert.deepEqual(c.losses('sl'), []);
 });
 
 test('S3 slider: outs "end" has no loss; absent min/max/step use the upstream defaults 0/10/1', () => {

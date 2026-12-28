@@ -12,15 +12,22 @@ A toggle for boolean state. The whole tile is clickable. When one user flips it,
 
 <Demo client:only="svelte" type="switch" width={320} props={{ label: 'Aerator', icon: 'fan', description: 'Zone B, 2 units' }} state={{ value: false }} />
 
+## Confirmation
+
+Set `confirm` to a question and the switch asks before it sends, so a wrong touch does not start a pump. The tile shows the question and the state it would change to. **Cancel**, <kbd>Esc</kbd> or 10 seconds without an answer leave the switch as it was, and nothing is sent.
+
+<Demo client:only="svelte" type="switch" width={320} props={{ label: 'Pump P-101', icon: 'power', topic: 'pump', confirm: 'Switch pump P-101?' }} state={{ value: false }} />
+
 ## Properties
 
 | Property | Type | Default | Description |
 |---|---|---|---|
 | `label` | string | `Switch` | Title |
 | `description` | string | | Secondary line. Shows On/Off when empty |
-| `icon` | string | | [Lucide](https://lucide.dev/icons) icon in a chip that lights up when on |
+| `icon` | string | | [Lucide](https://lucide.dev/icons) icon in a chip that lights up when on. A narrow tile (half a phone) shows the name without it |
 | `disabled` | boolean | `false` | Set with `msg.ui` to lock the switch |
 | `topic` | string | | `msg.topic` of the output |
+| `confirm` | string | | Ask this question before sending |
 | `passthru` | boolean | `false` | Forward input messages to the output |
 
 ## Input
