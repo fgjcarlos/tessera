@@ -469,7 +469,7 @@ test(
       assert.equal(r.type, 'image/png', f);
       assert.deepEqual(ihdr(r.body), [n, n], f);
     }
-    // no collision with the editor's icon folder
+    // the folder of the icons is still served
     assert.equal((await get('/tessera/icons/index.json')).status, 200);
     assert.equal((await get('/tessera/pwa/nope.png')).status, 404);
   },
