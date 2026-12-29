@@ -63,7 +63,7 @@ module.exports = function (RED) {
       if (!Array.isArray(msg.options)) return;
       const options = normalizeOptions(msg.options);
       if (!(msg._client && msg._client.id)) w.def.props.options = options;
-      hub.deliver(msg, { t: 'props', id: w.node.id, props: { options } });
+      hub.deliver(msg, { t: 'props', id: w.def.id, props: { options } });
     },
     input(msg, w) {
       const known = (x) => {
@@ -77,7 +77,7 @@ module.exports = function (RED) {
           ? null
           : known(payload);
       w.setState({ value: v }, msg);
-      if (w.config.passthru) w.node.send(msg);
+      if (w.config.passthru) w.pass(msg);
     },
     event(ev, value, w, clientId) {
       if (ev !== 'change') return;
@@ -141,7 +141,7 @@ module.exports = function (RED) {
         const v = msg.payload;
         w.setState({ value: v === null || v === undefined ? null : v }, msg);
       }
-      if (w.config.passthru) w.node.send(msg);
+      if (w.config.passthru) w.pass(msg);
     },
     event(ev, value, w, clientId) {
       if (ev !== 'change') return;
@@ -169,7 +169,7 @@ module.exports = function (RED) {
     input(msg, w) {
       const v = msg.payload;
       w.setState({ value: v === undefined || v === '' ? null : v }, msg);
-      if (w.config.passthru) w.node.send(msg);
+      if (w.config.passthru) w.pass(msg);
     },
     event(ev, value, w, clientId) {
       if (ev !== 'change' || !value || typeof value !== 'object') return;
@@ -227,7 +227,7 @@ module.exports = function (RED) {
           ? Object.fromEntries(Object.entries(v).filter(([k]) => keys.has(k)))
           : null;
       w.setState({ value: value && Object.keys(value).length ? value : null }, msg);
-      if (w.config.passthru) w.node.send(msg);
+      if (w.config.passthru) w.pass(msg);
     },
     event(ev, value, w, clientId) {
       if (ev !== 'submit' || !value || typeof value !== 'object') return;

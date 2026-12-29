@@ -53,6 +53,8 @@ When the dashboard has [authentication in front of it](/tessera/guides/users-and
 
 A screen opened with a [name in its address](/tessera/guides/screens/) also carries it, as `_client.screen`: `{ "id": "c3-lq0z1", "screen": "wall-1" }`.
 
+On a [page with instances](/tessera/guides/identical-machines/) the message also says which machine it comes from, as `instance`: `"tank-1"`. A message **to** a widget of that page with `msg.instance` reaches that machine only.
+
 ## Replying to one browser
 
 If a message sent **to** a widget carries `_client.id`, it is delivered **only to that browser** and is not stored.

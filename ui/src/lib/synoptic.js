@@ -152,7 +152,22 @@ export const nameOf = (it) => it.label || `${it.sym?.split('/')[1] ?? it.type} $
 
 /** The page a link (`click: { page: <id> }`, S5) goes to, found by its id so a renamed path still works; `undefined` for no
  * link or a page that is not in `pages` (deleted or not deployed). */
-export const linkOf = (it, pages) => pages?.find((p) => it.click?.page !== undefined && p.id === it.click.page);
+export const linkOf = (it, pages, instance) =>
+  it.click?.page === undefined ? undefined : pick(it.click.page, pages, instance, ['id', 'of']);
+
+/** The page a `goto` command names, by its id or its path. */
+export const pageFor = (ref, pages, instance) => pick(ref, pages, instance, ['path', 'id', 'of']);
+
+// A page with instances (#461) is several, all `of` it: the one of `instance` (that of the page the diagram is in: from a
+// tank to the trends of the same tank), else the first.
+function pick(ref, pages, instance, keys) {
+  for (const k of keys) {
+    const its = (pages ?? []).filter(
+      (p) => p[k] === ref || (k === 'path' && p.instance && p.path === `${ref}/${p.instance}`),
+    );
+    if (its.length) return its.find((p) => p.instance === instance) ?? its[0];
+  }
+}
 
 /**
  * What a click on an item does (#S4, S5): `command` (sends its command), `faceplate` (opens the symbol's faceplate), `page` (goes to

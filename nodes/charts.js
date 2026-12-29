@@ -108,7 +108,7 @@ module.exports = function (RED) {
     quality(w, name, q) {
       if (w.def.props.tags.length === 1) {
         w.def.props.quality = q; // like hub.show: a browser opened later gets it in init
-        hub.broadcast({ t: 'props', id: w.node.id, props: { quality: q } });
+        hub.broadcast({ t: 'props', id: w.def.id, props: { quality: q } });
       }
       if (q && listed(w.config).length) w.receive({ payload: null, topic: name }); // input() keeps it only with gaps on
     },
@@ -136,7 +136,7 @@ module.exports = function (RED) {
         pts.splice(i, 0, p);
         if (pts.length > maxPoints) pts.splice(0, pts.length - maxPoints);
       }
-      hub.deliver(msg, { t: 'append', id: w.node.id, points: [p] });
+      hub.deliver(msg, { t: 'append', id: w.def.id, points: [p] });
     },
   });
 
@@ -193,7 +193,7 @@ module.exports = function (RED) {
         const kept = trimChanges(pts, maxChanges);
         if (kept !== pts) pts.splice(0, pts.length, ...kept);
       }
-      hub.deliver(msg, { t: 'append', id: w.node.id, points: [p] });
+      hub.deliver(msg, { t: 'append', id: w.def.id, points: [p] });
     },
     // A click sends the band: only its identifiers come from the browser, the rest from the stored history.
     event(ev, value, w, clientId) {

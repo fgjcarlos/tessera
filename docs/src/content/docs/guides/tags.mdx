@@ -42,6 +42,8 @@ The widget needs no input wire. When the tag's value changes, the runtime calls 
 3. Browsers receive the usual `state` message and the LED turns to its *running* state. A browser opened later gets it in `init`.
 4. The driver stops sending for longer than the stale timeout: the LED shows **"No data"** (see below).
 
+When a page is for one of many identical machines, bind it to `~/Level` instead of a full name: see [Identical machines](/tessera/guides/identical-machines/).
+
 Switching the driver (another protocol, another PLC) changes only the flow in front of `tessera-tags`: the dashboard stays the same.
 
 A tag can be bound **before it exists**. Until its first value the widget shows its empty state, or the **No data** overlay if the tag is already in the node's known-tags list. A widget with **both** a wire and a tag shows the **last value received**, from either: allowed, not recommended.

@@ -169,6 +169,38 @@
     return { WIDGET_TYPE, REGIONS, NAV_STYLES, cleanNav, DEVICES, cleanHideOn, LIMITS, clamp, cellIn, CARDS, CARD_COLORS, cleanLang };
   })();
   // /shared:rules
+  // Pages with instances (#461), the same way.
+  // shared:instances
+  // Generated from ui/src/lib/instances.js by ui/scripts/build-shared.mjs: do not edit.
+  const { cleanInstances, instanceId, MAX_INSTANCES } = (() => {
+    const MAX_INSTANCES = 50; // per page: each one adds its widgets to what a browser gets when it connects
+    const ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
+    const instanceId = (name) =>
+      String(name ?? '')
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-z0-9]+/g, '-')
+        .slice(0, 40)
+        .replace(/^-+|-+$/g, '');
+    function cleanInstances(raw) {
+      const instances = [];
+      const dropped = [];
+      (Array.isArray(raw) ? raw : []).forEach((r, i) => {
+        const row = r && typeof r === 'object' ? r : {};
+        const text = (v) => (typeof v === 'string' || typeof v === 'number' ? String(v).trim().slice(0, 200) : '');
+        const given = text(row.id);
+        const id = given || instanceId(row.name);
+        if (!ID.test(id)) dropped.push(`row ${i + 1} has no valid id`);
+        else if (instances.some((o) => o.id === id)) dropped.push(`row ${i + 1} repeats the id ${id}`);
+        else if (instances.length >= MAX_INSTANCES) dropped.push(`row ${i + 1} is over the limit of ${MAX_INSTANCES}`);
+        else instances.push({ id, name: text(row.name) || id, prefix: text(row.prefix).replace(/\/+$/, '') });
+      });
+      return { instances, dropped };
+    }
+    return { cleanInstances, instanceId, MAX_INSTANCES };
+  })();
+  // /shared:instances
   // Tag field (#158) helper. One suggestion row: the tag name on the left, "type · quality" on the right.
   function tagRow(t) {
     const info = (t.type ? tr(t.type) + ' \u00b7 ' : '') + tr(t.quality);
@@ -965,7 +997,7 @@
     });
     return { others: others, winner: winner };
   }
-  window.TesseraEditor = { basePath: basePath, sharedPath: sharedPath, iconField: iconField, tagField: tagField, commonRows: commonRows, tr: tr, trDom: trDom, say: say, rules: { WIDGET_TYPE: WIDGET_TYPE, REGIONS: REGIONS, NAV_STYLES: NAV_STYLES, cleanNav: cleanNav, DEVICES: DEVICES, cleanHideOn: cleanHideOn, LIMITS: LIMITS, clamp: clamp, cellIn: cellIn, cleanLang: cleanLang }, equipment: { KINDS: KINDS, SYMBOLS: SYMBOLS, resolve: resolve }, schedule: { clean: clean, zoneOk: zoneOk, yearly: yearly } };
+  window.TesseraEditor = { basePath: basePath, sharedPath: sharedPath, iconField: iconField, tagField: tagField, commonRows: commonRows, tr: tr, trDom: trDom, say: say, rules: { WIDGET_TYPE: WIDGET_TYPE, REGIONS: REGIONS, NAV_STYLES: NAV_STYLES, cleanNav: cleanNav, DEVICES: DEVICES, cleanHideOn: cleanHideOn, LIMITS: LIMITS, clamp: clamp, cellIn: cellIn, cleanLang: cleanLang }, instances: { clean: cleanInstances, id: instanceId, max: MAX_INSTANCES }, equipment: { KINDS: KINDS, SYMBOLS: SYMBOLS, resolve: resolve }, schedule: { clean: clean, zoneOk: zoneOk, yearly: yearly } };
 
   RED.nodes.registerType('tessera-base', {
     category: 'config',
@@ -1057,9 +1089,62 @@
       replay: { value: false },
       uiIcon: { value: '' },
       roles: { value: '' },
+      instances: { value: [], validate: function (v) { return !cleanInstances(v).dropped.length; } },
     },
     label: function () { return this.title || 'Page'; },
-    oneditprepare: function () { iconField('node-config-input-uiIcon'); },
+    oneditprepare: function () {
+      iconField('node-config-input-uiIcon');
+      // #461: the machines that share the page
+      const $list = $('#node-config-input-instances-list');
+      const path = () => $('#node-config-input-path').val().trim().replace(/^\/+/, '');
+      const rows = () => $list.editableList('items').map(function () {
+        const v = (c) => $(this).find(c).val().trim();
+        return { id: v('.inst-id') || instanceId(v('.inst-name')), name: v('.inst-name'), prefix: v('.inst-prefix') };
+      }).get();
+      const check = () => {
+        const list = rows();
+        const twice = list.map((r) => r.id).find((id, i, all) => id && all.indexOf(id) !== i);
+        $('#node-page-instances-problem')
+          .text(list.length > MAX_INSTANCES ? tr('A page can have {n} instances at most.', { n: MAX_INSTANCES })
+            : twice ? tr('Two instances have the address {id}: give one of them another.', { id: twice }) : '')
+          .toggle(!!twice || list.length > MAX_INSTANCES);
+        const first = list.find((r) => r.id);
+        $('#node-page-instances-address').text(first ? tr('Address of the first one: {address}', { address: '#/' + path() + '/' + first.id }) : '');
+      };
+      $list.css('min-height', '60px').editableList({
+        sortable: true,
+        removable: true,
+        addButton: tr('instance'),
+        header: trDom($('<div style="display:flex; gap:6px; padding:4px 8px 4px 28px; font-size:11px; opacity:.7">')
+          .append('<span style="width:32%">name</span><span style="width:36%">tag prefix</span><span>address</span>')),
+        addItem: function (row, i, r) {
+          const wrap = $('<div style="display:flex; gap:6px; align-items:center">').appendTo(row);
+          const $name = $('<input type="text" class="inst-name" style="width:32%">').val(r.name || '').attr('placeholder', tr('Tank 1')).appendTo(wrap);
+          $('<input type="text" class="inst-prefix" style="width:36%">').val(r.prefix || '').attr('placeholder', 'RAS1/T101').appendTo(wrap);
+          const $id = $('<input type="text" class="inst-id" style="width:26%">').val(r.id || '').appendTo(wrap);
+          // the address comes from the name until the page is saved; after that a new name does not change it
+          const suggest = () => $id.attr('placeholder', instanceId($name.val()));
+          $id.on('change', () => $id.val(instanceId($id.val())));
+          suggest();
+          $name.on('input', suggest);
+          wrap.on('input change', 'input', check);
+        },
+        removeItem: check,
+        sort: check,
+      });
+      $list.editableList('height', 0).closest('.red-ui-editableList-container').css('height', 'auto');
+      (this.instances || []).forEach((r) => $list.editableList('addItem', r));
+      $('#node-config-input-path').on('input', check);
+      check();
+    },
+    oneditsave: function () {
+      // rows left empty are dropped
+      this.instances = $('#node-config-input-instances-list').editableList('items').map(function () {
+        const v = (c) => $(this).find(c).val().trim();
+        const id = v('.inst-id') || instanceId(v('.inst-name'));
+        return v('.inst-name') || v('.inst-prefix') || id ? { id: id, name: v('.inst-name') || id, prefix: v('.inst-prefix') } : null;
+      }).get();
+    },
   });
 
   RED.nodes.registerType('tessera-section', {
@@ -1367,6 +1452,11 @@
   <div class="form-row"><label for="node-config-input-uiIcon">Icon</label><input type="text" id="node-config-input-uiIcon" style="width:200px"></div>
   <div class="form-row"><label for="node-config-input-roles">Roles</label><input type="text" id="node-config-input-roles" placeholder="everyone (comma-separated: operator, admin)"></div>
   <div class="form-tips">With <b>Roles</b>, the page and its widgets reach only the users that have one of them, and with no user (no authentication) nobody sees it. Roles need authentication in front of the dashboard (see the <i>Users and roles</i> guide in the Tessera docs).</div>
+  <div class="form-row" style="margin-bottom:4px"><label style="width:auto">Instances (one page for many identical machines)</label></div>
+  <div class="form-row"><ol id="node-config-input-instances-list"></ol></div>
+  <div class="form-tips" id="node-page-instances-problem" style="display:none; margin-bottom:8px"></div>
+  <div class="form-tips" style="margin-bottom:8px">With instances, the dashboard has one page for each, with the same widgets. A tag that starts with <code>~/</code> takes the prefix of the instance: <code>~/Level</code> is <code>RAS1/T101/Level</code>. A message with <code>msg.instance</code> (the address, such as <code>tank-1</code>) reaches that one only, and without it all of them.</div>
+  <div class="form-row" id="node-page-instances-address" style="font-size:12px; opacity:.8"></div>
   <div class="form-tips">Region sizes are set by dragging in the layout editor (Tessera sidebar → Edit layout). <b>Process screen</b>: the first widget of the page (a synoptic, say) fills the whole area under the header, as in a SCADA; the others follow below it.</div>
 </script>
 
@@ -1601,7 +1691,7 @@
   // with its own: an editor tab opened before an upgrade keeps running the old
   // code until it is reloaded, and would otherwise ignore new fields silently.
   const { tr, trDom, say } = window.TesseraEditor;
-  const BRIDGE = 43;
+  const BRIDGE = 44;
   const WIDGETS = ['button', 'switch', 'slider', 'segmented', 'color', 'stat', 'gauge', 'chart', 'text', 'status', 'progress', 'dropdown', 'input', 'notification', 'audio', 'table', 'form', 'alarms', 'bar', 'pie', 'state-timeline', 'datetime', 'file-input', 'image', 'camera', 'embed', 'template', 'section', 'synoptic', 'equipment'].map((t) => 'tessera-' + t);
   // Extension packages (#69) register their own widget types with `tessera: true`
   // in the node definition. Their widget type is the node type, unprefixed.
@@ -2449,6 +2539,7 @@
         layout: p.layout || 'grid', regions: p.regions && typeof p.regions === 'object' ? JSON.parse(JSON.stringify(p.regions)) : {},
         fit: p.fit === true, fullWidth: p.fullWidth === true, replay: p.replay === true, uiIcon: p.icon || '',
         roles: Array.isArray(p.roles) ? p.roles.filter((r) => typeof r === 'string').join(', ') : '',
+        instances: window.TesseraEditor.instances.clean(p.instances).instances, // #461: a copy of a page keeps them
       };
     });
     RED.nodes.import(pages, { generateIds: false, reimport: true, markChanged: true, applyNodeDefaults: true });
@@ -3019,6 +3110,7 @@
       title: (page.title || 'Page') + ' (copy)', path: uniquePath(base, page.path),
       order: (Number(page.order) || 0) + 1, layout: page.layout || 'grid',
       regions: JSON.parse(JSON.stringify(page.regions || {})), fit: !!page.fit, fullWidth: !!page.fullWidth, replay: !!page.replay, uiIcon: page.uiIcon || '',
+      roles: page.roles || '', instances: JSON.parse(JSON.stringify(page.instances || [])),
     };
     RED.nodes.import([copy], { generateIds: false, reimport: true, markChanged: true, applyNodeDefaults: true });
     events.push({ t: 'add', nodes: [id], dirty: wasDirty });
@@ -3264,12 +3356,13 @@
       const $list = $('<div class="tessera-pages"></div>').appendTo($app);
       pages.forEach((page) => {
         const n = counts[page.id] || 0;
+        const inst = (page.instances || []).length;
         const $row = $('<div class="tessera-page"></div>').attr('data-id', page.id).appendTo($list);
         if (pages.length > 1) trDom($('<span class="tessera-grip" title="Drag to reorder"><i class="fa fa-bars"></i></span>')).appendTo($row);
         const $info = $('<div class="tessera-page-info"></div>').appendTo($row);
         $('<span class="tessera-page-title"></span>').text(page.title || tr('Page')).appendTo($info);
         const $meta = $('<span class="tessera-page-meta"></span>').appendTo($info);
-        $('<span class="tessera-page-where"></span>').text('/' + (page.path || '') + ' · ' + tr(n === 1 ? '{n} widget' : '{n} widgets', { n: n })).appendTo($meta);
+        $('<span class="tessera-page-where"></span>').text('/' + (page.path || '') + ' · ' + tr(n === 1 ? '{n} widget' : '{n} widgets', { n: n }) + (inst ? ' · ' + tr(inst === 1 ? '{n} instance' : '{n} instances', { n: inst }) : '')).appendTo($meta);
         if (!n) trDom($('<span class="tessera-badge">empty</span>')).appendTo($meta);
         if (paths[page.path] > 1) {
           trDom($('<span class="tessera-badge warn">same path</span>'))

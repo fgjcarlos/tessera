@@ -1,0 +1,245 @@
+// #461: one page for many identical machines, on a real Node-RED: the addresses, tags with `~/`, msg.instance in and out,
+// a deploy of only the page, the page dialog, and the builder, which shows the page once and keeps `~/` in the nodes.
+const { test, expect } = require('@playwright/test');
+const { openTesseraSidebar, deployFlows, flows, useFlow, watchErrors } = require('../helpers');
+
+const TANKS = [
+  { id: 'tank-1', name: 'Tank 1', prefix: 'PI/T101' },
+  { id: 'tank-2', name: 'Tank 2', prefix: 'PI/T102' },
+];
+const widget = (id, type, order, extra) => ({
+  id: `e2e_pi_${id}`,
+  type: `tessera-${type}`,
+  z: 'e2e_pi_tab',
+  name: '',
+  page: 'e2e_pi_page',
+  region: 'main',
+  order,
+  width: 3,
+  height: 1,
+  x: 600,
+  y: 60 + 40 * order,
+  wires: [],
+  ...extra,
+});
+const fixture = [
+  { id: 'e2e_pi_tab', type: 'tab', label: 'e2e page instances' },
+  { id: 'e2e_pi_base', type: 'tessera-base', title: 'Plant', path: 'tessera' },
+  { id: 'e2e_pi_home', type: 'tessera-page', base: 'e2e_pi_base', title: 'Home', path: 'home', order: 0 },
+  {
+    id: 'e2e_pi_page',
+    type: 'tessera-page',
+    base: 'e2e_pi_base',
+    title: 'Tanks',
+    path: 'tank',
+    order: 1,
+    layout: 'grid',
+    instances: TANKS,
+  },
+  {
+    id: 'e2e_pi_in',
+    type: 'http in',
+    z: 'e2e_pi_tab',
+    url: '/e2e/pi/:to',
+    method: 'post',
+    x: 100,
+    y: 40,
+    wires: [['e2e_pi_fn']],
+  },
+  {
+    id: 'e2e_pi_fn',
+    type: 'function',
+    z: 'e2e_pi_tab',
+    name: 'the body goes to the tags, the text or the screens',
+    func: "const i = ['tags', 'text', 'screens'].indexOf(msg.req.params.to);\nconst out = [null, null, null, { req: msg.req, res: msg.res, payload: 'ok' }];\nout[i] = { ...msg.req.body };\nreturn out;",
+    outputs: 4,
+    x: 300,
+    y: 40,
+    wires: [['e2e_pi_tags'], ['e2e_pi_text'], ['e2e_pi_screens'], ['e2e_pi_res']],
+  },
+  { id: 'e2e_pi_res', type: 'http response', z: 'e2e_pi_tab', x: 500, y: 20, wires: [] },
+  { id: 'e2e_pi_tags', type: 'tessera-tags', z: 'e2e_pi_tab', name: 'PI', x: 500, y: 40, wires: [] },
+  { id: 'e2e_pi_screens', type: 'tessera-screens', z: 'e2e_pi_tab', name: '', x: 500, y: 60, wires: [[]] },
+  widget('ox', 'stat', 1, { label: 'Oxygen', tag: '~/Oxygen' }),
+  widget('text', 'text', 2, { label: 'Order' }),
+  widget('go', 'button', 3, {
+    label: 'Feed',
+    topic: '~/Feed',
+    payload: 'go',
+    payloadType: 'str',
+    wires: [['e2e_pi_ans']],
+  }),
+  {
+    id: 'e2e_pi_ans',
+    type: 'function',
+    z: 'e2e_pi_tab',
+    name: 'answers with the same message',
+    func: 'delete msg._client;\nmsg.payload = `${msg.topic} ${msg.instance}`;\nreturn msg;',
+    outputs: 1,
+    x: 800,
+    y: 180,
+    wires: [['e2e_pi_text']],
+  },
+];
+const send = async (request, to, data) => expect((await request.post(`/e2e/pi/${to}`, { data })).ok()).toBe(true);
+const cell = (page, id, instance) => page.locator(`[data-cell="e2e_pi_${id}${instance ? `~${instance}` : ''}"]`);
+
+useFlow(test);
+test.beforeEach(({ request }) => deployFlows(request, fixture));
+
+test('each machine has its page and its address, its tags and its answers', async ({ page, context, request }) => {
+  const problems = [];
+  watchErrors(problems)(page, 'tank 1');
+  await send(request, 'tags', { payload: { 'T101/Oxygen': 7.1, 'T102/Oxygen': 8.2 } });
+  await page.goto('/tessera/#/tank/tank-1');
+  await expect(cell(page, 'ox', 'tank-1')).toContainText('7.1');
+  const nav = page.getByRole('navigation').first();
+  await expect(nav.getByText('Tank 1')).toBeVisible();
+  const other = await context.newPage();
+  await other.goto('/tessera/?screen=wall#/tank/tank-2');
+  await expect(cell(other, 'ox', 'tank-2')).toContainText('8.2');
+
+  // by wire: without msg.instance both, with it one
+  await send(request, 'text', { payload: 'for all' });
+  await expect(cell(page, 'text', 'tank-1')).toContainText('for all');
+  await expect(cell(other, 'text', 'tank-2')).toContainText('for all');
+  await send(request, 'text', { payload: 'for two', instance: 'tank-2' });
+  await expect(cell(other, 'text', 'tank-2')).toContainText('for two');
+  await expect(cell(page, 'text', 'tank-1')).toContainText('for all');
+
+  // an output, and its answer, in the page of the machine only
+  await cell(page, 'go', 'tank-1').getByRole('button').click();
+  await expect(cell(page, 'text', 'tank-1')).toContainText('PI/T101/Feed tank-1');
+  await expect(cell(other, 'text', 'tank-2')).toContainText('for two');
+
+  // the menu goes from one to the other
+  await nav.getByText('Tank 2').click();
+  await expect(page).toHaveURL(/#\/tank\/tank-2$/);
+  await expect(cell(page, 'ox', 'tank-2')).toContainText('8.2');
+
+  // the flow opens the page of a machine on a screen
+  await send(request, 'screens', { payload: { page: 'tank/tank-1' }, screen: 'wall' });
+  await expect(cell(other, 'ox', 'tank-1')).toContainText('7.1');
+
+  // a tablet left on the address the page had before it had instances
+  await page.goto('/tessera/#/home');
+  await page.goto('/tessera/#/tank');
+  await expect(cell(page, 'ox', 'tank-1')).toContainText('7.1');
+  await page.reload();
+  await expect(cell(page, 'ox', 'tank-1')).toContainText('7.1');
+  expect(problems).toEqual([]);
+});
+
+test('a deploy of only the page makes every instance again, and the ones that stay keep their state', async ({
+  page,
+  request,
+}) => {
+  await send(request, 'text', { payload: 'kept', instance: 'tank-2' });
+  await page.goto('/tessera/#/tank/tank-2');
+  await expect(cell(page, 'text', 'tank-2')).toContainText('kept');
+  await send(request, 'tags', { payload: { 'T103/Oxygen': 9.3, 'T201/Oxygen': 5.5 } });
+  const now = (await flows(request)).map((n) =>
+    n.id === 'e2e_pi_page'
+      ? {
+          ...n,
+          instances: [
+            { id: 'tank-2', name: 'Quarantine', prefix: 'PI/T201' },
+            { id: 'tank-3', name: 'Tank 3', prefix: 'PI/T103' },
+          ],
+        }
+      : n,
+  );
+  const res = await request.post('/flows', { data: now, headers: { 'Node-RED-Deployment-Type': 'nodes' } });
+  expect(res.ok()).toBe(true);
+  // the browser follows without a reload: the new name and prefix, the state it had
+  await expect(cell(page, 'ox', 'tank-2')).toContainText('5.5');
+  await expect(cell(page, 'text', 'tank-2')).toContainText('kept');
+  const nav = page.getByRole('navigation').first();
+  await expect(nav.getByText('Quarantine')).toBeVisible();
+  await expect(nav.getByText('Tank 1')).toHaveCount(0);
+  await nav.getByText('Tank 3').click();
+  await expect(cell(page, 'ox', 'tank-3')).toContainText('9.3');
+});
+
+test('the page dialog: a row takes its address from the name, two equal ones are said, and a new name keeps it', async ({
+  page,
+}) => {
+  await openTesseraSidebar(page);
+  await expect(page.locator('.tessera-page[data-id="e2e_pi_page"]')).toContainText('/tank · 3 widgets · 2 instances');
+  const open = async () => {
+    await expect(page.locator('.red-ui-tray')).toHaveCount(0);
+    await page.evaluate(() => RED.editor.editConfig('', 'tessera-page', 'e2e_pi_page'));
+    await expect(page.locator('#node-config-input-instances-list .inst-name').first()).toBeVisible();
+  };
+  const saved = () => page.evaluate(() => RED.nodes.node('e2e_pi_page').instances);
+  await open();
+  const row = (i) => page.locator('#node-config-input-instances-list > li').nth(i);
+  await expect(row(0).locator('.inst-id')).toHaveValue('tank-1');
+  await expect(page.locator('#node-page-instances-address')).toContainText('#/tank/tank-1');
+  await row(0).locator('.inst-name').fill('Old tank');
+  await page
+    .locator('.red-ui-editableList:has(#node-config-input-instances-list)')
+    .getByText('instance', { exact: true })
+    .click();
+  const problem = page.locator('#node-page-instances-problem');
+  await row(2).locator('.inst-name').fill('Tank 2');
+  await expect(problem).toContainText('Two instances have the address tank-2');
+  await row(2).locator('.inst-name').fill('Tank nº 3');
+  await expect(row(2).locator('.inst-id')).toHaveAttribute('placeholder', 'tank-n-3');
+  await expect(problem).toBeHidden();
+  await row(2).locator('.inst-prefix').fill('PI/T103');
+  await page.locator('#node-config-dialog-ok').click();
+  expect(await saved()).toEqual([
+    { id: 'tank-1', name: 'Old tank', prefix: 'PI/T101' },
+    TANKS[1],
+    { id: 'tank-n-3', name: 'Tank nº 3', prefix: 'PI/T103' },
+  ]);
+});
+
+test('the sidebar copies a page with its instances', async ({ page }) => {
+  await openTesseraSidebar(page);
+  await page.locator('.tessera-page[data-id="e2e_pi_page"] button[title="Page actions"]').click();
+  await page.getByText('Duplicate', { exact: true }).click();
+  await expect(page.locator('.tessera-page', { hasText: '/tank-copy · 3 widgets · 2 instances' })).toBeVisible();
+});
+
+test('the builder shows the page once with the values of the first instance, and `~/` stays in the nodes', async ({
+  page: editor,
+  context,
+  request,
+}) => {
+  test.setTimeout(60_000);
+  const problems = [];
+  await send(request, 'tags', { payload: { 'T101/Oxygen': 7.1, 'T102/Oxygen': 8.2 } });
+  await openTesseraSidebar(editor);
+  const [builder] = await Promise.all([
+    context.waitForEvent('page'),
+    editor.locator('.tessera-page[data-id="e2e_pi_page"]').getByRole('button', { name: 'Edit layout' }).click(),
+  ]);
+  watchErrors(problems)(builder, 'builder');
+  await expect(builder.getByText('No changes')).toBeVisible();
+  await expect(builder.locator('[data-cell]')).toHaveCount(3);
+  await expect(cell(builder, 'ox')).toContainText('7.1');
+  await send(request, 'tags', { payload: { 'T101/Oxygen': 6.4, 'T102/Oxygen': 1.1 } });
+  await expect(cell(builder, 'ox')).toContainText('6.4');
+
+  await cell(builder, 'ox').click();
+  const inspector = builder.getByRole('complementary', { name: 'Properties' });
+  await expect(inspector.getByLabel('Tag', { exact: true })).toHaveValue('~/Oxygen');
+  await inspector.getByLabel('Label', { exact: true }).fill('O2');
+  await builder.getByRole('button', { name: 'Apply & deploy' }).click();
+  await expect
+    .poll(async () => (await flows(request)).find((n) => n.id === 'e2e_pi_ox').label, { timeout: 15_000 })
+    .toBe('O2');
+  const now = await flows(request);
+  expect(now.find((n) => n.id === 'e2e_pi_ox').tag).toBe('~/Oxygen');
+  expect(now.find((n) => n.id === 'e2e_pi_page').instances).toEqual(TANKS);
+  await expect(builder.locator('[data-cell]')).toHaveCount(3);
+
+  // both machines have the change
+  const viewer = await context.newPage();
+  await viewer.goto('/tessera/#/tank/tank-2');
+  await expect(cell(viewer, 'ox', 'tank-2')).toContainText('O2');
+  await expect(cell(viewer, 'ox', 'tank-2')).toContainText('1.1');
+  expect(problems).toEqual([]);
+});

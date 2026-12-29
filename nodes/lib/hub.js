@@ -27,6 +27,7 @@ const symbols = require('./symbols');
 const templatePacks = require('./template-packs');
 const access = require('./access'); // #84: users and roles
 const { createScreens } = require('./screens'); // #454: which screens are open
+const { instanceKey, configFor } = require('./instances'); // #461: a page for many identical machines
 // #342: how long a base closed by a redeploy keeps serving its path while Node-RED starts the flows again.
 // shortcut: fixed 10 s, a flow that takes longer to start shows 404s in between; raise it or wait for flows:started if seen
 const REDEPLOY_GRACE_MS = 10_000;
@@ -241,6 +242,9 @@ function init(RED) {
     owned: new Map(),
     pageBases: new Map(), // page id -> its tessera-base id (kept out of `pages`: that is what init sends)
     pages: new Map(), // id -> { id, title, path, order }
+    // #461: page node id -> { page, instances }, of the pages with instances. `pages` has one entry per instance (id
+    // `<node id>~<instance>`), and `widgets` one per widget and instance.
+    instanced: new Map(),
     widgets: new Map(), // id -> { node, def, state }
     notifiers: new Map(), // id -> notification node handler (no page, not in init)
     extensions: new Map(), // type -> { type, dir, file, version, catalog, serve }: extension packages (#69)
@@ -316,6 +320,29 @@ function init(RED) {
       const gone = [...hub.lingering.values()].map((l) => l.e).filter((e) => e.app.path === p);
       return gone.sort((a, b) => hub.appSeq.get(a.node.id) - hub.appSeq.get(b.node.id))[0];
     },
+    // Register a page (tessera-page). With `instances` it is one page each: the name is the title, and the address is
+    // `<path>/<instance id>`. `of` is the page node, for a link to the page from a diagram.
+    addPage(page, base, instances = []) {
+      hub.pageBases.set(page.id, base);
+      if (instances.length) hub.instanced.set(page.id, { page, instances });
+      else hub.pages.set(page.id, page);
+      for (const i of instances) {
+        const id = instanceKey(page.id, i.id);
+        hub.pageBases.set(id, base);
+        hub.pages.set(id, { ...page, id, title: i.name, path: `${page.path}/${i.id}`, instance: i.id, of: page.id });
+      }
+      hub.scheduleInit();
+    },
+    dropPage(id) {
+      for (const i of hub.instanced.get(id)?.instances ?? []) {
+        hub.pages.delete(instanceKey(id, i.id));
+        hub.pageBases.delete(instanceKey(id, i.id));
+      }
+      hub.instanced.delete(id);
+      hub.pages.delete(id);
+      hub.pageBases.delete(id);
+      hub.scheduleInit();
+    },
     // The dashboard (its path) a page is shown in: that of its base; a page with none, or whose base is gone, goes
     // to the first dashboard (as when there was one).
     dashOfPage(pageId) {
@@ -347,20 +374,46 @@ function init(RED) {
       return {
         t: 'init',
         app: hub.owned.get(dash)?.app ?? hub.app,
-        pages: hub.pagesOf(dash).filter((p) => !hidden || !hidden.has(p.id)),
+        pages: hub
+          .pagesOf(dash)
+          .filter((p) => !hidden || !hidden.has(p.id))
+          .flatMap((p) => (paged ? p : hub.pageOnce(p))),
         widgets: [...hub.widgets.values()]
           .filter((w) => hub.dashOfWidget(w) === dash && (!hidden || !hidden.has(w.def.page)))
-          .map((w) => (paged && w.def.page !== pageId ? { ...w.def } : { ...w.def, state: w.state })),
+          .filter((w) => paged || !w.instance || w.sample)
+          .map((w) => {
+            if (paged) return w.def.page !== pageId ? { ...w.def } : { ...w.def, state: w.state };
+            return { ...w.def, ...(w.instance && { id: w.node.id, page: w.config.page }), state: w.state };
+          }),
         ext: extSnapshot(hub.extensions),
         hb: hub.hb,
         ...(entry && { server: { entry } }),
         ...(paged && { page: pageId }),
       };
     },
-    // The page a route shows: the same rule as the client (App.svelte): its path, else the first by order. null: no pages.
+    // #461: a socket without `page` is the builder, which edits the page as the node has it: a page with instances is
+    // there once, with the ids of its nodes and the values of the first instance (`w.sample`).
+    pageOnce(p) {
+      if (!p.instance) return [p];
+      const { page, instances } = hub.instanced.get(p.of);
+      return p.instance === instances[0].id ? [{ ...page, instances }] : [];
+    },
+    // What such a socket gets of a message about a widget: `data` (the message as JSON) for any other widget, null for
+    // the instances it does not show.
+    framed(ws, obj, data) {
+      const w = ws.paged ? null : hub.widgets.get(obj.id);
+      if (!w?.instance) return data;
+      return w.sample ? JSON.stringify({ ...obj, id: w.node.id }) : null;
+    },
+    // The page a route shows: the same rule as the client (store.svelte.js): its path, else the first instance of the
+    // page with that path (#461), else the first by order. null: no pages.
     pageOf(route, dash = hub.first()?.app.path, view) {
       const pages = hub.pagesOf(dash).filter((p) => !view || hub.seesPage(view, p.id));
-      return (pages.find((p) => p.path === route) ?? pages[0])?.id ?? null;
+      const page =
+        pages.find((p) => p.path === route) ??
+        pages.find((p) => p.instance && p.path === `${route}/${p.instance}`) ??
+        pages[0];
+      return page?.id ?? null;
     },
     pagesOf: (dash) =>
       [...hub.pages.values()].filter((p) => hub.dashOfPage(p.id) === dash).sort((a, b) => a.order - b.order),
@@ -452,13 +505,16 @@ function init(RED) {
     },
     send(clientId, obj) {
       const ws = hub.clients.get(clientId);
-      if (ws && ws.readyState === 1 && hub.sameDash(ws, obj.id) && hub.seesWidget(ws, obj.id))
-        ws.send(JSON.stringify(obj));
+      if (!ws || ws.readyState !== 1 || !hub.sameDash(ws, obj.id) || !hub.seesWidget(ws, obj.id)) return;
+      const data = hub.framed(ws, obj, JSON.stringify(obj));
+      if (data) ws.send(data);
     },
     broadcast(obj, exceptId) {
       const data = JSON.stringify(obj);
       for (const [id, ws] of hub.clients) {
-        if (id !== exceptId && ws.readyState === 1 && hub.reaches(ws, obj)) ws.send(data);
+        if (id === exceptId || ws.readyState !== 1 || !hub.reaches(ws, obj)) continue;
+        const mine = hub.framed(ws, obj, data);
+        if (mine) ws.send(mine);
       }
     },
     // Set a tag. Only a changed value or quality is processed; a changed value goes to the bound widgets like a wire would.
@@ -532,7 +588,7 @@ function init(RED) {
         }
       }
       w.def.props.quality = quality; // like msg.ui: a browser opened later gets it in init
-      hub.broadcast({ t: 'props', id: w.node.id, props: { quality } });
+      hub.broadcast({ t: 'props', id: w.def.id, props: { quality } });
     },
     // Mark the tags owned by the node named `owner` that were not seen for `ms` as stale. Returns the ms until the next one would be, or null.
     // Ownership, not a name prefix: the node `plant` must not touch the tags of the node `plant/PLC1`.
@@ -612,7 +668,7 @@ function init(RED) {
       clearTimeout(w.flushTimer);
       w.flushTimer = null;
       if (w.coalesceFlush) hub.deliverStat(null, w, w.coalesceFlush(), w.state);
-      else hub.broadcast({ t: 'state', id: w.node.id, state: w.state });
+      else hub.broadcast({ t: 'state', id: w.def.id, state: w.state });
     },
     // Before an `init` snapshot: send every pending burst, so a client that is not in `hub.clients` yet gets those
     // samples in its `init` only, never again in a flush (#203 §Decision.6). `snapshot()` itself stays side-effect
@@ -625,8 +681,12 @@ function init(RED) {
     // props, notify…) keeps its own path. DELETE with the v1 clients; see the owner addendum on the card.
     deliverStat(msg, w, sample, state) {
       const data = JSON.stringify(sample);
-      const legacy = JSON.stringify({ t: 'state', id: w.node.id, state });
-      const send = (ws) => ws.readyState === 1 && ws.send(ws.v2 ? data : legacy);
+      const old = { t: 'state', id: w.def.id, state };
+      const legacy = JSON.stringify(old);
+      const send = (ws) => {
+        const mine = ws.readyState === 1 && (ws.v2 ? hub.framed(ws, sample, data) : hub.framed(ws, old, legacy));
+        if (mine) ws.send(mine);
+      };
       const everyone = (ws) => hub.reaches(ws, sample) && send(ws);
       const cid = msg && msg._client && msg._client.id;
       if (cid) {
@@ -758,7 +818,8 @@ function init(RED) {
         }
         return;
       }
-      const w = hub.widgets.get(m.id);
+      let w = hub.widgets.get(m.id);
+      if (!w && !ws.paged) w = [...hub.widgets.values()].find((x) => x.sample && x.node.id === m.id); // #461: see framed
       // #186 its dashboard, #84 a page its user may see: an event for anything else is dropped here, not only hidden in the browser
       if (w && w.onEvent && hub.dashOfWidget(w) === hub.dashOfClient(ws) && hub.seesPage(ws, w.def.page)) {
         try {
@@ -1001,7 +1062,7 @@ function init(RED) {
     RED.httpNode.get(
       `/${p}/synoptic/:id.json`,
       own(async (req, res) => {
-        const w = /^[A-Za-z0-9_-]{1,64}$/.test(req.params.id) ? hub.widgets.get(req.params.id) : null;
+        const w = /^[A-Za-z0-9_~-]{1,128}$/.test(req.params.id) ? hub.widgets.get(req.params.id) : null;
         if (!w || !w.synoptic || hub.dashOfWidget(w) !== p) return res.sendStatus(404); // another dashboard's diagram
         // #84: the diagram of a page with roles is for those users only (Node-RED already ran httpNodeAuth on this request);
         // a hidden one answers like an unknown id, and nothing of it may sit in a shared cache
@@ -1196,13 +1257,101 @@ function init(RED) {
         node.status({ fill: 'red', shape: 'ring', text: 'no page' });
         return;
       }
+      // #461: on a page with instances the node has one widget per instance, each with its config, state and tags
+      const instances = hub.instanced.get(config.page)?.instances ?? [null];
+      let fanOut = null; // while one message goes to every instance: { passed } (see w.pass)
+      // tags() runs in build, before any widget is registered: if it throws, nothing is left behind
+      const all = instances.map((i) =>
+        build(node, i ? configFor({ ...config, id: node.id }, i) : config, i, () => fanOut),
+      );
+      for (const w of all) w.siblings = all;
+      if (instances[0]) {
+        all[0].sample = true; // the one the builder shows (hub.framed)
+        forgetGone(node, instances);
+      }
+      for (const w of all) start(w);
+
+      node.on('input', (msg, send, done) => {
+        try {
+          deliver(msg);
+          done();
+        } catch (err) {
+          done(err);
+        }
+      });
+      // `msg.instance` picks one instance; without it, all of them get the message
+      function deliver(msg) {
+        if (!instances[0]) return all[0].receive(msg);
+        if (msg.instance !== undefined && msg.instance !== null) {
+          const w = all.find((x) => x.instance === String(msg.instance));
+          if (w) return w.receive(msg);
+          const known = instances.map((i) => i.id);
+          throw new Error(
+            `${type}: the page has no instance "${String(msg.instance).slice(0, 80)}" (it has ${known.slice(0, 5).join(', ')}${known.length > 5 ? '…' : ''})`,
+          );
+        }
+        // one copy each, made before any widget can change or keep the message
+        const copies = all.map((_, i) => (i ? RED.util.cloneMessage(msg) : msg));
+        let failed;
+        fanOut = { passed: false };
+        try {
+          all.forEach((w, i) => {
+            try {
+              w.receive(copies[i]);
+            } catch (err) {
+              failed ??= err; // the other instances still get it
+            }
+          });
+        } finally {
+          fanOut = null;
+        }
+        if (failed) throw failed;
+      }
+
+      node.on('close', (removed, done) => {
+        const late = []; // the writes to wait for
+        for (const w of all) {
+          clearTimeout(w.flushTimer); // a pending coalesced feed must not fire for a closed widget
+          hub.widgets.delete(w.def.id);
+          for (const tag of w.boundTags) {
+            const bound = hub.tagBindings.get(tag);
+            bound.delete(w);
+            if (!bound.size) hub.tagBindings.delete(tag);
+          }
+          // #83: the state of a write still inside its throttle window must not be lost, except for a deleted node (#230):
+          // Node-RED clears its context after this, and a late write would bring it back.
+          if (w.persistTimer && !(removed && deleted(RED, node))) late.push(w);
+          else clearTimeout(w.persistTimer);
+          if (!late.includes(w)) w.persistTimer = null;
+        }
+        hub.scheduleInit();
+        // `done` can be missing (an odd harness): a write is then fire-and-forget
+        let left = late.length;
+        if (!left) return done?.();
+        for (const w of late) w.writeState(done && ((err) => --left || done(err)));
+      });
+    }
+
+    // The stored state of an instance that is no longer in the page goes, as the one of a deleted node does.
+    function forgetGone(node, instances) {
+      const ctx = typeof node.context === 'function' ? node.context() : null;
+      if (typeof ctx?.keys !== 'function') return;
+      try {
+        for (const k of ctx.keys())
+          if (k.startsWith('state~') && !instances.some((i) => k === `state~${i.id}`)) ctx.set(k, undefined);
+      } catch {} // a store that only answers with a callback: what is left does no harm
+    }
+
+    // One widget of a node: the only one, or the one of `inst` (#461). Not registered yet: see start.
+    function build(node, config, inst, fan) {
       const w = {
         node,
         config,
+        ...(inst && { instance: inst.id }),
         def: {
-          id: node.id,
+          id: inst ? config.id : node.id,
           type: ext ? type : type.replace(/^tessera-/, ''),
-          page: config.page,
+          page: inst ? instanceKey(config.page, inst.id) : config.page,
           order: Number(config.order) || 0,
           // in the dashboard's grid units: up to 48 columns (#148); the browser keeps it inside the grid
           width: clamp(Number(config.width) || 3, LIMITS.width),
@@ -1233,20 +1382,22 @@ function init(RED) {
           : config.persist === 'no'
             ? false
             : hub.appOfPage(config.page)?.persistDefault !== false);
+      const stateKey = inst ? `state~${inst.id}` : 'state';
       if (persist) {
-        const saved = ctx.get('state');
+        const saved = ctx.get(stateKey);
         const state = restorable(saved, w.state); // #230: anything else (corrupt) is ignored
         if (state !== undefined) w.state = spec.restore ? spec.restore(state) : state;
         else if (saved !== undefined && saved !== null)
-          RED.log.warn(`[tessera] ${type} ${node.id}: the stored state is not valid, starting without it`);
+          RED.log.warn(`[tessera] ${type} ${w.def.id}: the stored state is not valid, starting without it`);
       }
 
       // #83: a trailing write, so continuous updates cost one context write per window.
       const writeState = (done) => {
         clearTimeout(w.persistTimer);
         w.persistTimer = null;
-        ctx.set('state', w.state, done);
+        ctx.set(stateKey, w.state, done);
       };
+      w.writeState = writeState;
       const persistSoon = () => {
         if (w.persistTimer) return;
         w.persistTimer = setTimeout(() => writeState(), PERSIST_MS);
@@ -1261,10 +1412,23 @@ function init(RED) {
         if (!perClient && persist) persistSoon(); // #83
         if (!perClient) w.stateSet = true; // #230: `receive` has nothing left to write
         if (w.fromTag) return hub.coalesce(w); // fed from the tag table (never per client)
-        hub.deliver(msg, { t: 'state', id: node.id, state });
+        hub.deliver(msg, { t: 'state', id: w.def.id, state });
       };
       w.emit = (payload, clientId, extra) => {
-        node.send({ payload, topic: config.topic || undefined, _client: hub.clientRef(clientId), ...extra });
+        node.send({
+          payload,
+          topic: config.topic || undefined,
+          ...(inst && { instance: inst.id }),
+          _client: hub.clientRef(clientId),
+          ...extra,
+        });
+      };
+      // `passthru`: the message as it came. One that goes to every instance leaves the node once, not once per instance.
+      w.pass = (msg) => {
+        const turn = fan();
+        if (turn?.passed) return;
+        if (turn) turn.passed = true;
+        node.send(inst && !turn ? { ...msg, instance: inst.id } : msg);
       };
       // #250 (design note on #90): one generic `export` handler for every built-in widget whose props declare
       // `exportable` — the prop is the opt-in, no new spec field. The payload is built here, never trusted
@@ -1284,8 +1448,7 @@ function init(RED) {
         };
       }
 
-      // tags() runs before the widget is registered: if it throws, nothing is left behind
-      let names = [];
+      let names = []; // the tags the widget follows
       if (spec.input && typeof spec.tags === 'function') {
         const list = spec.tags(config);
         names = [
@@ -1294,17 +1457,14 @@ function init(RED) {
         w.multiTag = true;
         w.onQuality = spec.quality || (() => {});
       } else if (spec.input && typeof config.tag === 'string') names = [config.tag.trim()];
-      names = names.filter(Boolean);
-      hub.widgets.set(node.id, w);
-      hub.scheduleInit();
-      if (spec.setup) spec.setup(w); // before any tag value is fed: the widget's own per-node data, status, timers
+      w.boundTags = names.filter(Boolean);
 
       // a message from a wire or from the tag table
       w.receive = (msg) => {
         if (msg.ui && typeof msg.ui === 'object') {
           const ui = spec.cleanUi ? spec.cleanUi(msg.ui, msg, w) : msg.ui; // #338: cleaned before it is stored or sent
           if (!(msg._client && msg._client.id)) Object.assign(w.def.props, ui); // per-client msgs aren't persisted
-          if (!spec.cleanUi || Object.keys(ui).length) hub.deliver(msg, { t: 'props', id: node.id, props: ui });
+          if (!spec.cleanUi || Object.keys(ui).length) hub.deliver(msg, { t: 'props', id: w.def.id, props: ui });
         }
         if (spec.message) spec.message(msg, w); // widget-specific msg properties (msg.options…)
         if (!spec.input || !Object.prototype.hasOwnProperty.call(msg, 'payload')) return; // #230: no data, nothing to write
@@ -1314,19 +1474,18 @@ function init(RED) {
         if (persist && !w.stateSet && !(msg._client && msg._client.id)) persistSoon();
       };
 
-      node.on('input', (msg, send, done) => {
-        try {
-          w.receive(msg);
-          done();
-        } catch (err) {
-          done(err);
-        }
-      });
+      return w;
+    }
+
+    function start(w) {
+      hub.widgets.set(w.def.id, w);
+      hub.scheduleInit();
+      if (spec.setup) spec.setup(w); // before any tag value is fed: the widget's own per-node data, status, timers
 
       // Optional tags (#158): the hub feeds the widget their values, now if a tag already has one (e.g. after a deploy).
       // `tags(config)` (a list, deduplicated) replaces the single `config.tag` and moves the quality to spec.quality per tag.
       // A widget without input() (button, section) ignores payload, so a `tag` there (hand-edited flow) is ignored too.
-      for (const tag of names) {
+      for (const tag of w.boundTags) {
         if (!hub.tagBindings.has(tag)) hub.tagBindings.set(tag, new Set());
         hub.tagBindings.get(tag).add(w);
         const known = hub.tags.get(tag);
@@ -1336,24 +1495,6 @@ function init(RED) {
           if (hub.shown(known)) hub.show(w, hub.shown(known), tag);
         }
       }
-
-      node.on('close', (removed, done) => {
-        clearTimeout(w.flushTimer); // a pending coalesced feed must not fire for a closed widget
-        hub.widgets.delete(node.id);
-        for (const tag of names) {
-          const bound = hub.tagBindings.get(tag);
-          bound.delete(w);
-          if (!bound.size) hub.tagBindings.delete(tag);
-        }
-        hub.scheduleInit();
-        // #83: the state of a write still inside its throttle window must not be lost, except for a deleted node (#230):
-        // Node-RED clears its context after this, and a late write would bring it back. `done` can be missing (an odd
-        // harness): the write is then fire-and-forget.
-        if (w.persistTimer && !(removed && deleted(RED, node))) return writeState(done);
-        clearTimeout(w.persistTimer);
-        w.persistTimer = null;
-        if (done) done();
-      });
     }
     RED.nodes.registerType(type, Widget);
     registered.add(type);

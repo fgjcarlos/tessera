@@ -31,7 +31,9 @@ function fakeRED() {
         EventEmitter.call(node);
         for (const k of ['on', 'emit', 'once', 'removeAllListeners', 'listeners']) node[k] = EventEmitter.prototype[k];
         node.id = config.id;
-        node.send = () => {};
+        node.sent = [];
+        node.send = (m) => node.sent.push(m);
+        if (config.store) node.context = () => config.store; // a context store, for the tests of the kept state
         node.status = () => {};
         node.warn = () => {};
         node.error = (e) => {

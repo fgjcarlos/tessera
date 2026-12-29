@@ -1,6 +1,8 @@
 'use strict';
 // Panel doctor (#305, odd/tasks/panel-doctor.md D4/D5): the runtime checks behind GET /tessera/doctor. Pure over the hub.
 
+const { nodeOf } = require('./instances'); // #461: the editor opens nodes, not their instances
+
 const SLOW_MS = 250; // p95 repaint lag above this is slow (D5)
 const LAG_MAX = 60000;
 const ENTRY_MAX = 200;
@@ -15,7 +17,13 @@ function validDiag(m) {
 /** The findings of every dashboard, sorted by dashboard, check, then message. `entry`: the build `dist/` serves (undefined: unknown). */
 function findings(hub, entry) {
   const out = [];
-  const add = (f) => out.push({ dashboard: null, widget: null, page: null, tag: null, browser: null, ...f });
+  const seen = new Set(); // every instance of a page (#461) finds the same about a tag they share: once is enough
+  const add = (f) => {
+    const found = { dashboard: null, widget: null, page: null, tag: null, browser: null, ...f };
+    const key = JSON.stringify(found);
+    if (!seen.has(key)) out.push(found);
+    seen.add(key);
+  };
   for (const [name, widgets] of hub.tagBindings) {
     const tag = hub.tags.get(name);
     if (tag && tag.seen && !tag.stale) continue; // the staleness rule of health.js
@@ -24,8 +32,8 @@ function findings(hub, entry) {
       add({
         check: 'tag-stale',
         dashboard: hub.dashOfWidget(w) ?? null,
-        widget: w.def.id,
-        page: w.def.page,
+        widget: nodeOf(w.def.id),
+        page: nodeOf(w.def.page),
         tag: name,
         message: never ? `Tag "${name}" has never received a value.` : `Tag "${name}" is stale: it stopped updating.`,
         fix: never
@@ -38,7 +46,7 @@ function findings(hub, entry) {
     if (!chart && w.def.type !== 'state-timeline') continue;
     const n = w.state && Array.isArray(w.state.points) ? w.state.points.length : 0;
     if (n === 0 || n < (chart ? w.def.props.maxPoints : w.def.props.maxChanges)) continue;
-    const at = { dashboard: hub.dashOfWidget(w) ?? null, widget: w.def.id, page: w.def.page };
+    const at = { dashboard: hub.dashOfWidget(w) ?? null, widget: nodeOf(w.def.id), page: nodeOf(w.def.page) };
     if (chart)
       add({
         check: 'chart-full',
@@ -57,7 +65,7 @@ function findings(hub, entry) {
   for (const [id, ws] of hub.clients) {
     const d = ws.diag;
     if (!d) continue;
-    const at = { dashboard: ws.path ?? null, page: ws.page ?? null, browser: id };
+    const at = { dashboard: ws.path ?? null, page: ws.page ? nodeOf(ws.page) : null, browser: id };
     if (d.lag > SLOW_MS)
       add({
         check: 'slow-repaint',

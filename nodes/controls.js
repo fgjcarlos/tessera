@@ -54,7 +54,7 @@ module.exports = function (RED) {
     initial: () => ({ value: false }),
     input(msg, w) {
       w.setState({ value: toBool(msg.payload) }, msg);
-      if (w.config.passthru) w.node.send(msg);
+      if (w.config.passthru) w.pass(msg);
     },
     event(ev, value, w, clientId) {
       if (ev !== 'change') return;
@@ -79,7 +79,7 @@ module.exports = function (RED) {
       const v = reading(msg.payload);
       if (v === null) return; // a missing reading changes nothing and is not passed through
       w.setState({ value: v }, msg);
-      if (w.config.passthru) w.node.send(msg);
+      if (w.config.passthru) w.pass(msg);
     },
     event(ev, value, w, clientId) {
       if (ev !== 'change') return;
@@ -101,13 +101,13 @@ module.exports = function (RED) {
       if (!Array.isArray(msg.options)) return;
       const options = normalizeOptions(msg.options);
       if (!(msg._client && msg._client.id)) w.def.props.options = options;
-      hub.deliver(msg, { t: 'props', id: w.node.id, props: { options } });
+      hub.deliver(msg, { t: 'props', id: w.def.id, props: { options } });
     },
     input(msg, w) {
       const opt = w.def.props.options.find((o) => sameValue(o.value, msg.payload));
       const v = msg.payload === null || msg.payload === '' ? null : opt ? opt.value : msg.payload;
       w.setState({ value: v }, msg);
-      if (w.config.passthru) w.node.send(msg);
+      if (w.config.passthru) w.pass(msg);
     },
     event(ev, value, w, clientId) {
       if (ev !== 'change') return;
@@ -131,7 +131,7 @@ module.exports = function (RED) {
       const v = hexColor(msg.payload);
       if (v === null) return; // not a colour: the value stays and nothing is passed through
       w.setState({ value: v }, msg);
-      if (w.config.passthru) w.node.send(msg);
+      if (w.config.passthru) w.pass(msg);
     },
     event(ev, value, w, clientId) {
       if (ev !== 'change') return;

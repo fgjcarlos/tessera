@@ -59,6 +59,7 @@ export default defineConfig({
             { label: 'Migrate from Dashboard 2', slug: 'guides/migrate-from-dashboard-2' },
             { label: 'Convert a Dashboard flow', slug: 'guides/convert-dashboard-flow' },
             { label: 'Tags', slug: 'guides/tags' },
+            { label: 'Identical machines', slug: 'guides/identical-machines' },
             { label: 'Alarm rules', slug: 'guides/alarm-rules' },
             { label: 'Tag history', slug: 'guides/tag-history' },
             { label: 'Schedule', slug: 'guides/schedule' },

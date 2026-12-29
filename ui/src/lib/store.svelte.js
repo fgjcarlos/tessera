@@ -173,7 +173,7 @@ export function dispatch(m) {
       // free the series of charts that are gone, except previews still mounted (`sample:<id>`, `new-*`)
       for (const id of series.keys()) if (!widgets[id] && !listeners.get(id)?.size) dropSeries(id);
       ui.widgets = widgets;
-      if (!ui.pages.some((p) => p.path === ui.route)) ui.route = ui.pages[0]?.path ?? '';
+      ui.route = pathOf(ui.route) ?? ui.pages[0]?.path ?? '';
       switchPage(); // the page shown may not be the one this init is for
       break;
     }
@@ -305,8 +305,13 @@ export function emit(id, event, value) {
 }
 
 // ------------------------------------------------------------- routing
+/** The page of an address: the one with that path, else (#461) the first instance of the page that has it. */
+const pathOf = (r) =>
+  (ui.pages.find((p) => p.path === r) ?? ui.pages.find((p) => p.instance && p.path === `${r}/${p.instance}`))?.path;
+
 function readHash() {
-  ui.route = decodeURIComponent(location.hash.replace(/^#\/?/, '')) || ui.pages[0]?.path || '';
+  const r = decodeURIComponent(location.hash.replace(/^#\/?/, ''));
+  ui.route = pathOf(r) ?? (r || ui.pages[0]?.path || '');
   switchPage();
 }
 
