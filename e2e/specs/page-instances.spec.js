@@ -396,9 +396,12 @@ test('the Node-RED dialog lists the tags of the first machine first, as `~/`', a
   await page.evaluate(() => RED.editor.edit(RED.nodes.node('e2e_pi_ox')));
   const tag = page.locator('#node-input-tag');
   await expect(tag).toHaveValue('~/Oxygen');
-  await tag.click();
   const options = page.locator('.red-ui-autoComplete-container [role=option]');
-  await expect(options.first()).toContainText('~/');
+  // the list closes when the dialog scrolls, and the click scrolls it to the field: open it again if that came late
+  await expect(async () => {
+    await tag.click();
+    await expect(options.first()).toContainText('~/', { timeout: 1000 });
+  }).toPass();
   await expect(options.filter({ hasText: 'PI/T102/Oxygen' })).toHaveCount(1);
   await tag.fill('~/oxy');
   await expect(options).toHaveCount(1);
@@ -434,6 +437,8 @@ test('the alarm list of each machine has only its alarms, and Ack all does not t
 }) => {
   const problems = [];
   watchErrors(problems)(page, 'tank 1');
+  // tags left without a source by an earlier deploy would raise a "no data" alarm when the rules start
+  await send(request, 'tags', { payload: { 'T101/Oxygen': 9, 'T102/Oxygen': 9 } });
   await deployFlows(request, [
     ...fixture.map((n) =>
       n.id === 'e2e_pi_page' ? { ...n, instances: [...TANKS, { id: 'tank-3', name: 'Tank 3', prefix: 'PI/T103' }] } : n,
