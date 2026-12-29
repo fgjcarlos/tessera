@@ -1955,13 +1955,42 @@ test('S3 tab: path is the slug of the name, deduped with -2, -3 in source order'
   );
 });
 
+const STARTS_HIDDEN = 'page starts hidden: it opens only after a message to tessera-screens shows it';
+
+test('S4 (#463) D1 tab: hidden → startHidden with its loss, disabled → loss only, neither → nothing', () => {
+  const tab = (props) => {
+    const flow = d1Flow({ id: 't', type: 'ui_text' });
+    Object.assign(flow[1], props);
+    const c = convFlow1(flow);
+    return ['startHidden' in c.byId('p') ? c.byId('p').startHidden : 'absent', c.losses('p')];
+  };
+  assert.deepEqual(tab({ hidden: true }), [true, [STARTS_HIDDEN]]);
+  assert.deepEqual(tab({ disabled: 'true' }), ['absent', ['disabled not migrated']]);
+  assert.deepEqual(tab({ hidden: 'true', disabled: true }), [true, [STARTS_HIDDEN, 'disabled not migrated']]);
+  assert.deepEqual(tab({ hidden: false, disabled: false }), ['absent', []]);
+});
+
+test('S4 (#463) D2 page: visible false → startHidden with its loss, disabled → loss only, neither → nothing', () => {
+  const page = (props) => {
+    const r = convert([{ id: 'p', type: 'ui-page', name: 'P', path: 'p', order: 1, ...props }], { from: 'd2' });
+    const node = r.flows.find((n) => n.id === 'p');
+    const losses = r.report.losses.filter((l) => l.id === 'p').map((l) => l.what);
+    return ['startHidden' in node ? node.startHidden : 'absent', losses];
+  };
+  assert.deepEqual(page({ visible: false }), [true, [STARTS_HIDDEN]]);
+  assert.deepEqual(page({ visible: 'false' }), [true, [STARTS_HIDDEN]]);
+  assert.deepEqual(page({ disabled: true }), ['absent', ['disabled not migrated']]);
+  assert.deepEqual(page({ visible: true, disabled: 'false' }), ['absent', []]);
+  assert.deepEqual(page({}), ['absent', []]);
+});
+
 test('S3 tab/group: hidden or disabled are reported (widgets still convert); disp:false reports the title only', () => {
   const flow = d1Flow({ id: 't', type: 'ui_text' });
   flow[1].hidden = true;
   flow[2].disabled = 'true';
   const c = convFlow1(flow);
   assert.equal(c.byId('t').type, 'tessera-text');
-  assert.deepEqual(c.losses('p'), ['hidden/disabled not migrated']);
+  assert.deepEqual(c.losses('p'), [STARTS_HIDDEN]);
   assert.deepEqual(c.losses('g'), ['hidden/disabled not migrated']);
   const d = d1Flow({ id: 't', type: 'ui_text' });
   d[2].disp = false;
