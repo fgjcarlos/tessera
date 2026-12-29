@@ -1314,4 +1314,6 @@ export default {
   'Instance shown': 'Instância exibida',
   'Whose values the page shows here. What you change is for every instance.':
     'De quem são os valores que a página mostra aqui. O que você altera vale para todas as instâncias.',
+  'Only the alarms of (tag prefix)': 'Somente os alarmes de (prefixo de tags)',
+  'every alarm of its source': 'todos os da sua origem',
 };

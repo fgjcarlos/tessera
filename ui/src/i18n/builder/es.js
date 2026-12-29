@@ -1320,4 +1320,6 @@ export default {
   'Instance shown': 'Instancia mostrada',
   'Whose values the page shows here. What you change is for every instance.':
     'De quién son los valores que muestra aquí la página. Lo que cambias vale para todas las instancias.',
+  'Only the alarms of (tag prefix)': 'Solo las alarmas de (prefijo de tags)',
+  'every alarm of its source': 'todas las de su origen',
 };

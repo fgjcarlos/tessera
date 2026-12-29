@@ -326,6 +326,7 @@
       persist: { value: '' },
       tag: { value: '' },
       source: { value: '' },
+      prefix: { value: '' },
       maxHistory: { value: 50 },
       sort: { value: 'severity' },
       blink: { value: true },
@@ -355,6 +356,7 @@
       }.bind(this));
       if (this.source && !found) select.append($('<option>').val(this.source).text(tr('missing node ({id})', { id: this.source })));
       select.val(this.source || '');
+      select.on('change', function () { $('.tessera-alarms-source').toggle(!!this.value); }).trigger('change');
     },
   });
 
@@ -894,6 +896,8 @@
   <div class="form-row"><label for="node-input-uiIcon">Icon</label><input type="text" id="node-input-uiIcon" style="width:200px"></div>
   <div class="form-row"><label for="node-input-source">Source</label><select id="node-input-source" style="width:70%"><option value="">None (fed by the flow)</option></select></div>
   <div class="form-tips" style="margin-bottom:8px">With a <b>Source</b> the list shows the alarms of that alarm rules node, and <i>Ack</i> goes to it: <b>messages from the flow are ignored</b>.</div>
+  <div class="form-row tessera-alarms-source"><label for="node-input-prefix">Only those of</label><input type="text" id="node-input-prefix" placeholder="every alarm"></div>
+  <div class="form-tips tessera-alarms-source" style="margin-bottom:8px">A tag prefix, such as <code>RAS1/T101</code>: only the alarms of the tags under it. On a page with instances, <code>~/</code> is the machine of the page.</div>
   <div class="form-row"><label for="node-input-sort">Sort by</label><select id="node-input-sort" style="width:180px"><option value="severity">severity, then time</option><option value="time">time (newest first)</option></select></div>
   <div class="form-row"><label for="node-input-maxHistory">History</label><input type="number" id="node-input-maxHistory" style="width:90px" min="0" max="1000"> <span style="opacity:.7">cleared alarms kept, and as many shelve/escalation entries (0: no history)</span></div>
   <div class="form-row"><label>&nbsp;</label><label for="node-input-ackable" style="width:auto"><input type="checkbox" id="node-input-ackable" style="width:auto"> Acknowledge from the dashboard</label></div>
@@ -935,6 +939,8 @@
   go to the rules node, which updates every list bound to it and sends the acknowledge from its own output, and <b>messages
   from the flow (<code>payload</code>, <code>reset</code>) are ignored</b>. With none (the default) the flow feeds the list as described above.
   Several lists can share one source.</p>
+  <p><b>Only those of</b> is a tag prefix: with <code>RAS1/T101</code> the list shows, counts, exports, acknowledges (<b>Ack all</b> too) and shelves only the
+  alarms whose rule has a tag under it, such as <code>RAS1/T101/Level</code>. On a page with instances <code>~/</code> is the machine of the page. Empty: every alarm of the source.</p>
   <p>An alarm that clears before anyone acknowledges it stays in the list, marked <i>Cleared</i>, until it is acknowledged;
   then it moves to the history (the last <i>History</i> alarms are kept). Raising a cleared alarm again starts a new occurrence.
   Unacknowledged alarms are listed first; critical ones blink until acknowledged.</p>

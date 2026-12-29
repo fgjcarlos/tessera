@@ -280,3 +280,4 @@ Open an [alarm list](/tessera/components/alarms/) and pick the rules node in its
 - **Messages from the flow to a bound list are ignored**, since the rules node owns the alarms.
 - `maxHistory` stays per list. The rules node keeps the largest of its bound lists (50 when none, at most 1000).
 - Several lists can share one rules node, and the order you deploy them in does not matter.
+- A list can take only the alarms of [one machine](/tessera/components/alarms/#the-alarms-of-one-machine), by the prefix of their tags.

@@ -47,6 +47,7 @@ Raising a cleared alarm again (same `id`) starts a new occurrence. This is the u
 | `exportable` | boolean | `true` | Show the *Export as CSV* button in the header |
 | `emptyText` | string | `No active alarms` | Shown when nothing is active |
 | `source` | node id | none | An [alarm rules](/tessera/guides/alarm-rules/) node to show the alarms of (the **Source** field in the editor); see below |
+| `prefix` | string | none | With a **Source**: only the alarms of the tags under this prefix (**Only those of** in the editor); see [one machine](#the-alarms-of-one-machine) |
 
 ## Input
 
@@ -84,9 +85,26 @@ By default your flow feeds the list. Set **Source** to a [`tessera-alarm-rules`]
 
 - **Ack** and **Ack all** go to the rules node. It updates **every list bound to it** and sends the acknowledge from its own output (`state: 'acknowledged'`, with `_client`; `user` is `null`). The list itself sends nothing.
 - **Messages from the flow are ignored** (`msg.payload`, `msg.reset`): the rules node owns the alarms. The editor says so under the field.
-- `maxHistory` stays per list. The rules node keeps the largest one of its lists (50 when none is bound, at most 1000), so a list asking for fewer shows the first ones.
+- `maxHistory` stays per list. The rules node keeps the largest one of its lists (50 when none is bound, at most 1000), so a list asking for fewer shows the first ones. Lists [of one machine](#the-alarms-of-one-machine) add up.
 - The list keeps nothing of its own: whether the alarms survive a restart is the rules node's setting. Bind two lists (an overview and a detail page) to one node and both stay in step.
 - A **Source** that is not an alarm rules node (deleted, or another type) leaves the list empty, with a warning on the node's status.
+
+### The alarms of one machine
+
+One rules node can have the rules of the whole plant. Write a tag prefix in **Only those of** and the list takes only the alarms of that machine:
+
+| **Only those of** | The list has |
+|---|---|
+| empty | every alarm of the source |
+| `RAS1/T101` | those of the tags under it, such as `RAS1/T101/Level` |
+| `~/` | those of the machine of the page, on a [page with instances](/tessera/guides/identical-machines/) |
+
+- An alarm belongs to the **tag of its rule**. The tags of its *only while* conditions do not count. A [communication alarm](/tessera/guides/alarm-rules/#bad-quality-and-communication-alarms) belongs to its tag.
+- The counts, the history and the CSV have only those alarms. **Ack**, **Ack all** and **Shelve** reach only them, and the server checks it.
+- When no rule has a tag under the prefix, the list says **No rules** instead of *All clear*, and so does the status of the node.
+- The rules node has **one history** for all of its lists, with room for what the lists of each machine ask for, up to 1000 alarms. With many machines, one that raises a lot of alarms can push out older ones of the others.
+
+It needs a **Source**: a list fed by the flow has the alarms you send it.
 
 ## Shelving
 

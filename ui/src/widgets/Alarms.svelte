@@ -11,6 +11,7 @@
   const p = $derived(w.props);
   const active = $derived(w.state?.active ?? []);
   const history = $derived(w.state?.history ?? []);
+  const unruled = $derived(w.state?.unruled); // #461: the prefix of the list when no rule has a tag under it
 
   let tab = $state('active');
   let sortBy = $state(null); // null: the configured order
@@ -109,7 +110,9 @@
           <Icon name="bell-off" size={12} />{shelvedN}
         </span>
       {/if}
-      {#if !active.length}
+      {#if unruled && !active.length}
+        <span class="count none"><Icon name="triangle-alert" size={12} />{t('No rules')}</span>
+      {:else if !active.length}
         <span class="count ok"><Icon name="circle-check" size={12} />{t('All clear')}</span>
       {/if}
     </div>
@@ -271,7 +274,10 @@
       {/if}
     {:else}
       <li class="h-full min-h-[120px] flex flex-col items-center justify-center gap-2 text-[13px] text-faint">
-        {#if tab === 'active'}
+        {#if tab === 'active' && unruled}
+          <Icon name="triangle-alert" size={22} />
+          <span>{t('No alarm rule has a tag under {prefix}', { prefix: unruled })}</span>
+        {:else if tab === 'active'}
           <Icon name="shield-check" size={22} />
           <span>{p.emptyText || t('No active alarms')}</span>
         {:else}
@@ -321,6 +327,9 @@
   }
   .count.ok {
     --t: var(--ok);
+  }
+  .count.none {
+    --t: var(--warn);
   }
   .tools {
     display: flex;

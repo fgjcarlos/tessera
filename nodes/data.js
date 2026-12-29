@@ -8,6 +8,7 @@ const crypto = require('node:crypto');
 const tessera = require('./lib/hub');
 const historyStores = require('./lib/history-store');
 const schedule = require('./lib/shared/schedule'); // #295
+const { prefixOf, isUnder, showSource } = require('./lib/alarm-source'); // #461
 const access = require('./lib/access'); // #84 roles: who may shelve (#292), who may edit a table (#289)
 const { fieldOptions } = require('./lib/shared/form');
 const sharedCheckCell = require('./lib/shared/tableEdit').checkCell; // #289: the browser's own rules, run again on every edit
@@ -206,11 +207,11 @@ function cleanEscalation(v) {
 
 /**
  * Acknowledges one alarm (id) or every unacknowledged one ('*', shelved ones apart: they are out of sight), by `user`
- * (a name, null: anonymous; #302). Returns { state, acked }.
+ * (a name, null: anonymous; #302), of those `only(id)` takes (a list of one machine, #461). Returns { state, acked }.
  */
-function ackAlarms(state, which, { maxHistory = 50, now = Date.now(), user = null } = {}) {
+function ackAlarms(state, which, { maxHistory = 50, now = Date.now(), user = null, only = () => true } = {}) {
   const ids = state.active
-    .filter((a) => !a.ack && (which === '*' ? !a.shelved : a.id === String(which)))
+    .filter((a) => !a.ack && (which === '*' ? !a.shelved : a.id === String(which)) && only(a.id))
     .map((a) => a.id);
   const next = applyAlarms(
     state,
@@ -405,15 +406,22 @@ module.exports = function (RED) {
     };
     const byTag = new Map();
     for (const r of rules) byTag.set(r.tag, [...(byTag.get(r.tag) || []), r]);
-    // #264: the largest maxHistory of the alarm lists bound to this node (their Source), at most 1000
+    // #264: the largest maxHistory of the alarm lists bound to this node (their Source), at most 1000. Lists of one
+    // machine each (#461) share this history: there is room for what all of them ask for
     const bound = (...kinds) =>
       [...hub.widgets.values()].filter((w) => kinds.includes(w.def.type) && w.config.source === node.id);
     const boundLists = () => bound('alarms');
     const cap = () => {
       const lists = boundLists();
-      return lists.length
-        ? Math.min(1000, Math.max(...lists.map((w) => Number(w.def.props.maxHistory) || 0)))
-        : RULES_MAX_HISTORY;
+      if (!lists.length) return RULES_MAX_HISTORY;
+      const most = new Map(); // prefix -> the largest of its lists
+      for (const w of lists) {
+        const prefix = prefixOf(w.config);
+        most.set(prefix, Math.max(most.get(prefix) ?? 0, Number(w.def.props.maxHistory) || 0));
+      }
+      const whole = most.get('') ?? 0;
+      const parts = [...most.values()].reduce((sum, n) => sum + n, -whole);
+      return Math.min(1000, Math.max(whole, parts));
     };
 
     // #83, as defineWidget: '' inherits the dashboard default, 'yes' / 'no' override it
@@ -492,6 +500,9 @@ module.exports = function (RED) {
     // #332: an active alarm names its rule, not its tag: the tag of a rule id, or of a communication alarm
     const tagOf = (id) => byId.get(id)?.tag ?? (id.endsWith(':comm') ? id.slice(0, -':comm'.length) : undefined);
     const entry = { state, offer, tagOf };
+    // #461: the alarms of one machine, for the widgets that take only those. A removed rule's alarm keeps its tag in its id
+    entry.has = (id, prefix) => isUnder(tagOf(id) ?? id.slice(0, id.lastIndexOf(':')), prefix);
+    entry.covers = (prefix) => !prefix || rules.some((r) => isUnder(r.tag, prefix));
     // each bound list shows the state again; a bound tessera-audio (#287) learns what is unacknowledged
     const notify = () => bound('alarms', 'audio', 'equipment', 'synoptic').forEach((w) => w.sync?.());
     const commit = (next) => {
@@ -732,10 +743,12 @@ module.exports = function (RED) {
       }
       for (const r of byTag.get(name) || []) judgeRule(r, tag);
     };
-    // Acknowledge one alarm id or '*' (the alarm list's Ack / Ack all, #264). Returns how many were acknowledged.
-    entry.ack = (which, clientId) => {
+    // Acknowledge one alarm id or '*' (the alarm list's Ack / Ack all, #264), of those under `prefix` (#461). Returns how
+    // many were acknowledged.
+    entry.ack = (which, clientId, prefix = '') => {
       const user = nameOf(clientId);
-      const { state: next, acked } = ackAlarms(state, which, { maxHistory: cap(), user });
+      const only = (id) => entry.has(id, prefix);
+      const { state: next, acked } = ackAlarms(state, which, { maxHistory: cap(), user, only });
       if (!acked.length) return 0;
       commit(next);
       for (const a of acked) {
@@ -1837,6 +1850,7 @@ module.exports = function (RED) {
       ackable: c.ackable !== false,
       exportable: c.exportable !== false, // #252: the CSV download button, on by default
       emptyText: c.emptyText || '',
+      prefix: prefixOf(c), // #461: with a Source, only the alarms of the tags under it
     }),
     initial: () => ({ active: [], history: [] }),
     // #264: with a Source the list is a view of a tessera-alarm-rules node: it keeps nothing of its own and ignores the flow
@@ -1844,15 +1858,21 @@ module.exports = function (RED) {
     setup(w) {
       const source = w.config.source;
       if (!source) return;
+      const prefix = prefixOf(w.config);
       // the rules node calls this whenever its state changes, and at its start; a list resolves it lazily (any deploy order)
       w.sync = () => {
         const e = hub.alarmRules.get(source);
-        w.node.status(e ? {} : { fill: 'yellow', shape: 'ring', text: 'source is not an alarm rules node' });
-        w.setState(
-          e
-            ? { active: e.state.active, history: capHistory(e.state.history, w.def.props.maxHistory), shelve: e.offer }
-            : { active: [], history: [] },
-        );
+        showSource(w, e, prefix);
+        if (!e) return w.setState({ active: [], history: [] });
+        const mine = (list) => (prefix ? list.filter((a) => e.has(a.id, prefix)) : list);
+        const next = {
+          active: mine(e.state.active),
+          history: capHistory(mine(e.state.history), w.def.props.maxHistory),
+          shelve: e.offer,
+          ...(!e.covers(prefix) && { unruled: prefix }), // no rule here: "all clear" would not be true
+        };
+        // most changes are of another machine: they are not sent to the pages of this one
+        if (!prefix || !isDeepStrictEqual(next, w.state)) w.setState(next);
       };
       w.sync();
     },
@@ -1869,17 +1889,19 @@ module.exports = function (RED) {
         // #292: only a list bound to a rules node shelves, and a read-only one (ackable off) does not, like Ack;
         // the rules node checks the user and the request
         const e = w.config.source && hub.alarmRules.get(w.config.source);
+        const asked = ev === 'shelve' ? value?.id : value;
         const why = !w.def.props.ackable
           ? 'This list is read-only'
           : !e
             ? 'This list cannot shelve alarms'
-            : ev === 'shelve'
-              ? e.shelve(value?.id, value?.minutes, value?.reason, clientId)
-              : e.unshelve(value, clientId);
+            : typeof asked === 'string' && !e.has(asked, prefixOf(w.config))
+              ? 'The alarm was not found' // of another machine: this list does not show it
+              : ev === 'shelve'
+                ? e.shelve(asked, value?.minutes, value?.reason, clientId)
+                : e.unshelve(asked, clientId);
         // #328: the reason goes to the browser that asked and nobody else (per-client, nothing stored)
         if (typeof why === 'string' && clientId) {
-          const id = ev === 'shelve' ? value?.id : value;
-          const refused = { id: typeof id === 'string' ? id : null, text: why };
+          const refused = { id: typeof asked === 'string' ? asked : null, text: why };
           hub.deliver({ _client: { id: clientId } }, { t: 'props', id: w.def.id, props: { shelveRefused: refused } });
         }
         return;
@@ -1888,7 +1910,7 @@ module.exports = function (RED) {
       if (w.config.source) {
         // the rules node owns the alarms: it updates every bound list and emits the acknowledge
         const e = hub.alarmRules.get(w.config.source);
-        if (e) e.ack(value, clientId);
+        if (e) e.ack(value, clientId, prefixOf(w.config));
         return;
       }
       const user = nameOf(clientId);

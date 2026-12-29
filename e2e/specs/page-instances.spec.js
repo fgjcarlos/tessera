@@ -404,3 +404,112 @@ test('the Node-RED dialog lists the tags of the first machine first, as `~/`', a
   await expect(options).toHaveCount(1);
   await expect(options).toContainText('~/Oxygen');
 });
+
+// one alarm rules node for the plant; the list and the sound of the page are of its machine
+const alarms = [
+  {
+    id: 'e2e_pi_rules',
+    type: 'tessera-alarm-rules',
+    z: 'e2e_pi_tab',
+    name: 'PI alarms',
+    rules: ['T101', 'T102'].map((t) => ({
+      tag: `PI/${t}/Oxygen`,
+      when: '<',
+      limit: '5',
+      priority: 1,
+      text: `${t} low oxygen`,
+    })),
+    x: 600,
+    y: 400,
+    wires: [[]],
+  },
+  widget('list', 'alarms', 4, { label: 'Alarms', source: 'e2e_pi_rules', prefix: '~/', width: 6, height: 3 }),
+  widget('all', 'alarms', 5, { label: 'Plant', source: 'e2e_pi_rules', page: 'e2e_pi_home', width: 6, height: 3 }),
+];
+
+test('the alarm list of each machine has only its alarms, and Ack all does not touch the others', async ({
+  page,
+  context,
+  request,
+}) => {
+  const problems = [];
+  watchErrors(problems)(page, 'tank 1');
+  await deployFlows(request, [
+    ...fixture.map((n) =>
+      n.id === 'e2e_pi_page' ? { ...n, instances: [...TANKS, { id: 'tank-3', name: 'Tank 3', prefix: 'PI/T103' }] } : n,
+    ),
+    ...alarms,
+  ]);
+  await send(request, 'tags', { payload: { 'T101/Oxygen': 1, 'T102/Oxygen': 2 } });
+  await page.goto('/tessera/#/tank/tank-1');
+  const one = cell(page, 'list', 'tank-1');
+  await expect(one.getByText('T101 low oxygen', { exact: true })).toBeVisible();
+  await expect(one.getByText('T102 low oxygen', { exact: true })).toHaveCount(0);
+  const plant = await context.newPage();
+  await plant.goto('/tessera/#/home');
+  const all = cell(plant, 'all');
+  await expect(all.getByText('T102 low oxygen', { exact: true })).toBeVisible();
+  await expect(all.getByRole('button', { name: 'Ack all' })).toBeVisible();
+
+  await one.getByRole('button', { name: 'Acknowledge T101 low oxygen' }).click();
+  await expect(all.getByText('Acked')).toHaveCount(1);
+  await expect(all.getByRole('button', { name: 'Acknowledge T102 low oxygen' })).toBeVisible();
+
+  // cleared: it goes to the history of its machine only
+  await send(request, 'tags', { payload: { 'T101/Oxygen': 9 } });
+  await expect(one.getByText('All clear')).toBeVisible();
+  await one.getByRole('button', { name: 'History' }).click();
+  await expect(one.getByText('T101 low oxygen', { exact: true })).toBeVisible();
+
+  // a machine with no rules does not say that all is clear
+  await page.goto('/tessera/#/tank/tank-3');
+  const three = cell(page, 'list', 'tank-3');
+  await expect(three.getByText('No alarm rule has a tag under PI/T103')).toBeVisible();
+  await expect(three.getByText('All clear')).toHaveCount(0);
+  expect(problems).toEqual([]);
+});
+
+test('an alarm list added in the builder is of the machine of the page; the Node-RED dialog has the field', async ({
+  page: editor,
+  context,
+  request,
+}) => {
+  test.setTimeout(60_000);
+  const problems = [];
+  await deployFlows(request, [...fixture, ...alarms]);
+  await send(request, 'tags', { payload: { 'T101/Oxygen': 1, 'T102/Oxygen': 2 } });
+  await openTesseraSidebar(editor);
+  const [builder] = await Promise.all([
+    context.waitForEvent('page'),
+    editor.locator('.tessera-page[data-id="e2e_pi_page"]').getByRole('button', { name: 'Edit layout' }).click(),
+  ]);
+  watchErrors(problems)(builder, 'builder');
+  await expect(cell(builder, 'list').getByText('T101 low oxygen', { exact: true })).toBeVisible();
+  await builder.getByRole('combobox', { name: 'Instance shown' }).selectOption({ label: 'Tank 2' });
+  await expect(cell(builder, 'list').getByText('T102 low oxygen', { exact: true })).toBeVisible();
+  const inspector = builder.getByRole('complementary', { name: 'Properties' });
+  const field = inspector.getByLabel('Only the alarms of (tag prefix)');
+  const before = (await flows(request)).filter((n) => n.type === 'tessera-alarms').map((n) => n.id);
+
+  const item = builder
+    .getByRole('complementary', { name: 'Components' })
+    .getByRole('button', { name: 'Add Alarm list' });
+  await item.focus();
+  await builder.keyboard.press('Enter');
+  await expect(field).toHaveValue('~/');
+  await expect(inspector.getByText('Tank 2: PI/T102')).toBeVisible();
+  await builder.getByRole('button', { name: 'Apply & deploy' }).click();
+  const added = async () =>
+    (await flows(request)).filter((n) => n.type === 'tessera-alarms' && !before.includes(n.id)).map((n) => n.prefix);
+  await expect.poll(added, { timeout: 15_000 }).toEqual(['~/']);
+  expect((await flows(request)).find((n) => n.id === 'e2e_pi_list').prefix).toBe('~/');
+
+  await editor.evaluate(() => RED.editor.edit(RED.nodes.node('e2e_pi_list')));
+  const prefix = editor.locator('#node-input-prefix');
+  await expect(prefix).toHaveValue('~/');
+  await editor.locator('#node-input-source').selectOption('');
+  await expect(prefix).toBeHidden(); // a list fed by the flow does not use it
+  await editor.locator('#node-input-source').selectOption('e2e_pi_rules');
+  await expect(prefix).toBeVisible();
+  expect(problems).toEqual([]);
+});

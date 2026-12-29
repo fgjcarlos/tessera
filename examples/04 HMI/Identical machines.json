@@ -52,7 +52,7 @@
     "y": 40,
     "wires": [],
     "z": "ex_inst_tab",
-    "info": "## What this shows\nOne page for **three identical tanks**. The *Tanks* page has a list of **instances** (open its settings from the *Tessera* sidebar), each with a name and a tag prefix. The dashboard has one page for each: `/tessera/#/h-tanks/tank-1`, `tank-2` and `tank-3`.\n\n- **By tag**: a widget bound to `~/Oxygen` reads `INST1/T101/Oxygen` on the page of Tank 1 and `INST1/T102/Oxygen` on that of Tank 2. The chart has two of these tags.\n- **A tag for all of them**: *Air (all tanks)* is bound to `INST1/Air`, without `~/`.\n- **Outputs**: the *Oxygen setpoint* slider sends `msg.instance` (`tank-2`) and its topic with the prefix (`INST1/T102/Setpoint`).\n- **By wire**: the answer keeps `msg.instance`, so *Last order* changes only on the page of that tank. The *setpoint 8, all tanks* inject has no `msg.instance`: it reaches the three.\n\n## Simulation\nA *function* node plays the PLC every 2 s and follows the setpoint of each tank.\n\n## How to try it\nDeploy, open `/tessera/#/h-tanks/tank-2` and move the slider. Open Tank 1 in another window: nothing changed there. Then edit the page: move a widget, deploy, and it has moved for the three tanks."
+    "info": "## What this shows\nOne page for **three identical tanks**. The *Tanks* page has a list of **instances** (open its settings from the *Tessera* sidebar), each with a name and a tag prefix. The dashboard has one page for each: `/tessera/#/h-tanks/tank-1`, `tank-2` and `tank-3`.\n\n- **By tag**: a widget bound to `~/Oxygen` reads `INST1/T101/Oxygen` on the page of Tank 1 and `INST1/T102/Oxygen` on that of Tank 2. The chart has two of these tags.\n- **A tag for all of them**: *Air (all tanks)* is bound to `INST1/Air`, without `~/`.\n- **Outputs**: the *Oxygen setpoint* slider sends `msg.instance` (`tank-2`) and its topic with the prefix (`INST1/T102/Setpoint`).\n- **By wire**: the answer keeps `msg.instance`, so *Last order* changes only on the page of that tank. The *setpoint 8, all tanks* inject has no `msg.instance`: it reaches the three.\n- **Alarms**: one *alarm rules* node has the rules of the three tanks. *Alarms of this tank* takes only those of its page, with `~/` in **Only those of**; *Ack all* leaves the other tanks as they are.\n\n## Simulation\nA *function* node plays the PLC every 2 s and follows the setpoint of each tank.\n\n## How to try it\nDeploy, open `/tessera/#/h-tanks/tank-2` and move the slider. Open Tank 1 in another window: nothing changed there. At 6 mg/L the oxygen of Tank 2 raises an alarm, on its page only. Then edit the page: move a widget, deploy, and it has moved for the three tanks."
   },
   {
     "id": "ex_inst_tick",
@@ -345,6 +345,99 @@
     "x": 640,
     "y": 460,
     "wires": [],
+    "z": "ex_inst_tab"
+  },
+  {
+    "id": "ex_inst_rules",
+    "type": "tessera-alarm-rules",
+    "name": "INST1 alarms",
+    "topic": "",
+    "persist": "",
+    "shelveRoles": "",
+    "shelveMax": "8",
+    "rules": [
+      {
+        "tag": "INST1/T101/Oxygen",
+        "when": "<",
+        "limit": "6.5",
+        "deadband": "0.2",
+        "onDelay": "",
+        "priority": 1,
+        "text": "Tank 1: low oxygen"
+      },
+      {
+        "tag": "INST1/T101/Oxygen",
+        "when": ">",
+        "limit": "9.5",
+        "deadband": "0.2",
+        "onDelay": "",
+        "priority": 3,
+        "text": "Tank 1: high oxygen"
+      },
+      {
+        "tag": "INST1/T102/Oxygen",
+        "when": "<",
+        "limit": "6.5",
+        "deadband": "0.2",
+        "onDelay": "",
+        "priority": 1,
+        "text": "Tank 2: low oxygen"
+      },
+      {
+        "tag": "INST1/T102/Oxygen",
+        "when": ">",
+        "limit": "9.5",
+        "deadband": "0.2",
+        "onDelay": "",
+        "priority": 3,
+        "text": "Tank 2: high oxygen"
+      },
+      {
+        "tag": "INST1/T103/Oxygen",
+        "when": "<",
+        "limit": "6.5",
+        "deadband": "0.2",
+        "onDelay": "",
+        "priority": 1,
+        "text": "Tank 3: low oxygen"
+      },
+      {
+        "tag": "INST1/T103/Oxygen",
+        "when": ">",
+        "limit": "9.5",
+        "deadband": "0.2",
+        "onDelay": "",
+        "priority": 3,
+        "text": "Tank 3: high oxygen"
+      }
+    ],
+    "x": 640,
+    "y": 580,
+    "wires": [[]],
+    "z": "ex_inst_tab"
+  },
+  {
+    "id": "ex_inst_alarms",
+    "type": "tessera-alarms",
+    "name": "",
+    "page": "ex_inst_page",
+    "order": 9,
+    "width": 12,
+    "height": 3,
+    "region": "main",
+    "label": "Alarms of this tank",
+    "topic": "",
+    "source": "ex_inst_rules",
+    "prefix": "~/",
+    "maxHistory": 50,
+    "sort": "severity",
+    "blink": true,
+    "ackable": true,
+    "exportable": true,
+    "emptyText": "",
+    "x": 640,
+    "y": 620,
+    "wires": [[]],
     "z": "ex_inst_tab"
   },
   {

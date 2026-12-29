@@ -254,3 +254,19 @@ test('alarm list: a bound list still gets what it got, and an audio widget does 
   tag('AU/Crit', 0);
   for (const x of [a, l, n]) await close(x);
 });
+
+test('prefix (#461): sounds for the alarms of its machine only, and the node says when no rule is there', async () => {
+  const rule = (name) => ({ tag: name, when: '>', limit: 1, priority: 1 });
+  const n = rules({ id: 'au-one', rules: [rule('AU/T1/Ox'), rule('AU/T2/Ox')] });
+  const one = audio({ source: 'au-one', prefix: 'AU/T1' });
+  const all = audio({ source: 'au-one' });
+  const none = audio({ source: 'au-one', prefix: 'AU/T9' });
+  tag('AU/T2/Ox', 5);
+  assert.deepEqual([widget(one).state.alarm, widget(all).state.alarm], [null, 'critical']);
+  tag('AU/T1/Ox', 5);
+  assert.deepEqual([widget(one).state.alarm, widget(none).state.alarm], ['critical', null]);
+  engine(n).ack('*', 'c1', 'AU/T1');
+  assert.deepEqual([widget(one).state.alarm, widget(all).state.alarm], [null, 'critical']);
+  assert.match(none.lastStatus.text, /no alarm rule has a tag under "AU\/T9"/);
+  for (const x of [one, all, none, n]) await close(x);
+});

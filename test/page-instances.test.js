@@ -351,6 +351,37 @@ test('the state is kept per instance, a new name keeps it, and that of an instan
   assert.deepEqual(Object.keys(data), ['state~tank-2']);
 });
 
+test('an alarm list and an audio with `~/` are of the machine of each page', async () => {
+  const over = (name) => ({ tag: name, when: '>', limit: 1, priority: 1 });
+  const rules = make('tessera-alarm-rules', { rules: [over('RAS1/T101/Alarm'), over('RAS1/T102/Alarm')] });
+  const list = make('tessera-alarms', { page: 'tank', source: rules.id, prefix: '~/' });
+  const audio = make('tessera-audio', { page: 'tank', source: rules.id, prefix: '~/' });
+  const all = make('tessera-alarms', { page: 'home', source: rules.id });
+  hub.setTag('RAS1/T101/Alarm', 5);
+  hub.setTag('RAS1/T102/Alarm', 5);
+  const active = (w) => w.state.active.map((a) => [a.id, a.ack]);
+  assert.deepEqual(active(of(list, 'tank-1')), [['RAS1/T101/Alarm:>1', false]]);
+  // from the page of tank 2, by a real browser
+  const ws = await client(port, { page: 'tank/tank-2' });
+  const init = ws.inbox[0].widgets.find((w) => w.id === `${list.id}~tank-2`);
+  assert.deepEqual(
+    init.state.active.map((a) => a.id),
+    ['RAS1/T102/Alarm:>1'],
+  );
+  ws.send(JSON.stringify({ t: 'event', id: `${list.id}~tank-2`, event: 'ack', value: '*' }));
+  await sleep(40);
+  assert.deepEqual(active(of(list, 'tank-1')), [['RAS1/T101/Alarm:>1', false]]);
+  assert.deepEqual(active(of(list, 'tank-2')), [['RAS1/T102/Alarm:>1', true]]);
+  assert.deepEqual([of(audio, 'tank-1').state.alarm, of(audio, 'tank-2').state.alarm], ['critical', null]);
+  assert.equal(hub.widgets.get(all.id).state.active.length, 2);
+  // the node has one status for all its machines: the one without rules is not hidden by the others
+  assert.deepEqual(list.lastStatus, {});
+  const half = make('tessera-alarm-rules', { rules: [over('RAS1/T102/Alarm')] });
+  const some = make('tessera-alarms', { page: 'tank', source: half.id, prefix: '~/' });
+  hub.setTag('RAS1/T102/Alarm', 6);
+  assert.match(some.lastStatus.text, /under "RAS1\/T101"/);
+});
+
 test('closing the page and its widgets leaves nothing in the hub', () => {
   const bound = hub.tagBindings.size;
   const page = create('tessera-page', { id: 'gone', path: 'gone', order: 9, instances: TANKS });

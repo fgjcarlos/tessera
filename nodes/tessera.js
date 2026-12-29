@@ -13,6 +13,7 @@ const { cleanBrand } = require('./lib/brand');
 const { pageRoles, restricts, clientRef } = require('./lib/access'); // #84
 const { cleanName } = require('./lib/screens'); // #454
 const { cleanInstances } = require('./lib/shared/instances'); // #461
+const { prefixOf, showSource } = require('./lib/alarm-source'); // #461
 
 // why a branding/style field was dropped (nodes/lib/brand.js), for the log
 const REJECTED_WHY = {
@@ -114,18 +115,20 @@ module.exports = function (RED) {
       muted: c.muted === true,
       bound: !!c.source,
       fromPriority: Math.min(4, Math.max(1, Math.trunc(num(c.fromPriority, 2)))),
+      prefix: prefixOf(c), // #461: with a Source, only the alarms of the tags under it
     }),
     initial: () => ({ alarm: null }),
     stateless: () => true, // the alarm is a view of the rules node's state and a one-off is never kept (#83 stores nothing)
     setup(w) {
       const source = w.config.source;
       if (!source) return;
+      const prefix = prefixOf(w.config);
       w.sync = () => {
         const e = hub.alarmRules.get(source);
-        w.node.status(e ? {} : { fill: 'yellow', shape: 'ring', text: 'source is not an alarm rules node' });
+        showSource(w, e, prefix);
         const from = w.def.props.fromPriority;
         const on = (e ? e.state.active : [])
-          .filter((a) => !a.cleared && !a.ack && !a.shelved) // a shelved alarm does not sound (#292)
+          .filter((a) => !a.cleared && !a.ack && !a.shelved && e.has(a.id, prefix)) // a shelved alarm does not sound (#292)
           .map((a) => TONE_OF_PRIORITY.indexOf(a.severity))
           .filter((i) => i >= 0 && i < from);
         const alarm = on.length ? TONE_OF_PRIORITY[Math.min(...on)] : null;

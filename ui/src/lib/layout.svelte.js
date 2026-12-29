@@ -86,7 +86,7 @@ const APP_KEYS = [
 ];
 const hasWindow = typeof window !== 'undefined';
 // Must match BRIDGE in nodes/tessera.html (see the note there).
-export const BRIDGE = 45;
+export const BRIDGE = 46;
 const clone = (v) => JSON.parse(JSON.stringify(v));
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -1020,7 +1020,9 @@ function sized(w) {
 export function createWidget(type, pageId, props = {}) {
   const id = tempId();
   begin(id);
-  const w = sized(newWidget(type, pageId, id, { props }));
+  // #461: on a page with instances an alarm list is of the machine shown; an empty field takes those of all of them
+  const own = ['alarms', 'audio'].includes(type) && pageOf(pageId)?.instances?.length;
+  const w = sized(newWidget(type, pageId, id, { props: own ? { prefix: '~/', ...props } : props }));
   layout.created[id] = { id, type, page: pageId, props: w.props, state: w.state, applied: false };
   // no cell yet: the palette drag places it under the pointer
   layout.draft[id] = {
