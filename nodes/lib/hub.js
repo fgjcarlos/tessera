@@ -245,6 +245,7 @@ function init(RED) {
     // #461: page node id -> { page, instances }, of the pages with instances. `pages` has one entry per instance (id
     // `<node id>~<instance>`), and `widgets` one per widget and instance.
     instanced: new Map(),
+    pageContexts: new Map(), // page node id -> its Node-RED context, with what the flow hid or showed (#463)
     widgets: new Map(), // id -> { node, def, state }
     notifiers: new Map(), // id -> notification node handler (no page, not in init)
     extensions: new Map(), // type -> { type, dir, file, version, catalog, serve }: extension packages (#69)
@@ -322,8 +323,9 @@ function init(RED) {
     },
     // Register a page (tessera-page). With `instances` it is one page each: the name is the title, and the address is
     // `<path>/<instance id>`. `of` is the page node, for a link to the page from a diagram.
-    addPage(page, base, instances = []) {
+    addPage(page, base, instances = [], context) {
       hub.pageBases.set(page.id, base);
+      hub.pageContexts.set(page.id, context);
       if (instances.length) hub.instanced.set(page.id, { page, instances });
       else hub.pages.set(page.id, page);
       for (const i of instances) {
@@ -331,7 +333,33 @@ function init(RED) {
         hub.pageBases.set(id, base);
         hub.pages.set(id, { ...page, id, title: i.name, path: `${page.path}/${i.id}`, instance: i.id, of: page.id });
       }
+      const old = context?.get('hidden'); // a deploy that changes "Start hidden" starts again from it (#463)
+      if (old && old.start !== !!page.startHidden) context.set('hidden', undefined);
+      const kept = hub.keptHidden(page);
+      for (const p of hub.pages.values())
+        if ((p.of ?? p.id) === page.id && (kept[p.instance ?? ''] ?? page.startHidden)) p.hidden = true;
       hub.scheduleInit();
+    },
+    // #463: what the messages left hidden or shown, instance ('' without) -> boolean.
+    keptHidden: (page) => hub.pageContexts.get(page.id)?.get('hidden')?.pages ?? {},
+    // Hide or show the pages at `path`, in the dashboard `dash` or in all: every instance with the path of a page that
+    // has them, one with its own. Not access control: see seesPage. Answers how many pages there are.
+    hidePages(path, dash, hidden) {
+      const found = [...hub.pages.values()].filter(
+        (p) =>
+          (p.path === path || (p.of && hub.instanced.get(p.of).page.path === path)) &&
+          (!dash || hub.dashOfPage(p.id) === dash),
+      );
+      for (const p of found) {
+        if (!!p.hidden === hidden) continue;
+        if (hidden) p.hidden = true;
+        else delete p.hidden;
+        const node = p.of ? hub.instanced.get(p.of).page : p;
+        const pages = { ...hub.keptHidden(node), [p.instance ?? '']: hidden };
+        hub.pageContexts.get(node.id)?.set('hidden', { start: !!node.startHidden, pages });
+        hub.scheduleInit();
+      }
+      return found.length;
     },
     dropPage(id) {
       for (const i of hub.instanced.get(id)?.instances ?? []) {
@@ -339,6 +367,7 @@ function init(RED) {
         hub.pageBases.delete(instanceKey(id, i.id));
       }
       hub.instanced.delete(id);
+      hub.pageContexts.delete(id);
       hub.pages.delete(id);
       hub.pageBases.delete(id);
       hub.scheduleInit();
@@ -396,7 +425,13 @@ function init(RED) {
     pageOnce(p, ws) {
       if (!p.instance) return [p];
       return p.instance === hub.pickedBy(ws, p.of)
-        ? [{ ...hub.instanced.get(p.of).page, instances: hub.instanced.get(p.of).instances }]
+        ? [
+            {
+              ...hub.instanced.get(p.of).page,
+              instances: hub.instanced.get(p.of).instances,
+              ...(p.hidden && { hidden: true }),
+            },
+          ]
         : [];
     },
     // The instance of a page such a socket is shown; the first when it asked for none, or for one that is gone.
@@ -431,13 +466,15 @@ function init(RED) {
       return w.instance === hub.pickedBy(ws, w.config.page) ? JSON.stringify({ ...obj, id: w.node.id }) : null;
     },
     // The page a route shows: the same rule as the client (store.svelte.js): its path, else the first instance of the
-    // page with that path (#461), else the first by order. null: no pages.
+    // page with that path (#461), else the first by order. null: no pages. A hidden page (#463) only by its own path: a
+    // browser that comes back may have something typed in it, and leaves by itself when it has not.
     pageOf(route, dash = hub.first()?.app.path, view) {
       const pages = hub.pagesOf(dash).filter((p) => !view || hub.seesPage(view, p.id));
+      const open = pages.filter((p) => !p.hidden);
       const page =
         pages.find((p) => p.path === route) ??
-        pages.find((p) => p.instance && p.path === `${route}/${p.instance}`) ??
-        pages[0];
+        open.find((p) => p.instance && p.path === `${route}/${p.instance}`) ??
+        open[0];
       return page?.id ?? null;
     },
     pagesOf: (dash) =>
@@ -455,7 +492,12 @@ function init(RED) {
       const w = hub.widgets.get(id);
       return !w || hub.seesPage(ws, w.def.page);
     },
-    hiddenPages: (ws) => [...hub.pages.values()].filter((p) => !hub.seesPage(ws, p.id)).map((p) => p.id),
+    // What an `init` leaves out: the pages its user may not see and, for a browser (not the builder), the ones the flow
+    // hides (#463), except the one it shows.
+    hiddenPages: (ws) =>
+      [...hub.pages.values()]
+        .filter((p) => !hub.seesPage(ws, p.id) || (p.hidden && ws.paged && p.id !== ws.page))
+        .map((p) => p.id),
     // The `_client` of an output for a browser: { id }, and the name of its screen (#454) and its user when there are.
     clientRef(clientId) {
       const ws = hub.clients.get(clientId);

@@ -26,8 +26,8 @@ function createScreens(hub) {
   const open = new Map(); // client id -> { id, key, name, user, dash, page, timer, goto }: open, or away for less than leaveMs
   const nodes = new Set(); // functions (event, screen) of the tessera-screens nodes
   const pageOf = (ws) => hub.pages.get(ws.page)?.path ?? null;
-  // the path is a page of its dashboard and its user may see it (#84)
-  const mayShow = (s, path) => hub.pagesOf(s.dash).some((p) => p.path === path && hub.seesPage(s, p.id));
+  // the path is a page of its dashboard, its user may see it (#84) and the flow does not hide it (#463)
+  const mayShow = (s, path) => hub.pagesOf(s.dash).some((p) => p.path === path && !p.hidden && hub.seesPage(s, p.id));
   const sameUser = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
   // `open`: the screens with the same name in that dashboard after the event, so a flow knows whether one is left
@@ -105,7 +105,7 @@ function createScreens(hub) {
     },
 
     /** Ask screens to show the page `path` of their dashboard: the ones called `name`, the one with client id `id`, or all.
-     * `found`: how many there are; `asked`: those with that page and whose user may see it. The browser decides (a form
+     * `found`: how many there are; `asked`: those that can show it. The browser decides (a form
      * with changes not sent stays) and says so as always, with `page`. */
     show(path, { name, id, dash } = {}) {
       const found = [...open.values()].filter(

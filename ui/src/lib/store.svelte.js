@@ -173,7 +173,21 @@ export function dispatch(m) {
       // free the series of charts that are gone, except previews still mounted (`sample:<id>`, `new-*`)
       for (const id of series.keys()) if (!widgets[id] && !listeners.get(id)?.size) dropSeries(id);
       ui.widgets = widgets;
-      ui.route = pathOf(ui.route) ?? ui.pages[0]?.path ?? '';
+      const next = notHidden()[0]?.path;
+      if (serverPage && ui.pages.find((p) => p.path === ui.route)?.hidden) {
+        // #463: the flow hid the page shown. Not left while something typed here is not sent (#454): a notice says so.
+        if (unsent()) {
+          if (next && !ui.notices.some((n) => n.key === 'goto'))
+            ui.notices.push({ key: 'goto', goto: next, hidden: true });
+        } else {
+          ui.pages = notHidden();
+          ui.route = next ?? '';
+          history.replaceState(null, '', `#/${ui.route}`); // or its link would do nothing once it is shown again
+        }
+      } else {
+        ui.notices = ui.notices.filter((n) => !n.hidden);
+        ui.route = pathOf(ui.route) ?? next ?? '';
+      }
       switchPage(); // the page shown may not be the one this init is for
       break;
     }
@@ -233,7 +247,7 @@ export function dispatch(m) {
       // #454: the flow asks for a page. Not while something typed here is not sent (`data-unsent`): a notice offers it.
       ui.notices = ui.notices.filter((n) => n.key !== 'goto');
       if (m.path === ui.route) break;
-      if (document.querySelector('[data-unsent]')) ui.notices.push({ key: 'goto', goto: m.path });
+      if (unsent()) ui.notices.push({ key: 'goto', goto: m.path });
       else location.hash = `#/${m.path}`;
       break;
     }
@@ -314,7 +328,12 @@ export function emit(id, event, value) {
 const pathOf = (r) =>
   (ui.pages.find((p) => p.path === r) ?? ui.pages.find((p) => p.instance && p.path === `${r}/${p.instance}`))?.path;
 
+/** Without the page the flow hid (#463); it is in the list only while it is on screen. The builder has them all. */
+const notHidden = () => ui.pages.filter((p) => !serverPage || !p.hidden);
+const unsent = () => document.querySelector('[data-unsent]');
+
 function readHash() {
+  ui.pages = notHidden();
   const r = decodeURIComponent(location.hash.replace(/^#\/?/, ''));
   ui.route = pathOf(r) ?? (r || ui.pages[0]?.path || '');
   switchPage();

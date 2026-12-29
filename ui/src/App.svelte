@@ -32,6 +32,7 @@
   // In the builder, pages and widgets include unapplied/undeployed changes.
   const pages = $derived(editing ? builder.pageList() : ui.pages);
   const page = $derived(pages.find((p) => p.path === ui.route) ?? pages[0]);
+  const links = $derived(pages.filter((p) => layout.active || !p.hidden)); // #463
   const widgets = $derived(
     editing
       ? page
@@ -180,7 +181,7 @@
 
 {#snippet sideLinks(compact = false)}
   <nav class="flex flex-col gap-0.5" aria-label={t('Pages')}>
-    {#each pages as p (p.id)}
+    {#each links as p (p.id)}
       {@const current = p.id === page?.id}
       <a
         href={href(p)}
@@ -325,9 +326,9 @@
           class="mx-auto flex h-14 items-center gap-6 px-4 md:px-6 {pg?.fullWidth ? 'max-w-none' : 'max-w-[1600px]'}"
         >
           {@render brand()}
-          {#if pages.length > 1}
+          {#if links.length > 1}
             <nav class="top-links hidden h-full min-w-0 flex-1 md:flex" aria-label={t('Pages')}>
-              {#each pages as p (p.id)}
+              {#each links as p (p.id)}
                 {@const current = p.id === page?.id}
                 <a
                   href={href(p)}
@@ -346,7 +347,7 @@
           {/if}
           <div class="ml-auto flex shrink-0 items-center gap-2">
             {@render tools()}
-            {#if pages.length > 1}
+            {#if links.length > 1}
               <button
                 class="-mr-1 grid size-9 place-items-center rounded-(--r-8) text-muted hover:bg-surface-2 hover:text-fg md:hidden"
                 onclick={() => (drawer = !drawer)}

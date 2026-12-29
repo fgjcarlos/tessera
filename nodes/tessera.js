@@ -81,9 +81,10 @@ module.exports = function (RED) {
       fullWidth: toBool(config.fullWidth),
       icon: config.uiIcon || '',
       ...(toBool(config.replay) && { replay: true }), // #306: the viewer offers to replay the recorded values
+      ...(toBool(config.startHidden) && { startHidden: true }), // #463
       ...(restricts(roles) && { roles }), // no key without roles: the `init` of a dashboard without them stays as it was
     };
-    hub.addPage(page, config.base, instances);
+    hub.addPage(page, config.base, instances, this.context?.());
     this.on('close', () => hub.dropPage(this.id));
   }
   RED.nodes.registerType('tessera-page', NruiPage);
@@ -338,7 +339,7 @@ module.exports = function (RED) {
 
   // ------------------------------------------------- screens (no page)
   // Which screens are open (#454), of every dashboard: an event when one connects, changes page or leaves. A message
-  // asks screens to show a page. The rules (what a screen is, its name, a short cut in the network) are in
+  // asks screens to show a page, or hides one for everybody (#463). The rules (what a screen is, its name, a short cut in the network) are in
   // nodes/lib/screens.js.
   const FIRST_MS = 500; // a deploy creates the pages and the wires after this node: longer than the debounced init (250 ms)
 
@@ -367,6 +368,16 @@ module.exports = function (RED) {
       const p = msg.payload;
       const path = typeof p?.page === 'string' ? p.page.trim().replace(/^#?\/+/, '') : '';
       if (!path) return done(new Error('tessera-screens: msg.payload.page has to be the path of a page'));
+      if (p.visible !== undefined) {
+        if (typeof p.visible !== 'boolean')
+          return done(new Error('tessera-screens: msg.payload.visible has to be true or false'));
+        // not ignored: the flow would think that only that screen has lost the page
+        if ('screen' in msg)
+          return done(new Error('tessera-screens: a page is shown or hidden on every screen, not with msg.screen'));
+        if (!hub.hidePages(path, p.dashboard, !p.visible))
+          return done(new Error(`tessera-screens: there is no page "${path}"`));
+        return done();
+      }
       const to = { dash: p.dashboard, id: msg._client?.id };
       if ('screen' in msg) {
         // a name that is there but empty is a mistake of the flow: it must not move every screen
@@ -378,7 +389,9 @@ module.exports = function (RED) {
         return done(new Error(`tessera-screens: there is no page "${path}"`));
       const { found, asked } = hub.screens.show(path, to);
       if (found && !asked)
-        node.warn(`page "${path}" not opened: the user or the dashboard of the screen does not have it`);
+        node.warn(
+          `page "${path}" not opened: it is hidden, or the user or the dashboard of the screen does not have it`,
+        );
       done();
     });
     node.on('close', () => {

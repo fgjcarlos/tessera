@@ -217,6 +217,13 @@ en `nodes/lib/screens.js` y lo cuenta el nodo `tessera-screens` (set del núcleo
   el navegador de `_client.id`; sin ninguno, en todas. El hub comprueba que la página es de su dashboard y que el usuario
   puede verla, y envía `goto`. Si la pantalla está ausente (o su socket solo parecía vivo) y vuelve antes de 60 s sin haber
   cambiado de página, se lo repite.
+- **Mostrar y ocultar una página (#463)**: con `visible: true | false` en el `payload`, para todos los navegadores (con
+  `screen` es un error). El hub marca la página (`hidden`) y envía un `init`, sin mensajes nuevos: a un navegador no le llegan
+  las páginas ocultas ni sus widgets, salvo la que está mostrando, con `hidden: true`. Solo él sabe si hay algo sin enviar:
+  si no lo hay pasa a la primera visible (y pide su estado con `page`); si lo hay se queda, con un aviso. El constructor
+  recibe todas. Los roles van antes, y ocultar **no es control de acceso**: los eventos de sus widgets se siguen aceptando.
+  Se guarda en el contexto del nodo de página, `hidden: { start, pages: { <instancia o ''>: bool } }`; se olvida cuando un
+  despliegue cambia `startHidden`.
 - **Lo escrito y no enviado manda**: un widget marca con el atributo `data-unsent` lo que se perdería (formulario, campo,
   fila de tabla, subida). Con una marca en la página, el navegador no cambia: muestra un aviso con el enlace.
 - El nombre **no es una identidad**: cualquiera puede escribirlo. Los permisos son los roles.

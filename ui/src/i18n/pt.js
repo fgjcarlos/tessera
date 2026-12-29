@@ -381,6 +381,8 @@ export default {
   'Last 8 hours': 'Últimas 8 horas',
   Close: 'Fechar',
   'Open {page}?': 'Abrir {page}?',
+  'This page is hidden now. What you typed here is not sent yet.':
+    'Esta página está oculta agora. O que você digitou aqui ainda não foi enviado.',
   'What you typed here is not sent yet.': 'O que você digitou aqui ainda não foi enviado.',
   'Open the page': 'Abrir a página',
 };
