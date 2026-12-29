@@ -92,13 +92,13 @@
     const $pv = $('<img style="width:20px;height:20px;margin-left:8px;vertical-align:middle;opacity:.8">').insertAfter($in);
     const show = () => {
       const v = ($in.val() || '').trim();
-      if (/^[a-z0-9-]+$/.test(v)) $pv.attr('src', 'tessera/icons/' + v + '.svg').show(); else $pv.hide();
+      if (/^[a-z0-9-]+$/.test(v)) $pv.attr('src', 'tessera/editor-icons/' + v + '.svg').show(); else $pv.hide();
     };
     $in.on('input change', show); show();
     $pv.on('error', () => $pv.hide());
     if ($('#tessera-icons').length) return;
     const $dl = $('<datalist id="tessera-icons"></datalist>').appendTo('body');
-    (iconList || (iconList = $.getJSON('tessera/icons/index.json'))).then((names) => {
+    (iconList || (iconList = $.getJSON('tessera/editor-icons/index.json'))).then((names) => {
       $dl.html(names.map((n) => '<option value="' + n + '">').join(''));
     });
   }
@@ -2968,6 +2968,7 @@
       title: (page.title || 'Page') + ' (copy)', path: uniquePath(base, page.path),
       order: (Number(page.order) || 0) + 1, layout: page.layout || 'grid',
       regions: JSON.parse(JSON.stringify(page.regions || {})), fit: !!page.fit, fullWidth: !!page.fullWidth, replay: !!page.replay, uiIcon: page.uiIcon || '',
+      roles: page.roles || '',
     };
     RED.nodes.import([copy], { generateIds: false, reimport: true, markChanged: true, applyNodeDefaults: true });
     events.push({ t: 'add', nodes: [id], dirty: wasDirty });

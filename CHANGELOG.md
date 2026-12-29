@@ -5,6 +5,22 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.18.1] - 2026-12-29
+
+**The icons are back when the Node-RED editor has a password.** With `adminAuth` in `settings.js` and the default addresses, every version up to 0.18.0 shows the dashboard and the builder without icons.
+
+It also fixes the copy of a page with roles.
+
+**Before you upgrade:** reload the Node-RED editor tabs that were open. Two things to know:
+
+- **If you use roles, look at the pages you duplicated from the Tessera sidebar.** Those copies have no roles, so everyone who opens the dashboard can see them. The upgrade does not change them: set the **Roles** of each one again.
+- If you moved the editor with `httpAdminRoot` to get the icons, you can leave it as it is.
+
+### Fixed
+
+- **No icons with a password on the editor** (#468): the editor answered for the icons of the dashboard and asked for its session. The icons of the Node-RED dialogs have an address of their own now, so the dashboard serves its own. The preview next to the **Icon** field of the dialogs did not show with a password either, and now it does.
+- **Copy a page from the Tessera sidebar**: the copy of a page with roles had none, so everyone could see it. It keeps them now, as a copy made in the builder does.
+
 ## [0.18.0] - 2026-12-27
 
 **Charts you can work with.** Keep the value axis fixed, draw the alarm limits, put temperature and pressure on two axes, and zoom in on what happened with the mouse, a finger or the keyboard. Forms have password fields.
@@ -562,7 +578,8 @@ First public preview.
 - Documentation site with live component demos.
 - Example flow (Import → Examples) with a simulated plant.
 
-[Unreleased]: https://github.com/fgjcarlos/tessera/compare/v0.18.0...HEAD
+[Unreleased]: https://github.com/fgjcarlos/tessera/compare/v0.18.1...HEAD
+[0.18.1]: https://github.com/fgjcarlos/tessera/compare/v0.18.0...v0.18.1
 [0.18.0]: https://github.com/fgjcarlos/tessera/compare/v0.17.0...v0.18.0
 [0.17.0]: https://github.com/fgjcarlos/tessera/compare/v0.16.0...v0.17.0
 [0.16.0]: https://github.com/fgjcarlos/tessera/compare/v0.15.0...v0.16.0
