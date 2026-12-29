@@ -36,6 +36,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Fixed
 
+- **No icons with a password on the editor** (#468): with `adminAuth` and the default addresses, the dashboard and the builder had no icons, because the editor answered for them and asked for its session. The preview next to the **Icon** field of the dialogs did not show either. The icons of the dialogs have an address of their own now. An editor tab open before the upgrade may not show that preview until it is reloaded.
 - **Docs: the live demos of the Audio page** were empty.
 - **Shortcuts in the builder after editing a field**: with the focus in a field or a list of the toolbar, clicking a widget left it there, so **Delete** or **Ctrl + D** did nothing. The click now takes the focus.
 - **Copy a page from the Tessera sidebar**: the copy of a page with roles had none, so everyone could see it. It keeps them now, as a copy made in the builder does.
