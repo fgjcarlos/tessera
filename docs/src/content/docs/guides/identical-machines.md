@@ -5,7 +5,7 @@ description: "One page for ten equal tanks: give a page a list of instances with
 
 A plant has ten tanks and they are all the same. Without instances you need ten copies of one page, and every change has to be made ten times. With **instances** you build the page **once** and give it the list of machines: the dashboard has one page for each.
 
-The package ships the example **Identical machines** (*Import → Examples → 04 HMI*, then open `/tessera/#/h-tanks/tank-1`): three tanks, a simulated PLC and a setpoint.
+The package ships the example **Identical machines** (*Import → Examples → 04 HMI*, then open `/tessera/#/h-tanks/tank-1`): three tanks, a simulated PLC, a setpoint and the alarms of each tank.
 
 ## Give the page its instances
 
@@ -38,11 +38,22 @@ A tag without `~/` is the same for all of them, such as the temperature of the h
 - the **Tag** of a widget and the tag list of a [chart](/tessera/components/chart/);
 - the **prefix** and the tags of an [equipment card](/tessera/components/equipment/) (`~/P1` for a pump of the tank, or `~/` alone when the machine is the page itself);
 - the tags of a [synoptic](/tessera/components/synoptic/), in its bindings and its commands;
+- **Only those of** in an [alarm list](/tessera/components/alarms/#the-alarms-of-one-machine) and in [audio](/tessera/components/audio/);
 - the **Topic** of a node, for what it sends: `~/Setpoint` goes out as `RAS1/T101/Setpoint`.
 
 On a page without instances `~/` means nothing.
 
 [Tag history](/tessera/guides/tag-history/), [alarm rules](/tessera/guides/alarm-rules/) and the shift replay work with the full names, so there is nothing to change in them.
+
+## Alarms of each machine
+
+One [alarm rules](/tessera/guides/alarm-rules/) node has the rules of all the machines, with the full names of their tags: a row for the oxygen of Tank 1, another for that of Tank 2. Then, on the page:
+
+- Give the [alarm list](/tessera/components/alarms/) that node as its **Source** and write `~/` in **Only those of**. The page of Tank 1 has only its alarms, and **Ack all** there does not touch those of Tank 2. A list you drag from the palette in the builder comes with `~/`.
+- The same field in [audio](/tessera/components/audio/) keeps the page of Tank 1 silent when the alarm is of Tank 2.
+- [Equipment cards](/tessera/components/equipment/) and [synoptics](/tessera/components/synoptic/) show the alarms of their own tags, so they need nothing.
+
+For the whole plant, put a list with the field empty on another page.
 
 ## In the flow: `msg.instance`
 
@@ -85,6 +96,5 @@ The [visual builder](/tessera/builder/) shows the page once, and what you change
 - **Taking a machine out of the list forgets its stored values.** Its tag history stays in the history node.
 - When you give instances to a page that exists, its widgets fed by wire start empty: the values were of the page, not of a machine.
 - **Roles** are those of the page, the same for every machine.
-- **An alarm list shows the alarms of every machine**: it does not filter by instance yet.
 - A page has **50 instances** at most. Every browser gets the list of all of them when it connects, and the values of the one it shows. With 20 widgets and 50 machines that is about 10 KB on the network.
 - A machine with several pages (values, trends) has the list in each one. Use the same addresses in both, and names that tell them apart in the navigation (*Tank 1*, *Tank 1 trends*).

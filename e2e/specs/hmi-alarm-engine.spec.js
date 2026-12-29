@@ -6,8 +6,10 @@
 // a test can wait for. The spec only injects values (it changes no flow); the shared Node-RED may hold an alarm from a retry,
 // so each run starts clean.
 const { test, expect } = require('@playwright/test');
+const { again } = require('../helpers');
 
-const inject = async (request, id) => expect((await request.post(`/inject/${id}`)).ok()).toBe(true);
+// `again`: in CI the inject after the 6 s wait was cut once (ECONNRESET); the values are fixed, so twice is the same
+const inject = async (request, id) => expect((await again(() => request.post(`/inject/${id}`))).ok()).toBe(true);
 const named = (page, name) => page.getByRole('button', { name, exact: true });
 const ALARMS = ['E2E engine T1', 'E2E engine T2', 'E2E engine pump'];
 

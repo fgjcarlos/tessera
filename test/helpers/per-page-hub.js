@@ -34,7 +34,7 @@ function fakeRED() {
         node.sent = [];
         node.send = (m) => node.sent.push(m);
         if (config.store) node.context = () => config.store; // a context store, for the tests of the kept state
-        node.status = () => {};
+        node.status = (s) => (node.lastStatus = s);
         node.warn = () => {};
         node.error = (e) => {
           throw e;

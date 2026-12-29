@@ -832,10 +832,10 @@ export const CATALOG = {
     outputs: 0,
     messages: {
       input:
-        "string → plays a one-off sound: a built-in tone (critical, major, minor, info, chime) or a URL/path served by the flow ('/sounds/sirena.mp3'); false or 'stop' stops it; msg.ui: volume (0-1), muted, repeat (times a one-off sound plays, 1-20). One-off sounds are never stored (a browser that connects later does not hear them). With config `source` set to the id of a tessera-alarm-rules node it also loops the tone of the most severe unacknowledged alarm of priority <= `fromPriority` (1-4) until they are acknowledged or clear (an alarm list fed by the flow cannot drive it)",
+        "string → plays a one-off sound: a built-in tone (critical, major, minor, info, chime) or a URL/path served by the flow ('/sounds/sirena.mp3'); false or 'stop' stops it; msg.ui: volume (0-1), muted, repeat (times a one-off sound plays, 1-20). One-off sounds are never stored (a browser that connects later does not hear them). With config `source` set to the id of a tessera-alarm-rules node it also loops the tone of the most severe unacknowledged alarm of priority <= `fromPriority` (1-4) until they are acknowledged or clear (an alarm list fed by the flow cannot drive it); config `prefix` limits it to the alarms whose rule has a tag under it, as in the alarm list",
       output: null,
     },
-    props: { label: 'Alarm sound', repeat: 1, volume: 1, muted: false, fromPriority: 2 },
+    props: { label: 'Alarm sound', repeat: 1, volume: 1, muted: false, fromPriority: 2, prefix: '' },
     sample: () => ({ alarm: null }),
   },
   table: {
@@ -888,7 +888,7 @@ export const CATALOG = {
     outputs: 1,
     messages: {
       input:
-        "{ id, severity: critical|major|minor|info, text, time? } raises or updates an alarm (or an array of them); { id, active: false } clears it; { id, ack: true } acknowledges it; msg.reset = true empties the list. With config `source` set to the id of a tessera-alarm-rules node the list shows that node's alarms and every message from the flow is ignored; the list then shows shelved alarms as such (reason, until, who), offers Shelve / Unshelve and shows the escalation level of an alarm that escalated (`level`, see the rules node's `escalation`) and marks the first-out alarm of a group (`firstOut`, see the rules node's `firstOut`)",
+        "{ id, severity: critical|major|minor|info, text, time? } raises or updates an alarm (or an array of them); { id, active: false } clears it; { id, ack: true } acknowledges it; msg.reset = true empties the list. With config `source` set to the id of a tessera-alarm-rules node the list shows that node's alarms and every message from the flow is ignored; the list then shows shelved alarms as such (reason, until, who), offers Shelve / Unshelve and shows the escalation level of an alarm that escalated (`level`, see the rules node's `escalation`) and marks the first-out alarm of a group (`firstOut`, see the rules node's `firstOut`). Config `prefix` (with a `source`): only the alarms whose rule has a tag under it ('RAS1/T101' takes RAS1/T101/Level; '~/' is the machine of a page with instances); the list shows, counts, exports, acknowledges (also Ack all) and shelves only those",
 
       output:
         'each alarm acknowledged in the dashboard: { id, severity, text, time, ack, ackTime, ackUser, cleared, clearTime } (ackUser: the dashboard user, null without a login; with a `source` the rules node sends the acknowledge instead, as state "acknowledged", and the list sends none; likewise a shelve and an unshelve, which a bound list sends to the rules node as the browser events `shelve` { id, minutes, reason } and `unshelve` id, and the node sends as states "shelved" and "unshelved"); on export (the CSV download button): { widget, what: "alarms", count, ts }',
@@ -901,6 +901,7 @@ export const CATALOG = {
       ackable: true,
       exportable: true,
       emptyText: '',
+      prefix: '',
     },
     sample: () => {
       const now = Date.now();
@@ -1208,6 +1209,13 @@ export const FIELDS = {
   alarms: [
     label,
     icon,
+    {
+      key: 'prefix',
+      label: 'Only the alarms of (tag prefix)',
+      type: 'text',
+      group: 'Content',
+      placeholder: 'every alarm of its source',
+    },
     { key: 'emptyText', label: 'Empty text', type: 'text', group: 'Content', placeholder: 'No active alarms' },
     {
       key: 'sort',
@@ -1558,6 +1566,13 @@ export const FIELDS = {
   audio: [
     label,
     icon,
+    {
+      key: 'prefix',
+      label: 'Only the alarms of (tag prefix)',
+      type: 'text',
+      group: 'Content',
+      placeholder: 'every alarm of its source',
+    },
     { key: 'repeat', label: 'Repeat a one-off sound', type: 'number', group: 'Behaviour', min: 1, max: 20, step: 1 },
     { key: 'volume', label: 'Volume (0 to 1)', type: 'number', group: 'Behaviour', min: 0, max: 1, step: 0.1 },
     { key: 'muted', label: 'Muted', type: 'toggle', group: 'Behaviour' },

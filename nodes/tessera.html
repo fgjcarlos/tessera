@@ -1235,6 +1235,7 @@
       label: { value: '' },
       region: { value: 'main' },
       source: { value: '' },
+      prefix: { value: '' },
       fromPriority: { value: 2 },
       repeat: { value: 1 },
       volume: { value: 1 },
@@ -1521,6 +1522,8 @@
   <div class="form-row"><label for="node-input-label">Label</label><input type="text" id="node-input-label" placeholder="Alarm sound"></div>
   <div class="form-row"><label for="node-input-uiIcon">Icon</label><input type="text" id="node-input-uiIcon" style="width:200px"></div>
   <div class="form-row"><label for="node-input-source">Alarm source</label><select id="node-input-source" style="width:70%"><option value="">None (only messages)</option></select></div>
+  <div class="form-row tessera-audio-alarm"><label for="node-input-prefix">Only those of</label><input type="text" id="node-input-prefix" placeholder="every alarm"></div>
+  <div class="form-tips tessera-audio-alarm" style="margin-bottom:8px">A tag prefix, such as <code>RAS1/T101</code>: only the alarms of the tags under it. On a page with instances, <code>~/</code> is the machine of the page.</div>
   <div class="form-row tessera-audio-alarm"><label for="node-input-fromPriority">Sound from</label><select id="node-input-fromPriority" style="width:180px"><option value="1">1 · critical</option><option value="2">2 · major</option><option value="3">3 · minor</option><option value="4">4 · info</option></select> <span style="opacity:.7">priority, and more severe</span></div>
   <div class="form-tips tessera-audio-alarm" style="margin-bottom:8px">Sounds in a loop while an <b>unacknowledged</b> alarm of that priority or more severe is active, with the tone of the most severe one; it goes silent when they are acknowledged or cleared.</div>
   <div class="form-row"><label for="node-input-repeat">Repeat</label><input type="number" id="node-input-repeat" style="width:80px" min="1" max="20"> <span style="opacity:.7">times a sound from a message plays</span></div>
@@ -1551,7 +1554,8 @@
   <p><b>Alarm source</b> binds the node to an <i>alarm rules</i> node, as the alarm list's <i>Source</i>, with no wires.
   While an unacknowledged alarm of priority <i>Sound from</i> or more severe (1 is the most severe) is active, every browser
   loops the tone of the most severe one, until the alarms are acknowledged or clear. A browser that connects while that
-  holds sounds too. <code>msg.payload</code> keeps working for one-off sounds.
+  holds sounds too. <code>msg.payload</code> keeps working for one-off sounds. <b>Only those of</b> is a tag prefix, as in the
+  alarm list: only the alarms of the tags under it sound; <code>~/</code> is the machine of a page with instances.
   An alarm list fed by the flow (with no <i>Source</i>) keeps its alarms for itself and <b>cannot</b> drive this node: bind it to an alarm rules node, or send the sound with <code>msg.payload</code>.</p>
   <p>The tile has a <b>Silence 5 min</b> button that mutes that browser only (kept in the browser, never sent to the
   server or the flow). Until the first click or key press on the page, browsers refuse to play sound: the tile shows
@@ -1724,7 +1728,7 @@
   // with its own: an editor tab opened before an upgrade keeps running the old
   // code until it is reloaded, and would otherwise ignore new fields silently.
   const { tr, trDom, say } = window.TesseraEditor;
-  const BRIDGE = 45;
+  const BRIDGE = 46;
   const WIDGETS = ['button', 'switch', 'slider', 'segmented', 'color', 'stat', 'gauge', 'chart', 'text', 'status', 'progress', 'dropdown', 'input', 'notification', 'audio', 'table', 'form', 'alarms', 'bar', 'pie', 'state-timeline', 'datetime', 'file-input', 'image', 'camera', 'embed', 'template', 'section', 'synoptic', 'equipment'].map((t) => 'tessera-' + t);
   // Extension packages (#69) register their own widget types with `tessera: true`
   // in the node definition. Their widget type is the node type, unprefixed.

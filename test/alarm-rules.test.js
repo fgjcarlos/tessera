@@ -730,6 +730,115 @@ test('source: an id that is not a rules node leaves the list empty, with a statu
   await close(l, true);
 });
 
+// ------------------------------------------------------------------ only the alarms of one machine (#461)
+const over = (name, priority = 2) => ({ tag: name, when: '>', limit: 1, priority });
+const ids = (rows) => rows.map((a) => a.id);
+
+test('prefix: the list has the alarms of the tags under it, communication ones too, and not those of a longer name', async () => {
+  const n = rules({ id: 'one-a', rules: [over('A/T1/Ox'), over('A/T10/Ox'), over('A/T1/P/Run')] });
+  const one = list({ source: 'one-a', prefix: ' /A/T1/ ' });
+  const all = list({ source: 'one-a' });
+  for (const name of ['A/T1/Ox', 'A/T10/Ox', 'A/T1/P/Run']) tag(name, 5);
+  assert.deepEqual(ids(view(one).active), ['A/T1/Ox:>1', 'A/T1/P/Run:>1']);
+  assert.equal(view(all).active.length, 3);
+  tag('A/T1/Ox', 5, 'bad');
+  tag('A/T10/Ox', 5, 'bad');
+  assert.ok(ids(view(one).active).includes('A/T1/Ox:comm'));
+  assert.ok(!ids(view(one).active).includes('A/T10/Ox:comm'));
+  assert.equal(view(one).unruled, undefined);
+  assert.deepEqual(one.lastStatus, {});
+  for (const x of [one, all, n]) await close(x, true);
+});
+
+test('prefix: Ack, Ack all, Shelve and Unshelve reach only the alarms of the list, whatever the browser asks', async () => {
+  const n = rules({ id: 'one-b', rules: [over('B/T1/Ox'), over('B/T1/Temp'), over('B/T2/Ox')] });
+  const one = list({ source: 'one-b', prefix: 'B/T1' });
+  const two = list({ source: 'one-b', prefix: 'B/T2' });
+  for (const name of ['B/T1/Ox', 'B/T1/Temp', 'B/T2/Ox']) tag(name, 5);
+  const acked = () => engine(n).state.active.filter((a) => a.ack);
+  widget(one).onEvent('ack', 'B/T2/Ox:>1', 'c1');
+  assert.equal(acked().length, 0);
+  widget(one).onEvent('shelve', { id: 'B/T2/Ox:>1', minutes: 15, reason: 'x' }, 'c1');
+  assert.ok(engine(n).state.active.every((a) => !a.shelved));
+  widget(two).onEvent('shelve', { id: 'B/T2/Ox:>1', minutes: 15, reason: 'x' }, 'c1');
+  assert.ok(view(two).active[0].shelved);
+  widget(one).onEvent('unshelve', 'B/T2/Ox:>1', 'c1');
+  assert.ok(view(two).active[0].shelved);
+  widget(two).onEvent('unshelve', 'B/T2/Ox:>1', 'c1');
+  assert.ok(!view(two).active[0].shelved);
+  widget(one).onEvent('ack', '*', 'c1');
+  assert.deepEqual(ids(acked()), ['B/T1/Ox:>1', 'B/T1/Temp:>1']);
+  assert.equal(view(two).active[0].ack, false);
+  for (const x of [one, two, n]) await close(x, true);
+});
+
+test('prefix: an alarm whose rule was removed is still in the list of its machine, to be acknowledged', async () => {
+  let n = rules({ id: 'one-c', rules: [over('C:1/T1/Ox'), over('C:1/T1/Temp')] });
+  tag('C:1/T1/Ox', 5);
+  await close(n);
+  n = rules({ id: 'one-c', rules: [over('C:1/T1/Temp')] });
+  const one = list({ source: 'one-c', prefix: 'C:1/T1' });
+  assert.deepEqual(
+    view(one).active.map((a) => [a.id, a.cleared]),
+    [['C:1/T1/Ox:>1', true]],
+  );
+  widget(one).onEvent('ack', '*', 'c1');
+  assert.deepEqual([view(one).active.length, ids(view(one).history)], [0, ['C:1/T1/Ox:>1']]);
+  for (const x of [one, n]) await close(x, true);
+});
+
+test('prefix: each list keeps the history it asks for; the lists of several machines add up, to 1000', async () => {
+  const n = rules({ id: 'one-d', rules: [over('D/T1/Ox'), over('D/T2/Ox')] }, { ctx: false });
+  const lists = ['D/T1', 'D/T2'].map((prefix) => list({ source: 'one-d', prefix, maxHistory: 5 }));
+  const again = list({ source: 'one-d', prefix: 'D/T1', maxHistory: 3 }); // the same machine: does not add
+  const whole = list({ source: 'one-d', maxHistory: 4 });
+  for (let i = 0; i < 5; i++) cycle(n, 'D/T1/Ox');
+  for (let i = 0; i < 5; i++) cycle(n, 'D/T2/Ox');
+  assert.equal(engine(n).state.history.length, 10);
+  assert.deepEqual(
+    [...lists, again, whole].map((l) => view(l).history.length),
+    [5, 5, 3, 4],
+  );
+  assert.ok(view(lists[0]).history.every((a) => a.id === 'D/T1/Ox:>1'));
+  cycle(n, 'D/T2/Ox');
+  assert.equal(engine(n).state.history.length, 10);
+  const big = list({ source: 'one-d', prefix: 'D/T3', maxHistory: 1000 });
+  for (let i = 0; i < 1000; i++) cycle(n, 'D/T2/Ox');
+  assert.equal(engine(n).state.history.length, 1000);
+  for (const x of [...lists, again, whole, big, n]) await close(x, true);
+});
+
+test('prefix: a change of another machine is not sent to the list', async () => {
+  const n = rules({ id: 'one-e', rules: [over('E/T1/Ox'), over('E/T2/Ox')] });
+  const one = list({ source: 'one-e', prefix: 'E/T1' });
+  const sent = [];
+  const real = hub.broadcast;
+  hub.broadcast = (m, ...rest) => (sent.push(m.id), real.call(hub, m, ...rest));
+  try {
+    tag('E/T2/Ox', 5);
+    assert.equal(sent.filter((id) => id === one.id).length, 0);
+    tag('E/T1/Ox', 5);
+    assert.equal(sent.filter((id) => id === one.id).length, 1);
+  } finally {
+    hub.broadcast = real;
+  }
+  for (const x of [one, n]) await close(x, true);
+});
+
+test('prefix: with no rule under it the list and the node say so; it does nothing without a Source', async () => {
+  const n = rules({ id: 'one-f', rules: [over('F/T1/Ox')] });
+  const wrong = list({ source: 'one-f', prefix: 'F/T9' });
+  assert.equal(view(wrong).unruled, 'F/T9');
+  assert.match(wrong.lastStatus.text, /no alarm rule has a tag under "F\/T9"/);
+  await close(n, true);
+  assert.match(wrong.lastStatus.text, /not an alarm rules node/);
+  const fed = list({ prefix: 'F/T9' });
+  widget(fed).receive({ payload: { id: 'X', text: 'x' } });
+  widget(fed).onEvent('ack', '*', 'c1');
+  assert.equal(fed.sent.length, 1);
+  for (const x of [wrong, fed]) await close(x, true);
+});
+
 // ------------------------------------------------------------------ runtime adjustment (#322)
 const adjust = (node, payload, client) =>
   new Promise((resolve) => node.emit('input', { payload, ...(client && { _client: { id: client } }) }, null, resolve));

@@ -69,6 +69,8 @@ export default {
   Cancel: 'Cancelar',
   'Only users with the role {role} can shelve.': 'Solo los usuarios con el rol {role} pueden aplazar.',
   'No active alarms': 'No hay alarmas activas',
+  'No rules': 'Sin reglas',
+  'No alarm rule has a tag under {prefix}': 'Ninguna regla de alarma tiene un tag dentro de {prefix}',
   'No cleared alarms yet': 'Todavía no hay alarmas resueltas',
   Unshelved: 'Reactivada',
   Escalated: 'Escalada',

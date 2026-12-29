@@ -28,7 +28,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   - `msg.instance` chooses the machine a message is for; without it the message is for all of them. The outputs carry it.
   - Each machine keeps its own values.
   - The builder shows the page once. A list in its toolbar chooses the machine whose values you see, the lists of tags start with those of that machine as `~/Oxygen`, and a widget bound to the full name of one machine offers `~/`. The **Tag** field of the Node-RED dialogs lists them the same way.
-  - `tessera-page` has the new property `instances`, in `catalog.json` too (additive, schema 1). The WebSocket protocol has no new messages: the builder asks for the values of another machine with the `page` message, and that reply also has `props`. The builder ↔ editor bridge is now version 45: an editor tab open before the upgrade asks to reload.
+  - An **alarm list** can take only the alarms of one machine of its source: **Only those of** has a tag prefix, or `~/` for the machine of the page. The list counts, exports, acknowledges (*Ack all* too) and shelves only those. **Audio** has the same field. Both work on any page. A list whose prefix has no rule says *No rules*, not *All clear*. Lists saved before show every alarm, as they did.
+  - `tessera-page` has the new property `instances`, in `catalog.json` too (additive, schema 1). The WebSocket protocol has no new messages: the builder asks for the values of another machine with the `page` message, and that reply also has `props`. `tessera-alarms` and `tessera-audio` have the new property `prefix`. The builder ↔ editor bridge is now version 46: an editor tab open before the upgrade asks to reload.
 
 ### Changed
 

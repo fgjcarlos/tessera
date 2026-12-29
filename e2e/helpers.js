@@ -106,16 +106,19 @@ async function deployFlows(request, nodes) {
   }
 }
 
-// A read: the connection Node-RED closes while it restarts the flows after a deploy answers ECONNRESET, so it is asked again.
-const flows = async (request) => {
+// For a request that can be sent twice (a read, an inject of a fixed value): one whose connection was cut is sent again.
+const again = async (ask) => {
   for (let tries = 1; ; tries++) {
     try {
-      return await (await request.get('/flows')).json();
+      return await ask();
     } catch (e) {
       if (tries >= 3 || !/ECONNRESET/.test(e.message)) throw e;
     }
   }
 };
+
+// Node-RED closes the connections while it restarts the flows after a deploy.
+const flows = (request) => again(async () => (await request.get('/flows')).json());
 
 // #196: the toolbar's rung depends on the window width and on the selection, so a spec cannot know
 // whether the device picker is in the bar or in the More menu at a given moment. The menu's Preview
@@ -217,6 +220,7 @@ module.exports = {
   settledBox,
   deployFlows,
   flows,
+  again,
   useFlow,
   watchErrors,
   snapshot,
