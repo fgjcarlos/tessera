@@ -91,10 +91,11 @@
 </script>
 
 <script type="text/html" data-help-name="tessera-screens">
-  <p>Dice al flujo qué pantallas están abiertas, en todos los paneles, y la página que muestra cada una. Un mensaje abre una página en ellas.</p>
+  <p>Dice al flujo qué pantallas están abiertas, en todos los paneles, y la página que muestra cada una. Un mensaje abre una página en ellas, o muestra y oculta una página.</p>
   <h3>Entradas</h3>
   <dl class="message-properties">
-    <dt>payload.page <span class="property-type">string</span></dt><dd>La ruta de la página que se abre.</dd>
+    <dt>payload.page <span class="property-type">string</span></dt><dd>La ruta de la página que se abre, se muestra o se oculta.</dd>
+    <dt class="optional">payload.visible <span class="property-type">boolean</span></dt><dd><code>false</code> oculta la página en todas las pantallas y <code>true</code> la vuelve a mostrar; no se abre ninguna página. No se combina con <code>screen</code>.</dd>
     <dt class="optional">payload.dashboard <span class="property-type">string</span></dt><dd>Solo en las pantallas de este panel.</dd>
     <dt class="optional">screen <span class="property-type">string</span></dt><dd>Solo en las pantallas con este nombre. Sin él, en el navegador de <code>_client</code> o en todas las pantallas.</dd>
     <dt class="optional">_client <span class="property-type">object</span></dt><dd><code>{ id }</code>: solo en ese navegador. No se usa cuando hay <code>screen</code>.</dd>
@@ -116,4 +117,5 @@
   <p>Una pantalla recibe el nombre de su dirección, <code>/tessera/?screen=wall-1</code>, y lo llevan todas las salidas que provoca. Varias pantallas pueden tener el mismo nombre. El nombre no es una identidad: cualquiera puede escribirlo. Para los permisos, usa los roles.</p>
   <p>Un corte de red de menos de 10 segundos no se avisa, y la pantalla conserva su <code>_client.id</code>. Recargar la página es un <code>leave</code> y un <code>connect</code>. Tras un despliegue que vuelve a arrancar este nodo, o al reiniciar Node-RED, cada pantalla abierta se avisa con <code>connect</code>. El constructor y las vistas previas no son pantallas.</p>
   <p>Una pantalla nunca abre una página que su usuario no puede ver. Cuando alguien ha escrito allí algo que no se ha enviado, la página no cambia: un aviso la ofrece. Una pantalla que no está abierta no recibe la página más tarde.</p>
+  <p>Una página oculta no está en la navegación y no se abre. Un navegador que la muestra va a la primera página, o recibe un aviso cuando hay algo escrito allí que no se ha enviado. Queda como la dejó el último mensaje tras un despliegue, y tras un reinicio cuando el contexto se guarda en disco. Ocultar una página no es control de acceso: usa los roles.</p>
 </script>

@@ -129,6 +129,7 @@ In the layout editor every region is outlined with a dashed line:
 - **Fit to screen**: the page fills the window with no scrolling and the rows share the available height. Ideal for HMI screens and wall displays (desktop only; phones keep scrolling).
 - **Full width**: use the whole screen instead of a centered 1600 px column.
 - **Shift replay**: a button plays back the page with the values a history node recorded. Off by default. See [Replay a shift](/tessera/guides/shift-replay/).
+- **Start hidden**: the page is out of the navigation until a message shows it. Off by default. See [Show and hide a page](/tessera/guides/screens/#show-and-hide-a-page).
 
 ## Mobile
 

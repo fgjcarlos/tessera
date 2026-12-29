@@ -112,6 +112,7 @@ export function previewModel(nodes) {
       fit: bool(p.fit),
       fullWidth: bool(p.fullWidth),
       replay: bool(p.replay),
+      startHidden: bool(p.startHidden),
       icon: p.uiIcon || '',
     }))
     .sort((a, b) => a.order - b.order);

@@ -28,7 +28,7 @@ In D2 the layout is a tree with four shapes: a widget sits in a group, the group
 | Dashboard 2 | Tessera |
 |---|---|
 | `ui-base` (one dashboard) | `tessera-base`, one per path (you can run several dashboards) |
-| `ui-page` | [`tessera-page`](/tessera/builder/), with its own URL path, layout and regions. A page hidden by default becomes a page restricted with [roles](/tessera/guides/users-and-roles/) |
+| `ui-page` | [`tessera-page`](/tessera/builder/), with its own URL path, layout and regions. A page hidden by default becomes a page with *Start hidden*, which opens only after a message [shows it](/tessera/guides/screens/#show-and-hide-a-page) |
 | `ui-group` | Nothing is required. A [Section](/tessera/components/section/) widget gives a titled frame when you want one; it does not own its widgets |
 | Grid, Fixed, Tabs and Notebook layouts | One grid per page. A Tabs page becomes one page per tab, or sections on one page; Fixed and Notebook become a grid you trim in the builder |
 | Breakpoints (3 / 6 / 9 / 12 columns by screen width) | A layout per device (desktop, tablet, phone) on the page |
@@ -101,7 +101,8 @@ The [`tessera-screens`](/tessera/guides/screens/) node opens a page on a browser
 |---|---|
 | Switch the page a browser shows (name, index, `+1` / `-1`) | `msg.payload = { page: '<page-path>' }` to `tessera-screens`, on every screen, on the ones with a name (`msg.screen`) or on one browser (`msg._client`). By path only: no index, no `+1` / `-1` |
 | Refresh the current view | Not available. A browser that joins already receives the current values and chart history, so the usual reason to refresh — resending state — does not apply |
-| Show, hide, enable or disable pages | Page [roles](/tessera/guides/users-and-roles/) decide who sees a page, per user, not per message |
+| Show or hide pages | `msg.payload = { page: '<page-path>', visible: false }` to `tessera-screens`, one message per page. A hidden page [does not open](/tessera/guides/screens/#show-and-hide-a-page) either, unlike in Dashboard 2, where its address still works. To decide it per user, use [roles](/tessera/guides/users-and-roles/) |
+| Enable or disable pages | Not available for a page. `msg.ui { disabled: true }` to each of its controls |
 | Show, hide, enable or disable groups and widgets | Per widget: `msg.ui { visible: false }` and, on a control, `msg.ui { disabled: true }`. There is no switch for a group: send it to each of its widgets |
 | Open or close a dialog group | A [Notification](/tessera/components/notification/) dialog asks one question; a whole dialog of widgets becomes a page or a [Form](/tessera/components/form/) |
 | `connect`, `lost`, `change` and `tab` events; client presence | [`tessera-screens`](/tessera/guides/screens/) sends `connect`, `leave` and `page`. A cut of less than 10 seconds is not reported |

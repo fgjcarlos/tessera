@@ -110,7 +110,13 @@
               {#if n.text}<p>{n.text}</p>{/if}
               {#if n.goto}
                 <b>{t('Open {page}?', { page: pageTitle(n.goto) })}</b>
-                <p>{t('What you typed here is not sent yet.')}</p>
+                <p>
+                  {t(
+                    n.hidden
+                      ? 'This page is hidden now. What you typed here is not sent yet.'
+                      : 'What you typed here is not sent yet.',
+                  )}
+                </p>
                 <a class="nt-go" href="#/{n.goto}">{t('Open the page')}</a>
               {/if}
             </div>

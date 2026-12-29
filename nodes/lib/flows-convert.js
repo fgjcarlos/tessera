@@ -1413,16 +1413,18 @@ function convert(input, options = {}) {
     if (p.layout && p.layout !== 'grid') {
       report.losses.push({ id: p.id, what: `layout "${p.layout}" → grid` });
     }
-    if (p.visible === 'false' || p.visible === false) {
-      report.losses.push({ id: p.id, what: 'page hidden (visible:false)' });
-    }
     if (p.theme) {
       report.losses.push({ id: p.id, what: 'page theme ref dropped' });
     }
     if (d1) {
       if (p.icon) loss(report, p, `icon "${p.icon}" not migrated`);
-      if (isOn(p.hidden) || isOn(p.disabled)) loss(report, p, 'hidden/disabled not migrated');
     }
+    // Both dashboards still open a hidden page; Tessera does not.
+    if (d1 ? isOn(p.hidden) : isOff(p.visible)) {
+      pageNode.startHidden = true;
+      loss(report, p, 'page starts hidden: it opens only after a message to tessera-screens shows it');
+    }
+    if (isOn(p.disabled)) loss(report, p, 'disabled not migrated');
     output.push(pageNode);
     report.pagesGenerated++;
     report.converted++;

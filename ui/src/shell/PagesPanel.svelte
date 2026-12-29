@@ -5,6 +5,7 @@
   import {
     layout,
     pageWidgets,
+    pageGeom,
     changePage,
     createPage,
     duplicatePage,
@@ -148,6 +149,10 @@
           {n}{#if layout.createdPages[p.id] && !layout.createdPages[p.id].applied}<span class="new">
               {t('new')}
             </span>{/if}
+          {#if p.hidden || pageGeom(p).startHidden}
+            {@const mark = t(p.hidden ? 'Hidden now' : 'Starts hidden')}
+            <span role="img" aria-label={mark} title={mark}><Icon name="eye-off" size={13} /></span>
+          {/if}
         </span>
         <button class="icon-btn" onclick={() => movePage(p.id, -1)} disabled={i === 0} aria-label={t('Move up')}>
           <Icon name="arrow-up" size={14} />
@@ -384,6 +389,7 @@
   .meta {
     display: flex;
     align-items: center;
+    flex-shrink: 0;
     gap: 4px;
     min-width: 22px;
     padding: 0 4px;

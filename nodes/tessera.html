@@ -1120,6 +1120,7 @@
       fit: { value: false },
       fullWidth: { value: false },
       replay: { value: false },
+      startHidden: { value: false },
       uiIcon: { value: '' },
       roles: { value: '' },
       instances: { value: [], validate: function (v) { return !cleanInstances(v).dropped.length; } },
@@ -1483,6 +1484,7 @@
   <div class="form-row"><label>&nbsp;</label><label for="node-config-input-fit" style="width:auto"><input type="checkbox" id="node-config-input-fit" style="width:auto"> Fit to screen (no scrolling)</label></div>
   <div class="form-row"><label>&nbsp;</label><label for="node-config-input-fullWidth" style="width:auto"><input type="checkbox" id="node-config-input-fullWidth" style="width:auto"> Full width</label></div>
   <div class="form-row"><label>&nbsp;</label><label for="node-config-input-replay" style="width:auto"><input type="checkbox" id="node-config-input-replay" style="width:auto"> Shift replay (needs a history node)</label></div>
+  <div class="form-row"><label>&nbsp;</label><label for="node-config-input-startHidden" style="width:auto"><input type="checkbox" id="node-config-input-startHidden" style="width:auto"> Start hidden (a message to a screens node shows it)</label></div>
   <div class="form-row"><label for="node-config-input-uiIcon">Icon</label><input type="text" id="node-config-input-uiIcon" style="width:200px"></div>
   <div class="form-row"><label for="node-config-input-roles">Roles</label><input type="text" id="node-config-input-roles" placeholder="everyone (comma-separated: operator, admin)"></div>
   <div class="form-tips">With <b>Roles</b>, the page and its widgets reach only the users that have one of them, and with no user (no authentication) nobody sees it. Roles need authentication in front of the dashboard (see the <i>Users and roles</i> guide in the Tessera docs).</div>
@@ -1645,14 +1647,15 @@
 <script type="text/html" data-template-name="tessera-screens">
   <div class="form-row"><label for="node-input-topic">Topic</label><input type="text" id="node-input-topic"></div>
   <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
-  <div class="form-tips">Sends a message when a screen connects, changes page or leaves. Send it <code>{ page: 'tank-1' }</code> to open a page, with <code>msg.screen</code> for one screen. Give a screen a name in its address: <code>/tessera/?screen=wall-1</code>.</div>
+  <div class="form-tips">Sends a message when a screen connects, changes page or leaves. Send it <code>{ page: 'tank-1' }</code> to open a page, with <code>msg.screen</code> for one screen, or <code>{ page: 'tank-1', visible: false }</code> to hide it on all of them. Give a screen a name in its address: <code>/tessera/?screen=wall-1</code>.</div>
 </script>
 
 <script type="text/html" data-help-name="tessera-screens">
-  <p>Tells the flow which screens are open, on every dashboard, and the page each one shows. A message opens a page on them.</p>
+  <p>Tells the flow which screens are open, on every dashboard, and the page each one shows. A message opens a page on them, or shows and hides a page.</p>
   <h3>Inputs</h3>
   <dl class="message-properties">
-    <dt>payload.page <span class="property-type">string</span></dt><dd>The path of the page to open.</dd>
+    <dt>payload.page <span class="property-type">string</span></dt><dd>The path of the page to open, or to show or hide.</dd>
+    <dt class="optional">payload.visible <span class="property-type">boolean</span></dt><dd><code>false</code> hides the page on every screen and <code>true</code> shows it again; no page is opened. Not with <code>screen</code>.</dd>
     <dt class="optional">payload.dashboard <span class="property-type">string</span></dt><dd>Only on the screens of this dashboard.</dd>
     <dt class="optional">screen <span class="property-type">string</span></dt><dd>Only on the screens with this name. Without it, on the browser of <code>_client</code>, or on every screen.</dd>
     <dt class="optional">_client <span class="property-type">object</span></dt><dd><code>{ id }</code>: only on that browser. Not used when there is a <code>screen</code>.</dd>
@@ -1674,6 +1677,7 @@
   <p>A screen gets its name from its address, <code>/tessera/?screen=wall-1</code>, and every output it causes carries it. Several screens can share a name. A name is not an identity: anyone can type it. Use roles for permissions.</p>
   <p>A cut in the network of less than 10 seconds is not reported, and the screen keeps its <code>_client.id</code>. A reload is a <code>leave</code> and a <code>connect</code>. After a deploy that starts this node again, or a restart of Node-RED, each open screen is reported with <code>connect</code>. The builder and the previews are not screens.</p>
   <p>A screen never opens a page its user may not see. When someone there has typed something that is not sent, the page does not change: a notice offers it. A screen that is not open does not get the page later.</p>
+  <p>A hidden page is not in the navigation and does not open. A browser that shows it goes to the first page, or gets a notice when something typed there is not sent. It stays as the last message left it after a deploy, and after a restart when the context is stored on disk. Hiding a page is not access control: use roles.</p>
 </script>
 
 <!-- ============================================ editor sidebar + layout bridge -->
@@ -1728,7 +1732,7 @@
   // with its own: an editor tab opened before an upgrade keeps running the old
   // code until it is reloaded, and would otherwise ignore new fields silently.
   const { tr, trDom, say } = window.TesseraEditor;
-  const BRIDGE = 46;
+  const BRIDGE = 47;
   const WIDGETS = ['button', 'switch', 'slider', 'segmented', 'color', 'stat', 'gauge', 'chart', 'text', 'status', 'progress', 'dropdown', 'input', 'notification', 'audio', 'table', 'form', 'alarms', 'bar', 'pie', 'state-timeline', 'datetime', 'file-input', 'image', 'camera', 'embed', 'template', 'section', 'synoptic', 'equipment'].map((t) => 'tessera-' + t);
   // Extension packages (#69) register their own widget types with `tessera: true`
   // in the node definition. Their widget type is the node type, unprefixed.
@@ -1901,7 +1905,7 @@
   }
   const { WIDGET_TYPE, REGIONS, NAV_STYLES, cleanNav, DEVICES, cleanHideOn, LIMITS, clamp, cellIn, cleanLang } = window.TesseraEditor.rules;
   const REGION_IDS = Object.keys(REGIONS);
-  const PAGE_KEYS = ['layout', 'regions', 'fit', 'fullWidth', 'replay', 'title', 'order', 'icon'];
+  const PAGE_KEYS = ['layout', 'regions', 'fit', 'fullWidth', 'replay', 'startHidden', 'title', 'order', 'icon'];
   const NAV_IDS = NAV_STYLES.map((n) => n.id);
   const windows = new Set();
   const windowApps = new Map();
@@ -2254,6 +2258,7 @@
         fit: n.fit === true,
         fullWidth: n.fullWidth === true,
         replay: n.replay === true,
+        startHidden: n.startHidden === true,
       };
     });
     return out;
@@ -2445,7 +2450,7 @@
       PAGE_KEYS.forEach((k) => {
         if (!(k in pages[id])) return;
         let v = pages[id][k];
-        if (k === 'fit' || k === 'fullWidth' || k === 'replay') v = v === true;
+        if (k === 'fit' || k === 'fullWidth' || k === 'replay' || k === 'startHidden') v = v === true;
         if (k === 'layout') v = String(v);
         if (k === 'title') v = String(v).trim() || n.title;
         if (k === 'order') v = Math.max(0, Math.round(Number(v) || 0));
@@ -2574,7 +2579,7 @@
         id: id, type: 'tessera-page', base: base.id,
         title: String(p.title || 'Page'), path: String(p.path || id), order: Math.round(Number(p.order) || 0),
         layout: p.layout || 'grid', regions: p.regions && typeof p.regions === 'object' ? JSON.parse(JSON.stringify(p.regions)) : {},
-        fit: p.fit === true, fullWidth: p.fullWidth === true, replay: p.replay === true, uiIcon: p.icon || '',
+        fit: p.fit === true, fullWidth: p.fullWidth === true, replay: p.replay === true, startHidden: p.startHidden === true, uiIcon: p.icon || '',
         roles: Array.isArray(p.roles) ? p.roles.filter((r) => typeof r === 'string').join(', ') : '',
         instances: window.TesseraEditor.instances.clean(p.instances).instances, // #461: a copy of a page keeps them
       };
@@ -3148,7 +3153,7 @@
       id: id, type: 'tessera-page', base: base.id,
       title: (page.title || 'Page') + ' (copy)', path: uniquePath(base, page.path),
       order: (Number(page.order) || 0) + 1, layout: page.layout || 'grid',
-      regions: JSON.parse(JSON.stringify(page.regions || {})), fit: !!page.fit, fullWidth: !!page.fullWidth, replay: !!page.replay, uiIcon: page.uiIcon || '',
+      regions: JSON.parse(JSON.stringify(page.regions || {})), fit: !!page.fit, fullWidth: !!page.fullWidth, replay: !!page.replay, startHidden: !!page.startHidden, uiIcon: page.uiIcon || '',
       roles: page.roles || '', instances: JSON.parse(JSON.stringify(page.instances || [])),
     };
     RED.nodes.import([copy], { generateIds: false, reimport: true, markChanged: true, applyNodeDefaults: true });

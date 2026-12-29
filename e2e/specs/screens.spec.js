@@ -97,3 +97,50 @@ test('the flow opens a page on a screen, and does not take away what someone is 
   await expect(log(page)).toBeVisible();
   await expect(page).toHaveURL(/#\/screens$/);
 });
+
+test('the flow shows and hides a page (#463)', async ({ page, context, request }) => {
+  const ask = async (id) => expect((await request.post(`/inject/${id}`)).ok()).toBe(true);
+  const link = (p) => p.getByRole('link', { name: 'Screens three' }).first();
+  const text = page.locator('[data-cell="e2e_sc_form3"]').getByLabel('Text');
+  const first = page.getByRole('navigation', { name: 'Pages' }).first().getByRole('link').first();
+
+  // it starts hidden: its address opens the first page
+  await page.goto('/tessera/#/screens-three');
+  await expect(first).toHaveAttribute('aria-current', 'page');
+  await expect(link(page)).toHaveCount(0);
+  await expect(page).not.toHaveURL(/screens-three/);
+
+  await ask('e2e_sc_show');
+  await link(page).click();
+  await expect(text).toBeVisible();
+
+  // something typed is not lost
+  await text.fill('half a no');
+  await ask('e2e_sc_hide');
+  const notice = page.getByRole('status').filter({ hasText: 'This page is hidden now' });
+  await expect(notice).toBeVisible();
+  await expect(link(page)).toHaveCount(0);
+  await expect(text).toHaveValue('half a no');
+
+  // shown again, the notice goes; with nothing typed the browser leaves by itself, and the link works the next time
+  await ask('e2e_sc_show');
+  await expect(notice).toBeHidden();
+  await page.locator('[data-cell="e2e_sc_form3"]').getByRole('button', { name: 'Cancel' }).click();
+  await ask('e2e_sc_hide');
+  await expect(first).toHaveAttribute('aria-current', 'page');
+  await expect(text).toHaveCount(0);
+
+  // the builder has it, with its mark
+  const builder = await context.newPage();
+  await builder.goto('/tessera/?edit#/screens-three');
+  await expect(builder.locator('[data-cell="e2e_sc_form3"]')).toBeVisible();
+  await builder.getByRole('button', { name: 'Pages', exact: true }).click();
+  await expect(builder.getByRole('dialog', { name: 'Pages' }).getByRole('img', { name: 'Hidden now' })).toHaveCount(1);
+  await builder.close();
+
+  await ask('e2e_sc_show');
+  await link(page).click();
+  await expect(text).toBeVisible();
+  await ask('e2e_sc_hide');
+  await expect(text).toHaveCount(0);
+});

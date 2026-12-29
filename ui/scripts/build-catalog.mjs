@@ -189,6 +189,8 @@ export async function buildCatalog() {
         'optional (#84): comma-separated roles (empty, the default: everyone). A page with roles, and its widgets, reach only the users that have one of them; with no user (no authentication in front of the dashboard) nobody sees it. Enforced on the server: not in init, no updates, events from other browsers dropped',
       instances:
         'optional (#461), for many identical machines: [{ id, name, prefix }], at most 50. The dashboard has one page for each, titled name, at #/<path>/<id>, with its own copy (state included) of every widget of this page. id: lowercase letters, digits and dashes, unique in the page; it is also msg.instance, so keep it when the name changes. In tag, tags, prefix and topic of its widgets, and in the tags of a synoptic diagram, a name that starts with ~/ takes the prefix: ~/Level is RAS1/T101/Level. A name without ~/ is the same for all of them. Empty (default): one page, and ~/ means nothing',
+      startHidden:
+        'optional (#463, default false): the page is out of the navigation and does not open until a message to tessera-screens shows it. Not access control: use roles',
       config: configOf(defaults['tessera-page']),
       layouts: Object.entries(TEMPLATES).map(([id, t]) => ({
         id,
@@ -295,12 +297,12 @@ export async function buildCatalog() {
     },
     screens: {
       node: 'tessera-screens',
-      note: 'optional, core set, not a widget, one input, one output: tells the flow which screens are open, on every dashboard, and opens a page on them (#454). A screen is a browser that shows a dashboard; the builder and the previews are not',
+      note: 'optional, core set, not a widget, one input, one output: tells the flow which screens are open, on every dashboard, opens a page on them (#454), and shows or hides a page for everybody (#463). A screen is a browser that shows a dashboard; the builder and the previews are not',
       config: configOf(defaults['tessera-screens']),
       name: 'a screen has a name when its address does: /<path>/?screen=wall-1 (up to 64 characters; several screens can share it). It is not an identity. Every output the screen causes carries it in msg._client.screen',
       messages: {
         input:
-          'msg.payload.page: the path of the page to open. Where: with msg.screen, on every screen with that name (empty is an error); else with msg._client.id, on that browser; else on every screen. msg.payload.dashboard (optional): only on the screens of that dashboard path. A page no dashboard has is an error. A screen never opens a page its user may not see, one with typed text not sent stays and shows a notice with a link, and one that is not open does not get it later',
+          'msg.payload.page: the path of the page to open. Where: with msg.screen, on every screen with that name (empty is an error); else with msg._client.id, on that browser; else on every screen. msg.payload.dashboard (optional): only on the screens of that dashboard path. A page no dashboard has is an error. A screen never opens a page its user may not see, one with typed text not sent stays and shows a notice with a link, and one that is not open does not get it later. With msg.payload.visible (true or false, nothing else) no page is opened: the page is shown or hidden on every browser of every dashboard with that path (or of msg.payload.dashboard); msg.screen is then an error and msg._client is not used. A hidden page is not in the navigation and does not open; a browser that shows it goes to the first page it may see. It is kept in the context of the page node, until its startHidden changes. For a page with instances, page is the path of one (tank/tank-1) or of all (tank). It is not access control: use roles',
         output:
           "{ payload: { event: 'connect' | 'page' | 'leave', page, dashboard, open }, topic, _client: { id, screen, user } }. page: the path of the page shown (the last one in leave; null: it may see none); dashboard: the path of its dashboard; open: how many screens with the same name are open now. A cut of less than 10 s is not reported and the screen keeps its id; a reload is leave and connect; when the node starts, each open screen is a connect",
       },

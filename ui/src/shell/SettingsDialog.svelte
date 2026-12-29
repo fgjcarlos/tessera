@@ -200,6 +200,16 @@
       <span><Rich text={t('<b>Shift replay</b> · plays back what the history node recorded')} /></span>
       <ChangedDot on={changed.has('replay')} field="replay" />
     </label>
+    <label class="check">
+      <input
+        type="checkbox"
+        aria-describedby={describedBy(changed, 'startHidden')}
+        checked={pg.startHidden}
+        onchange={(e) => changePage(page.id, { startHidden: e.currentTarget.checked })}
+      />
+      <span><Rich text={t('<b>Start hidden</b> · out of the navigation until a message shows the page')} /></span>
+      <ChangedDot on={changed.has('startHidden')} field="startHidden" />
+    </label>
 
     {@render sec(t('Grid'), t('All pages'), 'grid')}
     <div class="grid three" role="group" aria-label={t('Grid preset')} aria-describedby={describedBy(changed, 'grid')}>

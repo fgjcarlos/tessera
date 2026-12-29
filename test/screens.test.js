@@ -9,6 +9,7 @@ const WebSocket = require('ws');
 const { cleanName } = require('../nodes/lib/screens');
 
 const types = {};
+const stores = {};
 const sockets = new Set();
 let nodeSeq = 0;
 let server;
@@ -39,6 +40,8 @@ const RED = () => ({
       EventEmitter.call(node);
       for (const k of ['on', 'emit', 'once', 'removeAllListeners', 'listeners']) node[k] = EventEmitter.prototype[k];
       node.id = config.id;
+      const kept = (stores[config.id] ??= new Map()); // a node context outlives a deploy
+      node.context = () => ({ get: (k) => kept.get(k), set: (k, v) => void kept.set(k, structuredClone(v)) });
       node.sent = [];
       node.send = (m) => node.sent.push(m);
       node.status = (s) => (node.shown = s.text);
@@ -378,4 +381,115 @@ test('cleanName: text only, trimmed and short', () => {
   assert.equal(cleanName(null), '');
   assert.equal(cleanName('x'.repeat(200)).length, 64);
   assert.equal(cleanName('Sala ñ/2'), 'Sala ñ/2');
+});
+
+// ------------------------------------------------------------ #463: show and hide a page
+const lastInit = (ws) => ws.inbox.findLast((m) => m.t === 'init');
+const listed = (ws) => lastInit(ws).pages.map((p) => (p.hidden ? `(${p.path})` : p.path));
+const settled = () => sleep(300); // the debounced init
+
+test('a message hides a page for every browser and shows it again; its user is still the first rule', async () => {
+  const one = await open({ key: KEY(1), screen: 'hall' });
+  const boss = await open({ key: KEY(2), as: 'boss' });
+  const onB = await open({ key: KEY(3), page: 'b' });
+  const builder = await open({ page: null });
+  const all = [one, boss, onB, builder];
+  assert.deepEqual(all.map(listed), [
+    ['a', 'b'],
+    ['a', 'b', 'ops'],
+    ['a', 'b'],
+    ['a', 'b'],
+  ]);
+
+  // a button sends its `_client` along: the page is hidden for everybody all the same
+  await ask({ payload: { page: 'b', visible: false }, _client: { id: one.clientId } });
+  await settled();
+  assert.deepEqual(all.map(listed), [
+    ['a'],
+    ['a', 'ops'],
+    ['a', '(b)'], // it decides when to leave: something may be typed there
+    ['a', '(b)'],
+  ]);
+  assert.equal(lastInit(onB).page, pageB.id, 'and keeps its values meanwhile');
+  assert.deepEqual(all.flatMap(asked), [], 'no page is opened');
+
+  await ask({ payload: { page: 'ops', visible: false } });
+  await settled();
+  assert.deepEqual(listed(boss), ['a']);
+  await ask({ payload: { page: 'ops', visible: true } });
+  await ask({ payload: { page: '#/b', visible: true, dashboard: 'tessera' } });
+  await settled();
+  assert.deepEqual(all.map(listed), [
+    ['a', 'b'],
+    ['a', 'b', 'ops'],
+    ['a', 'b'],
+    ['a', 'b'],
+  ]);
+});
+
+test('a hidden page is not opened by a message, nor is it the page of an unknown address', async () => {
+  const warned = [];
+  node.warn = (t) => warned.push(t);
+  const ws = await open({ key: KEY(1) });
+  await ask({ payload: { page: 'a', visible: false } });
+  await ask({ payload: { page: 'a' } });
+  await flushed(ws);
+  assert.deepEqual([asked(ws), warned.length], [[], 1]);
+  const other = await open({ key: KEY(2), page: 'nowhere' });
+  assert.deepEqual([lastInit(other).page, listed(other)], [pageB.id, ['b']]);
+  await ask({ payload: { page: 'a', visible: true } });
+  await ask({ payload: { page: 'a' } }); // at once, before the new list of pages
+  await flushed(ws);
+  assert.deepEqual(asked(ws), ['a']);
+});
+
+test('what is wrong in the message changes nothing', async () => {
+  const ws = await open({ key: KEY(1), screen: 'hall' });
+  await assert.rejects(ask({ payload: { page: 'b', visible: 'false' } }), /visible has to be true or false/);
+  await assert.rejects(ask({ payload: { page: 'b', visible: null } }), /visible has to be true or false/);
+  await assert.rejects(ask({ payload: { page: 'b', visible: false }, screen: 'hall' }), /every screen/);
+  await assert.rejects(ask({ payload: { page: 'x', visible: false } }), /there is no page "x"/);
+  await assert.rejects(ask({ payload: { page: 'b', visible: false, dashboard: 'office' } }), /there is no page "b"/);
+  await settled();
+  assert.deepEqual([listed(ws), asked(ws)], [['a', 'b'], []]);
+});
+
+test('a page starts hidden; the last message wins after a deploy, until its option changes', async () => {
+  const base = [...hub.apps.values()].find((e) => e.app.path === 'office').app.id;
+  const config = { id: 'late', base, title: 'Late', path: 'late', order: 5 };
+  const deploy = (more) => {
+    hub.dropPage('late');
+    create('tessera-page', { ...config, ...more });
+    return hub.pages.get('late').hidden === true;
+  };
+  assert.equal(deploy({ startHidden: true }), true);
+  await ask({ payload: { page: 'late', visible: true } });
+  assert.equal(deploy({ startHidden: true }), false, 'the message');
+  assert.equal(deploy({ startHidden: false }), false);
+  assert.equal(deploy({ startHidden: true }), true, 'the option changed');
+  await ask({ payload: { page: 'late', visible: true } });
+  assert.equal(deploy({}), false);
+  await ask({ payload: { page: 'late', visible: false } });
+  assert.equal(deploy({}), true, 'the message');
+  hub.dropPage('late');
+});
+
+test('one machine of a page with instances, or all of them', async () => {
+  const base = [...hub.apps.values()].find((e) => e.app.path === 'office').app.id;
+  const instances = ['t1', 't2'].map((id) => ({ id, name: id, prefix: id }));
+  create('tessera-page', { id: 'tank', base, title: 'Tank', path: 'tank', order: 5, instances });
+  const hidden = () => ['tank~t1', 'tank~t2'].map((id) => hub.pages.get(id).hidden === true);
+  await ask({ payload: { page: 'tank/t1', visible: false } });
+  assert.deepEqual(hidden(), [true, false]);
+  await settled();
+  const ws = await open({ key: KEY(1), page: 'tank', path: 'office' });
+  assert.equal(lastInit(ws).page, 'tank~t2', 'the first that is not hidden');
+  const builder = await open({ page: null, path: 'office' });
+  assert.equal(lastInit(builder).pages.find((p) => p.id === 'tank').hidden, true, 'the machine it is shown');
+  await ask({ payload: { page: 'tank', visible: false } });
+  assert.deepEqual(hidden(), [true, true]);
+  await ask({ payload: { page: 'tank', visible: true } });
+  assert.deepEqual(hidden(), [false, false]);
+  hub.dropPage('tank');
+  await settled();
 });

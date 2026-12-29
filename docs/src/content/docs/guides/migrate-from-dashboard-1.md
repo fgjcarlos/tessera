@@ -61,7 +61,7 @@ The **Check** column is what usually bites during a migration.
 | Dashboard 1 | Tessera | Check |
 |---|---|---|
 | `ui_base` | [`tessera-base`](/tessera/getting-started/) | Theme, accent, logo, font, density, corner radius, card look, gap, navigation, grid and kiosk live here. There is no "unit size": widgets are sized in grid cells |
-| `ui_tab` | [`tessera-page`](/tessera/builder/) | A page has a **Path** (its URL) and an **Order**. A *hidden* tab becomes a page restricted with [roles](/tessera/guides/users-and-roles/); there is no *disabled* flag |
+| `ui_tab` | [`tessera-page`](/tessera/builder/) | A page has a **Path** (its URL) and an **Order**. A *hidden* tab becomes a page with *Start hidden*, which opens only after a message [shows it](/tessera/guides/screens/#show-and-hide-a-page); there is no *disabled* flag |
 | `ui_group` | [Section](/tessera/components/section/) widget, or nothing | A section only frames and titles; it does not own its widgets, and it cannot be collapsed from the flow |
 | `ui_spacer` | — | Leave the cell empty: placement is free |
 | `ui_link` | — | For a link in the menu there is no widget. Put a Markdown link in a [Text](/tessera/components/text/) widget, or show the page itself in an [Embed](/tessera/components/embed/) (D1's *iframe* option) |
@@ -92,7 +92,8 @@ The [`tessera-screens`](/tessera/guides/screens/) node opens a page on a browser
 |---|---|
 | Switch the tab a browser shows | `msg.payload = { page: '<page-path>' }` to `tessera-screens`, on every screen, on the ones with a name (`msg.screen`) or on one browser (`msg._client`). By path, not by the name or the number of the tab |
 | Refresh the page | Not available |
-| Show, hide, enable or disable tabs | Page [roles](/tessera/guides/users-and-roles/) decide who sees a page, per user, not per message |
+| Show or hide tabs | `msg.payload = { page: '<page-path>', visible: false }` to `tessera-screens`, one message per page. A hidden page [does not open](/tessera/guides/screens/#show-and-hide-a-page) either, unlike a hidden tab. To decide it per user, use [roles](/tessera/guides/users-and-roles/) |
+| Enable or disable tabs | Not available for a page. `msg.ui { disabled: true }` to each of its controls |
 | Show, hide, open or close groups | `msg.ui` on a widget, which every widget accepts |
 | `connect`, `lost` and `change` events, `socketid` | [`tessera-screens`](/tessera/guides/screens/) sends `connect`, `leave` and `page`, with `msg._client.id` and the name of the screen. There is no `socketip`. A browser that joins already receives the current values and chart history, so the usual reason to watch `connect` — resending state to a new client — does not apply |
 | Address one browser | `msg._client.id`, taken from an output that browser produced (a button press, a form) or from an event of `tessera-screens`. It is how [notifications](/tessera/components/notification/) reach one screen |

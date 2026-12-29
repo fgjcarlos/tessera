@@ -23,6 +23,16 @@
     "layout": "grid"
   },
   {
+    "id": "e2e_sc_three",
+    "type": "tessera-page",
+    "base": "base",
+    "title": "Screens three",
+    "path": "screens-three",
+    "order": 40,
+    "layout": "grid",
+    "startHidden": true
+  },
+  {
     "id": "e2e_sc_node",
     "type": "tessera-screens",
     "z": "e2e_sc_tab",
@@ -184,5 +194,67 @@
     "x": 320,
     "y": 120,
     "wires": []
+  },
+  {
+    "id": "e2e_sc_show",
+    "type": "inject",
+    "z": "e2e_sc_tab",
+    "name": "show three",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "payload": "{\"page\": \"screens-three\", \"visible\": true}",
+    "payloadType": "json",
+    "repeat": "",
+    "once": false,
+    "topic": "",
+    "x": 120,
+    "y": 300,
+    "wires": [["e2e_sc_node"]]
+  },
+  {
+    "id": "e2e_sc_hide",
+    "type": "inject",
+    "z": "e2e_sc_tab",
+    "name": "hide three",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "payload": "{\"page\": \"screens-three\", \"visible\": false}",
+    "payloadType": "json",
+    "repeat": "",
+    "once": false,
+    "topic": "",
+    "x": 120,
+    "y": 300,
+    "wires": [["e2e_sc_node"]]
+  },
+  {
+    "id": "e2e_sc_form3",
+    "type": "tessera-form",
+    "z": "e2e_sc_tab",
+    "page": "e2e_sc_three",
+    "region": "main",
+    "order": 0,
+    "width": 6,
+    "height": 3,
+    "label": "Cleaning",
+    "fields": [
+      {
+        "key": "note",
+        "label": "Text",
+        "type": "text"
+      }
+    ],
+    "submitLabel": "Submit",
+    "cancelLabel": "Cancel",
+    "topic": "note",
+    "x": 320,
+    "y": 300,
+    "wires": [[]]
   }
 ]

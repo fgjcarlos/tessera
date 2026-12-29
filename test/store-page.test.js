@@ -217,3 +217,67 @@ test('goto (#454): the page changes, unless something typed is not sent: then a 
   assert.deepEqual(S.ui.notices, [], 'the page shown is the one wanted now');
   delete globalThis.document;
 });
+
+test('a page the flow hides (#463): the browser goes to the first one, and stays while something typed is not sent', () => {
+  let typed = null;
+  globalThis.document = { querySelector: (q) => (q === '[data-unsent]' ? typed : null) };
+  globalThis.history = { replaceState: (_s, _t, url) => (location.hash = url) };
+  // what the hub sends to a browser that shows `page`: a hidden page is there only while it is the one shown
+  const hiding = (id, page) => ({
+    ...pagedInit(page),
+    pages: PAGES.filter((p) => p.id !== id || p.id === page).map((p) => (p.id === id ? { ...p, hidden: true } : p)),
+  });
+  const sock = socket();
+  S.ui.notices = [];
+  go('#/b');
+  recv(sock, pagedInit('p2'));
+  sock.sent.length = 0;
+
+  typed = {};
+  recv(sock, hiding('p2', 'p2'));
+  recv(sock, hiding('p2', 'p2')); // a deploy
+  assert.deepEqual([S.ui.route, location.hash, sock.sent.length], ['b', '#/b', 0], 'it stays');
+  assert.deepEqual(
+    S.ui.notices.map((n) => [n.goto, n.hidden]),
+    [['a', true]],
+  );
+  recv(sock, pagedInit('p2'));
+  assert.deepEqual(S.ui.notices, [], 'shown again: nothing to say');
+
+  typed = null;
+  recv(sock, hiding('p2', 'p2'));
+  assert.deepEqual([S.ui.route, location.hash], ['a', '#/a']);
+  assert.deepEqual(sock.sent, [{ t: 'page', path: 'a' }]);
+  assert.deepEqual(
+    S.ui.pages.map((p) => p.path),
+    ['a', 'c'],
+  );
+
+  // it left by itself, with the notice: Back does not open it
+  go('#/b');
+  recv(sock, pagedInit('p2'));
+  typed = {};
+  recv(sock, hiding('p2', 'p2'));
+  go('#/a');
+  typed = null;
+  sock.sent.length = 0;
+  go('#/b');
+  assert.deepEqual(
+    S.ui.pages.map((p) => p.path),
+    ['a', 'c'],
+  );
+  assert.deepEqual(sock.sent, []);
+
+  // the only page there is
+  recv(sock, { ...pagedInit('p1'), pages: [{ ...PAGES[0], hidden: true }] });
+  go('#/a');
+  recv(sock, { ...pagedInit('p1'), pages: [{ ...PAGES[0], hidden: true }] });
+  assert.deepEqual([S.ui.pages, S.ui.route], [[], '']);
+
+  // the builder has them all, and stays where it is
+  recv(sock, { t: 'init', app: {}, pages: [PAGES[0], { ...PAGES[1], hidden: true }], widgets: [] });
+  go('#/b');
+  assert.deepEqual([S.ui.route, S.ui.pages.length], ['b', 2]);
+  delete globalThis.document;
+  delete globalThis.history;
+});
