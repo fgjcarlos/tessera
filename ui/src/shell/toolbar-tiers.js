@@ -75,7 +75,7 @@ export function pickProfile(available, measured, state = {}) {
  * from the bar. Items carry ids the toolbar maps to actions; nothing here touches the layout state,
  * so the composition is unit-tested without a browser.
  *
- * state: { count, summary, canApply, selection, pages, page, device, landscape, devices, sample, canSettings, align }
+ * state: { count, summary, canApply, selection, pages, page, instance, device, landscape, devices, sample, canSettings, align }
  *   align: [{ group, index, label, disabled }] — sent by the toolbar only when the align row is collapsed.
  */
 export function overflowSections(rung, state = {}) {
@@ -87,6 +87,7 @@ export function overflowSections(rung, state = {}) {
     selection = 0,
     pages = [],
     page = null,
+    instance,
     device = 'desktop',
     landscape = false,
     devices = [],
@@ -137,6 +138,20 @@ export function overflowSections(rung, state = {}) {
         label: p.title,
         radio: true,
         checked: p.id === page?.id,
+      })),
+    });
+  }
+  // #461: the instance select goes with the page's
+  if (r >= 10 && page?.instances?.length) {
+    sections.push({
+      id: 'instance',
+      label: t('Instance shown'),
+      items: page.instances.map((i) => ({
+        id: 'pick-instance',
+        instance: i.id,
+        label: i.name,
+        radio: true,
+        checked: i.id === instance,
       })),
     });
   }

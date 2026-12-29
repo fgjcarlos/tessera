@@ -1314,4 +1314,10 @@ export default {
     '<b>Repetición del turno</b> · reproduce lo que grabó el nodo de historial',
   'Shift replay': 'Repetición del turno',
   'Loading…': 'Cargando…',
+  '~/ only works on a page with instances.': '~/ solo funciona en una página con instancias.',
+  'Every instance shows this tag of {name}.': 'Todas las instancias muestran esta etiqueta de {name}.',
+  'Use {tag}': 'Usar {tag}',
+  'Instance shown': 'Instancia mostrada',
+  'Whose values the page shows here. What you change is for every instance.':
+    'De quién son los valores que muestra aquí la página. Lo que cambias vale para todas las instancias.',
 };

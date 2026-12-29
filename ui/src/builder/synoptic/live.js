@@ -2,6 +2,7 @@
 // synoptic, the editor's tag list, pinned preview values) and the DRAFT's bindings in, what each item shows out. The
 // engine is the viewer's `evalItem`; nothing here is saved or sent. Builder chunk only.
 import { evalItem, colorVar } from '../../lib/synoptic.js';
+import { fullTag, shortTag } from '../../lib/instances.js';
 
 /** A tag entry `{ v, q? }` that says something: a value, or a bad quality (a bad tag is drawn bad, not as a placeholder). */
 export const hasData = (t) => !!t && ((t.v !== undefined && t.v !== null) || t.q === 'bad');
@@ -20,6 +21,18 @@ export const fromList = (rows) =>
   Object.fromEntries(
     rows.map((t) => [t.name, { v: t.value, q: t.quality === 'bad' || t.quality === 'stale' ? t.quality : undefined }]),
   );
+
+/** On a page with instances (#461) the draft may name a tag either way, `~/Level` or `RAS1/T101/Level`: a map by tag
+ * name with both, for the instance with this prefix. The same map without one. */
+export function bothNames(map, prefix) {
+  if (!prefix) return map;
+  const out = { ...map };
+  for (const [name, v] of Object.entries(map)) {
+    out[shortTag(name, prefix)] ??= v;
+    out[fullTag(name, prefix)] ??= v;
+  }
+  return out;
+}
 
 /** The editor's list < the dashboard socket (fresher) < pinned values `{ name: value }`, which are good and current. */
 export const merge = (polled, socket, pins) => ({

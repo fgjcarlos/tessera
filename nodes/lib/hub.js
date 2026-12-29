@@ -377,10 +377,10 @@ function init(RED) {
         pages: hub
           .pagesOf(dash)
           .filter((p) => !hidden || !hidden.has(p.id))
-          .flatMap((p) => (paged ? p : hub.pageOnce(p))),
+          .flatMap((p) => (paged ? p : hub.pageOnce(p, view))),
         widgets: [...hub.widgets.values()]
           .filter((w) => hub.dashOfWidget(w) === dash && (!hidden || !hidden.has(w.def.page)))
-          .filter((w) => paged || !w.instance || w.sample)
+          .filter((w) => paged || !w.instance || w.instance === hub.pickedBy(view, w.config.page))
           .map((w) => {
             if (paged) return w.def.page !== pageId ? { ...w.def } : { ...w.def, state: w.state };
             return { ...w.def, ...(w.instance && { id: w.node.id, page: w.config.page }), state: w.state };
@@ -392,18 +392,43 @@ function init(RED) {
       };
     },
     // #461: a socket without `page` is the builder, which edits the page as the node has it: a page with instances is
-    // there once, with the ids of its nodes and the values of the first instance (`w.sample`).
-    pageOnce(p) {
+    // there once, with the ids of its nodes and the values of one instance: the first, or the one it asked for (`pick`).
+    pageOnce(p, ws) {
       if (!p.instance) return [p];
-      const { page, instances } = hub.instanced.get(p.of);
-      return p.instance === instances[0].id ? [{ ...page, instances }] : [];
+      return p.instance === hub.pickedBy(ws, p.of)
+        ? [{ ...hub.instanced.get(p.of).page, instances: hub.instanced.get(p.of).instances }]
+        : [];
+    },
+    // The instance of a page such a socket is shown; the first when it asked for none, or for one that is gone.
+    pickedBy(ws, pageId) {
+      const ids = hub.instanced.get(pageId)?.instances.map((i) => i.id) ?? [];
+      const id = ws?.picked?.get(pageId);
+      return ids.includes(id) ? id : ids[0];
+    },
+    // The builder asks for the values of another instance with the `page` message and its address (`tank/tank-2`): the
+    // reply is the one of a page switch, with the ids of the nodes, plus the `props` (its tags are others).
+    pick(clientId, ws, path) {
+      const dash = hub.dashOfClient(ws);
+      const p = dash && hub.pagesOf(dash).find((x) => x.instance && x.path === path && hub.seesPage(ws, x.id));
+      if (!p) return;
+      hub.flushPending();
+      (ws.picked ??= new Map()).set(p.of, p.instance);
+      const states = {};
+      const props = {};
+      for (const w of hub.widgets.values())
+        if (w.def.page === p.id) {
+          states[w.node.id] = w.state;
+          props[w.node.id] = w.def.props;
+        }
+      ws.send(JSON.stringify({ t: 'page', page: p.of, states, props }));
+      hub.greet(clientId, p.id);
     },
     // What such a socket gets of a message about a widget: `data` (the message as JSON) for any other widget, null for
     // the instances it does not show.
     framed(ws, obj, data) {
       const w = ws.paged ? null : hub.widgets.get(obj.id);
       if (!w?.instance) return data;
-      return w.sample ? JSON.stringify({ ...obj, id: w.node.id }) : null;
+      return w.instance === hub.pickedBy(ws, w.config.page) ? JSON.stringify({ ...obj, id: w.node.id }) : null;
     },
     // The page a route shows: the same rule as the client (store.svelte.js): its path, else the first instance of the
     // page with that path (#461), else the first by order. null: no pages.
@@ -485,7 +510,7 @@ function init(RED) {
             ws.page = hub.pageOf('', dash, ws);
           hub.screens.moved(clientId, ws); // #454: also when the page has another path now
           const page = ws.paged ? ws.page : undefined;
-          const key = JSON.stringify([dash, page, hub.hiddenPages(ws)]);
+          const key = JSON.stringify([dash, page, hub.hiddenPages(ws), [...(ws.picked ?? [])]]);
           if (!sent.has(key)) sent.set(key, JSON.stringify(hub.snapshot(page, dash, ws)));
           ws.send(sent.get(key));
           hub.greet(clientId);
@@ -494,8 +519,9 @@ function init(RED) {
     },
     // #336: what a widget tells one browser about itself right after an `init` (its first, or one sent after a deploy):
     // `w.greet(clientId)`, set by the widget's `setup`, answers with a per-client message (no new message type)
-    greet(clientId) {
+    greet(clientId, page) {
       for (const w of hub.widgets.values()) {
+        if (page && w.def.page !== page) continue; // #461: only the instance the builder asked for
         try {
           w.greet?.(clientId);
         } catch (err) {
@@ -793,7 +819,8 @@ function init(RED) {
       if (m.t === 'page') {
         // Switch (#204): deliver a pending burst to the sockets that had the page before this one joins it, then the
         // reply; every later update of the page is written after it, on this one ordered stream.
-        if (!ws.paged || typeof m.path !== 'string') return;
+        if (typeof m.path !== 'string') return;
+        if (!ws.paged) return hub.pick(clientId, ws, m.path); // #461: the builder
         hub.flushPending();
         const dash = hub.dashOfClient(ws);
         if (!dash) return; // nobody owns its path any more
@@ -819,7 +846,9 @@ function init(RED) {
         return;
       }
       let w = hub.widgets.get(m.id);
-      if (!w && !ws.paged) w = [...hub.widgets.values()].find((x) => x.sample && x.node.id === m.id); // #461: see framed
+      if (!w && !ws.paged)
+        // #461: see framed
+        w = [...hub.widgets.values()].find((x) => x.node.id === m.id && x.instance === hub.pickedBy(ws, x.config.page));
       // #186 its dashboard, #84 a page its user may see: an event for anything else is dropped here, not only hidden in the browser
       if (w && w.onEvent && hub.dashOfWidget(w) === hub.dashOfClient(ws) && hub.seesPage(ws, w.def.page)) {
         try {
@@ -1173,9 +1202,10 @@ function init(RED) {
     if (offset === null || limit === null)
       return res.status(400).json({ error: 'offset and limit must be non-negative integers' });
     const q = String(req.query.q ?? '').toLowerCase();
+    const first = String(req.query.first ?? ''); // #461: the tags of the instance being edited go before the rest
     const found = [...hub.tags]
       .filter(([name]) => name.toLowerCase().includes(q))
-      .sort(([a], [b]) => a.localeCompare(b));
+      .sort(([a], [b]) => b.startsWith(first) - a.startsWith(first) || a.localeCompare(b));
     const tags = found.slice(offset, offset + Math.min(limit, 100)).map(([name, t]) => ({
       name,
       // stale wins over a stored `bad` here (the list shows what is wrong now); the widget overlay (hub.shown) names `bad` first
@@ -1265,10 +1295,7 @@ function init(RED) {
         build(node, i ? configFor({ ...config, id: node.id }, i) : config, i, () => fanOut),
       );
       for (const w of all) w.siblings = all;
-      if (instances[0]) {
-        all[0].sample = true; // the one the builder shows (hub.framed)
-        forgetGone(node, instances);
-      }
+      if (instances[0]) forgetGone(node, instances);
       for (const w of all) start(w);
 
       node.on('input', (msg, send, done) => {

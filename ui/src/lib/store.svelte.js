@@ -178,13 +178,15 @@ export function dispatch(m) {
       break;
     }
     case 'page': {
-      // #204: the states of the page asked for; a reply for a page that is not the wanted one any more is dropped
-      if (m.page !== shown()?.id) return;
+      // #204: the states of the page asked for; a reply for a page that is not the wanted one any more is dropped.
+      // #461: with `props` it is for the builder, which has every page and asked for another instance of this one.
+      if (serverPage && m.page !== shown()?.id) return;
       for (const w of Object.values(ui.widgets)) {
         if (w.page !== m.page) {
-          if (pointed(w.type)) series.delete(w.id); // free what the page left held (late updates may have refilled it)
+          if (serverPage && pointed(w.type)) series.delete(w.id); // free what the page left held (late updates may have refilled it)
           continue;
         }
+        w.props = m.props?.[w.id] ?? w.props;
         if (pointed(w.type)) {
           series.set(w.id, m.states[w.id]?.points ?? []);
           notify(w.id, true);
@@ -298,10 +300,13 @@ export function subscribe(id, fn) {
   };
 }
 
+/** Send a message to the runtime; false without a connection. */
+export const send = (m) => ws?.readyState === 1 && (ws.send(JSON.stringify(m)), true);
+
 export function emit(id, event, value) {
   if (ui.replay && ui.widgets[id]) return; // #306: a replay sends nothing; a notification is not part of it
   devtools.onEmit?.(id, event, value);
-  if (!devtools.mute && ws?.readyState === 1) ws.send(JSON.stringify({ t: 'event', id, event, value }));
+  if (!devtools.mute) send({ t: 'event', id, event, value });
 }
 
 // ------------------------------------------------------------- routing
@@ -324,7 +329,7 @@ function switchPage() {
   serverPage = p.id;
   awaitingPage = true; // the reply is the biggest frame there is: it may take longer than one silence window on a slow link
   for (const w of Object.values(ui.widgets)) w.loading = true;
-  ws.send(JSON.stringify({ t: 'page', path: p.path }));
+  send({ t: 'page', path: p.path });
 }
 if (typeof window !== 'undefined') {
   window.addEventListener('hashchange', readHash);

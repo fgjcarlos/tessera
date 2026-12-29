@@ -4,11 +4,11 @@
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { create, input, sleep, close, start, client, stop } = require('./helpers/per-page-hub');
-const { cleanInstances, instanceId, MAX_INSTANCES } = require('../nodes/lib/shared/instances');
-const { configFor, full } = require('../nodes/lib/instances');
+const { cleanInstances, instanceId, MAX_INSTANCES, fullTag, shortTag } = require('../nodes/lib/shared/instances');
+const { configFor } = require('../nodes/lib/instances');
 const doctor = require('../nodes/lib/doctor');
 
-let hub, port;
+let hub, port, S;
 const nodes = [];
 const make = (type, config) => (nodes.push(create(type, config)), nodes.at(-1));
 const TANKS = [
@@ -18,7 +18,7 @@ const TANKS = [
 const of = (node, i) => hub.widgets.get(`${node.id}~${i}`);
 
 before(async () => {
-  ({ hub, port } = await start({ hash: '#/' }));
+  ({ hub, port, S } = await start({ hash: '#/' }));
   hub.coalesceMs = 5;
   make('tessera-page', { id: 'home', title: 'Home', path: 'home', order: 0 });
   make('tessera-page', { id: 'tank', title: 'Tanks', path: 'tank', order: 1, instances: TANKS });
@@ -50,10 +50,13 @@ test('cleanInstances: ids from the names, prefixes without a last slash, and a r
 });
 
 test('`~/` is completed in everything that names a tag, and nowhere else', () => {
-  assert.equal(full('~/Oxygen', 'A/1'), 'A/1/Oxygen');
-  assert.equal(full('~/', 'A/1'), 'A/1', 'the prefix alone, for an equipment card');
-  assert.equal(full('~/Oxygen', ''), 'Oxygen');
-  assert.equal(full('Plant/Air', 'A/1'), 'Plant/Air');
+  assert.equal(fullTag('~/Oxygen', 'A/1'), 'A/1/Oxygen');
+  assert.equal(fullTag('~/', 'A/1'), 'A/1', 'the prefix alone, for an equipment card');
+  assert.equal(fullTag('~/Oxygen', ''), 'Oxygen');
+  assert.equal(fullTag('Plant/Air', 'A/1'), 'Plant/Air');
+  for (const name of ['~/Oxygen', '~/', '~/pump/Run']) assert.equal(shortTag(fullTag(name, 'A/1'), 'A/1'), name);
+  assert.equal(shortTag('A/10/Oxygen', 'A/1'), 'A/10/Oxygen', 'another machine whose name starts the same');
+  assert.equal(shortTag('Oxygen', ''), 'Oxygen', 'without a prefix nothing is under it');
   const config = {
     id: 'w',
     label: '~/ is not a tag here',
@@ -214,6 +217,102 @@ test('the builder (a socket without `page`) gets the page once, with the ids of 
   b.send(JSON.stringify({ t: 'event', id: button.id, event: 'click' }));
   await sleep(40);
   assert.equal(button.sent[0].instance, 'tank-1');
+});
+
+test('the builder asks for another instance with the `page` message: its values and props, then its updates only', async () => {
+  const stat = make('tessera-stat', { page: 'tank', tag: '~/Pick' });
+  const chart = make('tessera-chart', { page: 'tank', tags: ['~/Pick'] });
+  const button = make('tessera-button', { page: 'tank', payload: 'go', payloadType: 'str' });
+  hub.setTag('RAS1/T101/Pick', 1);
+  hub.setTag('RAS1/T102/Pick', 2);
+  await input(stat, { ui: { label: 'Two' }, instance: 'tank-2' });
+  await sleep(20);
+  const b = await client(port);
+  const other = await client(port); // a second builder keeps its own
+  b.inbox.length = other.inbox.length = 0;
+  const ask = async (path) => {
+    b.send(JSON.stringify({ t: 'page', path }));
+    await sleep(40);
+  };
+  await ask('tank/tank-2');
+  const reply = b.inbox.find((m) => m.t === 'page');
+  assert.equal(reply.page, 'tank');
+  assert.equal(reply.states[stat.id].value, 2);
+  assert.equal(reply.props[stat.id].label, 'Two');
+  assert.deepEqual(reply.props[chart.id].tags, ['RAS1/T102/Pick']);
+  assert.ok(!Object.keys(reply.states).some((id) => id.includes('~')));
+  b.inbox.length = 0;
+  hub.setTag('RAS1/T101/Pick', 10);
+  hub.setTag('RAS1/T102/Pick', 20);
+  await sleep(40);
+  const values = (c) => c.inbox.filter((m) => m.t === 'sample' && m.id === stat.id).map((m) => m.value);
+  assert.deepEqual(values(b), [20]);
+  assert.deepEqual(values(other), [10]);
+  b.send(JSON.stringify({ t: 'event', id: button.id, event: 'click' }));
+  await sleep(40);
+  assert.equal(button.sent[0].instance, 'tank-2');
+  // what is not the address of an instance is ignored
+  b.inbox.length = 0;
+  for (const path of ['tank', 'home', 'tank/tank-9', '', 5]) await ask(path);
+  assert.deepEqual(
+    b.inbox.filter((m) => m.t === 'page'),
+    [],
+  );
+  // a deploy keeps the choice of each builder, until the instance is gone
+  b.inbox.length = other.inbox.length = 0;
+  hub.scheduleInit();
+  await sleep(320);
+  const shown = (c) => c.inbox.find((m) => m.t === 'init').widgets.find((w) => w.id === stat.id).state.value;
+  assert.deepEqual([shown(b), shown(other)], [20, 10]);
+  assert.equal(hub.pickedBy({ picked: new Map([['tank', 'tank-9']]) }, 'tank'), 'tank-1');
+});
+
+test('the builder cannot ask for a page its user may not see', async () => {
+  make('tessera-page', { id: 'hidden', title: 'H', path: 'hidden', order: 7, roles: 'admin', instances: TANKS });
+  const b = await client(port);
+  b.inbox.length = 0;
+  b.send(JSON.stringify({ t: 'page', path: 'hidden/tank-2' }));
+  await sleep(40);
+  assert.ok(!b.inbox.some((m) => m.t === 'page'));
+});
+
+test('the store takes the reply for the builder without losing the charts of the other pages', async () => {
+  S.dispatch({
+    t: 'init',
+    app: {},
+    pages: [
+      { id: 'home', path: 'home', order: 0 },
+      { id: 'tank', path: 'tank', order: 1 },
+    ],
+    widgets: [
+      { id: 'far', type: 'chart', page: 'home', props: {}, state: { points: [[1, 'a', 1]] } },
+      { id: 'near', type: 'chart', page: 'tank', props: { tags: ['A'] }, state: { points: [[1, 'a', 1]] } },
+      { id: 'val', type: 'stat', page: 'tank', props: { label: 'One', disabled: true }, state: { value: 1 } },
+    ],
+  });
+  const points = (id) => {
+    let p;
+    S.subscribe(id, (x) => (p = x))();
+    return p;
+  };
+  S.dispatch({
+    t: 'page',
+    page: 'tank',
+    states: { near: { points: [[5, 'b', 5]] }, val: { value: 2 } },
+    props: { near: { tags: ['B'] }, val: { label: 'Two' } },
+  });
+  assert.deepEqual(points('near'), [[5, 'b', 5]]);
+  assert.deepEqual(points('far'), [[1, 'a', 1]]);
+  assert.deepEqual([S.ui.widgets.val.state.value, S.ui.widgets.val.props], [2, { label: 'Two' }]);
+  assert.deepEqual(S.ui.widgets.near.props.tags, ['B']);
+});
+
+test('the synoptic editor finds a value by either name of a tag', async () => {
+  const { bothNames } = await import('../ui/src/builder/synoptic/live.js');
+  const map = { 'A/1/Level': 5, 'B/Air': 6 };
+  assert.deepEqual(bothNames(map, 'A/1'), { ...map, '~/Level': 5 });
+  assert.deepEqual(bothNames({ '~/Level': 7 }, 'A/1'), { '~/Level': 7, 'A/1/Level': 7 });
+  assert.equal(bothNames(map, undefined), map);
 });
 
 test('the roles of the page are those of every instance', async () => {

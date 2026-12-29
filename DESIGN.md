@@ -69,8 +69,10 @@ Servidor → cliente
   `<id del nodo>~<instancia>`, `path` `<path>/<instancia>` y dos claves aditivas, `instance` y `of` (el nodo); cada
   widget tiene una copia por instancia con el mismo sufijo, su `state`, sus tags (`~/x` → `<prefijo>/x`,
   `nodes/lib/instances.js`) y su clave de contexto (`state~<instancia>`). Un `init` sin `page` (el del constructor)
-  lleva la página una sola vez, con los ids de sus nodos, `instances` y los valores de la primera instancia; sus
-  mensajes se traducen igual (`hub.framed`). En el runtime, el id de un widget es `w.def.id`, no `w.node.id`.
+  lleva la página una sola vez, con los ids de sus nodos, `instances` y los valores de una instancia, la primera; sus
+  mensajes se traducen igual (`hub.framed`). Para ver otra envía el mensaje `page` de siempre con su dirección
+  (`tank/tank-2`) y recibe la respuesta `page` de siempre, con los ids de los nodos y una clave aditiva, `props`
+  (`hub.pick`); el servidor recuerda la elección de ese socket. En el runtime, el id de un widget es `w.def.id`, no `w.node.id`.
 - `server.entry` (en `init`, #235): la identidad del build que sirve el runtime, el JS de entrada de `dist/index.html`
   (`assets/index-<hash>.js`; el hash cambia con cualquier cambio de JS). Es de nivel superior, no va dentro de `app`
   (que es configuración del dashboard), y solo se envía cuando las rutas del dashboard ya están montadas y existe

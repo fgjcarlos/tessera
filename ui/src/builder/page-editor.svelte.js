@@ -178,6 +178,10 @@ export function createPageEditor(ctx) {
     return { targetId: target?.id, after };
   }
 
+  // preventDefault keeps the focus in a field being typed in, or in a select of the toolbar, and the shortcuts (Delete,
+  // Ctrl+D…) are not for the canvas then
+  const leaveField = () => document.activeElement?.matches('input, textarea, select') && document.activeElement.blur();
+
   /**
    * Tablet and phone previews (#105). Phone: the drag reorders the widget inside its region and writes
    * `phoneOrder` (movePhone renumbers the region so it is the order shown); col/row/order are never
@@ -187,7 +191,7 @@ export function createPageEditor(ctx) {
   function startDeviceMove(e, w, fromPalette) {
     if (e.button !== 0) return;
     e.preventDefault();
-    if (!fromPalette) begin(w.id);
+    if (!fromPalette) (leaveField(), begin(w.id));
     const phone = shown() === 'phone' && !fromPalette;
     const locked = !fromPalette && frozen(w.id); // a click selects it, a drag only says why
     const tip = fromPalette
@@ -235,7 +239,7 @@ export function createPageEditor(ctx) {
     if (shown() !== 'desktop') return startDeviceMove(e, w, fromPalette);
     if (e.button !== 0) return;
     e.preventDefault();
-    if (!fromPalette) begin(w.id);
+    if (!fromPalette) (leaveField(), begin(w.id));
     const locked = !fromPalette && frozen(w.id); // a click selects it, a drag only says why
     let lastKey = '';
     let moved = fromPalette;

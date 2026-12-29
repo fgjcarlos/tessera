@@ -1,7 +1,7 @@
 // #461: one page for many identical machines, on a real Node-RED: the addresses, tags with `~/`, msg.instance in and out,
 // a deploy of only the page, the page dialog, and the builder, which shows the page once and keeps `~/` in the nodes.
 const { test, expect } = require('@playwright/test');
-const { openTesseraSidebar, deployFlows, flows, useFlow, watchErrors } = require('../helpers');
+const { openTesseraSidebar, deployFlows, flows, useFlow, watchErrors, settledBox } = require('../helpers');
 
 const TANKS = [
   { id: 'tank-1', name: 'Tank 1', prefix: 'PI/T101' },
@@ -242,4 +242,165 @@ test('the builder shows the page once with the values of the first instance, and
   await expect(cell(viewer, 'ox', 'tank-2')).toContainText('O2');
   await expect(cell(viewer, 'ox', 'tank-2')).toContainText('1.1');
   expect(problems).toEqual([]);
+});
+
+test('the builder chooses whose values it shows, and lists the tags of that machine first, as `~/`', async ({
+  page: editor,
+  context,
+  request,
+}) => {
+  test.setTimeout(90_000);
+  const problems = [];
+  const chart = widget('chart', 'chart', 4, { label: 'Trend', tags: ['~/Oxygen', 'PI/Air'], width: 6, height: 3 });
+  await deployFlows(request, [...fixture, chart]);
+  await send(request, 'tags', {
+    payload: { 'T101/Oxygen': 7.1, 'T102/Oxygen': 8.2, 'T102/Zinc': 3, 'T101/Level': 50, Air: 21 },
+  });
+  await openTesseraSidebar(editor);
+  const [builder] = await Promise.all([
+    context.waitForEvent('page'),
+    editor.locator('.tessera-page[data-id="e2e_pi_page"]').getByRole('button', { name: 'Edit layout' }).click(),
+  ]);
+  watchErrors(problems)(builder, 'builder');
+  await builder.setViewportSize({ width: 2100, height: 900 });
+  await expect(cell(builder, 'ox')).toContainText('7.1');
+  const shown = builder.getByRole('combobox', { name: 'Instance shown' });
+  await shown.selectOption({ label: 'Tank 2' });
+  await expect(cell(builder, 'ox')).toContainText('8.2');
+  await expect(cell(builder, 'chart')).toContainText('PI/T102/Oxygen');
+  await send(request, 'tags', { payload: { 'T101/Oxygen': 5.5, 'T102/Oxygen': 9.4 } });
+  await expect(cell(builder, 'ox')).toContainText('9.4');
+  await expect(builder.getByText('No changes')).toBeVisible();
+  await expect(builder.locator('a[target="tessera-live"]')).toHaveAttribute('href', /#\/tank\/tank-2$/);
+
+  // the field says the whole name, its list starts with the tags of the machine shown
+  const inspector = builder.getByRole('complementary', { name: 'Properties' });
+  const tag = inspector.getByLabel('Tag', { exact: true });
+  await cell(builder, 'ox').click();
+  await expect(inspector.getByText('Tank 2: PI/T102/Oxygen')).toBeVisible();
+  await tag.click();
+  const options = builder.locator('[role=listbox] [role=option]');
+  await expect(options.nth(0)).toContainText('~/Oxygen');
+  await expect(options.nth(1)).toContainText('~/Zinc');
+  await expect(options.filter({ hasText: 'PI/Air' })).toHaveCount(1);
+  await tag.fill('~/zi');
+  await expect(options).toHaveCount(1);
+  await options.first().click();
+  await expect(tag).toHaveValue('~/Zinc');
+
+  // the whole name of one machine: the field says so and offers `~/`
+  await tag.fill('PI/T101/Level');
+  await expect(inspector.getByText('Every instance shows this tag of Tank 1.')).toBeVisible();
+  await inspector.getByRole('button', { name: 'Use ~/Level' }).click();
+  await expect(tag).toHaveValue('~/Level');
+  await expect(inspector.getByText('Tank 2: PI/T102/Level')).toBeVisible();
+
+  // a copy that is not applied yet keeps `~/` in what it takes from the original
+  // (the field had the focus: a click on a widget takes it, so the shortcut is for the widget)
+  await cell(builder, 'chart').click();
+  await builder.keyboard.press('Control+d');
+  await expect(builder.locator('[data-cell]')).toHaveCount(5);
+  const second = inspector.getByLabel('Tags 2', { exact: true });
+  await expect(inspector.getByLabel('Tags 1', { exact: true })).toHaveValue('~/Oxygen');
+  await second.fill('~/Zinc');
+  await builder.keyboard.press('Escape');
+
+  // a tag dragged from the palette
+  await builder.getByRole('tab', { name: 'Tags' }).click();
+  await builder.getByRole('button', { name: 'Add tag ~/Zinc' }).focus();
+  await builder.keyboard.press('Enter');
+  await builder.getByRole('button', { name: 'Apply & deploy' }).click();
+  await expect
+    .poll(async () => (await flows(request)).filter((n) => n.page === 'e2e_pi_page').length, { timeout: 15_000 })
+    .toBe(6);
+  const now = (await flows(request)).filter((n) => n.page === 'e2e_pi_page');
+  expect(now.find((n) => n.id === 'e2e_pi_ox').tag).toBe('~/Level');
+  expect(now.filter((n) => n.type === 'tessera-chart').map((n) => n.tags)).toEqual([
+    ['~/Oxygen', 'PI/Air'],
+    ['~/Oxygen', '~/Zinc'],
+  ]);
+  expect(now.filter((n) => n.type === 'tessera-stat').map((n) => n.tag)).toEqual(['~/Level', '~/Zinc']);
+
+  // after the deploy it is still the second one, and after a reload the first
+  await send(request, 'tags', { payload: { 'T101/Level': 11, 'T102/Level': 22 } });
+  await expect(shown).toHaveValue('tank-2');
+  await expect(cell(builder, 'ox')).toContainText('22');
+  await builder.reload();
+  await expect(cell(builder, 'ox')).toContainText('11');
+  expect(problems).toEqual([]);
+});
+
+test('the synoptic editor shows the values of the machine picked and binds its tags with `~/`', async ({
+  page: editor,
+  context,
+  request,
+}) => {
+  test.setTimeout(90_000);
+  const problems = [];
+  const diagram = {
+    v: 1,
+    canvas: { w: 400, h: 240 },
+    items: [
+      { id: 'lvl', type: 'value', x: 40, y: 40, w: 90, h: 30, bind: { value: { tag: '~/Level' } } },
+      { id: 'own', type: 'value', x: 40, y: 120, w: 90, h: 30, bind: { value: { tag: 'PI/T101/Oxygen' } } },
+    ],
+  };
+  await deployFlows(request, [
+    ...fixture,
+    widget('syn', 'synoptic', 4, { label: 'P&I', diagram, width: 6, height: 4 }),
+  ]);
+  await send(request, 'tags', {
+    payload: { 'T101/Level': 51, 'T102/Level': 62, 'T101/Oxygen': 7.1, 'T102/Oxygen': 8.2, 'T102/Flow': 33 },
+  });
+  await openTesseraSidebar(editor);
+  const [builder] = await Promise.all([
+    context.waitForEvent('page'),
+    editor.locator('.tessera-page[data-id="e2e_pi_page"]').getByRole('button', { name: 'Edit layout' }).click(),
+  ]);
+  watchErrors(problems)(builder, 'builder');
+  await builder.setViewportSize({ width: 1600, height: 900 });
+  await expect(cell(builder, 'syn')).toContainText('51');
+  await builder.getByRole('combobox', { name: 'Instance shown' }).selectOption({ label: 'Tank 2' });
+  await expect(cell(builder, 'syn')).toContainText('62');
+  await cell(builder, 'syn')
+    .getByRole('button', { name: /^Move / })
+    .click();
+  await builder.getByRole('button', { name: 'Edit synoptic' }).click();
+  const ed = builder.getByRole('dialog', { name: 'Synoptic editor' });
+  await expect(ed.locator('[data-item="lvl"]')).toContainText('62');
+  await expect(ed.locator('[data-item="own"]')).toContainText('7.1');
+  const level = ed.locator('[data-tag="~/Level"]');
+  await expect(level).toContainText('62');
+  await expect(level.getByLabel('1 item')).toBeVisible();
+  // the item bound to one machine by its whole name says so
+  const box = await settledBox(ed.locator('[data-item="own"]'), { expect });
+  await builder.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(ed.getByText('Every instance shows this tag of Tank 1.')).toBeVisible();
+  await ed.getByRole('button', { name: 'Use ~/Oxygen' }).click();
+  await expect(ed.getByText('Tank 2: PI/T102/Oxygen')).toBeVisible();
+  await expect(ed.locator('[data-item="own"]')).toContainText('8.2');
+  await ed.getByRole('button', { name: 'Apply', exact: true }).click();
+  await expect(ed).toHaveCount(0);
+  await expect(cell(builder, 'syn')).toContainText('62');
+  await builder.getByRole('button', { name: 'Apply & deploy' }).click();
+  const saved = async () => (await flows(request)).find((n) => n.id === 'e2e_pi_syn').diagram.items;
+  await expect.poll(async () => (await saved())[1].bind.value.tag, { timeout: 15_000 }).toBe('~/Oxygen');
+  expect((await saved())[0].bind.value.tag).toBe('~/Level');
+  expect(problems).toEqual([]);
+});
+
+test('the Node-RED dialog lists the tags of the first machine first, as `~/`', async ({ page, request }) => {
+  await send(request, 'tags', { payload: { 'T101/Oxygen': 7.1, 'T102/Oxygen': 8.2, Air: 21 } });
+  await page.goto('/');
+  await page.waitForFunction(() => window.RED?.nodes?.node?.('e2e_pi_ox'));
+  await page.evaluate(() => RED.editor.edit(RED.nodes.node('e2e_pi_ox')));
+  const tag = page.locator('#node-input-tag');
+  await expect(tag).toHaveValue('~/Oxygen');
+  await tag.click();
+  const options = page.locator('.red-ui-autoComplete-container [role=option]');
+  await expect(options.first()).toContainText('~/');
+  await expect(options.filter({ hasText: 'PI/T102/Oxygen' })).toHaveCount(1);
+  await tag.fill('~/oxy');
+  await expect(options).toHaveCount(1);
+  await expect(options).toContainText('~/Oxygen');
 });
