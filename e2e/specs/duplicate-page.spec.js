@@ -36,6 +36,22 @@ test('sidebar: Duplicate names the copy <path>-copy', async ({ page: editor }) =
   expect(paths).toContain('dup-copy');
 });
 
+test('sidebar: the copy of a page keeps its roles', async ({ page: editor }) => {
+  const row = await openSidebar(editor);
+  await editor.evaluate((id) => (RED.nodes.node(id).roles = 'operator, admin'), PAGE_ID);
+  await row.locator('button[title="Page actions"]').click();
+  await editor.getByText('Duplicate', { exact: true }).click();
+  await expect(editor.locator('.tessera-page', { hasText: '/dup-copy · 2 widgets' })).toBeVisible();
+  const roles = await editor.evaluate(() => {
+    let copy;
+    RED.nodes.eachConfig((n) => {
+      if (n.type === 'tessera-page' && n.path === 'dup-copy') copy = n;
+    });
+    return copy.roles;
+  });
+  expect(roles).toBe('operator, admin');
+});
+
 test('builder: duplicate a page with its widgets, undo/redo, Apply & deploy', async ({
   page: editor,
   context,
