@@ -1,6 +1,6 @@
 {
   "name": "create-tessera-widget",
-  "version": "0.18.0",
+  "version": "0.18.1",
   "description": "Start a widget package for Tessera, the Node-RED dashboard: npm create tessera-widget@latest",
   "license": "Apache-2.0",
   "author": "fgjcarlos",
