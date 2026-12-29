@@ -38,6 +38,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 ### Fixed
 
 - **Docs: the live demos of the Audio page** were empty.
+- **Communication alarms** (a tag with no data or of bad quality) showed `undefined undefined` as their condition in the alarm list, since 0.13.0. They show their id now, as they did before.
+- **Alarm list on a phone or in a narrow tile**: the buttons of an alarm covered its condition and cut its text. They go under the text when there is no room beside it, and a long text takes the lines it needs, on a wide screen too. The buttons of the header wrap as well: with *Ack all* shown, the CSV button was out of the tile.
 - **Shortcuts in the builder after editing a field**: with the focus in a field or a list of the toolbar, clicking a widget left it there, so **Delete** or **Ctrl + D** did nothing. The click now takes the focus.
 - **Switch: the name in a narrow tile** (#457): with an icon, half a phone wide, the name was cut in the middle of its words. There the icon now gives its room to the name, which can take three lines. A longer name ends in "…".
 

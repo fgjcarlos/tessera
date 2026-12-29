@@ -727,7 +727,7 @@ module.exports = function (RED) {
     const judgeTag = (name, tag) => {
       if (!tag.ts) return; // no value since the start (a restart, or a declared tag): nothing is judged (#263)
       // #263: a bad or stale tag never raises or clears a process alarm; it raises one communication alarm
-      const comm = { tag: name, id: `${name}:comm`, priority: 2, severity: SEVERITIES[1] };
+      const comm = { tag: name, id: `${name}:comm`, limit: null, priority: 2, severity: SEVERITIES[1] }; // no condition
       if (tag.quality === 'bad' || tag.stale) {
         for (const r of byTag.get(name)) {
           clearTimeout(pending.get(r.id)); // the condition was not seen for the whole delay
