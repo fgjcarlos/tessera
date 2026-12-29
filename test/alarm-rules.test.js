@@ -286,6 +286,7 @@ test('node (#263): a bad value is not judged, it raises <tag>:comm; uncertain is
   assert.deepEqual(sent(), [['E/Run:comm', 'raised', 'E/Run: bad quality', 2]]);
   assert.equal(n.sent[0].payload.severity, 'major');
   assert.equal(n.sent[0].payload.tag, 'E/Run');
+  assert.ok(!('cond' in engine(n).state.active[0])); // it has no condition: the list shows its id
   tag('E/Run', false, 'uncertain'); // a judged value clears comm, then the rule is judged
   assert.deepEqual(sent().slice(1), [
     ['E/Run:comm', 'cleared', 'E/Run: bad quality', 2],
