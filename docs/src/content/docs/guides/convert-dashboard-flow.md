@@ -43,7 +43,7 @@ Import the converted flow **instead of** the original, not next to it: it keeps 
 | Source | Tessera |
 |---|---|
 | `ui_base` / `ui-base` | `tessera-base`: path, title, theme (light or dark) |
-| `ui_tab` / `ui-page` | `tessera-page`, one per tab or page, in the same order |
+| `ui_tab` / `ui-page` | `tessera-page`, one per tab or page, in the same order. A hidden one starts hidden, and the report says so: it opens only after a message [shows it](/tessera/guides/screens/#show-and-hide-a-page) |
 | `ui_group` / `ui-group` | Dissolved into page geometry: the group's widgets keep their place and order. With `--sections`, a Section widget frames them |
 | Widgets | Their Tessera equivalent: text, gauge, chart, button, switch, slider, input, dropdown, form, table, notification, segmented control, file input, … |
 | `ui_spacer` / `ui-spacer` | Removed: the grid does not need them |
@@ -67,7 +67,7 @@ What is always kept unconverted, and why:
 |---|---|
 | `ui_template` with global scope, `ui-template` (Vue) | Custom markup Tessera cannot run. A local D1 template converts to a Template widget, but its AngularJS markup must be rewritten by hand |
 | `ui_audio` / `ui-audio` | Text-to-speech has no Tessera equivalent, and D2's player waits for `msg.playback`. Use an [Audio](/tessera/components/audio/) widget by hand |
-| `ui_ui_control` / `ui-control`, `ui_event` / `ui-event` | A [`tessera-screens`](/tessera/guides/screens/) node opens pages and sends the events, with other messages: replace it by hand |
+| `ui_ui_control` / `ui-control`, `ui_event` / `ui-event` | A [`tessera-screens`](/tessera/guides/screens/) node opens, shows and hides pages and sends the events, with other messages: replace it by hand |
 | Charts `radar`, `polar-area`, `scatter`, `histogram`; gauge `compass` | No Tessera widget for that shape |
 | Any widget whose condition failed | The reason names the condition |
 

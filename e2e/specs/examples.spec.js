@@ -50,7 +50,7 @@ test('Import → Examples lists every group and example of the package', async (
 });
 
 for (const e of examples) {
-  for (const p of e.nodes.filter((n) => n.type === 'tessera-page')) {
+  for (const p of e.nodes.filter((n) => n.type === 'tessera-page' && !n.startHidden)) {
     test(`${e.group} / ${e.name}: page "${p.path}" renders`, async ({ page }) => {
       const problems = [];
       watchErrors(problems)(page, p.path);
@@ -64,6 +64,21 @@ for (const e of examples) {
     });
   }
 }
+
+// #463: a page that starts hidden is in the navigation only while its switch is on
+test('Open screens: the switch shows and hides the page Cleaning', async ({ page }) => {
+  await page.goto('/tessera/#/l-screens');
+  const link = page.getByRole('link', { name: 'Cleaning', exact: true });
+  const onOff = page.locator('[data-cell="ex_screens_sw"]').getByRole('switch');
+  await expect(onOff).toBeVisible();
+  await expect(link).toHaveCount(0);
+  await onOff.click();
+  await link.click();
+  await expect(page.locator('[data-cell="ex_screens_steps"]')).toBeVisible();
+  await page.goto('/tessera/#/l-screens');
+  await onOff.click();
+  await expect(link).toHaveCount(0);
+});
 
 // Message contract: `_client` keeps a reply to the browser that clicked; without it everyone gets it
 test('Message contract: a reply with _client reaches one browser, one without reaches all', async ({ browser }) => {

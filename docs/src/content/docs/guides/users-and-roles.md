@@ -43,6 +43,8 @@ Roles apply **per dashboard**. When you run [several dashboards](/tessera/gettin
 
 Pages **without** roles, and notifications, are for everyone, as before. Roles are on pages only, not on single widgets: put the widgets of one audience on one page.
 
+A page that [the flow hides](/tessera/guides/screens/#show-and-hide-a-page) is not protected: that is for a page nobody needs now, not for one that somebody must not see. Roles go first, so a message that shows a page shows it only to the users that may see it.
+
 Changing the roles of a page and deploying sends every browser a fresh `init`: one that lost the page is moved to the first page it can see. A user's own roles are read when the browser connects, so a change of roles takes effect when it reloads the dashboard.
 
 ## What the flow gets

@@ -1,9 +1,9 @@
 ---
 title: Screens
-description: "Know from the flow which browsers have the dashboard open and change the page they show: the tessera-screens node, how to name a wall display in its address, its connect, page and leave events, and the message that opens a page."
+description: "Know from the flow which browsers have the dashboard open and change the page they show: the tessera-screens node, how to name a wall display in its address, its connect, page and leave events, the message that opens a page, and the one that shows or hides a page for everybody."
 ---
 
-A plant has a display on a wall, a tablet on a machine and a few browsers in the office. The `tessera-screens` node tells your flow **which of them are open and what each one shows**: it sends a message when a screen connects, when it changes page and when it leaves. And a message to the node **opens a page** on the screens you choose: an alarm is raised, and the display on the wall shows that machine.
+A plant has a display on a wall, a tablet on a machine and a few browsers in the office. The `tessera-screens` node tells your flow **which of them are open and what each one shows**: it sends a message when a screen connects, when it changes page and when it leaves. And a message to the node **opens a page** on the screens you choose: an alarm is raised, and the display on the wall shows that machine. It can also [**hide a page**](#show-and-hide-a-page) that is not needed now.
 
 ```
 [your flow: open this page on wall-1] ──► [tessera-screens] ──► [your flow: a list, a greeting, an alarm when the display is off…]
@@ -52,6 +52,28 @@ msg.screen = 'wall-1';
 - An empty `msg.screen`, or a page that does not exist, is an error of the node: a *catch* node gets it, and nothing moves.
 
 A page that changes by itself can surprise somebody who is about to press a button. Move the displays that people look at, by name, and leave alone the tablets that people work with.
+
+## Show and hide a page
+
+A page for cleaning, for commissioning or for a line that is stopped does not have to be in the navigation all the time:
+
+```js
+msg.payload = { page: 'cleaning', visible: false };   // true shows it again
+```
+
+It is for **every browser**. `payload.dashboard`, optional, is for a path that several dashboards have. `visible` has to be `true` or `false`: a text such as `"false"`, or a message with `msg.screen`, is an error of the node and changes nothing.
+
+- **A hidden page is not in the navigation and does not open**, by its address, by a link of a synoptic or by a message. To open it, show it first; the two messages can go one after the other.
+- **A browser that is showing it goes to the first page it may see.** When something typed there is not sent, it stays, and a notice offers the other page.
+- **A page can start hidden**: tick *Start hidden* in the page, in its Node-RED dialog or in the [builder](/tessera/builder/).
+- **It stays as the last message left it** after a deploy. After a restart of Node-RED too, when its [context is stored on disk](https://nodered.org/docs/user-guide/context#saving-context-data-to-the-file-system); with the default, in memory, the page is again as *Start hidden* says. Changing that option and deploying starts again from it.
+- **The machines of a page with [instances](/tessera/guides/identical-machines/)** are hidden one by one, with the address of each (`tank/tank-1`), or all at once, with the path of the page (`tank`).
+- The builder always has every page, and marks the hidden ones in its list of pages.
+- A page cannot be disabled. To leave it in view without letting anybody use it, send `msg.ui = { disabled: true }` to its controls.
+
+:::caution
+**Hiding a page is not access control.** Its values can still reach a browser, and its widgets still accept what a browser sends. To keep a page from somebody use [roles](/tessera/guides/users-and-roles/). They go first: a message never shows a page to a user who may not see it.
+:::
 
 ## The events
 
