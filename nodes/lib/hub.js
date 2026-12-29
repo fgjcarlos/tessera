@@ -1142,15 +1142,17 @@ function init(RED) {
     }
   }
 
-  // Icons for the editor picker (list + preview), served under the admin API.
+  // Icons for the editor picker (list + preview), served under the admin API. Not at /tessera/icons: with the default
+  // roots that is where the dashboard has its own, and the admin API answers first. Without a permission, as an <img>
+  // cannot send the editor's token; they are the public Lucide icons, which the dashboard serves to anyone too.
   const ICONS = path.join(DIST, 'icons');
-  RED.httpAdmin.get('/tessera/icons/:file', RED.auth.needsPermission('flows.read'), (req, res) => {
+  RED.httpAdmin.get('/tessera/editor-icons/:file', (req, res) => {
     const f = req.params.file;
     if (!/^[a-z0-9-]+\.svg$/.test(f) && f !== 'index.json') return res.sendStatus(404);
     res.sendFile(path.join(ICONS, f), (err) => err && res.sendStatus(404));
   });
 
-  // Known tags for the editor's Tag field (#158 S7): read-only, flows.read like the icons. At most 100 come back
+  // Known tags for the editor's Tag field (#158 S7): read-only, flows.read. At most 100 come back
   // (names containing ?q in any case, sorted); `total` says how many matched. ?offset=N&limit=M pages through them
   // (#158 S16): a page is 50 unless ?limit says otherwise (capped at 100); a request with neither returns the first 100. ?value=1 adds each tag's current value
   // (the builder's Tags panel, through the editor: admin-only like the rest); the Tag field does not ask for it.
