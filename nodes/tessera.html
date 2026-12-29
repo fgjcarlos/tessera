@@ -2968,6 +2968,7 @@
       title: (page.title || 'Page') + ' (copy)', path: uniquePath(base, page.path),
       order: (Number(page.order) || 0) + 1, layout: page.layout || 'grid',
       regions: JSON.parse(JSON.stringify(page.regions || {})), fit: !!page.fit, fullWidth: !!page.fullWidth, replay: !!page.replay, uiIcon: page.uiIcon || '',
+      roles: page.roles || '',
     };
     RED.nodes.import([copy], { generateIds: false, reimport: true, markChanged: true, applyNodeDefaults: true });
     events.push({ t: 'add', nodes: [id], dirty: wasDirty });
