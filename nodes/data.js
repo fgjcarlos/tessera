@@ -5,9 +5,11 @@
 const { isDeepStrictEqual } = require('node:util');
 const vm = require('node:vm');
 const crypto = require('node:crypto');
+const path = require('node:path');
 const tessera = require('./lib/hub');
 const historyStores = require('./lib/history-store');
 const schedule = require('./lib/shared/schedule'); // #295
+const alarmFigures = require('./lib/alarm-figures'); // #464
 const { prefixOf, isUnder, showSource } = require('./lib/alarm-source'); // #461
 const access = require('./lib/access'); // #84 roles: who may shelve (#292), who may edit a table (#289)
 const { fieldOptions } = require('./lib/shared/form');
@@ -598,24 +600,31 @@ module.exports = function (RED) {
       };
     // #293: what the messages of a grouped alarm add: its group, and firstOut when it is the first-out
     const markOf = (a) => (a?.group ? { group: a.group, ...(a.firstOut === true && { firstOut: true }) } : undefined);
-    const out = (r, what, value, quality, clientId, text = r.text, extra) =>
+    // #464: the figures nodes of this one: each change, or null when the node starts with the alarms it kept
+    const tell = (event) => {
+      for (const watcher of hub.alarmWatchers.get(node.id) || []) watcher(event);
+    };
+    const out = (r, what, value, quality, clientId, text = r.text, extra) => {
+      const payload = {
+        tag: r.tag,
+        rule: r.id,
+        state: what,
+        priority: r.priority,
+        severity: r.severity,
+        text,
+        value,
+        quality,
+        ts: Date.now(),
+        user: null, // who acknowledged: #84
+        ...extra, // shelved / unshelved (#292): user, reason, until
+      };
+      tell({ ...payload }); // before the flow can change the message
       node.send({
-        payload: {
-          tag: r.tag,
-          rule: r.id,
-          state: what,
-          priority: r.priority,
-          severity: r.severity,
-          text,
-          value,
-          quality,
-          ts: Date.now(),
-          user: null, // who acknowledged: #84
-          ...extra, // shelved / unshelved (#292): user, reason, until
-        },
+        payload,
         topic: config.topic || r.tag,
         ...(clientId ? { _client: hub.clientRef(clientId) } : {}),
       });
+    };
     const isUp = (id) => state.active.some((a) => a.id === id && !a.cleared);
     const pending = new Map(); // rule id -> onDelay timer
     // #322: what a rule compares with now; the list shows it instead of the id (which keeps the editor's limit when the
@@ -908,6 +917,7 @@ module.exports = function (RED) {
     });
 
     hub.alarmRules.set(node.id, entry);
+    tell(null);
     const watched = new Set([...byTag.keys(), ...byCond.keys()]);
     for (const name of watched) {
       if (!hub.tagWatchers.has(name)) hub.tagWatchers.set(name, new Set());
@@ -947,6 +957,70 @@ module.exports = function (RED) {
     });
   }
   RED.nodes.registerType('tessera-alarm-rules', AlarmRulesNode);
+
+  // Alarm figures (#464): not a widget. It records what happens to the alarms of its Source (lib/alarm-figures.js) and
+  // answers each message with the figures of a period, for the widgets there are and for the shift report.
+  function AlarmFiguresNode(config) {
+    RED.nodes.createNode(this, config);
+    const node = this;
+    const { source } = config;
+    const { userDir } = RED.settings;
+    const positive = (v, otherwise) => (num(v, 0) > 0 ? num(v, 0) : otherwise);
+    const hours = positive(config.hours, alarmFigures.DEFAULTS.hours);
+    const problem = !userDir ? 'settings.userDir is not set' : !source ? 'no source' : '';
+    if (problem) {
+      node.status({ fill: 'red', shape: 'ring', text: problem });
+      node.on('input', (_msg, _send, done) => done(new Error(problem)));
+      return;
+    }
+    const showSourceStatus = () =>
+      node.status(
+        hub.alarmRules.has(source) ? {} : { fill: 'yellow', shape: 'ring', text: 'source is not an alarm rules node' },
+      );
+    const recorder = alarmFigures.createRecorder({
+      dir: path.join(userDir, 'tessera-alarms', historyStores.tagId(node.id)),
+      keep: Math.min(positive(config.keep, alarmFigures.DEFAULTS.keep), 36500),
+      onError(err) {
+        if (!err) return showSourceStatus();
+        node.status({ fill: 'red', shape: 'ring', text: `not recorded: ${err.code || err.message}` });
+        node.warn(`tessera-alarm-figures: the alarms are not recorded (${err.message})`);
+      },
+    });
+    const alarms = () => hub.alarmRules.get(source)?.state.active;
+    const watcher = (event) => {
+      if (event) return recorder.add(event, alarms()?.find((a) => a.id === event.rule)?.time);
+      showSourceStatus();
+      recorder.sync(alarms());
+    };
+    if (!hub.alarmWatchers.has(source)) hub.alarmWatchers.set(source, new Set());
+    hub.alarmWatchers.get(source).add(watcher);
+    if (alarms()) watcher(null);
+    // the rules node may be created after this one: a source that is not there is said once the flow has started
+    const started = setTimeout(showSourceStatus, 1000);
+    started.unref?.();
+
+    node.on('input', async (msg, send, done) => {
+      if (msg.payload?.event === 'start') return done(); // tessera-schedule also says when a shift starts
+      try {
+        const { from, to } = alarmFigures.periodOf(msg.payload, hours);
+        const p = msg.payload && typeof msg.payload === 'object' && !Array.isArray(msg.payload) ? msg.payload : {};
+        const iso = (t) => new Date(t).toISOString();
+        msg.payload = { from: iso(from), to: iso(to), ...p, ...(await recorder.figures(from, to)) };
+        send(msg);
+        done();
+      } catch (err) {
+        done(new Error(`tessera-alarm-figures: ${err.message}`));
+      }
+    });
+    node.on('close', (_removed, done) => {
+      clearTimeout(started);
+      const set = hub.alarmWatchers.get(source);
+      set.delete(watcher);
+      if (!set.size) hub.alarmWatchers.delete(source);
+      recorder.idle().then(() => done());
+    });
+  }
+  RED.nodes.registerType('tessera-alarm-figures', AlarmFiguresNode);
 
   // Tag history (#266): not a widget. The samples come from the hub's setTag hook (by name, or by prefix for a `prefix/*`
   // row, tags created later included) or, for a periodic row, from a timer that reads the tag table. They wait in a
