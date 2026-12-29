@@ -167,82 +167,91 @@
         <span class="sev" title={t(a.kind ? kindOf(a.kind).label : s.label)}>
           <Icon name={a.kind ? kindOf(a.kind).icon : s.icon} size={17} />
         </span>
-        <div class="main">
-          <span class="text">{a.kind ? `${t(kindOf(a.kind).label)}: ${a.text}` : a.text}</span>
-          <span class="meta">
-            <!-- #322: an alarm of a rules node shows its condition (the limit in force when adjusted); the id is the tooltip -->
-            <span class="id" title={a.id}>{a.cond ?? a.id}</span>
-            <span>{alarmTime(a.time)}</span>
-            {#if a.kind === 'escalated'}
-              <span>{t('level {n}', { n: a.level })}</span>
-              <span>{t('after {time}', { time: `${a.elapsed} min` })}</span>
-            {:else if a.kind}
-              {#if a.kind === 'shelved'}<span>{t('until {time}', { time: alarmTime(a.until) })}</span>{/if}
-              <span>{a.user ? t('by {user}', { user: a.user }) : t('no user')}</span>
-              <span class="reason">{a.reason}</span>
-            {/if}
-            {#if a.cleared}
-              <span>{t('cleared after {time}', { time: duration(a.clearTime - a.time) })}</span>
-            {/if}
-            {#if a.ack && a.ackTime}<span>
-                {t('ack {time}', { time: alarmTime(a.ackTime) })}{a.ackUser
-                  ? ` ${t('by {user}', { user: a.ackUser })}`
-                  : ''}
-              </span>{/if}
-            {#if a.shelved}
-              <span>{t('until {time}', { time: alarmTime(a.shelved.until) })}</span>
-              <span>{a.shelved.user ? t('by {user}', { user: a.shelved.user }) : t('no user')}</span>
-              <span class="reason">{a.shelved.reason}</span>
-            {/if}
-          </span>
-        </div>
-        {#if a.firstOut === true && a.group && !a.kind}
-          <!-- #293: the first alarm of its group's burst (first-out); the history entry of that alarm keeps it -->
-          <span class="badge first" title={t('First-out of {group}', { group: a.group })}>
-            <Icon name="flag" size={12} />{t('First-out')}
-          </span>
-        {/if}
-        {#if tab === 'active'}
-          {#if a.level}
-            <!-- #294: the level an unacknowledged alarm reached; it stays until the alarm is gone -->
-            <span class="badge esc" title={t('Escalated to level {n}', { n: a.level })}>
-              <Icon name="chevrons-up" size={12} />{t('Level {n}', { n: a.level })}
+        <div class="body">
+          <div class="main">
+            <span class="text">{a.kind ? `${t(kindOf(a.kind).label)}: ${a.text}` : a.text}</span>
+            <span class="meta">
+              <!-- #322: an alarm of a rules node shows its condition (the limit in force when adjusted); the id is the tooltip -->
+              <span class="id" title={a.id}>{a.cond ?? a.id}</span>
+              <span>{alarmTime(a.time)}</span>
+              {#if a.kind === 'escalated'}
+                <span>{t('level {n}', { n: a.level })}</span>
+                <span>{t('after {time}', { time: `${a.elapsed} min` })}</span>
+              {:else if a.kind}
+                {#if a.kind === 'shelved'}<span>{t('until {time}', { time: alarmTime(a.until) })}</span>{/if}
+                <span>{a.user ? t('by {user}', { user: a.user }) : t('no user')}</span>
+                <span class="reason">{a.reason}</span>
+              {/if}
+              {#if a.cleared}
+                <span>{t('cleared after {time}', { time: duration(a.clearTime - a.time) })}</span>
+              {/if}
+              {#if a.ack && a.ackTime}<span>
+                  {t('ack {time}', { time: alarmTime(a.ackTime) })}{a.ackUser
+                    ? ` ${t('by {user}', { user: a.ackUser })}`
+                    : ''}
+                </span>{/if}
+              {#if a.shelved}
+                <span>{t('until {time}', { time: alarmTime(a.shelved.until) })}</span>
+                <span>{a.shelved.user ? t('by {user}', { user: a.shelved.user }) : t('no user')}</span>
+                <span class="reason">{a.shelved.reason}</span>
+              {/if}
             </span>
-          {/if}
-          {#if a.cleared && !a.ack}
-            <span class="badge">{t('Cleared')}</span>
-          {/if}
-          {#if a.shelved}
-            <span class="badge"><Icon name="bell-off" size={12} />{t('Shelved')}</span>
-            {#if shelve}
-              <button
-                class="ack"
-                onclick={() => unshelve(a.id)}
-                disabled={p.disabled}
-                aria-label="{t('Unshelve')} {a.text}"
-              >
-                {t('Unshelve')}
-              </button>
+          </div>
+          <div class="acts">
+            {#if a.firstOut === true && a.group && !a.kind}
+              <!-- #293: the first alarm of its group's burst (first-out); the history entry of that alarm keeps it -->
+              <span class="badge first" title={t('First-out of {group}', { group: a.group })}>
+                <Icon name="flag" size={12} />{t('First-out')}
+              </span>
             {/if}
-          {:else if !a.cleared && shelve}
-            <button class="ack" onclick={() => openShelve(a)} disabled={p.disabled} aria-label="{t('Shelve')} {a.text}">
-              <Icon name="bell-off" size={14} />{t('Shelve')}
-            </button>
-          {/if}
-          <!-- a shelved alarm has no Ack button until it is unshelved -->
-          {#if !a.shelved && !a.ack && p.ackable !== false}
-            <button
-              class="ack"
-              onclick={() => ack(a.id)}
-              disabled={p.disabled}
-              aria-label="{t('Acknowledge')} {a.text}"
-            >
-              {t('Ack')}
-            </button>
-          {:else if a.ack}
-            <span class="badge done"><Icon name="check" size={12} />{t('Acked')}</span>
-          {/if}
-        {/if}
+            {#if tab === 'active'}
+              {#if a.level}
+                <!-- #294: the level an unacknowledged alarm reached; it stays until the alarm is gone -->
+                <span class="badge esc" title={t('Escalated to level {n}', { n: a.level })}>
+                  <Icon name="chevrons-up" size={12} />{t('Level {n}', { n: a.level })}
+                </span>
+              {/if}
+              {#if a.cleared && !a.ack}
+                <span class="badge">{t('Cleared')}</span>
+              {/if}
+              {#if a.shelved}
+                <span class="badge"><Icon name="bell-off" size={12} />{t('Shelved')}</span>
+                {#if shelve}
+                  <button
+                    class="ack"
+                    onclick={() => unshelve(a.id)}
+                    disabled={p.disabled}
+                    aria-label="{t('Unshelve')} {a.text}"
+                  >
+                    {t('Unshelve')}
+                  </button>
+                {/if}
+              {:else if !a.cleared && shelve}
+                <button
+                  class="ack"
+                  onclick={() => openShelve(a)}
+                  disabled={p.disabled}
+                  aria-label="{t('Shelve')} {a.text}"
+                >
+                  <Icon name="bell-off" size={14} />{t('Shelve')}
+                </button>
+              {/if}
+              <!-- a shelved alarm has no Ack button until it is unshelved -->
+              {#if !a.shelved && !a.ack && p.ackable !== false}
+                <button
+                  class="ack"
+                  onclick={() => ack(a.id)}
+                  disabled={p.disabled}
+                  aria-label="{t('Acknowledge')} {a.text}"
+                >
+                  {t('Ack')}
+                </button>
+              {:else if a.ack}
+                <span class="badge done"><Icon name="check" size={12} />{t('Acked')}</span>
+              {/if}
+            {/if}
+          </div>
+        </div>
       </li>
       {#if tab === 'active' && refusal?.id === a.id}
         <li class="refusal"><span role="alert">{msg(refusal.text)}</span></li>
@@ -333,6 +342,7 @@
   }
   .tools {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 6px;
   }
@@ -499,19 +509,32 @@
     background: var(--surface-3);
     color: var(--muted);
   }
-  .main {
+  /* the badges and buttons go under the text when they leave it less than its 200px (a phone, a narrow list) */
+  .body {
     display: flex;
     flex: 1;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    min-width: 0;
+  }
+  .main {
+    display: flex;
+    flex: 1 1 200px;
     flex-direction: column;
     gap: 2px;
     min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .acts {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
   }
   .text {
-    overflow: hidden;
     font-size: 14px;
     font-weight: 500;
-    white-space: nowrap;
-    text-overflow: ellipsis;
   }
   .unacked .text {
     font-weight: 650;

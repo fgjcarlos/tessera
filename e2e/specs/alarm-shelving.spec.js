@@ -126,3 +126,31 @@ test('a refused shelve shows the reason next to the row and keeps the form open;
   await named(list, 'Acknowledge E2E ops high').click();
   await expect(list.getByText('All clear')).toBeVisible();
 });
+
+test('on a phone the buttons of an alarm go under its text, which is whole', async ({ page, request }) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  await inject(request, 'e2e_shelf_high');
+  await page.goto('/tessera/#/alarm-shelving');
+  const list = page.locator('[data-cell="e2e_shelf_list"]');
+  const box = (locator) => locator.evaluate((el) => el.getBoundingClientRect().toJSON());
+  const shelve = named(list, 'Shelve E2E shelf high');
+  await expect(shelve).toBeVisible();
+  const cond = list.getByText('E2ESHELF/Level > 90');
+  const row = await box(list.getByRole('listitem').first());
+  const buttons = [await box(shelve), await box(named(list, 'Acknowledge E2E shelf high'))];
+  for (const b of buttons) {
+    expect(b.top).toBeGreaterThanOrEqual((await box(cond)).bottom);
+    expect(b.right).toBeLessThanOrEqual(row.right);
+  }
+  const text = list.getByRole('list').getByText('E2E shelf high', { exact: true });
+  expect(
+    await text.evaluate((el) => el.scrollWidth <= el.clientWidth || getComputedStyle(el).overflow === 'visible'),
+  ).toBe(true);
+
+  // with room they stay beside it
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect.poll(async () => (await box(shelve)).top < (await box(cond)).bottom).toBe(true);
+
+  await inject(request, 'e2e_shelf_low');
+  await named(list, 'Acknowledge E2E shelf high').click();
+});
