@@ -282,9 +282,11 @@ test('the builder chooses whose values it shows, and lists the tags of that mach
   const options = builder.locator('[role=listbox] [role=option]');
   await expect(options.nth(0)).toContainText('~/Oxygen');
   await expect(options.nth(1)).toContainText('~/Zinc');
+  // by its name: the list has 100 tags at most, and the specs before this one leave theirs
+  await tag.fill('PI/Air');
   await expect(options.filter({ hasText: 'PI/Air' })).toHaveCount(1);
   await tag.fill('~/zi');
-  await expect(options).toHaveCount(1);
+  await expect(options).toHaveText([/~\/Zinc/]);
   await options.first().click();
   await expect(tag).toHaveValue('~/Zinc');
 
@@ -402,6 +404,7 @@ test('the Node-RED dialog lists the tags of the first machine first, as `~/`', a
     await tag.click();
     await expect(options.first()).toContainText('~/', { timeout: 1000 });
   }).toPass();
+  await tag.fill('PI/T102'); // by its name: the list has 100 tags at most
   await expect(options.filter({ hasText: 'PI/T102/Oxygen' })).toHaveCount(1);
   await tag.fill('~/oxy');
   await expect(options).toHaveCount(1);

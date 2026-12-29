@@ -61,6 +61,7 @@ export default defineConfig({
             { label: 'Tags', slug: 'guides/tags' },
             { label: 'Identical machines', slug: 'guides/identical-machines' },
             { label: 'Alarm rules', slug: 'guides/alarm-rules' },
+            { label: 'Alarm figures', slug: 'guides/alarm-figures' },
             { label: 'Tag history', slug: 'guides/tag-history' },
             { label: 'Schedule', slug: 'guides/schedule' },
             { label: 'Replay a shift', slug: 'guides/shift-replay' },

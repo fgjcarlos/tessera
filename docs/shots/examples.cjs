@@ -23,6 +23,7 @@ const PAGE = { 'page-layouts': 'l-layout-sidebar-left' };
 // page opens), 40 for the complete apps (a plant needs a while to look like one), 130 for the machine (it waits and trips once)
 const WAIT = {
   machine: 130,
+  'alarm-figures': 14,
   'tag-history': 40,
   'water-treatment': 40,
   'aquaculture-ras-farm': 40,
@@ -90,12 +91,15 @@ const STEPS = {
     await page.waitForTimeout(2500);
   },
 };
-function seedHistory(slug) {
-  if (!SEED[slug]) return;
-  const dirs = fs.readdirSync(os.tmpdir()).filter((d) => d.startsWith('tessera-shots-'));
-  const userDir = dirs
+const userDirNow = () =>
+  fs
+    .readdirSync(os.tmpdir())
+    .filter((d) => d.startsWith('tessera-shots-'))
     .map((d) => path.join(os.tmpdir(), d))
     .sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs)[0];
+function seedHistory(slug) {
+  if (!SEED[slug]) return;
+  const userDir = userDirNow();
   const { prefix, span, every, values } = SEED[slug];
   const end = Date.now() - 60_000;
   const rows = {};
@@ -113,6 +117,33 @@ function seedHistory(slug) {
     fs.mkdirSync(dir, { recursive: true });
     for (const [day, lines] of Object.entries(byDay))
       fs.appendFileSync(path.join(dir, `${day}.jsonl`), lines.join('\n') + '\n');
+  }
+}
+// The last hour of the alarm figures: an empty record would show a zero in every widget. Before what the node has written
+// since the deploy, in the format of nodes/lib/alarm-figures.js.
+function seedAlarms(slug) {
+  if (slug !== 'alarm-figures') return;
+  const dir = path.join(userDirNow(), 'tessera-alarms', 'ex_hfig_figures');
+  const day = (t) => `${new Date(t).toISOString().slice(0, 10)}.jsonl`;
+  const now = Date.now();
+  const lines = [{ t: now - 2 * 36e5, open: [] }];
+  const add = (id, text, severity, count, wait) => {
+    for (let i = 1; i <= count; i++) {
+      const t = Math.round(now - 36e5 + (i / (count + 1)) * 30e5);
+      lines.push({ t, id, on: 'raised', text, severity });
+      lines.push({ t: Math.round(t + wait * (0.5 + (i % 3) / 2) * 6e4), id, on: 'acknowledged' });
+    }
+  };
+  add('HFIG1/P101_Trip:true', 'Pump P101 tripped', 'major', 17, 1.8);
+  add('HFIG1/Tank1_Level:>80', 'Tank 1 level high', 'critical', 6, 3.2);
+  add('HFIG1/Furnace1_Temp:>145', 'Furnace 1 hot', 'minor', 3, 8.4);
+  lines.sort((a, b) => a.t - b.t);
+  fs.mkdirSync(dir, { recursive: true });
+  for (const f of new Set(lines.map((l) => day(l.t)))) {
+    const file = path.join(dir, f);
+    const written = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
+    const seed = lines.filter((l) => day(l.t) === f).map((l) => `\n${JSON.stringify(l)}`);
+    fs.writeFileSync(file, seed.join('') + written);
   }
 }
 const waitFor = (e) => WAIT[e.slug] ?? (e.nodes.some((n) => n.type === 'tessera-chart') ? 25 : 6);
@@ -149,6 +180,7 @@ async function main() {
       const t0 = Date.now();
       await deployFlows(api, noRandomFaults(e.nodes));
       seedHistory(e.slug);
+      seedAlarms(e.slug);
       const page = await context.newPage();
       const problems = [];
       page.on('pageerror', (err) => problems.push(err.message));

@@ -214,6 +214,14 @@ Page: `/tessera/#/h-alarm-rules`.
 
 <Shot slug="alarm-rules" alt="The Alarm rules example on its page in the dark theme" />
 
+### Alarm figures
+
+Three alarm rules on a simulated PLC and a `tessera-alarm-figures` node that records them: alarms per hour, the most frequent ones in a bar chart and the time until somebody presses *Ack* in the list. A selector changes the period: the last hour, 24 hours or 7 days. See [Alarm figures](/tessera/guides/alarm-figures/).
+
+Page: `/tessera/#/h-alarm-figures`.
+
+<Shot slug="alarm-figures" alt="The Alarm figures example on its page in the dark theme" />
+
 ### Tag history
 
 A simulated PLC feeding a `tessera-tags` node, a `tessera-history` node that records its tags by name (a `HHIST1/*` row, a row with a **deadband** for the temperature, a pump boolean recorded as a state, 7 days) and two **charts bound by tags and a range** (the last hour with two tags, the last 24 hours with one) that load what happened before and keep adding live values. *Stop PLC* leaves a gap in the lines; the history survives a deploy and a restart. See [Tag history](/tessera/guides/tag-history/).
