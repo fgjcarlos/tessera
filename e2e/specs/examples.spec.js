@@ -80,6 +80,22 @@ test('Open screens: the switch shows and hides the page Cleaning', async ({ page
   await expect(link).toHaveCount(0);
 });
 
+// #464: the alarms of the simulator are counted, and an Ack in the list gives the time to acknowledge
+test('Alarm figures: the alarms are counted and an Ack gives its time', async ({ page }) => {
+  test.setTimeout(60_000);
+  await page.goto('/tessera/#/h-alarm-figures');
+  const cell = (id) => page.locator(`[data-cell="ex_hfig_${id}"]`);
+  await expect(cell('raised')).toContainText(/[1-9]/, { timeout: 30_000 });
+  await expect(cell('open')).toContainText('longest');
+  await expect(cell('bar')).toContainText('Pump P101 tripped');
+  await expect(cell('longest')).not.toContainText(/\d/);
+  await cell('list')
+    .getByRole('button', { name: /^Acknowledge / })
+    .first()
+    .click();
+  await expect(cell('longest')).toContainText(/\d/, { timeout: 15_000 });
+});
+
 // Message contract: `_client` keeps a reply to the browser that clicked; without it everyone gets it
 test('Message contract: a reply with _client reaches one browser, one without reaches all', async ({ browser }) => {
   const a = await (await browser.newContext()).newPage();

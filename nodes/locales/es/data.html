@@ -153,6 +153,28 @@
   <p>Las alarmas (activas e historial, con la forma que usa la lista de alarmas) se conservan tras reiniciar Node-RED como el último valor de un widget: <b>Conservar las alarmas al reiniciar</b> es <i>Por defecto (panel)</i>, que sigue el ajuste del panel, o <i>Conservar</i> / <i>No conservar</i> para este nodo. Una alarma que estaba activa sigue activa tras un reinicio.</p>
 </script>
 
+<script type="text/html" data-help-name="tessera-alarm-figures">
+  <p>Las cifras de las alarmas de un nodo de <b>reglas de alarma</b> en un periodo: cuántas por hora, las más frecuentes y cuánto esperan hasta que alguien las reconoce. Registra las alarmas desde que se despliega, en ficheros del directorio de usuario de Node-RED, y responde a cada mensaje.</p>
+  <h3>Entrada</h3>
+  <p>Sin periodo en el mensaje: las últimas horas indicadas en <b>Periodo</b>.</p>
+  <dl class="message-properties">
+    <dt>payload.hours <span class="property-type">number</span></dt>
+    <dd>Las últimas horas: 1, 24, 168 (una semana)…</dd>
+    <dt>payload.from, payload.to <span class="property-type">string | number</span></dt>
+    <dd>Un periodo, en ISO 8601 con su desfase o en ms, como lo envía el mensaje <code>end</code> de un nodo <i>schedule</i>. Su mensaje <code>start</code> se ignora. Un periodo que no ha terminado llega hasta ahora.</dd>
+  </dl>
+  <h3>Salida</h3>
+  <p>Los campos del payload de entrada se mantienen y se añaden estos:</p>
+  <ul>
+    <li><code>raised</code>, <code>perHour</code>: alarmas activadas, y cuántas por hora.</li>
+    <li><code>frequent</code>: las 10 alarmas que más se activaron, <code>[{ label, value, rule, severity }]</code>: sirve tal cual para un gráfico de barras y para una tabla.</li>
+    <li><code>acknowledged</code>: <code>{ count, average, longest }</code>, en minutos: las alarmas reconocidas en el periodo, también las activadas antes. <code>null</code> si no hay ninguna.</li>
+    <li><code>waiting</code>: <code>{ count, longest }</code>, en minutos: las alarmas que nadie ha reconocido al final del periodo, también las que ya se han despejado. No están en la media.</li>
+    <li><code>missed</code>: alarmas activadas otra vez antes de que nadie reconociera la vez anterior.</li>
+    <li><code>partial</code>: <code>true</code> si el registro empieza después del inicio del periodo. Las alarmas por hora son entonces las de la parte registrada.</li>
+  </ul>
+  <p>El tiempo que una alarma está <b>aplazada</b> no cuenta como espera. Un mensaje con un periodo no válido es un error.</p>
+</script>
 <script type="text/html" data-help-name="tessera-history">
   <p>Registra el valor de los tags a lo largo del tiempo, sin cables: mira los tags por su nombre, como las <i>reglas de alarma</i>. El almacén integrado guarda el historial en disco, en el directorio de usuario de Node-RED, y funciona sin conexión.</p>
   <h3>Tags</h3>

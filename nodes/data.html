@@ -591,6 +591,36 @@
     const S = window.TesseraEditor && window.TesseraEditor.schedule;
     return S ? S.clean({ slots: node.slots, exceptions: node.exceptions }).errors : [];
   };
+  RED.nodes.registerType('tessera-alarm-figures', {
+    category: 'tessera',
+    color: '#2dd4bf',
+    defaults: {
+      name: { value: '' },
+      source: { value: '', required: true },
+      hours: { value: 24, validate: function (v) { return Number(v) > 0; } },
+      keep: { value: 31, validate: function (v) { return Number(v) >= 1; } },
+    },
+    inputs: 1,
+    outputs: 1,
+    icon: 'font-awesome/fa-bar-chart',
+    paletteLabel: 'alarm figures',
+    label: function () {
+      return this.name || 'alarm figures';
+    },
+    outputLabels: () => tr('figures of the period'),
+    oneditprepare: function () {
+      var select = $('#node-input-source');
+      var found = false;
+      RED.nodes.eachNode(function (n) {
+        if (n.type !== 'tessera-alarm-rules') return;
+        if (n.id === this.source) found = true;
+        select.append($('<option>').val(n.id).text(n.name || tr('alarm rules ({id})', { id: n.id })));
+      }.bind(this));
+      if (this.source && !found) select.append($('<option>').val(this.source).text(tr('missing node ({id})', { id: this.source })));
+      select.val(this.source || '');
+    },
+  });
+
   RED.nodes.registerType('tessera-schedule', {
     category: 'tessera',
     color: '#2dd4bf',
@@ -1042,6 +1072,35 @@
   <p>The alarms (active and history, the shape the alarm list uses) are kept across a Node-RED restart like a widget's last value: <b>Keep alarms after restart</b> is <i>Default (dashboard)</i>, which follows the setting of the dashboard, or <i>Keep</i> / <i>Don't keep</i> for this node. An alarm that was active stays active after a restart.</p>
 </script>
 
+<script type="text/html" data-template-name="tessera-alarm-figures">
+  <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name" placeholder="alarm figures"></div>
+  <div class="form-row"><label for="node-input-source">Source</label><select id="node-input-source" style="width:70%"></select></div>
+  <div class="form-row"><label for="node-input-hours">Period</label><input type="number" id="node-input-hours" style="width:90px" min="1"> <span style="opacity:.7">last hours, when the message has no period</span></div>
+  <div class="form-row"><label for="node-input-keep">Keep</label><input type="number" id="node-input-keep" style="width:90px" min="1"> <span style="opacity:.7">days</span></div>
+  <div class="form-tips">It records the alarms of the <b>Source</b> from the deploy on. Send it a message to get the figures.</div>
+</script>
+<script type="text/html" data-help-name="tessera-alarm-figures">
+  <p>The figures of the alarms of an <b>alarm rules</b> node in a period: how many per hour, the most frequent ones and how long they wait to be acknowledged. It records the alarms from the deploy on, in files of the Node-RED user directory, and answers each message.</p>
+  <h3>Input</h3>
+  <p>With no period in the message: the last hours set in <b>Period</b>.</p>
+  <dl class="message-properties">
+    <dt>payload.hours <span class="property-type">number</span></dt>
+    <dd>The last hours: 1, 24, 168 (a week)…</dd>
+    <dt>payload.from, payload.to <span class="property-type">string | number</span></dt>
+    <dd>A period, in ISO 8601 with its offset or in ms, as the <code>end</code> message of a <i>schedule</i> node sends it. Its <code>start</code> message is ignored. A period that has not ended goes up to now.</dd>
+  </dl>
+  <h3>Output</h3>
+  <p>The fields of the input payload stay, and these are added:</p>
+  <ul>
+    <li><code>raised</code>, <code>perHour</code>: alarms raised, and how many per hour.</li>
+    <li><code>frequent</code>: the 10 alarms raised most often, <code>[{ label, value, rule, severity }]</code>: it fits a bar chart and a table as it is.</li>
+    <li><code>acknowledged</code>: <code>{ count, average, longest }</code>, in minutes: the alarms acknowledged in the period, also those raised before it. <code>null</code> with none.</li>
+    <li><code>waiting</code>: <code>{ count, longest }</code>, in minutes: the alarms that nobody has acknowledged at the end of the period, cleared ones too. They are not in the average.</li>
+    <li><code>missed</code>: alarms raised again before anybody acknowledged them the time before.</li>
+    <li><code>partial</code>: <code>true</code> when the record begins after the start of the period. The alarms per hour are then of the recorded part.</li>
+  </ul>
+  <p>The time an alarm is <b>shelved</b> does not count as waiting. A message with a period that is not valid is an error.</p>
+</script>
 <script type="text/html" data-template-name="tessera-history">
   <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name" placeholder="tag history"></div>
   <div class="form-row"><label>Tags</label><span style="opacity:.7">one row per tag or <code>prefix/*</code>: mode · deadband · interval (s), then keep (days) and how long ranges are reduced</span></div>

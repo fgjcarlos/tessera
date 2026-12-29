@@ -266,6 +266,21 @@ export async function buildCatalog() {
       persistence:
         "config `persist` (#83): '' (default) follows the dashboard default, 'yes' keeps and 'no' does not keep the alarms across a Node-RED restart; tag values are not kept, so a rule judges nothing until its tag gets a value after the start",
     },
+    alarmFigures: {
+      node: 'tessera-alarm-figures',
+      note: 'optional, data set, not a widget, one input, one output: the figures of the alarms of a tessera-alarm-rules node in a period (#464). Its messages feed the widgets there are (stat, bar chart, table) and the summary of a shift report',
+      config: configOf(defaults['tessera-alarm-figures']),
+      source:
+        'config `source`: the id of a tessera-alarm-rules node (required). No wire joins them. `hours` (default 24): the period of a message that has none. `keep` (days, default 31): how long the record is kept',
+      storage:
+        'while the node is deployed, each alarm raised, acknowledged, shelved and unshelved is one line of <userDir>/tessera-alarms/<node id>/<YYYY-MM-DD>.jsonl (UTC days). Alarms raised before the first deploy of the node are not counted as raised',
+      messages: {
+        input:
+          "msg.payload { hours }: the last hours; or { from, to }: ISO 8601 with its offset or ms, as the 'end' message of tessera-schedule (its 'start' is ignored); anything else: the node's `hours`. A period that has not ended goes up to now; one that is not valid is an error",
+        output:
+          'the fields of the input payload plus { from, to, raised, perHour, frequent, acknowledged, waiting, missed, partial }. frequent: the 10 alarms raised most often, [{ label, value, rule, severity }], ready for tessera-bar and tessera-table. acknowledged: { count, average, longest } of the alarms acknowledged in the period, in minutes (null with none). waiting: { count, longest } of those nobody has acknowledged at its end, cleared and shelved ones included, not in the average. missed: raised again before the last time was acknowledged. The time an alarm is shelved is not waiting. partial: true when the record begins after `from`; perHour is then of the recorded part',
+      },
+    },
     history: {
       node: 'tessera-history',
       note: 'optional, data set, not a widget, no input, no output: records the value of tags over time (#266, part 1 of #160). It subscribes through the hub (setTag) by tag name, or by prefix for a `prefix/*` row (tags created after the deploy too), so no wire is needed. The samples are read back through the store, over HTTP (see `endpoint`)',
@@ -318,7 +333,9 @@ export async function buildCatalog() {
           ...Object.keys(CATALOG)
             .filter((t) => nodeSet(t) === name)
             .map((t) => `tessera-${t}`),
-          ...(name === 'tessera-data' ? ['tessera-alarm-rules', 'tessera-history', 'tessera-schedule'] : []),
+          ...(name === 'tessera-data'
+            ? ['tessera-alarm-rules', 'tessera-alarm-figures', 'tessera-history', 'tessera-schedule']
+            : []),
         ],
       })),
     },

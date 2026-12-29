@@ -262,6 +262,7 @@ function init(RED) {
     history: new Map(), // tessera-history node id -> { has(tag), query(tag, from, to, points), flush(), prune(), buffered() } (#266)
     schedules: new Map(), // tessera-schedule node id -> { name, recent() } (#306, GET /<path>/shifts)
     alarmRules: new Map(), // tessera-alarm-rules node id -> { state, ack(which, clientId) } (#262; the alarm list's Source, #264)
+    alarmWatchers: new Map(), // tessera-alarm-rules node id -> Set of watcher(event) of its tessera-alarm-figures nodes (#464)
     // Coalescing window for the `state` a tag feed produces (#158 S5), per widget. A state change is a few hundred
     // bytes to every browser, so a PLC that polls at 100 ms for hundreds of tags floods them. 100 ms is the poll
     // rate the issue names: an operator can't tell it from instant, and a burst in one window costs one message.

@@ -1,0 +1,122 @@
+---
+title: Alarm figures
+description: "Alarms per hour, the most frequent ones and the time until they are acknowledged, for the last hours or a shift: the tessera-alarm-figures node."
+---
+
+The [alarm list](/tessera/components/alarms/) says what is wrong now. The **alarm figures** say whether the alarms themselves are well set: which rule is raised fifty times a shift, or how long an alarm waits for somebody. With that you know which limit to change and which rule needs a delay.
+
+<img src="/tessera/img/examples/alarm-figures.jpg" alt="A page with the alarms of the last hour: how many, per hour, the time to acknowledge, a bar chart of the most frequent ones and the alarm list" width="1280" height="800" loading="lazy" style={{ width: '100%', height: 'auto', borderRadius: '0.5rem' }} />
+
+The example **Alarm figures** (_Import → Examples → 04 HMI_, then open `/tessera/#/h-alarm-figures`) needs no device.
+
+## Set it up
+
+1. Add a `tessera-alarm-figures` node and choose your [alarm rules](/tessera/guides/alarm-rules/) node in **Source**. No wire joins them.
+2. Deploy. The node records the alarms from that moment: the ones raised before are not counted.
+3. Send it a message. It answers with the figures of a period.
+
+| Field | Meaning |
+| --- | --- |
+| **Source** | The `tessera-alarm-rules` node |
+| **Period** | The last hours, for a message that has no period. 24 by default |
+| **Keep** | The days the record is kept. 31 by default |
+
+One node answers for any number of periods. A second node with the same source keeps a second copy of the record.
+
+## Ask for a period
+
+| `msg.payload` | Period |
+| --- | --- |
+| Anything else, such as the time of an inject node | The last hours set in the node |
+| `{ hours: 168 }` | The last 168 hours, a week |
+| `{ from, to }` | From one time to another, in ISO 8601 with its offset (`2026-12-23T06:00:00+01:00`) or in milliseconds |
+
+The message a [schedule](/tessera/guides/schedule/) node sends when a shift ends has `from` and `to`: wire it straight to the figures node, which ignores the message of a start.
+
+A period that has not ended goes up to now. One that is not valid is an error a catch node can handle.
+
+## What it answers
+
+```json
+{
+  "from": "2026-12-23T05:00:00.000Z",
+  "to": "2026-12-23T13:00:00.000Z",
+  "raised": 62,
+  "perHour": 7.75,
+  "frequent": [
+    { "label": "Pump P101 tripped", "value": 51, "rule": "PLC1/P101_Trip:true", "severity": "major" },
+    { "label": "Tank 1 level high", "value": 11, "rule": "PLC1/Tank1_Level:>80", "severity": "critical" }
+  ],
+  "acknowledged": { "count": 40, "average": 3.4, "longest": 21.5 },
+  "waiting": { "count": 1, "longest": 12 },
+  "missed": 21,
+  "partial": false
+}
+```
+
+The times are in **minutes**. The other fields of your message stay.
+
+| Field | Meaning |
+| --- | --- |
+| `raised`, `perHour` | The alarms raised in the period, and how many per hour |
+| `frequent` | The 10 alarms raised most often, the first one the most |
+| `acknowledged` | The alarms acknowledged in the period, and their average and longest wait. `null` when there are none |
+| `waiting` | The alarms that nobody has acknowledged at the end of the period, and the longest wait so far |
+| `missed` | The alarms raised again before anybody acknowledged them the time before |
+| `partial` | `true` when the record begins after the start of the period |
+
+## What counts
+
+- **Not acknowledged at the end**: it is in `waiting`, not in the average. Show both: an average of 2 minutes says little with an alarm that has waited for 6 hours.
+- **Acknowledged in the next shift**: its whole wait counts in the shift in which somebody acknowledged it.
+- **Still active**: it counts as raised once, in the period in which it was raised. How long an alarm is active is not measured.
+- **Cleared, not acknowledged**: it goes on waiting, as in the alarm list.
+- **Raised again without an acknowledgement**: each time counts as raised. The wait begins again, and the time before is in `missed`.
+- **Shelved**: the time it is shelved does not count as waiting, as in the [escalation](/tessera/guides/alarm-rules/#escalation). The alarm still counts as raised, and it is in `waiting` until somebody acknowledges it.
+- **Communication alarms** count as the others.
+- **A record shorter than the period** (`partial`): the alarms per hour are those of the recorded part. In the first hour they are divided by one hour, or a single alarm would look like dozens.
+- **Node-RED stopped, or the node disabled**: nothing is recorded, and that time still counts as part of the period.
+
+## On a page
+
+Split the figures with a function node with three outputs:
+
+```js
+const f = msg.payload;
+return [
+  { payload: f.perHour }, // a stat
+  { payload: f.acknowledged.average }, // a stat, in min
+  { payload: f.frequent }, // a bar chart, or a table
+];
+```
+
+`frequent` fits a [bar chart](/tessera/components/bar/) and a [table](/tessera/components/table/) as it is. To keep them up to date, use an inject node that repeats every minute.
+
+## In the shift report
+
+The [shift report](/tessera/guides/shift-report/) takes them in its summary:
+
+```
+[tessera-schedule] ──► [tessera-alarm-figures] ──► [summary] ──► [tessera-report]
+```
+
+```js
+// summary
+const f = msg.payload;
+const waiting = f.waiting.count ? `${f.waiting.count} (${f.waiting.longest} min)` : 0;
+f.summary = [
+  { label: 'Alarms per hour', value: f.perHour },
+  { label: 'Most frequent', value: f.frequent.length ? f.frequent[0].label : '-' },
+  { label: 'Time to acknowledge', value: f.acknowledged.average ?? '-', unit: 'min' },
+  { label: 'Not acknowledged', value: waiting },
+];
+return msg;
+```
+
+`slot`, `from` and `to` go through, so the report is of the same shift.
+
+## Where the record is
+
+In `<userDir>/tessera-alarms/<node id>/`, a file per day (UTC), with no database and no network. The node deletes the files older than **Keep**. When you delete the node its folder stays: delete it by hand.
+
+If the folder cannot be written, the node shows it in red and keeps up to 10,000 changes in memory until it can.

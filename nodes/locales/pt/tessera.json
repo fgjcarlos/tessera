@@ -757,5 +757,10 @@
   "Show fewer widgets or chart points on that page, or use a faster device for this display.": "Mostre menos widgets ou pontos de gráfico nessa página, ou use um equipamento mais rápido para esta tela.",
   "Reload the page in that browser to load the current build.": "Recarregue a página nesse navegador para carregar a versão atual.",
   "a screen connects, changes page or leaves": "uma tela se conecta, muda de página ou sai",
-  "Sends a message when a screen connects, changes page or leaves. Send it <code>{ page: 'tank-1' }</code> to open a page, with <code>msg.screen</code> for one screen, or <code>{ page: 'tank-1', visible: false }</code> to hide it on all of them. Give a screen a name in its address: <code>/tessera/?screen=wall-1</code>.": "Envia uma mensagem quando uma tela se conecta, muda de página ou sai. Envie <code>{ page: 'tank-1' }</code> para abrir uma página, com <code>msg.screen</code> para uma só tela, ou <code>{ page: 'tank-1', visible: false }</code> para ocultá-la em todas. Dê um nome a uma tela no endereço dela: <code>/tessera/?screen=wall-1</code>."
+  "Sends a message when a screen connects, changes page or leaves. Send it <code>{ page: 'tank-1' }</code> to open a page, with <code>msg.screen</code> for one screen, or <code>{ page: 'tank-1', visible: false }</code> to hide it on all of them. Give a screen a name in its address: <code>/tessera/?screen=wall-1</code>.": "Envia uma mensagem quando uma tela se conecta, muda de página ou sai. Envie <code>{ page: 'tank-1' }</code> para abrir uma página, com <code>msg.screen</code> para uma só tela, ou <code>{ page: 'tank-1', visible: false }</code> para ocultá-la em todas. Dê um nome a uma tela no endereço dela: <code>/tessera/?screen=wall-1</code>.",
+  "figures of the period": "números do período",
+  "alarm figures": "números de alarmes",
+  "Period": "Período",
+  "last hours, when the message has no period": "últimas horas, quando a mensagem não traz período",
+  "It records the alarms of the <b>Source</b> from the deploy on. Send it a message to get the figures.": "Registra os alarmes da <b>Origem</b> a partir da implantação. Envie uma mensagem para obter os números."
 }
