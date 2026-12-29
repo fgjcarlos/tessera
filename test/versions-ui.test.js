@@ -29,6 +29,7 @@ const snapshot = () => [
     layout: 'grid',
     regions: '{"band":{"size":120}}',
     fit: true,
+    startHidden: true,
   },
   {
     id: 'w1',
@@ -62,6 +63,7 @@ test('previewModel: pages and widgets of a snapshot, in what the renderer takes;
   assert.equal(two.icon, 'x');
   assert.deepEqual(one.regions, { band: { size: 120 } });
   assert.equal(one.fit, true);
+  assert.equal(one.startHidden, true);
   assert.equal(m.widgets.length, 2, 'a type that is not installed is not drawn');
   assert.equal(m.skipped, 1);
   const w = m.widgets.find((x) => x.type === 'text');

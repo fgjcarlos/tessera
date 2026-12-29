@@ -722,6 +722,14 @@
             />
             <span>{t('Shift replay')}</span>
           </label>
+          <label class="toggle">
+            <input
+              type="checkbox"
+              checked={pg.startHidden}
+              onchange={(e) => changePage(page.id, { startHidden: e.currentTarget.checked })}
+            />
+            <span>{t('Start hidden')}</span>
+          </label>
         </section>
 
         {#if ui.app.id}

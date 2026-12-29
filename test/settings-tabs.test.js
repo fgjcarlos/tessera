@@ -62,10 +62,16 @@ test('the style keys (#165) count in Appearance, one per control; undeclared key
 test('page keys count for the page being edited only, and only the ones the dialog shows', () => {
   const c = {
     ...none,
-    pages: { p1: { layout: 'band', fit: true, title: 'Renamed', order: 3 }, p2: { fullWidth: true } },
+    pages: {
+      p1: { layout: 'band', fit: true, title: 'Renamed', order: 3 },
+      p2: { fullWidth: true },
+      p3: { startHidden: true },
+    },
   };
   assert.deepEqual([...S.settingsChanges(c, 'base', 'p1')].sort(), ['fit', 'pageLayout']);
   assert.deepEqual([...S.settingsChanges(c, 'base', 'p2')], ['fullWidth']);
+  assert.deepEqual([...S.settingsChanges(c, 'base', 'p3')], ['startHidden']);
+  assert.equal(S.tabOf('startHidden'), 'layout');
 });
 
 test('changes of another dashboard or of keys outside the dialog are ignored', () => {

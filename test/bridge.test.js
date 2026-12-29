@@ -19,7 +19,7 @@ test('the per-base template bridge is versioned, isolated from runtime config an
   const html = read('nodes/tessera.html');
   const layout = read('ui/src/lib/layout.svelte.js');
   const runtime = read('nodes/tessera.js');
-  assert.match(html, /const BRIDGE = 46;/);
+  assert.match(html, /const BRIDGE = 47;/);
   assert.match(html, /userTemplates: \{ value: '\[\]' \}/);
   assert.match(html, /function cleanUserTemplates\(raw\)/);
   assert.match(html, /function validTemplateDocument\(doc\)/);
@@ -224,7 +224,7 @@ test('the versions handler sits behind the same origin, known-window and app-pin
     html,
     /async function versionsCall\(m\)[\s\S]*?headers: mediaHeaders\(\)[\s\S]*?adminFetch\(path, opts, 'versions'\)/,
   );
-  assert.match(html, /const BRIDGE = 46;/);
+  assert.match(html, /const BRIDGE = 47;/);
 });
 
 // ---- several dashboards (#186): a builder window sees only the base it is pinned to
@@ -346,4 +346,69 @@ test('the editor says when two apps share a path (dialog, sidebar) and whose set
   assert.deepEqual(ids(sharedPath('', 'a1')), [[], 'a1'], 'empty is the default path, tessera');
   assert.match(html, /id="node-config-path-clash"/);
   assert.match(html, /window\.TesseraEditor\.sharedPath\(base\.path, base\.id\)/);
+});
+
+test("a page's Start hidden (#463) goes through the bridge: state, apply, new page and copy", () => {
+  const html = require('node:fs').readFileSync(path.join(__dirname, '..', 'nodes/tessera.html'), 'utf8');
+  const pageKeys = new Function(`return (${html.match(/const PAGE_KEYS = (\[[^\]]+\]);/)[1]})`)();
+  const load = (name, deps) =>
+    new Function(...Object.keys(deps), `${editorFunction(html, name)}\nreturn ${name};`)(...Object.values(deps));
+
+  const hidden = { id: 'p1', type: 'tessera-page', base: 'a1', startHidden: true };
+  const pageState = load('pageState', { RED: { nodes: { eachConfig: (f) => f(hidden) } } });
+  assert.equal(pageState().p1.startHidden, true);
+
+  const page = { id: 'p1', type: 'tessera-page', startHidden: false };
+  const RED = {
+    nodes: { node: () => page, dirty: () => false },
+    history: { push: () => {} },
+    view: { redraw: () => {} },
+  };
+  const applyLayout = load('applyLayout', {
+    RED,
+    PAGE_KEYS: pageKeys,
+    createPages: () => ({}),
+    createWidgets: () => ({}),
+    copyWidgets: () => ({}),
+    deleteWidgets: () => 0,
+    deletePages: () => 0,
+  });
+  assert.equal(applyLayout({ pages: { p1: { startHidden: true } } }).count, 1);
+  assert.equal(page.startHidden, true);
+  applyLayout({ pages: { p1: { startHidden: 'no' } } });
+  assert.equal(page.startHidden, false, 'only true is true');
+
+  const fake = twoDashboards();
+  const { cleanInstances } = require('../nodes/lib/shared/instances');
+  const createPages = load('createPages', {
+    RED: fake.RED,
+    window: { TesseraEditor: { instances: { clean: cleanInstances } } },
+  });
+  createPages([{ id: 'tmp', startHidden: true }, { id: 'tmp2' }], 'b1', [], false);
+  assert.deepEqual(
+    fake.imported.map((n) => n.startHidden),
+    [true, false],
+  );
+
+  const copies = [];
+  const duplicatePage = load('duplicatePage', {
+    RED: {
+      nodes: { dirty: () => false, id: () => 'c1', import: (list) => copies.push(...list) },
+      notify: () => {},
+    },
+    uniquePath: () => 'x-copy',
+    widgetsOf: () => [],
+    createWidgets: () => {},
+    commit: () => {},
+    tr: (s) => s,
+    esc: (s) => s,
+    UI_TAB: 'Tessera UI',
+  });
+  duplicatePage({ id: 'a1' }, { id: 'p1', startHidden: true });
+  assert.equal(copies[0].startHidden, true);
+
+  const layout = require('node:fs').readFileSync(path.join(__dirname, '..', 'ui/src/lib/layout.svelte.js'), 'utf8');
+  assert.match(layout, /const PAGE_KEYS = \[[^\]]*'startHidden'/);
+  assert.match(layout, /startHidden: !!p\.startHidden,/);
+  assert.match(layout, /pickPage\(\{[^}]*startHidden: g\.startHidden/, 'a copy made in the builder keeps it');
 });

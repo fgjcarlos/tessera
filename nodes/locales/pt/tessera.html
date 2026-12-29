@@ -91,10 +91,11 @@
 </script>
 
 <script type="text/html" data-help-name="tessera-screens">
-  <p>Informa ao fluxo quais telas estão abertas, em todos os painéis, e a página que cada uma mostra. Uma mensagem abre uma página nelas.</p>
+  <p>Informa ao fluxo quais telas estão abertas, em todos os painéis, e a página que cada uma mostra. Uma mensagem abre uma página nelas, ou mostra e oculta uma página.</p>
   <h3>Entradas</h3>
   <dl class="message-properties">
-    <dt>payload.page <span class="property-type">string</span></dt><dd>O caminho da página a abrir.</dd>
+    <dt>payload.page <span class="property-type">string</span></dt><dd>O caminho da página a abrir, mostrar ou ocultar.</dd>
+    <dt class="optional">payload.visible <span class="property-type">boolean</span></dt><dd><code>false</code> oculta a página em todas as telas e <code>true</code> a mostra de novo; nenhuma página é aberta. Não se combina com <code>screen</code>.</dd>
     <dt class="optional">payload.dashboard <span class="property-type">string</span></dt><dd>Só nas telas deste painel.</dd>
     <dt class="optional">screen <span class="property-type">string</span></dt><dd>Só nas telas com este nome. Sem ele, no navegador de <code>_client</code> ou em todas as telas.</dd>
     <dt class="optional">_client <span class="property-type">object</span></dt><dd><code>{ id }</code>: só nesse navegador. Não é usado quando há <code>screen</code>.</dd>
@@ -116,4 +117,5 @@
   <p>Uma tela recebe o nome pelo endereço, <code>/tessera/?screen=wall-1</code>, e todas as saídas que ela provoca o levam. Várias telas podem ter o mesmo nome. O nome não é uma identidade: qualquer pessoa pode digitá-lo. Para permissões, use os papéis.</p>
   <p>Um corte de rede de menos de 10 segundos não é informado, e a tela mantém o seu <code>_client.id</code>. Recarregar a página é um <code>leave</code> e um <code>connect</code>. Depois de uma implantação que inicia este nó de novo, ou de reiniciar o Node-RED, cada tela aberta é informada com <code>connect</code>. O construtor e as pré-visualizações não são telas.</p>
   <p>Uma tela nunca abre uma página que o seu usuário não pode ver. Quando alguém digitou ali algo que ainda não foi enviado, a página não muda: um aviso a oferece. Uma tela que não está aberta não recebe a página depois.</p>
+  <p>Uma página oculta não está na navegação e não abre. Um navegador que a mostra vai para a primeira página, ou recebe um aviso quando há algo digitado ali que não foi enviado. Ela continua como a última mensagem a deixou depois de uma implantação, e depois de um reinício quando o contexto é armazenado em disco. Ocultar uma página não é controle de acesso: use os papéis.</p>
 </script>

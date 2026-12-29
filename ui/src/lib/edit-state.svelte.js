@@ -70,6 +70,7 @@ export function pageGeom(p) {
     fit: d?.fit ?? p.fit ?? false,
     fullWidth: d?.fullWidth ?? p.fullWidth ?? false,
     replay: d?.replay ?? p.replay ?? false,
+    startHidden: d?.startHidden ?? p.startHidden ?? false,
     title: d?.title ?? p.title,
     order: d?.order ?? p.order ?? 0,
     icon: d?.icon ?? p.icon ?? '',

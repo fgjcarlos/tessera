@@ -591,6 +591,7 @@
   "{n} instance": "{n} instância",
   "{n} instances": "{n} instâncias",
   "Shift replay (needs a history node)": "Reprodução do turno (precisa de um nó de histórico)",
+  "Start hidden (a message to a screens node shows it)": "Começar oculta (uma mensagem a um nó de telas a mostra)",
   "Roles": "Papéis",
   "everyone (comma-separated: operator, admin)": "todos (separados por vírgulas: operator, admin)",
   "With <b>Roles</b>, the page and its widgets reach only the users that have one of them, and with no user (no authentication) nobody sees it. Roles need authentication in front of the dashboard (see the <i>Users and roles</i> guide in the Tessera docs).": "Com <b>Papéis</b>, a página e seus widgets chegam só aos usuários que têm algum deles, e sem usuário (sem autenticação) ninguém a vê. Os papéis precisam de autenticação na frente do painel (veja o guia <i>Users and roles</i> na documentação do Tessera).",
@@ -756,5 +757,5 @@
   "Show fewer widgets or chart points on that page, or use a faster device for this display.": "Mostre menos widgets ou pontos de gráfico nessa página, ou use um equipamento mais rápido para esta tela.",
   "Reload the page in that browser to load the current build.": "Recarregue a página nesse navegador para carregar a versão atual.",
   "a screen connects, changes page or leaves": "uma tela se conecta, muda de página ou sai",
-  "Sends a message when a screen connects, changes page or leaves. Send it <code>{ page: 'tank-1' }</code> to open a page, with <code>msg.screen</code> for one screen. Give a screen a name in its address: <code>/tessera/?screen=wall-1</code>.": "Envia uma mensagem quando uma tela se conecta, muda de página ou sai. Envie <code>{ page: 'tank-1' }</code> para abrir uma página, com <code>msg.screen</code> para uma só tela. Dê um nome a uma tela no endereço dela: <code>/tessera/?screen=wall-1</code>."
+  "Sends a message when a screen connects, changes page or leaves. Send it <code>{ page: 'tank-1' }</code> to open a page, with <code>msg.screen</code> for one screen, or <code>{ page: 'tank-1', visible: false }</code> to hide it on all of them. Give a screen a name in its address: <code>/tessera/?screen=wall-1</code>.": "Envia uma mensagem quando uma tela se conecta, muda de página ou sai. Envie <code>{ page: 'tank-1' }</code> para abrir uma página, com <code>msg.screen</code> para uma só tela, ou <code>{ page: 'tank-1', visible: false }</code> para ocultá-la em todas. Dê um nome a uma tela no endereço dela: <code>/tessera/?screen=wall-1</code>."
 }

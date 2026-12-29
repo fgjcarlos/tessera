@@ -1322,4 +1322,9 @@ export default {
     'De quién son los valores que muestra aquí la página. Lo que cambias vale para todas las instancias.',
   'Only the alarms of (tag prefix)': 'Solo las alarmas de (prefijo de tags)',
   'every alarm of its source': 'todas las de su origen',
+  'Start hidden': 'Empezar oculta',
+  '<b>Start hidden</b> · out of the navigation until a message shows the page':
+    '<b>Empezar oculta</b> · fuera de la navegación hasta que un mensaje muestre la página',
+  'Hidden now': 'Oculta ahora',
+  'Starts hidden': 'Empieza oculta',
 };
