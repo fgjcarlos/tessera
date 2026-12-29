@@ -45,7 +45,10 @@ import * as hist from './history.js';
 import { BRAND_KEYS, DESIGN_KEYS, pickBrand, pickDesign, cleanAccent } from './brand-edit.js';
 import { validateLibrary } from './user-template-library.js';
 import { onMediaReply } from './media-request.svelte.js';
+import { untrack } from 'svelte';
 import { onTagsReply } from '../builder/tags-request.js';
+import { instanceOf, pageOf, askAgain } from '../builder/instance.svelte.js';
+import { BINDS, bindTags } from './instances.js';
 import {
   capturePage,
   captureBlock,
@@ -83,20 +86,38 @@ const APP_KEYS = [
 ];
 const hasWindow = typeof window !== 'undefined';
 // Must match BRIDGE in nodes/tessera.html (see the note there).
-export const BRIDGE = 44;
+export const BRIDGE = 45;
 const clone = (v) => JSON.parse(JSON.stringify(v));
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 export { layout, geom, pageGeom, appGeom };
 
 // ------------------------------------------------------------ reading
-/** Props to render with: deployed props plus inspector edits (live preview). */
-export function propsOf(w) {
+/** On a page with instances (#461) the drafts keep `~/Oxygen`, as the nodes do: here with the names of the one shown. */
+const bound = (props, pageId) => {
+  const inst = instanceOf(pageOf(pageId));
+  return inst ? bindTags(props, inst.prefix) : props;
+};
+const drafted = (w, props) => {
   const d = layout.active ? layout.cfgDraft[w.id] : null;
-  if (!d) return w.props;
-  const props = { ...w.props };
-  for (const [k, v] of Object.entries(d)) if (k !== 'locked') props[propKey(k)] = v; // editor-only, not a prop
-  return props;
+  if (!d) return props;
+  const out = { ...props };
+  for (const [k, v] of Object.entries(d)) if (k !== 'locked') out[propKey(k)] = v; // editor-only, not a prop
+  return out;
+};
+
+/** Props to render with: deployed props plus inspector edits (live preview). */
+export const propsOf = (w) =>
+  layout.active && layout.cfgDraft[w.id] ? bound(drafted(w, w.props), geom(w).page) : w.props;
+
+/** The same as the node has them, for what is made from a widget (a copy, a template): the runtime sends the props of a
+ * page with instances with the full names of one of them (#461). */
+function ownProps(w) {
+  const deployed = ui.widgets[w.id];
+  const props = { ...(layout.created[w.id]?.props ?? deployed?.props ?? w.props) };
+  const cfg = layout.cfgBaseline[w.id];
+  if (cfg && pageOf(deployed?.page)?.instances) for (const k of BINDS) if (k in props && k in cfg) props[k] = cfg[k];
+  return drafted(w, props);
 }
 
 /** Current value of an inspector field for a widget (prop key). */
@@ -145,7 +166,12 @@ export function pageWidgets(pageId) {
     .map((w) => (layout.cfgDraft[w.id] ? { ...w, props: propsOf(w) } : w));
   const made = Object.values(layout.created)
     .filter((c) => !ui.widgets[c.id] && !layout.deleted[c.id] && geom(c).page === pageId)
-    .map((c) => ({ ...c, ...(layout.draft[c.id] ?? {}), props: c.applied ? propsOf(c) : c.props, pending: true }));
+    .map((c) => ({
+      ...c,
+      ...(layout.draft[c.id] ?? {}),
+      props: bound(c.applied ? drafted(c, c.props) : c.props, pageId),
+      pending: true,
+    }));
   return [...deployed, ...made];
 }
 
@@ -376,7 +402,7 @@ export function captureUserTemplate(pageId, selectedIds = null) {
   const page = pageList().find((p) => p.id === pageId);
   if (!page) throw new TypeError('Unknown page');
   const widgets = pageWidgets(pageId).map((w) => {
-    const { sparkline, ...current } = propsOf(w); // runtime samples are state, not portable static configuration
+    const { sparkline, ...current } = ownProps(w); // runtime samples are state, not portable static configuration
     // A tag binding is not portable, like `topic`. It is dropped twice because it has two sources: here (the widget's props,
     // which hold it when the builder created the widget or the inspector edited it) and in the loop below (the config copy).
     const props = Object.fromEntries(
@@ -1062,7 +1088,7 @@ function source(w) {
   const isNode = !layout.created[w.id] || layout.created[w.id].applied;
   return {
     type: w.type,
-    props: { ...clone(propsOf(w)), ...(ownLocked(w.id) ? { locked: true } : {}) }, // a copy of a locked widget is locked
+    props: { ...clone(ownProps(w)), ...(ownLocked(w.id) ? { locked: true } : {}) }, // a copy of a locked widget is locked
     state: typeof CATALOG[w.type]?.series === 'function' ? null : clone(w.state ?? null),
     copyOf: isNode ? w.id : null,
     // the node's config now: the editor falls back to it when the node is gone by the time of the paste
@@ -1877,6 +1903,12 @@ if (layout.active && hasWindow) {
     if (m.type === 'media') onMediaReply(m);
     if (m.type === 'tags') onTagsReply(m);
     if (m.type === 'types' && Array.isArray(m.types)) layout.types = m.types;
+  });
+  // #461: a new connection shows the first instance of each page again
+  $effect.root(() => {
+    $effect(() => {
+      if (ui.clientId) untrack(askAgain);
+    });
   });
   // the first hello waits for the app id (it comes with the socket's `init`); not re-sent for the same id
   $effect.root(() => {

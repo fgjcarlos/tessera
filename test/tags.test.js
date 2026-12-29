@@ -475,6 +475,14 @@ test('editor endpoint: name, quality and value type, filtered by ?q (any case), 
     ['EP/Level'],
   );
   assert.deepEqual(listTags({ q: 'no-such-tag' }).body, { total: 0, tags: [] });
+  // #461: the tags of the instance being edited first, the rest in their order, over the pages too
+  const order = listTags({ q: 'ep/' }).body.tags.map((t) => t.name);
+  const first = order.at(-1);
+  assert.deepEqual(
+    listTags({ q: 'ep/', first }).body.tags.map((t) => t.name),
+    [first, ...order.slice(0, -1)],
+  );
+  assert.equal(listTags({ q: 'ep/', first, offset: '1', limit: '1' }).body.tags[0].name, order[0]);
   assert.equal(listTags({ q: ['ep/', 'x'] }).body.total, 0, 'a repeated ?q is one string, not a crash');
   assert.equal(listTags().body.total, hubRef.tags.size, 'no q lists everything');
   // the endpoint changes nothing

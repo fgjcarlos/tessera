@@ -121,8 +121,8 @@
           draggable="true"
           data-tag={tag.name}
           title={count(tag)
-            ? t('{name} · used by {items}', { name: tag.name, items: used[tag.name].join(', ') })
-            : t('{name} · not used in the diagram', { name: tag.name })}
+            ? t('{name} · used by {items}', { name: tag.full ?? tag.name, items: used[tag.name].join(', ') })
+            : t('{name} · not used in the diagram', { name: tag.full ?? tag.name })}
           ondragstart={(ev) => dragstart(ev, tag)}
           onkeydown={(ev) => keydown(ev, tag)}
           onclick={() => count(tag) && onmark?.(tag)}

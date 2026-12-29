@@ -26,8 +26,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - **One page for many identical machines** (#461). A page can have a list of **instances**, each with a name and a tag prefix: you build the page once, and the dashboard has one page for each, with an address of its own (`#/tank/tank-1`).
   - A tag that starts with `~/` takes the prefix: `~/Oxygen` is `RAS1/T101/Oxygen` on the page of that tank. It works in the tag of a widget, the tags of a chart, an equipment card and a synoptic, and the topic of a node.
   - `msg.instance` chooses the machine a message is for; without it the message is for all of them. The outputs carry it.
-  - Each machine keeps its own values. The builder shows the page once, with the values of the first machine.
-  - `tessera-page` has the new property `instances`, in `catalog.json` too (additive, schema 1). There is no change in the WebSocket protocol. The builder ↔ editor bridge is now version 44: an editor tab open before the upgrade asks to reload.
+  - Each machine keeps its own values.
+  - The builder shows the page once. A list in its toolbar chooses the machine whose values you see, the lists of tags start with those of that machine as `~/Oxygen`, and a widget bound to the full name of one machine offers `~/`. The **Tag** field of the Node-RED dialogs lists them the same way.
+  - `tessera-page` has the new property `instances`, in `catalog.json` too (additive, schema 1). The WebSocket protocol has no new messages: the builder asks for the values of another machine with the `page` message, and that reply also has `props`. The builder ↔ editor bridge is now version 45: an editor tab open before the upgrade asks to reload.
 
 ### Changed
 
@@ -36,6 +37,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 ### Fixed
 
 - **Docs: the live demos of the Audio page** were empty.
+- **Shortcuts in the builder after editing a field**: with the focus in a field or a list of the toolbar, clicking a widget left it there, so **Delete** or **Ctrl + D** did nothing. The click now takes the focus.
 - **Copy a page from the Tessera sidebar**: the copy of a page with roles had none, so everyone could see it. It keeps them now, as a copy made in the builder does.
 - **Switch: the name in a narrow tile** (#457): with an icon, half a phone wide, the name was cut in the middle of its words. There the icon now gives its room to the name, which can take three lines. A longer name ends in "…".
 

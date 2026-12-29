@@ -117,6 +117,8 @@ The **Tags** tab lists the tags the [tag table](/tessera/guides/tags/) knows (at
 
 The inspector's **Tag** field (under *Behaviour*, on every widget that can be bound) is free text with the known tags as suggestions. The list comes from the Node-RED editor that opened the builder, so the tab needs the builder to be opened from it (*Edit layout*).
 
+On a [page with instances](/tessera/guides/identical-machines/#edit-it) both lists start with the tags of the machine shown, as `~/Oxygen`. The list next to the page in the toolbar chooses that machine.
+
 ## Synoptic editor
 
 With a [Synoptic](/tessera/components/synoptic/) selected, **Edit synoptic** (in the inspector, or in the tile's context menu) opens a full-screen editor for its diagram: a symbol palette, pipes that route themselves, tags you drop on a symbol, and a canvas that shows the real tag values while you work. **Apply** in the editor puts the diagram in the builder as one undoable change; **Apply & deploy** saves it as usual. See [the synoptic editor guide](/tessera/guides/synoptic-editor/).

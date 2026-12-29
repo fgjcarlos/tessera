@@ -11,6 +11,7 @@
   import { ui } from '../../lib/store.svelte.js';
   import { msg } from '../i18n.js';
   import { fetchTags } from '../tags-request.js';
+  import { instanceOf, pageShown } from '../instance.svelte.js';
   import { LIMITS } from '../../lib/synoptic-schema.js';
   import { begin, end, setField, fieldValue, pageList } from '../../lib/layout.svelte.js';
   import { closeSynoptic } from './request.svelte.js';
@@ -22,7 +23,7 @@
   import FieldSection from './FieldSection.svelte';
   import ItemFields from './ItemFields.svelte';
   import PipeFields from './PipeFields.svelte';
-  import { boundTags, evalLive, fromList, merge, missing, status, valuesOf } from './live.js';
+  import { bothNames, boundTags, evalLive, fromList, merge, missing, status, valuesOf } from './live.js';
   import Palette from './Palette.svelte';
   import Layers from './Layers.svelte';
   import TagList from './TagList.svelte';
@@ -157,7 +158,8 @@
 
   // --------------------------------------------------------- tags: drop on a symbol, a pipe or the canvas; Enter on a listed tag
   let chooser = $state(null); // { label, options: [{ key, label, note, pick }], x, y }: several things fit; (x, y) in the canvas pane's pixels
-  const used = $derived(usage(items));
+  const prefix = $derived(instanceOf(pageShown())?.prefix); // #461: what `~/` stands for in the diagram
+  const used = $derived(bothNames(usage(items), prefix));
   function ask(label, cx, cy, options) {
     const box = root.querySelector('.centre').getBoundingClientRect();
     const x = Math.max(0, Math.min(cx - box.left, box.width - 200));
@@ -300,7 +302,7 @@
   // touched. Pinned values go over both. Nothing here reaches the draft.
   const POLL = 2000;
   const MAX_LOOKUPS = 20; // shortcut: names asked one by one per round; past that the rest wait for the next one
-  const socket = $derived(ui.widgets[id]?.state?.tags ?? {});
+  const socket = $derived(bothNames(ui.widgets[id]?.state?.tags ?? {}, prefix));
   const real = $derived(merge(polled, socket)); // what the plant says
   const tags = $derived(liveOn ? merge(polled, socket, pins) : merge({}, {}, pins));
   const shown = $derived(evalLive(items, tags));
@@ -323,16 +325,16 @@
     try {
       const first = await fetchTags('');
       const rows = [...first.tags];
-      const have = { ...Object.fromEntries(rows.map((x) => [x.name, 1])), ...socket };
+      const have = { ...bothNames(Object.fromEntries(rows.map((x) => [x.name, 1])), prefix), ...socket };
       for (const name of missing(
         untrack(() => items),
         have,
       ).slice(0, MAX_LOOKUPS)) {
-        const row = await fetchTags(name).then((r) => r.tags.find((x) => x.name === name));
+        const row = await fetchTags(name).then((r) => r.tags.find((x) => x.name === name || x.full === name));
         if (row) rows.push(row);
       }
       known = first.tags;
-      polled = fromList(rows);
+      polled = bothNames(fromList(rows), prefix);
     } catch {
       // no editor window to ask (a builder opened alone) or it did not answer: the dashboard's socket and the pins remain
     } finally {
@@ -348,6 +350,8 @@
     boundTags(items).join('\n');
     untrack(load);
   });
+  // the known tags by either name (#461), for the unit and type of a bound one
+  const named = $derived([...known, ...known.filter((x) => x.full).map((x) => ({ ...x, name: x.full }))]);
   const manifestOf = (it) => (it.type === 'symbol' ? manifests[it.sym] : undefined);
   const selItem = $derived(selected.length === 1 ? items.find((it) => it.id === selected[0]) : null);
   // one item selected (symbol or pipe: both have an inspector section) opens the drawer; an empty selection closes the auto one
@@ -839,7 +843,7 @@
             <BindingPanel
               item={partView ?? selItem}
               manifest={manifestOf(selItem)}
-              tags={known}
+              tags={named}
               pages={links}
               value={itemValues}
               onchange={partView ? partChange : change}

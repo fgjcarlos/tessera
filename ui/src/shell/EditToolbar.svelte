@@ -3,6 +3,7 @@
   import Icon from '../lib/Icon.svelte';
   import { shown, preview, setDevice, rotate, landscape, DEVICES } from '../builder/preview.svelte.js';
   import { sample, setSample } from '../builder/sample.svelte.js';
+  import { instanceOf, pickInstance } from '../builder/instance.svelte.js';
   import DeviceControls from './DeviceControls.svelte';
   import {
     layout,
@@ -161,6 +162,7 @@
     void pages.length;
     void pages.map((p) => p.title).join('\u0000'); // a rename narrows or widens the page select
     void page?.id;
+    void page?.instances;
     void count;
     void preview.device;
     void preview.width;
@@ -262,6 +264,8 @@
     items.forEach((el, i) => (el.tabIndex = i === at ? 0 : -1));
   }
 
+  const inst = $derived(instanceOf(page)); // #461: whose values the canvas shows
+
   // ---------------------------------------------------------------- the More menu (#196)
   // Schedules (#296) is a rare action: it has no bar button (it would widen the bar and shift the rungs), only this
   // entry in the Panels section, which it opens when the bar still shows every panel.
@@ -274,6 +278,7 @@
         selection: selected.length,
         pages,
         page,
+        instance: inst?.id,
         device: preview.device,
         devices: DEVICES,
         landscape: landscape(),
@@ -303,6 +308,7 @@
     duplicate: () => duplicate(selected, byId),
     delete: () => requestDelete(selected, names(selected)),
     'goto-page': (it) => (location.hash = `#/${it.path}`),
+    'pick-instance': (it) => pickInstance(page, it.instance),
     'move-page': (it) => moveToPage(selected, it.pageId),
     'set-device': (it) => setDevice(it.device),
     'set-sample': (it) => setSample(it.on),
@@ -451,7 +457,7 @@
   }
   const count = $derived(changeCount());
   // The live dashboard (no ?edit) on this page, in its own reused tab.
-  const liveHref = $derived(`${location.pathname}#/${page?.path ?? ''}`);
+  const liveHref = $derived(`${location.pathname}#/${page?.path ?? ''}${inst ? `/${inst.id}` : ''}`);
   const liveNote = $derived(
     count
       ? t('Open the live dashboard. Your changes here are not applied yet: Apply & deploy to see them there.')
@@ -822,6 +828,20 @@
         <option value={p.path}>{p.title}</option>
       {/each}
     </select>
+    {#if inst}
+      <select
+        class="page-select"
+        class:narrow
+        value={inst.id}
+        onchange={(e) => pickInstance(page, e.currentTarget.value)}
+        aria-label={t('Instance shown')}
+        title={t('Whose values the page shows here. What you change is for every instance.')}
+      >
+        {#each page.instances as i (i.id)}
+          <option value={i.id}>{i.name}</option>
+        {/each}
+      </select>
+    {/if}
   </span>
 {/snippet}
 

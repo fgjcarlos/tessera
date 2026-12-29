@@ -8,6 +8,7 @@
   import { fetchTags } from '../builder/tags-request.js';
   import { addPage, hasMore, noTags } from '../lib/tags.js';
   import { t } from '../lib/i18n.js';
+  import TagHint from './TagHint.svelte';
 
   // `scope`: what the field edits (the selection); another one closes the list
   let { value, placeholder, label, scope, onfocus, onblur, oninput } = $props();
@@ -119,6 +120,8 @@
   oninput={typed}
   onkeydown={keys}
 />
+<!-- focus and blur around it, as typing it: one undo step -->
+<TagHint {value} onpick={(name) => (onfocus(), oninput(name), hide(), onblur())} />
 {#if open}
   <!-- In the body: the inspector's backdrop-filter would make `fixed` relative to the panel. mousedown is held so the field keeps the focus (and the inspector's undo step stays open) while an item is clicked -->
   <div
@@ -145,6 +148,7 @@
         aria-selected={i === hot}
         class="opt"
         class:hot={i === hot}
+        title={tag.full}
         onmousemove={() => (hot = i)}
         onclick={() => pick(tag.name)}
       >

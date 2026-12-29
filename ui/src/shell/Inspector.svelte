@@ -16,6 +16,7 @@
   import { shown as layoutShown } from '../builder/preview.svelte.js';
   import { media, openMedia } from '../lib/media-request.svelte.js';
   import TagPicker from './TagPicker.svelte';
+  import TagHint from './TagHint.svelte';
   import { openSettings } from '../builder/settings-request.svelte.js';
   import { openSynoptic } from '../builder/synoptic/request.svelte.js';
   import {
@@ -172,6 +173,9 @@
         oninput={(e) => setField(ids, f.key, e.currentTarget.value)}
         onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
       />
+      {#if f.key === 'prefix' || f.key === 'topic'}
+        <TagHint value={shown(v)} onpick={(name) => oneStep(() => setField(ids, f.key, name))} />
+      {/if}
     {:else if f.type === 'tag' && f.list}
       <!-- a chart's tags (#268): one picker per tag and an empty one to add the next -->
       {@const list = Array.isArray(v) ? v : []}

@@ -172,7 +172,7 @@
   // Pages with instances (#461), the same way.
   // shared:instances
   // Generated from ui/src/lib/instances.js by ui/scripts/build-shared.mjs: do not edit.
-  const { cleanInstances, instanceId, MAX_INSTANCES } = (() => {
+  const { cleanInstances, instanceId, MAX_INSTANCES, shortTag } = (() => {
     const MAX_INSTANCES = 50; // per page: each one adds its widgets to what a browser gets when it connects
     const ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
     const instanceId = (name) =>
@@ -198,7 +198,31 @@
       });
       return { instances, dropped };
     }
-    return { cleanInstances, instanceId, MAX_INSTANCES };
+    const fullTag = (v, prefix) => {
+      if (typeof v !== 'string') return v;
+      const name = v.trim();
+      return name.startsWith('~/') ? [prefix, name.slice(2)].filter(Boolean).join('/') : v;
+    };
+    const shortTag = (name, prefix) =>
+      prefix && (name === prefix || name.startsWith(`${prefix}/`)) ? `~/${name.slice(prefix.length + 1)}` : name;
+    const BINDS = ['tag', 'tags', 'prefix', 'topic', 'diagram'];
+    function bindTags(o, prefix) {
+      const named = (v) => {
+        if (Array.isArray(v)) return v.map((x) => fullTag(x, prefix));
+        if (v && typeof v === 'object')
+          return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, fullTag(x, prefix)]));
+        return fullTag(v, prefix);
+      };
+      const drawn = (v) => {
+        if (Array.isArray(v)) return v.map(drawn);
+        if (!v || typeof v !== 'object') return v;
+        return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, k === 'tag' ? fullTag(x, prefix) : drawn(x)]));
+      };
+      const out = { ...o };
+      for (const k of BINDS) if (k in out) out[k] = k === 'diagram' ? drawn(out[k]) : named(out[k]);
+      return out;
+    }
+    return { cleanInstances, instanceId, MAX_INSTANCES, shortTag };
   })();
   // /shared:instances
   // Tag field (#158) helper. One suggestion row: the tag name on the left, "type · quality" on the right.
@@ -218,6 +242,12 @@
     const $in = $('#' + id).attr({ placeholder: tr('e.g. PLC1/P101_Run'), autocomplete: 'off', role: 'combobox', 'aria-autocomplete': 'list' });
     let $menu = null; // the open dropdown (in the body, so no dialog clips it)
     let items = [], next = 0, total = 0, hot = -1, busy = false, note = '';
+    // #461: on a page with instances the tags of the first one come first, as `~/Oxygen`
+    const prefix = () => {
+      const page = RED.nodes.node($('#node-input-page').val());
+      const one = page && cleanInstances(page.instances).instances[0];
+      return (one && one.prefix) || '';
+    };
     let query = '', seq = 0, timer; // seq: the newest request wins, an answer to an older one is dropped
     const rows = () => $menu.children('[role=option]');
     function paint() {
@@ -236,8 +266,11 @@
       if (offset === 0) { items = []; next = total = 0; hot = -1; $menu.scrollTop(0); $menu.children('[role=option]').remove(); }
       note = '';
       status();
-      $.getJSON('tessera/tags', { q: query, offset: offset, limit: PAGE }).done(function (r) {
+      const own = prefix();
+      const q = own && query.startsWith('~') ? own + '/' + query.replace(/^~\/?/, '') : query;
+      $.getJSON('tessera/tags', Object.assign({ q: q, offset: offset, limit: PAGE }, own && { first: own + '/' })).done(function (r) {
         if (mine !== seq || !$menu) return;
+        r.tags.forEach(function (t) { t.name = shortTag(t.name, own); });
         const have = {};
         items.forEach(function (t) { have[t.name] = true; });
         const add = r.tags.filter(function (t) { return !have[t.name]; }); // a tag that arrived meanwhile shifts the pages
@@ -1691,7 +1724,7 @@
   // with its own: an editor tab opened before an upgrade keeps running the old
   // code until it is reloaded, and would otherwise ignore new fields silently.
   const { tr, trDom, say } = window.TesseraEditor;
-  const BRIDGE = 44;
+  const BRIDGE = 45;
   const WIDGETS = ['button', 'switch', 'slider', 'segmented', 'color', 'stat', 'gauge', 'chart', 'text', 'status', 'progress', 'dropdown', 'input', 'notification', 'audio', 'table', 'form', 'alarms', 'bar', 'pie', 'state-timeline', 'datetime', 'file-input', 'image', 'camera', 'embed', 'template', 'section', 'synoptic', 'equipment'].map((t) => 'tessera-' + t);
   // Extension packages (#69) register their own widget types with `tessera: true`
   // in the node definition. Their widget type is the node type, unprefixed.
@@ -2711,12 +2744,14 @@
   function tagsMessageOk(m) {
     // `offset` (the picker's pages of 50) is optional: the Tags panel asks for the first 100 without it
     const paged = m.offset === undefined || (Number.isInteger(m.offset) && m.offset >= 0 && m.offset < 1e9); // the endpoint takes at most 9 digits
-    return typeof m.q === 'string' && m.q.length <= 200 && paged;
+    const first = m.first === undefined || (typeof m.first === 'string' && m.first.length <= 300); // #461: these tags before the rest
+    return typeof m.q === 'string' && m.q.length <= 200 && paged && first;
   }
   function tagsCall(m) {
     const opts = { method: 'GET', headers: mediaHeaders(), credentials: 'same-origin' };
     const page = m.offset === undefined ? '' : '&offset=' + m.offset + '&limit=50';
-    return adminFetch('tessera/tags?value=1&q=' + encodeURIComponent(m.q) + page, opts, 'tags');
+    const first = m.first ? '&first=' + encodeURIComponent(m.first) : '';
+    return adminFetch('tessera/tags?value=1&q=' + encodeURIComponent(m.q) + first + page, opts, 'tags');
   }
   // ------------------------------------------------------- version history (#109)
   // Same trust boundary as the media library (mediaGateOk): the builder asks, this tab makes the admin call.

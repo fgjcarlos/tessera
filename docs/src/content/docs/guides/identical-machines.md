@@ -73,7 +73,11 @@ A widget with **Pass input messages through** sends a message for every machine 
 
 ## Edit it
 
-The [visual builder](/tessera/builder/) shows the page once, with the values of the first instance. What you change there changes for every machine. The list of instances is in the page's settings in Node-RED, not in the builder.
+The [visual builder](/tessera/builder/) shows the page once, and what you change there changes for every machine. The list of instances is in the page's settings in Node-RED, not in the builder.
+
+- **Choose whose values you see** with the list next to the page in the toolbar. It changes only what the builder shows. **View** opens the page of that machine.
+- **The lists of tags start with those of that machine**, written with `~/`: pick `~/Oxygen` in a **Tag** field, or drag it from the **Tags** tab or onto a [synoptic](/tessera/components/synoptic/). In the dialogs of Node-RED they are those of the first machine.
+- **Under the field you see the full name**, `Tank 2: RAS1/T102/Oxygen`. If you bind the full name of one machine, the builder says that every instance would show it, and **Use ~/Oxygen** changes it. This also helps when you turn a page you already had into one with instances.
 
 ## Good to know
 

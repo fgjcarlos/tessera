@@ -40,8 +40,45 @@ function cleanInstances(raw) {
   return { instances, dropped };
 }
 
+/** `~/Oxygen` → `RAS1/T101/Oxygen`; `~/` alone is the prefix; anything else stays as it is. */
+const fullTag = (v, prefix) => {
+  if (typeof v !== 'string') return v;
+  const name = v.trim();
+  return name.startsWith('~/') ? [prefix, name.slice(2)].filter(Boolean).join('/') : v;
+};
+
+/** The other way round: `RAS1/T101/Oxygen` → `~/Oxygen`. A name that is not under the prefix stays as it is. */
+const shortTag = (name, prefix) =>
+  prefix && (name === prefix || name.startsWith(`${prefix}/`)) ? `~/${name.slice(prefix.length + 1)}` : name;
+
+/** The keys of a widget's config that name tags (a synoptic's are in its diagram). */
+const BINDS = ['tag', 'tags', 'prefix', 'topic', 'diagram'];
+
+/** A config, or props, of a widget with the full names of what it binds with `~/`, for the instance with this prefix. */
+function bindTags(o, prefix) {
+  const named = (v) => {
+    if (Array.isArray(v)) return v.map((x) => fullTag(x, prefix));
+    if (v && typeof v === 'object')
+      return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, fullTag(x, prefix)]));
+    return fullTag(v, prefix);
+  };
+  // the tags of a synoptic's diagram: `tag` in its bindings and commands, at any depth
+  const drawn = (v) => {
+    if (Array.isArray(v)) return v.map(drawn);
+    if (!v || typeof v !== 'object') return v;
+    return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, k === 'tag' ? fullTag(x, prefix) : drawn(x)]));
+  };
+  const out = { ...o };
+  for (const k of BINDS) if (k in out) out[k] = k === 'diagram' ? drawn(out[k]) : named(out[k]);
+  return out;
+}
+
 module.exports = {
   MAX_INSTANCES,
   instanceId,
   cleanInstances,
+  fullTag,
+  shortTag,
+  BINDS,
+  bindTags,
 };

@@ -84,7 +84,7 @@
     // not in the list we were given (it holds a first page): ask the editor for that one tag
     if (!unit && !tags.some((x) => x.name === name))
       unit = await fetchTags(name).then(
-        (r) => r.tags.find((x) => x.name === name)?.meta?.unit || '',
+        (r) => r.tags.find((x) => x.name === name || x.full === name)?.meta?.unit || '',
         () => '',
       );
     edit(p.name, (it) => setTag(it, p.name, p.type, name, unit), target);

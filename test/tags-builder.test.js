@@ -62,8 +62,8 @@ test('the Tag field of the inspector: every widget with a `tag` in its node (not
 test('the bridge answers `tags` for a builder pinned to a dashboard, and BRIDGE moved with it', () => {
   const html = read('nodes/tessera.html');
   const builder = read('ui/src/lib/layout.svelte.js');
-  assert.match(html, /const BRIDGE = 44;/);
-  assert.match(builder, /export const BRIDGE = 44;/);
+  assert.match(html, /const BRIDGE = 45;/);
+  assert.match(builder, /export const BRIDGE = 45;/);
   assert.match(html, /m\.type === 'tags'/);
   assert.match(html, /function tagsMessageOk\(m\)/);
   assert.match(html, /tessera\/tags\?value=1&q=/);
@@ -123,7 +123,13 @@ test('tagsMessageOk keeps q <= 200 and only takes an integer offset >= 0 (S16)',
   const html = read('nodes/tessera.html');
   const fn = html.match(/function tagsMessageOk\(m\) \{[\s\S]*?\n {2}\}/)[0];
   const ok = new Function(`${fn}; return tagsMessageOk;`)();
-  for (const m of [{ q: '' }, { q: 'a'.repeat(200) }, { q: '', offset: 0 }, { q: '', offset: 50 }])
+  for (const m of [
+    { q: '' },
+    { q: 'a'.repeat(200) },
+    { q: '', offset: 0 },
+    { q: '', offset: 50 },
+    { q: '', first: 'RAS1/T101/' },
+  ])
     assert.equal(ok(m), true, JSON.stringify(m));
   for (const m of [
     {},
@@ -139,6 +145,8 @@ test('tagsMessageOk keeps q <= 200 and only takes an integer offset >= 0 (S16)',
     { q: '', offset: [5] },
     { q: '', offset: true },
     { q: '', offset: 1e9 },
+    { q: '', first: 5 },
+    { q: '', first: 'a'.repeat(301) },
   ])
     assert.equal(ok(m), false, JSON.stringify(m));
 });

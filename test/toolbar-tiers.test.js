@@ -289,3 +289,25 @@ test('the menu reports what cannot run instead of hiding it', () => {
   const panels = T.overflowSections('R8', state).find((s) => s.id === 'panels').items;
   assert.equal(panels[0].disabled, true); // no page geometry: no dashboard settings
 });
+
+test('the instance select leaves the bar with the page select, for the menu, on a page with instances (#461)', () => {
+  const page = {
+    id: 'p',
+    title: 'Tanks',
+    instances: [
+      { id: 'a', name: 'A' },
+      { id: 'b', name: 'B' },
+    ],
+  };
+  const section = (rung, p) =>
+    T.overflowSections(rung, { pages: [p], page: p, instance: 'b' }).find((s) => s.id === 'instance');
+  assert.deepEqual(
+    section('R10', page).items.map((i) => [i.id, i.instance, i.label, i.checked]),
+    [
+      ['pick-instance', 'a', 'A', false],
+      ['pick-instance', 'b', 'B', true],
+    ],
+  );
+  assert.equal(section('R9', page), undefined);
+  assert.equal(section('R10', { id: 'q', title: 'Q' }), undefined);
+});
