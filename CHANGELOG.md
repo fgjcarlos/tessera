@@ -5,8 +5,27 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-12-30
+
+**One page for all your equal machines, and a flow that knows its screens.** Build the page of a tank once and get one for each tank. The flow sees which screens are open, chooses the page they show and hides the ones that do not apply. A new node says whether your alarms are well set, and the inputs take long text, several options and a question before they send.
+
+**Before you upgrade:** nothing to do for most dashboards. Reload the Node-RED editor tabs that were open. If you converted a flow from Dashboard 1 or 2, three things the converter did not carry over now have a place:
+
+- **`ui_ui_control`, `ui-control` and `ui-event`** can be replaced with the new node `tessera-screens`.
+- **A slider that sent while dragging** sends on release only. Set `sendOn` to `drag` to have it back.
+- **A tab or page that was hidden** is visible. Turn on `startHidden` in its page.
+
+The WebSocket protocol has one new message, `goto`, which only the new node sends; `catalog.json` changes are additive (schema 1).
+
 ### Added
 
+- **One page for many identical machines** (#461). A page can have a list of **instances**, each with a name and a tag prefix: you build the page once, and the dashboard has one page for each, with an address of its own (`#/tank/tank-1`).
+  - A tag that starts with `~/` takes the prefix: `~/Oxygen` is `RAS1/T101/Oxygen` on the page of that tank. It works in the tag of a widget, the tags of a chart, an equipment card and a synoptic, and the topic of a node.
+  - `msg.instance` chooses the machine a message is for; without it the message is for all of them. The outputs carry it.
+  - Each machine keeps its own values.
+  - The builder shows the page once. A list in its toolbar chooses the machine whose values you see, the lists of tags start with those of that machine as `~/Oxygen`, and a widget bound to the full name of one machine offers `~/`. The **Tag** field of the Node-RED dialogs lists them the same way.
+  - An **alarm list** can take only the alarms of one machine of its source: **Only those of** has a tag prefix, or `~/` for the machine of the page. The list counts, exports, acknowledges (*Ack all* too) and shelves only those. **Audio** has the same field. Both work on any page. A list whose prefix has no rule says *No rules*, not *All clear*. Lists saved before show every alarm, as they did.
+  - `tessera-page` has the new property `instances`, in `catalog.json` too (additive, schema 1). The WebSocket protocol has no new messages: the builder asks for the values of another machine with the `page` message, and that reply also has `props`. `tessera-alarms` and `tessera-audio` have the new property `prefix`. The builder ↔ editor bridge is now version 46: an editor tab open before the upgrade asks to reload.
 - **Screens** (#454): a new node, `tessera-screens`, tells the flow which screens are open and changes the page they show. It sends a message when a browser connects, changes page or leaves, with the page it shows.
   - A screen can have a **name**, from its address: `/tessera/?screen=wall-1`. The messages of the node and every output of that screen carry it in `msg._client.screen`. Without a name, `_client` is what it was.
   - A message **opens a page**: `{ payload: { page: 'tank-1' }, screen: 'wall-1' }`. It reaches the screens with that name, one browser (`_client.id`) or all of them, and never a page the user may not see. When somebody has typed something that is not sent, the page does not change and a notice offers it.
@@ -29,14 +48,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - **Table: update a row by its key** (#462). With `mode` on `update`, a message carries only the rows that change: each one takes the values sent and keeps the others, a new key adds a row and `_remove: true` takes one out. The **Row key** of the node says which row it is. The order, search and scroll position of each browser stay, and so does an edit that waits for the flow.
   - A row without the key, or a node without a **Row key**, is an error and the table does not change. The browsers get the whole table, at most 10 times per second.
   - The Dashboard 2 converter turns *Unique Key* into this mode. It reported it as lost before.
-
-- **One page for many identical machines** (#461). A page can have a list of **instances**, each with a name and a tag prefix: you build the page once, and the dashboard has one page for each, with an address of its own (`#/tank/tank-1`).
-  - A tag that starts with `~/` takes the prefix: `~/Oxygen` is `RAS1/T101/Oxygen` on the page of that tank. It works in the tag of a widget, the tags of a chart, an equipment card and a synoptic, and the topic of a node.
-  - `msg.instance` chooses the machine a message is for; without it the message is for all of them. The outputs carry it.
-  - Each machine keeps its own values.
-  - The builder shows the page once. A list in its toolbar chooses the machine whose values you see, the lists of tags start with those of that machine as `~/Oxygen`, and a widget bound to the full name of one machine offers `~/`. The **Tag** field of the Node-RED dialogs lists them the same way.
-  - An **alarm list** can take only the alarms of one machine of its source: **Only those of** has a tag prefix, or `~/` for the machine of the page. The list counts, exports, acknowledges (*Ack all* too) and shelves only those. **Audio** has the same field. Both work on any page. A list whose prefix has no rule says *No rules*, not *All clear*. Lists saved before show every alarm, as they did.
-  - `tessera-page` has the new property `instances`, in `catalog.json` too (additive, schema 1). The WebSocket protocol has no new messages: the builder asks for the values of another machine with the `page` message, and that reply also has `props`. `tessera-alarms` and `tessera-audio` have the new property `prefix`. The builder ↔ editor bridge is now version 46: an editor tab open before the upgrade asks to reload.
 
 ### Changed
 
@@ -623,7 +634,8 @@ First public preview.
 - Documentation site with live component demos.
 - Example flow (Import → Examples) with a simulated plant.
 
-[Unreleased]: https://github.com/fgjcarlos/tessera/compare/v0.18.1...HEAD
+[Unreleased]: https://github.com/fgjcarlos/tessera/compare/v0.19.0...HEAD
+[0.19.0]: https://github.com/fgjcarlos/tessera/compare/v0.18.1...v0.19.0
 [0.18.1]: https://github.com/fgjcarlos/tessera/compare/v0.18.0...v0.18.1
 [0.18.0]: https://github.com/fgjcarlos/tessera/compare/v0.17.0...v0.18.0
 [0.17.0]: https://github.com/fgjcarlos/tessera/compare/v0.16.0...v0.17.0
