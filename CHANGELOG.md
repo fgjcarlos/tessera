@@ -5,6 +5,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Changed
+
+- **A smaller start** (#477). What every dashboard downloads before it shows anything goes from 44.9 KB to 43.3 KB gzipped, with the same look.
+- **Pages are complete sooner on a slow network** (#477). The widgets of the page that is open load before the ones of the other pages, which are fetched in advance. The pages of the demo take 20 to 30 % less to draw all their widgets.
+
 ## [0.19.0] - 2026-12-30
 
 **One page for all your equal machines, and a flow that knows its screens.** Build the page of a tank once and get one for each tank. The flow sees which screens are open, chooses the page they show and hides the ones that do not apply. A new node says whether your alarms are well set, and the inputs take long text, several options and a question before they send.

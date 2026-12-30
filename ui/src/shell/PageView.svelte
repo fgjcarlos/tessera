@@ -258,9 +258,6 @@
   .page-grid.screen {
     --screen-h: calc(100dvh - var(--chrome, 56px) - 16px);
   }
-  .page-grid.screen.editing {
-    --screen-h: max(320px, calc(100dvh - var(--chrome, 56px) - 260px));
-  }
   .board.screen {
     grid-template-rows: auto;
   }
@@ -283,10 +280,6 @@
       aspect-ratio: auto;
     }
   }
-  .page-grid.editing {
-    padding-top: 24px;
-    gap: 44px 32px;
-  }
   .region {
     position: relative;
     min-width: 0;
@@ -298,24 +291,9 @@
     grid-column: span 1 !important;
   }
 
-  /* ---------------------------------------------------------- editing */
+  /* the look of a page while it is edited is in builder/page.css */
   .board {
     position: relative;
-  }
-  .board.editing {
-    min-height: 104px;
-    border-radius: 16px;
-    outline: 1px dashed var(--line-strong);
-    outline-offset: 8px;
-  }
-  .board.editing.empty {
-    display: grid;
-    place-items: center;
-  }
-  .drop-hint {
-    grid-column: 1 / -1;
-    font-size: 13px;
-    color: var(--faint);
   }
   .cell {
     position: relative;

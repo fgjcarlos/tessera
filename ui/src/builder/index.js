@@ -1,6 +1,7 @@
 // The visual builder, loaded on demand (import('./builder/index.js')) only
 // in edit mode, so plain dashboards don't download it. Everything the
 // dashboard itself needs to know about edit mode is in lib/edit-state.svelte.js.
+import './page.css'; // first: the components of the builder may refine it
 export { default as Palette } from '../shell/Palette.svelte';
 export { default as EditToolbar } from '../shell/EditToolbar.svelte';
 export { default as Inspector } from '../shell/Inspector.svelte';
