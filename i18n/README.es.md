@@ -33,7 +33,8 @@ Abre la pestaña **Tessera** en la barra lateral de Node-RED y pulsa **Edit layo
 
 - **Sinópticos en vivo.** Los depósitos se llenan, las bombas giran y el agua circula. Usa la biblioteca de símbolos o [importa tu propio SVG](https://fgjcarlos.github.io/tessera/guides/svg-import/).
 - **Tarjetas de equipo con faceplate.** Una bomba, válvula o depósito con sus señales, límites, tendencia, marcha y paro.
-- **Alarmas a partir de tus tags.** Límites, banda muerta, retardo y prioridad en [un solo nodo](https://fgjcarlos.github.io/tessera/guides/alarm-rules/), con una lista para reconocerlas y aplazarlas.
+- **Diez tanques iguales, una página.** [Constrúyela una vez](https://fgjcarlos.github.io/tessera/guides/identical-machines/) y cada tanque tiene la suya, con sus tags, valores y alarmas.
+- **Alarmas a partir de tus tags.** Límites, banda muerta, retardo y prioridad en [un solo nodo](https://fgjcarlos.github.io/tessera/guides/alarm-rules/), con una lista para reconocerlas y aplazarlas, y [las cifras](https://fgjcarlos.github.io/tessera/guides/alarm-figures/) que dicen cuáles saltan demasiado.
 - **Histórico en disco.** [Registra tags](https://fgjcarlos.github.io/tessera/guides/tag-history/) y represéntalos en gráficas con líneas de límite, dos ejes y zoom, sin montar una base de datos.
 - **Qué pasó durante el turno.** [Repítelo](https://fgjcarlos.github.io/tessera/guides/shift-replay/) en el sinóptico y las gráficas, o recíbelo [en PDF](https://fgjcarlos.github.io/tessera/guides/shift-report/) cuando termine.
 
