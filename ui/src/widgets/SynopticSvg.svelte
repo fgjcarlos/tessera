@@ -156,6 +156,9 @@
   :global(.sp .sp-c) {
     cursor: pointer;
   }
+  :global(.sp .sp-c[aria-disabled]) {
+    opacity: 0.45;
+  }
   :global(.sp .sp-c:focus-visible) {
     outline: 2px solid var(--accent);
     outline-offset: 2px;

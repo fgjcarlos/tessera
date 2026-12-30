@@ -3,7 +3,7 @@
   // one and, when the item has a command, its buttons (Start/Stop for a toggle), each confirmed. Its own chunk, loaded
   // on the first click. The trend is the values received since the page opened (kept by Synoptic, in the browser).
   import { tick } from 'svelte';
-  import { emit, ui } from '../lib/store.svelte.js';
+  import { emit } from '../lib/store.svelte.js';
   import { needs } from '../lib/lock.js';
   import Icon from '../lib/Icon.svelte';
   import Faceplate from '../lib/Faceplate.svelte';
@@ -14,8 +14,8 @@
   import EquipmentTrend from '../lib/EquipmentTrend.svelte';
   import { t } from '../lib/i18n.js';
 
-  /** `it` is the diagram item; `hist` the plain `{ tag: [[t, v]] }` Synoptic keeps, `now` (below) says it changed. */
-  let { w, it, hist, onclose } = $props();
+  /** `it` is the diagram item; `lock` the roles this user lacks to send its command (#478); `hist` the plain `{ tag: [[t, v]] }` Synoptic keeps, `now` (below) says it changed. */
+  let { w, it, hist, lock, onclose } = $props();
   let now = $state(Date.now());
   const at = $derived(w.replay?.now ?? now); // #306: a replay shows a recorded moment
   const m = $derived.by(() => {
@@ -31,7 +31,6 @@
   const tone = $derived(m.state.pri && !e?.shelved ? `var(--hmi-alarm-${m.state.pri})` : 'var(--muted)');
 
   // Commands: the operator confirms in the dialog; the runtime takes the action, tag and value from the stored diagram.
-  const lock = $derived(ui.locks[w.id]?.[it.id]); // #478: the roles this user lacks to send it
   let ask = $state(null); // { b, v }: the button being confirmed, and the number typed for it
   let form = $state();
   let field = $state();

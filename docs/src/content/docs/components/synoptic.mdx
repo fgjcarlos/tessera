@@ -174,7 +174,7 @@ A `symbol` or `command` item with a `cmd` is clickable (a symbol with bound tags
 
 `cmd.confirm` (text up to 200 characters) asks for confirmation before sending. It is convenience, not security.
 
-`cmd.roles` (a list of up to 16 role names, such as `["supervisor"]`; **Roles** of the command in the editor) says who may send the command: a user needs one of them. Without it, anyone who sees the page may; a list that names no role (`[""]`) locks the command for everyone. A locked command is dimmed and says which role it needs when clicked, and the server refuses it ([roles on controls](/tessera/guides/users-and-roles/#roles-on-controls-and-commands)). A `goto` does not use it. It is not a safety function: interlocks stay in the PLC.
+`cmd.roles` (a list of up to 16 role names, such as `["supervisor"]`; **Roles** of the command in the editor) says who may send the command: a user needs one of them. Without it, anyone who sees the page may; a list that names no role (`[""]`) locks the command for everyone. A locked command has a lock (a button and an element of an SVG are dimmed; a symbol keeps its look, which is its state) and says which role it needs when clicked, and the server refuses it ([roles on controls](/tessera/guides/users-and-roles/#roles-on-controls-and-commands)). A `goto` does not use it. It is not a safety function: interlocks stay in the PLC.
 
 Nothing is written to a device: wire the output to the driver node you trust.
 

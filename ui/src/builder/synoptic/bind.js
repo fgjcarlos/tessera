@@ -334,8 +334,9 @@ export function parseRoles(text) {
   return names.length ? names : [''];
 }
 
-/** `cmd.roles` as the field's text; a list that names nobody shows as ',' so that committing it keeps nobody. */
-export const rolesText = (roles) => (roles?.length ? roles.filter(Boolean).join(', ') || ',' : '');
+/** `cmd.roles` as the field's text (a diagram written by hand may have text already); a list that names nobody shows as ',' so that committing it keeps nobody. */
+export const rolesText = (roles) =>
+  Array.isArray(roles) && roles.length ? roles.filter(Boolean).join(', ') || ',' : String(roles ?? '');
 
 /** `set` asking the operator for a number (with bounds) or sending a fixed value. */
 export function cmdAsk(cmd, on) {

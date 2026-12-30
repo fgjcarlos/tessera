@@ -297,7 +297,7 @@
   let Ask = $state();
   let ask = $state(null); // the item whose command waits for the confirmation, or for its number
   const asks = (c) => c?.confirm || c?.ask;
-  const locks = $derived(ui.locks[w.id] ?? {}); // #478: the roles this user lacks, per item or <image>/<part>
+  const locks = $derived({ __proto__: null, ...ui.locks[w.id] }); // an item may be called `constructor`; #478: the roles this user lacks, per item or <image>/<part>
   // ready before the first click: a command must not wait for a chunk
   $effect(() => {
     if (!Ask && (ui.locks[w.id] || items.some((it) => asks(it.cmd)))) loadAsk().then((c) => (Ask = c));
@@ -467,11 +467,11 @@
                 >
                   {it.label ?? ''}
                 </text>
-                {#if lock}
-                  <g transform="translate({it.x + btnW(it) - 9} {it.y - 6})"><Icon name="lock" size={13} /></g>
-                {/if}
               {:else if it.type === 'image' && Svg}
                 <Svg {it} url={mediaUrl(it.src)} {tags} {locks} onrun={run} />
+              {/if}
+              {#if lock}
+                <g transform="translate({it.x + (it.w ?? btnW(it)) - 9} {it.y - 6})"><Icon name="lock" size={13} /></g>
               {/if}
             </g>
             {#if Sig && g && !r.hide}
@@ -503,7 +503,7 @@
         </div>
       {/if}
     {/if}
-    {#if fp && Fp}<Fp {w} it={fp} hist={w.replay?.hist(tagsOf(fp)) ?? hist} onclose={shut} />{/if}
+    {#if fp && Fp}<Fp {w} it={fp} lock={locks[fp.id]} hist={w.replay?.hist(tagsOf(fp)) ?? hist} onclose={shut} />{/if}
     {#if ask && Ask}<Ask
         it={ask}
         label={name(ask)}

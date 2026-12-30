@@ -64,7 +64,7 @@ The **server** checks the role on every event. An event from a user without it c
 
 It **fails closed**, as pages do: an anonymous browser has no role, and a value that names no role (`, ,`) locks the control for everyone.
 
-In the browser a locked control is dimmed and disabled, with a small chip in its corner (a lock and the name of the role); a screen reader says *You need the role supervisor*, or *Locked for everyone* when no role is named, which the chip says too. An equipment card and its faceplate open as always: the faceplate says which role is needed instead of showing **Start** and **Stop**. In a synoptic the command is dimmed, a click (or **Enter**) on it says which role it needs, and the faceplate of a symbol says it instead of showing its buttons.
+In the browser a locked control is dimmed and disabled, with a small chip in its corner (a lock and the name of the role); a screen reader says *You need the role supervisor*, or *Locked for everyone* when no role is named, which the chip says too. An equipment card and its faceplate open as always: the faceplate says which role is needed instead of showing **Start** and **Stop**. In a synoptic a locked button is dimmed with a lock, a symbol gets the lock and an element of an SVG is dimmed; a click (or **Enter**) on it says which role it needs, and the faceplate of a symbol says it instead of showing its buttons.
 
 - **Page roles go first.** A role on a control never shows a page.
 - **A message cannot change it.** Roles are a node setting, not a property: `msg.ui` does nothing to them.

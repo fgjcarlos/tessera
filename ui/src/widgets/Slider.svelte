@@ -80,11 +80,7 @@
   }
 </script>
 
-<div
-  class="tile s-root flex h-full flex-col justify-center px-(--pad-lg)"
-  class:asking
-  class:opacity-50={w.props.disabled}
->
+<div class="tile s-root flex h-full flex-col justify-center px-(--pad-lg)" class:asking>
   <div class="s-head flex justify-between gap-3">
     {#if asking}
       <!-- the focus stays on the slider, so the question is announced -->
@@ -100,7 +96,8 @@
   </div>
   <!-- the input is invisible, so its thumb shows the focus -->
   <!-- while it asks, a low tile gives up the track before the question and its buttons -->
-  <div class="s-track relative">
+  <!-- only the track is dimmed: the value is still live, and read -->
+  <div class="s-track relative" class:opacity-50={w.props.disabled}>
     <div class="s-line absolute rounded-full bg-surface-3">
       <div class="h-full rounded-full bg-accent" style:width="{pct}%"></div>
     </div>

@@ -38,6 +38,18 @@ const fixture = [
       v: 1,
       canvas: { w: 300, h: 160 },
       items: [
+        // the id is a name every object has; a symbol without tags sends its command with a click
+        { id: 'constructor', type: 'symbol', sym: 'core/tank', x: 100, y: 10, w: 40, h: 50, cmd },
+        {
+          id: 't2',
+          type: 'symbol',
+          sym: 'core/tank',
+          x: 100,
+          y: 90,
+          w: 40,
+          h: 50,
+          cmd: { ...cmd, roles: ['supervisor'] },
+        },
         { id: 'free', type: 'command', x: 20, y: 20, label: 'Free', cmd },
         { id: 'boss', type: 'command', x: 20, y: 80, label: 'Boss', cmd: { ...cmd, roles: ['supervisor'] } },
         {
@@ -97,6 +109,10 @@ test('without the role every control is locked and says which one it needs', asy
   await expect(why).toContainText(`Boss: ${NEEDS}`);
   await why.getByRole('button', { name: 'Close' }).click();
   await expect(why).toHaveCount(0);
+  await expect(boss.locator('svg')).toHaveCount(1); // the lock
+  const t2 = syn.getByRole('button', { name: `tank t2. ${NEEDS}` });
+  await expect(t2.locator('svg')).toHaveCount(2); // the symbol and the lock
+  await expect(syn.getByRole('button', { name: 'tank constructor', exact: true }).locator('svg')).toHaveCount(1);
   await syn.getByRole('button', { name: 'pump p1' }).click();
   await expect(page.getByRole('dialog')).toContainText(NEEDS);
   await page.keyboard.press('Escape');

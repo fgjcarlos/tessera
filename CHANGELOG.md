@@ -17,6 +17,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   - This is not a safety function: interlocks stay in the PLC.
   - `init` has a new key, `locks`, only for a browser that lacks a role. The controls and `tessera-equipment` have the new property `roles`, in `catalog.json` too (additive, schema 1).
   - A new example, *Command roles*.
+  - The track of a slider disabled with `msg.ui` is dimmed, and a button that is disabled while it asks for its confirmation stops asking.
 
 ### Changed
 

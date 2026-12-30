@@ -461,6 +461,8 @@ test('command roles (#478): the Roles field ↔ cmd.roles; empty clears, text wi
   assert.deepEqual(parseRoles(', ,'), ['']);
   assert.equal(rolesText(['operator', 'admin']), 'operator, admin');
   assert.equal(rolesText(undefined), '');
+  assert.equal(rolesText([]), '');
+  assert.equal(rolesText('operator, admin'), 'operator, admin', 'text of a diagram written by hand');
   assert.deepEqual(parseRoles(rolesText([''])), [''], 'nobody survives a round trip through the field');
   const cmd = { action: 'toggle', tag: 'T' };
   assert.deepEqual(cmdSet(cmd, 'roles', parseRoles('admin')), { ...cmd, roles: ['admin'] });
