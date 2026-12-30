@@ -324,6 +324,19 @@ export function cmdSet(cmd, key, v) {
   return out;
 }
 
+/** The Roles field of a command → `cmd.roles`: empty clears it, text that names no role (', ,') is `['']`: nobody. */
+export function parseRoles(text) {
+  if (!text.trim()) return undefined;
+  const names = text
+    .split(',')
+    .map((r) => r.trim())
+    .filter(Boolean);
+  return names.length ? names : [''];
+}
+
+/** `cmd.roles` as the field's text; a list that names nobody shows as ',' so that committing it keeps nobody. */
+export const rolesText = (roles) => (roles?.length ? roles.filter(Boolean).join(', ') || ',' : '');
+
 /** `set` asking the operator for a number (with bounds) or sending a fixed value. */
 export function cmdAsk(cmd, on) {
   const { ask, min, max, value, ...rest } = cmd;

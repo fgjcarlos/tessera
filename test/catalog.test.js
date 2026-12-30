@@ -69,7 +69,7 @@ test('equipment (#118 spike): the hmi category and set, a prefix and kind to edi
   assert.ok(e.messages.input && e.messages.output);
   assert.deepEqual(
     FIELDS.equipment.map((f) => f.key),
-    ['label', 'kind', 'symbol', 'prefix', 'tags', 'theme', 'topic', 'persist', 'card', 'cardColor'],
+    ['label', 'kind', 'symbol', 'prefix', 'tags', 'theme', 'topic', 'persist', 'roles', 'card', 'cardColor'],
   );
   assert.deepEqual(newWidget('equipment', 'p1', 'new-1').props, {
     label: 'T101',

@@ -26,6 +26,7 @@
       height: { value: 1 },
       label: { value: '' },
       topic: { value: '' },
+      roles: { value: '' },
       region: { value: 'main' },
       persist: { value: '' },
       variant: { value: 'solid' },
@@ -76,6 +77,7 @@
       height: { value: 1 },
       label: { value: '' },
       topic: { value: '' },
+      roles: { value: '' },
       region: { value: 'main' },
       persist: { value: '' },
       tag: { value: '' },
@@ -116,6 +118,7 @@
       height: { value: 1 },
       label: { value: '' },
       topic: { value: '' },
+      roles: { value: '' },
       region: { value: 'main' },
       persist: { value: '' },
       tag: { value: '' },
@@ -159,6 +162,7 @@
       height: { value: 1 },
       label: { value: '' },
       topic: { value: '' },
+      roles: { value: '' },
       region: { value: 'main' },
       persist: { value: '' },
       tag: { value: '' },
@@ -243,6 +247,7 @@
       height: { value: 1 },
       label: { value: '' },
       topic: { value: '' },
+      roles: { value: '' },
       region: { value: 'main' },
       persist: { value: '' },
       tag: { value: '' },
@@ -279,6 +284,7 @@
   <div class="form-row"><label for="node-input-payload">Payload</label><input type="text" id="node-input-payload"><input type="hidden" id="node-input-payloadType"></div>
   <div class="form-row"><label for="node-input-topic">Topic</label><input type="text" id="node-input-topic"></div>
   <div class="form-row"><label for="node-input-confirm">Confirm</label><input type="text" id="node-input-confirm" placeholder="optional question"></div>
+  <div class="form-row"><label for="node-input-roles">Roles</label><input type="text" id="node-input-roles" placeholder="empty: anyone who sees the page"></div>
   <div data-tessera-rows></div>
   <div class="form-tips">Icons: any <a href="https://lucide.dev/icons" target="_blank">Lucide</a> name. Change any property at runtime with <code>msg.ui</code>, e.g. <code>{ loading: true }</code>.</div>
 </script>
@@ -290,6 +296,7 @@
   <div class="form-row"><label for="node-input-description">Description</label><input type="text" id="node-input-description"></div>
   <div class="form-row"><label for="node-input-topic">Topic</label><input type="text" id="node-input-topic"></div>
   <div class="form-row"><label for="node-input-confirm">Confirm</label><input type="text" id="node-input-confirm" placeholder="optional question"></div>
+  <div class="form-row"><label for="node-input-roles">Roles</label><input type="text" id="node-input-roles" placeholder="empty: anyone who sees the page"></div>
   <div class="form-row"><label>&nbsp;</label><label for="node-input-passthru" style="width:auto"><input type="checkbox" id="node-input-passthru" style="width:auto"> Pass input messages through</label></div>
   <div data-tessera-rows></div>
 </script>
@@ -297,6 +304,7 @@
 <script type="text/html" data-help-name="tessera-slider">
   <p>Pick a number in a range. <code>msg.payload</code> sets the value when it is a finite number or a numeric string; anything else (<code>null</code>, <code>''</code>, <code>true</code>, <code>'abc'</code>, <code>Infinity</code>) is ignored: the value stays and nothing is passed through.</p>
   <p>The value is sent on release, or also while dragging (up to 5 messages per second; the last value is always sent). With a <i>Confirm</i> question nothing is sent until the user confirms, so not while dragging either.</p>
+  <p>With <b>Roles</b> (comma-separated), only a user with one of these roles can use it; the others see it locked. It needs users: see the guide <i>Users and roles</i>.</p>
 </script>
 
 <script type="text/html" data-template-name="tessera-slider">
@@ -307,6 +315,7 @@
   <div class="form-row"><label for="node-input-topic">Topic</label><input type="text" id="node-input-topic"></div>
   <div class="form-row"><label for="node-input-sendOn">Send</label><select id="node-input-sendOn" style="width:240px"><option value="release">on release</option><option value="drag">while dragging (up to 5 per second)</option></select></div>
   <div class="form-row"><label for="node-input-confirm">Confirm</label><input type="text" id="node-input-confirm" placeholder="optional question"></div>
+  <div class="form-row"><label for="node-input-roles">Roles</label><input type="text" id="node-input-roles" placeholder="empty: anyone who sees the page"></div>
   <div class="form-row"><label>&nbsp;</label><label for="node-input-passthru" style="width:auto"><input type="checkbox" id="node-input-passthru" style="width:auto"> Pass input messages through</label></div>
   <div data-tessera-rows></div>
 </script>
@@ -318,6 +327,7 @@
   <div class="form-row"><label for="node-input-orientation">Layout</label><select id="node-input-orientation" style="width:180px"><option value="horizontal">Horizontal</option><option value="vertical">Vertical (narrow tiles)</option></select></div>
   <div class="form-row node-input-options-row"><label style="width:100%">Options <small style="opacity:.7">— 2 to 6; or send <code>msg.options</code> at runtime</small></label><ol id="node-input-options-list"></ol></div>
   <div class="form-row"><label for="node-input-topic">Topic</label><input type="text" id="node-input-topic"></div>
+  <div class="form-row"><label for="node-input-roles">Roles</label><input type="text" id="node-input-roles" placeholder="empty: anyone who sees the page"></div>
   <div class="form-row"><label>&nbsp;</label><label for="node-input-passthru" style="width:auto"><input type="checkbox" id="node-input-passthru" style="width:auto"> Pass input messages through</label></div>
   <div data-tessera-rows></div>
 </script>
@@ -342,6 +352,7 @@
   </dl>
   <h3>Details</h3>
   <p>Only values in the list are sent, whatever a browser asks. The vertical layout stacks the buttons for narrow, tall tiles.</p>
+  <p>With <b>Roles</b> (comma-separated), only a user with one of these roles can use it; the others see it locked. It needs users: see the guide <i>Users and roles</i>.</p>
 </script>
 
 <script type="text/html" data-template-name="tessera-color">
@@ -351,6 +362,7 @@
   <div class="form-row"><label for="node-input-swatches">Swatches</label><input type="text" id="node-input-swatches" placeholder="#ef4444, #22c55e, #3b82f6"></div>
   <div class="form-row"><label>&nbsp;</label><label for="node-input-custom" style="width:auto"><input type="checkbox" id="node-input-custom" style="width:auto"> Allow any colour (custom picker)</label></div>
   <div class="form-row"><label for="node-input-topic">Topic</label><input type="text" id="node-input-topic"></div>
+  <div class="form-row"><label for="node-input-roles">Roles</label><input type="text" id="node-input-roles" placeholder="empty: anyone who sees the page"></div>
   <div class="form-row"><label>&nbsp;</label><label for="node-input-passthru" style="width:auto"><input type="checkbox" id="node-input-passthru" style="width:auto"> Pass input messages through</label></div>
   <div data-tessera-rows></div>
 </script>
@@ -373,4 +385,5 @@
   </dl>
   <h3>Details</h3>
   <p>Swatches are a list of <code>#rrggbb</code> colours separated by commas. With <i>Allow any colour</i> off, only the swatches are sent, whatever a browser asks.</p>
+  <p>With <b>Roles</b> (comma-separated), only a user with one of these roles can use it; the others see it locked. It needs users: see the guide <i>Users and roles</i>.</p>
 </script>

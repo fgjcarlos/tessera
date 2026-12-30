@@ -28,6 +28,7 @@
       height: { value: 1 },
       label: { value: '' },
       topic: { value: '' },
+      roles: { value: '' },
       region: { value: 'main' },
       persist: { value: 'no' },
       tag: { value: '' },
@@ -109,6 +110,7 @@
       height: { value: 1 },
       label: { value: '' },
       topic: { value: '' },
+      roles: { value: '' },
       region: { value: 'main' },
       persist: { value: 'no' },
       tag: { value: '' },
@@ -203,6 +205,7 @@
       height: { value: 1 },
       label: { value: '' },
       topic: { value: '' },
+      roles: { value: '' },
       region: { value: 'main' },
       persist: { value: 'no' },
       tag: { value: '' },
@@ -250,6 +253,7 @@
       height: { value: 4 },
       label: { value: '' },
       topic: { value: '' },
+      roles: { value: '' },
       region: { value: 'main' },
       persist: { value: 'no' },
       tag: { value: '' },
@@ -359,6 +363,7 @@
   <div class="form-row node-input-options-row"><label style="width:100%">Options <small style="opacity:.7">— or send <code>msg.options</code> at runtime</small></label><ol id="node-input-options-list"></ol></div>
   <div class="form-row"><label>&nbsp;</label><label for="node-input-multiple" style="width:auto"><input type="checkbox" id="node-input-multiple" style="width:auto"> Several options at once (sends an array)</label></div>
   <div class="form-row"><label for="node-input-topic">Topic</label><input type="text" id="node-input-topic"></div>
+  <div class="form-row"><label for="node-input-roles">Roles</label><input type="text" id="node-input-roles" placeholder="empty: anyone who sees the page"></div>
   <div class="form-row"><label>&nbsp;</label><label for="node-input-passthru" style="width:auto"><input type="checkbox" id="node-input-passthru" style="width:auto"> Pass input messages through</label></div>
   <div data-tessera-rows></div>
 </script>
@@ -384,6 +389,7 @@
   <h3>Details</h3>
   <p>Lists with more than 8 options get a search box. Only values in the list are sent, whatever a browser asks.</p>
   <p>With <b>Several options at once</b>, <code>msg.payload</code> is an array, in and out: <code>['a', 'c']</code>, or <code>[]</code> for none. The node sends one message when the list closes, not one per option; Escape leaves the selection as it was.</p>
+  <p>With <b>Roles</b> (comma-separated), only a user with one of these roles can use it; the others see it locked. It needs users: see the guide <i>Users and roles</i>.</p>
 </script>
 
 <script type="text/html" data-template-name="tessera-input">
@@ -399,6 +405,7 @@
   <div class="form-row"><label>&nbsp;</label><label for="node-input-required" style="width:auto"><input type="checkbox" id="node-input-required" style="width:auto"> Required</label></div>
   <div class="form-row"><label for="node-input-sendOn">Send</label><select id="node-input-sendOn" style="width:240px"><option value="enter">on Enter or leaving the field</option><option value="change">while typing (after a pause)</option></select></div>
   <div class="form-row"><label for="node-input-topic">Topic</label><input type="text" id="node-input-topic"></div>
+  <div class="form-row"><label for="node-input-roles">Roles</label><input type="text" id="node-input-roles" placeholder="empty: anyone who sees the page"></div>
   <div class="form-row"><label>&nbsp;</label><label for="node-input-passthru" style="width:auto"><input type="checkbox" id="node-input-passthru" style="width:auto"> Pass input messages through</label></div>
   <div data-tessera-rows></div>
 </script>
@@ -427,6 +434,7 @@
   <p><b>Password</b> values are sent to the flow only: they are not stored, not shown to other browsers
   and not replayed.</p>
   <p><b>Long text</b> has several lines and fills the height of the tile. Enter starts a new line: the text is sent when the field loses focus or with Ctrl+Enter.</p>
+  <p>With <b>Roles</b> (comma-separated), only a user with one of these roles can use it; the others see it locked. It needs users: see the guide <i>Users and roles</i>.</p>
 </script>
 
 <script type="text/html" data-template-name="tessera-form">
@@ -437,6 +445,7 @@
   <div class="form-row"><label for="node-input-submitLabel">Buttons</label><input type="text" id="node-input-submitLabel" style="width:140px" placeholder="Submit"> <input type="text" id="node-input-cancelLabel" style="width:140px" placeholder="empty: no Cancel"></div>
   <div class="form-row"><label>&nbsp;</label><label for="node-input-resetOnSubmit" style="width:auto"><input type="checkbox" id="node-input-resetOnSubmit" style="width:auto"> Clear the fields after sending</label></div>
   <div class="form-row"><label for="node-input-topic">Topic</label><input type="text" id="node-input-topic"></div>
+  <div class="form-row"><label for="node-input-roles">Roles</label><input type="text" id="node-input-roles" placeholder="empty: anyone who sees the page"></div>
   <div class="form-row"><label>&nbsp;</label><label for="node-input-passthru" style="width:auto"><input type="checkbox" id="node-input-passthru" style="width:auto"> Pass input messages through</label></div>
   <div data-tessera-rows></div>
 </script>
@@ -463,6 +472,7 @@
   What someone types stays in their browser until they submit; <b>Cancel</b> goes back to the last values sent by the flow.</p>
   <p><b>Password</b> fields hide what is typed, with a button to show it, and are empty again after sending. The value goes to the flow only: it is not stored
   or shown to other browsers, and <code>msg.payload</code> does not fill the field.</p>
+  <p>With <b>Roles</b> (comma-separated), only a user with one of these roles can use it; the others see it locked. It needs users: see the guide <i>Users and roles</i>.</p>
 </script>
 
 <script type="text/html" data-template-name="tessera-file-input">
@@ -521,6 +531,7 @@
   <div class="form-row"><label>Limits</label>earliest <input type="text" id="node-input-min" style="width:120px"> latest <input type="text" id="node-input-max" style="width:120px"></div>
   <div class="form-row"><label>&nbsp;</label><label for="node-input-required" style="width:auto"><input type="checkbox" id="node-input-required" style="width:auto"> Required (no clear button)</label></div>
   <div class="form-row"><label for="node-input-topic">Topic</label><input type="text" id="node-input-topic"></div>
+  <div class="form-row"><label for="node-input-roles">Roles</label><input type="text" id="node-input-roles" placeholder="empty: anyone who sees the page"></div>
   <div class="form-row"><label>&nbsp;</label><label for="node-input-passthru" style="width:auto"><input type="checkbox" id="node-input-passthru" style="width:auto"> Pass input messages through</label></div>
   <div data-tessera-rows></div>
 </script>
@@ -546,4 +557,5 @@
   <h3>Details</h3>
   <p><i>Limits</i> are dates (<code>YYYY-MM-DD</code>) or, for a time, <code>HH:MM</code>; the browser's picker greys out the rest and the server checks again.
   The value is sent as soon as it is complete (a range: when both dates are set).</p>
+  <p>With <b>Roles</b> (comma-separated), only a user with one of these roles can use it; the others see it locked. It needs users: see the guide <i>Users and roles</i>.</p>
 </script>

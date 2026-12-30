@@ -38,6 +38,7 @@
     'Browser {id} runs {build}, not the build served now ({now}).',
     '{name} shows nothing until a message or a tag arrives: it has no tag and nothing is wired to it.',
     '{name} sends its events nowhere: nothing is wired to its output.',
+    'Commands with roles in this diagram: {n}. Only a user with one of the roles of a command can send it.',
   ];
   let matchers;
   function say(s) {
@@ -1732,7 +1733,7 @@
   // with its own: an editor tab opened before an upgrade keeps running the old
   // code until it is reloaded, and would otherwise ignore new fields silently.
   const { tr, trDom, say } = window.TesseraEditor;
-  const BRIDGE = 47;
+  const BRIDGE = 48;
   const WIDGETS = ['button', 'switch', 'slider', 'segmented', 'color', 'stat', 'gauge', 'chart', 'text', 'status', 'progress', 'dropdown', 'input', 'notification', 'audio', 'table', 'form', 'alarms', 'bar', 'pie', 'state-timeline', 'datetime', 'file-input', 'image', 'camera', 'embed', 'template', 'section', 'synoptic', 'equipment'].map((t) => 'tessera-' + t);
   // Extension packages (#69) register their own widget types with `tessera: true`
   // in the node definition. Their widget type is the node type, unprefixed.

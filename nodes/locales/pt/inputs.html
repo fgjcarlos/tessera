@@ -19,6 +19,7 @@
   <h3>Detalhes</h3>
   <p>Listas com mais de 8 opções ganham uma caixa de busca. Só são enviados valores da lista, peça o navegador o que pedir.</p>
   <p>Com <b>Várias opções ao mesmo tempo</b>, <code>msg.payload</code> é uma lista, na entrada e na saída: <code>['a', 'c']</code>, ou <code>[]</code> se não houver nenhuma. O nó envia uma só mensagem quando a lista fecha, não uma por opção; Escape deixa a seleção como estava.</p>
+  <p>Com <b>Papéis</b> (separados por vírgulas), só um usuário com um desses papéis pode usá-lo; os outros o veem bloqueado. Precisa de usuários: veja o guia <i>Usuários e papéis</i>.</p>
 </script>
 
 <script type="text/html" data-help-name="tessera-input">
@@ -41,6 +42,7 @@
   <p>O valor é enviado ao pressionar Enter ou quando o campo perde o foco, ou ao digitar, após uma breve pausa. <b>Obrigatório</b>, <b>mín.</b>/<b>máx.</b> e <b>padrão</b> (uma expressão regular que o valor inteiro deve atender) são verificados no navegador, com o erro junto ao campo, e de novo no servidor: valores inválidos nunca são enviados. O modo número aceita a vírgula decimal e tem botões −/+ e teclas de seta.</p>
   <p>Os valores de <b>Senha</b> são enviados só ao fluxo: não são guardados, não são mostrados a outros navegadores nem reenviados.</p>
   <p><b>Texto longo</b> tem várias linhas e ocupa a altura do widget. Enter começa outra linha: o texto é enviado quando o campo perde o foco ou com Ctrl+Enter.</p>
+  <p>Com <b>Papéis</b> (separados por vírgulas), só um usuário com um desses papéis pode usá-lo; os outros o veem bloqueado. Precisa de usuários: veja o guia <i>Usuários e papéis</i>.</p>
 </script>
 
 <script type="text/html" data-help-name="tessera-form">
@@ -61,6 +63,7 @@
   <h3>Detalhes</h3>
   <p>Campos: a <b>chave</b> é a propriedade em <code>msg.payload</code>; os tipos são texto, número (mín., máx.), lista (opções separadas por vírgulas), interruptor, data, senha e várias linhas (com as que aparecem). Os campos obrigatórios e os intervalos são verificados no navegador, com o erro abaixo do campo, e de novo no servidor. O que alguém digita fica no seu navegador até enviar; <b>Cancelar</b> volta aos últimos valores enviados pelo fluxo.</p>
   <p>Os campos de <b>senha</b> ocultam o que é digitado, com um botão para mostrar, e ficam vazios depois do envio. O valor vai só para o fluxo: não é armazenado nem mostrado em outros navegadores, e <code>msg.payload</code> não preenche o campo.</p>
+  <p>Com <b>Papéis</b> (separados por vírgulas), só um usuário com um desses papéis pode usá-lo; os outros o veem bloqueado. Precisa de usuários: veja o guia <i>Usuários e papéis</i>.</p>
 </script>
 
 <script type="text/html" data-help-name="tessera-file-input">
@@ -101,4 +104,5 @@
   </dl>
   <h3>Detalhes</h3>
   <p>Os <i>Limites</i> são datas (<code>YYYY-MM-DD</code>) ou, para uma hora, <code>HH:MM</code>; o seletor do navegador esmaece o resto e o servidor verifica de novo. O valor é enviado assim que está completo (um intervalo: quando as duas datas estão definidas).</p>
+  <p>Com <b>Papéis</b> (separados por vírgulas), só um usuário com um desses papéis pode usá-lo; os outros o veem bloqueado. Precisa de usuários: veja o guia <i>Usuários e papéis</i>.</p>
 </script>
