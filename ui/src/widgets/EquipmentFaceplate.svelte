@@ -4,7 +4,8 @@
   import '../equipment.css';
   import { tick } from 'svelte';
   import { alarmTime } from '../lib/alarms.js';
-  import { emit } from '../lib/store.svelte.js';
+  import { emit, ui } from '../lib/store.svelte.js';
+  import { needs } from '../lib/lock.js';
   import Icon from '../lib/Icon.svelte';
   import { HISTORY_SPAN, fmtVal, fraction, limitText, priVar, priFg, tagFor, headerTag } from '../lib/equipment.js';
   import Faceplate from '../lib/Faceplate.svelte';
@@ -73,6 +74,7 @@
   };
 
   // Commands: the operator confirms in the dialog; the runtime takes the item and the value from its own config.
+  const lock = $derived(ui.locks[w.id]?.command); // #478: the roles this user lacks to send them
   let confirming = $state(null); // 'start' | 'stop'
   let confirmBtn = $state();
   async function ask(action) {
@@ -208,6 +210,8 @@
       <p class="ro">{t('Read-only: no commands for this equipment.')}</p>
     {:else if w.replay}
       <p class="ro">{t('Replaying: commands are off.')}</p>
+    {:else if lock}
+      <p class="ro"><Icon name="lock" size={13} />{needs(lock)}</p>
     {:else if confirming}
       <div class="cf" role="group" aria-label={t(confirming === 'start' ? 'Confirm start' : 'Confirm stop')}>
         <p>{t(confirming === 'start' ? 'Start' : 'Stop')} {title}?</p>

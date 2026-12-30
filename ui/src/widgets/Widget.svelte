@@ -2,16 +2,30 @@
   // Renders a widget, or a skeleton of the same size while its component loads.
   import { components, failed, load, known } from './index.svelte.js';
   import { t } from '../lib/i18n.js';
+  import { ui } from '../lib/store.svelte.js';
+  import Icon from '../lib/Icon.svelte';
+  import { needs } from '../lib/lock.js';
 
   let { w } = $props();
   const C = $derived(components[w.type]);
+  // #478: this user may not send it (a list; an object is about parts, and the widget reads it). Not a prop of the
+  // widget: `msg.ui.disabled: false` does not unlock it.
+  const lock = $derived(Array.isArray(ui.locks[w.id]) ? ui.locks[w.id] : null);
+  const view = $derived(lock ? { ...w, props: { ...w.props, disabled: true } } : w);
   $effect(() => {
     if (!C) load(w.type);
   });
 </script>
 
 {#if C && !w.loading}
-  <C {w} />
+  <C w={view} />
+  {#if lock}
+    <p class="lock" title={needs(lock)}>
+      <Icon name="lock" size={11} />
+      <span aria-hidden="true">{lock.join(', ') || needs(lock)}</span>
+      <span class="sr-only">{w.props?.label}: {needs(lock)}</span>
+    </p>
+  {/if}
   {#if w.props?.quality === 'stale' || w.props?.quality === 'bad'}
     <!-- #158: a stale or bad tag is never shown as its last good value -->
     <div class="nodata"><span>{t('No data')}</span></div>
@@ -46,6 +60,30 @@
     color: var(--fg);
     font-size: 11px;
     font-weight: 600;
+  }
+  /* on the edge of the tile, clear of what the control shows */
+  .lock {
+    position: absolute;
+    top: -8px;
+    right: 10px;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    max-width: calc(100% - 20px);
+    margin: 0;
+    padding: 0 7px;
+    border: 1px solid var(--line-strong);
+    border-radius: 999px;
+    background: var(--surface);
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 17px;
+  }
+  .lock span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .skel {
     position: relative;

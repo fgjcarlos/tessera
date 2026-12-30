@@ -41,7 +41,7 @@
 </script>
 
 <div class="flex h-full items-center {p.fullWidth === false ? 'justify-center' : ''}">
-  {#if confirming}
+  {#if confirming && !p.disabled}
     <div class="flex w-full flex-col gap-(--gap)">
       <p class="truncate text-center text-[13px] text-muted">{p.confirm}</p>
       <div class="grid grid-cols-2 gap-(--gap)">

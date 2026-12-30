@@ -3,7 +3,9 @@
   // one and, when the item has a command, its buttons (Start/Stop for a toggle), each confirmed. Its own chunk, loaded
   // on the first click. The trend is the values received since the page opened (kept by Synoptic, in the browser).
   import { tick } from 'svelte';
-  import { emit } from '../lib/store.svelte.js';
+  import { emit, ui } from '../lib/store.svelte.js';
+  import { needs } from '../lib/lock.js';
+  import Icon from '../lib/Icon.svelte';
   import Faceplate from '../lib/Faceplate.svelte';
   import { faceplateOf } from '../lib/synoptic-faceplate.js';
   import { engineOf } from '../lib/synoptic.js';
@@ -29,6 +31,7 @@
   const tone = $derived(m.state.pri && !e?.shelved ? `var(--hmi-alarm-${m.state.pri})` : 'var(--muted)');
 
   // Commands: the operator confirms in the dialog; the runtime takes the action, tag and value from the stored diagram.
+  const lock = $derived(ui.locks[w.id]?.[it.id]); // #478: the roles this user lacks to send it
   let ask = $state(null); // { b, v }: the button being confirmed, and the number typed for it
   let form = $state();
   let field = $state();
@@ -125,6 +128,8 @@
       <p class="ro">{t('Read-only: no command for this symbol.')}</p>
     {:else if w.replay}
       <p class="ro">{t('Replaying: commands are off.')}</p>
+    {:else if lock}
+      <p class="ro"><Icon name="lock" size={13} />{needs(lock)}</p>
     {:else if ask}
       <form class="cf" data-unsent bind:this={form} aria-label="{t('Confirm')}: {ask.b.label}" onsubmit={send}>
         <p>{it.cmd.confirm || `${ask.b.label} ${m.title}?`}</p>

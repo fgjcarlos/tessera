@@ -36,19 +36,6 @@
 
   const mediaUrl = (src) => `${base()}media/${encodeURIComponent(src.slice(6))}`;
 
-  // Pipe points → a path with smoothed elbows (radius r, never more than half a segment)
-  function round(pts, r = 16) {
-    let d = 'M' + pts[0];
-    for (let i = 1; i < pts.length - 1; i++) {
-      const [p, c, n] = [pts[i - 1], pts[i], pts[i + 1]];
-      const a = Math.hypot(c[0] - p[0], c[1] - p[1]) || 1;
-      const b = Math.hypot(n[0] - c[0], n[1] - c[1]) || 1;
-      const s = Math.min(r, a / 2, b / 2);
-      d += `L${c[0] + ((p[0] - c[0]) * s) / a},${c[1] + ((p[1] - c[1]) * s) / a}Q${c} ${c[0] + ((n[0] - c[0]) * s) / b},${c[1] + ((n[1] - c[1]) * s) / b}`;
-    }
-    return d + 'L' + pts.at(-1);
-  }
-
   // Motion (#113, S9): one rAF loop for every rotor (rotate) and flow part (dash offset). Each follows its target speed
   // like a flywheel (critically damped: soft start, long coast) and integrates its own phase; the loop sleeps when
   // nothing moves. With prefers-reduced-motion nothing runs: the parts just show their end state.
@@ -106,11 +93,22 @@
 <script>
   import { untrack } from 'svelte';
   import { emit, ui } from '../lib/store.svelte.js';
-  import { evalItem, colorVar, signature, kindOf, clickOf, linkOf, pageFor, nameOf as name } from '../lib/synoptic.js';
+  import {
+    evalItem,
+    colorVar,
+    signature,
+    kindOf,
+    clickOf,
+    linkOf,
+    pageFor,
+    nameOf as name,
+    pipePath,
+  } from '../lib/synoptic.js';
   import { pushSample } from '../lib/samples.js';
   import { frame } from '../lib/synoptic-bounds.js';
   import MediaFrame from '../lib/MediaFrame.svelte';
   import Icon from '../lib/Icon.svelte';
+  import { needs } from '../lib/lock.js';
   import { t } from '../lib/i18n.js';
 
   let { w } = $props();
@@ -145,7 +143,7 @@
   const lines = $derived(items.filter((it) => it.type === 'pipe' && (it.kind ?? 'pipe') !== 'pipe'));
   const dotted = $derived(pipes.filter((it) => it.bind?.flow));
   const rest = $derived(items.filter((it) => it.type !== 'pipe'));
-  const paths = $derived(Object.fromEntries([...pipes, ...lines].map((it) => [it.id, round(it.pts)])));
+  const paths = $derived(Object.fromEntries([...pipes, ...lines].map((it) => [it.id, pipePath(it.pts)])));
 
   // Values received since the page opened, per tag, for the trend of a faceplate (plain: the faceplate redraws on its clock)
   const hist = {};
@@ -299,9 +297,10 @@
   let Ask = $state();
   let ask = $state(null); // the item whose command waits for the confirmation, or for its number
   const asks = (c) => c?.confirm || c?.ask;
+  const locks = $derived(ui.locks[w.id] ?? {}); // #478: the roles this user lacks, per item or <image>/<part>
   // ready before the first click: a command must not wait for a chunk
   $effect(() => {
-    if (!Ask && items.some((it) => asks(it.cmd))) loadAsk().then((c) => (Ask = c));
+    if (!Ask && (ui.locks[w.id] || items.some((it) => asks(it.cmd)))) loadAsk().then((c) => (Ask = c));
   });
   // #306: a replay sends no command (its buttons are out of use); a `goto` is navigation, it leaves the page and the replay
   const off = (c) => w.replay && c && c.action !== 'goto';
@@ -315,7 +314,7 @@
     if (c.action === 'goto') {
       const pg = pageFor(c.page, ui.pages, instance());
       location.hash = `#/${pg?.path ?? c.page}`;
-    } else if (asks(c)) ask = it;
+    } else if (locks[it.id] || asks(c)) ask = it;
     else emit(w.id, 'command', { item: it.id });
   }
   function send(v) {
@@ -404,12 +403,13 @@
           {#each rest as it (it.id)}
             {@const r = ev[it.id]}
             {@const k = clicks(it)}
+            {@const lock = k === 'command' && locks[it.id]}
             {@const g = sg[it.id]}
             {@const b = g && box(it)}
             <!-- svelte-ignore a11y_no_static_element_interactions, a11y_no_noninteractive_tabindex -->
             <g
               class={cls(it, r)}
-              class:sy-dis={it.type === 'command' && off(it.cmd)}
+              class:sy-dis={it.type === 'command' && (off(it.cmd) || lock)}
               style={style(r)}
               data-k={kindOf(it.sym)}
               data-pri={g === 'alarm' ? r.pri : undefined}
@@ -420,7 +420,8 @@
                 ? undefined
                 : k === 'page'
                   ? t('Go to {page}', { page: linkOf(it, ui.pages, instance()).title })
-                  : name(it)}
+                  : name(it) + (lock ? `. ${needs(lock)}` : '')}
+              aria-disabled={lock ? true : undefined}
               aria-haspopup={k === 'faceplate' ? 'dialog' : undefined}
               onclick={k === 'none' ? undefined : (e) => act(it, e)}
               onkeydown={k === 'none' ? undefined : (e) => key(e, it)}
@@ -466,8 +467,11 @@
                 >
                   {it.label ?? ''}
                 </text>
+                {#if lock}
+                  <g transform="translate({it.x + btnW(it) - 9} {it.y - 6})"><Icon name="lock" size={13} /></g>
+                {/if}
               {:else if it.type === 'image' && Svg}
-                <Svg {it} url={mediaUrl(it.src)} {tags} onrun={run} />
+                <Svg {it} url={mediaUrl(it.src)} {tags} {locks} onrun={run} />
               {/if}
             </g>
             {#if Sig && g && !r.hide}
@@ -500,7 +504,13 @@
       {/if}
     {/if}
     {#if fp && Fp}<Fp {w} it={fp} hist={w.replay?.hist(tagsOf(fp)) ?? hist} onclose={shut} />{/if}
-    {#if ask && Ask}<Ask it={ask} label={name(ask)} onsend={send} onclose={() => (ask = null)} />{/if}
+    {#if ask && Ask}<Ask
+        it={ask}
+        label={name(ask)}
+        lock={locks[ask.id]}
+        onsend={send}
+        onclose={() => (ask = null)}
+      />{/if}
   </div>
 </MediaFrame>
 

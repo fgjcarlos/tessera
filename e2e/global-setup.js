@@ -96,6 +96,8 @@ module.exports = async function globalSetup() {
   credentialSecret: false,
   logging: { console: { level: 'warn' } },
   editorTheme: { tours: false, projects: { enabled: false } },
+  // who a browser is: the cookie of command-roles.spec.js; without it anonymous, as every other spec
+  tessera: { auth: (req) => JSON.parse(decodeURIComponent(/e2e_user=([^;]+)/.exec(req.headers.cookie || '')?.[1] || 'null')) },
 };
 `,
   );

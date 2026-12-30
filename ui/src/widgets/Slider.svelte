@@ -80,7 +80,11 @@
   }
 </script>
 
-<div class="tile s-root flex h-full flex-col justify-center px-(--pad-lg)" class:asking>
+<div
+  class="tile s-root flex h-full flex-col justify-center px-(--pad-lg)"
+  class:asking
+  class:opacity-50={w.props.disabled}
+>
   <div class="s-head flex justify-between gap-3">
     {#if asking}
       <!-- the focus stays on the slider, so the question is announced -->

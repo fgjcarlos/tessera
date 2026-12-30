@@ -10,19 +10,6 @@
   const base = () => iconConfig.base.replace(/icons\/$/, '');
   const mediaUrl = (src) => `${base()}media/${encodeURIComponent(src.slice(6))}`;
 
-  // Pipe points → a path with smoothed elbows (as the viewer draws them)
-  function round(pts, r = 16) {
-    let d = 'M' + pts[0];
-    for (let i = 1; i < pts.length - 1; i++) {
-      const [p, c, n] = [pts[i - 1], pts[i], pts[i + 1]];
-      const a = Math.hypot(c[0] - p[0], c[1] - p[1]) || 1;
-      const b = Math.hypot(n[0] - c[0], n[1] - c[1]) || 1;
-      const s = Math.min(r, a / 2, b / 2);
-      d += `L${c[0] + ((p[0] - c[0]) * s) / a},${c[1] + ((p[1] - c[1]) * s) / a}Q${c} ${c[0] + ((n[0] - c[0]) * s) / b},${c[1] + ((n[1] - c[1]) * s) / b}`;
-    }
-    return d + 'L' + pts.at(-1);
-  }
-
   const RULER = 22;
   const STEPS = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000];
 </script>
@@ -47,7 +34,7 @@
   import { untrack } from 'svelte';
   import Icon from '../../lib/Icon.svelte';
   import { itemClass, itemStyle, liveParts } from './live.js';
-  import { kindOf } from '../../lib/synoptic.js';
+  import { kindOf, pipePath } from '../../lib/synoptic.js';
   import {
     angleTo,
     bounds,
@@ -82,7 +69,7 @@
   const pipes = $derived(shown.filter((it) => it.type === 'pipe' && (it.kind ?? 'pipe') === 'pipe'));
   const belts = $derived(shown.filter((it) => it.type === 'pipe' && (it.kind ?? 'pipe') !== 'pipe'));
   const rest = $derived(shown.filter((it) => it.type !== 'pipe'));
-  const paths = $derived(Object.fromEntries([...pipes, ...belts].map((it) => [it.id, round(it.pts)])));
+  const paths = $derived(Object.fromEntries([...pipes, ...belts].map((it) => [it.id, pipePath(it.pts)])));
 
   // what is selected: the ids that still exist (undo can remove them)
   $effect(() => {
