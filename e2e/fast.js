@@ -6,10 +6,12 @@ const { spawn } = require('node:child_process');
 const path = require('node:path');
 
 const args = process.argv.slice(2);
-const n = /^[1-9]$/.test(args[0]) ? Number(args.shift()) : 2;
+const n = /^[1-9]\d?$/.test(args[0]) ? Number(args.shift()) : 2;
 const shards = n * 4;
 const t0 = Date.now();
 const took = (t) => `${Math.round((Date.now() - t) / 1000)} s`;
+
+let ran = false; // some shard had tests: a filter that matches nothing is a failure, as in e2e
 
 // A shard, its lines printed with its number; resolves with the exit code
 const run = (i) =>
@@ -34,7 +36,10 @@ const run = (i) =>
       child[s].on('data', (d) => {
         const lines = (rest + d).split('\n');
         rest = lines.pop();
-        for (const l of lines) process[s].write(`[${i}] ${l}\n`);
+        for (const l of lines) {
+          ran ||= /^Running [1-9]/.test(l);
+          process[s].write(`[${i}] ${l}\n`);
+        }
       });
       child[s].on('end', () => rest && process[s].write(`[${i}] ${rest}\n`));
     }
@@ -52,8 +57,7 @@ async function worker() {
   }
 }
 Promise.all(Array.from({ length: n }, worker)).then(() => {
-  console.log(
-    `${took(t0)} with ${n} at once: ${failed.length ? `failed in shard ${failed.join(', ')}` : 'all passed'}`,
-  );
-  process.exitCode = failed.length ? 1 : 0;
+  const end = failed.length ? `failed in shard ${failed.join(', ')}` : ran ? 'all passed' : 'no test matched';
+  console.log(`${took(t0)} with ${n} at once: ${end}`);
+  process.exitCode = ran && !failed.length ? 0 : 1;
 });
