@@ -80,38 +80,35 @@
   }
 </script>
 
-<div
-  class="tile flex h-full flex-col justify-center px-(--pad-lg) {asking ? 'gap-1 overflow-hidden' : 'gap-(--gap-lg)'}"
->
-  <div class="flex justify-between gap-3 {asking ? 'shrink-0 items-center' : 'items-baseline'}">
+<div class="tile s-root flex h-full flex-col justify-center px-(--pad-lg)" class:asking>
+  <div class="s-head flex justify-between gap-3">
     {#if asking}
       <!-- the focus stays on the slider, so the question is announced -->
-      <span role="alert" class="line-clamp-2 text-[13px] leading-tight font-medium" title={w.props.confirm}>
+      <span role="alert" class="s-ask text-[13px] font-medium" title={w.props.confirm}>
         {w.props.confirm}
       </span>
     {:else}
       <span class="truncate text-[15px] font-medium" data-inline="label">{w.props.label}</span>
     {/if}
-    <span class="num shrink-0 text-lg font-semibold tracking-tight">
-      {fmt(value, decimals)}<span class="ml-1 text-sm font-normal text-muted">{w.props.unit}</span>
+    <span class="num s-value shrink-0 font-semibold tracking-tight">
+      {fmt(value, decimals)}<span class="s-unit text-sm text-muted">{w.props.unit}</span>
     </span>
   </div>
   <!-- the input is invisible, so its thumb shows the focus -->
   <!-- while it asks, a low tile gives up the track before the question and its buttons -->
-  <div class="group relative {asking ? 'h-5 min-h-0 overflow-clip [overflow-clip-margin:4px]' : 'h-6'}">
-    <div class="absolute inset-x-0 top-1/2 h-1.5 -translate-y-1/2 rounded-full bg-surface-3">
+  <div class="s-track relative">
+    <div class="s-line absolute rounded-full bg-surface-3">
       <div class="h-full rounded-full bg-accent" style:width="{pct}%"></div>
     </div>
     <div
-      class="pointer-events-none absolute top-1/2 size-5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-accent bg-white shadow-md transition-transform group-has-[:focus-visible]:outline-2 group-has-[:focus-visible]:outline-offset-2 group-has-[:focus-visible]:outline-accent {dragging
-        ? 'scale-110'
-        : ''}"
+      class="s-thumb absolute size-5 rounded-full"
+      class:dragging
       style:left="calc(10px + (100% - 20px) * {pct / 100})"
     ></div>
     <input
       type="range"
       bind:this={range}
-      class="absolute inset-0 w-full cursor-pointer opacity-0"
+      class="s-range absolute inset-0 w-full"
       min={w.props.min}
       max={w.props.max}
       step={w.props.step}
@@ -137,3 +134,74 @@
     </div>
   {/if}
 </div>
+
+<!-- Not utilities: the ones only this widget uses would be in the stylesheet that every dashboard downloads (#477). -->
+<style>
+  .s-root {
+    gap: var(--gap-lg);
+  }
+  .s-head {
+    align-items: baseline;
+  }
+  .s-ask {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    line-height: 1.25;
+  }
+  .s-value {
+    font-size: 1.125rem;
+    line-height: calc(1.75 / 1.125);
+  }
+  .s-unit {
+    margin-left: 0.25rem;
+    font-weight: 400;
+  }
+  .s-track {
+    height: 1.5rem;
+  }
+  .s-line {
+    inset-inline: 0;
+    top: 50%;
+    height: 0.375rem;
+    translate: 0 -50%;
+  }
+  .s-thumb {
+    top: 50%;
+    translate: -50% -50%;
+    border: 2px solid var(--accent);
+    background: #fff;
+    box-shadow:
+      0 4px 6px -1px rgb(0 0 0 / 0.1),
+      0 2px 4px -2px rgb(0 0 0 / 0.1);
+    pointer-events: none;
+    transition: scale 0.15s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+  .s-thumb.dragging {
+    scale: 1.1;
+  }
+  .s-track:has(:focus-visible) .s-thumb {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  .s-range {
+    cursor: pointer;
+    opacity: 0;
+  }
+  .asking {
+    gap: 0.25rem;
+    overflow: hidden;
+  }
+  .asking .s-head {
+    flex-shrink: 0;
+    align-items: center;
+  }
+  .asking .s-track {
+    height: 1.25rem;
+    min-height: 0;
+    overflow: clip;
+    overflow-clip-margin: 4px;
+  }
+</style>

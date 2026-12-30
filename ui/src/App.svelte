@@ -57,13 +57,15 @@
   });
 
   // Each page loads its own widget types (PageView). Once the browser is idle,
-  // fetch the types the other pages use too, so navigating feels instant.
+  // fetch the types the other pages use too, so navigating feels instant. After this page's own: they share the
+  // browser's few connections, and what is on the screen goes first.
   $effect(() => {
     const types = Object.values(ui.widgets).map((w) => w.type);
     if (!types.length) return;
     const idle = window.requestIdleCallback ?? ((f) => setTimeout(f, 1500));
     const cancel = window.cancelIdleCallback ?? clearTimeout;
-    const h = idle(() => (preload(types), loadNotifications()), { timeout: 4000 });
+    const others = () => (preload(types), loadNotifications());
+    const h = idle(() => preload(widgets.map((w) => w.type)).then(others), { timeout: 4000 });
     return () => cancel(h);
   });
   // The replay of the recorded values (#306), on pages with the option: its own chunk, fetched when someone opens it.
@@ -459,13 +461,6 @@
     }
   }
 
-  /* builder: a page link under a dragged widget */
-  .drop-target {
-    outline: 2px dashed var(--accent);
-    outline-offset: -2px;
-    background: var(--accent-soft) !important;
-    color: var(--fg) !important;
-  }
   .drawer {
     animation: slide-in 0.2s ease-out;
   }

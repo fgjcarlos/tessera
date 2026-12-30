@@ -24,19 +24,10 @@
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <div role="group" aria-label={label} data-unsent class="ask" onkeydown={(e) => e.key === 'Escape' && onno()}>
   <div class="ask-in">
-    <button
-      type="button"
-      class="ask-btn border-line-strong hover:bg-surface-3"
-      bind:this={no}
-      onclick={(e) => answer(e, onno)}
-    >
+    <button type="button" class="ask-btn" bind:this={no} onclick={(e) => answer(e, onno)}>
       {t('Cancel')}
     </button>
-    <button
-      type="button"
-      class="ask-btn border-transparent bg-accent text-accent-fg hover:brightness-108"
-      onclick={(e) => answer(e, onyes)}
-    >
+    <button type="button" class="ask-btn ask-yes" onclick={(e) => answer(e, onyes)}>
       {t('Confirm')}
     </button>
   </div>
@@ -58,11 +49,25 @@
     padding: 0 0.5rem;
     border-width: 1px;
     border-style: solid;
+    border-color: var(--line-strong);
     border-radius: var(--r-8);
     font-size: 13px;
     font-weight: 550;
     white-space: nowrap;
     cursor: pointer;
+  }
+  .ask-yes {
+    border-color: transparent;
+    background: var(--accent);
+    color: var(--accent-fg);
+  }
+  @media (hover: hover) {
+    .ask-btn:not(.ask-yes):hover {
+      background: var(--surface-3);
+    }
+    .ask-yes:hover {
+      filter: brightness(1.08);
+    }
   }
   /* half a phone: each button as wide as its word */
   @container (max-width: 10.5rem) {

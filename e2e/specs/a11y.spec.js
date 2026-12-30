@@ -54,7 +54,7 @@ test('the slider shows its focus and says its unit', async ({ page }) => {
   const cell = page.locator(`[data-cell="${slider.id}"]`);
   const input = cell.getByRole('slider');
   await expect(input).toHaveAttribute('aria-valuetext', new RegExp(`${slider.unit}$`));
-  const thumb = cell.locator('.group > div').nth(1);
+  const thumb = cell.locator('.s-thumb');
   await expect(thumb).not.toHaveCSS('outline-style', 'solid');
   await input.focus();
   await page.keyboard.press('ArrowRight');

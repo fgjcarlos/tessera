@@ -1,0 +1,31 @@
+/* The look of the page and the navigation while they are edited. Their markup is in PageView.svelte and App.svelte, but
+   only the builder needs these rules, so they come with its chunk and not in the stylesheet of every dashboard (#477). */
+.page-grid.screen.editing {
+  --screen-h: max(320px, calc(100dvh - var(--chrome, 56px) - 260px));
+}
+.page-grid.editing {
+  padding-top: 24px;
+  gap: 44px 32px;
+}
+.board.editing {
+  min-height: 104px;
+  border-radius: 16px;
+  outline: 1px dashed var(--line-strong);
+  outline-offset: 8px;
+}
+.board.editing.empty {
+  display: grid;
+  place-items: center;
+}
+.drop-hint {
+  grid-column: 1 / -1;
+  font-size: 13px;
+  color: var(--faint);
+}
+/* a page link under a dragged widget */
+.drop-target {
+  outline: 2px dashed var(--accent);
+  outline-offset: -2px;
+  background: var(--accent-soft) !important;
+  color: var(--fg) !important;
+}
