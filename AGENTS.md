@@ -15,6 +15,7 @@ npm test             # runtime tests only (node:test, ~2 s)
 npm run build        # build the SPA into dist/
 npm run ws-size      # table of what goes over the WebSocket: `init` bytes (raw/gzip) for the demo, the complete apps and a 6-page dashboard with filled charts (also as one page shown, plus the `page` reply), and idle bytes/s per browser (needs no build; `-- 120` for a longer simulation). The `init` budgets are guarded by test/ws-budget.test.js (part of `npm test`)
 npm run e2e          # Playwright end-to-end tests (needs a prior `npm run build`; Chromium once via `npx playwright install chromium`)
+npm run e2e:fast     # the same with 2 Playwrights at once, each with its own Node-RED (`-- 3` for three, then filters as in e2e). Three on 6 cores and 8 GB were slower per test and two specs failed from the load: run a failed one alone before you look into it
 npm run format       # apply Prettier
 npm run docs:shots # rebuild + retake the docs screenshots (docs/public/img/*.jpg, script and demo flow in docs/shots/; needs Chromium like e2e). Run it when the UI they show changes; not part of check or CI
 npm run docs:gif   # re-record the README animation (.github/assets/builder.gif) and the same story as a video for the docs home (docs/public/video/builder.webm); script in docs/shots/gif.cjs, needs ffmpeg on PATH, ~1 min. Run it when the builder's look changes enough to show in it; not part of check or CI

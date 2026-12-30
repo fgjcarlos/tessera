@@ -72,6 +72,7 @@
     "build": "npm -w ui run build",
     "test": "node --test \"test/**/*.test.js\" \"extensions/report/test/*.test.js\"",
     "e2e": "playwright test -c e2e/playwright.config.js",
+    "e2e:fast": "node e2e/fast.js",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "size": "node ui/scripts/size-budget.mjs",
