@@ -588,7 +588,7 @@ const CMDS = diagramOf([
     x: 0,
     y: 0,
     label: 'Start',
-    cmd: { action: 'pulse', value: true, ms: 40, roles: ['admin'] },
+    cmd: { action: 'pulse', value: true, ms: 40 },
   },
   { id: 'pul2', type: 'command', x: 0, y: 0, label: 'Off pulse', cmd: { action: 'pulse', value: false, ms: 40 } },
   { id: 'go1', type: 'command', x: 0, y: 0, label: 'Go', cmd: { action: 'goto', page: 'overview' } },
@@ -763,15 +763,11 @@ test('command goto and rejections: no output (goto is browser-only; unknown item
   n.emit('close');
 });
 
-test('command: an invalid diagram has no commands; roles in cmd are ignored (reserved for #84)', () => {
+test('command: an invalid diagram has no commands', () => {
   const n = syn(diagramOf([{ id: 'a', type: 'text', x: 0, y: 0, text: 'x'.repeat(201) }]));
   command(n, { item: 'a' });
   assert.deepEqual(n.sent, []);
-  const m = syn(CMDS);
-  command(m, { item: 'pul1' }); // has roles: ['admin'] and the sender has none
-  assert.equal(m.sent.length, 1);
   n.emit('close');
-  m.emit('close');
 });
 
 test('command over the WebSocket: init carries the props and state, an event produces the output for that client', async () => {

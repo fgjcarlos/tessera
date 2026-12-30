@@ -51,6 +51,7 @@ module.exports = function (RED) {
   const { hub, defineWidget, num, pick } = tessera(RED);
 
   defineWidget('tessera-dropdown', {
+    roles: true, // #478
     props: (c) => ({
       label: c.label || 'Select',
       icon: c.uiIcon || '',
@@ -120,6 +121,7 @@ module.exports = function (RED) {
   }
 
   defineWidget('tessera-input', {
+    roles: true, // #478
     props: (c) => ({
       label: c.label || 'Input',
       icon: c.uiIcon || '',
@@ -157,6 +159,7 @@ module.exports = function (RED) {
   // limits again. Datetime values are stored as ISO (UTC) so every browser
   // shows them in its local time.
   defineWidget('tessera-datetime', {
+    roles: true, // #478
     props: (c) => ({
       label: c.label || 'Date',
       icon: c.uiIcon || '',
@@ -203,6 +206,7 @@ module.exports = function (RED) {
     if (value !== w.state.value) w.setState({ value: Object.keys(value).length ? value : null });
   };
   defineWidget('tessera-form', {
+    roles: true, // #478
     props: (c) => ({
       label: c.label || 'Form',
       icon: c.uiIcon || '',

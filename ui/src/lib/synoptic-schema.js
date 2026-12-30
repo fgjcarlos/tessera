@@ -103,7 +103,17 @@ function cleanBinding(b, at, tags) {
   return out;
 }
 
-// DESIGN.md §4. `roles` is reserved for #84 and ignored here, so it is kept only when it looks like a list of names.
+// Who may send a command (#478): a list of names, or the text with commas. Never refused nor ignored when it is wrong: what
+// is not a name goes, and roles that name nobody stay as [''], which is for nobody.
+function cleanRoles(v) {
+  if (v === undefined || v === null || v === '' || (Array.isArray(v) && !v.length)) return undefined;
+  const list = Array.isArray(v) ? v : typeof v === 'string' ? v.split(',') : [];
+  const names = list.filter((r) => typeof r === 'string' && r.length <= 50).map((r) => r.trim());
+  const out = [...new Set(names.filter(Boolean))].slice(0, 16);
+  return out.length ? out : [''];
+}
+
+// DESIGN.md §4.
 function cleanCmd(c, at, tags) {
   if (!isObj(c)) fail(`${at} must be an object`);
   const out = { action: oneOf(c.action, ACTIONS, `${at}.action`) };
@@ -112,8 +122,8 @@ function cleanCmd(c, at, tags) {
     tags.add(out.tag);
   }
   if (c.confirm !== undefined) out.confirm = str(c.confirm, `${at}.confirm`);
-  if (Array.isArray(c.roles) && c.roles.length <= 16 && c.roles.every((r) => typeof r === 'string' && r.length <= 50))
-    out.roles = [...c.roles];
+  const roles = cleanRoles(c.roles);
+  if (roles) out.roles = roles;
   if (out.action === 'toggle' && !out.tag) fail(`${at}.tag is required for toggle`);
   if (out.action === 'goto') out.page = str(c.page, `${at}.page`).trim() || fail(`${at}.page must not be empty`);
   if (out.action === 'set') {

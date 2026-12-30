@@ -401,6 +401,7 @@ function init(RED) {
       const hidden = view ? new Set(hub.hiddenPages(view)) : null;
       // #235: the build the browser must be running. Only once the dashboard routes exist (a reload while Node-RED boots would land on a 404).
       const entry = mounted.size ? readEntry() : undefined;
+      const locks = view && hub.locksOf(view, dash, hidden);
       return {
         t: 'init',
         app: hub.owned.get(dash)?.app ?? hub.app,
@@ -419,7 +420,20 @@ function init(RED) {
         hb: hub.hb,
         ...(entry && { server: { entry } }),
         ...(paged && { page: pageId }),
+        ...(locks && { locks }),
       };
+    },
+    // #478: what the user of this browser may not send, on every page it sees: { [widget id]: the roles it needs, or
+    // { [part]: roles } }. An empty list: nobody may. undefined: it may send everything. Never the roles of anybody else.
+    locksOf(ws, dash = hub.dashOfClient(ws), hidden = new Set(hub.hiddenPages(ws))) {
+      const out = {};
+      for (const w of hub.widgets.values()) {
+        if (!w.locks || hub.dashOfWidget(w) !== dash || hidden.has(w.def.page)) continue;
+        if (!ws.paged && w.instance && w.instance !== hub.pickedBy(ws, w.config.page)) continue; // see snapshot
+        const locks = w.locks(ws.user);
+        if (locks) out[!ws.paged && w.instance ? w.node.id : w.def.id] = locks;
+      }
+      return Object.keys(out).length ? out : undefined;
     },
     // #461: a socket without `page` is the builder, which edits the page as the node has it: a page with instances is
     // there once, with the ids of its nodes and the values of one instance: the first, or the one it asked for (`pick`).
@@ -553,7 +567,7 @@ function init(RED) {
             ws.page = hub.pageOf('', dash, ws);
           hub.screens.moved(clientId, ws); // #454: also when the page has another path now
           const page = ws.paged ? ws.page : undefined;
-          const key = JSON.stringify([dash, page, hub.hiddenPages(ws), [...(ws.picked ?? [])]]);
+          const key = JSON.stringify([dash, page, hub.hiddenPages(ws), [...(ws.picked ?? [])], hub.locksOf(ws, dash)]);
           if (!sent.has(key)) sent.set(key, JSON.stringify(hub.snapshot(page, dash, ws)));
           ws.send(sent.get(key));
           hub.greet(clientId);
@@ -1516,9 +1530,18 @@ function init(RED) {
             w.emit({ widget: node.id, what: w.def.type, count, ts: Date.now() }, clientId);
             return;
           }
+          if (w.roles && !access.canSee(hub.clients.get(clientId)?.user, w.roles)) return; // the browser says why
           if (spec.event) spec.event(ev, value, w, clientId);
         };
       }
+      // #478: who may send. `spec.roles`: the node's `roles` are for the whole widget; `spec.locks(w, lacks)` answers part
+      // by part, and its `event` checks. `lacks(roles)`: the ones the user needs, or undefined when it may.
+      if (spec.roles) w.roles = access.pageRoles(config.roles);
+      if (spec.roles || spec.locks)
+        w.locks = (user) => {
+          const lacks = (roles) => (access.canSee(user, roles) ? undefined : roles);
+          return spec.locks ? spec.locks(w, lacks) : lacks(w.roles);
+        };
 
       let names = []; // the tags the widget follows
       if (spec.input && typeof spec.tags === 'function') {

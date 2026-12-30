@@ -24,6 +24,7 @@ module.exports = function (RED) {
   const { hub, defineWidget, num, toBool, reading } = tessera(RED);
 
   defineWidget('tessera-button', {
+    roles: true, // #478
     props: (c) => ({
       label: c.label || (c.uiIcon || c.uiIconRight ? '' : 'Button'),
       variant: c.variant || 'solid',
@@ -45,6 +46,7 @@ module.exports = function (RED) {
   });
 
   defineWidget('tessera-switch', {
+    roles: true, // #478
     props: (c) => ({
       label: c.label || 'Switch',
       description: c.description || '',
@@ -65,6 +67,7 @@ module.exports = function (RED) {
   });
 
   defineWidget('tessera-slider', {
+    roles: true, // #478
     props: (c) => ({
       label: c.label || 'Slider',
       min: num(c.min, 0),
@@ -90,6 +93,7 @@ module.exports = function (RED) {
   });
 
   defineWidget('tessera-segmented', {
+    roles: true, // #478
     props: (c) => ({
       label: c.label || '',
       icon: c.uiIcon || '',
@@ -120,6 +124,7 @@ module.exports = function (RED) {
   });
 
   defineWidget('tessera-color', {
+    roles: true, // #478
     props: (c) => ({
       label: c.label || 'Color',
       icon: c.uiIcon || '',
