@@ -79,6 +79,7 @@ With **Several options at once** the list has a box per option and stays open. T
 | `options` | array | | `{ label, value }` items; in the editor each value has a type: text, number or boolean |
 | `multiple` | boolean | `false` | Several options at once: `msg.payload` is an array, in and out |
 | `disabled` | boolean | `false` | Set with `msg.ui` to lock the selection. An open list with several closes, and what was ticked is not sent |
+| `roles` | string | | Node setting, not `msg.ui`: who may choose, comma-separated. Empty = anyone who sees the page ([roles on controls](/tessera/guides/users-and-roles/#roles-on-controls-and-commands)) |
 
 Lists with more than 8 options show a search box (matches labels and values, all words).
 

@@ -44,6 +44,7 @@ It fills the height of the tile. Enter starts a new line, so the text is sent wh
 | `patternMessage` | string | `Invalid format` | Error shown when the pattern doesn't match |
 | `sendOn` | `enter` · `change` | `enter` | Send on Enter (Ctrl+Enter in a long text) or leaving the field, or while typing (after a 0.5 s pause) |
 | `disabled` | boolean | `false` | Set with `msg.ui` to lock the field |
+| `roles` | string | | Node setting, not `msg.ui`: who may type and send, comma-separated. Empty = anyone who sees the page ([roles on controls](/tessera/guides/users-and-roles/#roles-on-controls-and-commands)) |
 
 Press **Escape** to discard what you typed and go back to the current value.
 

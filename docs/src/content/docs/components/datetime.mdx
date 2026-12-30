@@ -34,6 +34,7 @@ A field to pick a **date**, a **time**, **both**, or a **date range**. It uses t
 | `min`, `max` | string | | Limits: `YYYY-MM-DD` (whole days, also for date and time) or `HH:MM` for a time |
 | `required` | boolean | `false` | Can't be emptied (no clear button) |
 | `disabled` | boolean | `false` | Set with `msg.ui` to lock the field |
+| `roles` | string | | Node setting, not `msg.ui`: who may pick, comma-separated. Empty = anyone who sees the page ([roles on controls](/tessera/guides/users-and-roles/#roles-on-controls-and-commands)) |
 
 A range is sent once both dates are set, and the end can't be before the start.
 

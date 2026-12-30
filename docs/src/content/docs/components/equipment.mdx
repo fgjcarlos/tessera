@@ -96,6 +96,7 @@ The `culture-tank` template is the fish culture tank, with dissolved oxygen as t
 | `limits` | object | `{}` | Per-signal overrides of a **template's** limits: `{ "Level": { "lo": 25, "hi": null, "band": [40, 80] } }`. A number sets, `null` switches a limit off, `min` and `max` need numbers. Ignored when the node has its own `signals` |
 | `theme` | string | `classic` | `classic` (the Tessera look) or `isa101`. Nodes saved before the option are `classic` |
 | `topic` | string | | Sent as `msg.topic` by the commands (default: the command signal's tag) |
+| `roles` | string | | Node setting, not `msg.ui`: who may use **Start** and **Stop**, comma-separated. Empty = anyone who sees the page ([roles on controls](/tessera/guides/users-and-roles/#roles-on-controls-and-commands)) |
 | `source` | node id | none | A [`tessera-alarm-rules`](/tessera/guides/alarm-rules/) node (**Alarm source** in the editor): the card shows the first-out mark, the shelved mark and the escalation level of the alarms on its tags. See [Alarm source](#alarm-source) |
 
 There is no single `tag` property. Size: 3×2 by default. `msg.ui` changes any property.
@@ -167,7 +168,9 @@ Nothing changes without a source, and a card shows only the alarms of its own ta
 
 ## Commands
 
-Only equipment with a signal whose `role` is `command` (`Run` in a pump, motor, compressor, conveyor, agitator, blower or feeder) has them. The faceplate shows **Start** and **Stop**; each asks for confirmation. The browser sends only the action: the runtime takes the tag from its own config. Confirmation is convenience, not security (Tessera has no users yet). Nothing is written to a device: wire the output to the driver node you trust. A tank, a heat exchanger, a silo and a valve have no command, and a command the runtime does not accept (no command signal, an action other than `start` or `stop`) emits nothing and logs a warning on the node.
+Only equipment with a signal whose `role` is `command` (`Run` in a pump, motor, compressor, conveyor, agitator, blower or feeder) has them. The faceplate shows **Start** and **Stop**; each asks for confirmation. The browser sends only the action: the runtime takes the tag from its own config. Confirmation is convenience, not security: to limit who may use them, set **Roles** (below). Nothing is written to a device: wire the output to the driver node you trust. A tank, a heat exchanger, a silo and a valve have no command, and a command the runtime does not accept (no command signal, an action other than `start` or `stop`) emits nothing and logs a warning on the node.
+
+With **Roles** (`roles`), the card and its faceplate open for everyone on the page, but a user without one of them sees which role is needed instead of **Start** and **Stop**, and the server refuses the command ([roles on controls](/tessera/guides/users-and-roles/#roles-on-controls-and-commands)). It is not a safety function: interlocks stay in the PLC.
 
 ## Input
 

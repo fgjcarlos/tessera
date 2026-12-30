@@ -172,7 +172,11 @@ A `symbol` or `command` item with a `cmd` is clickable (a symbol with bound tags
 | `pulse` | `cmd.value` (default `true`), then its opposite after `cmd.ms` (default 500, up to 10 000) | Two messages; if Node-RED stops between them the first one stays |
 | `goto` | Nothing: opens the page in `cmd.page` | Browser only |
 
-`cmd.confirm` (text up to 200 characters) asks for confirmation before sending. It is convenience, not security: Tessera has no users yet and `cmd.roles` is reserved. Nothing is written to a device: wire the output to the driver node you trust.
+`cmd.confirm` (text up to 200 characters) asks for confirmation before sending. It is convenience, not security.
+
+`cmd.roles` (a list of up to 16 role names, such as `["supervisor"]`; **Roles** of the command in the editor) says who may send the command: a user needs one of them. Without it, anyone who sees the page may; a list that names no role (`[""]`) locks the command for everyone. A locked command is dimmed and says which role it needs when clicked, and the server refuses it ([roles on controls](/tessera/guides/users-and-roles/#roles-on-controls-and-commands)). A `goto` does not use it. It is not a safety function: interlocks stay in the PLC.
+
+Nothing is written to a device: wire the output to the driver node you trust.
 
 ### Imported SVG
 

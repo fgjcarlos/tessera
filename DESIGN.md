@@ -73,6 +73,11 @@ Servidor → cliente
   mensajes se traducen igual (`hub.framed`). Para ver otra envía el mensaje `page` de siempre con su dirección
   (`tank/tank-2`) y recibe la respuesta `page` de siempre, con los ids de los nodos y una clave aditiva, `props`
   (`hub.pick`); el servidor recuerda la elección de ese socket. En el runtime, el id de un widget es `w.def.id`, no `w.node.id`.
+- `locks` (en `init`, #478): lo que **este** navegador no puede usar, por id de widget:
+  `{ "btn1": ["supervisor"], "eq1": { "command": ["supervisor"] }, "syn1": { "pump": ["supervisor"], "img/part": [] } }`.
+  Una lista bloquea el widget entero; un objeto, por partes (id de un elemento del sinóptico, `<imagen>/<elemento>`, o
+  `command` para Start/Stop de una tarjeta de equipo). La lista son los roles que lo desbloquean; `[]`, nadie. Si no le
+  falta ninguno no hay clave `locks`. Es solo para dibujar: el servidor comprueba cada `event`.
 - `server.entry` (en `init`, #235): la identidad del build que sirve el runtime, el JS de entrada de `dist/index.html`
   (`assets/index-<hash>.js`; el hash cambia con cualquier cambio de JS). Es de nivel superior, no va dentro de `app`
   (que es configuración del dashboard), y solo se envía cuando las rutas del dashboard ya están montadas y existe
@@ -255,8 +260,16 @@ Sin autenticación delante del dashboard nada cambia: `init`, `state` y las sali
   `seesWidget` en `reaches`/`send`/`deliverStat`, los dos en `event` y en la ruta del sinóptico; la clave del `init`
   por socket es dashboard + páginas ocultas). Un cambio de roles al desplegar vuelve a enviar `init` y saca a los clientes de la página. Páginas sin roles: igual
   para todos.
-- **Fuera de alcance.** Roles por widget; `cmd.roles` de un mando del sinóptico (§4: sigue reservado); la ruta
-  `history`, `media` y `symbols`, abiertas como el dashboard (se protegen con `httpNodeAuth`).
+- **Roles por mando (#478).** `roles` (texto separado por comas, `''` por defecto) en los 9 controles (button, switch,
+  slider, segmented, dropdown, input, datetime, color, form) y en `tessera-equipment` (Start/Stop); en el sinóptico,
+  `cmd.roles` de cada mando (lista de nombres; `['']` = definido sin nombrar a nadie = nadie). Es configuración del
+  nodo, no una prop: `msg.ui` no la cambia. Vacío = cualquiera que vea la página; falla cerrado como las páginas, y los
+  roles de página van antes. El servidor lo comprueba en cada `event`: sin rol no hay salida ni cambio de estado, y no
+  va al registro de auditoría (el sinóptico y la tarjeta de equipo avisan en el log del nodo). El navegador recibe en
+  `init` solo lo que **él** no puede usar, en `locks` (§Protocolo WS), nunca los roles de otros. `goto` es navegación
+  (no llega al servidor): sus `roles` no se usan. No es una función de seguridad: los enclavamientos siguen en el PLC.
+- **Fuera de alcance.** Roles en widgets de plantilla y de extensión, respuestas de notificación y reconocimiento de
+  alarmas; la ruta `history`, `media` y `symbols`, abiertas como el dashboard (se protegen con `httpNodeAuth`).
 
 ## Fases
 
@@ -458,9 +471,9 @@ el navegador desde el id, así que renombrar el path no rompe el enlace). Es una
 nada al flujo y no abre la ficha ni envía el mando. Si la página no está en `init` (borrada o sin desplegar) el elemento no es
 clicable (sin rol, foco ni cursor) y el editor avisa; no cae al comportamiento de `auto`. Nombre accesible: «Go to <título>».
 
-`cmd.confirm` (texto ≤ 200) pide confirmación en el navegador antes de enviar: es UX, no seguridad. **Usuarios (#84)**:
-`cmd.roles` queda reservado y se ignora (#84 filtra por página, ver «Usuarios y roles»: el sinóptico de una página con
-roles no llega a quien no la ve, ni su ruta `synoptic/<id>.json` ni sus eventos); los roles por mando son un seguimiento.
+`cmd.confirm` (texto ≤ 200) pide confirmación en el navegador antes de enviar: es UX, no seguridad. **Usuarios (#84, #478)**:
+#84 filtra por página (ver «Usuarios y roles»: el sinóptico de una página con roles no llega a quien no la ve, ni su
+ruta `synoptic/<id>.json` ni sus eventos) y `cmd.roles` limita quién puede enviar cada mando.
 
 ### 5. Almacenamiento
 
