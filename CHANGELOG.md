@@ -23,11 +23,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   - Empty means everyone who sees the page, as before. With a **Source**, the roles of the rules node and of the list both apply. An acknowledge from the flow is not checked.
   - `init.locks` has `{ ack: [roles] }` for such a list, and `catalog.json` has `ackRoles` (additive, schema 1).
 
-- **Controls that wait for the equipment** (#479). The switch, slider, segmented control, dropdown and input have **Wait for the value**: seconds to wait for the real value after an order. Off by default. See [Wait for the equipment](https://fgjcarlos.github.io/tessera/guides/command-feedback/).
+- **Orders that wait for the equipment** (#479). The switch, slider, segmented control, dropdown and input have **Wait for the value**: seconds to wait for the real value after an order. Off by default. See [Wait for the equipment](https://fgjcarlos.github.io/tessera/guides/command-feedback/).
   - While it waits, every browser shows the order on its way, not as done. If the value does not come, the control goes back to the real one and says that the equipment did not answer.
   - The flow gets a message on a second output, which the node has only with this option. The output that writes to the PLC never carries it.
   - The control's tag confirms, or a **State tag**, or a `msg.payload`. A number is equal within half a step, or within your **Tolerance**.
-  - New node properties `waitFor`, `stateTag`, `tolerance` and `outputs`, in `catalog.json` too (additive, schema 1), and `order` in the `state` of a control that waits.
+  - **Start** and **Stop** of an equipment card wait for its run signal, and a command of a synoptic for its tag or its own **State tag** (`cmd.stateTag`, with `cmd.tolerance` for a number).
+  - A new example, *Wait for the equipment*, with a simulated PLC that sometimes does not answer.
+  - New node properties `waitFor`, `stateTag`, `tolerance` and `outputs`, in `catalog.json` too (additive, schema 1), and `order` or `orders` in the `state` of a widget that waits.
 
 ### Changed
 
