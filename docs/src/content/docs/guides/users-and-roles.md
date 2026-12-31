@@ -77,7 +77,7 @@ This is not a safety function. It decides who may use the dashboard's controls; 
 
 The example **Command roles** (*Import → Examples → 04 HMI*, [see it](/tessera/guides/examples/#command-roles)) has a pump and a setpoint with different roles.
 
-Table [editing](/tessera/components/table/#editing-cells) and row actions, [uploads](/tessera/components/file-input/) and [alarm shelving](/tessera/guides/alarm-rules/#shelving) have their own roles settings.
+Table [editing](/tessera/components/table/#editing-cells) and row actions, [uploads](/tessera/components/file-input/), [alarm acknowledgement](/tessera/guides/alarm-rules/#ack-roles) and [alarm shelving](/tessera/guides/alarm-rules/#shelving) have their own roles settings.
 
 ## What the flow gets
 
@@ -196,5 +196,5 @@ tessera: {
 - **Fail closed.** No user, no page with roles and no control with roles. An identity error refuses the connection, never opens it.
 - **Server side.** The filtering is on the server for `init`, every update, every event and the diagram route, and the role of a control or command is checked there on every event. The dashboard in the browser only shows what it was sent.
 - **Trust proxy headers only behind the proxy** (see recipe 2).
-- **Not covered.** Page roles guard pages and what is on them. The tag history endpoint (`/<path>/history`), the media library, the symbol packs and the app itself (title, theme, the page list of pages without roles) are as open as the dashboard: protect those with `httpNodeAuth` or the proxy. [Template](/tessera/components/template/) widgets, widgets from extension packages, notification answers and alarm acknowledgement have no roles of their own: put them on a page with roles.
+- **Not covered.** Page roles guard pages and what is on them. The tag history endpoint (`/<path>/history`), the media library, the symbol packs and the app itself (title, theme, the page list of pages without roles) are as open as the dashboard: protect those with `httpNodeAuth` or the proxy. [Template](/tessera/components/template/) widgets, widgets from extension packages and notification answers have no roles of their own: put them on a page with roles.
 - **The builder shows what you can see.** The visual builder (`?edit`) is a view of the dashboard as the **logged-in dashboard user** sees it: a page whose roles that user lacks is not in it. Editing pages from the Node-RED editor is not affected, and a copy of a page made in the builder keeps its roles. Access to the editor itself is Node-RED's `adminAuth`, a separate setting.

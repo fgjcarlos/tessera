@@ -460,3 +460,26 @@ test('roles (#478): config only, on the controls and the equipment card, with a 
     assert.match(template, /id="node-input-roles" placeholder="empty: anyone who sees the page"/, w.type);
   }
 });
+
+// #480: who may acknowledge alarms, set on the alarm rules node and on the alarm list.
+test('ackRoles (#480): config only, on the alarm list and the rules node, with a dialog row', async () => {
+  const { buildCatalog, editorHtml } = await load();
+  const c = await buildCatalog();
+  const html = editorHtml(JSON.parse(read('package.json')));
+  const list = c.widgets.find((w) => w.type === 'alarms');
+  assert.deepEqual(list.config.ackRoles, { default: '' });
+  assert.equal('ackRoles' in list.props, false, 'never a prop');
+  const f = list.fields.find((f) => f.prop === 'ackRoles');
+  assert.deepEqual([f.config, f.type, f.label, f.configOnly], ['ackRoles', 'text', 'Ack roles', true]);
+  assert.match(list.messages.input, /`ackRoles`/);
+  assert.deepEqual(c.alarmRules.config.ackRoles, { default: '' });
+  assert.match(c.alarmRules.binding, /`ackRoles`/);
+  assert.doesNotMatch(c.alarmRules.messages.output, /user is null \(who acknowledged/);
+  for (const [node, hint] of [
+    ['tessera-alarms', 'empty: anyone who sees the page'],
+    ['tessera-alarm-rules', "empty: anyone who sees the list's page"],
+  ]) {
+    const template = html.split(`data-template-name="${node}">`)[1].split('</script>')[0];
+    assert.ok(template.includes(`id="node-input-ackRoles" placeholder="${hint}"`), node);
+  }
+});

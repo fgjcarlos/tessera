@@ -764,5 +764,6 @@
   "last hours, when the message has no period": "últimas horas, si el mensaje no trae periodo",
   "It records the alarms of the <b>Source</b> from the deploy on. Send it a message to get the figures.": "Registra las alarmas del <b>Origen</b> desde que se despliega. Envíale un mensaje para obtener las cifras.",
   "Commands with roles in this diagram: {n}. Only a user with one of the roles of a command can send it.": "Órdenes con roles en este diagrama: {n}. Solo un usuario con uno de los roles de una orden puede enviarla.",
-  "Nothing to do if you set them on purpose. Tessera did not check them before version 0.20: look at the Roles of each command in the synoptic editor.": "Nada que hacer si los pusiste a propósito. Tessera no los comprobaba antes de la versión 0.20: revisa los Roles de cada orden en el editor de sinópticos."
+  "Nothing to do if you set them on purpose. Tessera did not check them before version 0.20: look at the Roles of each command in the synoptic editor.": "Nada que hacer si los pusiste a propósito. Tessera no los comprobaba antes de la versión 0.20: revisa los Roles de cada orden en el editor de sinópticos.",
+  "Ack roles": "Roles que pueden reconocer"
 }

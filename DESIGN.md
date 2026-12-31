@@ -76,7 +76,7 @@ Servidor → cliente
 - `locks` (en `init`, #478): lo que **este** navegador no puede usar, por id de widget:
   `{ "btn1": ["supervisor"], "eq1": { "command": ["supervisor"] }, "syn1": { "pump": ["supervisor"], "img/part": [] } }`.
   Una lista bloquea el widget entero; un objeto, por partes (id de un elemento del sinóptico, `<imagen>/<elemento>`, o
-  `command` para Start/Stop de una tarjeta de equipo). La lista son los roles que lo desbloquean; `[]`, nadie. Si no le
+  `command` para Start/Stop de una tarjeta de equipo; una lista de alarmas usa `{ ack: [roles] }` para Ack y Ack all, #480). La lista son los roles que lo desbloquean; `[]`, nadie. Si no le
   falta ninguno no hay clave `locks`. Es solo para dibujar: el servidor comprueba cada `event`.
 - `server.entry` (en `init`, #235): la identidad del build que sirve el runtime, el JS de entrada de `dist/index.html`
   (`assets/index-<hash>.js`; el hash cambia con cualquier cambio de JS). Es de nivel superior, no va dentro de `app`

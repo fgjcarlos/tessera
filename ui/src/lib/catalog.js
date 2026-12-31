@@ -888,7 +888,7 @@ export const CATALOG = {
     outputs: 1,
     messages: {
       input:
-        "{ id, severity: critical|major|minor|info, text, time? } raises or updates an alarm (or an array of them); { id, active: false } clears it; { id, ack: true } acknowledges it; msg.reset = true empties the list. With config `source` set to the id of a tessera-alarm-rules node the list shows that node's alarms and every message from the flow is ignored; the list then shows shelved alarms as such (reason, until, who), offers Shelve / Unshelve and shows the escalation level of an alarm that escalated (`level`, see the rules node's `escalation`) and marks the first-out alarm of a group (`firstOut`, see the rules node's `firstOut`). Config `prefix` (with a `source`): only the alarms whose rule has a tag under it ('RAS1/T101' takes RAS1/T101/Level; '~/' is the machine of a page with instances); the list shows, counts, exports, acknowledges (also Ack all) and shelves only those",
+        "{ id, severity: critical|major|minor|info, text, time? } raises or updates an alarm (or an array of them); { id, active: false } clears it; { id, ack: true } acknowledges it; msg.reset = true empties the list. With config `source` set to the id of a tessera-alarm-rules node the list shows that node's alarms and every message from the flow is ignored; the list then shows shelved alarms as such (reason, until, who), offers Shelve / Unshelve and shows the escalation level of an alarm that escalated (`level`, see the rules node's `escalation`) and marks the first-out alarm of a group (`firstOut`, see the rules node's `firstOut`). Config `prefix` (with a `source`): only the alarms whose rule has a tag under it ('RAS1/T101' takes RAS1/T101/Level; '~/' is the machine of a page with instances); the list shows, counts, exports, acknowledges (also Ack all) and shelves only those. Config `ackRoles` (comma-separated, default '' = anyone who sees the page): the roles that can use Ack and Ack all, checked by the server; with a `source` the rules node's `ackRoles` apply too; an acknowledge from the flow is not checked",
 
       output:
         'each alarm acknowledged in the dashboard: { id, severity, text, time, ack, ackTime, ackUser, cleared, clearTime } (ackUser: the dashboard user, null without a login; with a `source` the rules node sends the acknowledge instead, as state "acknowledged", and the list sends none; likewise a shelve and an unshelve, which a bound list sends to the rules node as the browser events `shelve` { id, minutes, reason } and `unshelve` id, and the node sends as states "shelved" and "unshelved"); on export (the CSV download button): { widget, what: "alarms", count, ts }',
@@ -1229,6 +1229,14 @@ export const FIELDS = {
     },
     { key: 'blink', label: 'Blink unacknowledged critical alarms', type: 'toggle', group: 'Appearance' },
     { key: 'ackable', label: 'Acknowledge from the dashboard', type: 'toggle', group: 'Behaviour' },
+    {
+      key: 'ackRoles',
+      label: 'Ack roles',
+      type: 'text',
+      group: 'Behaviour',
+      config: true,
+      placeholder: 'anyone',
+    },
     { key: 'exportable', label: 'Allow CSV export', type: 'toggle', group: 'Behaviour' },
     {
       key: 'maxHistory',

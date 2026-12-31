@@ -1322,4 +1322,5 @@ export default {
   'Hidden now': 'Oculta agora',
   'Starts hidden': 'Começa oculta',
   Roles: 'Papéis',
+  'Ack roles': 'Papéis que podem reconhecer',
 };

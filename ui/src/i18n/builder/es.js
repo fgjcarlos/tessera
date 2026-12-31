@@ -1328,4 +1328,5 @@ export default {
   'Hidden now': 'Oculta ahora',
   'Starts hidden': 'Empieza oculta',
   Roles: 'Roles',
+  'Ack roles': 'Roles que pueden reconocer',
 };

@@ -1,10 +1,11 @@
 <script>
   import { untrack } from 'svelte';
-  import { emit } from '../lib/store.svelte.js';
+  import { emit, ui } from '../lib/store.svelte.js';
   import { SEVERITIES, severity, sortAlarms, counts, alarmTime, duration } from '../lib/alarms.js';
   import Icon from '../lib/Icon.svelte';
   import CsvButton from '../lib/CsvButton.svelte';
   import { t } from '../lib/i18n.js';
+  import { needs } from '../lib/lock.js';
   import { msg } from '../lib/i18n-msg.js';
 
   let { w } = $props();
@@ -43,7 +44,8 @@
   });
   const showHistory = $derived(p.maxHistory !== 0);
 
-  const ack = (id) => p.ackable !== false && !p.disabled && emit(w.id, 'ack', id);
+  const lock = $derived(ui.locks[w.id]?.ack); // #480: the roles this user lacks to acknowledge
+  const ack = (id) => p.ackable !== false && !p.disabled && !lock && emit(w.id, 'ack', id);
 
   // #292: shelving needs a list bound to a rules node (it sends `shelve`: the durations its node allows) and, like Ack, not read-only. The browser
   // does not know the user's roles: the server decides, and the form says who may.
@@ -140,8 +142,15 @@
           <Icon name={by === 'severity' ? 'arrow-down-wide-narrow' : 'clock-arrow-down'} size={15} />
         </button>
       {/if}
+      {#if lock && p.ackable !== false && tab === 'active' && unacked}
+        <span class="badge lock" title={needs(lock)}>
+          <Icon name="lock" size={12} />
+          <span class="truncate" aria-hidden="true">{lock.join(', ') || needs(lock)}</span>
+          <span class="sr-only">{t('Ack')}: {needs(lock)}</span>
+        </span>
+      {/if}
       {#if p.ackable !== false && tab === 'active' && unacked > 1}
-        <button class="ack all" onclick={() => ack('*')} disabled={p.disabled}>
+        <button class="ack all" onclick={() => ack('*')} disabled={p.disabled || !!lock}>
           <Icon name="check-check" size={14} />{t('Ack all')}
         </button>
       {/if}
@@ -241,7 +250,7 @@
                 <button
                   class="ack"
                   onclick={() => ack(a.id)}
-                  disabled={p.disabled}
+                  disabled={p.disabled || !!lock}
                   aria-label="{t('Acknowledge')} {a.text}"
                 >
                   {t('Ack')}
@@ -575,6 +584,10 @@
     border-color: color-mix(in srgb, var(--accent) 55%, transparent);
     background: color-mix(in srgb, var(--accent) 12%, transparent);
     color: var(--accent);
+  }
+  .badge.lock {
+    flex-shrink: 1;
+    min-width: 0;
   }
   .badge.done {
     border-color: transparent;

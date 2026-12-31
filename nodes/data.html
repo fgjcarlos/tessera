@@ -331,6 +331,7 @@
       sort: { value: 'severity' },
       blink: { value: true },
       ackable: { value: true },
+      ackRoles: { value: '' },
       exportable: { value: true },
       emptyText: { value: '' },
       uiIcon: { value: '' },
@@ -368,6 +369,7 @@
       topic: { value: '' },
       persist: { value: '' },
       shelveRoles: { value: '' },
+      ackRoles: { value: '' },
       shelveMax: { value: '8' },
       escalateP1: { value: '', validate: function (v) { return !escalationProblem(v); } },
       escalateP2: { value: '', validate: function (v) { return !escalationProblem(v); } },
@@ -931,6 +933,7 @@
   <div class="form-row"><label for="node-input-sort">Sort by</label><select id="node-input-sort" style="width:180px"><option value="severity">severity, then time</option><option value="time">time (newest first)</option></select></div>
   <div class="form-row"><label for="node-input-maxHistory">History</label><input type="number" id="node-input-maxHistory" style="width:90px" min="0" max="1000"> <span style="opacity:.7">cleared alarms kept, and as many shelve/escalation entries (0: no history)</span></div>
   <div class="form-row"><label>&nbsp;</label><label for="node-input-ackable" style="width:auto"><input type="checkbox" id="node-input-ackable" style="width:auto"> Acknowledge from the dashboard</label></div>
+  <div class="form-row"><label for="node-input-ackRoles">Ack roles</label><input type="text" id="node-input-ackRoles" placeholder="empty: anyone who sees the page"></div>
   <div class="form-row"><label>&nbsp;</label><label for="node-input-blink" style="width:auto"><input type="checkbox" id="node-input-blink" style="width:auto"> Blink unacknowledged critical alarms</label></div>
   <div class="form-row"><label>&nbsp;</label><label for="node-input-exportable" style="width:auto"><input type="checkbox" id="node-input-exportable" style="width:auto"> Allow CSV export</label></div>
   <div class="form-row"><label for="node-input-emptyText">Empty text</label><input type="text" id="node-input-emptyText" placeholder="No active alarms"></div>
@@ -969,6 +972,10 @@
   go to the rules node, which updates every list bound to it and sends the acknowledge from its own output, and <b>messages
   from the flow (<code>payload</code>, <code>reset</code>) are ignored</b>. With none (the default) the flow feeds the list as described above.
   Several lists can share one source.</p>
+  <p>With <b>Ack roles</b> (comma-separated), only a user with one of these roles can use <b>Ack</b> and <b>Ack all</b>; the others see
+  the buttons locked, with the role they need. Empty: anyone who sees the page. Roles that name no role (e.g. <code>, ,</code>) mean nobody.
+  The server checks it. With a <b>Source</b>, the <b>Ack roles</b> of the rules node and those of the list both apply: a user needs one of
+  each that is set. An acknowledge from the flow is not checked. It needs users: see the guide <i>Users and roles</i>.</p>
   <p><b>Only those of</b> is a tag prefix: with <code>RAS1/T101</code> the list shows, counts, exports, acknowledges (<b>Ack all</b> too) and shelves only the
   alarms whose rule has a tag under it, such as <code>RAS1/T101/Level</code>. On a page with instances <code>~/</code> is the machine of the page. Empty: every alarm of the source.</p>
   <p>An alarm that clears before anyone acknowledges it stays in the list, marked <i>Cleared</i>, until it is acknowledged;
@@ -989,6 +996,7 @@
   <div class="form-row"><label for="node-input-topic">Topic</label><input type="text" id="node-input-topic" placeholder="the tag name"></div>
   <div class="form-row"><label for="node-input-persist">Keep alarms after restart</label><select id="node-input-persist" style="width:180px"><option value="">Default (dashboard)</option><option value="yes">Keep</option><option value="no">Don't keep</option></select></div>
   <div class="form-row"><label for="node-input-shelveRoles">Shelve roles</label><input type="text" id="node-input-shelveRoles" placeholder="empty: anyone who sees the list's page"></div>
+  <div class="form-row"><label for="node-input-ackRoles">Ack roles</label><input type="text" id="node-input-ackRoles" placeholder="empty: anyone who sees the list's page"></div>
   <div class="form-row"><label for="node-input-shelveMax">Max shelve</label><input type="number" id="node-input-shelveMax" style="width:90px" min="0" step="0.25"> <span style="opacity:.7">hours (the list offers 15 min, 1 h, 4 h and 8 h up to this)</span></div>
   <div class="form-row"><label>Escalate after</label><span style="opacity:.7">minutes without acknowledgement, per priority</span></div>
   <div class="form-row"><label for="node-input-escalateP1" style="padding-left:20px">1 Critical</label><input type="text" id="node-input-escalateP1" style="width:160px" placeholder="e.g. 5, 15, 30"></div>
@@ -1045,6 +1053,8 @@
     <li>Each request sends a message with <code>state: 'adjusted'</code> and the current <code>limit</code>, <code>onDelay</code> and <code>enabled</code>, and <code>user</code> when it came from a dashboard widget (<code>msg._client</code>). A request with only <code>rule</code> changes nothing and just sends the current values, e.g. to show them in the input when the dashboard starts.</li>
     <li>With <b>Keep alarms after restart</b> the values are kept across a restart or a redeploy (in Node-RED's context, so a file context store is needed for a restart). They are dropped when the rule stops being adjustable or its id changes (a new tag, comparison or limit in the editor).</li>
   </ul>
+  <h3>Acknowledging</h3>
+  <p>With <b>Ack roles</b> (comma-separated), only a user with one of these roles can use <b>Ack</b> and <b>Ack all</b> in the alarm lists whose <b>Source</b> is this node; the others see the buttons locked, with the role they need. Empty: anyone who sees the page of the list. Roles that name no role (e.g. <code>, ,</code>) mean nobody. The server checks it. A list can have <b>Ack roles</b> of its own, which apply too: a user needs one of each that is set. It needs users: see the guide <i>Users and roles</i>.</p>
   <h3>Shelving</h3>
   <p>An operator can shelve an active alarm from an alarm list whose <b>Source</b> is this node: a duration (15 min, 1 h, 4 h or 8 h) and a reason are required. A shelved alarm is shown as shelved in the list and does not sound on a <i>tessera-audio</i> bound to this node or count as unacknowledged; shelving does not acknowledge it. It is unshelved from the list, when the time runs out (also after a restart when the alarms are kept) or when the alarm clears. Every shelve and unshelve is sent to the output and shown in the list's history.</p>
   <ul>
