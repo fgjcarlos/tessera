@@ -14,8 +14,8 @@
   import EquipmentTrend from '../lib/EquipmentTrend.svelte';
   import { t, locale } from '../lib/i18n.js';
 
-  /** The card passes what it already worked out; `hist` and `since` are its plain objects, `now` says they changed. */
-  let { w, view: table, title, sigs, sum, hist, since, now, th, tone, onclose } = $props();
+  /** The card passes what it already worked out; `hist` and `since` are its plain objects, `now` says they changed; `order` and `note` are the command on its way or not answered (#479). */
+  let { w, view: table, title, sigs, sum, hist, since, now, th, tone, order, note, onclose } = $props();
   const prim = $derived(sigs[table.primary]);
   const pev = $derived(sum.evals[table.primary]);
   const others = $derived(Object.keys(sigs).filter((k) => k !== table.primary));
@@ -206,6 +206,14 @@
   </section>
 
   {#snippet footer()}
+    <!-- always there: a live region that arrives filled is not announced -->
+    <div role="status">
+      {#if order}
+        <p class="ro ord" class:no={order.state !== 'waiting'}>
+          <Icon name={order.state === 'waiting' ? 'loader-circle' : 'triangle-alert'} size={14} />{note}
+        </p>
+      {/if}
+    </div>
     {#if !table.command}
       <p class="ro">{t('Read-only: no commands for this equipment.')}</p>
     {:else if w.replay}
@@ -222,10 +230,11 @@
       </div>
     {:else}
       <div class="cmd" role="group" aria-label={t('Commands')}>
-        <button type="button" class="go" disabled={running === true} onclick={() => ask('start')}>
+        <!-- with an order not confirmed, either one may be needed -->
+        <button type="button" class="go" disabled={running === true && !order} onclick={() => ask('start')}>
           {t('Start…')}
         </button>
-        <button type="button" class="ghost" disabled={running === false} onclick={() => ask('stop')}>
+        <button type="button" class="ghost" disabled={running === false && !order} onclick={() => ask('stop')}>
           {t('Stop…')}
         </button>
       </div>

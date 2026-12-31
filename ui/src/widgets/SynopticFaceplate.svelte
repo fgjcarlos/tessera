@@ -14,8 +14,9 @@
   import EquipmentTrend from '../lib/EquipmentTrend.svelte';
   import { t } from '../lib/i18n.js';
 
-  /** `it` is the diagram item; `lock` the roles this user lacks to send its command (#478); `hist` the plain `{ tag: [[t, v]] }` Synoptic keeps, `now` (below) says it changed. */
-  let { w, it, hist, lock, onclose } = $props();
+  /** `it` is the diagram item; `lock` the roles this user lacks to send its command (#478); `note` what its command on its way or not answered adds to its name (#479); `hist` the plain `{ tag: [[t, v]] }` Synoptic keeps, `now` (below) says it changed. */
+  let { w, it, hist, lock, note, onclose } = $props();
+  const waiting = $derived(Object.hasOwn(w.state?.orders ?? {}, it.id) && w.state.orders[it.id].state === 'waiting');
   let now = $state(Date.now());
   const at = $derived(w.replay?.now ?? now); // #306: a replay shows a recorded moment
   const m = $derived.by(() => {
@@ -123,6 +124,14 @@
   </section>
 
   {#snippet footer()}
+    <!-- always there: a live region that arrives filled is not announced -->
+    <div role="status">
+      {#if note}
+        <p class="ro ord" class:no={!waiting}>
+          <Icon name={waiting ? 'loader-circle' : 'triangle-alert'} size={14} />{note.slice(2)}
+        </p>
+      {/if}
+    </div>
     {#if !m.commands.length}
       <p class="ro">{t('Read-only: no command for this symbol.')}</p>
     {:else if w.replay}

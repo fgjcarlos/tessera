@@ -102,8 +102,18 @@
     }
   };
 
+  // #479: the Start or Stop on its way, or not answered; the tile's mark is Widget's
+  const order = $derived(w.state?.orders?.command);
+  const note = $derived.by(() => {
+    if (!order) return '';
+    const name = t(order.value ? 'Start' : 'Stop');
+    return order.state === 'waiting'
+      ? t('Waiting for the equipment: {order}', { order: name })
+      : t('The equipment did not answer to {value}', { value: name });
+  });
+
   const spoken = $derived(
-    `${title}, ${t(table.label).toLowerCase()}. ${sum.text}. ${prim.label} ${fmtVal(prim, pev.v)} ${prim.unit ?? ''}. ${t('Open faceplate')}`,
+    `${title}, ${t(table.label).toLowerCase()}. ${sum.text}. ${prim.label} ${fmtVal(prim, pev.v)} ${prim.unit ?? ''}. ${note && `${note}. `}${t('Open faceplate')}`,
   );
 </script>
 
@@ -195,7 +205,21 @@
 </div>
 
 {#if open && Faceplate}
-  <Faceplate {w} view={table} {title} {sigs} {sum} hist={shown} {since} now={at} {th} tone={color} onclose={close} />
+  <Faceplate
+    {w}
+    view={table}
+    {title}
+    {sigs}
+    {sum}
+    hist={shown}
+    {since}
+    now={at}
+    {th}
+    tone={color}
+    {order}
+    {note}
+    onclose={close}
+  />
 {/if}
 
 <style>

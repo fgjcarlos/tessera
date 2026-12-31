@@ -150,6 +150,17 @@
     font-size: 12px;
     color: var(--muted);
   }
+  /* a command on its way, or not answered (#479) */
+  .fp :global(.ord) {
+    margin: 0 0 10px;
+    font-weight: 600;
+  }
+  .fp :global(.ord svg) {
+    flex: none;
+  }
+  .fp :global(.ord.no svg) {
+    color: var(--warn);
+  }
   .fp :global(.dim) {
     opacity: 0.55;
   }
