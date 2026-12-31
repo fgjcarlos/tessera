@@ -1933,9 +1933,11 @@ module.exports = function (RED) {
     initial: () => ({ active: [], history: [] }),
     // #264: with a Source the list is a view of a tessera-alarm-rules node: it keeps nothing of its own and ignores the flow
     stateless: (c) => !!c.source,
-    // #480: the roles Ack and Ack all need: those of the rules node, and the list's own
+    // #480: the roles Ack and Ack all need: those of the rules node, then the list's own (first when they are for nobody:
+    // no role would help)
     locks(w, lacks) {
-      const ack = lacks(hub.alarmRules.get(w.config.source)?.ackRoles) ?? lacks(access.pageRoles(w.config.ackRoles));
+      const own = lacks(access.pageRoles(w.config.ackRoles));
+      const ack = own?.length === 0 ? own : (lacks(hub.alarmRules.get(w.config.source)?.ackRoles) ?? own);
       return ack && { ack };
     },
     setup(w) {

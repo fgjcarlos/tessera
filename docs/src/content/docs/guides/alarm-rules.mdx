@@ -142,7 +142,7 @@ Quality `uncertain` is judged, and the alarm it raises carries "(uncertain)" in 
 **Ack roles** says who can acknowledge: comma-separated roles, like a page's [roles](/tessera/guides/users-and-roles/). The alarm rules node has it, and so does the [alarm list](/tessera/components/alarms/).
 
 - Empty (default) is anyone who sees the page of the list. A value that names no role (such as `, ,`) means nobody. Roles are exact (`Ops` is not `ops`).
-- The roles of the rules node apply to every list bound to it. A list fed by the flow has only its own.
+- To protect the alarms, set the roles on the rules node: they apply to every list bound to it. The roles of a list only limit that list, and the same alarms can be acknowledged in another one. A list fed by the flow has only its own.
 - A list with a **Source** needs both: when the node and the list have **Ack roles**, a user needs one of each.
 - The server checks **Ack** and **Ack all**: a refused one changes nothing. A browser without the role shows the buttons locked, with the role it needs.
 - An acknowledge that the flow sends to a list (`ack: true`) is not checked.

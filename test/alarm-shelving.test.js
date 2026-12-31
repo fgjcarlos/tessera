@@ -1087,6 +1087,9 @@ test('#480: ackRoles of the rules node: Ack and Ack all of a user without the ro
     await unchanged(n, [l, other], async () => {
       await fire(ws, l, 'ack', ID);
       await fire(ws, l, 'ack', '*');
+      for (const value of [[ID], ['*'], { id: ID, user: eva }, 0, true]) await fire(ws, l, 'ack', value);
+      ws.send(JSON.stringify({ t: 'event', id: l.id, event: 'ack', value: '*', user: eva, _client: { user: eva } }));
+      await fire(ws, l, 'ack', ID);
     });
   }
   assert.equal(locks(sup, l), undefined);
@@ -1139,7 +1142,7 @@ test('#480: a list with a source needs a role of both; roles that name nobody lo
   const all = await connect({ name: 'max', roles: ['operator', 'supervisor'] });
   assert.deepEqual(locks(op, both), { ack: ['supervisor'] });
   assert.deepEqual(locks(sup, both), { ack: ['operator'] });
-  assert.deepEqual(locks(all, nobody), { ack: [] });
+  for (const ws of [all, sup]) assert.deepEqual(locks(ws, nobody), { ack: [] });
   await unchanged(n, [both, nobody], async () => {
     await fire(op, both, 'ack', ID);
     await fire(sup, both, 'ack', ID);
