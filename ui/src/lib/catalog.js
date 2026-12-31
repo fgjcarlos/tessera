@@ -104,6 +104,9 @@ export const SAMPLE_DIAGRAM = {
 // `inline`: the text props edited in place in the builder (double-click, or Enter on the selected widget for the
 // first; #100; exported in catalog.json): the title (`label`) of every widget with a header, the text of `text`, the
 // caption of `button`. Same opt-in for extension widgets (none by default).
+const UNCONFIRMED =
+  "; with `waitFor` set, a second output (there only then) sends { payload: { state: 'unconfirmed', sent, value }, topic, instance?, _client } when the equipment did not confirm in time";
+
 export const CATALOG = {
   stat: {
     category: 'indicators',
@@ -379,7 +382,7 @@ export const CATALOG = {
     outputs: 1,
     messages: {
       input: 'boolean-like → sets the state (no output unless passthru)',
-      output: 'true | false when toggled (with `confirm` set, only after the operator confirms)',
+      output: 'true | false when toggled (with `confirm` set, only after the operator confirms)' + UNCONFIRMED,
     },
     props: { label: 'Switch', description: '' },
     sample: () => ({ value: true }),
@@ -397,7 +400,8 @@ export const CATALOG = {
     messages: {
       input: 'number → sets the value (no output unless passthru); null, empty or non-numeric is ignored',
       output:
-        "number on release; with sendOn 'drag' also while dragging, up to 5 per second; with `confirm` set, only after the operator confirms",
+        "number on release; with sendOn 'drag' also while dragging, up to 5 per second; with `confirm` set, only after the operator confirms" +
+        UNCONFIRMED,
     },
     props: { label: 'Slider', min: 0, max: 100, step: 1, unit: '', sendOn: 'release' },
     sample: () => ({ value: 40 }),
@@ -415,7 +419,7 @@ export const CATALOG = {
     messages: {
       input:
         'value → selects that option (no output unless passthru); msg.options replaces the list (strings or {label, value})',
-      output: "the clicked option's value, with its type",
+      output: "the clicked option's value, with its type" + UNCONFIRMED,
     },
     props: {
       label: 'Mode',
@@ -463,7 +467,8 @@ export const CATALOG = {
       input:
         'value → selects that option (no output unless passthru); msg.options replaces the list (strings or {label, value}); with `multiple`, an array of values',
       output:
-        "the picked option's value, with its type; with `multiple`, an array of them in the order of the list ([] when none), once, when the list closes",
+        "the picked option's value, with its type; with `multiple`, an array of them in the order of the list ([] when none), once, when the list closes" +
+        UNCONFIRMED,
     },
     props: {
       label: 'Mode',
@@ -502,7 +507,8 @@ export const CATALOG = {
     messages: {
       input: 'string | number → sets the field (not in password mode; no output unless passthru)',
       output:
-        'the validated value: number (or null) in number mode, string otherwise (multiline mode: with its line breaks, \\n)',
+        'the validated value: number (or null) in number mode, string otherwise (multiline mode: with its line breaks, \\n)' +
+        UNCONFIRMED,
     },
     props: {
       label: 'Setpoint',
@@ -1881,6 +1887,27 @@ const rolesField = {
   placeholder: 'anyone',
 };
 for (const type of ROLES) FIELDS[type].push(rolesField);
+
+// #479: wait for the real value after an order; config only, never props. An input in password mode never waits.
+// Mirrors the `waitFor`, `stateTag` and `tolerance` defaults of registerType in nodes/*.html.
+const waitField = (key, label, type, placeholder) => ({
+  key,
+  label,
+  type,
+  group: 'Behaviour',
+  config: true,
+  placeholder,
+});
+for (const type of ['switch', 'slider', 'segmented', 'dropdown', 'input']) {
+  const fields = [
+    waitField('waitFor', 'Wait for the value', 'text', 'empty: do not wait'),
+    waitField('stateTag', 'State tag', 'tag', 'the tag of the control'),
+    ...(['slider', 'input'].includes(type) ? [waitField('tolerance', 'Tolerance', 'text', 'half a step')] : []),
+  ];
+  if (type === 'input')
+    for (const f of fields) f.when = { mode: f.key === 'tolerance' ? ['number'] : ['text', 'number', 'multiline'] };
+  FIELDS[type].push(...fields);
+}
 
 // The look of the widget's card (#386): props, so `msg.ui` changes them too. '' is the dashboard's look and the normal
 // colour. Not for what draws no card. Mirrors the `card` and `cardColor` defaults of registerType in nodes/*.html.

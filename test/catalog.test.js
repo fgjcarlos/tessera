@@ -321,3 +321,31 @@ test('card look (#386): two fields and two node defaults on every widget that dr
     [['flat', false]],
   );
 });
+
+test('#479: the five controls that hold a value have the wait fields, and the catalog says when output 2 exists', async () => {
+  const { FIELDS, CATALOG } = await load();
+  const { buildCatalog } = await import('../ui/scripts/build-catalog.mjs');
+  const catalog = await buildCatalog();
+  const waiting = ['switch', 'slider', 'segmented', 'dropdown', 'input'];
+  assert.equal(catalog.schemaVersion, 1);
+  for (const [type, fields] of Object.entries(FIELDS)) {
+    const has = (key) => fields.find((f) => f.key === key);
+    const tolerance = ['slider', 'input'].includes(type);
+    assert.equal(!!has('waitFor'), waiting.includes(type), `${type}: waitFor`);
+    assert.equal(!!has('stateTag'), waiting.includes(type), `${type}: stateTag`);
+    assert.equal(!!has('tolerance'), tolerance, `${type}: tolerance`);
+    if (!waiting.includes(type)) continue;
+    assert.equal(has('stateTag').type, 'tag');
+    for (const key of ['waitFor', 'stateTag', ...(tolerance ? ['tolerance'] : [])])
+      assert.ok(has(key).config && has(key).group === 'Behaviour', `${type}: ${key} is config only`);
+    const w = catalog.widgets.find((x) => x.type === type);
+    assert.equal(w.outputs, 1);
+    assert.equal(w.config.outputs.default, 1);
+    assert.match(w.config.outputs.note, /waitFor/);
+    assert.match(w.messages.output, /waitFor.*unconfirmed/);
+    assert.equal('waitFor' in CATALOG[type].props, false, `${type}: never a prop`);
+  }
+  const input = (key) => FIELDS.input.find((f) => f.key === key).when;
+  assert.deepEqual(input('tolerance'), { mode: ['number'] });
+  assert.deepEqual(input('waitFor'), { mode: ['text', 'number', 'multiline'] });
+});

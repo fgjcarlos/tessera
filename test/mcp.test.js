@@ -1035,3 +1035,56 @@ test('config keys are looked up as own keys: an own "__proto__" or an inherited 
       k,
     );
 });
+
+// ------------------------------------------------------------ #479: waitFor and the second output
+test(
+  'add_widget and update_widget set outputs from waitFor, and going back to 1 drops port 2 and says so',
+  run(async ({ call, node }) => {
+    const plain = (await call('add_widget', { type: 'switch', page: 'p1' })).data.widget.id;
+    assert.equal(node(plain).outputs, 1);
+    assert.equal(node(plain).wires.length, 1);
+
+    const added = await call('add_widget', { type: 'slider', page: 'p1', config: { waitFor: '5' } });
+    const id = added.data.widget.id;
+    assert.equal(node(id).outputs, 2);
+    assert.deepEqual(node(id).wires, [[], []]);
+
+    await call('wire_widget', { widget: id, node: 'fn1', port: 1 });
+    assert.deepEqual(node(id).wires, [[], ['fn1']]);
+
+    const off = (await call('update_widget', { id, config: { waitFor: '' } })).data;
+    assert.equal(node(id).outputs, 1);
+    assert.deepEqual(node(id).wires, [[]]);
+    assert.deepEqual(off.removedOutput, { port: 1, wiredTo: ['fn1'] });
+
+    const on = (await call('update_widget', { id, config: { waitFor: '10' }, width: 4 })).data;
+    assert.equal(on.removedOutput, undefined);
+    assert.deepEqual(node(id).wires, [[], []]);
+  }),
+);
+
+test(
+  'the second output exists only with waitFor, outputs cannot be set and a bad time is refused',
+  run(async ({ call, node, state }) => {
+    const id = (await call('add_widget', { type: 'switch', page: 'p1' })).data.widget.id;
+    const deploys = state.deploys.length;
+    const port = await call('wire_widget', { widget: id, node: 'fn1', port: 1 });
+    assert.ok(port.error);
+    assert.match(port.message, /has 1 output\(s\): port 1 does not exist/);
+    for (const [name, args] of [
+      ['add_widget', { type: 'switch', page: 'p1', config: { outputs: 2 } }],
+      ['update_widget', { id, config: { outputs: 2 } }],
+    ]) {
+      const r = await call(name, args);
+      assert.ok(r.error, name);
+      assert.match(r.message, /"outputs" follows waitFor/);
+    }
+    for (const waitFor of ['0', '-1', '3601', 'abc']) {
+      const r = await call('update_widget', { id, config: { waitFor } });
+      assert.ok(r.error, waitFor);
+      assert.match(r.message, /waitFor must be/);
+    }
+    assert.equal(node(id).outputs, 1);
+    assert.equal(state.deploys.length, deploys);
+  }),
+);

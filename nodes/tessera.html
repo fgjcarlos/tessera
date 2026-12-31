@@ -206,7 +206,7 @@
     };
     const shortTag = (name, prefix) =>
       prefix && (name === prefix || name.startsWith(`${prefix}/`)) ? `~/${name.slice(prefix.length + 1)}` : name;
-    const BINDS = ['tag', 'tags', 'prefix', 'topic', 'diagram'];
+    const BINDS = ['tag', 'tags', 'stateTag', 'prefix', 'topic', 'diagram'];
     function bindTags(o, prefix) {
       const named = (v) => {
         if (Array.isArray(v)) return v.map((x) => fullTag(x, prefix));
@@ -357,6 +357,29 @@
   // values are set here; saving reads the fields by id as for any other. `opts`: { name: false } leaves the
   // Name row to the template, { widthTitle, heightTitle } add tooltips to the Size inputs.
   const COMMON_KEYS = ['region', 'width', 'height', 'order', 'hideOn', 'phoneOrder', 'phoneHeight', 'name'];
+  // #479: a control that waits for the value has a second output, there only while `waitFor` is a time the server takes.
+  function portsFor(waitFor) {
+    const s = Number(waitFor);
+    return s > 0 && s <= 3600 ? 2 : 1;
+  }
+  // The dialog rows of the option: State tag and Tolerance only while it waits, Tolerance only for numbers, and the
+  // hidden field Node-RED reads the number of outputs from (it removes the wires of the one that goes).
+  function waitRows(node) {
+    // a node saved before the option has none of these: the empty fields are not a change
+    ['waitFor', 'stateTag', 'tolerance'].forEach((k) => { if (k in node._def.defaults && node[k] === undefined) node[k] = ''; });
+    const $wait = $('#node-input-waitFor');
+    const $mode = $('#node-input-mode');
+    const sync = () => {
+      const on = String($wait.val()).trim() !== '';
+      $('.tessera-wait').toggle(on);
+      $('.tessera-wait-number').toggle(on && (!$mode.length || $mode.val() === 'number'));
+      $('#node-input-outputs').val(portsFor($wait.val()));
+    };
+    $wait.on('input change', sync);
+    $mode.on('change', sync);
+    sync();
+    tagField('node-input-stateTag');
+  }
   function commonRows(node, opts) {
     opts = opts || {};
     const tip = (t) => (t ? ' title="' + t + '"' : '');
@@ -1031,7 +1054,7 @@
     });
     return { others: others, winner: winner };
   }
-  window.TesseraEditor = { basePath: basePath, sharedPath: sharedPath, iconField: iconField, tagField: tagField, commonRows: commonRows, tr: tr, trDom: trDom, say: say, rules: { WIDGET_TYPE: WIDGET_TYPE, REGIONS: REGIONS, NAV_STYLES: NAV_STYLES, cleanNav: cleanNav, DEVICES: DEVICES, cleanHideOn: cleanHideOn, LIMITS: LIMITS, clamp: clamp, cellIn: cellIn, cleanLang: cleanLang }, instances: { clean: cleanInstances, id: instanceId, max: MAX_INSTANCES }, equipment: { KINDS: KINDS, SYMBOLS: SYMBOLS, resolve: resolve }, schedule: { clean: clean, zoneOk: zoneOk, yearly: yearly } };
+  window.TesseraEditor = { basePath: basePath, sharedPath: sharedPath, iconField: iconField, tagField: tagField, commonRows: commonRows, portsFor: portsFor, waitRows: waitRows, tr: tr, trDom: trDom, say: say, rules: { WIDGET_TYPE: WIDGET_TYPE, REGIONS: REGIONS, NAV_STYLES: NAV_STYLES, cleanNav: cleanNav, DEVICES: DEVICES, cleanHideOn: cleanHideOn, LIMITS: LIMITS, clamp: clamp, cellIn: cellIn, cleanLang: cleanLang }, instances: { clean: cleanInstances, id: instanceId, max: MAX_INSTANCES }, equipment: { KINDS: KINDS, SYMBOLS: SYMBOLS, resolve: resolve }, schedule: { clean: clean, zoneOk: zoneOk, yearly: yearly } };
 
   RED.nodes.registerType('tessera-base', {
     category: 'config',
@@ -1733,7 +1756,7 @@
   // with its own: an editor tab opened before an upgrade keeps running the old
   // code until it is reloaded, and would otherwise ignore new fields silently.
   const { tr, trDom, say } = window.TesseraEditor;
-  const BRIDGE = 49;
+  const BRIDGE = 50;
   const WIDGETS = ['button', 'switch', 'slider', 'segmented', 'color', 'stat', 'gauge', 'chart', 'text', 'status', 'progress', 'dropdown', 'input', 'notification', 'audio', 'table', 'form', 'alarms', 'bar', 'pie', 'state-timeline', 'datetime', 'file-input', 'image', 'camera', 'embed', 'template', 'section', 'synoptic', 'equipment'].map((t) => 'tessera-' + t);
   // Extension packages (#69) register their own widget types with `tessera: true`
   // in the node definition. Their widget type is the node type, unprefixed.
@@ -2010,6 +2033,22 @@
     return props;
   }
 
+  // #479: the outputs of a new node, from its waitFor, and one list of wires for each.
+  function setPorts(node, def) {
+    if (def.defaults && def.defaults.waitFor) node.outputs = window.TesseraEditor.portsFor(node.waitFor);
+    node.wires = Array.from({ length: node.outputs !== undefined ? node.outputs : def.outputs || 0 }, () => []);
+  }
+  // The same for a node of the editor that changed: -> the wires of the output that goes, for undo (`old` too).
+  function syncPorts(n, old) {
+    if (!((n._def || {}).defaults || {}).waitFor) return [];
+    const ports = window.TesseraEditor.portsFor(n.waitFor);
+    if (n.outputs === ports) return [];
+    old.outputs = n.outputs;
+    n.__outputs = n.outputs; // as the edit dialog does: updateNodeProperties removes the wires above the new count
+    n.outputs = ports;
+    return RED.editor.updateNodeProperties(n);
+  }
+
   const FEEDBACK = '__feedback';
   function createWidgets(list, events, wasDirty) {
     const mapping = {};
@@ -2054,7 +2093,6 @@
         const node = {
           id: id, type: type, z: tabId, name: '',
           x: x0 + (i % 3) * 240, y: y0 + Math.floor(i / 3) * 60,
-          wires: def.outputs ? [[]] : [],
         };
         if (def.defaults.page) {
           Object.assign(node, { page: pageId, region: c.region, width: c.width, height: c.height, order: c.order, col: c.col == null ? '' : c.col, row: c.row == null ? '' : c.row }, deviceCfg(c));
@@ -2063,6 +2101,7 @@
           const key = PROP_TO_CONFIG[k] || k;
           if (def.defaults && def.defaults[key]) node[key] = c.props[k];
         });
+        setPorts(node, def);
         toImport.push(node);
         return id;
       });
@@ -2426,7 +2465,7 @@
       n.dirty = true;
     });
     // Inspector edits: any field the node defines, except geometry and identity.
-    const FIXED = ['page', 'width', 'height', 'order', 'region', 'col', 'row', 'hideOn', 'phoneOrder', 'phoneHeight', 'id', 'type', 'z', 'x', 'y', 'g', 'wires'];
+    const FIXED = ['page', 'width', 'height', 'order', 'region', 'col', 'row', 'hideOn', 'phoneOrder', 'phoneHeight', 'id', 'type', 'z', 'x', 'y', 'g', 'wires', 'outputs'];
     Object.keys(m.config || {}).forEach((id) => {
       const n = RED.nodes.node(id);
       if (!n || !isWidget(n.type)) return;
@@ -2439,7 +2478,8 @@
         n[k] = v;
       });
       if (!Object.keys(old).length) return;
-      events.push({ t: 'edit', node: n, changes: old, changed: n.changed, dirty: wasDirty });
+      const links = 'waitFor' in old ? syncPorts(n, old) : [];
+      events.push({ t: 'edit', node: n, changes: old, links: links, changed: n.changed, dirty: wasDirty });
       n.changed = true;
       n.dirty = true;
       RED.editor.validateNode(n);
@@ -2606,8 +2646,7 @@
       Object.keys(def.defaults || {}).forEach((k) => {
         if (src[k] !== undefined) node[k] = JSON.parse(JSON.stringify(src[k]));
       });
-      const outputs = src.outputs !== undefined ? src.outputs : def.outputs || 0;
-      node.wires = Array.from({ length: outputs }, () => []);
+      if (src.outputs !== undefined) node.outputs = src.outputs;
       Object.assign(node, { page: c.page, region: c.region, width: c.width, height: c.height, order: c.order, col: c.col == null ? '' : c.col, row: c.row == null ? '' : c.row });
       // the copy's own per-device layout, also when it is cleared (the source's is copied above)
       ['hideOn', 'phoneOrder', 'phoneHeight'].forEach((k) => { if (def.defaults && def.defaults[k]) node[k] = k === 'hideOn' ? [] : ''; });
@@ -2616,6 +2655,7 @@
         const key = PROP_TO_CONFIG[k] || k;
         if (def.defaults && def.defaults[key]) node[key] = c.edits[k];
       });
+      setPorts(node, def);
       toImport.push(node);
       if (src.g) groupOf[id] = src.g;
     });
@@ -2871,11 +2911,15 @@
     plan.update.forEach((u) => {
       const n = RED.nodes.node(u.id);
       const old = {};
+      // the outputs of a control that waits follow its waitFor: a version from before the option has none to restore
+      const derived = ((n._def || {}).defaults || {}).waitFor;
       Object.keys(u.set).forEach((k) => {
+        if (k === 'outputs' && derived) return;
         old[k] = n[k];
         n[k] = u.set[k];
       });
-      events.push({ t: 'edit', node: n, changes: old, changed: n.changed, dirty: wasDirty });
+      const links = derived ? syncPorts(n, old) : [];
+      events.push({ t: 'edit', node: n, changes: old, links: links, changed: n.changed, dirty: wasDirty });
       n.changed = true;
       n.dirty = true;
       RED.editor.validateNode(n);

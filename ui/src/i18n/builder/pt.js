@@ -1323,4 +1323,10 @@ export default {
   'Starts hidden': 'Começa oculta',
   Roles: 'Papéis',
   'Ack roles': 'Papéis que podem reconhecer',
+  'Wait for the value': 'Aguardar o valor',
+  'empty: do not wait': 'vazio: não aguardar',
+  'State tag': 'Tag de estado',
+  'the tag of the control': 'a tag do controle',
+  Tolerance: 'Tolerância',
+  'half a step': 'meio passo',
 };

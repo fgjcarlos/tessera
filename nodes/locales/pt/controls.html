@@ -1,7 +1,14 @@
+<script type="text/html" data-help-name="tessera-switch">
+  <p>Ligado / desligado.</p>
+  <p><b>Aguardar o valor</b> (segundos; vazio: desativado) mostra uma ordem como a caminho até o equipamento confirmá-la: a <b>Tag de estado</b>, ou então a <b>Tag</b>, lê o que foi enviado; sem nenhuma das duas, chega do fluxo um <code>msg.payload</code> igual. Se isso não acontece a tempo, o controle volta ao último valor real e uma segunda saída, que só existe com esta opção, envia <code>{ payload: { state: 'unconfirmed', sent, value }, topic, _client }</code> (com <code>instance</code> em uma página com instâncias). Quem conta o tempo é o servidor; implementar de novo ou reiniciar descarta a espera sem enviar mensagem. Não é uma função de segurança: os intertravamentos continuam no PLC.</p>
+  <p>Com <b>Papéis</b> (separados por vírgulas), só um usuário com um desses papéis pode usá-lo; os outros o veem bloqueado. Precisa de usuários: veja o guia <i>Usuários e papéis</i>.</p>
+</script>
+
 <script type="text/html" data-help-name="tessera-slider">
   <p>Escolhe um número em um intervalo. <code>msg.payload</code> define o valor quando é um número finito ou um texto numérico; qualquer outra coisa (<code>null</code>, <code>''</code>, <code>true</code>, <code>'abc'</code>, <code>Infinity</code>) é ignorada: o valor fica igual e nada é repassado.</p>
   <p>O valor é enviado ao soltar, ou também enquanto se arrasta (até 5 mensagens por segundo; o último valor é sempre enviado). Com uma pergunta em <i>Confirmar</i>, nada é enviado até o usuário confirmar, portanto nem enquanto se arrasta.</p>
   <p>Com <b>Papéis</b> (separados por vírgulas), só um usuário com um desses papéis pode usá-lo; os outros o veem bloqueado. Precisa de usuários: veja o guia <i>Usuários e papéis</i>.</p>
+  <p><b>Aguardar o valor</b> (segundos; vazio: desativado) mostra uma ordem como a caminho até o equipamento confirmá-la: a <b>Tag de estado</b>, ou então a <b>Tag</b>, lê o que foi enviado; sem nenhuma das duas, chega do fluxo um <code>msg.payload</code> igual. Um número é confirmado a no máximo meio passo do que foi enviado (exato, se o enviado não cai em um passo ou não há passo), ou dentro da <b>Tolerância</b>, quando definida. Se isso não acontece a tempo, o controle volta ao último valor real e uma segunda saída, que só existe com esta opção, envia <code>{ payload: { state: 'unconfirmed', sent, value }, topic, _client }</code> (com <code>instance</code> em uma página com instâncias). Quem conta o tempo é o servidor; implementar de novo ou reiniciar descarta a espera sem enviar mensagem. Não é uma função de segurança: os intertravamentos continuam no PLC.</p>
 </script>
 
 <script type="text/html" data-help-name="tessera-segmented">
@@ -25,6 +32,7 @@
   <h3>Detalhes</h3>
   <p>Só são enviados valores da lista, peça o navegador o que pedir. O layout vertical empilha os botões, para blocos estreitos e altos.</p>
   <p>Com <b>Papéis</b> (separados por vírgulas), só um usuário com um desses papéis pode usá-lo; os outros o veem bloqueado. Precisa de usuários: veja o guia <i>Usuários e papéis</i>.</p>
+  <p><b>Aguardar o valor</b> (segundos; vazio: desativado) mostra uma ordem como a caminho até o equipamento confirmá-la: a <b>Tag de estado</b>, ou então a <b>Tag</b>, lê o que foi enviado; sem nenhuma das duas, chega do fluxo um <code>msg.payload</code> igual. Se isso não acontece a tempo, o controle volta ao último valor real e uma segunda saída, que só existe com esta opção, envia <code>{ payload: { state: 'unconfirmed', sent, value }, topic, _client }</code> (com <code>instance</code> em uma página com instâncias). Quem conta o tempo é o servidor; implementar de novo ou reiniciar descarta a espera sem enviar mensagem. Não é uma função de segurança: os intertravamentos continuam no PLC.</p>
 </script>
 
 <script type="text/html" data-help-name="tessera-color">

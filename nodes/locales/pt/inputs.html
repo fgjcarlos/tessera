@@ -20,6 +20,7 @@
   <p>Listas com mais de 8 opções ganham uma caixa de busca. Só são enviados valores da lista, peça o navegador o que pedir.</p>
   <p>Com <b>Várias opções ao mesmo tempo</b>, <code>msg.payload</code> é uma lista, na entrada e na saída: <code>['a', 'c']</code>, ou <code>[]</code> se não houver nenhuma. O nó envia uma só mensagem quando a lista fecha, não uma por opção; Escape deixa a seleção como estava.</p>
   <p>Com <b>Papéis</b> (separados por vírgulas), só um usuário com um desses papéis pode usá-lo; os outros o veem bloqueado. Precisa de usuários: veja o guia <i>Usuários e papéis</i>.</p>
+  <p><b>Aguardar o valor</b> (segundos; vazio: desativado) mostra uma ordem como a caminho até o equipamento confirmá-la: a <b>Tag de estado</b>, ou então a <b>Tag</b>, lê o que foi enviado; sem nenhuma das duas, chega do fluxo um <code>msg.payload</code> igual. Se isso não acontece a tempo, o controle volta ao último valor real e uma segunda saída, que só existe com esta opção, envia <code>{ payload: { state: 'unconfirmed', sent, value }, topic, _client }</code> (com <code>instance</code> em uma página com instâncias). Quem conta o tempo é o servidor; implementar de novo ou reiniciar descarta a espera sem enviar mensagem. Não é uma função de segurança: os intertravamentos continuam no PLC.</p>
 </script>
 
 <script type="text/html" data-help-name="tessera-input">
@@ -43,6 +44,7 @@
   <p>Os valores de <b>Senha</b> são enviados só ao fluxo: não são guardados, não são mostrados a outros navegadores nem reenviados.</p>
   <p><b>Texto longo</b> tem várias linhas e ocupa a altura do widget. Enter começa outra linha: o texto é enviado quando o campo perde o foco ou com Ctrl+Enter.</p>
   <p>Com <b>Papéis</b> (separados por vírgulas), só um usuário com um desses papéis pode usá-lo; os outros o veem bloqueado. Precisa de usuários: veja o guia <i>Usuários e papéis</i>.</p>
+  <p><b>Aguardar o valor</b> (segundos; vazio: desativado) mostra uma ordem como a caminho até o equipamento confirmá-la: a <b>Tag de estado</b>, ou então a <b>Tag</b>, lê o que foi enviado; sem nenhuma das duas, chega do fluxo um <code>msg.payload</code> igual. Um número é confirmado a no máximo meio passo do que foi enviado (exato, se o enviado não cai em um passo ou não há passo), ou dentro da <b>Tolerância</b>, quando definida. Se isso não acontece a tempo, o controle volta ao último valor real e uma segunda saída, que só existe com esta opção, envia <code>{ payload: { state: 'unconfirmed', sent, value }, topic, _client }</code> (com <code>instance</code> em uma página com instâncias). Quem conta o tempo é o servidor; implementar de novo ou reiniciar descarta a espera sem enviar mensagem. O modo senha não aguarda. Não é uma função de segurança: os intertravamentos continuam no PLC.</p>
 </script>
 
 <script type="text/html" data-help-name="tessera-form">

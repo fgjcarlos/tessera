@@ -765,5 +765,13 @@
   "It records the alarms of the <b>Source</b> from the deploy on. Send it a message to get the figures.": "Registra os alarmes da <b>Origem</b> a partir da implantação. Envie uma mensagem para obter os números.",
   "Commands with roles in this diagram: {n}. Only a user with one of the roles of a command can send it.": "Comandos com papéis neste diagrama: {n}. Só um usuário com um dos papéis de um comando pode enviá-lo.",
   "Nothing to do if you set them on purpose. Tessera did not check them before version 0.20: look at the Roles of each command in the synoptic editor.": "Nada a fazer se você os definiu de propósito. O Tessera não os verificava antes da versão 0.20: veja os Papéis de cada comando no editor de sinóticos.",
-  "Ack roles": "Papéis que podem reconhecer"
+  "Ack roles": "Papéis que podem reconhecer",
+  "Wait for the value": "Aguardar o valor",
+  "empty: do not wait": "vazio: não aguardar",
+  "seconds": "segundos",
+  "State tag": "Tag de estado",
+  "the tag of the control": "a tag do controle",
+  "Tolerance": "Tolerância",
+  "half a step": "meio passo",
+  "order not confirmed": "ordem não confirmada"
 }

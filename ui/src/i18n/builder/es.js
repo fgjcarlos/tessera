@@ -1329,4 +1329,10 @@ export default {
   'Starts hidden': 'Empieza oculta',
   Roles: 'Roles',
   'Ack roles': 'Roles que pueden reconocer',
+  'Wait for the value': 'Esperar el valor',
+  'empty: do not wait': 'vacío: no esperar',
+  'State tag': 'Tag de estado',
+  'the tag of the control': 'el tag del control',
+  Tolerance: 'Tolerancia',
+  'half a step': 'medio paso',
 };

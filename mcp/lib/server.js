@@ -142,7 +142,7 @@ function createServer({ admin, dashboardPath = '', ids = newId }) {
   );
   tool(
     'update_widget',
-    'Changes the config, size, region or cell of a Tessera widget (by node id). One deploy.',
+    'Changes the config, size, region or cell of a Tessera widget (by node id). Setting waitFor adds the second output of a control; clearing it removes that output and its wires (removedOutput in the answer). One deploy.',
     { id: z.string().describe('node id of the widget'), config, ...grid },
     { idempotentHint: true },
     change(model.updateWidget),
@@ -161,7 +161,13 @@ function createServer({ admin, dashboardPath = '', ids = newId }) {
       widget: z.string().describe('node id of the Tessera widget'),
       node: z.string().describe('node id of the other node'),
       direction: z.enum(['output', 'input']).optional().describe('output: widget → node; input: node → widget'),
-      port: z.number().int().optional().describe('output port of the source node (default 0)'),
+      port: z
+        .number()
+        .int()
+        .optional()
+        .describe(
+          'output port of the source node (default 0; a control has port 1, "order not confirmed", only with waitFor)',
+        ),
     },
     { idempotentHint: true },
     change(model.wireWidget),
