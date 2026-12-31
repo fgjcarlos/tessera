@@ -1,0 +1,320 @@
+[
+  {
+    "id": "ex_wait_tab",
+    "type": "tab",
+    "label": "Wait for the equipment"
+  },
+  {
+    "id": "ex_wait_base",
+    "type": "tessera-base",
+    "title": "Tessera examples",
+    "path": "tessera",
+    "theme": "dark",
+    "accent": "teal",
+    "nav": "topbar",
+    "gridCols": 12,
+    "rowHeight": 104
+  },
+  {
+    "id": "ex_wait_page",
+    "type": "tessera-page",
+    "base": "ex_wait_base",
+    "title": "Wait for the equipment",
+    "path": "h-wait",
+    "order": 51,
+    "layout": "grid"
+  },
+  {
+    "id": "ex_wait_c1",
+    "type": "comment",
+    "name": "Wait for the equipment: an order is done only when the PLC says so; when it does not answer, the second output raises an alarm",
+    "info": "## What this shows\nA control shows what you send it at once, even when the PLC refused it. Here each one waits **4 seconds** for the value of the PLC (**Wait for the value**):\n\n| Control | What confirms the order |\n| --- | --- |\n| **P-101**, Start and Stop (equipment card) | the run signal of the pump |\n| **Level setpoint** (slider) | its own tag |\n| **V-101** in the drawing (click it) | the tag of its command |\n\nWhile it waits, the control says so. If the value comes, it is done. If not, it goes back to the real value and says that the equipment did not answer, and a message leaves the **second output** of the node: here it raises an alarm.\n\n## Try it\n**PLC answers** says what the simulated PLC does with the orders: *Always*, *Sometimes* (it ignores one of every three) or *Never*.\n\n1. With *Always*, start and stop the pump: the card waits a moment and confirms.\n2. With *Never*, move the setpoint: after 4 seconds it goes back, and the alarm list has *not confirmed*.\n3. Open the page in another browser: it sees the same.\n\n## In your flow\nWire output 1 to the PLC, as always. Output 2 never carries an order.\n\nThis is not a safety function: interlocks stay in the PLC. Guide: *Guides → Wait for the equipment*.\n",
+    "x": 460,
+    "y": 40,
+    "wires": [],
+    "z": "ex_wait_tab"
+  },
+  {
+    "id": "ex_wait_tick",
+    "type": "inject",
+    "name": "every 1 s",
+    "props": [],
+    "repeat": "1",
+    "crontab": "",
+    "once": true,
+    "onceDelay": "0.5",
+    "topic": "",
+    "x": 140,
+    "y": 120,
+    "wires": [["ex_wait_sim"]],
+    "z": "ex_wait_tab"
+  },
+  {
+    "id": "ex_wait_sim",
+    "type": "function",
+    "name": "simulated PLC",
+    "func": "// Plays the PLC every second. An order is done one or two seconds after it came; one it ignores never is.\nconst plc = flow.get('plc') ?? { 'P101/Run': true, 'V101/Open': true, 'T101/Setpoint': 60, 'T101/Level': 55 };\nconst queue = flow.get('queue') ?? [];\nflow.set('queue', queue.filter((o) => o.wait-- > 0));\nfor (const o of queue) if (o.wait < 0) plc[o.tag] = o.value;\nconst fills = plc['P101/Run'] && plc['V101/Open'];\nconst goal = fills ? plc['T101/Setpoint'] : 0;\nplc['T101/Level'] = +(plc['T101/Level'] + (goal - plc['T101/Level']) * (fills ? 0.1 : 0.02)).toFixed(1);\nflow.set('plc', plc);\nreturn { payload: { ...plc, 'P101/Speed': plc['P101/Run'] ? 62 : 0, 'P101/Current': plc['P101/Run'] ? 21 : 0, 'P101/Fault': false } };",
+    "outputs": 1,
+    "x": 360,
+    "y": 120,
+    "wires": [["ex_wait_tags"]],
+    "z": "ex_wait_tab"
+  },
+  {
+    "id": "ex_wait_tags",
+    "type": "tessera-tags",
+    "name": "WAIT1",
+    "staleTimeout": 5,
+    "deadband": 0,
+    "aliases": [],
+    "tagList": [
+      {
+        "name": "T101/Level",
+        "unit": "%"
+      },
+      {
+        "name": "T101/Setpoint",
+        "unit": "%"
+      }
+    ],
+    "x": 580,
+    "y": 120,
+    "wires": [],
+    "z": "ex_wait_tab"
+  },
+  {
+    "id": "ex_wait_pump",
+    "type": "tessera-equipment",
+    "page": "ex_wait_page",
+    "order": 0,
+    "col": 0,
+    "row": 0,
+    "width": 3,
+    "height": 2,
+    "region": "main",
+    "label": "P-101",
+    "kind": "pump",
+    "prefix": "WAIT1/P101",
+    "waitFor": "4",
+    "outputs": 2,
+    "x": 140,
+    "y": 220,
+    "wires": [["ex_wait_orders"], ["ex_wait_notice"]],
+    "z": "ex_wait_tab"
+  },
+  {
+    "id": "ex_wait_setpoint",
+    "type": "tessera-slider",
+    "page": "ex_wait_page",
+    "order": 1,
+    "col": 3,
+    "row": 0,
+    "width": 4,
+    "height": 1,
+    "region": "main",
+    "label": "Level setpoint",
+    "topic": "setpoint",
+    "tag": "WAIT1/T101/Setpoint",
+    "min": 0,
+    "max": 100,
+    "step": 5,
+    "unit": "%",
+    "waitFor": "4",
+    "outputs": 2,
+    "x": 140,
+    "y": 280,
+    "wires": [["ex_wait_orders"], ["ex_wait_notice"]],
+    "z": "ex_wait_tab"
+  },
+  {
+    "id": "ex_wait_drawing",
+    "type": "tessera-synoptic",
+    "page": "ex_wait_page",
+    "order": 2,
+    "col": 7,
+    "row": 0,
+    "width": 5,
+    "height": 2,
+    "region": "main",
+    "label": "Tank T-101",
+    "topic": "drawing",
+    "diagram": {
+      "v": 1,
+      "canvas": {
+        "w": 420,
+        "h": 170,
+        "grid": 10,
+        "theme": "classic"
+      },
+      "items": [
+        {
+          "id": "l1",
+          "type": "pipe",
+          "kind": "pipe",
+          "pts": [
+            [20, 110],
+            [330, 110]
+          ]
+        },
+        {
+          "id": "v101",
+          "type": "symbol",
+          "sym": "core/valve",
+          "x": 80,
+          "y": 60,
+          "w": 60,
+          "h": 70,
+          "bind": {
+            "open": {
+              "tag": "WAIT1/V101/Open"
+            }
+          },
+          "cmd": {
+            "action": "toggle",
+            "tag": "WAIT1/V101/Open"
+          },
+          "click": "command"
+        },
+        {
+          "id": "n1",
+          "type": "text",
+          "x": 84,
+          "y": 150,
+          "text": "V-101"
+        },
+        {
+          "id": "t101",
+          "type": "symbol",
+          "sym": "core/tank",
+          "x": 300,
+          "y": 20,
+          "w": 80,
+          "h": 120,
+          "bind": {
+            "level": {
+              "tag": "WAIT1/T101/Level",
+              "span": [0, 100]
+            },
+            "value": {
+              "tag": "WAIT1/T101/Level",
+              "fmt": {
+                "dec": 0,
+                "unit": "%"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "waitFor": "4",
+    "outputs": 2,
+    "x": 140,
+    "y": 340,
+    "wires": [["ex_wait_orders"], ["ex_wait_notice"]],
+    "z": "ex_wait_tab"
+  },
+  {
+    "id": "ex_wait_mode",
+    "type": "tessera-segmented",
+    "page": "ex_wait_page",
+    "order": 3,
+    "col": 3,
+    "row": 1,
+    "width": 4,
+    "height": 1,
+    "region": "main",
+    "label": "PLC answers",
+    "topic": "mode",
+    "options": [
+      {
+        "label": "Always",
+        "value": "always",
+        "type": "str"
+      },
+      {
+        "label": "Sometimes",
+        "value": "sometimes",
+        "type": "str"
+      },
+      {
+        "label": "Never",
+        "value": "never",
+        "type": "str"
+      }
+    ],
+    "x": 140,
+    "y": 420,
+    "wires": [["ex_wait_setmode"]],
+    "z": "ex_wait_tab"
+  },
+  {
+    "id": "ex_wait_orders",
+    "type": "function",
+    "name": "orders to the PLC",
+    "func": "// Output 1 of the controls: the order. The tag it writes, and its value\nconst p = msg.payload;\nconst [tag, value] =\n  msg.topic === 'setpoint' ? ['T101/Setpoint', p] : p.item === 'v101' ? ['V101/Open', p.value] : ['P101/Run', p.value];\nconst n = (context.get('n') ?? 0) + 1;\ncontext.set('n', n);\nconst mode = flow.get('mode') ?? 'sometimes';\nif (mode === 'always' || (mode === 'sometimes' && n % 3)) flow.set('queue', [...(flow.get('queue') ?? []), { tag, value, wait: 1 }]);\nreturn { payload: { id: tag, active: false } }; // a new order: the alarm of the last one is over",
+    "outputs": 1,
+    "x": 400,
+    "y": 260,
+    "wires": [["ex_wait_alarms"]],
+    "z": "ex_wait_tab"
+  },
+  {
+    "id": "ex_wait_notice",
+    "type": "function",
+    "name": "not confirmed: alarm",
+    "func": "// Output 2 of the controls: { state: 'unconfirmed', sent, value }. Written as a new message: with its _client only the\n// browser that sent the order would see the alarm.\nconst p = msg.payload;\nconst [tag, what] =\n  msg.topic === 'setpoint'\n    ? ['T101/Setpoint', 'Level setpoint ' + p.sent + ' %']\n    : p.item === 'v101'\n      ? ['V101/Open', p.sent ? 'V-101 open' : 'V-101 close']\n      : ['P101/Run', p.sent ? 'P-101 start' : 'P-101 stop'];\nconst who = msg._client?.user?.name;\nreturn { payload: { id: tag, severity: 'major', text: what + ': not confirmed' + (who ? ' (' + who + ')' : '') } };",
+    "outputs": 1,
+    "x": 400,
+    "y": 320,
+    "wires": [["ex_wait_alarms"]],
+    "z": "ex_wait_tab"
+  },
+  {
+    "id": "ex_wait_alarms",
+    "type": "tessera-alarms",
+    "page": "ex_wait_page",
+    "order": 4,
+    "col": 0,
+    "row": 2,
+    "width": 12,
+    "height": 2,
+    "region": "main",
+    "label": "Orders not confirmed",
+    "x": 640,
+    "y": 300,
+    "wires": [[]],
+    "z": "ex_wait_tab"
+  },
+  {
+    "id": "ex_wait_setmode",
+    "type": "function",
+    "name": "PLC mode",
+    "func": "flow.set('mode', msg.payload);\nreturn null;",
+    "outputs": 1,
+    "x": 400,
+    "y": 420,
+    "wires": [[]],
+    "z": "ex_wait_tab"
+  },
+  {
+    "id": "ex_wait_start",
+    "type": "inject",
+    "name": "at the start",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": true,
+    "onceDelay": "0.2",
+    "payload": "sometimes",
+    "payloadType": "str",
+    "topic": "",
+    "x": 150,
+    "y": 480,
+    "wires": [["ex_wait_mode", "ex_wait_setmode"]],
+    "z": "ex_wait_tab"
+  }
+]
