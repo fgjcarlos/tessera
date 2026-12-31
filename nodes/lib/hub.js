@@ -1545,7 +1545,7 @@ function init(RED) {
           node.send([null, { payload, topic, ...(inst && { instance: inst.id }), _client }]);
         });
         w.state = { ...w.state, order: { value, state: 'waiting' } };
-        if (w.wait.already(w.state.value)) settle(value);
+        if (w.wait.already()) settle(value);
         hub.broadcast({ t: 'state', id: w.def.id, state: w.state });
         w.emit(value, clientId);
       };
@@ -1608,6 +1608,7 @@ function init(RED) {
           ms,
           tag: String(config.stateTag ?? '').trim() || w.boundTags[0] || '',
           same: (real, sent) => spec.orders.same(real, sent, w),
+          shown: () => w.state.value,
           // coalesced: the tag's own feed has updated the value by the time a browser hears of it
           confirmed(sent) {
             settle(sent);

@@ -94,14 +94,14 @@ Set **Wait for the value** in the node. Which commands wait depends on what ther
 
 The **State tag** (`cmd.stateTag`) and the **Tolerance** (`cmd.tolerance`, for a number) are in the command, in the [synoptic editor](/tessera/guides/synoptic-editor/). A number has no step here: it must come back as it was sent, or within the tolerance.
 
-Several commands can wait at the same time, each with its own mark on the drawing. The drawing itself never changes with an order: it shows what the tags say. A `toggle` sends the opposite of what its tag says now, so while a pump has not started yet, its command still sends *start*: to send both orders at any time, use two `set` commands or an equipment card.
+Several commands can wait at the same time, each with its own mark on the drawing. The drawing itself never changes with an order: it shows what the tags say. A `toggle` sends the opposite of what its own tag says now: when that is the run signal of a pump, it cannot send *stop* until the pump has started. An equipment card can, because it has both buttons.
 
 The message of output 2 is as the one of the card, with the `item` and, for an element of an SVG image, its `part`.
 
 ## Good to know
 
 - **The server counts the time.** Closing the browser that sent the order changes nothing.
-- **A new order replaces the one that waits**, and its time starts again. The replaced one sends no message.
+- **A new order replaces the one that waits**, and its time starts again. The replaced one sends no message. The new one is not done at once even when the equipment is already as asked, because the replaced one may still be obeyed: press **Stop** right after **Start** and the card waits until the end of the time, or until the pump has started and stopped.
 - **An answer that comes late** removes the notice when it is equal to what was sent. So does the next order.
 - **A restart, or a deploy that restarts the control, ends the wait**: the control shows the real value, and no message is sent.
 - **A password input does not wait**, because its value is never kept. A button does not either: it has no value to compare.

@@ -680,3 +680,58 @@ test('the check of the editor dialog counts a state tag as a tag', () => {
   admin['/tessera/synoptic/check']({ body: { diagram } }, { json: (r) => (answer = r) });
   assert.equal(answer.tags, 2);
 });
+
+test('Stop right after Start: not done at once, because the Start may still be obeyed', async () => {
+  const ws = await connect();
+  hub.setTag('ss/Run', false);
+  const pump = card('ss', { waitFor: '0.1' });
+  const both = async () => {
+    await order(ws, pump, { action: 'start' });
+    await order(ws, pump, { action: 'stop' });
+    assert.deepEqual(orders(pump), { command: { value: false, state: 'waiting' } });
+  };
+  // the equipment did the Start only
+  await both();
+  hub.setTag('ss/Run', true);
+  await waitFor(() => orders(pump)?.command.state === 'unconfirmed');
+  assert.deepEqual(pump.sent.at(-1)[1].payload, {
+    state: 'unconfirmed',
+    item: 'ss',
+    action: 'stop',
+    sent: false,
+    value: true,
+  });
+  hub.setTag('ss/Run', false);
+  await waitFor(() => !orders(pump));
+  // it did neither: at the end it is stopped, as asked
+  const n = pump.sent.length;
+  await both();
+  await sleep(150);
+  assert.equal(orders(pump), undefined);
+  assert.equal(pump.sent.length, n + 2, 'no notice');
+  // both, in order
+  await both();
+  hub.setTag('ss/Run', true);
+  assert.deepEqual(orders(pump), { command: { value: false, state: 'waiting' } });
+  hub.setTag('ss/Run', false);
+  assert.equal(orders(pump), undefined);
+  await close(pump);
+});
+
+test('an answer that comes inside node.send of the order confirms it', async () => {
+  const ws = await connect();
+  hub.setTag('in/Run', false);
+  const pump = card('in', { waitFor: '0.05' });
+  const send = pump.send;
+  pump.send = (m) => {
+    send(m);
+    if (!Array.isArray(m)) hub.setTag('in/Run', m.payload.value);
+  };
+  await order(ws, pump, { action: 'start' });
+  await sleep(80);
+  assert.equal(orders(pump), undefined);
+  assert.equal(pump.sent.length, 1);
+  await waitFor(() => states(ws, pump.id).at(-1)?.tags['in/Run'].v === true);
+  assert.equal(states(ws, pump.id).at(-1).orders, undefined);
+  await close(pump);
+});
