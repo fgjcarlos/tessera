@@ -46,7 +46,8 @@ export function commandsOf(cmd, running) {
 /**
  * `{ title, sub, state: { text, pri, kind }, rows, trend, commands }` for a symbol with its bindings against `tags`.
  * `rows`: one per binding `{ label, tag, text, kind }`; `trend`: the main value (`value`, else the first number) with
- * `samples` from `hist` (`{ tag: [[t, raw]] }`, scaled here as the binding scales), or null without a number.
+ * its `tag` and `samples` from `hist` (`{ tag: [[t, raw]] }`, `scaled` as the binding scales; a gap stays `null`), or
+ * null without a number.
  */
 export function faceplateOf(it, tags, hist) {
   const r = evalItem(it, tags);
@@ -65,11 +66,14 @@ export function faceplateOf(it, tags, hist) {
   let trend = null;
   if (main) {
     const [prop, b] = main;
+    const scaled = (list) => list.map(([t, v]) => [t, v === null ? null : v * (b.k ?? 1) + (b.off ?? 0)]);
     trend = {
       prop,
+      tag: b.tag,
+      scaled,
       label: label(prop),
       def: { min: b.span?.[0] ?? 0, max: b.span?.[1] ?? 100, dec: b.fmt?.dec, unit: b.fmt?.unit },
-      samples: (hist?.[b.tag] ?? []).map(([t, v]) => [t, v * (b.k ?? 1) + (b.off ?? 0)]),
+      samples: scaled(hist?.[b.tag] ?? []),
     };
   }
   const own = tags?.[it.cmd?.tag];

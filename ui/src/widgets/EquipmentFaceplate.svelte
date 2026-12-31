@@ -7,11 +7,13 @@
   import { emit, ui } from '../lib/store.svelte.js';
   import { needs } from '../lib/lock.js';
   import Icon from '../lib/Icon.svelte';
-  import { HISTORY_SPAN, fmtVal, fraction, limitText, priVar, priFg, tagFor, headerTag } from '../lib/equipment.js';
+  import { fmtVal, fraction, limitText, priVar, priFg, tagFor, headerTag } from '../lib/equipment.js';
   import Faceplate from '../lib/Faceplate.svelte';
   import EquipmentGlyph from '../lib/EquipmentGlyph.svelte';
   import EquipmentBar from '../lib/EquipmentBar.svelte';
   import EquipmentTrend from '../lib/EquipmentTrend.svelte';
+  import HistoryTrend from '../lib/HistoryTrend.svelte';
+  import { trendHistory } from '../lib/trend-history.svelte.js';
   import { t, locale } from '../lib/i18n.js';
 
   /** The card passes what it already worked out; `hist` and `since` are its plain objects, `now` says they changed; `order` and `note` are the command on its way or not answered (#479). */
@@ -39,12 +41,16 @@
     return hist[k] ?? [];
   };
   const clock = (ms) => new Date(ms).toLocaleTimeString(locale(), { hour12: false });
-  // how much history the trends hold (up to the window): the caption says it, not a promise of 5 minutes
-  const held = $derived.by(() => {
-    void now;
-    const ms = Math.min(HISTORY_SPAN, now - (hist[table.primary]?.[0]?.[0] ?? now));
-    return ms < 90000 ? `${Math.max(1, Math.round(ms / 1000))} s` : `${Math.round(ms / 60000)} min`;
-  });
+  // #481: the trends from the tag history, for the signals a history node records
+  const tagOf = (k) => tagFor(w.props, k);
+  const history = trendHistory(
+    () =>
+      Object.keys(sigs)
+        .filter((k) => !sigs[k].bool)
+        .map(tagOf),
+    () => !!w.replay,
+  );
+  const main = $derived(history.of(tagOf(table.primary), series(table.primary), now));
   const unit = (d) => (d.unit ? ` ${d.unit}` : '');
 
   const LIM = [
@@ -162,19 +168,17 @@
     <div class="scale num">
       <span>{fmtVal(prim, prim.min)}</span><span>{scaleLimits(prim)}</span><span>{fmtVal(prim, prim.max)}</span>
     </div>
-    <EquipmentTrend
-      samples={series(table.primary)}
+    <HistoryTrend
+      {history}
+      tag={tagOf(table.primary)}
+      view={main}
       def={prim}
       {now}
-      span={HISTORY_SPAN}
       height={92}
       color={pev.pri ? priVar(pev.pri) : 'var(--ink, var(--muted))'}
+      replay={!!w.replay}
+      live={(time) => t('Last {time} · kept in this browser, a reload starts them again', { time })}
     />
-    <p class="cap">
-      {w.replay
-        ? t('Recorded values, up to the moment shown')
-        : t('Last {time} · kept in this browser, a reload starts them again', { time: held })}
-    </p>
   </section>
 
   <section class="sg" aria-label={t('Signals')}>
@@ -187,15 +191,18 @@
           <small class="num">{d.bool ? tagFor(w.props, k) || t('not bound') : limits(d)}</small>
         </div>
         {#if !d.bool}
+          {@const v = history.of(tagOf(k), series(k), now)}
           <div class="st">
             <EquipmentTrend
-              samples={series(k)}
+              samples={v.samples}
               def={d}
               {now}
-              span={HISTORY_SPAN}
+              span={v.span}
+              fixed={v.fixed}
               height={30}
               color={e.pri ? priVar(e.pri) : 'var(--ink, var(--muted))'}
             />
+            {#if history.missing(tagOf(k))}<small class="nr">{t('Not recorded')}</small>{/if}
           </div>
         {/if}
         <b class="sv num" class:dim={e.status !== 'good'} style:color={e.pri ? priVar(e.pri) : undefined}>
@@ -351,6 +358,12 @@
   }
   .s.flat {
     grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .nr {
+    display: block;
+    font-size: 10.5px;
+    color: var(--muted);
+    text-align: right;
   }
   .s:last-child {
     border-bottom: 0;

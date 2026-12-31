@@ -84,10 +84,12 @@ export function customRange(from, to) {
 /**
  * Ask for the history of `tags` between `from` and `to` (ms). Never throws: `points` of the tags answered, `loaded`
  * (tag → time of its last row), and a `hint` for the tile ('' when all went well). A 404 names the tags no history node records: they stay
- * live only and the rest is asked again; any other failure leaves every tag live only.
+ * live only and the rest is asked again; any other failure leaves every tag live only, and sets `failed` unless it
+ * was a 404 (no such endpoint, or nothing recorded). `before` also asks for the sample older than `from` of each tag (#481).
  */
-export async function loadHistory({ fetch: get = fetch, base, tags, from, to, width, gaps }) {
+export async function loadHistory({ fetch: get = fetch, base, tags, from, to, width, gaps, before }) {
   let ask = tags;
+  let status;
   let missing = [];
   // said at the end of an answer: the tags that are live only
   const note = () => (missing.length ? t('No history recorded for {tags}', { tags: missing.join(', ') }) : '');
@@ -96,7 +98,9 @@ export async function loadHistory({ fetch: get = fetch, base, tags, from, to, wi
     // a 404 names the tags that are not recorded: ask again without them, for as long as it names new ones (each tag
     // leaves `ask` once, so this ends); a 404 that names none of `ask` is a failure
     while (ask.length) {
-      const res = await get(historyUrl(base, ask, from, to, pointsFor(width)));
+      status = 0;
+      const res = await get(historyUrl(base, ask, from, to, pointsFor(width)) + (before ? '&before=1' : ''));
+      status = res.status;
       const body = await res.json();
       const unknown =
         res.status === 404 && Array.isArray(body?.unknown) ? body.unknown.filter((x) => ask.includes(x)) : [];
@@ -112,12 +116,13 @@ export async function loadHistory({ fetch: get = fetch, base, tags, from, to, wi
         const rows = body.tags[t];
         if (!Array.isArray(rows)) continue;
         loaded.set(t, rows.at(-1)?.[0] ?? 0);
-        points.push(...historyPoints(t, rows, gaps));
+        const first = before && body.before?.[t];
+        points.push(...historyPoints(t, Array.isArray(first) ? [first, ...rows] : rows, gaps));
       }
       return { points, loaded, hint: note() };
     }
     return none(note());
   } catch {
-    return none(t('The history could not be loaded'));
+    return { ...none(t('The history could not be loaded')), failed: status !== 404 };
   }
 }

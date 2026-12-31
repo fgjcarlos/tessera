@@ -106,7 +106,7 @@
     boxOf,
     varsOf as style,
   } from '../lib/synoptic.js';
-  import { pushSample } from '../lib/samples.js';
+  import { pushTag } from '../lib/samples.js';
   import { frame } from '../lib/synoptic-bounds.js';
   import MediaFrame from '../lib/MediaFrame.svelte';
   import Icon from '../lib/Icon.svelte';
@@ -148,13 +148,13 @@
   const paths = $derived(Object.fromEntries([...pipes, ...lines].map((it) => [it.id, pipePath(it.pts)])));
 
   // Values received since the page opened, per tag, for the trend of a faceplate (plain: the faceplate redraws on its clock)
-  const hist = {};
+  let hist = {};
   $effect(() => {
-    if (w.replay) return void Object.keys(hist).forEach((k) => delete hist[k]); // #306: recorded values; the live trend starts again after them
+    if (w.replay) return void (hist = {}); // #306: recorded values; the live trend starts again after them
     const t = Date.now();
     for (const it of items)
       if (clickOf(it) === 'faceplate')
-        for (const { tag } of Object.values(it.bind ?? {})) pushSample((hist[tag] ??= []), t, tags[tag]?.v);
+        for (const { tag } of Object.values(it.bind ?? {})) pushTag((hist[tag] ??= []), t, tags[tag]);
   });
 
   // The signature a symbol needs (alarm, locked, manual, stale, bad), and its chunk, loaded on the first one

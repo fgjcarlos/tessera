@@ -1,7 +1,8 @@
 <script>
   // The faceplate of a synoptic symbol (S4): a modal dialog with its state, the values of its bindings, a trend of the main
   // one and, when the item has a command, its buttons (Start/Stop for a toggle), each confirmed. Its own chunk, loaded
-  // on the first click. The trend is the values received since the page opened (kept by Synoptic, in the browser).
+  // on the first click. The trend is the values received since the page opened (kept by Synoptic, in the browser) and,
+  // when a history node records its tag, the history too (#481).
   import { tick } from 'svelte';
   import { emit } from '../lib/store.svelte.js';
   import { needs } from '../lib/lock.js';
@@ -10,8 +11,8 @@
   import { faceplateOf } from '../lib/synoptic-faceplate.js';
   import { engineOf } from '../lib/synoptic.js';
   import { alarmTime } from '../lib/alarms.js';
-  import { HISTORY_SPAN } from '../lib/samples.js';
-  import EquipmentTrend from '../lib/EquipmentTrend.svelte';
+  import HistoryTrend from '../lib/HistoryTrend.svelte';
+  import { trendHistory } from '../lib/trend-history.svelte.js';
   import { t } from '../lib/i18n.js';
 
   /** `it` is the diagram item; `lock` the roles this user lacks to send its command (#478); `note` what its command on its way or not answered adds to its name (#479); `hist` the plain `{ tag: [[t, v]] }` Synoptic keeps, `now` (below) says it changed. */
@@ -22,6 +23,15 @@
   const m = $derived.by(() => {
     void now;
     return faceplateOf(it, w.state?.tags ?? {}, hist);
+  });
+  const history = trendHistory(
+    () => (m.trend ? [m.trend.tag] : []),
+    () => !!w.replay,
+  );
+  const view = $derived.by(() => {
+    if (!m.trend) return null;
+    const v = history.of(m.trend.tag, hist[m.trend.tag] ?? [], at);
+    return { ...v, samples: m.trend.scaled(v.samples) };
   });
   $effect(() => {
     const id = setInterval(() => (now = Date.now()), 2000);
@@ -75,21 +85,17 @@
   {#if m.trend}
     <section class="pv" aria-label={t('Trend of {name}', { name: m.trend.label })}>
       <div class="lab">{m.trend.label}</div>
-      <EquipmentTrend
-        samples={m.trend.samples}
+      <HistoryTrend
+        {history}
+        tag={m.trend.tag}
+        {view}
         def={m.trend.def}
         now={at}
-        span={HISTORY_SPAN}
         height={84}
         color="var(--accent)"
+        replay={!!w.replay}
+        live={() => t('Since this page opened · kept in this browser, a reload starts it again')}
       />
-      <p class="cap">
-        {t(
-          w.replay
-            ? 'Recorded values, up to the moment shown'
-            : 'Since this page opened · kept in this browser, a reload starts it again',
-        )}
-      </p>
     </section>
   {/if}
 
