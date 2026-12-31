@@ -580,6 +580,11 @@
     border-color: transparent;
     color: var(--muted);
   }
+  /* the tint of the row takes too much contrast from the other colours: at the peak of the blink, 3.7:1 */
+  .unacked .badge,
+  .blink .meta {
+    color: var(--fg);
+  }
   @media (prefers-reduced-motion: reduce) {
     .row.blink {
       animation: none;
