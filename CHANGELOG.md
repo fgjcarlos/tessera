@@ -22,7 +22,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   - The server checks **Ack** and **Ack all**. A browser without the role shows the buttons locked, with the role it needs.
   - Empty means everyone who sees the page, as before. With a **Source**, the roles of the rules node and of the list both apply. An acknowledge from the flow is not checked.
   - `init.locks` has `{ ack: [roles] }` for such a list, and `catalog.json` has `ackRoles` (additive, schema 1).
-
 - **Orders that wait for the equipment** (#479). The switch, slider, segmented control, dropdown and input have **Wait for the value**: seconds to wait for the real value after an order. Off by default. See [Wait for the equipment](https://fgjcarlos.github.io/tessera/guides/command-feedback/).
   - While it waits, every browser shows the order on its way, not as done. If the value does not come, the control goes back to the real one and says that the equipment did not answer.
   - The flow gets a message on a second output, which the node has only with this option. The output that writes to the PLC never carries it.
@@ -30,6 +29,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   - **Start** and **Stop** of an equipment card wait for its run signal, and a command of a synoptic for its **State tag** (`cmd.stateTag`, with `cmd.tolerance` for a number); a `toggle` without one, for its own tag.
   - A new example, *Wait for the equipment*, with a simulated PLC that sometimes does not answer.
   - New node properties `waitFor`, `stateTag`, `tolerance` and `outputs`, in `catalog.json` too (additive, schema 1), and `order` or `orders` in the `state` of a widget that waits.
+
+- **Trends of the last hours in a faceplate** (#481). The faceplate of an equipment card and the one of a synoptic symbol load their trends from the [tag history](https://fgjcarlos.github.io/tessera/components/equipment/#trends) when a history node records the tags, with a choice of 5 min, 1 h, 8 h, 24 h or 7 d. Before, they had only the last five minutes of that browser.
+  - Nothing to set. A signal that is not recorded keeps its five minutes.
+  - A gap in the data is a gap in the line.
 
 ### Changed
 
