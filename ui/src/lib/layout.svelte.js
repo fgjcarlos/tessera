@@ -86,7 +86,7 @@ const APP_KEYS = [
 ];
 const hasWindow = typeof window !== 'undefined';
 // Must match BRIDGE in nodes/tessera.html (see the note there).
-export const BRIDGE = 49;
+export const BRIDGE = 50;
 const clone = (v) => JSON.parse(JSON.stringify(v));
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -407,7 +407,7 @@ export function captureUserTemplate(pageId, selectedIds = null) {
     // A tag binding is not portable, like `topic`. It is dropped twice because it has two sources: here (the widget's props,
     // which hold it when the builder created the widget or the inspector edited it) and in the loop below (the config copy).
     const props = Object.fromEntries(
-      Object.entries(current).filter(([key, value]) => value != null && key !== 'tag' && key !== 'tags'),
+      Object.entries(current).filter(([key, value]) => value != null && !['tag', 'tags', 'stateTag'].includes(key)),
     );
     const config = { ...(layout.cfgBaseline[w.id] ?? {}), ...(layout.cfgDraft[w.id] ?? {}) };
     const fields = FIELDS[w.type] ?? [];
@@ -417,6 +417,7 @@ export function captureUserTemplate(pageId, selectedIds = null) {
         field.key === 'topic' ||
         field.key === 'tag' ||
         field.key === 'tags' || // an equipment's signal tags are bindings too
+        field.key === 'stateTag' ||
         (w.type === 'template' && field.key === 'template')
       )
         continue;

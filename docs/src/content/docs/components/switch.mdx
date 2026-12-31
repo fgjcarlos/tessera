@@ -30,6 +30,7 @@ Set `confirm` to a question and the switch asks before it sends, so a wrong touc
 | `confirm` | string | | Ask this question before sending |
 | `passthru` | boolean | `false` | Forward input messages to the output |
 | `roles` | string | | Node setting, not `msg.ui`: who may flip it, comma-separated. Empty = anyone who sees the page ([roles on controls](/tessera/guides/users-and-roles/#roles-on-controls-and-commands)) |
+| `waitFor`, `stateTag` | string | | Node settings, not `msg.ui`: seconds to [wait for the equipment](/tessera/guides/command-feedback/) to confirm the value, and how. Empty `waitFor` = do not wait |
 
 ## Input
 
@@ -44,3 +45,5 @@ Setting the state from a flow does **not** emit an output unless `passthru` is e
 ```json
 { "payload": true, "topic": "pump", "_client": { "id": "c3-lq0z1" } }
 ```
+
+With **Wait for the value**, a second output says when [the equipment did not confirm it](/tessera/guides/command-feedback/#the-second-output).

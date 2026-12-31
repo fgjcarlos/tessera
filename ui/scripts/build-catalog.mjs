@@ -77,6 +77,15 @@ const configOf = (defs) =>
     ]),
   );
 
+// #479, additive: `outputs` is a node key of the controls that can wait, not a setting.
+const OUTPUTS_NOTE =
+  'follows waitFor and is never set by hand: 2 while waitFor is set, else 1. The second output ("order not confirmed") exists only with waitFor';
+const widgetConfig = (defs) => {
+  const config = configOf(defs);
+  if (config.waitFor) config.outputs.note = OUTPUTS_NOTE;
+  return config;
+};
+
 /** The node sets in package.json (`node-red.nodes`): { name: 'nodes/x.js' }. */
 export const nodeSets = (pkg) => pkg['node-red'].nodes;
 
@@ -135,7 +144,7 @@ export async function buildCatalog() {
         ...(f.optional ? { optional: true } : {}),
         ...(f.when ? { when: f.when } : {}),
       })),
-      config: configOf(defaults[node]),
+      config: widgetConfig(defaults[node]),
       docs: `${DOCS}/components/${type}/`,
     };
   });

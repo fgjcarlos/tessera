@@ -5,20 +5,38 @@
   import { ui } from '../lib/store.svelte.js';
   import Icon from '../lib/Icon.svelte';
   import { needs } from '../lib/lock.js';
+  import { orderOf } from '../lib/order.js';
 
   let { w } = $props();
   const C = $derived(components[w.type]);
   // #478: this user may not send it (a list; an object is about parts, and the widget reads it). Not a prop of the
   // widget: `msg.ui.disabled: false` does not unlock it.
   const lock = $derived(Array.isArray(ui.locks[w.id]) ? ui.locks[w.id] : null);
-  const view = $derived(lock ? { ...w, props: { ...w.props, disabled: true } } : w);
+  // #479: while an order waits, the widget shows what was sent; the runtime keeps the real value.
+  const order = $derived(orderOf(w));
+  const view = $derived.by(() => {
+    const v = order?.state === 'waiting' ? { ...w, state: { ...w.state, value: order.value } } : w;
+    return lock ? { ...v, props: { ...v.props, disabled: true } } : v;
+  });
+  let unmarked = $state(false); // it did not load: the value sent must not look done
+  let Mark = $state.raw(null); // stays once loaded: a screen reader needs its live region to be there already
   $effect(() => {
     if (!C) load(w.type);
+  });
+  $effect(() => {
+    if (order && !Mark)
+      import('./OrderMark.svelte').then(
+        (m) => (Mark = m.default),
+        () => (unmarked = true),
+      );
   });
 </script>
 
 {#if C && !w.loading}
   <C w={view} />
+  {#if Mark}<Mark {w} />{:else if order && unmarked}
+    <div class="nodata"><span>{t("Couldn't load this widget.")}</span></div>
+  {/if}
   {#if lock}
     <p class="lock" title={needs(lock)}>
       <Icon name="lock" size={11} />

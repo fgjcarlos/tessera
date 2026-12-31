@@ -287,6 +287,8 @@ export default {
   'From {n}': 'Desde {n}',
   'Until {n}': 'Hasta {n}',
   'You need the role {role}': 'Necesitas el rol {role}',
+  'Waiting for the equipment': 'Esperando al equipo',
+  'The equipment did not answer to {value}': 'El equipo no ha respondido a {value}',
   'Locked for everyone': 'Bloqueado para todos',
   'The content of the file is not a valid {ext}': 'El contenido del archivo no es un {ext} válido',
   'Too many uploads: {n} a minute at most, try again later':

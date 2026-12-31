@@ -25,6 +25,11 @@ const cfgKey = (k) => (Object.hasOwn(PROP_TO_CONFIG, k) ? PROP_TO_CONFIG[k] : k)
 // set with their own arguments (or by the placement), never through `config`
 const MANAGED = new Set(['page', 'region', 'width', 'height', 'col', 'row', 'order']);
 const clone = (v) => JSON.parse(JSON.stringify(v));
+// #479: a control that waits for the value has a second output, there only while `waitFor` is set (nodes/tessera.html)
+const waits = (def) => !!def.config.waitFor;
+const validWait = (v) => v === '' || (Number(v) > 0 && Number(v) <= 3600);
+const portsFor = (waitFor) => (waitFor && validWait(waitFor) ? 2 : 1);
+const portList = (n, wires = []) => Array.from({ length: n }, (_, i) => wires[i] ?? []);
 const trimPath = (p) => String(p ?? '').replace(/^\/+|\/+$/g, '');
 
 // ------------------------------------------------------------ catalog and flow lookups
@@ -229,6 +234,7 @@ function normalizeConfig(def, input) {
   for (const [k, v] of Object.entries(input)) {
     const field = def.fields.find((f) => f.prop === k || f.config === k);
     const key = field?.config ?? cfgKey(k);
+    if (key === 'outputs' && waits(def)) fail('"outputs" follows waitFor: leave it out of config');
     if (MANAGED.has(key))
       fail(`"${k}" has its own argument (page, region, width, height, col, row): leave it out of config`);
     if (!Object.hasOwn(def.config, key)) {
@@ -238,6 +244,9 @@ function normalizeConfig(def, input) {
       );
     }
     checkValue(key, field, def.config[key].default, v);
+    if (key === 'waitFor' && !validWait(v))
+      fail('waitFor must be "" (do not wait) or a number of seconds, more than 0 and at most 3600');
+    if (key === 'tolerance' && !(Number(v) >= 0)) fail('tolerance must be "" or a number, 0 or more');
     out[key] = v;
   }
   return out;
@@ -250,7 +259,9 @@ function newNode(def, id, { page, region, size, config = {}, props = {} }) {
   for (const [k, v] of Object.entries(props)) if (Object.hasOwn(def.config, cfgKey(k))) node[cfgKey(k)] = clone(v);
   if (def.placement !== 'none')
     Object.assign(node, { page, region, width: size[0], height: size[1], order: 9999, col: '', row: '' });
-  Object.assign(node, config, { wires: def.outputs ? Array.from({ length: def.outputs }, () => []) : [] });
+  Object.assign(node, config);
+  if (waits(def)) node.outputs = portsFor(node.waitFor);
+  node.wires = portList(node.outputs ?? def.outputs ?? 0);
   return node;
 }
 
@@ -518,6 +529,13 @@ function updateWidget(flows, catalog, args) {
   const def = index(catalog).byNode.get(node.type);
   const config = normalizeConfig(def, args.config);
   Object.assign(node, config);
+  let removedOutput;
+  if ('waitFor' in config) {
+    const ports = portsFor(node.waitFor);
+    if (ports < (node.outputs ?? 1)) removedOutput = { port: 1, wiredTo: node.wires?.[1] ?? [] };
+    node.outputs = ports;
+    node.wires = portList(ports, node.wires);
+  }
   const geometry = ['region', 'width', 'height', 'col', 'row'].some((k) => args[k] !== undefined);
   if (geometry) {
     if (def.placement === 'none') fail(`${def.node} has no position`);
@@ -537,9 +555,10 @@ function updateWidget(flows, catalog, args) {
     return done(flows, f, {
       widget: summary(byId(f, node.id)),
       moved: movedBetween(flows, f, catalog, page.id, node.id),
+      ...(removedOutput && { removedOutput }),
     });
   }
-  return done(flows, f, { widget: summary(node) });
+  return done(flows, f, { widget: summary(node), ...(removedOutput && { removedOutput }) });
 }
 
 function removeWidget(flows, catalog, args) {
@@ -598,7 +617,8 @@ function wireWidget(flows, catalog, args) {
     fail(`${w.type} has no output (it only receives messages): use direction "input" to feed it`);
   if (w.id === other.id) fail('A node cannot be wired to itself');
   const [from, to] = direction === 'output' ? [w, other] : [other, w];
-  const outputs = direction === 'output' ? def.outputs : (from.wires ?? []).length;
+  const own = waits(def) ? (w.outputs ?? def.outputs) : def.outputs;
+  const outputs = direction === 'output' ? own : (from.wires ?? []).length;
   if (port >= outputs) fail(`${from.type} (${from.id}) has ${outputs} output(s): port ${port} does not exist`);
   const moved = w.z === other.z ? null : moveToTabOf(f, w, other, direction);
   from.wires = Array.isArray(from.wires) ? from.wires : [];

@@ -8,6 +8,7 @@
   const commonRows = (node, opts) => window.TesseraEditor.commonRows(node, opts);
   const tr = (s, values) => window.TesseraEditor.tr(s, values); // a text in the editor's language
   const trDom = (el) => window.TesseraEditor.trDom(el); // the same for what a dialog builds
+  const waitRows = (node) => window.TesseraEditor.waitRows(node);
 
   RED.nodes.registerType('tessera-dropdown', {
     category: 'tessera',
@@ -42,6 +43,9 @@
       multiple: { value: false },
       uiIcon: { value: '' },
       passthru: { value: false },
+      waitFor: { value: '', validate: function (v) { return v === undefined || v === '' || (Number(v) > 0 && Number(v) <= 3600); } },
+      stateTag: { value: '' },
+      outputs: { value: 1 },
     },
     inputs: 1,
     outputs: 1,
@@ -50,8 +54,10 @@
     label: function () {
       return this.name || this.label || 'dropdown';
     },
+    outputLabels: (i) => (i === 1 ? tr('order not confirmed') : undefined),
     oneditprepare: function () {
       commonRows(this);
+      waitRows(this);
       iconField('node-input-uiIcon');
       $('#node-input-options-list').css('min-height', '140px').editableList({
         sortable: true,
@@ -126,6 +132,10 @@
       sendOn: { value: 'enter' },
       uiIcon: { value: '' },
       passthru: { value: false },
+      waitFor: { value: '', validate: function (v) { return v === undefined || v === '' || (Number(v) > 0 && Number(v) <= 3600); } },
+      stateTag: { value: '' },
+      tolerance: { value: '', validate: function (v) { return v === undefined || v === '' || Number(v) >= 0; } },
+      outputs: { value: 1 },
     },
     inputs: 1,
     outputs: 1,
@@ -134,8 +144,10 @@
     label: function () {
       return this.name || this.label || 'input';
     },
+    outputLabels: (i) => (i === 1 ? tr('order not confirmed') : undefined),
     oneditprepare: function () {
       commonRows(this);
+      waitRows(this);
       iconField('node-input-uiIcon');
       $('#node-input-mode').on('change', function () {
         $('.tessera-input-num').toggle(this.value === 'number');
@@ -365,6 +377,9 @@
   <div class="form-row"><label for="node-input-topic">Topic</label><input type="text" id="node-input-topic"></div>
   <div class="form-row"><label for="node-input-roles">Roles</label><input type="text" id="node-input-roles" placeholder="empty: anyone who sees the page"></div>
   <div class="form-row"><label>&nbsp;</label><label for="node-input-passthru" style="width:auto"><input type="checkbox" id="node-input-passthru" style="width:auto"> Pass input messages through</label></div>
+  <div class="form-row"><label for="node-input-waitFor">Wait for the value</label><input type="text" id="node-input-waitFor" style="width:180px" placeholder="empty: do not wait"> <span>seconds</span></div>
+  <div class="form-row tessera-wait"><label for="node-input-stateTag">State tag</label><input type="text" id="node-input-stateTag" style="width:70%" placeholder="the tag of the control"></div>
+  <input type="hidden" id="node-input-outputs">
   <div data-tessera-rows></div>
 </script>
 
@@ -390,6 +405,7 @@
   <p>Lists with more than 8 options get a search box. Only values in the list are sent, whatever a browser asks.</p>
   <p>With <b>Several options at once</b>, <code>msg.payload</code> is an array, in and out: <code>['a', 'c']</code>, or <code>[]</code> for none. The node sends one message when the list closes, not one per option; Escape leaves the selection as it was.</p>
   <p>With <b>Roles</b> (comma-separated), only a user with one of these roles can use it; the others see it locked. It needs users: see the guide <i>Users and roles</i>.</p>
+  <p><b>Wait for the value</b> (seconds; empty: off) shows an order as on its way until the equipment confirms it: the <b>State tag</b>, or else the <b>Tag</b>, reads what was sent; with neither, a <code>msg.payload</code> equal to it arrives from the flow. Without that in time, the control goes back to the last real value and a second output, there only with this option, sends <code>{ payload: { state: 'unconfirmed', sent, value }, topic, _client }</code> (with <code>instance</code> on a page with instances). The server counts the time; a redeploy or a restart drops the wait without a message. It is not a safety function: interlocks stay in the PLC.</p>
 </script>
 
 <script type="text/html" data-template-name="tessera-input">
@@ -407,6 +423,10 @@
   <div class="form-row"><label for="node-input-topic">Topic</label><input type="text" id="node-input-topic"></div>
   <div class="form-row"><label for="node-input-roles">Roles</label><input type="text" id="node-input-roles" placeholder="empty: anyone who sees the page"></div>
   <div class="form-row"><label>&nbsp;</label><label for="node-input-passthru" style="width:auto"><input type="checkbox" id="node-input-passthru" style="width:auto"> Pass input messages through</label></div>
+  <div class="form-row"><label for="node-input-waitFor">Wait for the value</label><input type="text" id="node-input-waitFor" style="width:180px" placeholder="empty: do not wait"> <span>seconds</span></div>
+  <div class="form-row tessera-wait"><label for="node-input-stateTag">State tag</label><input type="text" id="node-input-stateTag" style="width:70%" placeholder="the tag of the control"></div>
+  <div class="form-row tessera-wait-number"><label for="node-input-tolerance">Tolerance</label><input type="text" id="node-input-tolerance" style="width:180px" placeholder="half a step"></div>
+  <input type="hidden" id="node-input-outputs">
   <div data-tessera-rows></div>
 </script>
 
@@ -435,6 +455,7 @@
   and not replayed.</p>
   <p><b>Long text</b> has several lines and fills the height of the tile. Enter starts a new line: the text is sent when the field loses focus or with Ctrl+Enter.</p>
   <p>With <b>Roles</b> (comma-separated), only a user with one of these roles can use it; the others see it locked. It needs users: see the guide <i>Users and roles</i>.</p>
+  <p><b>Wait for the value</b> (seconds; empty: off) shows an order as on its way until the equipment confirms it: the <b>State tag</b>, or else the <b>Tag</b>, reads what was sent; with neither, a <code>msg.payload</code> equal to it arrives from the flow. A number is confirmed within half a step of what was sent (exactly, when that is not on a step or there is no step), or within <b>Tolerance</b> when set. Without that in time, the control goes back to the last real value and a second output, there only with this option, sends <code>{ payload: { state: 'unconfirmed', sent, value }, topic, _client }</code> (with <code>instance</code> on a page with instances). The server counts the time; a redeploy or a restart drops the wait without a message. Password mode does not wait. It is not a safety function: interlocks stay in the PLC.</p>
 </script>
 
 <script type="text/html" data-template-name="tessera-form">

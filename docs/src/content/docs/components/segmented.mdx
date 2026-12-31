@@ -53,6 +53,7 @@ A group of 2 to 6 buttons with one selected, for choices that fit in a row: an o
 | `orientation` | string | `horizontal` | `horizontal` (a row) or `vertical` (stacked, for narrow tiles) |
 | `disabled` | boolean | `false` | Set with `msg.ui` to lock the selection |
 | `roles` | string | | Node setting, not `msg.ui`: who may choose, comma-separated. Empty = anyone who sees the page ([roles on controls](/tessera/guides/users-and-roles/#roles-on-controls-and-commands)) |
+| `waitFor`, `stateTag` | string | | Node settings, not `msg.ui`: seconds to [wait for the equipment](/tessera/guides/command-feedback/) to confirm the value, and how. Empty `waitFor` = do not wait |
 
 The editor marks the node invalid with fewer than 2 or more than 6 options. The arrow keys move the selection, like native radio buttons.
 
@@ -75,5 +76,7 @@ When the user clicks an option:
 ```js
 { payload: 'manual', topic: 'mode', _client: { id: 'c7f…' } }  // the value keeps its type
 ```
+
+With **Wait for the value**, a second output says when [the equipment did not confirm it](/tessera/guides/command-feedback/#the-second-output).
 
 Only values in the list are ever sent, whatever a browser asks for.

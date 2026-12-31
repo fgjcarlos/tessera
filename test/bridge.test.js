@@ -19,7 +19,7 @@ test('the per-base template bridge is versioned, isolated from runtime config an
   const html = read('nodes/tessera.html');
   const layout = read('ui/src/lib/layout.svelte.js');
   const runtime = read('nodes/tessera.js');
-  assert.match(html, /const BRIDGE = 49;/);
+  assert.match(html, /const BRIDGE = 50;/);
   assert.match(html, /userTemplates: \{ value: '\[\]' \}/);
   assert.match(html, /function cleanUserTemplates\(raw\)/);
   assert.match(html, /function validTemplateDocument\(doc\)/);
@@ -224,7 +224,7 @@ test('the versions handler sits behind the same origin, known-window and app-pin
     html,
     /async function versionsCall\(m\)[\s\S]*?headers: mediaHeaders\(\)[\s\S]*?adminFetch\(path, opts, 'versions'\)/,
   );
-  assert.match(html, /const BRIDGE = 49;/);
+  assert.match(html, /const BRIDGE = 50;/);
 });
 
 // ---- several dashboards (#186): a builder window sees only the base it is pinned to
@@ -411,4 +411,247 @@ test("a page's Start hidden (#463) goes through the bridge: state, apply, new pa
   assert.match(layout, /const PAGE_KEYS = \[[^\]]*'startHidden'/);
   assert.match(layout, /startHidden: !!p\.startHidden,/);
   assert.match(layout, /pickPage\(\{[^}]*startHidden: g\.startHidden/, 'a copy made in the builder keeps it');
+});
+
+// ---- #479: a control that waits for the value has a second output, there only while `waitFor` is set
+const WAITING = ['tessera-switch', 'tessera-slider', 'tessera-segmented', 'tessera-dropdown', 'tessera-input'];
+const waitDef = { outputs: 1, defaults: { waitFor: { value: '' }, outputs: { value: 1 } } };
+const tesseraHtml = () => fs.readFileSync(path.join(__dirname, '..', 'nodes/tessera.html'), 'utf8');
+const loadFns = (names, deps) => {
+  const html = tesseraHtml();
+  const src = names.map((n) => editorFunction(html, n)).join('\n');
+  return new Function(...Object.keys(deps), `${src}\nreturn { ${names.join(', ')} };`)(...Object.values(deps));
+};
+const { portsFor } = loadFns(['portsFor'], {});
+
+test('#479: the five controls declare waitFor, stateTag, tolerance and outputs; output 2 is named', async () => {
+  const { editorDefaults, editorHtml } = await import('../ui/scripts/build-catalog.mjs');
+  const pkg = require('../package.json');
+  const html = editorHtml(pkg);
+  const defs = editorDefaults(html);
+  for (const type of WAITING) {
+    const d = defs[type];
+    assert.deepEqual(d.outputs, { value: 1 }, `${type}: outputs`);
+    assert.equal(d.waitFor.value, '', `${type}: waitFor`);
+    assert.equal(d.stateTag.value, '', `${type}: stateTag`);
+    assert.equal('tolerance' in d, ['tessera-slider', 'tessera-input'].includes(type), `${type}: tolerance`);
+    for (const ok of [undefined, '', '1', '0.5', '3600']) assert.ok(d.waitFor.validate(ok), `${type}: ${ok}`);
+    for (const bad of ['0', '-1', '3601', 'abc']) assert.ok(!d.waitFor.validate(bad), `${type}: ${bad}`);
+    if (d.tolerance) {
+      for (const ok of [undefined, '', '0', '0.5']) assert.ok(d.tolerance.validate(ok), `${type}: ${ok}`);
+      for (const bad of ['-1', 'abc']) assert.ok(!d.tolerance.validate(bad), `${type}: ${bad}`);
+    }
+    const block = html.slice(html.indexOf(`registerType('${type}'`)).split('RED.nodes.registerType')[0];
+    assert.match(block, /\n {4}outputs: 1,/, `${type}: literal registration outputs`);
+    assert.match(block, /outputLabels: \(i\) => \(i === 1 \? tr\('order not confirmed'\) : undefined\)/, type);
+    assert.match(block, /waitRows\(this\);/, type);
+    const template = html.slice(html.indexOf(`data-template-name="${type}"`)).split('</script>')[0];
+    for (const k of ['waitFor', 'stateTag', 'outputs'])
+      assert.ok(template.includes(`node-input-${k}"`), `${type}: ${k}`);
+  }
+  assert.deepEqual(
+    Object.keys(defs).filter((t) => defs[t].waitFor),
+    WAITING,
+    'only these five wait',
+  );
+});
+
+test('#479: waitFor gives 2 ports only when it is a time the server takes', () => {
+  for (const v of ['1', '0.5', '3600', 5]) assert.equal(portsFor(v), 2, String(v));
+  for (const v of [undefined, '', '0', '-1', '3601', 'abc']) assert.equal(portsFor(v), 1, String(v));
+});
+
+/** A fake editor whose updateNodeProperties drops the wires of the ports that go, as Node-RED's does. */
+function portsRED(nodes, links, history) {
+  return {
+    nodes: {
+      node: (id) => nodes[id],
+      dirty: () => false,
+    },
+    editor: {
+      validateNode: () => {},
+      updateNodeProperties: (n) => {
+        const gone = n.outputs < n.__outputs ? links.filter((l) => l.sourcePort >= n.outputs) : [];
+        delete n.__outputs;
+        return gone;
+      },
+    },
+    history: { push: (e) => history.push(e) },
+    view: { redraw: () => {} },
+  };
+}
+
+test('#479: Apply sets the outputs from waitFor, drops the wires of output 2 and keeps undo able to restore both', () => {
+  const links = [{ sourcePort: 0 }, { sourcePort: 1 }];
+  const history = [];
+  const node = { id: 'w1', type: 'tessera-switch', waitFor: '5', outputs: 2, _def: waitDef };
+  const RED = portsRED({ w1: node }, links, history);
+  const window = { TesseraEditor: { portsFor } };
+  const { syncPorts } = loadFns(['syncPorts'], { RED, window });
+  const { applyLayout } = loadFns(['applyLayout'], {
+    RED,
+    syncPorts,
+    isWidget: () => true,
+    createPages: () => ({}),
+    createWidgets: () => ({}),
+    copyWidgets: () => ({}),
+    deleteWidgets: () => 0,
+    deletePages: () => 0,
+  });
+  applyLayout({ config: { w1: { waitFor: '' } } });
+  assert.equal(node.outputs, 1);
+  const [off] = history[0].events;
+  assert.deepEqual(off.changes, { waitFor: '5', outputs: 2 });
+  assert.deepEqual(off.links, [links[1]]);
+
+  applyLayout({ config: { w1: { waitFor: '10' } } });
+  assert.equal(node.outputs, 2);
+  assert.deepEqual(history[1].events[0].changes, { waitFor: '', outputs: 1 });
+  assert.deepEqual(history[1].events[0].links, []);
+
+  applyLayout({ config: { w1: { outputs: 7 } } });
+  assert.equal(node.outputs, 2, 'the builder cannot set outputs itself');
+  assert.equal(history.length, 2);
+});
+
+test('#479: restoring a version from before the option leaves 1 output, never none', () => {
+  const links = [{ sourcePort: 1 }];
+  const history = [];
+  const node = { id: 'w1', type: 'tessera-switch', waitFor: '5', outputs: 2, _def: waitDef };
+  const RED = portsRED({ w1: node }, links, history);
+  Object.assign(RED.nodes, { eachConfig: () => {}, eachNode: () => {}, eachWorkspace: () => {} });
+  const { syncPorts } = loadFns(['syncPorts'], { RED, window: { TesseraEditor: { portsFor } } });
+  const { restoreSnapshot } = loadFns(['restoreSnapshot'], {
+    RED,
+    syncPorts,
+    UI_TAB: 'Tessera UI',
+    isWidget: () => true,
+    planRestore: () => ({
+      update: [{ id: 'w1', set: { waitFor: undefined, outputs: undefined } }],
+      recreate: [],
+      remove: [],
+      moved: 0,
+    }),
+    deployGuarded: () => ({}),
+    deployNote: () => '',
+    tr: (s) => s,
+  });
+  RED.nodes.dirty = () => false;
+  RED.notify = () => {};
+  restoreSnapshot('a1', [], () => {});
+  assert.equal(node.outputs, 1);
+  const [e] = history[0].events;
+  assert.deepEqual(e.changes, { waitFor: '5', outputs: 2 });
+  assert.deepEqual(e.links, links);
+});
+
+test('#479: a widget the builder creates or copies has the outputs its waitFor asks for', () => {
+  const imported = [];
+  const def = {
+    outputs: 1,
+    defaults: { page: {}, waitFor: { value: '' }, outputs: { value: 1 } },
+  };
+  const source = {
+    id: 's',
+    type: 'tessera-switch',
+    x: 0,
+    y: 0,
+    z: 't',
+    page: 'p1',
+    waitFor: '5',
+    outputs: 2,
+    _def: def,
+  };
+  let n = 0;
+  const RED = {
+    nodes: {
+      node: (id) => (id === 's' ? source : id === 'p1' ? { title: 'P' } : null),
+      id: () => `n${++n}`,
+      getType: () => def,
+      eachWorkspace: (f) => f({ id: 't', label: 'Tessera UI' }),
+      groups: () => [],
+      filterNodes: () => [],
+      import: (list) => {
+        imported.push(...list);
+        return { nodes: list };
+      },
+      group: () => null,
+    },
+    group: { createGroup: () => null },
+  };
+  const shared = {
+    RED,
+    window: { TesseraEditor: { portsFor } },
+    UI_TAB: 'Tessera UI',
+    FEEDBACK: '__feedback',
+    PROP_TO_CONFIG: {},
+    nodeType: (t) => `tessera-${t}`,
+    deviceCfg: () => ({}),
+    nodeWidth: () => 100,
+  };
+  const { setPorts } = loadFns(['setPorts'], shared);
+  const { createWidgets } = loadFns(['createWidgets'], { ...shared, setPorts });
+  const { copyWidgets } = loadFns(['copyWidgets'], { ...shared, setPorts });
+  const item = { type: 'switch', page: 'p1', order: 0 };
+  createWidgets(
+    [
+      { ...item, id: 'a', props: { waitFor: '3', outputs: 1 } },
+      { ...item, id: 'b', props: { outputs: 2 } },
+    ],
+    [],
+    false,
+  );
+  copyWidgets(
+    [
+      { ...item, id: 'c', copyOf: 's' },
+      { ...item, id: 'd', copyOf: 's', edits: { waitFor: '' } },
+    ],
+    [],
+    false,
+  );
+  assert.deepEqual(
+    imported.filter((x) => x.type === 'tessera-switch').map((x) => [x.outputs ?? 1, x.wires.length]),
+    [
+      [2, 2],
+      [1, 1],
+      [2, 2],
+      [1, 1],
+    ],
+  );
+});
+
+test('#479: restoring a version from before the option, with nothing changed, changes nothing', async () => {
+  const { editorDefaults, editorHtml } = await import('../ui/scripts/build-catalog.mjs');
+  const { planRestore } = await import('../ui/src/lib/version-restore.js');
+  const defs = editorDefaults(editorHtml(require('../package.json')));
+  const snapshot = [
+    { id: 'a1', type: 'tessera-base' },
+    { id: 'p1', type: 'tessera-page', base: 'a1' },
+    { id: 'w1', type: 'tessera-switch', page: 'p1', z: 't' },
+  ];
+  // the editor gives every loaded node `outputs`, also one saved without it
+  const live = { ...snapshot[2], outputs: 1, _def: { outputs: 1, defaults: defs['tessera-switch'] } };
+  const nodes = [{ ...snapshot[0] }, { ...snapshot[1] }, live];
+  const history = [];
+  const RED = portsRED(Object.fromEntries(nodes.map((n) => [n.id, n])), [], history);
+  Object.assign(RED.nodes, {
+    eachConfig: (f) => nodes.slice(0, 2).forEach(f),
+    eachNode: (f) => f(live),
+    eachWorkspace: (f) => f({ id: 't', label: 'Tessera UI' }),
+    getType: (t) => ({ defaults: defs[t] }),
+  });
+  RED.notify = () => {};
+  const { syncPorts } = loadFns(['syncPorts'], { RED, window: { TesseraEditor: { portsFor } } });
+  const { restoreSnapshot } = loadFns(['restoreSnapshot'], {
+    RED,
+    syncPorts,
+    planRestore,
+    UI_TAB: 'Tessera UI',
+    isWidget: (t) => t === 'tessera-switch',
+    deployGuarded: () => ({}),
+    deployNote: () => '',
+    tr: (s) => s,
+  });
+  assert.equal(restoreSnapshot('a1', snapshot, () => {}).changed, 0);
+  assert.equal(history.length, 0);
 });
