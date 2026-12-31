@@ -78,6 +78,9 @@ Servidor → cliente
   Una lista bloquea el widget entero; un objeto, por partes (id de un elemento del sinóptico, `<imagen>/<elemento>`, o
   `command` para Start/Stop de una tarjeta de equipo; una lista de alarmas usa `{ ack: [roles] }` para Ack y Ack all, #480). La lista son los roles que lo desbloquean; `[]`, nadie. Si no le
   falta ninguno no hay clave `locks`. Es solo para dibujar: el servidor comprueba cada `event`.
+- `state.order` (#479): con `waitFor` en un control, el runtime guarda en `state.value` el valor **real** y añade la orden:
+  `{ "value": 12, "order": { "value": 40, "state": "waiting" } }`; al confirmarse, `{ "value": 40 }`; si vence el tiempo,
+  `"state": "unconfirmed"` con el valor real. Sin tipos de mensaje nuevos; `order` no se persiste, y sin `waitFor` no existe.
 - `server.entry` (en `init`, #235): la identidad del build que sirve el runtime, el JS de entrada de `dist/index.html`
   (`assets/index-<hash>.js`; el hash cambia con cualquier cambio de JS). Es de nivel superior, no va dentro de `app`
   (que es configuración del dashboard), y solo se envía cuando las rutas del dashboard ya están montadas y existe
@@ -268,6 +271,10 @@ Sin autenticación delante del dashboard nada cambia: `init`, `state` y las sali
   va al registro de auditoría (el sinóptico y la tarjeta de equipo avisan en el log del nodo). El navegador recibe en
   `init` solo lo que **él** no puede usar, en `locks` (§Protocolo WS), nunca los roles de otros. `goto` es navegación
   (no llega al servidor): sus `roles` no se usan. No es una función de seguridad: los enclavamientos siguen en el PLC.
+- **Esperar al equipo (#479).** `waitFor` (segundos, `''` = no espera), `stateTag` y `tolerance` en switch, slider,
+  segmented, dropdown e input: configuración del nodo, no props. Confirma `stateTag`, o `tag`, o sin ninguno un
+  `msg.payload` igual. El tiempo lo cuenta el servidor; si vence, sale por una **segunda salida** (solo existe con `waitFor`)
+  `{ payload: { state: 'unconfirmed', sent, value } }`, nunca por la de las órdenes. Un despliegue descarta la espera.
 - **Fuera de alcance.** Roles en widgets de plantilla y de extensión, respuestas de notificación y reconocimiento de
   alarmas; la ruta `history`, `media` y `symbols`, abiertas como el dashboard (se protegen con `httpNodeAuth`).
 

@@ -67,6 +67,7 @@ export default defineConfig({
             { label: 'Replay a shift', slug: 'guides/shift-replay' },
             { label: 'Shift report as PDF', slug: 'guides/shift-report' },
             { label: 'Users and roles', slug: 'guides/users-and-roles' },
+            { label: 'Wait for the equipment', slug: 'guides/command-feedback' },
             { label: 'Screens', slug: 'guides/screens' },
             { label: 'Media library', slug: 'guides/media-library' },
             { label: 'Synoptic editor', slug: 'guides/synoptic-editor' },
