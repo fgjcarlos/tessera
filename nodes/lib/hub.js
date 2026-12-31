@@ -1353,6 +1353,8 @@ function init(RED) {
       // tags() runs in build, before any widget is registered: if it throws, nothing is left behind
       if (spec.orders && orders.waitMs(config.waitFor) === null)
         node.warn(`${type}: waitFor must be a number of seconds over 0 and up to 3600; the node does not wait`);
+      if (spec.orders && orders.waitMs(config.waitFor) && !(Number(config.tolerance || 0) >= 0))
+        node.warn(`${type}: tolerance must be a number, 0 or more; half a step is used`);
       const all = instances.map((i) =>
         build(node, i ? configFor({ ...config, id: node.id }, i) : config, i, () => fanOut),
       );

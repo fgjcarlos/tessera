@@ -560,3 +560,17 @@ test('in the browser only a control that can wait has an order: the state of ano
   assert.equal(orderOf({ type: 'batch', state: { value: 3, order: 'WO-17' } }), undefined);
   assert.equal(orderOf({ type: 'switch', state: null }), undefined);
 });
+
+test('a tolerance that is not a number warns: half a step is used', async () => {
+  for (const [tolerance, warnings] of [
+    ['2,5', 1],
+    [-1, 1],
+    ['', 0],
+    [2.5, 0],
+    ['2.5', 0],
+  ]) {
+    const node = create('tessera-slider', { waitFor: '5', tolerance });
+    assert.equal(node.warnings.length, warnings, String(tolerance));
+    await close(node);
+  }
+});

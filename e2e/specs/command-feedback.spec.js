@@ -218,3 +218,12 @@ for (const theme of ['dark', 'light'])
     await expect(chip(page, 'switch')).toHaveCount(0);
     await axe(page, 'confirmed');
   });
+
+test('when the mark cannot be loaded the order does not look done', async ({ page }) => {
+  await page.route(/OrderMark-[^/]*\.js/, (r) => r.abort());
+  await page.goto('/tessera/#/cf');
+  await send.slider(page, 77);
+  await expect(cell(page, 'slider').locator('.nodata')).toBeVisible();
+  await answer(page);
+  await expect(cell(page, 'slider').locator('.nodata')).toHaveCount(0);
+});

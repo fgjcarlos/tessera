@@ -18,18 +18,25 @@
     const v = order?.state === 'waiting' ? { ...w, state: { ...w.state, value: order.value } } : w;
     return lock ? { ...v, props: { ...v.props, disabled: true } } : v;
   });
+  let unmarked = $state(false); // it did not load: the value sent must not look done
   let Mark = $state.raw(null); // stays once loaded: a screen reader needs its live region to be there already
   $effect(() => {
     if (!C) load(w.type);
   });
   $effect(() => {
-    if (order && !Mark) import('./OrderMark.svelte').then((m) => (Mark = m.default));
+    if (order && !Mark)
+      import('./OrderMark.svelte').then(
+        (m) => (Mark = m.default),
+        () => (unmarked = true),
+      );
   });
 </script>
 
 {#if C && !w.loading}
   <C w={view} />
-  {#if Mark}<Mark {w} />{/if}
+  {#if Mark}<Mark {w} />{:else if order && unmarked}
+    <div class="nodata"><span>{t("Couldn't load this widget.")}</span></div>
+  {/if}
   {#if lock}
     <p class="lock" title={needs(lock)}>
       <Icon name="lock" size={11} />
