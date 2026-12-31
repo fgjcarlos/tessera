@@ -47,7 +47,7 @@ test('synoptic (#112): the hmi category, set tessera-hmi, minimal fields, and a 
   assert.ok(s.messages.input && s.messages.output);
   assert.deepEqual(
     FIELDS.synoptic.map((f) => f.key),
-    ['label', 'topic', 'zoom', 'persist', 'card', 'cardColor'],
+    ['label', 'topic', 'zoom', 'persist', 'waitFor', 'card', 'cardColor'],
   );
   assert.equal(newWidget('synoptic', 'p1', 'new-1').props.diagram, undefined, 'the diagram is not a catalog prop');
   const r = cleanDiagram(SAMPLE_DIAGRAM);
@@ -69,7 +69,7 @@ test('equipment (#118 spike): the hmi category and set, a prefix and kind to edi
   assert.ok(e.messages.input && e.messages.output);
   assert.deepEqual(
     FIELDS.equipment.map((f) => f.key),
-    ['label', 'kind', 'symbol', 'prefix', 'tags', 'theme', 'topic', 'persist', 'roles', 'card', 'cardColor'],
+    ['label', 'kind', 'symbol', 'prefix', 'tags', 'theme', 'topic', 'persist', 'roles', 'waitFor', 'card', 'cardColor'],
   );
   assert.deepEqual(newWidget('equipment', 'p1', 'new-1').props, {
     label: 'T101',
@@ -331,7 +331,7 @@ test('#479: the five controls that hold a value have the wait fields, and the ca
   for (const [type, fields] of Object.entries(FIELDS)) {
     const has = (key) => fields.find((f) => f.key === key);
     const tolerance = ['slider', 'input'].includes(type);
-    assert.equal(!!has('waitFor'), waiting.includes(type), `${type}: waitFor`);
+    assert.equal(!!has('waitFor'), [...waiting, 'equipment', 'synoptic'].includes(type), `${type}: waitFor`);
     assert.equal(!!has('stateTag'), waiting.includes(type), `${type}: stateTag`);
     assert.equal(!!has('tolerance'), tolerance, `${type}: tolerance`);
     if (!waiting.includes(type)) continue;
@@ -348,4 +348,29 @@ test('#479: the five controls that hold a value have the wait fields, and the ca
   const input = (key) => FIELDS.input.find((f) => f.key === key).when;
   assert.deepEqual(input('tolerance'), { mode: ['number'] });
   assert.deepEqual(input('waitFor'), { mode: ['text', 'number', 'multiline'] });
+});
+
+test('#479 S6: the equipment card and the synoptic only have Wait for the value, and the catalog says what output 2 sends', async () => {
+  const { FIELDS, CATALOG } = await load();
+  const { buildCatalog } = await import('../ui/scripts/build-catalog.mjs');
+  const catalog = await buildCatalog();
+  for (const type of ['equipment', 'synoptic']) {
+    const field = FIELDS[type].find((f) => f.key === 'waitFor');
+    assert.deepEqual(
+      [field.label, field.type, field.group, field.config, field.optional, field.min, field.max],
+      ['Wait for the value', 'number', 'Behaviour', true, true, 0, 3600],
+      type,
+    );
+    const w = catalog.widgets.find((x) => x.type === type);
+    assert.equal(w.outputs, 1);
+    assert.equal(w.config.outputs.default, 1);
+    assert.match(w.config.outputs.note, /waitFor/);
+    assert.match(w.messages.output, /waitFor.*state: 'unconfirmed', item, part\?, action, sent, value/);
+    assert.equal('waitFor' in CATALOG[type].props, false, `${type}: never a prop`);
+  }
+  const synoptic = catalog.widgets.find((x) => x.type === 'synoptic').messages.output;
+  assert.match(synoptic, /cmd\.stateTag/);
+  assert.match(synoptic, /cmd\.tolerance/);
+  const equipment = catalog.widgets.find((x) => x.type === 'equipment').messages.output;
+  assert.match(equipment, /run signal|command signal/);
 });

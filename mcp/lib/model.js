@@ -25,7 +25,7 @@ const cfgKey = (k) => (Object.hasOwn(PROP_TO_CONFIG, k) ? PROP_TO_CONFIG[k] : k)
 // set with their own arguments (or by the placement), never through `config`
 const MANAGED = new Set(['page', 'region', 'width', 'height', 'col', 'row', 'order']);
 const clone = (v) => JSON.parse(JSON.stringify(v));
-// #479: a control that waits for the value has a second output, there only while `waitFor` is set (nodes/tessera.html)
+// #479: a widget that waits for the value has a second output, there only while `waitFor` is set (nodes/tessera.html)
 const waits = (def) => !!def.config.waitFor;
 const validWait = (v) => v === '' || (Number(v) > 0 && Number(v) <= 3600);
 const portsFor = (waitFor) => (waitFor && validWait(waitFor) ? 2 : 1);

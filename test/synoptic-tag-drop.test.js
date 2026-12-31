@@ -250,3 +250,12 @@ test('symbolFromTag: the symbol centred on the point (grid-aligned, free id) wit
     'nothing fits: no symbol',
   );
 });
+
+test('#479: usage counts the State tag of a command, once per item', async () => {
+  const { usage } = await load();
+  const items = [
+    { id: 'a', type: 'command', x: 0, y: 0, cmd: { action: 'set', tag: 'Sp', value: 1, stateTag: 'Fb' } },
+    { id: 'b', type: 'command', x: 0, y: 0, cmd: { action: 'toggle', tag: 'R', stateTag: 'R' } },
+  ];
+  assert.deepEqual(usage(items), { Sp: ['a'], Fb: ['a'], R: ['b'] });
+});

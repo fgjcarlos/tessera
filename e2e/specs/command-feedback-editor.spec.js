@@ -1,7 +1,7 @@
 // #479: the option in the Node-RED dialog and in the builder: `waitFor` adds the second output of a control, clearing it
 // removes the output with its wires, and undo brings both back. A control saved before the option opens with no change.
 const { test, expect } = require('@playwright/test');
-const { openTesseraSidebar, useFlow } = require('../helpers');
+const { openTesseraSidebar, settledBox, useFlow } = require('../helpers');
 
 const ID = 'e2e_ce_slider';
 const fixture = [
@@ -107,4 +107,41 @@ test('the inspector of the builder, and undo in the editor', async ({ page: edit
   await editor.evaluate(() => RED.history.pop());
   expect(await node(editor)).toEqual(ON);
   await builder.close();
+});
+
+test.describe('synoptic', () => {
+  useFlow(test, { fixture: require('../../examples/04 HMI/Wait for the equipment.json') });
+
+  test('the State tag and the Tolerance of a command in the synoptic editor', async ({ page: editor, context }) => {
+    const edit = editor.locator('.tessera-page[data-id="ex_wait_page"]').getByRole('button', { name: 'Edit layout' });
+    await expect(async () => {
+      await openTesseraSidebar(editor);
+      await expect(edit).toBeVisible({ timeout: 5_000 });
+    }).toPass({ timeout: 60_000 });
+    const [builder] = await Promise.all([context.waitForEvent('page'), edit.click()]);
+    await builder.setViewportSize({ width: 1600, height: 900 });
+    await expect(builder.getByText('No changes')).toBeVisible();
+    await builder
+      .locator('[data-cell="ex_wait_drawing"]')
+      .getByRole('button', { name: /^Move / })
+      .click();
+    const props = builder.getByRole('complementary', { name: 'Properties' });
+    await expect(props.getByLabel(/^Wait for the value/)).toHaveValue('4');
+    await props.getByRole('button', { name: 'Edit synoptic' }).click();
+    const ed = builder.getByRole('dialog', { name: 'Synoptic editor' });
+    const valve = ed.locator('[data-item="v101"]');
+    await expect(valve).toBeVisible();
+    const box = await settledBox(valve, { expect });
+    await builder.mouse.click(box.x + box.width / 2, box.y + box.height / 2); // the canvas takes the pointer
+    const state = ed.getByLabel(/^State tag/);
+    await state.fill('WAIT1/V101/Position');
+    await state.press('Enter');
+    await expect(ed.getByLabel(/^Tolerance/)).toHaveCount(0); // a toggle sends no number
+    await ed.getByRole('button', { name: 'Apply' }).click();
+    await builder.getByRole('button', { name: 'Apply', exact: true }).click();
+    const cmd = () =>
+      editor.evaluate(() => RED.nodes.node('ex_wait_drawing').diagram.items.find((i) => i.id === 'v101').cmd);
+    await expect.poll(cmd).toEqual({ action: 'toggle', tag: 'WAIT1/V101/Open', stateTag: 'WAIT1/V101/Position' });
+    await builder.close();
+  });
 });

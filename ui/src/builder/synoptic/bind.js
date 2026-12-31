@@ -301,7 +301,18 @@ export function guessTag(item, props) {
   return p && item.bind[p.name].tag;
 }
 
-/** `cmd` switched to `action`: what carries over (tag, confirm, roles) stays, the rest starts from the action's defaults.
+/** Does the command send a number? Only then has its wait a tolerance (#479). */
+export const sendsNumber = (cmd) => cmd?.action === 'set' && (cmd.ask === 'number' || typeof cmd.value === 'number');
+
+/** `cmd` without the keys of the wait (#479) that do not apply to it. */
+export function fitCmd(cmd) {
+  const out = { ...cmd };
+  if (out.action !== 'set' && out.action !== 'toggle') delete out.stateTag;
+  if (!sendsNumber(out)) delete out.tolerance;
+  return out;
+}
+
+/** `cmd` switched to `action`: what carries over (tag, confirm, roles, the wait) stays, the rest starts from the action's defaults.
  * A toggle takes `guess` when there is no tag; a goto starts with no page (the schema will ask for one). */
 export function cmdAction(cmd, action, guess) {
   const out = { action };
@@ -309,12 +320,14 @@ export function cmdAction(cmd, action, guess) {
   if (tag && action !== 'goto') out.tag = tag;
   if (cmd?.confirm) out.confirm = cmd.confirm;
   if (cmd?.roles) out.roles = cmd.roles;
+  if (cmd?.stateTag) out.stateTag = cmd.stateTag;
+  if (cmd?.tolerance !== undefined) out.tolerance = cmd.tolerance;
   if (action === 'set') {
     if (cmd?.ask) Object.assign(out, { ask: cmd.ask, min: cmd.min, max: cmd.max });
     else out.value = cmd?.value ?? true;
   } else if (action === 'pulse') Object.assign(out, { value: cmd?.value ?? true, ms: cmd?.ms ?? 500 });
   else if (action === 'goto') out.page = cmd?.page ?? '';
-  return out;
+  return fitCmd(out);
 }
 
 /** A copy of `cmd` with `key` set; empty clears it. */

@@ -104,8 +104,10 @@ export const SAMPLE_DIAGRAM = {
 // `inline`: the text props edited in place in the builder (double-click, or Enter on the selected widget for the
 // first; #100; exported in catalog.json): the title (`label`) of every widget with a header, the text of `text`, the
 // caption of `button`. Same opt-in for extension widgets (none by default).
-const UNCONFIRMED =
-  "; with `waitFor` set, a second output (there only then) sends { payload: { state: 'unconfirmed', sent, value }, topic, instance?, _client } when the equipment did not confirm in time";
+const unconfirmed = (payload) =>
+  `; with \`waitFor\` set, a second output (there only then) sends { payload: { state: 'unconfirmed', ${payload} }, topic, instance?, _client } when the equipment did not confirm in time`;
+const UNCONFIRMED = unconfirmed('sent, value');
+const UNCONFIRMED_HMI = unconfirmed('item, part?, action, sent, value');
 
 export const CATALOG = {
   stat: {
@@ -633,7 +635,9 @@ export const CATALOG = {
       input:
         'no data on msg.payload: values come only from the tags its diagram binds (tessera-tags; tags with bad or stale quality show as no data on their own symbol). The diagram\'s canvas.theme is "classic" (the Tessera look: process items in the accent, machinery in the second chart colour, a pipe\'s bore filled while it flows; the default when unset) or "isa101" (grey, colour only for what needs attention). msg.ui overrides widget props',
       output:
-        "when an operator uses a command: { item, action, value } (an element of an imported SVG image, an `image` item with `parts`, adds part: its element id) with action set (the fixed value, or a number typed by the operator within min/max), toggle (the opposite of the tag value; refused without good data), pulse (value, then the opposite after ms, default 500, max 10000) or goto (no message); _client.id is that browser. A symbol's `click` (auto, faceplate, command or none) says what a click does: auto opens its faceplate (state, a trend of the main value since the page opened, and its command, e.g. Start/Stop) when it has bound tags, and sends its command when it has none; the faceplate sends the same { item, action, value } as the symbol's command. `click: { page: '<page id>' }` on a symbol or any block that is not a pipe (text, value, button, image) is a link instead: the click goes to that page of the dashboard (by id, so a renamed path still works), sends no message and wins over auto; a link to a page that does not exist is not clickable",
+        "when an operator uses a command: { item, action, value } (an element of an imported SVG image, an `image` item with `parts`, adds part: its element id) with action set (the fixed value, or a number typed by the operator within min/max), toggle (the opposite of the tag value; refused without good data), pulse (value, then the opposite after ms, default 500, max 10000) or goto (no message); _client.id is that browser. A symbol's `click` (auto, faceplate, command or none) says what a click does: auto opens its faceplate (state, a trend of the main value since the page opened, and its command, e.g. Start/Stop) when it has bound tags, and sends its command when it has none; the faceplate sends the same { item, action, value } as the symbol's command. `click: { page: '<page id>' }` on a symbol or any block that is not a pipe (text, value, button, image) is a link instead: the click goes to that page of the dashboard (by id, so a renamed path still works), sends no message and wins over auto; a link to a page that does not exist is not clickable" +
+        UNCONFIRMED_HMI +
+        '. It applies to set and toggle commands: cmd.stateTag (`~/` as cmd.tag) is the tag that confirms (a toggle without one is confirmed by its cmd.tag; a set without one does not wait) and cmd.tolerance (a number, 0 or more) how far a number may be from what was sent (default: exact); pulse and goto never wait',
     },
     props: { label: 'Synoptic', zoom: false },
     sample: () => ({
@@ -680,7 +684,9 @@ export const CATALOG = {
       input:
         'no data on msg.payload: values come only from tags (tessera-tags). kind is a template: tank (Level, Temp, Pressure), pump and motor (Run, Fault, Speed, Current), valve (Open, Fault, Position), compressor (Run, Fault, Pressure, Temp, Current), heat-exchanger (TempIn, TempOut, Flow), conveyor (Run, Fault, Speed), agitator (Run, Fault, Speed, Current; drawn as a motor), silo (Level, Weight, LowLevel), blower (Run, Fault, Speed, Pressure, Current) or custom (one Value); aquaculture extras: culture-tank (O2, Temp, Level, Feed) and feeder (Run, Fault, Rate, Total); an unknown kind is tank; the config `signals` (up to 16 of { key, label, unit, type: "number" | "bool", min, max, dec, lolo, lo, hi, hihi, band, texts, fault, role: "main" | "command" }) replace the template, and `symbol` is an equipment symbol id of the synoptic library (default: the template\'s). Each signal follows its own tag from the config `tags` ({ "Temp": "PLC1/temp_t101" }, strings, unknown signals ignored); an empty one follows <prefix>/<Signal>; with neither it is not bound. A missing tag shows —; bad or stale quality is shown per signal. msg.ui overrides widget props',
       output:
-        'only with a command signal (pump, motor, compressor, conveyor, agitator, blower, feeder, or a bool signal with role command): when an operator confirms Start or Stop in the faceplate: { item: prefix (the command tag when there is no prefix), action: "start" | "stop", value: true | false }, topic = the node topic or the command signal tag (its own, else <prefix>/<Signal>), _client.id = that browser. Tank, silo, valve, heat exchanger and culture tank have no commands',
+        'only with a command signal (pump, motor, compressor, conveyor, agitator, blower, feeder, or a bool signal with role command): when an operator confirms Start or Stop in the faceplate: { item: prefix (the command tag when there is no prefix), action: "start" | "stop", value: true | false }, topic = the node topic or the command signal tag (its own, else <prefix>/<Signal>), _client.id = that browser. Tank, silo, valve, heat exchanger and culture tank have no commands' +
+        UNCONFIRMED_HMI +
+        ': what confirms is the run signal of the card (its command signal)',
     },
     props: { label: 'T101', kind: 'tank', symbol: '', prefix: 'RAS1/T101', theme: 'classic' }, // saved without `theme` is classic; `symbol` empty follows the template
     sample: () => ({
@@ -1911,6 +1917,11 @@ for (const type of ['switch', 'slider', 'segmented', 'dropdown', 'input']) {
     for (const f of fields) f.when = { mode: f.key === 'tolerance' ? ['number'] : ['text', 'number', 'multiline'] };
   FIELDS[type].push(...fields);
 }
+// The equipment card waits for its run signal and a synoptic command for its own `cmd.stateTag`: no State tag here.
+for (const type of ['equipment', 'synoptic'])
+  FIELDS[type].push(
+    waitField('waitFor', 'Wait for the value', 'number', 'empty: do not wait', { min: 0, max: 3600, optional: true }),
+  );
 
 // The look of the widget's card (#386): props, so `msg.ui` changes them too. '' is the dashboard's look and the normal
 // colour. Not for what draws no card. Mirrors the `card` and `cardColor` defaults of registerType in nodes/*.html.

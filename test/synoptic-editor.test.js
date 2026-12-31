@@ -139,3 +139,13 @@ test('U2: the canvas draws on its own (copied pan/zoom): it imports neither the 
     assert.ok(canvas.includes(hook), `Canvas exposes ${hook}`);
   assert.match(read('ui/src/builder/synoptic/Editor.svelte'), /<Canvas\s[^>]*onedit=\{change\}[^>]*bind:selected/);
 });
+
+test('#479: cmd.stateTag and cmd.tolerance survive Apply, and copy and paste', async () => {
+  const { createDraft, apply } = await load();
+  const { serialize, parse } = await import('../ui/src/builder/synoptic/clipboard.js');
+  const cmd = { action: 'set', tag: 'Sp', value: 40, stateTag: '~/Fb', tolerance: 0.5 };
+  const items = [{ id: 'b', type: 'command', x: 0, y: 0, cmd }];
+  const applied = apply(createDraft({ v: 1, items })).diagram.items[0].cmd;
+  assert.deepEqual(applied, cmd);
+  assert.deepEqual(parse(serialize(items, ['b'])).items[0].cmd, cmd);
+});

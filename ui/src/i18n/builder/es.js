@@ -1056,6 +1056,7 @@ export default {
   '{at}.min must not be above max': '{at}.min no puede ser mayor que el máximo',
   '{at}.tag is required for toggle': '{at}.tag: para alternar hace falta un tag',
   '{at} must be a number': '{at} debe ser un número',
+  '{at} must be 0 or more': '{at} debe ser 0 o más',
   '{at} must not be empty': '{at} no puede estar vacío',
   '{at} must be between {n} and {max}': '{at} debe estar entre {n} y {max}',
   '{at} must be a whole number from {n} to {max}': '{at} debe ser un número entero de {n} a {max}',
@@ -1335,4 +1336,6 @@ export default {
   'the tag of the control': 'el tag del control',
   Tolerance: 'Tolerancia',
   'half a step': 'medio paso',
+  'the tag of the command': 'el tag del mando',
+  'empty: exact': 'vacío: exacto',
 };
