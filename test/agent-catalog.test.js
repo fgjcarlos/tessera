@@ -442,3 +442,21 @@ test('chart (#268): config keys `tags` (a list, empty) and `range` (empty), thei
   assert.match(w.messages.input, /`tags`.*`range`.*history.*HTTP/s);
   assert.equal('range' in w.props, true);
 });
+
+// #478: a Roles setting on every control that sends a value, and on the equipment card (Start and Stop).
+test('roles (#478): config only, on the controls and the equipment card, with a dialog row', async () => {
+  const { buildCatalog, editorHtml } = await load();
+  const c = await buildCatalog();
+  const types = 'button switch slider segmented color dropdown input datetime form equipment'.split(' ');
+  const html = editorHtml(JSON.parse(read('package.json')));
+  const having = c.widgets.filter((w) => w.fields.some((f) => f.prop === 'roles')).map((w) => w.type);
+  assert.deepEqual(having.sort(), [...types].sort());
+  for (const w of c.widgets.filter((w) => types.includes(w.type))) {
+    assert.deepEqual(w.config.roles, { default: '' }, `${w.type}: roles default`);
+    assert.equal('roles' in w.props, false, `${w.type}: never a prop`);
+    const f = w.fields.find((f) => f.prop === 'roles');
+    assert.deepEqual([f.config, f.type, f.label, f.configOnly], ['roles', 'text', 'Roles', true]);
+    const template = html.split(`data-template-name="${w.node}">`)[1].split('</script>')[0];
+    assert.match(template, /id="node-input-roles" placeholder="empty: anyone who sees the page"/, w.type);
+  }
+});

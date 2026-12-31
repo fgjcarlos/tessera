@@ -1321,4 +1321,5 @@ export default {
     '<b>Começar oculta</b> · fora da navegação até que uma mensagem mostre a página',
   'Hidden now': 'Oculta agora',
   'Starts hidden': 'Começa oculta',
+  Roles: 'Papéis',
 };

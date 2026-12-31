@@ -4,6 +4,8 @@
   // on the first click. The trend is the values received since the page opened (kept by Synoptic, in the browser).
   import { tick } from 'svelte';
   import { emit } from '../lib/store.svelte.js';
+  import { needs } from '../lib/lock.js';
+  import Icon from '../lib/Icon.svelte';
   import Faceplate from '../lib/Faceplate.svelte';
   import { faceplateOf } from '../lib/synoptic-faceplate.js';
   import { engineOf } from '../lib/synoptic.js';
@@ -12,8 +14,8 @@
   import EquipmentTrend from '../lib/EquipmentTrend.svelte';
   import { t } from '../lib/i18n.js';
 
-  /** `it` is the diagram item; `hist` the plain `{ tag: [[t, v]] }` Synoptic keeps, `now` (below) says it changed. */
-  let { w, it, hist, onclose } = $props();
+  /** `it` is the diagram item; `lock` the roles this user lacks to send its command (#478); `hist` the plain `{ tag: [[t, v]] }` Synoptic keeps, `now` (below) says it changed. */
+  let { w, it, hist, lock, onclose } = $props();
   let now = $state(Date.now());
   const at = $derived(w.replay?.now ?? now); // #306: a replay shows a recorded moment
   const m = $derived.by(() => {
@@ -125,6 +127,8 @@
       <p class="ro">{t('Read-only: no command for this symbol.')}</p>
     {:else if w.replay}
       <p class="ro">{t('Replaying: commands are off.')}</p>
+    {:else if lock}
+      <p class="ro"><Icon name="lock" size={13} />{needs(lock)}</p>
     {:else if ask}
       <form class="cf" data-unsent bind:this={form} aria-label="{t('Confirm')}: {ask.b.label}" onsubmit={send}>
         <p>{it.cmd.confirm || `${ask.b.label} ${m.title}?`}</p>

@@ -184,3 +184,16 @@ export function clickOf(it, pages) {
     return 'faceplate';
   return it.cmd ? 'command' : 'none';
 }
+
+/** The points of a pipe → a path with smoothed elbows (radius r, never more than half a segment). */
+export function pipePath(pts, r = 16) {
+  let d = 'M' + pts[0];
+  for (let i = 1; i < pts.length - 1; i++) {
+    const [p, c, n] = [pts[i - 1], pts[i], pts[i + 1]];
+    const a = Math.hypot(c[0] - p[0], c[1] - p[1]) || 1;
+    const b = Math.hypot(n[0] - c[0], n[1] - c[1]) || 1;
+    const s = Math.min(r, a / 2, b / 2);
+    d += `L${c[0] + ((p[0] - c[0]) * s) / a},${c[1] + ((p[1] - c[1]) * s) / a}Q${c} ${c[0] + ((n[0] - c[0]) * s) / b},${c[1] + ((n[1] - c[1]) * s) / b}`;
+  }
+  return d + 'L' + pts.at(-1);
+}

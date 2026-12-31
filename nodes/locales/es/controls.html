@@ -1,6 +1,7 @@
 <script type="text/html" data-help-name="tessera-slider">
   <p>Elige un número dentro de un intervalo. <code>msg.payload</code> fija el valor cuando es un número finito o un texto numérico; cualquier otra cosa (<code>null</code>, <code>''</code>, <code>true</code>, <code>'abc'</code>, <code>Infinity</code>) se ignora: el valor queda igual y no se deja pasar nada.</p>
   <p>El valor se envía al soltar, o también mientras se arrastra (hasta 5 mensajes por segundo; el último valor se envía siempre). Con una pregunta en <i>Confirmar</i> no se envía nada hasta que el usuario confirma, así que tampoco mientras se arrastra.</p>
+  <p>Con <b>Roles</b> (separados por comas), solo un usuario con uno de estos roles puede usarlo; los demás lo ven bloqueado. Necesita usuarios: consulta la guía <i>Usuarios y roles</i>.</p>
 </script>
 
 <script type="text/html" data-help-name="tessera-segmented">
@@ -23,6 +24,7 @@
   </dl>
   <h3>Detalles</h3>
   <p>Solo se envían valores de la lista, pida lo que pida un navegador. El diseño vertical apila los botones, para recuadros estrechos y altos.</p>
+  <p>Con <b>Roles</b> (separados por comas), solo un usuario con uno de estos roles puede usarlo; los demás lo ven bloqueado. Necesita usuarios: consulta la guía <i>Usuarios y roles</i>.</p>
 </script>
 
 <script type="text/html" data-help-name="tessera-color">
@@ -43,4 +45,5 @@
   </dl>
   <h3>Detalles</h3>
   <p>Las muestras son una lista de colores <code>#rrggbb</code> separados por comas. Con <i>Permitir cualquier color</i> desactivado solo se envían las muestras, pida lo que pida un navegador.</p>
+  <p>Con <b>Roles</b> (separados por comas), solo un usuario con uno de estos roles puede usarlo; los demás lo ven bloqueado. Necesita usuarios: consulta la guía <i>Usuarios y roles</i>.</p>
 </script>

@@ -62,6 +62,20 @@ function findings(hub, entry) {
         fix: 'Raise Max changes in the state timeline, or shorten its window, or send a state only when it changes.',
       });
   }
+  // #478: roles on a command were stored but not checked before 0.20
+  for (const w of hub.widgets.values()) {
+    const cmds = [...(w.synoptic?.items.values() ?? [])].flatMap((it) => [it, ...Object.values(it.parts ?? {})]);
+    const n = cmds.filter((x) => x.cmd?.roles && x.cmd.action !== 'goto').length;
+    if (n)
+      add({
+        check: 'command-roles',
+        dashboard: hub.dashOfWidget(w) ?? null,
+        widget: nodeOf(w.def.id),
+        page: nodeOf(w.def.page),
+        message: `Commands with roles in this diagram: ${n}. Only a user with one of the roles of a command can send it.`,
+        fix: 'Nothing to do if you set them on purpose. Tessera did not check them before version 0.20: look at the Roles of each command in the synoptic editor.',
+      });
+  }
   for (const [id, ws] of hub.clients) {
     const d = ws.diag;
     if (!d) continue;

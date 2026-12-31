@@ -452,3 +452,23 @@ test('click: the options, setting one stores it through the schema, Auto removes
   assert.equal(clickHint({ ...it, click: 'command' }), 'Command: there is no command yet, so a click does nothing');
   assert.equal(clickHint({ ...it, click: 'none' }), 'None: a click does nothing');
 });
+
+test('command roles (#478): the Roles field ↔ cmd.roles; empty clears, text with no name is nobody', async () => {
+  const { parseRoles, rolesText, cmdSet, check } = await load();
+  assert.deepEqual(parseRoles(' operator , admin,'), ['operator', 'admin']);
+  assert.equal(parseRoles(''), undefined);
+  assert.equal(parseRoles('   '), undefined);
+  assert.deepEqual(parseRoles(', ,'), ['']);
+  assert.equal(rolesText(['operator', 'admin']), 'operator, admin');
+  assert.equal(rolesText(undefined), '');
+  assert.equal(rolesText([]), '');
+  assert.equal(rolesText('operator, admin'), 'operator, admin', 'text of a diagram written by hand');
+  assert.deepEqual(parseRoles(rolesText([''])), [''], 'nobody survives a round trip through the field');
+  const cmd = { action: 'toggle', tag: 'T' };
+  assert.deepEqual(cmdSet(cmd, 'roles', parseRoles('admin')), { ...cmd, roles: ['admin'] });
+  assert.deepEqual(cmdSet({ ...cmd, roles: ['admin'] }, 'roles', parseRoles('')), cmd);
+  assert.equal(
+    check(tank(), (x) => (x.cmd = { ...cmd, roles: parseRoles(', ,') })),
+    '',
+  );
+});

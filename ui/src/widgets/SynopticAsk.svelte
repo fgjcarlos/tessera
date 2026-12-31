@@ -1,24 +1,27 @@
 <script>
-  // A synoptic command that asks first: its confirmation, or the number to send. Its own chunk, loaded when the diagram has one.
+  // A synoptic command that asks first: its confirmation, or the number to send. Also why one is locked (`lock`, #478). Its own chunk, loaded when the diagram has one.
   import { t } from '../lib/i18n.js';
+  import { needs } from '../lib/lock.js';
 
-  let { it, label, onsend, onclose } = $props();
+  let { it, label, lock, onsend, onclose } = $props();
   const cmd = $derived(it.cmd);
+  const text = $derived(lock ? `${label}: ${needs(lock)}` : cmd.confirm || label);
   let v = $state(null);
   // without a min or a max the comparison is false
   const ok = $derived(!cmd.ask || (Number.isFinite(v) && !(v < cmd.min || v > cmd.max)));
   const focus = (n, on = true) => on && n.focus();
   function submit(e) {
     e.preventDefault();
-    if (ok) onsend(v);
+    if (lock) onclose();
+    else if (ok) onsend(v);
   }
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<form class="ask" data-unsent onsubmit={submit} onkeydown={(e) => e.key === 'Escape' && onclose()}>
-  <div class="tile sy-dlg" role="alertdialog" aria-label={cmd.confirm || label}>
-    <p>{cmd.confirm || label}</p>
-    {#if cmd.ask}
+<form class="ask" data-unsent={!lock || undefined} onsubmit={submit} onkeydown={(e) => e.key === 'Escape' && onclose()}>
+  <div class="tile sy-dlg" role="alertdialog" aria-label={text}>
+    <p>{text}</p>
+    {#if cmd.ask && !lock}
       <input
         type="number"
         step="any"
@@ -31,8 +34,12 @@
       />
     {/if}
     <div class="btns">
-      <button type="button" onclick={onclose}>{t('Cancel')}</button>
-      <button class="go" disabled={!ok} use:focus={!cmd.ask}>{t('Confirm')}</button>
+      {#if lock}
+        <button use:focus>{t('Close')}</button>
+      {:else}
+        <button type="button" onclick={onclose}>{t('Cancel')}</button>
+        <button class="go" disabled={!ok} use:focus={!cmd.ask}>{t('Confirm')}</button>
+      {/if}
     </div>
   </div>
 </form>

@@ -1861,6 +1861,19 @@ const persistField = {
 };
 for (const [type, fields] of Object.entries(FIELDS)) if (!NO_PERSIST.includes(type)) fields.push(persistField);
 
+// #478: who may use a control (the equipment card: Start and Stop), checked by the server; config only, never a prop.
+// Mirrors the `roles` default of registerType in nodes/*.html.
+export const ROLES = 'button switch slider segmented color dropdown input datetime form equipment'.split(' ');
+const rolesField = {
+  key: 'roles',
+  label: 'Roles',
+  type: 'text',
+  group: 'Behaviour',
+  config: true,
+  placeholder: 'anyone',
+};
+for (const type of ROLES) FIELDS[type].push(rolesField);
+
 // The look of the widget's card (#386): props, so `msg.ui` changes them too. '' is the dashboard's look and the normal
 // colour. Not for what draws no card. Mirrors the `card` and `cardColor` defaults of registerType in nodes/*.html.
 export const NO_CARD = ['section', 'notification', 'button'];

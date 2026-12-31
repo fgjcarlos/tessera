@@ -4,6 +4,7 @@
 
 const crypto = require('crypto');
 const tessera = require('./lib/hub');
+const access = require('./lib/access'); // #478: who may send a command
 const { cleanDiagram } = require('./lib/synoptic');
 const { idsOf } = require('./lib/media');
 const { KINDS, SYMBOLS, resolve } = require('./lib/shared/equipmentKinds');
@@ -74,6 +75,9 @@ module.exports = function (RED) {
       `tessera synoptic: command refused (${why})${typeof item === 'string' ? `: ${item.slice(0, 40)}` : ''}`,
     );
 
+  // #478: may this browser send it? A command without roles is for everyone who sees the page.
+  const may = (clientId, roles) => access.canSee(hub.clients.get(clientId)?.user, access.pageRoles(roles));
+
   // msg.payload on a wire is not data for the widgets of this set (only msg.ui is): values come from the tag table,
   // topic = tag name. Both fill `state.tags` as { name: { v, q } } (q only while it is bad or stale).
   function tagInput(msg, w) {
@@ -143,9 +147,22 @@ module.exports = function (RED) {
     },
     input: tagInput,
     quality: tagQuality,
+    // #478: { [item, or <image>/<element>]: the roles its command needs }. A `goto` is navigation: nothing is sent.
+    locks(w, lacks) {
+      const out = {};
+      const add = (ref, cmd) => {
+        const roles = cmd && cmd.action !== 'goto' && lacks(access.pageRoles(cmd.roles));
+        if (roles) out[ref] = roles;
+      };
+      for (const it of w.synoptic?.items.values() ?? []) {
+        add(it.id, it.cmd);
+        for (const [id, part] of Object.entries(it.parts ?? {})) add(`${it.id}/${id}`, part.cmd);
+      }
+      return Object.keys(out).length ? out : undefined;
+    },
     // A command (DESIGN.md §4): the browser names the item (`<image>/<element id>` for an element of an SVG image, #115) and
     // (to ask for a number) a value; the action, the fixed value and the tag come from the stored diagram, never from the
-    // browser. `cmd.roles` is reserved for #84.
+    // browser; `cmd.roles` says who may send it (#478).
     event(ev, value, w, clientId) {
       if (ev !== 'command') return;
       const name = value && typeof value === 'object' ? value.item : undefined;
@@ -160,6 +177,7 @@ module.exports = function (RED) {
         why = part ? 'the part has no command' : 'unknown part';
       }
       if (!cmd) return refuse(w, why, name);
+      if (!may(clientId, cmd.roles)) return refuse(w, 'the user has none of its roles', name);
       const send = (v) => w.emit({ item: item.id, ...(part && { part }), action: cmd.action, value: v }, clientId);
       if (cmd.action === 'set') {
         let v = cmd.value;
@@ -307,6 +325,10 @@ module.exports = function (RED) {
     },
     input: tagInput,
     quality: tagQuality,
+    locks(w, lacks) {
+      const roles = eq(w.config).view.command && lacks(access.pageRoles(w.config.roles));
+      return roles ? { command: roles } : undefined;
+    },
     // The browser only names the action (start or stop, on the signal with the command role); the item and the value are ours.
     event(ev, value, w, clientId) {
       if (ev !== 'command') return;
@@ -315,6 +337,8 @@ module.exports = function (RED) {
       const run = view.command && tagOf(w.config, view.command); // its own tag, else <prefix>/<signal>
       if (!run || (action !== 'start' && action !== 'stop'))
         return w.node.warn(`tessera equipment: command refused (${run ? 'not start or stop' : 'no command signal'})`);
+      if (!may(clientId, w.config.roles))
+        return w.node.warn('tessera equipment: command refused (the user has none of its roles)');
       w.emit({ item: prefix || run, action, value: action === 'start' }, clientId, {
         topic: w.config.topic || run,
       });

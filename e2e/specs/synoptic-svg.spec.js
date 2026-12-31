@@ -64,6 +64,23 @@ test.describe('dashboard', () => {
     await expect(parts(page, 'alarm-layer').first()).toHaveCSS('display', 'none');
   });
 
+  test('#478: an element whose command needs a role is dimmed and says which one instead of sending', async ({
+    page,
+    request,
+  }) => {
+    const before = (await outputs(request)).length;
+    const disc = parts(page, 'reading').nth(1);
+    await expect(disc).toHaveAttribute('aria-disabled', 'true');
+    await expect(disc).toHaveAttribute('aria-label', 'reading. You need the role supervisor');
+    await expect(disc).toHaveCSS('opacity', '0.45');
+    await disc.focus();
+    await page.keyboard.press('Enter');
+    await expect(cell(page).getByRole('alertdialog')).toContainText('You need the role supervisor');
+    await page.keyboard.press('Enter');
+    await expect(cell(page).getByRole('alertdialog')).toHaveCount(0);
+    expect((await outputs(request)).length).toBe(before);
+  });
+
   test('two images of one file do not share ids and are bound independently', async ({ page, request }) => {
     const ids = await parts(page, 'tank-body').evaluateAll((els) => els.map((e) => e.id));
     expect(new Set(ids).size).toBe(2);

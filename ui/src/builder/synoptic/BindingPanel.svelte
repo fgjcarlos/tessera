@@ -36,11 +36,13 @@
     guessTag,
     matchNow,
     moveRule,
+    parseRoles,
     parseScalar,
     rangeSegments,
     ruleType,
     removeBinding,
     removeRule,
+    rolesText,
     ruleValue,
     setClick,
     setEffect,
@@ -636,6 +638,19 @@
                 onchange={(e) => setCmd(cmdSet(cmd, 'confirm', e.currentTarget.value))}
               />
             </div>
+            {#if cmd.action !== 'goto'}
+              <div class="f">
+                <label for="cmd-roles">{t('Roles')}</label>
+                <input
+                  id="cmd-roles"
+                  class="grow"
+                  type="text"
+                  value={rolesText(cmd.roles)}
+                  placeholder={t('anyone')}
+                  onchange={(e) => setCmd(cmdSet(cmd, 'roles', parseRoles(e.currentTarget.value)))}
+                />
+              </div>
+            {/if}
             {@render fail('cmd')}
           </div>
         </div>

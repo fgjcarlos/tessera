@@ -160,6 +160,14 @@
                   ]
                 }
               }
+            },
+            "reading": {
+              "cmd": {
+                "action": "set",
+                "tag": "SVG/Open",
+                "value": true,
+                "roles": ["supervisor"]
+              }
             }
           }
         }

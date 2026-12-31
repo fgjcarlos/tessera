@@ -1,12 +1,13 @@
 ---
 title: Users and roles
-description: "Know who is using the dashboard and show a page only to some users: the user in _client of every output, roles on pages enforced on the server, and recipes for basic auth, a reverse proxy (oauth2-proxy, Authelia) and a custom hook."
+description: "Know who is using the dashboard, show a page only to some users and let only some use a control: the user in _client of every output, roles on pages, controls and commands enforced on the server, and recipes for basic auth, a reverse proxy (oauth2-proxy, Authelia) and a custom hook."
 ---
 
 By default a dashboard is open to anyone who can reach it. Put authentication in front of it and Tessera can tell **who** is using it:
 
 - every message an operator sends carries the user: `_client: { id, user: { name, roles } }`;
-- a page can list **roles**: it, and everything on it, reaches only the users that have one of them. The server decides, not the browser.
+- a page can list **roles**: it, and everything on it, reaches only the users that have one of them. The server decides, not the browser;
+- a [control or command](#roles-on-controls-and-commands) can list **roles** too: everyone on the page sees it, only those users can use it.
 
 With no authentication and no roles nothing changes: `_client` is `{ id }` and every page is for everyone.
 
@@ -41,11 +42,42 @@ A user sees a page with roles only if they have **one of them**. An anonymous br
 
 Roles apply **per dashboard**. When you run [several dashboards](/tessera/getting-started/#several-dashboards) (apps on different paths), a page belongs to one of them and its roles decide who sees it *there*: a browser only ever receives, sees and drives pages of the dashboard it connected to, minus the ones its user may not see. A user with the role on dashboard A gets A's restricted page and nothing of B; B's restricted pages stay hidden from anonymous browsers of B, and nothing in the page of one dashboard is reachable through the socket or the synoptic route of the other.
 
-Pages **without** roles, and notifications, are for everyone, as before. Roles are on pages only, not on single widgets: put the widgets of one audience on one page.
+Pages **without** roles, and notifications, are for everyone, as before. To show a widget to everyone and let only some use it, give the roles to the [control](#roles-on-controls-and-commands) instead.
 
 A page that [the flow hides](/tessera/guides/screens/#show-and-hide-a-page) is not protected: that is for a page nobody needs now, not for one that somebody must not see. Roles go first, so a message that shows a page shows it only to the users that may see it.
 
 Changing the roles of a page and deploying sends every browser a fresh `init`: one that lost the page is moved to the first page it can see. A user's own roles are read when the browser connects, so a change of roles takes effect when it reloads the dashboard.
+
+## Roles on controls and commands
+
+A page can be for everyone to watch and for some to operate: operators start and stop a pump, only a supervisor changes its setpoint.
+
+| Where | Setting | What it locks |
+|---|---|---|
+| Button, switch, slider, segmented, dropdown, input, date and time, color, form | **Roles** of the node | The control |
+| [Equipment card](/tessera/components/equipment/#commands) | **Roles** of the node | **Start** and **Stop** |
+| [Synoptic](/tessera/components/synoptic/#commands) | **Roles** of each command (`cmd.roles`) | That command |
+
+Write the roles separated by commas (`operator, supervisor`): a user needs **one of them**. Empty (the default) means everyone who sees the page. In a diagram written by hand, `cmd.roles` is a list: `["supervisor"]`.
+
+The **server** checks the role on every event. An event from a user without it changes nothing and sends nothing to the flow; it is not in the [audit log](/tessera/guides/audit-log/), and a synoptic or an equipment card writes a warning in the node log. The flow can still send values to a locked control, and everyone who sees the page sees them.
+
+It **fails closed**, as pages do: an anonymous browser has no role, and a value that names no role (`, ,`) locks the control for everyone.
+
+In the browser a locked control is dimmed and disabled, with a small chip in its corner (a lock and the name of the role); a screen reader says *You need the role supervisor*, or *Locked for everyone* when no role is named, which the chip says too. An equipment card and its faceplate open as always: the faceplate says which role is needed instead of showing **Start** and **Stop**. In a synoptic a locked button is dimmed with a lock, a symbol gets the lock and an element of an SVG is dimmed; a click (or **Enter**) on it says which role it needs, and the faceplate of a symbol says it instead of showing its buttons.
+
+- **Page roles go first.** A role on a control never shows a page.
+- **A message cannot change it.** Roles are a node setting, not a property: `msg.ui` does nothing to them.
+- **A `goto` command** only opens a page, so its `roles` are not used: the roles of that page decide.
+- As for pages, a user's own roles are read when the browser connects: a change of them takes effect when it reloads the dashboard.
+
+:::caution
+This is not a safety function. It decides who may use the dashboard's controls; interlocks stay in the PLC.
+:::
+
+The example **Command roles** (*Import → Examples → 04 HMI*, [see it](/tessera/guides/examples/#command-roles)) has a pump and a setpoint with different roles.
+
+Table [editing](/tessera/components/table/#editing-cells) and row actions, [uploads](/tessera/components/file-input/) and [alarm shelving](/tessera/guides/alarm-rules/#shelving) have their own roles settings.
 
 ## What the flow gets
 
@@ -57,13 +89,15 @@ Changing the roles of a page and deploying sends every browser a fresh `init`: o
 }
 ```
 
-`user` is there only when the browser is identified; otherwise `_client` is exactly `{ id }` (plus `screen` when the [screen has a name](/tessera/guides/screens/), which is not an identity: never decide a permission by it). It is a fresh copy on every message, so a node that edits it changes nothing else. It comes with every output a browser can cause: the widgets, a notification dialog's answer and an alarm acknowledgement. Use it to decide in the flow:
+`user` is there only when the browser is identified; otherwise `_client` is exactly `{ id }` (plus `screen` when the [screen has a name](/tessera/guides/screens/), which is not an identity: never decide a permission by it). It is a fresh copy on every message, so a node that edits it changes nothing else. It comes with every output a browser can cause: the widgets, a notification dialog's answer and an alarm acknowledgement. To limit who may use a control, set its [Roles](#roles-on-controls-and-commands). Use `user` in the flow to decide by the value, or by something finer:
 
 ```js
-// function node after a button: only admins may stop the line
-const roles = (msg._client.user && msg._client.user.roles) || [];
-return roles.includes('admin') ? msg : null;
+// function node after a slider: only admins may set more than 80
+const roles = msg._client?.user?.roles ?? [];
+return msg.payload <= 80 || roles.includes('admin') ? msg : null;
 ```
+
+The slider has already taken the refused value: send it the one that applies.
 
 Only `_client.id` is read from a message that comes **to** a widget: a `user` in it is ignored.
 
@@ -159,8 +193,8 @@ tessera: {
 
 ## Security notes
 
-- **Fail closed.** No user, no page with roles. An identity error refuses the connection, never opens it.
-- **Server side.** The filtering is on the server for `init`, every update, every event and the diagram route. The dashboard in the browser only shows what it was sent.
+- **Fail closed.** No user, no page with roles and no control with roles. An identity error refuses the connection, never opens it.
+- **Server side.** The filtering is on the server for `init`, every update, every event and the diagram route, and the role of a control or command is checked there on every event. The dashboard in the browser only shows what it was sent.
 - **Trust proxy headers only behind the proxy** (see recipe 2).
-- **Not covered.** Roles guard pages and what is on them. The tag history endpoint (`/<path>/history`), the media library, the symbol packs and the app itself (title, theme, the page list of pages without roles) are as open as the dashboard: protect those with `httpNodeAuth` or the proxy. Widgets in a synoptic's *command* have no roles of their own yet.
+- **Not covered.** Page roles guard pages and what is on them. The tag history endpoint (`/<path>/history`), the media library, the symbol packs and the app itself (title, theme, the page list of pages without roles) are as open as the dashboard: protect those with `httpNodeAuth` or the proxy. [Template](/tessera/components/template/) widgets, widgets from extension packages, notification answers and alarm acknowledgement have no roles of their own: put them on a page with roles.
 - **The builder shows what you can see.** The visual builder (`?edit`) is a view of the dashboard as the **logged-in dashboard user** sees it: a page whose roles that user lacks is not in it. Editing pages from the Node-RED editor is not affected, and a copy of a page made in the builder keeps its roles. Access to the editor itself is Node-RED's `adminAuth`, a separate setting.

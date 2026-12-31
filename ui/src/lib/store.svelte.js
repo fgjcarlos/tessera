@@ -18,6 +18,7 @@ export const ui = $state({
   route: '',
   notices: [], // toasts and dialogs from notification nodes, oldest first
   replay: null, // the player (replay/player.svelte.js) while the page shows recorded values (#306)
+  locks: {}, // #478: what this browser may not send: widget id -> the roles it needs, or { part: roles }
   ext: {}, // type -> { url, catalog }: widget types from extension packages (#69)
 });
 
@@ -155,6 +156,7 @@ export function dispatch(m) {
       if (m.clientId) ui.clientId = m.clientId;
       ui.app = m.app;
       ui.pages = m.pages;
+      ui.locks = m.locks ?? {};
       if (JSON.stringify(m.ext ?? {}) !== JSON.stringify(ui.ext)) ui.ext = m.ext ?? {};
       serverPage = m.page ?? null; // an init without `page` is the full stream: nothing is a skeleton, nothing to ask
       const widgets = {};

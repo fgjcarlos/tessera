@@ -5,6 +5,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+**Roles on controls and commands.** Operators can start and stop a pump while only a supervisor changes its setpoint, on the same page.
+
+**Before you upgrade:** nothing to do for most dashboards. A synoptic diagram that already has `cmd.roles` on a command **starts to be enforced**: until now Tessera stored the roles and ignored them, so only a user with one of them can send that command now, and nobody can without authentication. The panel doctor lists those diagrams (`command-roles`).
+
+### Added
+
+- **Roles on each control and command** (#478). Button, switch, slider, segmented, dropdown, input, date and time, color and form have a **Roles** field, as do **Start** and **Stop** of an equipment card and each command of a synoptic (`cmd.roles`). Empty means everyone who sees the page, as before. See [Users and roles](https://fgjcarlos.github.io/tessera/guides/users-and-roles/#roles-on-controls-and-commands).
+  - The server checks the role on every event: without it nothing changes and nothing is sent to the flow. It fails closed, page roles go first, and `msg.ui` cannot change them.
+  - The browser shows the control locked and says which role it needs, also to a screen reader.
+  - This is not a safety function: interlocks stay in the PLC.
+  - `init` has a new key, `locks`, only for a browser that lacks a role. The controls and `tessera-equipment` have the new property `roles`, in `catalog.json` too (additive, schema 1).
+  - A new example, *Command roles*.
+  - The track of a slider disabled with `msg.ui` is dimmed, and a button that is disabled while it asks for its confirmation stops asking.
+
 ### Changed
 
 - **A smaller start** (#477). What every dashboard downloads before it shows anything goes from 44.9 KB to 43.3 KB gzipped, with the same look.

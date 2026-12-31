@@ -68,3 +68,17 @@ test('the media name rule the schema uses is the one of the store', async () => 
     assert.equal(ok, NAME_RE.test(name), name);
   }
 });
+
+test('#478: the roles of a command never get lost: what names nobody stays, for nobody', async () => {
+  const { cleanDiagram } = await load();
+  const roles = (r) => {
+    const cmd = { action: 'set', value: 1, ...(r !== undefined && { roles: r }) };
+    const d = { v: 1, canvas: { w: 100, h: 100 }, items: [{ id: 'a', type: 'command', x: 0, y: 0, cmd }] };
+    return cleanDiagram(d).diagram.items[0].cmd.roles;
+  };
+  for (const none of [undefined, null, '', []]) assert.equal(roles(none), undefined);
+  assert.deepEqual(roles([' ops ', 'admin', 'ops', 5]), ['ops', 'admin']);
+  assert.deepEqual(roles('ops, admin'), ['ops', 'admin']);
+  for (const bad of [', ,', [' '], [5], 5, {}, true, ['x'.repeat(51)]]) assert.deepEqual(roles(bad), ['']);
+  assert.equal(roles(Array.from({ length: 20 }, (_, i) => `r${i}`)).length, 16);
+});
