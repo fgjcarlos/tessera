@@ -50,7 +50,15 @@ for (const theme of ['dark', 'light'])
     await expect(page.locator('.skel')).toHaveCount(0);
     await expect(page.getByText('B-0', { exact: true })).toBeVisible();
     const found = await page.evaluate(async () => {
-      document.getAnimations().forEach((a) => a.effect?.getTiming().iterations !== Infinity && a.finish());
+      // an endless one (the blink of a critical alarm) is measured at its peak, not wherever it is
+      for (const a of document.getAnimations()) {
+        const { iterations, duration } = a.effect.getTiming();
+        if (iterations !== Infinity) a.finish();
+        else {
+          a.pause();
+          a.currentTime = duration / 2;
+        }
+      }
       const r = await window.axe.run(document, {
         resultTypes: ['violations'],
         rules: { 'label-content-name-mismatch': { enabled: false } }, // as in a11y.spec.js
