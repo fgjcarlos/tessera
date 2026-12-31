@@ -125,6 +125,14 @@ function cleanCmd(c, at, tags) {
   const roles = cleanRoles(c.roles);
   if (roles) out.roles = roles;
   if (out.action === 'toggle' && !out.tag) fail(`${at}.tag is required for toggle`);
+  // #479: the tag that says the order was obeyed, and how near is near enough; the other actions never wait
+  if (out.action === 'set' || out.action === 'toggle') {
+    if (c.stateTag !== undefined) out.stateTag = tagName(c.stateTag, `${at}.stateTag`);
+    if (c.tolerance !== undefined) {
+      out.tolerance = num(c.tolerance, `${at}.tolerance`);
+      if (out.tolerance < 0) fail(`${at}.tolerance must be 0 or more`);
+    }
+  }
   if (out.action === 'goto') out.page = str(c.page, `${at}.page`).trim() || fail(`${at}.page must not be empty`);
   if (out.action === 'set') {
     if (c.ask !== undefined) {
@@ -268,7 +276,8 @@ function cleanCanvas(c = {}) {
 
 /**
  * The config `diagram` of a synoptic → `{ diagram, tags }` (the clean diagram: known keys only, defaults filled, and the
- * distinct tags of its bindings and commands) or `{ error }` with the reason. Never throws. A new node (undefined, null
+ * distinct tags of its bindings and commands; `stateTags`, only when there are some, those only a `cmd.stateTag` names)
+ * or `{ error }` with the reason. Never throws. A new node (undefined, null
  * or {}) is the empty diagram. The size limit is measured on the diagram as stored, before cleaning.
  * `opts.partIds(src)` (the runtime's, #115) → the Set of element ids of that SVG in the media store: `parts` of an image
  * that are not in it are dropped, and listed in `dropped` (`[{ item, part }]`, present only when there are some). Without it
@@ -297,10 +306,15 @@ export function cleanDiagram(raw, opts = {}) {
       fail(
         `too many items: ${list.length + ctx.parts}, limit ${LIMITS.items} (each part of an image counts as an item)`,
       );
-    if (tags.size > LIMITS.tags) fail(`too many tags: ${tags.size}, limit ${LIMITS.tags}`);
+    // #479: a state tag nothing shows is a tag of the diagram, but no browser needs its values
+    const cmds = items.flatMap((it) => [it.cmd, ...Object.values(it.parts ?? {}).map((p) => p.cmd)]);
+    const stateTags = [...new Set(cmds.map((c) => c?.stateTag).filter((t) => t && !tags.has(t)))];
+    const count = tags.size + stateTags.length;
+    if (count > LIMITS.tags) fail(`too many tags: ${count}, limit ${LIMITS.tags}`);
     return {
       diagram: { v: 1, canvas: cleanCanvas(raw.canvas), items },
       tags: [...tags],
+      ...(stateTags.length && { stateTags }),
       ...(ctx.dropped.length && { dropped: ctx.dropped }),
     };
   } catch (err) {

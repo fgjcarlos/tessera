@@ -6,6 +6,7 @@ const crypto = require('crypto');
 const tessera = require('./lib/hub');
 const access = require('./lib/access'); // #478: who may send a command
 const { cleanDiagram } = require('./lib/synoptic');
+const { waitMs, sameBool, sameNumber, createWait } = require('./lib/orders'); // #479
 const { idsOf } = require('./lib/media');
 const { KINDS, SYMBOLS, resolve } = require('./lib/shared/equipmentKinds');
 const { isDeepStrictEqual } = require('util');
@@ -63,7 +64,7 @@ module.exports = function (RED) {
         : {
             error: null,
             items: r.diagram.items.length,
-            tags: r.tags.length,
+            tags: r.tags.length + (r.stateTags?.length ?? 0),
             bytes: Buffer.byteLength(JSON.stringify(r.diagram)),
           },
     );
@@ -77,6 +78,54 @@ module.exports = function (RED) {
 
   // #478: may this browser send it? A command without roles is for everyone who sees the page.
   const may = (clientId, roles) => access.canSee(hub.clients.get(clientId)?.user, access.pageRoles(roles));
+
+  // #479 (D13–D17): with `waitFor` each order waits, by its ref (as in `init.locks`), for the tag that says it was obeyed.
+  // `orders[ref]` goes beside the tags, which stay what the equipment says. `orders` is never stored.
+  function setOrder(w, ref, order) {
+    const { orders, ...state } = w.state;
+    const { [ref]: _, ...rest } = orders ?? {};
+    const next = order ? { ...rest, [ref]: order } : rest;
+    w.state = Object.keys(next).length ? { ...state, orders: next } : state;
+  }
+
+  function keepWaits(w) {
+    w.waits = new Map();
+    w.node.on('close', () => w.waits.forEach((wait) => wait.close()));
+  }
+
+  // The order leaves on output 1 as it always did; with `waitFor` and a `tag` to compare with, it also waits.
+  function sendOrder(w, clientId, payload, { ref, tag, same, extra }) {
+    const ms = waitMs(w.config.waitFor);
+    if (!ms || !tag) return w.emit(payload, clientId, extra);
+    const shout = () => hub.broadcast({ t: 'state', id: w.def.id, state: w.state });
+    let wait = w.waits.get(ref);
+    if (!wait) {
+      const confirmed = () => {
+        setOrder(w, ref);
+        hub.coalesce(w); // after the tag's own feed: never the order gone beside the old value
+      };
+      w.waits.set(ref, (wait = createWait(hub, { ms, tag, same, confirmed })));
+    }
+    const { value: sent, ...what } = payload;
+    const _client = hub.clientRef(clientId); // that browser may be gone when the time ends
+    wait.start(sent, () => {
+      setOrder(w, ref, { value: sent, state: 'unconfirmed' });
+      shout();
+      const value = structuredClone(hub.tags.get(tag)?.value ?? null);
+      const notice = {
+        payload: { state: 'unconfirmed', ...what, sent, value },
+        topic: w.config.topic || undefined,
+        ...(w.instance && { instance: w.instance }),
+        ...extra,
+        _client,
+      };
+      w.node.send([null, notice]);
+    });
+    setOrder(w, ref, { value: sent, state: 'waiting' });
+    if (wait.already()) setOrder(w, ref);
+    shout();
+    w.emit(payload, clientId, extra);
+  }
 
   // msg.payload on a wire is not data for the widgets of this set (only msg.ui is): values come from the tag table,
   // topic = tag name. Both fill `state.tags` as { name: { v, q } } (q only while it is bad or stale).
@@ -130,7 +179,9 @@ module.exports = function (RED) {
     },
     initial: () => ({ tags: {} }),
     tags: (c) => clean(c).tags || [],
+    orders: {}, // #479: `waitFor` is checked and `orders` never stored by the hub; the waits are this file's
     setup(w) {
+      keepWaits(w);
       const r = clean(w.config);
       w.synoptic = r.diagram ? { json: r.json, hash: r.hash, items: r.items } : null; // served by hub.js, read by event()
       w.timers = new Set(); // second edges of pulses
@@ -178,7 +229,20 @@ module.exports = function (RED) {
       }
       if (!cmd) return refuse(w, why, name);
       if (!may(clientId, cmd.roles)) return refuse(w, 'the user has none of its roles', name);
-      const send = (v) => w.emit({ item: item.id, ...(part && { part }), action: cmd.action, value: v }, clientId);
+      // D15: a toggle is confirmed by its state tag, else by its own; a set only by a state tag; a pulse never waits
+      const confirms = cmd.stateTag ?? (cmd.action === 'toggle' ? cmd.tag : '');
+      const same = (real, sent) => {
+        if (typeof sent === 'boolean') return sameBool(real, sent);
+        if (typeof sent === 'number') return sameNumber(real, sent, { tolerance: cmd.tolerance });
+        return real === sent;
+      };
+      const send = (v) =>
+        sendOrder(
+          w,
+          clientId,
+          { item: item.id, ...(part && { part }), action: cmd.action, value: v },
+          { ref: name, tag: confirms, same },
+        );
       if (cmd.action === 'set') {
         let v = cmd.value;
         if (cmd.ask === 'number') {
@@ -314,7 +378,9 @@ module.exports = function (RED) {
     }),
     initial: () => ({ tags: {} }),
     tags: (c) => Object.keys(eq(c).view.defs).map((sig) => tagOf(c, sig)),
+    orders: {}, // #479: as the synoptic's
     setup(w) {
+      keepWaits(w);
       const { prefix, tags, bad } = eq(w.config);
       bad.forEach((b) => w.node.warn(`tessera equipment: signal dropped (${b})`));
       if (!prefix && !Object.keys(tags).length) w.node.status({ fill: 'red', shape: 'ring', text: 'no tags' });
@@ -339,9 +405,13 @@ module.exports = function (RED) {
         return w.node.warn(`tessera equipment: command refused (${run ? 'not start or stop' : 'no command signal'})`);
       if (!may(clientId, w.config.roles))
         return w.node.warn('tessera equipment: command refused (the user has none of its roles)');
-      w.emit({ item: prefix || run, action, value: action === 'start' }, clientId, {
-        topic: w.config.topic || run,
-      });
+      // D14: the run signal is what says Start or Stop was obeyed
+      sendOrder(
+        w,
+        clientId,
+        { item: prefix || run, action, value: action === 'start' },
+        { ref: 'command', tag: run, same: sameBool, extra: { topic: w.config.topic || run } },
+      );
     },
   });
 };
