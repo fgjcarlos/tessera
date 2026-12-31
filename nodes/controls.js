@@ -5,6 +5,7 @@
 const tessera = require('./lib/hub');
 
 const { normalizeOptions, sameValue } = require('./lib/shared/options');
+const orders = require('./lib/orders'); // #479
 
 // '#rgb' or '#rrggbb' (any case) → '#rrggbb'; anything else → null.
 function hexColor(v) {
@@ -54,15 +55,14 @@ module.exports = function (RED) {
       confirm: c.confirm || '',
     }),
     initial: () => ({ value: false }),
+    orders: { same: orders.sameBool },
     input(msg, w) {
       w.setState({ value: toBool(msg.payload) }, msg);
       if (w.config.passthru) w.pass(msg);
     },
     event(ev, value, w, clientId) {
       if (ev !== 'change') return;
-      const v = !!value;
-      w.setState({ value: v });
-      w.emit(v, clientId);
+      w.sendOrder(!!value, clientId);
     },
   });
 
@@ -78,6 +78,9 @@ module.exports = function (RED) {
       confirm: c.confirm || '',
     }),
     initial: (c) => ({ value: num(c.min, 0) }),
+    orders: {
+      same: (real, sent, w) => orders.sameNumber(real, sent, { ...w.def.props, tolerance: w.config.tolerance }),
+    },
     input(msg, w) {
       const v = reading(msg.payload);
       if (v === null) return; // a missing reading changes nothing and is not passed through
@@ -86,9 +89,7 @@ module.exports = function (RED) {
     },
     event(ev, value, w, clientId) {
       if (ev !== 'change') return;
-      const v = Number(value);
-      w.setState({ value: v });
-      w.emit(v, clientId);
+      w.sendOrder(Number(value), clientId);
     },
   });
 
@@ -107,6 +108,7 @@ module.exports = function (RED) {
       if (!(msg._client && msg._client.id)) w.def.props.options = options;
       hub.deliver(msg, { t: 'props', id: w.def.id, props: { options } });
     },
+    orders: { same: orders.samePick },
     input(msg, w) {
       const opt = w.def.props.options.find((o) => sameValue(o.value, msg.payload));
       const v = msg.payload === null || msg.payload === '' ? null : opt ? opt.value : msg.payload;
@@ -118,8 +120,7 @@ module.exports = function (RED) {
       // Only values that are in the list: a browser can't make the node emit anything else.
       const opt = w.def.props.options.find((o) => sameValue(o.value, value));
       if (!opt) return;
-      w.setState({ value: opt.value });
-      w.emit(opt.value, clientId);
+      w.sendOrder(opt.value, clientId);
     },
   });
 

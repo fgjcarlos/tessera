@@ -7,6 +7,7 @@ const tessera = require('./lib/hub');
 const { asList, normalizeOptions, pickMany, sameValue } = require('./lib/shared/options');
 const { isSet, cleanFields, validateForm, withoutPasswords } = require('./lib/shared/form');
 const { configOf } = require('./lib/upload');
+const orders = require('./lib/orders'); // #479
 
 // Date / time picker: same rules as ui/src/lib/datetime.js (test/datetime.test.js compares both).
 const DT_MODES = ['date', 'time', 'datetime', 'range'];
@@ -66,6 +67,7 @@ module.exports = function (RED) {
       if (!(msg._client && msg._client.id)) w.def.props.options = options;
       hub.deliver(msg, { t: 'props', id: w.def.id, props: { options } });
     },
+    orders: { same: orders.samePick },
     input(msg, w) {
       const known = (x) => {
         const opt = w.def.props.options.find((o) => sameValue(o.value, x));
@@ -87,13 +89,11 @@ module.exports = function (RED) {
         if (!Array.isArray(value)) return;
         const { values, unknown } = pickMany(w.def.props.options, value);
         if (unknown) return;
-        w.setState({ value: values });
-        return w.emit(values, clientId);
+        return w.sendOrder(values, clientId);
       }
       const opt = w.def.props.options.find((o) => sameValue(o.value, value));
       if (!opt) return;
-      w.setState({ value: opt.value });
-      w.emit(opt.value, clientId);
+      w.sendOrder(opt.value, clientId);
     },
   });
 
@@ -137,6 +137,13 @@ module.exports = function (RED) {
       sendOn: pick(c.sendOn, ['enter', 'change'], 'enter'),
     }),
     initial: () => ({ value: null }),
+    orders: {
+      same(real, sent, w) {
+        if (sent === null || sent === '') return real === null || real === ''; // emptied
+        if (typeof sent !== 'number') return String(real ?? '') === sent; // a tag may hold the digits as a number
+        return orders.sameNumber(real, sent, { ...w.def.props, tolerance: w.config.tolerance });
+      },
+    },
     input(msg, w) {
       // Passwords are never stored or sent to browsers.
       if (w.def.props.mode !== 'password') {
@@ -149,8 +156,8 @@ module.exports = function (RED) {
       if (ev !== 'change') return;
       const r = validateInput(value, w.def.props);
       if (!r.ok) return;
-      if (w.def.props.mode !== 'password') w.setState({ value: r.value });
-      w.emit(r.value, clientId);
+      if (w.def.props.mode === 'password') return w.emit(r.value, clientId); // its value is not kept: no waiting
+      w.sendOrder(r.value, clientId);
     },
   });
 

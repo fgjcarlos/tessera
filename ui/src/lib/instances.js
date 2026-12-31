@@ -49,7 +49,7 @@ export const shortTag = (name, prefix) =>
   prefix && (name === prefix || name.startsWith(`${prefix}/`)) ? `~/${name.slice(prefix.length + 1)}` : name;
 
 /** The keys of a widget's config that name tags (a synoptic's are in its diagram). */
-export const BINDS = ['tag', 'tags', 'prefix', 'topic', 'diagram'];
+export const BINDS = ['tag', 'tags', 'stateTag', 'prefix', 'topic', 'diagram'];
 
 /** A config, or props, of a widget with the full names of what it binds with `~/`, for the instance with this prefix. */
 export function bindTags(o, prefix) {

@@ -23,6 +23,7 @@ const media = require('./media');
 const createUploads = require('./upload'); // #288: the file input's tokens and its POST route
 const versions = require('./versions');
 const audit = require('./audit');
+const orders = require('./orders'); // #479
 const symbols = require('./symbols');
 const templatePacks = require('./template-packs');
 const access = require('./access'); // #84: users and roles
@@ -1350,6 +1351,8 @@ function init(RED) {
       const instances = hub.instanced.get(config.page)?.instances ?? [null];
       let fanOut = null; // while one message goes to every instance: { passed } (see w.pass)
       // tags() runs in build, before any widget is registered: if it throws, nothing is left behind
+      if (spec.orders && orders.waitMs(config.waitFor) === null)
+        node.warn(`${type}: waitFor must be a number of seconds over 0 and up to 3600; the node does not wait`);
       const all = instances.map((i) =>
         build(node, i ? configFor({ ...config, id: node.id }, i) : config, i, () => fanOut),
       );
@@ -1398,6 +1401,7 @@ function init(RED) {
         const late = []; // the writes to wait for
         for (const w of all) {
           clearTimeout(w.flushTimer); // a pending coalesced feed must not fire for a closed widget
+          w.wait?.close(); // #479: a redeploy leaves no order waiting
           hub.widgets.delete(w.def.id);
           for (const tag of w.boundTags) {
             const bound = hub.tagBindings.get(tag);
@@ -1472,6 +1476,7 @@ function init(RED) {
       if (persist) {
         const saved = ctx.get(stateKey);
         const state = restorable(saved, w.state); // #230: anything else (corrupt) is ignored
+        if (spec.orders) delete state?.order; // #479: an order never survives a restart
         if (state !== undefined) w.state = spec.restore ? spec.restore(state) : state;
         else if (saved !== undefined && saved !== null)
           RED.log.warn(`[tessera] ${type} ${w.def.id}: the stored state is not valid, starting without it`);
@@ -1481,7 +1486,12 @@ function init(RED) {
       const writeState = (done) => {
         clearTimeout(w.persistTimer);
         w.persistTimer = null;
-        ctx.set(stateKey, w.state, done);
+        let kept = w.state;
+        if (spec.orders && kept?.order) {
+          const { order, ...rest } = kept; // #479
+          kept = rest;
+        }
+        ctx.set(stateKey, kept, done);
       };
       w.writeState = writeState;
       const persistSoon = () => {
@@ -1494,6 +1504,10 @@ function init(RED) {
       // its echo comes after any `init` built before the event arrived, so it corrects a stale one.
       w.setState = (state, msg) => {
         const perClient = !!(msg && msg._client && msg._client.id);
+        // #479: the order stays beside the value until confirmed; with no tag to confirm it, the flow's own value does
+        const order = w.wait && w.state.order;
+        const arrived = order && !perClient && !w.wait.tag && w.wait.confirm(state.value);
+        if (order && !arrived) state = { ...state, order };
         if (!perClient) w.state = state; // per-client msgs aren't persisted
         if (!perClient && persist) persistSoon(); // #83
         if (!perClient) w.stateSet = true; // #230: `receive` has nothing left to write
@@ -1508,6 +1522,34 @@ function init(RED) {
           _client: hub.clientRef(clientId),
           ...extra,
         });
+      };
+      // #479: what a control calls with the value a browser sends. With `waitFor` the real value stays, `order` goes beside
+      // it until the value comes back, and the second output hears of one that did not.
+      w.sendOrder = (value, clientId) => {
+        if (!w.wait) {
+          w.setState({ value });
+          return w.emit(value, clientId);
+        }
+        const _client = hub.clientRef(clientId); // that browser may be gone when the time ends
+        w.wait.start(value, () => {
+          w.state = { ...w.state, order: { value, state: 'unconfirmed' } };
+          hub.broadcast({ t: 'state', id: w.def.id, state: w.state });
+          const payload = { state: 'unconfirmed', sent: value, value: w.state.value };
+          const topic = config.topic || undefined;
+          node.send([null, { payload, topic, ...(inst && { instance: inst.id }), _client }]);
+        });
+        w.state = { ...w.state, order: { value, state: 'waiting' } };
+        if (w.wait.already(w.state.value)) settle(value);
+        hub.broadcast({ t: 'state', id: w.def.id, state: w.state });
+        w.emit(value, clientId);
+      };
+      // the order was obeyed
+      const settle = (value) => {
+        const { order, ...state } = w.state;
+        // a state tag with no tag: nothing else would ever show the new value
+        if (String(config.stateTag ?? '').trim() && !w.boundTags[0]) state.value = value;
+        w.state = state;
+        if (persist) persistSoon();
       };
       // `passthru`: the message as it came. One that goes to every instance leaves the node once, not once per instance.
       w.pass = (msg) => {
@@ -1553,6 +1595,19 @@ function init(RED) {
         w.onQuality = spec.quality || (() => {});
       } else if (spec.input && typeof config.tag === 'string') names = [config.tag.trim()];
       w.boundTags = names.filter(Boolean);
+
+      const ms = spec.orders ? orders.waitMs(config.waitFor) : 0;
+      if (ms)
+        w.wait = orders.createWait(hub, {
+          ms,
+          tag: String(config.stateTag ?? '').trim() || w.boundTags[0] || '',
+          same: (real, sent) => spec.orders.same(real, sent, w),
+          // coalesced: the tag's own feed has updated the value by the time a browser hears of it
+          confirmed(sent) {
+            settle(sent);
+            hub.coalesce(w);
+          },
+        });
 
       // a message from a wire or from the tag table
       w.receive = (msg) => {
