@@ -1506,7 +1506,8 @@ function init(RED) {
         const perClient = !!(msg && msg._client && msg._client.id);
         // #479: the order stays beside the value until confirmed; with no tag to confirm it, the flow's own value does
         const order = w.wait && w.state.order;
-        const arrived = order && !perClient && !w.wait.tag && w.wait.confirm(state.value);
+        // (as it came: a switch keeps an empty payload as off, but that is not an answer)
+        const arrived = order && !perClient && !w.wait.tag && w.wait.confirm(msg ? msg.payload : state.value);
         if (order && !arrived) state = { ...state, order };
         if (!perClient) w.state = state; // per-client msgs aren't persisted
         if (!perClient && persist) persistSoon(); // #83

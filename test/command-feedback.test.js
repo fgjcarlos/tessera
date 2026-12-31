@@ -187,6 +187,21 @@ test('an order waits beside the real value, on output 1 as always, and a payload
   }
 });
 
+test('with no tag an empty payload does not confirm that a switch is off', async () => {
+  const ws = await connect();
+  const node = create('tessera-switch', { waitFor: '5' });
+  const pending = () => hub.widgets.get(node.id).state.order;
+  await input(node, { payload: true });
+  await order(ws, node, false);
+  for (const payload of [null, '', undefined, 'ON?']) {
+    await input(node, { payload });
+    assert.deepEqual(pending(), { value: false, state: 'waiting' }, String(payload));
+  }
+  await input(node, { payload: 'off' });
+  assert.equal(pending(), undefined);
+  await close(node);
+});
+
 test('a different value meanwhile updates the value and the order goes on waiting', async () => {
   const ws = await connect();
   const node = create('tessera-slider', { waitFor: '5' });
