@@ -11,14 +11,24 @@
   // #478: this user may not send it (a list; an object is about parts, and the widget reads it). Not a prop of the
   // widget: `msg.ui.disabled: false` does not unlock it.
   const lock = $derived(Array.isArray(ui.locks[w.id]) ? ui.locks[w.id] : null);
-  const view = $derived(lock ? { ...w, props: { ...w.props, disabled: true } } : w);
+  // #479: while an order waits, the widget shows what was sent; the runtime keeps the real value.
+  const order = $derived(w.state?.order);
+  const view = $derived.by(() => {
+    const v = order?.state === 'waiting' ? { ...w, state: { ...w.state, value: order.value } } : w;
+    return lock ? { ...v, props: { ...v.props, disabled: true } } : v;
+  });
+  let Mark = $state.raw(null); // stays once loaded: a screen reader needs its live region to be there already
   $effect(() => {
     if (!C) load(w.type);
+  });
+  $effect(() => {
+    if (order && !Mark) import('./OrderMark.svelte').then((m) => (Mark = m.default));
   });
 </script>
 
 {#if C && !w.loading}
   <C w={view} />
+  {#if Mark}<Mark {w} />{/if}
   {#if lock}
     <p class="lock" title={needs(lock)}>
       <Icon name="lock" size={11} />

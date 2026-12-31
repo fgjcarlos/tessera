@@ -21,11 +21,17 @@
   let reveal = $state(false);
   let timer;
   let flash;
+  let typed = false; // something in the field that was not sent
 
   // Follow the server value while the user isn't editing.
   $effect(() => {
     const v = server;
     if (!editing) draft = v === null ? '' : String(v);
+  });
+
+  // #479: an order with no answer is not an edit any more: the field goes back, and leaving it does not send it again.
+  $effect(() => {
+    if (w.state?.order?.state === 'unconfirmed' && !typed) editing = false;
   });
 
   // Field buttons (−/+, show) must not blur the input: that would send the value.
@@ -43,6 +49,7 @@
       return false;
     }
     error = '';
+    typed = false;
     if (p.mode !== 'password' && shown(r.value) === shown(server)) return true;
     if (p.mode !== 'password') echo.sent(r.value);
     emit(w.id, 'change', r.value);
@@ -55,7 +62,7 @@
 
   function oninput(e) {
     draft = e.currentTarget.value;
-    editing = true;
+    editing = typed = true;
     if (error) error = validate(draft, p).ok ? '' : error;
     if (p.sendOn === 'change') {
       clearTimeout(timer);
@@ -103,7 +110,7 @@
     if (hasMin) next = Math.max(Number(p.min), next);
     if (hasMax) next = Math.min(Number(p.max), next);
     draft = next.toFixed(stepDecimals(step));
-    editing = true;
+    editing = typed = true;
     error = '';
     clearTimeout(timer);
     timer = setTimeout(() => {
