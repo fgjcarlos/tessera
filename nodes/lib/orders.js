@@ -13,7 +13,9 @@ function waitMs(v) {
   return s > 0 && s <= MAX_SECONDS ? s * 1000 : null;
 }
 
-const sameBool = (real, sent) => real !== null && real !== undefined && toBool(real) === toBool(sent);
+// Off only when it says so: an empty or unknown value is not an answer
+const OFF = [false, 0, '0', 'false', 'off'];
+const sameBool = (real, sent) => (sent ? toBool(real) : OFF.includes(real));
 
 /** One option, or for a multiple choice the same set in any order. */
 function samePick(real, sent) {

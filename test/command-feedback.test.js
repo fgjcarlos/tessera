@@ -295,6 +295,8 @@ test('the other controls compare their own way', async () => {
     ['tessera-switch', {}, true, 1, true],
     ['tessera-switch', {}, false, 'off', true],
     ['tessera-switch', {}, false, null, false],
+    ['tessera-switch', {}, false, '', false], // not an answer
+    ['tessera-switch', {}, false, 'ON', false],
     ['tessera-segmented', { options: [1, 2] }, 2, '2', true],
     ['tessera-dropdown', multi, ['a', 'b'], ['b', 'a'], true],
     ['tessera-dropdown', multi, ['a', 'b'], ['a'], false],
@@ -534,4 +536,12 @@ test('a waitFor that is not a time warns and is off', async () => {
     assert.deepEqual(node.warnings, [], good);
     await close(node);
   }
+});
+
+test('in the browser only a control that can wait has an order: the state of another widget may have its own', async () => {
+  const { orderOf, WAITERS } = await import('../ui/src/lib/order.js');
+  const order = { value: 40, state: 'waiting' };
+  for (const type of WAITERS) assert.equal(orderOf({ type, state: { value: 1, order } }), order);
+  assert.equal(orderOf({ type: 'batch', state: { value: 3, order: 'WO-17' } }), undefined);
+  assert.equal(orderOf({ type: 'switch', state: null }), undefined);
 });

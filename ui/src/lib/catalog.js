@@ -1890,19 +1890,22 @@ for (const type of ROLES) FIELDS[type].push(rolesField);
 
 // #479: wait for the real value after an order; config only, never props. An input in password mode never waits.
 // Mirrors the `waitFor`, `stateTag` and `tolerance` defaults of registerType in nodes/*.html.
-const waitField = (key, label, type, placeholder) => ({
+const waitField = (key, label, type, placeholder, extra) => ({
   key,
   label,
   type,
   group: 'Behaviour',
   config: true,
   placeholder,
+  ...extra,
 });
 for (const type of ['switch', 'slider', 'segmented', 'dropdown', 'input']) {
   const fields = [
-    waitField('waitFor', 'Wait for the value', 'text', 'empty: do not wait'),
+    waitField('waitFor', 'Wait for the value', 'number', 'empty: do not wait', { min: 0, max: 3600, optional: true }),
     waitField('stateTag', 'State tag', 'tag', 'the tag of the control'),
-    ...(['slider', 'input'].includes(type) ? [waitField('tolerance', 'Tolerance', 'text', 'half a step')] : []),
+    ...(['slider', 'input'].includes(type)
+      ? [waitField('tolerance', 'Tolerance', 'number', 'half a step', { min: 0, optional: true })]
+      : []),
   ];
   if (type === 'input')
     for (const f of fields) f.when = { mode: f.key === 'tolerance' ? ['number'] : ['text', 'number', 'multiline'] };

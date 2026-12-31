@@ -5,6 +5,7 @@
   import { ui } from '../lib/store.svelte.js';
   import Icon from '../lib/Icon.svelte';
   import { needs } from '../lib/lock.js';
+  import { orderOf } from '../lib/order.js';
 
   let { w } = $props();
   const C = $derived(components[w.type]);
@@ -12,7 +13,7 @@
   // widget: `msg.ui.disabled: false` does not unlock it.
   const lock = $derived(Array.isArray(ui.locks[w.id]) ? ui.locks[w.id] : null);
   // #479: while an order waits, the widget shows what was sent; the runtime keeps the real value.
-  const order = $derived(w.state?.order);
+  const order = $derived(orderOf(w));
   const view = $derived.by(() => {
     const v = order?.state === 'waiting' ? { ...w, state: { ...w.state, value: order.value } } : w;
     return lock ? { ...v, props: { ...v.props, disabled: true } } : v;

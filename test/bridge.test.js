@@ -619,3 +619,39 @@ test('#479: a widget the builder creates or copies has the outputs its waitFor a
     ],
   );
 });
+
+test('#479: restoring a version from before the option, with nothing changed, changes nothing', async () => {
+  const { editorDefaults, editorHtml } = await import('../ui/scripts/build-catalog.mjs');
+  const { planRestore } = await import('../ui/src/lib/version-restore.js');
+  const defs = editorDefaults(editorHtml(require('../package.json')));
+  const snapshot = [
+    { id: 'a1', type: 'tessera-base' },
+    { id: 'p1', type: 'tessera-page', base: 'a1' },
+    { id: 'w1', type: 'tessera-switch', page: 'p1', z: 't' },
+  ];
+  // the editor gives every loaded node `outputs`, also one saved without it
+  const live = { ...snapshot[2], outputs: 1, _def: { outputs: 1, defaults: defs['tessera-switch'] } };
+  const nodes = [{ ...snapshot[0] }, { ...snapshot[1] }, live];
+  const history = [];
+  const RED = portsRED(Object.fromEntries(nodes.map((n) => [n.id, n])), [], history);
+  Object.assign(RED.nodes, {
+    eachConfig: (f) => nodes.slice(0, 2).forEach(f),
+    eachNode: (f) => f(live),
+    eachWorkspace: (f) => f({ id: 't', label: 'Tessera UI' }),
+    getType: (t) => ({ defaults: defs[t] }),
+  });
+  RED.notify = () => {};
+  const { syncPorts } = loadFns(['syncPorts'], { RED, window: { TesseraEditor: { portsFor } } });
+  const { restoreSnapshot } = loadFns(['restoreSnapshot'], {
+    RED,
+    syncPorts,
+    planRestore,
+    UI_TAB: 'Tessera UI',
+    isWidget: (t) => t === 'tessera-switch',
+    deployGuarded: () => ({}),
+    deployNote: () => '',
+    tr: (s) => s,
+  });
+  assert.equal(restoreSnapshot('a1', snapshot, () => {}).changed, 0);
+  assert.equal(history.length, 0);
+});

@@ -1044,7 +1044,7 @@ test(
     assert.equal(node(plain).outputs, 1);
     assert.equal(node(plain).wires.length, 1);
 
-    const added = await call('add_widget', { type: 'slider', page: 'p1', config: { waitFor: '5' } });
+    const added = await call('add_widget', { type: 'slider', page: 'p1', config: { waitFor: 5 } });
     const id = added.data.widget.id;
     assert.equal(node(id).outputs, 2);
     assert.deepEqual(node(id).wires, [[], []]);
@@ -1057,7 +1057,7 @@ test(
     assert.deepEqual(node(id).wires, [[]]);
     assert.deepEqual(off.removedOutput, { port: 1, wiredTo: ['fn1'] });
 
-    const on = (await call('update_widget', { id, config: { waitFor: '10' }, width: 4 })).data;
+    const on = (await call('update_widget', { id, config: { waitFor: 10 }, width: 4 })).data;
     assert.equal(on.removedOutput, undefined);
     assert.deepEqual(node(id).wires, [[], []]);
   }),
@@ -1079,9 +1079,9 @@ test(
       assert.ok(r.error, name);
       assert.match(r.message, /"outputs" follows waitFor/);
     }
-    for (const waitFor of ['0', '-1', '3601', 'abc']) {
+    for (const waitFor of [0, -1, 3601, 'abc']) {
       const r = await call('update_widget', { id, config: { waitFor } });
-      assert.ok(r.error, waitFor);
+      assert.ok(r.error, String(waitFor));
       assert.match(r.message, /waitFor must be/);
     }
     assert.equal(node(id).outputs, 1);

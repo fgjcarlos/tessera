@@ -29,13 +29,20 @@ They are node settings, not properties: `msg.ui` cannot change them.
 
 1. The **State tag**, if there is one. It only confirms: what the control shows still comes from its own **Tag**, or, if it has none, from the flow and from the orders that were confirmed.
 2. Otherwise the **Tag** of the control.
-3. With neither, the next `msg.payload` that is equal to what was sent. Wire the value the equipment reports to the input, not the order itself: an order wired back to its own control confirms itself.
+3. With neither, the next `msg.payload` that is equal to what was sent. Send the value **the equipment reports**, in a message without `_client`: one with it is only for that browser and does not confirm. A node that reads the PLC and passes the same message on keeps the `_client` of the order, so delete it before the input:
 
-A different value that arrives meanwhile is kept as the real one and the control goes on waiting. A tag with bad quality, stale or with no value yet never confirms. If the tag already has the value you send, there is nothing to wait for.
+   ```js
+   delete msg._client; // in a function node, before the input of the control
+   return msg;
+   ```
+
+A different value that arrives meanwhile is kept as the real one and the control goes on waiting. A tag with bad quality, stale or with no value yet never confirms. If the tag (or, with no tag, the control) already has the value you send, there is nothing to wait for. A switch is confirmed as off by `false`, `0`, `'0'`, `'false'` or `'off'`; an empty value is not an answer.
 
 ### Numbers
 
 A setpoint of 40 may come back as 39.98. Without a **Tolerance**, it is equal when it is within **half a step**: with a step of 1, from 39.5 to 40.5. That is for values that are on a step. An input also takes values between two steps, such as 0.3 with a step of 1, and those must come back as they were sent (the rounding of a 32-bit PLC number is allowed for). Set a tolerance if yours do not.
+
+A tag with a deadband does not change until the value moves more than it, so the tolerance must be at least the deadband.
 
 ## The second output
 
@@ -53,14 +60,20 @@ The node has a second output while it waits for the value. A message leaves it o
 }
 ```
 
-It never goes out of output 1, so a node that writes to the PLC cannot take it for an order. Wire it to a [notification](/tessera/components/notification/), a mail or a log.
+It never goes out of output 1, so a node that writes to the PLC cannot take it for an order. `_client` is there to say who sent the order. To show the message to everybody, write a new one without it, for example for a [notification](/tessera/components/notification/) or an [alarm list](/tessera/components/alarms/):
+
+```js
+// a function node on output 2, before an alarm list
+const { sent, value } = msg.payload;
+return { payload: { id: 'setpoint', severity: 'major', text: `Setpoint ${sent} not confirmed: it is ${value}` } };
+```
 
 ## Good to know
 
 - **The server counts the time.** Closing the browser that sent the order changes nothing.
 - **A new order replaces the one that waits**, and its time starts again. The replaced one sends no message.
 - **An answer that comes late** removes the notice when it is equal to what was sent. So does the next order.
-- **A deploy or a restart ends the wait**: the control shows the real value, and no message is sent.
+- **A restart, or a deploy that restarts the control, ends the wait**: the control shows the real value, and no message is sent.
 - **A password input does not wait**, because its value is never kept.
 
 :::caution

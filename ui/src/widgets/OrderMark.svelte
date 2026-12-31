@@ -3,10 +3,11 @@
   import Icon from '../lib/Icon.svelte';
   import { normalizeOptions, sameValue } from '../lib/options.js';
   import { fmt } from '../lib/format.js';
+  import { orderOf } from '../lib/order.js';
   import { t } from '../lib/i18n.js';
 
   let { w } = $props();
-  const order = $derived(w.state?.order);
+  const order = $derived(orderOf(w));
   const waiting = $derived(order?.state === 'waiting');
   const decimals = (n) => String(n).split('.')[1]?.length ?? 0;
 

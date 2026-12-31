@@ -31,7 +31,7 @@ const node = (editor) =>
   editor.evaluate((id) => {
     const n = RED.nodes.node(id);
     const wires = RED.nodes.filterLinks({ source: n }).map((l) => `${l.sourcePort}>${l.target.name}`);
-    return { waitFor: n.waitFor ?? '', outputs: n.outputs, wires: wires.sort() };
+    return { waitFor: String(n.waitFor ?? ''), outputs: n.outputs, wires: wires.sort() };
   }, ID);
 const wireNotice = (editor) =>
   editor.evaluate((id) => {
@@ -69,7 +69,10 @@ test('the dialog of a control', async ({ page: editor }) => {
   await wireNotice(editor);
 
   await open();
+  await expect(wait).toHaveValue('5'); // the dialog is filled in
+  await expect(editor.locator('#node-input-outputs')).toHaveValue('2');
   await wait.fill('');
+  await expect(editor.locator('#node-input-outputs')).toHaveValue('1');
   await done();
   await expect.poll(() => node(editor)).toEqual(OFF);
   await editor.evaluate(() => RED.history.pop());

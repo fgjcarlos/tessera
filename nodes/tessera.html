@@ -2888,6 +2888,10 @@
       fallbackTab: home && home.id,
     });
     if (plan.rejected) return { rejected: plan.rejected };
+    // #479: the outputs of a control that can wait follow its waitFor (syncPorts), and a version from before has none
+    const derived = (id) => ((RED.nodes.node(id)._def || {}).defaults || {}).waitFor;
+    plan.update.forEach((u) => derived(u.id) && delete u.set.outputs);
+    plan.update = plan.update.filter((u) => Object.keys(u.set).length);
     const wasDirty = RED.nodes.dirty();
     const events = [];
     if (plan.recreate.length) {
@@ -2911,14 +2915,11 @@
     plan.update.forEach((u) => {
       const n = RED.nodes.node(u.id);
       const old = {};
-      // the outputs of a control that waits follow its waitFor: a version from before the option has none to restore
-      const derived = ((n._def || {}).defaults || {}).waitFor;
       Object.keys(u.set).forEach((k) => {
-        if (k === 'outputs' && derived) return;
         old[k] = n[k];
         n[k] = u.set[k];
       });
-      const links = derived ? syncPorts(n, old) : [];
+      const links = derived(u.id) ? syncPorts(n, old) : [];
       events.push({ t: 'edit', node: n, changes: old, links: links, changed: n.changed, dirty: wasDirty });
       n.changed = true;
       n.dirty = true;
