@@ -18,6 +18,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   - `init` has a new key, `locks`, only for a browser that lacks a role. The controls and `tessera-equipment` have the new property `roles`, in `catalog.json` too (additive, schema 1).
   - A new example, *Command roles*.
   - The track of a slider disabled with `msg.ui` is dimmed, and a button that is disabled while it asks for its confirmation stops asking.
+- **Roles to acknowledge alarms** (#480). The alarm rules node and the alarm list have an **Ack roles** field. See [Ack roles](https://fgjcarlos.github.io/tessera/guides/alarm-rules/#ack-roles).
+  - The server checks **Ack** and **Ack all**. A browser without the role shows the buttons locked, with the role it needs.
+  - Empty means everyone who sees the page, as before. With a **Source**, the roles of the rules node and of the list both apply. An acknowledge from the flow is not checked.
+  - `init.locks` has `{ ack: [roles] }` for such a list, and `catalog.json` has `ackRoles` (additive, schema 1).
 
 ### Changed
 

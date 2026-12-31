@@ -137,6 +137,16 @@ A pending on-delay is cancelled when the tag goes `bad` or stale; it starts agai
 
 Quality `uncertain` is judged, and the alarm it raises carries "(uncertain)" in its text. After a redeploy, the value each tag has at that moment is judged at once.
 
+## Ack roles
+
+**Ack roles** says who can acknowledge: comma-separated roles, like a page's [roles](/tessera/guides/users-and-roles/). The alarm rules node has it, and so does the [alarm list](/tessera/components/alarms/).
+
+- Empty (default) is anyone who sees the page of the list. A value that names no role (such as `, ,`) means nobody. Roles are exact (`Ops` is not `ops`).
+- The roles of the rules node apply to every list bound to it. A list fed by the flow has only its own.
+- A list with a **Source** needs both: when the node and the list have **Ack roles**, a user needs one of each.
+- The server checks **Ack** and **Ack all**: a refused one changes nothing. A browser without the role shows the buttons locked, with the role it needs.
+- An acknowledge that the flow sends to a list (`ack: true`) is not checked.
+
 ## Shelving
 
 An operator can **shelve** an active alarm for a while from an [alarm list](/tessera/components/alarms/#shelving) bound to the node (ISA-18.2): the list asks for a duration (15 min, 1 h, 4 h or 8 h) and a **reason**. While it is shelved the alarm is shown as shelved in the list, the [audio widget](/tessera/components/audio/) bound to the node does not sound for it and the lists do not count it as unacknowledged. Shelving does not acknowledge it.
@@ -276,7 +286,7 @@ Open an [alarm list](/tessera/components/alarms/) and pick the rules node in its
 [tessera-tags] ·· (by name) ·· [tessera-alarm-rules] ·· (Source) ·· [tessera-alarms]
 ```
 
-- **Ack** and **Ack all** in the list go to the rules node. It updates every list bound to it and sends the `acknowledged` message from its output; `user` stays `null` for now. **Shelve** and **Unshelve** go there too, as [shelving](#shelving).
+- **Ack** and **Ack all** in the list go to the rules node. It updates every list bound to it and sends the `acknowledged` message from its output; `user` is the name of the dashboard user, `null` without a login. [Ack roles](#ack-roles) say who can press them. **Shelve** and **Unshelve** go there too, as [shelving](#shelving).
 - **Messages from the flow to a bound list are ignored**, since the rules node owns the alarms.
 - `maxHistory` stays per list. The rules node keeps the largest of its bound lists (50 when none, at most 1000).
 - Several lists can share one rules node, and the order you deploy them in does not matter.

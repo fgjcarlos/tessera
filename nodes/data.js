@@ -501,7 +501,10 @@ module.exports = function (RED) {
     };
     // #332: an active alarm names its rule, not its tag: the tag of a rule id, or of a communication alarm
     const tagOf = (id) => byId.get(id)?.tag ?? (id.endsWith(':comm') ? id.slice(0, -':comm'.length) : undefined);
-    const entry = { state, offer, tagOf };
+    // #480: who may acknowledge, in every bound list. Their browsers learn it with an `init`, sent here and at the close
+    const ackRoles = access.pageRoles(config.ackRoles);
+    if (access.restricts(ackRoles)) hub.scheduleInit();
+    const entry = { state, offer, tagOf, ackRoles };
     // #461: the alarms of one machine, for the widgets that take only those. A removed rule's alarm keeps its tag in its id
     entry.has = (id, prefix) => isUnder(tagOf(id) ?? id.slice(0, id.lastIndexOf(':')), prefix);
     entry.covers = (prefix) => !prefix || rules.some((r) => isUnder(r.tag, prefix));
@@ -615,8 +618,8 @@ module.exports = function (RED) {
         value,
         quality,
         ts: Date.now(),
-        user: null, // who acknowledged: #84
-        ...extra, // shelved / unshelved (#292): user, reason, until
+        user: null,
+        ...extra, // acknowledged (#302), shelved and unshelved (#292): the user who did it; also reason and until
       };
       tell({ ...payload }); // before the flow can change the message
       node.send({
@@ -948,6 +951,7 @@ module.exports = function (RED) {
         if (!set.size) hub.tagWatchers.delete(name);
       }
       if (hub.alarmRules.get(node.id) === entry) hub.alarmRules.delete(node.id);
+      if (access.restricts(ackRoles)) hub.scheduleInit();
       if (removed) notify(); // deleted: its lists empty out
       // #83: a write still in its throttle window is not lost, unless the node was deleted (#230, as defineWidget)
       if (persistTimer && !(removed && deleted(node))) return writeState(done);
@@ -1929,6 +1933,11 @@ module.exports = function (RED) {
     initial: () => ({ active: [], history: [] }),
     // #264: with a Source the list is a view of a tessera-alarm-rules node: it keeps nothing of its own and ignores the flow
     stateless: (c) => !!c.source,
+    // #480: the roles Ack and Ack all need: those of the rules node, and the list's own
+    locks(w, lacks) {
+      const ack = lacks(hub.alarmRules.get(w.config.source)?.ackRoles) ?? lacks(access.pageRoles(w.config.ackRoles));
+      return ack && { ack };
+    },
     setup(w) {
       const source = w.config.source;
       if (!source) return;
@@ -1981,6 +1990,7 @@ module.exports = function (RED) {
         return;
       }
       if (ev !== 'ack' || !w.def.props.ackable || value === undefined || value === null) return;
+      if (w.locks(hub.clients.get(clientId)?.user)) return; // the browser says why
       if (w.config.source) {
         // the rules node owns the alarms: it updates every bound list and emits the acknowledge
         const e = hub.alarmRules.get(w.config.source);

@@ -43,6 +43,7 @@ Raising a cleared alarm again (same `id`) starts a new occurrence. This is the u
 | `sort` | `severity` · `time` | `severity` | Order of the list (people can switch it); unacknowledged alarms always come first |
 | `maxHistory` | number | `50` | Cleared alarms kept in the History tab, and apart as many shelve and escalation entries; `0` hides the tab |
 | `ackable` | boolean | `true` | Show **Ack** and **Ack all**; off for a read-only list |
+| `ackRoles` | string | none | Comma-separated roles that can use **Ack** and **Ack all** (**Ack roles** in the editor); empty: anyone who sees the page. A node setting that `msg.ui` cannot change; see [Ack roles](/tessera/guides/alarm-rules/#ack-roles) |
 | `blink` | boolean | `true` | Blink unacknowledged critical alarms (never with *reduce motion*) |
 | `exportable` | boolean | `true` | Show the *Export as CSV* button in the header |
 | `emptyText` | string | `No active alarms` | Shown when nothing is active |
@@ -83,7 +84,7 @@ The list (active and history) is kept on the server: every browser sees the same
 
 By default your flow feeds the list. Set **Source** to a [`tessera-alarm-rules`](/tessera/guides/alarm-rules/) node and the list shows **that node's alarms** instead: its active alarms and the last `maxHistory` of its history.
 
-- **Ack** and **Ack all** go to the rules node. It updates **every list bound to it** and sends the acknowledge from its own output (`state: 'acknowledged'`, with `_client`; `user` is `null`). The list itself sends nothing.
+- **Ack** and **Ack all** go to the rules node. It updates **every list bound to it** and sends the acknowledge from its own output (`state: 'acknowledged'`, with `_client`; `user` is the name of the dashboard user, `null` without a login). The list itself sends nothing. [Ack roles](/tessera/guides/alarm-rules/#ack-roles) on the rules node and on the list say who can acknowledge.
 - **Messages from the flow are ignored** (`msg.payload`, `msg.reset`): the rules node owns the alarms. The editor says so under the field.
 - `maxHistory` stays per list. The rules node keeps the largest one of its lists (50 when none is bound, at most 1000), so a list asking for fewer shows the first ones. Lists [of one machine](#the-alarms-of-one-machine) add up.
 - The list keeps nothing of its own: whether the alarms survive a restart is the rules node's setting. Bind two lists (an overview and a detail page) to one node and both stay in step.

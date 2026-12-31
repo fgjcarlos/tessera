@@ -1070,3 +1070,101 @@ test('#302: an ack on a flow-fed list stores the user, emits it and is in the au
   ]);
   await close(l, true);
 });
+
+// ---- #480: ackRoles, the roles that Ack and Ack all need. `init.locks` tells a browser what it lacks.
+const ana = { name: 'ana', roles: ['operator'] };
+const eva = { name: 'eva', roles: ['supervisor'] };
+const locks = (ws, l) => JSON.parse(ws.init).locks?.[l.id];
+
+test('#480: ackRoles of the rules node: Ack and Ack all of a user without the role change nothing in any bound list; one with it acknowledges', async () => {
+  const n = rules({ id: 'ar-a', rules: [RULE], ackRoles: 'supervisor, admin' });
+  const [l, other] = [list({ source: 'ar-a' }), list({ source: 'ar-a' })];
+  tag('SH/Level', 5);
+  const [anon, op, sup] = [await connect(), await connect(ana), await connect(eva)];
+  for (const ws of [anon, op]) {
+    assert.deepEqual(locks(ws, l), { ack: ['supervisor', 'admin'] });
+    assert.deepEqual(locks(ws, other), { ack: ['supervisor', 'admin'] });
+    await unchanged(n, [l, other], async () => {
+      await fire(ws, l, 'ack', ID);
+      await fire(ws, l, 'ack', '*');
+    });
+  }
+  assert.equal(locks(sup, l), undefined);
+  await shelve(op, l, ID, 15, 'shelving has its own roles');
+  assert.equal(n.sent.at(-1).payload.state, 'shelved');
+  await fire(op, l, 'unshelve', ID);
+  await fire(sup, l, 'ack', '*');
+  assert.equal(n.sent.at(-1).payload.state, 'acknowledged');
+  assert.equal(n.sent.at(-1).payload.user, 'eva');
+  assert.equal(view(other).active[0].ack, true);
+  tag('SH/Level', 0);
+  for (const node of [l, other, n]) await close(node, true);
+});
+
+test('#480: ackRoles of a flow-fed list: checked for Ack and Ack all; an acknowledge from the flow is not; msg.ui cannot change it', async () => {
+  const l = list({ ackRoles: 'supervisor' });
+  const free = list();
+  const input = (msg) => new Promise((r) => l.emit('input', msg, l.send, r));
+  await input({ payload: ['a', 'b', 'c'].map((id) => ({ id, text: id })), ui: { ackRoles: '' } });
+  const [op, sup] = [await connect(ana), await connect(eva)];
+  assert.deepEqual(locks(op, l), { ack: ['supervisor'] });
+  assert.equal(locks(op, free), undefined);
+  assert.equal(locks(sup, l), undefined);
+  const acked = () =>
+    view(l)
+      .active.filter((a) => a.ack)
+      .map((a) => a.id)
+      .sort()
+      .join();
+  await fire(op, l, 'ack', 'a');
+  await fire(op, l, 'ack', '*');
+  assert.equal(acked(), '');
+  assert.equal(l.sent.filter((m) => m.payload.ack).length, 0);
+  await input({ payload: { id: 'b', ack: true } });
+  assert.equal(acked(), 'b');
+  await fire(sup, l, 'ack', 'a');
+  assert.equal(acked(), 'a,b');
+  await fire(sup, l, 'ack', '*');
+  assert.equal(acked(), 'a,b,c');
+  await close(l, true);
+  await close(free, true);
+});
+
+test('#480: a list with a source needs a role of both; roles that name nobody lock it for everyone', async () => {
+  const n = rules({ id: 'ar-b', rules: [RULE], ackRoles: 'operator' });
+  const both = list({ source: 'ar-b', ackRoles: 'supervisor' });
+  const nobody = list({ source: 'ar-b', ackRoles: ', ,' });
+  tag('SH/Level', 5);
+  const [op, sup] = [await connect(ana), await connect(eva)];
+  const all = await connect({ name: 'max', roles: ['operator', 'supervisor'] });
+  assert.deepEqual(locks(op, both), { ack: ['supervisor'] });
+  assert.deepEqual(locks(sup, both), { ack: ['operator'] });
+  assert.deepEqual(locks(all, nobody), { ack: [] });
+  await unchanged(n, [both, nobody], async () => {
+    await fire(op, both, 'ack', ID);
+    await fire(sup, both, 'ack', ID);
+    await fire(all, nobody, 'ack', ID);
+  });
+  await fire(all, both, 'ack', ID);
+  assert.equal(view(both).active[0].ack, true);
+  tag('SH/Level', 0);
+  for (const node of [both, nobody, n]) await close(node, true);
+});
+
+test('#480: a deploy of the rules node alone tells the open browsers its new roles, and when it has none any more', async () => {
+  let n = rules({ id: 'ar-c', rules: [RULE] });
+  const l = list({ source: 'ar-c' });
+  const op = await connect(ana);
+  await sleep(300); // the init of the new list
+  const redeploy = async (ackRoles) => {
+    op.init = '{}';
+    await close(n);
+    n = rules({ id: 'ar-c', rules: [RULE], ackRoles });
+    await waitFor(() => op.init !== '{}');
+    return locks(op, l);
+  };
+  assert.deepEqual(await redeploy('supervisor'), { ack: ['supervisor'] });
+  assert.equal(await redeploy(''), undefined);
+  await close(l, true);
+  await close(n, true);
+});
