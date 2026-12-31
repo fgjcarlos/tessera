@@ -1088,3 +1088,28 @@ test(
     assert.equal(state.deploys.length, deploys);
   }),
 );
+
+test(
+  '#479 S6: the equipment card and the synoptic get their second output from waitFor, and lose it',
+  run(async ({ call, node }) => {
+    for (const type of ['equipment', 'synoptic']) {
+      const plain = (await call('add_widget', { type, page: 'p1' })).data.widget.id;
+      assert.equal(node(plain).outputs, 1, type);
+      assert.equal(node(plain).wires.length, 1, type);
+
+      const id = (await call('add_widget', { type, page: 'p1', config: { waitFor: 5 } })).data.widget.id;
+      assert.equal(node(id).outputs, 2, type);
+      assert.deepEqual(node(id).wires, [[], []], type);
+      await call('wire_widget', { widget: id, node: 'fn1', port: 1 });
+      assert.deepEqual(node(id).wires, [[], ['fn1']], type);
+
+      const off = (await call('update_widget', { id, config: { waitFor: '' } })).data;
+      assert.equal(node(id).outputs, 1, type);
+      assert.deepEqual(off.removedOutput, { port: 1, wiredTo: ['fn1'] }, type);
+      await call('update_widget', { id: plain, config: { waitFor: 10 } });
+      assert.equal(node(plain).outputs, 2, type);
+      assert.deepEqual(node(plain).wires, [[], []], type);
+      assert.match((await call('update_widget', { id, config: { waitFor: 0 } })).message, /waitFor must be/, type);
+    }
+  }),
+);

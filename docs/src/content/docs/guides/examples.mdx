@@ -206,6 +206,14 @@ Page: `/tessera/#/h-roles`.
 
 <Shot slug="command-roles" alt="The Command roles example on its page in the dark theme, opened by a user without roles" />
 
+### Wait for the equipment
+
+A pump, a level setpoint and a valve in a drawing that wait 4 seconds for the PLC after each order. **PLC answers** makes the simulated PLC obey always, sometimes or never. An order that is not confirmed leaves by the second output of its node and raises an alarm. See [Wait for the equipment](/tessera/guides/command-feedback/).
+
+Page: `/tessera/#/h-wait`.
+
+<Shot slug="wait-for-the-equipment" alt="The Wait for the equipment example on its page in the dark theme" />
+
 ### Identical machines
 
 **One page for three equal tanks.** The page has a list of instances, each with a tag prefix, and its widgets are bound to `~/` tags: stats, a status, a level and a chart with two tags. A setpoint slider says which tank it comes from (`msg.instance`), and the answer goes back to that tank only. One alarm rules node has the rules of the three, and the alarm list has only the alarms of the tank shown. See [Identical machines](/tessera/guides/identical-machines/).

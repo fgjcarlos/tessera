@@ -81,6 +81,7 @@ Servidor → cliente
 - `state.order` (#479): con `waitFor` en un control, el runtime guarda en `state.value` el valor **real** y añade la orden:
   `{ "value": 12, "order": { "value": 40, "state": "waiting" } }`; al confirmarse, `{ "value": 40 }`; si vence el tiempo,
   `"state": "unconfirmed"` con el valor real. Sin tipos de mensaje nuevos; `order` no se persiste, y sin `waitFor` no existe.
+  La tarjeta de equipo y el sinóptico usan `state.orders`, `{ [ref]: { value, state } }`, con `ref` como en `locks`.
 - `server.entry` (en `init`, #235): la identidad del build que sirve el runtime, el JS de entrada de `dist/index.html`
   (`assets/index-<hash>.js`; el hash cambia con cualquier cambio de JS). Es de nivel superior, no va dentro de `app`
   (que es configuración del dashboard), y solo se envía cuando las rutas del dashboard ya están montadas y existe
@@ -275,6 +276,8 @@ Sin autenticación delante del dashboard nada cambia: `init`, `state` y las sali
   segmented, dropdown e input: configuración del nodo, no props. Confirma `stateTag`, o `tag`, o sin ninguno un
   `msg.payload` igual. El tiempo lo cuenta el servidor; si vence, sale por una **segunda salida** (solo existe con `waitFor`)
   `{ payload: { state: 'unconfirmed', sent, value } }`, nunca por la de las órdenes. Un despliegue descarta la espera.
+  En `tessera-equipment` confirma la señal de marcha; en `tessera-synoptic`, `cmd.stateTag` (o el `cmd.tag` de un `toggle`):
+  un `set` sin él no espera, ni un `pulse` ni un `goto`. El aviso lleva además `item`, `part` y `action`.
 - **Fuera de alcance.** Roles en widgets de plantilla y de extensión, respuestas de notificación y reconocimiento de
   alarmas; la ruta `history`, `media` y `symbols`, abiertas como el dashboard (se protegen con `httpNodeAuth`).
 

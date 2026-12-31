@@ -33,6 +33,7 @@
     cmdAsk,
     cmdSet,
     defaultCmd,
+    fitCmd,
     guessTag,
     matchNow,
     moveRule,
@@ -44,6 +45,7 @@
     removeRule,
     rolesText,
     ruleValue,
+    sendsNumber,
     setClick,
     setEffect,
     setFmt,
@@ -126,7 +128,8 @@
     cmd = item.cmd ? clone(item.cmd) : null;
     errs.cmd = '';
   });
-  function setCmd(next) {
+  function setCmd(draft) {
+    const next = fitCmd(draft);
     cmd = next;
     const target = item;
     const fn = (it) => {
@@ -147,6 +150,10 @@
     name = name.trim();
     if (name && name !== cmd?.tag) setCmd(cmdSet(cmd, 'tag', name));
     else if (!name && cmd?.tag && cmd.action !== 'toggle') setCmd(cmdSet(cmd, 'tag', ''));
+  });
+  const stateTag = tagField('state', (name) => {
+    name = name.trim();
+    if (cmd && name !== (cmd.stateTag ?? '')) setCmd(cmdSet(cmd, 'stateTag', name));
   });
 </script>
 
@@ -623,6 +630,38 @@
                   onchange={(e) => setCmd({ ...cmd, ms: num(e.currentTarget.value, NaN) })}
                 />
                 <span class="k">ms</span>
+              </div>
+            {/if}
+
+            {#if cmd.action === 'set' || cmd.action === 'toggle'}
+              <div class="f">
+                <span class="lb">{t('State tag')}</span>
+                <span class="grow">
+                  <TagPicker
+                    value={typing.state ?? cmd.stateTag ?? ''}
+                    placeholder={t(cmd.action === 'toggle' ? 'the tag of the command' : 'empty: do not wait')}
+                    label={t('State tag')}
+                    scope="{item.id}:state"
+                    oninput={stateTag.oninput}
+                    onfocus={stateTag.onfocus}
+                    onblur={stateTag.onblur}
+                  />
+                </span>
+              </div>
+            {/if}
+            {#if sendsNumber(cmd)}
+              <div class="f">
+                <label for="cmd-tolerance">{t('Tolerance')}</label>
+                <input
+                  id="cmd-tolerance"
+                  class="grow"
+                  type="number"
+                  min="0"
+                  step="any"
+                  value={cmd.tolerance ?? ''}
+                  placeholder={t('empty: exact')}
+                  onchange={(e) => setCmd(cmdSet(cmd, 'tolerance', num(e.currentTarget.value, undefined)))}
+                />
               </div>
             {/if}
 

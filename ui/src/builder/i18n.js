@@ -33,6 +33,7 @@ export const PATTERNS = [
   '{at}.min must not be above max',
   '{at}.tag is required for toggle',
   '{at} must be a number',
+  '{at} must be 0 or more',
   '{at} must not be empty',
   '{at} must be between {n} and {max}',
   '{at} must be a whole number from {n} to {max}',

@@ -1,6 +1,6 @@
 ---
 title: Wait for the equipment
-description: "Make a switch, a slider, a segmented control, a dropdown or an input wait for the real value after an order: it shows the order on its way, goes back when the equipment does not answer, and tells the flow on a second output."
+description: "Make a control, an equipment card or a command of a synoptic wait for the real value after an order: it shows the order on its way, goes back when the equipment does not answer, and tells the flow on a second output."
 ---
 
 A control shows what you send it at once: turn a switch on and it says **On**, even when the PLC refused the order or the wire is cut. With **Wait for the value** it says so only when the equipment confirms it.
@@ -15,7 +15,7 @@ It is **off by default**, and without it everything works as before. Every brows
 
 ## Settings
 
-The switch, slider, segmented control, dropdown and input have them, in the node and in the builder:
+The switch, slider, segmented control, dropdown and input have them, in the node and in the builder. The [equipment card](#equipment-card) and the [synoptic](#synoptic) have the first one:
 
 | Setting | Key | Meaning |
 |---|---|---|
@@ -68,13 +68,45 @@ const { sent, value } = msg.payload;
 return { payload: { id: 'setpoint', severity: 'major', text: `Setpoint ${sent} not confirmed: it is ${value}` } };
 ```
 
+## Equipment card
+
+Set **Wait for the value** in the node and **Start** and **Stop** wait for the **run signal** of the equipment, the same tag that says *Running*. The card and its faceplate say that the order is on its way. The buttons stay usable, so a pump that you have just started can be stopped at once.
+
+If the pump does not start in time, the card says so, and output 2 sends:
+
+```js
+{
+  payload: { state: 'unconfirmed', item: 'RAS1/P101', action: 'start', sent: true, value: false },
+  topic: 'RAS1/P101/Run',
+  _client: { id: '…' }
+}
+```
+
+## Synoptic
+
+Set **Wait for the value** in the node. Which commands wait depends on what there is to compare with:
+
+| Command | Confirmed by |
+|---|---|
+| `toggle` | Its own tag, or its **State tag** |
+| `set` | Its **State tag**. Without one it does not wait |
+| `pulse`, `goto` | They do not wait |
+
+The **State tag** (`cmd.stateTag`) and the **Tolerance** (`cmd.tolerance`, for a number) are in the command, in the [synoptic editor](/tessera/guides/synoptic-editor/). A number has no step here: it must come back as it was sent, or within the tolerance.
+
+Several commands can wait at the same time, each with its own mark on the drawing. The drawing itself never changes with an order: it shows what the tags say. A `toggle` sends the opposite of what its own tag says now: when that is the run signal of a pump, it cannot send *stop* until the pump has started. An equipment card can, because it has both buttons.
+
+The message of output 2 is as the one of the card, with the `item` and, for an element of an SVG image, its `part`.
+
 ## Good to know
 
 - **The server counts the time.** Closing the browser that sent the order changes nothing.
-- **A new order replaces the one that waits**, and its time starts again. The replaced one sends no message.
+- **A new order replaces the one that waits**, and its time starts again. The replaced one sends no message. The new one is not done at once even when the equipment is already as asked, because the replaced one may still be obeyed: press **Stop** right after **Start** and the card waits until the end of the time, or until the pump has started and stopped.
 - **An answer that comes late** removes the notice when it is equal to what was sent. So does the next order.
 - **A restart, or a deploy that restarts the control, ends the wait**: the control shows the real value, and no message is sent.
-- **A password input does not wait**, because its value is never kept.
+- **A password input does not wait**, because its value is never kept. A button does not either: it has no value to compare.
+
+The example **Wait for the equipment** (*Import → Examples → 04 HMI*, [see it](/tessera/guides/examples/#wait-for-the-equipment)) has a simulated PLC that sometimes does not answer.
 
 :::caution
 This is not a safety function. It says what the dashboard knows; interlocks stay in the PLC.

@@ -450,9 +450,11 @@ test('#479: the five controls declare waitFor, stateTag, tolerance and outputs; 
       assert.ok(template.includes(`node-input-${k}"`), `${type}: ${k}`);
   }
   assert.deepEqual(
-    Object.keys(defs).filter((t) => defs[t].waitFor),
-    WAITING,
-    'only these five wait',
+    Object.keys(defs)
+      .filter((t) => defs[t].waitFor)
+      .sort(),
+    [...WAITING, 'tessera-equipment', 'tessera-synoptic'].sort(),
+    'the five controls, the equipment card and the synoptic wait',
   );
 });
 
@@ -654,4 +656,53 @@ test('#479: restoring a version from before the option, with nothing changed, ch
   });
   assert.equal(restoreSnapshot('a1', snapshot, () => {}).changed, 0);
   assert.equal(history.length, 0);
+});
+
+// ---- #479 S6, D13: the equipment card and the synoptic wait too, with no State tag nor Tolerance of their own
+const WAITING_HMI = ['tessera-equipment', 'tessera-synoptic'];
+
+test('#479 S6: the equipment card and the synoptic declare waitFor and outputs, with the row and the help', async () => {
+  const { editorDefaults, editorHtml } = await import('../ui/scripts/build-catalog.mjs');
+  const html = editorHtml(require('../package.json'));
+  const defs = editorDefaults(html);
+  for (const type of WAITING_HMI) {
+    const d = defs[type];
+    assert.deepEqual(d.outputs, { value: 1 }, `${type}: outputs`);
+    assert.equal(d.waitFor.value, '', `${type}: waitFor`);
+    assert.ok(!('stateTag' in d) && !('tolerance' in d), `${type}: no node-level State tag nor Tolerance`);
+    for (const ok of [undefined, '', '1', '0.5', '3600']) assert.ok(d.waitFor.validate(ok), `${type}: ${ok}`);
+    for (const bad of ['0', '-1', '3601', 'abc']) assert.ok(!d.waitFor.validate(bad), `${type}: ${bad}`);
+    const block = html.slice(html.indexOf(`registerType('${type}'`)).split('RED.nodes.registerType')[0];
+    assert.match(block, /\n {4}outputs: 1,/, `${type}: literal registration outputs`);
+    assert.match(block, /outputLabels: \(i\) => \(i === 1 \? tr\('order not confirmed'\) : undefined\)/, type);
+    assert.match(block, /waitRows\(this\);/, type);
+    const template = html.slice(html.indexOf(`data-template-name="${type}"`)).split('</script>')[0];
+    for (const k of ['waitFor', 'outputs']) assert.ok(template.includes(`node-input-${k}"`), `${type}: ${k}`);
+    for (const k of ['stateTag', 'tolerance']) assert.ok(!template.includes(`node-input-${k}"`), `${type}: no ${k}`);
+    const help = html.slice(html.indexOf(`data-help-name="${type}"`)).split('</script>')[0];
+    assert.match(help, /<b>Wait for the value<\/b>/, `${type}: help`);
+    assert.match(help, /state: 'unconfirmed', item, part\?, action, sent, value/, `${type}: the message of D17`);
+  }
+});
+
+test('#479 S6: the builder sets the outputs of a card and a synoptic from waitFor, on Apply and on a new node', async () => {
+  const { editorDefaults, editorHtml } = await import('../ui/scripts/build-catalog.mjs');
+  const defs = editorDefaults(editorHtml(require('../package.json')));
+  const window = { TesseraEditor: { portsFor } };
+  for (const type of WAITING_HMI) {
+    const def = { outputs: 1, defaults: defs[type] };
+    const links = [{ sourcePort: 0 }, { sourcePort: 1 }];
+    const node = { id: 'w1', type, waitFor: '5', outputs: 2, _def: def };
+    const RED = portsRED({ w1: node }, links, []);
+    const { syncPorts } = loadFns(['syncPorts'], { RED, window });
+    const old = {};
+    node.waitFor = '';
+    assert.deepEqual(syncPorts(node, old), [links[1]], type);
+    assert.deepEqual([node.outputs, old.outputs], [1, 2], type);
+
+    const { setPorts } = loadFns(['setPorts'], { window });
+    const made = { waitFor: '5', outputs: 1 };
+    setPorts(made, def);
+    assert.deepEqual([made.outputs, made.wires], [2, [[], []]], type);
+  }
 });

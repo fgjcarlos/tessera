@@ -33,6 +33,7 @@
   const loadFp = lazy(() => import('./SynopticFaceplate.svelte'));
   const loadAsk = lazy(() => import('./SynopticAsk.svelte'));
   const loadSvg = lazy(() => import('./SynopticSvg.svelte'));
+  const loadOrders = lazy(() => import('./SynopticOrders.svelte'));
 
   const mediaUrl = (src) => `${base()}media/${encodeURIComponent(src.slice(6))}`;
 
@@ -95,7 +96,6 @@
   import { emit, ui } from '../lib/store.svelte.js';
   import {
     evalItem,
-    colorVar,
     signature,
     kindOf,
     clickOf,
@@ -103,6 +103,8 @@
     pageFor,
     nameOf as name,
     pipePath,
+    boxOf,
+    varsOf as style,
   } from '../lib/synoptic.js';
   import { pushSample } from '../lib/samples.js';
   import { frame } from '../lib/synoptic-bounds.js';
@@ -167,14 +169,6 @@
   $effect(() => {
     if (!Svg && items.some((it) => it.type === 'image')) loadSvg().then((c) => (Svg = c));
   });
-  // the box of a symbol as drawn: rotated about its center, the rail goes under what the eye sees
-  function box(it) {
-    const a = ((it.rot || 0) * Math.PI) / 180;
-    const [c, s] = [Math.abs(Math.cos(a)), Math.abs(Math.sin(a))];
-    const [bw, bh] = [it.w * c + it.h * s, it.w * s + it.h * c];
-    return { x: it.x + (it.w - bw) / 2, y: it.y + (it.h - bh) / 2, w: bw, h: bh };
-  }
-
   // a symbol turns about its center after it is mirrored (`flip`: h, v or hv, #114); the editor draws the same string
   function xf(it) {
     const f = it.flip ?? '';
@@ -194,15 +188,7 @@
     }
   });
 
-  // Per item root: --sym-state (resolved color), --sym-<prop> (0–1) and is-<prop>, is-blink, is-bad (DESIGN.md §1)
-  function style(r) {
-    let s = r.color && !r.bad ? `--sym-state:${colorVar(r.color)};` : '';
-    for (const [k, v] of Object.entries(r.props)) {
-      const n = v.n ?? (typeof v.x === 'boolean' ? +v.x : undefined); // a boolean tag lights a numeric lamp (stack-light)
-      if (n !== undefined && k !== 'value') s += `--sym-${k}:${n};`;
-    }
-    return s;
-  }
+  // Per item root: is-<prop>, is-blink, is-bad (DESIGN.md §1; its CSS variables are `style`)
   function cls(it, r) {
     let c = clicks(it) === 'none' ? 'sy-item' : 'sy-item sy-cmd'; // clickable: a pointer and a focus ring
     for (const [k, v] of Object.entries(r.props)) if (v.on && k !== 'value') c += ` is-${k}`; // `value` is text
@@ -329,6 +315,13 @@
     }
   };
 
+  // #479: commands on their way or not answered. The chunk says what each adds to its name (ref → text).
+  let Orders = $state();
+  let said = $state.raw({ __proto__: null });
+  $effect(() => {
+    if (!Orders && w.state?.orders) loadOrders().then((c) => (Orders = c));
+  });
+
   // --------------------------------------------------------- faceplate (S4)
   let Fp = $state();
   let fp = $state(null); // the item open in the faceplate
@@ -404,8 +397,8 @@
             {@const r = ev[it.id]}
             {@const k = clicks(it)}
             {@const lock = k === 'command' && locks[it.id]}
-            {@const g = sg[it.id]}
-            {@const b = g && box(it)}
+            {@const g = it.type === 'symbol' && sg[it.id]}
+            {@const b = g && boxOf(it)}
             <!-- svelte-ignore a11y_no_static_element_interactions, a11y_no_noninteractive_tabindex -->
             <g
               class={cls(it, r)}
@@ -413,6 +406,7 @@
               style={style(r)}
               data-k={kindOf(it.sym)}
               data-pri={g === 'alarm' ? r.pri : undefined}
+              data-ref={it.id}
               transform={xf(it)}
               role={k === 'none' ? undefined : 'button'}
               tabindex={k === 'none' ? undefined : 0}
@@ -420,7 +414,7 @@
                 ? undefined
                 : k === 'page'
                   ? t('Go to {page}', { page: linkOf(it, ui.pages, instance()).title })
-                  : name(it) + (lock ? `. ${needs(lock)}` : '')}
+                  : name(it) + (lock ? `. ${needs(lock)}` : '') + (said[it.id] ?? '')}
               aria-disabled={lock ? true : undefined}
               aria-haspopup={k === 'faceplate' ? 'dialog' : undefined}
               onclick={k === 'none' ? undefined : (e) => act(it, e)}
@@ -468,7 +462,7 @@
                   {it.label ?? ''}
                 </text>
               {:else if it.type === 'image' && Svg}
-                <Svg {it} url={mediaUrl(it.src)} {tags} {locks} onrun={run} />
+                <Svg {it} url={mediaUrl(it.src)} {tags} {locks} {said} onrun={run} />
               {/if}
               {#if lock}
                 <g transform="translate({it.x + (it.w ?? btnW(it)) - 9} {it.y - 6})"><Icon name="lock" size={13} /></g>
@@ -503,7 +497,15 @@
         </div>
       {/if}
     {/if}
-    {#if fp && Fp}<Fp {w} it={fp} lock={locks[fp.id]} hist={w.replay?.hist(tagsOf(fp)) ?? hist} onclose={shut} />{/if}
+    {#if Orders && svg}<Orders {svg} items={rest} orders={w.state?.orders} onsaid={(s) => (said = s)} />{/if}
+    {#if fp && Fp}<Fp
+        {w}
+        it={fp}
+        lock={locks[fp.id]}
+        note={said[fp.id]}
+        hist={w.replay?.hist(tagsOf(fp)) ?? hist}
+        onclose={shut}
+      />{/if}
     {#if ask && Ask}<Ask
         it={ask}
         label={name(ask)}

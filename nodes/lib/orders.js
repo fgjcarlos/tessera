@@ -41,14 +41,17 @@ function sameNumber(real, sent, { step, min, tolerance }) {
 
 /**
  * One order and its time. `tag` confirms it ('' = none: the caller calls `confirm` with what it has); `same(real, sent)`
- * says when. `confirmed(sent)` is called when the tag does it, also after the time ended. What is shown is the caller's.
+ * says when; `shown()` is the value the caller shows, for an order with no tag. `confirmed(sent)` is called when the tag
+ * does it, also after the time ended. What is shown is the caller's.
  */
-function createWait(hub, { ms, tag, same, confirmed }) {
+function createWait(hub, { ms, tag, same, shown, confirmed }) {
   let open = false; // stays open after the time ends: a late value still confirms
+  let waiting = false; // its time runs
+  let replaced = false; // it took the place of one that was waiting, which the equipment may still obey
   let sent;
   let timer;
   const end = () => {
-    open = false;
+    open = waiting = false;
     clearTimeout(timer);
   };
   const confirm = (real) => {
@@ -59,6 +62,11 @@ function createWait(hub, { ms, tag, same, confirmed }) {
   const good = (t) => !!t && !!t.ts && t.value !== undefined && !hub.shown(t);
   const watch = (_name, t) => {
     if (good(t) && confirm(t.value)) confirmed(sent);
+  };
+  const saysSo = () => {
+    if (!tag) return confirm(shown());
+    const t = hub.tags.get(tag);
+    return good(t) && confirm(t.value);
   };
   if (tag) {
     if (!hub.tagWatchers.has(tag)) hub.tagWatchers.set(tag, new Set());
@@ -71,16 +79,18 @@ function createWait(hub, { ms, tag, same, confirmed }) {
     start(value, expired) {
       clearTimeout(timer);
       sent = value;
-      open = true;
-      timer = setTimeout(expired, ms);
+      replaced = waiting;
+      open = waiting = true;
+      timer = setTimeout(() => {
+        waiting = false;
+        if (saysSo()) confirmed(sent);
+        else expired();
+      }, ms);
       timer.unref();
     },
-    /** Does the tag, or with none what is `shown`, say so already? The watchers only hear changes. */
-    already(shown) {
-      if (!tag) return confirm(shown);
-      const t = hub.tags.get(tag);
-      return good(t) && confirm(t.value);
-    },
+    /** Is it so already? The watchers only hear changes. After a replaced order it is not known until the time ends: a
+     * Stop right after a Start finds the pump stopped, and the Start may still come. */
+    already: () => !replaced && saysSo(),
     close() {
       end();
       const set = hub.tagWatchers.get(tag);

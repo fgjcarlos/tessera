@@ -574,3 +574,19 @@ test('a tolerance that is not a number warns: half a step is used', async () => 
     await close(node);
   }
 });
+
+test('with no tag, an order back to the shown value waits for the one it replaces: a late answer to that is not hidden', async () => {
+  const ws = await connect();
+  const node = create('tessera-slider', { waitFor: '0.1' });
+  await order(ws, node, 40);
+  await order(ws, node, 0); // what it shows
+  assert.deepEqual(hub.widgets.get(node.id).state, { value: 0, order: { value: 0, state: 'waiting' } });
+  await input(node, { payload: 40 });
+  await waitFor(() => hub.widgets.get(node.id).state.order?.state === 'unconfirmed');
+  assert.deepEqual(node.sent.at(-1)[1].payload, { state: 'unconfirmed', sent: 0, value: 40 });
+  await order(ws, node, 40);
+  await order(ws, node, 40);
+  await sleep(150);
+  assert.deepEqual(hub.widgets.get(node.id).state, { value: 40 });
+  await close(node);
+});

@@ -472,3 +472,63 @@ test('command roles (#478): the Roles field ↔ cmd.roles; empty clears, text wi
     '',
   );
 });
+
+// ---- #479 S6, D15: the State tag and the Tolerance of a command
+test('#479: cmd.stateTag and cmd.tolerance go with set and toggle; pulse and goto drop them', async () => {
+  const { cmdAction } = await load();
+  const extra = { stateTag: '~/Run', tolerance: 0.5 };
+  const set = { action: 'set', tag: 'Sp', value: 40, ...extra };
+  assert.deepEqual(cmdAction(set, 'set'), set);
+  assert.deepEqual(
+    cmdAction(set, 'toggle'),
+    { action: 'toggle', tag: 'Sp', stateTag: '~/Run' },
+    'no number, no tolerance',
+  );
+  for (const action of ['pulse', 'goto']) {
+    const out = cmdAction(set, action);
+    assert.ok(!('stateTag' in out) && !('tolerance' in out), action);
+  }
+});
+
+test('#479: Tolerance is there only while the command sends a number', async () => {
+  const { sendsNumber, fitCmd, cmdAsk, cmdSet } = await load();
+  const fixed = { action: 'set', value: 40, stateTag: 'S', tolerance: 1 };
+  assert.ok(sendsNumber(fixed));
+  assert.ok(sendsNumber({ action: 'set', ask: 'number', min: 0, max: 10 }));
+  for (const cmd of [{ action: 'set', value: true }, { action: 'set', value: 'auto' }, { action: 'toggle' }, null])
+    assert.ok(!sendsNumber(cmd), JSON.stringify(cmd));
+  assert.deepEqual(fitCmd(fixed), fixed);
+  assert.deepEqual(fitCmd(cmdSet(fixed, 'value', 'auto')), { action: 'set', value: 'auto', stateTag: 'S' });
+  assert.deepEqual(fitCmd(cmdAsk(fixed, true)), {
+    action: 'set',
+    ask: 'number',
+    min: 0,
+    max: 100,
+    stateTag: 'S',
+    tolerance: 1,
+  });
+  assert.deepEqual(fitCmd({ action: 'pulse', value: 1, ms: 5, stateTag: 'S', tolerance: 1 }), {
+    action: 'pulse',
+    value: 1,
+    ms: 5,
+  });
+  assert.deepEqual(cmdSet(fixed, 'tolerance', undefined), { action: 'set', value: 40, stateTag: 'S' });
+});
+
+test('#479: the panel has a State tag picker and a Tolerance field, and the schema takes what they write', async () => {
+  const { check, cmdSet } = await load();
+  const src = fs.readFileSync(path.join(__dirname, '../ui/src/builder/synoptic/BindingPanel.svelte'), 'utf8');
+  assert.match(src, /label=\{t\('State tag'\)\}/);
+  assert.match(src, /scope="\{item\.id\}:state"/);
+  assert.match(src, /id="cmd-tolerance"/);
+  const cmd = { action: 'set', value: 40 };
+  const it = tank({ cmd });
+  assert.equal(
+    check(it, (x) => (x.cmd = cmdSet(cmdSet(cmd, 'stateTag', '~/Sp'), 'tolerance', 0.5))),
+    '',
+  );
+  assert.match(
+    check(it, (x) => (x.cmd = cmdSet(cmd, 'tolerance', -1))),
+    /tolerance/,
+  );
+});

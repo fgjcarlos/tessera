@@ -185,6 +185,24 @@ export function clickOf(it, pages) {
   return it.cmd ? 'command' : 'none';
 }
 
+/** The CSS variables of an evaluated item: --sym-state (resolved color) and --sym-<prop> (0–1) (DESIGN.md §1). */
+export function varsOf(r) {
+  let s = r.color && !r.bad ? `--sym-state:${colorVar(r.color)};` : '';
+  for (const [k, v] of Object.entries(r.props)) {
+    const n = v.n ?? (typeof v.x === 'boolean' ? +v.x : undefined); // a boolean tag lights a numeric lamp (stack-light)
+    if (n !== undefined && k !== 'value') s += `--sym-${k}:${n};`;
+  }
+  return s;
+}
+
+/** The box of a symbol as drawn, rotated about its center: the signature rail goes under what the eye sees. */
+export function boxOf(it) {
+  const a = ((it.rot || 0) * Math.PI) / 180;
+  const [c, s] = [Math.abs(Math.cos(a)), Math.abs(Math.sin(a))];
+  const [w, h] = [it.w * c + it.h * s, it.w * s + it.h * c];
+  return { x: it.x + (it.w - w) / 2, y: it.y + (it.h - h) / 2, w, h };
+}
+
 /** The points of a pipe → a path with smoothed elbows (radius r, never more than half a segment). */
 export function pipePath(pts, r = 16) {
   let d = 'M' + pts[0];

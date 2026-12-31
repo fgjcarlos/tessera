@@ -1353,7 +1353,7 @@ function init(RED) {
       // tags() runs in build, before any widget is registered: if it throws, nothing is left behind
       if (spec.orders && orders.waitMs(config.waitFor) === null)
         node.warn(`${type}: waitFor must be a number of seconds over 0 and up to 3600; the node does not wait`);
-      if (spec.orders && orders.waitMs(config.waitFor) && !(Number(config.tolerance || 0) >= 0))
+      if (spec.orders?.same && orders.waitMs(config.waitFor) && !(Number(config.tolerance || 0) >= 0))
         node.warn(`${type}: tolerance must be a number, 0 or more; half a step is used`);
       const all = instances.map((i) =>
         build(node, i ? configFor({ ...config, id: node.id }, i) : config, i, () => fanOut),
@@ -1478,7 +1478,10 @@ function init(RED) {
       if (persist) {
         const saved = ctx.get(stateKey);
         const state = restorable(saved, w.state); // #230: anything else (corrupt) is ignored
-        if (spec.orders) delete state?.order; // #479: an order never survives a restart
+        if (spec.orders) {
+          delete state?.order; // #479: an order never survives a restart
+          delete state?.orders;
+        }
         if (state !== undefined) w.state = spec.restore ? spec.restore(state) : state;
         else if (saved !== undefined && saved !== null)
           RED.log.warn(`[tessera] ${type} ${w.def.id}: the stored state is not valid, starting without it`);
@@ -1489,8 +1492,8 @@ function init(RED) {
         clearTimeout(w.persistTimer);
         w.persistTimer = null;
         let kept = w.state;
-        if (spec.orders && kept?.order) {
-          const { order, ...rest } = kept; // #479
+        if (spec.orders && (kept?.order || kept?.orders)) {
+          const { order, orders: several, ...rest } = kept; // #479
           kept = rest;
         }
         ctx.set(stateKey, kept, done);
@@ -1542,7 +1545,7 @@ function init(RED) {
           node.send([null, { payload, topic, ...(inst && { instance: inst.id }), _client }]);
         });
         w.state = { ...w.state, order: { value, state: 'waiting' } };
-        if (w.wait.already(w.state.value)) settle(value);
+        if (w.wait.already()) settle(value);
         hub.broadcast({ t: 'state', id: w.def.id, state: w.state });
         w.emit(value, clientId);
       };
@@ -1599,12 +1602,13 @@ function init(RED) {
       } else if (spec.input && typeof config.tag === 'string') names = [config.tag.trim()];
       w.boundTags = names.filter(Boolean);
 
-      const ms = spec.orders ? orders.waitMs(config.waitFor) : 0;
+      const ms = spec.orders?.same ? orders.waitMs(config.waitFor) : 0; // without `same`, the set has its own waits
       if (ms)
         w.wait = orders.createWait(hub, {
           ms,
           tag: String(config.stateTag ?? '').trim() || w.boundTags[0] || '',
           same: (real, sent) => spec.orders.same(real, sent, w),
+          shown: () => w.state.value,
           // coalesced: the tag's own feed has updated the value by the time a browser hears of it
           confirmed(sent) {
             settle(sent);

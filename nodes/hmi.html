@@ -7,6 +7,7 @@
   const commonRows = (node, opts) => window.TesseraEditor.commonRows(node, opts);
   const tr = (s, values) => window.TesseraEditor.tr(s, values); // a text in the editor's language
   const trDom = (el) => window.TesseraEditor.trDom(el); // the same for what a dialog builds
+  const waitRows = (node) => window.TesseraEditor.waitRows(node);
   // Alarm source (#332), as the alarm list's Source: the alarm rules nodes of the editor; an id that no longer exists
   // stays selectable, so it is not lost
   const alarmSource = (node) => {
@@ -44,6 +45,8 @@
       diagram: { value: {} },
       zoom: { value: false },
       source: { value: '' },
+      waitFor: { value: '', validate: function (v) { return v === undefined || v === '' || (Number(v) > 0 && Number(v) <= 3600); } },
+      outputs: { value: 1 },
     },
     inputs: 1,
     outputs: 1,
@@ -52,11 +55,13 @@
     label: function () {
       return this.name || this.label || 'synoptic';
     },
+    outputLabels: (i) => (i === 1 ? tr('order not confirmed') : undefined),
     // The diagram is JSON here (the visual editor is in the builder, #114). The runtime says whether it is acceptable
     // (POST tessera/synoptic/check: the same limits as when the flow runs); saving never blocks, a bad diagram
     // just shows the node in red when it runs.
     oneditprepare: function () {
       commonRows(this, { name: false }); // its Name row sits after Topic
+      waitRows(this);
       alarmSource(this);
       const node = this;
       const $status = $('#node-input-diagram-status');
@@ -150,6 +155,8 @@
       signals: { value: [] },
       limits: { value: {} },
       source: { value: '' },
+      waitFor: { value: '', validate: function (v) { return v === undefined || v === '' || (Number(v) > 0 && Number(v) <= 3600); } },
+      outputs: { value: 1 },
     },
     inputs: 1,
     outputs: 1,
@@ -158,8 +165,10 @@
     label: function () {
       return this.name || this.label || this.prefix || 'equipment';
     },
+    outputLabels: (i) => (i === 1 ? tr('order not confirmed') : undefined),
     oneditprepare: function () {
       commonRows(this, { name: false }); // its Name row sits after Topic
+      waitRows(this);
       alarmSource(this);
       // The template (kind), the symbol and the signals table (S2). The templates are the shared table of
       // ui/src/lib/equipment-kinds.js (TesseraEditor.equipment): the rows are the signals of the template, or the node's own.
@@ -313,6 +322,8 @@
   <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
   <div class="form-row"><label>&nbsp;</label><label for="node-input-zoom" style="width:auto"><input type="checkbox" id="node-input-zoom" style="width:auto"> Zoom and pan controls</label></div>
   <div class="form-row"><label for="node-input-source">Alarm source</label><select id="node-input-source" style="width:70%"><option value="">None</option></select></div>
+  <div class="form-row"><label for="node-input-waitFor">Wait for the value</label><input type="text" id="node-input-waitFor" style="width:180px" placeholder="empty: do not wait"> <span>seconds</span></div>
+  <input type="hidden" id="node-input-outputs">
   <div class="form-row" style="margin-bottom:4px"><label style="width:auto">Diagram (JSON)</label> <span id="node-input-diagram-status" style="opacity:.85"></span></div>
   <div class="form-row node-text-editor-row"><div style="height:250px;min-height:150px" class="node-text-editor" id="node-input-diagram-editor"></div></div>
 </script>
@@ -344,6 +355,7 @@
     <li><code>pulse</code>: sends <code>value</code> (default <code>true</code>) and, after <code>ms</code> (default 500, up to 10000), the opposite. If Node-RED stops in between, the first value stays.</li>
     <li><code>goto</code>: changes page in the browser, no message.</li>
   </ul>
+  <p><b>Wait for the value</b> (seconds; empty: off) shows a <code>set</code> or <code>toggle</code> order as on its way until the equipment confirms it: the <b>State tag</b> of the command (<code>cmd.stateTag</code>), or the tag of a <code>toggle</code> that has none, reads what was sent (a number exactly, or within <code>cmd.tolerance</code>). A <code>set</code> without a State tag, a <code>pulse</code> and a <code>goto</code> do not wait. Without that in time, the item says that the equipment did not answer and a second output, there only with this option, sends <code>{ payload: { state: 'unconfirmed', item, part?, action, sent, value }, topic, _client }</code> (with <code>instance</code> on a page with instances). The server counts the time; a redeploy or a restart drops the wait without a message. This is not a safety function: interlocks stay in the PLC.</p>
   <p>The <b>Roles</b> of a command (<code>cmd.roles</code>, a list of names) are checked: only a user with one of them can send it; the others see it locked. It needs users: see the guide <i>Users and roles</i>.</p>
   <p>A symbol's <code>click</code> says what a click does: <code>auto</code> (the default; not stored) opens its <b>faceplate</b> when it has bound tags (<code>bind</code>), with its command inside (Start and Stop, each confirmed), and sends the command directly when it has no bound tags (a button); <code>faceplate</code>, <code>command</code> (always send the command directly) and <code>none</code> choose it. The faceplate sends the same <code>{ item, action, value }</code>. <code>click: { "page": "&lt;page id&gt;" }</code> on a symbol or on a block that is not a pipe (text, value, button or image) is a <b>link</b>: the click, or Enter or Space, goes to that page of the dashboard (found by its id, so a renamed path still works), sends no message and wins over <code>auto</code>. A link to a page that is not in the dashboard (deleted or not deployed) is not clickable.</p>
   <h3>Diagram</h3>
@@ -370,6 +382,8 @@
   <div data-tessera-rows></div>
   <div class="form-row"><label for="node-input-topic">Topic</label><input type="text" id="node-input-topic" placeholder="msg.topic of the commands (default: the command signal's tag)"></div>
   <div class="form-row"><label for="node-input-roles">Roles</label><input type="text" id="node-input-roles" placeholder="empty: anyone who sees the page"></div>
+  <div class="form-row"><label for="node-input-waitFor">Wait for the value</label><input type="text" id="node-input-waitFor" style="width:180px" placeholder="empty: do not wait"> <span>seconds</span></div>
+  <input type="hidden" id="node-input-outputs">
   <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
 </script>
 
@@ -412,6 +426,7 @@
     <dt>payload <span class="property-type">object</span></dt>
     <dd>Only when the equipment has a command signal (pump, blower, feeder, motor, or an on/off signal with the role <i>command</i>): <code>{ item, action, value }</code> when an operator confirms Start or Stop in the faceplate: <code>action</code> is <code>start</code> or <code>stop</code> and <code>value</code> is <code>true</code> or <code>false</code>. <code>topic</code> is the node's topic, or the tag of the command signal (its own, else <code>&lt;prefix&gt;/&lt;name&gt;</code>); <code>item</code> is the prefix, or that tag when there is none; <code>_client.id</code> is the browser. Wire it to whatever writes to the PLC.</dd>
   </dl>
+  <p><b>Wait for the value</b> (seconds; empty: off) shows Start or Stop as on its way until the equipment confirms it: the run signal of the card (the tag of the signal with the role <i>command</i>) reads what was sent. Without that in time, the card says that the equipment did not answer and a second output, there only with this option, sends <code>{ payload: { state: 'unconfirmed', item, part?, action, sent, value }, topic, _client }</code> (with <code>instance</code> on a page with instances). The server counts the time; a redeploy or a restart drops the wait without a message. This is not a safety function: interlocks stay in the PLC.</p>
   <p>With <b>Roles</b> (comma-separated), only a user with one of these roles can use Start and Stop; the others see them locked. It needs users: see the guide <i>Users and roles</i>.</p>
   <h3>Scales and limits</h3>
   <p>Each numeric signal has a scale (<code>min</code>, <code>max</code>: the bar), <code>lolo</code>, <code>lo</code>, <code>hi</code>, <code>hihi</code> (a value beyond <code>lo</code>/<code>hi</code> is a priority 3 alarm, beyond <code>lolo</code>/<code>hihi</code> priority 2; empty switches a limit off) and <code>band</code> (the normal range, <code>[from, to]</code>, kept from the template). A node saved before the signals table may still carry <code>limits</code> (per signal overrides of a template, e.g. <code>{ "O2": { "lo": 7 } }</code>): they keep working until the table is edited.</p>

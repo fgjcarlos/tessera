@@ -9,12 +9,13 @@
   // serves, which the runtime sanitised on upload: never the diagram's JSON or anything the browser sends.
   //   it    the image item `{ id, x, y, w, h, parts }`     url   where the file is       tags   the tag state
   //   locks  { '<image>/<part>': the roles the user lacks to send its command } (#478)
+  //   said   { '<image>/<part>': what its command on its way or not answered adds to its name } (#479)
   //   onrun(item)  a click or Enter on a part with a command    hl    a part id to highlight (the editor)
   // Every other image (and an SVG that cannot be read) is a plain <image>, or a dashed box with its name when it fails to load.
   import { needs } from '../lib/lock.js';
   import { loadSvgText, inlineSvg, partFx } from '../lib/synoptic-svg.js';
 
-  let { it, url, tags = {}, onrun, locks = {}, hl = '' } = $props();
+  let { it, url, tags = {}, onrun, locks = {}, said = {}, hl = '' } = $props();
 
   const prefix = `sv${uid++}-`; // ids of the file are scoped: two imports (or two synoptics) never share one
   let text = $state('');
@@ -62,8 +63,9 @@
         el.setAttribute('tabindex', '0');
       }
       if (part.cmd && onrun) {
-        const lock = locks[`${it.id}/${id}`];
-        el.setAttribute('aria-label', lock ? `${id}. ${needs(lock)}` : part.cmd.confirm || id);
+        const ref = `${it.id}/${id}`; // always has a slash: never a name every object has
+        const lock = locks[ref];
+        el.setAttribute('aria-label', (lock ? `${id}. ${needs(lock)}` : part.cmd.confirm || id) + (said[ref] ?? ''));
         if (lock) el.setAttribute('aria-disabled', 'true');
         else el.removeAttribute('aria-disabled');
       }

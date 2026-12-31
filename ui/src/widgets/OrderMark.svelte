@@ -1,5 +1,5 @@
 <script>
-  // #479: what became of the last order of a control: on its way, or not answered by the equipment.
+  // #479: what became of the last order of a control or an equipment card: on its way, or not answered by the equipment.
   import Icon from '../lib/Icon.svelte';
   import { normalizeOptions, sameValue } from '../lib/options.js';
   import { fmt } from '../lib/format.js';
@@ -10,9 +10,11 @@
   const order = $derived(orderOf(w));
   const waiting = $derived(order?.state === 'waiting');
   const decimals = (n) => String(n).split('.')[1]?.length ?? 0;
+  const card = $derived(w.type === 'equipment');
 
   function shown(v) {
     const p = w.props;
+    if (card) return t(v ? 'Start' : 'Stop');
     if (w.type === 'switch') return t(v ? 'On' : 'Off');
     if (w.type === 'segmented' || w.type === 'dropdown') {
       const options = normalizeOptions(p.options);
@@ -26,7 +28,9 @@
     !order
       ? ''
       : waiting
-        ? t('Waiting for the equipment')
+        ? card
+          ? t('Waiting for the equipment: {order}', { order: shown(order.value) })
+          : t('Waiting for the equipment')
         : t('The equipment did not answer to {value}', { value: shown(order.value) }),
   );
 
@@ -45,7 +49,9 @@
     <span class="text">{text}</span>
   </p>
 {/if}
-<span class="sr-only" role="status">{ready && order ? `${w.props.label || ''} ${text}`.trim() : ''}</span>
+<span class="sr-only" role="status">
+  {ready && order ? `${w.props.label || w.props.prefix?.split('/').pop() || ''} ${text}`.trim() : ''}
+</span>
 
 <style>
   /* dashed while it waits: the tile is not done, and not by colour alone */

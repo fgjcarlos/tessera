@@ -97,6 +97,7 @@ The `culture-tank` template is the fish culture tank, with dissolved oxygen as t
 | `theme` | string | `classic` | `classic` (the Tessera look) or `isa101`. Nodes saved before the option are `classic` |
 | `topic` | string | | Sent as `msg.topic` by the commands (default: the command signal's tag) |
 | `roles` | string | | Node setting, not `msg.ui`: who may use **Start** and **Stop**, comma-separated. Empty = anyone who sees the page ([roles on controls](/tessera/guides/users-and-roles/#roles-on-controls-and-commands)) |
+| `waitFor` | string | | Node setting, not `msg.ui`: seconds to [wait for the equipment](/tessera/guides/command-feedback/#equipment-card) after **Start** or **Stop**. Empty = do not wait |
 | `source` | node id | none | A [`tessera-alarm-rules`](/tessera/guides/alarm-rules/) node (**Alarm source** in the editor): the card shows the first-out mark, the shelved mark and the escalation level of the alarms on its tags. See [Alarm source](#alarm-source) |
 
 There is no single `tag` property. Size: 3×2 by default. `msg.ui` changes any property.
@@ -172,6 +173,8 @@ Only equipment with a signal whose `role` is `command` (`Run` in a pump, motor, 
 
 With **Roles** (`roles`), the card and its faceplate open for everyone on the page, but a user without one of them sees which role is needed instead of **Start** and **Stop**, and the server refuses the command ([roles on controls](/tessera/guides/users-and-roles/#roles-on-controls-and-commands)). It is not a safety function: interlocks stay in the PLC.
 
+With **Wait for the value** (`waitFor`), the card says that the order is on its way until the run signal confirms it, and that the equipment did not answer when it does not ([wait for the equipment](/tessera/guides/command-feedback/#equipment-card)).
+
 ## Input
 
 ```js
@@ -194,3 +197,5 @@ Pressing Start or Stop and confirming emits one message, with the browser that s
 ```
 
 `item` is the prefix (the command tag when the node has none). The trends are kept in the browser for the last five minutes and are lost on reload (no history on the server).
+
+With **Wait for the value**, a second output says when [the equipment did not confirm the order](/tessera/guides/command-feedback/#equipment-card).

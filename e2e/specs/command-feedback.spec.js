@@ -156,11 +156,13 @@ test('without an answer the real value comes back, and the flow is told', async 
 test('an answer confirms, also for a page opened while it waited', async ({ page, browser }) => {
   await page.goto('/tessera/#/cf');
   const other = await open(browser);
-  // back to the real value before the answer: there is nothing to wait for
+  // back to the real value before the answer: the first order may still be obeyed, so it waits; at the end it is as asked
   await send.switch(page);
   await waits(page, ['switch']);
   await send.switch(page);
-  await expect(chip(page, 'switch')).toHaveCount(0);
+  await expect(cell(page, 'switch').getByRole('switch')).toHaveAttribute('aria-checked', 'false');
+  await waits(page, ['switch']);
+  await expect(chip(page, 'switch')).toHaveCount(0, { timeout: 15_000 });
 
   await send.switch(page);
   await send.slider(page, 55);

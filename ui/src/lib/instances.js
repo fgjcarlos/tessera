@@ -59,11 +59,12 @@ export function bindTags(o, prefix) {
       return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, fullTag(x, prefix)]));
     return fullTag(v, prefix);
   };
-  // the tags of a synoptic's diagram: `tag` in its bindings and commands, at any depth
+  // the tags of a synoptic's diagram: `tag` in its bindings and commands and `stateTag` in these, at any depth
   const drawn = (v) => {
     if (Array.isArray(v)) return v.map(drawn);
     if (!v || typeof v !== 'object') return v;
-    return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, k === 'tag' ? fullTag(x, prefix) : drawn(x)]));
+    const isTag = (k, x) => (k === 'tag' || k === 'stateTag') && typeof x === 'string'; // else: a part called so
+    return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, isTag(k, x) ? fullTag(x, prefix) : drawn(x)]));
   };
   const out = { ...o };
   for (const k of BINDS) if (k in out) out[k] = k === 'diagram' ? drawn(out[k]) : named(out[k]);

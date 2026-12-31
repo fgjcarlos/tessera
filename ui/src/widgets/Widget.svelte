@@ -34,7 +34,7 @@
 
 {#if C && !w.loading}
   <C w={view} />
-  {#if Mark}<Mark {w} />{:else if order && unmarked}
+  {#if Mark}<Mark {w} />{:else if order && unmarked && w.type !== 'equipment'}
     <div class="nodata"><span>{t("Couldn't load this widget.")}</span></div>
   {/if}
   {#if lock}

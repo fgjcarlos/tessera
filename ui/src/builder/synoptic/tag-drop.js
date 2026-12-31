@@ -82,7 +82,7 @@ export function valueFromTag(items, tag, x, y, canvas = {}) {
 export function usage(items) {
   const out = {};
   for (const it of items) {
-    const names = new Set([...Object.values(it.bind ?? {}).map((b) => b?.tag), it.cmd?.tag]);
+    const names = new Set([...Object.values(it.bind ?? {}).map((b) => b?.tag), it.cmd?.tag, it.cmd?.stateTag]);
     for (const n of names) if (typeof n === 'string' && n) (out[n] ??= []).push(it.id);
   }
   return out;
