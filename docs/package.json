@@ -19,6 +19,6 @@
     "tailwindcss": "^4.3.5"
   },
   "devDependencies": {
-    "lucide-static": "^1.83.0"
+    "lucide-static": "^1.96.0"
   }
 }
