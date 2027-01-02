@@ -4,10 +4,10 @@
   import { trendGeometry } from './equipment.js';
 
   /** samples [[t, v]]; def: the signal; now: ms of the last sample drawn at the right edge; color: the line */
-  let { samples = [], def, now, span, height = 34, color = 'var(--muted)' } = $props();
+  let { samples = [], def, now, span, fixed, height = 34, color = 'var(--muted)' } = $props();
   const gid = $props.id();
   let w = $state(0);
-  const g = $derived(w > 20 ? trendGeometry(samples, def, { now, span, w, h: height }) : null);
+  const g = $derived(w > 20 ? trendGeometry(samples, def, { now, span, fixed, w, h: height }) : null);
 </script>
 
 <div class="tr" bind:clientWidth={w} style:height="{height}px" style:color>
@@ -26,7 +26,7 @@
         </defs>
         <path d={g.area} fill="url(#eq-g-{gid})" />
         <path d={g.path} class="ln" />
-        <circle cx={g.last[0]} cy={g.last[1]} r="2.6" fill="currentColor" />
+        {#if g.last}<circle cx={g.last[0]} cy={g.last[1]} r="2.6" fill="currentColor" />{/if}
       {:else}
         <line x1="0" x2={w} y1={height - 3} y2={height - 3} class="lim" />
       {/if}

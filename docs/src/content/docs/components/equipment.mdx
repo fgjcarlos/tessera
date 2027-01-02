@@ -167,6 +167,18 @@ By default the card judges its signals only by their own limits. Set **Alarm sou
 
 Nothing changes without a source, and a card shows only the alarms of its own tags. The rules node pushes this state to the card, over the existing `state` message, and does not keep it: it is a view of the node's alarms.
 
+## Trends
+
+The card draws the last **five minutes** of its main signal as this browser has seen them: a reload starts them again.
+
+The **faceplate** does more when a [tag history](/tessera/guides/tag-history/) node records the tags of the equipment. It loads the trends from the history when it opens and goes on with the live values, so the last hours are there also after a reload. Choose **5 min**, **1 h**, **8 h**, **24 h** or **7 d** above the trend. The range stays for the next faceplate you open, of a card or of a synoptic, until the page is reloaded.
+
+- Nothing to set: the buttons are there when the history has at least one numeric signal of the equipment.
+- A signal that nobody records keeps its five minutes.
+- The time a tag was bad or had no data is a **gap** in the line. For a PLC that goes silent, set **No data after** in its [tags node](/tessera/guides/tags/). The time Node-RED itself was stopped is not known, so the line goes on across it.
+- A value that does not change is a flat line until the change.
+- Nothing is asked for until a faceplate opens. In a [replay](/tessera/guides/shift-replay/) the trends are those of the moment shown.
+
 ## Commands
 
 Only equipment with a signal whose `role` is `command` (`Run` in a pump, motor, compressor, conveyor, agitator, blower or feeder) has them. The faceplate shows **Start** and **Stop**; each asks for confirmation. The browser sends only the action: the runtime takes the tag from its own config. Confirmation is convenience, not security: to limit who may use them, set **Roles** (below). Nothing is written to a device: wire the output to the driver node you trust. A tank, a heat exchanger, a silo and a valve have no command, and a command the runtime does not accept (no command signal, an action other than `start` or `stop`) emits nothing and logs a warning on the node.
@@ -196,6 +208,6 @@ Pressing Start or Stop and confirming emits one message, with the browser that s
 }
 ```
 
-`item` is the prefix (the command tag when the node has none). The trends are kept in the browser for the last five minutes and are lost on reload (no history on the server).
+`item` is the prefix (the command tag when the node has none).
 
 With **Wait for the value**, a second output says when [the equipment did not confirm the order](/tessera/guides/command-feedback/#equipment-card).

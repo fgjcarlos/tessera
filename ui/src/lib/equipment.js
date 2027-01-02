@@ -125,7 +125,7 @@ export const fmtVal = (def, v) => (def.bool ? (typeof v === 'boolean' ? def.text
 export const fraction = (def, v) => Math.min(1, Math.max(0, (v - def.min) / (def.max - def.min || 1)));
 
 // The in-browser history and the trend geometry are in ./samples.js (the synoptic's faceplate uses them too).
-export { HISTORY_CAP, HISTORY_SPAN, pushSample, trendGeometry } from './samples.js';
+export { HISTORY_CAP, HISTORY_SPAN, pushSample, pushTag, trendGeometry } from './samples.js';
 
 /** The colour of a priority (1 is the most urgent); grey (the ISA-101 normal) for none. */
 export const priVar = (pri) => (pri ? `var(--hmi-alarm-${pri})` : 'var(--hmi-normal)');

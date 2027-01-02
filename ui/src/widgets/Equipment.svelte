@@ -3,7 +3,7 @@
   // colours the state, the water and one ink per quantity; `isa101` is grey when normal. Either way what is abnormal
   // (a limit, a fault) keeps its alarm colours and no data or stale is grey and dashed, so it stands out from a normal
   // card. Clicking it opens the faceplate, its own chunk (EquipmentFaceplate).
-  // The trends come from a short history kept here, in the browser (nothing is stored on the server).
+  // The trends come from a short history kept here, in the browser; the faceplate adds the tag history (#481).
   import '../equipment.css';
   import { untrack } from 'svelte';
   import {
@@ -13,6 +13,7 @@
     fmtVal,
     fraction,
     pushSample,
+    pushTag,
     priVar,
     priFg,
     themeOf,
@@ -53,6 +54,7 @@
   let now = $state(Date.now());
   let open = $state(false); // the faceplate
   const hist = {};
+  const gapped = {}; // the faceplate's: the same with a gap while a tag is bad or stale (#481)
   const since = {};
   // #306: in a replay the moment and the samples are the recorded ones (the faceplate's too, only while it is open)
   const at = $derived(w.replay?.now ?? now);
@@ -63,12 +65,13 @@
   const series = $derived.by(() => (at, shown[table.primary] ?? []));
   $effect(() => {
     const e = sum.evals;
-    if (w.replay) return void [hist, since].forEach((o) => Object.keys(o).forEach((k) => delete o[k]));
+    if (w.replay) return void [hist, gapped, since].forEach((o) => Object.keys(o).forEach((k) => delete o[k]));
     const t = Date.now();
     untrack(() => {
       for (const [k, d] of Object.entries(sigs)) {
         const good = e[k].status === 'good' || e[k].status === 'stale';
         if (!d.bool && good) pushSample((hist[k] ??= []), t, e[k].v);
+        if (!d.bool) pushTag((gapped[k] ??= []), t, tags[k]);
         const lim = e[k].limit;
         since[k] = lim ? (since[k]?.limit === lim ? since[k] : { limit: lim, t }) : undefined;
       }
@@ -211,7 +214,7 @@
     {title}
     {sigs}
     {sum}
-    hist={shown}
+    hist={w.replay ? shown : gapped}
     {since}
     now={at}
     {th}

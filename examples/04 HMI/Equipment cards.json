@@ -28,7 +28,7 @@
     "id": "ex_hequip_c1",
     "type": "comment",
     "name": "Equipment cards: one card per machine, every general template, tags by prefix or one by one, Start and Stop, faceplate",
-    "info": "## What this shows\nAn **equipment card** shows one machine: a library symbol that follows the state, the main reading with its limits, a few more signals and a short trend. It binds to the **tag table** only. There are eleven general templates (`kind`) and each has its own signals: tank, pump, motor, valve, compressor, heat exchanger, conveyor, agitator, silo, blower and custom. The simulator feeds the tags node **HEQ1**.\n\n**How a card finds its tags**\n- Most cards only have a **prefix** (`HEQ1/P101`): the signal `Speed` is the tag `HEQ1/P101/Speed`.\n- **T-101** has the prefix and **one tag of its own**: its *Pressure* comes from `HEQ1/Header/Pressure`, which does not follow the naming scheme.\n- **Aux tank** is a card with **custom signals** (`kind: custom` and its own `signals` table: Temperature, Level and a Feeder on/off), where every signal names its tag in `tags`. No prefix needed.\n- **Custom** is the template with the single signal `Value`.\n\nBars show the limits (normal band, high and low); an out-of-limit value is an alarm color on the card in both themes.\n\n## How to try it\nDeploy and open `/tessera/#/h-equipment`.\n\n1. **Click a card** to open its faceplate: every signal with its limits, a larger trend and the active alarms.\n2. Pump, motor, compressor, conveyor, agitator and blower have a `Run` signal with the *command* role: in the faceplate press **Stop** and confirm. The browser sends only the action; the *command handler* stores it, the simulator stops the machine and the card follows. **Last command** shows what the flow received (`{ item, action, value }`).\n3. **Trip P-101** raises a *Fault* (priority 1) on the pump for 20 s and leaves it stopped: start it again from its faceplate.",
+    "info": "## What this shows\nAn **equipment card** shows one machine: a library symbol that follows the state, the main reading with its limits, a few more signals and a short trend. It binds to the **tag table** only. There are eleven general templates (`kind`) and each has its own signals: tank, pump, motor, valve, compressor, heat exchanger, conveyor, agitator, silo, blower and custom. The simulator feeds the tags node **HEQ1**.\n\n**How a card finds its tags**\n- Most cards only have a **prefix** (`HEQ1/P101`): the signal `Speed` is the tag `HEQ1/P101/Speed`.\n- **T-101** has the prefix and **one tag of its own**: its *Pressure* comes from `HEQ1/Header/Pressure`, which does not follow the naming scheme.\n- **Aux tank** is a card with **custom signals** (`kind: custom` and its own `signals` table: Temperature, Level and a Feeder on/off), where every signal names its tag in `tags`. No prefix needed.\n- **Custom** is the template with the single signal `Value`.\n\nBars show the limits (normal band, high and low); an out-of-limit value is an alarm color on the card in both themes.\n\n## How to try it\nDeploy and open `/tessera/#/h-equipment`.\n\n1. **Click a card** to open its faceplate: every signal with its limits, a larger trend and the active alarms. The *HEQ1 history* node records the tags every 5 seconds (2 days, in `~/.node-red/tessera-history`), so the trends come from there: choose **5 min** to **7 d**, and they are still there after a reload.\n2. Pump, motor, compressor, conveyor, agitator and blower have a `Run` signal with the *command* role: in the faceplate press **Stop** and confirm. The browser sends only the action; the *command handler* stores it, the simulator stops the machine and the card follows. **Last command** shows what the flow received (`{ item, action, value }`).\n3. **Trip P-101** raises a *Fault* (priority 1) on the pump for 20 s and leaves it stopped: start it again from its faceplate.",
     "x": 400,
     "y": 40,
     "wires": [],
@@ -81,6 +81,25 @@
     "x": 600,
     "y": 120,
     "wires": [],
+    "z": "ex_hequip_tab"
+  },
+  {
+    "id": "ex_hequip_hist",
+    "type": "tessera-history",
+    "name": "HEQ1 history",
+    "rows": [
+      {
+        "tag": "HEQ1/*",
+        "mode": "periodic",
+        "deadband": "",
+        "interval": "5"
+      }
+    ],
+    "retention": 2,
+    "maxSize": 100,
+    "store": "built-in",
+    "x": 620,
+    "y": 180,
     "z": "ex_hequip_tab"
   },
   {

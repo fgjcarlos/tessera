@@ -132,6 +132,10 @@ export default {
     'A leitura principal não tem um valor válido: ela não é mostrada e nenhum limite é avaliado.',
   'The main reading has not updated in time: the last value is shown.':
     'A leitura principal não foi atualizada a tempo: o último valor é mostrado.',
+  'From the tag history': 'Do histórico de tags',
+  'Last {time} · from the tag history': 'Últimos {time} · do histórico de tags',
+  'Not recorded · last {time}': 'Não registrado · últimos {time}',
+  'Not recorded': 'Não registrado',
   'Last {time} · kept in this browser, a reload starts them again':
     'Últimos {time} · ficam neste navegador e recomeçam ao recarregar',
   Signals: 'Sinais',
